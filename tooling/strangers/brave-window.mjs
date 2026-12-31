@@ -3,7 +3,6 @@
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import http from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -457,42 +456,6 @@ if (process.argv[3] === 'ways') {
   console.log(names.map((way) => way + ': ' + results.filter((r) => r.way === way && r.dressed).length).join('\n'));
 }
 
-// ---------------------------------------------------------------- none of our app: twelve style files and one press
-async function bare(guard) {
-  const server = http.createServer((q, res) => {
-    const css = q.url.endsWith('.css');
-    res.setHeader('content-type', css ? 'text/css' : 'text/html');
-    res.end(
-      css
-        ? 'p{color:red}'
-        : '<!doctype html>' +
-            Array.from({ length: 12 }, (_, i) => `<link rel=stylesheet href=/s${i}.css>`).join('') +
-            '<button>open</button><script>document.querySelector("button").onclick=()=>{const w=window.own=open("","","popup,width=400,height=400"),d=w.document;d.open();d.write("<!doctype html><html><head></head><body></body></html>");d.close();for(const l of document.querySelectorAll("link"))d.head.append(d.importNode(l,true))}</script>',
-    );
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const context = await start(own());
-  try {
-    const page = context.pages()[0] ?? (await context.newPage()),
-      loaded = [];
-    if (guard) await page.route(ORDER, (r) => r.abort());
-    for (let i = 0; i < 3; i++) {
-      await page.goto(`http://127.0.0.1:${server.address().port}/`);
-      const opened = page.waitForEvent('popup');
-      await page.click('button');
-      const list = await opened;
-      await wait(1500);
-      loaded.push(await page.evaluate(() => [...window.own.document.querySelectorAll('link')].filter((l) => l.sheet).length));
-      await list.close();
-    }
-    report('NO APP', { guard, loaded });
-  } finally {
-    await context.close().catch(() => {});
-    server.close();
-  }
-}
-
 // ---------------------------------------------------------------- Brave ends while the watchlist stands in its own window
 /** Brave with a plain line to the desk only, as `line` does it. */
 async function braveAt(profile, url) {
@@ -536,73 +499,11 @@ async function braveAt(profile, url) {
 }
 const chartUp = () =>
   !document.querySelector('#desk-frame') && /\d/.test(document.querySelector('[data-box=chart1] .ohlc b')?.textContent ?? '');
-const panels = () => ({
-  signedIn: !!document.querySelector('.topbar [data-goes=account]'),
-  watchlist: !!document.querySelector('[data-menu="watchlist1"]'),
-  boxes: [...document.querySelectorAll('.boxes > .box:not([hidden])')].map((b) => b.dataset.box),
-});
 const until = async (b, fn) => {
   for (let j = 0; j < 80; j++, await wait(500)) if (await b.run(fn)) return;
   throw new Error('the desk did not come up');
 };
-const press = async (b) => {
-  await b.run(() => document.querySelector('[data-menu="watchlist1"]').click(), true);
-  await wait(400);
-  await b.run(
-    () => [...document.querySelectorAll('.deskPop:popover-open button')].find((x) => x.innerText.trim().startsWith('Own window')).click(),
-    true,
-  );
-};
 const kill = (b, ...force) => spawn('taskkill', ['/PID', String(b.brave.pid), '/T', ...force], { stdio: 'ignore' });
-const ENDS = {
-  'nothing out, Brave killed': { out: false, end: (b) => kill(b, '/F') },
-  'watchlist out, its window closed, Brave killed 8 s later': { shut: 8, end: (b) => kill(b, '/F') },
-  'watchlist out, its window closed, Brave killed 80 s later': { shut: 80, end: (b) => kill(b, '/F') },
-  'watchlist out, desk loaded again': { again: true },
-  'watchlist out, Brave quit': { end: (b) => void b.send('Browser.close') },
-  'watchlist out, Windows closes every window': { end: (b) => kill(b) },
-  'watchlist out, Brave killed': { end: (b) => kill(b, '/F') },
-  'watchlist out for 45 s, Brave killed': { sits: 45, end: (b) => kill(b, '/F') },
-};
-async function ended(way, { out = true, sits = 8, shut, again, end }, profile = own()) {
-  serve('candidate');
-  let b = await braveAt(profile, DESK),
-    inTime = null;
-  await until(b, ready);
-  await wait(1500);
-  const before = await b.run(panels);
-  if (out) await press(b);
-  // Brave writes what a page keeps to the disk a few seconds later.
-  await wait(sits * 1000);
-  const during = await b.run(panels);
-  assert.equal(during.watchlist, !out, 'the watchlist did not go out');
-  if (shut) {
-    // The way a person closes it: the window itself goes.
-    const list = await fetch('http://127.0.0.1:9444/json/list').then((r) => r.json());
-    const it = list.find((t) => t.type === 'page' && !t.url.startsWith(customerUrl));
-    await fetch('http://127.0.0.1:9444/json/close/' + it.id);
-    await wait(1500);
-    report('CLOSED', { way, back: (await b.run(panels)).watchlist });
-    await wait(shut * 1000);
-  }
-  if (again) await b.send('Page.reload');
-  else {
-    end(b);
-    inTime = await b.gone();
-    b = await braveAt(profile, customerUrl + '/trade/futures');
-  }
-  await wait(1500);
-  await until(b, chartUp);
-  await wait(5000);
-  const after = await b.run(panels);
-  const shot = await b.send('Page.captureScreenshot', { format: 'png' });
-  if (shot.data)
-    fs.writeFileSync(path.join(shots, `end ${way}${after.signedIn ? ' signed in' : ''}.png`), Buffer.from(shot.data, 'base64'));
-  report(after.watchlist ? 'KEPT' : 'LOST', { way, endedByItself: inTime, before, after });
-  void b.send('Browser.close');
-  await b.gone();
-}
-
 // ---------------------------------------------------------------- the repair: the old build and the new one, crash by crash
 const boxesNow = () => ({
   signedIn: !!document.querySelector('.topbar [data-goes=account]'),
@@ -632,7 +533,7 @@ const menu = async (b, id, says) => {
 const others = async () =>
   (await fetch('http://127.0.0.1:9444/json/list').then((r) => r.json())).filter((t) => t.type === 'page' && !t.url.startsWith(customerUrl));
 /** The way a person closes it: the window itself goes. */
-const shutWindow = async (b) => {
+const shutWindow = async () => {
   const [it] = await others();
   assert.ok(it, 'no window of its own');
   await fetch('http://127.0.0.1:9444/json/close/' + it.id);
@@ -669,7 +570,7 @@ const REPAIR = {
     does: async (b) => {
       await menu(b, 'watchlist1', 'Own window');
       await wait(4000);
-      await shutWindow(b);
+      await shutWindow();
     },
     end: dead,
   },
@@ -685,7 +586,7 @@ const REPAIR = {
     does: async (b) => {
       await menu(b, 'watchlist1', 'Own window');
       await rest(b);
-      await shutWindow(b);
+      await shutWindow();
     },
     gone: ['exposure1'],
     end: quit,
