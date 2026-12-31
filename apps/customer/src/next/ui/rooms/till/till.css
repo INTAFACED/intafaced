@@ -1,0 +1,96 @@
+.glass main.rm[data-room='till'] {
+  display: grid;
+  place-items: center;
+}
+.glass .till-box {
+  width: min(440px, 100%);
+  max-height: 100%;
+  overflow: hidden auto;
+}
+.rm .till,
+.rm .till form,
+.rm .till header,
+.rm .till-ticket,
+.rm .till-receipt {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.rm .till {
+  padding: 24px 20px;
+  text-align: center;
+  font-size: var(--rk-read);
+  line-height: 1.4;
+  color: var(--w1);
+  overflow-wrap: anywhere;
+  & header,
+  & .till-ticket,
+  & .till-receipt {
+    gap: 5px;
+  }
+  & h2 {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 19px;
+    font-weight: 560;
+  }
+  & p {
+    color: var(--w2);
+    font-size: var(--rk-small);
+  }
+  & svg[role='img'] {
+    display: block;
+    align-self: center;
+    width: min(100%, 244px);
+    height: auto;
+    border-radius: 9px;
+  }
+  & label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+    color: var(--w2);
+  }
+  & input,
+  & .till-amount {
+    width: 100%;
+    min-width: 0;
+    border-radius: 10px;
+    padding: 12px;
+    background: rgba(var(--t3), 0.06);
+    font-size: 16px;
+    color: var(--w1);
+    text-align: left;
+  }
+  & .till-amount {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 24px;
+  }
+  & .till-amount input {
+    font-size: inherit;
+    background: none;
+    padding: 0;
+    border-radius: 0;
+  }
+  & .till-receipt {
+    padding: 16px 0;
+    border-block: 1px solid rgba(var(--t3), 0.12);
+  }
+  & code {
+    font-size: var(--rk-small);
+    user-select: text;
+  }
+  & .press {
+    width: 100%;
+    justify-content: center;
+  }
+  & [role='alert'] {
+    color: var(--w1);
+  }
+}

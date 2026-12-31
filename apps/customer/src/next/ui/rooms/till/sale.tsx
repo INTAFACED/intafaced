@@ -1,0 +1,169 @@
+import { useState, type JSX } from 'react';
+import { cmp, plain } from '../../../base/dec.ts';
+import { useLive, useNow } from '../../../base/use-live.ts';
+import type { Came, Page, Payment } from '../../../plug/rooms/get-paid.ts';
+import type { TillPart } from '../../../plug/rooms/till.ts';
+import { cash, useKnown } from '../../columns/kit.tsx';
+import { Hold } from '../../glass/hold.tsx';
+import { Letter, useOne } from '../family.tsx';
+import { Code, Ticket } from './ticket.tsx';
+
+type SaleProps = Pick<TillPart, 'sales'> & { code: string };
+const clock = (at: string) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const cents = (amount: string) => /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(plain(amount)) && cmp(amount, '0') > 0;
+function Checking({ loading }: { loading: boolean }): JSX.Element {
+  return <p role="status">{loading ? 'Checking the sale…' : 'Can’t check this sale right now. Keep this page open to check again.'}</p>;
+}
+type Line = Pick<Payment, 'id' | 'amount' | 'back' | 'backComing'>;
+function Receipt({ line, at }: { line: Line; at?: string }): JSX.Element {
+  const returned = cmp(line.back, line.amount) >= 0,
+    going = cmp(line.backComing, '0') > 0;
+  return (
+    <section className="till-receipt" role="status">
+      <h2>
+        {returned ? 'Refunded' : going ? 'Refund on the way' : 'Paid'}
+        {at && !returned && !going ? ' at ' + clock(at) : ''}
+      </h2>
+      {cmp(line.back, '0') > 0 ? <p>{cash(line.back)} returned</p> : null}
+      {going ? <p>{cash(line.backComing)} going back</p> : null}
+      <p>Receipt number</p>
+      <code>{line.id}</code>
+    </section>
+  );
+}
+function Return({ sales, line }: { sales: TillPart['sales']; line: Came }): JSX.Element | null {
+  const { busy, bad, run } = useOne(),
+    doing = useKnown(sales.doing),
+    [sent, send] = useState(false);
+  if (cmp(line.backComing, '0') > 0 || cmp(line.left, '0') <= 0) return null;
+  if (sent) return <p role="status">Checking the refund…</p>;
+  return (
+    <>
+      <Hold
+        off={!!busy}
+        go={() =>
+          void run('back', async () => {
+            const result = await sales.giveBack(line, line.left, Date.parse(line.at));
+            if ('refused' in result) throw new Error(result.words);
+            send(true);
+          })
+        }
+      >
+        {busy ? (doing ?? 'Checking…') : 'Hold to refund ' + cash(line.left)}
+      </Hold>
+      {bad ? <p role="alert">{bad}</p> : null}
+    </>
+  );
+}
+export function Seller({ sales, code, to }: SaleProps & { to(where: string): void }): JSX.Element {
+  const status = useLive(sales.sale(code)),
+    morning = useLive(sales.morning),
+    now = useNow();
+  if (status.is !== 'known') return <Checking loading={status.is === 'loading'} />;
+  const { offer, came } = status.value,
+    line = came[0];
+  if (offer.kind !== 'sale' || offer.code !== code || !offer.dueAt || !cents(offer.amount)) return <p>This isn’t a till sale.</p>;
+  const expired = Date.parse(offer.dueAt) <= now;
+  return (
+    <>
+      <Ticket title={offer.title} amount={offer.amount} />
+      {line?.final ? (
+        <>
+          <Receipt line={line} at={line.at} />
+          {morning.is === 'known' ? <Return sales={sales} line={line} /> : <Checking loading={morning.is === 'loading'} />}
+        </>
+      ) : line || offer.paid ? (
+        <p role="status">Confirming payment…</p>
+      ) : expired || offer.state !== 'open' ? (
+        <h2 role="status">{expired ? 'Expired' : 'Closed'}</h2>
+      ) : (
+        <>
+          <h2 role="status">Waiting for payment</h2>
+          <p>Test dollars · Expires at {clock(offer.dueAt)}</p>
+          <Code url={sales.urlOf(code)} />
+        </>
+      )}
+      {line?.final || (!line && !offer.paid && (expired || offer.state !== 'open')) ? (
+        <button className="press" onClick={() => to('')}>
+          Take another payment
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+function Pay({ sales, page, until }: { sales: TillPart['sales']; page: Page; until: number }): JSX.Element {
+  const { busy, bad, run } = useOne(),
+    doing = useKnown(sales.doing),
+    [sent, send] = useState(false);
+  if (sent) return <p role="status">Checking payment…</p>;
+  return (
+    <>
+      <p>
+        Test dollars · {page.network.coin} on {page.network.name}
+      </p>
+      <Hold
+        off={!!busy}
+        go={() =>
+          void run('pay', async () => {
+            if (Date.now() >= until) throw new Error('This code has expired.');
+            // One immutable sale. Use the same intent after a reload, a second phone or a lost answer.
+            const result = await sales.buy(page, { months: 1, opened: until });
+            if ('refused' in result) throw new Error(result.words);
+            send(true);
+          })
+        }
+      >
+        {busy ? (doing ?? 'Checking…') : 'Hold to pay ' + cash(page.amount) + ' from wallet'}
+      </Hold>
+      {bad ? <p role="alert">{bad}</p> : null}
+    </>
+  );
+}
+export function Buyer({ sales, code }: SaleProps): JSX.Element {
+  const read = useLive(sales.page(code)),
+    mine = useLive(sales.morning),
+    now = useNow();
+  if (read.is !== 'known') return <Checking loading={read.is === 'loading'} />;
+  const page = read.value;
+  if (page.code !== code || page.kind !== 'sale' || !page.dueAt || !cents(page.amount))
+    return (
+      <a className="press" href={sales.urlOf(code)}>
+        Review this link in Get paid
+      </a>
+    );
+  const shop = page.shop ?? (page.leader.handle ? '@' + page.leader.handle : 'Shop'),
+    until = Date.parse(page.dueAt),
+    paid = mine.is === 'known' ? mine.value.buys.filter((b) => b.code === code).flatMap((b) => b.payments) : [],
+    line = paid.find((p) => p.final && p.state === 'paid');
+  return (
+    <>
+      <header>
+        <h2>
+          <Letter of={shop} />
+          <bdi>{shop}</bdi>
+        </h2>
+        <p>
+          {page.shop && page.leader.handle ? '@' + page.leader.handle + ' · ' : ''}
+          {page.leader.wallet}
+        </p>
+      </header>
+      <Ticket title={page.title} amount={page.amount} />
+      {mine.is !== 'known' ? (
+        <Checking loading={mine.is === 'loading'} />
+      ) : line ? (
+        <Receipt line={line} />
+      ) : paid.some((p) => !p.final) ? (
+        <p role="status">Checking payment…</p>
+      ) : page.shut === 'paid' ? (
+        <p>This sale has been paid.</p>
+      ) : page.shut === 'overdue' || until <= now ? (
+        <h2>Expired</h2>
+      ) : page.shut ? (
+        <p>This payment isn’t available.</p>
+      ) : (
+        <Pay sales={sales} page={page} until={until} />
+      )}
+    </>
+  );
+}
