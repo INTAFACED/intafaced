@@ -1,8 +1,3 @@
-page.setDefaultTimeout(6000);
 const p = await open('phone'); p.page.setDefaultTimeout(6000);
-const read = async (q) => (await q.locator('body').innerText()).replace(/\n+/g,' | ');
-await p.page.getByRole('button', { name: /^Dollars for orders from your wallet/ }).first().click(); await p.page.waitForTimeout(5000);
-let y = await read(p.page); await p.snap('p-taken'); print('PHONE:', p.page.url().replace(/^https?:\/\/[^/]+/,''), y.slice(-1100));
-print((await p.page.getByRole('button').allInnerTexts()).join(';').replace(/\n/g,' ').slice(-600));
-await page.getByRole('button', { name: /^Sell 1 ETH if it falls/ }).last().click(); await page.waitForTimeout(3000);
-y = await read(page); await t.snap('l-own-page'); print('OWN PAGE:', y.slice(y.lastIndexOf('Sell 1 ETH if')).slice(0,500));
+await p.page.getByRole('button', { name: /^Wallet orders/ }).first().click(); await p.page.waitForTimeout(5000);
+let y = (await p.page.locator('body').innerText()).replace(/\n+/g,' | '); await p.snap('p-taken'); print('PHONE:', y.slice(y.lastIndexOf('From your wallet')).slice(0,600));
