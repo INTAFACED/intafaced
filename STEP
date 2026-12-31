@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
-const b=await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.innerText.replace(/\s+/g,' ').slice(0,60))+(e.disabled?' (off)':'')));
+const bt=page.getByRole('button',{name:'Hold to make the link'}); await bt.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(12000);
+await t.snap('link-made');
 const txt=(await page.locator('body').innerText()).replace(/\n+/g,' / '); const i=txt.indexOf('For your taxes');
-await t.snap('link-review');
-return txt.slice(i,i+700)+'\n'+b.slice(b.findIndex(x=>x.startsWith('Save it'))).join(' | ');
+return new Date().toISOString()+' '+txt.slice(i-500,i+700);
