@@ -120,5 +120,5 @@ pub(crate) fn run(d: &Deps<'_>, issuer: &Receiver) -> Result<(), Refusal> {
             c.execute("UPDATE bank.test_bills b SET next_try=NULL FROM bank.till_status s WHERE s.id=b.id AND b.id=$1::text::uuid AND b.attempt=$2::text::uuid AND NOT b.pass_return AND ((s.expired AND s.open_hold=0) OR NOT s.may_present)",&[&id,&attempt]).map_err(|e|pg(&e))
         })?;
     }
-    Ok(())
+    super::super::sale::run(d, issuer)
 }

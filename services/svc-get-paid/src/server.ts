@@ -83,7 +83,9 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   // The front door asks this one, and offers this part only while it says yes.
   server.get('/ready', async (_req, reply) => {
     await app.sql`SELECT 1 FROM people LIMIT 1`;
-    return sees(app) ? alive : reply.status(503).send({ status: 'waiting', service: env.SERVICE_NAME, why: 'the network can’t be seen' });
+    if (!sees(app)) return reply.status(503).send({ status: 'waiting', service: env.SERVICE_NAME, why: 'the network can’t be seen' });
+    const cardCheckout = ['hold', 'settle', 'back'].every((step) => server.hasRoute({ method: 'POST', url: `/s2s/v1/sales/${step}` }));
+    return { ...alive, cardCheckout };
   });
   const watch = new Watch(app, relayer, { stopAt });
   const doorman = new Doorman(app);
