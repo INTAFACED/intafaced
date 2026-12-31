@@ -1,6 +1,3 @@
-const { p, o, b } = globalThis;
-await t.go('/activity'); await kit.wait(4000); const see = async (q) => (await q.locator('body').innerText()).split('\n').filter((l) => /paid for|USDC|From @|To @|0x/i.test(l)).slice(0, 14).join(' | ');
-print('SELLER', page.url(), await see(page)); await t.snap('seller-activity');
-await p.goto(o + '/activity'); await kit.wait(6000); print('BUYER', await see(p)); 
-print(typeof b.snap); if (b.snap) await b.snap('buyer-activity'); else await p.screenshot({ path: 'buyer.png' }).catch((e) => print(String(e)));
-const f = await home('phone'); await f.go('/activity'); await kit.wait(5000); await f.snap('phone-activity'); print('PHONE', await see(f.page ?? page));
+const { p, b } = globalThis;
+for (const [n, q] of [['SELLER', page], ['BUYER', p]]) { await q.getByRole('link', { name: 'Activity', exact: true }).or(q.getByRole('button', { name: 'Activity', exact: true })).first().click(); await kit.wait(5000); print(n, q.url(), (await q.locator('body').innerText()).split('\n').filter((l) => /paid for|USDC|From |To /i.test(l)).slice(0, 14).join(' | ')); }
+await t.snap('seller-act2'); await b.snap('buyer-act2');
