@@ -55,6 +55,18 @@ it('what goes in after they were told that it is off is no secret', async () => 
   expect(await says(told)).toEqual([]);
 });
 
+// Catches: a judge that looks away once the account is open again.
+it('what goes in or comes back by itself right after they opened their account is no secret', async () => {
+  const dee = await w.saver(500, '100');
+  const told = toldOf(dee);
+  told.quiet.push({ at: Date.now() - 60_000, to: Date.now() });
+  const said = await says(told);
+  expect(said).toHaveLength(1);
+  expect(said[0]).toMatch(/^something was sent in by itself \d+ ms after they opened the account again$/);
+  told.quiet.splice(0, 1, { at: Date.now() - 120_000, to: Date.now() - 60_000 });
+  expect(await says(told)).toEqual([]);
+});
+
 // Catches: "for your payment" about money that went out by itself before, to fill up what stays ready, and landed late under the number of the payment. Two
 // that were both sent for the payment are two.
 it('what went out by itself before they asked says so, also when it lands late', async () => {

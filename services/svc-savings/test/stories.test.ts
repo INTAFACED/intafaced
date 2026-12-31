@@ -310,11 +310,13 @@ class Story {
         this.bad(who, [`$${toAmount(need)} was said to be there for one of two payments, and it was refused`]);
     }
   }
-  private async freezes({ who, still }: Told): Promise<void> {
+  private async freezes({ who, still, quiet }: Told): Promise<void> {
     const last = still.at(-1);
     if (last && w.identity.frozen.has(who.id)) {
       const { number } = await w.chain.read.getBlock();
       still[still.length - 1] = { ...last, to: number };
+      const at = Date.now();
+      quiet.push({ at, to: at + SETTLE_S * 1_000 });
       w.identity.frozen.delete(who.id);
       return this.say(`${who.key} opens the account again in block ${number}`);
     }
