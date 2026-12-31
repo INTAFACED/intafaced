@@ -1564,7 +1564,8 @@ class Story {
     await this.hears(run, r.one(['long', 'short'] as const)!);
     await this.tick(2);
     const [held] = await this.judge.open(place);
-    if (!held?.liquidationPrice.known) return this.count('taken over: opens nothing');
+    if (!held) return this.count('taken over: opens nothing');
+    if (!held.liquidationPrice.known) return this.count('taken over: never');
     // What has to stand behind it at that price, as a part of what it is worth. Below two thirds of it the exchange takes all.
     const least = 1 / (2 * (typeof alone === 'number' ? alone : 40));
     const beyond = r.one([0.1, 0.5, 0.7, 0.9, 1.5, 3])! * least;
