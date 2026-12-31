@@ -241,7 +241,8 @@ export class Story implements Listens {
     if (before === true && took === false) this.wrong('4 as it is', `${dollars(one.cents)} was promised, and then ${code}`, one.key);
     if (took === true && before !== true && who.frozen.between(from, Date.now()).every(Boolean))
       this.wrong('3 shut', `${who.name} paid ${dollars(one.cents)} out of their wallet while everything was frozen`, one.key);
-    Story.settles(one, took, again === undefined);
+    // A no with a name is the last word on this one, also when an earlier answer to it was lost.
+    Story.settles(one, took, true);
     if (one.took === true && before !== true) one.known = Date.now();
     else if (one.took !== null) one.known ??= Date.now();
   }
