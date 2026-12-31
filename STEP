@@ -1,47 +1,40 @@
-const p=t.page,session=await p.context().newCDPSession(p)
-await p.setViewportSize({width:5120,height:1440})
+const p=t.page
+await p.addInitScript(()=>{
+ const totals=window.metrics={}
+ function tap(proto,key,get=false){
+   const d=Object.getOwnPropertyDescriptor(proto,key),attr=get?'get':'value'
+   if(!d?.[attr])return
+   const f=d[attr]
+   Object.defineProperty(proto,key,{...d,[attr]:function(...a){
+     if(!window.active)return f.apply(this,a)
+     const start=performance.now(),result=f.apply(this,a),ms=performance.now()-start
+     if(ms>=0.3){
+      const n=key+' '+(this.nodeName||this.canvas?.className||'')+' '+(this.closest?.('[data-box]')?.dataset.box||'')+' '+new Error().stack.split('\n').slice(2,5).map(x=>x.trim().replace(/https:.+?assets\//g,'')).join(' ')
+      const t=totals[n]??=[0,0,0];t[0]++;t[1]+=ms;t[2]=Math.max(t[2],ms)
+     }
+     return result
+   }})
+ }
+ for(const name of ['getBoundingClientRect','getClientRects','getAnimations','scrollIntoView','checkVisibility'])tap(Element.prototype,name)
+ for(const name of ['clientWidth','clientHeight','scrollTop','scrollHeight','scrollWidth'])tap(Element.prototype,name,true)
+ for(const name of ['offsetWidth','offsetHeight','offsetTop','offsetLeft'])tap(HTMLElement.prototype,name,true)
+ for(const name of ['measureText','fillText','drawImage','clearRect','fill','stroke'])tap(CanvasRenderingContext2D.prototype,name)
+ for(const name of ['focus','blur'])tap(HTMLElement.prototype,name)
+ tap(HTMLDialogElement.prototype,'showModal');tap(HTMLDialogElement.prototype,'close')
+})
 await p.goto(kit.PUBLIC+'/trade/futures?from=film&layout=pro&place=positions')
 await p.locator('[data-box=chart12] .ohlc b').first().waitFor({timeout:12000})
-const wait=ms=>new Promise(f=>setTimeout(f,ms))
-const marks=()=>p.locator('[data-box=strip1] .strip strong[title]').first().textContent()
-await wait(1200)
-print({boxes:await p.locator('[data-box]').count(),mark:await marks()})
-const run=async(coin)=>{
+const wait=ms=>new Promise(r=>setTimeout(r,ms))
+await wait(1000)
+for(let i=0;i<10;i++){
+ const change=kit.price('BTC',59950+i*11)
  await p.keyboard.press('Control+k')
  await p.locator('dialog[open] .cmdPanel input[role=combobox]:focus').waitFor({timeout:2000})
- await p.keyboard.type(coin)
- await p.waitForFunction(c=>document.querySelector('dialog[open] .cmdPanel button.pricecard b small')?.textContent.trim()===c,coin.toUpperCase(),{timeout:2000})
- await wait(220)
+ await p.evaluate(()=>window.active=true)
+ await p.keyboard.type(i%2?'sol':'eth')
+ await wait(85)
+ await p.evaluate(()=>window.active=false)
  await p.keyboard.press('Escape')
+ await wait(240)
 }
-await run('eth')
-await session.send('Profiler.enable')
-await session.send('Profiler.setSamplingInterval',{interval:300})
-const fs=await import('node:fs')
-for(const mode of ['tick','keys','overlap']){
- const hold=[]
- await session.send('Profiler.start')
- for(let i=0;i<6;i++){
-   if(mode!=='keys')hold.push(kit.price('BTC',60100+(i%2)*42))
-   if(mode!=='tick')await run(i%2?'eth':'sol')
-   await wait(mode==='tick'?420:190)
- }
- const {profile}=await session.send('Profiler.stop')
- const byId=new Map(profile.nodes.map(n=>[n.id,n])),files={},totals={}
- for(const n of profile.nodes)for(const id of n.children||[])byId.get(id).up=n
- for(const n of profile.nodes){
-   if(!n.hitCount)continue
-   for(let f=n;f;f=f.up){
-     const {url,functionName,lineNumber,columnNumber}=f.callFrame
-     if(!url.includes('/assets/'))continue
-     const file=url.split('/').pop(),k=file+':'+lineNumber+':'+columnNumber
-     const a=totals[k]??={fn:functionName,own:0,total:0,file,lineNumber,columnNumber}
-     if(f===n)a.own+=n.hitCount
-     a.total+=n.hitCount
-   }
- }
- const rows=Object.values(totals).filter(a=>!a.file.startsWith('vendor'))
- const extract=a=>{files[a.file]??=fs.readFileSync('apps/customer/dist/assets/'+a.file,'utf8').split('\n');return [a.fn,a.own,a.total,files[a.file][a.lineNumber].slice(a.columnNumber,a.columnNumber+95)]}
- print({mode,mark:await marks(),samples:profile.samples.length,hot:rows.sort((a,b)=>b.own-a.own).slice(0,12).map(extract),wide:rows.sort((a,b)=>b.total-a.total).slice(0,15).map(extract)})
- await Promise.all(hold)
-}
+print(await p.evaluate(()=>Object.entries(window.metrics).sort((a,b)=>b[1][1]-a[1][1]).slice(0,18).map(([n,t])=>[n,...t.map(x=>Math.round(x*10)/10)])))
