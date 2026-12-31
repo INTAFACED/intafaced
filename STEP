@@ -8,7 +8,7 @@ const review = async (kind, snap) => {
   else {
     if (await p.getByRole('textbox', { name: 'To', exact: true }).isVisible()) {
       await p.getByRole('textbox', { name: 'To', exact: true }).fill('trader_d5a895b22f0e');
-      await p.getByRole('button', { name: /@trader_d5a895b22f0e/ }).click();
+      await p.getByRole("button", { name: /@trader_d5a895b22f0e/ }).last().click();
     }
     await p.getByRole('button', { name: kind === 'weekly' ? 'Every week' : 'Once', exact: true }).click();
   }
