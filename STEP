@@ -1,6 +1,3 @@
-const list = () => page.evaluate(()=>[...document.querySelectorAll('section.chart')].map((c,i)=>(i+1)+': '+c.dataset.market.replace('-PERP','')+(/\bRSI/.test(c.innerText)?'+RSI':'')));
-await page.getByRole('button',{name:'Pro desk'}).or(page.getByRole('tab',{name:'Pro desk'})).first().click(); await page.waitForTimeout(6000);
-print('pro', (await list()).join(', '));
-await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.type('green now charts'); await page.waitForTimeout(2500);
-print((await page.locator('[role=option]').first().innerText())); print(await t.snap('pro-wide-preview'));
-print('before Enter', (await list()).join(', ')); await page.keyboard.press('Enter'); await page.waitForTimeout(3000); print('after Enter', (await list()).join(', ')); print(await t.snap('pro-wide-opened'));
+const p = await home('phone'); await p.page.goto(page.url().replace(/layout=\w+&?/,'')); await p.settle(); await p.page.waitForTimeout(5000);
+print(p.page.url()); print('chart sections', await p.page.locator('section.chart').count(), 'Draw', await p.page.getByRole('button',{name:'Draw'}).count(), 'Indicators', await p.page.getByRole('button',{name:/^Indicators/}).count());
+print(await p.snap('phone-coin'));
