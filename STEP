@@ -1,5 +1,6 @@
-await page.getByRole('button',{name:'At a price'}).or(page.getByRole('radio',{name:'At a price'})).or(page.getByRole('tab',{name:'At a price'})).first().click();
-await page.getByRole('button',{name:'$100', exact:true}).first().click();
+await page.getByRole('textbox',{name:/At or below/}).or(page.locator('input:visible').last()).first().fill('50000');
+await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Review/}).first().click();
 await page.waitForTimeout(3000);
 print((await page.locator('body').innerText()).split('Buy a coin').pop());
 await t.snap('buy-review');
