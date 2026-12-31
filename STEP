@@ -5,17 +5,13 @@ const room = async (pg) => { await pg.goto('https://app.local-test.invalid/uc/ac
   if (!(await pg.getByRole('button',{name:'Send in',exact:true}).count())) { await pg.locator('button:not([inert] *):not([inert])').filter({hasText:/Nothing is protected yet|Protect your money|Protected money|Something waits/}).filter({visible:true}).last().click(); await pg.waitForTimeout(8000); } };
 const words = async (pg) => (await kit.pressable(pg)).slice(0,1100) + ' || ' + (await pg.locator('.k-set:visible').allInnerTexts()).join(' | ').replace(/\n+/g,' / ').slice(0,1300);
 const n = globalThis.n, pg = n.page, o = globalThis.o;
-await pg.setViewportSize({width:390,height:844}); await room(pg);
-await live(pg,/^A day out of it/).click(); await pg.waitForTimeout(2000);
-await pg.getByRole('textbox',{name:'How much a day'}).fill('900'); await pg.waitForTimeout(800);
-await live(pg,'Look at it once more').click(); await pg.waitForTimeout(3000);
-await live(pg,/^Hold to/).click({delay:2500}); await pg.waitForTimeout(12000);
-await pg.goto('https://app.local-test.invalid/uc/account'); await pg.waitForTimeout(8000);
+await live(pg,'Close this page').click(); await pg.waitForTimeout(2000);
+if (!(await pg.getByRole('button',{name:/^Freeze everything/}).filter({visible:true}).count())) { await pg.goto('https://app.local-test.invalid/uc/account'); await pg.waitForTimeout(8000); }
 await live(pg,/^Freeze everything/).click(); await pg.waitForTimeout(3000);
 await pg.getByRole('textbox',{name:'Your password'}).fill(o.who.password);
 await live(pg,'Hold to freeze').click({delay:3500}); await pg.waitForTimeout(12000);
 const out = await pg.getByRole('button',{name:'Sign in'}).filter({visible:true}).count();
 await kit.comeIn(n, o.who); await pg.waitForTimeout(3000);
-await pg.goto('https://app.local-test.invalid/uc/account'); await pg.waitForTimeout(9000);
-await n.snap('frozen-account');
-return 'signedOut=' + out + ' ' + (await kit.pressable(pg)).slice(0,700);
+await room(pg).catch(()=>{});
+await n.snap('frozen-warning');
+return 'signedOut=' + out + ' ' + await words(pg);
