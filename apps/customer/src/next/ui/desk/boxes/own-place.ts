@@ -2,7 +2,7 @@
  * Where a panel belongs that stands in a window of its own. What is kept of a desk always holds it there, so nothing is lost when the browser ends
  * without asking. It comes with `between-tabs.ts` once the desk stands.
  */
-import { asKept, type Box, type Desk, deskAt, type Desks, knows, type Width } from './desks.ts';
+import { asKept, type Box, type Desk, deskAt, type Desks, itsOwn, knows, save, type Width } from './desks.ts';
 import {
   fits,
   freeId,
@@ -166,8 +166,13 @@ export function housed(s: Store, setUp: string, width: Width, d: Desk): Desk {
   pair(s, setUp, width, d.tree, tree);
   return { tree, boxes: stood };
 }
-/** All desks with everything in its place. The same object when nothing is out. */
-export function whole(s: Store, d: Desks): Desks {
+/**
+ * What is kept, and what another tab sees: a panel in a window of its own stands in its place there. A browser that ends in the middle of it asks nobody
+ * first, and the panel was gone from the desk for good. Only this window shows the desk without it (`bare` in `between-tabs.ts`). The same object when
+ * nothing is out.
+ */
+export function whole(s: Store, d = s.read().desks): Desks {
+  if (!s.homes.size) return d;
   const { width: here, area } = s.read();
   let changed = false;
   const all = d.all.map((one) => {
@@ -185,7 +190,7 @@ export function whole(s: Store, d: Desks): Desks {
   return changed ? { ...d, all } : d;
 }
 /** How its desk stands once this one is home and the others that are out stay out. */
-export function back(s: Store, id: Id, h: Out, d: Desk): Node | null {
+function back(s: Store, id: Id, h: Out, d: Desk): Node | null {
   const full = housed(s, h.setUp, h.width, d);
   if (!full.boxes[id]) return null;
   const rest = outOf(s, h.setUp, h.width).flatMap(([one]) => (one === id || d.boxes[one] ? [] : [one]));
@@ -193,4 +198,31 @@ export function back(s: Store, id: Id, h: Out, d: Desk): Node | null {
   const tree = without(full.tree, rest, knows(full.boxes, s.kinds));
   if (tree) pair(s, h.setUp, h.width, tree, full.tree);
   return tree;
+}
+/** Its window closed. Home is the desk it left, also when another one stands here now. Null when it has no place there, or stands there already. */
+export function home(s: Store, id: Id, b: Box): Desks | null {
+  const { desks, desk, setUp, width } = s.read(),
+    h = s.homes.get(id),
+    to = h?.whose === s.others ? (desks.all.find((x) => x.id === h.setUp) ?? setUp) : undefined;
+  if (!h || !to) return null;
+  const kept = to.at[h.width],
+    d = to.id === setUp.id && h.width === width ? { ...desk, tree: (kept ?? desk).tree } : kept,
+    tree = d && !d.boxes[id] ? back(s, id, h, d) : null;
+  if (!d || !tree) return null;
+  // On somebody else's account the market in it is a pick, like in every other small chart there.
+  const lent = s.lent && b.link === 0 && b.market && b.market !== h.box.market;
+  if (lent) s.picks(to.id).set(id, b.market!);
+  const boxes = { ...d.boxes, [id]: lent ? h.box : b };
+  return { ...save({ ...desks, on: to.id }, h.width, { tree, boxes }), on: desks.on };
+}
+/** Something changed inside its own window: that is kept at once, and not only when the window closes. */
+export function inside(s: Store, id: Id, change: Partial<Box>, byHand: boolean): void {
+  const h = s.homes.get(id),
+    { market: _picked, ...rest } = change,
+    // A market that was picked on somebody else's account is not the person's own.
+    mine: Partial<Box> = s.lent && change.link === undefined ? rest : change;
+  if (h?.whose !== s.others || !Object.keys(mine).length) return;
+  h.box = { ...(mine.market === undefined ? h.box : itsOwn(h.box)), ...mine };
+  const { turned, desks } = s.read();
+  if (!turned) s.set({ desks: s.keep(desks, byHand) });
 }

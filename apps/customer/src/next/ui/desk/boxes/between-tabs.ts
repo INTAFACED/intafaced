@@ -8,10 +8,10 @@
 import { FIRST } from '../chart/first.ts';
 import { type Box, type Desk, type Desks, freeName, kinds, knows, read, type SetUp, type Width, asKept, deskAt, written } from './desks.ts';
 import type { Store } from './store.ts';
-import { pair } from './own-place.ts';
+import { pair, whole as wholeOf } from './own-place.ts';
 import { groupOf, groups, type Id, ids, isGroup, type Node, plant, show, without } from './layout.ts';
 
-export { back, housed, whole } from './own-place.ts';
+export { home, housed, inside, whole } from './own-place.ts';
 
 /** Whether both hold the same. A key that says `undefined` is not written, so it counts as absent. */
 function same(a: unknown, b: unknown): boolean {
@@ -200,7 +200,7 @@ const own = (d: Desks): Desks => (d.all.some((s) => s.research) ? { ...d, all: d
  * here so far. One that is the same as before stays exactly as it was.
  */
 function bare(s: Store, d: Desks, like: Desks): Desks {
-  const whole = s.whole(like);
+  const whole = wholeOf(s, like);
   if (whole === like) return d;
   const all = d.all.map((one) => {
     const [here, full] = [find(like.all, one.id), find(whole.all, one.id)];
@@ -214,7 +214,7 @@ function bare(s: Store, d: Desks, like: Desks): Desks {
         else delete at[w];
         continue;
       }
-      for (const id of Object.keys(f.boxes)) if (!now.boxes[id] && h && !h.boxes[id]) s.forget(id);
+      for (const id of Object.keys(f.boxes)) if (!now.boxes[id] && h && !h.boxes[id]) s.homes.delete(id);
       const out = Object.keys(now.boxes).filter((id) => f.boxes[id] && h && !h.boxes[id]),
         tree = out.length ? without(now.tree, out, knows(now.boxes, s.kinds)) : null;
       if (!tree) continue;
@@ -309,7 +309,7 @@ export function keep(s: Store, next: Desks, byHand: boolean): Desks {
     was = s.seen,
     { setUp, width, desk, desks: old, area } = s.read(),
     stands = next.on === old.on ? next.on : null,
-    whole = s.whole(next),
+    whole = wholeOf(s, next),
     mine = own(whole),
     ready = (id: string): Desk | null => {
       const one = find(old.all, id);
@@ -337,7 +337,7 @@ export function keep(s: Store, next: Desks, byHand: boolean): Desks {
 function follow(s: Store, was: Desks, mine: Desks, file: Desks): void {
   const { desks } = s.read(),
     here = (d: Desks): Desks => shown(file, carry(was, mine, d), desks.on),
-    next = bare(s, here(s.whole(desks)), desks),
+    next = bare(s, here(wholeOf(s, desks)), desks),
     seen = own(here(s.seen));
   rebase(s, s.seen, seen);
   s.seen = seen;

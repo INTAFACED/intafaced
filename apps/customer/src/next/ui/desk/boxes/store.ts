@@ -194,7 +194,7 @@ export class Store {
       none = raw === null || raw === undefined,
       sits = came?.sits?.() === true,
       desks = from
-        ? { ...from.opener.whole(from.opener.read().desks), on: from.on }
+        ? { ...(tabs?.whole(from.opener) ?? from.opener.read().desks), on: from.on }
         : // Only somebody who kept nothing, or has only now come from the film, begins on `initialOn`. Everybody else comes back to the desk they left.
           (none || sits) && initialOn && saved.all.some((d) => d.id === initialOn)
           ? { ...saved, on: initialOn }
@@ -379,7 +379,7 @@ export class Store {
    * Writes what a hand changed here, and says which desks this window has from then on. `byHand` false: it only looked around, and that brings nothing
    * back that another tab deleted.
    */
-  private keep(next: Desks, byHand = true): Desks {
+  keep(next: Desks, byHand = true): Desks {
     this.unsaid = false;
     if (tabs) return tabs.keep(this, next, byHand);
     const { rooms, kept } = this;
@@ -716,17 +716,10 @@ export class Store {
   }
   private setAway(id: Id, change: Partial<Box>, byHand = true): void {
     const k = id.slice(1),
-      b = this.now.away[k],
-      home = this.homes.get(k);
+      b = this.now.away[k];
     if (!b) return;
     this.set({ away: { ...this.now.away, [k]: { ...(change.market === undefined ? b : itsOwn(b)), ...change } } });
-    if (home?.whose !== this.others) return;
-    const { market: _picked, ...rest } = change,
-      // A market that was picked on somebody else's account is not the person's own.
-      mine: Partial<Box> = this.lent && change.link === undefined ? rest : change;
-    if (!Object.keys(mine).length) return;
-    home.box = { ...(mine.market === undefined ? home.box : itsOwn(home.box)), ...mine };
-    if (!this.now.turned) this.set({ desks: this.keep(this.now.desks, byHand) });
+    tabs?.inside(this, k, change, byHand);
   }
   set1(id: Id, change: Partial<Box>, why: string, key?: string): void {
     if (id[0] === '@') this.setAway(id, change);
@@ -858,14 +851,8 @@ export class Store {
     return this.move(g.tabs, to ? { by: to, side } : { desk: side });
   }
   // ---- a window of its own
+  /** What is out, and where it belongs. What is kept always holds it there (`own-place.ts`). */
   readonly homes = new Map<Id, Out>();
-  /**
-   * What is kept, and what another tab sees: a panel in a window of its own stands in its place there. A browser that ends in the middle of it asks
-   * nobody first, and the panel was gone from the desk for good. Only this window shows the desk without it (`bare` in `between-tabs.ts`).
-   */
-  whole(d: Desks): Desks {
-    return this.homes.size && tabs ? tabs.whole(this, d) : d;
-  }
   /** Out into its own window: its place closes behind it, and it comes home to exactly there, or between its old neighbours if they changed. */
   leave(id: Id): boolean {
     const { desk: d, setUp, width } = this.now,
@@ -880,41 +867,29 @@ export class Store {
     this.commit(save(this.now.desks, width, after), 'Own window');
     return true;
   }
-  /** Another tab closed it for good, and this window has since heard so: no place waits for it any more. */
-  forget(id: Id): void {
-    this.homes.delete(id);
-  }
   /** It left the desk that stands here now. */
   camefrom(id: Id): boolean {
     return this.homes.get(id)?.setUp === this.now.setUp.id;
   }
   home(id: Id): void {
-    const h = this.homes.get(id),
-      b = this.now.away[id];
+    const b = this.now.away[id];
     if (!b) return;
     const { [id]: _gone, ...away } = this.now.away,
-      { desks, width, area } = this.now;
+      { desk, desks } = this.now,
+      h = this.homes.get(id);
     this.now = { ...this.now, away };
-    // Home is the desk it left, also when another one stands here now.
-    const to = desks.all.find((s) => s.id === h?.setUp) ?? this.now.setUp,
-      kept = h && to.at[h.width],
-      d = h && to.id === this.now.setUp.id && h.width === width ? { ...this.now.desk, tree: (kept ?? this.now.desk).tree } : kept,
-      gets = h && d && h.whose === this.others && !d.boxes[id],
-      tree = gets
-        ? tabs
-          ? tabs.back(this, id, h, d)
-          : suited(d, id, b.kind, { x: 0, y: 0, ...area }, knows({ ...d.boxes, [id]: b }, this.kinds))
-        : null;
-    this.homes.delete(id);
-    if (!h || !d || !tree) {
-      this.set({});
-      return;
+    let next: Desks | null = null;
+    if (tabs) next = tabs.home(this, id, b);
+    // It went out and came back before the part that knows its place was here.
+    else if (h) {
+      const d = this.camefrom(id) ? desk : desks.all.find((s) => s.id === h.setUp)?.at[h.width],
+        boxes = { ...d?.boxes, [id]: b },
+        tree = d && !d.boxes[id] && suited(d, id, b.kind, this.rect, knows(boxes, this.kinds));
+      if (tree) next = { ...save({ ...desks, on: h.setUp }, h.width, { tree, boxes }), on: desks.on };
     }
-    // On somebody else's account the market in it is a pick, like in every other small chart there.
-    const lent = this.lent && b.link === 0 && b.market && b.market !== h.box.market;
-    if (lent) this.picks(to.id).set(id, b.market!);
-    const boxes = { ...d.boxes, [id]: lent ? h.box : b };
-    this.commit({ ...save({ ...desks, on: to.id }, h.width, { tree, boxes }), on: desks.on }, 'Back from its window');
+    this.homes.delete(id);
+    if (next) this.commit(next, 'Back from its window');
+    else this.set({});
   }
 }
 /** Where a new box belongs when nobody says: beside its own kind, else beside the largest, else as a tab. */
