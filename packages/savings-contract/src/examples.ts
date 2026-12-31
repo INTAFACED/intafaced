@@ -49,7 +49,7 @@ const on: Overview = {
   rate: { percent: '3.3', paidBy: 'practice', poolHas: '100802.18', poolLent: '66529.43' },
   next: null,
   walletOff: false,
-  offers: { keep: '200', most: '10000', leastMove: '10' },
+  offers: { from: null, keep: '200', most: '10000', leastMove: '10' },
   moves: [move(60, 'done')],
   practiceDay: 'calm',
 };
@@ -62,7 +62,7 @@ export const overviews = {
   starting: { ...on, state: 'starting', free: '1000', savings: nothing, moves: [] },
   on,
   /** More has come in, and goes into savings by itself. */
-  more: { ...on, free: '450', next: { amount: '250', from: at(9) } },
+  more: { ...on, free: '450', next: { amount: '250', from: at(9), again: false } },
   onItsWay: { ...on, moves: [move(1, 'sending', { amount: '250' }), move(60, 'done')] },
   /** The pool can't pay it all out right now. */
   short: {

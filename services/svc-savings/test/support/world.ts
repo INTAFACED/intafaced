@@ -302,6 +302,22 @@ export class World {
     await fill(app, { id: who.id, said: {} }, { id, need });
     return this.fill(who, need, { id });
   }
+  /** A move into savings that the network's clock overtakes before it is sent, so the network refuses it. */
+  async goesInTooLate(who: Human, into: bigint): Promise<void> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { app } = this.running;
+    const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${who.id}`;
+    const picture = row && (await pictureOf(app, row));
+    if (!picture) throw new Error('nobody is there');
+    const id = await write(app, app.sql, { picture, move: { way: 'in', because: 'level', units: into } });
+    await app.sql`UPDATE moves SET before = ${picture.head.newest.time + 1n} WHERE id = ${id}`;
+  }
+  /** Off, and signed, and everything is back. */
+  async switchOff(who: Human): Promise<Overview> {
+    const { toSign } = await this.ok(who, call.SAVINGS_OFF);
+    await this.ok(who, call.SAVINGS_OFF_SIGN, { body: { signature: (await this.signed(who, toSign))[0]?.signature } });
+    return this.look(who, 'it to be off', (seen) => seen.state === 'off' && !seen.canSignStop);
+  }
   /** Looks after this person's level as often as it takes to begin a wait and to end it. Whatever could move by itself has moved after that. */
   async rounds(who: Human): Promise<void> {
     if (this.running === null) throw new Error('nothing runs');
