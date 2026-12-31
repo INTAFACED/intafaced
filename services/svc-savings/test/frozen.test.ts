@@ -51,6 +51,8 @@ it('asks a last time right before it goes out', async () => {
   await w.rounds(ben);
   expect(await w.has(ben)).toBe(usd(600));
   expect(await w.runs(ben, 'in')).toBe(1);
+  // What had been set aside for it is free again at once, for whatever they pay themselves.
+  expect(await w.promise(ben, '600')).not.toBeNull();
 });
 
 // Catches: savings that fill the wallet again and again for whoever is emptying it.

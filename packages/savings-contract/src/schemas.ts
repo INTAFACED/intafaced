@@ -115,6 +115,8 @@ export type SavingsState = z.infer<typeof savingsStateSchema>;
 export const overviewSchema = z.object({
   /** The block that everything about money below was read at, and its time by the network's clock. Null: the network can't be seen. */
   asOf: z.object({ block: z.string().regex(/^\d+$/), at: instantSchema }).nullable(),
+  /** Whether they have a wallet here that savings can belong to. Without one there are none, and nothing that couldn't be read. */
+  wallet: z.boolean(),
   coin: z.string(),
   network: z.string(),
   /** Which dollars these are. What the wallet signs is held against it. */

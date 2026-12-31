@@ -1298,7 +1298,7 @@ async function screens(plug: Plug) {
   const nameOf = (page: { k: string }) => Object.values(page).join(' ');
   const [holding, waits, snapshot, saidWas, price, answer, shared, take] = await Promise.all([
     import('./ui/desk/after/Holding'),
-    import('./ui/desk/waits'),
+    import('./ui/desk/waits').then(async (list) => ({ ...list, ...(await import('./ui/desk/waits/cards')) })),
     import('./ui/desk/parts/Snapshot'),
     import('./ui/desk/after/SaidWas'),
     import('./ui/desk/parts/PriceStudy'),

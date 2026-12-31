@@ -38,7 +38,7 @@ const isIn = ({ plan, savings, moves }: Overview): boolean =>
 /** Whoever hears from the savings service says it here. What is no longer there needn't be waited for next time. */
 export function heardOfSavings(user: string, now: Overview): void {
   // While the network can't be seen, nobody says that it is gone.
-  if (now.savings !== null) memory.keep(user, isIn(now) ? now.at.map(low) : []);
+  if (now.savings !== null || !now.wallet) memory.keep(user, now.wallet && isIn(now) ? now.at.map(low) : []);
 }
 
 const reading: Store<Known<Overview> | null> = derive((get) => {

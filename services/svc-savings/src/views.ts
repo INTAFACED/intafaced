@@ -75,6 +75,7 @@ const percent = (millionths: bigint): string => {
 export async function overviewOf(app: App, person: PersonRow | null): Promise<Overview> {
   const { settings, network, sql } = app;
   const base = {
+    wallet: person !== null,
     coin: settings.env.SAVINGS_COIN,
     network: network.at.name,
     dollars: { chainId: network.at.chainId, token: network.dollars.verifyingContract },

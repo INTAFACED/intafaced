@@ -199,7 +199,8 @@ export class Watch {
     const held = await heldFor(this.app, move.user_id);
     if (held === 'frozen' && move.sent_tx === null) {
       const { sql } = this.app;
-      await sql`UPDATE moves SET over = 'frozen' WHERE id = ${move.id} AND over IS NULL AND sent_tx IS NULL`;
+      const [over] = await sql`UPDATE moves SET over = 'frozen' WHERE id = ${move.id} AND over IS NULL AND sent_tx IS NULL RETURNING id`;
+      if (over !== undefined) await letGo(this.app, move);
       if (move.way === 'in') await sql`UPDATE people SET over_since = NULL WHERE user_id = ${move.user_id}`;
     }
     return held === null;

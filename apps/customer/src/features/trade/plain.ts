@@ -15,6 +15,8 @@ export { closeMarketPrice } from './screen/futures/close-prices';
 export {
   entryAnswer,
   entryKeyOf,
+  EXIT_LEG_NAMES,
+  MOST_TARGETS,
   readExitsNow,
   sentTogether,
   signsExitsWithEntry,

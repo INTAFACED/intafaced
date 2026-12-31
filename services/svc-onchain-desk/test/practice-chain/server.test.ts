@@ -117,12 +117,13 @@ it('still knows after a cut what stood at the final block, and what was done bef
   const { blockNumber: done } = await client.waitForTransactionReceipt({ hash });
   const was = await atFinal();
   expect(was.balance).toBe(before);
-  // What somebody did is written down with its block, and blocks in which nothing happens a little later. Thousands of times faster than in life, a cut in
-  // that moment would take minutes along.
-  const seen = await client.getBlockNumber();
+  // A cut may lose empty blocks, and never one in which somebody did something. With this one written down, so is every block that `was` stands on.
+  const later = await client.sendTransaction({ to: localAccount(7).address, value: 1n });
+  const { blockNumber: written } = await client.waitForTransactionReceipt({ hash: later });
+  // What somebody did is written down with its block. Thousands of times faster than in life, a cut in that moment would take minutes along.
   await expect
     .poll(() => (JSON.parse(readFileSync(join(folder, 'kept'), 'utf8')) as { block: number }).block, { timeout: 60_000 })
-    .toBeGreaterThanOrEqual(Number(seen));
+    .toBeGreaterThanOrEqual(Number(written));
   // The last thing it wrote down may be cut off in the middle.
   await end({ cut: true });
   appendFileSync(join(folder, 'kept.past'), '{"block":"0x');

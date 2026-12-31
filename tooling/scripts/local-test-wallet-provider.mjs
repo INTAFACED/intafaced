@@ -55,6 +55,7 @@ export function createTestWalletProvider({
   saved = null,
   onChange = () => {},
   noPasskey = false,
+  mayGo = async () => true,
 }) {
   const ticketKey = saved?.ticketKey ?? random(32).toString('hex');
   const allowed = new Set(origins);
@@ -286,6 +287,9 @@ export function createTestWalletProvider({
       const gas = BigInt(await rpc('eth_estimateGas', [call]));
       const gasPrice = BigInt(await rpc('eth_gasPrice', []));
       const tip = BigInt(await rpc('eth_maxPriorityFeePerGas', []));
+      // The last thing before it is signed and sent. No answer is a no, and nothing went out.
+      const goes = await mayGo({ userId: w.ownerRef, chainId: tx.chainId, from: w.address, to: tx.to, data: tx.data }).catch(() => false);
+      if (goes !== true) return { status: 409, body: { error: 'kept_back' } };
       const raw = await accounts.privateKeyToAccount(w.privateKey).signTransaction({
         type: 'eip1559',
         chainId: tx.chainId,
@@ -394,6 +398,28 @@ export function walletNodeUrls(raw) {
   return parsed;
 }
 
+/**
+ * What goes to the protected account of this stack is asked about at svc-protocol first: it stays here while its person has frozen their account, or while
+ * nobody can say whether they have. Which contract that is stands in the record of the stack's chain, read each time because a new chain has a new one.
+ */
+export function asksFirst({ chainRecord, url, secret, timeoutMs = 6_000, signs = null }) {
+  return async ({ userId, chainId, from, to, data }) => {
+    const { accountKeeper } = fs.existsSync(chainRecord) ? JSON.parse(fs.readFileSync(chainRecord, 'utf8')) : {};
+    if (!accountKeeper || accountKeeper.toLowerCase() !== to.toLowerCase()) return true;
+    signs ??= (await import(pathToFileURL(path.join(REPO, 'packages', 'contracts', 'dist', 'service-auth.js')).href))
+      .serviceAuthHeadersForBody;
+    const body = JSON.stringify({ userId, chainId, from, data });
+    const res = await fetch(`${url}/internal/protected-account/kept-back`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...signs('local-test-stack', secret, body) },
+      body,
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return res.status === 200 && (await res.json())?.held === null;
+  };
+}
+
 export async function serveTestWalletProvider({
   host,
   port,
@@ -404,6 +430,7 @@ export async function serveTestWalletProvider({
   rpcUrl,
   rpcUrls = {},
   noPasskey = false,
+  asks = null,
 }) {
   refuseTestProviderOutsideTest(appEnv);
   let saved = null;
@@ -421,6 +448,7 @@ export async function serveTestWalletProvider({
     nodes: Object.fromEntries(Object.entries(rpcUrls).map(([id, url]) => [id, chainRpc(url)])),
     saved,
     noPasskey,
+    ...(asks ? { mayGo: asksFirst(asks) } : {}),
     onChange: keep,
   });
   // A page that is open keeps its ticket through a restart.

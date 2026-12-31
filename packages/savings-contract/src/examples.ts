@@ -36,6 +36,7 @@ const holding = (more: Partial<Holding> = {}): Holding => ({
 });
 const on: Overview = {
   asOf: { block: '1200', at: T0 },
+  wallet: true,
   coin: 'USDC',
   network: 'Base Sepolia',
   dollars: { chainId: 84532, token: `0x${'d0'.repeat(20)}` },
@@ -87,6 +88,8 @@ export const overviews = {
   },
   /** The network can't be seen. No sum is said, and none is nothing. */
   unseen: { ...on, asOf: null, free: null, savings: null, rate: null },
+  /** Their wallet is one of another app, and savings only belong to one of ours. */
+  noWallet: { ...on, asOf: null, wallet: false, state: 'off', plan: null, free: null, savings: null, rate: null, moves: [] },
 } as const satisfies Readonly<Record<string, Overview>>;
 
 const out = (state: Move['state'], more: Partial<Move> = {}) => move(7, state, { way: 'out', because: 'payment', amount: '500', ...more });

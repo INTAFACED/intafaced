@@ -145,6 +145,7 @@ export const plug = partial<Plug>({
   } as never,
   replay: (() => null) as never,
   since: (() => live('12')) as never,
+  notes: { read: live(partial({ of: new Map(), planned: new Map(), setups: [] })) } as never,
   money: partial<Money>({
     trades,
     gaps: live([]),
