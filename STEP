@@ -1,5 +1,3 @@
-await t.go('/your-ai').catch(e=>console.log('go', String(e).slice(0,300)));
+await t.go('/your-ai');
 await page.waitForTimeout(3000);
-console.log(page.url().replace(/^https?:\/\/[^/]+/,''));
-console.log((await page.locator('main').first().innerText()).slice(0,2500));
-await t.snap('ai-start');
+return { url: page.url().replace(/^https?:\/\/[^/]+/,''), text: (await page.locator('main').first().innerText()).slice(0,2500) };
