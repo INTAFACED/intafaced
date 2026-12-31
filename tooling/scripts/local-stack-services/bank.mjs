@@ -92,6 +92,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     BANK_WALLET_PROOF_VALID_DAYS: '180',
     BANK_ADDRESS_APPROVAL_LINK_MINUTES: '30',
     BANK_TEST_PARTNER: 'test',
+    BANK_WEEKLY_PAYDAY: 'on',
     ...(PUBLIC_ORIGIN
       ? { BANK_TEST_PARTNER_WRITES: 'tools', BANK_TEST_PARTNER_LABEL: publicName(PUBLIC_ORIGIN, 'TEST partner bank') }
       : {}),
