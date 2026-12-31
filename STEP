@@ -1,1 +1,8 @@
-return (await page.locator('body').innerText()).slice(0, 3000);
+const out = [];
+const panel = async (label) => { await page.waitForTimeout(3500); await t.snap(label); out.push(label + ' :: ' + page.url() + '\n' + (await page.locator('body').innerText()).slice(0, 2600)); };
+await page.getByText('What your wins can pay for').click(); await panel('gh-wins-pay');
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByText('Pay somebody', { exact: true }).click(); await panel('gh-pay-somebody');
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByText('Spending', { exact: true }).first().click(); await panel('gh-spending');
+return out.join('\n=====\n');
