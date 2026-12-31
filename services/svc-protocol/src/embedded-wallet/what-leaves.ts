@@ -59,7 +59,8 @@ function paidByTransaction({ chainId, from, to, value, data, nonce }: Transactio
   if (own > 0n) return { ...pays, to: to.toLowerCase(), coin: { chainId, token: null }, amount: own };
   const right = decoded(RIGHTS, data);
   // The contract for protected accounts takes money in for the person themselves.
-  if (right !== null) return right.functionName === 'approve' && right.args[0].toLowerCase() === keeper?.toLowerCase() ? null : 'lets fetch';
+  if (right !== null)
+    return right.functionName === 'approve' && right.args[0].toLowerCase() === keeper?.toLowerCase() ? null : 'lets fetch';
   const call = decoded(erc20Abi, data);
   if (call?.functionName !== 'transfer' && call?.functionName !== 'transferFrom') return null;
   const [who, units] = call.functionName === 'transfer' ? call.args : [call.args[1], call.args[2]];
@@ -81,8 +82,17 @@ const said = (json: string): Readonly<Record<string, unknown>> => {
   }
 };
 
-function paidBySignature({ primaryType, from, message }: Extract<Act, { is: 'typed' }>): Pays | null {
+type Typed = Extract<Act, { is: 'typed' }>;
+/** Only the fields that its type names are signed. Whatever else a page writes into the message, the exchange never sees. */
+function signedOf({ primaryType, types, message }: Typed): Readonly<Record<string, unknown>> {
+  const fields = z.array(z.object({ name: z.string() })).safeParse(types[primaryType]);
+  return Object.fromEntries((fields.data ?? []).flatMap(({ name }) => (Object.hasOwn(message, name) ? [[name, message[name]]] : [])));
+}
+
+function paidBySignature(act: Typed): Pays | null {
+  const { primaryType, from } = act;
   if (FETCHED.test(primaryType)) return 'lets fetch';
+  const message = signedOf(act);
   const wallet = from.toLowerCase();
   // A swap whose other coin goes to somebody else.
   if (primaryType === 'Order') {

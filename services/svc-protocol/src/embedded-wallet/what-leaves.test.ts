@@ -12,15 +12,18 @@ const ask = vi.fn<LeavesDoor['ask']>();
 const dollars = { chainId: 84_532, token: DOLLARS };
 const ELSEWHERE = { chainId: 421_614, token: OTHER_COIN, to: `0x${'08'.repeat(20)}` } as const;
 const own = { trading: [{ ...dollars, to: TRADING }, ELSEWHERE], spending: testSpending };
-const KEEPER = `0x${'6e'.repeat(20)}`;
+const KEEPER = `0x${'6e'.repeat(20)}` as const;
 const pays = (act: Act) => whatLeaves({ door: { ask }, dollars, own, keeperOn: () => KEEPER })(ME, act);
 const typed = (primaryType: string, message: Readonly<Record<string, unknown>> = {}): Act => ({
   is: 'typed',
   from: MINE,
   primaryType,
-  types: {},
+  types: { [primaryType]: Object.keys(message).map((name) => ({ name, type: 'string' })) },
   message,
 });
+/** A page that writes something beside what is signed. */
+const beside = (act: Act, more: Readonly<Record<string, unknown>>): Act =>
+  act.is === 'typed' ? { ...act, message: { ...act.message, ...more } } : act;
 const goes = (more: Partial<Transaction>): Act => ({
   is: 'transaction',
   chainId: 84_532,
@@ -65,18 +68,23 @@ it.each<[string, Act, string | null]>([
 });
 
 it('asks before it signs something that lets others fetch dollars, and counts nothing for it: whoever takes that in counts it', async () => {
-  const right = (call: string, ...args: readonly unknown[]) =>
-    goes({ data: encodeFunctionData({ abi: parseAbi([`function ${call}`]), args } as never) });
+  const abi = parseAbi([
+    'function approve(address, uint256)',
+    'function increaseAllowance(address, uint256)',
+    'function setApprovalForAll(address, bool)',
+    'function approve(address, address, uint160, uint48)',
+  ]);
+  const right = (data: Hex): Act => goes({ data });
   for (const act of [
     typed('TransferWithAuthorization'),
     typed('ReceiveWithAuthorization'),
     typed('Permit'),
     typed('PermitWitnessTransferFrom'),
     typed('Order', { receiver: SHOP.toUpperCase().replace('0X', '0x') }),
-    right('approve(address,uint256)', SHOP, 1n),
-    right('increaseAllowance(address,uint256)', SHOP, 1n),
-    right('approve(address,address,uint160,uint48)', DOLLARS, SHOP, 1n, 1),
-    right('setApprovalForAll(address,bool)', SHOP, true),
+    right(encodeFunctionData({ abi, functionName: 'approve', args: [SHOP, 1n] })),
+    right(encodeFunctionData({ abi, functionName: 'increaseAllowance', args: [SHOP, 1n] })),
+    right(encodeFunctionData({ abi, functionName: 'approve', args: [DOLLARS, SHOP, 1n, 1] })),
+    right(encodeFunctionData({ abi, functionName: 'setApprovalForAll', args: [SHOP, true] })),
   ]) {
     ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
     expect(await pays(act)).toBe('off');
@@ -88,7 +96,7 @@ it('asks before it signs something that lets others fetch dollars, and counts no
     typed('Order', { receiver: `0x${'0'.repeat(40)}` }),
     typed('Order'),
     typed('Agent'),
-    right('approve(address,uint256)', KEEPER, 1n),
+    right(encodeFunctionData({ abi, functionName: 'approve', args: [KEEPER, 1n] })),
   ])
     expect(await pays(act)).toBeNull();
   expect(ask).not.toHaveBeenCalled();
@@ -127,6 +135,28 @@ it.each<[string, (to: string) => Act, string | null]>([
   expect(await pays(to(MINE.toUpperCase().replace('0X', '0x')))).toBeNull();
   if (amount !== null) expect(await pays(to(testSpending(ME)))).toBeNull();
   expect(ask).not.toHaveBeenCalled();
+});
+
+// Catches: a stranger who is paid while the gate reads the owner's own address, or another coin, out of a field that nobody signs.
+it('reads only what is signed, whatever stands beside it', async () => {
+  const wire = { token: 'USDC', amount: '5', destinationRecipient: SHOP, nonce: 1 };
+  for (const act of [
+    beside(exchange('SendToEvmWithData', wire), { destination: MINE }),
+    beside(exchange('Withdraw', { destination: SHOP, amount: '5', time: 1 }), { token: 'X', destinationRecipient: MINE, nonce: 2 }),
+    beside(exchange('UsdSend', { destination: SHOP, amount: '5', time: 1 }), { token: 'X' }),
+  ]) {
+    ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
+    expect(await pays(act)).toBe('off');
+    expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: { from: 'trading', wallet: MINE, nonce: 1, to: SHOP, amount: '5' } });
+  }
+  ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
+  expect(await pays(beside(typed('Order', { receiver: SHOP }), { taker: MINE }))).toBe('off');
+  // Without the names of its fields nobody can tell whom it pays, so nobody says yes.
+  ask.mockClear().mockRejectedValue(new Error('no answer'));
+  for (const types of [{}, { 'HyperliquidTransaction:Withdraw': 'destination' }]) {
+    const nameless = exchange('Withdraw', { destination: MINE, amount: '5', time: 1 });
+    expect(await pays(nameless.is === 'typed' ? { ...nameless, types } : nameless)).toBe('limit unanswered');
+  }
 });
 
 it('asks nobody about what the exchange moves within trading', async () => {
