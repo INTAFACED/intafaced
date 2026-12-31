@@ -4960,6 +4960,11 @@ export class UserVenueDoor {
         if (!recorded.recorded) return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(p, recorded.outcome) };
         throw markedBeforeSending(held);
       }
+      // Its answer was lost, and by now something that trades by itself can have this account. It would open beside that.
+      if (row.signature && !(await this.deps.store.mayGoAgain(signed, this.deps.now()))) {
+        const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'already_submitted' };
+        return { actionKey: key, outcome, readBack: readBackOf(p, outcome) };
+      }
       // Only after this exit has been authorised and recorded. The practice exchange also
       // checks any piece that was signed before the schedule could be turned off.
       const exit = p.intent;
