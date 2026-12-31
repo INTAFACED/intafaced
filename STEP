@@ -1,19 +1,22 @@
-const IDEAS = ["pick up BTC when RSI is below 30, only on Fridays, sell when RSI is above 70, stop 5%", "jump in on SOL at the New York open on Mondays, sell at the close, stop 3%", "half of my money into ETH when the last 5 candles were all red, sell after 2 days, stop 4%", "Short BTC when the 14 RSI is above 70 with 5 times leverage, cover when it is below 50, stop 3%", "Buy BTC when the 14 RSI is below 30, sell when it is above 60, no stop loss", "Buy ETH when it drops 5% in a day, sell when it is up 5 cents, stop 3%", "Buy BTC at 2 at night, sell after 6 hours, stop 3%"];
+const ph = await home('phone');
+await ph.go('/lab').catch(async () => { await ph.page.goto(new URL('/lab', ph.page.url()).href); });
+await ph.page.waitForTimeout(3000);
+const IDEAS = ["grab ETH when it drops 5% since yesterday, sell when it's up 4, stop 3", "ape into SOL when RSI is under 30, sell when RSI is over 70, stop 5%", "load up on BTC when it closes 7% below this week's high, only on Fridays, sell at the close on Thursday, stop 5%", "Buy DOGE when it is cheaper than 50 cents, sell after 1 day, stop 20 basis points", "Short BTC when the 14 RSI is above 70, cover when it is up 5 cents, stop 3%", "Buy BTC every night at 2, sell after 6 hours, stop 3%"];
 const out = [];
-const box = page.locator('textarea').first();
+const box = ph.page.locator('textarea').first();
 for (const [i, idea] of IDEAS.entries()) {
-  const no = page.getByRole('button', { name: 'No, change the words' });
-  if (await no.isVisible().catch(() => false)) { await no.click(); await page.waitForTimeout(600); }
+  const no = ph.page.getByRole('button', { name: 'No, change the words' });
+  if (await no.isVisible().catch(() => false)) { await no.click(); await ph.page.waitForTimeout(600); }
   await box.fill(idea);
-  const before = await page.locator('body').innerText();
-  await page.getByRole('button', { name: 'Read it back to me' }).click();
-  await page.getByRole('button', { name: 'No, change the words' }).waitFor({ timeout: 15000 }).catch(() => {});
-  await page.waitForTimeout(800);
-  const all = await page.locator('body').innerText();
+  const before = await ph.page.locator('body').innerText();
+  await ph.page.getByRole('button', { name: 'Read it back to me' }).click();
+  await ph.page.getByRole('button', { name: 'No, change the words' }).waitFor({ timeout: 15000 }).catch(() => {});
+  await ph.page.waitForTimeout(800);
+  const all = await ph.page.locator('body').innerText();
   const a = all.indexOf('This is what will be tested');
   const part = a >= 0 ? all.slice(a, all.indexOf('With what', a)) : all.slice(all.indexOf('Your idea, in your own words'), all.indexOf('Your idea, in your own words') + 900);
   out.push('>> ' + idea + '\n' + part.split('\n').filter((l) => !/^Not all past|^This is what|^One position|^Market:.*$^/.test(l)).join(' | '));
-  
-  if (i >= 3 && i <= 5) await t.snap('gh-offer' + i);
+  if (i === 5) await ph.snap('gh-night');
+  if (i === 4) await ph.snap('gh-short');
 }
 return out.join('\n');
