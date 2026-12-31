@@ -1,0 +1,8 @@
+const seen = new Map();
+const on = async (r) => { const u = new URL(r.url()); if (/trateg|together/.test(r.url())) seen.set(u.pathname + ' ' + u.search.slice(0, 500), (await r.text().catch(() => '')).slice(0, 300)); };
+page.on('response', on);
+await page.reload();
+await page.waitForTimeout(12000);
+page.off('response', on);
+print([...seen].map((x) => x.join(' => ')).join('\n'));
+print((await page.locator('body').innerText()).slice(0, 700));
