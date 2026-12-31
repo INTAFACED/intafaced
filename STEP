@@ -1,3 +1,7 @@
-const { limit } = await import(`${process.cwd()}/tooling/life/limit.mjs`);
-const { faults } = await limit({ t, kit, print, ...{} });
-if (faults.length) throw new Error(`${faults.length} things don't hold`);
+const fs = await import('node:fs');
+const path = await import('node:path');
+const { localStackState } = await import(`${process.cwd()}/tooling/scripts/local-test-facts.mjs`);
+const dir = path.join(localStackState(), 'logs');
+print(fs.readdirSync(dir).join(' '));
+const text = fs.readFileSync(path.join(dir, 'life-svc-bank.log'), 'utf8');
+print(text.slice(-3500));
