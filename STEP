@@ -1,8 +1,28 @@
-await t.go('/money');
-const out = await t.out(500);
-await page.goto('https://app.local-test.invalid/my/savings');
+await page.waitForTimeout(20000);
+await page.goto('https://app.local-test.invalid/uc/account');
+await t.draws(30);
+await page.getByRole('button', { name: /^Freeze everything/ }).click();
+await t.draws(10);
+const b = page.getByRole('button', { name: 'Hold to freeze with my passkey' });
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
+await t.draws(30); await page.waitForTimeout(3000);
+await page.goto('https://app.local-test.invalid/login?redirect=%2Fmy%2Fsavings');
+await t.draws(30);
+await page.getByRole('textbox', { name: /Email, phone or handle/ }).fill('trader_198a43402c8b');
+await page.getByRole('button', { name: 'Passkey', exact: true }).click();
+await t.draws(60); await page.waitForTimeout(3000);
+const go = page.getByRole('button', { name: 'Go on' });
+if (await go.count()) await go.click();
+await t.draws(30);
+if (!page.url().includes('/my/savings')) { await page.goto('https://app.local-test.invalid/my/savings'); }
 await t.draws(40);
-await page.getByRole('button', { name: 'Switch on' }).click();
-await t.draws(60); await page.waitForTimeout(15000);
-await t.snap('savings-on');
-return JSON.stringify(out).slice(0,200) + '\n' + (await page.locator('body').innerText()).slice(0,1400);
+const read = async () => {
+  const c = page.getByRole('button', { name: /^Change it$/ }), o = page.getByRole('button', { name: /^Switch off/ });
+  return 'change=' + (await c.count()) + ((await c.count()) ? ' disabled=' + (await c.isDisabled()) : '') + ' off=' + (await o.count()) + ((await o.count()) ? ' offDisabled=' + (await o.isDisabled()) : '');
+};
+const before = await read();
+await page.getByRole('textbox', { name: 'Stays ready in your wallet' }).fill('150');
+await t.draws(10);
+const after = await read();
+await t.snap('savings-frozen-on');
+return before + '\n' + after + '\n' + (await page.locator('body').innerText()).slice(0,1400);
