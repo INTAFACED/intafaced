@@ -229,6 +229,11 @@ export async function playDay(options: DayOptions): Promise<Day> {
       if (dice.chance(0.05) && parts.every((part) => part.front.late.length === 0)) book.say(people.rename(dice));
       if (dice.chance(0.7)) await network();
       if (dice.chance(0.6)) await rounds(400);
+      // It comes back by itself after a while: a day in which nobody can say that nothing is frozen is a day in which hardly anything is paid.
+      if (people.freezes !== 'fine' && dice.chance(0.25)) {
+        people.freezes = 'fine';
+        book.say('whoever knows about a freeze is fine');
+      }
       for (const s of stations) {
         if (dice.chance(0.5)) s.plan(null);
         if (!s.on && dice.chance(0.7)) await starts(s);

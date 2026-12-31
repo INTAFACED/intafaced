@@ -773,7 +773,12 @@ export class GetPaid implements Part {
       );
   }
 
-  begins = (): Promise<void> => this.reading(1);
+  /** Something is sold and bought from the start, so that there is something to give back. */
+  begins = async (): Promise<void> => {
+    await this.reading(1);
+    const { dice, people } = this.town;
+    for (let i = 0; i < 2; i++) await this.buy(await this.sells(dice.one(people.all)));
+  };
   looks = async (): Promise<void> => {
     await this.reading(0.5);
     this.holds();
