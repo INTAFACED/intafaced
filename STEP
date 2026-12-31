@@ -1,0 +1,4 @@
+const say=async(q)=>{try{print(q,'=>',String(await t.ask(q)).replace(/\s*\n\s*/g,' | ').slice(0,260));}catch(e){print('BAD',q,String(e).slice(0,200));}};
+await t.long('BTC',500);
+for(const q of ['sell my btc over 30 minutes','sell $200 of my btc','sell half my btc','buy $5000 of btc over 30 minutes','what did i really make'])await say(q);
+print(kit.bookLine(await kit.venueBook(user)));
