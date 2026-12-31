@@ -1,7 +1,5 @@
-t = await home('phone'); const p = t.page; await goAi(t, p); await p.waitForTimeout(3000); await t.snap('g2-match');
-await p.locator('button:visible', { hasText: /^4 hours$/ }).click(); await p.locator('button:visible', { hasText: /They match/ }).click(); await p.waitForTimeout(5000);
-const made = await globalThis.ai('test', { market: 'SOL', interval: '1h', days: 90, rule: 'sma_cross', fast: 10, slow: 30, money: '200', order: '50', stopPercent: '3' });
-await p.waitForTimeout(8000); await t.snap('g2-idea');
+const p = (await home('phone')).page; t = await home('phone'); await goAi(t, p); await t.snap('g2-before');
 const a = (await p.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).slice(0,900);
-await p.locator('button:visible', { hasText: 'Test the first 63 days' }).click(); await p.waitForTimeout(18000); await t.snap('g2-tested');
-return { made: made.ok, a, b: (await p.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).slice(0,1100) };
+await p.locator('button:visible', { hasText: 'Connect another one' }).click(); await p.waitForTimeout(5000); await t.snap('g2-match');
+const b = (await p.evaluate(() => document.body.innerText.replace(/\n+/g,' | ')));
+return { a, b: b.slice(Math.max(0, b.indexOf('Another one')-200), b.indexOf('Another one')+500), shown: await p.locator('.ai-words li').allInnerTexts(), lap: await page.locator('.ai-words li').allInnerTexts() };
