@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:'Check it before it trades'}).click(); await page.waitForTimeout(8000); await t.snap('run-check');
+const h=page.getByRole('button',{name:'Hold to let it trade anyway'});
+await h.scrollIntoViewIfNeeded(); await h.hover(); await page.mouse.down(); await page.waitForTimeout(6000); await page.mouse.up();
+await page.waitForTimeout(20000); await t.snap('run-started');
 const s=await page.evaluate(()=>document.body.innerText);
-return page.url().replace(/\?.*/,'')+'\n'+s.slice(s.indexOf('Activity'),s.indexOf('Activity')+1500)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(-400);
+return (await page.evaluate(()=>new Date().toISOString().slice(11,19)))+'\n'+s.slice(s.indexOf('Activity'),s.indexOf('It asks you to pay')).slice(0,1200)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(-400);
