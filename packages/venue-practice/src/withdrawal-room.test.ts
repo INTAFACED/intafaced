@@ -302,7 +302,9 @@ it('lets no more leave an account beside than the trade kept there can spare, an
   expect(most).toBeGreaterThan(a('100'));
   expect(most).toBeLessThan(free);
   await expect(signed(w, who, move(most + a('1')))).rejects.toThrow(
-    `The trades on this account can spare up to ${formatAmount(most)} USDC. For the rest, close what is open there first.`,
+    new RegExp(
+      `The trades on this account can spare up to ${formatAmount(most)} USDC\\. Your BTC trade needs \\$[\\d,.]+ more behind it, .* For the rest, close what is open there first\\.`,
+    ),
   );
   expect(await send(w, who, move(most))).toMatchObject(ok);
   expect(await isBehind()).toBe(true);
@@ -318,6 +320,76 @@ it('lets no more leave an account beside than the trade kept there can spare, an
   w.now += 61_000;
   expect(await send(w, who, move(a(await money(w, beside))))).toMatchObject(ok);
   expect(await money(w, beside)).toBe('0');
+});
+
+// Catches: thousands of dollars kept back beside trades that all have their stop, with no word about why.
+it('says why less may leave where every trade has its stop, and takes the reason away with the trades', async () => {
+  const w = world({ start: '10000', venueId });
+  const who = customer('stopped-trades');
+  w.live('BTC', { bid: '50000', ask: '50000' });
+  w.live('HYPE', { bid: '60', ask: '60' });
+  const summary = async () => overWire((await w.venue.accountSummary(who.account)).value);
+  const sent = async (intent: Parameters<typeof send>[2]) =>
+    expect(await send(w, who, intent)).toMatchObject({ accepted: true, definite: true });
+  /** The one reason. Its dollars are what really stays, to the cent. */
+  const why = async () => {
+    const { free, withdrawable, heldBack = [] } = await summary();
+    expect(heldBack).toHaveLength(1);
+    const [{ what, symbol, upTo, words }] = heldBack as [(typeof heldBack)[number]];
+    const stays = free - (withdrawable ?? a('0'));
+    expect(stays).toBeGreaterThan(a('100'));
+    expect(upTo).toBeGreaterThanOrEqual(stays);
+    expect(upTo).toBeLessThan(stays + a('0.01'));
+    const said = /\$([\d,]+\.\d\d) /.exec(words)?.[1] ?? '';
+    expect(a(said.replaceAll(',', ''))).toBe(upTo);
+    return { what, symbol, words: words.replace(said, '…') };
+  };
+  await sent({ kind: 'update_leverage', symbol: BTC, leverageBps: 100000, marginMode: 'cross' });
+  await sent(market('buy', { amount: '0.5', price: '50500' }));
+  await sent(exit('stop_loss', 'sell', { amount: '0.5', at: '47000' }));
+  expect(await why()).toEqual({
+    what: 'trade',
+    symbol: BTC,
+    words: 'Your BTC trade needs $… more behind it, or the exchange could close it before its auto-sell does.',
+  });
+
+  // An auto-close at a price that may be missed keeps its own part. The trade beside it still needs some, and that is said as well.
+  await sent({ kind: 'update_leverage', symbol: 'HYPE-PERP', leverageBps: 50000, marginMode: 'cross' });
+  await sent(market('sell', { symbol: 'HYPE-PERP', amount: '20', price: '59' }));
+  const loose = exit('stop_loss', 'buy', { symbol: 'HYPE-PERP', amount: '20', at: '63', price: '64' });
+  await sent(loose);
+  expect((await summary()).heldBack).toMatchObject([
+    { what: 'trade', symbol: 'HYPE-PERP', words: expect.stringContaining('may never fill') },
+    {
+      what: 'trade',
+      symbol: BTC,
+      upTo: null,
+      words: 'Your BTC trade needs some of it behind it too, or the exchange could close it before its auto-sell does.',
+    },
+  ]);
+  await sent({ kind: 'cancel_order', symbol: 'HYPE-PERP', clientOrderKey: loose.clientOrderKey });
+  await sent(exit('stop_loss', 'buy', { symbol: 'HYPE-PERP', amount: '20', at: '63', price: '69.3' }));
+  expect(await why()).toEqual({
+    what: 'trade',
+    symbol: null,
+    words: 'Your 2 trades need $… more behind them, or the exchange could close one before its auto-close or auto-sell does.',
+  });
+
+  await sent(market('sell', { amount: '0.5', price: '49000', reduceOnly: true }));
+  await sent(market('buy', { symbol: 'HYPE-PERP', amount: '20', price: '61', reduceOnly: true }));
+  const after = await summary();
+  expect(after.withdrawable).toBe(after.free);
+  expect(after.heldBack).toBeUndefined();
+
+  // Above 10× the exchange itself lets go less than lies free, and the reason names all that stays.
+  await sent({ kind: 'update_leverage', symbol: BTC, leverageBps: 400000, marginMode: 'cross' });
+  await sent(market('buy', { amount: '0.5', price: '50500' }));
+  await sent(exit('stop_loss', 'sell', { amount: '0.5', at: '49500' }));
+  expect(await why()).toEqual({
+    what: 'trade',
+    symbol: BTC,
+    words: 'Your BTC trade needs $… more behind it, or the exchange could close it before its auto-sell does.',
+  });
 });
 
 // Catches: all the free money of an account held back because one small order waits, or one small trade has no auto-sell, and nobody told why.
