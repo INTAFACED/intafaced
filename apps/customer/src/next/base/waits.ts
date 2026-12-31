@@ -7,7 +7,10 @@ import { clockTime, dayDate } from './shared.ts';
  * leaves with a rule instead of a stop has no protection, and has to read that here.
  */
 export function whileAway({ until, ask, currentTerms }: Pick<WaitLook, 'until' | 'ask' | 'currentTerms'>): string {
-  const watched = `We watch until ${dayDate(until)} ${clockTime(until)}, also while this page is closed.`,
+  const watched =
+      until === null
+        ? 'We watch, also while this page is closed.'
+        : `We watch until ${dayDate(until)} ${clockTime(until)}, also while this page is closed.`,
     does = ask?.draft?.do;
   if (ask && !does) return `${watched} Then we tell you.`;
   const asks = `${watched} Then we ask you: nothing is sent without your yes.`;

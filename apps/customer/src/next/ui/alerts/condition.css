@@ -140,6 +140,16 @@
     opacity: 0.45;
   }
 }
+.cond-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  & button {
+    height: calc(var(--cond-h) - 8px);
+    padding: 0 9px;
+    background: var(--cond-fill);
+  }
+}
 /* A finger needs more room than a mouse, and a phone zooms into a field with small letters. */
 .sh-body .cond {
   --cond-h: 44px;

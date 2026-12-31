@@ -8,6 +8,8 @@ import { useLive, useNow } from '../../base/use-live.ts';
 import { still } from '../../base/known.ts';
 import type { Candle, Known, Market, Plug } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
+import type { WaitLook } from '../../plug/waits.ts';
+import { whileAway } from '../../base/waits.ts';
 import {
   against,
   askOf,
@@ -136,6 +138,41 @@ function Study({ side, change }: { side: WatchSide; change: (next: WatchSide) =>
   );
 }
 
+/** The order that gets ready: one line as in Search, what it does, and what nobody should find out later. */
+function Then({ act, look, order }: { act: string; look: WaitLook | null; order: (act: string) => void }): JSX.Element {
+  return (
+    <>
+      <input
+        aria-label="The order"
+        placeholder="buy $500 stop 2%"
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={90}
+        value={act}
+        onChange={(e) => order(e.target.value)}
+      />
+      {look?.next.length ? (
+        <div className="cond-next">
+          {look.next
+            .filter((x) => x !== 'tell me')
+            .map((x) => (
+              <button type="button" key={x} onClick={() => order(x)}>
+                {x}
+              </button>
+            ))}
+        </div>
+      ) : null}
+      {look && (look.ask || act.trim()) ? (
+        <p className="cond-says">
+          <b>{look.ask ? capital(look.act) : look.problem}</b>
+          {look.ask ? <span>{[look.effect, look.warns, whileAway(look)].filter(Boolean).join(' ')}</span> : null}
+        </p>
+      ) : null}
+    </>
+  );
+}
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
 export interface ConditionProps {
   readonly plug: Plug;
   readonly market: Market;
@@ -144,12 +181,16 @@ export interface ConditionProps {
   /** The alert that is changed. Without it a new one is set. */
   readonly edits?: Alert;
   readonly done: (alert: Alert) => void;
+  /** An order waits for it now. Without this the form only sets alerts. */
+  readonly waits?: (words: string) => void;
   readonly close?: () => void;
 }
-export function Condition({ plug, market, first, edits, done, close }: ConditionProps): JSX.Element {
+export function Condition({ plug, market, first, edits, done, waits, close }: ConditionProps): JSX.Element {
   const [d, set] = useState<Draft>(() => first ?? begin({ is: 'study', id: 'rsi', set: [14], line: 0 })),
     [said, say] = useState<string | null>(null),
     [saves, save] = useState(false),
+    /** What to do then, as one types it. Null: only tell me. */
+    [act, order] = useState<string | null>(null),
     gone = useRef(false);
   useEffect(() => {
     gone.current = false;
@@ -174,7 +215,20 @@ export function Condition({ plug, market, first, edits, done, close }: Condition
       const asks = watchOf(d);
       return asks && would(asks, candles, now);
     }, [d, candles, now]);
+  const orders = !edits && waits && plug.waits && market.kind === 'perp' ? plug.waits : null,
+    then = orders && act !== null && watch ? orders.then(watch, act, market.id) : null,
+    ready = act === null ? !!ask && !problem : !!then?.ask;
+  const wait = async (): Promise<void> => {
+    if (!orders || !then?.ask || saves) return;
+    save(true);
+    say(null);
+    const answer = await orders.make(then.ask).finally(() => save(false));
+    if (gone.current) return;
+    if ('refused' in answer) say(answer.words);
+    else waits?.(`When ${then.words}: ${then.act}. You are asked first.`);
+  };
   const go = async (): Promise<void> => {
+    if (act !== null) return wait();
     if (!ask || problem || saves || !plug.daily) return;
     save(true);
     say(null);
@@ -267,24 +321,43 @@ export function Condition({ plug, market, first, edits, done, close }: Condition
           />
         </>
       )}
-      <Either
-        label="How often"
-        value={d.again ? 'again' : 'once'}
-        of={[
-          ['once', 'Once'],
-          ['again', 'Every time'],
-        ]}
-        change={(x) => put({ again: x === 'again' })}
-      />
-      <input
-        className="cond-note"
-        aria-label="Your own words"
-        placeholder="Your own words"
-        autoComplete="off"
-        maxLength={200}
-        value={d.note}
-        onChange={(e) => put({ note: e.target.value })}
-      />
+      {orders ? (
+        <Either
+          label="What happens then"
+          value={act === null ? 'tell' : 'order'}
+          of={[
+            ['tell', 'Tell me'],
+            ['order', 'Get an order ready'],
+          ]}
+          change={(x) => {
+            order(x === 'tell' ? null : (act ?? ''));
+            say(null);
+          }}
+        />
+      ) : null}
+      {act === null ? null : <Then act={act} look={then} order={order} />}
+      {act === null ? (
+        <>
+          <Either
+            label="How often"
+            value={d.again ? 'again' : 'once'}
+            of={[
+              ['once', 'Once'],
+              ['again', 'Every time'],
+            ]}
+            change={(x) => put({ again: x === 'again' })}
+          />
+          <input
+            className="cond-note"
+            aria-label="Your own words"
+            placeholder="Your own words"
+            autoComplete="off"
+            maxLength={200}
+            value={d.note}
+            onChange={(e) => put({ note: e.target.value })}
+          />
+        </>
+      ) : null}
       <p className="cond-says">
         {watch ? (
           <b>
@@ -302,7 +375,7 @@ export function Condition({ plug, market, first, edits, done, close }: Condition
             : ''}
         </span>
       </p>
-      {said || problem ? (
+      {said || (problem && act === null) ? (
         <p className="cond-no" role="alert">
           {said ?? problem}
         </p>
@@ -313,14 +386,16 @@ export function Condition({ plug, market, first, edits, done, close }: Condition
             Cancel
           </button>
         ) : null}
-        <button type="submit" className="go" disabled={!ask || !!problem || saves}>
+        <button type="submit" className="go" disabled={!ready || saves}>
           {saves
             ? 'Being saved…'
             : edits
               ? edits.state === 'rang' || edits.state === 'ended'
                 ? 'Turn it on again'
                 : 'Save'
-              : 'Set the alert'}
+              : act === null
+                ? 'Set the alert'
+                : 'Let it wait'}
         </button>
       </div>
     </form>

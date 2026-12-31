@@ -4,10 +4,12 @@
  */
 import { WAIT_FRAME_MS, WAIT_LONGEST_MS, type WaitFrame } from '@intafaced/contracts/alert-wait';
 import { plainly } from '../../base/command/numbers';
-import type { Draft, Market, MarketId, Preview, Said, Time } from '../../plug';
-import type { WaitAsk, WaitLook, When } from '../../plug/waits';
+import type { Dec, Draft, Market, MarketId, Preview, Said, Time } from '../../plug';
+import { readCondition, whenOfWatch, type Found } from '../../base/conditions';
+import type { Away, WaitAsk, WaitLook, When } from '../../plug/waits';
 import { called, names, say } from '../say/reader';
-import { ONE, abs, div, mul, num, parse, posOf, text, toStep, usd, ZERO, type Amount, type Look, type Mine } from '../say/seen';
+import { WATCH_FRAME_MS, type Watch } from '@intafaced/contracts/alert-watch';
+import { ONE, abs, div, mul, num, parse, posOf, round, text, toStep, usd, ZERO, type Amount, type Look, type Mine } from '../say/seen';
 import { coinOf } from '../orders/words';
 import { happensAt } from './happens';
 import { actWords, waitsFor } from './words';
@@ -203,6 +205,19 @@ export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: s
     ms.find((m) => m.kind === 'perp' && !m.id.includes(':')) ??
     ms.find((m) => m.kind === 'perp') ??
     ms[0]!;
+  const marketOf = (book: ReturnType<typeof names>) => (word: string) => {
+    const ms = called(word, book);
+    return ms?.length ? pick(ms) : null;
+  };
+  const told =
+    /^\s*(?:please\s+)?(?:(?:tell|alert|notify|ping|warn|remind)(?:\s+me)?)\s+(?=\S)(?!(?:me|if|when|once|whenever|as soon as)\b)/i.exec(
+      line,
+    );
+  // An indicator, funding or open interest: that is no one price, and is read by its own reader.
+  const starts = lead?.[0].length ?? told?.[0].length ?? new RegExp(`^(.*\\S)\\s+${IF}\\s+(?=\\S)`, 'i').exec(line)?.[0].length;
+  const found = starts === undefined || /^\s*what\b/i.test(line) ? null : readCondition(line, starts, marketOf(names(all)));
+  if (found && starts !== undefined && (!told || lead || found.watch || found.market))
+    return onWatch({ mine: s, look, all, now, at: doesAt }, line, here, found, { starts, lead: !!lead, told: !!told && !lead }, pick);
   let r: Read,
     act: string,
     front = '',
@@ -400,6 +415,124 @@ export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: s
     next: [],
   };
 }
+
+/** The same for a condition that was chosen by mouse: only what to do then is typed. A line somebody drew can be waited for this way alone. */
+export function readThen(reads: Reads, watch: Watch, market: Market, act: string): WaitLook {
+  const front = `If ${coinOf(market.id)} ${whenOfWatch(watch).says}`,
+    line = `${front}, ${act}`;
+  const found: Found<Market> = { market, watch, problem: null, next: [], strange: [], end: front.length };
+  const one = onWatch(reads, line, market.id, found, { starts: 0, lead: true, told: false }, (ms) => ms[0]!)!;
+  // Only what stands behind the condition was asked for.
+  return { ...one, next: one.next.map((x) => (x.startsWith(front) ? x.slice(front.length).replace(/^[\s,]+/, '') : x)) };
+}
+
+/** "If eth rsi goes below 30 on 1h, buy $500 stop 2%": the condition is read, and this is what to do then. Nobody knows at which price that will be. */
+function onWatch(
+  { mine: s, look, all, now, at: doesAt }: Reads,
+  line: string,
+  here: MarketId | null,
+  found: Found<Market>,
+  { starts, lead, told }: { starts: number; lead: boolean; told: boolean },
+  pick: (ms: readonly Market[]) => Market,
+): WaitLook | null {
+  const said = line.trim(),
+    after = line.slice(found.end),
+    skip = /^[\s,;:.→-]*(?:then\b[\s,]*)?/i.exec(after)![0].length,
+    before = told
+      ? 'tell me'
+      : line
+          .slice(0, starts)
+          .replace(new RegExp(`[\\s,;]+${IF}\\s+$`, 'i'), '')
+          .trim(),
+    act = lead ? after.slice(skip).trim() : before,
+    left = lead ? '' : after.replace(/[\s,;.!]+$/, '').trim(),
+    front = line.slice(0, found.end).trimEnd();
+  let m = found.market;
+  if (!m && !lead && !told) {
+    // The market may stand only in what to do.
+    const x = say(s, look, all, act, here).parts.find((p) => p.means && called(p.text.toLowerCase(), names(all))),
+      ms = x && called(x.text.toLowerCase(), names(all));
+    if (ms?.length) m = pick(ms);
+  }
+  m ??= here ? look.market(here) : null;
+  const base: WaitLook = { ...EMPTY, words: said, act, market: m?.id ?? null, problem: null, next: [], until: now + WAIT_LONGEST_MS };
+  const whole = (then: string): string =>
+    lead ? `${front}, ${then}` : `${then} ${line.slice(line.length - line.slice(before.length).length).trim()}`;
+  if (found.problem !== null) return { ...base, problem: found.problem, next: found.next.map((x) => `${front}${x}`) };
+  if (left) return { ...base, problem: `I don’t know “${left}”.` };
+  if (!m) return { ...base, problem: 'Which market?' };
+  const mark = look.mark(m.id);
+  const when: When = whenOfWatch(found.watch!),
+    { watch } = when,
+    words = waitsFor(m.id, when),
+    ends = watch.on === 'close' && watch.frame ? (Math.floor(now / WATCH_FRAME_MS[watch.frame]) + 1) * WATCH_FRAME_MS[watch.frame] : null;
+  const sofar: WaitLook = { ...base, words, when, closes: ends };
+  const p = posOf(s, m.id),
+    coin = m.base.toLowerCase();
+  if (!act)
+    return {
+      ...sofar,
+      problem: 'What then?',
+      next: [...(p ? [whole('close half'), whole(`close ${coin}`)] : [whole('buy $500 stop 2%')]), whole('tell me')],
+    };
+  if (TELL.test(act))
+    return {
+      ...sofar,
+      act: 'tell me',
+      until: null,
+      ask: {
+        line: said,
+        market: m.id,
+        when,
+        draft: null,
+        ...(/\b(?:whenever|every time|each time|always)\b/i.test(line) ? { again: true as const } : {}),
+      },
+      warns: AGAIN,
+    };
+  if (new RegExp(`\\b(?:${IF})\\b`, 'i').test(act)) return { ...sofar, problem: 'One “if” in a line.' };
+  if (mark === null) return { ...sofar, problem: `No price for ${m.base} yet.` };
+  const read = (price: Amount): Said =>
+    say(
+      s,
+      shifted(look, m.id, price, (draft) => doesAt(draft, m.id, text(price))),
+      all,
+      act,
+      m.id,
+    );
+  const x = read(mark),
+    wrong = x.problems.find((y) => y.weight === 'stops'),
+    d = x.draft,
+    typing = (wrong?.words ?? '').startsWith('What about ');
+  if (!d || wrong)
+    return { ...sofar, problem: typing ? 'What then?' : (wrong?.words ?? 'What then?'), next: x.next.map((y) => whole(y)).slice(0, 4) };
+  if (d.do === 'withdraw' || d.do === 'leverage' || d.do === 'margin') return { ...sofar, problem: 'Only a trade can wait.' };
+  // The same words at another price: what moves along was said as a distance, and is worked out again when it happens.
+  const other = read(toStep(m, mark + mark / 20n)).draft,
+    moves = (one: 'stop' | 'target' | 'price'): boolean => {
+      const [a, b] = [d, other].map((draft) => (draft && one in draft ? (draft as Record<string, unknown>)[one] : undefined));
+      return a !== undefined && a !== 'none' && a !== 'keep' && a !== b;
+    };
+  if (moves('price')) return { ...sofar, problem: 'Name the price of the order, or leave it out: then it goes at the market.' };
+  if (d.do !== 'open' && (moves('stop') || moves('target')))
+    return { ...sofar, problem: 'Name the price of the stop. Nobody knows where the price will be then.' };
+  const far = (at: Dec): Dec => text(round(div(abs(parse(at) - mark), mark) * 100n, 2)),
+    away: Away =
+      d.do === 'open' ? { ...(moves('stop') ? { stop: far(d.stop) } : {}), ...(moves('target') ? { target: far(d.target) } : {}) } : {};
+  const does = doesAt(d, m.id, text(mark)),
+    no = does.problems.find((y) => y.weight === 'stops');
+  if (no) return { ...sofar, act: actWords(d, look.market, away), does, problem: no.words };
+  const effect = effectOf(d, does, m);
+  return {
+    ...sofar,
+    act: actWords(d, look.market, away),
+    ask: { line: said, market: m.id, when, draft: d, ...(away.stop || away.target ? { away } : {}) },
+    does,
+    effect: effect && `At the price now: ${effect}`,
+    ...termsOf(s, m, d, does),
+    warns: [[...does.problems, ...x.problems].find((y) => y.weight === 'warns')?.words, AGAIN].filter(Boolean).join(' '),
+  };
+}
+const AGAIN = 'If it is so already, it waits for the next time.';
 
 /** An order that waits can't bring a leverage (plan.ts), so what it will use has to be said before it is kept. */
 function termsOf(s: Mine, m: Market, d: Draft, p: Preview): Pick<WaitLook, 'currentTerms'> {

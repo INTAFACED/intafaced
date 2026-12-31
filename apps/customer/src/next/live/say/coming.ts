@@ -30,7 +30,7 @@ const WAITS = new RegExp(`^\\s*${IF}\\s|\\S\\s+${IF}(?:\\s|$)`, 'i');
 /** "Tell me when btc is below 44k" is a price alert, unless a candle has to close there. */
 const TELLS = /^\s*(?:please\s+)?(?:tell|alert|notify|ping|warn|remind|wake|let)\b/i;
 const CANDLE =
-  /\b(?:clos\w*|ends|finishes|settles|hour\w*|hr|dai?ly|day|candle|bar|\d+\s?-?\s?(?:m|h|d|w|min\w*|hrs?|hours?|days?|weeks?))\b/i;
+  /\b(?:rsi|macd|[esw]?ma|average|vwap|bollinger|bands?|funding|interest|oi|clos\w*|ends|finishes|settles|hour\w*|hr|dai?ly|day|candle|bar|\d+\s?-?\s?(?:m|h|d|w|min\w*|hrs?|hours?|days?|weeks?))\b/i;
 /** A line that begins like a trade keeps its place from the first moment, and says why it isn't read. Anything else is listed anew once the reader is here. */
 const TRADES =
   /^\s*(?:please\s+)?(?:long|short|buy|sell|close|exit|reduce|trim|flip|reverse|add|margin|set|move|stop|target|withdraw|leverage|kauf\w*|verkauf\w*|schlie\S+)(?:\s|$)/i;
@@ -144,6 +144,25 @@ export function createComing(load: () => Promise<Whole>) {
         until: reads.now + WAIT_LONGEST_MS,
       } satisfies WaitLook;
     }) as Whole['readWait'],
+    /** The same for a condition that was chosen by mouse. */
+    then: ((reads, watch, market, act) =>
+      whole
+        ? whole.readThen(reads, watch, market, act)
+        : {
+            ask: null,
+            does: null,
+            effect: '',
+            leaves: false,
+            warns: null,
+            when: null,
+            closes: null,
+            market: market.id,
+            words: '',
+            act,
+            problem: tooEarly(),
+            next: [],
+            until: reads.now + WAIT_LONGEST_MS,
+          }) as Whole['readThen'],
     /** What came, or null until then. */
     came: {
       read: (): Whole | null => whole,

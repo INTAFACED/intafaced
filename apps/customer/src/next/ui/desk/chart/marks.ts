@@ -3,7 +3,7 @@ import { pulledTo, trailShown } from '../../../base/trail.ts';
 import { alertStateShort, isOpen } from '../../../base/alerts.ts';
 import { madeInCents } from '../../../base/total.ts';
 import type { Alert } from '../../../plug/markets.ts';
-import type { Wait, WaitLook } from '../../../plug/waits.ts';
+import type { PriceWhen, Wait, WaitLook } from '../../../plug/waits.ts';
 import { add, cmp, div, mul, sub } from '../../../base/dec.ts';
 import { waitingSize } from '../../../base/distance.ts';
 import type { Dec, Draft, Order, Position } from '../../../plug.ts';
@@ -239,9 +239,10 @@ export function marksOf(m: Mine): Mark[] {
       gone: 'alert',
     });
   }
-  const named = (w: Wait['when']) => (w.is === 'close' ? `${w.step} close` : 'Waits');
+  const named = (w: PriceWhen) => (w.is === 'close' ? `${w.step} close` : 'Waits');
   for (const w of m.waits)
-    if (w.state === 'waiting')
+    // What isn't one price has no place on the scale of prices.
+    if (w.state === 'waiting' && w.when.is !== 'watch')
       out.push({
         key: `wait-${w.id}`,
         id: w.id,
@@ -255,7 +256,7 @@ export function marksOf(m: Mine): Mark[] {
         ...(w.when.is === 'close' ? { closes: w.when.step } : {}),
       });
   const t = m.typed?.when;
-  if (t)
+  if (t && t.is !== 'watch')
     out.push({
       key: 'wait-typed',
       kind: 'wait',
