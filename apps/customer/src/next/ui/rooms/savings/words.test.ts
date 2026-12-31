@@ -47,7 +47,7 @@ it('promises no move while the account is frozen, and says which of the two it i
 it('never says two opposite things about what is inside, and says when an arrival isn’t final', () => {
   const stopping = (why: 'must_sign' | 'lent_out' | 'on_its_way'): SavingsNow => ({
     ...overviews.stopping,
-    savings: { ...overviews.stopping.savings, canLeaveNow: '0', why },
+    savings: { ...overviews.stopping.savings!, canLeaveNow: '0', why },
   });
   expect(reach(stopping('must_sign')).line).toMatch(/^None of it can come back/);
   expect(stateSays(stopping('must_sign'))).not.toMatch(/comes back/);

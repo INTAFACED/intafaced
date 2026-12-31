@@ -86,6 +86,8 @@ describe('what the wallet may be asked for', () => {
   });
 });
 
+const saved = overviews.on.savings!,
+  free200 = overviews.on.free!;
 const partial = <T>(some: Partial<T>): T => some as T;
 type Answer = { ok: true; data: unknown } | { ok: false; reason: string; message: string; code?: string };
 /** The service, answering in this order. */
@@ -128,14 +130,14 @@ describe('money that comes back for a payment', () => {
   });
   it('counts only what can leave this second, and nothing that is old or unread', () => {
     const { savings } = service();
-    const come = (data: Overview | null, mine: string = overviews.on.free) => savings.canCome({ data, failure: null }, mine);
-    expect(come(overviews.on)).toBe(overviews.on.savings.canLeaveNow);
+    const come = (data: Overview | null, mine: string = free200) => savings.canCome({ data, failure: null }, mine);
+    expect(come(overviews.on)).toBe(saved.canLeaveNow);
     expect(come(overviews.short)).toBe('120.5');
     expect(come(overviews.unseen)).toBeNull();
     const old = { block: '1', at: new Date(Date.now() - 120_000).toISOString() };
     expect(come({ ...overviews.on, asOf: old })).toBeNull();
     // Catches: "nothing can come" and "nobody can say" told alike, so that $0 stood where nobody had read it.
-    expect(come({ ...overviews.on, savings: { ...overviews.on.savings, canLeaveNow: '0', why: 'lent_out' } })).toBe('0');
+    expect(come({ ...overviews.on, savings: { ...saved, canLeaveNow: '0', why: 'lent_out' } })).toBe('0');
     expect(come({ ...overviews.on, wallet: false, savings: null, asOf: null })).toBe('0');
     expect(come(null)).toBeNull();
     // Catches: a figure that still counts on savings which didn't answer the last time.
@@ -149,7 +151,7 @@ describe('money that comes back for a payment', () => {
     const at = (free: string, canLeaveNow: string): Overview => ({
       ...overviews.on,
       free,
-      savings: { ...overviews.on.savings, canLeaveNow },
+      savings: { ...saved, canLeaveNow },
     });
     const both = (mine: string, one: Overview): number => Number(mine) + Number(savings.canCome({ data: one, failure: null }, mine));
     const [before, after] = [at('100', '500'), at('400', '200')];

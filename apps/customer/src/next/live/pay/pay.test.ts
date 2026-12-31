@@ -218,7 +218,7 @@ describe('a payment that savings help with', () => {
   });
   // Catches: a review that tells the split of a moment ago, or one that nobody could check (red team, 31 Dec 2026).
   it('asks both anew for the review, and says what the yes does now', async () => {
-    const { savings } = savingsNow.on,
+    const savings = savingsNow.on.savings!,
       of = (worth: string, canLeaveNow = worth) => ({ savings: { ...savings, worth, canLeaveNow } });
     // $300 has come out since the page read them: the wallet has 305, and the savings 300 less.
     const came = await reviewed(withSavings(there, { wallet: { free: '305' }, fresh: on('305', of('500')) }), draft({ amount: '400' }));
@@ -237,7 +237,7 @@ describe('a payment that savings help with', () => {
   it('makes no review while the savings don’t answer, or when there is less by now', async () => {
     const silent = await withSavings(there, { fresh: null }).pay.review(draft());
     expect(silent).toMatchObject({ refused: 'next.savings_unread' });
-    const { savings } = savingsNow.on,
+    const savings = savingsNow.on.savings!,
       less = on('5', { savings: { ...savings, worth: '10', canLeaveNow: '10' } });
     expect(await withSavings(there, { fresh: less }).pay.review(draft())).toMatchObject({ refused: 'next.pay_short' });
   });
