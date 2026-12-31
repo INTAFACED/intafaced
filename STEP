@@ -1,7 +1,5 @@
-const box = page.getByPlaceholder(/Buy BTC when it falls/);
-await box.fill('Buy ETH on the 1 minute chart when the 5 SMA is above 1 dollar, sell when it is up 20%, stop at 8%');
-await page.getByRole('button',{name:'Read it back to me'}).click();
-await page.waitForTimeout(6000);
-await t.snap('readback');
+await page.getByRole('button',{name:'Yes, test this'}).click();
+await page.waitForTimeout(25000);
+await t.snap('tested');
 const txt = await page.locator('body').innerText();
-return txt.slice(txt.indexOf('Test an idea'), txt.indexOf('Test an idea')+1800);
+return {text: txt.slice(txt.indexOf('Test an idea')).slice(0,3500), buttons:(await page.locator('button:visible').allInnerTexts()).map(s=>s.trim().replace(/\n/g,' ')).filter(Boolean)};
