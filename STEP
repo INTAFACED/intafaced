@@ -1,1 +1,10 @@
-return await page.evaluate(() => { const out = {}; for (const [n, s] of [['local', localStorage], ['session', sessionStorage]]) for (let i = 0; i < s.length; i++) { const k = s.key(i), v = s.getItem(k); if (/a4f3cccb|alone|asks/i.test(k + v)) out[n + ':' + k.slice(0, 40)] = v.replace(/0x[0-9a-fA-F]{8,}/g, '[hex]').replace(/"pairing":"[^"]+"/g, '"pairing":"…"').slice(0, 700); } return JSON.stringify(out, null, 1); });
+starts = [];
+await page.goto(new URL('/lab', page.url()).href);
+await page.waitForTimeout(12000);
+await t.snap('lab-after-front');
+const front = (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
+await page.getByRole('button', { name: /Buy BTC on the 1 minute chart/ }).last().click();
+await page.waitForTimeout(15000);
+await t.snap('lab-after-test');
+const m = (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
+return front.slice(front.indexOf('Trading by itself'), front.indexOf('Trading by itself') + 300) + '\n---\n' + m.slice(m.indexOf('New idea'), m.indexOf('New idea') + 900) + '\nSENT ' + JSON.stringify(starts) + '\nBUTTONS ' + (await page.locator('main button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,30)).filter(Boolean).slice(0,30).join(' / ') + '\nDRAFTS ' + await page.evaluate(() => Object.keys(localStorage).filter(k=>k.endsWith('.alone-asks')).map(k=>localStorage.getItem(k).length + (localStorage.getItem(k).includes('stopping')?' stopping':'')).join());
