@@ -45,6 +45,13 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     /** Who somebody is, and which wallet the app gave them. Both are asked in the name of whoever is signed in. */
     IDENTITY_URL: url,
     PROTOCOL_URL: url,
+    /** What svc-identity knows us by. It says whether somebody has frozen everything of theirs. NO DEFAULT get_paid.freeze_unset */
+    INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
+    INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
+    S2S_AUTH_MODE: blankable(z.string().optional()),
+    S2S_KEYRING: blankable(z.string().optional()),
+    S2S_SIGNING_KID: blankable(z.string().optional()),
+    S2S_SIGNING_KEY: blankable(z.string().optional()),
     EDGE_PRINCIPAL_PUBLIC_KEY: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_PUBLIC_KEY),
     EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS),
     EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS),
@@ -87,6 +94,11 @@ export function readSettings() {
   if (practice && !isHere(node)) throw new Error('get_paid.practice_refused: practice needs a network of ours on this machine');
   if (env.IDENTITY_URL === undefined || env.PROTOCOL_URL === undefined)
     throw new Error('get_paid.people_unset: IDENTITY_URL and PROTOCOL_URL say who people are');
+  // Without it nothing of anybody with an account could go out, and nobody would know why.
+  if (env.INTERNAL_SERVICE_SECRET === undefined)
+    throw new Error(
+      'get_paid.freeze_unset: INTERNAL_SERVICE_SECRET is what svc-identity asks for before it says whether an account is frozen',
+    );
   const chats = [env.GET_PAID_TELEGRAM_API, env.GET_PAID_DISCORD_API, env.GET_PAID_TOWN_URL].flatMap((at) => at ?? []);
   // Made-up people never write to a real chat, and practice dollars never open a real door.
   if (practice && !chats.every(isHere)) throw new Error('get_paid.practice_refused: in practice the chats are ours too');
@@ -97,6 +109,7 @@ export function readSettings() {
     trust: edgeTrustFromEnv(env),
     network: { node, token: hexOf(token.toLowerCase()), chainId, name: network, explorer: env.GET_PAID_EXPLORER ?? null },
     keys: keysFrom(env.GET_PAID_KEY_FILE),
+    secret: env.INTERNAL_SERVICE_SECRET,
     identityUrl: env.IDENTITY_URL,
     protocolUrl: env.PROTOCOL_URL,
   };

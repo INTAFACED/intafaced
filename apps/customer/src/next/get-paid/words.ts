@@ -39,6 +39,7 @@ const WHY: Record<NonNullable<Payment['why']>, string> = {
   money: 'There isn’t enough in the wallet',
   final: 'Goes as soon as the payment is certain',
   service: 'Waits until payments can go out again',
+  paused: 'Paused, because the account is frozen or can’t be checked',
 };
 export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why' | 'final'>): string {
   if (why !== null) return WHY[why];
