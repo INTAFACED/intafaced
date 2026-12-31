@@ -127,6 +127,8 @@ interface State {
   readonly stay: boolean;
   /** No amount can be the most they lose. */
   readonly endless: boolean;
+  /** So many dollars can go at least, so no smaller amount is said to be the most. */
+  readonly least?: number;
 }
 type Kind = 'idea' | 'copied trader';
 const runs = (now: Known<readonly AlsoRun[]>): Known<Also> => known(alsoOf({ runs: now })),
@@ -159,6 +161,17 @@ function statesOf(kind: Kind): readonly (readonly [string, State])[] {
       'one that reached its limit and still holds something',
       { read: of({ holds: [held], made: { today: '-12', total: '-12', worth: '488', at: 1 } }), open: true, stay: false, endless: false },
     ],
+    [
+      'one that won today, and can lose that again',
+      {
+        read: of({ holds: [held], made: { today: '7', total: '7', worth: '507', at: 1 } }),
+        open: true,
+        stay: false,
+        endless: false,
+        least: kind === 'idea' ? 17 : 27,
+      },
+    ],
+    ['one of which nobody knows what it made', { read: of({ holds: [held], made: null }), open: true, stay: false, endless: true }],
     ['one that was stopped and keeps its trade', { read: of({ state: 'over', holds: [held] }), open: true, stay: false, endless: false }],
     ['one that still closes', { read: of({ state: 'over', closing: true, holds: [held] }), open: true, stay: false, endless: false }],
     [
@@ -275,7 +288,7 @@ function everywhere(also: Known<Also>, positions: readonly Position[] = []): Rec
 const NONE =
     /Nothing of yours is open|Nothing is invested|Nothing is open|You have no open trades?(?: or orders)?(?!s| or| of your own)|nothing can be liquidated/i,
   LEAVE = /You can go|You can leave it alone|Nothing (?:of yours )?needs you now|Only what your auto|^Yes\b/,
-  AMOUNT = /can lose about \$[\d.,]+(?!.*(?:without (?:your|what)|not counted|isn’t known))/i;
+  AMOUNT = /can lose about \$([\d.,]+)(?!.*(?:without (?:your|what)|not counted|isn’t known))/i;
 
 describe.each([
   ['an idea, with no trade of their own', 'idea', []],
@@ -283,10 +296,14 @@ describe.each([
   ['a copied trader, with no trade of their own', 'copied trader', []],
   ['a copied trader beside a trade of their own', 'copied trader', [trade]],
 ] as const)('%s', (_, kind, positions) => {
-  it.each(statesOf(kind))('says nothing calmer than the truth: %s', (__, { read, open, stay, endless }) => {
+  it.each(statesOf(kind))('says nothing calmer than the truth: %s', (__, { read, open, stay, endless, least = 0 }) => {
     const calm = Object.entries(everywhere(read, positions)).filter(
       ([, words]) =>
-        words === '' || (open && !positions.length && NONE.test(words)) || (stay && LEAVE.test(words)) || (endless && AMOUNT.test(words)),
+        words === '' ||
+        (open && !positions.length && NONE.test(words)) ||
+        (stay && LEAVE.test(words)) ||
+        (endless && AMOUNT.test(words)) ||
+        Number(AMOUNT.exec(words)?.[1]?.replaceAll(',', '') ?? Infinity) < least,
     );
     expect(calm).toEqual([]);
     // And nobody who only copies a trader is told of an idea they never had.
@@ -313,7 +330,7 @@ it('says each of them where it is so', () => {
   });
   for (const kind of ['idea', 'copied trader'] as const)
     expect(everywhere(runs(known([sort(run({ holds: [held] }), kind)])))['how much can i lose']).toMatch(
-      new RegExp(`^From now, your ${kind} can lose about \\$10\\.00 today`),
+      new RegExp(`^From now, your ${kind} can lose about \\$${kind === 'idea' ? 10 : 20}\\.00 today`),
     );
   expect(everywhere(NONE_NOW, [trade])['Home']).toContain('You can leave it alone');
 });

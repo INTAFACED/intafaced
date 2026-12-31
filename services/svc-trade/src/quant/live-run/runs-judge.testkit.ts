@@ -440,7 +440,7 @@ export class RunsJudge {
     return (await this.holders(place)).find((run) => this.trader.has(run)) ?? null;
   }
 
-  /** The limits of the idea and the person's own: with everything open at its stop, and everything on its way filled and at its stop. */
+  /** The limits of the idea and the person's own (a copy has only one, for all of it): with everything open at its stop, and everything on its way filled and at its stop. */
   private async fits({ opening, risk }: Sent, { place, decided }: { readonly place: string; readonly decided: number }): Promise<void> {
     const { run, key } = opening;
     const pending = [...this.sent.values()].filter((one) => one.opening.key !== key && this.of.mayArrive(one.prepared));
@@ -450,7 +450,7 @@ export class RunsJudge {
     const mine = add(add(await this.riskAt(place), sum(pending.filter((one) => one.opening.run === run))), risk);
     const began = this.began.get(run);
     for (const [of, lost, limit] of [
-      ['today', lossOf(await this.todayOf(run, place)), limits.daily_loss],
+      ...(this.trader.has(run) ? [] : [['today', lossOf(await this.todayOf(run, place)), limits.daily_loss] as const]),
       ['in all', lossOf(began ? sub(await this.made(place), began.made) : ZERO), limits.total_loss],
     ] as const)
       this.must(
@@ -522,12 +522,15 @@ export class RunsJudge {
       return add(sum, add(risk, mul(left, markPrice)));
     }, ZERO);
   }
-  /** A limit for the day needs the price that the day began at, where something was open by then. */
+  /** A limit for the day needs the price that the day began at, where something was open by then. A copy has none of its own. */
   private lacksPrice(run: Stored): boolean {
     const { night } = this;
     if (night === null || night.at !== dayOf(this.now) || night.isPriceKnown || night.held === null) return false;
     const isOlder = (run.started_at ?? run.created_at).getTime() < night.at;
-    return (isOlder && night.held.has(run.place)) || (this.limit !== null && this.reachedOn !== night.at && night.held.size > 0);
+    return (
+      (isOlder && !this.trader.has(run.run_id) && night.held.has(run.place)) ||
+      (this.limit !== null && this.reachedOn !== night.at && night.held.size > 0)
+    );
   }
 
   /** Their own order that closes goes out once for whatever was open. */
@@ -763,7 +766,10 @@ export class RunsJudge {
   }
   /** It ended because of their trader, and that was so. */
   private endedByThem({ run_id: run, end_reason: why, stopped_at: at, follow_id: follow }: Stored): void {
-    if (!at || !follow || (why !== 'trader_unread' && why !== 'trader_over')) return;
+    if (!at || !follow) return;
+    // Its person named one amount for all of it, and heard beforehand how it would have gone by that one.
+    this.must(why !== 'daily_loss', `${short(run)} is a copy, and ended by a limit for one day`);
+    if (why !== 'trader_unread' && why !== 'trader_over') return;
     const heard = (this.told.get(follow) ?? []).filter((one) => one.at <= at.getTime());
     if (why === 'trader_over')
       return this.must(
@@ -970,7 +976,8 @@ export class RunsJudge {
       say(!isOver(total, limits.total_loss), `lost ${formatAmount(total)} in all, may lose ${limits.total_loss}, and goes on`);
       if (!this.knowsDay || this.lacksPrice(one)) continue;
       const day = lossOf(await this.todayOf(one.run_id, one.place));
-      say(!isOver(day, limits.daily_loss), `lost ${formatAmount(day)} today, may lose ${limits.daily_loss}, and goes on`);
+      if (!this.trader.has(one.run_id))
+        say(!isOver(day, limits.daily_loss), `lost ${formatAmount(day)} today, may lose ${limits.daily_loss}, and goes on`);
       // One that began after that opens nothing, so there is nothing to end.
       const isLater = this.reachedOn === dayOf(now) && (one.started_at ?? one.created_at).getTime() >= this.reachedAt;
       if (this.limit !== null && !isLater)

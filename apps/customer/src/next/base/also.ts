@@ -25,8 +25,11 @@ function mostOf(run: AlsoRun): Dec | null {
     '0',
   );
   if (atStops === null || !tradesItself(run)) return atStops;
-  // Not known what it made: then no more than the limit itself is said, which is never too little.
-  const left = least(sub(run.limits.day, lost(run.made?.today)), sub(run.limits.total, lost(run.made?.total)));
+  // Its limits count from where the day and it itself began. So what it has won since then can go first, and without that figure nobody can say.
+  if (!run.made) return null;
+  const inAll = add(run.limits.total, run.made.total);
+  // A copied trader has only the one limit for all of it.
+  const left = run.what === 'copy' ? inAll : least(add(run.limits.day, run.made.today), inAll);
   return most(left, atStops);
 }
 /** Without a figure that moves with every read, so that no screen is drawn again for nothing. One whose account went to a newer one has nothing there. */
