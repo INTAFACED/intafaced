@@ -1,6 +1,6 @@
-const pg = p.page;
-await pg.goto(new URL('/login', pg.url()).href); await pg.waitForTimeout(4000);
-await pg.getByRole('button',{name:'Wallet',exact:true}).click(); await pg.waitForTimeout(8000);
-await p.snap('wallet-signin');
-const x = await pg.locator('body').innerText();
-return new URL(pg.url()).pathname+'\n'+x.slice(0,600)+'\n---\n'+(await pg.locator('button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,300);
+let h = null;
+for (const pg of [page, p.page]) {
+  h = h || await pg.evaluate(() => { const all = [document.body.innerText, ...Object.values(localStorage), ...Object.values(sessionStorage)].join(' '); const m = all.match(/trader_[0-9a-f]{8,}/); return m && m[0]; });
+}
+globalThis.handle = h;
+return h ? 'have handle' : 'no handle; laptop at ' + new URL(page.url()).pathname + ' ' + (await page.getByRole('button',{name:'Your account'}).count());
