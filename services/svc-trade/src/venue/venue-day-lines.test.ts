@@ -164,6 +164,44 @@ describe('the last three months of every market', () => {
     expect(await read(400)).toEqual(new Set(symbols.filter((symbol) => !looked.includes(symbol))));
   });
 
+  // Catches: scans that can't check most markets for hours after a start at night (the beta, 31 Dec 2026): half of the turns asked for days that had no
+  // answer yet, and each of those questions held up the lines for four seconds.
+  it('has the closed hour of every market within half an hour of a start after midnight, and asks for no day before its line is there', async () => {
+    const symbols = Array.from({ length: 346 }, (_, i) => `M${i}-PERP`);
+    const market = exchange(Date.parse('2026-12-01T00:00:00Z'), [], undefined, symbols);
+    const store = memory();
+    const keeper = () => new VenueDayLines({ door: market.door, store, now: () => new Date(market.now), paceMs: 1_000 });
+    market.now = Date.parse('2026-12-24T23:50:00Z');
+    await ticks(keeper(), 700);
+
+    // The reader brings back what a market lacks at 15 a minute, in the order they were asked for. Until then it answers with what it had.
+    const begun = Date.parse('2026-12-25T00:05:00Z');
+    const line: string[] = [];
+    const isBack = (symbol: string) => line.includes(symbol) && begun + (line.indexOf(symbol) + 15) * 4_000 <= market.now;
+    const early: string[] = [];
+    const candles = market.door.marketCandles;
+    const started = new VenueDayLines({
+      store,
+      now: () => new Date(market.now),
+      paceMs: 1_000,
+      door: {
+        ...market.door,
+        marketCandles: async (read) => {
+          if (!line.includes(read.symbol)) line.push(read.symbol);
+          if (isBack(read.symbol)) return candles(read);
+          if (read.interval === '1d') early.push(read.symbol);
+          market.knownTo = Date.parse('2026-12-25T00:03:00Z') - 5 * 60_000;
+          return candles(read).finally(() => (market.knownTo = Infinity));
+        },
+      },
+    });
+    for (market.now = begun; market.now < begun + 30 * 60_000; market.now += 1_000) await started.tick();
+    const lines = Object.values((await started.answer('30m')).lines);
+    expect(lines).toHaveLength(346);
+    expect(lines.filter((one) => Date.parse(one.readAt) < begun)).toEqual([]);
+    expect(early).toEqual([]);
+  });
+
   // Catches: a line that ends before the exchange's restart said to run up to now, or an older answer put in the place of a newer line.
   it('says of a line until when it is known, and never goes back to an older one', async () => {
     const market = exchange(Date.parse('2026-12-01T00:00:00Z'));

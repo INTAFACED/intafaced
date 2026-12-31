@@ -1,7 +1,7 @@
 import { messageOf, type Json } from '@intafaced/venue-hyperliquid/public-wire';
 import { askInfo, intervalMsOf, type InfoAnswer, type InfoRequest, type ReaderFetch } from './door.js';
 import { MinuteBudget, type Spent } from './pace.js';
-import { MarketReaderError, type ReadTurn } from './types.js';
+import { isUnseen, MarketReaderError, type ReadTurn } from './types.js';
 
 /**
  * External: one address may spend a weight of 1,200 a minute on reads. What money and the list of markets need always fits; a
@@ -15,6 +15,7 @@ const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = {
   owed: 1_000,
   replay: 880,
   follow: 880,
+  lines: 560,
   ahead: 560,
   later: 400,
 };
@@ -43,6 +44,12 @@ const FOLLOW_ALONE_WEIGHT = 600;
  * charts go out one by one.
  */
 const OWED_WEIGHT = 126;
+/**
+ * After a start each of 346 markets lacks the minutes in between, and a scan can't check a market until they are read, at 21 each. Behind what nobody
+ * waits for that took hours (seen on the beta, 31 Dec 2026: half of the lines were older than 142 minutes). With this share it takes about 25 minutes.
+ * It comes out of what `ahead` would fill, below the same ceiling, so all turns together go no higher and a chart finds as much room as before.
+ */
+const LINES_WEIGHT = 360;
 /** While people open charts or copy an account, what nobody waits for leaves them this much more. */
 const LATER_BESIDE_PEOPLE = 200;
 const PEOPLE_LEFT_MS = 120_000;
@@ -76,7 +83,7 @@ const BESIDE_PAST_WEIGHT = 120;
 const WANTED_MS = 15_000;
 /** Give other scheduled reads a chance after a full minute in the background queue. */
 const BACKGROUND_WAIT_MS = 60_000;
-const TURNS: readonly ReadTurn[] = ['first', 'person', 'past', 'owed', 'replay', 'follow', 'ahead', 'later'];
+const TURNS: readonly ReadTurn[] = ['first', 'person', 'past', 'owed', 'replay', 'follow', 'lines', 'ahead', 'later'];
 
 /** External: the exchange answers at most this many rows to one read. */
 export const CANDLES_PER_READ = 5_000;
@@ -134,6 +141,7 @@ const nothingYet = (): Record<ReadTurn, Went> => ({
   owed: nothing(),
   replay: nothing(),
   follow: nothing(),
+  lines: nothing(),
   ahead: nothing(),
   later: nothing(),
 });
@@ -147,6 +155,7 @@ export class InfoLine {
   private readonly owedBudget: MinuteBudget;
   private readonly replayBudget: MinuteBudget;
   private readonly followBudget: MinuteBudget;
+  private readonly linesBudget: MinuteBudget;
   private readonly bookBudget: MinuteBudget;
   private readonly waiting = new Set<Waiting>();
   private heldUntilMs = 0;
@@ -170,6 +179,7 @@ export class InfoLine {
     this.owedBudget = new MinuteBudget(clock);
     this.replayBudget = new MinuteBudget(clock);
     this.followBudget = new MinuteBudget(clock);
+    this.linesBudget = new MinuteBudget(clock);
     this.bookBudget = new MinuteBudget(clock);
   }
 
@@ -252,7 +262,7 @@ export class InfoLine {
     const want = (again: ReadTurn) => {
       if (!this.waiting.has(one)) return;
       // what nobody waits for keeps its place in the line, however often our own services come back for it
-      if (again !== 'later') one.wantedMs = this.clock();
+      if (!isUnseen(again)) one.wantedMs = this.clock();
       if (TURNS.indexOf(again) < TURNS.indexOf(one.turn)) one.turn = again;
       this.send();
     };
@@ -298,11 +308,13 @@ export class InfoLine {
     if (turn === 'owed') return Math.max(lineWait, this.owedBudget.waitMs(weight, OWED_WEIGHT));
     if (turn === 'replay') return Math.max(lineWait, this.replayBudget.waitMs(weight, REPLAY_WEIGHT));
     if (turn === 'follow') return Math.max(lineWait, this.followBudget.waitMs(weight, this.shareOfFollow(now)));
+    if (turn === 'lines') return Math.max(lineWait, this.linesBudget.waitMs(weight, LINES_WEIGHT));
     return turn === 'person' && this.shouldPacePerson(weight) ? Math.max(lineWait, this.nextPacedMs - now) : lineWait;
   }
 
   private mostNow(turn: ReadTurn, now: number): number {
     if (turn === 'later') return this.mostLater(now);
+    if (turn === 'lines') return this.mostLines(now);
     if (turn === 'follow') return this.mostFollow(now);
     return turn === 'ahead' && now - this.accountMs < ACCOUNT_LEFT_MS ? LATER_BESIDE_ACCOUNT : MOST_WEIGHT[turn];
   }
@@ -310,6 +322,12 @@ export class InfoLine {
   private mostLater(now: number): number {
     if (now - this.accountMs < ACCOUNT_LEFT_MS) return LATER_BESIDE_ACCOUNT;
     return now - this.personMs < PEOPLE_LEFT_MS ? LATER_BESIDE_PEOPLE : MOST_WEIGHT.later;
+  }
+
+  /** The first charts after a start find the room they always had, and an account all it needs. */
+  private mostLines(now: number): number {
+    const isLate = [...this.waiting].some((one) => one.turn === 'lines' && now - one.askedMs >= BACKGROUND_WAIT_MS);
+    return isLate && now - this.accountMs >= ACCOUNT_LEFT_MS ? MOST_WEIGHT.lines : this.mostLater(now);
   }
 
   /** Somebody who pastes an account needs most of a minute at once, so a trader's months wait until they have it. */
@@ -330,9 +348,7 @@ export class InfoLine {
   /** The best of each turn, the first turn first. */
   private next(): Waiting[] {
     const before = (a: Waiting, b: Waiting): boolean =>
-      a.turn === 'later' || a.turn === 'past' || a.turn === 'owed' || a.turn === 'replay' || a.turn === 'follow' || a.turn === 'ahead'
-        ? a.wantedMs < b.wantedMs
-        : a.wantedMs > b.wantedMs;
+      a.turn === 'first' || a.turn === 'person' ? a.wantedMs > b.wantedMs : a.wantedMs < b.wantedMs;
     const best = new Map<ReadTurn, Waiting>();
     for (const one of this.waiting) {
       const other = best.get(one.turn);
@@ -349,25 +365,25 @@ export class InfoLine {
   private pick(): { readonly one: Waiting } | { readonly waitMs: number } | null {
     let least: number | null = null;
     const turns = this.next();
-    const later = turns.find((one) => one.turn === 'later');
+    const unseen = turns.filter((one) => isUnseen(one.turn));
     for (const one of turns) {
-      // Both background turns use the same minute. Continually refilling the larger one can leave the
-      // smaller one shut for hours. Once a chart has waited a minute, let the speculative lookups drain
+      // All background turns use the same minute. Continually refilling the speculative one can leave the
+      // others shut for hours. Once a chart has waited a minute, let the speculative lookups drain
       // only if that would let it through. The chart still has to fit under its usual limit below.
-      if (one.turn === 'ahead' && later && !this.unpaced) {
-        const now = this.clock();
-        if (
-          now - later.askedMs >= BACKGROUND_WAIT_MS &&
-          now - this.accountMs >= ACCOUNT_LEFT_MS &&
-          this.withoutAhead.waitMs(later.weight, this.mostLater(now)) === 0
-        )
-          continue;
-      }
+      if (one.turn === 'ahead' && !this.unpaced && unseen.some((chart) => this.ownRoomIsOpen(chart))) continue;
       const waitMs = this.waitFor(one.turn, one.weight);
       if (waitMs <= 0) return { one };
       least = least === null ? waitMs : Math.min(least, waitMs);
     }
     return least === null ? null : { waitMs: least };
+  }
+
+  /** This chart has waited a minute, and only what is looked up ahead keeps it from going out. */
+  private ownRoomIsOpen({ turn, askedMs, weight }: Waiting): boolean {
+    const now = this.clock();
+    if (now - askedMs < BACKGROUND_WAIT_MS || now - this.accountMs < ACCOUNT_LEFT_MS) return false;
+    if (turn === 'lines' && this.linesBudget.waitMs(weight, LINES_WEIGHT) > 0) return false;
+    return this.withoutAhead.waitMs(weight, this.mostNow(turn, now)) === 0;
   }
 
   private send(): void {
@@ -412,6 +428,7 @@ export class InfoLine {
     const own: Partial<Record<ReadTurn, MinuteBudget | null>> = {
       replay: this.replayBudget,
       follow: this.followBudget,
+      lines: this.linesBudget,
       owed: this.owedBudget,
       ahead: null,
       later: null,

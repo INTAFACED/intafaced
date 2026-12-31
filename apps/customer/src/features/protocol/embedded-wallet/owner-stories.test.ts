@@ -783,7 +783,12 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     const { read, door } = around(page, null, who);
     const { account, walletId } = PEOPLE[who];
     let real: unknown;
-    const node: NodeRead = async (...asked) => (real = await read(...asked));
+    /** What the node is asked in the end has to be what the screen asked: those in blocks are another count than those that wait. */
+    let isSame = true;
+    const node: NodeRead = async (method, params, chainId) => {
+      isSame &&= method === 'eth_getTransactionCount' && params[1] === 'pending' && chainId === CHAIN;
+      return (real = await read(method, params, chainId));
+    };
     const call = async (
       path: { readonly path?: string } | string,
       asked: { chainId: number; method: never; params: unknown[]; wallet: string; from: number },
@@ -808,7 +813,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     const client = page.it.ownerProviderClient({ wallet, door, read: api.read, loadViem: async () => VIEM as never });
     try {
       const said = await client.read('eth_getTransactionCount', [account.address, 'pending'], CHAIN);
-      rules.counted(page, said ?? null, real ?? null);
+      rules.counted(page, said ?? null, isSame ? (real ?? null) : 'something else');
     } catch (error) {
       rules.wrong('threw', String(error));
     } finally {
@@ -1147,6 +1152,24 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
       void looks(d.of([mobile!, second!, first!]), it);
       await goesOn(0);
     },
+    'its opening comes a second time, after it was closed elsewhere': async () => {
+      const [mobile, second, first] = tabs;
+      happens('each request comes a second time later on');
+      void pays(first!);
+      await goesHere(first!, d.of(['the passkey', 'the provider', 'the count'] as const));
+      const it = presses.at(-1);
+      if (!it) return goesOn(0);
+      // Only the opening comes again: the closing would close it a second time too.
+      breaks['the service takes']!();
+      const other = d.of([mobile!, mobile!, second!]);
+      // The other one closes it: a screen that asks, or a press that a passkey says no to.
+      isAgainst = d.chance(0.5);
+      void (isAgainst ? pays(other, it) : looks(other, it));
+      await goesHere(other);
+      isAgainst = false;
+      breaks['what was late arrives']!();
+      await goesOn(0);
+    },
     'the same signed one is turned down, and wanted somewhere else': async () => {
       const [mobile, second, first] = tabs;
       breaks['the service loses requests']!();
@@ -1383,7 +1406,8 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     }
     if (press.said === 'lost' && !rules.isOpen(press)) rules.wrong('never settled', `nobody ever says what became of press ${press.id}`);
   }
-  // Every screen that tells of one says the same by now.
+  // Every screen that tells of one says the same by now: whatever took a number lies deep enough.
+  happens('three blocks');
   for (const press of presses.filter((one) => one.who === 'alice' && net.at('alice', one.asked.chainId)).slice(-6)) {
     const from = log.length;
     void looks(page, press);
@@ -1450,6 +1474,8 @@ describe('whatever happens around a press', () => {
     ['testers', 'somebody leaves in the middle of it'],
     ['real', 'the last block changes in the middle of a look'],
     ['testers', 'a screen asks while it is pressed'],
+    ['real', 'its opening comes a second time, after it was closed elsewhere'],
+    ['real', 'one has the place of an earlier one without an answer'],
   ] as const)('of the wallet of %s, and always told: %s', { timeout: 60_000 }, async (wallet, opening) => {
     for (let seed = 1; seed <= 40; seed += 1) {
       const { log, faults } = await story(seeded(seed), modules, undefined, true, { opening, wallet });

@@ -351,6 +351,26 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       expect([...p.chain.mined.values()].map((raw) => viem.parseTransaction(raw).value)).toEqual([7n]);
     });
 
+    // Catches: a second signature paid for, for one that already offers more than the one it goes out instead of.
+    it.each(['dies before', 'is late'] as const)(
+      'one that went after another one goes in again as it is (our service %s)',
+      async (does) => {
+        const { p } = await doubt();
+        const page = await p.page();
+        p.clock.now += 5 * MINUTE;
+        const other = { value: '0x8' };
+        expect(await page.send(other)).toMatchObject({ waits: { instead: true } });
+        p.service.does = does;
+        expect(await page.send(other)).toEqual(LOST);
+        p.arrives();
+        p.chain.forget();
+        p.service.does = 'takes';
+        expect(await page.send(other)).toMatchObject({ waits: { instead: true } });
+        expect(await page.send(other)).toMatchObject({ ok: true });
+        expect([p.passkey.asked(), new Set(p.handed).size]).toEqual([2, 2]);
+      },
+    );
+
     // Catches: "it is sent" because something waits under its number, which is somebody else's.
     it('"sent" is said only of what the network knows by its hash', async () => {
       const { p, page } = await doubt();

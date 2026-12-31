@@ -483,6 +483,7 @@ function stand(
     goings,
     chain,
     went: () => went,
+    node,
     /** The page reads its list once more. */ reads: () => looks(),
   };
 }
@@ -1044,7 +1045,7 @@ describe('before anybody signs', () => {
             b.token === WETH ? { ...b, account: '0.5', free: '0.5', home: 'free' as const, allowedFromAccount } : b,
           ),
         }),
-      press = async (view: WalletView, { named = [stop.id], placed = true, may = 10n ** 18n, silent = false } = {}) => {
+      press = async (view: WalletView, { named = [stop.id], placed = true, may = 10n ** 18n, silent = false, deaf = false } = {}) => {
         const b = view.balances.find((x) => x.token === WETH)!,
           calls = [
             homeCall({ epoch, wallet: ME as Address, account: ACCOUNT }),
@@ -1060,6 +1061,7 @@ describe('before anybody signs', () => {
           step = { label: 'TEST home', to: desk.contracts.accounts, data: throughAccount(calls), value: '0', onlyIf: null };
         const s = stand({
           view,
+          deaf,
           ofAccount: may,
           placed: silent ? null : placed ? [stop.id] : [],
           answer: (c) => (c.path.endsWith('/withdrawal') ? { ok: true, data: { steps: [step] } } : null),
@@ -1078,6 +1080,9 @@ describe('before anybody signs', () => {
     // Nobody was told that it ends, or nobody can say.
     expect(await press(ended, { placed: false, named: [] })).toMatchObject({ said: { refused: 'next.order_old' }, sent: 0 });
     expect(await press(ended, { silent: true })).toMatchObject({ said: { refused: 'next.unread' }, sent: 0 });
+    // On a phone that never sent anything on this network nobody answers before the wallet has gone there. Then it says the same as everywhere.
+    expect(await press(ended, { placed: false, deaf: true })).toEqual({ said: { ok: true }, sent: 1 });
+    expect(await press(ended, { deaf: true })).toMatchObject({ said: { refused: 'next.stop_first' }, sent: 0 });
     // Once its own time is over it can't trade, whatever the account still agrees to.
     clock.mockReturnValue((stop.endsAt + 1) * 1000);
     expect(await press(ended)).toEqual({ said: { ok: true }, sent: 1 });
@@ -1239,6 +1244,27 @@ describe('sending', () => {
       expect(known(after.it.items.read())).toMatchObject([{ id: r.id, state: 'unsure', may: ['go on'] }]);
       expect(await after.it.act(r.id, 'go on')).toEqual({ ok: true });
       expect(after.pay.mock.calls.map((c) => [c[0].data, c[2]])).toEqual(wentIn ? [] : [[s.pay.mock.calls[1]![0].data, 6]]);
+    }
+  });
+  // Catches: "nothing was ordered" about a transaction whose block is replaced a moment later, and that then goes in.
+  it('says that the network turned it down only once no block can change that', async () => {
+    for (const goesIn of [true, false]) {
+      const asked = { times: 0 };
+      const chain = { nonce: 5, there: new Set<string>(), gas: 10n ** 18n, block: 0x1a0 };
+      const s: ReturnType<typeof stand> = stand(
+        {
+          reach: async () => async (method, params) => {
+            if (method !== 'eth_getTransactionReceipt') return s.node(method, params);
+            asked.times += 1;
+            chain.block += 1;
+            return { status: goesIn && asked.times > 3 ? '0x1' : '0x0', blockNumber: '0x1a1', logs: [] };
+          },
+        },
+        chain,
+      );
+      const said = await s.it.send(await reviewed(s, weekly), []);
+      if (goesIn) expect(said).toMatchObject({ result: 'sent' });
+      else expect([said, asked.times]).toMatchObject([{ result: 'refused', code: 'next.reverted' }, 4]);
     }
   });
   // Catches: a transaction of an older order going out after the wallet has moved on.

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { parseAmount } from '@intafaced/money-math';
 import { describe, expect, it } from 'vitest';
 import type { DraftRequest } from '@intafaced/strategy-lab-contract';
 import { readBack } from '../../src/format/read-back.js';
@@ -9,6 +10,7 @@ import { Unclear } from '../../src/intake/talk/phrases.js';
 import { readTalk } from '../../src/intake/talk/talk.js';
 import { Refusal } from '../../src/refusal.js';
 import { rulesSignal } from '../../src/signal/rules.js';
+import type { Candle } from '../../src/fx.js';
 import { randomCandles } from '../support/candles.js';
 import { randomSentence } from '../support/sentences.js';
 
@@ -238,6 +240,51 @@ describe('a sentence read wrongly is worse than one not read', () => {
       expect(strategy.size).toEqual({ percentOfMoney: '100' });
     },
   );
+  // Catches: an amount somebody named to begin with, dropped or taken as the size, while the test began with $1,000 (#20838).
+  it.each([
+    ['Start with $10,000', '10000'],
+    ['start with $10,000.50', '10000.50'],
+    ['Start with 10k', '10000'],
+    ['Start with $1.5 million', '1500000'],
+    ['My account is $10,000', '10000'],
+    ['I have $10,000', '10000'],
+    ['with a $10k portfolio', '10000'],
+    ['$10,000 starting capital', '10000'],
+    ['Test it with $10,000', '10000'],
+  ])('%s: the test begins with exactly that, wherever it stands', (start, money) => {
+    const idea = 'Buy BTC when it falls 5% in a day, sell when it is up 3%, stop 4%';
+    for (const text of [`${start}. ${idea}.`, `${idea}. ${start}.`]) {
+      const { startMoney, strategy } = words(text);
+      expect([startMoney, strategy.size], text).toEqual([money, { percentOfMoney: '100' }]);
+      expect(strategy.signal, text).toEqual(words(idea).strategy.signal);
+    }
+  });
+  it('an amount beside another number is that of the account, and no amount named stays unnamed', () => {
+    const idea = 'Buy BTC when RSI is below 30, stop 4%.';
+    expect(words(`${idea} Start with $10,000 and use $500 per trade.`)).toMatchObject({
+      startMoney: '10000',
+      strategy: { size: { usd: '500' } },
+    });
+    expect(words(`${idea} Risk 1% of my $15k account.`)).toMatchObject({
+      startMoney: '15000',
+      strategy: { size: { percentOfMoney: '25' } },
+    });
+    // Once as itself and once in passing: it is one amount, and never the 2 before its "million".
+    expect(words(idea + ' I have a $2 million account.')).toMatchObject({ startMoney: '2000000' });
+    expect(words(idea + ' Risk 1% of a $1.5 million account.')).toMatchObject({ startMoney: '1500000' });
+    expect(() => words('Buy BTC when RSI is below 30, sell when I have $500. Stop 4%.')).toThrow();
+    expect(words(idea)).not.toHaveProperty('startMoney');
+    expect(words(`${idea} Use $500 per trade.`)).not.toHaveProperty('startMoney');
+  });
+  it.each([
+    ['Start with $5', 'at least $10'],
+    ['Start with $3 billion', 'at most $1,000,000,000'],
+    ['Start with $10,000. My budget is $5,000', 'two amounts to start with'],
+    ['Risk 1% of my $15k account. Start with $10,000', 'two amounts to start with'],
+    ['Starting at $50,000', 'does not know these words'],
+  ])('%s is asked about, and no other amount is tested', (start, why) =>
+    expect(() => words(`Buy BTC when RSI is below 30, stop 4%. ${start}.`)).toThrow(why),
+  );
   it('and "with $500" beside a "start" is a size', () =>
     expect(words('start with BTC, buy when RSI is below 30, with $500, stop 3%').strategy.size).toEqual({ usd: '500' }));
 
@@ -386,6 +433,42 @@ describe('what was not said is filled in openly, or asked for', () => {
     const { strategy } = words('SOL: buy when the 20 ema crosses over the 50 ema, stop 4%, risk 2% per trade, target 2R');
     expect(strategy).toMatchObject({ stopPercent: '4', takeProfitPercent: '8', size: { percentOfMoney: '50' } });
     expect(why('SOL: buy when the 20 ema crosses over the 50 ema, stop 1%, risk 2% per trade')).toContain('does not borrow');
+  });
+  // Catches: a target in R worked out from a stop line further away than the stop in percent, so more than R (#20877). No type or schema sees it.
+  it.each([
+    // The line is 20% away and the stop in percent 5%: 2R is 10%. At 3% the line is closer: 2R is 6%.
+    ['Buy SOL when price crosses above 150, stop at the 10 candle low or 5% max, take profit at 2R', true, 20, 10],
+    ['Buy SOL when price crosses above 150, stop at the 10 candle low or 5% max, take profit at 2R', true, 3, 6],
+    ['Buy SOL when price crosses above 150, stop at the 10 candle low, at most 5% away, take profit at 2R', true, 20, 10],
+    ['Short SOL when price crosses below 150, stop at the 10 candle high or 5% max, whichever is tighter. Target 2.5R', false, 20, 12.5],
+    ['Short SOL when price crosses below 150, stop at the 10 candle high or 5% max, whichever is tighter. Target 2.5R', false, 3, 7.5],
+  ])('%s (long: %s): with the line %d percent away the target is at %d percent', (text, long, line, target) => {
+    const { strategy, notes } = words(text);
+    expect(strategy.stopPercent).toBe('5');
+    expect(notes.map((n) => n.why).join(' ')).toContain('or 5% where the line is further away than that');
+    if (strategy.signal.kind !== 'rules') throw new Error('no rules');
+    const signal = rulesSignal(strategy.signal);
+    const way = long ? 1 : -1;
+    let hour = 0;
+    const at = (price: number, far = price): Candle => {
+      const [o, h, l, c] = [price, Math.max(price, far), Math.min(price, far), price].map((n) => parseAmount(String(n))) as [
+        bigint,
+        bigint,
+        bigint,
+        bigint,
+      ];
+      return { t: (hour += 3_600_000), o, h, l, c, v: parseAmount('1') };
+    };
+    const entry = long ? 151 : 149;
+    const before = Array.from({ length: 12 }, () => at(entry - way * 2, entry * (1 - (way * line) / 100)));
+    const wishes = [...before, at(entry)].map((bar) => signal.next(bar, 'flat') as Wish);
+    const side = long ? 'long' : 'short';
+    expect(wishes.at(-1)?.[long ? 'enterLong' : 'enterShort']).toBe(true);
+    const leaves = (percent: number): boolean =>
+      (signal.next({ ...at(entry * (1 + (way * percent) / 100)), o: parseAmount(String(entry)) }, side) as Wish)[
+        long ? 'exitLong' : 'exitShort'
+      ];
+    expect([leaves(target - 0.1), leaves(target + 0.1)]).toEqual([false, true]);
   });
   it.each([
     ["Buy SOL when price breaks today's high, stop 5%", 'the high of the day so far (UTC) 1 candle earlier'],

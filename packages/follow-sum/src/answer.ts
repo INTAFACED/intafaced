@@ -29,6 +29,8 @@ export const CANNOT = [
   'no_prices',
   'no_funding',
   'too_few_followed',
+  /** What they traded was on markets where nobody can follow them, but for a fiftieth of it at most. */
+  'not_here',
 ] as const;
 export type Cannot = (typeof CANNOT)[number];
 /**
@@ -402,7 +404,9 @@ export async function answer(
           : follower.fundingUnknown * PART > follower.hoursHeld
             ? 'no_funding'
             : follower.orders === 0
-              ? 'too_few_followed'
+              ? dollarsOf(other.filter((fill) => !isGone(fill))) * HARDLY >= dollarsOf(inTime) * (HARDLY - 1n)
+                ? 'not_here'
+                : 'too_few_followed'
               : isAnySize
                 ? 'no_worth'
                 : null);
