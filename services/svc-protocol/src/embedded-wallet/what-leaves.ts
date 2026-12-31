@@ -131,8 +131,10 @@ export function whatLeaves(deps: {
   readonly own: OwnPlaces;
   /** The contract for protected accounts on that network. */
   readonly keeperOn?: (chainId: number) => string | undefined;
+  /** Whether a protected account is this person's own. Left out, and also when nobody can say: it isn't. */
+  readonly ownAccount?: (userId: string, at: { readonly chainId: number; readonly to: string }) => Promise<boolean>;
 }) {
-  const { door, dollars, own, keeperOn } = deps;
+  const { door, dollars, own, keeperOn, ownAccount } = deps;
   const isDollars = (coin: Payment['coin']) =>
     coin === 'usd' || (coin !== null && dollars !== null && coin.chainId === dollars.chainId && coin.token === dollars.token);
   const staysTheirs = (userId: string, { from, wallet, to, coin }: Payment): boolean =>
@@ -141,11 +143,18 @@ export function whatLeaves(deps: {
     (coin !== null &&
       coin !== 'usd' &&
       own.trading.some((one) => one.chainId === coin.chainId && one.token === coin.token && one.to === to));
+  /** Out of the wallet alone: only there it is certain on which network it arrives. */
+  const protects = async (userId: string, { from, to, coin }: Payment): Promise<boolean> =>
+    from === 'wallet' &&
+    coin !== null &&
+    coin !== 'usd' &&
+    coin.token !== null &&
+    !!(await ownAccount?.(userId, { chainId: coin.chainId, to }));
   return async (userId: string, act: Act): Promise<Stopped | null> => {
     if (door === null) return null;
     const pays =
       act.is === 'transaction' ? paidByTransaction(act, keeperOn?.(act.chainId)) : act.is === 'typed' ? paidBySignature(act) : null;
-    if (pays === null || (pays !== 'lets fetch' && staysTheirs(userId, pays))) return null;
+    if (pays === null || (pays !== 'lets fetch' && (staysTheirs(userId, pays) || (await protects(userId, pays))))) return null;
     try {
       const send =
         pays === 'lets fetch'

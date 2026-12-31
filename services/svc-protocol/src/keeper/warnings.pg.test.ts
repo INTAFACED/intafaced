@@ -5,6 +5,7 @@ import { getAddress, type Address } from 'viem';
 import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import { createDb } from '@intafaced/db/drizzle';
 import { postgresFollowStore } from './warnings.pg.js';
+import { postgresKeysShown } from './own-account.js';
 import { postgresVouchStore } from './vouch.pg.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
@@ -18,7 +19,10 @@ const at = (n: number): Address => getAddress(`0x${n.toString(16).padStart(40, '
 
 describe('who follows which protected account (Postgres)', () => {
   const store = postgresFollowStore(db.sql);
-  const cleanup = () => db.sql`DELETE FROM protocol.followed_accounts WHERE user_id IN (${ALICE}, ${BOB})`;
+  const cleanup = async () => {
+    await db.sql`DELETE FROM protocol.followed_accounts WHERE user_id IN (${ALICE}, ${BOB})`;
+    await db.sql`DELETE FROM protocol.shown_keys WHERE user_id IN (${ALICE}, ${BOB})`;
+  };
   beforeAll(async () => {
     await assertTestDatabase(db.sql, 'svc-protocol warnings.pg.test');
     await applyMigrations(db.sql, { schema: 'protocol', dir: drizzle, log: () => undefined });
@@ -28,6 +32,32 @@ describe('who follows which protected account (Postgres)', () => {
     await cleanup();
     await db.sql`DELETE FROM protocol.recovery_signatures WHERE account = ${at(77)}`;
     await db.close();
+  });
+
+  // Catches: a key that somebody adds today to an account the person has followed for weeks, and that counts as theirs at once.
+  it('knows since when a key was shown, whatever account it was shown for and however often', async () => {
+    const shown = postgresKeysShown(db.sql);
+    const add = (userId: string, account: Address, key: Address | null) =>
+      store.add({ userId, chainId: CHAIN, account, seenBlock: 1n, sinceBlock: 1n, key }, 5);
+    const age = (hours: number) => db.sql`
+      UPDATE protocol.shown_keys SET shown_at = now() - make_interval(hours => ${hours}) WHERE user_id = ${ALICE}`;
+    await add(ALICE, at(1), at(11));
+    await db.sql`UPDATE protocol.followed_accounts SET created_at = now() - interval '30 days' WHERE user_id = ${ALICE}`;
+    expect(await shown(ALICE, CHAIN)).toEqual([]);
+    await age(23);
+    expect(await shown(ALICE, CHAIN)).toEqual([]);
+    await age(24);
+    // Shown again it doesn't begin anew, and a new one beside it does.
+    await add(ALICE, at(2), at(11));
+    await add(ALICE, at(1), at(12));
+    await add(BOB, at(1), null);
+    expect(await shown(ALICE, CHAIN)).toEqual([at(11).toLowerCase()]);
+    expect([await shown(BOB, CHAIN), await shown(ALICE, CHAIN + 1)]).toEqual([[], []]);
+    // It was theirs, also once they follow nothing any more.
+    await store.remove({ userId: ALICE, chainId: CHAIN, account: at(1) });
+    await store.remove({ userId: ALICE, chainId: CHAIN, account: at(2) });
+    expect(await shown(ALICE, CHAIN)).toEqual([at(11).toLowerCase()]);
+    await cleanup();
   });
 
   it('keeps one signature of each guardian for one recovery, and stops one guardian at the most', async () => {

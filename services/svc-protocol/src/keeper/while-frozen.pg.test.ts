@@ -31,6 +31,7 @@ const cleanup = async () => {
   await db.sql`DELETE FROM protocol.venue_wallet_connections WHERE user_id = ANY (${all})`;
   await db.sql`DELETE FROM protocol.venue_wallet_nonces WHERE user_id = ANY (${all})`;
   await db.sql`DELETE FROM protocol.followed_accounts WHERE user_id::text = ANY (${all})`;
+  await db.sql`DELETE FROM protocol.shown_keys WHERE user_id::text = ANY (${all})`;
 };
 beforeAll(async () => {
   await assertTestDatabase(db.sql, 'svc-protocol while-frozen.pg.test');

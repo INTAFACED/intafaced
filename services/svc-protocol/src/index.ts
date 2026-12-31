@@ -43,6 +43,7 @@ import { keeperPlaces, keepersFromSetting } from './keeper/where.js';
 import { ProtectedAccountWarnings, watchedChain } from './keeper/warnings.js';
 import { postgresFollowStore } from './keeper/warnings.pg.js';
 import { keeperClient } from './keeper/look.js';
+import { ownAccount, postgresKeysShown } from './keeper/own-account.js';
 import { protectedAccountUse } from './keeper/use.js';
 import { registerWalletOwners } from './keeper/wallet-owners.js';
 import { freezeFromSetting, whileFrozen } from './keeper/while-frozen.js';
@@ -73,6 +74,7 @@ for (const tableName of [
   'second_wallets',
   'test_gifts',
   'followed_accounts',
+  'shown_keys',
   'recovery_signatures',
 ]) {
   const [table] = await db.sql<Array<{ exists: boolean }>>`
@@ -161,12 +163,21 @@ const pauses = freezeFromSetting({
   secret: env.INTERNAL_SERVICE_SECRET,
   s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
 });
-const leaves = leavesFromSetting({
-  url: env.PROTOCOL_MONEY_URL,
-  secret: env.PROTOCOL_MONEY_SECRET,
-  dollars: env.PROTOCOL_DOLLARS,
-  s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
-});
+const leaves = {
+  ...leavesFromSetting({
+    url: env.PROTOCOL_MONEY_URL,
+    secret: env.PROTOCOL_MONEY_SECRET,
+    dollars: env.PROTOCOL_DOLLARS,
+    s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
+  }),
+  ownAccount: ownAccount({
+    shown: postgresKeysShown(db.sql),
+    at: (chainId) => {
+      const keeper = keepers.get(chainId);
+      return keeper ? { client: keeperClient(keeperNode(chainId)), keeper } : null;
+    },
+  }),
+};
 const protectedAccountUses = protectedAccountUse({
   places: protectedAccountPlaces,
   open: (chainId) => keeperClient(keeperNode(chainId)),
