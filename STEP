@@ -1,5 +1,9 @@
-const b = globalThis.B, p = b.page, asked = globalThis.askedB;
-await p.waitForTimeout(8000);
-print((await kit.squash(p.getByRole('dialog').last())).slice(0, 600));
-print(await b.snap('3-never-arrived'));
-print('book', await b.book()); print(asked.join('\n'));
+const b = globalThis.B, p = b.page, asked = globalThis.askedB; asked.length = 0;
+await p.unroute('**/api/v1/venue/submit*');
+print(await b.close('BTC', { half: true, send: false }).then((x) => x.slice(0, 200)));
+await p.evaluate(() => { const real = window.fetch; window.__lost = 0; window.fetch = async (...x) => { const at = String(x[0]?.url ?? x[0]); const r = await real(...x); if (/venue\/submit/.test(at) && !window.__lost) { window.__lost = r.status; throw new TypeError('Failed to fetch'); } return r; }; });
+await p.getByRole('button', { name: /^Hold to close/ }).last().click({ delay: 1200 });
+for (let i = 0; i < 4; i++) { await p.waitForTimeout(2500); print(i, (await kit.squash(p.getByRole('dialog').last())).slice(0, 330)); }
+print(await b.snap('4-answer-lost'));
+print('lost', await p.evaluate(() => window.__lost), 'book', await b.book());
+print(asked.join('\n'));
