@@ -113,11 +113,11 @@ export function trailLine(s: Seen, names: Shelf, text: string): Row | null {
     at = validTrail(by) ? trailStart(by, held.side, held.mark, step) : null;
   if (!on || !at) return off('That is too far. The stop would stand below zero.');
   const draft: Draft = { do: 'protect', market: held.market, stop: at, target: 'keep', trail: by },
-    problem = s.plug.preview(draft).problems.find((x) => x.weight === 'stops')?.words ?? null;
+    problem = s.plug.preview(draft).problems.find((x) => x.weight === 'stops' && !x.reading)?.words ?? null;
   return make(
     'trail',
     `${label(on, names.by)}: the stop follows the price`,
-    `${trailBehind(by, held.side, (x) => price(x, step(x)))} · now ${price(at, step(at))}`,
+    `${trailBehind(by, held.side, (x) => price(x, step(x)))} · begins at ${price(at, step(at))}`,
     problem,
     `${held.market}|${by.by}|${by.away}`,
     { of: [held.market], ...(problem ? {} : { acts: [{ id: 'review', title: 'Review', do: { to: 'review', draft } }] }) },
@@ -157,6 +157,10 @@ const STUDY: Readonly<Record<string, readonly [name: string, set: readonly numbe
   AVERAGE = /\b(?:(\d{1,3}) ?(h|d)? )?(ema|sma|ma|vwap)s?\b(?: (\d{1,3})(?=\s))?/,
   SMALL =
     /\b(?:please|the|is|are|goes?|gets?|falls?|drops?|rises?|moves?|changes?|gains?|loses?|pumps?|dumps?|crosses|crossing|cross|breaks?|hits?|touches|reaches|trades?|closes?|when|once|if|as|soon|on|for|of|at|to|by|in|its|it|a|an|me|my|i|price|rate|chart|candles?|line|signal|alert|alarm|than|set|add|make|and|with|per|every)\b/g;
+
+const sideKey = (x: WatchSide): string => JSON.stringify(x, Object.keys(x).sort());
+const sameWatch = (a: Watch, b: Watch): boolean =>
+  a.way === b.way && a.frame === b.frame && a.on === b.on && sideKey(a.what) === sideKey(b.what) && sideKey(a.than) === sideKey(b.than);
 
 export function watchLine(s: Seen, names: Shelf, text: string): Row | null {
   const alerts = s.plug.daily?.alerts;
@@ -234,7 +238,7 @@ export function watchLine(s: Seen, names: Shelf, text: string): Row | null {
       [`alert ${coin} rsi below 30`, `alert ${coin} funding above 0.01%`],
     );
   if (more || [!!averages.length, !!long, !!fact, !!famous].filter(Boolean).length > 1) return off('One condition at a time.');
-  if (!m) return off(rest ? `I don’t know “${rest}”.` : 'Which market?');
+  if (!m) return off(rest ? `I don’t know “${rest}”.` : 'Which market?', rest ? [] : ['btc', 'eth'].map((x) => `${text.trim()} ${x}`));
   const size = number && amountOf(number[2]!),
     // Whoever says "down 5%" means below minus five.
     typed = size && `${number![1] || (move && way === 'below') ? '-' : ''}${plainDec(size)}`,
@@ -301,12 +305,17 @@ export function watchLine(s: Seen, names: Shelf, text: string): Row | null {
     says = `${is ? `${is[0]}${set.length === 1 ? ` ${set[0]}` : ''}` : FACT[fact!]} ${crosses} ${typed.replace('-', '−')}${number![3] ?? ''}${fact === 'funding' ? '% an hour' : move ? '%' : ''}`;
   }
   const watch: Watch = { what, way: side, than, frame: fact ? null : frame, on: fact ? 'touch' : 'close' },
-    name = label(m, names.by);
+    name = label(m, names.by),
+    // The same one twice would ring twice.
+    same = val(alerts.read())?.list?.some(
+      (x) =>
+        x.market === m.id && (x.state === 'watching' || x.state === 'blind') && x.on && sameWatch(x.on.watch, watch) && x.again === again,
+    );
   return make(
     'alert',
     `Tell me when ${name}: ${says}`,
     [fact ? 'As soon as it is so' : `Judged when a ${frame} candle closes`, again ? 'every time' : ''].filter(Boolean).join(' · '),
-    null,
+    same ? 'You have this alert already.' : null,
     `${m.id}|${JSON.stringify(watch)}|${again}`,
     {
       of: [m.id],

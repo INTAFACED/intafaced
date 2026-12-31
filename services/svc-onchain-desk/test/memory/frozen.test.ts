@@ -167,6 +167,28 @@ describe.each(HELD)('while it is held: %s', (code, hold, release) => {
     await send(await endActing(desk.app, WALLET, {}));
     expect(await actingOf(desk.app, OWNER)).toMatchObject({ isOff: true });
   });
+
+  // Catches: a freeze that hides what lies in the wallet (#21266). It stops what goes out, and never what its owner sees.
+  it('what lies in the wallet is shown as before, and after it as well', async () => {
+    await buys();
+    await send(await repeats());
+    const shows = async () => {
+      const { late, balances, orders, plans } = await desk.view(WALLET);
+      return { late, holds: balances.map((b) => [b.token, b.wallet]), orders: orders.length, plans: plans.length };
+    };
+    const before = await shows();
+    expect(before).toMatchObject({ late: false, orders: 1, plans: 1 });
+    expect(before.holds).toEqual([
+      [USDC.address, '1000'],
+      [WETH.address, '5'],
+    ]);
+    hold();
+    await desk.settle();
+    expect(await shows()).toEqual(before);
+    release();
+    await desk.settle();
+    expect(await shows()).toEqual(before);
+  });
 });
 
 // Catches: one person's freeze that stops everybody, or an account asked about that isn't the owner's.

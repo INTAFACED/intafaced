@@ -53,6 +53,17 @@ pub(crate) fn of_card(
     channel: &str,
     free: Amount,
 ) -> Result<Room, Refusal> {
+    rules_for(m, card, channel, Some(free))
+}
+
+// With a posted hold the partner has already debited both free Spending
+// and the shared daily allowance. The card's own rules still apply.
+fn rules_for(
+    m: &Moves<'_>,
+    card: &Card,
+    channel: &str,
+    free: Option<Amount>,
+) -> Result<Room, Refusal> {
     let mut rules = Vec::new();
     // A card that settles in another asset, or that is good for a number of payments, needs code that is not here.
     let unserved = card.settlement_asset_id != card.asset_id
@@ -85,6 +96,9 @@ pub(crate) fn of_card(
             rules.push((limit - approved_spend(m, &card.id, period, only)?, code));
         }
     }
+    let Some(free) = free else {
+        return Ok(Room(rules));
+    };
     rules.push((free, "bank.card_partner_insufficient_funds"));
     // And what may leave Spending in a day, by the card and every other way together.
     if let Some(partner) = m.d.t.partner.partner.as_ref()
@@ -104,10 +118,10 @@ pub(crate) fn at_a_shop(
     partner: &TestPartner,
     online: bool,
     home: bool,
-    free: Amount,
+    free: impl Into<Option<Amount>>,
 ) -> Result<Room, Refusal> {
     let channel = if online { "online" } else { "contactless" };
-    let mut room = of_card(m, card, channel, free)?;
+    let mut room = rules_for(m, card, channel, free.into())?;
     if partner.switches(&card.user_id).card_decline == "unlisted" {
         room = room.behind("unlisted");
     }

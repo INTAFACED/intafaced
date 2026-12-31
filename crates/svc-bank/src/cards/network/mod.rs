@@ -5,6 +5,7 @@ pub(crate) mod bill;
 mod client;
 mod journal;
 mod life;
+mod sale;
 mod wire;
 
 pub(crate) use journal::recover;

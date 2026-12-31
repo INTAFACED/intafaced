@@ -97,6 +97,7 @@ const plug = partial<Plug>({
       draft,
       words: `TEST ${id}`,
       until: Date.now() + 30_000,
+      ...(draft.do === 'close' ? { goesUntil: Date.now() + 60_000 } : {}),
       preview: {
         size: '0.001',
         effect: draft.do === 'close' ? 'closes' : 'same',
@@ -351,6 +352,54 @@ test.each([
   expect(sent).toEqual([now]);
 });
 
+/** The page stands still: time goes by and nothing on it is told. */
+const still40s = () => vi.setSystemTime(Date.now() + 40_000);
+// Catches: a close pressed while the page stood still, which sent nothing and said nothing (seen on the beta on 31 Dec 2026).
+test('a close pressed on a page that stood still goes out once, as it was read', async () => {
+  await show(close);
+  await pass(1_000);
+  still40s();
+  expect(go().disabled).toBe(false);
+  await act(async () => {
+    go().click();
+    go().click();
+  });
+  await pass(500);
+  expect(sent).toEqual(['review 1']);
+});
+test('an order that opens something never goes out late, and the press is told so at once', async () => {
+  await show(buy);
+  await pass(1_000);
+  still40s();
+  fresh();
+  await press();
+  await pass(1_000);
+  expect(sent).toEqual([]);
+  expect(said()).toContain('Not sent: this review was too old. Check it again.');
+  expect(said()).toContain('review 2');
+  await press();
+  await pass(500);
+  expect(sent).toEqual(['review 2']);
+});
+// Catches: the way out going off for as long as a slow account takes to be read again.
+test('a close stays pressable while its newer review doesn’t come, and an order that opens doesn’t', async () => {
+  for (const [draft, off] of [
+    [close, false],
+    [buy, true],
+  ] as const) {
+    takes = 0;
+    await show(draft);
+    await pass(1_000);
+    takes = 600_000;
+    await pass(35_000);
+    expect(go().disabled).toBe(off);
+    await pass(30_000);
+    expect(go().disabled).toBe(true);
+    await act(async () => root.render(null));
+  }
+  expect(sent).toEqual([]);
+});
+
 // Catches: a press on figures that changed under the hand, sent with the ones nobody has read.
 test('a press right after that sends what was read, not what has just come', async () => {
   await show(close);
@@ -415,6 +464,10 @@ test('without an answer it says so, sends nothing, and comes back by itself', as
   await pass(28_000, () => expect(said()).toContain('TEST review 1'));
   await pass(2_000);
   expect(said()).toContain('Checking the price again…');
+  // The way out stays open for half a minute more, and then no longer.
+  expect(go().disabled).toBe(false);
+  await pass(30_000);
+  expect(said()).toContain('Checking the price again…');
   expect(go().disabled).toBe(true);
   refuses = null;
   await pass(2_000);
@@ -441,7 +494,7 @@ test.each([
   await pass(1_000);
   expect(document.activeElement).toBe(go());
   refuses = { refused: 'next.exchange_away', words: 'TEST away', again: true };
-  await pass(30_000, browser);
+  await pass(60_000, browser);
   expect(go().disabled).toBe(true);
   expect(document.activeElement).toBe(document.body);
   const field = document.body.appendChild(document.createElement('input'));

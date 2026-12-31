@@ -12,6 +12,10 @@ use postgres::Row;
 use service_kit::{json::Json, money::Amount};
 
 type Answer = Result<Option<Json>, Refusal>;
+pub(super) fn move_key(purchase: &str, id: &str, kind: &str) -> String {
+    format!("card.partner.notice:{purchase}:{id}:{kind}")
+}
+
 fn cents(n: i64) -> Amount {
     Amount::from_scaled(i128::from(n) * 10_000_000_000_000_000)
 }
@@ -73,7 +77,7 @@ fn insert(d: &Deps<'_>, e: &Event<'_>, p: Plan, reason: Option<&str>) -> Result<
 fn read(d: &Deps<'_>, e: &Event<'_>) -> Result<Option<Row>, Refusal> {
     with(d.store(), |c| {
         c.query_opt(
-            "SELECT body,done,hold FROM bank.card_notices WHERE event_id=$1",
+            "SELECT body,done,hold,capture,reason FROM bank.card_notices WHERE event_id=$1",
             &[&e.id],
         )
         .map_err(|x| pg(&x))
@@ -85,6 +89,16 @@ fn answer(e: &Event<'_>, row: &Row) -> Option<Json> {
     }
     Some(if e.kind == "ask" {
         Json::obj([("approved", Json::Bool(row.get::<_, i64>(2) > 0))])
+    } else if matches!(e.event, Notice::Clear(_)) && row.get::<_, i64>(3) == 0 {
+        // No customer funds were collected. A final cancellation cannot
+        // be cashed in. Stand-in and unmatched amounts stay with review.
+        let closed = row.get::<_, Option<String>>(4).as_deref() == Some("already_closed");
+        Json::obj([
+            ("received", Json::Bool(!closed)),
+            ("refused", Json::Bool(closed)),
+            ("captured", Json::str("0")),
+            ("review", Json::Bool(true)),
+        ])
     } else {
         Json::obj([("received", Json::Bool(true))])
     })
@@ -116,11 +130,11 @@ fn ordered(
     d: &Deps<'_>,
     id: &str,
     partner: &TestPartner,
-    issuing: bool,
+    incoming: Option<&Event<'_>>,
     prepare: impl Fn(&Deps<'_>, &Card) -> Result<bool, Refusal>,
 ) -> Result<bool, Refusal> {
     let mut prior = crate::cards::read_card(d, id)?;
-    let mut confirming: Option<String> = None;
+    let mut confirming = false;
     for _ in 0..4 {
         let mut pending = None;
         let ready = d.with_card_lock(&prior, |local| {
@@ -133,43 +147,49 @@ fn ordered(
             {
                 return Ok(false);
             }
-            if let Some(event) = finish(
-                local,
-                &card,
-                partner,
-                issuing,
-                confirming.as_deref(),
-                card != prior,
-            )? {
-                pending = Some((card, event));
-                return Ok(false);
+            let first = finish(local, &card, partner, incoming, confirming, card != prior)?;
+            let state = if first == Progress::Done {
+                if !prepare(local, &card)? {
+                    return Ok(false);
+                }
+                finish(local, &card, partner, incoming, false, false)?
+            } else {
+                first
+            };
+            match state {
+                Progress::Done => Ok(true),
+                Progress::Wait if incoming.is_none() => Ok(false),
+                Progress::Wait => Err(crate::partner::partner_down()),
+                Progress::Observe => {
+                    pending = Some(card);
+                    Ok(false)
+                }
             }
-            if !prepare(local, &card)? {
-                return Ok(false);
-            }
-            if let Some(event) = finish(local, &card, partner, issuing, None, false)? {
-                pending = Some((card, event));
-                return Ok(false);
-            }
-            Ok(true)
         })?;
-        let Some((card, event)) = pending else {
+        let Some(card) = pending else {
             return Ok(ready);
         };
         prior = card;
-        confirming = Some(event);
+        confirming = true;
     }
     Err(crate::partner::partner_down())
+}
+
+#[derive(PartialEq, Eq)]
+enum Progress {
+    Done,
+    Wait,
+    Observe,
 }
 
 fn finish(
     d: &Deps<'_>,
     card: &Card,
     partner: &TestPartner,
-    issuing: bool,
-    confirming: Option<&str>,
+    incoming: Option<&Event<'_>>,
+    confirming: bool,
     changed: bool,
-) -> Result<Option<String>, Refusal> {
+) -> Result<Progress, Refusal> {
     let row = with(d.store(), |c| {
         c.query_opt(
             "SELECT event_id,hold,capture,release,refund,body,purchase,held FROM bank.card_notices
@@ -178,7 +198,9 @@ fn finish(
         )
         .map_err(|x| pg(&x))
     })?;
-    let Some(row) = row else { return Ok(None) };
+    let Some(row) = row else {
+        return Ok(Progress::Done);
+    };
     let held = d.t.custody.bank_for(&card.user_id).ok_or_else(|| {
         crate::partner::refuse(
             "bank.partner_unset",
@@ -186,6 +208,26 @@ fn finish(
         )
     })?;
     let id: String = row.get(0);
+    let body: String = row.get(5);
+    let ask = incoming.filter(|e| {
+        e.id == id
+            && e.raw == body
+            && e.card == card.id
+            && e.cents == row.get::<_, i64>(1)
+            && matches!(e.event, Notice::Ask(_))
+    });
+    if row.get::<_, i64>(1) > 0 && ask.is_none() {
+        // Neither housekeeping nor another purchase owns the answer.
+        // The issuer's final "no" ends the wait immediately.
+        let declined =
+            incoming.is_some_and(|e| e.purchase == id && e.event == Notice::Advice(false));
+        let until = service_kit::json::parse(&body)
+            .ok()
+            .and_then(|v| v.get("answerBy")?.as_whole());
+        if !declined && until.is_some_and(|at| at > crate::door::system_now().0) {
+            return Ok(Progress::Wait);
+        }
+    }
     let steps = [
         ("card_hold", CardStep::Hold),
         ("card_capture", CardStep::Capture),
@@ -198,7 +240,7 @@ fn finish(
             continue;
         }
         let purchase: String = row.get(6);
-        let key = format!("card.partner.notice:{purchase}:{id}:{kind}");
+        let key = move_key(&purchase, &id, kind);
         // An unread book could hold this very step already. Then nothing is decided, and the next notice finishes it.
         let made = {
             let state = partner.lock();
@@ -210,29 +252,13 @@ fn finish(
         }
         let amount = cents(units);
         if step == CardStep::Hold {
-            let body: String = row.get(5);
-            // A saved proposal has no authority after the card changes. The
-            // book above is definitive for holds which already have a receipt.
-            let parsed = service_kit::json::parse(&body).ok();
-            let refused_now = match parsed.as_ref().and_then(|v| Event::read(v, &body)) {
-                Some(e)
-                    if issuing
-                        && e.card == card.id
-                        && e.id == id
-                        && e.kind == "ask"
-                        && e.cents == units =>
-                {
-                    decide(d, card, &e, partner)?
-                }
-                _ => Some("deadline"),
+            let refused_now = match ask {
+                Some(e) => decide(d, card, e, partner, false)?,
+                None => Some("deadline"),
             };
             let no = if let Some(reason) = refused_now {
                 Some(reason.to_owned())
-            } else if parsed
-                .as_ref()
-                .and_then(|v| v.get("answerBy")?.as_whole())
-                .is_none_or(|t| t <= crate::door::system_now().0)
-            {
+            } else if ask.is_none_or(|e| e.answer_by <= crate::door::system_now().0) {
                 Some("deadline".to_owned())
             } else {
                 held.card_move(&key, step, &card.user_id, &card.asset_id, amount, d.now())
@@ -243,7 +269,7 @@ fn finish(
             if let Some(why) = no {
                 return with(d.store(), |c| {
                     c.execute("UPDATE bank.card_notices SET hold=0, held=0,closed=true, reason=$2,done=true WHERE event_id=$1 AND NOT done",
-                    &[&id,&why]).map(|_|None).map_err(|x|pg(&x))
+                    &[&id,&why]).map(|_|Progress::Done).map_err(|x|pg(&x))
                 });
             }
             continue;
@@ -276,33 +302,31 @@ fn finish(
     // A reservation is not the approval. Only a completed ask can be read
     // back as a yes. Once that answer is saved, later settlement is unchanged.
     if row.get::<_, i64>(1) > 0 {
-        if confirming != Some(id.as_str()) {
-            return Ok(Some(id));
+        if ask.is_some() && !confirming {
+            return Ok(Progress::Observe);
         }
-        let reason = crate::transfers::ports::assert_security_lock_open(
-            d.t.custody.lock,
-            &card.user_id,
-            "approving this card purchase",
-        )
-        .err()
-        .map(|err| match err {
-            Refusal::Bank(b) => b.row.code,
-            _ => "bank.security_lock_unavailable",
-        });
-        // Asking the account can itself outlast the shop's answer window.
-        // A resumed hold also passes here, even if its original posting succeeded.
-        let body: String = row.get(5);
-        let reason = reason.or_else(|| {
-            (changed || card.shown_status() != "active").then_some("bank.card_not_active")
-        });
-        let reason = reason.or_else(|| {
-            let until = service_kit::json::parse(&body)
-                .ok()
-                .and_then(|v| v.get("answerBy")?.as_whole());
-            until
-                .is_none_or(|t| t <= crate::door::system_now().0)
-                .then_some("deadline")
-        });
+        let reason = if let Some(e) = ask {
+            let security = crate::transfers::ports::assert_security_lock_open(
+                d.t.custody.lock,
+                &card.user_id,
+                "approving this card purchase",
+            )
+            .err()
+            .map(|err| match err {
+                Refusal::Bank(b) => b.row.code,
+                _ => "bank.security_lock_unavailable",
+            });
+            if security.is_some() {
+                security
+            } else if changed {
+                Some("bank.card_not_active")
+            } else {
+                decide(d, card, e, partner, true)?
+                    .or_else(|| (e.answer_by <= crate::door::system_now().0).then_some("deadline"))
+            }
+        } else {
+            Some("deadline")
+        };
         if let Some(reason) = reason {
             // Save the decision before returning the money. If interrupted,
             // the same release is retried, even if the account is open again.
@@ -315,7 +339,7 @@ fn finish(
                 .map(|_| ())
                 .map_err(|e| pg(&e))
             })?;
-            return finish(d, card, partner, issuing, None, false);
+            return finish(d, card, partner, incoming, false, false);
         }
     }
     with(d.store(), |c| {
@@ -323,7 +347,7 @@ fn finish(
             "UPDATE bank.card_notices SET done=true WHERE event_id=$1",
             &[&id],
         )
-        .map(|_| None)
+        .map(|_| Progress::Done)
         .map_err(|x| pg(&x))
     })
 }
@@ -333,15 +357,34 @@ fn decide(
     card: &Card,
     e: &Event<'_>,
     partner: &TestPartner,
+    posted: bool,
 ) -> Result<Option<&'static str>, Refusal> {
     if e.answer_by <= d.now().0 || e.answer_by > d.now().0.saturating_add(2500) {
         return Ok(Some("deadline"));
     }
-    let free = partner
-        .lock()
-        .card_available(&card.user_id, &card.asset_id, d.now());
-    let Some(free) = free else {
-        return Ok(Some("unknown"));
+    let free = {
+        let mut state = partner.lock();
+        if posted {
+            state.sure()?;
+            if state.card_restricted(&card.user_id) || state.known(&card.user_id).is_err() {
+                return Ok(Some("unknown"));
+            }
+            if !super::backing::covers(
+                &state.book,
+                &card.user_id,
+                &card.asset_id,
+                e.purchase,
+                cents(e.cents),
+            ) {
+                return Err(crate::partner::partner_down());
+            }
+            None
+        } else {
+            let Some(free) = state.card_available(&card.user_id, &card.asset_id, d.now()) else {
+                return Ok(Some("unknown"));
+            };
+            Some(free)
+        }
     };
     let home = card
         .residence_country
@@ -381,7 +424,7 @@ pub(super) fn receive(d: &Deps<'_>, e: &Event<'_>) -> Answer {
         requested.id
     };
     let e = &Event { card: &id, ..*e };
-    let ready = ordered(d, &id, partner, true, |d, card| {
+    let ready = ordered(d, &id, partner, Some(e), |d, card| {
         if read(d, e)?.is_some() {
             return Ok(true);
         }
@@ -398,7 +441,7 @@ pub(super) fn receive(d: &Deps<'_>, e: &Event<'_>) -> Answer {
             && prior.is_some_and(|p| p.closed && p.standby == 0))
         .then_some("already_closed");
         let event = if matches!(e.event, Notice::Ask(_)) {
-            reason = decide(d, card, e, partner)?;
+            reason = decide(d, card, e, partner, false)?;
             Notice::Ask(reason.is_none())
         } else {
             e.event

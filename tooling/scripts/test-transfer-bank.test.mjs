@@ -12,6 +12,7 @@ import {
   healthAllOk,
   transferBankEnv,
   syncTransfers,
+  stopNames,
 } from './local-test-stack.mjs';
 import { STACK_PORTS as PORTS, slotPorts } from './local-test-facts.mjs';
 
@@ -80,7 +81,7 @@ test('the issuer and transfer bank come back before the service, once each', asy
   assert.deepEqual(order, ['test-card-issuer', name, 'bank']);
 });
 for (const warm of [false, true])
-  for (const fault of ['file', 'setting', 'journal']) {
+  for (const fault of ['file', 'setting', 'journal', 'storage']) {
     test('a wrong transfer ' + fault + ' closes only bank pay on a ' + (warm ? 'running' : 'fresh') + ' stack', async (t) => {
       const state = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'transfer-')));
       t.after(() => fs.rmSync(state, { recursive: true, force: true }));
@@ -108,6 +109,11 @@ for (const warm of [false, true])
         if (!warm) transferBankEnv(bank, PUBLIC_ORIGIN, state);
         fs.chmodSync(file, 0o644);
       }
+      const db = path.join(data, name + '.sqlite');
+      if (fault === 'storage') {
+        if (!warm) transferBankEnv(bank, PUBLIC_ORIGIN, state);
+        fs.writeFileSync(db, 'damaged', { mode: 0o600 });
+      }
       if (fault === 'journal') fs.symlinkSync(path.join(state, 'elsewhere'), journal);
       const closed = await run(fault === 'setting' ? { ...bank, RAIL_BANK_URL: 'https://example.org' } : bank);
       assert.equal(closed.RAIL_BANK_STATUS, 'unavailable');
@@ -118,6 +124,12 @@ for (const warm of [false, true])
       assert.match(row[3], /transfers closed/);
       assert.equal(healthAllOk([row]), true);
       if (fault === 'file') fs.chmodSync(file, 0o600);
+      if (fault === 'storage') {
+        assert.equal(fs.readFileSync(db, 'utf8'), 'damaged');
+        const stillOpen = await adapterHealthRow(name, { procs: { bank: { pid: 23 } }, wanted: { [name]: true }, state, alive: Boolean });
+        assert.equal(healthAllOk([stillOpen]), false);
+        fs.unlinkSync(db);
+      }
       if (fault === 'journal') fs.unlinkSync(journal);
       assert.equal((await run(bank)).RAIL_BANK, 'stand-in');
       assert.ok(procs[name]);
@@ -179,4 +191,34 @@ test('Compose keeps host transfer settings out of its bank', () => {
   const settings = localTestServiceEnvs(undefined, { compose: true }).find((e) => e.name === 'bank').env;
   for (const key of ['RAIL_BANK', 'RAIL_BANK_URL', 'RAIL_BANK_SECRET_FILE', 'RAIL_BANK_STATUS'])
     assert.equal(settings[key], undefined, key);
+});
+
+test('an ended transfer bank is down until closed at the service, and retires on a different origin', async (t) => {
+  const state = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'transfer-')));
+  t.after(() => fs.rmSync(state, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(state, 'data'), { mode: 0o700 });
+  assert.equal(transferBankEnv(bank, PUBLIC_ORIGIN, state).RAIL_BANK, 'stand-in');
+  const procs = { [name]: { pid: 72 } };
+  const row = await adapterHealthRow(name, {
+    procs: { ...procs, bank: { pid: 23 } },
+    wanted: { [name]: true },
+    state,
+    alive: () => false,
+    get: async () => ({ status: 200 }),
+  });
+  assert.equal(healthAllOk([row]), false);
+  assert.deepEqual(stopNames([name]), [name]);
+  assert.ok(stopNames(['bank']).includes(name));
+  const seen = [];
+  await cmdRevive(['bank'], {
+    origin: 'https://other.example.org',
+    take: async () => {},
+    refuse: async () => {},
+    procs: () => procs,
+    alive: Boolean,
+    defs: () => [{ name: 'bank', rust: true, env: () => ({}) }],
+    transfers: (env) => syncTransfers(env, { rec: procs[name], stop: (n) => seen.push(n), start: () => assert.fail('wrong origin') }),
+    service: (def) => seen.push(def.name),
+  });
+  assert.deepEqual(seen, [name, 'bank']);
 });

@@ -65,3 +65,18 @@ it('tells the owner which stop took effect and refuses unreadable or separate se
   call.mockResolvedValueOnce({ ok: false, code: 'bank.security_lock_unavailable' });
   expect(await edit('ann', cancel)).toBe('unread');
 });
+
+it('shows only the time returned for the original account and bill when Pay now must wait', async () => {
+  const retryAt = '2027-01-02T11:20:00.000Z';
+  const decline = {
+    ok: false,
+    code: 'bank.personal_transfer_daily_limit_exceeded',
+    message: 'Nothing was sent. Try again at ' + retryAt + '.',
+  };
+  call.mockResolvedValueOnce(decline);
+  expect(await edit('ann', { ...bill, action: 'resume' })).toEqual({ retryAt });
+  call.mockResolvedValueOnce(decline);
+  expect(await edit('ann', bill)).toBe('day');
+  call.mockResolvedValueOnce({ ok: true, data: { ...bill, stage: 'checking', bankRouted: true } });
+  expect(await edit('ann', { ...bill, action: 'resume' })).toBe(true);
+});

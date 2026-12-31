@@ -104,7 +104,15 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
         </span>
       </div>
     );
-  if (alone.inAssistant?.(test.id)) return <p className="alone-offer">Continue in Your AI to keep the end time and limits you chose.</p>;
+  if (alone.inAssistant?.(test.id))
+    return (
+      <div className="alone-offer">
+        <span>Continue in Your AI to keep the end time and limits you chose.</span>
+        <button type="button" className="press quiet" disabled={alone.busy !== null} onClick={() => alone.takeBack(test.id)}>
+          Take it back
+        </button>
+      </div>
+    );
   if (no) return <p className="alone-offer no">{no}</p>;
   if (alone.may.is === 'loading') return null;
   if (!may) return <p className="alone-offer no">Whether it can trade by itself can’t be read right now.</p>;

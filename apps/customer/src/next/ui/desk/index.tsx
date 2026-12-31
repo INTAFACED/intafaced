@@ -144,6 +144,7 @@ const PriceFromModal = modalLater<ComponentProps<typeof import('./PriceFrom').Pr
 const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
 const SettingsModal = modalLater<Record<string, never>>(() => import('./Settings').then((m) => m.Settings));
 const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace').then((m) => m.Shortcuts));
+const MorningModal = modalLater<ComponentProps<typeof import('./Morning').Morning>>(() => import('./Morning').then((m) => m.Morning));
 const NO_PROPS = {};
 const OneClickModal = modalLater(() => import('./one-click-go').then((m) => m.OneClickAsk));
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
@@ -253,6 +254,9 @@ const ShareModal = modalLater<ComponentProps<typeof import('./parts/Shared').Sha
 const SharedTradeModal = modalLater<ComponentProps<typeof import('./parts/Shared').SharedTrade>>(() =>
   import('./parts/Shared').then((m) => m.SharedTrade),
 );
+const RealTradesModal = modalLater<ComponentProps<typeof import('./parts/RealTrades').RealTrades>>(() =>
+  import('./parts/RealTrades').then((m) => m.RealTrades),
+);
 const ListsModal = modalLater<ComponentProps<typeof import('./parts/Lists').Lists>>(() => import('./parts/Lists').then((m) => m.Lists));
 const useSize = () => useSyncExternalStore(pageSize.watch, pageSize.read);
 function AccountBox() {
@@ -307,6 +311,12 @@ function AccountBox() {
         </>
       )}
       <button onClick={() => popup('risk')}>What can hurt me?</button>
+      {p.real && !p.borrowed && (
+        <button className="spread" onClick={() => popup('real')}>
+          What my real trades made and lost
+          <Icon name="arrow" size={13} />
+        </button>
+      )}
       {p.look && !p.borrowed && (
         <div className="facts publicAccounts">
           <b>Public positions · View only</b>
@@ -1334,6 +1344,7 @@ function WorkspaceApp({
             )}
             <DeskSearch opened={modal === 'search'} shut={shutModal} first={command.text} chart={command.chart} reader={reader} />
             {modal === 'settings' && <SettingsModal shut={shutModal} props={NO_PROPS} />}
+            {modal === 'real' && p.real && <RealTradesModal shut={shutModal} props={{ real: p.real }} />}
             {modal === 'lists' && p.daily && <ListsModal shut={shutModal} props={{ daily: p.daily }} />}
             {(modal === 'keys' || modal === 'keyGuide') && <ShortcutsModal shut={shutModal} props={{ guide: modal === 'keyGuide' }} />}
             {modal === 'account' && <AccountBox />}
@@ -1359,6 +1370,8 @@ function WorkspaceApp({
                 <EditModal shut={shutModal} props={{ item: modal.edit, ...(modal.stop ? { stop: modal.stop } : {}) }} />
               ) : 'margin' in modal ? (
                 <EditMarginModal shut={shutModal} props={{ r: modal.margin }} />
+              ) : 'morning' in modal ? (
+                <MorningModal shut={shutModal} props={{ open: modal.morning }} />
               ) : 'pressed' in modal ? (
                 <PriceFromModal
                   shut={shutModal}

@@ -20,10 +20,12 @@ import {
   type WatchFrame,
   type WatchSide,
 } from '@intafaced/contracts/alert-watch';
-import { cmp, isDec, mul, plain, toPixel } from '../../base/dec.ts';
+import { levelOf, onPrice, shownLevel, unitOf } from '../../base/conditions.ts';
+import { cmp, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, MarketId, Quote } from '../../plug.ts';
 import type { Alert, AlertAsk } from '../../plug/markets.ts';
 
+export { levelOf, unitOf };
 export { WATCH_FRAMES, type Watch, type WatchFrame, type WatchSide };
 export interface Draft {
   readonly what: WatchSide;
@@ -56,8 +58,6 @@ export const study = (id: string, set?: readonly number[], line = 0): WatchSide 
   line,
 });
 export const keyOf = (side: WatchSide): string => (side.is === 'study' ? side.id : side.is === 'fact' ? side.fact : side.is);
-const onPrice = (side: WatchSide): boolean =>
-  side.is === 'price' || side.is === 'line' || (side.is === 'study' && studyOf(side.id)?.on === 'price');
 const CAN = STUDIES.filter((s) => s.traces.some((_, line) => wrongWith(study(s.id, undefined, line)) === null));
 /** The lines of a study that can be followed: one that is drawn beside its own candle can't. */
 export const linesOf = (side: WatchSide): readonly { line: number; name: string }[] =>
@@ -149,26 +149,6 @@ export const ofAlert = ({ on, way, price, again, note }: Alert): Draft =>
         again,
         note: note ?? '',
       };
-
-const shares = (what: WatchSide): boolean => what.is === 'fact' && what.fact !== 'interest';
-/** What stands behind the number where it is typed. */
-export const unitOf = (what: WatchSide): string => (shares(what) ? '%' : what.is === 'fact' ? '$' : '');
-const TIMES: Readonly<Record<string, string>> = { k: '1000', m: '1000000', b: '1000000000' };
-/** The number as our service keeps it: "0.01" % is 0.0001, "$250m" is 250000000. Null: it isn't one. */
-export function levelOf(what: WatchSide, typed: string): string | null {
-  const at = /^([-−]?[\d.,]+)\s*([kmb]?)$/i.exec(typed.trim().replace(/[$%\s]/g, ''));
-  const text =
-    at?.[1]
-      ?.replace('−', '-')
-      // "0,005" is a share written with a comma, "2,900" a price in thousands.
-      .replace(/^(-?0),/, '$1.')
-      .replace(/,(?=\d{3}(\D|$))/g, '')
-      .replace(',', '.') ?? '';
-  if (!at || !isDec(text)) return null;
-  const whole = at[2] ? mul(text, TIMES[at[2].toLowerCase()] ?? '1', 'half-up') : plain(text);
-  return shares(what) ? mul(whole, '0.01', 'half-up') : whole;
-}
-const shownLevel = (what: WatchSide, value: string): string => (shares(what) ? mul(value, '100', 'half-up') : value);
 
 /** The condition, once everything is chosen. */
 export function watchOf(d: Draft): Watch | null {

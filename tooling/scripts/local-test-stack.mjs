@@ -2078,6 +2078,19 @@ export function testCardBank(bank, origin) {
   return issuerSettings();
 }
 
+// Check the database before including this adapter in a start or switch.
+// A broken file stays intact. The bank is started with this feature closed.
+function checkAdapterDatabase(file) {
+  if (!fs.existsSync(file)) return;
+  const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    if (db.prepare('PRAGMA quick_check(1)').get()?.quick_check !== 'ok') throw new Error('Unreadable TEST database.');
+  } finally {
+    db.close();
+  }
+}
+
 // Check the entire path, including the private directory and SQLite side files.
 // Planning the stack never creates or opens a key.
 export function prepareCardFiles(state, create = true) {
@@ -2103,6 +2116,7 @@ function prepareAdapterFiles(state, name, create) {
     if (!st.isFile() || st.nlink !== 1 || st.uid !== process.getuid() || st.mode & 0o077 || (suffix === '.signing' && st.size !== 32))
       throw new Error('The TEST adapter files must belong to this stack.');
   }
+  checkAdapterDatabase(path.join(data, name + '.sqlite'));
 }
 
 // A broken adapter is temporary. Removing it permanently is a separate bank action.
@@ -3504,6 +3518,7 @@ const siteRow = (name, port, pid, state) => [name, port, pid ?? '-', profileOff(
 export async function adapterHealthRow(name, { procs, wanted, alive = ownedAlive, get = httpGet, state = STATE }) {
   if ((name === ISSUER || name === TRANSFERS) && wanted[name]) {
     const card = name === ISSUER;
+    const disabled = card ? procs.bank?.cardClosed : procs.bank?.transfersClosed;
     const closed = (why) => {
       const running = alive(procs[name]);
       const adapter = card ? 'card company' : 'transfer bank';
@@ -3514,7 +3529,9 @@ export async function adapterHealthRow(name, { procs, wanted, alive = ownedAlive
         running ? procs[name].pid : '-',
         running
           ? 'DOWN (TEST ' + adapter + ' still running with rejected ' + why + ')'
-          : 'off (' + feature + ' closed: check TEST ' + why + ')',
+          : !disabled
+            ? 'DOWN (bank has not closed ' + feature + ')'
+            : 'off (' + feature + ' closed: check TEST ' + why + ')',
       ];
     };
     try {
@@ -3522,8 +3539,11 @@ export async function adapterHealthRow(name, { procs, wanted, alive = ownedAlive
     } catch {
       return closed('files');
     }
-    if (card ? procs.bank?.cardClosed : procs.bank?.transfersClosed) return closed('settings');
+    if (disabled) return closed('settings');
+    if (!alive(procs[name])) return [name + ' (TEST)', PORTS[name], '-', 'DOWN'];
   }
+  if ((name === ISSUER || name === TRANSFERS) && !wanted[name] && alive(procs[name]))
+    return [name + ' (TEST)', PORTS[name], procs[name].pid, 'DOWN (unexpected adapter)'];
   if (!procs[name] && wanted[name]) return [name + ' (TEST)', PORTS[name], '-', 'DOWN'];
   if (!procs[name] || (!wanted[name] && !alive(procs[name]))) return [`${name} (TEST)`, PORTS[name], '-', 'off (not started)'];
   const adapter = await ownHealth(name, procs, `${urlOf(name)}/health`, get);
@@ -4287,6 +4307,16 @@ async function cmdStart(flags) {
   if (!allOk) process.exit(1);
 }
 
+export function stopNames(names) {
+  return [
+    ...new Set([
+      ...names,
+      ...(names.includes('admin') ? ['team-tls'] : []),
+      ...(names.includes('bank') ? ['bank-2', ISSUER, TRANSFERS] : []),
+    ]),
+  ];
+}
+
 async function cmdStop(names = []) {
   const procs = readProcs();
   const order = [
@@ -4306,15 +4336,7 @@ async function cmdStop(names = []) {
     TRANSFERS,
     'nats',
   ];
-  const only = names.length
-    ? [
-        ...new Set([
-          ...names,
-          ...(names.includes('admin') ? ['team-tls'] : []),
-          ...(names.some((n) => n === 'bank' || n === ISSUER || n === TRANSFERS) ? ['bank-2', 'bank', ISSUER, TRANSFERS] : []),
-        ]),
-      ]
-    : null;
+  const only = names.length ? stopNames(names) : null;
   if (!only || HOST_SITES.some((name) => only.includes(name))) fs.rmSync(P.hostReceipt, { force: true });
   if (!only && Object.values(procs).some(isHostedRec)) {
     if (isHostedRec(procs.chain)) await keepChainNow(procs.chain);
@@ -4423,6 +4445,7 @@ export async function cmdRevive(
     venue = startTestVenue,
     issuer = syncIssuer,
     transfers = syncTransfers,
+    origin = publicOrigin(),
     customer = startCustomer,
     hosted = runsInHost,
     refused = fail,
@@ -4433,7 +4456,12 @@ export async function cmdRevive(
   await take();
   await refuse();
   const known = defs();
-  const pair = (names.includes('bank') || names.includes(ISSUER) || names.includes(TRANSFERS)) && issuerHere(publicOrigin());
+  const requested = names.includes('bank') || names.includes(ISSUER) || names.includes(TRANSFERS);
+  const pair = requested && issuerHere(origin);
+  if (requested && !pair) {
+    if (procs()[ISSUER]) await issuer(undefined);
+    if (procs()[TRANSFERS]) await transfers(undefined);
+  }
   const bank = pair ? known.find((d) => d.name === 'bank')?.env?.() : undefined;
   const closed = bank?.RAIL_ISSUER_STATUS === 'unavailable';
   const transfersClosed = bank?.RAIL_BANK_STATUS === 'unavailable';

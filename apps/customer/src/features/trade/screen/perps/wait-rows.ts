@@ -20,9 +20,10 @@ export function waitState({ status, wait }: WaitRow, now: number): WaitState | n
 }
 
 /** When the candle that decides next closes; null when none closes before the order stops waiting. */
-export function decidesAt({ wait, expiresAt }: WaitRow, now: number): number | null {
-  if (wait.frame === null) return null;
-  const next = (Math.floor(now / WAIT_FRAME_MS[wait.frame]) + 1) * WAIT_FRAME_MS[wait.frame];
+export function decidesAt({ wait, watch, expiresAt }: WaitRow, now: number): number | null {
+  const candle = wait.frame ? WAIT_FRAME_MS[wait.frame] : watch?.on === 'close' && watch.frame ? WATCH_FRAME_MS[watch.frame] : null;
+  if (candle === null) return null;
+  const next = (Math.floor(now / candle) + 1) * candle;
   return expiresAt && next > Date.parse(expiresAt) ? null : next;
 }
 

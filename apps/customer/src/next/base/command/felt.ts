@@ -34,13 +34,14 @@ export function feltRow(s: Seen, text: string): Row | null {
   const felt = feltIn(text),
     letters = s.plug.person?.letters;
   if (!felt || (!taken() && !letters)) return null;
-  const empty = !felt.own && (felt.wish || /:\s*$/.test(text)),
+  // Somebody who only presses Enter has said enough: the moment itself is kept. Only a wish has to say for what.
+  const empty = !felt.own && felt.wish,
     said = text.trim();
   return {
     id: 'step:felt',
     title: 'Tell us',
     note:
-      (felt.own ? '' : 'Say in a line what it was, or just press Enter. ') +
+      (felt.own || empty ? '' : 'Say in a line what it was, or just press Enter. ') +
       (kept()
         ? 'It goes to us with this page and your last minutes on it.'
         : taken()
@@ -48,7 +49,7 @@ export function feltRow(s: Seen, text: string): Row | null {
           : 'It goes to us as a letter.'),
     word: null,
     thing: { is: 'step' },
-    off: empty ? (felt.wish ? 'Say what you wish for, then press Enter.' : 'Say what was weird, then press Enter.') : null,
+    off: empty ? 'Say what you wish for, then press Enter.' : null,
     means: `felt|${said}`,
     typed: true,
     acts: [

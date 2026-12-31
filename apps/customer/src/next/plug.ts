@@ -1105,6 +1105,8 @@ export interface Reviewed {
   readonly words: string;
   /** After this moment it can't be sent any more; review again. */
   readonly until: Time;
+  /** Only where it can do nothing but make a trade smaller: a press still sends it until then, exactly as it was read, while a newer one is on its way. */
+  readonly goesUntil?: Time;
   /**
    * What a person would decide anew since the last review of the same draft: the position, its stop or target, the leverage, a new warning, a
    * price that got noticeably worse, a size or a fee that moved by more than a twentieth. A tick isn't one. Show it, and ask for a new press.
@@ -1476,6 +1478,8 @@ export interface Plug {
   protected?: Protected;
   /** A public account of the real exchange as their play money: `plug/copy.ts`. Absent where nothing can be copied. */
   copy?: CopyPart;
+  /** Every finished trade of a public address, to look at: `plug/real-trades.ts`. Absent where our service reads none. */
+  real?: import('./plug/real-trades.ts').RealTrades;
   /** Fresh dollars where the money isn't real, and the accounts from before: `plug/runs.ts`. Absent everywhere else. */
   runs?: import('./plug/runs.ts').RunsPart;
   /** Our rooms beside the app that run right now: `plug/next-door.ts`. */
