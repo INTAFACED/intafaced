@@ -215,6 +215,8 @@ class Story {
   private readonly runs: MyRun[] = [];
   private readonly homes: { readonly runId: string; readonly sign: Sign }[] = [];
   private readonly late: Late[] = [];
+  /** Orders that had left already when a press on start was told that the run is over. */
+  private readonly leftBefore = new Set<string>();
   private readonly deck: (() => Promise<void>)[] = [];
   /** What they do next while money is on its way: the moments in between are where things go wrong, and chance alone meets them too rarely. */
   private readonly next: (() => Promise<unknown>)[] = [];
@@ -460,7 +462,8 @@ class Story {
       const mine = this.runs.find((one) => one.asked.runId === run);
       if (mine) mine.opened += 1;
       if (mine?.follows) this.count('copied');
-      this.must(!mine || mine.over === null, `${short(run)} opened something after it was said to be over`);
+      const mayOpen = !mine || mine.over === null || this.leftBefore.has(prepared.digest);
+      this.must(mayOpen, `${short(run)} opened something after it was said to be over`);
     }
     return outcome;
   }
@@ -729,7 +732,11 @@ class Story {
     const press = () => this.asks(what, () => caller.start({ ...inputOf(run), signed }));
     for (const answer of await Promise.all(isTwice ? [press(), press()] : [press()])) {
       if ('no' in answer) {
-        if (answer.code === 'quant.run_not_signing') run.over ??= run.opened;
+        if (answer.code === 'quant.run_not_signing') {
+          // It says that this press started nothing. Nobody can call back what left before it.
+          for (const { prepared } of this.late) if (openingOf(prepared)?.run === asked.runId) this.leftBefore.add(prepared.digest);
+          run.over ??= run.opened;
+        }
         if (answer.code === 'quant.stop_too_wide') {
           run.over ??= run.opened;
           this.count('stop too wide');
