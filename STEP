@@ -1,19 +1,6 @@
-const out = {};
-const set = async (size, line, name) => {
-  const h = await home(size);
-  await h.ask(line);
-  await h.page.waitForTimeout(3000);
-  if (size === 'phone') await h.page.getByText(/^When |^Tell me when /).last().click();
-  else await h.page.getByRole('button', { name: /^Do it/ }).click();
-  await h.page.waitForTimeout(3500);
-  await h.snap(name);
-  const b = await h.page.locator('body').innerText();
-  out[line] = b.split('\n').filter(l=>/waits|Waits|asks|Take away|tells|Tell me|We watch|don’t|can’t|asked first|alert/i.test(l)).slice(0,6);
-};
-await set('laptop', 'if eth rsi above 70 on 1m, buy $500 stop 2%', 'l-w1');
-await set('phone', 'if eth goes above 3100, buy $500 stop 2%', 'p-w2');
-await set('phone', 'if btc closes below the 200 ema on 4h, close half', 'p-w3');
-await set('laptop', 'close half btc when funding goes above 0.02%', 'l-w4');
-await set('phone', 'alert me when eth rsi below 30', 'p-a1');
-out.phone = await kit.phone();
-return out;
+const h = await home('phone');
+await h.page.getByRole('button', { name: 'Your account' }).click();
+await h.page.getByRole('button', { name: /^What we tell you/ }).click();
+await h.page.waitForTimeout(3000);
+await h.snap('p-tell');
+return { press: (await kit.pressable(h.page)).slice(-1800) };
