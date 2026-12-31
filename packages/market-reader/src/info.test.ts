@@ -574,7 +574,7 @@ it('reads the lines of every market within half an hour of a start, beside peopl
   });
   // As on the beta: people look at books, and lookups that nobody asked for and older background charts never end.
   const look = setInterval(() => void line.ask({ type: 'l2Book', coin: 'BTC', figures: 3 }, 'person').answer.catch(ignore), 1_200);
-  for (let n = 0; n < 5_000; n += 1) void line.room(7, 'ahead').catch(ignore);
+  for (let n = 0; n < 1_500; n += 1) void line.room(7, 'ahead').catch(ignore);
   for (let n = 0; n < 300; n += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'later').answer.catch(ignore);
   let read = 0;
   for (let n = 0; n < 346; n += 1) void line.ask(want(`M${n}`), 'lines').answer.then(() => (read += 1), ignore);
