@@ -1,7 +1,5 @@
-await t.go('/').catch(e=>print(e.message.slice(0,100))); await page.waitForTimeout(5000);
-const door = page.getByRole('button', { name: /Order from your own wallet|Wallet orders|Sell 1 ETH|Comes next/ });
-print('doors', (await door.allInnerTexts()).map(s=>s.replace(/\n+/g,' ')).join(' | '));
-if (await door.count()) { await door.filter({ hasText: /Wallet orders|Order from your own/ }).first().click(); await page.waitForTimeout(6000); }
-const body = (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x~').replace(/\n+/g,' / ');
-print(page.url()); print(body.slice(-1400));
-await t.snap('wallet-orders-laptop');
+await t.go('/money').catch(()=>{}); await page.waitForTimeout(4000);
+await t.go('/').catch(()=>{}); await page.waitForTimeout(4000);
+await page.locator('button:visible').filter({ hasText: /^Ethereum/ }).first().click(); await page.waitForTimeout(4000);
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\n+/g,' ').slice(0,30)).filter(Boolean).slice(-25).join(' | '));
+await t.snap('eth-laptop');
