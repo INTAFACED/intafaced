@@ -18,6 +18,10 @@ const MARKET = 'AAA-PERP';
 
 export function services() {
   const away = new Map<Part, Away>();
+  /** So long they think about every answer: a machine that has too much to do. */
+  const busy = { ms: 0 };
+  /** When each call went out, one entry for a batch. */
+  const sent: number[] = [];
   const asked: { readonly at: number; readonly path: string }[] = [];
   /** What the exchange says now. */
   const now = { equity: '1000', size: '1', orders: ['a'], mark: '100', spending: '50', available: true };
@@ -228,6 +232,18 @@ export function services() {
     const first = calls[decodeURIComponent(names[0]!)] ? 200 : 404;
     return url.searchParams.has('batch') ? { status: 207, body: all } : { status: first, body: all[0] };
   };
+  const slowly = async (input: unknown, init?: RequestInit): Promise<Response> => {
+    sent.push(Date.now());
+    if (busy.ms > 0)
+      await new Promise<void>((go, no) => {
+        const wait = setTimeout(go, busy.ms);
+        init?.signal?.addEventListener('abort', () => {
+          clearTimeout(wait);
+          no(init.signal!.reason);
+        });
+      });
+    return answer(input, init);
+  };
   const answer = async (input: unknown, init?: RequestInit): Promise<Response> => {
     const href = String(input instanceof Request ? input.url : input);
     const url = new URL(href, 'https://test');
@@ -287,11 +303,13 @@ export function services() {
 
   return {
     now,
+    busy,
+    sent,
     asked,
     away,
     market: MARKET,
     begin(line: boolean) {
-      vi.stubGlobal('fetch', answer);
+      vi.stubGlobal('fetch', slowly);
       vi.stubGlobal('WebSocket', line ? FakeSocket : undefined);
     },
     goes(how: Away, parts: readonly Part[] = ALL) {
