@@ -1,5 +1,8 @@
-const ph = await home('phone');
-await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(7000);
-print('LAPTOP', page.url(), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,2600)); print(await t.snap('laptop'));
-const p = ph.page; await p.goto(new URL('/follow', p.url()).href); await p.waitForTimeout(7000);
-print('PHONE', p.url(), (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,2600)); print(await ph.snap('phone'));
+const ph = globalThis.ph = await home('phone'); const p = ph.page;
+await p.goto(new URL('/follow', p.url()).href); await p.waitForTimeout(6000);
+await p.getByRole('button',{name:/All 50, and how/}).click(); await p.waitForTimeout(1500); print(await ph.snap('phone-all'));
+print(await p.getByRole('button',{name:/^0x/}).count());
+await p.getByRole('button',{name:'Show all 50'}).click(); await p.waitForTimeout(500);
+print(await p.getByRole('button',{name:/^0x/}).count());
+await p.getByRole('button',{name:/^0xb480/}).first().click(); await p.waitForTimeout(5000); print(await ph.snap('phone-pressed'));
+print((await p.locator('main').innerText()).replace(/\s+/g,' ').slice(0,900));
