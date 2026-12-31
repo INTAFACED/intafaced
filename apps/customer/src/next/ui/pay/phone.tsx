@@ -151,7 +151,9 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
           />
         </label>
         {f.way === 'pay' && !f.link ? <Often f={f} /> : null}
-        {f.bad && f.bad.field !== 'amount' && !f.who[0]?.noWallet ? <p className={`f-say${stops ? ' warn' : ''}`}>{f.bad.words}</p> : null}
+        {f.bad && f.bad.field !== 'amount' && (f.stopped || !f.who[0]?.noWallet) ? (
+          <p className={`f-say${stops ? ' warn' : ''}`}>{f.bad.words}</p>
+        ) : null}
         {refused ? (
           <p className="f-say warn" role="alert">
             {refused}
@@ -174,6 +176,8 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
 }
 function noteOf(f: Form, lack: Dec | null): ReactNode {
   if (f.way !== 'pay') return `Nothing leaves your account. They can pay for ${LINK_DAYS} days, or say no.`;
+  // The form says it already.
+  if (f.stopped) return null;
   if (f.now?.off) return <span className="warn">{f.now.off}</span>;
   if (f.now?.most === null) return 'What you can pay with couldn’t be read right now.';
   // Too little is said at the amount, with the same figure.
