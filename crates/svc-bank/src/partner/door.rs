@@ -252,7 +252,14 @@ impl State {
                 {
                     (Way::SetAside, "dated-resumed")
                 } else {
-                    (Way::Away, "dated-today")
+                    (
+                        Way::Away,
+                        if allowance == Allowance::DatedToday {
+                            "dated-early"
+                        } else {
+                            "dated-today"
+                        },
+                    )
                 };
                 if way != Way::Settled {
                     return Err(super::partner_down());
@@ -270,6 +277,16 @@ impl State {
                 if !reserved {
                     self.within_today(&req.from, count, req.amount, now)?;
                     return self.move_as(super::Kind::Move, vec![tag.to_owned()], req, now);
+                }
+                if allowance == Allowance::DatedToday {
+                    // This move used the new-payee allowance even though its
+                    // reservation already counted against today's spend.
+                    return self.move_as(
+                        super::Kind::Move,
+                        vec!["dated-early-reserved".to_owned()],
+                        req,
+                        now,
+                    );
                 }
             }
             if allowance == Allowance::Daily && self.free_now(&req.from, now)? >= req.amount {

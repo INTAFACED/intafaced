@@ -136,7 +136,7 @@ pub(super) fn dispatch(
         if m.amount != request.amount || m.from != request.from || m.to != request.to {
             return Err(crate::partner::partner_down());
         }
-        super::new_payee::record(tx, id, m.moved_at, false)?;
+        super::new_payee::record(tx, id, m.moved_at, held.paid_early(&m.key))?;
         return Ok(Some(m.id));
     }
     checks.send.clone()?;

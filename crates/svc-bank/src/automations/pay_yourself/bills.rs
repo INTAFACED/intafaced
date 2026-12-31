@@ -128,6 +128,7 @@ impl Bill {
                 d.store(),
                 &self.id,
                 dated::first_day(self.set_up.0, h),
+                h,
                 self.due,
                 d.now(),
             )?
@@ -243,7 +244,7 @@ impl Bill {
             {
                 return Err(validation("The bank cannot confirm this bill."));
             }
-            new_payee::record(tx, &self.id, prior.moved_at, false)?;
+            new_payee::record(tx, &self.id, prior.moved_at, bank.paid_early(&prior.key))?;
             self.receipt = Some(prior.id);
             self.stage = "paid".into();
             return Ok(());
