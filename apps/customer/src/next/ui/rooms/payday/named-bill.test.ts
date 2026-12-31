@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import type { BankHome } from '../../../plug/rooms/bank.ts';
 import { readInvoice } from '../pay/received-invoice.ts';
-import { fromPast, namedReview, prepareBill } from './named-bill.ts';
+import { billStillFits, fromPast, namedReview, prepareBill } from './named-bill.ts';
 const now = Date.parse('2026-12-31T10:30:00Z'),
   home: BankHome = {
     payees: [],
@@ -59,4 +59,8 @@ it('counts a bill due within a day with cards and transfers, and uses bill room 
   await expect(prepareBill(limited, namedReview(home, 'Rent', fields, '10:30', false, now), 'Rent', null)).rejects.toThrow(/within a day/);
   const later = await prepareBill(limited, namedReview(home, 'Rent', fields, '10:31', false, now), 'Rent', null);
   expect(later.room).toEqual({ soon: false, left: '5000' });
+  expect(await billStillFits(limited, later)).toBe(true);
+  const update = await limited.quote();
+  update.preview.atMs = String(now + 60_000);
+  expect(await billStillFits({ quote: async () => update }, later)).toBe(false);
 });
