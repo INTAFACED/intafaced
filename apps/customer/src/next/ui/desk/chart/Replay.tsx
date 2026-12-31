@@ -8,11 +8,16 @@ import type { Stage } from './stage';
 import { fitting, lasts } from './steps';
 import './replay.css';
 
+/** So long without an older candle, and none is coming. */
+const STILL_MS = 8_000;
+
 export function Replay({ trade: t, stage, m, close }: { trade: Played; stage: Stage; m: Market; close: () => void }) {
   const plug = usePlug(),
     { popup } = useShell(),
     [at, go] = useState(0),
     [runs, run] = useState(true),
+    // The candles of long ago come page by page. The trade waits for them, and goes on without them when no more come.
+    [has, arrive] = useState<'coming' | 'here' | 'none'>('coming'),
     long = t.side === 'long';
   const lead = (t.closedAt - t.openedAt) * 0.12 + lasts(fitting(t)) * 4,
     from = t.openedAt - lead,
@@ -30,7 +35,21 @@ export function Replay({ trade: t, stage, m, close }: { trade: Played; stage: St
         ];
   }, [plug, t, long]);
   useEffect(() => {
-    if (!runs) return;
+    if (has !== 'coming') return;
+    let first = Number.POSITIVE_INFINITY,
+      moved = Date.now();
+    const look = () => {
+      const oldest = stage.candles[0]?.t ?? Number.POSITIVE_INFINITY;
+      if (oldest <= from) return arrive('here');
+      if (oldest !== first) [first, moved] = [oldest, Date.now()];
+      else if (Date.now() - moved > STILL_MS) arrive(oldest <= t.closedAt ? 'here' : 'none');
+    };
+    look();
+    const id = setInterval(look, 100);
+    return () => clearInterval(id);
+  }, [has, stage, from, t.closedAt]);
+  useEffect(() => {
+    if (!runs || has === 'coming') return;
     let id = 0,
       last = performance.now();
     const step = (n: number) => {
@@ -41,7 +60,7 @@ export function Replay({ trade: t, stage, m, close }: { trade: Played; stage: St
     };
     id = requestAnimationFrame(step);
     return () => cancelAnimationFrame(id);
-  }, [runs]);
+  }, [runs, has]);
   useEffect(() => {
     if (at >= 1) run(false);
   }, [at]);
@@ -50,7 +69,7 @@ export function Replay({ trade: t, stage, m, close }: { trade: Played; stage: St
   const show = useEffectEvent(() => {
     stage.play({ until: now, marks, trade: { from: t.openedAt, to: t.closedAt, entry: Number(t.entry), long } }, { from, to });
   });
-  useEffect(() => show(), [stage, now, n]);
+  useEffect(() => show(), [stage, now, n, has]);
   useEffect(() => () => stage.play(null), [stage]);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
@@ -83,9 +102,8 @@ export function Replay({ trade: t, stage, m, close }: { trade: Played; stage: St
           {t.whose}
         </button>
       ) : null}
-      <span className="muted">
-        {day(now)} {clock(now)}
-      </span>
+      <span className="muted">{has === 'coming' ? 'Reading its candles…' : `${day(now)} ${clock(now)}`}</span>
+      {has === 'none' ? <span className="warn">No candles from then</span> : null}
       {now >= t.closedAt ? (
         <b className={tone(t.result)}>{signed(t.result)}</b>
       ) : (
