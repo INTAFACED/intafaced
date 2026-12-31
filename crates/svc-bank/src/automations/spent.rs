@@ -1,5 +1,5 @@
-//! What happened to somebody's Spending outside their own places: each card payment, each bill or bank transfer, and each payment
-//! that came in by bank, once, whichever table keeps it. It decides nothing and holds nothing: every row is read where it lives.
+//! What happened to somebody's Spending outside their own places: each card payment, each bill or bank transfer, each payment that
+//! came in by bank, and each sale in their own shop, once, whichever table keeps it. It decides nothing and holds nothing: every row is read where it lives.
 use service_kit::json::Json;
 
 use super::Deps;
@@ -13,6 +13,7 @@ const MOST: i64 = 500;
 /// `cents`: what it is about. `gone`: how much of it left Spending. `waits`: how much of it is held or set aside there. That is still the
 /// owner's money and stands in their total (`spaces.list`).
 /// What came in and is asked for back stays in Spending for as long as nothing was taken (`review` in `bank/incoming.rs`).
+/// A sale goes by the book's own moves (`shop_key` in `cards/network/sale.rs`): what isn't in it yet hasn't come, and hasn't gone back.
 /// A purchase that was only ever refused moved nothing, and neither did a bill whose day hasn't come: they aren't here.
 const SQL: &str = "
 SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, cents::text, gone::text, waits::text, stage, reference FROM (
@@ -45,6 +46,15 @@ SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, ce
   SELECT 'arrival:'||a.bank_id, 'arrival', a.seen_at, NULL, 'USDC', a.cents, CASE WHEN a.stage IN ('credited','review') THEN -a.cents ELSE 0 END, 0,
     CASE a.stage WHEN 'credited' THEN 'paid' WHEN 'recalled' THEN 'returned' ELSE 'review' END, NULL
   FROM bank.arrivals a WHERE a.user_id=$1
+  UNION ALL
+  SELECT 'sale:'||s.id, 'sale', to_timestamp(got.moved_at_ms/1000.0), b.shop, 'USDC', s.minor,
+    CASE WHEN back.key IS NULL THEN -s.minor ELSE 0 END, CASE WHEN back.key IS NULL AND kept.key IS NOT NULL THEN s.minor ELSE 0 END,
+    CASE WHEN back.key IS NOT NULL THEN 'returned' WHEN kept.key IS NOT NULL THEN 'held' ELSE 'paid' END, NULL
+  FROM bank.sale_attempts s JOIN bank.partner_moves got ON got.key='shop:'||s.id||':credit'
+    LEFT JOIN bank.partner_moves kept ON kept.key='card.partner.notice:shop-return-'||s.id||':shop-return-'||s.id||':card_hold'
+    LEFT JOIN bank.partner_moves back ON back.key='card.partner.notice:shop-return-'||s.id||':take:card_capture'
+    LEFT JOIN bank.test_bills b ON b.id=s.id
+  WHERE s.seller=$1
 ) all_of_it ORDER BY at DESC, id LIMIT $2";
 
 fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {

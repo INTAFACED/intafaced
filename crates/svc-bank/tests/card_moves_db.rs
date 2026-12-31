@@ -1366,6 +1366,18 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
             ]),
         )
     };
+    // What the seller's own list says of it: how much is in Spending, what of that waits to go back, and how far it is.
+    let sold = |user| match call(&k, user, CUSTOMER, "spending.list", &Json::Null)
+        .ok()
+        .get("rows")
+    {
+        Some(Json::Array(all)) => all
+            .iter()
+            .filter(|r| text(r, "kind") == "sale")
+            .map(|r| ["cents", "gone", "waits", "stage"].map(|key| text(r, key)))
+            .collect::<Vec<_>>(),
+        other => panic!("no rows: {other:?}"),
+    };
     let seller_balances = || {
         let Json::Array(rows) = call(
             &k,
@@ -1476,6 +1488,7 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     );
     assert_ne!(checkout(OTHER, "back", &sale).0, 200);
     assert_eq!(seller_balances(), ["9.5"]);
+    assert_eq!(sold(OTHER), [["450", "-450", "0", "paid"]]);
     assert_eq!(
         text(&checkout(HOLDER, "read", &books_card).ok(), "state"),
         "paid"
@@ -1490,6 +1503,7 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         "checking"
     );
     assert_eq!(seller_balances(), ["4.5", "5"]);
+    assert_eq!(sold(OTHER), [["450", "-450", "450", "held"]]);
     std::thread::scope(|scope| {
         scope.spawn(|| callbacks(None, 1));
         scope.spawn(|| counter_reply("back", "paid"));
@@ -1507,6 +1521,8 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     );
     assert_eq!(seller_balances(), ["5"]);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.01");
+    assert_eq!(sold(OTHER), [["450", "0", "0", "returned"]]);
+    assert!(sold(HOLDER).is_empty());
     // A prepared instruction is not a confirmed hold in customer activity.
     k.db.client().execute("INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,at_ms,hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed)
       VALUES('pending',$1::text::uuid,'pending','{\"minor\":\"2000\"}','ask',1,2000,0,0,0,0,2000,0,0,0,0,0,false)",&[&card]).unwrap();

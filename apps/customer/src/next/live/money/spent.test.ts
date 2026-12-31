@@ -106,6 +106,9 @@ describe('what was paid from Spending', () => {
       null,
       'came back',
     ],
+    [{ kind: 'sale', gone: '-450' }, 'done', 'A sale by card', 'At Corner Café', '4.5', 'arrived'],
+    [{ kind: 'sale', gone: '-450', name: null }, 'done', 'A sale by card', 'Into Spending', '4.5', 'arrived'],
+    [{ kind: 'sale', gone: '0', stage: 'returned' }, 'done', '$4.50 from a sale was given back', 'At Corner Café', null, 'came back'],
   ] as const)('%j is told as it stands', (more, state, words, under, amount, stands) => {
     const { one, move } = line(more);
     expect([one.state, one.words, one.more, one.amount]).toEqual([state, words, under, amount]);
@@ -170,6 +173,16 @@ describe('what was paid from Spending', () => {
       'The bank it came from took it back',
       '$4.50 was taken back',
     ]);
+  });
+  // Catches: a sale that is being given back told as gone while the money still stands in the seller's Spending.
+  it('keeps a sale in Spending until it has gone back', () => {
+    const { one, move } = line({ kind: 'sale', gone: '-450', waits: '450', stage: 'held' });
+    expect([one.state, one.more, ...one.legs.map((leg) => str(leg.amount))]).toEqual([
+      'done',
+      'At Corner Café, it is going back to who paid',
+      '4.5',
+    ]);
+    expect([move.state, move.now.where, move.arrives]).toEqual(['arrived', 'spending', '4.5']);
   });
   it('stands beside everything else, the open ones first', () => {
     const all = movesOf(movedOf(lists([row({ id: 'a', stage: 'paid', atMs: String(AT + 5) }), row({ id: 'b', stage: 'held' })])), AT + 10);
