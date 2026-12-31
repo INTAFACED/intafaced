@@ -25,6 +25,11 @@ const receipt = (more: object = {}) => ({
   isRefund: false,
   ...more,
 });
+/** An app that can do this much. Whatever else is asked of it fails. */
+function only(one: Pick<ApiClient, 'scopedRest'>): ApiClient;
+function only(one: unknown): unknown {
+  return one;
+}
 type Answer = { ok: true; data: unknown } | { ok: false; reason: string; message: string; code?: string };
 /** The room with a service that answers just that. `settle` waits until every read has its answer. */
 function room(answers: Record<string, Answer>) {
@@ -47,7 +52,7 @@ function room(answers: Record<string, Answer>) {
     return { read: () => kept.get(key)!, watch: () => () => undefined };
   };
   const engine = createLimits({
-    api: () => ({ scopedRest }) as unknown as ApiClient,
+    api: () => only({ scopedRest: scopedRest as ApiClient['scopedRest'] }),
     userId: { read: () => 'me', watch: () => () => undefined },
     read: read as never,
     again: vi.fn(),
@@ -71,7 +76,7 @@ it('says how much can leave as the service decides it, and shows only what hasnâ
   const { engine, settle } = room({ '/v1/open': { ok: true, data: { ward, open: [receipt(), later] } } });
   engine.ward.read();
   await settle();
-  expect(engine.ward.read()).toMatchObject({ is: 'known', value: { day: '1000', used: '700', left: '50', offSince: null } });
+  expect(engine.ward.read()).toMatchObject({ is: 'known', value: { day: '1000', wentOut: '700', left: '50', offSince: null } });
   expect(engine.open.read()).toMatchObject({ value: [{ id: 'get-paid/2', state: 'later', from: Date.parse('2027-01-31T04:00:00.000Z') }] });
 });
 

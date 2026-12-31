@@ -88,7 +88,7 @@ export function createLimits({ api, userId, read, again }: Pick<RoomDeps, 'api' 
         offSince: ward.offSince === null ? null : time(ward.offSince),
         day: ward.day,
         most: ward.most,
-        used: ward.used,
+        wentOut: ward.used,
         left: ward.left,
         frees: ward.frees.map(({ from, amount }) => ({ from: time(from), amount })),
         next: ward.next && { day: ward.next.day, from: time(ward.next.from) },

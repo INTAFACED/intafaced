@@ -66,10 +66,10 @@ function Used({ ward }: { ward: Ward }): JSX.Element {
     return (
       <div className="lm-now">
         <Sum>No limit</Sum>
-        <p className="rk-note">{sign(ward.used) > 0 ? `${cash(ward.used)} left your wallet in the last 24 hours.` : 'Set one below.'}</p>
+        <p className="rk-note">{sign(ward.wentOut) > 0 ? `${cash(ward.wentOut)} went in the last 24 hours.` : 'Set one below.'}</p>
       </div>
     );
-  const part = Math.min(1, toPixel(ward.used) / toPixel(ward.day));
+  const part = Math.min(1, toPixel(ward.wentOut) / toPixel(ward.day));
   return (
     <div className="lm-now">
       <Sum>{canUse(left)}</Sum>
@@ -78,8 +78,8 @@ function Used({ ward }: { ward: Ward }): JSX.Element {
         <i style={{ scale: `${part} 1` }} />
       </div>
       <p className="rk-note">
-        {sign(ward.used) > 0
-          ? `${cash(ward.used)} of ${brief(ward.day)} went in the last 24 hours.`
+        {sign(ward.wentOut) > 0
+          ? `${cash(ward.wentOut)} of ${brief(ward.day)} went in the last 24 hours.`
           : `Up to ${brief(ward.day)} in any 24 hours. Nothing has gone yet.`}
         {first ? ` ${cash(first.amount)} of it counts until ${said(first.from, now)}.` : ''}
       </p>

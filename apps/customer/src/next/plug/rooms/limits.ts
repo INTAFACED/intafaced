@@ -8,7 +8,7 @@ export interface Ward {
   readonly day: Dec | null;
   /** The app's own, which nobody gets above. */
   readonly most: Dec | null;
-  readonly used: Dec;
+  readonly wentOut: Dec;
   /** So much can still leave now, by the same rule that refuses. Null: there is no limit. */
   readonly left: Dec | null;
   /** When each part of it stops counting, the first one first. */
