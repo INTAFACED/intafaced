@@ -1,8 +1,13 @@
-const L = t.page; await L.bringToFront();
-const b = L.getByRole('button',{name:'Hold to refund $7.25'}); const box = await b.boundingBox(); await L.mouse.move(box.x+box.width/2, box.y+box.height/2); await L.mouse.down(); await L.waitForTimeout(3000); await L.mouse.up(); await L.waitForTimeout(30000);
-await t.snap('till-refunded');
-let x = await L.locator('body').innerText(); print('TILL:', x.slice(x.indexOf('Desk'), x.indexOf('Desk')+500));
-for (const p of t.browser.contexts().flatMap(c=>c.pages())) { if (/\/pay\//.test(p.url())) { const y=await p.locator('body').innerText(); if (y.includes('Coffee')) { await p.bringToFront(); await p.waitForTimeout(4000); print('BUYER:', (await p.locator('body').innerText()).slice(0,500).replace(/\n+/g,' / ')); } } }
-await L.bringToFront();
-await L.getByRole('button',{name:/Back|← /}).first().click().catch(()=>{}); await L.waitForTimeout(5000);
-x = await L.locator('body').innerText(); print('GETPAID:', x.slice(x.indexOf('Desk'), x.indexOf('Desk')+450));
+const p = await home('phone'); const P = p.page; await P.bringToFront(); await p.go('/money'); await P.waitForTimeout(3000);
+await P.getByRole('button',{name:/^Get paid/}).first().click(); await P.waitForTimeout(4000);
+await P.getByRole('button',{name:/Example group[\s\S]*member/}).last().click(); await P.waitForTimeout(3000);
+let x = await P.locator('body').innerText(); print('OFFER:', x.slice(x.indexOf('Members'), x.indexOf('Members')+300));
+await P.getByRole('button',{name:'Bring them'}).click(); await P.waitForTimeout(2000);
+await P.getByRole('textbox',{name:/One a line/}).fill('@guest_three 2027-03-05'); await P.waitForTimeout(800);
+await P.getByRole('button',{name:/^Bring 1/}).click(); await P.waitForTimeout(6000);
+await p.snap('brought');
+x = await P.locator('body').innerText(); print('AFTER:', x.slice(x.indexOf('Members'), x.indexOf('Members')+400));
+await P.getByRole('button',{name:'Not them?'}).first().scrollIntoViewIfNeeded(); await P.getByRole('button',{name:'Not them?'}).first().click(); await P.waitForTimeout(3000);
+await p.snap('not-them');
+x = await P.locator('body').innerText(); print('NOT THEM:', x.slice(x.indexOf('Members'), x.indexOf('Members')+600));
+print('BUTTONS', await P.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).filter(s=>!/\+\$/.test(s)).join(' | ').slice(0,500)));
