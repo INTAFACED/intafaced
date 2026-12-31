@@ -276,12 +276,13 @@ export function NoneYet({ now, engine }: { now: CardsNow; engine: CardPart }): J
     );
   return (
     <div className="cd-none cd-pad">
-      <p>Nothing bought yet. A purchase stands here the second it happens, also one that was refused, with the reason.</p>
+      <p>Nothing bought yet. A purchase stands here the second it happens.</p>
       {till && active ? (
-        <button type="button" className="m-copy" disabled={!!now.busy} onClick={() => void now.tryOut()}>
-          {now.busy === 'try' ? 'Paying' : 'Try it: a $4.50 coffee at our own till'}
+        <button type="button" className="press" disabled={!!now.busy} onClick={() => void now.tryOut()}>
+          {now.busy === 'try' ? 'Paying' : 'Buy a $4.50 coffee at our own till'}
         </button>
       ) : null}
+      <Tells />
     </div>
   );
 }
@@ -628,9 +629,22 @@ export function Face({ now, engine, draft }: { now: CardsNow; engine: CardPart; 
     />
   );
 }
-/** What it is, for whoever has none yet. */
-export const TELLS: readonly (readonly [string, string, string])[] = [
+/** What it is, for whoever has none yet or hasn't used it. */
+const TELLS: readonly (readonly [string, string, string])[] = [
   ['shield', 'Your trades stay out of it', 'It pays from Spending and never closes a trade for a coffee.'],
-  ['dollar', 'It can’t run away', 'At most $100 in one purchase, until you say otherwise.'],
+  ['dollar', 'It can’t run away', 'Each card has a most in one purchase, and you set it.'],
   ['bell', 'You see it the second it happens', 'Each purchase, and why one was refused.'],
 ];
+export const Tells = (): JSX.Element => (
+  <>
+    {TELLS.map(([sign, title, says]) => (
+      <div key={title} className="cd-tell">
+        <Sign of={sign} />
+        <span>
+          <b>{title}</b>
+          <small>{says}</small>
+        </span>
+      </div>
+    ))}
+  </>
+);

@@ -15,10 +15,181 @@
   padding: 20px 22px 22px;
   overflow: hidden auto;
 }
-.glass .py > .pay-between {
-  padding-top: 12px;
-  & h2 {
-    font-weight: 600;
+.py-left {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-height: 0;
+}
+.glass .py-left > .py-main {
+  flex: 0 1 auto;
+  min-height: 0;
+  &:only-child {
+    flex: 1;
+  }
+}
+.glass .py-open {
+  flex: 1 1 0;
+  min-height: 130px;
+  overflow: hidden auto;
+  & > .rk-warn {
+    padding: 0 18px 8px;
+  }
+}
+/* Each open thing, with its answer in it. */
+.py-cardlets {
+  display: grid;
+  gap: 6px;
+  padding: 0 12px 12px;
+  & > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 9px 12px;
+    padding: 9px 12px 10px 10px;
+    border-radius: 10px;
+    background: rgba(var(--t3), 0.045);
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.12);
+    &.needs {
+      background: rgba(var(--t3), 0.1);
+      box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.24);
+    }
+  }
+  & .pay-bar {
+    flex: 1 0 100%;
+    display: flex;
+    gap: 3px;
+    height: 3px;
+    margin: 0;
+    & i {
+      border-radius: 2px;
+      background: rgba(var(--t3), 0.18);
+      &.good {
+        background: rgb(var(--u));
+      }
+    }
+  }
+}
+.py-head,
+.py-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  text-align: left;
+  & > span {
+    flex: 1;
+    min-width: 0;
+  }
+  & b,
+  & small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & small {
+    font-size: var(--rk-small);
+    line-height: 1.4;
+    color: var(--w3);
+  }
+  & .doubt {
+    color: var(--warn);
+  }
+  & strong {
+    font-weight: 560;
+    color: var(--w1);
+  }
+}
+.py-head {
+  flex: 1 1 200px;
+}
+.py-does {
+  display: flex;
+  gap: 6px;
+}
+.rm .m-copy.yes {
+  color: var(--w1);
+  background: rgba(var(--t3), 0.2);
+}
+.py-parts {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  & > span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 26px;
+  }
+  & b {
+    font-weight: 540;
+    color: var(--w2);
+  }
+  & small {
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+  & .good small {
+    color: rgb(var(--u));
+  }
+}
+.py-times {
+  flex: 1 0 100%;
+  display: flex;
+  gap: 3px;
+  & i {
+    flex: 1;
+    max-width: 46px;
+    height: 3px;
+    border-radius: 2px;
+    background: rgba(var(--t3), 0.18);
+    &.gone {
+      background: rgba(var(--t3), 0.62);
+    }
+    &.next {
+      background: rgba(var(--t3), 0.34);
+    }
+  }
+}
+.py-head .py-of {
+  font-weight: 480;
+  color: var(--w3);
+}
+.glass .py-lately {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  & > .rk-note {
+    margin: 0;
+    padding: 0 18px 8px;
+  }
+  & .list {
+    flex: 1;
+    min-height: 0;
+    padding: 0 8px 10px;
+    overflow: hidden auto;
+  }
+}
+.py-row {
+  width: 100%;
+  min-height: 46px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  &:hover {
+    background: rgba(var(--t3), 0.06);
+  }
+  & > .py-much {
+    flex: none;
+    text-align: right;
+  }
+  & .in {
+    color: rgb(var(--u));
   }
 }
 .py-side {
@@ -54,6 +225,21 @@
   display: flex;
   align-items: flex-start;
   gap: 16px;
+}
+
+/* The forms of the Money room, in this pane. */
+.glass .py-flow.money {
+  position: static;
+  display: block;
+  & .m-form {
+    padding: 0;
+  }
+  & [hidden] {
+    display: none;
+  }
+  & .m-amount {
+    padding-top: 4px;
+  }
 }
 
 /* The line. */
@@ -222,26 +408,29 @@
 }
 .py-try {
   display: grid;
-  gap: 2px;
-  & > div {
+  & > * {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     gap: 16px;
+    width: 100%;
     padding: 9px 0;
+    text-align: left;
   }
-  & > div + div {
-    border-top: var(--hl) solid rgba(var(--t3), 0.12);
-  }
-  & dt {
+  & b {
     font-weight: 540;
     color: var(--w1);
   }
-  & dd {
-    margin: 0;
+  & small {
     font-size: var(--rk-small);
     text-align: right;
     color: var(--w3);
+  }
+  & > button {
+    padding: 8px 18px;
+    &:hover {
+      background: rgba(var(--t3), 0.06);
+    }
   }
 }
 
@@ -415,7 +604,7 @@
   .glass .py:not(.outside) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-rows: max-content max-content;
-    & > .pay-between {
+    & > .py-lately {
       grid-column: 2;
       grid-row: span 2;
     }

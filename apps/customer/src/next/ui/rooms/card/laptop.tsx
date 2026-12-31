@@ -1,7 +1,6 @@
 /** Card on the laptop: the card with what it can spend, what was bought, and what it may do, beside each other. */
 import { useSyncExternalStore, type JSX } from 'react';
 import type { CardPart } from '../../../plug/rooms/card.ts';
-import { Sign } from '../../columns/kit.tsx';
 import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
@@ -20,7 +19,7 @@ import {
   Purchases,
   Purposes,
   Refused,
-  TELLS,
+  Tells,
   Weeks,
   useDraft,
 } from './parts.tsx';
@@ -139,15 +138,7 @@ function First({
       </Pane>
       <Pane className="cd-tells" label="What it does">
         <h2>Spend what you made. Your trades don’t notice.</h2>
-        {TELLS.map(([sign, title, says]) => (
-          <div key={title}>
-            <Sign of={sign} />
-            <span>
-              <b>{title}</b>
-              <small>{says}</small>
-            </span>
-          </div>
-        ))}
+        <Tells />
         <button type="button" className="press" disabled={busy} onClick={press}>
           {busy ? 'Making it yours' : words}
         </button>

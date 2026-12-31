@@ -17,6 +17,8 @@ export type Meant =
   | { readonly is: 'address'; readonly to: string }
   | { readonly is: 'bill'; readonly id: string }
   | { readonly is: 'shop'; readonly shop: ShopCode }
+  /** A sum that isn't in dollars. */
+  | { readonly is: 'other money' }
   | { readonly is: 'unknown' };
 const SUM = String.raw`\$?\d[\d,]*(?:\.\d{1,2})?\$?`,
   NAME = String.raw`@?[\p{L}_][\p{L}\p{N}_]{0,31}`,
@@ -24,11 +26,30 @@ const SUM = String.raw`\$?\d[\d,]*(?:\.\d{1,2})?\$?`,
   QUICK = new RegExp(`^(?<who>${NAME})\\s+(?<sum>${SUM})(?:\\s+(?:for\\s+)?(?<note>.{1,60}))?$`, 'iu'),
   TURNED = new RegExp(`^(?<sum>${SUM})\\s+(?:to\\s+)?(?<who>${NAME})(?:\\s+(?:for\\s+)?(?<note>.{1,60}))?$`, 'iu');
 
+/** Another money, a coin or a part of something behind the sum: then it is no sum in dollars, and nobody may read it as one. */
+const UNITS = new Set(
+    'k m mio million thousand percent euro euros pound pounds quid yen franc francs rupiah rp rupee rupees baht won yuan rmb peso pesos real reais lira rand krona kronor kr zloty dong ringgit dirham shekel cents cent satoshi sats gwei btc bitcoin eth ether ethereum sol solana xrp bnb doge hype usdt tether ada trx avax link ltc dot sui ton shares share contracts coins tokens gold silver'.split(
+      ' ',
+    ),
+  ),
+  // The codes that are English words as well stay words: "maya 40 for all" is a note.
+  CODES = new Set(
+    (Intl.supportedValuesOf?.('currency') ?? [])
+      .map((x) => x.toLowerCase())
+      .filter((x) => !['usd', 'all', 'try', 'top', 'cup'].includes(x)),
+  ),
+  isMoney = (note: string | undefined): boolean => {
+    const first = /^[\p{L}%€£¥]+/u.exec(note ?? '')?.[0].toLowerCase();
+    return !!first && (UNITS.has(first) || CODES.has(first) || /^[%€£¥]/.test(first));
+  };
+
 export function meantBy(text: string, engine: Pick<PayPart, 'identify'>): Meant {
   const line = text.trim();
   if (!line) return { is: 'nothing' };
-  const g = (QUICK.exec(line) ?? TURNED.exec(line))?.groups,
-    said = readPay(line) ?? (g ? readPay(`pay ${g['who']} ${g['sum']!.replace(/\$$/, '')}${g['note'] ? ` for ${g['note']}` : ''}`) : null);
+  const g = (QUICK.exec(line) ?? TURNED.exec(line))?.groups;
+  if (g && isMoney(g['note'])) return { is: 'other money' };
+  const said =
+    readPay(line) ?? (g ? readPay(`pay ${g['who']} ${g['sum']!.replace(/\$$/, '')}${g['note'] ? ` for ${g['note']}` : ''}`) : null);
   if (said)
     return {
       is: 'people',

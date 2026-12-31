@@ -1,7 +1,6 @@
 /** Card on the phone: one page, the card first and what it can spend right under it. */
 import { useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import type { CardPart } from '../../../plug/rooms/card.ts';
-import { Sign } from '../../columns/kit.tsx';
 import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Plate } from './metal.tsx';
@@ -19,7 +18,7 @@ import {
   Purchases,
   Purposes,
   Refused,
-  TELLS,
+  Tells,
   Weeks,
   useDraft,
 } from './parts.tsx';
@@ -144,15 +143,7 @@ function First({
       </Pane>
       <Pane className="cd-tells" label="What it does">
         <h2>Spend what you made. Your trades don’t notice.</h2>
-        {TELLS.map(([sign, title, says]) => (
-          <div key={title}>
-            <Sign of={sign} />
-            <span>
-              <b>{title}</b>
-              <small>{says}</small>
-            </span>
-          </div>
-        ))}
+        <Tells />
       </Pane>
     </div>
   );

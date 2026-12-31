@@ -54,13 +54,15 @@ export const shortAddress = (to: string): string => `${to.slice(0, 6)}…${to.sl
 export function Line({
   engine,
   begins,
+  said = '',
   children,
 }: {
   engine: PayPart;
   begins: Begins;
+  /** What somebody pressed instead of typing it. */ said?: string;
   /** What stands there while nothing is typed. */ children: ReactNode;
 }): JSX.Element {
-  const [text, type] = useState(''),
+  const [text, type] = useState(said),
     [camera, look] = useState(false),
     people = useKnown(usePlug().pay?.people) ?? [],
     meant = meantBy(text, engine),
@@ -166,6 +168,7 @@ export function Line({
             </Go>
           ) : null}
           {meant.is === 'shop' ? <Foreign shop={meant.shop} /> : null}
+          {meant.is === 'other money' ? <p className="rk-note">People are paid in dollars here. Write the sum in dollars.</p> : null}
           {meant.is === 'unknown' ? (
             <p className="rk-note">
               That is no name, no address, and no link or code we can pay. Nothing was opened, and nothing was sent.
@@ -210,15 +213,24 @@ export const TRY: readonly (readonly [string, string])[] = [
   ['split 120 with ana and leo', 'A bill among friends'],
   ['ask tomas for 24', 'Money you’re owed'],
 ];
-export const Examples = (): JSX.Element => (
-  <dl className="py-try">
-    {TRY.map(([line, says]) => (
-      <div key={line}>
-        <dt>{line}</dt>
-        <dd>{says}</dd>
-      </div>
-    ))}
-  </dl>
+export const Examples = ({ press }: { press?: (line: string) => void }): JSX.Element => (
+  <div className="py-try">
+    {TRY.map(([line, says]) => {
+      const it = (
+        <>
+          <b>{line}</b>
+          <small>{says}</small>
+        </>
+      );
+      return press ? (
+        <button key={line} type="button" onClick={() => press(line)}>
+          {it}
+        </button>
+      ) : (
+        <div key={line}>{it}</div>
+      );
+    })}
+  </div>
 );
 export function Ways({ begins }: { begins: Begins }): JSX.Element {
   const links = useKnown(usePlug().pay?.now)?.links,

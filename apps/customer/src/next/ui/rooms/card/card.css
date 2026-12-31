@@ -384,10 +384,38 @@
     height: 14px;
   }
 }
-.cd-none p {
-  margin-bottom: 14px;
-  color: var(--w2);
-  text-wrap: pretty;
+.cd-none {
+  display: grid;
+  gap: 16px;
+  & > p {
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+  & > .press {
+    margin-bottom: 4px;
+  }
+}
+.cd-tell {
+  display: flex;
+  gap: 12px;
+  & > svg {
+    flex: none;
+    width: 17px;
+    height: 17px;
+    margin-top: 1px;
+    color: var(--w2);
+  }
+  & b {
+    display: block;
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & small {
+    display: block;
+    font-size: var(--rk-small);
+    line-height: 1.45;
+    color: var(--w3);
+  }
 }
 
 /* What it may do: a line that opens where it stands. */
@@ -584,28 +612,6 @@
     letter-spacing: -0.015em;
     color: var(--w1);
     text-wrap: balance;
-  }
-  & > div {
-    display: flex;
-    gap: 12px;
-    & > svg {
-      flex: none;
-      width: 17px;
-      height: 17px;
-      margin-top: 1px;
-      color: var(--w2);
-    }
-    & b {
-      display: block;
-      font-weight: 560;
-      color: var(--w1);
-    }
-    & small {
-      display: block;
-      font-size: var(--rk-small);
-      line-height: 1.45;
-      color: var(--w3);
-    }
   }
   & .press {
     margin-top: 6px;

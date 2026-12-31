@@ -8,11 +8,11 @@ import type { Page } from '../../columns/trail.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
-import { BetweenYou } from '../../pay/between.tsx';
 import type { PayAsked } from '../../pay/form.ts';
 import { GlassPaid, GlassPay, GlassSurePay } from '../../pay/glass.tsx';
 import { usePay } from '../../pay/here.ts';
 import type { ScreenProps } from '../screen.ts';
+import { Lately, OpenOnes, useOpenOnes } from './open.tsx';
 import { AtShop, Bill, Can, Examples, Line, People, Ways, type Begins } from './parts.tsx';
 import '../../glass/money.css';
 import './pay.css';
@@ -25,12 +25,15 @@ export function Pay(props: ScreenProps<PayPart>): JSX.Element {
 interface Flow {
   readonly n: number;
   readonly asked: PayAsked;
+  /** An ask that is answered has no form. */ readonly bare?: true;
   /** What stands over the form: its review, then what became of it. */
   readonly over: Extract<Page, { k: 'surepay' | 'paid' }> | null;
 }
 function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   const pay = usePay(),
     open = useOpen(),
+    between = useOpenOnes(),
+    [said, say] = useState({ n: 0, text: '' }),
     [flow, set] = useState<Flow | null>(null),
     [leaves, take] = useState<Dec | null>(null),
     [kind, id] = at.split('/'),
@@ -52,38 +55,49 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
     };
   return (
     <div className="py">
-      <Pane className="py-main" label="Pay">
-        {bill ? (
-          <Bill
-            engine={engine}
-            id={bill}
-            back={() => to('')}
-            hold={({ off, go, words }) => (
-              <Hold off={off} go={go}>
-                {words}
-              </Hold>
-            )}
-          />
-        ) : flow ? (
-          <Flowing flow={flow} set={set} end={end} leaves={leaves} take={take} />
-        ) : (
-          <>
-            {pay ? <Can /> : null}
-            <Line engine={engine} begins={begins}>
-              {pay ? (
-                <Known begins={begins} />
-              ) : (
-                <p className="rk-note">People can’t be paid by name right now. An address, a link or a code still works.</p>
+      <div className="py-left">
+        <Pane className="py-main" label="Pay">
+          {bill ? (
+            <Bill
+              engine={engine}
+              id={bill}
+              back={() => to('')}
+              hold={({ off, go, words }) => (
+                <Hold off={off} go={go}>
+                  {words}
+                </Hold>
               )}
-            </Line>
-          </>
-        )}
-      </Pane>
+            />
+          ) : flow ? (
+            <Flowing flow={flow} set={set} end={end} leaves={leaves} take={take} />
+          ) : (
+            <>
+              {pay ? <Can /> : null}
+              <Line key={said.n} said={said.text} engine={engine} begins={begins}>
+                {pay ? (
+                  <Known begins={begins} />
+                ) : (
+                  <p className="rk-note">People can’t be paid by name right now. An address, a link or a code still works.</p>
+                )}
+              </Line>
+            </>
+          )}
+        </Pane>
+        {pay && between.open.length ? (
+          <OpenOnes
+            of={between.open}
+            answer={(item) => {
+              if (bill) to('');
+              set((was) => ({ n: (was?.n ?? 0) + 1, asked: {}, bare: true, over: { k: 'surepay', draft: { do: 'answer', item } } }));
+            }}
+          />
+        ) : null}
+      </div>
       {pay ? (
-        <BetweenYou most={40} />
+        <Lately all={between.all} />
       ) : (
         <Pane className="py-off">
-          <p className="rk-note">What is between you and others can’t be read right now.</p>
+          <p className="rk-note">What went between you and others can’t be read right now.</p>
         </Pane>
       )}
       <div className="py-side">
@@ -91,9 +105,17 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
           <AtShop engine={engine} />
         </Pane>
         {pay ? (
-          <Pane label="More between people">
+          <Pane label="Also between people">
             <Title>Also between people</Title>
             <Ways begins={begins} />
+            <Title>Type it as you’d say it</Title>
+            <Examples
+              press={(text) => {
+                end();
+                if (bill) to('');
+                say(({ n }) => ({ n: n + 1, text }));
+              }}
+            />
           </Pane>
         ) : null}
       </div>
@@ -137,12 +159,16 @@ function Flowing({
     <HouseIs.Provider value={here}>
       <div className="py-top">
         <Can after={over ? undefined : after} />
-        <button type="button" className="m-copy" onClick={() => (over?.k === 'surepay' ? set({ ...flow, over: null }) : end())}>
-          {over?.k === 'surepay' ? 'Change it' : over ? 'Done' : 'Leave it'}
+        <button
+          type="button"
+          className="m-copy"
+          onClick={() => (over?.k === 'surepay' && !flow.bare ? set({ ...flow, over: null }) : end())}
+        >
+          {over?.k === 'surepay' && !flow.bare ? 'Change it' : over?.k === 'paid' ? 'Done' : 'Leave it'}
         </button>
       </div>
       <div className="money in-sheet py-flow">
-        <div className="m-form" hidden={!!over}>
+        <div className="m-form" hidden={!!over || flow.bare}>
           <GlassPay key={flow.n} asked={flow.asked} address={() => house.open('home', 0, 'pay', { k: 'people' })} flows={take} />
         </div>
         {over?.k === 'surepay' ? <GlassSurePay key={JSON.stringify(over.draft)} draft={over.draft} /> : null}
