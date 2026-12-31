@@ -1,6 +1,6 @@
 await page.keyboard.press('Escape');
 await page.setViewportSize({ width: 1440, height: 900 });
-await page.getByRole('button', { name: 'Activity' }).first().click();
+await page.getByRole('tab', { name: 'Activity' }).first().click();
 await page.waitForTimeout(5000);
 await t.snap('mac');
 await page.setViewportSize({ width: 1710, height: 980 }); await page.waitForTimeout(1500); await t.snap('mac-wide');
