@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
 import { NOT_YET, still } from '../../base/known.ts';
+import { alsoOf } from '../../base/also.ts';
 import { cell } from '../../live/cell.ts';
+import type { Also } from '../../plug/also.ts';
 import type { Account, Exit, Known, Market, Plug, Position } from '../../plug.ts';
 import type { Move } from '../../plug/money.ts';
 import type { Leaving } from '../../plug/waits.ts';
@@ -82,7 +84,7 @@ const trade = (market: string, stop: Partial<Exit> | null, guardsRead: Position[
 const stays = (words: string, ...bare: string[]) => partial<Leaving>({ words, bare });
 
 /** The words under the line, for an account with $1,000 (TEST), after each thing that is read. */
-function wordsUnder(positions: Known<readonly Position[]>, leaving: Known<Leaving>) {
+function wordsUnder(positions: Known<readonly Position[]>, leaving: Known<Leaving>, beside: Known<Also> = known(alsoOf({}))) {
   let frame: (() => void) | null = null;
   vi.stubGlobal('requestAnimationFrame', (run: () => void) => ((frame = run), 1));
   vi.stubGlobal('cancelAnimationFrame', () => (frame = null));
@@ -91,11 +93,13 @@ function wordsUnder(positions: Known<readonly Position[]>, leaving: Known<Leavin
   Object.defineProperty(document, 'fonts', { configurable: true, value: { load: () => new Promise(() => undefined) } });
   const trades = cell(positions),
     alone = cell(leaving),
+    also = cell(beside),
     none = still(known([]));
   const plug: Partial<Plug> = {
     account: still(known({ equity: '1000', everything: '1000' } as Account)),
     positions: trades,
     leaving: alone,
+    also,
     holdings: none,
     orders: none,
     events: none,
@@ -116,7 +120,7 @@ function wordsUnder(positions: Known<readonly Position[]>, leaving: Known<Leavin
     run?.();
     return words.textContent;
   };
-  return { trades, alone, draw, sheet };
+  return { trades, alone, also, draw, sheet };
 }
 
 // Catches: "Every trade has its auto-sell." while the orders are still being read, of somebody whose ETH has none.
@@ -165,6 +169,15 @@ it.each([
 ] as const)('says that no trade is open only when they were read: %o', (positions, words) => {
   const at = wordsUnder(positions, { is: 'loading' });
   expect(at.draw()).toBe(words);
+  at.sheet.close();
+});
+
+// Catches: "No trade is open." while an idea of theirs holds one, or while nobody can say whether one does.
+it('says that no trade is open only of their own while an idea can hold one', () => {
+  const at = wordsUnder(known([]), { is: 'loading' }, known(alsoOf({ runs: UNREAD })));
+  expect(at.draw()).toBe('No trade of your own is open. What your ideas trade can’t be read right now.');
+  at.also.set(known(alsoOf({ runs: known([]) })));
+  expect(at.draw()).toBe('No trade is open.');
   at.sheet.close();
 });
 

@@ -5,7 +5,7 @@ import type { App } from './app.js';
 import { movesWhere, planNow, type MoveRow, type PersonRow, type PlanRow } from './db.js';
 import { countedTo } from './book.js';
 import type { Head } from './network.js';
-import { firstFrom, goesInFrom, isHeld, lastOf, type Last } from './moves.js';
+import { firstFrom, goesInFrom, isHeld, lastOf, nowBy, type Last } from './moves.js';
 import { heldFor } from './held.js';
 import {
   canBring,
@@ -15,6 +15,7 @@ import {
   countedOnce,
   earned,
   hasEnded,
+  mayCome,
   pictureOf,
   purseOf,
   type Picture,
@@ -31,7 +32,8 @@ export function moveView(app: App, move: MoveRow, head: Head | null): Move {
   const [landed, isFinal] = [move.run_block !== null, move.run_block !== null && move.run_block <= final];
   const { explorer } = app.network.at;
   // Held while the network had it already: it can still take it, and mostly does.
-  const canLand = move.because === 'level' && move.gave_up !== 'pool_short' && (head === null || head.newest.time < move.before);
+  const canLand =
+    move.dead_at === null && move.because === 'level' && move.gave_up !== 'pool_short' && (head === null || head.newest.time < move.before);
   const whyNot = move.over ?? (canLand ? null : move.gave_up);
   return {
     id: move.id,
@@ -56,7 +58,7 @@ export function moveView(app: App, move: MoveRow, head: Head | null): Move {
 
 function holdingOf(app: App, picture: Picture): Holding {
   const { position, flows, lostAt } = picture;
-  const [now, out] = [canLeave(app, picture), comingOut(picture)];
+  const [now, out] = [canLeave(app, picture, []), comingOut(picture)];
   const gains = earned(picture);
   const why = !canBring(app, picture) ? 'must_sign' : position.pays < position.worth ? 'lent_out' : out > 0n ? 'on_its_way' : null;
   return {
@@ -73,10 +75,11 @@ function stateOf(app: App, picture: Picture): SavingsState {
   const { plan, position, going, mayTake, lowest, head } = picture;
   if (plan === undefined) return 'off';
   // A crumb of a share that is worth less than the smallest part of a dollar can't come back, and nobody waits for it.
-  if (plan.off_at !== null) return position.worth > 0n || going.length > 0 ? 'stopping' : 'off';
+  if (plan.off_at !== null)
+    return position.worth > 0n || going.length > 0 || mayCome(picture).some((move) => move.way === 'in') ? 'stopping' : 'off';
   if (canPut(app, picture)) return 'on';
   // The permits are on their way.
-  const isYoung = plan.for_dollars !== null && plan.permit_until > head.newest.time && !(mayTake && position.allowed);
+  const isYoung = plan.for_dollars !== null && plan.permit_until > nowBy(head) && !(mayTake && position.allowed);
   return isYoung && plan.runner === app.runner && plan.number >= lowest && !hasEnded(picture) ? 'starting' : 'must_sign';
 }
 /** What we can say about it without seeing the network: only what they told us themselves. */
@@ -151,7 +154,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
   const [keep, last, spoken] = await Promise.all([
     isOn ? null : keepFor(app, person, head),
     lastOf(sql, picture.person, picture.plan),
-    purse === null ? null : spokenFor(app, picture, purse),
+    purse === null ? null : spokenFor(app, person.user_id, purse.settled),
   ]);
   return {
     ...shown,

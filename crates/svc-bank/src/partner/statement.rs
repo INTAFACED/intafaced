@@ -44,7 +44,7 @@ struct Line {
     kind: &'static str,
     reference: Json,
 }
-pub(super) struct Day {
+struct Day {
     start: Instant,
     until: Instant,
     opening: Balance,
@@ -148,7 +148,7 @@ impl Day {
     }
 
     // The caller has dropped the book lock before asking the bank for labels.
-    pub(super) fn view(self, store: &Store, user: &str, day: &str) -> Result<Json, Refusal> {
+    fn view(self, store: &Store, user: &str, day: &str) -> Result<Json, Refusal> {
         let keys: Vec<&str> = self
             .changes
             .iter()
@@ -205,17 +205,52 @@ impl Day {
     }
 }
 
-impl State {
-    pub(super) fn statement(
-        &mut self,
+impl super::custody::Custody<'_> {
+    pub(crate) fn spending_day(
+        &self,
         user: &str,
         date: &str,
         now: Instant,
-    ) -> Result<Day, Refusal> {
-        self.sure()?;
+    ) -> Result<Json, Refusal> {
         let start = zod_datetime(&format!("{date}T00:00:00Z"), false)
             .filter(|s| *s <= now && s.iso().starts_with(date))
-            .ok_or_else(partner_down)?;
+            .ok_or_else(|| {
+                super::refuse("bank.validation_failed", "Choose today or an earlier date.")
+            })?;
+        if let Some(partner) = self.partner {
+            let rows = partner.lock().statement(user, start, now)?;
+            if let Some(day) = rows {
+                return day.view(self.store, user, date);
+            }
+        }
+        // The bank may have been switched off after use. Its journal outlives that
+        // setting. Ask outside the partner lock and only for this person's rows.
+        let recorded = with(self.store, |c| {
+            c.query_opt(
+                "SELECT 1 FROM bank.partner_moves WHERE from_user=$1 OR to_user=$1 LIMIT 1",
+                &[&user],
+            )
+            .map_err(|e| pg(&e))
+        })
+        .map_err(|_| partner_down())?;
+        if recorded.is_some() {
+            return Err(partner_down());
+        }
+        Ok(Json::obj([
+            ("held", Json::Bool(false)),
+            ("noAccount", Json::Bool(true)),
+        ]))
+    }
+}
+
+impl State {
+    fn statement(
+        &mut self,
+        user: &str,
+        start: Instant,
+        now: Instant,
+    ) -> Result<Option<Day>, Refusal> {
+        self.sure()?;
         let until = Instant(now.0.min(start.0 + DAY - 1));
         let main = AccountRef::main(user, "USDC");
         let report = self.report(&main, now);
@@ -228,6 +263,16 @@ impl State {
             s.purchase_holds != "reported" || s.purchase_hold != "live"
         }) {
             return Err(partner_down());
+        }
+        if !self.holds_money_for(user) {
+            // A missing switch alone proves nothing. The board is bounded and can forget
+            // someone whose book still exists, even when the balance is zero.
+            if !self.book.person(user).is_empty()
+                || self.book.accounts().iter().any(|(a, _)| a.user_id == user)
+            {
+                return Err(partner_down());
+            }
+            return Ok(None);
         }
         let free = self.free_now(&main, now)?;
         let mut day = Day {
@@ -306,6 +351,6 @@ impl State {
         day.opening.sure()?;
         day.closing.sure()?;
         day.current.sure()?;
-        Ok(day)
+        Ok(Some(day))
     }
 }
