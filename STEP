@@ -1,5 +1,5 @@
 const out=await (async()=>{
-await ph.page.getByRole('button',{name:'Close this page'}).click(); await ph.draws(30);
+await ph.page.context().close().catch(()=>{});
 await kit.clock('2027-01-07T18:30:00Z'); await kit.wait(45000);
 const p=t.page;
 await p.reload(); await t.draws(120); await kit.wait(8000); await t.snap('after-clock');
