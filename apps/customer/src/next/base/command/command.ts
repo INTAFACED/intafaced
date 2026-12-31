@@ -39,7 +39,7 @@ import {
 } from './rows.ts';
 import { answered } from './words.ts';
 import { closeBy } from './close-by.ts';
-import { notYet } from './not-yet.ts';
+import { lacking } from './over-time.ts';
 import { answered as wasAnswered, leftUnanswered, unanswered } from './unanswered.ts';
 import { MOD_WORDS } from '../keys.ts';
 import { borrowedNow } from '../borrowed.ts';
@@ -456,7 +456,7 @@ export class Command {
       menu: null,
       hint,
     });
-    if (notYet(text)) this.lacks(text);
+    if (lacking({ plug: this.plug }, text)) this.lacks(text);
   }
   /** Figures that follow a price are kept fresh in their own row. Nothing else moves. */
   private follow(rows: readonly Row[]): void {

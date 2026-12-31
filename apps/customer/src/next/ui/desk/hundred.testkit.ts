@@ -93,8 +93,8 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
   'large orders': [
     ['scale into eth 3 orders', /^Trade: .*How much in all of them together\?/],
     ['ladder btc 3000 from 90 to 95', /^Trade: .*Buy or sell\?/],
-    ['twap 10000 btc', /^No order that works by itself over time yet: scale into btc 3 orders/],
-    ['iceberg', /^No order that works by itself over time yet: scale into btc 3 orders/],
+    ['twap 10000 btc', /^No order that works by itself over time here: scale into btc 3 orders/],
+    ['iceberg', /^No hidden order here: scale into btc 3 orders/],
     ['slippage 50000 btc', /^Answer: \$25\.00 .*0\.05% over the best price/],
     ['order book depth', /^Your desk: Add Depth/],
   ],

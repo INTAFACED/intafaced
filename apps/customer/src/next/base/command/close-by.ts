@@ -5,7 +5,7 @@
 import { deeds } from './deeds.ts';
 import { marketsOf, placeRow, steps, type Group, type Row, type Seen } from './rows.ts';
 import { plain } from './match.ts';
-import { notYet } from './not-yet.ts';
+import { lacking } from './over-time.ts';
 import { placesNamed } from './room-names.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
 
@@ -105,7 +105,7 @@ const MOST = 5;
 export function closeBy(s: Seen, typed: string): Group[] {
   const names = marketsOf(s.plug),
     here = s.here ? names.by.get(s.here) : undefined,
-    missing = notYet(typed),
+    missing = lacking(s, typed),
     /** Who asks something wants to know it. No trade is offered as an answer. */
     elsewhere = missing ? null : (s.host.elsewhere?.(typed) ?? null),
     question = !missing && !elsewhere && soundsLikeQuestion(typed.trim().toLowerCase()),

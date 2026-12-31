@@ -52,7 +52,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
       return {
         title: `${verb} ${name}, ${sizeWords(d.size, m)}`,
         note: [
-          d.kind === 'limit' && d.price ? `at ${at(d.price)}` : 'at market',
+          d.spread ? `over ${d.spread.minutes} minutes` : d.kind === 'limit' && d.price ? `at ${at(d.price)}` : 'at market',
           d.stop === 'none' ? (m?.kind === 'spot' ? '' : 'no stop') : `stop ${at(d.stop)}${behind(d.trail)}`,
           d.target !== 'none' && `target ${at(d.target)}`,
           d.leverage && `${short(d.leverage)}× ${d.marginMode ?? ''}`.trim(),

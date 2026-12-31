@@ -32,6 +32,8 @@ const SAME: readonly (readonly [RegExp, string])[] = [
     /^(?:which|what|do any|any)(?: of)?(?: my)? (?:open )?(?:trades?|positions?)(?: (?:has|have|are|is))? (?:no|without(?: an?)?|missing(?: an?)?|un)(?: ?stops?(?: ?loss(?:es)?)?|protected)$/,
     'am i safe',
   ],
+  [/^(?:show |see |list )?(?:me )?(?:my |the )?(?:open |working |running )?(?:spread|twap|over time) orders?$/, 'open orders'],
+  [/^(?:split|work|spread)(?: (?:up|out))? (?:my |an? |the )?(?:big |large )?(?:order|trade)s?$/, 'long over 30 minutes'],
   [/^(?:unprotected|naked) (?:trades?|positions?)$/, 'am i safe'],
 ];
 /**
@@ -50,7 +52,7 @@ const CHARTS: readonly (readonly [RegExp, coin: number, time: number])[] = [
       2,
     ],
     [new RegExp(`^${SHOW}${TIME}(?: (?:charts?|candles?|time ?frame|bars?))? (?:chart )?(?:of|for|on) ${COIN}$`), 4, 1],
-  [new RegExp(`^${SHOW}${TIME} ${COIN} (?:charts?|candles?|bars?)$`), 4, 1],
+    [new RegExp(`^${SHOW}${TIME} ${COIN} (?:charts?|candles?|bars?)$`), 4, 1],
   ],
   LISTS: readonly (readonly [string, string])[] = [
     [

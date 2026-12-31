@@ -209,6 +209,20 @@ it('says whether the money is real, and shows how a trade is closed', () => {
       expect(first(phone, typed, with_('ETH-PERP')), typed).toMatch(/^Do: Close my account/);
   }
 });
+// Catches: a trade for the next half hour sent at once, or called something this app can't do.
+it('makes a trade that goes out over time', () => {
+  const who: Plug = { ...with_(), spreads: partial<NonNullable<Plug['spreads']>>({}) };
+  for (const phone of [false, true]) {
+    for (const typed of ['buy $5000 of btc over 30 minutes', 'long btc $5000 twap 30m', 'twap long btc $5000 over half an hour'])
+      expect(first(phone, typed, who), typed).toMatch(/^Trade: Long BTC, 5,000 USDC · over 30 minutes · no stop/);
+    expect(first(phone, 'long btc over 30 minutes', who)).toMatch(/^Trade: .*How much/);
+    expect(first(phone, 'split my order', who)).toMatch(/^Trade: /);
+    expect(first(phone, 'twap 10000 btc', who)).toMatch(/Long or short\?/);
+    expect(first(phone, 'iceberg', who)).toMatch(/^No hidden order here\. One can go out over time/);
+    expect(first(phone, 'long btc $5000 stop 2% over 30 minutes', who)).toMatch(/can’t carry a price, a stop or a target yet/);
+    expect(first(phone, 'long btc $5000 over 30 minutes', with_())).not.toMatch(/^Trade: Long/);
+  }
+});
 // Catches: an order offered without the end that was said for it.
 it('never offers a trade without the exit that was said', () => {
   for (const phone of [false, true])
