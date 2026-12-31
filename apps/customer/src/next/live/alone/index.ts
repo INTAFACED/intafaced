@@ -245,6 +245,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
     const call = (with_: Signature | null) =>
       api().call(STRATEGY_RUNS_START, {
         runId: ask.id,
+        ...(ask.assistant && { assistantJob: ask.id, endsAt: ask.assistant.until }),
         owner,
         name: ask.name,
         symbol: `${ask.coin}-PERP`,
@@ -266,7 +267,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
           maxLeverage: ask.limits.times,
           dailyLoss: ask.limits.day,
           totalLoss: ask.limits.total,
-          ordersPerMinute: PACE,
+          ordersPerMinute: ask.assistant?.ordersPerMinute ?? PACE,
           markets: [`${ask.coin}-PERP`],
         },
         signed: with_,

@@ -3,7 +3,9 @@ import { utcDay as utc } from '../../../shared/time.ts';
 import type { AssistantInbox, AssistantJob, AssistantProposal } from '../../plug/person.ts';
 import type { LabPart, LabDraft } from '../../plug/lab.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
-import { day, hour, useKnown, usePlug } from '../columns/kit.tsx';
+import { pct } from '../lab/words.ts';
+import { ReviewRun, CheckRecipient } from './assistant-review.tsx';
+import { cash, day, hour, useKnown, usePlug } from '../columns/kit.tsx';
 import { Press } from './bits.tsx';
 
 const when = (iso: string) => day(Date.parse(iso)) + ' at ' + hour(Date.parse(iso));
@@ -36,7 +38,7 @@ function TestResult({ lab, id, final }: { lab: LabPart; id: string; final?: (id:
         {t.kind === 'final' ? 'Final check' : 'First test'} · {utc(t.from)} through {utc(t.until - 1)} UTC
       </p>
       <p className="y-say">
-        {r.trades} trades · ${r.net} after costs · largest fall {r.fallPercent}%
+        {r.trades} trades · {cash(r.net)} after costs · largest fall {pct(r.fallPercent, 2, false)}
       </p>
       <p className="y-say">{r.trust?.says ?? t.notAPromise}</p>
       {final ? (
@@ -47,12 +49,14 @@ function TestResult({ lab, id, final }: { lab: LabPart; id: string; final?: (id:
     </div>
   );
 }
-function TestIdea({ lab, idea }: { lab: LabPart; idea: Test }) {
+type JobView = { job: AssistantJob; inbox: AssistantInbox; canStart: boolean };
+function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView }) {
+  const limits = view.job.proposals.find((p) => p.tool === 'prepare_run');
   const [draft, setDraft] = useState<LabDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmFinal, setConfirmFinal] = useState(false);
-  const [first, setFirst] = useState('');
+  const [first, setFirst] = useState(view.job.reviewedTest ?? '');
   const [last, setLast] = useState('');
   const days = 90 * 86_400_000;
   async function step(work: () => Promise<void>) {
@@ -113,6 +117,7 @@ function TestIdea({ lab, idea }: { lab: LabPart; idea: Test }) {
             </>
           ) : null}
           {last ? <TestResult lab={lab} id={last} /> : null}
+          {limits && view.canStart ? <ReviewRun {...view} lab={lab} idea={idea} limits={limits} testId={first} /> : null}
         </>
       ) : draft ? (
         <>
@@ -153,15 +158,12 @@ function TestIdea({ lab, idea }: { lab: LabPart; idea: Test }) {
     </div>
   );
 }
-function Proposal({ proposal: p }: { proposal: AssistantProposal }) {
+function Proposal({ proposal: p, ...view }: { proposal: AssistantProposal } & JobView) {
   const { lab } = usePlug();
-  if (p.tool === 'test') return lab ? <TestIdea lab={lab} idea={p} /> : <p className="y-say">{sentence(p)} Lab is unavailable.</p>;
-  if (p.tool === 'prepare_payment')
-    return (
-      <p className="y-say">
-        Draft only · {p.amount} USDC to @{p.handle} once. Nothing sent.
-      </p>
-    );
+  if (p.tool === 'test')
+    return lab ? <TestIdea lab={lab} idea={p} view={view} /> : <p className="y-say">{sentence(p)} Lab is unavailable.</p>;
+  if (p.tool === 'prepare_payment') return <CheckRecipient proposal={p} />;
+  if (view.canStart) return null;
   return (
     <p className="y-say">
       Draft only · up to ${p.maxOpen} open, {p.maxLeverage}× leverage, {p.ordersPerMinute} orders a minute. Loss limits ${p.dailyLoss} a day
@@ -185,6 +187,7 @@ function Inbox({ inbox }: { inbox: AssistantInbox }) {
       </p>
     );
   if (!list.value.enabled) return null;
+  const canStart = list.value.canStart === true;
   const open = list.value.jobs.filter((j) => j.state === 'open' && Date.parse(j.until) > now);
   async function decide(job?: AssistantJob) {
     if (busy) return;
@@ -213,7 +216,7 @@ function Inbox({ inbox }: { inbox: AssistantInbox }) {
             Connected · {job.pairing.slice(0, 6)}…{job.pairing.slice(-6)} · until {when(job.until)}
           </p>
           {job.proposals.length ? (
-            job.proposals.map((p) => <Proposal key={p.tool} proposal={p} />)
+            job.proposals.map((p) => <Proposal key={p.tool} proposal={p} job={job} inbox={inbox} canStart={canStart} />)
           ) : (
             <p className="y-say">Waiting for a draft.</p>
           )}

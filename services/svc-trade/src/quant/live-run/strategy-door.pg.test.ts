@@ -256,7 +256,7 @@ describe('the door to strategies that trade by themselves', () => {
           }
         : null;
     const caller = callerOf(w, { lab: ask, review: read });
-    await expect(callerOf(w, { lab: ask }).start(start)).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(callerOf(w, { lab: ask }).start(start)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     for (const change of [
       { money: '2001' },
       { testId: 'test-2' },
@@ -264,12 +264,12 @@ describe('the door to strategies that trade by themselves', () => {
       { endsAt: new Date(w.now().getTime() + 3600001).toISOString() },
       { limits: { ...start.limits, totalLoss: '301' } },
     ])
-      await expect(caller.start({ ...start, ...change })).rejects.toMatchObject({ code: 'CONFLICT' });
+      await expect(caller.start({ ...start, ...change })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     expect((await w.venue.subAccounts(w.main)).value).toEqual([]);
     const answer = await caller.start(start);
     if (!answer.sign) throw new Error('expected a signature request');
     active = false;
-    await expect(caller.start({ ...start, signed: await signed(w, answer.sign) })).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(caller.start({ ...start, signed: await signed(w, answer.sign) })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     expect((await w.venue.subAccounts(w.main)).value).toEqual([]);
     const next = callerOf(w, { lab: ask, review: read });
     active = true;
