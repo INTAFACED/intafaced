@@ -1,9 +1,0 @@
-globalThis.P = print;
-{
-const r = N.page; await mine(r); await k(r).locator('button',{hasText:'I lost my main key'}).last().click(); await r.waitForTimeout(5000); P('READY', await say(r, 1500), await k(r).locator('button').allInnerTexts()); await N.snap('l3b-ready');
-const f = k(r).locator('input[aria-label^="A friend"]'); if (await f.count()) for (const a of [F1.address, F2.address, '0x'+'3a'.repeat(20)]) if (!(await k(r).innerText()).includes(a.slice(0,6))) { await f.fill(a); await k(r).getByRole('button',{name:'Add'}).first().click(); await r.waitForTimeout(1200); }
-const i = k(r).locator('input[aria-label^="Your heir"]'); if (await i.count()) { await i.fill(HEIR.address); await k(r).getByRole('button',{name:'Add'}).last().click(); await r.waitForTimeout(1500); }
-const l = k(r).getByRole('button',{name:/Look at it once more|Take it/}); if (await l.count()) { await l.last().click(); await r.waitForTimeout(8000); } P('LOOK', (await say(r, 4000)).slice(-1200)); await tick(k(r)); await hold(r, k(r), /^Hold/); await r.waitForTimeout(16000); P('RIGHT AFTER', await say(r,400)); await mine(r); P('YOURS AGAIN', await say(r, 600)); await N.snap('l4-yours-again');
-await mine(O.page); P('OLD PHONE', await say(O.page,400)); await O.snap('l5-old-phone'); P('inside', await usd(safe));
-
-}
