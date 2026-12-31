@@ -57,7 +57,7 @@ export interface SendStore {
   open(press: Press): Promise<'open' | 'closed'>;
   /** What `handIn` would say now. It writes nothing, so whatever counts a payment is asked only about one that goes. */
   wouldTake(press: Of & Pick<Press, 'id'>, one: Whole, over: Over): Promise<Verdict>;
-  /** Written before the node gets it. The very same one may go in again, whoever pressed. */
+  /** Written before the node gets it. The very same one may go in again, whoever pressed, and then that press is over: it was meant for this one. */
   handIn(press: Of & Pick<Press, 'id'>, one: Whole, over: Over): Promise<Verdict>;
   /** The node surely doesn't have it, so its press is closed. Unless it went in more than once: then nobody can say that of the other try. */
   neverWent(of: Of, hash: Hex): Promise<void>;
@@ -163,6 +163,7 @@ export class MemorySendStore implements SendStore {
     }
     const row = this.rowOf({ id, ...of }, one);
     if (!row) return 'closed';
+    this.shut(this.of(of).filter((it) => it.id === id && it !== row));
     row.one ??= { ...one, at };
     row.tries += 1;
     return 'handed in';
@@ -309,6 +310,10 @@ export class PostgresSendStore implements SendStore {
       const again = await sql`
         UPDATE protocol.wallet_sends SET tries = tries + 1
         WHERE wallet = ${wallet} AND chain_id = ${of.chainId} AND hash = ${one.hash}`;
+      if (again.count)
+        await sql`
+          UPDATE protocol.wallet_sends SET closed_at = clock_timestamp()
+          WHERE wallet = ${wallet} AND chain_id = ${of.chainId} AND id = ${id} AND hash IS NULL AND closed_at IS NULL`;
       const { count } = again.count
         ? again
         : await sql`

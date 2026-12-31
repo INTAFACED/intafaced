@@ -408,6 +408,8 @@ async function sendAlone(
   };
   const told = async (its: readonly [Handed, ...Handed[]], usedThen?: bigint): Promise<SendResult | null> => {
     const is = await became(its, usedThen);
+    // An earlier press is the answer, so this one is over. Left open, it would keep what the network lost from going in again.
+    if (is && !left()) await door.close(chainId, press).catch(() => null);
     return is && 'hash' in is ? sent(is.hash) : is;
   };
   /** Hands it in, the very same one again while nobody answers. */

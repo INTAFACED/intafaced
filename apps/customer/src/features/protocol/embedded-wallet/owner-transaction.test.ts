@@ -282,6 +282,8 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
     // Whoever kept the number asks with it again, and hears of the one that stands.
     expect(await (await p.page()).send({ nonce: 0 })).toEqual({ ok: true, data: { hash: hash() } });
     expect([p.passkey.asked(), p.provider.signatures(), p.chain.mined.size, new Set(p.handed).size]).toEqual([1, 1, 1, 1]);
+    // Each of the later ones got its answer and is over, so it keeps nothing of that number from going in again.
+    expect(p.rows().map(({ is }) => is)).toEqual(['handed in', 'closed', 'closed']);
   });
 
   describe('while nobody can say what became of the last one', () => {

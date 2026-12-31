@@ -525,6 +525,29 @@ describe('our service hands on what a made wallet signed', () => {
       );
     });
 
+    // Catches: a stop that the network lost and that can't go in again, or a payment that takes its number, because somebody pressed for that one meanwhile.
+    it('a payment that it turned away is over, so the stop goes in again and that payment never does', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const s = await stand();
+        const own = s.as(ALICE);
+        const stopped = await handIn(s, urgent(0));
+        const press = { id: randomUUID(), chainId: CHAIN };
+        const { to, value, data } = FIELDS;
+        await own.open({ ...press, wallet: alice.address, nonce: 0, call: callOf({ chainId: CHAIN, to, value, data }), from: 0 });
+        const signed = await alice.signTransaction(FIELDS);
+        expect(await said(own.handIn({ ...press, signed }))).toBe('wallet.send_closed');
+        s.node.has.clear();
+        expect(await own.again({ chainId: CHAIN, wallet: alice.address })).toEqual({ wentIn: 1 });
+        expect(stopped).toEqual({ hash: [...s.node.has][0] });
+        vi.setSystemTime(Date.now() + 5 * 60_000 + 1_000);
+        expect(await said(own.handIn({ ...press, signed }))).toBe('wallet.send_closed');
+        expect(s.node.has.size).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('and what the person’s own main key needs for one goes the same way, to nobody else and no more than that', async () => {
       const s = await stand();
       await s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction(FIELDS) });
