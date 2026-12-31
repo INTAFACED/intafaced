@@ -1,19 +1,10 @@
 page.setDefaultTimeout(10000);
-const f=page.getByRole('form',{name:'Order for BTC-PERP'});
-const back=page.getByRole('button',{name:'Go back'}); if(await back.count()) await back.click();
-await kit.price('BTC', 60000); await page.waitForTimeout(3000);
-print('after Go back:', await f.getByRole('textbox',{name:'Limit price'}).inputValue(), await f.getByRole('textbox',{name:'Size'}).inputValue());
-await f.getByRole('textbox',{name:'Limit price'}).fill('60007');
-await f.getByRole('textbox',{name:'Size'}).fill('57.5'); await page.waitForTimeout(2000);
-await f.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(1200);
-let moved=false; const seen=[];
-await page.route('**/*', async (route)=>{ const r=route.request();
-  if(r.method()==='POST'){ const body=r.postData()||''; const u=new URL(r.url()); seen.push(u.host+u.pathname);
-    if(!moved && /"(type|action)":\s*(\{"type":)?"order"|"orders":|\/exchange$|\/orders?$/.test(body+' '+u.pathname)){ moved=true; print('held on its way:', u.pathname); await kit.price('BTC', 60100); } }
-  await route.continue(); });
-await page.getByRole('dialog').last().getByRole('button',{name:/Confirm/}).click();
-await page.waitForTimeout(9000);
-await page.unroute('**/*');
-print('moved', moved, 'posts:', [...new Set(seen)]);
-for (const x of await page.getByRole('dialog').all()) if(await x.isVisible()) print('DIALOG: '+(await x.innerText()).slice(0,900));
-print(await t.snap('answer3'));
+const d=page.getByRole('dialog').last(); await d.getByRole('button',{name:/^Done/}).click(); await page.waitForTimeout(2000);
+const read=async()=>{const f=page.getByRole('form',{name:/^Order for /}); const s=(await f.ariaSnapshot()).split('- table')[0]; return s;};
+print('right after:\n'+await read());
+await page.getByRole('button',{name:/^ETH [\d,.]+ /}).first().click(); await page.waitForTimeout(3000);
+print('at ETH:\n'+(await read()).slice(0,500));
+await page.getByRole('button',{name:/^BTC [\d,.]+ /}).first().click(); await page.waitForTimeout(3000);
+print('back at BTC:\n'+await read());
+print((await page.locator('body').innerText()).match(/Positions[\s\S]{0,60}Open orders[\s\S]{0,40}/)?.[0]);
+print(await t.snap('ordinary-back'));
