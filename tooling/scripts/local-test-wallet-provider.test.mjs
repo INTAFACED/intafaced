@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign as signWith } from 'node:crypto';
 import http from 'node:http';
@@ -408,4 +409,25 @@ test('only a wallet made here is eligible for practice network fees', async (t) 
   assert.deepEqual(await (await ask(`0x${'ef'.repeat(20)}`)).json(), { label: 'TEST', known: false });
   assert.equal((await ask(address, { origin: ORIGIN })).status, 404);
   assert.equal(provider.wallets.size, 1);
+});
+
+// Catches: a stack that starts the wallet without the question whether its person is frozen, and a wallet that signs all the same.
+test('without somebody to ask about a freeze it signs nothing, and the stack always names one', async (t) => {
+  const { server, provider } = await serveTestWalletProvider({
+    host: '127.0.0.1',
+    port: 0,
+    appEnv: 'test',
+    origins: [ORIGIN],
+    accounts,
+    noPasskey: true,
+  });
+  t.after(() => server.close());
+  const made = provider.createWallet({ ownerRef: 'person', idempotencyKey: 'wallet:embedded:person' }).body;
+  const payload = { message: 'hello' };
+  const said = await provider.act('sign', { walletId: made.walletId, payload, ticket: ticketFor(provider, made, 'sign', payload) });
+  assert.deepEqual([said.status, said.body.why], [409, 'unanswered']);
+  const stack = fs.readFileSync(new URL('./local-test-stack.mjs', import.meta.url), 'utf8');
+  const starts = stack.match(/stateFile: path\.join\(STATE, 'test-wallet-provider\.json'\)/g) ?? [];
+  assert.equal(starts.length, 2);
+  assert.equal((stack.match(/^ *asks: walletAsks\(\),$/gm) ?? []).length, starts.length);
 });

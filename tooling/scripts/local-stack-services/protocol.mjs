@@ -43,8 +43,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
       ...(shortWayIn(PUBLIC_ORIGIN) ? REMEMBERED : {}),
       ...(shortWayIn(PUBLIC_ORIGIN) && process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET !== 'off' ? NO_PASSKEY : {}),
       PROTOCOL_VENUE_CONNECTION_TTL_SECONDS: venueConnectionTtl(process.env.LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS),
-      // Whether somebody has frozen their account, asked right before anything of theirs goes out.
-      IDENTITY_URL: urlOf('identity'),
       // Play money stands on the stack's own TEST chain, the one a wallet can be read on.
       ...(['hl-testnet', 'hl-recorded'].includes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE))
         ? { PROTOCOL_VENUE_CHAIN_ID: String(HL_TESTNET_WALLET_NODE.chainId) }

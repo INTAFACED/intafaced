@@ -450,6 +450,10 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
           if (run && one[0].call !== null) rules.closes(run);
           return ours.close(chainId, ...one);
         }),
+      async again(chainId, wallet) {
+        if (run) rules.door(run, 'what was lost went in again', chainId);
+        if (!turnsAway) await session(chainId)?.ours.door.again(chainId, wallet);
+      },
       async handIn(chainId, id, signed) {
         if (!run) throw new Error('nothing is handed in outside a press');
         const ours = session(chainId)?.ours;

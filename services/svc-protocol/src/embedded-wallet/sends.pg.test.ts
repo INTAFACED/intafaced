@@ -27,7 +27,7 @@ const signed = (n: number, over: Partial<Signed> = {}): Signed => ({
 });
 /** Unless a test says otherwise, what went in before is over. */
 const handIn = (store: SendStore, of: Pick<Press, 'wallet' | 'chainId'>, id: string, one: Signed, over: Over = () => true) =>
-  store.handIn(of, id, one, over);
+  store.handIn({ wallet: of.wallet, chainId: of.chainId, id }, { raw: `0x02${one.hash.slice(2)}`, ...one }, over);
 const pending: Over = () => false;
 
 describe('every press that sends from a made wallet (Postgres, and the same in memory)', () => {
@@ -223,6 +223,55 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
     expect(await handIn(store, payment, randomUUID(), signed(2, { call: Y, urgent: true }), pending)).toBe('handed in');
     await later(3_600_000);
     expect(await handIn(store, payment, payment.id, signed(1), pending)).toBe('gave way');
+  });
+
+  // Catches: an older payment that is handed in once more after its person put another one in its place, or while they are doing so.
+  both('of each number only the newest may go in again, for a day, and not while somebody presses for it', async (store, later) => {
+    const at = async (from = 0) => (await store.kept(press(), from)).map(({ nonce, raw }) => [nonce, raw]);
+    const rawOf = (n: number) => `0x02${signed(n).hash.slice(2)}`;
+    const pay = async (n: number, nonce: number, call: Hex) => {
+      const one = press({ nonce, call });
+      await store.open(one);
+      expect(await handIn(store, one, one.id, signed(n, { nonce, call }))).toBe('handed in');
+      await later(1_000);
+    };
+    await pay(1, 5, X);
+    await pay(2, 4, Y);
+    expect(await at(), 'the lowest first').toEqual([
+      [4, rawOf(2)],
+      [5, rawOf(1)],
+    ]);
+    expect(await at(5)).toEqual([[5, rawOf(1)]]);
+    expect(
+      JSON.stringify(await store.handedIn(press(), 0), (_, one: unknown) => String(one)),
+      'nobody else gets it',
+    ).not.toContain('0x02');
+    await pay(3, 5, pad('0x79'));
+    expect(await at(5)).toEqual([[5, rawOf(3)]]);
+    expect([await store.again(press(), signed(1).hash), await store.again(press(), signed(3).hash)]).toEqual([false, true]);
+    const now = press({ nonce: 5 });
+    await store.open(now);
+    expect([await at(5), await store.again(press(), signed(3).hash)]).toEqual([[], false]);
+    await store.close(now);
+    // It went in more than once, so a no to one of the tries closes nothing.
+    await store.neverWent(press(), signed(3).hash);
+    expect(await at(5)).toEqual([[5, rawOf(3)]]);
+    expect(await store.kept(press({ wallet: BOB }), 0)).toEqual([]);
+    await later(25 * 3_600_000);
+    expect([await at(), await store.again(press(), signed(3).hash)]).toEqual([[], false]);
+    expect(await hashes(store), 'that it went in stays').toHaveLength(3);
+  });
+  it('after that day it isn’t there any more', async () => {
+    const store = new PostgresSendStore(db.sql);
+    const one = press();
+    await store.open(one);
+    await handIn(store, one, one.id, signed(1));
+    const has = async () =>
+      (await db.sql`SELECT raw FROM protocol.wallet_sends WHERE wallet = ${ALICE.toLowerCase()} AND raw IS NOT NULL`).length;
+    expect(await has()).toBe(1);
+    await db.sql`UPDATE protocol.wallet_sends SET handed_in_at = handed_in_at - interval '25 hours' WHERE wallet = ${ALICE.toLowerCase()}`;
+    await store.open(press({ nonce: 2 }));
+    expect(await has()).toBe(0);
   });
 
   it('of two devices that hand in the same thing at once under two numbers, one does', async () => {

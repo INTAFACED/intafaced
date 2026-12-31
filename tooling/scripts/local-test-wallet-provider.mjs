@@ -430,7 +430,8 @@ export async function serveTestWalletProvider({
     nodes: Object.fromEntries(Object.entries(rpcUrls).map(([id, url]) => [id, chainRpc(url)])),
     saved,
     noPasskey,
-    ...(asks ? { staysHere: asksFirst(asks) } : {}),
+    // Whoever starts it without saying whom it asks has a wallet that signs nothing.
+    staysHere: asks ? asksFirst(asks) : async () => 'unanswered',
     onChange: keep,
   });
   // A page that is open keeps its ticket through a restart.

@@ -749,13 +749,15 @@ export type Judge = ReturnType<typeof judge>;
 
 /** The testers' provider itself, with these people's wallets. It only signs. */
 export function testersProvider(now: () => number) {
+  let rolls = 0;
   const provider = testers.createTestWalletProvider({
     origins: [],
     accounts: { privateKeyToAccount },
     // It only signs for a network that its node is really on.
     nodes: Object.fromEntries(PRACTICE.map((id) => [id, async (method: string) => (method === 'eth_chainId' ? viem.toHex(id) : null)])),
     now,
-    random: (size) => Buffer.alloc(size, 1),
+    // Never the same twice: a ticket is used once.
+    random: (size) => Buffer.alloc(size, (rolls = (rolls + 1) % 250) + 1),
     noPasskey: true,
     saved: {
       ticketKey: 'stories',

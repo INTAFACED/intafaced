@@ -11,6 +11,7 @@ import {
   type ProtocolEmbeddedWalletHandedIn,
 } from '@intafaced/contracts/protocol-embedded-wallet-send';
 import {
+  PROTOCOL_EMBEDDED_WALLET_AGAIN,
   PROTOCOL_EMBEDDED_WALLET_CLOSE,
   PROTOCOL_EMBEDDED_WALLET_HANDED_IN,
   PROTOCOL_EMBEDDED_WALLET_MAY_SIGN,
@@ -74,6 +75,9 @@ export function walletDoor(api: Pick<ApiClient, 'call'>, forget: () => void): Wa
     async close(chainId, press) {
       const said = await api.call(PROTOCOL_EMBEDDED_WALLET_CLOSE, { chainId, ...press }, { keepSessionFor });
       return said.ok ? said.data : null;
+    },
+    async again(chainId, wallet) {
+      await api.call(PROTOCOL_EMBEDDED_WALLET_AGAIN, { chainId, wallet }, { keepSessionFor });
     },
     async handIn(chainId, id, signed) {
       const said = await api.call(PROTOCOL_EMBEDDED_WALLET_SEND, { id, chainId, signed }, { keepSessionFor });

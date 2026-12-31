@@ -64,6 +64,7 @@ function person() {
         open: (...one) => door.open(...one),
         close: (...one) => door.close(...one),
         handIn: (...one) => door.handIn(...one),
+        again: (...one) => door.again(...one),
         maySign: (what) => {
           steps.push('count');
           return door.maySign(what);
@@ -206,6 +207,44 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
     }
   });
 
+  // Catches: somebody who can neither pay nor order for half an hour, because the network lost two of theirs and nobody hands them in again.
+  it('what the network lost goes in again by itself, the very same and each once, and then the next one goes', async () => {
+    for (const asks of ['became', 'waits', 'send'] as const) {
+      const p = person();
+      const first = await p.page();
+      const both = [{ nonce: 0 }, { nonce: 1, value: '0x8' }];
+      for (const one of both) expect((await first.send(one)).ok).toBe(true);
+      const hashes = p.handed.map((raw) => viem.keccak256(raw as Raw));
+      p.chain.forget();
+      // Loaded anew, so nothing is known here.
+      const page = await p.page();
+      if (asks === 'became') expect(await page.became(p.wants(both[1]))).toMatchObject(LOST);
+      else if (asks === 'waits') expect(await page.waits(CHAIN, null)).toBe(true);
+      else expect(await page.send({ nonce: 0, value: '0x9' })).toMatchObject({ failure: 'in_doubt', nothingSent: true });
+      await vi.waitFor(() => expect([...p.chain.waiting.keys()], asks).toEqual(hashes));
+      p.settle();
+      for (const [n, one] of both.entries()) expect(await page.became(p.wants(one))).toEqual({ ok: true, data: { hash: hashes[n] } });
+      expect(await leavesAs(page)).toEqual([2, false, false]);
+      expect((await page.send({ nonce: 2, value: '0x9' })).ok).toBe(true);
+      expect(p.provider.signatures()).toBe(3);
+    }
+  });
+  it('asks for that now and then, not with every look, and never for somebody who left', async () => {
+    const p = person();
+    await (await p.page()).send();
+    p.chain.forget();
+    const again = vi.spyOn(p.door, 'again');
+    const page = await p.page();
+    page.walletOf('person');
+    const looks = [page.waits(CHAIN, null), page.became(p.wants())];
+    page.walletOf(null);
+    await Promise.all(looks);
+    expect(again).not.toHaveBeenCalled();
+    page.walletOf('person');
+    for (let n = 0; n < 3; n += 1) await page.waits(CHAIN, null);
+    expect(again).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses every real network before anything is read, counted or asked', async () => {
     for (const chainId of [1, 10, 56, 137, 8453, 42161, 999, 0, -1, 1.5, Number.NaN]) {
       const p = person();
@@ -280,7 +319,8 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
             failure: expect.stringMatching(/in_doubt|chain/),
           });
         }
-      expect([p.passkey.asked(), p.chain.waiting.size]).toEqual([1, 0]);
+      // The lost one is there again, and nothing else.
+      expect([p.passkey.asked(), [...p.chain.waiting.keys()]]).toEqual([1, [p.notes()[0]!.hash]]);
     });
 
     // Catches: a wallet that never sends again, because a transaction that never comes is waited for without an end.
@@ -531,12 +571,13 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       });
     });
     it('also when the page never heard of the first: our service doesn’t take it', async () => {
-      const { p, first } = await forgotten();
+      const { p, first, both } = await forgotten();
       const { open } = p.door;
       p.door.open = async (...one) => (await open(...one))?.filter(({ nonce }) => nonce === 0) ?? null;
       await first.send({ value: '0x8' });
       expect(await first.send({ value: '0x8' })).toMatchObject({ failure: 'twice', nothingSent: true });
-      expect(p.chain.waiting.size).toBe(0);
+      // The two that the network had lost are there again. This one never got there.
+      await vi.waitFor(() => expect([...p.chain.waiting.values()]).toEqual(both));
     });
   });
 
@@ -558,7 +599,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
     it('goes out beside a press that waits for its passkey, and that one doesn’t go in after it', async () => {
       const p = person();
       const [page, other] = [await p.page(), await p.page()];
-      let go = (_: undefined): void => {};
+      let go: (answer: undefined) => void = () => {};
       p.faults.passkey = () => new Promise((resolve) => (go = resolve));
       const waits = other.send();
       await vi.waitFor(() => expect(p.passkey.asked() + p.steps.length).toBeGreaterThan(0));
@@ -618,6 +659,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       page.walletOf(null);
       page.walletOf('alice');
       p.service.does = 'takes';
+      p.door.again = async () => {};
       expect(await page.send({ value: '0x8' })).toMatchObject({ failure: 'in_doubt', waits: { to: TO } });
       expect(await page.send()).toMatchObject({ ok: true });
       expect(p.passkey.asked(), 'nothing signed was left').toBe(2);
@@ -880,7 +922,9 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       const first = await p.page();
       for (const nonce of [0, 1]) expect(await first.send({ nonce, value: `0x${nonce + 1}` })).toMatchObject({ ok: true });
       p.chain.forget();
+      // So late our service doesn’t hand them in again.
       p.clock.now += 24 * 60 * MINUTE;
+      p.door.again = async () => {};
       const page = where === 'on the same page' ? first : await p.page();
       const pays = async (nonce: number, value: string) => {
         expect(await page.send({ nonce, value })).toMatchObject({ failure: 'in_doubt', waits: { instead: true } });
@@ -1099,7 +1143,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       // Also when whoever sends is asked itself.
       const { sendAsOwner } = await import('./owner-transaction');
       const never = () => Promise.reject(new Error('nobody is asked'));
-      const door = { maySign: never, handedIn: never, open: never, close: never, handIn: never };
+      const door = { maySign: never, handedIn: never, open: never, close: never, handIn: never, again: never };
       expect(
         await sendAsOwner(
           { read: never, door, viem: never, sign: never },

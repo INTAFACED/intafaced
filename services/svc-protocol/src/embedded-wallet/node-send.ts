@@ -1,3 +1,4 @@
+import { quantityOf } from '@intafaced/contracts/in-a-block';
 import { madeWalletSendsOn } from '@intafaced/contracts/made-wallet-networks';
 import { WALLET_NODE_DOWN, WALLET_NODE_NO_WALLET, WALLET_NODE_UNSET } from '@intafaced/contracts/protocol-embedded-wallet';
 import {
@@ -119,6 +120,16 @@ const NEVER_WENT = [InsufficientFundsError, IntrinsicGasTooHighError, IntrinsicG
 /** Nor by these, and with a higher fee the same thing goes. */
 const OFFERS_TOO_LITTLE = [FeeCapTooLowError.nodeMessage, /underpriced/i];
 
+const isOneOf = (result: unknown, hash: string): boolean =>
+  typeof result === 'object' &&
+  result !== null &&
+  'hash' in result &&
+  typeof result.hash === 'string' &&
+  result.hash.toLowerCase() === hash;
+/** Whether the node stands on that network. */
+const standsOn = ({ result }: { result?: unknown }, chainId: number): boolean =>
+  typeof result === 'string' && /^0x[0-9a-fA-F]{1,16}$/.test(result) && Number(BigInt(result)) === chainId;
+
 /**
  * Hands a signed transaction to our node, while the press it belongs to is open. The same one twice goes in once, and both times this says so. It is noted
  * before the node gets it, so whoever lost the answer finds it. What does the same as one that can still go in under another number is turned away. While
@@ -145,7 +156,7 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
     const wallet = await theirs(walletOf, userId, by.signer);
     const of = { wallet: wallet.address, chainId };
     const keeper = keeperOn(chainId);
-    const { to, value = 0n, data = '0x', nonce = 0 } = parseTransaction(signed);
+    const { to, value = 0n, data = '0x' } = parseTransaction(signed);
     const feeFor = to ? exitOf({ to, value, data }, { chainId, wallet: of.wallet, keeper })?.feeFor : null;
     const isStop = keeper !== null && value === 0n && to?.toLowerCase() === keeper.toLowerCase() && isUrgent(data);
     const one = signedOf(signed, chainId, isStop || (!!feeFor && (await isOwnKey(userId, chainId, feeFor).catch(() => false))));
@@ -157,18 +168,12 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
       );
     if (!wallet.test) await counted(userId, { chainId, unsigned: unsignedOf(signed) }, now());
     const ask = (method: string, params: unknown[]) => askNode(post, { url, chainId, method, params });
-    const on = await ask('eth_chainId', []);
-    if (typeof on.result !== 'string' || !/^0x[0-9a-fA-F]{1,16}$/.test(on.result) || Number(BigInt(on.result)) !== chainId)
+    if (!standsOn(await ask('eth_chainId', []), chainId))
       throw new EmbeddedWalletRefusedError(WALLET_NODE_DOWN, `The node for chain ${chainId} is on another one. Nothing was sent.`);
     // Only the transaction itself is an answer. Any other word for it could mean anything.
     const known = () =>
       ask('eth_getTransactionByHash', [hash]).then(
-        ({ result }) =>
-          typeof result === 'object' &&
-          result !== null &&
-          !Array.isArray(result) &&
-          typeof result.hash === 'string' &&
-          result.hash.toLowerCase() === hash,
+        ({ result }) => isOneOf(result, hash),
         () => false,
       );
     const read = async (method: string, params: unknown[]) => (await ask(method, params)).result;
@@ -177,8 +182,8 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
       await leaves(staysHere, userId, { is: 'transaction', chainId, from: of.wallet, to: to ?? one.to, value: toHex(value), data });
     }
     // Unread, none of them is over. One that nothing speaks against goes all the same.
-    const over = one.urgent ? null : await whatIsOver(read, of, one, sends).catch(() => null);
-    const verdict = await sends.handIn(of, id, one, over ?? (() => false));
+    const over = one.urgent ? null : await whatIsOver({ ask: read, sends }, of, one).catch(() => null);
+    const verdict = await sends.handIn({ ...of, id }, one, over ?? (() => false));
     if (verdict === 'twin' && !over)
       throw new EmbeddedWalletRefusedError(WALLET_NODE_DOWN, `What waits on chain ${chainId} can’t be read. Nothing more was sent.`);
     if (verdict === 'twin')
@@ -199,5 +204,55 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
       throw new EmbeddedWalletRefusedError(WALLET_SEND_REFUSED, 'The network turned it down.');
     }
     throw new Error('whether the transaction went out is not known');
+  };
+}
+
+/** So long the same wallet isn't looked through again. */
+const LOOKS_MS = 15_000;
+/**
+ * Hands in once more what the network lost of a wallet: the very same bytes, so none of it can go through twice. Only the newest of each number, and from the
+ * lowest up, because the higher ones wait for it. One from before a freeze, or before the account came back, stays where it is: that takes a new yes. Whatever
+ * can't be read stays there too. It says how many went in.
+ */
+export function walletSendsAgain({
+  walletOf,
+  nodes,
+  post = nodePost,
+  sends,
+  staysHere,
+  now = () => new Date(),
+}: Pick<WalletNodeSendDeps, 'walletOf' | 'nodes' | 'post' | 'sends' | 'staysHere' | 'now'>) {
+  const looked = new Map<string, number>();
+  return async (
+    { userId, sid }: { userId: string; sid: string },
+    { chainId, wallet: address }: { chainId: number; wallet: string },
+  ): Promise<{ wentIn: number }> => {
+    const url = nodeThatSends(nodes, chainId);
+    const wallet = await theirs(walletOf, userId, address);
+    const of = { wallet: wallet.address, chainId };
+    const key = `${of.wallet.toLowerCase()}:${chainId}`;
+    const at = now().getTime();
+    for (const [one, then] of looked) if (then <= at - LOOKS_MS) looked.delete(one);
+    if (looked.has(key)) return { wentIn: 0 };
+    looked.set(key, at);
+    const ask = async (method: string, params: unknown[]) =>
+      askNode(post, { url, chainId, method, params }).catch(() => ({ result: undefined }));
+    if (!standsOn(await ask('eth_chainId', []), chainId)) return { wentIn: 0 };
+    const used = quantityOf((await ask('eth_getTransactionCount', [of.wallet, 'latest'])).result);
+    if (used === null) return { wentIn: 0 };
+    let wentIn = 0;
+    for (const { hash, raw, urgent, agoMs } of await sends.kept(of, Number(used))) {
+      // Null is the network's own word that it has nothing. No answer is none.
+      if ((await ask('eth_getTransactionByHash', [hash])).result !== null) continue;
+      const { to, value = 0n, data = '0x' } = parseTransaction(raw as TransactionSerialized & Hex);
+      const act: Act = { is: 'transaction', chainId, from: of.wallet, to: to!, value: toHex(value), data };
+      const held = await staysHere(userId, act, urgent ? null : { at: new Date(now().getTime() - agoMs), sessionId: sid }).catch(
+        () => 'unanswered',
+      );
+      if (held !== null || !(await sends.again(of, hash))) continue;
+      const answer = await ask('eth_sendRawTransaction', [raw]);
+      if (typeof answer.result === 'string' && answer.result.toLowerCase() === hash) wentIn += 1;
+    }
+    return { wentIn };
   };
 }

@@ -28,6 +28,7 @@ import {
   PROTOCOL_EMBEDDED_WALLET_TICKET,
 } from '@intafaced/contracts/protocol-wallet-procedures';
 import {
+  PROTOCOL_EMBEDDED_WALLET_AGAIN,
   PROTOCOL_EMBEDDED_WALLET_CLOSE,
   PROTOCOL_EMBEDDED_WALLET_HANDED_IN,
   PROTOCOL_EMBEDDED_WALLET_MAY_SIGN,
@@ -52,7 +53,7 @@ import {
 } from './embedded.js';
 import { signatureCounter } from './may-sign.js';
 import { walletNodeReader, type NodePost, type WalletNodes } from './node-read.js';
-import { closedAlready, nodeThatSends, theirs, walletNodeSender, walletsOf } from './node-send.js';
+import { closedAlready, nodeThatSends, theirs, walletNodeSender, walletSendsAgain, walletsOf } from './node-send.js';
 import {
   MemoryPaidSignatureStore,
   PAID_SIGNATURE_CEILING_UNSET,
@@ -154,11 +155,16 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
     staysHere,
     now,
   });
+  const again = walletSendsAgain({ ...node, walletOf, sends, staysHere, now });
   const whatWentIn = async (of: { wallet: Address; chainId: number }, from: number) => ({
-    handedIn: (await sends.handedIn(of, from)).map(({ maxFeePerGas, maxPriorityFeePerGas, urgent: _, ...one }) => ({
-      ...one,
-      maxFeePerGas: maxFeePerGas.toString(),
-      maxPriorityFeePerGas: maxPriorityFeePerGas.toString(),
+    handedIn: (await sends.handedIn(of, from)).map((one) => ({
+      hash: one.hash,
+      nonce: one.nonce,
+      call: one.call,
+      to: one.to,
+      maxFeePerGas: one.maxFeePerGas.toString(),
+      maxPriorityFeePerGas: one.maxPriorityFeePerGas.toString(),
+      agoMs: one.agoMs,
     })),
   });
   const guarded = async <T>(work: () => Promise<T>): Promise<T> => {
@@ -213,6 +219,7 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
       guarded(async () => sends.close({ ...input, wallet: (await theirs(walletOf, ctx.principal.userId, input.wallet)).address })),
     ),
     send: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_SEND, ({ ctx, input }) => guarded(() => send(ctx.principal.userId, input))),
+    again: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_AGAIN, ({ ctx, input }) => guarded(() => again(ctx.principal, input))),
     create: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_CREATE, ({ ctx, input }) =>
       guarded(async () => {
         const { row, created } = await createEmbeddedWallet(

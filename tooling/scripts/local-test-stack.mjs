@@ -2874,6 +2874,7 @@ function helperArgsFor(name, env) {
       rpcUrl: `http://${HOST}:${CHAIN_PORTS.anvil}`,
       rpcUrls: walletNodeUrls(env.TEST_WALLET_PROVIDER_RPC_URLS),
       noPasskey: env.TEST_WALLET_PROVIDER_NO_PASSKEY === 'on',
+      asks: walletAsks(),
     };
   }
   if (name === 'test-venue') {
@@ -4561,6 +4562,7 @@ async function runCli() {
       rpcUrl: `http://${HOST}:${CHAIN_PORTS.anvil}`,
       rpcUrls: walletNodeUrls(process.env.TEST_WALLET_PROVIDER_RPC_URLS),
       noPasskey: process.env.TEST_WALLET_PROVIDER_NO_PASSKEY === 'on',
+      asks: walletAsks(),
     });
   else if (cmd === '__serve-test-venue') await serveTestVenue(helperArgsFor('test-venue', process.env));
   else if (cmd === '__serve-test-venue-b')

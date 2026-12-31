@@ -180,8 +180,14 @@ function asksOf({
 }): Pick<EmbeddedWalletClient, 'next' | 'waits' | 'became'> {
   if (!wallet || !read || !door) return {};
   const here = { read, door, now };
-  const ask = <T>(how: (part: typeof import('./wallet-door')) => Promise<T>, unheard: T): Promise<T> =>
-    import('./wallet-door').then(how, () => unheard);
+  /** For somebody who left while that part was loading it asks nothing. */
+  const ask = <T>(how: (part: typeof import('./wallet-door')) => Promise<T>, unheard: T): Promise<T> => {
+    const visit = visitNow();
+    return import('./wallet-door').then(
+      (part) => (visitNow() === visit ? how(part) : unheard),
+      () => unheard,
+    );
+  };
   return {
     next: (chainId, urgent) => ask(({ nextNumber }) => nextNumber(here, wallet.address, chainId, urgent), null),
     waits: (chainId, taking) => ask(({ stillOut }) => stillOut(here, wallet.address, chainId, taking), null),
@@ -242,12 +248,14 @@ function testClient(deps: {
   };
 }
 
+/** Whoever hands in for a wallet says who writes its tickets too: without one the TEST wallet signs nothing. Without either it only reads. */
+export type WalletWays =
+  readonly [read?: NodeRead] | readonly [read: NodeRead | undefined, door: WalletDoor | undefined, ticketFor: TicketFor | undefined];
+
 export function embeddedWalletClient(
   provider: ProtocolEmbeddedWalletProvider | null,
   wallet: OwnerProviderWallet | null = null,
-  read?: NodeRead,
-  door?: WalletDoor,
-  ticketFor?: TicketFor,
+  ...[read, door, ticketFor]: WalletWays
 ): EmbeddedWalletClient | null {
   const sends = { wallet, ...(read ? { read } : {}), ...(door ? { door } : {}) };
   if (provider?.id === 'test' && provider.test)

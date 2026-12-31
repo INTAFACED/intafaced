@@ -16,6 +16,7 @@ const DOOR: WalletDoor = {
   open: async () => [],
   close: async () => ({ isOut: false }),
   handIn: async () => ({ is: 'unknown' }),
+  again: async () => {},
 };
 const ASSERTION: WalletAssertion = { credentialId: 'Y3JlZA', clientDataJSON: 'e30', authenticatorData: 'AA', signature: 'AA' };
 const TYPED: TypedDataDefinition = {

@@ -265,6 +265,7 @@ export interface Door {
   open(chainId: number, press: PressRow, from: number): Promise<readonly Handed[] | null>;
   handIn(chainId: number, id: string, signed: string, came?: (isTaken: boolean) => void): Promise<Gave>;
   close(chainId: number, press: PressRow): Promise<{ isOut: boolean } | null>;
+  again(chainId: number, wallet: string): Promise<void>;
 }
 /** So long a press may take from when it is opened until it is handed in. */
 export const OPEN_MS = 10 * 60_000;
@@ -286,6 +287,8 @@ export function ourService(chain: Network, wallet: string, now: () => number, id
   };
   let notes: Handed[] = [];
   const rows = new Map<string, { readonly press: PressRow; readonly at: number; is: 'open' | 'handed in' | 'closed' }>();
+  /** As it was signed: what the network lost goes in again exactly so. */
+  const raws = new Map<string, string>();
   const counted: Parameters<WalletDoor['maySign']>[0][] = [];
   const handed: string[] = [];
   const late: (() => void)[] = [];
@@ -330,6 +333,7 @@ export function ourService(chain: Network, wallet: string, now: () => number, id
       if (data !== STOP && notes.some((one) => one.call === call && one.nonce !== nonce && one.nonce >= chain.at.latest))
         return { is: 'no', failure: 'twice' };
       row.is = 'handed in';
+      raws.set(hash, signed);
       notes = [{ hash, nonce, call, to: to!, maxFeePerGas, maxPriorityFeePerGas, at: now() }, ...notes];
     }
     if (chain.at.dead) return { is: 'unknown' };
@@ -379,6 +383,17 @@ export function ourService(chain: Network, wallet: string, now: () => number, id
         return answer;
       });
       return gave ?? { is: 'unknown' };
+    },
+    /** The newest of each number that the node hasn't got, the lowest first. None whose number somebody is at a press for. */
+    async again(_chain, of) {
+      if (!isTheirs(of)) return;
+      answers(() => {
+        const isPressed = (nonce: number): boolean =>
+          [...rows.values()].some((row) => row.is === 'open' && row.press.nonce === nonce && now() - row.at < OPEN_MS);
+        const last = tells(chain.at.latest).filter((one, at, all) => all.findIndex(({ nonce }) => nonce === one.nonce) === at);
+        for (const { hash, nonce } of [...last].sort((a, b) => a.nonce - b.nonce))
+          if (!chain.at.dead && !isPressed(nonce)) chain.take(raws.get(hash)!);
+      });
     },
   };
   return {

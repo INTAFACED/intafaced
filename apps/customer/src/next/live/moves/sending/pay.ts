@@ -43,8 +43,8 @@ const no = (refused: string, words: string): Extract<Paid, { is: 'no' }> => ({ i
 const clientOf = (address: string) => {
   const own = ours(address);
   if (!own?.wallet) return null;
-  const { read, door } = createEmbeddedWalletApi(api.read());
-  return { client: own.provider && embeddedWalletClient(own.provider, own.wallet, read, door), id: own.wallet.providerWalletId };
+  const { read, door, ticketFor } = createEmbeddedWalletApi(api.read());
+  return { client: own.provider && embeddedWalletClient(own.provider, own.wallet, read, door, ticketFor), id: own.wallet.providerWalletId };
 };
 /** What answers for the wallet comes only once somebody sends or something is out. */
 const later = () => import('../../../../features/protocol/embedded-wallet/wallet-door').catch(() => null);

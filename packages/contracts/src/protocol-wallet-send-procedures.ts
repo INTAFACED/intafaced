@@ -1,6 +1,8 @@
 import { defineProcedure } from './procedure.js';
 import { WALLET_NODE_DOWN, WALLET_NODE_NO_WALLET, WALLET_NODE_UNSET } from './protocol-embedded-wallet.js';
 import {
+  protocolEmbeddedWalletAgainInputSchema,
+  protocolEmbeddedWalletAgainOutputSchema,
   protocolEmbeddedWalletCloseInputSchema,
   protocolEmbeddedWalletCloseOutputSchema,
   protocolEmbeddedWalletHandedInInputSchema,
@@ -142,5 +144,22 @@ export const PROTOCOL_EMBEDDED_WALLET_SEND = defineProcedure({
     { verdict: 'refuse', input: { chainId: 84532, signed: '0x02c0' } },
     { verdict: 'refuse', input: { id: ID, chainId: 84532, signed: '0x01c0' } },
     { verdict: 'refuse', input: { id: ID, chainId: 84532, signed: `0x02${'00'.repeat(9_000)}` } },
+  ],
+});
+
+/** The page asks for it while something of this wallet has no answer. The same bytes can't go through twice, so asking too often costs nothing. */
+export const PROTOCOL_EMBEDDED_WALLET_AGAIN = defineProcedure({
+  ...base,
+  name: 'protocol.embeddedWallet.again',
+  kind: 'mutation',
+  path: 'embeddedWallet.again',
+  access: PERSON,
+  refusals: join(NOT_THEIRS, refuse('FORBIDDEN', WALLET_SEND_REAL_NETWORK), refuse('PRECONDITION_FAILED', WALLET_NODE_UNSET)),
+  input: protocolEmbeddedWalletAgainInputSchema,
+  output: protocolEmbeddedWalletAgainOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { chainId: 84532, wallet: PRESS.wallet } },
+    { verdict: 'refuse', input: { chainId: 84532 } },
+    { verdict: 'refuse', input: { chainId: 0, wallet: PRESS.wallet } },
   ],
 });

@@ -131,6 +131,7 @@ async function stand({ ceiling = 400, spent = 40, allowed = {} as Record<string,
     paid,
     keeperOn: (chainId) => (chainId === KEPT ? KEEPER : null),
     isOwnKey: async (userId, chainId, key) => userId === PERSON && chainId === KEPT && key === MAIN_KEY,
+    staysHere: async () => null,
   });
   for (let n = 0; n < spent; n += 1) await spendPaidSignature(paid, { userId: PERSON, address: WALLET, key: `before:${n}`, now: NOW });
   const maySign = async (input: unknown, now = NOW) => {

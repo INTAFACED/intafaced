@@ -999,8 +999,8 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_STATUS,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_READ,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_CREATE,
-  m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_TICKET,
+  m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_SPEND,
   m_protocol_wallet_procedures.PROTOCOL_TEST_GIFT_STATUS,
@@ -1008,10 +1008,11 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
 
 const part_protocol_wallet_send_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_MAY_SIGN,
-  m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_CLOSE,
   m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_HANDED_IN,
   m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_OPEN,
+  m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_CLOSE,
   m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_SEND,
+  m_protocol_wallet_send_procedures.PROTOCOL_EMBEDDED_WALLET_AGAIN,
 ];
 
 const part_support_account_freeze: readonly ProcedureRecord[] = [

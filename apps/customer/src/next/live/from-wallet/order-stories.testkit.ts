@@ -1246,6 +1246,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       handedIn: (...a) => asks(() => ours.door.handedIn(...a)),
       open: (...a) => asks(() => ours.door.open(...a)),
       close: (...a) => asks(() => ours.door.close(...a)),
+      again: (...a) => asks(() => ours.door.again(...a)),
       handIn: (chainId, id, signed) =>
         asks(async () => {
           const { nonce = 0, data = '0x' } = viem.parseTransaction(signed as Raw);

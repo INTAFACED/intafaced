@@ -75,3 +75,9 @@ export const protocolEmbeddedWalletSendOutputSchema = z.object({ hash: transacti
  */
 export const protocolEmbeddedWalletCloseInputSchema = z.object({ ...press, call: transactionHash.nullable() }).strict();
 export const protocolEmbeddedWalletCloseOutputSchema = z.object({ isOut: z.boolean() });
+/**
+ * What the network lost of this wallet goes in once more, exactly as it was signed. Which of it, our service sees itself, and nothing from before a freeze.
+ * `wentIn` says how many. No answer changes nothing.
+ */
+export const protocolEmbeddedWalletAgainInputSchema = z.object({ chainId: sendChainId, wallet: walletAddress }).strict();
+export const protocolEmbeddedWalletAgainOutputSchema = z.object({ wentIn: z.number().int().min(0) });

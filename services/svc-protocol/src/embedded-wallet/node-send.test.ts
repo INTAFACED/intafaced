@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   encodeFunctionData,
   keccak256,
@@ -100,7 +100,7 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
     done: new Set<string>(),
     isDown: false,
   };
-  const frozen = { is: false as boolean | 'unanswered', asked: 0 };
+  const frozen = { is: false as boolean | 'unanswered', asked: 0, changedAt: null as Date | null, isSignedIn: true };
   const nodePost = async (url: string, body: string) => {
     const { method, params } = JSON.parse(body) as { method: string; params: string[] };
     expect(url).toBe(NODE);
@@ -144,10 +144,10 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
           paused: async () => {
             frozen.asked += 1;
             if (frozen.is === 'unanswered') throw new Error('svc-identity is away');
-            return { now: frozen.is, changedAt: null };
+            return { now: frozen.is, changedAt: frozen.changedAt };
           },
         },
-        signIns: { signInOf: async () => null },
+        signIns: { signInOf: async () => ({ userId: ALICE, since: new Date(0).toISOString(), isOpen: frozen.isSignedIn }) },
         keeperOn: () => KEEPER,
         keptBack: async () => null,
       }),
@@ -551,6 +551,86 @@ describe('our service hands on what a made wallet signed', () => {
         for (const ask of asks) expect(await said(s.as(ALICE).maySign(ask)), ask.what).toBe(code);
         expect(await s.paid.count(monthOf(new Date()))).toBe(0);
       }
+    });
+  });
+
+  describe('what the network lost goes in again', () => {
+    beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }));
+    afterEach(() => void vi.useRealTimers());
+    const later = (ms = 16_000) => vi.setSystemTime(Date.now() + ms);
+    /** Two payments went out, one behind the other, and then the node knows neither. */
+    async function forgotten() {
+      const s = await stand();
+      const both = [await alice.signTransaction(FIELDS), await alice.signTransaction({ ...FIELDS, nonce: 1, value: 8n })];
+      for (const signed of both) await s.as(ALICE).send({ chainId: CHAIN, signed });
+      later();
+      s.node.has.clear();
+      s.node.asked.length = 0;
+      const again = (who = ALICE, wallet: string = alice.address) => s.as(who).again({ chainId: CHAIN, wallet });
+      const has = () => [...s.node.has];
+      return {
+        ...s,
+        again,
+        has,
+        both,
+        hashes: both.map((raw) => keccak256(raw)),
+        sent: () => s.node.asked.filter((one) => one === 'eth_sendRawTransaction'),
+      };
+    }
+
+    // Catches: somebody who can neither pay nor order any more, because two payments were lost and nobody hands them in.
+    it('the very same ones, the lowest first, and those that it has or that are through are left alone', async () => {
+      const s = await forgotten();
+      expect(await s.again()).toEqual({ wentIn: 2 });
+      expect(s.has()).toEqual(s.hashes);
+      later();
+      expect(await s.again()).toEqual({ wentIn: 0 });
+      s.node.has.clear();
+      s.node.used = 1;
+      later();
+      expect(await s.again()).toEqual({ wentIn: 1 });
+      expect(s.has()).toEqual([s.hashes[1]]);
+      expect(s.sent()).toHaveLength(3);
+    });
+
+    // Catches: a payment from before "Freeze everything" that leaves by itself, during it or after the account is open again.
+    it('nothing from before a freeze, during it or afterwards, and nothing while nobody can say', async () => {
+      for (const how of [
+        { is: true },
+        { is: 'unanswered' as const },
+        { is: false, changedAt: 'since' },
+        { is: false, isSignedIn: false },
+      ]) {
+        const s = await forgotten();
+        Object.assign(s.frozen, how, 'changedAt' in how ? { changedAt: new Date() } : {});
+        expect(await s.again(), JSON.stringify(how)).toEqual({ wentIn: 0 });
+        expect(s.sent()).toEqual([]);
+      }
+    });
+
+    it('nothing of somebody else, nothing on a real network, and not again and again', async () => {
+      const s = await forgotten();
+      expect(await said(s.again(BOB))).toBe('wallet.node_no_wallet');
+      expect(await said(s.as(ALICE).again({ chainId: 1, wallet: alice.address }))).toBe('wallet.send_real_network');
+      expect(s.node.asked).toEqual([]);
+      expect(await s.again()).toEqual({ wentIn: 2 });
+      s.node.has.clear();
+      expect(await s.again(), 'a moment later').toEqual({ wentIn: 0 });
+    });
+
+    it('nothing while the node doesn’t clearly say that it has none, and a no of the node changes nothing about it', async () => {
+      const s = await forgotten();
+      s.node.odd = false;
+      expect(await s.again()).toEqual({ wentIn: 0 });
+      expect(s.sent()).toEqual([]);
+      s.node.odd = undefined;
+      s.node.does = { error: 'insufficient funds for gas * price + value' };
+      later();
+      expect(await s.again()).toEqual({ wentIn: 0 });
+      expect(s.sent()).toHaveLength(2);
+      const { handedIn } = await s.as(ALICE).handedIn({ chainId: CHAIN, wallet: alice.address, from: 0 });
+      expect(handedIn.map(({ hash }) => hash).sort()).toEqual([...s.hashes].sort());
+      expect(JSON.stringify(handedIn)).not.toContain(s.both[0]!.slice(2, 60));
     });
   });
 

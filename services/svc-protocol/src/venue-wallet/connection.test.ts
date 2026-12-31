@@ -240,7 +240,13 @@ describe('venueWallet.* mounted', () => {
       createdAt: T0,
     });
     const paid = new MemoryPaidSignatureStore();
-    const embedded: EmbeddedWalletRouterDeps = { store, setting: () => ({ kind: 'unset' }), paid, paidCeiling: () => 1 };
+    const embedded: EmbeddedWalletRouterDeps = {
+      store,
+      setting: () => ({ kind: 'unset' }),
+      paid,
+      paidCeiling: () => 1,
+      staysHere: async () => null,
+    };
     const alice = caller(deps(), signedIn(ALICE), embedded);
     // Asked for as often as they like: nothing is signed yet, so nothing is counted.
     await alice.venueWallet.challenge({ address: WALLET.address, origin: ORIGIN });

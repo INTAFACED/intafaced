@@ -61,7 +61,8 @@ async function offer(): Promise<void> {
   if (!one) return;
   ours = one.provider;
   announce(window, one);
-  const first = own.first && announcedWallet(own.first.provider, own.first.wallet, FIRST, undefined, FIRST_WALLET_RDNS, onChain, outward);
+  const first =
+    own.first && announcedWallet(own.first.provider, own.first.wallet, FIRST, undefined, FIRST_WALLET_RDNS, onChain, outward, ticketFor);
   if (first) announce(window, first);
   if (walletNow.read().status !== 'disconnected' || opened) return;
   opened = true;

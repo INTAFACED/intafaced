@@ -7,6 +7,9 @@ const now = vi.hoisted(() => ({
   made: null as unknown,
   sent: { ok: true, data: { hash: '0xab' } } as unknown,
   asked: [] as unknown[],
+  ticketFor: () => {},
+  /** Who writes the tickets, for each that was sent. */
+  tickets: [] as unknown[],
   read: undefined as unknown,
   signed: vi.fn(async () => ({ status: 'failed', reason: 'wallet_error', message: 'no' })),
   open: null as unknown,
@@ -18,9 +21,13 @@ vi.mock('../../services', () => ({
 }));
 vi.mock('../../wallet', () => ({ sign: now.signed }));
 vi.mock('../../../../features/protocol/plain', () => ({
-  createEmbeddedWalletApi: () => ({ read: async () => now.read, door: {} }),
-  embeddedWalletClient: (provider: { id: string }) => ({
-    sendTransaction: async (id: string, tx: unknown) => (now.asked.push([provider.id, id, tx]), now.sent as ClientResult<{ hash: string }>),
+  createEmbeddedWalletApi: () => ({ read: async () => now.read, door: {}, ticketFor: now.ticketFor }),
+  embeddedWalletClient: (provider: { id: string }, _wallet: unknown, ...ways: unknown[]) => ({
+    sendTransaction: async (id: string, tx: unknown) => (
+      now.asked.push([provider.id, id, tx]),
+      now.tickets.push(ways[2]),
+      now.sent as ClientResult<{ hash: string }>
+    ),
   }),
 }));
 const { became, next, nodeFor, pay, paysItself, waits } = await import('./pay');
@@ -45,6 +52,8 @@ it('the first one too is asked itself, by the service that keeps it', async () =
     ['turnkey', 'first', { ...CALL, nonce: 3 }],
     ['test', 'second', { ...CALL, nonce: 4 }],
   ]);
+  // Catches: a wallet without a passkey that can't pay, because nobody writes a ticket for it.
+  expect(now.tickets).toEqual([now.ticketFor, now.ticketFor]);
   expect(now.signed).not.toHaveBeenCalled();
   expect(await pay(CALL, THEIRS, 5)).toEqual({ is: 'lost' });
   expect(now.signed).toHaveBeenCalledTimes(1);

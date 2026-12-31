@@ -233,10 +233,10 @@ describe('a TEST wallet that asks no passkey', () => {
     vi.stubGlobal('fetch', asked);
     const read = vi.fn(async (method: string) => (method === 'eth_getTransactionCount' ? '0x0' : '0xde0b6b3a7640000'));
     const close = vi.fn(async () => ({ isOut: false }));
-    const door = { maySign: vi.fn(), handedIn: async () => [], open: async () => [], close, handIn: vi.fn() };
+    const door = { maySign: vi.fn(), handedIn: async () => [], open: async () => [], close, handIn: vi.fn(), again: vi.fn() };
     try {
       const { embeddedWalletClient: fresh } = await import('./provider-client');
-      const first = fresh({ ...TEST, noPasskey: true }, wallet, read, door)!;
+      const first = fresh({ ...TEST, noPasskey: true }, wallet, read, door, undefined)!;
       expect(await first.signMessage('w-1', 'hello')).toEqual({ ok: false, failure: 'down', nothingSent: true });
       expect(await first.sendTransaction('w-1', tx), 'it may be out from before').toEqual({ ok: false, failure: 'down' });
       expect(await first.sendTransaction('w-1', { ...tx, chainId: 1 }), 'there it never can be').toEqual({

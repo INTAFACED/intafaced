@@ -98,6 +98,7 @@ export const lateDoor = (opened: () => Promise<WalletDoor>): WalletDoor => ({
   open: async (...asked) => (await opened()).open(...asked),
   close: async (...asked) => (await opened()).close(...asked),
   handIn: async (...asked) => (await opened()).handIn(...asked),
+  again: async (...asked) => (await opened()).again(...asked),
 });
 
 export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {

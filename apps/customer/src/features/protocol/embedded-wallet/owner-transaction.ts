@@ -31,6 +31,8 @@ export interface WalletDoor {
   handIn(chainId: number, id: string, signed: string): Promise<{ is: 'sent' } | { is: 'no'; failure: ClientFailure } | { is: 'unknown' }>;
   /** This press and every open one that means the same doesn't go in any more. `isOut`: one of them did before. Null: no answer. */
   close(chainId: number, press: Press): Promise<{ readonly isOut: boolean } | null>;
+  /** Our service looks for what the network lost of this wallet, and hands the very same in once more. So nothing goes through twice by it. */
+  again(chainId: number, wallet: string): Promise<void>;
 }
 
 export interface OwnerSendDeps {
@@ -120,9 +122,20 @@ export async function nextNumber(
   return isSome(waiting) && now() >= waitsUntil(waiting) ? waiting[0].nonce : Number(next);
 }
 
+const AGAIN_AFTER_MS = 20_000;
+const askedAgain = new Map<string, number>();
+onWalletLeaving(() => askedAgain.clear());
+/** Something has no answer yet. If the network lost it, it goes in again, so nobody is stuck behind it. Nobody waits for that. */
+function goesInAgain({ door, now = Date.now }: Pick<OwnerSendDeps, 'door' | 'now'>, address: string, chainId: number): void {
+  const key = `${address.toLowerCase()}:${chainId}`;
+  if (now() < (askedAgain.get(key) ?? -Infinity) + AGAIN_AFTER_MS) return;
+  askedAgain.set(key, now());
+  void (async () => door.again(chainId, address))().catch(() => {});
+}
+
 /** `canStillLand` for the wallet that we made: our service knows all that it handed in, also what the network doesn't show. */
 export async function stillOut(
-  { read, door }: Pick<OwnerSendDeps, 'read' | 'door'>,
+  { read, door, now }: Pick<OwnerSendDeps, 'read' | 'door' | 'now'>,
   address: string,
   chainId: number,
   taking: number | null = null,
@@ -131,7 +144,9 @@ export async function stillOut(
   const ask = async (method: string, params: unknown[]): Promise<unknown> =>
     visitNow() === visit ? read(method as Parameters<NodeRead>[0], params, chainId).catch(() => undefined) : undefined;
   const says = await canStillLand({ ask, address, handedIn: (from) => door.handedIn(chainId, address, from) }, taking);
-  return visitNow() === visit ? says : null;
+  if (visitNow() !== visit) return null;
+  if (says) goesInAgain({ door, now }, address, chainId);
+  return says;
 }
 
 /** What is under way, by this key, in all tabs. A second one isn't left waiting: its passkey would be asked for long after its page gave up. */
@@ -332,7 +347,9 @@ export async function whatBecame(
     pageOf(key).sure.add(is.hash);
     return { ok: true, data: { hash: is.hash } };
   }
-  return is ?? { ...LOST, waits: { to: those[0].to, since: those[0].at, until: waitsUntil(those) } };
+  if (is) return is;
+  goesInAgain(deps, address, chainId);
+  return { ...LOST, waits: { to: those[0].to, since: those[0].at, until: waitsUntil(those) } };
 }
 
 async function sendAlone(
@@ -347,6 +364,12 @@ async function sendAlone(
   const { left, ask, count, became } = askerOf(deps, { chainId, press, visit });
   const nothing = (failure: ClientFailure, waits?: WaitsFor) =>
     nothingSent((...one) => door.close(...one), { chainId, press, visit }, failure, waits);
+  /** Turned away because of one that may be lost. That one goes in again once this press is closed: beside an open one of its number it doesn't. */
+  const behind = async (failure: ClientFailure, these?: readonly [Handed, ...Handed[]]): Promise<SendResult> => {
+    const said = await nothing(failure, these && waitsFor(these));
+    if (!left()) goesInAgain(deps, address, chainId);
+    return said;
+  };
 
   // The used ones are read before what went in, so whatever went in before that has its receipt by now.
   const used = await count('latest');
@@ -391,7 +414,7 @@ async function sendAlone(
         // Whatever comes after this is another press, which looks at everything anew.
         here.signed.delete(what);
         if (said.failure === 'fee_rose') here.little = nonce;
-        return nothing(said.failure);
+        return said.failure === 'twice' ? behind('twice') : nothing(said.failure);
       }
       const known = await told([one, ...before.filter(({ hash }) => hash !== one.hash)]);
       if (known) return known;
@@ -424,15 +447,15 @@ async function sendAlone(
       // What was signed before that one offers less than it does.
       if ((here.signed.get(what)?.one.at ?? 0) <= other[0].at) here.signed.delete(what);
     }
-  } else if (twin) return nothing('twice', waitsFor([twin]));
+  } else if (twin) return behind('twice', [twin]);
   else if (isSome(waits)) {
     // Its receipt can be there a moment before it counts.
     const is = await standing(ask, waits, used);
     if (left()) return LOST;
-    if (is.is === 'in a block' || now() < waitsUntil(waits) || waits[0].nonce < nonce) return nothing('in_doubt', waitsFor(waits));
+    if (is.is === 'in a block' || now() < waitsUntil(waits) || waits[0].nonce < nonce) return behind('in_doubt', waits);
     // The number before those that wait is free: until something has it, none of them can go in. Only the wallet's next one fills it.
     if (waits[0].nonce > nonce) {
-      if (BigInt(nonce) !== next) return nothing('in_doubt', waitsFor(waits));
+      if (BigInt(nonce) !== next) return behind('in_doubt', waits);
     }
     // From here on another one may take its number.
     else if (isNews(waits[0])) {
