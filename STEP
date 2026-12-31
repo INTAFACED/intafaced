@@ -1,0 +1,6 @@
+const posts=[]; const on=(r)=>{ if(r.method()==='POST') posts.push(r.url().slice(0,110)+' '+(r.postData()||'').slice(0,90)); };
+page.on('request',on);
+print(await t.long('BTC', 1000, {send:false}));
+await t.snap('review');
+print(posts.join('\n')); print(page.url());
+print(await page.locator('dialog button').allInnerTexts());
