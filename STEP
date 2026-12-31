@@ -1,7 +1,3 @@
 try{
-if(t.froze||!t.made)throw Error('Check freeze');
-await t.go('/home');await t.tap('Your account');await t.tap(/Freeze everything/);
-const f=t.btn(/Hold to freeze with my passkey/);await f.waitFor({timeout:8200});if(!await f.isEnabled())throw Error('freeze disabled');t.froze=1;await f.press('Enter',{delay:2100});await page.getByText(/Your account is frozen/).filter({visible:true}).first().waitFor({timeout:12000});print('frozen');
-if(t.jump||Date.now()>=Date.parse('2027-01-02T00:02Z'))throw Error('check date');t.jump=1;await kit.clock('2027-01-02T00:02:00Z');print('day',new Date().toISOString());await page.waitForTimeout(3300);
-await home('laptop').catch(()=>{});print(await t.cues());
+print('frozen',!!t.froze,'jump',!!t.jump,await t.cues());print((await page.getByRole('button').allInnerTexts()).filter(x=>/account|freeze|sign in|go on/i.test(x)).join(' ').slice(0,250),await t.btn('Your account').count(),await t.btn(/Freeze everything/).count())
 }catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
