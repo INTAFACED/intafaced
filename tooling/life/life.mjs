@@ -35,7 +35,8 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
     await line.send('Fetch.enable', { patterns });
   }
   const faults = [];
-  let explained = 0;
+  let explained = 0,
+    looked = 0;
   const say = (words) => print(`[${Math.round((Date.now() - t0) / 1000)} s] ${words}`);
   // One gift of a dollar came in before the first look.
   const lived = steps.filter((x, i) => (bad === 'first' ? i < half : bad === 'all' || i >= half || !x.apart));
@@ -80,6 +81,7 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
       const list = await listKnows(w.me, () => sum(w.me, w.life));
       if (list.wrong) say(`  ACTIVITY SAYS SOMETHING ELSE  ${list.wrong}`);
       else if (list.there) explained++;
+      looked++;
       const app = await appKnows(w.me, s, { ask: async () => (s.parts.savings ? w.me.saves('/overview') : null) });
       if (app.wrong.length) {
         say(`  THE APP SAYS SOMETHING ELSE  ${app.wrong.join('; ')}`);
@@ -94,7 +96,7 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
     const h = await history(w.me, w.events).catch((e) => ({ list: e.message, missing: [], twice: [] }));
     print(`IN THE HISTORY  not there: ${h.missing.join(', ') || 'none'} | more than once: ${h.twice.join(', ') || 'none'}\n${h.list}`);
   }
-  if (explained) print(`ACTIVITY EXPLAINED SPENDING TO THE CENT after ${explained} of ${lived.length} steps`);
+  if (explained) print(`ACTIVITY EXPLAINED SPENDING TO THE CENT after ${explained} of the ${looked} steps that could run`);
   else if (looks) print('ACTIVITY AND SPENDING WERE NOT COMPARED');
   print(
     faults.length
