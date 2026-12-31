@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hexOf } from '@intafaced/feature-kit';
 import * as call from '@intafaced/get-paid-contract';
-import { lower } from '@intafaced/pretend-chain';
+import { lower, secondOf } from '@intafaced/pretend-chain';
 import { unitsOf, usd, type Book, type Deal } from '../book.js';
 import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
@@ -92,6 +92,10 @@ export class GetPaid implements Part {
   private readonly buys: Buy[] = [];
   private readonly backs: Back[] = [];
   private count = 0;
+  /** They heard that these never go, and signed nothing since. */
+  private readonly never = new Set<Deal>();
+  /** They heard that it costs this much, before the day that these begin. */
+  private readonly most = new Map<Deal, bigint>();
 
   constructor(
     private readonly town: Town,
@@ -134,6 +138,8 @@ export class GetPaid implements Part {
       { weight: 6, does: some(buys, (b) => this.snoop(b)) },
       { weight: 3, does: some(offers, (o) => this.sale(o)) },
       { weight: 3, does: some(offers, (o) => this.members(o)) },
+      { weight: 5, does: () => this.tight(who()) },
+      { weight: 9, does: some(buys, (b) => this.nextMonth(b)) },
     ];
   }
   private get book(): Book {
@@ -150,11 +156,11 @@ export class GetPaid implements Part {
     const { dice } = this.town;
     return BigInt(dice.whole(1, dice.chance(0.7) ? 4_000 : 1)) * (dice.chance(0.5) ? 10_000n : 9_990n);
   }
-  private async sells(by: Human): Promise<void> {
+  private async sells(by: Human, most?: bigint): Promise<Offer> {
     const { dice, world } = this.town;
-    const kind = dice.one(['once', 'once', 'member', 'member', 'member', 'invoice', 'sale'] as const);
+    const kind = most === undefined ? dice.one(['once', 'once', 'member', 'member', 'member', 'invoice', 'sale'] as const) : 'once';
     const [id, marker] = [randomUUID(), this.marker()];
-    const units = kind === 'sale' ? BigInt(dice.whole(1, 4_000)) * 10_000n : this.amount();
+    const units = most ?? (kind === 'sale' ? BigInt(dice.whole(1, 4_000)) * 10_000n : this.amount());
     const more = {
       once: {},
       sale: { shop: 'A shop' },
@@ -172,6 +178,7 @@ export class GetPaid implements Part {
     this.offers.push(offer);
     this.book.say(`${by.key} asks ${usd(units)} for ${marker}, ${kind} ${JSON.stringify(more)}`);
     await this.linkOf(offer);
+    return offer;
   }
   private async linkOf(o: Offer): Promise<string | null> {
     if (o.code !== null) return o.code;
@@ -185,6 +192,16 @@ export class GetPaid implements Part {
     if (o.kind === 'once' || o.kind === 'member') o.prices.push(units);
     const heard = await this.front.ask(this.me(o.by), call.OFFER_CHANGE, { at: { id: o.id }, body: { amount: usd(units) } });
     this.book.say(`${o.marker} costs ${usd(units)} now: ${heard.is === 'no' ? heard.code : heard.is}`);
+    if (heard.is !== 'yes') return;
+    for (const deal of this.ahead(o)) this.most.set(deal, least([units, this.most.get(deal) ?? units]));
+  }
+  /** What is signed for a day that is still to come, of one purchase or of all that bought this. */
+  private ahead(of: Offer | Buy): Deal[] {
+    const now = BigInt(this.town.world.seconds) + 120n;
+    const buys = 'parts' in of ? [of] : this.buys.filter((b) => b.offer === of);
+    return buys.flatMap((b) =>
+      [...b.parts.values()].map(({ deal }) => deal).filter((d) => d.signed && d.no === null && d.validAfter > now),
+    );
   }
   private async shuts(o: Offer): Promise<void> {
     if (o.code === null) return;
@@ -267,6 +284,42 @@ export class GetPaid implements Part {
   private async atOnce(o: Offer): Promise<void> {
     await Promise.all([this.buy(o), this.buy(o)]);
   }
+  /** They buy two things that they have the money for, and not for both: at one moment, or one right after the other. */
+  private async tight(who: Human): Promise<void> {
+    const { dice, usdc, people } = this.town;
+    const has = usdc.units(who.address);
+    if (has < 10_000n) return;
+    const part = (): bigint => (has * BigInt(dice.whole(52, 98))) / 100n;
+    const by = dice.one(people.all.filter((h) => h !== who));
+    const [one, two] = [await this.sells(by, part()), await this.sells(by, part())];
+    if (dice.chance(0.6)) await Promise.all([this.buy(one, who), this.buy(two, who)]);
+    else {
+      await this.buy(one, who);
+      await this.buy(two, who);
+    }
+  }
+  /** The next month of somebody comes, and just before it they stop, freeze everything or hear that it costs less. */
+  private async nextMonth(b: Buy): Promise<void> {
+    const { dice, people, book, world, rounds } = this.town;
+    const [next] = this.ahead(b).sort((x, y) => Number(x.validAfter - y.validAfter));
+    if (next === undefined) return;
+    const how = dice.one(['freezes', 'freezes', 'stops', 'costs less', 'nothing'] as const);
+    if (how === 'freezes' && !b.who.frozen.now) people.freeze(b.who, true);
+    book.say(`${b.who.key} ${how}, and then the day of ${next.name} comes`);
+    if (how === 'stops') await this.stop(b);
+    if (how === 'costs less') await this.price(b.offer);
+    const until = async (second: bigint): Promise<void> => {
+      if (second > BigInt(world.seconds)) await world.jump(Number(second) - world.seconds);
+      await world.blocks(1);
+      await rounds();
+      await this.read(b);
+      await this.members(b.offer);
+    };
+    await until(next.validAfter + 5n);
+    if (dice.chance(0.5)) await until(next.validBefore - BigInt(dice.whole(60, 2_900)));
+    if (how === 'freezes' && dice.chance(0.6)) people.freeze(b.who, false);
+    if (dice.chance(0.5)) await world.blocks(2);
+  }
   /** They get what there is to sign, look at it and sign all of it or the first months. */
   private async goesOn(b: Buy, isNew = false): Promise<void> {
     const { dice } = this.town;
@@ -305,6 +358,7 @@ export class GetPaid implements Part {
       // They were told no, and that signature is gone. What they sign now is a new one, for what it costs now.
       if (deal.no !== null) {
         [deal.no, deal.units] = [null, units];
+        this.most.delete(deal);
         deal.amounts.splice(0, Infinity, units);
       } else if (!deal.amounts.includes(units)) deal.amounts.push(units);
       this.looksAt(deal, one, units);
@@ -357,6 +411,7 @@ export class GetPaid implements Part {
     const { book } = this;
     const { who } = by;
     const names = deals.map((d) => d.name).join(', ');
+    for (const deal of deals) this.never.delete(deal);
     const once = () => {
       const asked = world.newest;
       const fresh = book.presses(deals);
@@ -398,6 +453,7 @@ export class GetPaid implements Part {
     const heard = await this.front.ask(b, this.either(b, call.BUY_STOP, call.OPEN_BUY_STOP), { at: { id: b.id }, body: {} });
     this.book.say(`${b.who.key} stops ${b.offer.marker} (${b.id.slice(0, 4)}): ${heard.is === 'no' ? heard.code : heard.is}`);
     if (heard.is !== 'yes') return;
+    for (const deal of this.ahead(b)) if (deal.handing === 0) this.never.add(deal);
     const { toSign } = call.wordsSchema.parse(heard.json);
     for (const { id, typedData: d } of toSign) {
       const number = lower(hexOf(d.message.nonce ?? '0x'));
@@ -492,6 +548,12 @@ export class GetPaid implements Part {
     );
     book.must('4 receipts', !p.final || FINAL.has(state), () => `${name}: ${state} for good`);
     if (state === 'arrived' || state === 'paid') this.arrived(p);
+    const isOver = deal.validBefore <= BigInt(secondOf(book.world.final));
+    book.must(
+      '9 a no is a no',
+      state !== 'missed' || !p.final || p.why === 'ours' || isOver,
+      () => `${name}: missed for good, and it can still go until ${deal.validBefore}`,
+    );
     if ((state === 'missed' || state === 'stopped') && p.final) deal.over ??= state;
   }
   private arrived({ deal, name, transaction, amount, state }: Told): void {
@@ -599,6 +661,9 @@ export class GetPaid implements Part {
   private holds(): void {
     const { book } = this;
     const paid = (deal: Deal): bigint => book.paidBy(deal) ?? 0n;
+    for (const deal of this.never) book.must('6 off', paid(deal) === 0n, () => `${deal.name} left, and ${deal.who.key} had stopped it`);
+    for (const [deal, most] of this.most)
+      book.must('2 as signed', paid(deal) <= most, () => `${usd(paid(deal))} left for ${deal.name}, and it cost ${usd(most)} by then`);
     for (const deal of new Set(this.backs.map((b) => b.of))) {
       const back = this.backs.filter((b) => b.of === deal).reduce((sum, b) => sum + (b.deal === null ? 0n : paid(b.deal)), 0n);
       book.must('2 as signed', back <= paid(deal), () => `${usd(back)} of ${deal.name} went back, and ${usd(paid(deal))} came`);
@@ -712,4 +777,4 @@ interface Told {
 }
 /** It is agreed to: it goes, or is there, or only waits for something else than for that yes. */
 const isTaken = ({ state, why }: Pick<Told, 'state' | 'why'>): boolean =>
-  ['planned', 'sending', 'arrived', 'paid'].includes(state) || (state === 'held' && why !== 'paused');
+  ['sending', 'arrived', 'paid'].includes(state) || (['planned', 'held'].includes(state) && why !== 'paused');
