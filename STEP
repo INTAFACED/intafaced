@@ -1,1 +1,18 @@
-const h=q.getByRole('button',{name:/^Hold/}).last(); print('BTN',await h.innerText().catch(no),await h.isEnabled().catch(()=>null)); const t0=Date.now(); await h.click({delay:2000}).catch(e=>print(no(e).slice(0,200))); await kit.wait(1500); print('+',Date.now()-t0,(await dl()).slice(0,300)); await kit.wait(3000); print('+',Date.now()-t0,(await dl()).slice(0,300)); print(kit.bookLine(await kit.venueBook(user))); await PH.snap('17-phone-frozen-closed');
+let failed = [];
+for (const size of ['laptop', 'phone']) {
+  if (size === 'phone') t = await home('phone');
+  const p = t.page ?? page;
+  for (const words of ['your ai', 'mcp', 'pair', 'keys']) {
+    print(size, `"${words}":`, await t.ask(words));
+    const n = await p.locator('[role=option]').filter({ visible: true }).filter({ hasText: /^\s*Your AI/ }).count();
+    print(size, `"${words}" rows named Your AI:`, n);
+    if (n !== (words === 'keys' ? 0 : 1)) failed.push(`${size} ${words}: ${n}`);
+    if (words === 'your ai' || words === 'keys') await t.snap(`${size}-${words.replace(' ', '-')}`);
+  }
+  await t.ask('your ai');
+  await p.keyboard.press('Enter');
+  await p.waitForURL(/\/my\/ai/, { timeout: 15000 }).catch(() => failed.push(`${size} opened ${new URL(p.url()).pathname}`));
+  print(size, 'opened', new URL(p.url()).pathname);
+  await t.snap(`${size}-opened`);
+}
+print('failed:', JSON.stringify(failed));
