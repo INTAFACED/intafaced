@@ -1,3 +1,9 @@
-await page.unroute(/runs/i).catch(()=>{});
-await page.goto('https://app.local-test.invalid/my/ai'); await new Promise(r=>setTimeout(r,20000)); await t.draws(30); await t.snap('g-disc-reload');
-return (await page.locator('body').innerText()).slice(0,1200)+'\n'+JSON.stringify(await kit.pressable(page)).slice(150,900)
+await page.goto('https://app.local-test.invalid/my/ai'); await new Promise(r=>setTimeout(r,10000));
+await page.route(/strategyRuns\.(list|now)/, blocker); await new Promise(r=>setTimeout(r,30000)); await t.draws(30);
+const before = (await page.locator('body').innerText()).match(/This is from[^\n]*/)?.[0];
+await page.getByRole('button',{name:'Stop it'}).click(); await new Promise(r=>setTimeout(r,6000));
+const mid = (await page.locator('body').innerText()).slice(80,700); const mb = JSON.stringify(await kit.pressable(page)).slice(150,900);
+await t.snap('g-stop-old');
+await page.unroute(/strategyRuns\.(list|now)/, blocker);
+await page.goto('https://app.local-test.invalid/my/ai'); await new Promise(r=>setTimeout(r,20000)); await t.draws(30); await t.snap('g-stopped');
+return before+'\nAFTER PRESS\n'+mid+'\n'+mb+'\nRELOAD\n'+(await page.locator('body').innerText()).slice(80,900)+'\n'+JSON.stringify(await kit.pressable(page)).slice(150,900)
