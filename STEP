@@ -1,7 +1,5 @@
-const ph=globalThis.ph;
-if(!ph)return;
-const check=async()=>{if(await ph.page.locator('.ai-words li').count())return;print('phone actions',(await ph.page.locator('.ai button').allTextContents()).map(x=>x.slice(0,50)).slice(0,10));};
-await check();await ph.page.reload();await ph.page.waitForTimeout(6000);await check();
-if(!await ph.page.locator('.ai-words li').count())await ph.snap('06-held');
-await globalThis.check('06-both');
+print('same',t.me?.address===user,!!t.acc,t.page.isClosed(),globalThis.ph?.page?.isClosed(),await page.locator('.ai').count());
+if(!await page.locator('.ai').count()){await page.goto('/my/ai');await page.waitForTimeout(5000);}
+const run=(await t.me.module('trade','read')('strategyRuns.list',{})).runs.find(x=>x.account===t.acc);
+print('current',run?.state,run?.open,run?.isClosing,run?.trades,run?.ended?.why,await page.locator('.ai button').allTextContents());
 await globalThis.readBook();
