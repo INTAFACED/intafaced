@@ -1,5 +1,6 @@
-await t.go('/lab').catch(e=>console.log(e.message));
+await page.getByRole('button', { name: /You froze your account/ }).click();
 await page.waitForTimeout(3000);
 let s = await page.locator('body').innerText();
-await t.snap('lab-frozen');
-return page.url()+'\n'+s.slice(0,2500) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0,900);
+await t.snap('over-frozen');
+const a = s.indexOf('Desk');
+return s.slice(a,a+1800) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0,500);
