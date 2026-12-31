@@ -308,7 +308,7 @@ const GROUPS: &[Group] = &[
 ];
 
 /// Personal bank calls. Service-only reads have a separate admission rule.
-const PERSONAL_BANK_CALLS: [(&str, bool); 49] = [
+const PERSONAL_BANK_CALLS: [(&str, bool); 50] = [
     ("bankPay.cancel", true),
     ("bankPay.home", true),
     ("bankPay.orders", true),
@@ -358,6 +358,7 @@ const PERSONAL_BANK_CALLS: [(&str, bool); 49] = [
     ("spaces.setGoal", true),
     ("spaces.setLock", true),
     ("spaces.unnamed", true),
+    ("spending.list", true),
     ("transfers.toUser", true),
 ];
 
@@ -375,9 +376,15 @@ fn personal_bank_calls_are_reached_from_the_owners_own_account_alone() {
             c.slice == Slice::Cards
                 || matches!(c.path, "partnerHolds" | "transfers.toUser")
                 || (c.path.starts_with("spaces.") && c.path != "spaces.ownedAccounts")
-                || ["cards.", "bankPay.", "payYourself.", "sharedPots."]
-                    .iter()
-                    .any(|p| c.path.starts_with(p))
+                || [
+                    "cards.",
+                    "bankPay.",
+                    "payYourself.",
+                    "sharedPots.",
+                    "spending.",
+                ]
+                .iter()
+                .any(|p| c.path.starts_with(p))
         })
         .map(|c| c.path)
         .collect();
