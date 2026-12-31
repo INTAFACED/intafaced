@@ -46,7 +46,7 @@ await writeFile(
  * Three looks as the service answers them, for the screen and its pictures. The traders are made up, and so are their addresses and prices.
  * - \`holder\`: the trader gained, and whoever followed gained much less.
  * - \`scalper\`: the trader gained, and whoever followed lost.
- * - \`machine\`: nobody can say.
+ * - \`machine\`: nobody can follow them.
  * Written by \`services/svc-follow/scripts/write-examples.ts\`, and held to the service by its test.
  */
 export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> = ${JSON.stringify(examples, null, 2)};
