@@ -11,6 +11,11 @@ export default {
   ],
   reads: ['transfer'],
   changes: ['balance', 'account'],
-  code: ['apps/customer/src/next/live/copy/runs.ts', 'apps/customer/src/next/plug/runs.ts', 'packages/venue-practice/src'],
+  code: [
+    'apps/customer/src/next/ui/you/begin.tsx',
+    'apps/customer/src/next/live/copy/runs.ts',
+    'apps/customer/src/next/plug/runs.ts',
+    'packages/venue-practice/src',
+  ],
   proof: ['apps/customer/src/next/live/copy/runs.test.ts', 'packages/venue-practice/src/runs.test.ts'],
 } satisfies Feature;
