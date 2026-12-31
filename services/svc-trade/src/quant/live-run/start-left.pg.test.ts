@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Context } from '@intafaced/contracts/trpc';
 import type { TestDatabase } from '@intafaced/db';
 import type { PreparedVenueAction, VenueIntentKind } from '@intafaced/venue-contracts';
@@ -315,6 +315,26 @@ describe('a start that is taken back while something for it is being signed', ()
     const third = await until(w, caller, 'let_it_trade');
     await caller.stop({ runId: third.runId, positions: 'close' });
     expect((await caller.now({})).runs).toMatchObject([{ runId: third.runId, left: { money: '200' } }]);
+  });
+
+  it('tells it by a name that brings it home, also when a later start broke off halfway', async () => {
+    // Catches: the money named under a start that got no further than its first step, and "you have no such run" to whoever wants it back.
+    const w = world();
+    const caller = callerOf(w);
+    const start = await until(w, caller, 'let_it_trade');
+    await caller.stop({ runId: start.runId, positions: 'close' });
+    w.wait(1000);
+    const begins = vi.spyOn(w.first.store, 'begin').mockRejectedValueOnce(new Error('TEST: the process ended'));
+    await expect(caller.start(askedOf(w))).rejects.toThrow('TEST: the process ended');
+    begins.mockRestore();
+    const lies = { runId: start.runId, left: { money: '200' } };
+    expect((await caller.now({})).runs).toContainEqual(
+      expect.objectContaining({ runId: start.runId, left: expect.objectContaining(lies.left) }),
+    );
+    await caller.stopEverything({ positions: 'close' });
+    expect((await caller.now({})).runs).toMatchObject([lies]);
+    expect(await allHome(w, caller, start.runId)).toEqual(['200']);
+    expect(await caller.now({})).toMatchObject({ isOff: true, runs: [] });
   });
 
   it('names nothing of a start that nobody signed for', async () => {

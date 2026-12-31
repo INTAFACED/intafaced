@@ -121,6 +121,7 @@ const GROUPS: &[Group] = &[
             "sharedPots.list",
             "spaces.list",
             "spaces.unnamed",
+            "spendingDay",
             "transfers.held",
             "transfers.listSchedules",
             "transfers.quote",
@@ -308,7 +309,7 @@ const GROUPS: &[Group] = &[
 ];
 
 /// Personal bank calls. Service-only reads have a separate admission rule.
-const PERSONAL_BANK_CALLS: [(&str, bool); 100] = [
+const PERSONAL_BANK_CALLS: [(&str, bool); 101] = [
     ("addMoney.methods", true),
     ("addMoney.request", true),
     ("addMoney.requests", true),
@@ -398,6 +399,7 @@ const PERSONAL_BANK_CALLS: [(&str, bool); 100] = [
     ("spaces.setLock", true),
     ("spaces.unnamed", true),
     ("spending.list", true),
+    ("spendingDay", true),
     ("testPartner.fund", true),
     ("testPartner.set", true),
     ("testPartner.spend", true),

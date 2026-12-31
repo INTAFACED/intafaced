@@ -1261,8 +1261,11 @@ export class LiveRuns {
   }
 
   /** What the starts of this person left that ended before they traded. */
-  leftOf(principal: Principal, runs: readonly LiveRunRecord[]): Promise<ReadonlyMap<string, StartLeft>> {
-    return startsLeft({ door: this.deps.door, principal }, runs, (runId, error) => this.unsaid(runId, error));
+  async leftOf(principal: Principal, runs: readonly LiveRunRecord[]): Promise<ReadonlyMap<string, StartLeft>> {
+    // A start that ended halfway asked for nothing, and nothing can be brought back by its name. So it tells of nothing, and hides nothing either.
+    const begun = await this.deps.signals?.store.begun(principal.userId);
+    const real = runs.filter((r) => r.plan.length > 0 || begun?.has(r.runId));
+    return startsLeft({ door: this.deps.door, principal }, real, (runId, error) => this.unsaid(runId, error));
   }
 
   /** Every run of this person as it stands. `closes`: stop them all first, and close what they hold. Null: change nothing. */
