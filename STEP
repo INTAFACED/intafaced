@@ -1,4 +1,5 @@
-const a = await ai('tools/call',{name:'access',arguments:{}});
-await t.draws(60); await new Promise(r=>setTimeout(r,4000));
-await t.snap('words2');
-return JSON.stringify(a).slice(0,900)+'\n'+(await page.locator('body').innerText()).slice(0,1500)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,1500)
+const fs = await import('node:fs'); const cp = await import('node:child_process');
+const s = fs.readFileSync('/tmp/assistant.mjs','utf8');
+const urls = [...new Set(s.match(/(?:https?|wss?):\/\/[A-Za-z0-9._:-]+/g)||[])];
+const res = cp.execSync('getent hosts app.local-test.invalid || true; cat /etc/hosts | tail -8').toString();
+return JSON.stringify(urls)+'\n'+res+'\n'+s.length+' fetch:'+(s.match(/fetch\(/g)||[]).length + ' NODE_EXTRA:'+(process.env.NODE_EXTRA_CA_CERTS||'')
