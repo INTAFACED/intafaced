@@ -59,6 +59,10 @@ export function Daily({ engine, head }: LimitsNow): JSX.Element {
         It counts the dollars you pay by card, by bank, to people, to sellers and by link, and what you send to an address with the wallet
         we made for you, also from trading. Not counted yet: other coins, and what a wallet you brought yourself sends to an address.
       </p>
+      <p className="rk-note">
+        What stays yours isn’t counted: money for trading, for Spending, and for your protected money once we have known its main key for 24
+        hours. What you pay out of protected money has the limit you gave it there.
+      </p>
     </>
   );
 }
