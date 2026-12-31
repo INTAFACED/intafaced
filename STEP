@@ -1,2 +1,5 @@
-await Q.getByRole('button',{name:/^Set it/}).filter({visible:true}).last().click(); const s0=Date.now(); await kit.wait(2500); print('AFTER SET', (await B(Q)).slice(0,700)); await ph.snap('phone-set');
-let x=''; while(Date.now()-s0<40000){ x=await B(PG); if(/It is over/.test(x)) break; await kit.wait(1500);} print(Date.now()-s0,'ms', new Date().toISOString(), x.slice(100,560)); await t.snap('run-over');
+await PG.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(2500);
+await PG.locator('textarea').filter({visible:true}).first().fill('Buy ZEC when the 14 RSI is above 21. On the 1 minute chart. Stop at 0.4%. Take profit at 0.4%.'); await press(/Read it back/); await PG.getByRole('button',{name:/^Yes, test this/}).waitFor(); await press(/^Half$/); await kit.wait(400); await press(/^Yes, test this/);
+const s0=Date.now(); while(Date.now()-s0<22000 && !(await PG.getByRole('button',{name:/^Let it trade/}).filter({visible:true}).count())) await kit.wait(700);
+await PG.getByRole('button',{name:/^Let it trade/}).filter({visible:true}).first().click(); const x=await fill('10'); print('FORM', x.match(/You reached.{0,160}/)?.[0]);
+await PG.locator('form.alone-start').getByRole('button',{name:/^Let it trade$|^Start another one$/}).click(); const s1=Date.now(); let y=''; while(Date.now()-s1<18000){ await kit.wait(1000); y=await B(); if(/It trades by itself/.test(y)) break; } print('STARTED', new Date().toISOString(), PG.url(), y.slice(100,900)); await t.snap('next-started');
