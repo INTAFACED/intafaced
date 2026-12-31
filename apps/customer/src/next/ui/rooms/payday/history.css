@@ -836,3 +836,8 @@ dialog.pd-sheet .pd-way .pd-row {
 .pd-inline .pd-grid:not(.friday, .bill) > .press {
   grid-column: 1 / -1;
 }
+/* What they called off, out of the way until somebody asks for it. */
+.pd-off {
+  border-top: 0.7px solid rgba(var(--t3), 0.13);
+  color: var(--w3);
+}
