@@ -123,3 +123,60 @@ for (const warm of [false, true])
       assert.ok(procs[name]);
     });
   }
+
+test('a running transfer bank and the bank service close and come back together when the book changes permissions', async (t) => {
+  const state = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'transfer-')));
+  t.after(() => fs.rmSync(state, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(state, 'data'), { mode: 0o700 });
+  const env = () => transferBankEnv(cardBankEnv(bank, PUBLIC_ORIGIN, state), PUBLIC_ORIGIN, state);
+  assert.equal(env().RAIL_BANK, 'stand-in');
+  const pathToBook = path.join(state, 'data', name + '.sqlite');
+  fs.writeFileSync(pathToBook, '', { mode: 0o600 });
+  fs.chmodSync(pathToBook, 0o640);
+  const procs = { [name]: { pid: 12 }, 'test-card-issuer': { pid: 13 }, bank: { pid: 23 } };
+  const steps = [];
+  const run = () =>
+    cmdRevive([name], {
+      take: async () => {},
+      refuse: async () => {},
+      procs: () => procs,
+      alive: Boolean,
+      defs: () => [{ name: 'bank', rust: true, env }],
+      issuer: () => assert.fail('card issuer already running'),
+      transfers: (settings) =>
+        syncTransfers(settings, {
+          rec: procs[name],
+          stop: () => {
+            delete procs[name];
+            steps.push('closed');
+          },
+          start: () => {
+            procs[name] = { pid: 14 };
+            steps.push('ready');
+          },
+        }),
+      service: (def) => {
+        const settings = def.env();
+        assert.equal(settings.RAIL_ISSUER, 'stand-in');
+        const transfersClosed = settings.RAIL_BANK_STATUS === 'unavailable';
+        procs.bank = { pid: 24, transfersClosed };
+        steps.push(transfersClosed ? 'bank without transfers' : 'bank with transfers');
+      },
+    });
+  const row = await adapterHealthRow(name, { procs, wanted: { [name]: true }, state, alive: Boolean });
+  assert.equal(row[2], 12);
+  assert.match(row[3], /still running/);
+  assert.equal(healthAllOk([row]), false);
+  await run();
+  assert.deepEqual(steps, ['closed', 'bank without transfers']);
+  fs.chmodSync(pathToBook, 0o600);
+  await run();
+  await run();
+  assert.deepEqual(steps, ['closed', 'bank without transfers', 'ready', 'bank with transfers']);
+});
+
+test('Compose keeps host transfer settings out of its bank', () => {
+  const settings = localTestServiceEnvs(undefined, { compose: true }).find((e) => e.name === 'bank').env;
+  for (const key of ['RAIL_BANK', 'RAIL_BANK_URL', 'RAIL_BANK_SECRET_FILE', 'RAIL_BANK_STATUS'])
+    assert.equal(settings[key], undefined, key);
+});
