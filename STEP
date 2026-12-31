@@ -1,5 +1,0 @@
-const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1500)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 400)); } };
-await tried('coin', async () => { await page.goto(kit.PUBLIC + '/coin/ETH'); await page.waitForTimeout(3500); await page.getByRole('button', { name: /in your wallet/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(2500); await t.snap('a6'); return [page.url(), String(await kit.pressable(page)).slice(0, 900)]; });
-await tried('sell', async () => { const b = page.getByRole('button', { name: /^Sell/ }).filter({ visible: true }); if (!(await b.count())) return 'no sell'; await b.first().click(); await page.waitForTimeout(2500); await t.snap('a6b'); return [page.url(), String(await kit.pressable(page)).slice(-900)]; });
-return out.join('\n');
