@@ -3,7 +3,7 @@ import { Fragment, useEffect, useId, useRef, useState, type JSX, type KeyboardEv
 import { abs, cmp, isDec, isZero, plain, toPixel } from '../../base/dec.ts';
 import type { Dec, Known, Time } from '../../plug.ts';
 import type { LabDraft, LabIdea, LabNo, LabNumber, LabResult, LabRow, LabSettings, LabStep, LabTest, LabWait } from '../../plug/lab.ts';
-import { asNamed } from '../../base/format.ts';
+import { asNamed } from '../../base/as-named.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
 import { Face } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';

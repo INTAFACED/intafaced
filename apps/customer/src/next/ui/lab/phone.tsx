@@ -59,7 +59,7 @@ import {
 } from './alone/parts.tsx';
 import { useAlone, type Alone } from './alone/state.ts';
 import { useLab, useTurn, type Lab } from './state.ts';
-import { asNamed } from '../../base/format.ts';
+import { asNamed } from '../../base/as-named.ts';
 import { brokeWords, countOf, missedWords, numbersSaid } from './words.ts';
 import { isDone, knowOf } from './alone/words.ts';
 import './lab.css';

@@ -17,7 +17,7 @@ import type { z } from 'zod';
 import { chartValue } from '../../../shared/chart-value';
 import { compare, dec, ratio, roundScaled, str, times } from '../../../data/decimal';
 import { utcDay } from '../../../shared/time';
-import { asNamed } from '../../base/format';
+import { asNamed } from '../../base/as-named';
 import { tradePercent } from '../trade-percent';
 import { apart, numbersOf } from './numbers';
 import { failedAs } from './said';

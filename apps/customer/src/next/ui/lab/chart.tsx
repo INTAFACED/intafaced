@@ -3,7 +3,8 @@
  * a closed stretch at its end. Numbers are plain here because they are only drawn; every figure in letters is the service's own text.
  */
 import { useMemo, useRef, useState, type JSX, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { asNamed, price as priceWords } from '../../base/format.ts';
+import { asNamed } from '../../base/as-named.ts';
+import { price as priceWords } from '../../base/format.ts';
 import { toPixel } from '../../base/dec.ts';
 import type { Time } from '../../plug.ts';
 import type { LabPoint, LabResult, LabTrade } from '../../plug/lab.ts';

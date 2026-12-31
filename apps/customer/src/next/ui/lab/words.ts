@@ -1,6 +1,7 @@
 /** What the room says. Bad news is said in the same words, and stands in the same size, as good news. */
 import { abs, add, cmp, isZero, neg, round, sign, sub } from '../../base/dec.ts';
-import { asNamed, money } from '../../base/format.ts';
+import { asNamed } from '../../base/as-named.ts';
+import { money } from '../../base/format.ts';
 import { dayIn, monthShort, numberFormatter, yearOf } from '../../base/shared.ts';
 import { centsTo } from '../../base/total.ts';
 import type { Dec, Time } from '../../plug.ts';
