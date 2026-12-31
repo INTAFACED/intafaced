@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const SRC = 'services/svc-savings/src/';
 const PLANTS = {
   off: [
+    ['holding.ts', '  picture.plan.off_at === null &&\n', ''],
     ['moves.ts', '  if (plan.off_at !== null)\n', '  if (plan.off_at !== null && position.worth > 0n)\n'],
     ['watch.ts', "AND (way = 'out' OR EXISTS (SELECT 1 FROM plans p WHERE p.id = m.plan_id AND p.off_at IS NULL)) ", ''],
   ],
