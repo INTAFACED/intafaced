@@ -1,6 +1,4 @@
-const body = await page.locator('main, body').first().innerText();
-const i = body.indexOf('What that means');
-await page.getByRole('button',{name:/Go on|Let it trade|Stop/}).first().scrollIntoViewIfNeeded().catch(()=>{});
-await t.snap('half');
-const btns = await page.locator('main button').allInnerTexts();
-return body.slice(i, i+1000) + '\n---\n' + btns.join(' | ').slice(0,800);
+await page.unroute('**/*');
+await t.go('/money'); await page.waitForTimeout(2500);
+await t.snap('money-before');
+return (await page.locator('main, body').first().innerText()).slice(0,2000);
