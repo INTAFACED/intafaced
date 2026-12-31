@@ -1,9 +1,9 @@
 const p = await home('phone'); await p.go('/trade'); await p.draws(30);
 await p.page.getByRole('button',{name:/^Ethereum ETH, /}).click(); await p.draws(60);
 await p.page.getByRole('button',{name:'Sell',exact:true}).locator('visible=true').click(); await p.draws(40);
-await p.page.getByRole('tab',{name:'From my wallet'}).click(); await p.draws(60);
-await p.page.getByRole('tab',{name:'At a price'}).click(); await p.draws(40);
-const b = await p.page.locator('body').innerText(); print(b.slice(-700).replace(/\n+/g,' · '));
-print('tabs '+(await p.page.getByRole('tab').allInnerTexts()).join(' | '));
-print('inputs '+await p.page.locator('input').locator('visible=true').count());
+await p.page.getByRole('button',{name:'From my wallet'}).click(); await p.draws(60);
+await p.page.getByRole('button',{name:'At a price'}).click(); await p.draws(40);
+const b = await p.page.locator('body').innerText(); print(b.slice(-600).replace(/\n+/g,' · '));
+print((await p.page.getByRole('button').allInnerTexts()).filter(x=>x.trim()).join(' | ').slice(-400));
+print((await p.page.getByRole('textbox').count())+' textboxes');
 await p.snap('sell-price');
