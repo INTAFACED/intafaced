@@ -1,2 +1,2 @@
-await page.getByRole('button',{name:'Home',exact:true}).click(); await page.waitForTimeout(3000); await t.snap('phone-home-frozen');
-return (await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/0x[0-9a-fA-F…]+/g,'[w]').slice(0,700);
+await t.go('/home'); await page.waitForTimeout(3000); await t.snap('phone-home-frozen');
+return (await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/0x[0-9a-fA-F…]+/g,'[w]').slice(0,500);
