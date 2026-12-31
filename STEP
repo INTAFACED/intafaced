@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:'Yes, test this'}).click(); await page.waitForTimeout(20000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,3000));
-print(await page.getByRole('button').allInnerTexts());
+await page.getByRole('button',{name:'Let it trade anyway'}).click(); await page.waitForTimeout(3000);
+const b=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=b.search(/What its test found/i); print(b.slice(i, i+2000));
+print(await page.locator('input:visible, button:visible').evaluateAll(a=>a.map(e=>e.tagName+'|'+e.type+'|'+(e.innerText||e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder||'')+(e.disabled?'|off':''))));
+await t.snap('form-laptop');
