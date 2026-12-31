@@ -1188,6 +1188,7 @@ const plug: Plug = {
   prints: market.prints,
   candles: market.candles,
   lately: market.lately,
+  interestSince: market.interestSince,
   account: money.ownAccount,
   worth: (range, of) => (of === 'everything' ? line(range) : then.worth(range, of)),
   change: then.change,

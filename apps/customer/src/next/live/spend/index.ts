@@ -8,7 +8,7 @@ import type { Dec, Known, Live, MarketId } from '../../plug';
 import type { Place, Way } from '../../plug/money';
 import type { PayNow } from '../../plug/pay';
 import type { PaydayPlan } from '../../plug/payday';
-import type { Behind, FromTrading, SpendNow, SpendPart } from '../../plug/spend';
+import type { Behind, FromTrading, Pocket, SpendNow, SpendPart } from '../../plug/spend';
 import { money, price } from '../../base/format';
 import { stopNoun, stopNouns } from '../../base/stop-words';
 import { byNameIn } from '../../base/by-name';
@@ -57,6 +57,18 @@ function inWallet(place: Place, holdings: Have['holdings'], pay: Known<PayNow>):
   return least(dollars - lacking + byName, (dec(place.mayLeave) ?? ZERO) + byName);
 }
 
+/**
+ * What a payment by name brings back from the savings by itself, as its own service says it. Null: nobody can say right now. Undefined: they have none, or
+ * the first answer is still on its way.
+ */
+function fromSavings(place: Place | undefined, pay: Known<PayNow>): Scaled | null | undefined {
+  if (pay.is === 'loading') return undefined;
+  const now = pay.is === 'old' && Date.now() - pay.at >= LATE_MS ? null : valueOf(pay);
+  if (now?.off) return place && ZERO;
+  if (now?.saved) return dec(now.saved);
+  return place && (now && now.most !== null && place.read !== 'unknown' ? ZERO : null);
+}
+
 /** What the bank has already laid aside for bills. It isn't in what may leave Spending any more. */
 export function billsOf(plan: Known<PaydayPlan>): SpendNow['bills'] {
   const there = (valueOf(plan)?.bills ?? []).filter(({ stage }) => stage === 'reserved' || stage === 'cancelling');
@@ -73,14 +85,16 @@ export function pocketsOf(
   // Where what may leave couldn't be read, all of it waits for that check: its zero is no figure.
   const silent = (one: Place): boolean =>
     one.read === 'unknown' || (one.read === 'old' && Date.now() - one.at >= LATE_MS) || one.stuck.some(({ why }) => why === 'check');
-  const at = (where: 'spending' | 'wallet') => places.find((one) => one.where === where && !one.aside);
+  const at = (where: Pocket) => places.find((one) => one.where === where && !one.aside);
   const [spending, wallet] = [at('spending'), at('wallet')];
   const stillComing = holdings
     .filter((one) => (one.where === 'wallet' || one.where === 'spending') && one.onItsWay && isDollar(one.asset))
     .reduce((sum, { amount }) => sum + (dec(amount) ?? ZERO), ZERO);
+  const saved = fromSavings(at('savings'), pay);
   const { now, card, parts } = spendable({
     // What waits for a shop or a check already stands apart from what may leave.
     spending: !spending || silent(spending) ? null : { balance: dec(spending.mayLeave) ?? ZERO, held: ZERO, bills: ZERO },
+    ...(saved === undefined ? {} : { savings: saved }),
     ...(wallet ? { wallet: silent(wallet) ? null : { balance: inWallet(wallet, holdings, pay), promised: ZERO } } : {}),
   });
   // Somebody without Spending has none that could be unread.

@@ -28,7 +28,7 @@ export const FLOOR_WORDS = ['Any volume', '$1M+', '$10M+', '$100M+'] as const;
 export type Which = 'all' | 'list' | 'held' | Market['group'];
 const WHICH: readonly Which[] = ['all', 'list', 'held', ...(Object.keys(GROUPS) as Market['group'][])];
 
-/** Only what the scanner reads for every market. Open interest over time isn't here: it is noted only while this desk is open, so no scan can count on it. */
+/** Only what the scanner reads for every market. The change of open interest isn't here yet: an exchange that nobody notes it for tells it only while this desk is open. */
 export const METRICS = ['strength', 'turnover', 'range', 'day', 'funding', 'open', 'btc4h', 'volumeChange', 'rsi'] as const;
 export type Metric = (typeof METRICS)[number];
 export interface Condition {

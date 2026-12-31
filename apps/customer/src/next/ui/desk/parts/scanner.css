@@ -118,8 +118,11 @@
   & .far:not(.pos, .neg) {
     color: var(--fg);
   }
-  & :is(.none, .low) {
+  & :is(.none, .low, .less) {
     color: var(--dim);
+  }
+  & .less {
+    font-size: 9px;
   }
   & .with {
     display: inline-block;
