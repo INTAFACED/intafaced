@@ -1,8 +1,10 @@
-await page.getByRole('button', { name: 'Add the bot' }).click();
-await page.waitForTimeout(8000);
-const chat = await page.locator('.gr').first().innerText();
-await page.getByRole('button', { name: 'Back', exact: true }).click();
-await page.waitForTimeout(8000);
-const after = await page.locator('.gr').first().innerText();
-await t.snap('dc-again');
-return { chat: chat.slice(chat.indexOf('My trading'), chat.indexOf('Members you have')), after: after.slice(after.indexOf('The group it opens'), after.indexOf('Members you have')) };
+const m = globalThis.m; await m.bringToFront();
+const out = {};
+for (const q of ['', '?code=abc&state=def']) {
+  await m.goto('https://app.local-test.invalid/pay/discord' + q); await m.waitForTimeout(6000);
+  out['member' + q] = { text: (await m.locator('body').innerText()).slice(0,300), url: m.url() };
+}
+await page.bringToFront();
+await page.goto('https://app.local-test.invalid/pay/discord/group?code=abc&state=def'); await page.waitForTimeout(9000);
+out.leader = { text: (await page.locator('.gr').first().innerText().catch(()=>page.locator('body').innerText())).slice(0,400), url: page.url() };
+return out;
