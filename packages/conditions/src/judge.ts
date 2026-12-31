@@ -49,17 +49,20 @@ export function wrongWithWatch(watch: Watch): string | null {
     ? 'it looks further back than this timeframe is read'
     : null;
 }
+/** The candles of the period a VWAP adds up. 30 days are the calendar's month, which can be 31. */
+const periodOf = (days = 1, frameMs: number): number => Math.ceil(((days === 30 ? 31 : days) * DAY) / frameMs);
 /** Without so many candles a study has no number at all, or a wrong one. */
 function leastFor(side: WatchSide, frameMs: number): number {
   if (side.is !== 'study') return 1;
-  return side.id === 'vwap' ? Math.ceil(((side.set[0] ?? 1) * DAY) / frameMs) : side.set.reduce((sum, one) => sum + one, 0);
+  // An average that remembers everything still holds a hundredth of where it began after four lengths and a bit.
+  return side.id === 'vwap' ? periodOf(side.set[0], frameMs) : 4 * side.set.reduce((sum, one) => sum + one, 0);
 }
 
 /** How many candles this condition has to see so that it says the chart's number. */
 export function candlesFor({ what, than }: Watch, frameMs: number): number {
   const of = (side: WatchSide): number => {
     if (side.is !== 'study') return 2;
-    if (side.id === 'vwap') return Math.ceil(((side.set[0] ?? 1) * DAY) / frameMs) + 2;
+    if (side.id === 'vwap') return periodOf(side.set[0], frameMs) + 2;
     return Math.max(LEAST, MEMORY * side.set.reduce((sum, one) => sum + one, 0));
   };
   return Math.max(of(what), of(than));

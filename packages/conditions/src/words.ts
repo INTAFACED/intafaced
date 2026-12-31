@@ -2,7 +2,7 @@
 import type { MarketFact, Watch, WatchSide } from '@intafaced/contracts/alert-watch';
 import { studyOf } from './studies.js';
 
-const FACTS: Readonly<Record<MarketFact, string>> = { funding: 'funding', interest: 'open interest', move: 'the move in 24 hours' };
+const FACTS: Readonly<Record<MarketFact, string>> = { funding: 'funding', interest: 'open interest', move: 'move in 24 hours' };
 
 /** At most this many digits after the point, more for what is small, and no zeros behind it. */
 function plain(value: number): string {
@@ -24,11 +24,11 @@ function dollars(value: number): string {
   return `$${plain(value)}`;
 }
 
-/** "RSI 14", "BB 20 2 Upper", "the price", "your line". */
+/** "RSI 14", "BB 20 2 Upper", "price", "your line". */
 export function sideName(side: WatchSide): string {
   switch (side.is) {
     case 'price':
-      return 'the price';
+      return 'price';
     case 'line':
       return 'your line';
     case 'level':
@@ -49,7 +49,7 @@ export function valueWords(side: WatchSide, value: number): string {
   if (side.is !== 'fact') return plain(value);
   return side.fact === 'interest' ? dollars(value) : percent(value);
 }
-/** "RSI 14 below 30", "the price through your line", "funding above 0.01% an hour". */
+/** "RSI 14 below 30", "price through your line", "funding above 0.01% an hour". */
 export function conditionWords({ what, way, than }: Watch): string {
   const level = than.is === 'level' ? valueWords(what, Number(than.value)) : sideName(than);
   const an = what.is === 'fact' && what.fact === 'funding' ? ' an hour' : '';

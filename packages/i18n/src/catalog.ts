@@ -487,25 +487,26 @@ export const en = {
   'notify.alert.funding.crossed.title': 'Funding watch',
   'notify.alert.funding.crossed.body': 'Funding watch on {marketId} crossed {direction} {targetPrice} (mark {markPrice}).',
   'notify.alert.watch.crossed.title': '{market}: {condition}',
-  'notify.alert.watch.crossed.closed.body': 'The {frame} candle closed with it at {value}. The price was {markPrice}.',
-  'notify.alert.watch.crossed.closed.note.body': '{message} The {frame} candle closed with it at {value}. The price was {markPrice}.',
+  'notify.alert.watch.crossed.closed.body': 'The {frame} candle closed with it at {reading}. The price was {markPrice}.',
+  'notify.alert.watch.crossed.closed.note.body': '{message} The {frame} candle closed with it at {reading}. The price was {markPrice}.',
   'notify.alert.watch.crossed.closed.late.body':
-    'The {frame} candle closed with it at {value}, at {firedAt}. We couldn’t tell you then. The price was {markPrice}.',
+    'The {frame} candle closed with it at {reading}, at {firedAt}. We couldn’t tell you then. The price was {markPrice}.',
   'notify.alert.watch.crossed.closed.late.note.body':
-    '{message} The {frame} candle closed with it at {value}, at {firedAt}. We couldn’t tell you then. The price was {markPrice}.',
-  'notify.alert.watch.crossed.price_closed.body': 'The {frame} candle closed at {value}. The other one was at {than}.',
-  'notify.alert.watch.crossed.price_closed.note.body': '{message} The {frame} candle closed at {value}. The other one was at {than}.',
+    '{message} The {frame} candle closed with it at {reading}, at {firedAt}. We couldn’t tell you then. The price was {markPrice}.',
+  'notify.alert.watch.crossed.price_closed.body': 'The {frame} candle closed at {reading}. {other} was at {than}.',
+  'notify.alert.watch.crossed.price_closed.note.body': '{message} The {frame} candle closed at {reading}. {other} was at {than}.',
   'notify.alert.watch.crossed.price_closed.late.body':
-    'The {frame} candle closed at {value}, at {firedAt}. We couldn’t tell you then. The other one was at {than}.',
+    'The {frame} candle closed at {reading}, at {firedAt}. We couldn’t tell you then. {other} was at {than}.',
   'notify.alert.watch.crossed.price_closed.late.note.body':
-    '{message} The {frame} candle closed at {value}, at {firedAt}. We couldn’t tell you then. The other one was at {than}.',
-  'notify.alert.watch.crossed.touched.body': 'It is at {value} on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
+    '{message} The {frame} candle closed at {reading}, at {firedAt}. We couldn’t tell you then. {other} was at {than}.',
+  'notify.alert.watch.crossed.touched.body':
+    'It is at {reading} on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
   'notify.alert.watch.crossed.touched.note.body':
-    '{message} It is at {value} on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
-  'notify.alert.watch.crossed.price.body': 'The price is {value}. The other one is at {than}.',
-  'notify.alert.watch.crossed.price.note.body': '{message} The price is {value}. The other one is at {than}.',
-  'notify.alert.watch.crossed.fact.body': 'It is at {value} now. The price is {markPrice}.',
-  'notify.alert.watch.crossed.fact.note.body': '{message} It is at {value} now. The price is {markPrice}.',
+    '{message} It is at {reading} on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
+  'notify.alert.watch.crossed.price.body': 'The price is {reading}. {other} is at {than}.',
+  'notify.alert.watch.crossed.price.note.body': '{message} The price is {reading}. {other} is at {than}.',
+  'notify.alert.watch.crossed.fact.body': 'It is at {reading} now. The price is {markPrice}.',
+  'notify.alert.watch.crossed.fact.note.body': '{message} It is at {reading} now. The price is {markPrice}.',
   'notify.alert.liquidation_proximity.crossed.title': 'Liquidation-proximity watch',
   'notify.alert.liquidation_proximity.crossed.body':
     'Liquidation-proximity watch on {marketId} crossed {direction} {targetPrice} (mark {markPrice}).',

@@ -6,6 +6,7 @@ import {
   conditionWords,
   MOST_CANDLES,
   ofFact,
+  sideName,
   valueWords,
   type Candle,
   type Seen,
@@ -194,6 +195,7 @@ function touched(verdict: Verdict, at: Date): WatchVerdict {
 
 export const WATCH_RANG = { kind: 'alert.watch.crossed', sourceSubject: 'intafaced.notify.alert.watch.crossed' } as const;
 const FRAMES: Readonly<Record<WatchFrame, string>> = { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1h', '4h': '4h', '1d': 'day' };
+const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 export const coinName = (symbol: string): string => (symbol.split(':').at(-1) ?? symbol).replace(/-PERP$/, '');
 const utc = (at: Date): string => `${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 /** A price as the exchange writes it: at most eight digits after the point, and never as 1e-7. */
@@ -218,7 +220,8 @@ export function watchMessage(
       market: coinName(alert.marketId),
       condition: conditionWords(watch),
       frame: watch.frame === null ? '' : FRAMES[watch.frame],
-      value: valueWords(watch.what, seen.what),
+      reading: valueWords(watch.what, seen.what),
+      other: watch.than.is === 'level' ? 'The level' : upper(sideName(watch.than)),
       than: valueWords(watch.what.is === 'price' ? { is: 'price' } : watch.what, seen.than),
       markPrice: priceText(seen.price),
       firedAt: utc(at),

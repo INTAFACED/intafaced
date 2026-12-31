@@ -1,6 +1,6 @@
 import { watchSchema, type Watch } from '@intafaced/contracts/alert-watch';
 import { describe, expect, it } from 'vitest';
-import { atClose, atTouch, candlesFor, ofFact, readings, valuesOf, wrongWith } from './judge.js';
+import { atClose, atTouch, candlesFor, ofFact, readings, valuesOf, wrongWith, wrongWithWatch } from './judge.js';
 import { columns, STUDIES, studyOf, type Candle } from './studies.js';
 import { conditionWords, frameWords } from './words.js';
 
@@ -44,6 +44,24 @@ describe('a condition', () => {
     expect(
       STUDIES.filter((s) => wrongWith({ is: 'study', id: s.id, set: s.inputs.map((i) => i.first), line: 0 })).map((s) => s.id),
     ).toEqual(['obv']);
+  });
+
+  // Catches: a period of a month that is read from its middle on the last day of a long month, or one that is longer than what is read.
+  it('sees the whole month of a VWAP, also on its 31st day, and refuses what is longer than it reads', () => {
+    const watch = (frame: Watch['frame']): Watch => ({
+      ...rsiBelow('30'),
+      what: { is: 'price' },
+      than: { is: 'study', id: 'vwap', set: [30], line: 0 },
+      frame,
+    });
+    const end = Date.UTC(2026, 11, 31, 22),
+      all = wander(3000).map((one, i) => ({ ...one, t: end - (2999 - i) * HOUR }));
+    const [mine, theirs] = [all.slice(-candlesFor(watch('1h'), HOUR)), all].map((some) => valuesOf(watch('1h').than, columns(some)).at(-1));
+    expect(mine).toBeCloseTo(theirs!, 9);
+    expect(wrongWithWatch(watch('1h'))).toBeNull();
+    expect(wrongWithWatch(watch('15m'))).not.toBeNull();
+    expect(wrongWithWatch({ ...rsiBelow('30'), than: { is: 'study', id: 'ema', set: [200], line: 0 } })).toBeNull();
+    expect(wrongWithWatch({ ...rsiBelow('30'), than: { is: 'study', id: 'ema', set: [1000], line: 0 } })).not.toBeNull();
   });
 
   // Catches: a ring for what held already, a second ring for the same candle, and one that is missed because nobody looked for hours.
@@ -104,7 +122,7 @@ describe('a condition', () => {
     expect(conditionWords(rsiBelow('30'))).toBe('RSI 14 below 30');
     expect(frameWords(rsiBelow('30'))).toBe('on the 1h close');
     expect(words({ what: { is: 'price' }, way: 'above', than: { is: 'study', id: 'bb', set: [20, 2], line: 0 }, frame: '4h' })).toBe(
-      'the price above BB 20 2 Upper',
+      'price above BB 20 2 Upper',
     );
     expect(words({ what: { is: 'fact', fact: 'funding' }, way: 'above', than: { is: 'level', value: '0.0001' }, frame: null })).toBe(
       'funding above 0.01% an hour',
@@ -113,7 +131,7 @@ describe('a condition', () => {
       'open interest below $1.25B',
     );
     expect(words({ what: { is: 'fact', fact: 'move' }, way: 'below', than: { is: 'level', value: '-0.05' }, frame: null })).toBe(
-      'the move in 24 hours below −5%',
+      'move in 24 hours below −5%',
     );
   });
 

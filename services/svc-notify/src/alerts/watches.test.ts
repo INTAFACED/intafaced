@@ -193,8 +193,8 @@ describe('an alert on more than one price', () => {
     price(3051);
     expect(await look(23)).toBe(5);
     expect((await messages())[0]).toMatchObject({
-      title: 'ETH: the price through your line',
-      body: 'The price is 3,051. The other one is at 3,050.',
+      title: 'ETH: price through your line',
+      body: 'The price is 3,051. Your line is at 3,050.',
     });
   });
 
@@ -209,7 +209,7 @@ describe('an alert on more than one price', () => {
     price(2800, TOP + HOUR);
     for (const minutes of [60.05, 60.1, 61, 90, 119]) expect(await look(minutes)).toBe(0);
     expect(await look(121)).toBe(1);
-    expect((await messages())[0]!.body).toBe('The 1h candle closed at 2,800. The other one was at 2,900.');
+    expect((await messages())[0]!.body).toBe('The 1h candle closed at 2,800. The level was at 2,900.');
   });
 
   // Catches: an alert on a coin with few candles that stays silent for good, because the first ones can never have a number.
