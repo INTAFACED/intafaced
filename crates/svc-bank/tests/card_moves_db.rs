@@ -775,6 +775,9 @@ fn a_purchase_takes_exactly_what_the_card_says_it_can_take_and_refuses_a_cent_mo
                 &[&c, &dollars(1 + next(4_000)), &day, &month, &online, &tap, &abroad],
             )
             .unwrap();
+        // Set up this trial's card before applying its random owner freeze.
+        // A freeze left by the previous trial now also blocks setup.
+        k.lock.0.set_lock(HOLDER, LockState::default());
         set_status(&k, &c, if next(10) == 0 { "frozen" } else { "active" });
         k.lock.0.locks.lock().unwrap().insert(
             HOLDER.to_owned(),

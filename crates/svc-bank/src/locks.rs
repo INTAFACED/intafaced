@@ -33,6 +33,7 @@ impl Queue {
 #[derive(Clone, Eq, Hash, PartialEq)]
 enum Gate {
     Pool(usize),
+    Approval(usize, String, String),
     Key(usize, String, String),
 }
 
@@ -115,6 +116,26 @@ pub fn with_fresh_lock<R, T>(
     observe: impl Fn() -> R,
     body: impl FnOnce(R) -> Result<T, Refusal>,
 ) -> Result<T, Refusal> {
+    let pool = store
+        .pool()
+        .map_err(|e| Refusal::Other(e.message.clone()))?;
+    if pool.held_here() {
+        return Err(Refusal::Other(
+            "A card check needs a free session".to_owned(),
+        ));
+    }
+    // Two increases must not take turns invalidating each other's readings
+    // forever. Only increases and openings queue here, before observing.
+    // A freeze, a reduction and an unrelated card can still go straight in.
+    let _turn = enter(
+        Gate::Approval(
+            std::ptr::from_ref(pool) as usize,
+            namespace.to_owned(),
+            key.to_owned(),
+        ),
+        1,
+        &mut false,
+    );
     let start = std::time::Instant::now();
     let mut once = Some(body);
     loop {
