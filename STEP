@@ -1,6 +1,14 @@
 try{
-if(t.local)throw Error("Already started");t.local=true;t.mobile=await home('phone');t.toBali=async(target)=>{const c=await target.page.context().newCDPSession(target.page);await c.send('Emulation.setTimezoneOverride',{timezoneId:'Asia/Makassar'});await target.page.reload();print('local',await target.page.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone))};await Promise.all([t.toBali(t),t.toBali(t.mobile)]);if(t.startedCash)throw Error('Already opened');t.startedCash=true;
-t.words=async target=>(await target.page.locator('.cash-day:visible').allInnerTexts()).join('\n').replace(/0x[0-9a-f]+/gi,'address').slice(0,680);
-t.cash=async target=>{await target.go('/money/activity');const box=target.page.locator('.cash-day:visible').first();await box.waitFor({timeout:28000});if(!await box.evaluate(el=>el.open))await box.locator('summary').click();await box.getByText(/Since |unavailable|can’t be read/).waitFor({timeout:14000}).catch(()=>{});return await t.words(target)};
-print('open',await t.cash(t));print('quiet phone',await t.cash(t.mobile));t.snapCash=async tag=>{for(const br of [t,t.mobile]){const b=br.page.locator('.cash-day:visible').first();await b.hover();print(await t.words(br),await b.evaluate(e=>[e.clientWidth,e.scrollWidth,e.clientHeight,e.scrollHeight]));await br.snap(tag,{scale:'css'})}};await t.snapCash('quiet');
+print('after startup',await t.words(t),await t.words(t.mobile));if(t.provisioned)throw Error('Already open');t.provisioned=true;const boot=Date.now();t.people={};
+ const {person,tool,until}=await import(process.cwd()+'/tooling/life/world.mjs')
+
+ for(const [label,who] of [['buyer',t]]){
+  const p=t.people[label]=person(who,label)
+  await who.page.goto(kit.PUBLIC+'/money')
+  await until('person',async()=>p.id,{seconds:25})
+  const open=await tool('/set',{owner:p.id,custody:'off'})
+  if(open.status!==200)throw Error('No Spending')
+  await until('Spending opens',async()=>(await tool('/standing',{owner:p.id,open:true})).status===200,{seconds:35})
+print('Spending opened');}
+await t.cash(t);await t.cash(t.mobile);await t.snapCash("empty");
 }catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
