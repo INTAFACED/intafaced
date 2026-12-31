@@ -1,6 +1,6 @@
-const before=page.getByText('Before',{exact:true}).first();
-if(await before.isVisible()) await before.click();
-await page.waitForTimeout(1500);
-const choices=await page.locator('.ai button').allTextContents();print('history',choices.slice(0,8));await t.snap('08-history');
-const option=page.locator('.ai button').filter({hasText:/stopped|BTC|Without an idea|you stopped|stops|closed|not connected|Whether it trades/i}).first();
-if(await option.isVisible()){await option.click();await page.waitForTimeout(6500);print('run now',(await page.locator('.ai-main').first().innerText({timeout:1500}).catch(()=>'-')).slice(0,430),'receipt',await globalThis.readPosition());await t.snap('09-confirmed');}
+const links=await page.locator('.ai').first().evaluate(e=>Array.from(e.querySelectorAll('details, summary, .py-hit, .ai-others, [role=button]'), n=>[n.tagName,n.className,n.textContent?.slice(0,90),n.getBoundingClientRect().height,n.closest('details')?.open]));
+print('links',links.slice(0,10),await page.locator('.ai').first().innerText().then(t=>t.slice(-210)));
+const old=page.locator('.ai details:not([open]) summary').first(); if(await old.isVisible()){await old.click();await page.waitForTimeout(1000);}
+const run=page.locator('.ai .py-hit').filter({hasText:/BTC|Stopped|whether it trades/i}).first();if(await run.isVisible()){
+print('select',await run.innerText());await run.click();await page.waitForTimeout(5300);
+print('run now',(await page.locator('.ai-main').first().innerText({timeout:3000}).catch(()=>'-')).slice(0,450),'receipt',await globalThis.readPosition());await t.snap('10-confirmed');}
