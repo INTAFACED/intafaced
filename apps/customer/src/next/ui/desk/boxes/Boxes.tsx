@@ -1,3 +1,4 @@
+import { later } from '../../columns/later';
 import { recordedOffered } from '../../../base/recorded';
 import { guestTitle } from '../parts/guest-title';
 import { PreviewCanvas, usePreviewMarket } from '../ChartPreview';
@@ -40,7 +41,6 @@ import { boxOf, type Now, Store } from './store';
 import { BoxMenu, Mark } from './BoxMenu';
 import { Pop } from './Pop';
 import { useKeys } from './keys';
-import { WindowKeys } from './WindowKeys';
 import { useWaits } from '../waits';
 import './boxes.css';
 import './narrow.css';
@@ -188,6 +188,12 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
 export const marketOf = (b: Box | undefined, n: Now, main: string) =>
   !b || b.link === 1 ? main : b.link === 0 ? (b.market ?? main) : (n.desks.links[b.link] ?? main);
 
+const Keys = later(() => import('./WindowKeys').then((m) => m.WindowKeys));
+/** What explains the trading keys in another window. It comes with the first such window, and until then nothing is missing there. */
+export function KeysThere({ win }: { win: Window }) {
+  const { is: It } = Keys.useWay(true);
+  return It ? <It win={win} /> : null;
+}
 class Guard extends Component<{ name: string; close: () => void; children: ReactNode }, { broken: boolean }> {
   override state = { broken: false };
   private last = 0;
@@ -696,7 +702,7 @@ function Away({ id, host, sized }: { id: Id; host: HTMLElement; sized: (id: Id, 
     };
   }, [host, id, store, windows, homes, sized]);
   const win = windows.get(id);
-  return win && !win.closed ? <WindowKeys win={win} /> : null;
+  return win && !win.closed ? <KeysThere win={win} /> : null;
 }
 
 /** The extra of round one: the same desk with what is open beside it. */

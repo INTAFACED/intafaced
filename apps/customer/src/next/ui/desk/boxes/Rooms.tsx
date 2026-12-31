@@ -1,10 +1,9 @@
 // A whole desk on the second screen. It is the same desk that is kept, and it follows the same markets as the first window.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { type Bench, BenchContext, Desk, useBench } from './Boxes';
+import { type Bench, BenchContext, Desk, KeysThere, useBench } from './Boxes';
 import { DeskBar } from './DeskBar';
 import { withWindows } from './store';
-import { WindowKeys } from './WindowKeys';
 
 interface Room {
   n: number;
@@ -71,7 +70,7 @@ function Inside({ room: { win, bench } }: { room: Room }) {
         </nav>
       </header>
       <Desk />
-      <WindowKeys win={win} />
+      <KeysThere win={win} />
     </>
   );
 }
