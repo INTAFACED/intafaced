@@ -31,6 +31,13 @@ export const usd = (dollars: number): bigint => BigInt(Math.round(dollars * 100)
 export const until = <T>(what: string, read: () => T | Promise<T>, how: Patience & { readonly good: (value: T) => boolean }): Promise<T> =>
   untilThen<T>(what, read, { seconds: 45, ...how });
 
+/** A test that is cut off leaves no program behind. */
+function endsWithUs(child: ChildProcess): void {
+  const end = () => void child.kill('SIGKILL');
+  process.once('exit', end);
+  child.once('exit', () => process.removeListener('exit', end));
+}
+
 /** Somebody with an account of ours. */
 export interface Human {
   /** What the pretend front door calls them. */
@@ -137,7 +144,7 @@ export class World {
       },
     });
     const child = this.town;
-    process.once('exit', () => child.kill('SIGKILL'));
+    endsWithUs(child);
     await until(
       'the town to open',
       () =>
@@ -205,7 +212,7 @@ export class World {
     });
     this.apart = child;
     this.url = `http://127.0.0.1:${this.env.HTTP_PORT}`;
-    process.once('exit', () => child.kill('SIGKILL'));
+    endsWithUs(child);
     const answers = () =>
       fetch(`${this.url}/ready`, { signal: AbortSignal.timeout(5_000) }).then(
         (r) => r.status === 200,

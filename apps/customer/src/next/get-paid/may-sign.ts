@@ -2,7 +2,7 @@
  * What a wallet may be asked to sign for something that is bought by its link, whoever buys it: here with an account or on the page without one. The
  * fields of a message are checked by `live/pay/may-sign.ts`. This says whether its days are the ones that the person read. Null: they are.
  */
-import type { Came, Every, Purchase, ToSign } from '@intafaced/get-paid-contract';
+import { FIRST_MINUTES, type Came, type Every, type Purchase, type ToSign } from '@intafaced/get-paid-contract';
 import { wrongWith } from '../live/pay/may-sign';
 
 const MINUTE = 60_000,
@@ -14,7 +14,7 @@ const MINUTE = 60_000,
 const APART: Record<Every, { least: number; most: number; open: number }> = {
   month: { least: 28 * DAY, most: 31 * DAY, open: 3 * DAY },
   week: { least: 7 * DAY, most: 7 * DAY, open: DAY },
-  minute: { least: MINUTE, most: 3 * MINUTE, open: 3 * MINUTE },
+  minute: { least: MINUTE, most: FIRST_MINUTES * MINUTE, open: FIRST_MINUTES * MINUTE },
 };
 const OTHER_DAYS = 'What has to be signed can be taken at another time than you read. Nothing was signed.';
 

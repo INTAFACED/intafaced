@@ -1,5 +1,6 @@
 /** The words of what is sold by a link, the same for whoever sells it and whoever buys it. */
 import type { Every, Payment, Purchase, Seat } from '@intafaced/get-paid-contract';
+import { formatAmount, mul, parseAmount } from '@intafaced/money-math';
 import { clockTime, dayDate } from '../../shared/time';
 
 /** "$50", "$1,250.50". Never rounded: what stands below a cent is written out. */
@@ -8,6 +9,8 @@ export function sum(amount: string): string {
   const cents = rest.replace(/0+$/, '');
   return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${cents === '' ? '' : `.${cents.padEnd(2, '0')}`}`;
 }
+/** So many payments of this much, to the last unit. */
+export const times = (amount: string, count: number): string => formatAmount(mul(parseAmount(amount), parseAmount(String(count))));
 export const PER: Record<Every, string> = { month: 'a month', week: 'a week', minute: 'a minute' };
 export const NEXT: Record<Every, string> = { month: 'the next month', week: 'the next week', minute: 'the next minute' };
 export const CHAT = { telegram: 'Telegram', discord: 'Discord' } as const;
@@ -28,7 +31,7 @@ export const who = (handle: string | null): string => (handle === null ? 'the se
 
 const WHY: Record<NonNullable<Payment['why']>, string> = {
   seat: 'Charged once you are in',
-  door: 'Kept back while the doorman can’t work',
+  door: 'Kept back while the group’s bot can’t work',
   left: 'Kept back, because you left the group',
   price: 'Kept back: it costs less now',
   money: 'There isn’t enough in the wallet',
@@ -80,8 +83,8 @@ export function standing(p: Purchase): string {
   }
 }
 export const seatSays: Record<Seat['state'], string> = {
-  link: 'The doorman waits for you',
-  ask: 'Ask to join, and the doorman opens',
+  link: 'The group’s bot waits for you',
+  ask: 'Ask to join, and the bot lets you in',
   in: 'You’re in',
   out: 'Not in',
   left: 'You left',

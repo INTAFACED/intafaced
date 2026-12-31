@@ -16,6 +16,7 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.PAGE_READ,
   m_procedures.BUYS_CREATE,
   m_procedures.OPEN_BUYS_CREATE,
+  m_procedures.OPEN_BUY_FIND,
   m_procedures.BUY_READ,
   m_procedures.OPEN_BUY_READ,
   m_procedures.BUY_SIGN,

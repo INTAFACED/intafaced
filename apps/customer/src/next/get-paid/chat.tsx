@@ -63,7 +63,7 @@ export function ChatWindow({
       <header>
         <div>
           <b>{chat?.title ?? 'Opening the chat'}</b>
-          <small>{chat ? (inside.length > 0 ? `${inside.length} in here` : 'Your chat with the doorman') : ' '}</small>
+          <small>{chat ? (inside.length > 0 ? `${inside.length} in here` : 'Your chat with the group’s bot') : ' '}</small>
         </div>
         <button type="button" className="press quiet" onClick={close}>
           Back
@@ -80,7 +80,7 @@ export function ChatWindow({
               )}
           </p>
         ))}
-        {chat && chat.said.length === 0 ? <p className="dim">The doorman is reading.</p> : null}
+        {chat && chat.said.length === 0 ? <p className="dim">The bot is reading.</p> : null}
         {no ? (
           <p role="alert" className="warn">
             {no}
@@ -92,7 +92,7 @@ export function ChatWindow({
           {[...inside, ...asking].map((p, i) => (
             <li key={`${p.name} ${i}`} data-me={p.me || undefined}>
               <b>{p.me ? 'You' : p.name}</b>
-              <small>{p.is === 'asking' ? 'asks to come in' : p.is}</small>
+              <small>{p.is === 'asking' ? 'asks to come in' : p.is === 'doorman' ? 'bot' : p.is}</small>
             </li>
           ))}
         </ul>
@@ -105,7 +105,7 @@ export function ChatWindow({
         ) : runs ? (
           <>
             <button type="button" className="press quiet" disabled={busy} onClick={press(away ? 'let_doorman_back' : 'remove_doorman')}>
-              {away ? 'Let the doorman back in' : 'Take the doorman out'}
+              {away ? 'Let the bot back in' : 'Take the bot out'}
             </button>
             <button
               type="button"
@@ -119,7 +119,7 @@ export function ChatWindow({
           </>
         ) : lastLink >= 0 ? (
           <button type="button" className="press" disabled={busy || me === 'asking'} onClick={press('join')}>
-            {me === 'asking' ? 'You asked. The doorman opens' : 'Ask to join'}
+            {me === 'asking' ? 'You asked. The bot opens' : 'Ask to join'}
           </button>
         ) : null}
         <small>This chat is made up, so you can walk through the door right here.</small>

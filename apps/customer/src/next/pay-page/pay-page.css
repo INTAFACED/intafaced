@@ -114,6 +114,48 @@
     color: var(--w1);
   }
 }
+.gp-page .gp-money {
+  width: fit-content;
+  margin: -6px 0 14px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--w1);
+  background: rgba(var(--t3), 0.1);
+}
+.gp-page .alone .gp-money {
+  margin: 0;
+}
+.gp-page .gp-most {
+  color: var(--w3);
+  font-size: 12px;
+  line-height: 17px;
+  & b {
+    font-weight: 560;
+    font-size: 13px;
+    color: var(--w1);
+  }
+}
+.gp-page .gp-was {
+  justify-self: center;
+  min-height: 32px;
+  color: var(--w3);
+  &:hover {
+    color: var(--w1);
+  }
+}
+.gp-page .gp-else {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--hair);
+  & code {
+    user-select: all;
+    overflow-wrap: anywhere;
+    font-size: 11.5px;
+    color: var(--w1);
+  }
+}
 .gp-page table {
   width: 100%;
   border-collapse: collapse;
@@ -304,12 +346,17 @@
     text-wrap: pretty;
   }
   & li[data-is='now'] b,
+  & li[data-is='soon'] b,
   & li[data-is='done'] b {
     color: var(--w1);
   }
   & li[data-is='now']::before {
     background: var(--w1);
     box-shadow: 0 0 0 3px rgba(var(--t1), 0.16);
+  }
+  & li[data-is='soon']::before {
+    background: var(--w1);
+    box-shadow: none;
   }
   & li[data-is='done']::before {
     background: var(--up);

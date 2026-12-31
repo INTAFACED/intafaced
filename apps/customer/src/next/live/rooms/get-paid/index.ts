@@ -302,7 +302,7 @@ export function createGetPaid(
       return done;
     });
   const connect: GetPaidPart['connect'] = (chat, opened) =>
-    act('Calling the doorman', async (user) => {
+    act('Calling the bot', async (user) => {
       const done = await sure(GROUPS_CREATE, {}, { id: await idOf(user, 'group', chat, opened), chat });
       look();
       return done;

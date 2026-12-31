@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/get-paid-contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { until, usd, World, type Human } from './support/world.js';
+import { browserOf } from '../src/ids.js';
+import { newKey, signWith } from './practice-town/people.js';
+import { until, usd, World, type Human, type Stranger } from './support/world.js';
 
 let w: World;
 beforeAll(async () => {
@@ -165,5 +167,58 @@ describe('a member', () => {
     await w.wait(7n * 86_400n + 60n);
     await w.until('them to be out', sam, id, (p) => p.state === 'over' && p.seat?.state === 'out');
     expect(await w.balance(sam)).toBe(usd(450));
+  });
+
+  it('on another device the wallet opens it again and stops it, and nobody else can', async () => {
+    const maya = await w.person('maya');
+    const offer = await w.offer(maya, { kind: 'member', every: 'week' });
+    const sam = await w.stranger(500);
+    const id = await w.buy(sam, offer.code);
+    await w.until('the first week', sam, id, (p) => p.state === 'on');
+    const phone: Stranger = { ...sam, browser: newKey() };
+    expect(await w.no(phone, call.OPEN_BUY_READ, { params: { id } })).toBe('404 get_paid.not_found');
+    const { network } = await w.ok(null, call.PAGE_READ, { params: { code: offer.code } });
+    const now = Math.floor(Date.now() / 1000);
+    const asks = async (by: Stranger, how: { signer?: Stranger; at?: number; browser?: string } = {}) => {
+      const { signer = by, at = now, browser = browserOf(by.browser) } = how;
+      const wallet = by.wallet.address;
+      const signature = await signWith(signer.wallet, call.findData({ wallet, code: offer.code, browser, at, network }));
+      return { params: { code: offer.code }, body: { wallet, at, signature } };
+    };
+    const thief = await w.stranger();
+    const stolen = { ...thief, wallet: sam.wallet };
+    // Without the wallet; with a yes that was given to another browser, or for something that is over by now; and a wallet that has bought nothing.
+    expect(await w.no(stolen, call.OPEN_BUY_FIND, await asks(stolen, { signer: thief }))).toBe('400 get_paid.signature_wrong');
+    expect(await w.no(stolen, call.OPEN_BUY_FIND, await asks(stolen, { browser: browserOf(phone.browser) }))).toBe(
+      '400 get_paid.signature_wrong',
+    );
+    expect(await w.no(phone, call.OPEN_BUY_FIND, await asks(phone, { at: now - call.FIND_LASTS_SECONDS - 60 }))).toBe('409 get_paid.over');
+    expect(await w.no(thief, call.OPEN_BUY_FIND, await asks(thief))).toBe('404 get_paid.not_found');
+
+    const found = await w.ok(phone, call.OPEN_BUY_FIND, await asks(phone));
+    expect([found.id, found.state, found.can.includes('stop')]).toEqual([id, 'on', true]);
+    await w.ok(phone, call.OPEN_BUY_STOP, { params: { id } });
+    await w.wait(8n * 86_400n);
+    await w.rounds(5);
+    expect(await w.balance(maya)).toBe(usd(50));
+    expect(await w.no(sam, call.OPEN_BUY_READ, { params: { id } })).toBe('404 get_paid.not_found');
+  });
+
+  it('the first practice minute lasts as long as the page says, and each one after it a minute', async () => {
+    const maya = await w.person('maya');
+    const offer = await w.offer(maya, { kind: 'member', every: 'minute' });
+    const sam = await w.stranger(600);
+    const { payments } = await w.read(sam, await w.buy(sam, offer.code));
+    const lasts = payments.map(({ covers }) => (Date.parse(covers?.until ?? '') - Date.parse(covers?.from ?? '')) / 60_000);
+    expect(lasts).toEqual([call.FIRST_MINUTES, ...Array.from({ length: call.MOST_MONTHS - 1 }, () => 1)]);
+  });
+
+  it('whoever opens a link that has ended is told so', async () => {
+    const maya = await w.person('maya');
+    const offer = await w.offer(maya, { kind: 'member', every: 'week' });
+    for (const state of ['closed', 'ended']) {
+      await w.ok(maya, call.OFFER_CHANGE, { params: { id: offer.id }, body: { state } });
+      expect((await w.ok(null, call.PAGE_READ, { params: { code: offer.code } })).shut).toBe(state);
+    }
   });
 });

@@ -38,25 +38,48 @@ export function browserKey(): string {
   keep(KEY, made);
   return made;
 }
-/** What this browser bought by which link, the newest last. */
-export function boughtHere(code: string): string | null {
+/** How the service names this browser where a wallet signs for it (`browserOf` in svc-get-paid). */
+export async function browserOf(key: string): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`get-paid:buyer:${key}`));
+  return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+/** One purchase, with the key that opens it. */
+export interface Own {
+  readonly id: string;
+  readonly key: string;
+}
+const ownOf = (id: unknown, key: unknown): Own | null => {
+  const [one, opens] = [get.idSchema.safeParse(id), get.buyerKeySchema.safeParse(key)];
+  return one.success && opens.success ? { id: one.data, key: opens.data } : null;
+};
+/** What this browser bought by this link, or was given the private link of. */
+export function boughtHere(code: string): Own | null {
   try {
-    const all: unknown = JSON.parse(kept(BOUGHT) ?? '{}');
-    const id: unknown = typeof all === 'object' && all !== null ? Reflect.get(all, code) : null;
-    return typeof id === 'string' ? id : null;
+    const all = JSON.parse(kept(BOUGHT) ?? '{}') as Record<string, Partial<Own> | undefined>;
+    return ownOf(all[code]?.id, all[code]?.key);
   } catch {
     return null;
   }
 }
-export function rememberBought(code: string, id: string | null): void {
+/** The page with the key in it, for the buyer's other devices. What stands behind the # never leaves a browser. */
+export const privateLink = (code: string, { id, key }: Own): string => `${location.origin}/pay/${code}#mine=${id}.${key}`;
+/** Opened by such a link: it is kept here, and taken out of the address at once, so that nobody copies it from there without knowing. */
+export function takePrivate(code: string): void {
+  const [, id, key] = /^#mine=([^.]+)\.([^.]+)$/.exec(location.hash) ?? [];
+  if (id === undefined) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  const own = ownOf(id, key);
+  if (own !== null) rememberBought(code, own);
+}
+export function rememberBought(code: string, own: Own | null): void {
   let all: Record<string, unknown> = {};
   try {
     all = { ...(JSON.parse(kept(BOUGHT) ?? '{}') as object) };
   } catch {
     /* it begins anew */
   }
-  if (id === null) delete all[code];
-  else all[code] = id;
+  if (own === null) delete all[code];
+  else all[code] = own;
   keep(BOUGHT, JSON.stringify(all));
 }
 export const madeKey = { read: () => kept(MADE), keep: (key: string) => keep(MADE, key) };
@@ -68,7 +91,7 @@ const LOST = 'We couldn’t reach INTAFACED. Try again in a moment.';
 /** `lost`: nobody knows whether it was done. The same call again finds out, because every one of them can be made twice. */
 export async function ask<T>(
   record: ProcedureRecord & { readonly output: z.ZodType<T> },
-  { params = {}, body, open = false }: { params?: Record<string, string>; body?: unknown; open?: boolean } = {},
+  { params = {}, body, open = false, key }: { params?: Record<string, string>; body?: unknown; open?: boolean; key?: string } = {},
 ): Promise<Answer<T>> {
   const path = 'path' in record ? record.path.replace(/:(\w+)/g, (_, name: string) => encodeURIComponent(params[name] ?? '')) : '',
     method = 'method' in record ? record.method : 'POST';
@@ -78,7 +101,7 @@ export async function ask<T>(
       credentials: 'same-origin',
       signal: AbortSignal.timeout(30_000),
       headers: {
-        ...(open ? {} : { [get.BUYER_KEY_HEADER]: browserKey() }),
+        ...(open ? {} : { [get.BUYER_KEY_HEADER]: key ?? browserKey() }),
         ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
       },
       ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),

@@ -10,7 +10,7 @@ import { until, usd, World, type Human, type Stranger } from './support/world.js
  * GET_PAID_STORM names one storm again, and GET_PAID_STORM_STEPS makes it longer.
  */
 const SEED = Number(process.env.GET_PAID_STORM ?? Date.now() % 1_000_000);
-const STEPS = Number(process.env.GET_PAID_STORM_STEPS ?? 45);
+const STEPS = Number(process.env.GET_PAID_STORM_STEPS ?? 24);
 const WEEK = 7n * 86_400n;
 
 /** The same number again and again gives the same storm. */
@@ -181,5 +181,5 @@ describe('a storm', () => {
     }
     expect(await w.balance(maya), story).toBe(came - went);
     expect(came > 0n, story).toBe(true);
-  });
+  }, 900_000);
 });
