@@ -1,0 +1,5 @@
+await t.go('/lab');
+await t.draws?.(10);
+await t.snap('lab');
+console.log(await page.locator('main, body').first().innerText().then(s=>s.slice(0,3000)));
+console.log(JSON.stringify(await kit.pressable(page)).slice(0,3000));
