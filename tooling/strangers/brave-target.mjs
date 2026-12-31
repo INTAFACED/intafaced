@@ -576,15 +576,15 @@ async function sitting(page, arm, size, block, saved) {
       await PICK.keyboard(page, 'chart2');
       await alertTrial(page, at, { expect: 'ETH', name: 'ETH picked, first Search: alert 1800 says ETH' });
       await alertTrial(page, at, { expect: 'ETH', name: 'ETH still picked after Escape: alert 1800 says ETH' });
-      if (first)
-        await alertTrial(page, at, {
-          pick: 'keyboard',
-          box: 'chart2',
-          expect: 'ETH',
-          native: true,
-          name: 'Windows keys, ETH picked: alert 1800 says ETH',
-        });
     }
+    // Through Windows itself, on every machine and in every round.
+    await alertTrial(page, at, {
+      pick: 'keyboard',
+      box: 'chart2',
+      expect: 'ETH',
+      native: true,
+      name: 'Windows keys, ETH picked: alert 1800 says ETH',
+    });
   }
   await alertTrial(page, at, {
     pick: 'keyboard',
