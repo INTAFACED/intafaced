@@ -369,9 +369,18 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
   const every = useMemo(
     () =>
       markets && quotes
-        ? rowsOf({ exactListings, markets, quotes, days: days ?? {}, now: look.at, span, since: feed.interest.since(look.at, span) })
+        ? rowsOf({
+            exactListings,
+            markets,
+            quotes,
+            days: days ?? {},
+            rsis: look.rsis,
+            now: look.at,
+            span,
+            since: feed.interest.since(look.at, span),
+          })
         : undefined,
-    [markets, quotes, days, look.at, span, feed, exactListings],
+    [markets, quotes, days, look.rsis, look.at, span, feed, exactListings],
   );
   const held = useMemo(() => new Map(positions?.map((one) => [one.market, one.side])), [positions]);
   // The markets that are looked through. What stands out, stands out among them, however few of them a scan then leaves.
@@ -427,7 +436,7 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
     day: ['24h', 'Change in 24 hours'],
     strength: [`vs BTC ${span}h`, `How far each market went against bitcoin ${since}`],
     btc4h: ['BTC · 4h close', 'Relative return vs BTC over the last four complete hours'],
-    rsi: ['RSI 14 · 1h', 'Wilder RSI from consecutive hourly closes in the last day'],
+    rsi: ['RSI 14 · 1h', 'RSI of the hour that closed last, the same number as on the hourly chart'],
     turnover: [
       'Vol 1h',
       `The last full hour against the average hour of the day before it${usual === null ? '' : `. The middle market here is at ${times(usual)}`}`,

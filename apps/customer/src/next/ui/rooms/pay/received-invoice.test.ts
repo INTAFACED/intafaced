@@ -4,6 +4,7 @@ import {
   recentPayment,
   checkInvoice,
   checkoutIn,
+  datesOf,
   dueDay,
   inspect,
   priceOf,
@@ -23,6 +24,8 @@ const home: BankHome = {
 it('reads the labelled original locally, preserving leading zeroes and rejecting duplicate totals and impossible dates', () => {
   expect(fields).toMatchObject({ account: '0000 0001', reference: 'GB-105', amount: 'GBP 10.01' });
   expect(readInvoice(original + '\nAmount: 999').amount).toBe('');
+  for (const label of ['Recipient', 'Pay to', 'Beneficiary name', 'Landlord'])
+    expect(readInvoice(label + ': Test Cottage').name).toBe('Test Cottage');
   expect(readInvoice('Subtotal: 1\nDate: 4/5/26')).toMatchObject({ amount: '', due: '' });
   expect(dueDay('2027-02-29')).toBeNull();
   expect(priceOf('GBP 1,234.05')).toEqual({ currency: 'GBP', minor: '123405' });
@@ -108,4 +111,12 @@ it('asks for a new yes for the same amount and recipient within one minute', () 
   const cancelled = { ...later, stage: 'cancelled' as const };
   const third = { ...one, id: 'third', dueMs: '0', repeatedFrom: later.id };
   expect(recentPayment([third, cancelled, one], one, 60000)).toBe(one);
+});
+it('says the day printed on the bill beside when its money went and came', () => {
+  const at = String(new Date(2099, 0, 12, 9, 5).getTime());
+  expect(datesOf({ invoiceDueDay: '2099-01-15' })).toBe('Due 15 Jan 2099');
+  expect(datesOf({ invoiceDueDay: '2099-01-15', leftMs: at })).toMatch(/^Due 15 Jan 2099 · sent 12 Jan 2099, 09:05/);
+  // An older transfer has no such day, and then nobody invents one.
+  expect(datesOf({ leftMs: at, arrivedMs: at })).toMatch(/^Sent 12 Jan 2099, .* · arrived 12 Jan 2099/);
+  expect(datesOf({})).toBeNull();
 });

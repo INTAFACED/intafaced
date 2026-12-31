@@ -403,6 +403,30 @@ test('a send from an empty wallet offers the move that is missing, and only wher
   vi.useRealTimers();
 });
 
+// Catches: preparing a hidden room downloading statements for everyone who only looks at a chart.
+test('a month waits for the room to show', () => {
+  const statements = live<readonly Statement[]>([]);
+  const read = vi.spyOn(statements, 'read');
+  const plug = partial<Plug>({ who: signedIn, money: partial<Money>({ statements }) });
+  const root = createRoot(document.createElement('div'));
+  const draw = (ahead: boolean) =>
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Months ahead={ahead} />
+        </HouseIs.Provider>,
+      ),
+    );
+  try {
+    draw(true);
+    expect(read).not.toHaveBeenCalled();
+    draw(false);
+    expect(read).toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
 // Catches: "Save it as a file" lying over the lines of a month on a small Mac (seen at 1440 × 900, 25 Dec 2026).
 test('the file of a month has a row of its own under the figures', () => {
   const month = partial<Statement>({
