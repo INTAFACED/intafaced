@@ -1,3 +1,4 @@
 const p = t.page;
-await t.snap('bought2');
-print((await p.locator('body').innerText()).match(/[^\n]*(auto-sell|Auto-sell|You own|You bought|Sell)[^\n]*/g));
+await p.getByRole('button',{name:/^Solana.*1\.65/}).first().click().catch(async()=>{ await p.getByText('Solana',{exact:true}).first().click(); }); await p.waitForTimeout(3000);
+await t.snap('holding');
+print(await kit.pressable(p).then(x=>x.slice(-1500)));
