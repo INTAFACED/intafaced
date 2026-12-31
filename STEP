@@ -25,7 +25,7 @@ const press = async (name) => pg.locator('.tellme button').filter({ hasText: nam
 const lead = () => pg.evaluate(() => [...document.querySelectorAll('.sh .lead')].map((e) => e.innerText).join(' || '));
 const coin = async (c) => { await pg.goto(pg.url().replace(/^(https?:\/\/[^/]+).*/, '$1/coin/' + c)); await pg.waitForTimeout(5000); };
 const alertOn = async () => { await pg.getByRole('button', { name: 'Tell me at a price' }).first().click({ timeout: 8000 }); await pg.waitForTimeout(1500); await pg.getByRole('button', { name: /^Set it$|^Set the alert$/ }).first().click({ timeout: 5000 }); await pg.waitForTimeout(3000); };
-await coin('ETH'); await pg.waitForTimeout(2000); print('here: ' + JSON.stringify(await tellText(pg)));
+await pg.evaluate(() => sessionStorage.removeItem('walk-perm')); await coin('SOL'); await alertOn(); print('second alert: ' + JSON.stringify(await tellText(pg)));
 // A phone with Android, where the browser says no. On this one nothing was ever said yes to.
 await pg.evaluate(() => { window.walkSays = 'denied'; });
 await press('Yes, tell me'); await pg.waitForTimeout(1200);
