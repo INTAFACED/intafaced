@@ -1,7 +1,6 @@
-await page.goto(new URL('/my/card', page.url()).href); await page.waitForTimeout(15000);
-await t.snap('card-room');
-let b=await page.locator('body').innerText(); print(b.slice(b.indexOf('Activity'), b.indexOf('Activity')+500));
-t = await home('phone'); const p=t.page;
-await p.goto(new URL('/my/card', p.url()).href); await p.waitForTimeout(12000);
-await t.snap('card-room');
-b=await p.locator('body').innerText(); print(b.slice(0,400));
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(8000);
+for (const c of ['BTC','ETH']) { try { await t.close(c); print('closed',c); } catch(e) { print(c, e.message.slice(0,200)); } await page.waitForTimeout(3000); }
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(12000);
+await t.snap('money-closed');
+const b=await page.locator('body').innerText(); print(b.slice(b.indexOf('Trading'), b.indexOf('Trading')+600));
+print(await page.locator('button:visible').evaluateAll(es=>es.map(e=>e.innerText.replace(/\n/g,' ')).filter(x=>/cancel|BTC|order/i.test(x))));
