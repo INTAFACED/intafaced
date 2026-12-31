@@ -1,3 +1,2 @@
-const o = page.getByRole('button', { name: /Buy ETH for \$100/ }).first(); await o.scrollIntoViewIfNeeded(); await page.waitForTimeout(800); await t.snap('money-order');
-await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(3000); await t.snap('home');
-return [await o.count(), (await page.locator('body').innerText()).slice(0,1500)].join('\n')
+await page.locator('text=Order from your own wallet >> visible=true').first().click(); await page.waitForTimeout(8000);
+await t.snap('order'); return (await page.locator('body').innerText()).slice(-800)
