@@ -67,6 +67,7 @@ const withTypes = (primaryType: string, types: Readonly<Record<string, unknown>>
   from: `0x${'44'.repeat(20)}`,
   primaryType,
   types,
+  domain: {},
   message: {},
 });
 const typed = (primaryType: string, fields: string): Act => withTypes(primaryType, { [primaryType]: field(fields) });
@@ -205,6 +206,70 @@ it('asks last what its person said about payments, and only for what would be si
   signIn = null;
   expect(await asks(payment)).toBe('signed out');
   expect(pays).not.toHaveBeenCalled();
+});
+
+describe('a loan on their own coins', () => {
+  const said = { amount: '50.5', asset: 'USDC', kind: 'repay', moveKey: 'loan:1' };
+  const THERE = 'string venue,string owner,string subAccount,string signer,string signerRole,string kind,string payload,string nonce';
+  const act = (more: Readonly<Record<string, unknown>> = {}, payload: unknown = said, fields = THERE): Act => ({
+    is: 'typed',
+    from: MINE,
+    primaryType: 'Action',
+    types: { Action: field(fields) },
+    domain: { name: 'INTAFACED Practice', version: '1', chainId: 1_337_000 },
+    message: {
+      venue: 'practice',
+      owner: MINE,
+      subAccount: '',
+      signer: MINE,
+      signerRole: 'owner',
+      kind: 'repay',
+      payload: typeof payload === 'string' ? payload : JSON.stringify(payload),
+      nonce: '7',
+      ...more,
+    },
+  });
+  const lending = (one: Act, at: Date | null = SINCE) => whilePaused({ ...deps, isLent: true })(ME, one, at && { at, sessionId: SESSION });
+
+  it('can be paid back while the account is frozen, by whoever is signed in now, and only where something is lent', async () => {
+    for (const now of [{ now: true, changedAt: BEGAN }, 'nobody can say'] as const) {
+      pause = now;
+      expect(await lending(act())).toBeNull();
+      expect(await lending(act({}, { ...said, expiresAfter: '1798700000000' }), null)).toBeNull();
+    }
+    expect(pays).not.toHaveBeenCalled();
+    pause = { now: true, changedAt: BEGAN };
+    expect(await asks(act())).toBe('frozen');
+    expect(await lending(act(), BEFORE)).toBe('old ticket');
+    signIn = null;
+    expect(await lending(act())).toBe('signed out');
+  });
+  // Catches: money that leaves, or a new loan, by a signature that only looks like a pay-back.
+  it.each<[string, Act]>([
+    ['a new loan', act({ kind: 'borrow' }, { ...said, kind: 'borrow', behind: { asset: 'BTC', most: '1' } })],
+    ['money to an address', act({ kind: 'withdraw' }, { ...said, kind: 'withdraw', destination: SHOP })],
+    ['a payment under its name', act({}, { ...said, kind: 'usd_send', destination: SHOP })],
+    ['its words under another name', act({ kind: 'usd_send' })],
+    ['a field nobody knows', act({}, { ...said, destination: SHOP })],
+    ['an amount below nothing', act({}, { ...said, amount: '-1' })],
+    ['somebody else’s account', act({ owner: SHOP })],
+    ['somebody else who signs', act({ signer: SHOP })],
+    ['a key that trades for them', act({ signerRole: 'agent' })],
+    ['an account below theirs', act({ subAccount: SHOP })],
+    ['words that aren’t any', act({}, 'repay')],
+    ['nothing in them', act({}, 'null')],
+    ['other signed fields', act({}, said, `${THERE},address to`)],
+    ['fewer signed fields', act({}, said, 'string kind,string payload')],
+    ['another act', { ...act(), primaryType: 'Permit' } as Act],
+    ['words for another program', { ...act(), domain: { name: 'Another exchange', version: '1', chainId: 1_337_000 } } as Act],
+    [
+      'words for a contract',
+      { ...act(), domain: { name: 'INTAFACED Practice', version: '1', chainId: 1_337_000, verifyingContract: SHOP } } as Act,
+    ],
+  ])('%s stays while the account is frozen', async (_, one) => {
+    pause = { now: true, changedAt: BEGAN };
+    expect(await lending(one)).toBe('frozen');
+  });
 });
 
 describe('protected money', () => {

@@ -97,6 +97,14 @@ describe('what a freeze leaves', () => {
     const unread = { is: 'unknown', why: '' } as const;
     expect(names(leftOf({ moves, card: unread, bills: unread }, true)).runs).toHaveLength(3);
   });
+  // Catches: somebody who freezes everything and believes that nothing costs them anything any more.
+  it('says that a loan goes on, and where it is paid back', () => {
+    for (const frozen of [true, false])
+      expect(leftOf({ loan: known('149.5') }, frozen).runs).toMatchObject([
+        { name: '$149.50 you borrowed on your coins', more: expect.stringMatching(/interest.*pay it back/), at: { part: 'borrow' } },
+      ]);
+    expect(leftOf({}, true).runs).toEqual([]);
+  });
   // Catches: "frozen" over money that is still on its way out, and a payment that waits standing among those that left.
   it('keeps apart what goes on, what waits and what is over', () => {
     const left = leftOf(

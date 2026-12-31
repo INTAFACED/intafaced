@@ -11,7 +11,7 @@ import type { Connector } from '../../../plug/rooms/ai.ts';
 import { still } from '../../../base/known.ts';
 import { HouseIs, useKnown, type House } from '../../columns/kit.tsx';
 import { AsksToRun, type HoldTo } from './ask.tsx';
-import { commandOf, Connect } from './connect.tsx';
+import { commandOf, Connect, follow } from './connect.tsx';
 import { Idea, useTests } from './idea.tsx';
 import { Accounts, Others, othersOf, Runs, Stops, useRoom, whatOf } from './room.tsx';
 
@@ -555,6 +555,63 @@ it('offers a new file once the five minutes are over', async () => {
   await later(301_000);
   expect(laptop.says()).not.toContain('They match');
   expect(laptop.names()).toContain('Make a new file');
+});
+// Catches: "The five minutes for that file are over" on the laptop, beside an older warning, after the phone said that the words differ (#21566).
+it('says that a connection was ended elsewhere, and not that its time ran out', async () => {
+  const { list, decide, waits, open } = connecting(),
+    laptop = open(),
+    phone = open(true);
+  await laptop.draw();
+  await phone.draw();
+  await laptop.press('Connect your assistant');
+  await waits(CODE);
+  decide.mockResolvedValueOnce({ ok: false, reason: 'unavailable' });
+  await laptop.press('They don’t');
+  expect(laptop.says()).toContain('We couldn’t confirm that this connection is off');
+  await later(60_000);
+  await phone.press('They don’t');
+  await act(async () => list.now({ enabled: true, jobs: [] }));
+  // It stays so after the five minutes, too.
+  for (const passes of [0, 300_000]) {
+    await later(passes);
+    expect(laptop.says()).toContain('Not connected. This connection was ended');
+    expect(laptop.says()).not.toMatch(/five minutes|couldn’t confirm|Two steps/);
+    expect(laptop.names()).toEqual(['Make a new file']);
+    expect(phone.says()).toContain('Not connected. Something else answered');
+  }
+  // What was said of the old one doesn't stand beside the words of the next.
+  const next = { id: ID.replace('7a1c', '8b2d'), until: new Date(Date.now() + 300_000).toISOString(), pairing: CODE };
+  await act(async () => list.now({ enabled: true, jobs: [], invite: next }));
+  for (const one of [laptop, phone]) {
+    expect(one.names()).toContain('They don’t');
+    expect(one.says()).not.toContain('Not connected');
+  }
+});
+it('says that it was connected on another device, and neither that it is off nor that its time ran out', async () => {
+  const { list, waits, open } = connecting(),
+    laptop = open();
+  await laptop.draw();
+  await laptop.press('Connect your assistant');
+  await waits(CODE);
+  await act(async () => list.now({ enabled: true, jobs: [job] }));
+  expect(laptop.says()).toContain('It was connected meanwhile');
+  expect(laptop.says()).not.toMatch(/five minutes|Not connected/);
+});
+it('says that the time ran out where it did, also when the service took it from the list first', async () => {
+  const { list, waits, open } = connecting(),
+    laptop = open();
+  await laptop.draw();
+  await laptop.press('Connect your assistant');
+  await waits(CODE);
+  await later(299_000);
+  await act(async () => list.now({ enabled: true, jobs: [] }));
+  expect(laptop.says()).toContain('The five minutes for that file are over.');
+  expect(laptop.says()).not.toContain('was ended');
+});
+it('says nothing of an end while the list can’t be read', () => {
+  const was = { id: ID, ends: NOW + 300_000, made: null, beside: [], over: null };
+  expect(follow(was, { is: 'unknown', why: '' }, NOW + 60_000)).toBe(was);
+  expect(follow(was, { is: 'unknown', why: '' }, NOW + 300_000)?.over).toBe('time');
 });
 it('writes one line that any assistant can start, with nothing secret in it', () => {
   expect(commandOf('intafaced-7a1c8a52.mjs')).toBe('node "$HOME/Downloads/intafaced-7a1c8a52.mjs"');

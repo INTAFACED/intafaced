@@ -135,7 +135,7 @@ const beside = (elsewhere: readonly Elsewhere[], which: Elsewhere['counts']): Co
   elsewhere.filter(({ counts }) => counts === which).map(({ at, units, back }) => ({ at: Date.parse(at), units: units - back }));
 const HOUR_MS = 3_600_000;
 /** When a payment that is agreed to at `from` begins. The first of one a day begins when it was made, and signing takes a while: the next is a day after that. */
-const startsAt = (validFrom: string | null, from: number): number => {
+export const startsAt = (validFrom: string | null, from: number): number => {
   const says = validFrom === null ? 0 : Date.parse(validFrom);
   return says > from - HOUR_MS ? says : from;
 };

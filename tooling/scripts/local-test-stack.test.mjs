@@ -663,6 +663,7 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
         { chainId: 421614, token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5', to: '0x08cfc1b6b2dcf36a1480b99353a354aa8ac56f89' },
       ],
       spending: 'TEST',
+      savings: 'TEST',
     });
     // Catches: the exchange takes money in somewhere else one day, and stopping payments stops what goes to trading.
     const exchange = ['core', 'http-server']

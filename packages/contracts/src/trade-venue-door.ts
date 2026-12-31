@@ -451,11 +451,14 @@ export const venueLoanSchema = z.object({
       pledged: decimalSchema,
       price: decimalSchema.nullable(),
       room: decimalSchema.nullable(),
+      soldBelow: decimalSchema,
+      sellsAt: decimalSchema,
     }),
   ),
   sells: z.object({ fall: decimalSchema.nullable(), price: decimalSchema.nullable() }).nullable(),
 });
 export type VenueLoan = z.infer<typeof venueLoanSchema>;
+export const venueLoanReadSchema = asOf(venueLoanSchema);
 
 export const venueBalanceSchema = unsignedBalance.or(bookedDebt);
 export type VenueBalance = z.infer<typeof venueBalanceSchema>;

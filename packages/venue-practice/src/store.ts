@@ -19,7 +19,7 @@ import {
   type UserVenueWithdrawal,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
-import { moneyIn, newAccount, type AccountState, type OwedFunding, type PlacedOrder } from './account.js';
+import { midnightOf, moneyIn, newAccount, type AccountState, type OwedFunding, type PlacedOrder } from './account.js';
 import type { LentBook } from './books.js';
 import { orderKey } from './change.js';
 import { freeze, thaw } from './codec.js';
@@ -475,6 +475,27 @@ export class PracticeStore {
 
   ownMoves(no: number): UserVenueOwnMove[] {
     return this.rows('SELECT body FROM own_moves WHERE account = ? ORDER BY at, id', no).map((r) => thaw(text(r, 'body')));
+  }
+
+  /** What the loan of an account cost, one line for each day (UTC), at the last hour that was counted of it. */
+  loanCosts(no: number, asset: string): UserVenueOwnMove[] {
+    const days = new Map<number, { amount: Amount; at: number }>();
+    for (const r of this.rows("SELECT ref, amount FROM loan_entries WHERE account = ? AND ref LIKE 'interest:%' ORDER BY seq", no)) {
+      const hour = Number(text(r, 'ref').slice('interest:'.length));
+      // The hour that ends at midnight belongs to the day before.
+      const day = midnightOf(hour - 1);
+      days.set(day, { amount: add(days.get(day)?.amount ?? ZERO, BigInt(text(r, 'amount'))), at: hour });
+    }
+    return [...days].map(([day, { amount, at }]) => ({
+      moveId: `loan-interest:${no}-${new Date(day).toISOString().slice(0, 10)}`,
+      with: 'interest',
+      direction: 'out',
+      asset,
+      amount,
+      place: '',
+      movedAt: new Date(at),
+      debt: amount,
+    }));
   }
 
   ownMoveAsked(no: number, asked: string): UserVenueOwnMove | null {
