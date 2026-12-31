@@ -84,7 +84,8 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
     amount: toAmount(BigInt(p.units)),
     note: p.note,
     from: personOf(p.from_now, p.from_handle, pays),
-    to: personOf(p.to_now, p.to_handle, p.to_user === me),
+    to: p.to_user === null ? { handle: null, handleThen: null, me: false } : personOf(p.to_now, p.to_handle, p.to_user === me),
+    ...(p.to_user === null ? { toAddress: p.to_wallet } : {}),
     changed: pays && (state === 'to_sign' || state === 'asked') ? otherPerson(p.to_user, p.others) : null,
     // That somebody hasn't enough is theirs alone.
     waitsFor: !pays
