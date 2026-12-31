@@ -1,4 +1,4 @@
 const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,900)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
-await tried('wallet', async () => { await page.goto(kit.PUBLIC + '/markets'); await page.waitForTimeout(4000); const c = page.getByRole('dialog', { name: 'Done' }); out.push('dialog: ' + (await c.count() ? (await kit.squash(c.first())).slice(0, 300) : 'none')); await page.keyboard.press('Escape'); await page.waitForTimeout(1200); await page.getByText('Ethereum', { exact: true }).filter({ visible: true }).first().click({ timeout: 15000 }); await page.waitForTimeout(2500); await page.getByRole('button', { name: 'Sell', exact: true }).filter({ visible: true }).first().click(); await page.waitForTimeout(2500); await t.snap('a2-sell'); return [page.url(), String(await kit.pressable(page)).slice(0, 1600)]; });
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1500)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 400)); } };
+await tried('where', async () => { await t.snap('a3'); return [page.url(), String(await kit.pressable(page)).slice(0, 1300)]; });
 return out.join('\n');
