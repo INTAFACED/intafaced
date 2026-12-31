@@ -1,5 +1,4 @@
-await t.go('/home').catch(async()=>{ await page.getByRole('tab',{name:'Home'}).click(); });
-await page.waitForTimeout(1500);
-await page.getByRole('button', {name:/Order from your own wallet/}).first().click(); await page.waitForTimeout(8000);
-await t.snap('ownorder');
-return {path:new URL(page.url()).pathname, body:(await kit.squash(page.locator('body'))).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(0,2000), p:(await kit.pressable(page)).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(0,1500)};
+await page.getByRole('button', {name:/Show that it’s your wallet/}).click(); await page.waitForTimeout(8000);
+await page.getByRole('tab',{name:'At a price'}).last().click(); await page.waitForTimeout(4000);
+await t.snap('atprice');
+return {body:(await kit.squash(page.locator('[role=dialog]').last())).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(-900), p:(await kit.pressable(page)).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(0,1500)};
