@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
  * "None", "still being read" and "not known" are three answers. For every state of what goes on beside the account, no sentence is calmer than the truth:
- * "nothing is open", "you can go" and an amount somebody can lose are only said by an answer of now (project-state#5988). TEST figures.
+ * "nothing is open", "you can go" and an amount somebody can lose are only said by an answer of now. TEST figures.
  */
 import './ui/desk/no-owner-stacks.testkit.ts';
 import { act } from 'react';
@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { alsoNow, alsoOf, holdsNone, walkBeside } from './base/also';
 import { Command } from './base/command';
 import type { Account, Exit, Known, Live, Plug, Position, Quote } from './plug';
-import type { AlonePart, AloneRun } from './plug/alone';
+import type { AloneRun } from './plug/alone';
 import type { Also } from './plug/also';
 import type { WalletOrder } from './plug/from-wallet';
 import type { Asset, Found, MarketsPart } from './plug/markets';
