@@ -1,3 +1,6 @@
 try{
-print('L menus',(await page.getByRole('button').allInnerTexts()).filter(l=>/rent|bill|Yourself|Pay yourself|Friday/i.test(l)));await t.shield('L','32-on-money');await t.views.P.go('/my/pay');await t.p.waitForTimeout(2200);print('PHONE',(await t.facts('P',null))[2].slice(520,1060));await t.shield('P','32-pay');await t.tap('P','Pay an invoice');await t.p.waitForTimeout(1550);await t.shield('P','33-bank');print('FORM',(await t.facts('P',null))[2].slice(0,710),await t.fields('P'));
+await t.press('L',/^Pay yourself/);await page.waitForTimeout(1300);print('PLAN',(await t.plan('L')).slice(0,516));
+t.invoice='Invoice: RENT-POWER-734\nRecipient: Test Apartment\nBank code: 000000000\nAccount: 0000000001\nTotal: USD 160.00\nDue date: 2027-01-02';
+await t.p.locator('textarea:visible').first().fill(t.invoice);await t.p.waitForTimeout(1500);await t.shield('P','34-power');print('INVOICE',(await t.facts('P',null))[2].slice(0,854),await t.fields('P'));print('OPTIONS',(await t.facts('P',null))[4].slice(-425));
+if((await t.plan('L')).includes('Rent · $800.00')&&await t.button('L','Cancel bill').isVisible()){await t.press('L','Cancel bill');await page.waitForTimeout(800);print('CHOICE',(await t.plan('L')).slice(0,565));await t.photo('L','35-cancel-review')}
 }catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
