@@ -310,7 +310,15 @@ describe('a payment that savings help with', () => {
       says = (amount: string, free: string, more: Partial<SavingsNow>) =>
         withSavings(there, { wallet: { free }, fresh: on(free, { savings, ...more }) }).pay.review(draft({ amount }));
     const waits = { moves, coming: '200', spokenFor: '400' };
-    expect(await says('400', '200', waits)).toMatchObject({ refused: 'next.pay_short' });
+    expect(await says('400', '200', waits)).toMatchObject({
+      refused: 'next.pay_short',
+      words: expect.stringMatching(/^Another payment of yours is waiting for its money from your savings/),
+    });
+    // More than there is at all has nothing to do with the other one.
+    expect(await says('750', '200', waits)).toMatchObject({
+      refused: 'next.pay_short',
+      words: expect.stringMatching(/^There is less to pay with than a moment ago/),
+    });
     expect(await says('300', '200', waits)).toMatchObject({ have: { before: '300', after: '0' } });
     // The $200 are there now, and it still hasn't paid: with too little for both it gives way.
     const told = { savings: { ...savings, worth: '300' }, moves: [], coming: '0', spokenFor: '400' };
