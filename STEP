@@ -1,3 +1,2 @@
-print('BEFORE',(await body(q)).slice(-260)); globalThis.nav=[]; q.on('request',r=>r.isNavigationRequest()&&nav.push(new Date().toISOString().slice(14,23)+' asks '+r.url())); 
-await freeze().catch(e=>print(no(e))); for(let i=0;i<20&&!q.url().includes('redirect');i++) await kit.wait(500); await kit.wait(1500);
-print('PHONE +',Date.now()-frozeAt,q.url(),(await body(q)).slice(-420)); await PH.snap('1-phone-signed-out'); print(nav.join('\n')); print('LAPTOP',(await body()).slice(-330)); await t.snap('1-laptop-froze');
+await home().catch(e=>print('home',no(e).slice(0,100))); print(page.url(),kit.bookLine(await kit.venueBook(user)));
+await page.addInitScript(()=>{ globalThis.__seen=[]; const go=()=>{ const x=document.querySelector('.py-can')?.innerText.replace(/\s+/g,' '); const s=globalThis.__seen; if(x!==undefined&&s.at(-1)?.[1]!==x) s.push([Math.round(performance.now()),x]); requestAnimationFrame(go); }; requestAnimationFrame(go); });
