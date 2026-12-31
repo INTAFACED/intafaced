@@ -1,7 +1,4 @@
 const out=await (async()=>{
-globalThis.b = await kit.another();
-await b.t.go('/money'); await b.t.draws(30);
-await b.t.page.getByRole('button', {name: /^Pay somebody/}).click().catch(()=>{}); await b.t.draws(60); await b.t.snap('second');
-return Object.keys(b).join(' ') + '\n' + (await b.t.page.locator('body').innerText()).match(/You are @\S+/)?.[0]
+return Object.keys(globalThis.b||{}).join(' ')+' | '+String(kit.another).slice(500,1500)
 
 })(); throw new Error("SAY "+String(out))
