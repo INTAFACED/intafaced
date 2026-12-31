@@ -61,3 +61,16 @@ it('leaves only once the person has stopped typing or gone, never while an answe
   leftUnanswered();
   expect(heard).toEqual(['heat map', 'another thing']);
 });
+it('leaves in its time also while every price has the box read the same line again', () => {
+  for (let at = 0; at < 2_400; at += 400) {
+    // The box forgets what stood there, reads it anew and finds no answer again.
+    answered();
+    unanswered('paint my chart purple', []);
+    vi.advanceTimersByTime(400);
+  }
+  expect(heard).toEqual([]);
+  answered();
+  unanswered('paint my chart purple', []);
+  vi.advanceTimersByTime(100);
+  expect(heard).toEqual(['paint my chart purple']);
+});
