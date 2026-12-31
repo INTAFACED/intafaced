@@ -67,7 +67,7 @@ it('a phone form with several targets has their rows and no price beside them', 
     manyTargets: live(true),
     markets: live([some<Market>({ id: 'BTC-PERP', base: 'BTC', quote: 'USDC', kind: 'perp', priceStep: () => '1' })]),
     quote: () => live(some<Quote>({ mark: '50000' })),
-    candles: () => live<readonly Candle[]>([]),
+    candles: () => ({ ...live<readonly Candle[]>([]), older: async () => false }),
     preview: () => some<Preview>({ problems: [] }),
     daily: some<MarketsPart>({
       assets: live([]),
