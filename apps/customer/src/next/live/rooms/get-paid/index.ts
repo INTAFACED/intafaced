@@ -1,0 +1,398 @@
+/**
+ * Getting paid, joined to its service. Who does something is whoever is signed in, and what they sign is held against what stood on the page first: the
+ * amount, whose wallet it goes to, the days and the numbers. Every call can be made twice: a form has one id from the moment it was opened, and a payment
+ * is known to the service before anybody signs it, so a lost answer is asked for again and never makes a second one.
+ */
+import {
+  BACKS_CREATE,
+  BACK_SIGN,
+  BUYS_CREATE,
+  BUY_SIGN,
+  BUY_STAY,
+  BUY_STOP,
+  BUY_STOP_SIGN,
+  BUY_WORDS,
+  GROUPS_CREATE,
+  MORNING_READ,
+  MEMBERS_BRING,
+  OFFERS_CREATE,
+  MEMBERS_READ,
+  OFFER_CHANGE,
+  PAGE_READ,
+  PRACTICE_CHAT,
+  PRACTICE_DOLLARS,
+  PRACTICE_PEOPLE,
+  type Morning,
+  type Page,
+  type Purchase,
+  type Signed,
+  type ToSign,
+} from '@intafaced/get-paid-contract';
+import type { HttpTransport, ProcedureRecord } from '@intafaced/contracts/procedure';
+import type { ZodType } from 'zod';
+import { walletTypedData } from '../../../../features/trade/venue-api';
+import type { ApiResult } from '../../../../shared/api';
+import { wrongToBuy, wrongToGiveBack, wrongToStop, type Read } from '../../../get-paid/may-sign';
+import type { Live, Refused } from '../../../plug';
+import type { Done, GetPaidPart } from '../../../plug/rooms/get-paid';
+import { cell } from '../../cell';
+import { said } from '../../orders/words';
+import type { Reading } from '../../services';
+import { live, LOADING, perKey, type Answer, type Get, type Store } from '../../store';
+import type { RoomDeps } from '../index';
+
+const MODULE = 'get-paid',
+  AWAY = 'Getting paid can’t be reached right now.',
+  /** Between two reads while somebody looks. A payment has arrived within seconds, and that is what they wait for. */
+  EVERY_MS = 3_000,
+  AWAY_MS = 20_000,
+  /** The network needs a moment after a press, so it is read again then and not at its next turn. */
+  AFTER_MS = [700, 2_000],
+  TRIES_MS = [800, 2_500];
+const no = (refused: string, words: string): Refused => ({ refused, words });
+const OTHER = no('next.other_account', 'Another account is open now. Nothing was sent.');
+const NO_WALLET = no('next.no_wallet', 'Open your wallet first. Nothing was signed.');
+
+type Call<T> = ProcedureRecord & HttpTransport & { readonly output: ZodType<T> };
+const unknown = (r: ApiResult<unknown>): boolean => !r.ok && (r.reason === 'uncertain' || r.reason === 'unreachable');
+
+/** One id for one form of one person. */
+async function idOf(...of: readonly unknown[]): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`get-paid:form:${JSON.stringify(of)}`)),
+    hex = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0, 8), hex.slice(8, 12), `4${hex.slice(13, 16)}`, `8${hex.slice(17, 20)}`, hex.slice(20, 32)].join('-');
+}
+
+export function createGetPaid(
+  deps: Pick<RoomDeps, 'api' | 'userId' | 'address' | 'sign' | 'alone' | 'read' | 'again' | 'moved'>,
+  { origin = () => location.origin, wait = (ms: number) => new Promise<void>((go) => setTimeout(go, ms)) } = {},
+): GetPaidPart {
+  const { userId } = deps;
+  const ask = async <T>(call: Call<T>, params: Record<string, string> = {}, body?: unknown, signal?: AbortSignal): Promise<ApiResult<T>> =>
+    deps.api().scopedRest(
+      MODULE,
+      call.path.replace(/:(\w+)/g, (_, name: string) => encodeURIComponent(params[name] ?? '')),
+      call.output,
+      { method: call.method, ...(call.method === 'POST' ? { body: body ?? {} } : {}), ...(signal ? { signal } : {}) },
+    );
+  /** The same call again is the same thing, so an answer that got lost is asked for again. */
+  const sure = async <T>(call: Call<T>, params: Record<string, string>, body?: unknown): Promise<Done<T>> => {
+    let last = await ask(call, params, body);
+    for (const ms of TRIES_MS) {
+      if (!unknown(last)) break;
+      await wait(ms);
+      last = await ask(call, params, body);
+    }
+    return last.ok
+      ? { done: last.data }
+      : no(last.code ?? `next.${last.reason}`, said(last.message, 'This can’t be reached right now. Try again in a moment.'));
+  };
+
+  // ---- what there is
+  const whose = (get: Get): string => get(userId) ?? '';
+  const keyOf = (user: string, what: string): string => `next-get-paid:${user}:${what}`;
+  const answer = <T>(one: Reading<T>): Answer<T> =>
+    one.data !== null
+      ? { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) }
+      : one.failure
+        ? { missing: 'unread', why: said(one.failure.message, AWAY) }
+        : LOADING;
+  const reading = <T>(user: string, what: string, call: Call<T>, params: Record<string, string> = {}): Store<Reading<T>> =>
+    deps.read(keyOf(user, what), (signal) => ask(call, params, undefined, signal), EVERY_MS, AWAY_MS);
+  const theirs = <T>(what: string, call: Call<T>, params?: Record<string, string>): Live<T> =>
+    live(whose, (get): Answer<T> => {
+      const user = get(userId);
+      return user === null
+        ? { missing: 'unread', why: 'Sign in to get paid.', over: true }
+        : answer(get(reading(user, what, call, params)));
+    });
+  const morning: Live<Morning> = theirs('morning', MORNING_READ);
+  const membersOf = perKey((offer) => {
+    const all = theirs(`members:${offer}`, MEMBERS_READ, { id: offer });
+    return live(whose, (get) => {
+      const now = get(all);
+      return 'value' in now
+        ? { value: now.value.members, at: now.at, late: now.is === 'old' }
+        : now.is === 'loading'
+          ? LOADING
+          : { missing: 'unread' as const, why: now.why };
+    });
+  });
+  const pageOf = perKey((code) =>
+    live(
+      () => code,
+      (get) => answer(get(reading('', `page:${code}`, PAGE_READ, { code }))),
+    ),
+  );
+  const look = (...more: string[]): void => {
+    const user = userId.read();
+    if (user !== null) deps.again(keyOf(user, 'morning'), ...more.map((what) => keyOf(user, what)));
+  };
+  const lookSoon = (...more: string[]): void => {
+    look(...more);
+    for (const ms of AFTER_MS) void wait(ms).then(() => look(...more));
+  };
+
+  // ---- one thing at a time
+  const doing = cell<string | null>({ is: 'known', value: null, at: 0 });
+  const does = (words: string | null): void => doing.set({ is: 'known', value: words, at: 0 });
+  let busy = false;
+  const act = async <T>(words: string, work: (user: string) => Promise<Done<T>>): Promise<Done<T>> => {
+    const user = userId.read();
+    if (user === null) return no('next.sign_in', 'Sign in first.');
+    if (busy) return no('next.busy', 'Something else is still being done. Wait a moment.');
+    busy = true;
+    does(words);
+    try {
+      return await work(user);
+    } catch {
+      return no('next.broke', 'Something went wrong here. Look at it again before you try again.');
+    } finally {
+      busy = false;
+      does(null);
+    }
+  };
+  /** Whoever signs is alone at it with this wallet, in every tab. */
+  const withWallet = async <T>(work: (wallet: string) => Promise<Done<T>>): Promise<Done<T>> => {
+    const wallet = deps.address.read();
+    if (wallet === null) return NO_WALLET;
+    const was = await deps.alone(wallet, () => work(wallet));
+    return was === null ? no('next.busy', 'Your wallet is busy in another tab. Finish there first.') : was.done;
+  };
+  async function signAll(all: readonly ToSign[], user: string, wallet: string): Promise<readonly Signed[] | Refused> {
+    const done: Signed[] = [];
+    for (const [i, { id, typedData }] of all.entries()) {
+      if (userId.read() !== user || deps.address.read() !== wallet) return OTHER;
+      does(all.length === 1 ? 'Say yes in your wallet' : `Say yes in your wallet, ${i + 1} of ${all.length}`);
+      const is = await deps.sign(
+        { kind: 'typedData', typedData: walletTypedData(typedData as Parameters<typeof walletTypedData>[0]) },
+        typedData.domain.chainId,
+      );
+      if (is.status === 'signed') done.push({ id, signature: is.signature });
+      else if (is.status === 'rejected') return no('next.wallet_rejected', 'You turned it down in your wallet. Nothing left.');
+      else return no('next.wallet_failed', is.status === 'failed' ? is.message : 'Your wallet didn’t sign it. Nothing left.');
+    }
+    return userId.read() === user ? done : OTHER;
+  }
+
+  // ---- whoever buys
+  const freshPage = async (code: string): Promise<Done<Page>> => sure(PAGE_READ, { code });
+  /** What it says is signed is what the person read, or nothing is signed. */
+  const signed = async ({
+    user,
+    wallet,
+    purchase,
+    toSign,
+    read,
+  }: {
+    user: string;
+    wallet: string;
+    purchase: Purchase;
+    toSign: readonly ToSign[];
+    read: Read;
+  }): Promise<Done<Purchase>> => {
+    const wrong = await wrongToBuy(toSign, purchase, read);
+    if (wrong !== null) return no('next.differs', wrong);
+    const signatures = await signAll(toSign, user, wallet);
+    if ('refused' in signatures) return signatures;
+    does('Sending it');
+    const done = await sure(BUY_SIGN, { id: purchase.id }, { signatures });
+    lookSoon();
+    if ('done' in done) deps.moved();
+    return done;
+  };
+  const buy: GetPaidPart['buy'] = (page, { months, opened, invite }) =>
+    act('Getting it ready', (user) =>
+      withWallet(async (wallet) => {
+        const id = await idOf(user, 'buy', page.code, opened),
+          made = await sure(BUYS_CREATE, { code: page.code }, { id, ...(invite === undefined ? {} : { invite }) });
+        if (!('done' in made)) return made;
+        const { purchase } = made.done;
+        // It was pressed before, and only the answer got lost.
+        if (purchase.state !== 'to_sign') return { done: purchase };
+        if (purchase.amount !== page.amount) {
+          deps.again(keyOf('', `page:${page.code}`));
+          return no('next.price_changed', 'The price has just changed. Look at it again. Nothing was signed.');
+        }
+        return signed({
+          user,
+          wallet,
+          purchase,
+          toSign: made.done.toSign.slice(0, page.kind === 'member' ? Math.max(1, months) : 1),
+          read: {
+            wallet,
+            to: page.leader.wallet,
+            amount: page.amount,
+            every: page.every,
+            network: page.network,
+            freeDays: page.freeDays,
+            invited: invite !== undefined,
+          },
+        });
+      }),
+    );
+  const readOf = async (purchase: Purchase, wallet: string): Promise<Done<Read>> => {
+    const page = await freshPage(purchase.code);
+    if (!('done' in page)) return page;
+    const { network } = page.done;
+    // Whose link it is was read when it was bought. A page that names another wallet now is somebody else's.
+    if (page.done.leader.wallet.toLowerCase() !== purchase.leader.wallet.toLowerCase())
+      return no('next.differs', 'This pays another wallet than before. Nothing was signed.');
+    return { done: { wallet, to: purchase.leader.wallet, amount: purchase.amount, every: purchase.every, network, freeDays: 0 } };
+  };
+  const renew: GetPaidPart['renew'] = (purchase, months) =>
+    act('Getting it ready', (user) =>
+      withWallet(async (wallet) => {
+        const words = await sure(BUY_WORDS, { id: purchase.id });
+        if (!('done' in words)) return words;
+        const { purchase: now, toSign: all } = words.done;
+        if (now.amount !== purchase.amount) {
+          look();
+          return no('next.price_changed', 'The price has just changed. Look at it again. Nothing was signed.');
+        }
+        const read = await readOf(now, wallet);
+        if (!('done' in read)) return read;
+        // Months at the old price are signed anew before any that nobody has signed yet.
+        const lower = all.filter(({ id }) => now.payments.some((p) => p.id === id && p.state !== 'to_sign')).length,
+          toSign = all.slice(0, Math.max(lower, months));
+        return toSign.length === 0 ? { done: now } : signed({ user, wallet, purchase: now, toSign, read: read.done });
+      }),
+    );
+  const mine = (id: string): Purchase | null => {
+    const now = morning.read();
+    return 'value' in now ? (now.value.buys.find((p) => p.id === id) ?? null) : null;
+  };
+  const stop: GetPaidPart['stop'] = (purchase) =>
+    act('Stopping', async (user) => {
+      // From this call on nothing more is sent, whatever the wallet says.
+      const words = await sure(BUY_STOP, { id: purchase.id });
+      if (!('done' in words)) return words;
+      lookSoon();
+      const { toSign } = words.done;
+      if (toSign.length === 0) return { done: mine(purchase.id) };
+      const done = await withWallet(async (wallet) => {
+        const read = await readOf(purchase, wallet);
+        if (!('done' in read)) return read;
+        const wrong = await wrongToStop(toSign, purchase, read.done);
+        if (wrong !== null) return no('next.differs', wrong);
+        const signatures = await signAll(toSign, user, wallet);
+        return 'refused' in signatures ? signatures : sure(BUY_STOP_SIGN, { id: purchase.id }, { signatures });
+      });
+      lookSoon();
+      return 'done' in done
+        ? done
+        : no(done.refused, 'It is stopped here, and we send nothing more of it. Your wallet hasn’t confirmed it yet.');
+    });
+
+  // ---- whoever gets paid
+  const make: GetPaidPart['make'] = ({ opened, ...offer }) =>
+    act('Making your link', async (user) => {
+      const { dueAt, ...rest } = { dueAt: undefined, ...offer };
+      const id = await idOf(user, 'offer', opened, offer),
+        done = await sure(OFFERS_CREATE, {}, { id, ...rest, ...(dueAt === undefined ? {} : { dueAt: new Date(dueAt).toISOString() }) });
+      look();
+      return done;
+    });
+  const change: GetPaidPart['change'] = (offer, to) =>
+    act('Changing it', async () => {
+      const done = await sure(OFFER_CHANGE, { id: offer }, to);
+      look(`members:${offer}`);
+      return done;
+    });
+  const connect: GetPaidPart['connect'] = (chat, opened) =>
+    act('Calling the doorman', async (user) => {
+      const done = await sure(GROUPS_CREATE, {}, { id: await idOf(user, 'group', chat, opened), chat });
+      look();
+      return done;
+    });
+  const bring: GetPaidPart['bring'] = (offer, people) =>
+    act('Bringing them in', async () => {
+      const done = await sure(
+        MEMBERS_BRING,
+        { id: offer },
+        { people: people.map(({ name, paidUntil }) => ({ name, paidUntil: new Date(paidUntil).toISOString() })) },
+      );
+      look(`members:${offer}`);
+      return 'done' in done ? { done: done.done.members } : done;
+    });
+  const giveBack: GetPaidPart['giveBack'] = (payment, amount, opened) =>
+    act('Getting it ready', (user) =>
+      withWallet(async (wallet) => {
+        const id = await idOf(user, 'back', payment.id, amount, opened),
+          made = await sure(BACKS_CREATE, { id: payment.id }, { id, amount });
+        if (!('done' in made)) return made;
+        const { back, toSign } = made.done;
+        if (toSign.length === 0) return { done: back };
+        const now = morning.read();
+        if (!('value' in now)) return no('next.unread', AWAY);
+        const wrong = await wrongToGiveBack(toSign, payment, { wallet, amount, network: now.value.network });
+        if (wrong !== null) return no('next.differs', wrong);
+        const signatures = await signAll(toSign, user, wallet);
+        if ('refused' in signatures) return signatures;
+        does('Sending it back');
+        const done = await sure(BACK_SIGN, { id: back.id }, { signatures });
+        lookSoon();
+        if ('done' in done) deps.moved();
+        return done;
+      }),
+    );
+
+  // ---- where the money isn't real
+  /** Whoever leads a group and whoever buys on the page without an account aren't one person in the chat, also in one browser. */
+  const accountOf = async (user: string): Promise<string> => {
+    const { browserKey } = await import('../../../pay-page/calls');
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`get-paid:chat:${browserKey()}:${user}`));
+    return btoa(String.fromCharCode(...new Uint8Array(hash)))
+      .replaceAll('+', '-')
+      .replaceAll('/', '_')
+      .replaceAll('=', '');
+  };
+  const signedInAs = async <T>(work: (user: string) => Promise<Done<T>>): Promise<Done<T>> => {
+    const user = userId.read();
+    return user === null ? no('next.sign_in', 'Sign in first.') : work(user);
+  };
+
+  return {
+    morning,
+    members: membersOf,
+    page: pageOf,
+    doing,
+    urlOf: (code, invite) => `${origin()}/pay/${code}${invite ? `?for=${encodeURIComponent(invite)}` : ''}`,
+    make,
+    change,
+    connect,
+    bring,
+    giveBack,
+    buy,
+    renew,
+    stop,
+    stay: (purchase) =>
+      act('One moment', async () => {
+        const done = await sure(BUY_STAY, { id: purchase.id });
+        look();
+        return done;
+      }),
+    practice: {
+      chat: (door, what) =>
+        signedInAs(async (user) => {
+          const done = await sure(PRACTICE_CHAT, {}, { door, account: await accountOf(user), do: what });
+          if (what !== 'look') lookSoon();
+          return done;
+        }),
+      people: (offer) =>
+        signedInAs(async () => {
+          const done = await sure(PRACTICE_PEOPLE, { id: offer });
+          lookSoon(`members:${offer}`);
+          return 'done' in done ? { done: done.done.coming } : done;
+        }),
+      dollars: (amount) =>
+        signedInAs(async () => {
+          const wallet = deps.address.read();
+          if (wallet === null) return NO_WALLET;
+          const done = await sure(PRACTICE_DOLLARS, {}, { wallet, ...(amount === undefined ? {} : { amount }) });
+          deps.moved();
+          return 'done' in done ? { done: done.done.has } : done;
+        }),
+    },
+  };
+}

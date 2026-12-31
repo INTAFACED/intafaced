@@ -127,9 +127,14 @@ const invoiceOf = (o: OfferRow) =>
     ? null
     : { number: o.number, to: o.bill_to, lines: o.lines, dueAt: o.due_at.toISOString() };
 
+const networkOf = ({ network: { at }, settings }: App) => ({
+  name: at.name,
+  chainId: at.chainId,
+  token: at.token,
+  coin: settings.GET_PAID_COIN,
+});
 export async function pageOf(app: App, offer: OfferRow, { group, shut }: { group: GroupRow | null; shut: Page['shut'] }): Promise<Page> {
   const leader = await leaders(app, [offer]);
-  const { at } = app.network;
   return {
     code: offer.code,
     kind: offer.kind,
@@ -142,7 +147,7 @@ export async function pageOf(app: App, offer: OfferRow, { group, shut }: { group
     group: group === null ? null : { chat: group.chat, title: group.title, ready: group.chat_id !== null && group.trouble === null },
     invoice: invoiceOf(offer),
     shut,
-    network: { name: at.name, chainId: at.chainId, token: at.token, coin: app.settings.GET_PAID_COIN },
+    network: networkOf(app),
     practice: app.practice !== null,
   };
 }
@@ -278,7 +283,8 @@ export async function offerViews(app: App, offers: readonly OfferRow[], known?: 
   });
 }
 
-const MOST_CAME = 300;
+const MOST_CAME = 300,
+  MOST_READ = 5_000;
 /** Everything in it is read from the same rows, so the sum on top is always the sum of its lines. */
 export async function morningOf(app: App, me: string, since: Date): Promise<Morning> {
   const { sql } = app;
@@ -287,7 +293,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
   const [offers, groups, mine, bought] = await Promise.all([
     sql<OfferRow[]>`SELECT * FROM offers WHERE owner = ${me} ORDER BY created_at DESC LIMIT 200`,
     sql<GroupRow[]>`SELECT * FROM groups WHERE owner = ${me} ORDER BY created_at DESC LIMIT 20`,
-    wholes(sql, sql`o.owner = ${me}`, 5_000),
+    wholes(sql, sql`o.owner = ${me}`, MOST_READ),
     wholes(sql, sql`m.user_id = ${me}`, 100),
   ]);
   const judged = mine.map((w) => ({ w, v: verdictOn(app, w) }));
@@ -301,6 +307,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
     id: p.id,
     member: w.member.id,
     from: w.member.name,
+    wallet: p.from_wallet,
     for: w.offer.title,
     kind: w.offer.kind,
     amount: toAmount(cameUnits(p)),
@@ -321,7 +328,8 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
   return {
     since: since.toISOString(),
     asOf: app.head === null ? null : iso(app.head.time),
-    arrived: now === null ? null : toAmount(sumOf(lines.map(({ p }) => cameUnits(p)))),
+    // A sum that misses somebody would be wrong, so then there is none.
+    arrived: now === null || mine.length >= MOST_READ ? null : toAmount(sumOf(lines.map(({ p }) => cameUnits(p)))),
     coming:
       now === null
         ? null
@@ -331,6 +339,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
             certainIn: unsure.length === 0 && going.length === 0 ? null : settles,
           },
     came,
+    more: lines.length - came.length,
     needs: needsOf(judged, { groups, lines }),
     short: judged
       .filter(({ v }) => v.state === 'short' && v.inUntil !== null)
@@ -352,7 +361,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
     buys: (await purchasesOf(app, bought)).filter((p) => p.state !== 'to_sign'),
     practice: app.practice !== null,
     example: app.practice?.example ?? null,
-    coin: app.settings.GET_PAID_COIN,
+    network: networkOf(app),
   };
 }
 

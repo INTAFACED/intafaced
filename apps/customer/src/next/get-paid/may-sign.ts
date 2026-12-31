@@ -2,7 +2,7 @@
  * What a wallet may be asked to sign for something that is bought by its link, whoever buys it: here with an account or on the page without one. The
  * fields of a message are checked by `live/pay/may-sign.ts`. This says whether its days are the ones that the person read. Null: they are.
  */
-import type { Every, Purchase, ToSign } from '@intafaced/get-paid-contract';
+import type { Came, Every, Purchase, ToSign } from '@intafaced/get-paid-contract';
 import { wrongWith } from '../live/pay/may-sign';
 
 const MINUTE = 60_000,
@@ -74,6 +74,24 @@ export async function wrongToBuy(toSign: readonly ToSign[], purchase: Pick<Purch
       when: days.map((d) => ({ from: read.every === null ? null : d.from, until: d.until })),
     }) ?? wrongDays(days, read)
   );
+}
+/** Giving back pays the very wallet that this payment came from: this much, once, within a day. */
+export async function wrongToGiveBack(
+  toSign: readonly ToSign[],
+  payment: Pick<Came, 'wallet'>,
+  read: Pick<Read, 'wallet' | 'amount' | 'network'>,
+): Promise<string | null> {
+  const until = Number(toSign[0]?.typedData.message['validBefore']) * 1000;
+  if (!(until > Date.now() - OFF && until <= Date.now() + DAY + OFF) || !(await theirNumbers(toSign))) return OTHER_DAYS;
+  return wrongWith(toSign, {
+    amount: read.amount,
+    times: 1,
+    from: read.wallet,
+    chainId: read.network.chainId,
+    token: read.network.token,
+    to: payment.wallet,
+    when: [{ from: null, until }],
+  });
 }
 /** Stopping takes back a permission and moves nothing: payments of this very purchase, out of this very wallet, and nothing else. */
 export async function wrongToStop(

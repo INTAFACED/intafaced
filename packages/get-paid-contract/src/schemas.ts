@@ -83,6 +83,9 @@ export const leaderSchema = z.object({
   record: z.string().nullable(),
 });
 
+/** Where the money moves, and in which coin. A wallet signs for this and nothing else. */
+export const networkSchema = z.object({ name: z.string(), chainId: z.number().int(), token: addressSchema, coin: z.string() });
+
 /** What a link opens, for anybody who has it. Nothing in it says who bought. */
 export const pageSchema = z.object({
   code: codeSchema,
@@ -97,7 +100,7 @@ export const pageSchema = z.object({
   invoice: z.object({ number: z.string(), to: z.string(), lines: z.array(lineSchema), dueAt: instantSchema }).nullable(),
   /** Why nothing can be bought now. Null: it can. */
   shut: z.enum(['closed', 'paid', 'overdue', 'door', 'service']).nullable(),
-  network: z.object({ name: z.string(), chainId: z.number().int(), token: addressSchema, coin: z.string() }),
+  network: networkSchema,
   /** Whoever has no wallet can try it with one that this page makes. Only where the money isn't real. */
   practice: z.boolean(),
 });
@@ -234,6 +237,8 @@ export const cameSchema = z.object({
   id: idSchema,
   member: idSchema,
   from: z.string(),
+  /** The wallet it came from, as the network shows it to everybody. What is given back goes there. */
+  wallet: addressSchema,
   for: z.string(),
   kind: offerSchema.shape.kind,
   amount: sumSchema,
@@ -261,7 +266,9 @@ export const morningSchema = z.object({
   asOf: instantSchema.nullable(),
   arrived: sumSchema.nullable(),
   coming: z.object({ amount: sumSchema, count: z.number().int(), certainIn: z.number().int().nullable() }).nullable(),
+  /** The newest of them. `more`: so many others came too, and `arrived` counts them. */
   came: z.array(cameSchema),
+  more: z.number().int(),
   needs: z.array(needsSchema),
   short: z.array(z.object({ member: idSchema, name: z.string(), amount: sumSchema, until: instantSchema })),
   members: z.object({ now: z.number().int(), fresh: z.number().int(), left: z.number().int(), endsSoon: z.number().int() }),
@@ -272,7 +279,7 @@ export const morningSchema = z.object({
   practice: z.boolean(),
   /** In practice: the code of a made-up leader's page, to see how it is to buy. */
   example: codeSchema.nullable(),
-  coin: z.string(),
+  network: networkSchema,
 });
 export type Morning = z.infer<typeof morningSchema>;
 
