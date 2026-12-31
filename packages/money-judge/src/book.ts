@@ -111,6 +111,8 @@ export class Book {
     readonly vault: LinkVault,
   ) {}
 
+  /** What was signed and surely never goes any more by this second, though its own time isn't over: a part knows why. */
+  readonly ended: ((deal: Deal, block: Block) => boolean)[] = [];
   /** How long before its beginning a payment counts as promised already. Without svc-money it counts only from the moment it can leave. */
   soon = SOON;
   /** The parts that have something promised before anybody signs it, and let it go a while after they said no. */
@@ -287,6 +289,7 @@ export class Book {
     return (
       among
         .filter((d) => d.who === who && d.yes && d.over === null && d.validAfter <= now + this.soon && d.validBefore > now)
+        .filter((d) => !this.ended.some((isOver) => isOver(d, block)))
         // Whoever says "as of" an earlier block can know by now that this one never goes any more.
         .filter((d) => !this.isPast(d))
         .filter((d) =>
