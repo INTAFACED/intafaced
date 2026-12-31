@@ -1,9 +1,23 @@
-const set = async (line) => { const h = await home('phone'); await h.ask(line); await h.page.waitForTimeout(3000); await h.page.getByText(/^When |^Tell me when /).last().click(); await h.page.waitForTimeout(4000); return (await h.page.locator('body').innerText()).split('\n').filter(x=>/hear when|waits|can’t|don’t|isn’t/i.test(x)).slice(0,3); };
 const out = {};
-out.alert = await set('alert me when eth below 3000');
-out.wait = await set('if eth goes below 3000, buy $500 stop 2%');
+let h = await home('phone');
+const msg = (await kit.phone()).filter(m=>m.kind==='trade.wait.ready').at(-1);
+await h.page.goto(new URL(msg.href, h.page.url()).href);
+await h.page.waitForTimeout(9000);
+await h.snap('p-from-message');
+out.url = new URL(h.page.url()).pathname;
+out.page = (await h.page.locator('body').innerText()).split('\n').filter(x=>/ETH fell|ETH reached|Let it pass|Review|Take away|500 USDC|Ethereum/i.test(x)).slice(0,8);
 const before = (await kit.phone()).length;
-await kit.price('ETH', 2980);
-for (let i = 0; i < 20 && (await kit.phone()).length < before + 2; i++) await new Promise(r=>setTimeout(r,5000));
+await h.page.getByRole('button', { name: 'Review', exact: true }).first().click();
+await h.page.waitForTimeout(3000);
+const allow = h.page.getByRole('button', { name: 'Allow trading' });
+if (await allow.count()) { await allow.click(); await h.page.waitForTimeout(8000); }
+await h.snap('p-review');
+out.review = (await h.page.locator('[role=dialog]').last().innerText()).slice(0,700);
+const hold = h.page.getByRole('button', { name: /^Hold to long ETH/ });
+await hold.hover(); await h.page.mouse.down(); await h.page.waitForTimeout(2000); await h.page.mouse.up();
+await h.page.waitForTimeout(9000);
+await h.snap('p-sent');
+out.after = (await h.page.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,350);
+for (let i = 0; i < 12 && (await kit.phone()).length <= before; i++) await new Promise(r=>setTimeout(r,5000));
 out.got = (await kit.phone()).slice(before);
 return out;
