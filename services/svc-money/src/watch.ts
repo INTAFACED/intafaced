@@ -48,9 +48,20 @@ export class Watch {
   async look(): Promise<number> {
     const { app } = this;
     const asked = Date.now();
+    let at = 'head';
+    const slow = setInterval(() => app.log.warn({ at, ms: Date.now() - asked }, 'a slow round'), 3_000);
+    try {
+      return await this.whole(asked, (step) => (at = step));
+    } finally {
+      clearInterval(slow);
+    }
+  }
+  private async whole(asked: number, says: (step: string) => void): Promise<number> {
+    const { app } = this;
     const head = await this.head();
     // The first block that is called final since we began. Nothing is certain before the next round.
     if (head === null) return 1;
+    says('open');
     const open = await app.sql<PromiseRow[]>`SELECT * FROM promises WHERE ended IS NULL ORDER BY id`;
     let missed = 0;
     for (let i = 0; i < open.length; i += AT_ONCE) {
@@ -72,8 +83,11 @@ export class Watch {
         }),
       );
     }
+    says(`held after ${open.length}`);
     await this.held(head.final);
+    says('signatures');
     missed += await this.signatures(head.final);
+    says('sends');
     missed += await this.sends(head.final);
     [app.head, app.sawAt] = [head, asked];
     return missed;
@@ -86,7 +100,9 @@ export class Watch {
     const { newest } = said;
     const before = known?.final ?? null;
     if (before !== null && !(await network.under(before, newest)))
-      throw new Error('the newest block doesn’t lie above the last final one: this node is behind, or on a branch that is gone');
+      throw new Error(
+        `the newest block ${newest.number} ${newest.hash} doesn’t lie above the last final one ${before.number} ${before.hash}`,
+      );
     const next = this.next;
     const above = async (block: Block) =>
       (before === null || (block.number > before.number && (await network.under(before, block)))) && (await network.under(block, newest));

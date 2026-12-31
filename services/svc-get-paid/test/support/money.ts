@@ -42,7 +42,7 @@ export class Money {
     const money = new Money(`http://127.0.0.1:${port}`, secret, {
       APP_ENV: 'test',
       NODE_ENV: 'test',
-      LOG_LEVEL: 'fatal',
+      LOG_LEVEL: 'warn',
       HTTP_PORT: String(port),
       DATABASE_URL: own,
       MONEY_RPC_URL: network.url,
@@ -70,7 +70,7 @@ export class Money {
     const child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
       cwd: THERE,
       env: { ...process.env, ...this.env },
-      stdio: ['ignore', 'ignore', 'pipe'],
+      stdio: ['ignore', (await import('node:fs')).openSync(process.env.MONEY_SAID ?? '/dev/null', 'a'), 'pipe'],
     });
     child.stderr.setEncoding('utf8').on('data', (more) => (last = (last + more).slice(-2_000)));
     this.child = child;
