@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { still } from '../../base/known.ts';
 import type { Targets } from '../../base/use-targets.ts';
-import type { Account, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
+import type { Account, Candle, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import { ExitForm } from '../phone/forms.tsx';
 import { HouseIs, type House } from './kit.tsx';
@@ -67,7 +67,7 @@ it('a phone form with several targets has their rows and no price beside them', 
     manyTargets: live(true),
     markets: live([some<Market>({ id: 'BTC-PERP', base: 'BTC', quote: 'USDC', kind: 'perp', priceStep: () => '1' })]),
     quote: () => live(some<Quote>({ mark: '50000' })),
-    candles: () => live([]),
+    candles: () => live<readonly Candle[]>([]),
     preview: () => some<Preview>({ problems: [] }),
     daily: some<MarketsPart>({
       assets: live([]),
