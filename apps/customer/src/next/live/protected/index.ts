@@ -49,6 +49,7 @@ import { problemOf, readAddress } from './check';
 import { accountOf, cameToHelp, coinsBy, low, NATIVE, ofUnits, same, smallest, unitsOf, type Mine, type Reads, type Token } from './view';
 import {
   ASKED_ANEW,
+  BROUGHT,
   BUSY,
   CLAIMED,
   KEY_WORDS,
@@ -66,6 +67,7 @@ import {
   OTHER_NAME,
   UNLIKE,
   no,
+  NO_HEIR_YET,
   NO_WALLET,
   NOT_HERE,
   OTHER,
@@ -78,6 +80,7 @@ import {
   SENDING,
   STILL_OUT,
   UNREAD,
+  WHOSE_UNREAD,
   whyNot,
   whyShut,
 } from './words';
@@ -137,6 +140,8 @@ export interface ProtectedDeps {
   readonly sends: Store<boolean>;
   /** Whether we made that one with them. It goes through our service, so it is where our service is. */
   readonly made: (address: string) => boolean;
+  /** Whether they brought the one that is open here. Null: none is open, or nobody has said yet which one we made. */
+  readonly brought: Store<boolean | null>;
   /** The number of the network it is on now. */
   readonly on: Store<number | null>;
   /** Who answers for that network right now, without asking the wallet to go there. */
@@ -207,6 +212,9 @@ const NOT_TAKEN: ReadonlySet<string> = new Set([
   'protocol.protected_account_too_many',
   'protocol.protected_account_still_out',
   'protocol.protected_account_fee_too_low',
+  BROUGHT.refused,
+  NO_HEIR_YET.refused,
+  WHOSE_UNREAD.refused,
   GAVE_WAY,
   ...HELD_BACK,
 ]);
@@ -353,8 +361,24 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
    */
   const notYet = (get: Get): Refused | null => {
     const open = get(wallet),
-      stray = strays(get);
-    return stray ? stray : open === null || !same(open, get(deps.everyday)) ? NOT_KNOWN : get(deps.sends) ? null : BEGINS_LATER;
+      // Said before anything about its network: there is nothing they could change about it.
+      brought = open === null || lets(get, 'brought wallet') ? false : get(deps.brought);
+    if (brought) return BROUGHT;
+    const stray = strays(get);
+    if (stray) return stray;
+    if (open === null || !same(open, get(deps.everyday))) return NOT_KNOWN;
+    return brought === null ? WHOSE_UNREAD : get(deps.sends) ? null : BEGINS_LATER;
+  };
+  /** What our service lets an account go with besides the wallet we made. It refuses the rest itself, whatever a page says. */
+  const lets = (get: Get, what: NonNullable<Ready['lets']>[number]): boolean => {
+    const at = get(place);
+    return has(at) && at.value?.lets?.includes(what) === true;
+  };
+  /** Why this can't begin now. Null: it begins nothing, or it can. */
+  const heldUp = (order: ProtectedOrder): Refused | null => {
+    const get: Get = (one) => one.read(),
+      asHeir = order.do === 'inherit' || (order.do === 'take' && order.as === 'heir');
+    return asHeir && !lets(get, 'heir') ? NO_HEIR_YET : begins(order) ? notYet(get) : null;
   };
   /** The same asked now, right before something begins or leaves: the wallet goes to that network first, and may have changed since. */
   async function straysNow(from: string | null): Promise<Refused | null> {
@@ -1038,7 +1062,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       at = place.read();
     if (user === null) return OTHER;
     if (!has(at) || !at.value) return UNREAD;
-    const later = begins(order) ? (notYet((one) => one.read()) ?? (await straysNow(wallet.read()))) : null;
+    const later = heldUp(order) ?? (begins(order) ? await straysNow(wallet.read()) : null);
     if (later) return later;
     const ready = at.value,
       get: Get = (one) => one.read(),
@@ -1212,7 +1236,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       gone = () => userId.read() !== s.user;
     if (gone()) return refuse(OTHER);
     if (Date.now() > reviewed.until) return refuse(LATE);
-    const later = begins(order) ? notYet((one) => one.read()) : null;
+    const later = heldUp(order);
     if (later) return refuse(later);
     // The page names what waits as it reads now. What is signed is what it was when it was looked at.
     if (order.do === 'finish') {
@@ -1412,6 +1436,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
           everydayHere: same(everyday, get(wallet)),
           ...(get(wallet) !== null && !sendsHere(get) ? { onlySigns: true as const } : {}),
           ...((later) => (later ? { notYet: later } : {}))(notYet(get)),
+          ...(lets(get, 'heir') ? {} : { heirLater: NO_HEIR_YET }),
           device: canHoldMainKey() ? 'can hold it' : 'can’t',
           byName: get(deps.byName),
           ...(at.value.fills === undefined ? {} : { walletFill: at.value.fills }),

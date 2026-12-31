@@ -111,6 +111,7 @@ import {
   beginAsVisitor,
   api,
   firstStep,
+  made as madeNow,
   madeWallet,
   owner,
   read,
@@ -559,6 +560,10 @@ const protectedEngine = later(() =>
       wallet: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
       sends: walletSends,
       made: paysItself,
+      brought: derive((get) => {
+        const [open, own] = [get(walletNow).address?.toLowerCase(), get(madeNow)];
+        return open === undefined || own === null ? null : own.wallet?.address.toLowerCase() !== open;
+      }),
       on: derive((get) => get(walletNow).chainId),
       node: nodeFor,
       sign,

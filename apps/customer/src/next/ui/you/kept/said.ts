@@ -1,6 +1,7 @@
 /** What a change to protected money is, in words, with whom and how much: what somebody confirms is what these say, for the account that stands beside it. */
 import type { Account, Deed, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { many } from '../../columns/kit.tsx';
+import { NAMED_FOR_LATER } from '../../../base/protected-said.ts';
 import { long } from './ends.ts';
 
 export const short = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`;
@@ -59,15 +60,15 @@ function askedAs(it: Exclude<Deed, { what: 'unknown' }>, account: string): Prote
       return { ...it, do: 'heir', account };
   }
 }
-/** `account`: null for one that isn't there yet. `key`: the main key on this device. */
-export function orderWords(it: ProtectedOrder, account: Account | null, key: string | null): string {
+/** `account`: null for one that isn't there yet. `key`: the main key on this device. `noHeirs`: whoever is named can't ask for it yet. */
+export function orderWords(it: ProtectedOrder, account: Account | null, key: string | null, noHeirs = false): string {
   switch (it.do) {
     case 'protect':
     case 'take':
       return [
         ...it.limits.map((one) => `${many(one.aDay, 18)} ${one.asset} a day can leave`),
         friendsWords(it),
-        ...(it.heir ? [`${whole(it.heir)} is your heir`] : []),
+        ...(it.heir ? [`${whole(it.heir)} is your heir`, ...(noHeirs ? [NAMED_FOR_LATER] : [])] : []),
       ].join('. ');
     case 'pay':
       return `${many(it.amount, 18)} ${it.asset} go to ${same(it.to, account?.everyday) ? `your everyday wallet ${short(it.to)}` : it.to}`;
@@ -79,14 +80,16 @@ export function orderWords(it: ProtectedOrder, account: Account | null, key: str
       return friendsWords(it);
     case 'heir':
       return it.heir
-        ? `${whole(it.heir)} becomes your heir, and can ask for it once your main key was silent for ${long(it.silence)}`
+        ? noHeirs
+          ? `${whole(it.heir)} becomes your heir, for when your main key was silent for ${long(it.silence)}. ${NAMED_FOR_LATER}`
+          : `${whole(it.heir)} becomes your heir, and can ask for it once your main key was silent for ${long(it.silence)}`
         : 'Nobody is your heir any more';
     case 'everyday':
       return it.wallet ? `${short(it.wallet)} becomes your everyday wallet` : 'No wallet pays every day any more';
     case 'finish': {
       const one = account?.waiting.find(({ id }) => id === it.id);
       if (!one) return 'What waited is done';
-      return one.deed.what === 'unknown' ? deedWords(one.deed) : orderWords(askedAs(one.deed, it.account), account, key);
+      return one.deed.what === 'unknown' ? deedWords(one.deed) : orderWords(askedAs(one.deed, it.account), account, key, noHeirs);
     }
     case 'stop':
       return 'Everything that waits is void';
