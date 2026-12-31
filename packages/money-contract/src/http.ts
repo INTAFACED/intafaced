@@ -7,6 +7,7 @@ import { MoneyUnanswered, TAKE_NOS, type DayDoor, type MoneyDoor, type TakeNo } 
 import {
   MONEY_CARRY,
   MONEY_DAY_BACK,
+  MONEY_DAY_READ,
   MONEY_DAY_TAKE,
   MONEY_LET_GO,
   MONEY_PROMISE_READ,
@@ -68,7 +69,11 @@ function asker({ url, service, secret, s2s, timeoutMs = 5_000 }: Omit<MoneyAddre
 /** `DayDoor` over the network. */
 export function dayDoor(at: Omit<MoneyAddress, 'service'>): DayDoor {
   const ask = asker({ ...at, service: 'svc-bank' });
-  return { take: (what) => ask(MONEY_DAY_TAKE, what), back: async (what) => void (await ask(MONEY_DAY_BACK, what)) };
+  return {
+    take: (what) => ask(MONEY_DAY_TAKE, what),
+    back: async (what) => void (await ask(MONEY_DAY_BACK, what)),
+    read: (what) => ask(MONEY_DAY_READ, what),
+  };
 }
 
 /** `MoneyDoor` over the network. Only a no that the service said by name is a no: whatever else happens, nobody knows, and the same call asks again. */
