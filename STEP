@@ -1,3 +1,5 @@
-await t.go('/money');
-await t.snap('money');
-return (await page.locator('body').innerText()).slice(0,1500) + '\n---URL ' + page.url() + '\n---' + (await page.locator('button, a').allInnerTexts()).join(' | ').slice(0,1500);
+let err='';
+try { await t.go('/savings'); } catch (e) { err = String(e.message).slice(0,600); }
+await t.draws(5);
+await t.snap('savings-off');
+return page.url() + '\n' + err + '\n' + (await page.locator('main').last().innerText()).slice(0,1500);
