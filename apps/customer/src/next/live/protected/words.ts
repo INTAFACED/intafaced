@@ -7,7 +7,7 @@ import { clockTime, dayDate } from '../../../shared/time';
 import { CANT_SEND, elsewhereWords, long, NOT_OPEN, NOT_YET, restsWords } from '../../base/protected-said';
 import type { Refused } from '../../plug';
 import type { Account, ProtectedOrder } from '../../plug/protected';
-import { said } from '../orders/words';
+import { getsFree, said } from '../orders/words';
 
 type No = Extract<ApiResult<unknown>, { ok: false }>;
 export const no = (refused: string, words: string): Refused => ({ refused, words });
@@ -84,6 +84,12 @@ export const NOT_EVERYDAY = no(
 );
 export const NO_WALLET = no('next.no_wallet', 'Open your everyday wallet first: it signs.');
 export const SENDING = no('next.still_sending', 'Something you confirmed is still on its way. Wait until it is through.');
+/** Out of the everyday wallet. What is on its way there can also be something that has nothing to do with protected money. */
+export const stillSends = (isOurs: boolean): Refused =>
+  no(
+    'next.still_sending',
+    `Something from your everyday wallet is still on its way, and it may be this very one. Nothing more was sent. Look again in a minute. ${getsFree(isOurs)}`,
+  );
 export const CLAIMED = no(
   'protected.claimed',
   'Somebody else’s claim stands on this account, and only more of your friends can overrule it. Go on under “Somebody else has my main key”.',

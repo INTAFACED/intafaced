@@ -25,7 +25,7 @@ export async function isAway(db: Db, wallet: Address, id: string): Promise<boole
 }
 
 /** One that is there can't be put away: it is stopped. */
-async function notThere(tx: Db, wallet: Address, account: Address, ids: readonly string[]): Promise<void> {
+async function notThere(tx: Db, { wallet, account }: { wallet: Address; account: Address }, ids: readonly string[]): Promise<void> {
   const there = await tx`
     SELECT 1 FROM signed_orders WHERE uid = ANY(${[...ids]}) AND wallet = ${wallet}
     UNION ALL SELECT 1 FROM plans WHERE plan = ANY(${[...ids]}) AND account = ${account}`;
@@ -53,7 +53,7 @@ export async function begin(app: App, walletText: Address, of: z.output<typeof b
     const own = await lineOf(id),
       old = own || of.instead === undefined ? null : lower(of.instead),
       line = own ?? (old === null ? [] : [...((await lineOf(old)) ?? []), old]);
-    await notThere(tx, wallet, account, line);
+    await notThere(tx, { wallet, account }, line);
     if (old !== null) {
       const put = await tx`UPDATE begun SET away = true WHERE wallet = ${wallet} AND id = ${old} AND NOT away RETURNING id`;
       if (put.length === 0) throw putAway();
@@ -81,7 +81,7 @@ export async function away(app: App, walletText: Address, idText: string): Promi
     account = await app.chain.accountOf(wallet);
   await transact(app.sql, async (tx) => {
     await oneAtATime(tx, wallet);
-    await notThere(tx, wallet, account, [id]);
+    await notThere(tx, { wallet, account }, [id]);
     await tx`UPDATE begun SET away = true WHERE wallet = ${wallet} AND id = ${id}`;
   });
   return { away: true };

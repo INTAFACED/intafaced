@@ -12,7 +12,6 @@ import type { Recovery, Vouch, VouchStore } from './vouch.js';
 
 /** The people of a random story, for `random.test.ts`: each in a browser of their own with the app's own engine, over our own service. */
 
-const hexOf = z.custom<Hex>((one) => typeof one === 'string' && one.startsWith('0x'));
 // ---- what the app is, as far as the story needs it. The app's own types stay with the app: its code is loaded where the test runs.
 export interface Store<T> {
   read(): T;
