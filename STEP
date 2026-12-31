@@ -1,8 +1,10 @@
 await page.keyboard.press('Escape');
-await t.go('/'); await t.draws(20); const out = {};
+const a = await t.long('ETH', 2000, { stop: 1500 });
+await t.go('/'); await t.draws(20);
+const out = { opened: a.slice(0,500) };
 let i = 0;
-for (const q of ['is the market up today','what did I really make','add a note','how does my breakout setup do','move my buy order to 60000','see my real trades','show me my past trades']) {
+for (const q of ['take 60% at 1700 and 60% at 1800 on eth','double my position','long btc 5000 stop 2%']) {
   await page.keyboard.press('Escape');
-  out[q] = (await t.ask(q)).slice(0,300); await t.draws(15); await t.snap('w-q' + (++i));
+  out[q] = (await t.ask(q)).slice(0,700); await t.draws(20); await t.snap('w-a' + (++i));
 }
 return out;
