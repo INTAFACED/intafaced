@@ -1,2 +1,11 @@
-const p = page; W.held = []; for (const q of [page, W.B.page]) q.on('response', async (r) => { if (/__test-wallet-provider\/client/.test(r.url()) && r.status() !== 200) W.held.push(new URL(r.url()).pathname.split('/').pop() + ' ' + r.status() + ' ' + (await r.text().catch(() => '')).slice(0, 150)); });
-print(JSON.stringify((await W.ask(p, [W.call(W.a, 'make', W.make)])).slice(1))); await kit.wait(300); print(JSON.stringify(W.held));
+const S = kit.wait; const p = page; const Z = W.v.zeroAddress, USD = '0x000000000000000000000000000000000000d011'; W.USD = USD;
+W.make[0].daily = Z; W.held.length = 0;
+const enc = (name, args) => W.v.encodeFunctionData({ abi: W.abi, functionName: name, args });
+const raw = await p.evaluate(async ([to, from, data]) => { const f = []; const on = (e) => f.push(e.detail); window.addEventListener('eip6963:announceProvider', on); window.dispatchEvent(new Event('eip6963:requestProvider')); await new Promise((r) => setTimeout(r, 300)); return f[0].provider.request({ method: 'eth_call', params: [{ from, to, data }, 'latest'] }); }, [W.keeper, W.a, enc('make', W.make)]);
+W.safe = W.v.getAddress('0x' + raw.slice(-40));
+print('make: ' + (await W.ask(p, [W.call(W.a, 'make', W.make)]))[1]);
+await S(6000);
+W.lim = async () => { const x = await p.evaluate(async ([to, from, data]) => { const f = []; const on = (e) => f.push(e.detail); window.addEventListener('eip6963:announceProvider', on); window.dispatchEvent(new Event('eip6963:requestProvider')); await new Promise((r) => setTimeout(r, 300)); return f[0].provider.request({ method: 'eth_call', params: [{ from, to, data }, 'latest'] }); }, [W.keeper, W.a, enc('limitOf', [W.safe, USD])]); return Number(BigInt(x.slice(0, 66))) / 1e6; };
+print('its limit: ' + await W.lim());
+const L = (x) => ({ perDay: BigInt(x * 1e6), perPayee: BigInt(x * 1e6) }); W.L = L;
+print('before the stop, lower to 400: ' + (await W.ask(p, [W.call(W.a, 'setLimit', [W.safe, USD, L(400)])]))[1]); await S(4000); print('its limit: ' + await W.lim()); print(JSON.stringify(W.held));
