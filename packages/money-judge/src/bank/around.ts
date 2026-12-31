@@ -39,6 +39,11 @@ export async function identity(): Promise<Identity> {
       }
       case 'self-freeze':
         return yes({ userId: who, frozen: frozen.has(who), since: frozen.has(who) ? since : null });
+      case 'account-pause': {
+        const last = times.get(who)?.at(-1);
+        const changedAt = last ? new Date(last.until ?? last.since).toISOString() : null;
+        return yes({ userId: who, now: frozen.has(who) || locked.has(who), changedAt });
+      }
       case 'bank-freezes': {
         const intervals = (times.get(who) ?? []).map((one) => ({
           sinceMs: String(one.since),
