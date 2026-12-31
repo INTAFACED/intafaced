@@ -14,8 +14,9 @@ const say = async (s, name) => {
   return { s, out: body.slice(i + 12, j > i ? j : i + 1500).replace(/\n+/g, ' | ').slice(0, 1300) };
 };
 const out = [];
-out.push(await say('buy btc on the first green candle after it falls 5% in a day, stop 2%', 'first-green'));
-out.push(await say('buy btc when rsi was below 30 and now the candle is green, stop 2%', 'rsi-now'));
-out.push(await say('buy bnb if monday closes red, sell wednesday morning, stop 4%', 'monday'));
-out.push(await say('buy bnb on tuesday if monday was red, stop 4%', 'tuesday'));
-return out;
+out.push(await say('buy avax at support 40, stop at 38, target 45', 'support'));
+out.push(await say('buy link at 12, stop 11, tp 15', 'link12'));
+out.push(await say('buy bnb if price dips under the low of the previous 4h candle, tp 2, sl 1', 'low4h'));
+out.push(await say('buy ada after it lost a fifth of its value in a month, stop 20%', 'fifth'));
+out.push(await say("buy doge when it's cheaper than 0.2 and sell once it's 0.25, stop 15%", 'cheaper'));
+return out.map(o => ({ s: o.s, out: o.out.split(' | With what')[0].slice(0, 1100) }));
