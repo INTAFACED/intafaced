@@ -1,5 +1,5 @@
 import { tryPhone, tryTaps } from '@intafaced/rail-kit';
-import { trial } from './try.ts';
+import { trial, starterId } from './try.ts';
 import {
   BANK_CARDS_LIST,
   BANK_CARDS_SET_STATUS,
@@ -20,9 +20,7 @@ function controls(c: PocketCard | CardSettings) {
     ...(c.onlyCategory ? { onlyCategory: c.onlyCategory } : {}),
   };
 }
-export function createCard({ userId, api, again, alone, address, moved }: CheckoutDeps): CardPart {
-  let pending: { user: string; id: string } | undefined;
-
+export function createCard({ userId, api, again, moved }: CheckoutDeps): CardPart {
   const signed = () => {
     const id = userId.read();
     if (!id) throw new Error('Sign in to open your cards.');
@@ -63,27 +61,16 @@ export function createCard({ userId, api, again, alone, address, moved }: Checko
     ],
     async first() {
       const user = userId.read(),
-        wallet = address.read(),
         check = signed();
-      if (!user || !wallet) throw new Error('Sign in to create a card.');
-      const result = await alone(wallet, async () => {
-        check();
-        const cards = await engine.list();
-        check();
-        if (cards.length) {
-          const current = cards.find((c) => c.status !== 'closed');
-          if (current) return current.id;
-          throw new Error('Open your closed card to replace it.');
-        }
-        if (!pending || pending.user !== user) pending = { user, id: crypto.randomUUID() };
-        const id = await engine.issue({ cardId: pending.id, designId: 'dragon', purpose: 'Everyday', perAuthorizationLimit: '100' });
-        check();
-        pending = undefined;
-        return id;
-      });
+      if (!user) throw new Error('Sign in to create a card.');
+      const cards = await engine.list();
       check();
-      if (!result) throw new Error('Another change is in progress. Check your cards in a moment.');
-      return result.done;
+      if (cards.length) {
+        const current = cards.find((c) => c.status !== 'closed');
+        if (current) return current.id;
+        throw new Error('Open your closed card to replace it.');
+      }
+      return engine.issue({ cardId: starterId(user), designId: 'dragon', purpose: 'Everyday', perAuthorizationLimit: '100' });
     },
     async settings(card, next) {
       const check = await ready();
@@ -147,11 +134,7 @@ export function createCard({ userId, api, again, alone, address, moved }: Checko
       again('card');
     },
     async notices(cardId) {
-      const check = signed();
-      const answer = await api().call(BANK_CARDS_PARTNER_HELD, { cardId, limit: 50 });
-      check();
-      if (!answer.ok) throw new Error('Activity couldn’t be read. Try again.');
-      return explainNotices(answer.data.notices ?? [], false);
+      return (await engine.report(cardId)).notices;
     },
   };
   return engine;
