@@ -4,15 +4,17 @@ const live = (pg, name) => pg.getByRole('button',{name}).filter({visible:true}).
 const room = async (pg) => { await pg.goto('https://app.local-test.invalid/uc/account'); await pg.waitForTimeout(8000);
   if (!(await pg.getByRole('button',{name:'Send in',exact:true}).count())) { await pg.locator('button:not([inert] *):not([inert])').filter({hasText:/Nothing is protected yet|Protect your money|Protected money|Something waits/}).filter({visible:true}).last().click(); await pg.waitForTimeout(8000); } };
 const words = async (pg) => (await kit.pressable(pg)).slice(0,1100) + ' || ' + (await pg.locator('.k-set:visible').allInnerTexts()).join(' | ').replace(/\n+/g,' / ').slice(0,1300);
-globalThis.o ??= await kit.another('phone','o');
-const o = globalThis.o, pg = o.page; await prf(pg);
-await pg.goto('https://app.local-test.invalid/uc/account'); await pg.waitForTimeout(8000);
-await live(pg, /^Protect your money/).click(); await pg.waitForTimeout(7000);
-await live(pg,'Make my main key').click(); await pg.waitForTimeout(12000);
-const box = pg.getByRole('textbox',{name:/^A friend/});
-for (const [n,a] of [['Friend 1',globalThis.f1.user],['Friend 2',globalThis.f2.user],['Friend 3','0x'+'5a'.repeat(20)]]) {
-  await box.fill(a); await pg.getByRole('textbox',{name:'What you call them'}).fill(n); await box.press('Enter'); await pg.waitForTimeout(4000); }
-await live(pg,'Look at it once more').click(); await pg.waitForTimeout(4000);
-await live(pg,'Hold to protect').click({delay:2500}); await pg.waitForTimeout(25000);
-await o.snap('o-protected');
-return await words(pg);
+const o = globalThis.o, pg = o.page;
+await live(pg,/^A day out of it/).click(); await pg.waitForTimeout(2000);
+await pg.getByRole('textbox',{name:'How much a day'}).fill('900'); await pg.waitForTimeout(800);
+await live(pg,'Look at it once more').click(); await pg.waitForTimeout(3000);
+await live(pg,/^Hold to/).click({delay:2500}); await pg.waitForTimeout(12000);
+await live(pg,'Close this page').click(); await pg.waitForTimeout(1500);
+if (!(await pg.getByRole('button',{name:'Sign out',exact:true}).filter({visible:true}).count())) { await pg.goto('https://app.local-test.invalid/uc/account'); await pg.waitForTimeout(8000); }
+await live(pg,'Sign out').click(); await pg.waitForTimeout(3000);
+const again = pg.getByRole('button',{name:'Sign out',exact:true}).filter({visible:true}); if (await again.count() && !(await pg.getByRole('button',{name:'Sign in'}).filter({visible:true}).count())) await again.last().click(); await pg.waitForTimeout(6000);
+const out = await pg.getByRole('button',{name:'Sign in'}).filter({visible:true}).count();
+await kit.comeIn(o, o.who); await pg.waitForTimeout(3000);
+await room(pg);
+await o.snap('o-after-signin');
+return 'signedOut=' + out + ' ' + await words(pg);
