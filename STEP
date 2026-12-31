@@ -1,0 +1,5 @@
+page.setDefaultTimeout(15000);
+await t.go('/trade/futures').catch(e=>print(String(e).slice(0,200)));
+print(page.url());
+print(await page.evaluate(()=>({tickets:[...document.querySelectorAll('.summit .workArea .ticket')].map(e=>({m:e.dataset.market,labels:[...e.querySelectorAll('[data-label]')].map(x=>x.dataset.label+':'+(x.querySelector('input')?'input':'-'))})), charts:[...document.querySelectorAll('.summit .chart')].map(c=>c.dataset.market), layout: [...document.querySelectorAll('header button')].map(b=>b.textContent||b.ariaLabel).slice(0,30)})));
+await t.snap('desk');
