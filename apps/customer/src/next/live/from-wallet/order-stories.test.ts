@@ -41,7 +41,7 @@ const STORIES = Number(process.env['STORIES'] ?? 300);
 const SEEDS = storySeeds({
   count: STORIES,
   // These once found something, on the first versions of what they play.
-  failed: [205_092, 210_658, 221_667, 225_096],
+  failed: [205_092, 210_658, 221_667, 225_096, 554_084, 566_933, 627_691],
   about: [
     'apps/customer/src/next/live/from-wallet',
     'apps/customer/src/next/live/moves/sending',
@@ -140,7 +140,7 @@ async function plays(story: Story): Promise<Told> {
           for (let k = 0; k < 40 && page.run; k += 1) await clock.runs(15_000);
         };
         if (!last?.ok) for (const which of [0, 1]) await goes({ does: 'go on', tab, which });
-        if (!last?.ok && n > 0) await goes({ does: 'pay', tab, amount: '20' });
+        if (!last?.ok && n > 0) await goes({ does: 'pay', tab, amount: n % 2 === 1 ? '20' : String(20 + n) });
         await clock.runs(20_000);
       }
       if (!(last?.ok && !last.words))

@@ -367,6 +367,19 @@ const SCENES: readonly ((dice: Dice) => readonly Move[])[] = [
     ...[0, 1, 2, 3, 4].map((n): Move => ({ does: 'a block', after: n === 0 ? 40_000 : 2_000 })),
   ],
 ];
+/** They go on twice, on one device and then on another, while the first of the three orders is still out. It comes in the middle of the last one. */
+const TWICE: (typeof SCENES)[number] = ({ is, of }) => [
+  { ...losesIt(is, 60_000), after: 100 },
+  { does: 'order', tab: 0, what: of([2, 3]), anyway: true, after: 100 },
+  { does: 'load anew', tab: 0, after: of([22_000, 34_000]) },
+  { does: 'a block', after: of([3_000, 40_000]) },
+  { does: 'no blocks', for: 900_000, after: 100 },
+  { does: 'take back a block', after: of([1_000, 9_000]) },
+  { does: 'go on', tab: 0, which: 0, after: of([8_000, 30_000]) },
+  { does: 'load anew', tab: 0, after: of([20_000, 60_000]) },
+  { does: 'go on', tab: of([0, 1, 2, 2]), which: 0, after: 15_000 },
+  { does: 'a block', after: of([2_000, 9_000, 20_000, 30_000]) },
+];
 
 type Makes = readonly (readonly [number, (of: Dice['of'], span: () => number) => Does])[];
 const OURS: Makes = [
@@ -450,7 +463,9 @@ export function storyOf(seed: number, wallet?: Wallet): Story {
         (0.5 + roll()),
     );
   const moves: Move[] = [];
-  const [had, scene] = [of([0, 0, 500, 900] as const), roll() < 0.5 ? of(SCENES)({ is, of, tab: tab() }) : []];
+  const [had, some] = [of([0, 0, 500, 900] as const), roll() < 0.5 ? of(SCENES)({ is, of, tab: tab() }) : []];
+  // By dice of its own, so that a seed which found something before still plays what it did then.
+  const scene = diceOf(~seed)() < 0.06 ? TWICE({ is, of, tab: 0 }) : some;
   if (scene.length === 0) moves.push({ does: 'order', tab: 0, what: of([1, 2, 2, 3]), anyway: false, after: 100 });
   // What often goes wrong begins as somebody would meet it, and anything else can happen in between.
   for (const { after, ...it } of scene) {
@@ -592,8 +607,11 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       const numbers = new Set([...chain.waiting.values()].map(nonceOf));
       const isCounted = (n: number): boolean =>
         n < chain.usedBelow(0) || (numbers.has(n) && (n === chain.usedBelow(0) || isCounted(n - 1)));
+      // Their wallet can have sent the very same thing dearer, and one of the two is in: the other one can only take its place.
+      const isInAlready = ({ nonce, data }: Sent): boolean => sent.some((x) => x.nonce === nonce && x.data === data && works(x.hash));
       const other = sent.find(
-        (one) => run.beside.has(one.hash) && chain.waiting.has(one.hash) && one.press !== press && isCounted(one.nonce),
+        (one) =>
+          run.beside.has(one.hash) && chain.waiting.has(one.hash) && one.press !== press && isCounted(one.nonce) && !isInAlready(one),
       );
       if (other) wrong('beside', `the order of ${short(press)} leaves while that of ${short(other.press)} still waits in the network`);
     },
@@ -870,7 +888,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         if (method !== 'eth_getTransactionReceipt' || !said) return said;
         return { ...(said as object), status: judge.bad.has(String(params[0])) ? '0x0' : '0x1', logs: [] };
       });
-      if (process.env['TRACE']) log(`   ~ ${page().name} ${method} ${JSON.stringify(params).slice(0,90)} (asked ${((t0)/1000).toFixed(1)}) = ${JSON.stringify(got)?.slice(0,200)}`); return got; };
+      if (process.env['TRACE']) log(`   ~ ${page().name} ${method} ${JSON.stringify(params).slice(0,190)} (asked ${((t0)/1000).toFixed(1)}) = ${JSON.stringify(got)?.slice(0,200)}`); return got; };
 
   // ---- our service for orders
   let drafted = 0;
@@ -1215,7 +1233,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
 
   // ---- the wallet that we made
   const doorOf = (page: () => Page): Door => {
-    const asks = <T>(does: () => Promise<T>): Promise<T> => gets(page(), does);
+    const asks = async <T>(does: () => Promise<T>): Promise<T> => { const t0=clock.now(); const got=await gets(page(), does); if (process.env['TRACE']) log(`   ~ ${page().name} DOOR ${String(does).slice(0,70)} (asked ${((t0)/1000).toFixed(1)}) = ${JSON.stringify(got)?.slice(0,300)}`); return got; };
     return {
       maySign: (...a) => asks(() => ours.door.maySign(...a)),
       handedIn: (...a) => asks(() => ours.door.handedIn(...a)),
