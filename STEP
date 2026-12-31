@@ -1,0 +1,9 @@
+await t.go('/my/pay');
+await page.waitForTimeout(5000);
+console.log((await page.locator('main').innerText()).slice(0,1500));
+await t.snap('pay-start');
+await t.go('/my/card');
+await page.waitForTimeout(5000);
+console.log('--- CARD');
+console.log((await page.locator('main').innerText()).slice(0,1500));
+await t.snap('card-start');
