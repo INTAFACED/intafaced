@@ -1,8 +1,0 @@
-t = await home('phone'); const q = t.page;
-await q.getByText('Everything you can do').first().click(); await q.waitForTimeout(3000);
-await q.getByRole('button',{name:/^Your AI/}).first().click(); await q.waitForTimeout(6000);
-await t.snap('proposal');
-await q.getByRole('button',{name:'Look at the group'}).click(); await q.waitForTimeout(9000);
-await t.snap('checkout-one');
-print(q.url().replace(CODE,'CODE'));
-print(await look(q,500));
