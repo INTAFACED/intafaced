@@ -1,6 +1,5 @@
-print(await t.out(100));
+await t.go('/').catch(async()=>{ await page.goto(new URL('/', page.url()).href) });
 await page.waitForTimeout(8000);
-await t.go('/pay').catch(e=>print(e.message));
-await page.waitForTimeout(6000);
-await t.snap('pay-before');
-print('---PAY', (await page.locator('body').innerText()).slice(0, 2200));
+await t.snap('home2');
+print((await page.locator('body').innerText()).slice(0, 700));
+print((await page.locator('a[href]').evaluateAll(es=>[...new Set(es.map(e=>e.getAttribute('href')+' '+e.innerText.replace(/\n/g,' ').slice(0,30)))].filter(x=>!x.startsWith('/trade')&&!x.startsWith('/coin')).slice(0,50))).join('\n'));
