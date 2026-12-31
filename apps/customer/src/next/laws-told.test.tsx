@@ -194,7 +194,17 @@ vi.mock('react/jsx-dev-runtime', async () => {
 // A timed-out setup can still be awaiting imports or a draw when the suite closes.
 const roots: Root[] = [];
 let ended = false;
-const unmount = () => roots.splice(0).forEach((root) => root.unmount());
+const unmount = () => {
+  const failures: unknown[] = [];
+  for (const root of roots.splice(0)) {
+    try {
+      root.unmount();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length) throw new AggregateError(failures, 'Failed to unmount test screens');
+};
 /** Does it, and waits until React has drawn what came of it. */
 const act = async (work: () => unknown): Promise<void> => {
   if (ended) throw new Error('The screen check has already ended.');
@@ -7637,9 +7647,11 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', async () => new Response('{}', { status: 503 }));
   w.lose(FILLS[0]!);
   const { openPlug } = await import('./live');
+  if (ended) return;
   window.history.replaceState(null, '', `#take=${THEIRS[0]![0]}`);
   const { plug } = openPlug();
   const { views, more, times, asked, toldOf } = await screens(plug);
+  if (ended) return;
   // A window of the desk looks for the order box through the whole page: here it finds one at once.
   document.body.innerHTML = '<div class="boxes"><i class="ticket"></i></div>';
   const boxes = new Map<string, Element>();
