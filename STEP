@@ -1,9 +1,8 @@
-const W=globalThis.W??=await import(`${process.cwd()}/tooling/life/world.mjs`), S=globalThis.S??=await import(`${process.cwd()}/tooling/life/steps.mjs`), P=await import(`${process.cwd()}/tooling/life/parts.mjs`);
-const w=globalThis.w??=await P.begin(t,kit), me=w.me;
-globalThis.sav=async()=>{const o=await me.saves('/overview');return JSON.stringify({state:o.state,held:o.held,free:o.free,worth:o.savings?.worth,earned:o.savings?.earned,can:o.savings?.canLeaveNow,next:o.next,moves:o.moves.slice(0,4).map(m=>[m.way,m.state,m.amount,m.because])})};
-await t.out(1000); await kit.room('savings'); await page.goto('/my/savings'); await t.settle();
-await page.getByLabel('Stays ready in your wallet').waitFor({timeout:60000}); await kit.wait(3000);
-await page.getByLabel('Stays ready in your wallet').fill('100'); await kit.wait(800); print((await kit.squash(page.locator('main').first())).slice(0,900)); await t.snap('l1-before');
-await page.getByRole('button',{name:'Switch on',exact:true}).click();
-await page.goto('/money'); for(let i=0;i<12;i++){await kit.wait(1000); print(i,(await kit.squash(page.locator('main').first())).slice(0,160));}
-print(await sav());
+globalThis.body=async()=>(await kit.squash(page.locator('body')));
+await page.goto('/my/savings'); await t.settle(); const L=page.getByLabel('Stays ready in your wallet'); await L.waitFor({timeout:40000}); 
+const B=page.getByRole('button',{name:'Switch on',exact:true});
+for(let i=0;i<20;i++){await L.fill('100'); await kit.wait(500); if(await B.isEnabled())break;}
+print((await body()).slice(0,1500)); await t.snap('l1-before'); await B.click();
+for(let i=0;i<40;i++){await kit.wait(250); const s=await body(); if(!/Stays ready in your wallet/.test(s)||/Switch off/.test(s)) break;}
+await page.goto('/money'); for(let i=0;i<14;i++){await kit.wait(700); const s=await body(); print(i,s.match(/Everything you have.{0,120}/)?.[0]??s.slice(0,120));}
+print(await sav()); await t.snap('l2-money');
