@@ -257,11 +257,23 @@ if (await postgresAvailable(url)) {
     expect((await local.decide(a.id, yes)).ok).toBe(false);
     expect((await local.decide(a.id, yes, async () => null)).ok).toBe(false);
     expect((await local.decide(a.id, yes, async () => ({ ...(await checked()), kind: 'final' }))).ok).toBe(false);
-    expect((await local.decide(a.id, yes, checked)).ok).toBe(true);
-    expect((await local.decide(a.id, yes, checked)).ok).toBe(true);
+    // Seeing a test and acknowledging what it says are separate decisions.
+    expect((await local.decide(a.id, yes, checked)).ok).toBe(false);
+    expect(await local.review(a.id, id)).toBeNull();
+    const shown = { action: 'check_run', id, testId: review.testId } as const;
+    expect((await local.decide(a.id, shown, checked)).ok).toBe(true);
+    expect(await local.review(a.id, id)).toBeNull();
+    const selected = { ...review, checks: [await checked()] };
+    const confirmed = { ...yes, review: selected, acknowledged: [review.testId] };
+    expect((await local.decide(a.id, { ...yes, review: selected }, checked)).ok).toBe(false);
+    expect(await local.review(a.id, id)).toBeNull();
+    expect((await local.decide(a.id, confirmed, async () => ({ ...(await checked()), net: '-25' }))).ok).toBe(false);
+    expect(await local.review(a.id, id)).toBeNull();
+    expect((await local.decide(a.id, confirmed, checked)).ok).toBe(true);
+    expect((await local.decide(a.id, confirmed, checked)).ok).toBe(true);
     expect(JSON.stringify(await local.ask(proof({ tool: 'status' })))).not.toContain('-11.3298');
     expect(await local.review(b.id, id)).toBeNull();
-    expect(await local.review(a.id, id)).toEqual(review);
+    expect(await local.review(a.id, id)).toEqual(selected);
     expect((await local.decide(a.id, { ...yes, review: { ...review, testId: 'version-8' } }, checked)).ok).toBe(false);
     const endedAt = new Date().toISOString();
     const event = {
@@ -274,7 +286,7 @@ if (await postgresAvailable(url)) {
       symbol: 'BTC-PERP',
     };
     await local.stopped({ ...event, userId: b.id });
-    expect(await local.review(a.id, id)).toEqual(review);
+    expect(await local.review(a.id, id)).toEqual(selected);
     const closing = { at: endedAt, state: 'closing' } as const;
     await local.stopped({ ...event, exposure: closing });
     expect(await local.review(a.id, id)).toBeNull();
