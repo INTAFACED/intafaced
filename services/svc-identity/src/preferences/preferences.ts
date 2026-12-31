@@ -15,7 +15,9 @@ import { SAFE_MONEY_NAMESPACE, parseSafeMoney, type SafeMoneyPreferenceValue } f
 import {
   SETUP_CHARTS_NAMESPACE,
   SETUP_DESKS_NAMESPACE,
+  SETUP_NAMESPACES,
   SETUP_SETTINGS_NAMESPACE,
+  setupValueSchema,
   type SetupNamespace,
   type SetupValue,
 } from '@intafaced/contracts/setup-preferences';
@@ -135,6 +137,15 @@ function refusedAs(err: unknown): PreferencesError {
   return new PreferencesError(code, code);
 }
 
+/**
+ * An older desk kept its layouts under a name that a setup uses now, in a shape nobody reads any more. Such a record counts as nothing arranged, at its own
+ * version, so that the next change is written in its place. Otherwise every look at it would fail, and those desks would never follow their person.
+ */
+function readable(namespace: PreferenceNamespace, value: PreferenceValue): PreferenceValue | null {
+  const setup = SETUP_NAMESPACES.some((one) => one === namespace);
+  return setup && !setupValueSchema.safeParse(value).success ? null : value;
+}
+
 export async function getPreferences(sql: Sql, context: Context, namespace: string): Promise<PreferenceView> {
   const userId = callerId(context);
   const named = requireNamespace(namespace);
@@ -142,7 +153,7 @@ export async function getPreferences(sql: Sql, context: Context, namespace: stri
     SELECT version::text AS version, value FROM user_preferences WHERE user_id = ${userId} AND namespace = ${named}
   `;
   if (!row) return { namespace: named, version: 0, value: null } as PreferenceView;
-  return { namespace: named, version: Number(row.version), value: row.value } as PreferenceView;
+  return { namespace: named, version: Number(row.version), value: readable(named, row.value) } as PreferenceView;
 }
 
 function fingerprint(namespace: string, value: PreferenceValue, ifVersion: number): string {
