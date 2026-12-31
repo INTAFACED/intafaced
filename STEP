@@ -1,3 +1,1 @@
-await page.getByRole('button',{name:/^Hold to freeze/}).click({delay:1500}); globalThis.frozeAt=Date.now(); print('FROZEN AT',new Date().toISOString());
-for(let i=0;i<24;i++){ await kit.wait(1000); if(!q.url().includes('/money')&&!q.url().includes('/my/')) break; } await kit.wait(1500);
-print('PHONE after',Date.now()-frozeAt,'ms',q.url(),(await body(q)).slice(0,700)); await PH.snap('5-phone-signed-out'); print('LAPTOP',page.url(),(await body()).slice(0,700)); await t.snap('6-laptop-froze');
+print('LAPTOP',page.url(),(await body()).match(/.{0,60}(froze|Freeze|frozen).{0,300}/gi)); print('PHONE',q.url(),(await body(q)).slice(0,500)); await PH.snap('7-phone-minute-later'); await t.snap('7-laptop');
