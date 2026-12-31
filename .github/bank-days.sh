@@ -1,4 +1,5 @@
 set -uo pipefail
+ONE=8f3444dab68b6dfdfb1c80d1aad57723eb59563a
 D="$RUNNER_TEMP/days"; mkdir -p "$D"; O="$RUNNER_TEMP/out"; mkdir -p "$O"
 cat > "$RUNNER_TEMP/cert.pem" <<"PEM"
 -----BEGIN CERTIFICATE-----
@@ -22,8 +23,10 @@ JNYDwEN6Jl83
 -----END CERTIFICATE-----
 PEM
 for B in "$RUNNER_TEMP"/banks/bank-*; do S=$(basename $B); mkdir -p /tmp/$S; tar xzf $B/bank.tgz -C /tmp/$S; done
+if [ -f "$RUNNER_TEMP/banks/bank.tgz" ]; then mkdir -p "/tmp/bank-$ONE"; tar xzf "$RUNNER_TEMP/banks/bank.tgz" -C "/tmp/bank-$ONE"; fi
 cd packages/money-judge
 B=/tmp/bank-8f3444dab68b6dfdfb1c80d1aad57723eb59563a; R="node dist/bank/play.js --program $B/svc-bank --root $B --nats /tmp/nats-server --at-once 3"
+echo "$B" > $O/which.txt
 timeout 900 $R --from $((MACHINE * 1000 + 30300)) --days 20 --steps 45 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

@@ -150,7 +150,10 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
       ] as const,
       ([, weight]) => weight,
     )[0];
-    await story.wires(who, dice.one(who.payees), { minor: (nearly(who, 9_000) * 9n) / 10n + 1n, ahead, isNamed });
+    const payee = dice.one(who.payees);
+    const debit = nearly(who, 9_000);
+    // A dollar buys eighty pence there.
+    await story.wires(who, payee, { minor: payee.currency === 'USD' ? debit : (debit * 8n) / 10n + 1n, ahead, isNamed });
   };
   const wireGoesOn = async (): Promise<void> => {
     const open = story.people.flatMap((one) => one.wires.filter((wire) => !['cancelled', 'refused'].includes(wire.stage ?? '')));
