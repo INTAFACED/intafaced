@@ -1,9 +1,4 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(1500); await t.go('/money'); await t.go('/my/pay');
-await page.waitForTimeout(3000);
-const box = page.getByPlaceholder('Name, address or link');
-await box.fill(globalThis.fname + ' 12.34 lunch');
-await page.waitForTimeout(2500);
-await box.press('Enter');
+await page.getByRole('button', { name: /Review/ }).last().click();
 await page.waitForTimeout(6000);
-await t.snap('pay-name-review');
-return (await page.getByRole('dialog').allInnerTexts()).join(' | ').slice(0,1500) || (await page.locator('main').last().innerText()).slice(0,900);
+await t.snap('pay-name-confirm');
+return (await page.locator('main').last().innerText()).slice(0,700) + '\nDIALOG: ' + (await page.getByRole('dialog').allInnerTexts()).join(' | ').slice(0,900) + '\nBUTTONS: ' + (await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' / ').slice(0,600);
