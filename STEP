@@ -1,3 +1,3 @@
 try{
-if(!t.lightsSent)throw Error('Check invoice');print('now',Date.now()-t.lightsSent,await page.locator('.a-list:visible').first().innerText());print('phone',await t.p.locator('.py-can:visible').first().innerText());await t.shield('L','05-invoice');const item=page.locator('.a-list:visible').getByText(/Payment to Test Apartment/).first();if(await item.isVisible()){await item.click();await page.waitForTimeout(1000);print('detail',t.scrub((await page.locator('body').innerText()).slice(-560)));await t.shield('L','06-detail')}
+if(!t.lightsSent)throw Error("No order");await t.views.P.go('/money/activity');await t.p.waitForTimeout(3100);print('after',Date.now()-t.lightsSent,await t.words('P'),(await page.locator('.a-list:visible').first().innerText()).slice(-360));await Promise.all([t.shield('P','07-invoice-later'),t.shield('L','07-invoice-later')]);
 }catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
