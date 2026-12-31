@@ -5,13 +5,13 @@ const hits = async () => clean(await pg.locator('body').innerText()).split('\n')
 const out = {};
 await pg.getByRole('button', { name: /^Order from your own wallet/ }).click();
 await pg.waitForTimeout(4000);
-await pg.getByRole('tab', { name: 'From my wallet' }).click();
-await pg.getByRole('tab', { name: 'At a price' }).click();
+await pg.getByRole('button', { name: 'From my wallet' }).click();
+await pg.getByRole('button', { name: 'At a price' }).click();
 const prove = pg.getByRole('button', { name: /Show that it’s your wallet/ });
 if (await prove.count()) { await prove.click(); await pg.waitForTimeout(6000); }
 out.press0 = (await kit.pressable(pg)).slice(-900);
 await pg.getByRole('textbox', { name: /You pay/ }).fill('200');
-await pg.getByRole('textbox', { name: /At or below/ }).fill('1300');
+await pg.getByRole('textbox', { name: /At or below|price/i }).last().fill('1300');
 await pg.waitForTimeout(6000);
 await pg.getByRole('button', { name: /^Review/ }).click();
 await pg.waitForTimeout(6000);
