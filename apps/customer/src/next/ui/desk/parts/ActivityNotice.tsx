@@ -49,7 +49,7 @@ export function ActivityNotice() {
           (a) =>
             'Alert · ' +
             (a.on
-              ? (a.note ?? base(a.market) + ' alert rang')
+              ? base(a.market) + ' ' + a.on.says + (a.note ? ' · ' + a.note : '')
               : base(a.market) + (a.way === 'down' ? ' fell to ' : ' rose to ') + price(a.price) + (a.note ? ' · ' + a.note : '')),
         )
         .join(' · '),

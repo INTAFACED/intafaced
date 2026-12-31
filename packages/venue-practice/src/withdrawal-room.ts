@@ -5,7 +5,6 @@ import type { AccountState, PlacedOrder } from './account.js';
 import type { Market } from './engine.js';
 import { BPS_PER_X } from './market.js';
 import { coinOf } from './coins.js';
-import { WITHDRAWAL_FEE } from './moves.js';
 
 interface Reading {
   now: number;
@@ -71,8 +70,8 @@ function accountOf({ state, positions, now, equity, subAccountsInUse }: Reading)
   };
 }
 
-/** Read the very state being debited. No network calls or intervening writes between this judgment and the debit. */
-export function withdrawalRoom(read: Reading, out: Amount) {
+/** `fee`: what paying it out costs; a move to an account of their own costs nothing. Read the very state being debited. No network calls or intervening writes between this judgment and the debit. */
+export function withdrawalRoom(read: Reading, { out, fee: costs }: { readonly out: Amount; readonly fee: Amount }) {
   const { state, now, market, fee, free } = read;
   if (state.liquidating.size) return null;
   // The exchange knows its own owner-approved keys and separately funded strategies.
@@ -117,7 +116,7 @@ export function withdrawalRoom(read: Reading, out: Amount) {
       return { coin, bids: book.bids, asks: book.asks, atMs: book.at.getTime() };
     },
   };
-  const way = { free, fee: WITHDRAWAL_FEE, least: null, most: null };
+  const way = { free, fee: costs, least: null, most: null };
   if (mayLeave(sight, way, out)) return { allowed: true };
   const { amount, reason } = leaves(sight, way);
   return amount === null ? null : { allowed: false, most: amount, why: reason?.words.replaceAll('-PERP', '') ?? null };

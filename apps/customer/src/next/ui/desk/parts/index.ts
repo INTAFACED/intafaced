@@ -25,5 +25,6 @@ export const parts: Part[] = [
   panel('pulse'),
   panel('turnover'),
   panel('relative'),
+  panel('alerts'),
 ];
 export default parts;

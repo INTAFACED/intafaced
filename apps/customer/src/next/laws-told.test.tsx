@@ -3198,6 +3198,7 @@ Loss @ phone trade → 25% | 50% | 75% | 0.5% | 1% | 2%
 Loss at the auto-sell → 0.5% | 1% | 2% | 3%
 Low @ desk book → 149.90 | 3,021.9
 Low @ desk whole → 48,620
+Now #. → 55.23
 Made you in #h → +$1.97
 Margin → $513.72 | $7,524.83
 Margin + fee @ desk a → $488.76 | $0.27 | $497.25 | $0.28 | $499.78 | $0.13
@@ -6931,8 +6932,8 @@ glass exit BTC BTC-PERP target 56000 → 2 2 1 1 0 1 1 0 1 1 1 1 1 1 0 0 3 1 1
 phone exit BTC BTC-PERP target 56000 → 1 1 1 1 0 0 0 0 1 1 1 1 1 1 0 0 1 1 1
 glass margin SOL SOL-PERP add 50 → 2 2 1 1 0 0 0 0 1 1 1 1 1 1 1 1 0 1 1
 phone margin SOL SOL-PERP add 50 → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 0 1 1
-glass alert BTC BTC-PERP 52000 → 2 2 0 1 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1
-phone alert BTC BTC-PERP 52000 → 1 1 0 1 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0
+glass alert BTC BTC-PERP 52000 → 2 2 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+phone alert BTC BTC-PERP 52000 → 1 1 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 glass share BTC-PERP → 2 2 1 0 3 3 3 0 1 0 1 1 1 0 0 0 3 1 1
 phone share BTC-PERP → 1 1 1 0 3 3 3 0 1 0 1 1 1 0 0 0 3 1 1
 glass deal BTC-PERP  → 2 2 2 0 1 1 1 0 2 2 2 2 2 0 2 4 2 0 2
@@ -7130,7 +7131,11 @@ glass activity › typed 60 → 0 0 0 0 0 1 0
 glass alert BTC BTC-PERP 52000 → 1 1 1 1 1 0 0
 glass alert BTC BTC-PERP 52000 › # → 0 0 0 0 0 1 0
 glass alert BTC BTC-PERP 52000 › E## → 0 0 0 0 0 1 0
+glass alert BTC BTC-PERP 52000 › Goes above → 0 0 0 0 0 1 0
+glass alert BTC BTC-PERP 52000 › Goes below → 0 0 0 0 0 1 0
+glass alert BTC BTC-PERP 52000 › Indicator, funding, more → 0 0 0 0 0 1 0
 glass alert BTC BTC-PERP 52000 › field 1 → 0 0 0 0 0 1 0
+glass alert BTC BTC-PERP 52000 › field 2 → 0 0 0 0 0 1 0
 glass alert BTC BTC-PERP 52000 › typed 1.2 → 0 0 0 0 0 1 0
 glass alert BTC BTC-PERP 52000 › typed 60 → 0 0 0 0 0 1 0
 glass coin BTC → 0 1 0 0 0 0 0
@@ -7317,6 +7322,7 @@ phone money › Pay yourselfWould rent be covered? › → 0 0 0 0 0 2 0
 phone money › Public address → 0 0 0 0 0 2 0
 phone money › What it is made of → 0 0 0 0 0 2 0
 phone money › field 1 → 0 0 0 0 0 2 0
+phone money › field 2 → 0 0 0 0 0 2 0
 phone money › typed 1.2 → 0 0 0 0 0 2 0
 phone money › typed 60 → 0 0 0 0 0 2 0
 phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100 › Dollars → 0 0 0 0 0 2 0

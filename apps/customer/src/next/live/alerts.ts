@@ -12,6 +12,7 @@ import { canEdit, findDuplicate, settleFailure, settleUnknownCreate, type Refusa
 import {
   canonicalPrice,
   createPriceAlert,
+  createWatchAlert,
   deletePriceAlert,
   directionOfCondition,
   isCrossing,
@@ -33,6 +34,7 @@ import type { DevicePermission } from '../../features/notifications/screen/push-
 import { nearestStep } from '../../features/trade/screen/futures/ticket-size';
 import { behindSince } from '../../features/trade/screen/perps/wait-rows';
 import type { ApiClient, ApiResult } from '../../shared/api';
+import { sameValue } from '../base/known';
 import type { Known, Live, Market, MarketId, Quote, Refused } from '../plug';
 import type { Alert, AlertAsk, AlertLook, Alerts, Done, MarketsPart, Way } from '../plug/markets';
 import { clock } from './orders/words';
@@ -62,7 +64,7 @@ const DAY_MS = 86_400_000;
 const no = (what: string, words: string): Refused => ({ refused: `next.alert_${what}`, words });
 const valueOf = <T>(one: Known<T> | Answer<T>): T | null => ('value' in one ? one.value : null);
 
-const ONLY_PRICES = 'An alert listens to a price here, and to nothing else.';
+const NOT_BOTH = 'This one follows its condition and not one price. Change the condition.';
 const SIGN_IN = no('sign_in', 'Sign in first. An alert is kept with your account.');
 const GONE = no('gone', 'That alert is gone.');
 const SAID: Readonly<Partial<Record<Refusal, Refused>>> = {
@@ -92,10 +94,13 @@ const COMING = no('saving', 'This alert is still being saved. Try again in a mom
 const GOING = no('leaving', 'This alert is being taken away.');
 const FAILED = no('failed', 'That went wrong. Look at your alerts before you try again.');
 
-/** An order that waits, one on our own old markets and one that watches something else than a price aren't price alerts of a market here. */
+/** An order that waits and an alert on our own old markets aren't alerts of a market here. */
 type Row = PriceAlert & { market: Extract<NonNullable<PriceAlert['market']>, { kind: 'venue' }> };
 const isAlert = (row: PriceAlert): row is Row =>
-  row.kind === 'price' && !row.wait && row.market?.kind === 'venue' && row.status !== 'cancelled';
+  (row.kind === 'price' || (row.kind === 'watch' && !!row.watch)) &&
+  !row.wait &&
+  row.market?.kind === 'venue' &&
+  row.status !== 'cancelled';
 const alertsOf = (rows: readonly PriceAlert[]): Row[] => rows.filter(isAlert);
 
 const conditionOf = (row: Pick<PriceAlert, 'condition' | 'direction'>): AlertCondition =>
@@ -176,6 +181,7 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
 
   /** The way it rings from here. One that rings whichever way the price crosses it follows the price of now. */
   function wayOf(get: Get, row: Row): Alert['way'] {
+    if (row.watch) return row.watch.way === 'below' ? 'down' : 'up';
     const now = conditionOf(row) === 'crossing' ? valueOf(get(quote(row.market.symbol))) : null;
     if (now) return compare(dec(row.targetPrice) ?? ZERO, dec(now.mark) ?? ZERO) >= 0 ? 'up' : 'down';
     return row.direction === 'above' ? 'up' : 'down';
@@ -187,7 +193,7 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
       return 'This market isn’t listed any more, so it can’t ring.';
     if (dark) return 'Nobody can read the price right now, so it can’t ring.';
     const since = behindSince(row, Date.now());
-    return since && `Nobody has looked at the price since ${clock(since)}, so it can’t ring.`;
+    return since && `Nobody has ${row.watch ? 'been able to work it out' : 'looked at the price'} since ${clock(since)}, so it can’t ring.`;
   }
 
   function shown(get: Get, row: Row, dark: boolean, open?: Open['state'], fresh = false): Alert {
@@ -216,6 +222,7 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
       id: row.id,
       market: row.market.symbol,
       price: canonicalPrice(row.targetPrice),
+      ...(row.watch ? { on: { watch: row.watch, says: row.says ?? 'Your condition' } } : {}),
       way: wayOf(get, row),
       note: noteOf(row.message) ?? noteOf(row.name),
       again: row.frequency === 'every_crossing',
@@ -282,10 +289,23 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
   /** `self`: the alert that gets this price, which doesn't stand in its own way. */
   function lookAt(ask: AlertAsk, self?: string): Look {
     const not = (problem: string): Look => ({ way: null, away: null, problem, price: null });
-    if (ask.on) return not(ONLY_PRICES);
     const all = valueOf(markets.read());
     const market = all?.find((one) => one.id === ask.market);
     if (!market) return not(all ? 'Choose a market that is listed.' : 'The markets can’t be read right now.');
+    const standsBeside = (intent: AlertIntent): string | null => {
+      const same = findDuplicate(
+        rowsNow().filter((row) => row.id !== self),
+        intent,
+      );
+      if (same) return 'You have this alert already.';
+      return self === undefined && valueOf(list.read())?.room === 0 ? SAID.quotaReached!.words : null;
+    };
+    if (ask.on) {
+      const price = valueOf(quote(ask.market).read())?.mark ?? null;
+      if (price === null) return not('There is no fresh price here, so nothing can be watched right now.');
+      const way = ask.on.watch.way === 'below' ? 'down' : 'up';
+      return { way, away: null, problem: allowed(ask) ?? standsBeside(intentOf({ ...ask, price }, way)), price };
+    }
     const wanted = dec(ask.price);
     if (wanted === null || wanted <= ZERO) return not('Enter a price above zero.');
     const now = quote(ask.market).read();
@@ -296,16 +316,9 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
     if (at === mark) return not('The price is there now.');
     const way = gap > ZERO ? 'up' : 'down';
     const away = str(ratio(gap > ZERO ? gap : -gap, mark)!);
-    const same = findDuplicate(
-      rowsNow().filter((row) => row.id !== self),
-      intentOf({ ...ask, price }, way),
-    );
-    const room = valueOf(list.read())?.room;
-    const problem =
-      allowed(ask) ?? (same ? 'You have this alert already.' : self === undefined && room === 0 ? SAID.quotaReached!.words : null);
-    return { way, away, problem, price };
+    return { way, away, problem: allowed(ask) ?? standsBeside(intentOf({ ...ask, price }, way)), price };
   }
-  function intentOf({ market, price, note, again: repeats = false, until }: AlertAsk, way: Alert['way']): AlertIntent {
+  function intentOf({ market, price, on, note, again: repeats = false, until }: AlertAsk, way: Alert['way']): AlertIntent {
     const text = noteOf(note);
     const condition = conditionFor(way, repeats);
     return {
@@ -317,6 +330,7 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
       ...(text ? { message: text } : {}),
       ...(until != null ? { expiresAt: new Date(until).toISOString() } : {}),
       ...(repeats ? { frequency: 'every_crossing' as const } : {}),
+      ...(on ? { watch: on.watch } : {}),
     };
   }
 
@@ -364,18 +378,22 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
     const name = JSON.stringify([user, intent]);
     const now = making.get(name);
     if (now) return now;
-    const going = makeOne(user, intent).finally(() => making.delete(name));
+    const going = makeOne(user, intent, asked.on?.says).finally(() => making.delete(name));
     making.set(name, going);
     return going;
   }
-  async function makeOne(user: string, intent: AlertIntent): Promise<Alert | Refused> {
+  async function makeOne(user: string, intent: AlertIntent, says?: string): Promise<Alert | Refused> {
     const before = new Set(rowsNow().map((row) => row.id));
     const mineIn = (rows: readonly PriceAlert[]) => settleUnknownCreate(before, intent, rows);
     const id = `saving:${(made += 1)}`;
-    const open: Open = { user, row: rowOf(id, user, intent), state: 'saving', made: mineIn };
+    const open: Open = { user, row: { ...rowOf(id, user, intent), ...(says ? { says } : {}) }, state: 'saving', made: mineIn };
     put(id, { open });
     try {
-      const answer = await outcomeOf(user, createPriceAlert(api(), intent, user));
+      const { watch } = intent;
+      const answer = await outcomeOf<{ alert: PriceAlert }>(
+        user,
+        watch ? createWatchAlert(api(), { ...intent, watch }, user) : createPriceAlert(api(), intent, user),
+      );
       if ('nothing' in answer) {
         put(id, { open: answer.nothing === 'unsure' ? { ...open, state: 'unsure' } : null });
         return answer.nothing === 'unsure' ? UNSURE : OTHER;
@@ -398,7 +416,8 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
     userId: user,
     marketId: intent.marketId,
     market: { kind: 'venue', symbol: intent.marketId },
-    kind: 'price',
+    kind: intent.watch ? 'watch' : 'price',
+    ...(intent.watch ? { watch: intent.watch } : {}),
     direction: intent.direction,
     condition: intent.condition,
     targetPrice: intent.targetPrice,
@@ -418,14 +437,20 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
 
   /** What this change asks of the alert as it stands, or why that can't be. */
   function editOf(row: Row, what: Change): AlertEdit | Refused {
-    if (what.on) return no('not_possible', ONLY_PRICES);
+    if (row.watch ? what.price !== undefined && !what.on : what.on) return no('not_possible', NOT_BOTH);
     const over = !canEdit(row);
     // The service turns one that is over on again with whatever is changed: that is only done when somebody asks for it, with a price.
-    if (over && what.price === undefined) return no('over', 'It rang, or its time is over. Give it another price to turn it on again.');
+    if (over && what.price === undefined && !what.on)
+      return no('over', 'It rang, or its time is over. Give it another price to turn it on again.');
     const repeats = what.again ?? row.frequency === 'every_crossing';
     const until = what.until !== undefined ? what.until : row.expiresAt ? Date.parse(row.expiresAt) : null;
     const edit: AlertEdit = {};
-    if (what.price !== undefined) {
+    if (what.on) {
+      if (!row.watch || !sameValue(row.watch, what.on.watch) || over) edit.watch = what.on.watch;
+      const why = allowed({ again: what.again, until: what.until, note: what.note });
+      if (why) return no('not_possible', why);
+      if (over && what.until === undefined && until !== null && until <= Date.now()) edit.expiresAt = null;
+    } else if (what.price !== undefined) {
       const at = lookAt(
         {
           market: row.market.symbol,
@@ -444,7 +469,7 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
     } else {
       const why = allowed({ again: what.again, until: what.until, note: what.note });
       if (why) return no('not_possible', why);
-      if (what.again !== undefined && !(repeats && isCrossing(conditionOf(row))))
+      if (!row.watch && what.again !== undefined && !(repeats && isCrossing(conditionOf(row))))
         edit.condition = conditionFor(row.direction === 'above' ? 'up' : 'down', repeats);
     }
     if (what.again !== undefined) edit.frequency = repeats ? 'every_crossing' : 'once';
@@ -466,6 +491,7 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
       now.status === (canEdit(row) ? row.status : 'active') &&
       (edit.targetPrice === undefined || canonicalPrice(now.targetPrice) === canonicalPrice(edit.targetPrice)) &&
       (edit.condition === undefined || conditionOf(now) === edit.condition) &&
+      (edit.watch === undefined || sameValue(now.watch, edit.watch)) &&
       (edit.message === undefined || (now.message ?? null) === edit.message) &&
       (edit.expiresAt === undefined ||
         (now.expiresAt ? Date.parse(now.expiresAt) : null) === (edit.expiresAt ? Date.parse(edit.expiresAt) : null));

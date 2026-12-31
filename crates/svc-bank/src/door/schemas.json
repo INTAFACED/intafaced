@@ -2073,7 +2073,8 @@
         ["weekday", 247],
         ["cap", 27],
         ["earnings", 470],
-        ["owner", 504]
+        ["owner", 504],
+        ["skip", 513]
       ],
       "catchall": "strict"
     },
@@ -4035,13 +4036,15 @@
         ["id", 487],
         ["name", 488],
         ["amount", 27],
-        ["dueAt", 489]
+        ["dueAt", 489],
+        ["pause", 514],
+        ["account", 515]
       ],
       "catchall": "strict"
     },
     {
       "t": "enum",
-      "values": ["reserve", "cancel"]
+      "values": ["reserve", "cancel", "resume", "release"]
     },
     {
       "t": "string",
@@ -4286,6 +4289,18 @@
       "values": ["metal", "pass", "passReturn"]
     },
     {
+      "t": "optional",
+      "in": 243
+    },
+    {
+      "t": "optional",
+      "in": 489
+    },
+    {
+      "t": "optional",
+      "in": 487
+    },
+    {
       "t": "enum",
       "values": ["pay", "read", "back"]
     },
@@ -4306,9 +4321,9 @@
       "t": "object",
       "shape": [
         ["id", 3],
-        ["code", 514],
+        ["code", 517],
         ["minor", 481],
-        ["action", 513]
+        ["action", 516]
       ]
     }
   ],
@@ -4422,6 +4437,6 @@
     "bankPay.quote": 500,
     "bankPay.save": 501,
     "bankPay.schedule": 502,
-    "cards.sale": 515
+    "cards.sale": 518
   }
 }
