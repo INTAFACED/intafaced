@@ -116,6 +116,10 @@ pub(crate) fn answer(
     }
     let bill = Bill::read(d, id, user)?;
     if ctx.call.path == "cards.bill" {
+        // An open bill is for whoever the shop shows it to. Once somebody pays it, it is between those two.
+        if bill.started && !bill.mine && !bill.seller {
+            return Err(unavailable());
+        }
         return Ok(bill.view());
     }
     if bill.shop != shop || bill.minor != minor || bill.category != category {
@@ -176,7 +180,7 @@ fn sample(
     action: &str,
 ) -> Result<Json, Refusal> {
     if !matches!(action, "read" | "order" | "send" | "receive" | "activate")
-        || crate::cards::step_up::enforced(d)
+        || (action != "read" && crate::cards::step_up::enforced(d))
     {
         return Err(unavailable());
     }

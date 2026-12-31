@@ -31,6 +31,12 @@ function explain(n: Event, frozen: boolean): Detail {
         return detail('refused', 'This way of paying is off for this card.');
       case 'deadline':
         return detail('refused', 'The card issuer didn’t hear back in time. Check the receipt.');
+      case 'bank.account_frozen_self':
+      case 'bank.security_locked':
+        return detail('refused', 'Your account was frozen, so nothing could leave Spending.');
+      case 'bank.posting_frozen':
+      case 'bank.partner_stopped':
+        return detail('refused', 'Payments were paused. No money left Spending.');
       case 'bank.card_partner_insufficient_funds':
       case 'insufficient':
         return detail('refused', 'There wasn’t enough in Spending.', 'fund');
@@ -69,7 +75,11 @@ export function explainNotices(rows: readonly Event[], frozen: boolean): CardNot
     return { ...n, reason: request?.reason ?? n.reason, ...explain(request ?? n, frozen) };
   });
 }
-export function why(reason?: string): string {
+export function why(reason?: string, waiting?: string): string {
+  const more = waiting && Number(waiting) > 0 ? ` A bill still waits for ${money(waiting)}.` : '';
+  return words(reason) + more;
+}
+function words(reason?: string): string {
   switch (reason) {
     case 'day':
       return 'Your remaining daily allowance is lower.';
@@ -83,6 +93,12 @@ export function why(reason?: string): string {
       return 'Frozen. A purchase already approved can still settle.';
     case 'closed':
       return 'This card is closed.';
+    case 'account':
+      return 'Your account is frozen, so nothing can leave Spending.';
+    case 'paused':
+      return 'Payments are paused right now. Your money stays where it is.';
+    case 'channel':
+      return 'Every way of paying is off for this card.';
     case 'blocked':
       return 'This card can’t make a new purchase.';
     default:

@@ -3,21 +3,22 @@
 use super::{
     CARD_COLS, Card, Deps,
     core::{amount_of, text},
-    moves::{Moves, decide::approved_spend, decide::decline_reason},
+    moves::Moves,
     own,
     purpose::Purpose,
+    room::at_a_shop,
     step_up,
 };
 use crate::{
     door::Ctx,
     errors::Refusal,
     locks::with_lock,
-    partner::{money_held_by, refuse},
+    partner::refuse,
     spaces::space::{pg, with},
 };
 use service_kit::{
     json::Json,
-    money::{Amount, format_amount},
+    money::{Amount, format_amount, parse_amount},
 };
 
 fn changed() -> Refusal {
@@ -65,62 +66,77 @@ pub(super) fn change(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
     })
 }
 
-pub(super) fn capacity(d: &Deps<'_>, card: &Card) -> Result<Json, Refusal> {
+/// How much the next purchase in the card's own country could take, by the same rules that will decide it, and what a cent more would meet.
+/// `held` is what the partner keeps back for this person's cards. `null`: nobody knows.
+pub(super) fn capacity(d: &Deps<'_>, card: &Card, held: Option<&String>) -> Result<Json, Refusal> {
     let Some(partner) = d.t.partner.partner.as_ref() else {
         return Ok(Json::Null);
     };
-    if !card.simulated
-        || card.issuer != "card-sim"
-        || card.asset_id != "USDC"
-        || money_held_by(Some(partner), &card.user_id) != "partner"
-    {
+    let bank = d.t.custody.bank_for(&card.user_id);
+    let Some(bank) =
+        bank.filter(|_| card.simulated && card.issuer == "card-sim" && card.asset_id == "USDC")
+    else {
         return Ok(Json::Null);
-    }
-    let (spending, held) = {
-        let mut state = partner.lock();
-        let Some(free) = state.card_available(&card.user_id, &card.asset_id, d.now()) else {
-            return Ok(Json::Null);
-        };
-        let open = super::network::backing::open(&state.book, &card.user_id, &card.asset_id);
-        (free, open.values().copied().sum::<Amount>())
+    };
+    let (Some(spending), Some(held)) =
+        (bank.card_free(&card.user_id, &card.asset_id, d.now()), held)
+    else {
+        return Ok(Json::Null);
+    };
+    let before = match bank.card_may_hold(&card.user_id) {
+        Ok(()) => None,
+        Err(Refusal::Bank(b)) => Some(b.row.code),
+        Err(e) => return Err(e),
     };
     let m = Moves { d, round_up: None };
-    let limit = card.per_authorization_limit;
-    let mut available = spending.min(limit);
-    let mut reason = if spending <= limit {
-        "spending"
-    } else {
-        "limit"
-    };
-    for (period, cap) in [("day", card.daily_limit), ("month", card.monthly_limit)] {
-        if let Some(cap) = cap {
-            let left = (cap - approved_spend(&m, &card.id, period, None)?).max(Amount::ZERO);
-            if left < available {
-                available = left;
-                reason = period
-            }
+    let mut best: Option<(Amount, &'static str)> = None;
+    for online in [true, false] {
+        let mut room = at_a_shop(&m, card, partner, online, true, spending)?;
+        if let Some(code) = before {
+            room = room.behind(code);
+        }
+        let most = room.most();
+        // A way of paying that is off says less than what stops the one that is on.
+        if best.is_none_or(|b| most.0 > b.0 || b.1 == "bank.card_channel_off") {
+            best = Some(most);
         }
     }
-    if card.status == "frozen" {
-        reason = "frozen";
-        available = Amount::ZERO
-    } else if card.status == "closed" {
-        reason = "closed";
-        available = Amount::ZERO
-    } else if partner.switches(&card.user_id).card_decline == "unlisted"
-        || decline_reason(&m, card, Amount::ZERO, "online", spending)?.is_some()
-    {
-        reason = "blocked";
-        available = Amount::ZERO;
-    }
-    // A purchase is in whole cents. Do not round a fractional penny up.
-    let cent = 10_000_000_000_000_000;
-    available = Amount::from_scaled(available.max(Amount::ZERO).scaled() / cent * cent);
+    let (available, code) = best.unwrap_or((Amount::ZERO, "bank.card_not_active"));
+    let waiting: String = with(d.store(), |c| {
+        Ok(c.query_one(
+            "SELECT coalesce(sum(amount),0)::text FROM bank.dated_bills WHERE user_id=$1 AND stage='waiting'",
+            &[&card.user_id],
+        )
+        .map_err(|e| pg(&e))?
+        .get(0))
+    })?;
+    let waiting = parse_amount(&waiting).map_err(Refusal::Other)?;
     Ok(Json::obj([
         ("available", Json::str(format_amount(available))),
-        ("limit", Json::str(format_amount(limit))),
+        (
+            "limit",
+            Json::str(format_amount(card.per_authorization_limit)),
+        ),
         ("spending", Json::str(format_amount(spending))),
-        ("held", Json::str(format_amount(held))),
-        ("reason", Json::str(reason)),
+        ("held", Json::str(held)),
+        // A bill whose money isn't set aside yet. A purchase can still take it.
+        ("waiting", Json::str(format_amount(waiting))),
+        ("reason", Json::str(in_a_word(card, code))),
+        ("code", Json::str(code)),
     ]))
+}
+
+fn in_a_word(card: &Card, code: &str) -> &'static str {
+    match code {
+        "bank.card_partner_insufficient_funds" => "spending",
+        "bank.card_limit_exceeded" => "limit",
+        "bank.card_daily_limit_exceeded" => "day",
+        "bank.card_monthly_limit_exceeded" => "month",
+        "bank.card_channel_off" => "channel",
+        "bank.card_not_active" if card.status == "frozen" => "frozen",
+        "bank.card_not_active" if card.status == "closed" => "closed",
+        "bank.account_frozen_self" | "bank.security_locked" => "account",
+        "bank.posting_frozen" | "bank.partner_stopped" => "paused",
+        _ => "blocked",
+    }
 }

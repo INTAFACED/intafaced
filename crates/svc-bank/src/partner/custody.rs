@@ -121,6 +121,14 @@ pub fn assert_posting_enabled(
 }
 
 pub fn assert_stop_open(store: &Store, partner_id: &str, kind: &str) -> Result<(), Refusal> {
+    stop_open(store, partner_id, kind).map_err(|(refusal, cause)| {
+        note(store, "partner_stop", cause, kind);
+        refusal
+    })
+}
+
+/// Whether operations stopped this kind of move, for somebody who only looks. The refusal, and why.
+fn stop_open(store: &Store, partner_id: &str, kind: &str) -> Result<(), (Refusal, &'static str)> {
     let read = store.pool().and_then(|pool| {
         with_client(pool, |c| {
             let rows = c.query(
@@ -135,7 +143,7 @@ pub fn assert_stop_open(store: &Store, partner_id: &str, kind: &str) -> Result<(
             }
         })
     });
-    let (refusal, cause) = match read {
+    Err(match read {
         Ok(kinds) if kinds.iter().any(|k| k == kind) => (
             refuse(
                 "bank.partner_stopped",
@@ -153,9 +161,7 @@ pub fn assert_stop_open(store: &Store, partner_id: &str, kind: &str) -> Result<(
             ),
             "unreadable",
         ),
-    };
-    note(store, "partner_stop", cause, kind);
-    Err(refusal)
+    })
 }
 
 pub struct Custody<'a> {
@@ -230,6 +236,15 @@ impl Held<'_> {
         now: Instant,
     ) -> Option<service_kit::money::Amount> {
         self.partner.lock().card_available(user_id, asset_id, now)
+    }
+
+    /// Whether a card could take anything this moment, asked without taking it.
+    pub fn card_may_hold(&self, user_id: &str) -> Result<(), Refusal> {
+        const KIND: &str = "card_hold";
+        stop_open(self.custody.store, PARTNER_ID, KIND).map_err(|(refusal, _)| refusal)?;
+        assert_posting_enabled(self.custody.freeze, self.custody.store, KIND, false)?;
+        self.partner
+            .ask_the_owner(self.custody.lock, "", Way::Away, user_id)
     }
 
     /// One step of a card's purchase. Only the hold asks whether money may leave.

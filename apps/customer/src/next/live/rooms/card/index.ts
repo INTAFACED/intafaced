@@ -110,7 +110,7 @@ export function createCard({ userId, api, again, alone, address, moved }: Checko
         held: c?.held ?? null,
         spending: c?.spending ?? null,
         limit: c?.limit ?? card.perAuthorizationLimit,
-        why: why(c?.reason),
+        why: why(c?.reason, c?.waiting),
         notices: explainNotices(answer.data.notices ?? [], card.status === 'frozen'),
       };
     },

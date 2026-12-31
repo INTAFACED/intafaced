@@ -3,10 +3,7 @@ use super::{
     wire::Event,
 };
 use crate::{
-    cards::{
-        Card, Deps,
-        moves::{Moves, decide::decline_reason},
-    },
+    cards::{Card, Deps, moves::Moves, room::at_a_shop},
     errors::Refusal,
     locks::with_lock,
     partner::{CardStep, TestPartner, money_held_by},
@@ -225,21 +222,14 @@ fn decide(
     let Some(free) = free else {
         return Ok(Some("unknown"));
     };
-    if !card.abroad
-        && !card
-            .residence_country
-            .as_deref()
-            .zip(e.country)
-            .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
-    {
-        return Ok(Some("bank.card_channel_off"));
-    }
-    let channel = if e.online { "online" } else { "contactless" };
-    if partner.switches(&card.user_id).card_decline == "unlisted" {
-        return Ok(Some("unlisted"));
-    }
+    let home = card
+        .residence_country
+        .as_deref()
+        .zip(e.country)
+        .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b));
     let m = Moves { d, round_up: None };
-    Ok(decline_reason(&m, card, cents(e.cents), channel, free)?
+    Ok(at_a_shop(&m, card, partner, e.online, home, free)?
+        .refuses(cents(e.cents))
         .or_else(|| card.shop_refusal(e.merchant, e.category)))
 }
 
