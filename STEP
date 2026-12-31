@@ -1,5 +1,12 @@
 const t0=Date.now(), T=()=>((Date.now()-t0)/1000).toFixed(1)+'s';
-const dlg=()=>page.evaluate(()=>[...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map(d=>d.innerText.replace(/\s*\n+\s*/g,' | ').slice(0,900)).join(' ### '));
-await page.keyboard.press('Control+k');await page.waitForTimeout(300);await page.keyboard.type('buy $500 eth-perp stop 2% target 5%');await page.waitForTimeout(1500);
-await page.keyboard.press('Enter');await page.waitForTimeout(2500);print(T(),'after enter:',await dlg());
-print('buttons', await page.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.trim()).filter(x=>/allow|agree|confirm|review|go on/i.test(x)).slice(0,14).join(' ; ')));
+const txt=(re)=>page.evaluate((s)=>{const b=[...document.querySelectorAll('button')].find(b=>new RegExp(s,'i').test(b.innerText)&&b.offsetParent);let d=b;for(let i=0;i<5&&d?.parentElement;i++){d=d.parentElement;if(d.innerText.length>250)break}return (d?.innerText||'none').replace(/\s*\n+\s*/g,' | ').slice(0,900)},re);
+print('review:',await txt('^Confirm'));
+await page.locator('button:visible',{hasText:/^Confirm/}).first().click({timeout:4000});
+await page.waitForTimeout(4000);
+const pos=()=>page.evaluate(()=>{const m=document.body.innerText.replace(/\s*\n+\s*/g,' | ');const i=m.indexOf('Positions | ');return m.slice(i,i+650)});
+print(T(),'positions:',await pos());
+await page.keyboard.press('Escape');await page.waitForTimeout(200);
+await page.keyboard.press('Control+k');await page.waitForTimeout(300);await page.keyboard.type('move stop to break even');await page.waitForTimeout(1500);
+print(T(),'break even:',await page.evaluate(()=>{let d=document.activeElement?.closest('[role=dialog]')||document.activeElement?.parentElement?.parentElement?.parentElement;return d?.innerText.replace(/\s*\n+\s*/g,' | ').slice(0,420)}));
+await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+print('exposure:',await page.evaluate(()=>{const m=document.body.innerText.replace(/\s*\n+\s*/g,' | ');const i=m.lastIndexOf('Exposure | ');return m.slice(i,i+420)}));
