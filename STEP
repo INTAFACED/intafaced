@@ -1,5 +1,5 @@
-t = await home('laptop'); page = t.page;
-print(await t.long('ETH', 2000, { leverage: 10, stop: false }));
-await page.waitForTimeout(3000);
-await t.snap('desk-long');
-print((await page.locator('body').innerText()).match(/Margin and leverage[^\n]*/)?.[0]);
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await page.waitForTimeout(5000);
+await t.snap('desk-pos');
+print(await page.locator('summary').allInnerTexts());
+print(await page.getByRole('button').evaluateAll(n=>n.map(x=>x.textContent.trim()).filter(x=>x&&x.length<40)));
