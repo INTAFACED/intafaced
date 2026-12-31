@@ -1,8 +1,4 @@
-const {randomUUID}=await import('node:crypto');
-const me=t.w.me;
-const saved=await me.write('bankPay.save',{id:randomUUID(),name:'Test Cottage',country:'GB',bank:'000000',account:'00000001'});
-const quote=await me.read('bankPay.quote',{payee:saved.id,minor:'8000'});
-try{ const r=await me.write('bankPay.schedule',{...quote,id:randomUUID(),source:'bill',billLabel:'Garden',reference:'JAN-1',firstMs:String(Date.now()+3*3600e3),cadence:'once',times:'1'}); print(JSON.stringify(r)); }catch(e){print(String(e).slice(0,400));}
-await page.goto('/money');await page.waitForTimeout(12000);await t.rows();await t.both('/money');
-await t.go('/pay');await page.waitForTimeout(5000);
-print((await page.locator('body').innerText()).split('\n').filter(l=>/aside|can spend|Spending/i.test(l)).join(' | ')); await t.snap('b-pay');
+await page.waitForTimeout(500); await t.go('/pay').catch(async()=>{await page.goto('/pay');}); await page.waitForTimeout(8000);
+print(page.url(), (await page.locator('body').innerText()).split('\n').filter(l=>/aside|can spend|Spending/i.test(l)).join(' | ')); print(await t.snap('c-pay'));
+await page.goto('/money');await page.waitForTimeout(8000);await t.goes('the shop takes it');await page.waitForTimeout(12000);await t.rows();
+await t.w.me.write('payYourself.bill',{action:'cancel',...t.w.ids.rent});await page.waitForTimeout(14000);await t.rows();print(await t.snap('c-none'));
