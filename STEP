@@ -1,4 +1,9 @@
 const s = globalThis.__third, p = s.page;
-await p.getByRole('button',{name:'Make my passkey'}).click(); await p.waitForTimeout(8000);
-await s.snap('passkey-made');
-print((await p.locator('body').innerText()).match(/[^\n]*(passkey|Passkey)[^\n]*/g));
+await s.go('/money'); await p.waitForTimeout(3000);
+await p.getByRole('button',{name:'Move it to your wallet'}).click(); await p.waitForTimeout(2000);
+await p.getByRole('textbox',{name:/Amount/}).fill('20'); await p.waitForTimeout(800);
+await p.getByRole('button',{name:/^Review/}).click(); await p.waitForTimeout(3000);
+const b = p.getByRole('button',{name:/Hold to/}).first(); print(await b.innerText()); const r = await b.boundingBox();
+await p.mouse.move(r.x+r.width/2, r.y+r.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(20000);
+await s.snap('funded');
+print((await p.locator('body').innerText()).match(/[^\n]*(Arrived|arrived|any moment|Dollars)[^\n]*/g));
