@@ -65,6 +65,8 @@ it('goes only to the last of two quick presses, and lights where they really are
 
 /** What the page watches, and a browser that tells of all of it in one go, as it does before each picture. */
 function observers(): { tell(): void; watched: Set<Element>; made: () => number } {
+  // A window has one observer as long as something in it is watched: the page above goes first, and its observer with it.
+  act(() => root.render(null));
   const watched = new Set<Element>();
   let made = 0,
     say: (all: { target: Element }[]) => void = () => {};
