@@ -1,10 +1,10 @@
 const clean = (x) => x.replace(/0x[0-9a-fA-F…]{6,}/g, '0x…');
 const out = {};
-await page.getByRole('button', { name: /^Wallet for orders \$/ }).first().click();
+await page.getByRole('tab', { name: 'Activity' }).click();
 await page.waitForTimeout(5000);
-await t.snap('gh-w8-orders');
+await t.snap('gh-w9-activity');
 let x = clean(await page.locator('body').innerText());
-const i = x.search(/Stopped|Your orders/);
-out.text = x.slice(Math.max(0, i - 400), i + 700);
-out.press = (await kit.pressable(page)).slice(-1200);
+out.hits = x.split('\n').map((l, i, a) => /Stop|Waits|\$1,400|own wallet|from your wallet/i.test(l) ? a.slice(Math.max(0, i - 2), i + 2).join(' | ') : null).filter(Boolean).slice(0, 20);
+out.press = (await kit.pressable(page)).slice(0, 1500);
+out.url = page.url().replace('https://app.local-test.invalid','');
 return out;
