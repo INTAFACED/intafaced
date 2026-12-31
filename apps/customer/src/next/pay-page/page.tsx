@@ -13,6 +13,7 @@ import {
   isShort,
   most,
   NEXT,
+  nextSays,
   isChecking,
   paymentSays,
   PER,
@@ -505,7 +506,7 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
         {bought.next ? (
           <li>
             <span>{when(bought.next.at, bought.every)}</span>
-            <small>Goes by itself</small>
+            <small>{nextSays(bought)}</small>
             <b>{sum(bought.next.amount)}</b>
           </li>
         ) : null}
