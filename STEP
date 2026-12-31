@@ -37,6 +37,17 @@ globalThis.probe = async (page, css, wide, high) => {
   }, css);
 };
 
-const css="\n@container (max-width: 700px) { .money .m-keys:has(> :nth-child(5)) button { flex: 1 1 auto; } }\n@container vessel (max-width: 192px) { .money .aparts:not(:has(.vessel:nth-child(3))):has(.vessel + .vessel) .v-head { & .face { display: none; } & strong { padding-inline-start: 10px; } } }\n";
+const css="@container (max-width: 700px) { .money .m-keys:has(> :nth-child(5)) button { flex: 1 1 auto; } }\n/* Two on a laptop: beside its sign the longer names would be cut, so the sign goes. */\n@container vessel (max-width: 192px) {\n  .money .aparts:has(.vessel + .vessel) .v-head {\n    & .face {\n      display: none;\n    }\n    & strong {\n      padding-inline-start: 10px;\n    }\n  }\n}\n.money .aparts:has(.vessel:nth-child(3)) {\n  flex-wrap: nowrap;\n  gap: 8px;\n  & .vessel {\n    flex: 1.45 1 0;\n  }\n  & .vessel.ideas {\n    flex-grow: 1;\n  }\n  & .v-head {\n    padding-inline: 4px;\n  }\n  & .v-head > button {\n    padding-inline: 4px;\n  }\n  & .v-head .face {\n    display: none;\n  }\n  & .v-head b {\n    font-size: 12.5px;\n  }\n  & .v-head strong {\n    padding-inline-start: 4px;\n  }\n}\n/* Three on a laptop: a sum of six digits in the narrowest is never cut, so the longer names give it what they have to spare. */\n@media (max-width: 1400px) {\n  .money .aparts:has(.vessel:nth-child(3)) {\n    & .vessel {\n      flex-grow: 1.2;\n    }\n    & .vessel.ideas {\n      flex-grow: 1;\n    }\n    & .v-head {\n      padding-inline: 0;\n    }\n    & .v-head strong {\n      font-size: 13.5px;\n    }\n  }\n}\n";
 
-for (const [w,h] of [[1200,900],[1280,900],[1320,900],[1366,900],[1410,900],[1425,900],[1440,900],[1710,980],[1920,1080]]) { const r = await probe(page, css, w, h); print(w, JSON.stringify(Object.fromEntries(Object.entries(r).map(([k,v])=>[k,[v.cards??v.w,v.cut]])))); }
+for (const [w,h] of [[1280,900],[1300,900],[1366,900],[1400,900],[1401,900],[1440,900],[1710,980]]) { const r = await probe(page, css, w, h); const bad = Object.entries(r).filter(([,v])=>v.cut.length); print(w, Object.keys(r).length + ' cases', 'cut:', JSON.stringify(bad.map(([k,v])=>[k,v.cards??v.w,v.cut]))); }
+await page.setViewportSize({ width: 1280, height: 900 });
+for (const [name, combo] of [['two', ['ideas','orders']], ['three', ['protected','ideas','orders']]]) {
+  await page.evaluate(({css, combo}) => { document.querySelector('#px')?.remove(); document.querySelector('.f-right .aparts')?.remove();
+    const st = document.createElement('style'); st.id='px'; st.textContent = css; document.head.append(st);
+    const N = { protected: 'Protected money', ideas: 'Your ideas', orders: 'Wallet for orders' };
+    const right = document.querySelector('.f-right'), src = right.querySelector('.vessel.wallet'), box = document.createElement('div'); box.className='aparts';
+    for (const k of combo) { const v = src.cloneNode(false); v.className = 'pane vessel apart ' + k; v.innerHTML = `<div class="v-in"><header class="v-head"><button type="button"><i class="face"></i><span><b>${N[k]}</b><small>x</small></span></button><strong>$123,456.78</strong></header></div>`; v.querySelector('.face').replaceWith(src.querySelector('.v-head .face').cloneNode(true)); box.append(v); }
+    right.insertBefore(box, src.nextSibling); }, {css, combo});
+  await page.waitForTimeout(300);
+  await t.snap(name);
+}
