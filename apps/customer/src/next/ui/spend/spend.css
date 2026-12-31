@@ -11,6 +11,7 @@
     font-weight: 560;
     color: var(--w1);
     text-align: start;
+    margin-inline-start: 8px;
     text-decoration: underline;
     text-decoration-color: rgba(var(--t1), 0.3);
     text-underline-offset: 3px;
@@ -18,8 +19,9 @@
       text-decoration-color: currentColor;
     }
   }
-  & .from button:not(:only-child) {
-    margin-inline-start: 8px;
+  /* The second line is nothing but a press, and begins where the first one does. */
+  & .from + .from button {
+    margin-inline-start: 0;
   }
 }
 .money .m-total.spends {

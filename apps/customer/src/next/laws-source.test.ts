@@ -10074,7 +10074,7 @@ ui/phone/sure.tsx
   Your wallet now after → dollars.before | dollars ×2 | dollars.after | many·8 ×2 | have | left
   className=<span → earns.amount | makes ×2 | stop | other.makes | other | reach.makes | reach | whole | limit.makes | limit | target
   its way, no second press needed Look once, then hold to sell → plain#0:bad | plain#0:no | plain#0:words
-  its way, no second press needed Look once, then hold to send → plain#0:words ×2 | to ×2 | changed | amount ×2 | arrives | before | after | risk.before | risk ×2 | risk.after
+  its way, no second press needed Look once, then hold to send → plain#0:words ×2 | to ×2 | changed | keeps | amount ×2 | arrives | before | after | risk.before | risk ×2 | risk.after
   move .id → move
   onChange=<input → target.value | target ×2
   onClick=<button → move
