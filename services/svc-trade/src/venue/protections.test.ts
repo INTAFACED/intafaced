@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import type http from 'node:http';
+import Fastify from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -25,6 +26,7 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryEngineProtectionStore } from './protection-store.js';
+import { attachProtectionRoutes } from './protections-rest.js';
 import { ENGINE_LABEL, positionEnded, ProtectionError, VenueProtections } from './protections.js';
 import { InMemoryEntryExitStore } from './entry-exit-store.js';
 import { VenueEntryExits } from './entry-exits.js';
@@ -902,6 +904,15 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       await expect(p.move(program, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2899' })).rejects.toMatchObject({
         cause: { code: 'scope.interactive_only' },
       });
+      const web = Fastify();
+      attachProtectionRoutes(web, p, { requirePrincipal: () => program, requireTradeJurisdiction: () => true });
+      const payload = { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2899' };
+      const told = await web.inject({ method: 'POST', url: '/api/v1/venue/protections/move', payload });
+      expect([told.statusCode, told.json()]).toMatchObject([
+        403,
+        { intafacedCode: 'scope.interactive_only', message: 'An API key can make this stricter, not looser. Change this in the app.' },
+      ]);
+      await web.close();
       expect(await p.move(program, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2950' })).toMatchObject({
         role: 'stop_loss',
         triggerPrice: '2950',
