@@ -1,4 +1,2 @@
-await press(p, /^Hold to join/); await kit.wait(2500); print('FREE JOINED', (await words(p)).slice(62, 1100)); await b.snap('free-joined');
-await p.goto(o + '/my/get-paid/buy-' + fast.code); await press(p, /^Hold to join/); await p.getByText(/You’re a member/).waitFor({ timeout: 25000 }).catch(() => print('not on yet')); print('FAST', (await words(p)).slice(62, 1100));
-await page.goto(free.url); await kit.wait(2500); print('SELLER FREE', (await words(page)).slice(62, 1500));
-await p.goto(o + '/you'); await kit.wait(2500); print('YOU', p.url(), (await words(p)).slice(0, 1200)); print(JSON.stringify((await kit.pressable(p)).slice?.(0, 1500)));
+await page.goto(free.url); await page.getByRole('button', { name: 'Another price' }).click(); await kit.wait(700); print('PRICE', (await words(page)).slice(62, 900)); print(JSON.stringify(await page.locator('input').evaluateAll((all) => all.map((i) => [i.getAttribute('aria-label'), i.value]))));
+await b.ask('freeze everything').catch((e) => print('ask', String(e).slice(0, 300))); await kit.wait(1500); print('FREEZE', p.url(), (await words(p)).slice(0, 1200)); await b.snap('freeze-ask');
