@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Example, Glance, Live } from '../../../plug';
 import { dollars } from '../../../base/dollars';
 import { Icon, State, useFeed, useShell, val } from '../core';
+import './glance.css';
 
 /** The list can finish loading just as a person presses an account.
  * Hold the displayed choices through the click or keyboard selection. */

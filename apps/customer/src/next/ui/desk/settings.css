@@ -1,0 +1,39 @@
+.summit {
+  & .deskSize {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    & button {
+      padding: 4px 6px;
+    }
+  }
+  & .ticketPreferences .spread {
+    min-height: 32px;
+  }
+  & .ticketPreferences .spread select {
+    flex: none;
+    font-size: var(--sm);
+    padding-right: 12px;
+  }
+  & .ticketPreferences .spread {
+    gap: 4px;
+  }
+  /* Where the four sizes don't fit beside their name, they stand under it. */
+  & .ticketPreferences .sizeButtons {
+    flex-wrap: wrap;
+    & > span {
+      display: flex;
+      gap: 4px;
+    }
+  }
+}
+.summit .ticketPreferences .leveragePicker {
+  display: flex;
+  justify-content: space-between;
+  min-height: 32px;
+}
+.summit .ticketPreferences .leveragePicker small {
+  font-size: inherit;
+  color: inherit;
+  text-transform: none;
+}

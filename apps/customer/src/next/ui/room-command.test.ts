@@ -40,6 +40,35 @@ const boxOf = (as: 'visitor' | 'person', phone: boolean, more: Partial<Plug> = {
   return { c, visit, go, lead, plug };
 };
 
+// Catches: a desk shortcut still usable after sign-out. A static list or a check only at open misses this change before Enter.
+it('offers the scan list only on the signed-in desktop and rechecks ownership before leaving', () => {
+  let who: 'person' | 'visitor' = 'person';
+  const { c, lead, visit, go } = boxOf('person', false, {
+    who: { read: () => ({ is: 'known', value: { as: who, name: null, blocked: null }, at: 0 }), watch: () => () => undefined },
+  });
+  c.type('my scans');
+  const row = c.read().rows[0]!;
+  expect(row.id).toBe('place:my-scans');
+  expect(lead(row)).toBeNull();
+  who = 'visitor';
+  c.run(row);
+  expect(visit).not.toHaveBeenCalled();
+  expect(go).not.toHaveBeenCalled();
+  c.close();
+
+  const own = boxOf('person', false);
+  own.c.type('my scans');
+  own.c.run(own.c.read().rows[0]);
+  expect(own.visit.mock.calls.map(([at]) => at)).toEqual([{ room: 'desk', deskSearch: 'my scans' }]);
+  expect(own.go).not.toHaveBeenCalled();
+  own.c.close();
+  for (const view of [boxOf('person', true), boxOf('person', false, { mode: 'watching' }), boxOf('person', false, { replayAt: 1 })]) {
+    view.c.type('my scans');
+    expect(view.c.read().rows.some((r) => r.id === 'place:my-scans')).toBe(false);
+    view.c.close();
+  }
+});
+
 // Catches: a complete payment being treated as a request for another form while the account is unavailable.
 it.each([false, true])('keeps a payment on its named route up to review (phone: %s)', (phone) => {
   const to = '0x' + '12'.repeat(20),

@@ -6,11 +6,17 @@
     box-sizing: border-box;
     scrollbar-width: var(--bar-width, thin);
     scrollbar-color: var(--bar-color, var(--edge) transparent);
-  }
-  & * {
     margin: 0;
     padding: 0;
     min-width: 0;
+  }
+  /* A modal makes the whole desk inert. Use boot.css's resolved values here so opening it
+     doesn't resolve both variables on every element. Keep the same weight for hidden scrollbars. */
+  @supports selector(::-webkit-scrollbar) {
+    :where(html[data-bars]:not([data-phone])) & * {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
   }
   & button,
   & input,
@@ -1465,14 +1471,6 @@
     padding: 5px 10px;
     background: var(--lift);
   }
-  & .deskSize {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    & button {
-      padding: 4px 6px;
-    }
-  }
   & .confirmFoot {
     display: flex;
     align-items: center;
@@ -1821,35 +1819,6 @@
   & .study td button {
     color: var(--accent);
   }
-  & .study .plotCell {
-    width: 42%;
-    padding: 0 18px;
-  }
-  & .lossbar,
-  & .priceRange {
-    height: 4px;
-    background: var(--lift);
-    position: relative;
-  }
-  & .lossbar i {
-    display: block;
-    height: 100%;
-    background: linear-gradient(90deg, var(--loss), var(--warning));
-  }
-  & .priceRange {
-    background: linear-gradient(90deg, var(--warning), var(--edge) 50%, var(--gain));
-    height: 2px;
-  }
-  & .priceRange i {
-    position: absolute;
-    width: 2px;
-    top: -3px;
-    height: 8px;
-    background: var(--fg);
-  }
-  & .rangeSpark {
-    height: 18px;
-  }
   @container desk (min-height:1100px) {
     & .study td {
       height: 27px;
@@ -2048,11 +2017,6 @@
   }
   & .ledger .study td {
     height: var(--tr);
-  }
-  & .ledger .study .fitReason {
-    text-align: left;
-    color: var(--soft);
-    white-space: normal;
   }
   & .watchrow {
     white-space: nowrap;
@@ -2408,25 +2372,6 @@
   }
 }
 .summit {
-  & .ticketPreferences .spread {
-    min-height: 32px;
-  }
-  & .ticketPreferences .spread select {
-    flex: none;
-    font-size: var(--sm);
-    padding-right: 12px;
-  }
-  & .ticketPreferences .spread {
-    gap: 4px;
-  }
-  /* Where the four sizes don't fit beside their name, they stand under it. */
-  & .ticketPreferences .sizeButtons {
-    flex-wrap: wrap;
-    & > span {
-      display: flex;
-      gap: 4px;
-    }
-  }
   & .notices {
     position: absolute;
     bottom: 35px;
@@ -2603,12 +2548,6 @@
   }
 }
 .summit {
-  & .ledger .studySwitch {
-    margin-left: auto;
-    flex: none;
-    color: var(--soft);
-    font-size: var(--sm);
-  }
   & .ledger .studyHead {
     white-space: nowrap;
     & small {
@@ -2618,21 +2557,6 @@
     }
     & :is(b, button) {
       flex: none;
-    }
-    /* In a narrow column it says how the sizes were made up whole, or not at all. */
-    & .fitHow {
-      flex: 1;
-      container: fit-how / inline-size;
-    }
-  }
-  @container fit-how (max-width: 150px) {
-    & .fitHow span {
-      display: none;
-    }
-  }
-  @container (max-width:930px) {
-    & .ledger .fitRoom {
-      display: none;
     }
   }
 }
@@ -2647,16 +2571,6 @@
   touch-action: none;
   user-select: none;
   text-transform: capitalize;
-}
-.summit .ticketPreferences .leveragePicker {
-  display: flex;
-  justify-content: space-between;
-  min-height: 32px;
-}
-.summit .ticketPreferences .leveragePicker small {
-  font-size: inherit;
-  color: inherit;
-  text-transform: none;
 }
 /* Keep Close visible when the left rail and the entire ledger share a half-screen. */
 .summit {
@@ -2675,53 +2589,6 @@
     }
   }
 }
-.summit {
-  & .accountGlance {
-    display: grid;
-    gap: 8px;
-    padding-block: 6px 12px;
-    border-bottom: 1px solid var(--line);
-  }
-  & .accountGlance :is(p, button) {
-    display: flex;
-    text-align: left;
-    align-items: center;
-    justify-content: space-between;
-    line-height: 1.45;
-    white-space: normal;
-    color: var(--text);
-    margin: 0;
-  }
-  & .accountGlance button {
-    padding: 3px 0;
-    gap: 6px;
-  }
-  & .accountGlance button:hover {
-    color: var(--fg);
-  }
-}
-.summit {
-  & .fits tr:has(button:enabled) {
-    cursor: pointer;
-  }
-  & .fits button:disabled {
-    color: var(--soft);
-  }
-  & .fits td small {
-    margin-left: 3px;
-  }
-  @container (max-width:1100px) {
-    & .fits .fitExtra {
-      display: none;
-    }
-  }
-  @container (max-width:750px) {
-    & .fits td small {
-      display: none;
-    }
-  }
-}
-
 .summit {
   & .ledger > .scroll:has(+ .remainder) {
     flex: 0 0 auto;

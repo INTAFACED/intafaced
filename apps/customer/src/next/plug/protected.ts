@@ -163,6 +163,8 @@ export interface Offer {
   readonly device: 'can hold it' | 'can’t';
   /** Whether people are found by their @name here. Else only by an address. */
   readonly byName: boolean;
+  /** So many dollars one press puts into the wallet that is open here, where the money isn't real. Absent: nobody gives any. */
+  readonly walletFill?: Dec;
 }
 /** What somebody asks their guardians, as it stands in the link they get. With the key the account has now, it asks them to stand with that one. */
 export interface Request {
@@ -296,6 +298,8 @@ export interface Protected {
   review(order: ProtectedOrder): Promise<ProtectedReviewed | Refused>;
   /** The same review twice is one press. */
   send(reviewed: ProtectedReviewed, step?: (words: string) => void): Promise<ProtectedOutcome>;
+  /** Fills the wallet that is open here up to `walletFill` of the offer. Pressed twice it gives once. */
+  fill(): Promise<true | Refused>;
   /** Read anew right before dollars are sent in: true, or why they would end with somebody else, or that nobody can say. */
   takesIn(account: string): Promise<true | Refused>;
   /** Somebody who lost everything says which account it was. It is among `looked` until something shows that it is theirs. */

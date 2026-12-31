@@ -280,3 +280,29 @@ it.each(['short', 'doubted'])('reads the whole day again when the half hours hel
   expect([asked, since]).toEqual([['1m'], [TODAY]]);
   stop();
 });
+
+// Catches: a new trade after a break makes a live chart, but the exchange has not yet supplied the missing end of the last hour.
+it('does not confirm the closed hour to scans until the gap in a live chart has been checked', async () => {
+  const { state, start, stop, minutes, look, made } = market();
+  await minutes(30);
+  start();
+  await look('30m');
+  await look('1d');
+  await minutes(28);
+  stop();
+  await minutes(3);
+  state.lateMs = 5 * MINUTE;
+  start();
+  await minutes(1);
+  const read = () => state.candles!.soFar({ coin: 'BTC', interval: '30m', startMs: TODAY, endMs: Date.now(), turn: 'lines' }, 700);
+  const early = await read();
+  expect(early.wholeToMs).toBeLessThan(TODAY + HOUR);
+  state.lateMs = 0;
+  await minutes(17);
+  await read();
+  await vi.advanceTimersByTimeAsync(0);
+  const repaired = await read();
+  expect(repaired.wholeToMs).toBeGreaterThanOrEqual(TODAY + HOUR);
+  expect(numbers(repaired.rows.slice(0, 2))).toEqual(numbers(barsOf(made, '30m').slice(0, 2)));
+  stop();
+});
