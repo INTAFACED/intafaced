@@ -158,6 +158,8 @@ function PayOrNot({ of: { bill, to, later }, again }: { of: Missed; again: () =>
   const go = (action: 'resume' | 'release'): void =>
     void one.run(action, async () => {
       const answer = await plug.editPayday?.({ ...bill, action });
+      if (typeof answer === 'object' && 'retryAt' in answer)
+        throw new Error('Nothing sent. Try again at ' + new Date(answer.retryAt).toLocaleString() + ' or put the money back.');
       if (answer === 'day') throw new Error('That is more than today’s limit leaves. Try again tomorrow, or take the money back.');
       if (answer !== true) throw new Error('No sure answer came. Look at this bill again before you pay it another way.');
       tell(action === 'release' ? 'Going back to Spending' : later ? 'It goes out after its waiting day' : 'Being paid');

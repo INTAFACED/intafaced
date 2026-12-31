@@ -336,32 +336,6 @@ impl Held<'_> {
         super::sub(daily, used.min(daily))
     }
 
-    /// The original reservation decides which allowance a missed payment returns to.
-    pub(crate) fn fits_review(
-        &self,
-        user: &str,
-        id: &str,
-        amount: service_kit::money::Amount,
-        now: Instant,
-    ) -> Result<(), Refusal> {
-        let held = self.partner.lock();
-        let main = AccountRef::main(user, "USDC");
-        let Some(m) = held.book.by_key(&format!("dated-bill:{id}:reserve")) else {
-            return held.within_today(&main, Way::Away, amount, now);
-        };
-        if m.from != main
-            || m.to.user_id != user
-            || m.amount != amount
-            || super::door::set_aside_for(&m.to) != Some(id)
-        {
-            return Err(super::partner_down());
-        }
-        if m.moved_at.0 > now.0.saturating_sub(super::NEW_PAYEE_WAIT_MS) {
-            return Ok(());
-        }
-        held.within_today(&main, way(&m.from, &m.to), amount, now)
-    }
-
     /// The room for what goes within a day. The card and everything else that leaves share it.
     pub(crate) fn day_room(
         &self,

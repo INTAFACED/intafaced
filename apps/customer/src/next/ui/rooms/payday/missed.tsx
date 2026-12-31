@@ -18,7 +18,9 @@ function useDecision() {
       tell(success);
       return;
     }
-    tell(answer === 'day' ? 'This exceeds today’s limit. Review it again later or return the money to Spending.' : failure);
+    if (typeof answer === 'object' && 'retryAt' in answer)
+      tell('Nothing sent. Try again at ' + new Date(answer.retryAt).toLocaleString() + ' or put the money back.');
+    else tell(answer === 'day' ? 'This exceeds today’s limit. Review it again later or return the money to Spending.' : failure);
     active.current = false;
     wait(false);
   }
