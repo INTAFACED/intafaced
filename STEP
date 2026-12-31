@@ -1,5 +1,10 @@
-await page.getByRole('button', { name: 'Close' }).first().click();
-await t.go('/money');
-await page.waitForTimeout(8000);
-await t.snap('money');
-return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,3000);
+const out=[];
+for (const name of [/^Pay somebody/, /What your wins can pay for/]) {
+  await t.go('/money');
+  await page.getByRole('button', { name }).first().click({timeout:8000}).catch(async e=>out.push('nobutton '+name));
+  await page.waitForTimeout(7000);
+  out.push('== '+name+' '+page.url()+'\n'+(await page.locator('body').innerText()).slice(-1800));
+  await t.snap('room'+out.length);
+  await page.getByRole('button', { name: 'Close' }).first().click({timeout:3000}).catch(()=>{});
+}
+return out.join('\n');
