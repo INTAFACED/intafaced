@@ -1,18 +1,3 @@
-const read = async (s, pic) => {
-  const no = page.getByRole('button', { name: 'No, change the words' });
-  if (await no.count()) { await no.first().click(); await page.waitForTimeout(400); }
-  const box = page.getByRole('textbox', { name: /Your idea, in your own words/ });
-  await box.fill(s);
-  const go = page.getByRole('button', { name: 'Read it back to me' });
-  if (await go.count()) await go.click(); else await box.press('Enter');
-  await t.draws(60); await page.waitForTimeout(2500);
-  if (pic) await t.snap(pic);
-  const all = await page.locator('body').innerText();
-  let a = all.indexOf('as Pine code'); let b = all.indexOf('With what', a); if (b < 0) b = all.indexOf('day by day', a) - 20;
-  return '>>> ' + s + '\n' + all.slice(a + 12, b > 0 ? b : a + 1500).replace(/\n{2,}/g, '\n').slice(0, 1400);
-};
-// one tap on the offered answer, on the laptop first
-await read("buy ETH when it is above 3000, stop 3");
-await page.getByRole('button', { name: /Nearly your idea/ }).click(); await t.draws(60); await page.waitForTimeout(3000); await t.snap('tap');
-const all = await page.locator('body').innerText(); const a = all.indexOf('as Pine code');
-return 'LAPTOP after tap\n'+all.slice(a+12, all.indexOf('With what', a)>0?all.indexOf('With what', a):a+900);
+const t2 = await home('phone'); const p = t2.page || page;
+await t2.go('/lab'); await t2.draws(60); await t2.snap('phone-lab');
+return p.url()+'\n'+await kit.pressable(p);
