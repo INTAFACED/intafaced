@@ -22,6 +22,10 @@
     flex: none;
   }
   & .resultsOnly,
+  & .resultsSave {
+    flex: none;
+  }
+  & .resultsOnly,
   & .resultsCount {
     color: inherit;
   }

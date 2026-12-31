@@ -12,6 +12,7 @@ import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { sum } from '../../pay/words.ts';
 import { DUE, GoesOut, useDue } from './next.tsx';
+import { usePrepared } from './prepared.ts';
 import { AtShop, Bill, Examples, Line, People, Ways, type Begins } from './parts.tsx';
 import { Invoice } from './invoice.tsx';
 import './pay.css';
@@ -45,6 +46,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
     asked.current = id;
     begin.current.people({ names: [id] });
   }, [kind, id, pay]);
+  const prepared = usePrepared(kind === 'ai' && id ? id : null, (page) => open(page, -1));
   if (kind === 'invoice' && id)
     return (
       <Pane className="py-main" label="Pay an invoice">
@@ -69,6 +71,11 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   return (
     <div className="pyp">
       <Pane className="py-main" label="Pay">
+        {prepared ? (
+          <p className="rk-warn" role="alert">
+            {prepared}
+          </p>
+        ) : null}
         <Line engine={engine} begins={begins} figure={!!pay}>
           {!pay ? (
             <p className="rk-note">People can’t be paid by name right now. An address or a link still works.</p>

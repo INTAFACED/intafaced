@@ -708,3 +708,7 @@
     animation: none;
   }
 }
+.cd-reference {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
