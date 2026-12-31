@@ -1,7 +1,24 @@
-const got=[];
-const on = async r => { const u=r.url(); if (/\/api\/v1\/together/.test(u) && got.length<2) { let b=''; try{b=(await r.text()).slice(0,900)}catch(e){b=String(e)} got.push([r.request().method(), u.replace(/^https?:\/\/[^/]+/,'').slice(0,500), (r.request().postData()||'').slice(0,600), r.status(), r.fromServiceWorker(), b]); } };
-page.on('response', on);
+const n={alone:0,bundled:0};
+const bad={status:503, body:{error:{message:'unavailable',code:-32603,data:{code:'SERVICE_UNAVAILABLE',httpStatus:503}}}};
+await page.context().route(u=>/strategyRuns\.list|\/api\/v1\/together/.test(u.href), async route=>{
+  const u=new URL(route.request().url());
+  if (!u.pathname.endsWith('/together')) { n.alone++; return route.fulfill({status:503, contentType:'application/json', body:JSON.stringify(bad.body)}); }
+  const asks=u.searchParams.getAll('ask'); const i=asks.map((a,k)=>/strategyRuns\.list/.test(a)?k:-1).filter(k=>k>=0);
+  if (!i.length) return route.continue();
+  try { const r=await route.fetch(); const j=await r.json(); for (const k of i) j.answers[k]=bad; n.bundled++; return route.fulfill({response:r, json:j}); } catch { return route.abort(); }
+});
 await page.goto(new URL('/home', page.url()).href);
-await page.waitForTimeout(10000);
-page.off('response', on);
-return got;
+await page.waitForTimeout(16000);
+const out={n};
+out.home=(await page.locator('body').innerText()).slice(0,900);
+await t.snap('unknown3-home');
+const box = page.getByRole('combobox',{name:'Search or say what to do'});
+for (const q of ['what if everything falls 10%','what if ETH falls 10%']) {
+  await box.click(); await box.fill(q); await page.waitForTimeout(3500);
+  await t.snap('unknown3-ask-'+q.replace(/[^a-z0-9]+/gi,'-'));
+  out[q]=(await page.locator('body').innerText()).slice(0,600);
+  await box.fill(''); await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
+  const b=page.getByRole('button',{name:'Back to now'}); if (await b.count()) await b.click();
+}
+out.n2=n;
+return out;
