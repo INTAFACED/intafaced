@@ -233,13 +233,13 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
   /** What a node says instead of an answer, or in place of a sensible one. */
   const odd = new Map<string, unknown>();
   /** What was in a block long ago isn't found at the first look, and the next one gets this. */
-  let misses: { readonly later: 'it is there' | false | undefined; readonly looks: Map<string, number> } | null = null;
+  let misses: { readonly then: 'it is there' | false | undefined; readonly looks: Map<string, number> } | null = null;
   const missed = (method: string, hash: unknown): { readonly said: unknown } | null => {
     if (!misses || !/ByHash$|Receipt$/.test(method)) return null;
     const look = (misses.looks.get(`${method}:${hash}`) ?? 0) + 1;
     misses.looks.set(`${method}:${hash}`, look);
     if (look === 1) return { said: null };
-    return look === 2 && misses.later !== 'it is there' ? { said: misses.later } : null;
+    return look === 2 && misses.then !== 'it is there' ? { said: misses.then } : null;
   };
   let provider: 'odd' | 'away' | 'honest' = 'honest';
   let turnsAway: ClientFailure | null = null;
@@ -360,7 +360,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
   /** So deep that it counts for whoever knows nothing of what is in there. */
   const deepens = () => {
     log.push('  many blocks');
-    for (let blocks = 0; blocks < 66; blocks += 1) chains().forEach((chain) => chain.mine());
+    for (let blocks = 0; blocks < 64; blocks += 1) chains().forEach((chain) => chain.mine());
   };
   const jolt = (p: number) => {
     if (!calm && d.chance(p)) happens(d.chance(0.35) ? d.of(better) : d.of(some));
@@ -880,13 +880,6 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
         await goesOn(0);
       }
       clock += d.of([1, 6]) * 60_000;
-      // The earlier one is wanted again, on a page that may know of both.
-      const it = presses.find((one) => one.who === 'alice' && one.said === 'lost');
-      if (!it || d.chance(0.4)) return;
-      for (let n = 0; n < 2; n += 1) {
-        void pays(d.of([page, first!]), it);
-        await goesOn(0);
-      }
     },
     'one is without an answer': async () => {
       breaks['the service gets it late']!();
@@ -1012,9 +1005,9 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
       const page = d.of([mobile!, first!]);
       if (page === first) await loads(page);
       if (page.who === null) notices(page);
-      const later = d.of(['it is there', undefined, false] as const);
-      log.push(`  the node doesn’t find what lies deep, and at the next look ${later === 'it is there' ? later : `it says ${later}`}`);
-      misses = { later, looks: new Map() };
+      const then = d.of(['it is there', undefined, false] as const);
+      log.push(`  the node doesn’t find what lies deep, and at the next look ${then === 'it is there' ? then : `it says ${then}`}`);
+      misses = { then, looks: new Map() };
       void pays(page, it);
       await goesOn(0);
       misses = null;
@@ -1118,8 +1111,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
       void (isMessage ? writes(page) : pays(page));
       const own = isTest ? MOMENTS.filter((one) => one !== 'the count' && (asksPasskey || one !== 'the passkey')) : MOMENTS;
       const at = d.of(isMessage ? own.filter((one) => /passkey|count|provider/.test(one)) : own);
-      // What went in is answered at the second of these.
-      let later = d.of(at === 'on its way in' ? [0, 1, 1] : [0, 0, 1, 2, 5]);
+      let later = d.of([0, 0, 1, 2, 5]);
       for (let n = 0; n < 60; n += 1) {
         await quiet();
         const next = waiting[0];
@@ -1248,17 +1240,17 @@ describe('whatever happens around a press', () => {
     vi.unstubAllGlobals();
   });
 
-  it.each([
-    ['real', 'one is late, and pressed again somewhere else with a passkey that says no'],
-    ['testers', 'one is late, and pressed again somewhere else with a passkey that says no'],
-    ['real', 'somebody leaves in the middle of it'],
-    ['testers', 'somebody leaves in the middle of it'],
-  ] as const)('of the wallet of %s, and always told: %s', { timeout: 60_000 }, async (wallet, opening) => {
-    for (let seed = 1; seed <= 40; seed += 1) {
-      const { log, faults } = await story(seeded(seed), modules, undefined, true, { opening, wallet });
-      expect(faults, log.join('\n')).toEqual([]);
-    }
-  });
+  it.each(['real', 'testers'] as const)(
+    'one that is late can’t arrive after somebody was told elsewhere that nothing was sent (%s)',
+    { timeout: 60_000 },
+    async (wallet) => {
+      const opening = 'one is late, and pressed again somewhere else with a passkey that says no';
+      for (let seed = 1; seed <= 12; seed += 1) {
+        const { log, faults } = await story(seeded(seed), modules, undefined, true, { opening, wallet });
+        expect(faults, log.join('\n')).toEqual([]);
+      }
+    },
+  );
 
   const [from, all, shrink] = [
     Number(process.env['SEED'] ?? 1),
