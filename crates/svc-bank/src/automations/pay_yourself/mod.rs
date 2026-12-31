@@ -346,6 +346,15 @@ pub fn summary(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
         ("realised", realised),
         ("moves", Json::Array(moves.iter().map(Move::json).collect())),
         ("credits", Json::Array(credits)),
+        (
+            "weekly",
+            Json::Bool(
+                d.w.pay_yourself
+                    .realised
+                    .as_ref()
+                    .is_some_and(|s| s.weekly_enabled()),
+            ),
+        ),
         ("rule", rule.as_ref().map_or(Json::Null, Rule::json)),
     ]))
 }
@@ -599,16 +608,24 @@ impl RunDue {
     }
 }
 
+pub fn run_weekly(d: &Deps<'_>) -> Result<(), Refusal> {
+    run(d, 25, true).map(|_| ())
+}
+
 pub fn run_due(d: &Deps<'_>, limit: i64) -> Result<RunDue, Refusal> {
+    run(d, limit, false)
+}
+
+fn run(d: &Deps<'_>, limit: i64, weekly_only: bool) -> Result<RunDue, Refusal> {
     let now = d.now();
     let due: Vec<Rule> = with(d.store(), |c| {
         c.query(
             &format!(
-                "SELECT {} FROM bank.pay_yourself_rules WHERE earnings!='paused' AND next_run_at <= {} ORDER BY next_run_at, id LIMIT $2",
+                "SELECT {} FROM bank.pay_yourself_rules WHERE earnings!='paused' AND (NOT $3::boolean OR earnings!='legacy') AND next_run_at <= {} AND NOT EXISTS (SELECT 1 FROM bank.pay_yourself_moves m WHERE m.user_id=bank.pay_yourself_rules.user_id AND m.status='prepared' AND bank.pay_yourself_rules.earnings!='legacy') ORDER BY next_run_at, id LIMIT $2",
                 rule_cols(),
                 at("$1")
             ),
-            &[&now.0, &limit],
+            &[&now.0, &limit, &weekly_only],
         )
         .map_err(|e| pg(&e))?
         .iter()

@@ -67,6 +67,7 @@ export const payYourselfSummaryView = z.object({
   moves: z.array(moveView),
   credits: z.array(creditView),
   rule: ruleView.nullable(),
+  weekly: z.boolean().optional(),
 });
 
 export const BANK_PAY_YOURSELF_SUMMARY = defineProcedure({
