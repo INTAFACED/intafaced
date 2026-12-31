@@ -1,9 +1,7 @@
 const h = H(print);
-await f2.page.goto(link); await f2.page.waitForTimeout(8000);
-for (const f of [f1, f2]) { const b = f.page.getByRole('button',{name:/I heard them read/}).last(); await b.focus(); await f.page.keyboard.down('Enter'); await f.page.waitForTimeout(3500); await f.page.keyboard.up('Enter'); await f.page.waitForTimeout(6000);
- const again = f.page.getByRole('button',{name:/Hold/}).last(); if (await again.count()) { await again.focus(); await f.page.keyboard.down('Enter'); await f.page.waitForTimeout(3500); await f.page.keyboard.up('Enter'); await f.page.waitForTimeout(6000); }
- print('FRIEND', (await f.page.locator('.k-set, .k-friend, [role=dialog]').last().innerText()).slice(-260).replace(/\n+/g,' / ')); }
-await r.waitForTimeout(6000);
-print('3', await h.say(r, 700)); print(await h.k(r).locator('button').allInnerTexts());
-const look = h.k(r).getByRole('button',{name:'Hand it in'}); if (await look.count()) { await look.last().click(); await r.waitForTimeout(8000); }
-print('4', await h.say(r, 1400));
+await h.hold(r, h.k(r), /Hold to hand it in/); await r.waitForTimeout(16000);
+print('5', await h.say(r, 600));
+print('THIEF meanwhile 1 ->', await thiefPays(1));
+await r.waitForTimeout(85000); await r.reload(); await r.waitForTimeout(8000);
+if (!(await r.locator('.k-set').count())) { await r.locator('button:visible',{hasText:'I lost my main key'}).last().click(); await r.waitForTimeout(6000); }
+print('6', await h.say(r, 1500)); print(await h.k(r).locator('button').allInnerTexts());
