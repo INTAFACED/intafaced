@@ -1,5 +1,17 @@
-await page.getByRole('button', { name: 'Confirm with my passkey' }).click();
-await page.waitForTimeout(8000);
+await page.getByRole('button', { name: 'Good' }).click().catch(()=>{});
+await t.go('/lab').catch(e=>console.log(e.message));
+await page.waitForTimeout(2000);
+await page.getByRole('button', { name: /Over since|Maybe luck/ }).last().click();
+await page.waitForTimeout(3000);
+await page.getByText('Let it trade by itself', {exact:false}).first().click();
+await page.waitForTimeout(1500);
+const k = page.getByRole('button', { name: 'I know this may be luck' });
+if (await k.count()) await k.click();
+const inp = page.locator('input:visible'); const n = await inp.count();
+if (n>=5) { const v=['500','500','100','200']; for (let i=0;i<4;i++) await inp.nth(i+1).fill(v[i]); }
+await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
+await page.waitForTimeout(15000);
 let s = await page.locator('body').innerText();
-await t.snap('opened-again');
-return JSON.stringify(await page.getByRole('button', { name: /Your account/ }).first().innerText()) + '\n' + s.slice(-400) + '\nfrozen still: ' + /Everything is frozen\n/.test(s) + '\n' + s.slice(s.indexOf('Sign-ins and changes'), s.indexOf('Sign-ins and changes')+200);
+await t.snap('started-again');
+return s.slice(s.indexOf('Desk'), s.indexOf('Desk')+900) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0,500) + '\n' + (s.match(/[^\n]*(frozen|couldn|refused)[^\n]*/gi)||[]).join(' | ');
