@@ -6,6 +6,7 @@ import type { ApiClient } from '../../../shared/api';
 import type { Live } from '../../plug';
 import type { More, MoreRoom } from '../../plug/more';
 import type { NextDoor } from '../../plug/next-door';
+import type { CardPart } from '../../plug/rooms/card';
 import { later, type Later } from '../later';
 import type { pay } from '../moves/sending/pay';
 import type { read } from '../services';
@@ -45,7 +46,19 @@ export interface RoomOf<E = unknown> extends MoreRoom {
 export const roomOf = <E>(room: RoomOf<E>): RoomOf => room;
 
 /** One line for each, in the order in which they stand in Search and in "Everything you can do". */
-export const ROOMS: readonly RoomOf[] = [];
+export const ROOMS: readonly RoomOf[] = [
+  roomOf<CardPart>({
+    name: 'card',
+    title: 'Card',
+    called: ['card', 'my card', 'cards'],
+    also: 'freeze shop limit lost purchase spend refused',
+    tells: 'What it can spend, what it bought, and what it may do.',
+    sign: 'card',
+    under: 'pay',
+    needs: ['bank'],
+    engine: (deps) => import('./card').then((m) => m.createCard(deps)),
+  }),
+];
 
 /** So long Home waits for what goes on in a room before it draws the others. */
 const WAITS_MS = 4_000;

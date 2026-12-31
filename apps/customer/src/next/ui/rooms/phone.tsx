@@ -3,14 +3,16 @@ import { useLayoutEffect, useRef, type JSX } from 'react';
 import { EVERYTHING_TITLE } from '../../base/more-of.ts';
 import { useOpens } from '../phone/opens.ts';
 import { Pane } from '../phone/pool.tsx';
-import { useStands, type Screens } from './frame.tsx';
+import { screen, useStands, type Screens } from './frame.tsx';
 import { Rows } from './row.tsx';
 import type { RoomsProps } from './screen.ts';
 import { useThings } from './things.ts';
 import './rooms.css';
 
 /** `card: screen(() => import('./card/phone.tsx').then((m) => m.CardPhone)),` */
-const SCREENS: Screens = {};
+const SCREENS: Screens = {
+  card: screen(() => import('./card/phone.tsx').then((m) => m.CardPhone)),
+};
 
 export function Rooms(props: RoomsProps): JSX.Element {
   const { at, back } = props,
