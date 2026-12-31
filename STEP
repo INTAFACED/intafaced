@@ -1,5 +1,7 @@
-await page.waitForTimeout(12000);
+const msgs = await kit.phone(); const code = /code is (\d{6})/.exec(msgs.filter(m=>m.kind==='notify.channel.verify').at(-1).body)[1];
+await page.getByRole('textbox',{name:'6-digit verification code'}).or(page.getByLabel('6-digit verification code')).first().fill(code);
+await page.getByRole('button',{name:'Confirm this device'}).click();
+await page.waitForTimeout(3000);
 const s = await page.locator('body').innerText(); const i = s.indexOf('On this device');
-const inputs = await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'),e.placeholder,e.inputMode]));
-await t.snap('tell6');
-return { l: s.slice(i, i+500), inputs };
+await t.snap('tell7');
+return { l: s.slice(i, i+500) };
