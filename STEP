@@ -1,0 +1,3 @@
+await t.go('/more');
+await t.snap('more');
+console.log(await kit.pressable(page));
