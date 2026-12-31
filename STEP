@@ -1,5 +1,4 @@
 t = await open('phone'); const p = t.page; const say = async (n,k=900) => { print('\n##', n, p.url().replace(/^https:..[^/]+/,''), await t.snap(n)); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-k)); };
-await p.goto('/coin/ETH'); await kit.wait(2000);
-await kit.btn(p,'Tell me at a price').first().click(); await kit.wait(1500); await say('55-alert-open'); print(String(await kit.pressable(p)).slice(-700));
-await t.ask('tell me when ETH hits 1700'); await kit.wait(1800); await say('56-alert-by-word',800); print(String(await kit.pressable(p)).slice(-500));
-await p.goto('/uc/account'); await kit.wait(2500); const x = await p.locator('body').innerText(); const i = x.indexOf('Outside the app'); print('\nTELLING:', x.slice(Math.max(0,i-300), i+900).replace(/\n+/g,' | ')); print('\nACCOUNT:', x.slice(x.indexOf('Whoever reads')).replace(/\n+/g,' | ').slice(0,3500));
+await kit.btn(p,'Set it').click(); await kit.wait(2000); await say('56-alert-set',500);
+await p.goto('/uc/account'); await kit.wait(2500); let x = await p.locator('body').innerText(); print('\nACCOUNT:', x.slice(x.indexOf('Whoever reads')).replace(/\n+/g,' | ').slice(0,4500));
+const w = p.getByText('What we tell you').first(); await w.scrollIntoViewIfNeeded().catch(()=>print('no "What we tell you"')); await kit.wait(500); print(await t.snap('57-telling'));
