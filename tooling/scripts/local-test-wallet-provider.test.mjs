@@ -270,7 +270,10 @@ test('a wallet asks before it signs anything at all, and signs nothing without a
       { is: 'transaction', chainId: 84532, from: address, to: SHOP, value: '0x5', data: '0x1234' },
     ],
     [() => byTicket('sign', { message: 'hello' }), { is: 'message' }],
-    [() => byTicket('signtyped', { typedData }), { is: 'typed', primaryType: 'TakeBack', types }],
+    [
+      () => byTicket('signtyped', { typedData }),
+      { is: 'typed', from: address, primaryType: 'TakeBack', types, message: typedData.message },
+    ],
     [() => byPasskey('sign', { message: 'hello' }), { is: 'message' }],
     [() => byPasskey('recovery', { passkey: passkey('another').wire }), { is: 'key' }],
     [() => byPasskey('export'), { is: 'key' }],

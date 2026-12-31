@@ -36,12 +36,13 @@ const ask = async (app: typeof open, body: unknown, caller: string | null = 'loc
   return res.statusCode === 200 ? res.json<unknown>() : res.statusCode;
 };
 
+const typed = { is: 'typed', from: `0x${'44'.repeat(20)}`, primaryType: 'Permit', types: { Permit: [] }, message: { value: '1' } };
 it('says to the wallet of a test stack whether something stays here', async () => {
   expect(await ask(open, call)).toEqual({ held: null });
   staysHere.mockResolvedValueOnce('frozen');
   expect(await ask(open, call)).toEqual({ held: 'frozen' });
   expect(staysHere).toHaveBeenLastCalledWith(ANNA, act, { ...call.ticket, at: new Date(call.ticket.at) });
-  for (const other of [{ is: 'message' }, { is: 'key' }, { is: 'typed', primaryType: 'Permit', types: { Permit: [] } }]) {
+  for (const other of [{ is: 'message' }, { is: 'key' }, typed]) {
     expect(await ask(open, { ...call, ticket: null, act: other })).toEqual({ held: null });
     expect(staysHere).toHaveBeenLastCalledWith(ANNA, other, null);
   }
@@ -56,6 +57,9 @@ it('says nothing to anybody else, and never a yes where it can’t say', async (
   expect(await ask(open, { ...call, act: { ...act, from: 'nobody' } })).toBe(400);
   expect(await ask(open, { ...call, act: { is: 'something new' } })).toBe(400);
   expect(await ask(open, { userId: ANNA, act })).toBe(400);
+  // Without whom it pays nobody could tell.
+  for (const missing of [{ from: undefined }, { message: undefined }])
+    expect(await ask(open, { ...call, act: { ...typed, ...missing } })).toBe(400);
   expect(await ask(open, { ...call, ticket: { at: 1 } })).toBe(400);
   expect(await ask(shut, call)).toBe(401);
   expect(staysHere).not.toHaveBeenCalled();

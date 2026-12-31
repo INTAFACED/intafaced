@@ -202,7 +202,7 @@ it('receipts come in pages, the newest first, each once', async () => {
 
 const SHOP = `0x${'5e'.repeat(20)}`;
 const sends = (userId: string, wallet: string, nonce: number, amount: string | null) =>
-  s.leaves().ask({ userId, send: { wallet, nonce, to: SHOP, amount } });
+  s.leaves().ask({ userId, send: { from: 'wallet', wallet, nonce, to: SHOP, amount } });
 const used = async (asks: ReturnType<typeof rich>['asks']) => (await asks.open()).ward.used;
 
 // Catches: a limit for a day that whoever holds the phone gets around by sending to an address.
@@ -237,6 +237,27 @@ it('of two sends of 600 at the same moment exactly one goes', async () => {
   const { me, wallet } = rich();
   const both = await Promise.all([sends(me, wallet, 0, '600'), sends(me, wallet, 1, '600')]);
   expect(both.map((one) => one.no).sort()).toEqual([null, 'over_day'].sort());
+});
+
+// Catches: a day's limit that whoever holds the phone gets around by paying out of trading.
+it('counts what trading pays somebody with everything else, and the same number once', async () => {
+  const { me, wallet, asks } = rich();
+  const pays = (nonce: number, amount: string | null, to = SHOP) =>
+    s.leaves().ask({ userId: me, send: { from: 'trading', wallet, nonce, to, amount } });
+  const both = await Promise.all([pays(1798726750251, '600'), pays(1798726750252, '600')]);
+  expect(both.map(({ no }) => no).sort()).toEqual([null, 'over_day'].sort());
+  const went = both[0]?.no === null ? 1798726750251 : 1798726750252;
+  for (let i = 0; i < 3; i++) expect(await pays(went, '600')).toMatchObject({ no: null, left: '400' });
+  expect(await used(asks)).toBe('600');
+  // The exchange takes a number once. Another payment under it is another payment.
+  await expect(pays(went, '601')).rejects.toThrow();
+  await expect(pays(went, '600', `0x${'ee'.repeat(20)}`)).rejects.toThrow();
+  expect((await sends(me, wallet, 0, '400.01')).no).toBe('over_day');
+  expect((await sends(me, wallet, 0, '400')).no).toBeNull();
+  // Another coin isn't counted, and "off" stops that too.
+  expect((await pays(5, null)).no).toBeNull();
+  await asks.off();
+  for (const amount of ['1', null]) expect((await pays(6, amount)).no).toBe('off');
 });
 
 // Catches: money that never left and eats up their day, and money that counts no more while it can still go.
