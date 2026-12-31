@@ -4,7 +4,7 @@ mod incoming;
 mod orders;
 mod wire;
 use crate::{
-    automations::Deps,
+    automations::{Deps, new_payee},
     cards::core::text,
     door::Ctx,
     errors::Refusal,
