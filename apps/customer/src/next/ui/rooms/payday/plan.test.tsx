@@ -14,7 +14,7 @@ const rent = { name: 'Rent', amount: '50', id: 'r', dueAt: '2027-01-12T00:00:00Z
 it('never says a bill was paid without the bank receipt', () => {
   expect(billWords({ ...rent, stage: 'paid' })).not.toMatch(/Paid/);
   expect(billWords({ ...rent, stage: 'paid', receipt: 'r17' })).toContain('r17');
-  expect(billWords({ ...rent, stage: 'checking' })).not.toMatch(/Reserved/);
+  expect(billWords({ ...rent, stage: 'checking' })).not.toMatch(/^Set aside/);
 });
 it('distinguishes a bill still waiting for money from an unconfirmed payment at midnight UTC', () => {
   const at = Date.parse(rent.dueAt);
@@ -31,7 +31,7 @@ it('distinguishes a bill still waiting for money from an unconfirmed payment at 
   expect(billWords(waiting, at + 86_400_000)).not.toContain('retry automatically');
   expect(billWords(waiting, at + 86_400_000)).toContain('before paying another way');
   expect(billWords(rent, at + 86_400_000)).toContain('confirm payment or release');
-  expect(billWords(rent, at - 1)).toContain('already excluded');
+  expect(billWords(rent, at - 1)).toContain('already out of');
   expect(billWords(rent, at)).toContain('Waiting for the bank receipt');
   expect(billWords({ ...rent, stage: 'checking' }, at)).toContain('Payment unconfirmed');
   expect(billWords({ ...rent, stage: 'cancelling' }, at)).toContain('release');
@@ -58,7 +58,7 @@ it('requires a separate yes and keeps the same request after an unknown reply', 
     await draw(true, 'test');
     expect(el.textContent).toBe('');
     await draw(true, 'practice');
-    expect(el.textContent).toContain('Reserved in Spending');
+    expect(el.textContent).toContain('Set aside · already out of');
     expect(el.textContent).not.toContain('Set my Friday');
     await click('Cancel bill');
     expect(editPayday).not.toHaveBeenCalled();

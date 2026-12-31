@@ -2545,6 +2545,10 @@ it.each([
   'lost',
   'start',
   'free',
+  'everything',
+  'everything I have',
+  'all',
+  'now',
 ])('“%s” offers nothing that takes something away', (line) => {
   for (const trades of [TWO, NO_TRADE]) expect(foundFor(line, trades).filter((id) => TAKES.test(id))).toEqual([]);
 });
@@ -2572,6 +2576,21 @@ it.each([
   ['start over', 'do:again'],
 ])('“%s” still finds the line that does it', (line, id) => {
   expect(foundFor(line)).toContain(id);
+});
+// Catches: "freeze everything", the name of the button itself, answered with "Everything you have" and Card (#21288).
+it.each([
+  'freeze everything',
+  'freeze every',
+  'freeze',
+  'freeze my account',
+  'Freeze everything!',
+  'freeze everything now',
+  'freeze all',
+  'freeze now',
+  'freez everything',
+  'lock everything',
+])('“%s” puts the freeze first', (line) => {
+  expect(foundFor(line)[0]).toBe('do:freeze');
 });
 // Catches: "when did I buy ETH" refused as not understood, or read as an order, while "buy ETH" stops being one (#19850).
 it('leaves a purchase that is asked for to its answer, and never makes an order of it', () => {

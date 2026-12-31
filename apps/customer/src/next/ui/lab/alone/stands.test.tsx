@@ -5,11 +5,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { still } from '../../../base/still.ts';
 import type { Account, Known, Plug, Position, Who } from '../../../plug.ts';
-import type { AloneActs, AloneAsk, AloneNow, AlonePart, AloneResult, AloneRun, AloneStarted } from '../../../plug/alone.ts';
-import type { LabResult, LabTest } from '../../../plug/lab.ts';
+import type { AloneActs, AloneAsk, AloneNow, AlonePart, AloneResult, AloneRun, AloneStarted, AloneTrade } from '../../../plug/alone.ts';
+import type { LabResult, LabTest, LabTrade } from '../../../plug/lab.ts';
 import type { FromTrading, SpendPart } from '../../../plug/spend.ts';
 import type { Lab } from '../state.ts';
-import { AloneList, Did, Everything, Limits, Offer, RunHead, RunTrades, Start, StopIt, Unexplained } from './parts.tsx';
+import { AloneList, Compared, Did, Everything, Limits, Offer, RunHead, RunTrades, Start, StopIt, Unexplained } from './parts.tsx';
 import { useAlone } from './state.ts';
 import { copyHead } from '../../follow/copy-words.ts';
 import { abs, add, cmp, neg, sign, sub } from '../../../base/dec.ts';
@@ -710,4 +710,49 @@ it('can always take back a start that began in Your AI', async () => {
   expect(buttons()).toEqual(['Take it back']);
   await act(async () => box.querySelector('button')!.click());
   expect(stopped).toEqual(['job']);
+});
+
+// Catches: "Made money 1 of 2" beside a best, a worst and an average trade that all lost, because only the first counted one that was still open (#21291).
+it('counts every figure beside its test over the same closed trades, and says which one is left out', async () => {
+  const then = (n: number, net: string, percent: string, ended: LabTrade['ended']) => partial<LabTrade>({ n, net, percent, ended }),
+    now = (n: number, net: string | null, percent: string | null) =>
+      partial<AloneTrade>({ n, net, percent, inAt: n, outAt: percent === null ? null : n + 1 }),
+    test = partial<LabTest>({ from: 0, until: 10 }),
+    beside = async (trades: AloneTrade[], list: LabTrade[]): Promise<{ rows: Record<string, string[]>; words: string }> => {
+      // The `won` of a test counts one that is still open as well.
+      const result = partial<AloneResult>({ trades, won: trades.filter((t) => t.net === '3').length, lost: 0, from: 0, until: 10 }),
+        of = partial<LabResult>({ list, trades: list.length, won: list.filter((t) => t.net === '104').length, trust: null });
+      await show(<Compared run={RUN} result={result} test={test} of={of} />);
+      return {
+        rows: Object.fromEntries(
+          [...box.querySelectorAll('tbody tr')].map((row) => [
+            row.querySelector('th')!.textContent!,
+            [...row.querySelectorAll('td')].map((one) => one.textContent!),
+          ]),
+        ),
+        words: [...box.querySelectorAll('p')].map((one) => one.textContent).join(' '),
+      };
+    },
+    lost = then(1, '-41.8', '-4.18', 'stop'),
+    open = then(2, '104', '10.4', 'end');
+  const left = await beside([now(1, '3', '0.3'), now(2, '-5', '-0.5')], [lost, open]);
+  expect(left.rows).toMatchObject({
+    'A trade, on average': ['−0.10%', '−4.18%'],
+    'Made money': ['1 of 2', '0 of 1'],
+    'Best trade': ['+0.30%', '−4.18%'],
+    'Worst trade': ['−0.50%', '−4.18%'],
+  });
+  expect(left.words).toBe('Its test ended with a trade still open. That one counts only in the last row.');
+  // The same for one that the run itself has open, and nothing is said where nothing is left out.
+  const both = await beside([now(1, '3', '0.3'), now(2, null, null)], [lost, open]);
+  expect(both.rows['Made money']).toEqual(['1 of 1', '0 of 1']);
+  expect(both.words).toBe('The trade it has open and the one its test left open count only in the last row.');
+  expect((await beside([now(1, null, null)], [lost])).words).toBe('The trade it has open counts only in the last row.');
+  const whole = await beside([now(1, '3', '0.3')], [lost, then(2, '104', '10.4', 'rule')]);
+  expect([whole.rows['Made money'], whole.words]).toEqual([['1 of 1', '1 of 2'], '']);
+  // A test that closed nothing says so in every figure.
+  const none = await beside([], [open]);
+  expect(['A trade, on average', 'Made money', 'Best trade', 'Worst trade'].map((name) => none.rows[name])).toEqual(
+    Array(4).fill(['–', '–']),
+  );
 });

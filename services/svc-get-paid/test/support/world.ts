@@ -78,6 +78,8 @@ export class World {
   readonly cleared = new Map<string, number>();
   /** Nobody says whether anybody has. */
   silent = false;
+  /** Nobody says whose a wallet is. */
+  unowned = false;
   running: Running | null = null;
   url = '';
   private count = 0;
@@ -197,6 +199,11 @@ export class World {
     this.who.on('request', (req, res) => {
       const say = (status: number, body: unknown) =>
         res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      const owned = /^\/internal\/wallet-owners\/(0x[0-9a-f]{40})$/.exec(req.url ?? '')?.[1];
+      if (owned !== undefined) {
+        const owners = [...this.people.values()].filter((p) => p.wallet.address.toLowerCase() === owned).map((p) => p.id);
+        return void (this.unowned ? say(503, { code: 'protocol.unavailable' }) : say(200, { wallet: owned, owners }));
+      }
       const freeze = /^\/internal\/self-freeze\/(.+)$/.exec(req.url ?? '')?.[1];
       if (freeze !== undefined) {
         const asks = verifyServiceHeaders(req.headers, this.env.INTERNAL_SERVICE_SECRET ?? '', {

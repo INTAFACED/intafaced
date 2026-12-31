@@ -1,5 +1,5 @@
 /** What goes on beside the trades of the account, read once for every screen, and the verdict "Can I walk away?" with it. */
-import { alsoNow, alsoOf, alsoWords, walkBeside } from '../base/also';
+import { alsoNow, alsoOf, alsoWords, staysBeside, walkBeside } from '../base/also';
 import type { Known, Live } from '../plug';
 import type { Also } from '../plug/also';
 import type { FromWallet } from '../plug/from-wallet';
@@ -53,6 +53,6 @@ export const withAlso = (leaving: Live<Leaving>, also: Live<Also>): Live<Leaving
     const { walk, ...rest } = now.value,
       all = alsoNow(there);
     const beside = walkBeside(walk, all);
-    const words = alsoWords(all);
-    return { ...now, value: { ...rest, words: words ? `${rest.words} ${words}` : rest.words, ...(beside ? { walk: beside } : {}) } };
+    const words = [staysBeside(rest.words, all), alsoWords(all)].filter(Boolean).join(' ');
+    return { ...now, value: { ...rest, words, ...(beside ? { walk: beside } : {}) } };
   });

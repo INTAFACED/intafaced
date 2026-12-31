@@ -229,7 +229,23 @@ export const MEMBERS_BRING = defineProcedure({
     { verdict: 'refuse', input: { people: [{ name: '@tom', paidUntil: 'next week' }] } },
   ],
 });
-/** Gives money back, all of a payment or a part. What goes back can never be more than came. */
+/** A new link for somebody who was brought along, when another person came by the old one. That one is out, and is never charged. */
+export const MEMBER_INVITE = defineProcedure({
+  ...base,
+  name: 'get_paid.members.invite',
+  method: 'POST',
+  path: '/v1/members/:id/invite',
+  params: byId,
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER },
+  input: nothing,
+  output: z.object({ members: z.array(memberSchema) }),
+  samples: nothingSamples,
+});
+/**
+ * Gives money back, all of a payment or a part. What goes back can never be more than came. `left`: how much could still go back when they decided. If it
+ * is another sum by now, some of it has gone back meanwhile, perhaps from their other device, and nothing more goes before they have seen that.
+ */
 export const BACKS_CREATE = defineProcedure({
   ...base,
   name: 'get_paid.backs.create',
@@ -248,10 +264,11 @@ export const BACKS_CREATE = defineProcedure({
     'get_paid.more_than_came': 'CONFLICT',
     'get_paid.not_enough': 'CONFLICT',
   },
-  input: z.object({ id: idSchema, amount: amountSchema }).strict(),
+  input: z.object({ id: idSchema, amount: amountSchema, left: amountSchema }).strict(),
   output: backToSignSchema,
   samples: [
-    { verdict: 'accept', input: { id: ID, amount: '50' } },
+    { verdict: 'accept', input: { id: ID, amount: '20', left: '50' } },
+    { verdict: 'refuse', input: { id: ID, amount: '50' } },
     { verdict: 'refuse', input: { id: ID } },
   ],
 });
@@ -442,6 +459,14 @@ const [stayMine, stayTheirs] = both(
 );
 export const BUY_STAY = defineProcedure(stayMine);
 export const OPEN_BUY_STAY = defineProcedure(stayTheirs);
+/** A door that nobody has opened yet, for whoever opened the last one with the wrong account. The old one opens nothing any more. */
+const [doorMine, doorTheirs] = both(
+  { name: 'door', path: '/door' },
+  { ...STAYING, access: signedIn, refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER } },
+  { ...STAYING, access: open, refusals: { ...KEY, ...INPUT, ...NOT_FOUND, ...OVER } },
+);
+export const BUY_DOOR = defineProcedure(doorMine);
+export const OPEN_BUY_DOOR = defineProcedure(doorTheirs);
 
 // What the service that keeps the cards says about a sale. No front door leads here.
 
