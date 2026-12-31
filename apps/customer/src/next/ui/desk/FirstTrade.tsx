@@ -1,7 +1,17 @@
 import { NOT_YET } from '../../base/known';
 import { dayOf } from '../../base/day';
 import { DaySpan } from '../../base/day-words';
-import { useMemo, useState, useSyncExternalStore, type HTMLAttributes, type ReactNode } from 'react';
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type HTMLAttributes,
+  type ReactNode,
+} from 'react';
 import type { Candle, Dec, Live, Market, Side } from '../../plug';
 import type { Moved } from '../../plug/markets';
 import { add, cmp, div, sub, mul, round, min, toPixel } from '../../base/dec';
@@ -354,11 +364,40 @@ function LimitStudy({ m, age }: { m: Market; age?: ReactNode }) {
   );
 }
 
+type Prepare = ReturnType<typeof useShell>['prepare'];
+/** The newest way into the ticket behind one that stays the same: only a press asks for it, and by then the newest stands. */
+function usePrepare(): Prepare {
+  const { prepare } = useShell(),
+    newest = useRef(prepare);
+  useLayoutEffect(() => {
+    newest.current = prepare;
+  }, [prepare]);
+  return useCallback<Prepare>((...asked) => newest.current(...asked), []);
+}
+
 /** What keeps a row from the ticket, in two words. The whole sentence stands behind it. */
 const SHORT: Record<string, string> = { stop: 'Stop too late', size: 'Not this size', leverage: 'Less leverage', price: 'No price' };
-function FitRow({ m, amount, side, leverage }: { m: Market; amount: Dec; side: Side; leverage: Dec }) {
+/**
+ * Another market on the desk moves only the mark on a row: its example stays the same, and working out twelve of them held up the press itself. `around`:
+ * another object as soon as anything else changed that an example rests on. Its own price it hears by itself.
+ */
+const FitRow = memo(function FitRow({
+  m,
+  amount,
+  side,
+  leverage,
+  selected,
+  prepare,
+}: {
+  m: Market;
+  amount: Dec;
+  side: Side;
+  leverage: Dec;
+  selected: boolean;
+  prepare: Prepare;
+  around: object;
+}) {
   const p = usePlug(),
-    { market, prepare } = useShell(),
     feed = useQuote(m.id),
     q = val(feed);
   const fit = p.fits?.([m.id], leverage, side)[0];
@@ -387,7 +426,7 @@ function FitRow({ m, amount, side, leverage }: { m: Market; amount: Dec; side: S
     problem = why && dollars(why);
   if (fit?.why && fit.size == null)
     return (
-      <tr className={m.id === market ? 'selected' : ''}>
+      <tr className={selected ? 'selected' : ''}>
         <td>
           <b>{m.base}</b>
         </td>
@@ -422,7 +461,7 @@ function FitRow({ m, amount, side, leverage }: { m: Market; amount: Dec; side: S
       prepare({ market: m.id, action: 'Try trade', example: { amount: quantity, unit, leverage: lev, stop, side } });
   }
   return (
-    <tr className={m.id === market ? 'selected' : ''} title={problem ?? undefined} onClick={select}>
+    <tr className={selected ? 'selected' : ''} title={problem ?? undefined} onClick={select}>
       <td>
         <button disabled={!ready} title={problem ?? undefined}>
           <b>{m.base}</b>
@@ -464,7 +503,7 @@ function FitRow({ m, amount, side, leverage }: { m: Market; amount: Dec; side: S
       </td>
     </tr>
   );
-}
+});
 
 function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?: string }) {
   const p = usePlug(),
@@ -482,8 +521,11 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
     return ticket && ticket !== 'several' ? ticket.leverage : '1';
   });
   // A limit can change while both the market and the ticket are quiet.
-  useFeed(p.previewChanges ?? NOT_YET);
-  useFeed(p.rest?.rules ?? NOT_YET);
+  const changes = useFeed(p.previewChanges ?? NOT_YET),
+    rules = useFeed(p.rest?.rules ?? NOT_YET),
+    who = useFeed(p.who ?? NOT_YET);
+  const around = useMemo(() => ({}), [account, markets, watch, changes, rules, who]),
+    prepare = usePrepare();
   const money = val(account)?.free ?? null;
   const list = useMemo(() => {
     const all = val(markets) ?? [],
@@ -538,7 +580,16 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
         </thead>
         <tbody>
           {list.map((x) => (
-            <FitRow key={x.id} m={x} amount={amount} side={side} leverage={leverage} />
+            <FitRow
+              key={x.id}
+              m={x}
+              amount={amount}
+              side={side}
+              leverage={leverage}
+              selected={x.id === m.id}
+              prepare={prepare}
+              around={around}
+            />
           ))}
         </tbody>
       </table>

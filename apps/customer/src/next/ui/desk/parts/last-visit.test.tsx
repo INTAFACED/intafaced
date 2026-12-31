@@ -5,7 +5,7 @@ import { act, Activity, Profiler, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../../../live/cell';
-import type { Account, Candle, Known, Live, Market, Order, Plug, Position, Preview, Quote } from '../../../plug';
+import type { Account, Candle, Known, Live, Market, Order, Plug, Position, Preview, Quote, Who } from '../../../plug';
 import type { Rules } from '../../../plug/rest';
 import { DeskEntrance, Engine, Shell, useDisplay } from '../core';
 import { FirstSteps } from '../FirstTrade';
@@ -473,4 +473,63 @@ test('What fits reacts to a pause and recovery with a quiet ticket and quote', a
     await act(async () => rules.set({ is: 'known', at, value: partial<Rules>({}) }));
     expect(disabled()).toBe(false);
   }
+});
+
+// Catches: example rows that sit still on a market switch keeping the size of money that is gone, a limit that was since set, or the ticket of before (intafaced#20184).
+test('What fits keeps its examples on a market switch, and every one hears of money, limits and the ticket of now', async () => {
+  const markets = ['BTC', 'ETH', 'SOL'].map((base) =>
+      partial<Market>({ id: base + '-PERP', base, kind: 'perp', open: true, minValue: '1', sizeStep: '0.01', priceStep: () => '1' }),
+    ),
+    quotes = new Map(markets.map(({ id }) => [id, cell<Quote>({ is: 'known', value: partial<Quote>({ mark: '100' }), at: 1 })])),
+    funds = cell<Account>({ is: 'known', value: account('1000'), at: 1 }),
+    changes = cell<number>(),
+    who = cell<Who>({ is: 'known', value: { as: 'person', name: 'TEST', blocked: null }, at: 0 }),
+    preview = vi.fn<Plug['preview']>(() =>
+      partial<Preview>({ size: '1', value: '100', margin: '42', liquidation: { before: null, after: '50' }, ifStop: '-2', problems: [] }),
+    ),
+    plug = partial<Plug>({
+      mode: 'test',
+      who,
+      account: funds,
+      markets: known(markets),
+      watchlist: Object.assign(known(markets.map(({ id }) => id)), { set: vi.fn() }),
+      quotes: known({}),
+      quote: (id) => quotes.get(id)!,
+      previewChanges: changes,
+      preview,
+    }),
+    [before, now] = [vi.fn(), vi.fn()],
+    asked = () => preview.mock.calls.splice(0).length,
+    sol = () => document.querySelector<HTMLButtonElement>('.fits button[aria-label^="Try SOL"]')!;
+  const select = (market: string, prepare: typeof now) =>
+    act(async () =>
+      root.render(
+        <Engine.Provider value={plug}>
+          <Shell.Provider value={{ market, prepare } as never}>
+            <TicketLink>
+              <FirstSteps orders={false} />
+            </TicketLink>
+          </Shell.Provider>
+        </Engine.Provider>,
+      ),
+    );
+  await select('BTC-PERP', before);
+  asked();
+  await select('ETH-PERP', now);
+  expect(document.querySelector('.fits tr.selected b')!.textContent).toBe('ETH');
+  // the row that was marked and the one that is now
+  expect(asked()).toBe(2);
+  await act(async () => changes.set({ is: 'known', value: 1, at: 2 }));
+  expect(asked()).toBe(markets.length);
+  await act(async () => who.set({ is: 'known', value: { as: 'person', name: 'TEST', blocked: 'Permission needed' }, at: 3 }));
+  expect(asked()).toBe(markets.length);
+  await act(async () => quotes.get('SOL-PERP')!.set({ is: 'old', value: partial<Quote>({ mark: '100' }), at: 4 }));
+  expect(sol().disabled).toBe(true);
+  await act(async () => quotes.get('SOL-PERP')!.set({ is: 'known', value: partial<Quote>({ mark: '200' }), at: 5 }));
+  await act(async () => funds.set({ is: 'known', value: account('100'), at: 6 }));
+  await act(async () => sol().click());
+  expect(before).not.toHaveBeenCalled();
+  expect(now).toHaveBeenLastCalledWith(
+    expect.objectContaining({ market: 'SOL-PERP', example: expect.objectContaining({ amount: '99', stop: '196' }) }),
+  );
 });
