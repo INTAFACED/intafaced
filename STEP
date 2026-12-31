@@ -1,4 +1,6 @@
 let q = await home('phone'); const p = q.page;
+await p.getByRole('button',{name:/^Ethereum/}).first().click({timeout:8000}); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:'Long',exact:true}).first().click({timeout:8000}); await p.waitForTimeout(1500);
 await p.getByRole('textbox',{name:'Worth'}).fill('1000'); await p.waitForTimeout(500);
 await p.getByText('Spread over time').first().click(); await p.waitForTimeout(1500);
 await p.getByRole('button',{name:'None',exact:true}).first().click(); await p.waitForTimeout(800);
