@@ -1,7 +1,7 @@
 const out=await (async()=>{
 const p=t.page;
-await t.go('/money'); await t.draws(30);
-await p.getByRole('button',{name:'Move it to your wallet'}).click(); await t.draws(90); await t.snap('move-open');
-return (await p.locator('body').innerText()).slice(-900)
+await p.getByRole('button',{name:'Your account'}).click(); await t.draws(90); await t.snap('account');
+await p.getByRole('button',{name:/Freeze everything/}).first().click(); await t.draws(60); await t.snap('freeze-ask');
+return (await p.locator('body').innerText()).slice(-1500) + '\n' + await kit.pressable(p)
 
 })(); throw new Error("SAY "+String(out))
