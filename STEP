@@ -1,5 +1,7 @@
-const vis = (l) => l.filter({ visible: true }).first(); const q = t.page;
-await vis(q.getByRole('button', { name: /sent to your link/i })).click(); await kit.wait(3500);
-print(await q.evaluate(() => { const s = document.body.innerText; const i = s.search(/sent to your link/i); return s.slice(i, i + 1100); }));
-await t.snap('act2-laptop');
-await t.go('/home').catch(() => {}); await kit.wait(1500);
+const q = t.page; const seen = [];
+q.on('response', async (r) => { if (/\/api\/money|limits|what-for/.test(r.url())) seen.push(`${r.status()} ${new URL(r.url()).pathname}${new URL(r.url()).search.slice(0, 30)} ${(await r.text().catch(() => '')).slice(0, 260)}`); });
+const vis = (l) => l.filter({ visible: true }).first();
+await vis(q.getByRole('tab', { name: 'Activity' })).click(); await kit.wait(1500);
+await vis(q.getByRole('button', { name: /sent to your link/i })).click(); await kit.wait(6000);
+print(seen.join('\n'));
+print(await q.evaluate(() => { const s = document.body.innerText; const i = s.search(/sent to your link/i); return s.slice(i, i + 400); }));
