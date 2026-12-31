@@ -1,7 +1,5 @@
-for (let i=0;i<14;i++){ if (await L.getByRole('button',{name:'Show it these figures'}).count()) break; await L.waitForTimeout(10000); }
-if (!await L.getByRole('button',{name:'Show it these figures'}).count()) return 'WAITS ' + (await L.locator('body').innerText()).slice(400,1500);
-await L.getByRole('button',{name:'Show it these figures'}).click(); await L.waitForTimeout(5000);
-const until = new Date(Date.now()+40*60e3).toISOString().replace(/\.\d+Z/,'Z');
-const plan = await tool('prepare_run', {maxOpen:'100',maxLeverage:'1',dailyLoss:'10',totalLoss:'25',ordersPerMinute:6,until});
-await L.waitForTimeout(6000);
-return { plan: JSON.stringify(plan).slice(0,200), buttons: (await L.locator('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,50)).join(' / ') };
+const b = (n) => L.getByRole('button',{name:n});
+for (const n of ['Test the first 63 days','Start it here instead','Start it here now']) { if (await b(n).count() && await b(n).isEnabled()) { await b(n).click(); await L.waitForTimeout(1200); } }
+for (let i=0;i<22;i++){ await L.waitForTimeout(2000); if (await b('Show it these figures').count()) break; }
+const done = await b('Show it these figures').count();
+return (done ? 'DONE ' : 'WAITS ') + (await L.locator('body').innerText()).replace(/\n+/g,' | ').slice(300,1300);
