@@ -3,7 +3,7 @@ import type { TestDatabase } from '@intafaced/db';
 import { compare, formatAmount, parseAmount as a } from '@intafaced/ledger-client/money';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { SqlDailyLossLimitStore } from '../../venue/daily-loss-limit-store.js';
-import { signalWorld, type SignalWorld } from './signal-runs.testkit.js';
+import { Pause, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
 
 /** An answer nobody ever gets. */
 const LOST = { definite: false, reason: 'timeout' } as const;
@@ -79,6 +79,57 @@ describe('a strategy that trades by itself on practice money', () => {
     w.wait(60_000);
     await w.signal(run, 'flat');
     for (let look = 0; look < 3; look += 1) await Promise.all([w.first.runs.tick(), second.runs.tick()]);
+    expect(await w.look(run.subAccount)).toMatchObject({ positions: [], stops: [], fills: { length: 2 } });
+  });
+
+  // Catches: a process that began its look before another one's order, and opens for the next candle beside it.
+  it.each([
+    ['whose answer is still out', false],
+    ['that filled in the meantime', true],
+  ])('opens nothing beside an order of another process %s', async (_which, arrives) => {
+    const w = world();
+    // It has read that nothing is open and nothing is on its way, and then stands still.
+    const late = new Pause('UPDATE trade.quant_live_runs SET heartbeat_at = ?, strategy_');
+    const second = w.process({ death: late });
+    const run = await w.start();
+    const looks = second.runs.tick();
+    expect(await late.stands(looks)).toBe(true);
+    await w.signal(run, 'long');
+    if (!arrives) w.wire.submit = async () => LOST;
+    await w.first.runs.tick();
+    w.wire.submit = null;
+    w.wait(60_000);
+    await w.signal(run, 'long');
+    late.goOn();
+    await looks;
+    expect(w.orders('place_orders')).toEqual(arrives ? { left: 1, different: 1 } : { left: 0, different: 0 });
+    expect(await w.first.store.ordersOf(run)).toHaveLength(1);
+  });
+
+  // Catches: an entry that was held up on its way and still opens at the price of a candle that is long over.
+  it('has the exchange refuse an entry that arrives after its time, and a close never', async () => {
+    const w = world();
+    const slow = new Pause('send place_orders');
+    const second = w.process({ death: slow });
+    const run = await w.start();
+    await w.signal(run, 'long');
+    const looks = second.runs.tick();
+    expect(await slow.stands(looks)).toBe(true);
+    w.wait(16_000);
+    slow.goOn();
+    await looks;
+    expect(await w.look(run.subAccount)).toMatchObject({ positions: [], stops: [], fills: [] });
+    expect(await w.first.store.unsettled(run)).toEqual([]);
+    w.wait(44_000);
+    await w.signal(run, 'long');
+    await w.first.runs.tick();
+    w.wait(60_000);
+    await w.signal(run, 'flat');
+    w.wire.submit = async (_prepared, forward) => {
+      w.wait(16_000);
+      return forward();
+    };
+    for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
     expect(await w.look(run.subAccount)).toMatchObject({ positions: [], stops: [], fills: { length: 2 } });
   });
 
