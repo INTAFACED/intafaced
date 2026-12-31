@@ -1214,7 +1214,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const turn = turnNow();
     const want = { coin, interval, startMs, endMs: endMs - 1, turn };
     const { history } = this.options;
-    const waits = late ?? { patienceMs: turn === 'person' ? CHART_PATIENCE_MS : 0 };
+    // The shared day line asks once per round. Collect a quick repair in that same background
+    // read, or the last completed hour stays missing until this market's next turn.
+    const waits = late ?? { patienceMs: turn === 'person' || interval === '30m' ? CHART_PATIENCE_MS : 0 };
     const { rows, wholeToMs } = await this.history(async () =>
       soFar ? history.candlesSoFar({ ...want, ...waits }) : { rows: await history.candles(want), wholeToMs: null },
     );
