@@ -1,5 +1,4 @@
 globalThis.P = print;
 {
-const p = O.page; await k(p).getByRole('button',{name:'My main key is on this device'}).click(); await p.waitForTimeout(6000); print('KEY', await say(p, 700)); print(await k(p).locator('button').allInnerTexts());
-await back(p, '5'); await O.snap('z5-back-refused');
+const p = O.page; await mine(p); const b = k(p).getByRole('button',{name:/^(Do it|Set it|Confirm|Do it now)/}); print(await b.allInnerTexts()); await raise(p, '5000'); await O.snap('z6-raise-refused');
 }
