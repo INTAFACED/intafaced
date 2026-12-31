@@ -1,9 +1,0 @@
-const L = globalThis.laptop, seen = [];
-const f = r => { const u = r.url(); if (/payYourself|bankPay|incoming|receiving/i.test(u)) seen.push(r.status() + ' ' + new URL(u).pathname.slice(0,160)); };
-L.on('response', f);
-await L.goto(new URL('/money', L.url()).href); await L.waitForTimeout(6000);
-await L.getByRole('button',{name:/^Pay yourself/}).click(); await L.waitForTimeout(6000);
-await t.snap('payday-laptop');
-const a = (await L.locator('body').innerText()).slice(0,1500);
-L.off('response', f);
-return { path: new URL(L.url()).pathname, seen: [...new Set(seen)], p: (await kit.pressable(L)).slice(150,1500), a: a.replace(/0x[0-9a-fA-F]+/g,'0x…') };
