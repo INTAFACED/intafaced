@@ -1,4 +1,7 @@
-await page.setViewportSize({width:1710,height:980});
-await t.both('/');
-await t.both('/money');
-const ph=await home('phone'); print('ph', await ph.page.evaluate(()=>location.pathname));
+await page.setViewportSize({width:5120,height:1440});
+await page.goto('/trade/futures',{waitUntil:'domcontentloaded'});
+await page.waitForTimeout(5000);
+await page.getByText('Pro desk',{exact:true}).first().click();
+await page.waitForTimeout(9000);
+await page.mouse.move(2560,6);
+await t.snap('pro2');
