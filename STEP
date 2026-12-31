@@ -1,6 +1,4 @@
-const ctx = await page.context().browser().newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 860 } });
-globalThis.m = await ctx.newPage();
-await globalThis.m.goto('https://app.local-test.invalid/pay/SaOMUHUoL9Dgbt1h');
-await globalThis.m.waitForTimeout(6000);
-await globalThis.m.screenshot({ path: '/tmp/look-21426/gh/member-pay.png' }).catch(e=>console.log(e.message));
-return (await globalThis.m.locator('body').innerText()).slice(0,1800) + '\nBTN ' + JSON.stringify(await globalThis.m.getByRole('button').allInnerTexts());
+const m = globalThis.m;
+await m.getByRole('button', { name: /Use a wallet made here/ }).click();
+await m.waitForTimeout(5000);
+return (await m.locator('body').innerText()).slice(0,900) + '\nBTN ' + JSON.stringify(await m.getByRole('button').allInnerTexts());
