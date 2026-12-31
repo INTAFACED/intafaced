@@ -179,7 +179,7 @@ export class Story implements Listens {
   }
 
   // ---- what people do in the app
-  private async app(who: Somebody, path: string, input: Readonly<Record<string, unknown>>): Promise<Answer | null> {
+  async app(who: Somebody, path: string, input: Readonly<Record<string, unknown>>): Promise<Answer | null> {
     const number = ++this.calls;
     const isFirst = ++this.asking === 1 && this.flying === 0;
     const { heard } = this;
@@ -197,7 +197,7 @@ export class Story implements Listens {
     return isLost ? null : said;
   }
   /** A yes is a yes. A clear refusal of money that is in nobody's book yet is a no. Whatever else came leaves it open. */
-  private static took(said: Answer | null): boolean | null {
+  static took(said: Answer | null): boolean | null {
     if (said === null) return null;
     if (said.status === 200) return true;
     return said.status >= 500 || /unavailable|outcome|unclear|pending/.test(said.code ?? '') ? null : false;
@@ -528,7 +528,7 @@ export class Story implements Listens {
   }
   /** A bank gives a bill back by itself once its day is long over, and only its list says so. */
   async listsBills(who: Somebody): Promise<void> {
-    if (who.bills.length === 0) return;
+    if (who.bills.length === 0 && who.wires.length === 0) return;
     const said = await this.at.app(who.id, 'payYourself.summary', { reads: true });
     const rows = at(said?.data, 'bills');
     for (const row of Array.isArray(rows) ? rows.filter(isRecord) : []) {
@@ -545,6 +545,8 @@ export class Story implements Listens {
       ? { name, amount, dueAt, pause }
       : null;
   }
+  /** What was held by a freeze and found no money when they wanted it to go. */
+  readonly lacks = new Set<Dated | Wire>();
   /** It still lay there while everything was shut. Now they look at it: it goes at once, or it comes back. */
   async reviews(one: Dated | Wire, action: 'resume' | 'release'): Promise<Answer | null> {
     const { shown, owner } = one;
@@ -557,6 +559,8 @@ export class Story implements Listens {
       ...('payee' in one && action === 'resume' ? { account: one.payee.id } : {}),
     });
     if (action === 'release' && Story.took(said) !== false) one.wantsOff = true;
+    if (action === 'resume' && Story.took(said) !== false) one.resumed = { asked: from, known: said?.status === 200 ? Date.now() : null };
+    if (action === 'resume' && said?.code === 'bank.partner_insufficient_funds') this.lacks.add(one);
     if (action === 'resume' && said?.status === 200 && owner.isShut(from, Date.now()))
       this.wrong('3 shut', `${one.name} went when they looked at it, while the account was shut`, one.id);
     const stage = at(said?.data, 'stage');
@@ -578,6 +582,7 @@ export class Story implements Listens {
     if (before === 'paid' && stage !== 'paid') this.wrong('4 as it is', `${bill.name} was paid and is now ${stage}`, bill.id);
     if (before === 'cancelled' && stage !== 'cancelled')
       this.wrong('4 as it is', `${bill.name} was called off and is now ${stage}`, bill.id);
+    if (stage !== before) this.say(`${bill.name} (${dollars(bill.cents)}) is ${stage}`);
     bill.stage = stage;
     bill.isOff ||= stage === 'cancelled';
     if (stage === 'reserved' || stage === 'paid') bill.wasOut ??= Date.now();
@@ -763,6 +768,13 @@ export class Story implements Listens {
     if (why !== null && this.calm && this.at.bank.on) await pause(200);
   }
 
+  /** Asks until it is so. What never is stays wrong. */
+  readonly stays = async (what: string, is: () => Promise<boolean>, most = 12_000): Promise<boolean> => {
+    for (const end = Date.now() + most; Date.now() < end; await pause(200)) if (await is()) return true;
+    this.wrong('6 settles', `it stays that ${what}`, what.replace(/\d+/g, ''));
+    return false;
+  };
+
   // ---- the look
   /** All that somebody can have free now, by what came and went. */
   free(who: Somebody): Set<bigint> {
@@ -774,6 +786,7 @@ export class Story implements Listens {
     };
     const maybe = (took: boolean | null, cents: bigint): readonly bigint[] => (took === null ? [0n, cents] : took ? [cents] : [0n]);
     for (const one of who.funds) adds(maybe(one.took, one.cents));
+    for (const one of who.arrivals) adds(maybe(one.took, one.cents));
     for (const one of who.spends) adds(maybe(one.took, -one.cents));
     for (const one of who.sends) adds(maybe(one.took, -one.cents));
     for (const one of this.people.flatMap((other) => other.sends)) if (one.to === who) adds(maybe(one.took, one.cents));

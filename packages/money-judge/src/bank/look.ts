@@ -231,7 +231,7 @@ export class Look {
         if (rows === null) return null;
         for (const row of rows) sum += amountOf(row);
       }
-      const came = story.people.flatMap((one) => one.funds);
+      const came = story.people.flatMap((one) => [...one.funds, ...one.arrivals]);
       if (came.some((one) => one.took === null)) return null;
       const all = came.reduce((total, one) => (one.took === true ? total + one.cents : total), 0n);
       return sum === all || sum === 0n ? null : `all accounts together hold ${dollars(sum)}, and ${dollars(all)} came in`;
