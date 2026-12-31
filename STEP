@@ -1,0 +1,7 @@
+page.setDefaultTimeout(15000);
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(7000);
+const f=page.getByRole('form',{name:'Order for BTC-PERP'});
+const allow=f.getByRole('button',{name:/^Allow trading/}); if (await allow.count()) { await allow.click(); await page.waitForTimeout(8000); }
+await page.getByRole('button',{name:'Add a box',exact:true}).click(); await page.waitForTimeout(1000);
+for (const d of await page.getByRole('dialog').all()) if(await d.isVisible()) print((await d.ariaSnapshot()).slice(0,1500));
+for (const d of await page.getByRole('menu').all()) if(await d.isVisible()) print((await d.ariaSnapshot()).slice(0,1500));
