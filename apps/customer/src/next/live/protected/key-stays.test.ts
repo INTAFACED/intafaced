@@ -656,7 +656,10 @@ describe('one press is one transaction', () => {
     wallets = { ...wallets, sends: false };
     await alone();
     expect(await known(plug.offer)).toMatchObject({ onlySigns: true });
-    const lacks = { refused: 'protected.no_fee', words: expect.stringContaining('Your wallet can’t send yet. Send ') as string };
+    const lacks = {
+      refused: 'protected.no_fee',
+      words: expect.stringMatching(/Your wallet can’t send yet\. Send 0\.\d{1,4} \w+ to 0x/) as string,
+    };
     expect(await plug.review({ do: 'stop', account: SAFE })).toMatchObject(lacks);
     // With enough for this one the main key does it all, and nothing is promised to it. What the everyday wallet pays waits for that one: a payment that
     // either of them could send would go out twice after an answer that got lost.
