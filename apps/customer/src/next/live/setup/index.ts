@@ -5,6 +5,7 @@
  * `intafaced.next.<person>.setup` holds those times. A piece without one was arranged before there was an account to keep it: it goes along, and gives way to
  * whatever is there already.
  */
+import { isRecord } from '@intafaced/contracts/guards';
 import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 import {
   mergeSetup,
@@ -17,14 +18,12 @@ import {
   type SetupNamespace,
   type SetupValue,
 } from '@intafaced/contracts/setup-preferences';
-import { z } from 'zod';
 import { CONFLICT } from '../../../features/watchlists/rebase';
 import { callAs, type ApiClient } from '../../../shared/api';
 import { keeper, type Follow } from '../kept';
 import type { Store } from '../store';
 import { pieceName, pieceOf, same, wayOf, type Pieces, type Way } from './parts';
 
-const stored = z.object({ version: z.number().int(), value: setupValueSchema.nullable() });
 /** A hand that drags an edge writes many times. */
 const WAIT_MS = 1_500;
 const EVERY_MS = 60_000;
@@ -37,13 +36,12 @@ const LAST_BYTES = 60_000;
 /** The time of a piece that was here before anybody wrote times. */
 const BEFORE = 1;
 
-const timesSchema = z.object({
+interface Times {
   /** The account has answered once in this browser. */
-  met: z.boolean(),
-  at: z.record(z.string(), z.number()),
-  gone: z.record(z.string(), z.number()),
-});
-type Times = z.infer<typeof timesSchema>;
+  met: boolean;
+  at: Record<string, number>;
+  gone: Record<string, number>;
+}
 const NAME = 'setup';
 const keyOf = (user: string, name: string): string => `intafaced.next.${user}.${name}`;
 function readKey(key: string): unknown {
@@ -54,8 +52,15 @@ function readKey(key: string): unknown {
   }
 }
 function timesOf(user: string): Times {
-  const read = timesSchema.safeParse(readKey(keyOf(user, NAME)));
-  return read.success ? read.data : { met: false, at: {}, gone: {} };
+  const read = readKey(keyOf(user, NAME)),
+    was = isRecord(read) ? read : {},
+    times = (all: unknown): Record<string, number> =>
+      Object.fromEntries(
+        Object.entries(isRecord(all) ? all : {}).filter(
+          (one): one is [string, number] => Number.isSafeInteger(one[1]) && Number(one[1]) > 0,
+        ),
+      );
+  return { met: was['met'] === true, at: times(was['at']), gone: times(was['gone']) };
 }
 function write(key: string, value: unknown): boolean {
   try {
@@ -231,15 +236,13 @@ export function createSetup({ api, userId, now = Date.now }: SetupDeps) {
       // The record is full: this browser goes on keeping all of it, and nothing in the account is lost.
       if (same(both, there.value) || setupTooLarge(both)) return;
       const asked = { namespace: ns, value: both, ifVersion: there.version },
-        said = await callAs(
-          client,
+        said = await client.call(
           IDENTITY_PREFERENCES_SET,
           { ...asked, clientRequestId: setupRequestId({ userId: user, ...asked }) },
-          stored,
           last && JSON.stringify(both).length < LAST_BYTES ? { keepalive: true } : {},
         );
       if (said.ok) {
-        if (seen?.user === user) records.set(ns, { version: said.data.version, value: said.data.value ?? both });
+        if (seen?.user === user) records.set(ns, { version: said.data.version, value: both });
         return;
       }
       owed.add(ns);

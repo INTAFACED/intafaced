@@ -94,7 +94,7 @@ interface Desks {
   by?: unknown;
 }
 const NONE: Desks = { on: '', all: [], gone: [], links: {} };
-const desks = structuredClone(FIRST_DESK) as unknown as Desks;
+const desks: Desks = structuredClone(FIRST_DESK);
 const scan = (id: string, name = id) => ({ id, name, set: { which: 'all' } });
 
 beforeEach(() => {
