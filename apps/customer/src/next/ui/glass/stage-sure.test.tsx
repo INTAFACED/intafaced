@@ -568,7 +568,7 @@ test('a close shows what the trade made after fees, and never its size in that p
     figure = (): string => box.querySelector('.slip > strong')?.textContent ?? '';
   show(draft, out, { records, markets: cell([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', priceStep: () => '0.001' })]) });
   expect(figure()).toBe('');
-  expect(box.textContent).toContain('What it madebeing read');
+  expect(box.textContent).toContain('Realized PnLChecking…');
   act(() =>
     records.set([
       partial<OrderRecord>({
@@ -585,8 +585,7 @@ test('a close shows what the trade made after fees, and never its size in that p
     ]),
   );
   expect(figure()).toBe('−$0.15');
-  for (const says of ['the whole trade, after fees', 'Worth$59.76', 'Fee$0.0598', 'This close alone−$0.02'])
-    expect(box.textContent).toContain(says);
+  for (const says of ['Net PnL', 'Value$59.76', 'Fee$0.0598', 'Final close PnL−$0.02']) expect(box.textContent).toContain(says);
 });
 
 // Catches: the receipt of a trade that lost saying nothing about living it again, on the laptop and on the phone, while Activity offers it (seen on the
@@ -675,7 +674,7 @@ test('a coin that was bought says how much of it first, then the price, what was
     ]),
   );
   expect(figure()).toBe('1.66 SOL');
-  for (const says of ['Price60.168', 'You paid$99.88', 'Fee0.001162 SOL', 'You got, after the fee1.658838 SOL'])
+  for (const says of ['Fill price60.168', 'You paid$99.88', 'Fee0.001162 SOL', 'You got, after the fee1.658838 SOL'])
     expect(box.textContent).toContain(says);
 });
 
@@ -761,7 +760,7 @@ test('an order that waited tells what filled of it since, and how much of the tr
   );
   // What another trade has for a stop says nothing about an order that waits.
   expect(box.textContent).not.toContain('Protected now');
-  for (const says of ['It waits for your price', 'You asked for1.5 SOL at 59.8', 'Fillednothing yet', 'The target at 70not done'])
+  for (const says of ['It waits for your price', 'Requested1.5 SOL at 59.8', 'FilledPending', 'The target at 70not done'])
     expect(box.textContent).toContain(says);
   act(() => {
     positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: exit, target: null, guardsRead: 'known' })]);
@@ -770,7 +769,7 @@ test('an order that waited tells what filled of it since, and how much of the tr
   for (const says of [
     'SOL long is open',
     'Filled0.9 of 1.5 SOL at 59.79',
-    'The other 0.6 SOLstill waits',
+    'Remaining 0.6 SOLOpen',
     'Fee$0.03',
     'Protected now0.3 of 0.9 SOL, at 55',
     'The target at 70not done',
@@ -803,7 +802,7 @@ test('a trade that isn’t in the list yet is not known yet, and never closed', 
     };
   expect(seen(opens, {})).toBe('Your order filled');
   expect(box.textContent).toContain('Filled2.46 SOL at 60.468');
-  expect(box.textContent).not.toContain('What it made');
+  expect(box.textContent).not.toContain('Realized PnL');
   expect(seen(opens, {}, [long])).toBe('SOL long is open');
   // The stop that went out with it hasn't been read, and that isn't "none".
   expect(box.textContent).toContain('Protected nownot read');
@@ -826,11 +825,11 @@ test('the stop that went out with a trade is said as being read until the trade 
     opens = { do: 'open', market: 'SOL-PERP', side: 'long', kind: 'market', stop: '55' } as Draft;
   show(opens, out, { records: cell<readonly OrderRecord[]>([]), markets, positions });
   expect(box.textContent).toContain('SOL long is open');
-  expect(box.textContent).toContain('Protected nowbeing read');
+  expect(box.textContent).toContain('Protected nowChecking…');
   const stop = partial<Exit>({ trigger: '55', covers: '1' });
   act(() => positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '2', stop, target: null, guardsRead: 'known' })]));
   expect(box.textContent).toContain('Protected nowall of it, at 55');
-  expect(box.textContent).not.toContain('Protected nowbeing read');
+  expect(box.textContent).not.toContain('Protected nowChecking…');
   show({ ...opens, stop: 'none' } as Draft, out, { records: cell<readonly OrderRecord[]>([]), markets, positions: cell([]) });
   expect(box.textContent).not.toContain('Protected now');
 });
@@ -1364,7 +1363,7 @@ test('Activity tells a coin that was bought or sold as its receipt did', () => {
       arrives: { amount: '503.6472', asset: 'DOGE' },
     },
   );
-  for (const says of ['Price0.049282', 'You paid$24.84', 'Fee0.3528 DOGE', 'You got, after the fee503.6472 DOGE'])
+  for (const says of ['Fill price0.049282', 'You paid$24.84', 'Fee0.3528 DOGE', 'You got, after the fee503.6472 DOGE'])
     expect(bought).toContain(says);
   const sold = said(
     { words: 'DOGE sold', more: '504 at 0.05', effect: '0.34', fee: '0.0176' },
@@ -1467,10 +1466,10 @@ test('the filled size and average price explain the cents of the receipt', () =>
   };
   // 0.01 at 49,995 and 0.01 at 49,994.
   close('0.02', '49994.5');
-  expect(box.textContent).toContain('Worth$999.89');
+  expect(box.textContent).toContain('Value$999.89');
   expect(box.textContent).toContain('Filled0.02 BTC at 49,994.5');
   close('1234.00001', '50000');
-  expect(box.textContent).toContain('Worth$61,700,000.50');
+  expect(box.textContent).toContain('Value$61,700,000.50');
   expect(box.textContent).toContain('Filled1,234.00001 BTC at 50,000');
 });
 

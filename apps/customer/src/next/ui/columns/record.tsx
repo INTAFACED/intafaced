@@ -85,41 +85,39 @@ export function OrderRows({
     rests = r?.state === 'waits',
     worth = worthOf(size, price),
     /** The size stands above as the outcome, so here only its price does. */ own = !!r && owned(r) && some && !part,
-    reading = <span className="old">being read</span>;
+    reading = <span className="old">Checking…</span>;
   return (
     <>
-      {r?.asked ? (
-        <One name="You asked for">{askedWords(r.asked, b, m)}</One>
-      ) : made.reads ? (
-        <One name="You asked for">{reading}</One>
-      ) : null}
+      {r?.asked ? <One name="Requested">{askedWords(r.asked, b, m)}</One> : made.reads ? <One name="Requested">{reading}</One> : null}
       {r?.cutTo ? <One name="Cut by the exchange">{`to ${quantity(r.cutTo)} ${b}, as no more was open`}</One> : null}
       {own && price ? (
-        <One name="Price">{filledAt(m, price, size)}</One>
+        <One name="Fill price">{filledAt(m, price, size)}</One>
       ) : (
         <One name="Filled">
           {some
             ? `${quantity(size)} ${part ? `of ${quantity(all)} ` : ''}${b}${price ? ` at ${filledAt(m, price, size)}` : ''}`
             : rests
-              ? 'nothing yet'
-              : 'nothing'}
+              ? 'Pending'
+              : !r && !got
+                ? 'Unknown'
+                : 'None'}
         </One>
       )}
       {r && r.fills.length > 1 && r.at - r.from >= 1000 ? (
         <One name={`In ${r.fills.length} parts`}>{`${timeWords(r.from)} to ${timeWords(r.at)}`}</One>
       ) : null}
       {r?.remaining !== undefined ? (
-        <One name="Still open">
+        <One name="Remaining">
           {quantity(r.remaining)} {b}
         </One>
       ) : part && r?.state && r.state !== 'filled' ? (
-        <One name={`The other ${quantity(sub(all, size))} ${b}`}>{r.state === 'waits' ? 'still waits' : OVER[r.state]}</One>
+        <One name={`Remaining ${quantity(sub(all, size))} ${b}`}>{r.state === 'waits' ? 'Open' : OVER[r.state]}</One>
       ) : null}
       {r?.why ? <One name="Why">{r.why}</One> : null}
-      {worth && closes ? <One name="Worth">{cash(worth)}</One> : null}
+      {worth && closes ? <One name="Value">{cash(worth)}</One> : null}
       {/* A fee in the coin is inside what was paid. Any other comes on top, and then this is only the worth. */}
       {worth && r && owned(r) ? (
-        <One name={r.fee.asset === r.arrives?.asset && market.endsWith('-USDC') ? 'You paid' : 'Worth'}>{cash(worth)}</One>
+        <One name={r.fee.asset === r.arrives?.asset && market.endsWith('-USDC') ? 'You paid' : 'Value'}>{cash(worth)}</One>
       ) : null}
       {r?.did ? (
         <One name="Fee">{r.fee.asset === 'USDC' ? booked(r.fee.amount) : `${quantity(r.fee.amount)} ${r.fee.asset}`}</One>
@@ -129,8 +127,8 @@ export function OrderRows({
       {r?.arrives && (bare || r.arrives.asset !== 'USDC') ? (
         <One name={r.fee.asset === r.arrives.asset ? 'You got, after the fee' : 'You got'}>{arrived(r.arrives)}</One>
       ) : null}
-      {made.alone ? <One name="This close alone">{cash(made.alone, true)}</One> : null}
-      {closes && !made.amount ? <One name="What it made">{reading}</One> : null}
+      {made.alone ? <One name="Final close PnL">{cash(made.alone, true)}</One> : null}
+      {closes && !made.amount ? <One name="Realized PnL">{reading}</One> : null}
     </>
   );
 }
@@ -139,7 +137,7 @@ export function OrderRows({
 export const stopSent = (draft: Draft): boolean => draft.do === 'open' && draft.stop !== undefined && draft.stop !== 'none';
 export const GuardSoon = ({ as: One }: { as: As }): JSX.Element => (
   <One name="Protected now">
-    <span className="old">being read</span>
+    <span className="old">Checking…</span>
   </One>
 );
 /** How much of the trade that is open now a stop closes, and where. `since`: only if it is still the trade of that moment. `over`: what stands above it. */
