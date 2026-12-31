@@ -168,10 +168,10 @@ function Page({ plug, second }: { plug: Plug; second: string | null }): JSX.Elem
     </Engine.Provider>
   );
 }
-const opens = async (second: string | null = null): Promise<void> => {
+const opens = async (second: string | null = null, plug = plugOf()): Promise<void> => {
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
-  await act(async () => root!.render(<Page plug={plugOf()} second={second} />));
+  await act(async () => root!.render(<Page plug={plug} second={second} />));
 };
 const box = (kind: string, link: Box['link'] = 1, market: string | null = null): Box => ({ kind, link, market, chosen: undefined });
 /** One desk of their own: an order and a chart on BTC, a second chart for research, and the list. */
@@ -237,6 +237,26 @@ afterEach(async () => {
   if (root) await act(async () => root!.unmount());
   root = undefined;
   vi.restoreAllMocks();
+});
+
+// Catches: an independent chart asking for its first prices only after the browser can draw its canvas.
+it('starts the visible independent market while its panel is still empty and releases the read when the chart takes over', async () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((f) => frames.push(f));
+  const plug = plugOf(),
+    stop = vi.fn(),
+    watch = vi.fn(() => stop);
+  const candles = vi.spyOn(plug, 'candles').mockReturnValue({ read: () => ({ is: 'loading' }), watch, older: async () => false });
+  account = deskWith('watchlist', { chart2: { ...box('chart', 0, 'ETH-PERP'), chosen: { step: '45m' } } });
+  await opens(null, plug);
+  expect(panel('chart2')).toBeNull();
+  expect(document.querySelector('.chart.panel[data-market="ETH-PERP"]')).not.toBeNull();
+  expect(candles.mock.calls).toEqual([['ETH-PERP', '15m', 'chart']]);
+  expect(watch).toHaveBeenCalledTimes(1);
+  expect(stop).not.toHaveBeenCalled();
+  await act(async () => frames.splice(0).forEach((f) => f(performance.now())));
+  expect(shows('chart2')).toBe('ETH-PERP');
+  expect(stop).toHaveBeenCalledTimes(1);
 });
 
 // Catches: a separate Scan desk with no group marks silently moving a prepared order in the first window.

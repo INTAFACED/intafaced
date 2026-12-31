@@ -10,7 +10,7 @@ const descriptions = {
   prepare_payment: 'Prepare one USDC payment by handle. The owner must check the recipient and sign in the app. Never pays.',
   access: 'Show pairing, expiry and access to this one job.',
   status: 'Read the saved drafts. Never infer payment, trading or test results from a draft.',
-  watch: 'Check for changes to the job. This connection cannot guarantee delivery of alerts.',
+  watch: 'Check this job for a confirmed stop. No report means unknown. It is never proof of safety.',
 };
 const tools = [...(['access', 'status', 'watch'] as const), ...assistantProposal.options.map((option) => option.shape.tool.value)].map(
   (name) => {

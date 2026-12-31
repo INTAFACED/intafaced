@@ -192,6 +192,9 @@ const part_bank_cards_2_procedures: readonly ProcedureRecord[] = [
   m_bank_cards_2_procedures.BANK_CARDS_OPEN_BILL,
   m_bank_cards_2_procedures.BANK_CARDS_BILL,
   m_bank_cards_2_procedures.BANK_CARDS_PAY_BILL,
+  m_bank_cards_2_procedures.BANK_CARDS_CHANGE_LIMITS,
+  m_bank_cards_2_procedures.BANK_CARDS_TILL_READY,
+  m_bank_cards_2_procedures.BANK_CARDS_SAMPLE,
 ];
 
 const part_bank_cards_procedures: readonly ProcedureRecord[] = [
@@ -253,6 +256,7 @@ const part_bank_pay_yourself_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_SUMMARY,
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_RECORD,
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_SET_RULE,
+  m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_BILL,
 ];
 
 const part_bank_ramps_destinations_procedures: readonly ProcedureRecord[] = [

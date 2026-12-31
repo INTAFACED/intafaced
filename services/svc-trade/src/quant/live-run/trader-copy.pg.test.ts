@@ -185,19 +185,23 @@ describe('a run that follows a trader', () => {
   // Catches: a small part whose own stop the exchange refuses once its price is met, because it is less than its smallest order and not all that is held.
   it('opens no part whose stop would be too small to be taken once it is met', async () => {
     const { w, trader, run, looks } = await follows();
-    // $10.50 today, and about $8.50 where its stop may sell.
+    // $10.50 today, and $8.51 where its stop may sell.
     trader.holds('BTC', '0.00105');
     await looks();
     trader.holds('BTC', '0.05');
     const { held, stopsOf } = await looks(2);
     expect([held, stopsOf('BTC')]).toEqual([{ BTC: '0.05' }, ['0.05 at 9000']]);
-    expect((await w.said(run)).join(' ')).toMatch(/not copied, your part of it would be less than the smallest order of this market once its stop is met/);
+    expect((await w.said(run)).join(' ')).toMatch(
+      /not copied, your part of it would be less than the smallest order of this market once its stop is met/,
+    );
     // Straight through the stop, and nobody looks.
     w.price(8_990, 'BTC');
     expect((await w.look(run.subAccount)).held).toEqual({});
     // What they sell short is worth more at its stop, so the smallest order of today is enough.
     trader.holds('ETH', '-0.00105');
     expect((await looks(2)).held).toEqual({ ETH: '-0.00105' });
+    trader.holds('ETH', '0');
+    expect((await looks(2)).held).toEqual({});
     expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
     await isAdded(w, run);
   });
@@ -331,8 +335,9 @@ describe('a run that follows a trader', () => {
     expect((await words()).at(-1)).toMatch(/^copied: BTC-PERP: copied smaller, /);
     trader.holds('BTC', '0');
     expect((await looks(2)).held).toEqual({});
-    trader.holds('ETH', '0.001');
-    expect((await looks()).held).toEqual({ ETH: '0.001' });
+    // The smallest one whose stop the exchange still takes: $12.40 today, $10.04 where that may sell.
+    trader.holds('ETH', '0.00124');
+    expect((await looks()).held).toEqual({ ETH: '0.00124' });
     expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
   });
 

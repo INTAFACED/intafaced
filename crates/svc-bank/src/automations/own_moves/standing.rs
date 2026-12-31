@@ -22,6 +22,7 @@ const LOOKS: usize = 5;
 struct Out {
     sent: Amount,
     opening: Vec<(String, Amount)>,
+    bills: Vec<(String, Amount)>,
 }
 
 fn out(store: &Store, user_id: &str) -> Result<Out, Refusal> {
@@ -35,6 +36,7 @@ fn out(store: &Store, user_id: &str) -> Result<Out, Refusal> {
         let mut all = Out {
             sent: Amount::ZERO,
             opening: Vec::new(),
+            bills: Vec::new(),
         };
         for r in &rows {
             let text = |i: usize| -> Result<String, Refusal> { r.try_get(i).map_err(|e| pg(&e)) };
@@ -43,6 +45,21 @@ fn out(store: &Store, user_id: &str) -> Result<Out, Refusal> {
                 all.sent = plus(all.sent, amount)?;
             } else {
                 all.opening.push((text(0)?, amount));
+            }
+        }
+        // A bill may have changed since the last saved TEST snapshot. A payment leaves the
+        // account for good. A reservation still belongs to this person, in its own space.
+        let rows = c.query("SELECT id::text,stage,amount::text FROM bank.dated_bills WHERE user_id=$1 AND stage IN ('paid','reserved','cancelling') ORDER BY id FOR SHARE", &[&user_id]).map_err(|e|pg(&e))?;
+        for r in rows {
+            let amount = parse_amount(r.try_get::<_, &str>(2).map_err(|e| pg(&e))?)
+                .map_err(Refusal::Other)?;
+            if r.try_get::<_, &str>(1).map_err(|e| pg(&e))? == "paid" {
+                all.sent = plus(all.sent, amount)?;
+            } else {
+                all.bills.push((
+                    format!("bill:{}", r.try_get::<_, &str>(0).map_err(|e| pg(&e))?),
+                    amount,
+                ));
             }
         }
         Ok(all)
@@ -162,6 +179,7 @@ pub fn standing(
                 Json::int(i64::try_from(arriving.since).map_err(|_| not_yet())?),
             ),
             ("commitments", saved),
+            ("reservedBills", Json::Bool(!before.bills.is_empty())),
             ("free", amount(free)),
             ("beside", amount(aside?)),
             ("waiting", amount(arriving.waiting)),

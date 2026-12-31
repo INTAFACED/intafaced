@@ -42,7 +42,7 @@ import { isFlying, movesOf, peopleOf } from './moves';
 import type { Moved } from './moved';
 import { call, names } from './named';
 import { within, type Past } from './past';
-import { depositRoute, intoSpending, spending, wallet } from './reads';
+import { depositRoute, intoSpending, spending, wallet, summary as paydaySummary } from './reads';
 import { isHere, settled, whichOne } from './settled';
 import { answer, beganBy, holdsOn, paidAt, pastFor } from './then';
 import { unlisted, unlistedInWallet } from './unlisted';
@@ -371,6 +371,7 @@ const years = part((get): Answer<readonly Year[]> => {
 
 // ---------------------------------------------------------------- moving
 
+export const payPlan = part(paydaySummary);
 export const payFills = part((get) => map(get(listed), ({ fills }) => account.fillsOf(fills)));
 const moves = part((get): Answer<readonly Move[]> => map(get(listed), ({ moved }) => movesOf(moved, Date.now(), flies(get))));
 /** Without the trades, which can take a while: those of the exchange's lists that say what came into trading and what left it, or nothing. */

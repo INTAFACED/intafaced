@@ -968,7 +968,12 @@ export class StrategyDoor {
       madeInAll: madeInAll === null ? null : formatAmount(madeInAll),
       startedAt: r.startedAt?.toISOString() ?? null,
       stoppedAt: r.stoppedAt?.toISOString() ?? null,
-      signals: asked.map(({ candle, target, outcome }) => ({ candle: candle.toISOString(), target, outcome })),
+      signals: asked.map(({ candle, target, outcome, quote }) => ({
+        candle: candle.toISOString(),
+        target,
+        outcome,
+        ...(quote && { quote }),
+      })),
       log: events
         .slice(-LAST_WORDS)
         .toReversed()
