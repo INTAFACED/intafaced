@@ -1,7 +1,8 @@
-const boxes = page.locator('textbox, input');
-const a = page.getByRole('textbox', { name: /never sent to this address/ });
-const b = page.getByRole('textbox', { name: /not located in/ });
-const info = [];
-for (const box of [a, b]) info.push(await box.evaluate((e) => ({ tag: e.tagName, type: e.type, label: (e.labels?.[0]?.innerText ?? e.getAttribute('aria-label') ?? '').slice(0, 300), ph: e.placeholder })));
-await t.snap('review1');
-return info;
+await page.getByRole('textbox', { name: /never sent to this address/ }).fill('1111').catch(() => {});
+await page.getByRole('checkbox', { name: /not located in/ }).or(page.getByText(/I am not located in/)).first().click();
+await page.waitForTimeout(1500);
+const b = page.getByRole('button', { name: /^Hold to send/ });
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.waitForTimeout(9000);
+await t.snap('sent1');
+return (await page.locator('body').innerText()).split('Month by month')[1].slice(-1800);
