@@ -11,6 +11,7 @@ import type { Standing } from '../../../plug/person.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import { useAllLeaves, useLeaves } from '../../columns/leaves.ts';
 import { GoesOut, useDue } from './next.tsx';
+import { OpenOnes } from './open.tsx';
 import { Can, CanSend } from './parts.tsx';
 
 const partial = <T,>(one: Partial<T>): T => one as T,
@@ -115,4 +116,13 @@ it('lists what repeats as paused and without a sum while the account is frozen, 
   const open = await says('open', <Soon />);
   expect(open).toContain('Goes out in the next 30 days. 50.');
   expect(open).not.toMatch(/paused|frozen/i);
+});
+// Catches: "Next Thu 7 Jan" over the list that says the same payment is paused. The phone's line said it right.
+it('names no next day for what repeats while it is paused', async () => {
+  const each = [{ id: '1', at: Date.now() + 86_400_000, state: 'planned' as const }],
+    line = (some: Partial<PayItem>): JSX.Element => <OpenOnes of={[{ ...weekly, may: [], each, ...some }]} answer={() => {}} />;
+  const frozen = await says('frozen', line({ waits: 'frozen' }));
+  expect(frozen).toContain('Paused · Cleaning');
+  expect(frozen).not.toContain('Next');
+  expect(await says('open', line({ waits: null }))).toMatch(/Next .+ · Cleaning/);
 });
