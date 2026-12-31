@@ -108,6 +108,10 @@ pub(super) fn restore(
         let [id, value] = pair.as_slice() else {
             return Err(not_yet());
         };
+        // Use today's bill book even when the snapshot predates a reservation, release or payment.
+        if text(id)?.starts_with("bill:") {
+            continue;
+        }
         let account = AccountRef {
             space_id: Some(text(id)?.to_owned()),
             ..main.clone()
@@ -120,6 +124,18 @@ pub(super) fn restore(
             return Err(not_yet());
         }
         reserved = plus(reserved, value)?;
+    }
+    for (id, value) in &orders.bills {
+        let account = AccountRef {
+            space_id: Some(id.clone()),
+            ..main.clone()
+        };
+        if state.book.amount(&account) != Amount::ZERO
+            || spaces.insert(account.key(), (account, *value)).is_some()
+        {
+            return Err(not_yet());
+        }
+        reserved = plus(reserved, *value)?;
     }
     for row in list("cards")? {
         let Json::Array(parts) = row else {
@@ -257,6 +273,7 @@ mod tests {
     #[test]
     fn issuer_reservations_need_their_own_backing_even_after_restart() {
         let orders = Out {
+            bills: Vec::new(),
             sent: Amount::ZERO,
             opening: Vec::new(),
         };
@@ -366,6 +383,7 @@ mod tests {
     #[test]
     fn reservations_survive_two_starts_then_expire_or_settle_exactly_once() {
         let orders = Out {
+            bills: Vec::new(),
             sent: Amount::ZERO,
             opening: vec![("trip".into(), Amount::whole(5))],
         };

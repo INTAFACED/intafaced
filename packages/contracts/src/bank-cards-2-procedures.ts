@@ -17,11 +17,76 @@ export const BANK_CARDS_ISSUE = defineProcedure({
     assetId: assetIdSchema.min(1).max(16),
     perAuthorizationLimit: amountString,
     cardType: z.enum(['virtual']).optional(),
+    purpose: z.string().min(1).max(48).optional(),
+    onlyMerchant: z.string().min(1).max(96).optional(),
+    onlyCategory: z
+      .string()
+      .regex(/^[0-9]{4}$/)
+      .optional(),
+    designId: z.enum(['dragon', 'tiger', 'wolf']).optional(),
+    replacesCardId: z.string().guid().optional(),
     stepUpApprovalId: stepUpApprovalField,
   }),
   output: cardOutput,
   samples: [
     { verdict: 'accept', input: { cardId: '11111111-1111-4111-8111-111111111111', assetId: 'USDC', perAuthorizationLimit: '1' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+const billId = z.string().guid();
+const billDetails = z.object({
+  id: billId,
+  shop: z.string().min(1).max(64),
+  category: z.string().regex(/^[0-9]{4}$/),
+  minor: z.string().regex(/^[1-9][0-9]{0,11}$/),
+});
+const billOutput = billDetails.extend({
+  state: z.enum(['open', 'checking', 'paid', 'review', 'declined', 'expired']),
+  mine: z.boolean(),
+  seller: z.boolean(),
+  cardId: billId.nullable(),
+});
+const exampleBill = { id: '11111111-1111-4111-8111-111111111111', shop: 'Cafe', category: '5812', minor: '700' };
+
+export const BANK_CARDS_OPEN_BILL = defineProcedure({
+  ...base,
+  name: 'bank.cards.openBill',
+  kind: 'mutation',
+  path: 'cards.openBill',
+  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
+  input: billDetails,
+  output: billOutput,
+  samples: [
+    { verdict: 'accept', input: exampleBill },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const BANK_CARDS_BILL = defineProcedure({
+  ...base,
+  name: 'bank.cards.bill',
+  kind: 'query',
+  path: 'cards.bill',
+  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
+  input: z.object({ id: billId }),
+  output: billOutput,
+  samples: [
+    { verdict: 'accept', input: { id: exampleBill.id } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const BANK_CARDS_PAY_BILL = defineProcedure({
+  ...base,
+  name: 'bank.cards.payBill',
+  kind: 'mutation',
+  path: 'cards.payBill',
+  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
+  input: billDetails.extend({ cardId: billId }),
+  output: billOutput,
+  samples: [
+    { verdict: 'accept', input: { ...exampleBill, cardId: '22222222-2222-4222-8222-222222222222' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

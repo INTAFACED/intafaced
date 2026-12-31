@@ -207,7 +207,8 @@ fn decide_locked(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {
     }
     let available = partner_available(m, &card)?;
     let channel = ask.channel.as_deref().unwrap_or("card-present");
-    let decline = decline_reason(m, &card, ask.amount, channel, available)?;
+    let decline = decline_reason(m, &card, ask.amount, channel, available)?
+        .or_else(|| card.shop_refusal(ask.merchant.as_deref(), ask.merchant_category.as_deref()));
     let claimed = record_decision(m, &card, ask, channel, decline)?;
     if claimed.decision == "declined" {
         tell_issuer(m);

@@ -53,7 +53,7 @@ import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
 import { lastWeeksOf } from './money/drawn';
-import { drawn, moneyWith } from './money/rooms';
+import { drawn, moneyWith, payFills } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey, leftRead } from './money/lists';
 import { depositCoin } from '../../features/protocol/plain';
@@ -1109,6 +1109,9 @@ const plug: Plug = {
     return practice() ? runs : undefined;
   },
   nextDoor,
+  payFills,
+  readPayHistory: (address, signal) =>
+    import('./rooms/payday/index.ts').then(({ readPayHistory }) => readPayHistory(api.read(), address, signal)),
   positions: openTrades,
   orders: account.orders,
   fills: account.fills,

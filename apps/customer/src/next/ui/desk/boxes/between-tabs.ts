@@ -11,7 +11,7 @@ import type { Store } from './store.ts';
 import { pair, whole as wholeOf } from './own-place.ts';
 import { groupOf, groups, type Id, ids, isGroup, type Node, plant, show, without } from './layout.ts';
 
-export { home, housed, inside, whole } from './own-place.ts';
+export { home, housed, inside, returnChart, whole } from './own-place.ts';
 export { away, openRoom } from './window.ts';
 
 /** Whether both hold the same. A key that says `undefined` is not written, so it counts as absent. */

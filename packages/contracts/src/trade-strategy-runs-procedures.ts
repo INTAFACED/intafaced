@@ -331,6 +331,7 @@ export const STRATEGY_RUNS_START = defineProcedure({
     /** The finished test in the lab that it takes over. A strategy of ours needs one. */
     testId: z.string().max(100).nullable(),
     endsAt: z.iso.datetime().optional(),
+    assistantJob: z.uuid().optional(),
     /** What they chose themselves when they were asked for this run. Whatever the lab says they never named has to be in here. */
     named: z
       .array(z.enum(['interval', 'size']))

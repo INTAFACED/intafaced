@@ -95,6 +95,7 @@ function reply(res, status, value) {
 const validId = (s) => typeof s === 'string' && /^[a-zA-Z0-9_-]{1,96}$/.test(s);
 async function handle(req, res) {
   const url = new URL(req.url, origin);
+  if (req.method === 'GET' && req.url === '/health') return reply(res, 200, { ok: true });
   if (req.method === 'GET') {
     if (!signed(req, req.url)) return reply(res, 401, {});
     if (url.pathname === '/statement') {

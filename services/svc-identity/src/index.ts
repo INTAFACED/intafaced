@@ -686,6 +686,7 @@ const embeddedWalletMaker = turnkeyFromSettings({
   apiPrivateKey: env.TURNKEY_API_PRIVATE_KEY,
 });
 const embeddedWalletRoute = embeddedWalletRouteFromSettings(env.IDENTITY_EMBEDDED_WALLET_WALKERS, env.IDENTITY_EMBEDDED_WALLET_OWNER_WALK);
+const assistantJobs = new AssistantJobs(sql, testNetworksAllowed(), isExplicitDevOrTest(process.env.APP_ENV));
 const inlineSchema1 = z.object({ email: z.string().nullable() }).array();
 
 const embeddedWalletRouteOf = async (userId: string) => {
@@ -735,7 +736,7 @@ export const appRouter = mergeRouters(
   createClosureOpsRouter(sql),
   createApiKeyAccountRouter(sql, auth),
   createApiKeyRevokeAllRouter(sql),
-  createAssistantRouter(new AssistantJobs(sql, testNetworksAllowed())),
+  createAssistantRouter(assistantJobs),
   createDeveloperKeysRouter({
     sql,
     gate: auth,
@@ -1201,6 +1202,16 @@ registerTradingRestrictionRoute(app, {
   s2s: doorS2s,
   rank,
   kyc: tradingRestrictionKyc,
+});
+
+app.get<{ Params: { userId: string; id: string } }>('/internal/assistant-review/:userId/:id', async (req, reply) => {
+  if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service !== 'svc-trade')
+    return reply.code(401).send({ error: 'service credentials required' });
+  const { userId, id } = req.params;
+  if (!z.uuid().safeParse(userId).success || !z.uuid().safeParse(id).success) return reply.code(404).send({ error: 'unavailable' });
+  const review = await assistantJobs.review(userId, id);
+  if (!review) return reply.code(404).send({ error: 'unavailable' });
+  return { userId, id, review };
 });
 
 app.get<{ Params: { userId: string } }>('/internal/self-freeze/:userId', async (req, reply) => {
