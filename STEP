@@ -1,0 +1,5 @@
+await t.go('/trade/spot'); await page.waitForTimeout(2000);
+await t.go('/home'); await page.waitForTimeout(1500);
+const eth = page.getByText('Ethereum', { exact: true }).first(); await eth.click(); await page.waitForTimeout(3000);
+await t.snap('l-eth');
+print(page.url().replace(/^https?:\/\/[^/]+/,''), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
