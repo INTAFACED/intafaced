@@ -1,3 +1,5 @@
-await t.go('/money'); await page.waitForTimeout(3000);
-await t.snap('money-start');
-print((await page.locator('.money').first().innerText()).replace(/\n+/g,' | ').slice(0,1500));
+await t.go('/'); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: /Protect your money/ }).first().click(); await page.waitForTimeout(4000);
+await t.snap('protect');
+print(page.url().replace(/.*invalid|.*\.com/,''), (await page.locator('main, body').first().innerText()).replace(/\n+/g,' | ').slice(0,900));
+print(JSON.stringify((await page.locator('main button:visible, dialog button:visible').allInnerTexts()).slice(0,25)));
