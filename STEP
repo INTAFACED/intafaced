@@ -1,5 +1,5 @@
 const eth = page.locator('section.chart[data-market="ETH-PERP"]').first();
-const names = await eth.locator('button').evaluateAll(b=>b.map(x=>(x.getAttribute('aria-label')||x.innerText||'').trim()).slice(0,16)); print(names);
-await eth.getByRole('button',{name:/interval|time|More|other|step/i}).first().click().catch(e=>print('no', e.message.slice(0,100))); await page.waitForTimeout(1500);
-await t.snap('d-steps');
-print((await page.locator('[role=menu], [role=listbox], [role=dialog]').allInnerTexts()).join(' | ').slice(0,600));
+await eth.getByRole('button',{name:'All intervals'}).click(); await page.waitForTimeout(1500);
+const m = page.getByText('45m',{exact:true}).last(); print(await m.count()); await m.click(); await page.waitForTimeout(8000);
+await t.snap('d-eth45');
+print((await eth.innerText()).replace(/\s+/g,' ').slice(0,200));
