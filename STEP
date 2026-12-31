@@ -1,3 +1,0 @@
-const seen = []; const on = async (r) => { const u = r.url(); if (/bank|card/i.test(u)) { let b = ''; try { b = (await r.text()).slice(0, 400); } catch {} seen.push(r.status() + ' ' + u.replace(kit.PUBLIC, '').slice(0, 120) + ' ' + b); } }; page.on('response', on);
-await page.goto(kit.PUBLIC + '/my/card'); await page.waitForTimeout(6000); const n0 = seen.length; await page.getByRole('button', { name: /Get (this|my|your) card/ }).first().click(); await page.waitForTimeout(9000); page.off('response', on);
-return seen.slice(Math.max(0, n0 - 4)).join('\n').slice(0, 5000);
