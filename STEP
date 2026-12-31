@@ -1,5 +1,3 @@
-await page.waitForTimeout(8000);
-const r = await globalThis.ai('access');
-await page.waitForTimeout(4000); await t.snap('g-connect');
-const shown = await page.locator('.ai-words li').allInnerTexts();
-return { ok: !!r.match, count: shown.length, same: shown.join(' ') === r.match, keys: Object.keys(r), err: r.error, spend: r.spend ?? r.spendAuthority, text: await page.evaluate(() => document.querySelector('.ai-connect')?.innerText.replace(/\n+/g, ' | ').slice(0,400)) };
+const o = await page.evaluate(() => location.origin);
+let f; try { const r = await fetch(o + '/api/identity/trpc/assistant.ask', { method: 'POST', headers: {'content-type':'application/json'}, body: '{}' }); f = r.status; } catch (e) { f = String(e.cause?.code || e.message); }
+return { o, f };
