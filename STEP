@@ -1,11 +1,6 @@
 const p = p4;
-const sheet = p.getByRole('dialog').last();
-for (const [i,a] of ['0x1111111111111111111111111111111111111111','0x2222222222222222222222222222222222222222','0x3333333333333333333333333333333333333333'].entries()) {
-  await sheet.getByRole('textbox',{name:/^A friend/}).fill(a);
-  const n = sheet.getByRole('textbox',{name:'What you call them'});
-  if (await n.count()) await n.first().fill(['Ada','Ben','Cy'][i]);
-  await sheet.getByRole('button',{name:'Add'}).first().click(); await p.waitForTimeout(3000);
-}
-await sheet.getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(6000);
-await p.screenshot({ path: '/tmp/walk-freeze/gh/phone-look.png' });
-return { txt:(await sheet.innerText()).slice(0,2500), press:(await kit.pressable(p)).slice(0,800) };
+const b = p.getByRole('button',{name:'Hold to protect'});
+await b.scrollIntoViewIfNeeded(); await b.hover(); await p.mouse.down(); await p.waitForTimeout(3500); await p.mouse.up();
+await p.waitForTimeout(40000);
+await p.screenshot({ path: '/tmp/walk-freeze/gh/phone-protected.png' });
+return { txt:(await p.getByRole('dialog').last().innerText().catch(()=>p.locator('body').innerText())).slice(0,2500), press:(await kit.pressable(p)).slice(0,1000) };
