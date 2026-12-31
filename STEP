@@ -1,5 +1,2 @@
-await page.getByRole('tab', { name: 'Move', exact: true }).click().catch(()=>{});
-await page.getByRole('button', { name: /^Spending/ }).first().click(); await page.waitForTimeout(3000);
-await t.snap('spending');
-const s = await page.locator('body').innerText();
-return (s.match(/Spending[\s\S]{0,900}/g) ?? []).slice(-2).join('\n---\n').slice(0, 1600) + '\nPRESS ' + JSON.stringify(await kit.pressable(page)).slice(0, 700) + '\nKIT ' + Object.keys(kit).join(' ');
+const u = t.user;
+return JSON.stringify({ cwd: process.cwd(), userKeys: typeof u === 'object' ? Object.keys(u ?? {}) : typeof u });
