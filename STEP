@@ -1,1 +1,0 @@
-print(page.url().replace(/^https?:\/\/[^/]+/,''), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900))
