@@ -293,11 +293,9 @@ export class Store {
       was = this.now?.setUp.id === setUp.id ? this.now.desk.boxes : undefined,
       made = deskAt(setUp, x.area.w, x.area.h, this.kinds),
       desk = filled(setUp.at[width] === undefined ? this.seated(made, setUp.id) : made, {
-        top: this.top,
-        main: this.main,
+        ...this.shows(setUp.id),
         out: this.outside(x.away, setUp, made),
         ...(was && !this.anew ? { was } : {}),
-        ...(this.lent ? { lent: this.picks(setUp.id), passed: this.passed(setUp.id) } : {}),
       });
     return {
       ...x,
@@ -337,46 +335,22 @@ export class Store {
     all.set(desk, one);
     return one;
   }
-  /** On somebody else's account: which markets a hand took away beside each small chart of this desk. It goes with `lent`. */
-  private passed(desk: string): Map<Id, readonly MarketId[]> {
-    const all = (this.lent && this.over.get(this.lent)) ?? new Map<string, Map<Id, readonly MarketId[]>>(),
-      one = all.get(desk) ?? new Map<Id, readonly MarketId[]>();
-    if (this.lent) this.over.set(this.lent, all);
-    all.set(desk, one);
-    return one;
+  /** On somebody else's account: what each small chart keeps its market before (`Box.passed`), by desk. It goes with `lent`. */
+  private over: Record<string, Map<Id, readonly MarketId[]>> = {};
+  private shows(desk: string): Shows {
+    return {
+      top: this.top,
+      main: this.main,
+      ...(this.lent ? { lent: this.picks(desk), passed: (this.over[desk] ??= new Map()) } : {}),
+    };
   }
-  private readonly over = new WeakMap<object, Map<string, Map<Id, readonly MarketId[]>>>();
   /** `next` as it stands once a hand has made it out of the desk that stands here. */
   private after(next: Desk): Desk {
     const { desk, away, setUp } = this.now,
-      // One in a window of its own comes home to this desk, so it remembers too.
-      out = Object.entries(away).filter(([id]) => {
-        const home = this.homes.get(id);
-        return home?.setUp === setUp.id && home.whose === this.others && !desk.boxes[id] && !next.boxes[id];
-      }),
-      also = Object.fromEntries(out),
-      shows: Shows = {
-        top: this.top,
-        main: this.main,
-        ...(this.lent ? { lent: this.picks(setUp.id), passed: this.passed(setUp.id) } : {}),
-      },
-      whole = passing(
-        { ...desk, boxes: { ...desk.boxes, ...also } },
-        { ...next, boxes: { ...next.boxes, ...also } },
-        shows,
-        this.lent ? this.passed(setUp.id) : undefined,
-      ),
-      boxes = { ...whole.boxes };
-    for (const [id, b] of out) {
-      const { passed } = boxes[id]!,
-        home = this.homes.get(id)!;
-      delete boxes[id];
-      if (!passed || passed === b.passed) continue;
-      home.box = { ...home.box, passed };
-      this.now = { ...this.now, away: { ...this.now.away, [id]: { ...b, passed } } };
-    }
+      shows = this.shows(setUp.id),
+      marked = (this.homes.size && tabs?.beside(this, next, shows)) || passing(desk, next, shows);
     // Kept with the markets it is about to show, so that a reload gives each chart the same one.
-    return asKept(filled(asKept({ ...whole, boxes }), { ...shows, out: this.outside(away, setUp, next), was: desk.boxes }));
+    return asKept(filled(asKept(marked), { ...shows, out: this.outside(away, setUp, next), was: desk.boxes }));
   }
   /** Another market came in front, or the desk has only now come up. `lent`: it shows somebody else's account. */
   face(main: MarketId, lent = false): void {
@@ -384,7 +358,10 @@ export class Store {
     // The first time, and on another account, nothing stood there that somebody was looking at.
     this.anew = this.main === null || !!this.lent !== lent;
     this.main = main;
-    if (!!this.lent !== lent) this.lent = lent ? new Map() : null;
+    if (!!this.lent !== lent) {
+      this.lent = lent ? new Map() : null;
+      this.over = {};
+    }
     // A trade that was opened or closed since counts from here on. Under somebody's eyes nothing changes by itself.
     const top = this.met ? this.topOf() : [];
     if (top.length) this.top = top;
@@ -472,38 +449,6 @@ export class Store {
   }
   get rect(): Rect {
     return { x: 0, y: 0, ...this.now.area };
-  }
-  /** One temporary copy, with the same ticket, tabs and groups. Only a deliberate Save as keeps it. */
-  research(name: string, targets: readonly { panel: Id; id: MarketId; chart: object }[]): void {
-    const { desks, desk, setUp, width } = this.now,
-      boxes = { ...desk.boxes },
-      from = setUp.research?.from ?? setUp.id,
-      original: Record<Id, Box> = {};
-    if (setUp.research?.width === width) {
-      for (const [panel, previous] of Object.entries(setUp.research.original)) {
-        if (boxes[panel]?.kind === 'chart' && boxes[panel].link === 0) boxes[panel] = previous;
-      }
-    }
-    for (const { panel, id, chart } of targets) {
-      const box = boxes[panel]!;
-      original[panel] = box;
-      boxes[panel] = { kind: 'chart', link: 0, market: id, hand: true, chosen: { ...(box.chosen as object), ...chart } };
-    }
-    // The temporary desk normally replaces automatically chosen duplicates. Keep an existing
-    // chart on its market even when the scan also puts that market on another chart.
-    const matches = new Set(targets.map(({ id }) => id));
-    for (const [panel, box] of Object.entries(boxes)) {
-      if (box.kind === 'chart' && box.link === 0 && !box.hand && box.market && matches.has(box.market))
-        boxes[panel] = { ...itsOwn(box), hand: true };
-    }
-    const copy: SetUp = {
-      id: 'scan-view',
-      name,
-      made: null,
-      at: { [width]: { tree: desk.tree, boxes } },
-      research: { from, width, original },
-    };
-    this.commit({ ...desks, on: copy.id, all: [...desks.all.filter((s) => !s.research), copy] }, name, { say: true, research: true });
   }
   measure(w: number, h: number): void {
     if (w > 0 && h > 0 && (w !== this.now.area.w || h !== this.now.area.h)) this.set({ area: { w, h } });

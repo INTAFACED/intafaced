@@ -2,6 +2,7 @@ import type { Place } from '../../../base/command';
 import { current } from '../../../base/command/suggestion';
 import { label } from '../../../base/command/markets';
 import type { Plug } from '../../../plug';
+import { research } from '../boxes/asked';
 import { charts as chartIds } from '../boxes/desks';
 import type { Store } from '../boxes/store';
 import { nameOf } from '../chart/studies';
@@ -131,7 +132,7 @@ export function scanCharts(p: Plug, store: Store, scan: Scan, note: string, onOp
         result = plan();
       if (typeof result === 'string') return store.tell(result);
       if (typeof before === 'string' || result.key !== before.key) return store.tell('Matches or charts changed. Open Search again.');
-      store.research(scan.name, result.targets);
+      research(store, scan.name, result.targets);
       onOpened?.();
     },
   };

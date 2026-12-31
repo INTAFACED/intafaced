@@ -3,7 +3,7 @@ import type { Known } from '../../../plug.ts';
 import { charts as chartsOf, first, type Kinds, READY } from './desks.ts';
 import { groups, ids } from './layout.ts';
 import { besideWords } from './say.ts';
-import { showBeside } from './asked.ts';
+import { research, showBeside } from './asked.ts';
 import { Store } from './store.ts';
 
 // Which desk stands when somebody opens the page: "Open charts" for whoever kept nothing, for everybody else the one they left.
@@ -574,7 +574,7 @@ test('a scan leaves the same market on an unrequested chart through reruns, undo
   const before = store.read().desk,
     saved = kept.read();
   const run = () =>
-    store.research('Leaders', [
+    research(store, 'Leaders', [
       { panel: 'chart2', id: 'SOL', chart: { step: '5m' } },
       { panel: 'chart3', id: 'GOLD', chart: { step: '4h' } },
     ]);
@@ -589,7 +589,7 @@ test('a scan leaves the same market on an unrequested chart through reruns, undo
   expect(before.boxes['chart4']!.hand).toBeUndefined();
   run();
   check(['SOL', 'GOLD']);
-  store.research('Fewer', [{ panel: 'chart2', id: 'ZEC', chart: { step: '1h' } }]);
+  research(store, 'Fewer', [{ panel: 'chart2', id: 'ZEC', chart: { step: '1h' } }]);
   check(['ZEC', 'ZEC']);
   expect(store.read().desk.boxes['chart3']!.chosen).toEqual(before.boxes['chart3']!.chosen);
   store.undo();
