@@ -1,1 +1,0 @@
-print(new Date().toISOString(), (await B()).slice(60,300))
