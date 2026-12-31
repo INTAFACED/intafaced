@@ -4,6 +4,7 @@ import {
   toUnits,
   type DayAnswer,
   type DayLeft,
+  type Leaves,
   type Left,
   type OpenPayments,
   type Receipt,
@@ -27,6 +28,7 @@ import {
 } from '@intafaced/money-contract/rules';
 import type { App } from './app.js';
 import { keptOf, type Db, type PromiseRow } from './db.js';
+import { proven } from './network-state.js';
 import { notice } from './tell.js';
 
 /** What somebody has said about their own money, and what they can read about it. */
@@ -63,8 +65,8 @@ interface Now {
   readonly now: number;
 }
 /** By the clock of the database, which is one for all of us. */
-async function read(db: Db, app: App, userId: string): Promise<Now> {
-  const [payers, recent, elsewhere, [clock]] = await Promise.all([
+async function read(db: Db, app: App, userId: string, but?: { wallet: string; nonce: number }): Promise<Now> {
+  const [payers, recent, elsewhere, sends, [clock]] = await Promise.all([
     db<PayerRow[]>`SELECT * FROM payers WHERE user_id = ${userId}`,
     // `countedOf` decides. These are all that it can count: what was agreed to in the last two days, and what began in them or begins later.
     db<PromiseRow[]>`
@@ -72,15 +74,16 @@ async function read(db: Db, app: App, userId: string): Promise<Now> {
         AND (taken_at > now() - interval '2 days' OR to_timestamp(valid_from) > now() - interval '2 days')`,
     db<{ counts: Elsewhere['counts']; units: string; back: string; at: Date }[]>`
       SELECT counts, units, back, at FROM elsewhere WHERE user_id = ${userId} AND at > now() - interval '2 days'`,
+    db<{ units: string; went: string | null; at: Date }[]>`
+      SELECT units, went, at FROM sends WHERE user_id = ${userId} AND at > now() - interval '2 days'
+        AND NOT (wallet = ${but?.wallet ?? ''} AND number = ${but?.nonce ?? -1})`,
     db<{ now: Date }[]>`SELECT clock_timestamp() AS now`,
   ]);
   const now = (clock?.now ?? new Date()).getTime();
-  const beside = elsewhere.map((row): Elsewhere => ({
-    counts: row.counts,
-    units: BigInt(row.units),
-    back: BigInt(row.back),
-    at: row.at.toISOString(),
-  }));
+  const beside = [
+    ...elsewhere.map(({ counts, units, back, at }) => ({ counts, units: BigInt(units), back: BigInt(back), at })),
+    ...sends.map(({ units, went, at }) => ({ counts: 'day' as const, units: BigInt(went ?? units), back: 0n, at })),
+  ].map((one): Elsewhere => ({ ...one, at: one.at.toISOString() }));
   const kept = recent.map((row) => keptOf(row, app.network.chainId));
   return { said: saidOf(payers[0]), counted: countedOf(kept, beside, now), bills: billsOf(beside, now), now };
 }
@@ -225,6 +228,37 @@ export async function backToDay(app: App, { userId, key, amount }: Left): Promis
     if (row === undefined || row.user_id !== userId || units > BigInt(row.units)) throw otherMove();
     await tx`UPDATE elsewhere SET back = GREATEST(back, ${units.toString()}::numeric) WHERE key = ${key}`;
     return { ok: true };
+  });
+}
+
+/**
+ * A wallet that we made is about to send something by itself. Counted before it is signed. What the network shows under its number later is what counts
+ * then, so whatever never left is free again, once, and never while it could still go.
+ */
+export async function leaves(app: App, { userId, send }: Leaves) {
+  const goes = { no: null, left: null, again: null };
+  return app.sql.begin(async (tx) => {
+    await onePerson(tx, userId);
+    const { said, counted, now } = await read(tx, app, userId, send ?? undefined);
+    if (said.offSince !== null) return { ...goes, no: 'off' as const };
+    if (send === null || send.amount === null) return goes;
+    const known = await proven(tx);
+    if (known === null) throw new Refusal('money.unseen', 'Nobody has seen the network yet, and nothing was counted.');
+    const [before] = await tx<{ user_id: string; units: string; went: string | null }[]>`
+      SELECT user_id, units, went FROM sends WHERE wallet = ${send.wallet} AND number = ${send.nonce}`;
+    // Its number is gone for good, so whatever is signed under it now goes nowhere.
+    if (before !== undefined && before.went !== null) return goes;
+    if (before !== undefined && before.user_id !== userId)
+      throw new Refusal('money.input_invalid', 'This wallet belongs to somebody else here.');
+    const asked = toUnits(send.amount);
+    const units = before !== undefined && BigInt(before.units) > asked ? BigInt(before.units) : asked;
+    const { ok, left, again } = takeElsewhere({ limit: dayNow(said, { now, most: app.most }), counted, units, happened: false, now });
+    if (!ok) return { no: 'over_day' as const, left, again };
+    await tx`
+      INSERT INTO sends (wallet, number, user_id, units, after_block)
+      VALUES (${send.wallet}, ${send.nonce}, ${userId}, ${units.toString()}, ${known.final.number})
+      ON CONFLICT (wallet, number) DO UPDATE SET units = EXCLUDED.units, at = now()`;
+    return { ...goes, left };
   });
 }
 

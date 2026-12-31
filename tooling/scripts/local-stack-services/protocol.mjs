@@ -2,9 +2,9 @@
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { PQ_RELAY_URL } from '../local-test-chain.mjs';
-import { walletNodesWith } from '../../beta/beta-rooms-list.mjs';
+import { edgeRooms, walletNodesWith } from '../../beta/beta-rooms-list.mjs';
 import { TEST_CHAIN_ID } from '../local-test-facts.mjs';
-import { HL_TESTNET_WALLET_NODE, userVenueKind, walletProviderNodes } from '../local-test-venue.mjs';
+import { HL_TESTNET_WALLET_NODE, TEST_VENUE_DEPOSIT_ADDRESS, userVenueKind, walletProviderNodes } from '../local-test-venue.mjs';
 import { NO_PASSKEY, REMEMBERED, shortWayIn } from '../short-way-in.mjs';
 
 export function venueConnectionTtl(raw) {
@@ -16,6 +16,13 @@ export function venueConnectionTtl(raw) {
 
 /** No lawyer has seen it (project-state#5620). What says so is the version, `TEST-…` or `draft-…`: svc-protocol starts with one of those on a test stack alone. */
 const NOT_THERE = 'I am not located in, or acting for anyone in, a region where this service is not available.';
+
+/** Where svc-money runs, a wallet we made asks it before it signs a payment. What goes to trading or into their Spending is no payment. */
+export function counted({ moneyRooms }, chain, { MONEY_URL } = edgeRooms()) {
+  if (!MONEY_URL || !moneyRooms || !chain?.usdToken) return {};
+  const dollars = { chainId: TEST_CHAIN_ID, token: chain.usdToken, trading: [TEST_VENUE_DEPOSIT_ADDRESS], spending: 'TEST' };
+  return { PROTOCOL_MONEY_URL: MONEY_URL, PROTOCOL_MONEY_SECRET: moneyRooms, PROTOCOL_DOLLARS: JSON.stringify(dollars) };
+}
 
 export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_ORIGIN, PUBLIC_ORIGIN }) => ({
   name: 'protocol',
@@ -37,6 +44,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
           : 'TEST-1',
       PROTOCOL_REPRESENTATION_TEXT: PUBLIC_ORIGIN ? NOT_THERE : `TEST representation, not counsel's wording: ${NOT_THERE}`,
       PROTOCOL_WALLET_OWNER_READ_SECRET: secrets.moneyRooms,
+      ...counted(secrets, chain),
       PROTOCOL_WALLET_SESSION_SECRET: `TEST-${createHash('sha256').update(`protocol wallet session\0${secrets.internal}`).digest('hex')}`,
       PROTOCOL_WALLET_SESSION_TTL_SECONDS: '3600',
       PROTOCOL_WALLET_SESSION_ORIGINS: [CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_ORIGIN, ...(PUBLIC_ORIGIN ? [PUBLIC_ORIGIN] : [])].join(','),

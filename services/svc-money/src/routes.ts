@@ -8,6 +8,7 @@ import {
   MONEY_DAY_BACK,
   MONEY_DAY_READ,
   MONEY_DAY_TAKE,
+  MONEY_LEAVES,
   MONEY_LET_GO,
   MONEY_OFF,
   MONEY_ON,
@@ -44,6 +45,11 @@ export function registerRoutes(server: FastifyInstance, app: App, { env, trust }
   serve(MONEY_DAY_TAKE, ({ req, input }) => (bank(req), payers.takeDay(app, input)));
   serve(MONEY_DAY_BACK, ({ req, input }) => (bank(req), payers.backToDay(app, input)));
   serve(MONEY_DAY_READ, ({ req, input }) => (bank(req), payers.dayLeft(app, input.userId)));
+
+  serve(MONEY_LEAVES, ({ req, input }) => {
+    if (asking(req) !== 'svc-protocol') throw new Refusal('money.service_only', 'Only whoever keeps the wallets we made can ask this.');
+    return payers.leaves(app, input);
+  });
 
   const signedIn = signedInReader(trust, env.SERVICE_NAME);
   const me = (req: FastifyRequest): string => person(signedIn, 'money', req.headers).id;

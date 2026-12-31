@@ -142,6 +142,11 @@ const schema = serviceEnvSchema
       IDENTITY_URL: blankIsUnset(z.string().url().optional()),
       PROTOCOL_WALLET_OWNER_READ_SECRET: blankIsUnset(z.string().min(32).optional()),
       INTERNAL_SERVICE_SECRET: blankIsUnset(z.string().min(32).optional()),
+      /** Where a person's payments are counted and stopped (svc-money), asked right before a wallet we made signs one (src/embedded-wallet/what-leaves.ts). Blank: nobody is asked. With it PROTOCOL_MONEY_SECRET, the word svc-money knows us by, and PROTOCOL_DOLLARS are needed too. */
+      PROTOCOL_MONEY_URL: blankIsUnset(z.string().url().optional()),
+      PROTOCOL_MONEY_SECRET: blankIsUnset(z.string().min(32).optional()),
+      /** The coin that counts for the day, and where it stays its person's own, as JSON {"chainId", "token", "trading": ["<address>"], "spending": "TEST" | null}. */
+      PROTOCOL_DOLLARS: blankIsUnset(z.string().max(4000).optional()),
       INTERNAL_SERVICE_BODY_BIND: z.enum(['accept-both', 'require']).default('accept-both'),
       /** Who pays the network fee of a person's own deposit when their wallet holds none of the chain's gas token (J-wallet-24 #2). The owner's setting, NO DEFAULT: sponsoring gas is INTAFACED's spending, so blank is unset and no sponsored deposit is offered (`wallet.gas_sponsor_unset`). This build pays no one's gas, so any value refuses to boot (src/embedded-wallet/gas-sponsor.ts). */
       PROTOCOL_GAS_SPONSOR: blankIsUnset(z.string().max(64).optional()),

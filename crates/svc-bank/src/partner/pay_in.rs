@@ -566,6 +566,12 @@ mod tests {
     use super::*;
     use service_kit::money::format_amount;
 
+    /// `services/svc-protocol/src/embedded-wallet/what-leaves.ts` makes it too, so that no limit counts what somebody moves into their own Spending.
+    #[test]
+    fn the_address_of_ada() {
+        assert_eq!(address("ada"), "0x2abb9087d2ba51977377aeddf8bdfa0755fdf9ab");
+    }
+
     #[test]
     fn units_read_at_the_tokens_places() {
         assert_eq!(format_amount(units_to_amount(1_500_000, 6).unwrap()), "1.5");

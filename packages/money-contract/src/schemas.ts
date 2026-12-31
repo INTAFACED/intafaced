@@ -160,6 +160,24 @@ export const purseSchema = z.object({
 });
 export type Purse = z.infer<typeof purseSchema>;
 
+/** Something that a wallet is about to sign, and that pays somebody by itself: a transaction with its own number, or a signature that others hand in. */
+export const leavesSchema = z
+  .object({
+    userId: userSchema,
+    send: z
+      .object({
+        wallet: walletSchema,
+        nonce: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+        to: walletSchema,
+        /** In dollars. Null: it is another coin. */
+        amount: payAmountSchema.nullable(),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type Leaves = z.infer<typeof leavesSchema>;
+
 /** A transfer that the network shows: `<chain>:<transaction>:<number of its log>`. In every other list the same one is the same payment. */
 const transferSchema = promiseSchema.shape.fact.unwrap();
 /** What somebody paid out of their wallet, for themselves to read. */

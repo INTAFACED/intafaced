@@ -626,7 +626,7 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
   }
 }
 
-// Catches: a bank that asks a count which isn't running, and so refuses every payment, and one that doesn't ask it where it runs.
+// Catches: a bank or a wallet that asks a count which isn't running, and so refuses every payment, and one that doesn't ask it where it runs.
 {
   const { localTestServiceEnvs, PLAN_SECRETS } = await import('./local-test-stack.mjs');
   const { ROOMS, onBeta } = await import('../beta/beta-rooms-list.mjs');
@@ -643,7 +643,25 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
     assert.deepEqual(asks(undefined), [undefined, undefined], 'an ordinary stack runs no count');
     assert.deepEqual(asks('all'), [address, PLAN_SECRETS.moneyRooms]);
     const opened = onBeta().some((room) => room.name === 'money');
-    assert.deepEqual(asks('on'), opened ? [address, PLAN_SECRETS.moneyRooms] : [undefined, undefined], 'on the beta it opens with its room');
+    assert.deepEqual(
+      asks('on'),
+      opened ? [address, PLAN_SECRETS.moneyRooms] : [undefined, undefined],
+      'on the beta it opens with its room',
+    );
+    // A test chain runs only beside a started stack, so here the wallet has no dollars to count, and asks nobody.
+    const wallet = localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'protocol').env;
+    assert.equal(wallet.PROTOCOL_MONEY_URL, undefined);
+    const { counted } = await import('./local-stack-services/protocol.mjs');
+    const [chain, here] = [{ usdToken: `0x${'d0'.repeat(20)}` }, { MONEY_URL: address }];
+    const { PROTOCOL_DOLLARS, ...set } = counted(PLAN_SECRETS, chain, here);
+    assert.deepEqual(set, { PROTOCOL_MONEY_URL: address, PROTOCOL_MONEY_SECRET: PLAN_SECRETS.moneyRooms });
+    assert.deepEqual(JSON.parse(PROTOCOL_DOLLARS), {
+      chainId: 84532,
+      token: chain.usdToken,
+      trading: ['0x00000000000000000000000000000000de905170'],
+      spending: 'TEST',
+    });
+    assert.deepEqual(counted(PLAN_SECRETS, chain, {}), {}, 'a wallet asks no count that isn’t running');
   } finally {
     if (prior === undefined) delete process.env.LOCAL_STACK_ROOMS;
     else process.env.LOCAL_STACK_ROOMS = prior;

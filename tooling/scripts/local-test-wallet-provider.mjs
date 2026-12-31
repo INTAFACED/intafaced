@@ -359,7 +359,7 @@ export function createTestWalletProvider({
     let why = null;
     const mayGoOut = async () => {
       const { chainId, to, data } = tx;
-      why = await heldNow(w, ticket, { is: 'transaction', chainId, from: w.address, to, value: tx.value, data });
+      why = await heldNow(w, ticket, { is: 'transaction', chainId, from: w.address, to, value: tx.value, data, nonce: tx.nonce });
       return why === null;
     };
     /** 'out': the node has it. 'no': it doesn't, and as it is signed it never will. 'open': nobody can say. */
