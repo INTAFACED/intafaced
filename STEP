@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'I know that is too little to go by'}).click({timeout:8000}); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Let it trade',exact:true}).click({timeout:8000}); await page.waitForTimeout(30000);
-let s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-return s.slice(s.indexOf('Desk')+4, s.indexOf('Desk')+600) + ' ... ' + (/What it did \| \d[\s\S]{0,400}/.exec(s)??[''])[0] + ' ### ' + JSON.stringify((await page.locator('button:visible').allInnerTexts()).filter(x=>x).slice(6).map(x=>x.replace(/\n+/g,' ').slice(0,60)));
+let s='';
+for (let i=0;i<22;i++) { await page.waitForTimeout(10000); s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); if (/bought|holds (?!nothing)/i.test(s.slice(s.indexOf('What it did |'))) || /didn.t|refused|not sent|couldn.t/i.test(s)) break; }
+await t.snap('g-traded');
+return s.slice(s.indexOf('Desk')+4, s.indexOf('Desk')+400) + ' ... ' + (/What it did \| \d[\s\S]{0,500}/.exec(s)??[''])[0] + ' ... ' + (/Every trade[\s\S]{0,500}/.exec(s)??[''])[0];
