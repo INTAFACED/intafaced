@@ -6315,6 +6315,7 @@ Leaves → $250.00
 Leverage → 4 | 8
 Litecoin @ glass home → +1.62% | 0.6×
 Litecoin @ glass markets → +1.62%
+You can spend → $0.00
 Your trades and fees since ~ → $0.00
 Margin + fee @ desk whole → $11.56 | $0.01
 Margin used @ desk account → $0.00
