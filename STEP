@@ -1,3 +1,3 @@
-await page.waitForTimeout(20000); await t.snap('after'); const a = (await page.locator('body').innerText()).split('From its top').pop().slice(-700);
-await page.keyboard.press('Escape'); await page.waitForTimeout(1000); await t.go('/money'); await page.waitForTimeout(8000); await t.snap('money');
-return [a, '--- MONEY', (await page.locator('body').innerText()).slice(0,2200)].join('\n')
+t = await home('phone'); await page.waitForTimeout(3000);
+await page.getByText('Order from your own wallet').first().click(); await page.waitForTimeout(8000);
+await t.snap('wallet'); return (await page.locator('body').innerText()).slice(-900)
