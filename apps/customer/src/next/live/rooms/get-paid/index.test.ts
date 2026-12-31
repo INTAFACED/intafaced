@@ -178,6 +178,16 @@ it('signs nothing more when what comes back was signed by the press before', asy
   expect(signed).toHaveLength(0);
 });
 
+// Catches: a month that nobody chose, signed along with the lower price.
+it('a lower price is signed for the months that were signed before, and for no other', async () => {
+  const { page, purchase, toSign } = await sale();
+  const now = { ...purchase, state: 'on' as const, asks: 'cheaper' as const, payments: [...purchase.payments] };
+  now.payments[0] = { ...now.payments[0]!, state: 'planned' };
+  const { part, signed } = room((path) => ok(path.includes('/pages/') ? page : path.endsWith('/sign') ? now : { purchase: now, toSign }));
+  expect(await part.renew(now, 3)).toMatchObject({ done: { state: 'on' } });
+  expect(signed).toHaveLength(1);
+});
+
 it('stops at the service first, so a wallet that says no changes nothing about it', async () => {
   const { page, purchase } = await sale();
   const words: ToSign = {

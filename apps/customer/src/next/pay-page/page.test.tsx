@@ -8,7 +8,7 @@ vi.mock('../ui/glass/pool', () => ({
   Pool: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   Pane: ({ children, className }: { children: ReactNode; className?: string }) => <section className={className}>{children}</section>,
 }));
-import { boughtHere, privateLink, rememberBought } from './calls';
+import { boughtHere, madeKey, privateLink, rememberBought } from './calls';
 import { PayPage } from './page';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -95,7 +95,12 @@ async function open(address: string, says: { page: Page | null | 404; purchase?:
 }
 /** It ends a test that waits for something that never comes, on a busy machine too. */
 function sees(check: () => void): Promise<void> {
-  return act(async () => void (await vi.waitFor(check, { timeout: 20_000 })));
+  // Whatever came in the meantime is drawn first.
+  const drawn = async () => {
+    await act(async () => undefined);
+    check();
+  };
+  return vi.waitFor(drawn, { timeout: 20_000 });
 }
 const button = (at: HTMLElement, words: string) => [...at.querySelectorAll('button')].find((b) => b.textContent === words);
 
@@ -285,6 +290,53 @@ test('pressed again after a lost answer it finds what was signed, and signs noth
   expect(again?.body.id).toBe(made?.body.id);
   expect(calls.filter((c) => c.path.endsWith('/sign')).map((c) => c.body.signatures?.length)).toEqual([3]);
   expect(boughtHere(CODE)?.id).toBe(made?.body.id);
+});
+
+// Catches: a wallet that signs a price, or a month, that the page never showed.
+test.each([
+  ['the price rises at this moment', '80', false],
+  ['the price fell', '50', true],
+])('going on when %s signs nothing else than was shown', async (_, amount, cheaper) => {
+  const sent: string[][] = [];
+  let wallet = '';
+  const of = (all: Awaited<ReturnType<typeof toSign>>, more: Partial<Purchase>) =>
+    purchase({
+      every: 'month',
+      asks: cheaper ? 'cheaper' : 'again',
+      ...more,
+      payments: [payment({ id: ID.replace(/.$/, '9'), n: 0, state: 'paid' }), ...all.map((a) => a.pays)],
+    });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, { method, body = '{}' }: { method: string; body?: string }) => {
+      const says = JSON.parse(body);
+      if (path.endsWith('/dollars')) {
+        wallet = says.wallet;
+        return new Response(JSON.stringify({ has: '600' }));
+      }
+      if (path.includes('/pages/')) return new Response(JSON.stringify(page({ every: 'month' })));
+      const all = await toSign(wallet || WALLET);
+      // The next one was signed at a higher price before, and the two after it by nobody.
+      if (cheaper && all[0]) all[0].pays = payment({ ...all[0].pays, amount: '60', state: 'planned' });
+      if (path.endsWith('/sign')) sent.push(says.signatures.map((s: { id: string }) => s.id));
+      const now = of(all, method === 'POST' ? { amount } : {});
+      return new Response(JSON.stringify(path.endsWith('/words') ? { purchase: now, toSign: all.map((a) => a.sign) } : now));
+    }),
+  );
+  rememberBought(CODE, { id: ID, key: KEY, kept: true });
+  // The wallet that was made here opens by itself.
+  madeKey.keep(`0x${'1'.repeat(64)}`);
+  history.replaceState(null, '', `/pay/${CODE}`);
+  const at = document.createElement('div');
+  document.body.append(at);
+  root = createRoot(at);
+  await act(async () => root?.render(<PayPage />));
+  const does = cheaper ? 'Sign the lower price' : 'Sign the next ones';
+  await sees(() => expect(button(at, does)).toBeDefined());
+  await press(at, does);
+  if (cheaper) await sees(() => expect(sent).toEqual([[ID.replace(/.$/, '1')]]));
+  else await sees(() => expect(at.textContent).toContain('The price has just changed. Look at it again. Nothing was signed.'));
+  expect(sent).toHaveLength(cheaper ? 1 : 0);
 });
 
 test('a page for real money makes no wallet of its own', async () => {
