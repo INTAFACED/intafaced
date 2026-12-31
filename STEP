@@ -1,4 +1,7 @@
 const out=await (async()=>{
-return [kit.another, kit.signUp, kit.getFunded, kit.freshTester, kit.openTester].map(f=>String(f).slice(0,500)).join('\n----\n')
+globalThis.b = await kit.another();
+await b.t.go('/money'); await b.t.draws(30);
+await b.t.page.getByRole('button', {name: /^Pay somebody/}).click().catch(()=>{}); await b.t.draws(60); await b.t.snap('second');
+return Object.keys(b).join(' ') + '\n' + (await b.t.page.locator('body').innerText()).match(/You are @\S+/)?.[0]
 
 })(); throw new Error("SAY "+String(out))
