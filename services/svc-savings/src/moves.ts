@@ -56,8 +56,9 @@ export async function promise(app: App, move: MoveRow): Promise<boolean> {
       return true;
     }
     // They have paid somebody meanwhile, or let nothing leave their wallet. The next look decides anew, after the same wait.
-    const isOff = said.code === 'money.off';
-    await sql`UPDATE moves SET over = ${isOff ? 'wallet_off' : 'ran_out'} WHERE id = ${move.id} AND promised_at IS NULL`;
+    const why = said.code === 'money.off' ? 'wallet_off' : said.code === 'money.frozen' ? 'frozen' : 'ran_out';
+    const isOff = why !== 'ran_out';
+    await sql`UPDATE moves SET over = ${why} WHERE id = ${move.id} AND promised_at IS NULL`;
     if (isOff || said.code === 'money.not_enough') await sql`UPDATE people SET over_since = NULL WHERE user_id = ${move.user_id}`;
     if (!isOff && said.code !== 'money.not_enough') app.log.warn({ code: said.code, move: move.id }, 'a promise was refused');
   } catch (err) {
@@ -65,13 +66,6 @@ export async function promise(app: App, move: MoveRow): Promise<boolean> {
     app.log.warn({ err: err.message }, 'a promise could not be asked for');
   }
   return false;
-}
-/** Nothing of it was ever sent, and nothing will be: whoever keeps the promises needn't wait for its end. */
-export async function letGo(app: App, move: Pick<MoveRow, 'id' | 'way'>): Promise<void> {
-  if (move.way === 'in')
-    await app.money
-      .letGo(keyOf(move.id))
-      .catch((err: unknown) => app.log.warn({ err }, 'a promise that isn’t needed is kept until its end'));
 }
 /** At our start: nobody gets a yes for a dollar before what we had promised is known there too. */
 export async function carry(app: App): Promise<void> {

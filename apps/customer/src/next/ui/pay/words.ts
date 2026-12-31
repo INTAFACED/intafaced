@@ -116,6 +116,7 @@ export function meansOf(x: PayItem): string | null {
   if (x.waits === 'money') return 'There isn’t enough in the wallet it comes from. It goes by itself once there is, or not at all.';
   if (x.waits === 'frozen') return pausedSays(x);
   if (x.waits === 'left_before_freeze') return 'It went out before you froze your account and can’t be called back. It can still arrive.';
+  if (x.waits === 'service' && x.state === 'planned') return 'We are still checking whether it can go. Nothing leaves before that.';
   if (x.waits === 'service') return 'Payments go out a little later than usual right now. It goes by itself, and only once.';
   if (x.cut)
     return x.may.includes('finish')

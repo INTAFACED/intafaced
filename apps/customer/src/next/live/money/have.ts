@@ -228,11 +228,12 @@ export function haveOf(seen: Seen, now: number): Have {
     asset: string | null = null,
     amount: Dec | null = null,
     coins?: readonly string[],
+    why?: string,
   ) =>
     // two networks without a name are one sentence
     void (
       gaps.some((one) => one.where === where && one.words === words) ||
-      gaps.push({ id, where, words, asset, amount, since: now, ...(coins ? { coins } : {}), ...aside(where) })
+      gaps.push({ id, where, words, asset, amount, since: now, ...(coins ? { coins } : {}), ...(why ? { why } : {}), ...aside(where) })
     );
 
   const worth = (where: Where, { asset, amount, sure, each }: Coin): { price: Dec | null; value: Scaled | null } => {
@@ -510,7 +511,8 @@ export function haveOf(seen: Seen, now: number): Have {
       const stuck: Stuck = { why: 'other', words: `On ${own.on}, for orders from your wallet`, amount: str(value), until: null };
       place('orders', 'Only you', own.address, value, [stuck], late ? 'old' : 'known', at, [own.on]);
     } else {
-      if (seen.orders.missing === 'unread') gap('orders', 'orders', 'Your wallet for orders couldn’t be read');
+      if (seen.orders.missing === 'unread')
+        gap('orders', 'orders', 'Your wallet for orders couldn’t be read', null, null, undefined, seen.orders.why);
       place('orders', 'Only you', null, ZERO, [], 'unknown', now);
     }
   }

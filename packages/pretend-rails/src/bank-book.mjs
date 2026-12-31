@@ -33,10 +33,12 @@ function quote({ token, minor }) {
 const DAY = 86400000;
 export function bankBook(db, clock) {
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
+ CREATE TABLE IF NOT EXISTS cancelled(ref TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS orders(ref TEXT PRIMARY KEY,terms TEXT NOT NULL,started INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS journal(seq INTEGER PRIMARY KEY,ref TEXT NOT NULL,at INTEGER NOT NULL,state TEXT NOT NULL,UNIQUE(ref,state));`);
   const incoming = incomingBook(db);
   const read = db.prepare('SELECT terms,started FROM orders WHERE ref=?');
+  const cancelled = db.prepare('SELECT 1 FROM cancelled WHERE ref=?');
   const append = db.prepare('INSERT OR IGNORE INTO journal(ref,at,state) VALUES(?,?,?)');
   const history = db.prepare('SELECT state,at FROM journal WHERE ref=? ORDER BY seq');
   const atomic = (run) => {
@@ -53,7 +55,7 @@ export function bankBook(db, clock) {
   function lookup(ref) {
     if (!valid(ref)) return null;
     const row = read.get(ref);
-    if (!row) return { state: 'missing', ref };
+    if (!row) return { state: cancelled.get(ref) ? 'cancelled' : 'missing', ref };
     const terms = JSON.parse(row.terms);
     const now = clock();
     const due = (delay, state) => {
@@ -80,6 +82,12 @@ export function bankBook(db, clock) {
       return price && target ? { ...price, perDollar: String(target.perDollar) } : null;
     }
     if (q?.op === 'lookup') return atomic(() => lookup(q.ref));
+    // Serialize a cancellation with even a late submission of the same reference.
+    if (q?.op === 'cancel' && valid(q.ref))
+      return atomic(() => {
+        if (!read.get(q.ref)) db.prepare('INSERT OR IGNORE INTO cancelled VALUES(?)').run(q.ref);
+        return lookup(q.ref);
+      });
     if (q?.op === 'statement')
       return atomic(() => ({
         transfers: db
@@ -95,6 +103,7 @@ export function bankBook(db, clock) {
     }
     if (!terms || terms.currency !== q.currency || terms.debit !== q.debit || terms.fee !== q.fee) return null;
     return atomic(() => {
+      if (cancelled.get(q.ref)) return lookup(q.ref);
       const existing = read.get(q.ref);
       const saved = JSON.stringify(terms);
       if (existing && existing.terms !== saved) return { state: 'conflict', ref: q.ref };

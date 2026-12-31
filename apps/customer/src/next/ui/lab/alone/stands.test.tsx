@@ -9,7 +9,7 @@ import type { AloneActs, AloneAsk, AloneNow, AlonePart, AloneResult, AloneRun, A
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
 import type { FromTrading, SpendPart } from '../../../plug/spend.ts';
 import type { Lab } from '../state.ts';
-import { AloneList, Did, Everything, Limits, RunHead, RunTrades, Start, StopIt, Unexplained } from './parts.tsx';
+import { AloneList, Did, Everything, Limits, Offer, RunHead, RunTrades, Start, StopIt, Unexplained } from './parts.tsx';
 import { useAlone } from './state.ts';
 import { copyHead } from '../../follow/copy-words.ts';
 import { abs, add, cmp, neg, sign, sub } from '../../../base/dec.ts';
@@ -673,4 +673,41 @@ it('names the coin of every idea that trades, whatever coin its words name', asy
   await show(<Listed runs={['SOL', 'BTC'].map((coin) => ({ ...RUN, id: coin, coin, name, state: 'running' }))} />);
   const said = [...box.querySelectorAll('.lab-idea .name small')].map((one) => one.textContent);
   expect(said).toEqual([expect.stringContaining('On SOL · Trades by itself'), expect.stringContaining('On BTC · Trades by itself')]);
+});
+
+// Catches: "Continue in Your AI" with nothing to press, for a start that can't go on there any more.
+it('can always take back a start that began in Your AI', async () => {
+  const stopped: string[] = [];
+  const ask = partial<AloneAsk>({
+    id: 'job',
+    test: 't',
+    assistant: { until: '2099-01-01T00:00:00.000Z', ordersPerMinute: 2 },
+    money: '500',
+    each: '100',
+    stop: '1',
+    limits: { open: '100', times: '1', day: '20', total: '100' },
+    accepts: null,
+    bigger: false,
+    named: [],
+  });
+  const plug = plugWith({
+    begun: () => ask,
+    stop: async (id) => {
+      stopped.push(id);
+      return { ok: true };
+    },
+  });
+  const Asked = (): JSX.Element => (
+    <Offer
+      alone={useAlone(plug)}
+      lab={partial<Lab>({ rows: still(known([])) as never })}
+      test={partial<LabTest>({ id: 't' })}
+      result={RESULT}
+    />
+  );
+  await show(<Asked />);
+  expect(box.textContent).toContain('Continue in Your AI to keep the end time and limits you chose.');
+  expect(buttons()).toEqual(['Take it back']);
+  await act(async () => box.querySelector('button')!.click());
+  expect(stopped).toEqual(['job']);
 });

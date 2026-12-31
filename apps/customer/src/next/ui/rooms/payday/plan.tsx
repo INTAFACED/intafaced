@@ -118,7 +118,7 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
     }
     review(null);
     if (change.kind === 'bill' && change.action === 'cancel') stop(change.id);
-    if (typeof saved === 'object') {
+    if (typeof saved === 'object' && 'paid' in saved) {
       tell('Already paid to the simulated biller. The payment can’t be cancelled. Receipt · ' + saved.paid);
       return;
     }
