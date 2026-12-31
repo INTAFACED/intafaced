@@ -1,3 +1,30 @@
+const readTotal = () => page.evaluate(() => { const s = document.body.innerText; const m = s.match(/(Everything you have|Can leave now)\n+([^\n]*)\n*([^\n]*)\n*([^\n]*)/); return m ? [m[2], m[3], m[4]].join(' · ') : null; });
+const mem = () => page.evaluate(() => Object.keys(localStorage).filter(k => /savings-at/.test(k)).map(k => localStorage.getItem(k)));
+const api = await page.context().newPage();
+await api.goto(page.url()); await api.waitForTimeout(3000);
+await page.bringToFront();
+const memBefore = await mem();
+await page.getByRole('button', { name: /^Savings/ }).first().click();
+await page.waitForTimeout(4000);
+let lost = 0;
+// The yes reaches the service, its answer is lost, and then savings can't be read for a while.
+await page.route(/\/api\/savings\/v1\/plans\/[^/]+\/sign/, async r => {
+  const q = r.request();
+  lost = await api.evaluate(async q => (await fetch(q.url, { method: 'POST', headers: q.headers, body: q.body, credentials: 'include' })).status, { url: q.url(), headers: await q.allHeaders().then(h => Object.fromEntries(Object.entries(h).filter(([k]) => !/^(:|cookie|host|origin|referer|content-length|user-agent|sec-|accept-encoding|connection)/.test(k)))), body: q.postData() });
+  await r.abort('failed');
+});
+await page.route(/\/api\/savings\/v1\/overview/, async r => { if (lost) await r.abort('failed'); else await r.continue(); });
+await page.getByRole('button', { name: 'Switch on' }).click();
+for (let i = 0; i < 80 && !lost; i++) await page.waitForTimeout(500);
+await page.waitForTimeout(8000);
+const memAfter = (await mem()).length;
+await page.getByRole('tab', { name: 'Money' }).click(); await page.waitForTimeout(5000);
+const moneyLost = await readTotal(); await t.snap('savings-lost-money');
+const moneyText = (await page.locator('body').innerText()).split('Desk\n').pop().slice(0, 260);
+await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(5000);
+const homeLost = await readTotal(); await t.snap('savings-lost-home');
 await page.unrouteAll({ behavior: 'ignoreErrors' });
-await t.go('/money'); await page.reload(); await page.waitForTimeout(8000);
-return { text: (await page.locator('body').innerText()).split('Desk\n').pop().slice(0,200), mem: await page.evaluate(() => Object.keys(localStorage).filter(k => /savings-at/.test(k)).map(k => localStorage.getItem(k))), savings: /Savings\n+Only you/.test(await page.locator('body').innerText()) };
+await page.waitForTimeout(25000);
+const back = await readTotal(); await t.snap('savings-read-again');
+await api.close();
+return { memBefore, lost, memAfter, moneyText, moneyLost, homeLost, back };
