@@ -1,13 +1,16 @@
-const q = L.page;
-const [dl] = await Promise.all([q.waitForEvent('download',{timeout:20000}), q.getByRole('button',{name:'Save it again'}).click()]);
-const file = '/tmp/assistant-connector.mjs'; await dl.saveAs(file);
-const { spawn } = await import('node:child_process');
-const c = spawn('node', [file], { env: { ...process.env, NODE_TLS_REJECT_UNAUTHORIZED: '0' } });
-globalThis.C = c; globalThis.OUT = []; globalThis.ERR='';
+const fs = await import('node:fs'); const { spawn } = await import('node:child_process');
+C.kill();
+let src = fs.readFileSync('/tmp/assistant-connector.mjs','utf8').replace('await fetch(', 'await viaHere(');
+const shim = `
+import { request as hs } from 'node:https';
+const viaHere = (url, o) => new Promise((ok, no) => { const [h, p] = '${kit.here.door}'.split(':'); const q = hs({ host: h, port: p, path: url.pathname, method: o.method, servername: url.hostname, rejectUnauthorized: false, headers: { ...o.headers, host: url.host, origin: url.origin, 'content-length': Buffer.byteLength(o.body) } }, (r) => { let s=''; r.on('data', d => s += d); r.on('end', () => { if (r.statusCode !== 200) process.stderr.write('HTTP ' + r.statusCode + ' ' + s.slice(0, 200) + '\\n'); ok({ ok: r.statusCode === 200, json: async () => JSON.parse(s) }); }); }); q.on('error', no); q.end(o.body); });
+`;
+fs.writeFileSync('/tmp/assistant-connector.mjs', shim + src);
+const c = spawn('node', ['/tmp/assistant-connector.mjs']); globalThis.C = c; globalThis.OUT = []; globalThis.ERR='';
 let buf=''; c.stdout.on('data', d => { buf+=d; let i; while((i=buf.indexOf('\n'))>=0){ OUT.push(JSON.parse(buf.slice(0,i))); buf=buf.slice(i+1);} }); c.stderr.on('data', d => ERR+=d);
 let id=0; globalThis.rpc = async (method, params) => { const me=++id; c.stdin.write(JSON.stringify({jsonrpc:'2.0',id:me,method,params})+'\n'); for(let k=0;k<100;k++){ const r=OUT.find(o=>o.id===me); if(r) return r; await new Promise(r=>setTimeout(r,200)); } return 'no answer'; };
 await rpc('initialize',{protocolVersion:'2025-06-18'});
-await q.waitForTimeout(5000);
+const q = L.page; await q.waitForTimeout(5000);
 const a = await rpc('tools/call',{name:'access',arguments:{}});
-print(ERR.slice(0,300)); print(JSON.stringify(a).slice(0,500));
-print(await look(q,900));
+print(ERR.slice(0,500)); print(JSON.stringify(a).slice(0,600));
+print(await look(q,700));
