@@ -1,9 +1,7 @@
-const o = new URL(page.url()).origin; globalThis.o = o;
-const link = async (s) => { await t.go('/my/get-paid'); await kit.wait(2000); await page.getByLabel('What you sell, and for how much').fill(s); await kit.wait(500);
-await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); await kit.wait(1500);
-return new URL(await page.getByRole('link', { name: 'See what they see' }).getAttribute('href'), o).pathname.split('/').pop(); };
-globalThis.month = await link('Morning calls $8 a month'); globalThis.extra = await link('Extra hour $5'); globalThis.big = await link('Two hours $20');
-const b = await kit.another(); globalThis.b = b; globalThis.p = b.page; print(await b.out(60));
-const q = await b.page.context().newPage(); globalThis.q = q; await q.goto(o + '/my/pay'); await kit.wait(6000);
-const fig = async () => (await q.locator('.py-can').first().innerText()).replace(/\s+/g, ' ').slice(0, 90); globalThis.fig = fig; print('FIG', await fig());
-globalThis.seen = []; q.on('response', async (r) => { if (/overview/.test(r.url())) { try { const j = await r.json(); globalThis.seen.push([Date.now(), j.free, j.held]); } catch {} } });
+const { p, q, o, fig, seen } = globalThis;
+globalThis.buy = async (code, before, button) => { seen.length = 0; await p.goto(o + '/my/get-paid/buy-' + code); await kit.wait(4500); if (before) { await p.getByRole('button', { name: before, exact: true }).click(); await kit.wait(400); }
+const el = p.getByRole('button', { name: button }).first(); const bb = await el.boundingBox(); await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down();
+const t0 = Date.now(); let last = ''; let up = false; while (Date.now() - t0 < 22000) { if (!up && Date.now() - t0 > 2600) { await p.mouse.up(); up = true; } const f = await fig(); if (f !== last) { print(((Date.now() - t0) / 1000).toFixed(1), f); last = f; } await kit.wait(150); }
+print('ANSWERS', JSON.stringify(seen.map(([a, f, h]) => [((a - t0) / 1000).toFixed(1), f, h]))); print((await p.locator('body').innerText()).slice(60, 420)); };
+await globalThis.buy(globalThis.big, null, /^Hold to/);
+await globalThis.buy(globalThis.month, '3 months', 'Hold to join');
