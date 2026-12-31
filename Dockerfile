@@ -108,6 +108,7 @@ COPY packages/personal-pay-contract/package.json packages/personal-pay-contract/
 COPY packages/get-paid-contract/package.json packages/get-paid-contract/
 COPY services/svc-get-paid/package.json services/svc-get-paid/
 COPY packages/personal-pay-vault/package.json packages/personal-pay-vault/
+COPY packages/savings-pool/package.json packages/savings-pool/
 COPY services/svc-personal-pay/package.json services/svc-personal-pay/
 COPY services/svc-money/package.json services/svc-money/
 COPY services/svc-onchain-desk/package.json services/svc-onchain-desk/

@@ -22,6 +22,7 @@ export interface ShopCode {
   scheme: string;
   currency: string;
   name: string | null;
+  recipient:string;
   amount: string | null;
 }
 export interface PayTarget {
@@ -29,6 +30,7 @@ export interface PayTarget {
   value:string;
   account?:Destination;
   shop?:ShopCode;
+  why?:string;
 }
 export interface PayPart {
   bank: BankPart;

@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { formatAmount, parseAmount as a } from '@intafaced/ledger-client/money';
 import {
+  PRACTICE_VENUE_ID,
+  withdrawalAssetOf,
   subAccountTransferAssetOf,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
@@ -43,16 +45,26 @@ afterEach(() => {
 });
 
 /** The practice exchange behind the door that every order of a person goes through. */
-function world(strategyRuns?: boolean) {
+function world(strategyRuns?: boolean, venueId = 'practice') {
   const file = new PracticeStore(':memory:');
   files.push(file);
   const now = () => new Date();
   const venue = new PracticeVenue({
-    id: 'practice',
+    id: venueId,
     displayName: 'Practice',
     appEnv: 'test',
     chainId: 421_614,
-    deposit: null,
+    deposit:
+      venueId === PRACTICE_VENUE_ID
+        ? {
+            chainId: 84532,
+            asset: 'USDC',
+            tokenDecimals: 6,
+            token: `0x${'5d'.repeat(20)}`,
+            address: `0x${'de'.repeat(20)}`,
+            network: 'TEST chain',
+          }
+        : null,
     clock: now,
     store: file,
     markets: [
@@ -82,12 +94,12 @@ function world(strategyRuns?: boolean) {
     store: new InMemoryPreparedActionStore(),
     stepUp: { require: async () => ({ stepUpEventId: 'unused', consumedAt: null, replayed: false }) },
     builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
-    listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP'], 'practice')),
+    listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP'], venueId)),
     now,
     dailyLoss: new DailyLossGuard({ store: limits, now, days: strategyRuns ? new PersonDayCounter() : undefined }),
     ...(strategyRuns === undefined ? {} : { strategyRuns }),
   });
-  const main = { venueId: 'practice', owner, subAccount: null };
+  const main = { venueId, owner, subAccount: null };
   let n = 0;
   const press = async (intent: VenueIntent, subAccount: string | null = null) => {
     const { actionKey, prepared } = await door.prepare(person, {
@@ -119,7 +131,7 @@ function world(strategyRuns?: boolean) {
   });
   const equity = async (subAccount: string | null = null) =>
     formatAmount((await venue.accountSummary({ ...main, subAccount })).value.equity);
-  return { venue, door, limits, main, press, order, price, equity };
+  return { venue, door, limits, main, press, order, price, equity, sign };
 }
 
 const opening = (key = 'one'): VenueIntent => ({ kind: 'create_sub_account', name: key, subAccountKey: `own:sub-account:${key}` });
@@ -185,4 +197,36 @@ it('changes nothing for a person who trades by hand, whether strategies are on o
   expect(off).toEqual(on);
   expect(off).toContain('trade.daily_loss_limit_reached');
   expect(off.at(-1)).toBe('25000');
+});
+
+it('requires a current trading limit both before signature and again before sending', async () => {
+  const { venue, door, sign } = world(false, PRACTICE_VENUE_ID);
+  const check = vi.spyOn(venue, 'practiceWithdrawal');
+  const sends = vi.spyOn(venue, 'submit');
+  const prepare = (n: number) =>
+    door.prepare(person, {
+      owner,
+      signer: { role: 'owner', address: owner },
+      stepUpApprovalId: 'approval',
+      intent: {
+        kind: 'withdraw',
+        destination: owner,
+        asset: withdrawalAssetOf({}, 'USDC'),
+        amount: a('51'),
+        withdrawalKey: `venue-withdraw:${owner}:${n}`,
+      },
+    });
+  const read = await venue.practiceWithdrawal({ venueId: PRACTICE_VENUE_ID, owner, subAccount: null }, a('51'));
+  expect(read.value?.allowed).toBe(true);
+  check.mockResolvedValueOnce({ ...read, value: null });
+  await expect(prepare(1)).rejects.toThrow('not known');
+  check.mockResolvedValueOnce({ ...read, asOf: new Date(NOW - 61_000) });
+  await expect(prepare(2)).rejects.toThrow('not known');
+  const { actionKey, prepared } = await prepare(3);
+  check.mockResolvedValueOnce({ ...read, value: { allowed: false, most: a('17.25'), why: null } });
+  await expect(door.submit(person, actionKey, await sign(prepared))).rejects.toThrow('17.25 USDC');
+  expect(sends).not.toHaveBeenCalled();
+  const next = await prepare(4);
+  expect((await door.submit(person, next.actionKey, await sign(next.prepared))).outcome).toMatchObject({ accepted: true });
+  expect(sends).toHaveBeenCalledTimes(1);
 });

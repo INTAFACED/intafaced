@@ -19,7 +19,7 @@ import { startsAt, stopFor } from '../../../base/their-stop';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
 import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
 import { useOverdue } from '../overdue';
-import { useDrafts, type Seat, type Typed } from '../drafts';
+import { useDrafts, useEmptied, type Seat, type Typed } from '../drafts';
 
 /** Every order that opens asks about the part it adds to a trade that has a stop: that part gets it too, unless somebody says no. */
 export const asMeant = (d: Draft): Draft =>
@@ -444,9 +444,10 @@ export function usePlan(m: Market, seat: Seat = '') {
     // A share of what is free, or a loss, can't be compared with it.
     if (smaller && d.do === 'open') sentBeside(p, smaller.next, d, d.size.in === 'base' && mark ? mul(d.size.amount, mark, 'floor') : null);
   });
-  const processed = useRef(events.accepted);
+  const emptied = useEmptied(m.id, seat),
+    processed = useRef(emptied);
   useEffect(() => {
-    const d = events.accepted;
+    const d = emptied;
     if (d && d !== processed.current && (d.do === 'open' || d.do === 'ladder' || d.do === 'close') && d.market === m.id) {
       sentWith(d);
       keptTo(null);
@@ -471,7 +472,7 @@ export function usePlan(m: Market, seat: Seat = '') {
       protectTo(null);
       processed.current = d;
     }
-  }, [events.accepted, m.id, m.kind, options.kind, preference.enabled]);
+  }, [emptied, m.id, m.kind, options.kind, preference.enabled]);
   const timed = kind === 'limit' && !selected && when == null && lasts === 'time';
   function stepProblem(label: string, v: string | undefined | null) {
     if (!v || !valid(v)) return null;
@@ -591,16 +592,13 @@ export function usePlan(m: Market, seat: Seat = '') {
   };
   const typedKey = byHand && p.mode !== 'watching' ? JSON.stringify(typedNow) : '',
     wrote = useRef(was ? JSON.stringify(was) : '');
+  const keeps = () => (typedKey ? { typed: typedNow, beside, heard: { limit: events.limit, instruction: events.instruction } } : null);
   const keep = useEffectEvent(() => {
     if (typedKey === wrote.current) return;
     wrote.current = typedKey;
     // It may be this very order that is on its way. Only what is changed after its answer is a new one.
-    if (!hold?.orderId)
-      drafts?.keep(
-        m.id,
-        seat,
-        typedKey ? { typed: typedNow, beside, heard: { limit: events.limit, instruction: events.instruction } } : null,
-      );
+    const waits = val(holds)?.some((h) => h.market === m.id && h.orderId && !drafts?.elsewhere(h.review ?? h.orderId, seat));
+    if (!waits) drafts?.keep(m.id, seat, keeps());
   });
   useLayoutEffect(() => keep(), [typedKey]);
   useLayoutEffect(() => drafts?.beside(m.id, seat, beside), [drafts, m.id, seat, beside]);
@@ -684,6 +682,8 @@ export function usePlan(m: Market, seat: Seat = '') {
     keptFrom: kept?.at ?? null,
     /** What the desk had asked of it by then, and was done. */
     heard,
+    /** The last order that emptied it. */
+    emptied,
     /** What was brought back holds more than a side, a size and a price. */
     keptMore:
       !!was &&
@@ -762,8 +762,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     warning,
     submit: () => {
       if (!draft || issue || !preview) return;
-      if (typedKey)
-        drafts?.asks(draft, m.id, seat, { typed: typedNow, beside, heard: { limit: events.limit, instruction: events.instruction } });
+      drafts?.asks(draft, seat, keeps());
       shell.review(draft);
     },
     /** The finger is down on that button: what the review asks goes out now. */

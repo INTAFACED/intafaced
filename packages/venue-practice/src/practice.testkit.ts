@@ -91,6 +91,7 @@ export interface World {
 export function world(
   over: {
     readonly path?: string;
+    readonly venueId?: string;
     readonly start?: string;
     readonly now?: string;
     readonly addresses?: PublicReads;
@@ -124,7 +125,7 @@ export function world(
   };
   const open = () =>
     new PracticeVenue({
-      id: 'practice',
+      id: over.venueId ?? 'practice',
       displayName: 'Practice',
       appEnv: 'test',
       chainId: CHAIN_ID,
