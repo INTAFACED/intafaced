@@ -601,7 +601,8 @@ function needsOf(
     needs.push({ what: 'door', words: `${g.title ?? 'Your group'}: ${g.trouble}${waiting}`, payment: null, group: g.given });
   }
   for (const { w, p, back, coming } of lines) {
-    const last = w.backs.filter((b) => b.back_of === p.id).at(-1);
+    // One that they only looked at says nothing about what became of the others.
+    const last = w.backs.filter((b) => b.back_of === p.id && (b.signature !== null || b.dead_at !== null)).at(-1);
     if (last?.no_code === 'money.frozen' && last.dead_at !== null && last.signature === null && back + coming < cameUnits(p))
       needs.push({
         what: 'back',
