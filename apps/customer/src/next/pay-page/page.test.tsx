@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { Page, Payment, Purchase } from '@intafaced/get-paid-contract';
+import type { Arrived, Page, Payment, Purchase } from '@intafaced/get-paid-contract';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -80,13 +80,13 @@ const purchase = (more: Partial<Purchase> = {}): Purchase => ({
 let root: Root | null = null;
 const asked: { path: string; key: string | null; body: string }[] = [];
 /** Opens the page at this address, with a service that says this. Null: it can't be reached. */
-async function open(address: string, says: { page: Page | null | 404; purchase?: Purchase }): Promise<HTMLElement> {
+async function open(address: string, says: { page: Page | null | 404; purchase?: Purchase; arrived?: Arrived }): Promise<HTMLElement> {
   history.replaceState(null, '', address);
   vi.stubGlobal(
     'fetch',
     vi.fn(async (path: string, { headers, body = '' }: { headers: Record<string, string>; body?: string }) => {
       asked.push({ path, key: headers['x-get-paid-key'] ?? null, body });
-      const of = path.includes('/buys/') ? (says.purchase ?? 404) : says.page;
+      const of = path.includes('/buys/') ? (says.purchase ?? 404) : (says.arrived ?? says.page);
       if (of === null) throw new TypeError('fetch failed');
       return of === 404
         ? new Response(JSON.stringify({ error: { code: 'get_paid.not_found', message: 'There is nothing here.' } }), { status: 404 })
@@ -97,7 +97,7 @@ async function open(address: string, says: { page: Page | null | 404; purchase?:
   document.body.append(at);
   root = createRoot(at);
   await act(async () => root?.render(<PayPage />));
-  await sees(() => expect(at.textContent).not.toContain('Opening'));
+  await sees(() => expect(at.textContent).not.toMatch(/Opening/));
   return at;
 }
 /** It ends a test that waits for something that never comes, on a busy machine too. */
@@ -293,7 +293,8 @@ test('pressed again after a lost answer it finds what was signed, and signs noth
     await act(async () => pays()?.click());
     await sees(() => expect(calls.filter((c) => c.path.endsWith('/buys'))).toHaveLength(times));
   }
-  await sees(() => expect(pays()).toBeUndefined());
+  // To its end: the button goes as soon as it says that it works, and what the press still does would use up the place of the next test.
+  await sees(() => expect(at.textContent).toContain('You’re in'));
   const [made, again] = calls.filter((c) => c.path.endsWith('/buys'));
   expect(again?.body.id).toBe(made?.body.id);
   expect(calls.filter((c) => c.path.endsWith('/sign')).map((c) => c.body.signatures?.length)).toEqual([3]);
@@ -457,4 +458,29 @@ test('a sale at a till names the shop, who that is, and until when', async () =>
   await sees(() => expect(at.querySelector('.gp-who b')?.textContent).toBe('Corner Café'));
   expect(at.querySelector('.gp-who small')?.textContent).toMatch(/^@\w+ gets paid here/);
   expect(at.textContent).toContain('Can be paid until');
+});
+
+// Catches: a code that lets somebody in, left in the address, asked with twice, or told as if it had worked when nobody said yes.
+test('whoever said yes in Discord comes back once, and is led to the group and to what they pay for', async () => {
+  const arrived = { says: 'You are in “The room”.', link: 'https://discord.test/channels/1', code: CODE, group: null };
+  const at = await open('/pay/discord?code=once&state=word', { page: null, arrived });
+  expect(at.textContent).toContain(arrived.says);
+  expect(asked.map((a) => [a.path.replace(/^.*\/v1/, '/v1'), JSON.parse(a.body)])).toEqual([
+    ['/v1/open/arrive', { chat: 'discord', code: 'once', state: 'word' }],
+  ]);
+  expect(location.pathname + location.search).toBe('/pay/discord');
+  expect([...at.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([arrived.link, `/pay/${CODE}`]);
+});
+test('whoever said no in Discord is told that nothing has changed', async () => {
+  const at = await open('/pay/discord?error=access_denied&state=word', { page: null });
+  expect(at.textContent).toContain('Discord sent nobody back with a yes, so nothing has changed.');
+  expect(asked).toEqual([]);
+});
+// Catches: what a leader brings from Discord, dropped by the app, which keeps only the path when it opens.
+test('a leader who let the bot in goes on to their room, with what Discord gave them in its path', async () => {
+  const replace = vi.spyOn(location, 'replace').mockImplementation(() => undefined);
+  await open('/pay/discord/group?code=on%2Fce&state=wo-rd&guild_id=1', { page: null });
+  expect(replace.mock.calls).toEqual([['/my/get-paid/discord-on%2Fce.wo-rd']]);
+  expect(asked).toEqual([]);
+  replace.mockRestore();
 });

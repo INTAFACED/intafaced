@@ -15,6 +15,8 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.BACK_SIGN,
   m_procedures.GROUPS_CREATE,
   m_procedures.GROUP_READ,
+  m_procedures.GROUP_ARRIVE,
+  m_procedures.OPEN_ARRIVE,
   m_procedures.PAGE_READ,
   m_procedures.BUYS_CREATE,
   m_procedures.OPEN_BUYS_CREATE,

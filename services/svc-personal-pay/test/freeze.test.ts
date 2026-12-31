@@ -4,7 +4,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { signWith, until, usd, World, type Human } from './support/world.js';
 
-/** Somebody froze their account: nothing of theirs goes out, whenever they signed it and whichever service of ours would send it. */
+/** Somebody froze their account: nothing of theirs goes out, whichever service of ours would send it, and what fell due meanwhile only with a new yes. */
 let w: World;
 let other: Awaited<ReturnType<World['another']>>;
 beforeAll(async () => {
@@ -19,6 +19,7 @@ afterAll(async () => {
 });
 afterEach(async () => {
   w.frozen.clear();
+  w.thawed.clear();
   [w.freezeSilent, w.freezeAsked] = [false, null];
   await w.chain.automine(true);
 });
@@ -60,8 +61,13 @@ const both = async () => {
     await until('a round of the other one', () => app.sawAt, { good: (at) => at > before, everyMs: 5 });
   }
 };
-const paused = (id: string, who: Human) =>
-  until('it to say that it is paused', () => w.payment(who, id), { good: (p) => p.waitsFor === 'frozen' });
+const kept = (id: string, who: Human) => until('it to be kept back', () => w.payment(who, id), { good: (p) => p.heldBack === true });
+/** They open what was kept back, read it, and confirm it. */
+const yesNow = async (who: Human, id: string) => {
+  const { toSign } = await w.ok(who, call.PAYMENT_WORDS, { at: { id }, body: {} });
+  return { at: { id }, body: { ...(await w.sign(who, toSign)), payNow: true } };
+};
+const HELD = '409 personal_pay.held_back';
 
 // Catches: a payment that somebody can still sign after they froze their account, and money that no longer reaches them.
 it('nothing new is taken from somebody who froze their account, and they are still paid', async () => {
@@ -100,33 +106,105 @@ it('nothing new is taken from somebody who froze their account, and they are sti
   await until('it to arrive', () => got(ada, ben), { good: (all) => all.length === 1 });
 });
 
-// Catches: next week's payment going out by itself while the account is frozen, twice afterwards, or late when its time is long over.
-it('what was signed before waits, goes once when they are back, and never after its time', async () => {
+// Catches: what somebody else may have signed going out by itself the moment the account is open again, a second "Pay now" that pays twice, and a repeat
+// that never goes on.
+it('what fell due meanwhile is kept, goes once with a new yes, and the later days go on', async () => {
   const [cleo, dan] = [await w.person('cleo', { dollars: 90 }), await w.person('dan')];
   const id = await daily(cleo, 'dan', '10', 4);
   const at = async (n: number) => (await w.repeat(cleo, id)).payments[n - 1]?.payment;
   await until('the first to arrive', () => got(cleo, dan), { good: (all) => all.length === 1 });
   w.frozen.add(cleo.id);
-  // Before its time it says so already, everywhere they look.
+  // Before its time it says so already, everywhere they look, and each of these can be stopped before the account is opened again.
   expect(await at(2)).toMatchObject({ state: 'planned', waitsFor: 'frozen' });
-  expect((await w.ok(cleo, call.OVERVIEW_READ)).repeats[0]?.payments[1]?.payment.waitsFor).toBe('frozen');
+  const waits = (await w.ok(cleo, call.OVERVIEW_READ)).repeats[0];
+  expect(waits?.payments.slice(1).map(({ payment }) => payment.state)).toEqual(['planned', 'planned', 'planned']);
+  expect([waits?.payments[1]?.payment.waitsFor, waits?.can]).toEqual(['frozen', ['stop']]);
+
   await w.wait(DAY + 60n);
-  await until('the second to be held back', () => at(2), { good: (p) => p?.state === 'sending' && p.waitsFor === 'frozen' });
-  await both();
-  expect(await got(cleo, dan)).toHaveLength(1);
-  // The second one's time is over, and the third one's has come.
-  await w.wait(DAY);
-  await w.chain.finish();
-  await until('the second to be over', () => at(2), { good: (p) => p?.state === 'missed' });
-  expect(await got(cleo, dan)).toHaveLength(1);
+  const second = await until('the second to be kept back', () => at(2), { good: (p) => p?.heldBack === true });
+  expect(second).toMatchObject({ state: 'to_sign', can: ['sign'], waitsFor: null, final: false });
+  const own = second?.id ?? '';
+  expect(await w.no(cleo, call.PAYMENT_WORDS, { at: { id: own }, body: {} })).toBe('409 personal_pay.frozen');
+  expect(await w.ok(cleo, call.OUTCOME_READ, { at: { id: own } })).toMatchObject({ answer: 'not_paid', final: false });
+  // Back on the same day: nothing goes.
   w.frozen.clear();
-  await until('the third to arrive', () => got(cleo, dan), { good: (all) => all.length === 2 });
   await both();
   await w.wait(60n);
   await both();
-  expect(await got(cleo, dan)).toEqual([usd(10), usd(10)]);
-  expect([(await at(2))?.state, (await at(4))?.state]).toEqual(['missed', 'planned']);
-  expect(await at(4)).toMatchObject({ waitsFor: null });
+  expect(await got(cleo, dan)).toHaveLength(1);
+
+  // "Pay now", twice at once and by two of our services, and once more after that.
+  const yes = await yesNow(cleo, own);
+  await Promise.all([w.ok(cleo, call.PAYMENT_SIGN, yes), w.ok(cleo, call.PAYMENT_SIGN, { ...yes, by: other.url })]);
+  await until('it to arrive', () => got(cleo, dan), { good: (all) => all.length === 2 });
+  expect(await w.ok(cleo, call.PAYMENT_SIGN, yes)).not.toHaveProperty('heldBack');
+  await both();
+  expect(await got(cleo, dan)).toHaveLength(2);
+  expect(await at(2)).toMatchObject({ state: 'arrived', paidLate: true });
+  expect(await at(3)).not.toHaveProperty('paidLate');
+
+  // The next day goes as planned.
+  await w.wait(DAY);
+  await until('the third to arrive', () => got(cleo, dan), { good: (all) => all.length === 3 });
+  await both();
+  expect(await got(cleo, dan)).toEqual([usd(10), usd(10), usd(10)]);
+  expect(await at(4)).toMatchObject({ state: 'planned', waitsFor: null });
+});
+
+// Catches: a payment that goes by itself because we weren't running, or nobody answered us, while the account was frozen.
+it('a freeze that nobody here saw keeps back what was due before its end, and nothing after it', async () => {
+  const [mia, ned] = [await w.person('mia', { dollars: 40 }), await w.person('ned')];
+  const [before, after] = [await words(mia, 'ned', '5'), await words(mia, 'ned', '6')];
+  w.freezeAsked = (id) => void (id === mia.id && (w.freezeSilent = true));
+  await w.ok(mia, call.PAYMENT_SIGN, before);
+  await until('it to wait for us', () => w.payment(mia, before.id), { good: (p) => p.waitsFor === 'service' });
+  w.freezeAsked = null;
+  // They froze it and came back while nobody could say so.
+  w.thawed.set(mia.id, new Date());
+  w.freezeSilent = false;
+  await kept(before.id, mia);
+  await w.ok(mia, call.PAYMENT_SIGN, after);
+  await until('the one after it to arrive', () => got(mia, ned), { good: (all) => all.length === 1 });
+  await both();
+  expect(await got(mia, ned)).toEqual([usd(6)]);
+  // Left alone it is over by itself, and still says why.
+  await w.wait(3_700n);
+  await w.chain.finish();
+  expect(await w.until('its time to be over', () => w.payment(mia, before.id), 'missed')).toMatchObject({
+    heldBack: true,
+    final: true,
+    can: [],
+  });
+  expect(await got(mia, ned)).toHaveLength(1);
+});
+
+// Catches: the first signature, sent again by a page that lost its answer, taken for the new yes. And "leave it" that takes it off the list.
+it('the first signature comes late, or its page is left: it stays kept back', async () => {
+  const [oda, pim] = [await w.person('oda', { dollars: 40 }), await w.person('pim', { dollars: 5 })];
+  const pay = await words(oda, 'pim', '5');
+  let asked = 0;
+  w.freezeAsked = (id) => void (id === oda.id && ++asked === 2 && w.frozen.add(id));
+  await w.ok(oda, call.PAYMENT_SIGN, pay);
+  await kept(pay.id, oda);
+  w.freezeAsked = null;
+  w.frozen.clear();
+  expect(await w.no(oda, call.PAYMENT_SIGN, pay)).toBe(HELD);
+  await w.ok(oda, call.REVIEW_LEAVE, { at: { id: pay.id } });
+  await both();
+  expect(await w.payment(oda, pay.id)).toMatchObject({ heldBack: true, can: ['sign'] });
+  expect(await got(oda, pim)).toEqual([]);
+
+  // What somebody asked for is an ask again, and only the one who pays reads why.
+  const ask = { id: randomUUID(), of: 'oda', amount: '3', note: '', payWithinDays: 2 };
+  await w.ok(pim, call.ASKS_CREATE, { body: ask });
+  const its = (await w.ok(oda, call.OVERVIEW_READ)).toAnswer[0]?.id ?? '';
+  const { toSign } = await w.ok(oda, call.PAYMENT_WORDS, { at: { id: its }, body: {} });
+  asked = 0;
+  w.freezeAsked = (id) => void (id === oda.id && ++asked === 2 && w.frozen.add(id));
+  await w.ok(oda, call.PAYMENT_SIGN, { at: { id: its }, body: await w.sign(oda, toSign) });
+  expect(await kept(its, oda)).toMatchObject({ state: 'asked', can: ['pay', 'decline'] });
+  const theirs = await w.payment(pim, ask.id);
+  expect([theirs.state, 'heldBack' in theirs, theirs.waitsFor]).toEqual(['asked', false, null]);
 });
 
 // Catches: a yes from the moment of signing, or from a moment before it goes, that still counts when it goes out.
@@ -147,14 +225,17 @@ it.each([1, 2])('frozen while it is being signed or made ready (after answer %i)
     return;
   }
   await w.ok(eve, call.PAYMENT_SIGN, pay);
-  expect(await paused(pay.id, eve)).toMatchObject({ state: 'sending', final: false });
-  expect(await w.ok(eve, call.OUTCOME_READ, { at: pay.at })).toMatchObject({ answer: 'not_certain_yet' });
+  expect(await kept(pay.id, eve)).toMatchObject({ state: 'to_sign', final: false });
+  expect(await w.ok(eve, call.OUTCOME_READ, { at: pay.at })).toMatchObject({ answer: 'not_paid', final: false });
   await both();
   expect(await got(eve, fay)).toEqual([]);
   // Whoever is to get it isn't told anything of it.
   expect((await w.ok(fay, call.OVERVIEW_READ)).received).toEqual([]);
   w.freezeAsked = null;
   w.frozen.clear();
+  await both();
+  expect(await got(eve, fay)).toEqual([]);
+  await w.ok(eve, call.PAYMENT_SIGN, await yesNow(eve, pay.id));
   await until('it to arrive', () => got(eve, fay), { good: (all) => all.length === 1 });
   await both();
   expect(await got(eve, fay)).toHaveLength(1);
@@ -189,11 +270,7 @@ it('while nobody can say whether it is frozen nothing goes out, and stopping wor
   expect(await w.no(ina, call.PAYMENT_SIGN, third)).toBe('503 personal_pay.freeze_unknown');
   await until('it to wait for us', () => w.payment(ina, first.id), { good: (p) => p.waitsFor === 'service' });
   w.freezeAsked = null;
-  w.freezeSilent = false;
-  w.frozen.add(ina.id);
-  await paused(first.id, ina);
-  // Stopping it, frozen and with nobody there to ask.
-  w.freezeSilent = true;
+  // Stopping it, with nobody there to ask.
   const { toSign } = await w.ok(ina, call.PAYMENT_STOP_WORDS, { at: first.at });
   expect(await w.ok(ina, call.PAYMENT_STOP, { at: first.at, body: await w.sign(ina, toSign) })).toMatchObject({ state: 'stopping' });
   await until('the stop to be in a block', () => w.payment(ina, first.id), { good: (p) => p.transaction !== null });
@@ -201,7 +278,6 @@ it('while nobody can say whether it is frozen nothing goes out, and stopping wor
   await w.until('it to be stopped', () => w.payment(ina, first.id), 'stopped');
   expect(await got(ina, jon)).toEqual([]);
   w.freezeSilent = false;
-  w.frozen.clear();
   await w.ok(ina, call.PAYMENT_SIGN, second);
   await until('the other one to arrive', () => got(ina, jon), { good: (all) => all.length === 1 });
   expect(await got(ina, jon)).toEqual([usd(6)]);
@@ -219,9 +295,12 @@ it('a link stays where it is, tells nobody why, and its sender can take the mone
   const claim = await claimOf(leo, held);
   after(1, kim, () => w.frozen.add(kim.id));
   await w.ok(leo, call.LINK_COLLECT, claim);
-  const stays = await until('it to be held back', () => w.link(kim, held.code), { good: (l) => l.waitsFor === 'frozen' });
-  expect(stays).toMatchObject({ state: 'leaving', goes: 'to_collector', can: ['take_back'] });
-  expect(await w.link(leo, held.code)).toMatchObject({ state: 'leaving', waitsFor: null, can: [] });
+  // It is as if nobody had signed for it yet, so nothing goes by itself once they are back.
+  const stays = await until('it to be kept back', () => w.link(kim, held.code), {
+    good: (l) => l.state === 'open' && l.collectedBy === null,
+  });
+  expect(stays).toMatchObject({ waitsFor: null, can: ['take_back'] });
+  expect(await w.link(leo, held.code)).toMatchObject({ state: 'open', waitsFor: null, can: ['collect'] });
   w.freezeAsked = null;
   const { status, json } = await w.ask(leo, call.LINK_COLLECT, await claimOf(leo, open));
   expect([status, JSON.stringify(json)]).toEqual([409, expect.stringContaining('personal_pay.link_paused')]);
@@ -240,13 +319,19 @@ it('a link stays where it is, tells nobody why, and its sender can take the mone
   w.frozen.clear();
   after(2, kim, () => w.frozen.add(kim.id));
   await w.ok(kim, call.LINK_SIGN, late);
-  await until('it to be held back', () => w.link(kim, late.code), { good: (l) => l.state === 'sending' && l.waitsFor === 'frozen' });
-  await both();
-  expect(await w.balance(kim)).toBe(usd(60));
+  await until('it to be kept back', () => w.link(kim, late.code), { good: (l) => l.heldBack === true });
   w.freezeAsked = null;
   w.frozen.clear();
-  await w.until('it to go in once they are back', () => w.link(kim, late.code), 'open');
-  expect(await w.balance(kim)).toBe(usd(55));
+  await both();
+  expect(await w.link(kim, late.code)).toMatchObject({ state: 'missed', can: [] });
+  expect(await w.no(kim, call.LINK_SIGN, late)).toBe(HELD);
+  expect(await w.balance(kim)).toBe(usd(60));
+  // One that is open can be collected again, with a signature of its own.
+  const more = await newLink(kim, '5');
+  await w.ok(kim, call.LINK_SIGN, more);
+  await w.until('the next one to be open', () => w.link(kim, more.code), 'open');
+  await w.ok(leo, call.LINK_COLLECT, await claimOf(leo, more));
+  await until('it to be collected', () => w.balance(leo), { good: (b) => b === usd(5) });
 });
 
 // Catches: a payment that nobody had said yes to, and that goes by itself weeks later because its owner thawed their account.

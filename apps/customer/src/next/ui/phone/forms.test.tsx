@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
@@ -1094,4 +1095,11 @@ test('Worth keeps the first input even when the previous controlled value is res
     act(() => root.unmount());
     box.remove();
   }
+});
+
+// Catches: Spread over time flush with the sheet's edges, its words against the box until it is ticked (#21406).
+test('Spread over time keeps the distance of the sheet from its edges, and has its style before the tick', () => {
+  const read = (file: string) => readFileSync(`src/next/${file}`, 'utf8').replace(/\s+/g, ' ');
+  expect(read('ui/phone/phone.css')).toMatch(/\.ph \.spreadField \{ padding: \S+ var\(--pad\); \}/);
+  expect(read('ui/columns/spread.tsx')).toContain("import '../../base/spread-field.css';");
 });

@@ -140,6 +140,9 @@ export class World {
       GET_PAID_RETRY_SECONDS: '1',
       GET_PAID_TELEGRAM_API: `${chat}/telegram`,
       GET_PAID_TELEGRAM_LINK: `${chat}/telegram`,
+      GET_PAID_DISCORD_API: `${chat}/discord/api`,
+      GET_PAID_DISCORD_LINK: `${chat}/discord`,
+      GET_PAID_DISCORD_BACK: chat,
       GET_PAID_TOWN_URL: chat,
       IDENTITY_URL: at,
       PROTOCOL_URL: at,
@@ -366,10 +369,15 @@ export class World {
     return this.ok(leader, call.OFFERS_CREATE, { body: { id: randomUUID(), title: 'One hour', amount: '50', kind: 'once', ...more } });
   }
   /** A group with the doorman in it, and a membership for it. */
-  async club(leader: Human, more: Record<string, unknown> = {}): Promise<{ offer: call.Offer; group: call.Group; leaderIn: string }> {
-    const waits = await this.ok(leader, call.GROUPS_CREATE, { body: { id: randomUUID(), chat: 'telegram' } });
+  async club(
+    leader: Human,
+    more: Record<string, unknown> = {},
+    chat: call.Chat = 'telegram',
+  ): Promise<{ offer: call.Offer; group: call.Group; leaderIn: string }> {
+    const waits = await this.ok(leader, call.GROUPS_CREATE, { body: { id: randomUUID(), chat } });
     const leaderIn = newKey();
-    await this.chat(leaderIn, waits.door ?? '', 'open');
+    if (chat === 'discord') await this.sayYes(leaderIn, waits.door ?? '', leader);
+    else await this.chat(leaderIn, waits.door ?? '', 'open');
     const group = await until('the doorman to stand at the door', () => this.ok(leader, call.GROUP_READ, { params: { id: waits.id } }), {
       good: (g) => g.state === 'ready',
     });
@@ -381,6 +389,12 @@ export class World {
   }
   chat(account: string, door: string, what: string): Promise<call.PracticeChat> {
     return this.ok(null, call.PRACTICE_CHAT, { body: { door, account, do: what } });
+  }
+  /** Opens a door of Discord, says yes there and comes back to our page. `leader`: signed in, to let the bot into a server. */
+  async sayYes(account: string, door: string, leader?: Human): Promise<call.Arrived> {
+    const { back } = await this.chat(account, door, 'open');
+    if (back === null) throw new Error('Discord sent nobody back');
+    return this.ok(leader ?? null, leader ? call.GROUP_ARRIVE : call.OPEN_ARRIVE, { body: back });
   }
   async buy(
     who: Human | Stranger,

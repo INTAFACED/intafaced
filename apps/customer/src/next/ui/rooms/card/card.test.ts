@@ -181,7 +181,7 @@ describe('what a card can spend', () => {
   it('is nothing while it is frozen, and says where the money is', () => {
     expect(saidOf({ ...card, status: 'frozen' }, report, false)).toEqual({
       figure: '$0.00',
-      under: 'Frozen, so nothing goes. $1,486.40 waits in Spending.',
+      under: 'Frozen: no new purchases. $1,486.40 waits in Spending.',
     });
   });
   it('turns cents into dollars and back without a rounding', () => {
