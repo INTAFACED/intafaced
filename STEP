@@ -1,8 +1,5 @@
-const p = await home('phone'), pg = p.page;
-const card = () => pg.locator('.doors-card').first();
-for (const name of ['Test an idea','Follow a trader','Order from your own wallet','Protect your money']) {
-  await pg.goto(new URL('/', pg.url()).href); await card().waitFor({timeout:20000}); await pg.waitForTimeout(1500);
-  await card().getByRole('button',{name:new RegExp(name)}).click({timeout:8000}); await pg.waitForTimeout(2500);
-  print(name, '->', pg.url().replace(/^https?:\/\/[^/]+/,''), (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,220));
-  await p.snap('door-'+name.split(' ')[0]);
-}
+await t.go('/'); await page.locator('.doors-card').getByRole('button',{name:/Test an idea/}).click(); await page.waitForTimeout(1500);
+await page.getByRole('textbox').first().fill('Short SOL on the 1 hour chart when the price falls 1% in a candle, take profit at 2%, stop loss at 1%');
+await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(6000);
+print((await page.locator('main, body').first().innerText()).replace(/\n+/g,' | ').slice(0,900));
+print((await page.getByRole('button').allInnerTexts()).join(' / '));
