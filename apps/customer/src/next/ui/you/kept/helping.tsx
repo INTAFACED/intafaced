@@ -17,7 +17,11 @@ import { at } from './rescue.tsx';
 import { short } from './said.ts';
 
 /** What goes on at that account. `worry`: they had better call, because only the person knows whether it is right. */
-export function helpedNow({ who, account, heir }: Helped): { readonly head: string; readonly words: string; readonly worry: boolean } {
+export function helpedNow({ who, account, guardian, heir }: Helped): {
+  readonly head: string;
+  readonly words: string;
+  readonly worry: boolean;
+} {
   const name = who.name ?? 'your friend';
   if (account.next?.by === 'guardians')
     return {
@@ -39,7 +43,13 @@ export function helpedNow({ who, account, heir }: Helped): { readonly head: stri
       words: 'Their main key asked for a change. Mostly that is them. If they know nothing of it, somebody else has their key.',
       worry: true,
     };
-  return { head: 'Nothing is going on', words: 'If they lose their key they call you. Then you sign for their new one.', worry: false };
+  return {
+    head: 'Nothing is going on',
+    words: guardian
+      ? 'If they lose their key they call you. Then you sign for their new one.'
+      : 'Their account comes to you when they are gone. If they only lose their key, their friends bring them back, and you have nothing to do.',
+    worry: false,
+  };
 }
 export function Helping({ id, phone, go }: { id: string | undefined; phone: boolean; go(act: Act): void }): JSX.Element {
   const part = usePlug().protected,
@@ -82,8 +92,8 @@ function Named({ account }: { account: string }): JSX.Element {
   return (
     <div className="k-set">
       <p className="y-lead">
-        Somebody named you for their protected money. If they lose their key, you and their other friends bring them back. It costs you
-        nothing, and nobody gets into your wallet by it.
+        Somebody named you for their protected money: as a friend who helps to bring them back if they lose their key, or as the one who
+        gets it when they are gone. It costs you nothing, and nobody gets into your wallet by it.
       </p>
       <p className="y-say">{ONLY_OPEN_FRIEND}</p>
       <dl className="k-what">
@@ -100,7 +110,7 @@ function Named({ account }: { account: string }): JSX.Element {
       />
       {said ? <Heard of={said} /> : null}
       <Press off={busy || !name.trim()} press={() => void keep()}>
-        {busy ? 'One moment…' : 'I help them'}
+        {busy ? 'One moment…' : 'Keep it here'}
       </Press>
     </div>
   );
@@ -157,7 +167,7 @@ function Heir({ of: { account }, phone, go }: { of: Helped; phone: boolean; go(a
   ) : (
     <Setting
       offer={offer}
-      start={{ ...startFrom(account, offer), friends: 5, people: [] }}
+      start={{ ...startFrom(account, offer), friends: 5, people: [], heir: null }}
       take={{ account: account.address, as: 'heir' }}
       phone={phone}
       done={() => go({ do: 'kept money', id: account.address })}
