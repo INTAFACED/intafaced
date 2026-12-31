@@ -12,7 +12,7 @@ it('says why, again and again', async () => {
     const miner = (async () => {
       while (mining) {
         await w.chain.mine(1).catch(() => undefined);
-        await new Promise((ready) => setTimeout(ready, Math.random() * 15));
+        await w.chain.read.getBlock();
       }
     })();
     try {
