@@ -5,6 +5,7 @@ import {
   asItCame,
   asKept,
   type Box,
+  type Boxes,
   bringBack,
   charts,
   type Desk,
@@ -12,17 +13,19 @@ import {
   deskAt,
   desksOn,
   filled,
-  passing,
   first,
   itsOwn,
   type Kinds,
   knows,
   type Link,
+  passing,
   read,
   ready,
   remember,
   save,
   type SetUp,
+  type Shows,
+  small,
   type Width,
   widthOf,
   withCharts,
@@ -89,6 +92,8 @@ interface Step {
   charts?: ChartsWere;
   /** The particular chart window opened by this step. Its choices can change without a layout step. */
   chartWindow?: { id: Id; home: Out; desk: Desk };
+  /** What stood there before it. A chart that comes back finds the market it showed. */
+  stood?: Boxes;
   /** Research is a look at a copy. Undo restores even the markets that had the same panel ids. */
   research?: boolean;
 }
@@ -350,9 +355,15 @@ export class Store {
         return home?.setUp === setUp.id && home.whose === this.others && !desk.boxes[id] && !next.boxes[id];
       }),
       also = Object.fromEntries(out),
+      shows: Shows = {
+        top: this.top,
+        main: this.main,
+        ...(this.lent ? { lent: this.picks(setUp.id), passed: this.passed(setUp.id) } : {}),
+      },
       whole = passing(
         { ...desk, boxes: { ...desk.boxes, ...also } },
         { ...next, boxes: { ...next.boxes, ...also } },
+        shows,
         this.lent ? this.passed(setUp.id) : undefined,
       ),
       boxes = { ...whole.boxes };
@@ -364,7 +375,8 @@ export class Store {
       home.box = { ...home.box, passed };
       this.now = { ...this.now, away: { ...this.now.away, [id]: { ...b, passed } } };
     }
-    return { ...whole, boxes };
+    // Kept with the markets it is about to show, so that a reload gives each chart the same one.
+    return asKept(filled(asKept({ ...whole, boxes }), { ...shows, out: this.outside(away, setUp, next), was: desk.boxes }));
   }
   /** Another market came in front, or the desk has only now come up. `lent`: it shows somebody else's account. */
   face(main: MarketId, lent = false): void {
@@ -508,7 +520,14 @@ export class Store {
     const last = this.past.at(-1),
       at = Date.now();
     if (!(more.key && last?.key === more.key && at - last.at < 1500))
-      this.past.push({ desks: this.now.desks, why, key: more.key, at, ...(more.research ? { research: true } : {}) });
+      this.past.push({
+        desks: this.now.desks,
+        why,
+        key: more.key,
+        at,
+        stood: this.now.desk.boxes,
+        ...(more.research ? { research: true } : {}),
+      });
     if (this.past.length > 120) this.past.shift();
     this.later = [];
     this.gotUp();
@@ -531,7 +550,7 @@ export class Store {
     if (!step) return;
     const were = step.charts,
       mine = this.now.desks.on === step.desks.on,
-      back: Step = { ...step, desks: this.now.desks };
+      back: Step = { ...step, desks: this.now.desks, stood: this.now.desk.boxes };
     if (were) back.charts = this.charted();
     to.push(back);
     if (step.research) {
@@ -556,7 +575,11 @@ export class Store {
                     boxes: Object.fromEntries(
                       Object.entries(d.boxes).map(([id, b]) => [
                         id,
-                        live[id] && live[id].link === b.link && !(were && mine && id in were.left && live[id].market === were.left[id])
+                        live[id] &&
+                        live[id].link === b.link &&
+                        // Another panel stood there meanwhile: its market is no choice for this chart.
+                        (small(live[id]) || !small(b)) &&
+                        !(were && mine && id in were.left && live[id].market === were.left[id])
                           ? { ...b, market: live[id].market }
                           : b,
                       ]),
@@ -592,6 +615,11 @@ export class Store {
     if (were?.lent && were.lent.all === this.lent) this.lent.set(step.desks.on, new Map(were.lent.picks));
     // The charts nobody chose a market for show again what they showed then.
     if (were && mine) this.now = { ...this.now, desk: were.desk };
+    // A small chart that comes back finds its market. The others go on showing what somebody looks at.
+    else if (step.stood && mine && !out) {
+      const now = Object.entries(this.now.desk.boxes).filter(([id, b]) => small(b) || !step.stood![id] || !small(step.stood![id]));
+      this.now = { ...this.now, desk: { ...this.now.desk, boxes: { ...step.stood, ...Object.fromEntries(now) } } };
+    }
     this.set({ desks: this.keep(desks), full: null, said: null, turned: null });
     if (back.charts) back.charts.left = this.charted().left;
   }

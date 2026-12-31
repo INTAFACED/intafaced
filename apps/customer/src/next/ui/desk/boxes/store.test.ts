@@ -240,7 +240,7 @@ test('on a borrowed account the chart that stays keeps its market too, and that 
   expect(small(lent)).toEqual(['LIT', 'XRP']);
   lent.close(['chart2'], 'Chart');
   expect(small(lent)).toEqual(['XRP']);
-  lent.face('BTC', true);
+  lent.show('orders1');
   expect(small(lent)).toEqual(['XRP']);
   expect(JSON.stringify(kept.read())).not.toMatch(/LIT|XRP/);
   lent.undo();
@@ -258,6 +258,10 @@ test('a small chart that becomes another panel, joins a group or goes with the n
   const became = four();
   became.become('chart2', 'trades');
   expect(shown(became)).toEqual(['front', 'ZEC', 'SOL']);
+  became.become('chart4', 'trades');
+  expect(shown(became)).toEqual(['front', 'ZEC']);
+  became.undo();
+  expect(shown(became)).toEqual(['front', 'ZEC', 'SOL']);
   const joined = four();
   joined.link('chart2', 1, 'ETH');
   expect(shown(joined)).toEqual(['front', 'front', 'ZEC', 'SOL']);
@@ -266,6 +270,20 @@ test('a small chart that becomes another panel, joins a group or goes with the n
   expect(shown(two)).toEqual(['front', 'SOL']);
   two.undo();
   expect(shown(two)).toEqual(['front', 'ETH', 'ZEC', 'SOL']);
+  const oneByOne = four();
+  oneByOne.close(['chart2'], 'Chart');
+  oneByOne.close(['chart3'], 'Chart');
+  expect(shown(oneByOne)).toEqual(['front', 'SOL']);
+  // Each finds its own market again, also where they stood in another order than the desk would give them.
+  const turned = charts(account(null), () => twenty);
+  turned.face('SOL');
+  turned.open('majors');
+  turned.face('ETH');
+  expect(shown(turned)).toEqual(['front', 'SOL', 'BTC', 'ZEC']);
+  turned.close(['chart2', 'chart3'], 'Charts');
+  expect(shown(turned)).toEqual(['front', 'ZEC']);
+  turned.undo();
+  expect(shown(turned)).toEqual(['front', 'SOL', 'BTC', 'ZEC']);
   // The market in front changed places with one of them, so the last chart shows the first market.
   const fewer = charts(account(null), () => twenty);
   fewer.face('SOL');
@@ -275,6 +293,37 @@ test('a small chart that becomes another panel, joins a group or goes with the n
   expect(shown(fewer)).toEqual(['front', 'SOL', 'BTC', 'ZEC']);
   fewer.count(2, fresh);
   expect(shown(fewer)).toEqual(['front', 'SOL']);
+});
+
+test('a closed chart that comes back with the number of charts leaves the others their markets, also after a reload', () => {
+  const kept = account(null),
+    store = charts(kept, () => twenty);
+  store.face('BTC');
+  store.open('trading');
+  store.count(5, fresh);
+  expect(shown(store)).toEqual(['front', 'ETH', 'ZEC', 'SOL', 'M0']);
+  store.close(['chart2'], 'Chart');
+  store.face('SOL');
+  store.count(4, fresh);
+  const now = markets(store);
+  expect(now['chart3']).toBe('ZEC');
+  const again = charts(kept, () => twenty);
+  again.face('SOL');
+  expect(markets(again)).toEqual(now);
+});
+
+// Catches: a saved layout with something broken in it takes the desk along.
+test('a damaged list of closed markets in a saved layout is left out', () => {
+  const kept = account(null),
+    store = charts(kept);
+  store.face('ANT');
+  store.close(['chart2'], 'Chart');
+  const old = JSON.parse(JSON.stringify(kept.read())).value;
+  for (const s of old.all)
+    for (const d of Object.values<{ boxes: { chart3: object } }>(s.at)) Object.assign(d.boxes.chart3, { passed: [7, null, {}] });
+  const again = charts(account(old));
+  again.face('ANT');
+  expect(small(again)).toEqual(['HYPE']);
 });
 
 // Catches: opening a tab keeps the whole desk, and with it the markets we had found that day.
