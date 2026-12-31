@@ -1,2 +1,4 @@
-await page.getByRole('textbox',{name:/They get/}).fill('40'); await page.getByRole('textbox',{name:'To',exact:true}).fill('tomas'); await page.getByRole('button',{name:'Every month'}).click(); await t.draws(60); await t.snap('pay-form');
-return (await page.locator('body').innerText()).slice(-2500)+'\n'+JSON.stringify(await kit.pressable(page)).slice(-1500);
+await page.getByRole('button',{name:'By link'}).click(); await t.draws(30);
+await page.getByRole('textbox',{name:/They get|Amount|\$/}).first().fill('20').catch(()=>{});
+await t.draws(30); await t.snap('link-form');
+const txt=(await page.locator('body').innerText()); return txt.slice(txt.indexOf('Move\nPeople'))+'\n'+JSON.stringify(await kit.pressable(page)).slice(-900);
