@@ -4,12 +4,20 @@ import type { Draft, Known, Live, Plug, Position, Said } from '../../plug.ts';
 import type { Seen } from './rows.ts';
 import { overTime, readOverTime, spreads } from './over-time.ts';
 
+const partial = <T>(some: Partial<T>): T => some as T;
 const live = <T>(value: T): Live<T> => {
   const now: Known<T> = { is: 'known', value, at: 0 };
   return { read: () => now, watch: () => () => {} };
 };
 const seen = (held: readonly Partial<Position>[] = [], more: Partial<Plug> = {}): Seen =>
-  ({ plug: { mode: 'practice', spreads: {}, positions: live(held), ...more } }) as unknown as Seen;
+  partial<Seen>({
+    plug: partial<Plug>({
+      mode: 'practice',
+      spreads: partial<NonNullable<Plug['spreads']>>({}),
+      positions: live(held.map((p) => partial<Position>(p))),
+      ...more,
+    }),
+  });
 const OPEN: Draft = {
   do: 'open',
   market: 'BTC-PERP',
@@ -64,7 +72,13 @@ it.each([
 it('never closes an open trade in pieces, and is only where such orders are', () => {
   const { said } = read('buy $5000 btc over 30 minutes', seen([{ market: 'BTC-PERP', side: 'short' }]));
   expect([said?.draft, said?.problems[0]?.words]).toEqual([null, 'You hold a short there, and this would close it. A close goes at once.']);
-  for (const more of [{ mode: 'test' }, { spreads: undefined }, { replayAt: 5 }, { borrowed: {} }] as unknown as Partial<Plug>[]) {
+  const elsewhere: Partial<Plug>[] = [
+    { mode: 'test' },
+    { spreads: undefined },
+    { replayAt: 5 },
+    { borrowed: partial<NonNullable<Plug['borrowed']>>({}) },
+  ];
+  for (const more of elsewhere) {
     expect(spreads(seen([], more))).toBe(false);
     expect(read('buy $5000 btc over 30 minutes', seen([], more)).said).toBeNull();
   }
