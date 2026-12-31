@@ -26,7 +26,7 @@ export interface ShopCode {
   amount: string | null;
 }
 export interface PayTarget {
-  kind:'bank'|'bill'|'person'|'address'|'shop'|'unknown';
+  kind:'bank'|'bill'|'person'|'address'|'shop'|'checkout'|'unknown';
   value:string;
   account?:Destination;
   shop?:ShopCode;
