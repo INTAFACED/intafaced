@@ -1,0 +1,13 @@
+const L=(s)=>print(s);
+await t.out(300); await t.go('/money'); await t.settle();
+const pane=page.getByRole('region',{name:'Move, send, add',exact:true});
+await page.getByRole('button',{name:'Pay somebody',exact:true}).click(); await kit.wait?.(500);
+L((await pane.innerText()).replace(/\s+/g,' ').slice(0,900));
+await t.snap('pay');
+await pane.getByRole('button',{name:'By link',exact:true}).click().catch(e=>L('no link '+e.message.slice(0,80)));
+await page.waitForTimeout(500);
+L((await pane.innerText()).replace(/\s+/g,' ').slice(0,900)); await t.snap('pay-link');
+await page.goto('/money'); await t.settle();
+L((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,2500));
+await t.snap('money'); 
+L(String(await kit.pressable(page)).slice(0,3500));
