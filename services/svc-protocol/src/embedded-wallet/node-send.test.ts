@@ -152,6 +152,7 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
         },
         signIns: { signInOf: async () => ({ userId: ALICE, since: new Date(0).toISOString(), isOpen: frozen.isSignedIn }) },
         keeperOn: () => KEEPER,
+        tightens: async () => false,
         keptBack: async () => null,
         pays: async (_, act) => {
           limit.asked.push(act);
@@ -297,6 +298,55 @@ describe('our service hands on what a made wallet signed', () => {
     expect(await counted()).toBe(1);
   });
 
+  // Catches: a limit for a day that is used up by payments that never went, so that the next real one doesn't go.
+  it('nobody counts what doesn’t go: a press that is over, and the same thing twice', async () => {
+    const s = await stand();
+    const own = s.as(ALICE);
+    const first = await alice.signTransaction(FIELDS);
+    await own.send({ chainId: CHAIN, signed: first });
+    s.node.has.clear();
+    s.limit.asked.length = 0;
+    const month = monthOf(new Date());
+    const before = await s.paid.count(month);
+    expect(await said(own.send({ chainId: CHAIN, signed: await alice.signTransaction({ ...FIELDS, nonce: FIELDS.nonce + 1 }) }))).toBe(
+      'wallet.send_twice',
+    );
+    const { to, value, data } = FIELDS;
+    const nonce = FIELDS.nonce + 2;
+    const press = { id: randomUUID(), chainId: CHAIN, wallet: alice.address, nonce };
+    await own.close({ ...press, call: callOf({ chainId: CHAIN, to, value: value + 1n, data }) });
+    const late = await alice.signTransaction({ ...FIELDS, value: value + 1n, nonce });
+    expect(await said(own.handIn({ id: press.id, chainId: CHAIN, signed: late }))).toBe('wallet.send_closed');
+    expect(s.limit.asked).toEqual([]);
+    expect(await s.paid.count(month)).toBe(before);
+  });
+
+  // Catches: a payment that somebody heard no about in a freeze, and that goes later all the same; and "it is out" about one that never went.
+  it('a press that hears no is over, whatever the reason', async () => {
+    const signed = await alice.signTransaction(FIELDS);
+    const { to, value, data, nonce } = FIELDS;
+    const press = { chainId: CHAIN, wallet: alice.address, nonce, call: callOf({ chainId: CHAIN, to, value, data }) };
+    for (const [stops, code] of [
+      [(s: Awaited<ReturnType<typeof stand>>) => (s.frozen.is = true), 'wallet.send_frozen'],
+      [(s: Awaited<ReturnType<typeof stand>>) => (s.frozen.is = 'unanswered'), 'wallet.send_freeze_unread'],
+      [(s: Awaited<ReturnType<typeof stand>>) => (s.limit.says = 'over day'), 'wallet.send_over_day'],
+    ] as const) {
+      const s = await stand();
+      const own = s.as(ALICE);
+      const id = randomUUID();
+      await own.open({ ...press, id, from: 0 });
+      stops(s);
+      expect(await said(own.handIn({ id, chainId: CHAIN, signed }))).toBe(code);
+      Object.assign(s.frozen, { is: false });
+      s.limit.says = null;
+      expect(await said(own.handIn({ id, chainId: CHAIN, signed })), code).toBe('wallet.send_closed');
+      expect(await own.close({ ...press, id, call: null }), code).toEqual({ isOut: false });
+      expect(s.node.asked).not.toContain('eth_sendRawTransaction');
+      // A new press goes.
+      expect(await own.send({ chainId: CHAIN, signed })).toHaveProperty('hash');
+    }
+  });
+
   // Catches: one that arrives late and goes in, after its owner was told on another device that nothing was sent.
   it('hands in only for a press that is open, of whoever owns the wallet', async () => {
     const s = await stand();
@@ -337,7 +387,7 @@ describe('our service hands on what a made wallet signed', () => {
     const [unset, small] = [await stand('takes', CHAIN, null), await stand('takes', CHAIN, 20)];
     const signed = (nonce: number) => alice.signTransaction({ ...FIELDS, nonce, value: BigInt(nonce) });
     expect(await said(unset.as(ALICE).send({ chainId: CHAIN, signed: await signed(0) }))).toBe('wallet.paid_signature_ceiling_unset');
-    expect(unset.node.asked).toEqual([]);
+    expect(unset.node.asked).not.toContain('eth_sendRawTransaction');
     for (const nonce of [0, 1]) expect(await small.as(ALICE).send({ chainId: CHAIN, signed: await signed(nonce) })).toHaveProperty('hash');
     expect(await said(small.as(ALICE).send({ chainId: CHAIN, signed: await signed(2) }))).toBe('wallet.paid_signatures_spent');
     // Taking a permission away still goes.

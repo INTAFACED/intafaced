@@ -10,11 +10,11 @@
  * Whoever sent it was told until then that it is still on its way. So for a few minutes the same thing isn't taken under another number, also when it has just
  * gone through: that press is still meant for the first one.
  */
-import { blockAt, DEEP, isUnder, landed, quantityOf } from '@intafaced/contracts/in-a-block';
 import { callWords } from '@intafaced/contracts/protocol-embedded-wallet';
 import type { Sql, TransactionSql } from 'postgres';
 import { isAddress, isHex, keccak256, parseTransaction, stringToHex, type Address, type Hex, type TransactionSerialized } from 'viem';
 import { z } from 'zod';
+import { numbersOver } from '../numbers-over.js';
 
 /** Whose number it is. The wallet is one of whoever asks: the store doesn't look. */
 interface Of {
@@ -55,6 +55,8 @@ export type Over = (nonce: number) => boolean;
 export interface SendStore {
   /** Writes only for an id that was never seen. `closed`: that press is over, and needs another one. */
   open(press: Press): Promise<'open' | 'closed'>;
+  /** What `handIn` would say now. It writes nothing, so whatever counts a payment is asked only about one that goes. */
+  wouldTake(press: Of & Pick<Press, 'id'>, one: Whole, over: Over): Promise<Verdict>;
   /** Written before the node gets it. The very same one may go in again, whoever pressed. */
   handIn(press: Of & Pick<Press, 'id'>, one: Whole, over: Over): Promise<Verdict>;
   /** The node surely doesn't have it, so its press is closed. Unless it went in more than once: then nobody can say that of the other try. */
@@ -91,35 +93,11 @@ export function judge(all: readonly HandedIn[], one: Signed, over: Over): 'twin'
   const isAsked = ({ nonce, againMs }: HandedIn): boolean => !over(nonce) || (againMs !== null && againMs < JUST_AGAIN_MS);
   return all.some((it) => it.call === one.call && it.nonce !== one.nonce && isAsked(it)) ? 'twin' : null;
 }
-/**
- * Which numbers are over for whatever does the same as `one`. One that went in is no reason to refuse the same thing a second time: that is what they ask for
- * then. A number that something else used up counts only once no block gives it back. Throws while the network can't be read.
- */
-export async function whatIsOver(
-  { ask, sends }: { ask: (method: string, params: unknown[]) => Promise<unknown>; sends: SendStore },
-  of: Of,
-  one: Signed,
-): Promise<Over> {
-  const unread = () => new Error('what of this wallet is through can’t be read');
-  const top = await blockAt(ask, 'latest');
-  if (!top) throw unread();
-  let used = 0n;
-  if (top.height > DEEP) {
-    const at = await blockAt(ask, top.height - DEEP);
-    const count = at && quantityOf(await ask('eth_getTransactionCount', [of.wallet, `0x${at.height.toString(16)}`]));
-    if (!at || count === null || !(await isUnder(ask, at.height, at.hash))) throw unread();
-    used = count;
-  }
-  const same = (await sends.handedIn(of, Number(used))).filter(({ call, nonce }) => call === one.call && nonce !== one.nonce);
-  // It can have been signed twice for one number, and then only one of the two went in.
-  const done = new Set<number>();
-  for (const { hash, nonce } of same) {
-    const at = await landed(ask, hash);
-    if (!at) throw unread();
-    if (at.is === 'done' || at.is === 'failed') done.add(nonce);
-  }
-  return (nonce) => BigInt(nonce) < used || done.has(nonce);
-}
+type Ask = (method: string, params: unknown[]) => Promise<unknown>;
+export const whatIsOver = ({ ask, sends }: { ask: Ask; sends: SendStore }, of: Of, one: Signed): Promise<Over> =>
+  numbersOver(ask, of.wallet, async (from) =>
+    (await sends.handedIn(of, from)).filter(({ call, nonce }) => call === one.call && nonce !== one.nonce),
+  );
 
 /** So long one that never went in is kept. No request is under way for a week. */
 const KEPT_MS = 7 * 86_400_000;
@@ -167,6 +145,14 @@ export class MemorySendStore implements SendStore {
     this.keep(press, false);
     return 'open';
   }
+  private rowOf({ id, ...of }: Of & Pick<Press, 'id'>, one: Whole) {
+    const isOpen = (row: Kept) =>
+      !row.one && !row.isClosed && row.id === id && row.nonce === one.nonce && row.call === one.call && row.openedAt > this.now() - OPEN_MS;
+    return this.of(of).find((it) => it.one?.hash === one.hash) ?? this.of(of).find(isOpen);
+  }
+  async wouldTake(press: Of & Pick<Press, 'id'>, one: Whole, over: Over): Promise<Verdict> {
+    return judge(await this.handedIn(press, 0), one, over) ?? (one.urgent || this.rowOf(press, one) ? 'handed in' : 'closed');
+  }
   async handIn({ id, ...of }: Of & Pick<Press, 'id'>, one: Whole, over: Over): Promise<Verdict> {
     const at = this.now();
     const against = judge(await this.handedIn(of, 0), one, over);
@@ -175,9 +161,7 @@ export class MemorySendStore implements SendStore {
       this.shut(this.of(of).filter(({ nonce }) => nonce === one.nonce));
       this.keep({ ...of, id, nonce: one.nonce, call: one.call }, false);
     }
-    const isOpen = (row: Kept) =>
-      !row.one && !row.isClosed && row.id === id && row.nonce === one.nonce && row.call === one.call && row.openedAt > at - OPEN_MS;
-    const row = this.of(of).find((it) => it.one?.hash === one.hash) ?? this.of(of).find(isOpen);
+    const row = this.rowOf({ id, ...of }, one);
     if (!row) return 'closed';
     row.one ??= { ...one, at };
     row.tries += 1;
@@ -298,6 +282,20 @@ export class PostgresSendStore implements SendStore {
       VALUES (${id}, ${wallet}, ${chainId}, ${nonce}, ${call}, clock_timestamp())`;
   }
 
+  /** The press that this one may go in for. */
+  private isOpenFor(by: Sql | TransactionSql, id: string, one: Whole) {
+    return by`id = ${id} AND nonce = ${one.nonce} AND call = ${one.call}
+      AND hash IS NULL AND closed_at IS NULL AND opened_at > clock_timestamp() - ${OPEN_MS} * interval '1 millisecond'`;
+  }
+  async wouldTake({ id, ...of }: Of & Pick<Press, 'id'>, one: Whole, over: Over): Promise<Verdict> {
+    const against = judge(await this.read(this.sql, of, this.sql`nonce = ${one.nonce} OR call = ${one.call}`), one, over);
+    if (against || one.urgent) return against ?? 'handed in';
+    const known = await this.sql`
+      SELECT 1 FROM protocol.wallet_sends
+      WHERE wallet = ${of.wallet.toLowerCase()} AND chain_id = ${of.chainId} AND (hash = ${one.hash} OR (${this.isOpenFor(this.sql, id, one)}))`;
+    return known.length > 0 ? 'handed in' : 'closed';
+  }
+
   async handIn({ id, ...of }: Of & Pick<Press, 'id'>, one: Whole, over: Over) {
     return this.inTurn(of, async (sql, wallet): Promise<Verdict> => {
       const against = judge(await this.read(sql, of, sql`nonce = ${one.nonce} OR call = ${one.call}`), one, over);
@@ -318,8 +316,7 @@ export class PostgresSendStore implements SendStore {
             SET hash = ${one.hash}, recipient = ${one.to}, max_fee_per_gas = ${one.maxFeePerGas.toString()},
               max_priority_fee_per_gas = ${one.maxPriorityFeePerGas.toString()}, handed_in_at = clock_timestamp(), tries = 1, urgent = ${one.urgent},
               raw = ${one.raw}
-            WHERE wallet = ${wallet} AND chain_id = ${of.chainId} AND id = ${id} AND nonce = ${one.nonce} AND call = ${one.call}
-              AND hash IS NULL AND closed_at IS NULL AND opened_at > clock_timestamp() - ${OPEN_MS} * interval '1 millisecond'`;
+            WHERE wallet = ${wallet} AND chain_id = ${of.chainId} AND ${this.isOpenFor(sql, id, one)}`;
       return count === 1 ? 'handed in' : 'closed';
     });
   }

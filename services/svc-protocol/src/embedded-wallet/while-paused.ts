@@ -117,6 +117,8 @@ export function whilePaused(deps: {
   readonly isLent?: boolean;
   /** The contract for protected accounts on that network. It has a rule of its own for what goes there. */
   readonly keeperOn: (chainId: number) => string | undefined;
+  /** Whether a call to that contract takes nothing out and loosens nothing. */
+  readonly tightens: (call: { readonly chainId: number; readonly data: string }) => Promise<boolean>;
   readonly keptBack: (userId: string, call: { chainId: number; from: string; data: string }) => Promise<Held | NotWith | null>;
   /** What its person has said about payments, and their limit for a day. Asked last, because the answer counts it. What pays nobody it tells at once. */
   readonly pays: (userId: string, act: Act) => Promise<Stopped | null>;
@@ -134,6 +136,9 @@ export function whilePaused(deps: {
       if (known !== null && known.changedAt !== null && ticket.at <= known.changedAt) return 'old ticket';
       if (signIn !== 'unanswered' && (!signIn?.isOpen || signIn.userId !== userId)) return 'signed out';
     }
+    // A stop waits for nobody. Everything else there does, as long as nobody can say whether whoever was given this ticket is still signed in with it.
+    const isOpen = ticket === null || (known !== null && signIn !== 'unanswered');
+    if (act.is === 'transaction' && toKeeper(act) && !isOpen && !(await deps.tightens(act).catch(() => false))) return 'unanswered';
     if (act.is === 'transaction' && toKeeper(act)) return (await deps.keptBack(userId, act)) ?? deps.pays(userId, act);
     if (takesBack(act) || (deps.isLent === true && paysLoanBack(act))) return null;
     if (known === null || signIn === 'unanswered') return 'unanswered';

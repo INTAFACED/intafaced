@@ -185,6 +185,28 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
     );
   });
 
+  // Catches: something that is counted and then doesn't go, because the first look says another thing than the one that counts.
+  both('says beforehand what handing in would say, and writes nothing for it', async (store, later) => {
+    const [mine, twin, old, shut] = [press(), press({ nonce: 2 }), press({ nonce: 3, call: Y }), press({ nonce: 4, call: Y })];
+    const would = ({ wallet, chainId, id }: Press, one: Signed) =>
+      store.wouldTake({ wallet, chainId, id }, { raw: '0x02', ...one }, pending);
+    await store.open(old);
+    await later(OPEN_MS);
+    for (const one of [mine, twin, shut]) await store.open(one);
+    await store.close(shut);
+    expect(await would(mine, signed(1))).toBe('handed in');
+    expect(await would(mine, signed(1, { nonce: 9 }))).toBe('closed');
+    expect(await would(press(), signed(1))).toBe('closed');
+    expect(await hashes(store)).toEqual([]);
+    expect(await handIn(store, mine, mine.id, signed(1), pending)).toBe('handed in');
+    expect(await would(press(), signed(1)), 'the very same one').toBe('handed in');
+    expect(await would(twin, signed(2, { nonce: 2 }))).toBe('twin');
+    expect(await would(old, signed(3, { nonce: 3, call: Y }))).toBe('closed');
+    expect(await would(shut, signed(4, { nonce: 4, call: Y }))).toBe('closed');
+    expect(await would(press(), signed(5, { nonce: 5, call: Y, urgent: true }))).toBe('handed in');
+    expect(await hashes(store)).toEqual([signed(1).hash]);
+  });
+
   // Catches: the same payment once more under another number while the first can still go in.
   both('the same thing goes in under one number until that one is over', async (store) => {
     const presses = [1, 2, 3, 4].map((nonce) => press({ nonce }));

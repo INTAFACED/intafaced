@@ -6,7 +6,7 @@ import { createEdgeContext } from '@intafaced/contracts/edge';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { JetStreamEventBus } from '@intafaced/events';
 import { betaShortcuts, checkAccess, edgeTrustFromEnv, isBetaPostureEnv, isExplicitDevOrTest } from '@intafaced/config';
-import { getAddress, isAddressEqual, type Address } from 'viem';
+import { getAddress, isAddressEqual, isHex, type Address } from 'viem';
 import { env } from './env.js';
 import { protocolGasPosture, venueVaultFromKek } from './chain/policy-surface.js';
 import * as schema from './db/schema.js';
@@ -49,7 +49,7 @@ import { protectedAccountUse } from './keeper/use.js';
 import { registerWalletOwners } from './keeper/wallet-owners.js';
 import { freezeFromSetting, whileFrozen } from './keeper/while-frozen.js';
 import { postgresPeopleOf } from './keeper/while-frozen.pg.js';
-import { postgresSendNotes } from './keeper/sends.js';
+import { isUrgent, postgresSendNotes } from './keeper/sends.js';
 import { whichWallet } from './keeper/which-wallet.js';
 import { postgresVouchStore } from './keeper/vouch.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
@@ -199,6 +199,7 @@ const staysHere = whilePaused({
   signIns: pauses,
   isLent: env.PRACTICE_VENUE_LENDS === 'on',
   keeperOn: (chainId) => keepers.get(chainId),
+  tightens: async (call) => (isHex(call.data) && isUrgent(call.data)) || protectedAccountUses.tightens(call),
   keptBack: protectedAccountUses.keptBack,
   pays: whatLeaves({
     ...leaves,

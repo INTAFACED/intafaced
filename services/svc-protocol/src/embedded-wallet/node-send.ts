@@ -34,7 +34,7 @@ import { EmbeddedWalletRefusedError, type EmbeddedWalletRow, type EmbeddedWallet
 import { exitOf } from './exits.js';
 import type { SignatureCounter } from './may-sign.js';
 import { askNode, nodePost, type NodePost, type WalletNodes } from './node-read.js';
-import { signedOf, whatIsOver, type SendStore } from './sends.js';
+import { signedOf, whatIsOver, type SendStore, type Verdict } from './sends.js';
 import type { Act, MayLeave } from './while-paused.js';
 
 export interface WalletNodeSendDeps {
@@ -177,7 +177,6 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
         WALLET_SEND_TOO_MANY,
         'So many were sent within an hour that this one has to wait. Nothing was sent.',
       );
-    if (!wallet.test) await counted(userId, { chainId, unsigned: unsignedOf(signed) }, now());
     const ask = (method: string, params: unknown[]) => askNode(post, { url, chainId, method, params });
     if (!standsOn(await ask('eth_chainId', []), chainId))
       throw new EmbeddedWalletRefusedError(WALLET_NODE_DOWN, `The node for chain ${chainId} is on another one. Nothing was sent.`);
@@ -189,20 +188,41 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
       );
     const read = async (method: string, params: unknown[]) => (await ask(method, params)).result;
     const isThere = await known();
-    if (!isThere) {
-      await leaves(staysHere, userId, { is: 'transaction', chainId, from: of.wallet, to: to ?? one.to, value: toHex(value), data, nonce });
-    }
     // Unread, none of them is over. One that nothing speaks against goes all the same.
     const over = one.urgent ? null : await whatIsOver({ ask: read, sends }, of, one).catch(() => null);
-    const verdict = await sends.handIn({ ...of, id }, one, over ?? (() => false));
-    if (verdict === 'twin' && !over)
-      throw new EmbeddedWalletRefusedError(WALLET_NODE_DOWN, `What waits on chain ${chainId} can’t be read. Nothing more was sent.`);
-    if (verdict === 'twin')
-      throw new EmbeddedWalletRefusedError(
-        WALLET_SEND_TWICE,
-        'The same thing can still go in under another number, or has just gone in again. This one doesn’t go in.',
-      );
-    if (verdict !== 'handed in') throw closedAlready();
+    const isOver = over ?? (() => false);
+    const press = { ...of, id };
+    const goesOn = (verdict: Verdict): void => {
+      if (verdict === 'twin' && !over)
+        throw new EmbeddedWalletRefusedError(WALLET_NODE_DOWN, `What waits on chain ${chainId} can’t be read. Nothing more was sent.`);
+      if (verdict === 'twin')
+        throw new EmbeddedWalletRefusedError(
+          WALLET_SEND_TWICE,
+          'The same thing can still go in under another number, or has just gone in again. This one doesn’t go in.',
+        );
+      if (verdict !== 'handed in') throw closedAlready();
+    };
+    try {
+      // Before anybody counts it: what doesn't go takes nothing of a limit.
+      if (!isThere) goesOn(await sends.wouldTake(press, one, isOver));
+      if (!wallet.test) await counted(userId, { chainId, unsigned: unsignedOf(signed) }, now());
+      if (!isThere)
+        await leaves(staysHere, userId, {
+          is: 'transaction',
+          chainId,
+          from: of.wallet,
+          to: to ?? one.to,
+          value: toHex(value),
+          data,
+          nonce,
+        });
+      goesOn(await sends.handIn(press, one, isOver));
+    } catch (err) {
+      // Whoever hears no is asked anew for the next one. Left open, this one could go in later without them, and would keep its number from everything else.
+      if (err instanceof EmbeddedWalletRefusedError && err.code !== WALLET_SEND_CLOSED)
+        await sends.close({ ...press, nonce, call: null }).catch(() => undefined);
+      throw err;
+    }
     if (isThere || (await known())) return { hash };
     const answer = await ask('eth_sendRawTransaction', [signed]).catch(() => null);
     if (typeof answer?.result === 'string' && answer.result.toLowerCase() === hash) return { hash };

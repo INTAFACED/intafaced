@@ -4,8 +4,9 @@
  */
 import { SCOPES, type Principal } from '@intafaced/auth';
 import { PROTOCOL_EMBEDDED_WALLET_REFUSALS } from '@intafaced/contracts/protocol-embedded-wallet';
-import { getAddress, type Address } from 'viem';
+import { getAddress, isHex, type Address } from 'viem';
 import { z } from 'zod';
+import { isUrgent } from '../keeper/sends.js';
 import type { EmbeddedWalletRow } from './embedded.js';
 import { createEmbeddedWalletRouter } from './router.js';
 import { MemorySendStore } from './sends.js';
@@ -52,6 +53,7 @@ export function realWallets(of: RealWallets) {
     signIns: of.signIns,
     now: of.now,
     keeperOn: () => of.keeper,
+    tightens: async ({ data }) => isHex(data) && isUrgent(data),
     keptBack: of.keptBack ?? (async () => null),
     pays: async () => null,
   });
