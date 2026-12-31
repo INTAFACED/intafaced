@@ -1,4 +1,4 @@
-globalThis.WHICH=[0,1];
+globalThis.WHICH=[2,3];
 const cp = await import('node:child_process'), fs = await import('node:fs'), path = await import('node:path');
 const root = process.env.GITHUB_WORKSPACE || process.cwd(), here = path.join(root, 'services'), M = 'svc-money-mut';
 const plan = [
