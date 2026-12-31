@@ -189,6 +189,8 @@ export const HARMLESS: Readonly<Record<VenueIntentKind, Harmless>> = {
   vault_transfer: ELSEWHERE,
   staking_transfer: ELSEWHERE,
   staking_delegate: ELSEWHERE,
+  borrow: ELSEWHERE,
+  repay: ELSEWHERE,
 };
 
 /**

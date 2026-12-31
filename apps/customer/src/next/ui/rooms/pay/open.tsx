@@ -118,13 +118,13 @@ export function OpenOnes({
                   x,
                   capital(`${withOf(x)} gets ${short(x.amount)} ${x.every ? EVERY[x.every] : 'again and again'}`),
                   [next ? `Next ${fullDay(next.at)}` : null, x.note].filter(Boolean).join(' · '),
-                  x.each ? (
+                  x.each?.length ? (
                     <strong className="py-of">
                       {gone} of {x.each.length}
                     </strong>
                   ) : null,
                 )}
-                {x.each ? (
+                {x.each?.length ? (
                   <div className="py-times" aria-hidden>
                     {x.each.map((e) => (
                       <i key={e.at} className={e.state === 'arrived' ? 'gone' : e === next ? 'next' : ''} />

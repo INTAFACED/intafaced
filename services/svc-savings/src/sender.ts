@@ -16,6 +16,8 @@ export interface Steps {
   readonly still: Still;
   /** False: it must not go out any more. */
   readonly write: (tx: Hex) => Promise<boolean>;
+  /** The very last question, once it is written down and before anybody has it. False: it stays here, and what was written down is taken back. */
+  readonly last?: () => Promise<boolean>;
   /** `refused`: it would fail right now. `network`: nobody took it from us. */
   readonly fail: (why: 'refused' | 'network') => Promise<unknown>;
 }
@@ -34,12 +36,12 @@ export class Sender {
   ) {}
 
   /** Written down before it goes out. Whatever becomes of it, the next rounds ask the network and not our memory. */
-  async submit(call: Call, { still, write, fail }: Steps): Promise<void> {
+  async submit(call: Call, { still, write, last, fail }: Steps): Promise<void> {
     const { client, at } = this.app.network;
     await still();
     try {
       const [gas, fees, nonce] = await Promise.all([
-        client.estimateGas({ account: this.account.address, ...call }),
+        client.estimateGas({ account: this.account.address, ...call, blockTag: 'latest' }),
         client.estimateFeesPerGas(),
         client.getTransactionCount({ address: this.account.address, blockTag: 'pending' }),
       ]);
@@ -56,6 +58,7 @@ export class Sender {
       await still();
       if (!(await write(keccak256(raw)))) return;
       this.stopAt('written');
+      if (last !== undefined && !(await last())) return;
       await client.sendRawTransaction({ serializedTransaction: raw });
       this.stopAt('sent');
     } catch (err) {

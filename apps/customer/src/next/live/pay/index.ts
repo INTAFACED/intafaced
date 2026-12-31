@@ -506,32 +506,53 @@ export function createPay(deps: PayDeps): Pay {
    * Both asked anew, for the review of a payment that savings help with: what there is, and what it takes out of savings and leaves in each, by the
    * calculation the service moves it by. Null: one of them doesn't answer, so nobody could say what the yes would do.
    */
-  const withSavingsNow = async (amount: Dec, list: Promise<ApiResult<Overview>>): Promise<Pick<PayReviewed, 'have' | 'saved'> | null> => {
+  const withSavingsNow = async (
+    payment: string,
+    amount: Dec,
+    list: Promise<ApiResult<Overview>>,
+  ): Promise<Pick<PayReviewed, 'have' | 'saved'> | null> => {
     const [there, wallet] = await Promise.all([savings.ask(), list]),
       free = wallet.ok ? freeOf(wallet.data, (one) => one.read()) : null;
-    if (!there.ok || !there.data.savings || free === null) return null;
+    if (!there.ok || !there.data.savings || there.data.spokenFor === null || free === null) return null;
     const { savings: s, plan, moves } = there.data,
       can = savings.canCome({ data: there.data, failure: null }, free);
     if (can === null) return null;
-    const [need, mine, more, all, worth, keep] = [amount, free, can, s.canLeaveNow, s.worth, plan?.keep ?? '0'].map((x) => dec(x)!) as [
-        Scaled,
-        Scaled,
-        Scaled,
-        Scaled,
-        Scaled,
-        Scaled,
-      ],
+    const [need, mine, more, all, worth, keep, spoken, own] = [
+        amount,
+        free,
+        can,
+        s.canLeaveNow,
+        s.worth,
+        plan?.keep ?? '0',
+        there.data.spokenFor,
+        savings.needOf(payment),
+      ].map((x) => dec(x)!) as [Scaled, Scaled, Scaled, Scaled, Scaled, Scaled, Scaled, Scaled],
       // What already comes out for something else. Once the pool doesn't count it any more, it lies in the wallet.
       leaving = sumOf(moves.flatMap((one) => (one.way === 'out' && one.state === 'sending' ? [dec(one.amount)!] : []))),
       coming = leaving <= sub(worth, all) ? leaving : ZERO,
-      after = payWithSavings({ need, wallet: mine, keep, can: more, worth: sub(worth, sub(all, more)), coming }),
+      over = (a: Scaled, b: Scaled): Scaled => (a > b ? sub(a, b) : ZERO);
+    /** `others`: what other payments still need. It is taken from what is coming, and from the wallet only where that isn't enough. */
+    const split = (others: Scaled) => {
+      const spare = over(coming, others),
+        has = over(mine, over(others, coming)),
+        after = payWithSavings({
+          need,
+          wallet: has,
+          keep,
+          can: more,
+          worth: sub(sub(worth, sub(all, more)), sub(coming, spare)),
+          coming: spare,
+        });
       // What stands as "in your wallet" is the wallet's own, unless savings pay a part.
-      before = after?.out === ZERO ? mine : sumOf([mine, more, coming]);
+      return after && { after, before: after.out === ZERO ? has : sumOf([has, more, spare]) };
+    };
+    // Whoever was told longest ago that their money is there, and still hasn't paid, gives way when there is too little for both. So does the service.
+    const one = split(over(spoken, own)) ?? split(ZERO);
+    if (one === null) return { have: null };
+    const { after, before } = one;
     return {
-      have: after === null ? null : { before: str(before), after: str(sub(before, need)) },
-      ...(after === null || after.out === ZERO
-        ? {}
-        : { saved: { out: str(after.out), cash: str(after.wallet), earning: str(after.earning) } }),
+      have: { before: str(before), after: str(sub(before, need)) },
+      ...(after.out === ZERO ? {} : { saved: { out: str(after.out), cash: str(after.wallet), earning: str(after.earning) } }),
     };
   };
   const asSaved = (saved: Dec | null): { saved?: Dec | null } => (saved !== null && dec(saved) === ZERO ? {} : { saved });
@@ -766,7 +787,7 @@ export function createPay(deps: PayDeps): Pay {
       aside = isAside(d),
       helps = lacks(d) !== null,
       reads = d.do === 'link' && !helps ? null : call(overviewSchema, 'GET', '/v1/overview'),
-      split = helps && takes !== null && reads ? withSavingsNow(takes, reads) : null;
+      split = helps && takes !== null && reads ? withSavingsNow(d.do === 'answer' ? d.item : idFor(user, d), takes, reads) : null;
     let one = await make(user, d, to?.saw);
     // The name is another one than when they last paid it. Who has it now is said here, and agreed to by name before anything is signed.
     if (!one.ok && one.code === NAME_CHANGED) {
@@ -895,15 +916,26 @@ export function createPay(deps: PayDeps): Pay {
     if (r.must.some((m) => !agreed.includes(m.id))) return refuse(no('next.not_agreed', 'Agree to what changed first. Nothing was sent.'));
     if (r.open.length && !agreed.includes(PAY_ANYWAY))
       return refuse(no('next.one_is_open', 'Another payment to them is still open. Look at that one first. Nothing was sent.'));
+    // Said before the look, so that of two tabs that are pressed together at least one sees the other.
     if (r.to) {
-      // Said before the look, so that of two tabs that are pressed together at least one sees the other.
       pressing.add(r.id);
       keepMade({ id: r.id, ends: r.ends, pressed: Date.now() });
-      // The review is minutes old by now, and the same person can have been paid from another tab or device since.
-      const now = await call(overviewSchema, 'GET', '/v1/overview');
+    }
+    // The review is minutes old by now, and the same person can have been paid from another tab or device since. The service notes the press before it
+    // answers, and until it has, the wallet is asked for nothing: what stands there without that note was only looked at.
+    if (r.to || r.draft.do !== 'answer') {
+      const now =
+        r.draft.do === 'answer'
+          ? await call(overviewSchema, 'GET', '/v1/overview')
+          : await post(overviewSchema, `/v1/reviews/${r.id}/pressed`);
       if (userId.read() !== s.user) return refuse(OTHER);
-      if (!now.ok) return refuse(no('next.pay_away', 'We couldn’t look whether they were paid just now. Nothing was sent. Try it again.'));
-      if (openTo(r.to, r, now.data).open.some((x) => !r.open.some((y) => y.id === x.id))) {
+      if (!now.ok)
+        return refuse(
+          r.to
+            ? no('next.pay_away', 'We couldn’t look whether they were paid just now. Nothing was sent. Try it again.')
+            : no('next.pay_away', `${AWAY} Nothing was sent. Try it again.`),
+        );
+      if (r.to && openTo(r.to, r, now.data).open.some((x) => !r.open.some((y) => y.id === x.id))) {
         again();
         return refuse(
           no('next.one_is_open', `Another payment to @${r.to.handle} came up just now. Nothing was sent. Look at that one first.`),

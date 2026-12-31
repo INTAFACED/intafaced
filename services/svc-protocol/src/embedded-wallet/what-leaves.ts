@@ -165,6 +165,19 @@ export function whatLeaves(deps: {
   };
 }
 
+/**
+ * Whether a wallet that we made pays nobody for this person now, so not even the network's fee for their own main key. It counts nothing. When nobody can
+ * say it, that holds too.
+ */
+export const paysNobody =
+  ({ door }: { readonly door: LeavesDoor | null }) =>
+  async (userId: string): Promise<boolean> =>
+    door !== null &&
+    door.ask({ userId: userId.toLowerCase(), send: null }).then(
+      ({ no }) => no === 'off',
+      () => true,
+    );
+
 const addressSchema = z
   .string()
   .regex(/^0x[0-9a-fA-F]{40}$/)

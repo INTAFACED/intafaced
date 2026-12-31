@@ -83,6 +83,26 @@ it('what is agreed to for tonight leaves the card only the rest of the day', asy
   expect(await hold(card(me, '300'))).toMatchObject({ ok: true, left: '0' });
 });
 
+it('names what can still go as it will go: what can go now, and then the nearest month first', async () => {
+  const { pay, asks } = rich();
+  // The network's clock, which runs ahead of ours here.
+  const start = Math.ceil(Number(s.network.newest.ms) / 1000);
+  for (const [title, months] of [
+    ['March', 3],
+    ['January', 1],
+    ['before', null],
+    ['February', 2],
+    ['now', null],
+  ] as const) {
+    const at = (seconds: number) => new Date((start + seconds) * 1000).toISOString();
+    const begins = (months ?? 0) * 30 * 86_400;
+    const what = { kind: 'membership', title, payee: 'Gym' } as const;
+    const terms = { ...payment('10'), what, validFrom: months === null ? null : at(begins), diesAt: at(begins + 3_600) };
+    expect(await pay(terms)).toMatchObject({ ok: true });
+  }
+  expect((await asks.open()).open.map(({ what }) => what.title)).toEqual(['now', 'before', 'January', 'February', 'March']);
+});
+
 it('what is left before anybody asks goes through to the last cent, and not one more', async () => {
   const { me, pay, asks } = rich();
   const read = () => s.spending().read({ userId: me, asset: 'USDC' });

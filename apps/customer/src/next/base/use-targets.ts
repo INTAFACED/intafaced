@@ -6,7 +6,7 @@ interface Of {
   /** The exchange takes several, and this kind of order can bring them. */
   readonly offered: boolean;
   readonly side: Side;
-  /** Where the trade starts: one more begins as much further as the first is away. */
+  /** Where the trade starts: one more begins past the furthest, by as much as the nearest is away. */
   readonly from: Dec | null | undefined;
   readonly step: (price: Dec) => Dec;
   /** Those that stand on the trade, or were typed here before. */
@@ -28,7 +28,7 @@ export function useTargets({ offered, side, from, step, first, one }: Of) {
     fields,
     offered,
     /** `at`: what stands in the one field until then. */
-    more: (at: string) => put(withOneMore(typed.length > 0 ? typed : [{ at, percent: '100' }], from, step)),
+    more: (at: string) => put(withOneMore(typed.length > 0 ? typed : [{ at, percent: '100' }], side, from, step)),
     full: fields.length >= MOST_TARGETS,
     set: (i: number, change: Partial<Pick<TargetField, 'at' | 'percent'>>) =>
       put(

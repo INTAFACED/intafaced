@@ -46,6 +46,7 @@ const on: Overview = {
   plan: { keep: '200', most: '10000', until: at(365 * 24 * 60) },
   canSignStop: false,
   free: '200',
+  spokenFor: '0',
   savings: holding(),
   rate: { percent: '3.3', paidBy: 'practice', poolHas: '100802.18', poolLent: '66529.43' },
   next: null,
@@ -87,9 +88,20 @@ export const overviews = {
     moves: [move(1, 'sending', { way: 'out', because: 'off', amount: '802.181243' }), move(60, 'done')],
   },
   /** The network can't be seen. No sum is said, and none is nothing. */
-  unseen: { ...on, asOf: null, free: null, savings: null, rate: null },
+  unseen: { ...on, asOf: null, free: null, spokenFor: null, savings: null, rate: null },
   /** Their wallet is one of another app, and savings only belong to one of ours. */
-  noWallet: { ...on, asOf: null, wallet: false, state: 'off', plan: null, free: null, savings: null, rate: null, moves: [] },
+  noWallet: {
+    ...on,
+    asOf: null,
+    wallet: false,
+    state: 'off',
+    plan: null,
+    free: null,
+    spokenFor: null,
+    savings: null,
+    rate: null,
+    moves: [],
+  },
 } as const satisfies Readonly<Record<string, Overview>>;
 
 const out = (state: Move['state'], more: Partial<Move> = {}) => move(7, state, { way: 'out', because: 'payment', amount: '500', ...more });

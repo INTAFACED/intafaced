@@ -14,12 +14,16 @@ export interface Picture {
   readonly pool: PoolNow | null;
   readonly flows: Flows;
   readonly lostAt: bigint | null;
-  /** Written down and not over: on its way, as far as we know. */
+  /** Written down, not over and not given up: on its way, as far as we know. */
   readonly going: readonly MoveRow[];
+  /** Given up, and the network could still take them: what they hold of the wallet isn't free yet. */
+  readonly left: readonly MoveRow[];
   /** The lowest number of a plan by which money can still go in. */
   readonly lowest: bigint;
   /** Our contract may take dollars out of their wallet. */
   readonly mayTake: boolean;
+  /** What lies in the wallet itself. */
+  readonly has: bigint;
 }
 const NOTHING: Position = { shares: 0n, worth: 0n, pays: 0n, allowed: false };
 
@@ -33,11 +37,11 @@ export async function pictureOf(app: App, person: PersonRow): Promise<Picture | 
       if (head === null) return null;
       const { wallet, pool } = person;
       const at = head.newest;
-      const [plan, flows, lost, going, there] = await Promise.all([
+      const [plan, flows, lost, open, there] = await Promise.all([
         planNow(sql, person.user_id),
         flowsOf(sql, wallet, pool),
         lostAt(sql, wallet, pool),
-        movesWhere(sql, sql`WHERE m.user_id = ${person.user_id} AND m.over IS NULL AND r.run IS NULL ORDER BY m.created_at`),
+        openMoves(sql, person.user_id),
         app.borrower === null ? true : network.isThere(pool, at),
       ]);
       const answers = await Promise.all([
@@ -46,17 +50,18 @@ export async function pictureOf(app: App, person: PersonRow): Promise<Picture | 
         there && app.borrower !== null ? network.pool(pool, at) : null,
         network.lowest(wallet, at),
         network.mayTake(wallet, at),
+        network.has(wallet, at),
       ]).catch((err: unknown) => {
         // A pool that is made in this moment can be there for one question and not yet for the next. Once more, then both are of one moment.
         if (left > 0 && nobodyThere(err)) return null;
         throw err;
       });
       if (answers === null) continue;
-      const [position, now, lowest, mayTake] = answers;
+      const [position, now, lowest, mayTake, has] = answers;
       // Our own books moved on while the network was asked. Once more, so that nothing is counted twice or not at all.
       const after = await countedTo(sql);
       if (after?.newest.hash !== at.hash && left > 0) continue;
-      return { person, plan, head, position, pool: now, flows, lostAt: lost, going, lowest, mayTake };
+      return { person, plan, head, position, pool: now, flows, lostAt: lost, ...partOf(open), lowest, mayTake, has };
     }
   } catch (err) {
     app.log.warn({ err }, 'somebody’s savings could not be read');
@@ -78,10 +83,20 @@ export const canPut = (app: App, picture: Picture): boolean =>
   !hasEnded(picture) &&
   picture.plan.number >= picture.lowest;
 
+const partOf = (open: readonly MoveRow[]): Pick<Picture, 'going' | 'left'> => ({
+  going: open.filter((move) => move.gave_up === null),
+  left: open.filter((move) => move.gave_up !== null),
+});
+/** What is open now is what was open when this was read. */
+export const isSame = ({ going, left }: Picture, open: readonly MoveRow[]): boolean => {
+  const now = partOf(open);
+  const ids = (moves: readonly MoveRow[]): string => moves.map((move) => move.id).join();
+  return ids(now.going) === ids(going) && ids(now.left) === ids(left);
+};
 const sum = (moves: readonly MoveRow[], way: 'in' | 'out'): bigint =>
   moves.filter((move) => move.way === way).reduce((all, move) => all + BigInt(move.units), 0n);
 export const comingOut = ({ going }: Picture): bigint => sum(going, 'out');
-export const goingIn = ({ going }: Picture): bigint => sum(going, 'in');
+export const goingIn = ({ going, left }: Picture): bigint => sum([...going, ...left], 'in');
 /** Decided, and nobody who keeps the promises knows of it yet: what the wallet has free still counts it. */
 export const unpromised = ({ going }: Picture): bigint =>
   sum(
@@ -98,7 +113,7 @@ export function canLeave(app: App, picture: Picture): bigint {
 export interface Purse {
   /** Everything that lies in the wallet, promised or not. */
   readonly has: bigint;
-  /** Without what is promised to anybody. */
+  /** Without what is promised to anybody. Below zero: more was promised than lies there, because a block was taken back or they moved it themselves. */
   readonly free: bigint;
   /** By which second of the network. */
   readonly at: bigint;
@@ -106,10 +121,10 @@ export interface Purse {
 /** Null: nobody can say right now. */
 export async function purseOf(app: App, { user_id: userId, wallet }: PersonRow): Promise<Purse | null> {
   try {
-    const { has, free, asOf } = await app.money.purse({ userId, wallet });
-    return has === null || free === null || asOf === null
+    const { has, promised, asOf } = await app.money.purse({ userId, wallet });
+    return has === null || promised === null || asOf === null
       ? null
-      : { has: toUnits(has), free: toUnits(free), at: BigInt(Date.parse(asOf) / 1_000) };
+      : { has: toUnits(has), free: toUnits(has) - toUnits(promised), at: BigInt(Date.parse(asOf) / 1_000) };
   } catch (err) {
     if (!(err instanceof MoneyUnanswered)) throw err;
     app.log.warn({ err: err.message }, 'what is promised out of a wallet could not be asked');
