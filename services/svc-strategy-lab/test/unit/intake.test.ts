@@ -614,6 +614,25 @@ describe('Pine', () => {
     expect(d.notes.map((n) => n.line)).toEqual([2, 7, 12]);
   });
 
+  // Catches: a script that names its money and is tested with another amount, without a word about it (#20838).
+  it('begins with its initial_capital, or says that it does not', () => {
+    const having = (head: string) =>
+      pine(PINE.replace('initial_capital=1000', head), { coin: 'BTC', interval: '1h', size: { usd: '200' } });
+    expect(having('initial_capital=25000')).toMatchObject({ startMoney: '25000' });
+    expect(having('initial_capital=25000, currency=currency.USD')).toMatchObject({ startMoney: '25000' });
+    expect(
+      having('initial_capital=25000')
+        .notes.map((n) => n.why)
+        .join(),
+    ).not.toContain('initial_capital');
+    for (const other of ['initial_capital=25000, currency=currency.EUR', 'initial_capital=25 * 1000']) {
+      const read = having(other);
+      expect(read).not.toHaveProperty('startMoney');
+      expect(read.notes.map((n) => n.why).join()).toContain('initial_capital');
+    }
+    expect(refusalOf(() => having('initial_capital=1'))?.message).toContain('at least $10');
+  });
+
   it('knows macd, bands, choices, else, looking back and version 6', () => {
     const d = pine(
       `//@version=6

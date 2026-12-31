@@ -13,13 +13,17 @@ export class MinuteBudget {
 
   constructor(private readonly clock: () => number) {}
 
-  /** How long until this cost fits below the limit; 0 when it fits now. */
-  waitMs(cost: number, limit: number): number {
-    const now = this.clock();
+  private expire(now: number): void {
     for (let first = this.spent[0]; first !== undefined && first.atMs <= now - MINUTE_MS; first = this.spent[0]) {
       this.total -= first.cost;
       this.spent.shift();
     }
+  }
+
+  /** How long until this cost fits below the limit; 0 when it fits now. */
+  waitMs(cost: number, limit: number): number {
+    const now = this.clock();
+    this.expire(now);
     let over = this.total + Math.min(cost, limit) - limit;
     if (over <= 0) return 0;
     for (const entry of this.spent) {
@@ -31,6 +35,8 @@ export class MinuteBudget {
 
   spend(cost: number): Spent {
     const one = { atMs: this.clock(), cost };
+    // Some counters are consulted only when both background queues are waiting.
+    this.expire(one.atMs);
     this.spent.push(one);
     this.total += cost;
     return one;

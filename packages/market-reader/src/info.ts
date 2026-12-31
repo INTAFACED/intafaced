@@ -74,6 +74,8 @@ const BESIDE_WEIGHT = 560;
 const BESIDE_PAST_WEIGHT = 120;
 /** A chart that nobody asked for again in this time has been passed by: it is not read any more. */
 const WANTED_MS = 15_000;
+/** Give other scheduled reads a chance after a full minute in the background queue. */
+const BACKGROUND_WAIT_MS = 60_000;
 const TURNS: readonly ReadTurn[] = ['first', 'person', 'past', 'owed', 'replay', 'follow', 'ahead', 'later'];
 
 /** External: the exchange answers at most this many rows to one read. */
@@ -140,6 +142,7 @@ const nothingYet = (): Record<ReadTurn, Went> => ({
 export class InfoLine {
   private readonly budget: MinuteBudget;
   private readonly liveBudget: MinuteBudget;
+  private readonly withoutAhead: MinuteBudget;
   private readonly beside: MinuteBudget;
   private readonly owedBudget: MinuteBudget;
   private readonly replayBudget: MinuteBudget;
@@ -162,6 +165,7 @@ export class InfoLine {
   ) {
     this.budget = new MinuteBudget(clock);
     this.liveBudget = new MinuteBudget(clock);
+    this.withoutAhead = new MinuteBudget(clock);
     this.beside = new MinuteBudget(clock);
     this.owedBudget = new MinuteBudget(clock);
     this.replayBudget = new MinuteBudget(clock);
@@ -344,7 +348,21 @@ export class InfoLine {
    */
   private pick(): { readonly one: Waiting } | { readonly waitMs: number } | null {
     let least: number | null = null;
-    for (const one of this.next()) {
+    const turns = this.next();
+    const later = turns.find((one) => one.turn === 'later');
+    for (const one of turns) {
+      // Both background turns use the same minute. Continually refilling the larger one can leave the
+      // smaller one shut for hours. Once a chart has waited a minute, let the speculative lookups drain
+      // only if that would let it through. The chart still has to fit under its usual limit below.
+      if (one.turn === 'ahead' && later && !this.unpaced) {
+        const now = this.clock();
+        if (
+          now - later.askedMs >= BACKGROUND_WAIT_MS &&
+          now - this.accountMs >= ACCOUNT_LEFT_MS &&
+          this.withoutAhead.waitMs(later.weight, this.mostLater(now)) === 0
+        )
+          continue;
+      }
       const waitMs = this.waitFor(one.turn, one.weight);
       if (waitMs <= 0) return { one };
       least = least === null ? waitMs : Math.min(least, waitMs);
@@ -399,7 +417,10 @@ export class InfoLine {
       later: null,
     };
     const beside = own[one.turn] === undefined ? this.liveBudget : own[one.turn];
-    one.counted = [...(beside ? [beside] : []), this.budget].map((budget) => [budget, budget.spend(one.weight)] as const);
+    const budgets = [this.budget];
+    if (beside) budgets.push(beside);
+    if (one.turn !== 'ahead') budgets.push(this.withoutAhead);
+    one.counted = budgets.map((budget) => [budget, budget.spend(one.weight)] as const);
     const went = this.went[one.turn];
     went.asked += 1;
     went.weight += one.weight;

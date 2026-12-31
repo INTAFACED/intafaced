@@ -1461,11 +1461,6 @@
     background: var(--lift);
     margin-top: 8px;
   }
-  & .inkBoth {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
   & .signOut {
     padding: 5px 10px;
     background: var(--lift);
@@ -1544,54 +1539,6 @@
   }
   & .inkbody {
     padding-bottom: 6px;
-  }
-  & .inkline {
-    font-size: var(--body);
-    color: var(--soft);
-    height: 31px;
-    line-height: 31px;
-    padding: 0 8px;
-  }
-  & .inkbody p {
-    padding: 4px 9px;
-  }
-  & .command small,
-  & .pricecard small {
-    font-size: var(--body);
-  }
-  & .pricecard {
-    background: var(--lift);
-    width: 100%;
-    padding: 12px;
-    text-align: left;
-    border-radius: var(--float);
-    justify-content: space-between;
-    height: 122px;
-    margin-bottom: 7px;
-  }
-  & .pricecard > div {
-    display: grid;
-    gap: 7px;
-  }
-  & .pricecard strong {
-    font-size: var(--last);
-  }
-  & .pricecard .spark {
-    width: 63%;
-    height: 85%;
-    margin-right: 12px;
-  }
-  & .inkmenu {
-    position: absolute;
-    right: 9px;
-    bottom: 52px;
-    width: 236px;
-    display: grid;
-    padding: 6px;
-    isolation: isolate;
-    overflow: hidden;
-    border-radius: var(--float);
-    box-shadow: var(--shadow);
   }
   @media (prefers-reduced-motion: reduce) {
     & * {

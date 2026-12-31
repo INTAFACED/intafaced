@@ -7,6 +7,7 @@ import { INTERVAL_MS, exprSchema, type Expr, type Interval, type Rules, type Set
 import { SCALE, div, formatAmount, mul, parseAmount } from '@intafaced/money-math';
 import * as line from '../../format/indicators.js';
 import { ZONES, ZONE_NAMES } from '../../format/local-time.js';
+import { whyNoStart } from '../../format/start-money.js';
 import { need } from '../../fx.js';
 import type { CoinNames } from '../coins.js';
 import { spelled } from '../spelling.js';
@@ -68,6 +69,8 @@ class Talk extends Phrases {
   goal: Value | null = null;
   risk: { readonly usd: string } | { readonly percent: string } | null = null;
   size: Settings['size'] | null = null;
+  /** What the test begins with, in dollars. */
+  startMoney: string | null = null;
   noStop = false;
   both = false;
   onlyLong = false;
@@ -569,9 +572,38 @@ class Talk extends Phrases {
     }
     return false;
   }
+  /** What the test begins with: "start with $10,000", "my account is $5,000", "I have $2,000". "Starting at $50,000" can be a price, so it is asked about. */
+  private starts(): boolean {
+    const USD = '<n> usd(?: (million|mil|billion))?';
+    const BEGINS = '(?:start|starting|begin|beginning|started)';
+    const ENDS = '(?= (?:[.,:;|)]|and|but))';
+    const said =
+      this.take(
+        `(?:(?:i|we|the|my|test|with|a|initial|of) )*${BEGINS}(?: (?:with|(?:account|money|cash)(?: (?:at|from))?|of|out|:|=|is|the|test|a|capital))* ${USD}(?: (?:account|in cash|cash|starting|start|money))*(?: ,?(?: ?and)? (?:reinvest|reinvesting|compound|compounding)(?: (?:the|my|all|any|profit|profits|gains|everything|it))*)?`,
+      ) ??
+      this.take(`(?:initial|starting) (?:account|cash|money)(?: :| =| of| is)? ${USD}`) ??
+      this.take(
+        `(?:(?:with|from|on|i have|have)(?: a| an)? )?${USD} (?:(?:trading )?account|to start|to play with|to trade(?: with)?|(?:starting|initial)(?: account| cash| money)?)`,
+      ) ??
+      this.take(
+        `(?:(?:the|my|with|a|an|total|trading) )*(?:account|budget|savings|cash)(?: (?:size|value|balance|account|of|is|has|:|=))* ${USD}${ENDS}`,
+      ) ??
+      this.take(`(?:i have got|i have|i got|ive got|have|(?:test|try|backtest)(?: (?:it|this|that))? with) ${USD}${ENDS}`) ??
+      // Without a sign it can only be dollars: "start with 10k".
+      this.take(
+        `(?:(?:i|we|the|my|with|a) )*(?:${BEGINS}|initial)(?: (?:account|money|cash|balance))? (?:with|account|money|cash|of|is|:|=) <n>${ENDS}`,
+      );
+    if (said === null) return false;
+    const n = need(said[1]);
+    const money = said[2] ? inFull(n, said[2]) : n;
+    this.startMoney = this.once(this.startMoney, money, 'amounts to start with');
+    const no = whyNoStart(money);
+    if (no !== null) throw new Doubt(money, no);
+    return true;
+  }
   private sizes(): boolean {
     const MONEY =
-      '(?:account account|\\d+ usd account|account|money|cash|savings|total|net worth|position size|total account|trading account|account value|account money|stake|budget|pot)';
+      '(?:account account|\\d+(?:\\.\\d+)? usd (?:(?:million|mil|billion) )?(?:trading )?account|account|money|cash|savings|total|net worth|position size|total account|trading account|account value|account money|stake|budget|pot)';
     const risk =
       this.take(
         `(?:(?:i|we|only|with|and|a|to|want|would|normally|always|use|size|sized|position|so|that|for|max) )*(?:risk|risking|risks|risked)(?: (?:of|is|only|about|=|:|no more than|just|max|at most|exactly|size|a))* <n> %(?: (?:of|my|the|a) )*(?: ?(?:of |my |the |a |total )*${MONEY})?(?: (?:per|on each|on every|each|every|a|on the|for each|for every) (?:trade|position|idea|time|entry|shot|setup))?`,
@@ -592,14 +624,7 @@ class Talk extends Phrases {
       this.risk = this.once(this.risk, { usd: need(riskUsd[1]) }, 'risks');
       return true;
     }
-    if (
-      this.has(
-        '(?:(?:i|we|the|my|test|with|a|initial|of) )*(?:start|starting|begin|beginning|started)(?: (?:with|from|account|money|cash|at|of|out|:|=|is|the|test|a|capital))* <n> usd(?: (?:account|in cash|cash|starting|start|money))*(?: ,?(?: ?and)? (?:reinvest|reinvesting|compound|compounding)(?: (?:the|my|all|any|profit|profits|gains|everything|it))*)?|(?:initial|starting) (?:account|cash|money)(?: :| =| of| is)? <n> usd|(?:with|from|on|i have|have)(?: a| an)? <n> usd (?:account|to start|starting(?: account| cash)?|to play with|to trade)',
-      )
-    ) {
-      this.note(MONEY_FIRST);
-      return true;
-    }
+    if (this.starts()) return true;
     const usd = this.take(
       '(?:(?:i|we|id|ill|use|using|put|putting|puts|invest|investing|spend|spending|with|for|size|position size|sized|order size|and|each|trade|trading|per trade|at|amount|a|of|fixed|notional|is|=|:|in|just|only|like|say|throw|always|bet|stake|go in with|position) )*<n> usd(?: (?:worth|of|in|into|it|on|at|per|each|every|a|trade|trades|time|position|shot|pop|entry|size|notional|per trade|order|go|positions|times|fixed|every time|each time|whenever(?= (?:[.,;|])))(?= ))*',
     );
@@ -1384,6 +1409,7 @@ class Builder {
     return {
       rules: { kind: 'rules', inputs: [], lines: [], ...this.rules },
       settings: this.settings(),
+      ...(t.startMoney === null ? {} : { startMoney: t.startMoney }),
       notes: [...t.notes, ...this.notes],
       lacksFurthest: this.lacksFurthest,
     };
@@ -2370,10 +2396,26 @@ function readOnce(
   if (got.named.length > 1)
     throw new Unclear('', `the lab looks at candles of one length in a test, and you named ${got.named.join(' and ')}`);
   if (got.error !== undefined) throw got.error;
-  const said = { ...need(got.said), assumed };
+  const said = withAccount(heard, { ...need(got.said), assumed });
   // Against their own words, and not against what the second look made of them.
   heldAgainst(heard, said);
   return said;
+}
+const MILLIONS = /\b(\d+(?:\.\d+)?) usd (million|mil|billion)\b/g;
+const inFull = (n: string, of: string): string =>
+  formatAmount(mul(parseAmount(n), parseAmount(of === 'billion' ? '1000000000' : '1000000')));
+/** "Risk 1% of a $15k account" names what the test begins with in passing. */
+function withAccount(s: string, said: Said): Said {
+  const named = [...s.matchAll(/\b(\d+(?:\.\d+)?) usd (?:(million|mil|billion) )?(?=(?:\w+ )?account\b)/g)].map(([, n = '', of]) =>
+    of ? inFull(n, of) : n,
+  );
+  const [startMoney, another] = new Set([...(said.startMoney === undefined ? [] : [said.startMoney]), ...named]);
+  if (startMoney === undefined) return said;
+  if (another !== undefined)
+    throw new Doubt('', `you named two amounts to start with, $${startMoney} and $${another}. Say the one you mean`);
+  const no = whyNoStart(startMoney);
+  if (no !== null) throw new Doubt(startMoney, no);
+  return { ...said, startMoney };
 }
 /** "Only once a day": a limit the lab does not have, and never one it passes over. */
 const HOW_OFTEN =
@@ -2442,7 +2484,6 @@ const eitherOf = (e: Expr): string[] =>
   'op' in e && e.op === 'or' && 'b' in e ? [...eitherOf(e.a), ...eitherOf(e.b)] : [JSON.stringify(e)];
 const isRolling = (e: Expr): boolean =>
   'day' in e || ('of' in e && ('price' in e.of || 'day' in e.of || ('fn' in e.of && /^(?:highest|lowest)$/.test(e.of.fn))));
-const MONEY_FIRST = 'What the test starts with is set beside it, and not in the words.';
 /** Two times of a clock joined by an "and". */
 function isNever(e: Expr): boolean {
   const both = (x: Expr): Expr[] => ('op' in x && x.op === 'and' && 'b' in x ? [...both(x.a), ...both(x.b)] : [x]);
@@ -2505,15 +2546,12 @@ function numbersHeld(s: string, understood: string): void {
   const all = new Set([...understood.matchAll(/\d+(?:\.\d+)?/g)].map(([n]) => formatAmount(parseAmount(n))));
   const has = (n: bigint): boolean => all.has(formatAmount(n));
   const HUNDRED = parseAmount('100');
-  // The days of the test, what somebody owns, and the slow line of the stochastic change no rule. The first two stand beside the test.
+  // The days of the test and the slow line of the stochastic change no rule. The days stand beside the test.
   const told = s
+    .replace(MILLIONS, (all, n: string, of: string) => (has(parseAmount(inFull(n, of))) ? '' : all))
     .replace(/\b20[12]\d\b(?:[-/. ]+\d\d?\b(?! ?%)){0,2}(?! usd)/g, '')
     .replace(/\b(?:last|past|previous) \d+ years?\b/g, '')
     .replace(/\b(?:last|past|previous) \d+ (?:day|week|month|years?)\b/g, (span) => (understood.includes(PERIOD) ? '' : span))
-    .replace(/\b\d[\d.]* usd (?=(?:\w+ )?account\b)/g, '')
-    .replace(/\b(?:start|starting|started|begin|beginning|initial)(?: [a-z:=]+){0,3} \d[\d.]* usd\b/g, (start) =>
-      understood.includes(MONEY_FIRST) ? '' : start,
-    )
     .replace(/\b\d\d? ?(?:am|pm)\b/g, '')
     .replace(/\bstochastic \( [^)]*\)/g, '')
     .replace(understood.includes(COSTS) ? COSTS_SAID : /(?!)/g, '');
@@ -2575,7 +2613,7 @@ function eitherEnds(time: string, { rules, settings }: Pick<Said, 'rules' | 'set
  */
 export function heldAgainst(
   s: string,
-  { rules, settings, notes, assumed }: Said,
+  { rules, settings, notes, assumed, startMoney }: Said,
   guessed: (doubt: Unclear) => void = (doubt) => {
     throw doubt;
   },
@@ -2800,7 +2838,7 @@ export function heldAgainst(
   const frame = settings.interval ?? assumed;
   if (frame !== undefined && frame !== '1d' && /\bdaily (?:candle|chart|coin_|\uE000)|(?:\uE000|coin_)\w+ daily\b/.test(s))
     throw new Unclear('daily', 'it is not clear whether the candles are those of days');
-  numbersHeld(s, [JSON.stringify(rules), JSON.stringify(settings), notes.join(' ')].join(' '));
+  numbersHeld(s, [JSON.stringify(rules), JSON.stringify(settings), startMoney ?? '', notes.join(' ')].join(' '));
   const times = new Set([...s.matchAll(TIME_THERE)].map(([t]) => t)).size;
   const named = new Set(
     [...s.matchAll(/\b(?:ny|london)_(?:open|close)\b|\b(?:noon|midday|midnight)\b|day (?:morning|afternoon|evening|night)\b/g)].map(
