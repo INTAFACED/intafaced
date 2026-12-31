@@ -1,2 +1,4 @@
-const keys = o => o && Object.keys(o);
-return { t: keys(t), kit: keys(kit), user: keys(t.user ?? t.who ?? {}), scope: typeof user };
+const box = page.getByLabel(/^Your password/).first();
+const how = [];
+try { await kit.field; } catch {}
+return { signIn: kit.signIn.length, signInHead: String(kit.signIn).split('\n')[0].slice(0,200), fieldHead: String(kit.field).split('\n')[0].slice(0,200), userType: typeof t.user };
