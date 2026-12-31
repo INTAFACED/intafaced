@@ -1,2 +1,4 @@
 page.setDefaultTimeout(5000);
-let y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); await t.snap('l-short-old3'); print(y.slice(y.lastIndexOf('From your wallet')).slice(0,700));
+const p = await open('phone'); await p.page.reload(); await p.page.waitForTimeout(12000);
+let y = (await p.page.locator('body').innerText()).replace(/\n+/g,' | '); await p.snap('p-short-old'); print('PHONE:', y.slice(y.lastIndexOf('From your wallet')).slice(0,520));
+print((await p.page.getByRole('button').allInnerTexts()).join(';').replace(/\n/g,' ').slice(-500));
