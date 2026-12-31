@@ -1,22 +1,5 @@
-const sq = (s) => s.replace(/\s+/g, ' ').trim();
-t = await home('phone');
-const p = t.page ?? page;
-await p.goto(new URL('/lab', p.url()).href);
-await p.getByRole('button', { name: /1 try/ }).click();
-const go = p.getByRole('button', { name: /^Let it trade/ }).first();
-await go.waitFor({ timeout: 15000 }); await go.click();
-const form = p.locator('form.alone-start'); await form.waitFor();
-const f = form.locator('.alone-fields input'); const vals = ['1100', '500', '100', '300'];
-for (let i = 0; i < 4; i++) await f.nth(i).fill(vals[i]);
-for (let n = 0; n < 4; n++) { const b = form.locator('.alone-asks button[aria-pressed=false]').first(); if (!(await b.count())) break; await b.click(); }
-const line = async () => sq(await form.locator('.alone-signs li').nth(2).innerText({ timeout: 300 }).catch(() => ''));
-await p.waitForTimeout(1500);
-print('LINE 1100', await line());
-await f.nth(0).fill('1250.5'); print('LINE 1250.5', await line());
-await form.locator('.alone-signs').scrollIntoViewIfNeeded(); await t.snap('12-phone-signs');
-await f.nth(0).fill('1100');
-const seen = new Set(); await form.locator('button[type=submit]').click();
-for (let i = 0; i < 150 && (await form.count()); i++) { const on = sq(await form.locator('.alone-signs li.on').innerText({ timeout: 150 }).catch(() => '')); const k = (await line()) + ' ## ' + on; if (!seen.has(k)) { seen.add(k); print('LINE', k); } await p.waitForTimeout(100); }
-await p.waitForTimeout(6000);
-const did = p.locator('.alone-did').first(); print('DID', sq(await did.innerText({ timeout: 8000 }).catch(async () => 'none: ' + sq(await p.locator('body').innerText()).slice(0, 600))));
-await did.scrollIntoViewIfNeeded().catch(() => {}); await t.snap('13-phone-runs');
+// node hand.mjs run tooling/life/good.js --branch <branch> --own-prices
+/* global t, kit */
+const { live } = await import(`${process.cwd()}/tooling/life/life.mjs`);
+const { faults } = await live({ t, kit, print });
+if (faults.length) throw new Error(`${faults.length} steps don't hold`);
