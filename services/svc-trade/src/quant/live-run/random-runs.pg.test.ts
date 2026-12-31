@@ -2108,7 +2108,12 @@ class Story {
   /** What a copy holds becomes worth far more than its money. A bad day of funding would cost too much of that, so it holds less. */
   private async risesALot() {
     const { r } = this;
-    const run = await this.startWhole({ ...ROOMY, source: 'trader', stopPercent: '50', limits: { ...ROOMY.limits, totalLoss: '500' } });
+    const run = await this.startWhole({
+      ...ROOMY,
+      source: 'trader',
+      stopPercent: '50',
+      limits: { ...ROOMY.limits, dailyLoss: '500', totalLoss: '500' },
+    });
     if (run.key === null || run.over !== null) return;
     const { place } = (await this.judge.stored()).find((one) => one.run_id === run.asked.runId)!;
     const coin = r.one(this.coins.filter((one) => !this.judge.notCopied.has(`${one}-PERP`)));
@@ -2117,8 +2122,8 @@ class Story {
     await this.tick(2);
     const { booked, worthNow } = await this.judge.moneyOn(place);
     const times = worthNow === ZERO ? Infinity : (r.one([2.6, 3])! * Number(formatAmount(booked))) / Number(formatAmount(worthNow));
-    if (times > 4) return;
-    this.highest = 5;
+    if (times > 6) return;
+    this.highest = 7;
     this.count('worth too much');
     const most = this.marks.get(coin)! * times;
     while (this.marks.get(coin)! < most) {
