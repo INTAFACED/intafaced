@@ -496,7 +496,8 @@ export class WalletPromises implements Part {
     const name = all.map((o) => o.deal.name).join(', ');
     const deals = all.map((o) => o.deal);
     if (code === 'money.not_enough' && first !== null) {
-      const blocks = book.since(first);
+      // A no is final, and its answer can be lost for long: what counted may be a block replaced many times since.
+      const blocks = book.since(first, { branches: Infinity });
       // By the latest time that anybody has seen, also where the block is an older one.
       const by = this.now + SOON + 10n;
       const short = blocks.some((block) => {

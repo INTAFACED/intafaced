@@ -278,9 +278,9 @@ export class Book {
       .reduce((sum, d) => sum + d.units, 0n);
   }
   /** The blocks that a service can have looked at since this one was the newest: a node can be some blocks late, and blocks can have been replaced. */
-  since(first: Block): Block[] {
+  since(first: Block, { branches = 2 }: { branches?: number } = {}): Block[] {
     const { chain, left } = this.world;
-    return [chain, ...left.slice(0, 2)].flatMap((branch) =>
+    return [chain, ...left.slice(0, branches)].flatMap((branch) =>
       Array.from({ length: Math.max(0, branch.top - first.number) + 10 }, (_, i) => branch.get(branch.top - i) ?? []).flat(),
     );
   }
