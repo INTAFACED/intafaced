@@ -1,9 +1,7 @@
-for (const [n,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) await page.getByLabel(n).first().fill(v,{timeout:8000});
-const k=page.getByRole('button',{name:'I know this may be luck'}); if (await k.count() && await k.getAttribute('aria-pressed')!=='true') await k.click({timeout:8000});
-await page.waitForTimeout(3000);
+await page.locator('button:visible').filter({hasText:/^Stop it$/}).last().click({timeout:10000}); await page.waitForTimeout(15000);
+await page.locator('button:visible').filter({hasText:/^Back$/}).last().click({timeout:10000}); await page.waitForTimeout(3000);
+await page.locator('button:visible').filter({hasText:/^New idea$/}).last().click({timeout:10000}); await page.waitForTimeout(3000);
+await page.locator('input:visible,textarea:visible').last().fill('Buy BTC on the 5 minute chart when the 14 RSI is below 99, sell when it rises above 99.5, stop at 5%',{timeout:8000});
+await page.getByRole('button',{name:'Read it back to me'}).click({timeout:8000}); await page.waitForTimeout(6000);
 let s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const before=(/(your wallet may be asked for|What that means)[\s\S]{0,500}/i.exec(s)??[''])[0];
-await page.getByRole('button',{name:'Let it trade',exact:true}).click({timeout:8000}); await page.waitForTimeout(35000);
-await t.snap('g-run2');
-s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-return before + ' ### ' + s.slice(s.indexOf('Desk')+4, s.indexOf('Desk')+1800) + ' ### ' + JSON.stringify((await page.locator('button:visible').allInnerTexts()).filter(x=>x).slice(6).map(x=>x.replace(/\n+/g,' ').slice(0,60)));
+return s.slice(s.indexOf('Test an idea'), s.indexOf('Test an idea')+900) + ' ### ' + JSON.stringify((await page.locator('button:visible').allInnerTexts()).filter(x=>x).slice(6).map(x=>x.replace(/\n+/g,' ').slice(0,60)));
