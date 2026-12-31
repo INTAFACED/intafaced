@@ -2,6 +2,7 @@
 import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { clockTime, dayDate } from '../../../shared/time.ts';
 import { still } from '../../base/known.ts';
 import type { Known, Plug } from '../../plug.ts';
 import type { CashDay as Record } from '../../plug/cash-day.ts';
@@ -77,6 +78,9 @@ async function expand() {
     details.open = true;
     details.dispatchEvent(new Event('toggle'));
   });
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
   return document.body.textContent;
 }
 beforeEach(() => {
@@ -93,15 +97,21 @@ it('only reads when opened and separates the limit, the bill and trading from ca
   expect(read).not.toHaveBeenCalled();
   const text = await expand();
   expect(read).toHaveBeenCalledWith(day());
+  const start = Date.parse(day() + 'T00:00:00Z');
+  expect(text).not.toContain('UTC');
+  expect(text).not.toContain('At midnight');
+  expect(text).not.toContain('Savings$0.00');
+  expect(document.querySelector<HTMLDetailsElement>('.cash-beside')?.open).toBe(false);
   for (const line of [
-    'At midnight$1.00',
+    'Since ' + clockTime(start, 'device') + ' · ' + dayDate(start, 'device'),
+    'Started with$1.00',
     'From trading+$999.00',
     'Free cash now$1,000.00',
     'You can pay now$151.00',
     'Rent',
-    'UTC',
+    'Trading and fees shown separately',
     'Wallet and savings through',
-    '12:34:56 UTC',
+    clockTime(complete().through, 'device', { seconds: true }),
     'Trading fees−$2.00',
     'Transfer fees−$1.00',
   ])
