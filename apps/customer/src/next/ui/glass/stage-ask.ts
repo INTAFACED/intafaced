@@ -119,6 +119,7 @@ const NAMED = String.raw`([\p{L}\p{N}][\p{L}\p{N}.&'-]*?(?: [\p{L}\p{N}][\p{L}\p
   TIME = /\b(?:\p{L}+day|januar\w*|februar\w*|march|april|june|july|august|(?:septem|octo|novem|decem)ber)\b/iu;
 /** "My last SOL trade", "mein letzter SOL-Trade": the coin whose last trade is asked for. Null: that isn't the question, or no coin is named. */
 export function lastNamed(plug: Plug, text: string): Asset | null {
+  if (!text.trim()) return null;
   const t = text
       .trim()
       .replace(/[’‘`]/g, "'")
@@ -133,6 +134,8 @@ export function lastNamed(plug: Plug, text: string): Asset | null {
 }
 /** "When did I buy SOL": the coin, which way, and Activity's own lists of just that, one for each of its markets. Null: that isn't the question. */
 export function dealNamed(plug: Plug, text: string): { asset: Asset; way: Way; lists: readonly Live<Activity>[]; key: string } | null {
+  // An empty line names nothing, and every way to write a market isn't worked out for it: it stands on Home from the first picture.
+  if (!text.trim()) return null;
   const said = dealAsked(marketsOf(plug), text),
     asset = said && thingOf(plug, said.markets, said.word),
     money = plug.money;
@@ -144,6 +147,11 @@ export function dealNamed(plug: Plug, text: string): { asset: Asset; way: Way; l
         key: `${said.way} ${asset.markets.join()}`,
       }
     : null;
+}
+/** What the first letter needs of every market, worked out before somebody types it. Once is enough for each list of markets. */
+export function readsAhead(plug: Plug): void {
+  marketsOf(plug);
+  lastNamed(plug, 'my last trade');
 }
 const HOW_THEY_WENT =
   /^(?:how|what)\b.*\bmy\b.*\btrades\b|^(?:how much|what) (?:did|have) (?:i|my)\b.*\b(?:make|made|lose|lost|earn(?:ed)?|gain(?:ed)?)\b/i;

@@ -66,10 +66,11 @@ import { GoIs } from './read-told.tsx';
 import { Dot, Track } from './parts.tsx';
 import { useLens } from './pool.tsx';
 import { SmallOf } from './small.tsx';
-import { formsOf, namedIn, sense } from './stage-ask.ts';
+import { formsOf, namedIn, readsAhead, sense } from './stage-ask.ts';
 import { DraftSum, EndsFoot, Makes, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
 import { createRoomCommand } from '../room-command.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
+import { freeMoments } from '../../base/free.ts';
 import { ENTER, keys } from '../../base/keys.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
 
@@ -602,6 +603,15 @@ function Answers({
   const asking = s.open ? cmd.reads() : null;
   const query = s.open && s.rows[0]?.id !== 'question' ? s.text : '';
   const time = useAskedTime(plug, query);
+  useEffect(() => {
+    const over = new AbortController();
+    void freeMoments(over.signal)().then(() => {
+      if (over.signal.aborted) return;
+      over.abort();
+      readsAhead(plug);
+    });
+    return () => over.abort();
+  }, [plug]);
   const entries = useKept([s.open, blank, blank ? 0 : s.groups, plug, cmd, time], () =>
     !s.open ? [] : blank ? starts(plug) : found(plug, cmd, s.groups, s.text),
   );
@@ -673,7 +683,9 @@ function Answers({
   // the middle of the line, which stays where it is while the line grows.
   const [ends, setEnds] = useState<number | null>(null);
   useOnLayout([move === null, s.open], () => {
-    const side = move === null ? null : document.querySelector('.home .line-if')?.getBoundingClientRect(),
+    // Asking where something stands lays all of Home out, also as it is only just coming.
+    if (move === null) return setEnds(null);
+    const side = document.querySelector('.home .line-if')?.getBoundingClientRect(),
       box = line.current?.getBoundingClientRect();
     if (!side || !box) return setEnds(null);
     const past = side.left - GAP - (box.left + box.width / 2);

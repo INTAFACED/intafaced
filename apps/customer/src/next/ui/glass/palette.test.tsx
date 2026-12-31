@@ -35,6 +35,7 @@ const market = (base: string): Market =>
 /** What the page's first picture held for the line. */
 let asks: Entry | null = null;
 let box: HTMLDivElement, root: Root, open: Mock<(p: Page) => void>, plug: Plug, draws: number;
+let held: ReturnType<(typeof import('./palette.tsx'))['useCommand']>['c'];
 let line: typeof import('./palette.tsx'), first: typeof import('../first/entry.ts');
 const stands = async (): Promise<void> => {
   vi.useFakeTimers();
@@ -70,6 +71,7 @@ const stands = async (): Promise<void> => {
   });
   function Desktop() {
     const cmd = line.useCommand({ plug, go: open, room: () => {}, here: () => null });
+    held = cmd.c;
     return <line.Palette plug={plug} go={open} cmd={cmd} home reviewing={false} />;
   }
   draws = 0;
@@ -200,6 +202,26 @@ test('⌘K opens the line before its answers are here, and Escape closes it', as
   key('Escape');
   expect(field().getAttribute('aria-expanded')).toBe('false');
   expect(field().hasAttribute('aria-activedescendant')).toBe(false);
+});
+
+// Catches: Search worked out and drawn in the middle of the press that leads from the desk to Home, or in the way of the next one.
+test('built behind the desk, Search is drawn once the hand rests, and at once for whoever opens it', async () => {
+  for (const how of ['rests', 'opens']) {
+    leaves();
+    const desk = document.body.appendChild(document.createElement('main'));
+    desk.className = 'summit';
+    vi.stubGlobal('requestIdleCallback', (go: () => void) => setTimeout(go, 0));
+    await stands();
+    act(() => line.Found.near());
+    await comes();
+    expect(held.engine).toBeNull();
+    if (how === 'opens') {
+      type('eth');
+      expect(lines()).toEqual(['ETH']);
+    } else await passes(300);
+    expect(held.engine).not.toBeNull();
+    desk.remove();
+  }
 });
 
 // Catches: "See it" on Home opening an empty line on a slow connection.
