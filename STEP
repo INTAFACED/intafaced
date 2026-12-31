@@ -1,7 +1,18 @@
-const p = await open('phone'); p.page.setDefaultTimeout(5000);
-await p.page.getByRole('button', { name: /^Your ETH stop sells nothing now Sell 4/ }).click(); await p.page.waitForTimeout(4000);
-const read = async () => (await p.page.locator('body').innerText()).replace(/\n+/g,' | ');
-let y = await read(); await p.snap('p-noperm4'); print('PHONE 4:', y.slice(y.lastIndexOf('From your wallet')).slice(0,420));
-await p.page.getByRole('button', { name: 'Close this page' }).last().click().catch(async () => p.page.getByRole('button', { name: 'From your wallet', exact: true }).last().click()); await p.page.waitForTimeout(2000);
-const w = p.page.getByRole('button', { name: /^Wallet orders/ }); await w.scrollIntoViewIfNeeded(); await w.click(); await p.page.waitForTimeout(5000);
-y = await read(); await p.snap('p-list-noperm'); const i = y.indexOf('Your stop'); print('PHONE LIST:', y.slice(y.indexOf('can’t sell right now') - 30).slice(0,500));
+const idea = async (text) => {
+  await open('/lab');
+  const box = page.locator('textarea').first();
+  await box.waitFor({ timeout: 60000 });
+  await box.fill(text);
+  await page.getByRole('button', { name: 'Read it back to me' }).click();
+};
+await idea('Buy SOL when momentum is above 5, stop 3%');
+await page.getByText('over how many', { exact: false }).first().waitFor({ timeout: 60000 });
+print('asked:', (await page.locator('main').innerText()).slice(0, 900));
+await t.both();
+await idea('Buy SOL when 10 candle momentum is above 5, stop 3%');
+await page.getByText('change of the close over 10 candles', { exact: false }).first().waitFor({ timeout: 60000 });
+print('read:', (await page.locator('main').innerText()).slice(0, 900));
+await t.both();
+await idea('Momentum strategy: buy SOL when RSI crosses above 50, stop 3%');
+await page.getByText('crosses above 50', { exact: false }).last().waitFor({ timeout: 60000 });
+print('title:', (await page.locator('main').innerText()).slice(0, 900));
