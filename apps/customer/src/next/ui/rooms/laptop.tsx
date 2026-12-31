@@ -12,6 +12,7 @@ import './rooms.css';
 
 /** `card: screen(() => import('./card/laptop.tsx').then((m) => m.Card)),` */
 const SCREENS: Screens = {
+  till: screen(() => import('./till/laptop.tsx').then((m) => m.Till)),
   pay: screen(() => import('./pay/laptop.tsx').then((m) => m.Pay)),
   card: screen(() => import('./card/laptop.tsx').then((m) => m.Card)),
 };

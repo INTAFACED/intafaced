@@ -1,0 +1,107 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { expect, it, vi } from 'vitest';
+import { still } from '../../../base/known.ts';
+import type { Plug } from '../../../plug.ts';
+import type { Came, Morning, Offer, Page, Payment, Purchase, Sale } from '../../../plug/rooms/get-paid.ts';
+import type { TillPart } from '../../../plug/rooms/till.ts';
+import { Counter, price } from './counter.tsx';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(fields: Partial<T>): T => fields as T;
+const live = <T,>(value: T) => still({ is: 'known' as const, value, at: 1 });
+const code = 'ABC123123123',
+  id = '7b3f2222-30b9-4155-8813-ba61ff346495',
+  amount = '4.5',
+  title = 'Flat white',
+  dueAt = new Date(Date.now() + 900000).toISOString(),
+  at = new Date().toISOString();
+const offer = partial<Offer>({ code, title, amount, dueAt, kind: 'sale', state: 'open', paid: false });
+const page = partial<Page>({
+  ...offer,
+  leader: { wallet: '0x42', handle: 'corner', record: null, since: at },
+  network: { coin: 'USDC', name: 'Local network', chainId: 31337, token: '0x21' },
+  shut: null,
+});
+const paid = { id, amount, final: true, back: '0', backComing: '0' };
+
+function draw() {
+  const host = document.createElement('div'),
+    root = createRoot(host),
+    to = vi.fn(),
+    buy = vi.fn(),
+    giveBack = vi.fn();
+  function open(path: string, args: { sale?: Sale; page?: Page; buys?: Purchase[] } = {}) {
+    const engine: TillPart = {
+      owner: { read: () => 'alex', watch: () => () => {} },
+      sales: {
+        morning: live(partial<Morning>({ buys: args.buys ?? [] })),
+        page: () => live(args.page ?? page),
+        sale: () => live(args.sale ?? { offer, came: [] }),
+        doing: live(null),
+        urlOf: (c) => 'https://shop.test/pay/' + c,
+        make: vi.fn(),
+        buy,
+        giveBack,
+      },
+    };
+    act(() => root.render(<Counter plug={partial<Plug>({})} at={path + '/' + code} engine={engine} to={to} door={vi.fn()} />));
+    return host.textContent;
+  }
+  return { host, open, buy, giveBack, close: () => act(() => root.unmount()) };
+}
+it.each([
+  ['4.50', '4.5'],
+  ['4,50', '4.5'],
+  ['0.01', '0.01'],
+  ['123456789012.99', '123456789012.99'],
+  ['4.501', null],
+  ['0.00', null],
+  ['-1', null],
+  ['1e2', null],
+  ['1,000.00', null],
+])('takes %s only down to whole cents', (typed, result) => {
+  expect(price(typed!)).toBe(result);
+});
+it('offers a code only for a waiting sale, never after expiry or during confirmation', () => {
+  const { host, open, close } = draw();
+  expect(open('sale')).toContain('Waiting for payment');
+  expect(host.querySelector('svg')).not.toBeNull();
+  expect(open('sale', { sale: { offer: { ...offer, dueAt: at }, came: [] } })).toContain('Expired');
+  expect(host.querySelector('svg')).toBeNull();
+  expect(open('sale', { sale: { offer: { ...offer, paid: true }, came: [partial<Came>({ ...paid, at, final: false })] } })).toContain(
+    'Confirming',
+  );
+  expect(host.textContent).not.toContain(id);
+  expect(host.querySelector('svg')).toBeNull();
+  close();
+});
+it('shows the buyer who, what and how much, with no payment on open or rounding a smaller unit', () => {
+  const { open, close, buy } = draw(),
+    review = open('pay');
+  for (const word of ['@corner', 'Flat white', '$4.50', 'Hold to pay']) expect(review).toContain(word);
+  expect(open('pay', { page: { ...page, amount: '4.500001' } })).not.toContain('Hold to pay');
+  expect(buy).not.toHaveBeenCalled();
+  close();
+});
+it('shows a receipt and a return to the seller and the buyer alone, even after the code expires', () => {
+  const { open, close, giveBack } = draw();
+  const shut = { ...page, shut: 'paid' as const, dueAt: at };
+  for (const back of ['0', amount]) {
+    const line = { ...paid, back },
+      sale = { offer: { ...offer, paid: true, dueAt: at }, came: [partial<Came>({ ...line, at, left: back === '0' ? amount : '0' })] },
+      buys = [partial<Purchase>({ code, payments: [partial<Payment>({ ...line, state: 'paid' })] })];
+    const shop = open('sale', { sale }),
+      person = open('pay', { page: shut, buys });
+    for (const view of [shop, person]) {
+      expect(view).toContain(id);
+      expect(view).toContain(back === '0' ? 'Paid' : 'Refunded');
+    }
+    expect(shop?.includes('Hold to refund')).toBe(back === '0');
+  }
+  expect(open('pay', { page: shut })).not.toContain(id);
+  expect(open('pay', { page: shut })).not.toContain('Hold to pay');
+  expect(giveBack).not.toHaveBeenCalled();
+  close();
+});
