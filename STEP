@@ -9,14 +9,6 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='c95eb421'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-if(globalThis.lifeRuns?.bank){print('already set up')}else{
-globalThis.me=W.person(t,'me'); globalThis.meV='x';
-await t.go('/home'); await t.go('/money'); await kit.wait(1500); lap('id',!!me.id);
-await W.startRails(); lap('bank',await W.restartBank());
-lap((await W.tool('/set',{owner:me.id,custody:'off'})).status, (await W.tool('/standing',{owner:me.id,open:true})).text.slice(0,300));
-}
-lap((await W.tool('/fund',{owner:me.id,fundId:'life:first',assetId:'USDC',amount:'1'})).status);
-lap(await me.write('payYourself.setRule',{weekday:'friday',cap:'25',earnings:'share'}).catch(e=>e.message));
-lap(await t.long('BTC',6000,{stop:false})); await kit.price('BTC',62000); lap(await t.close('BTC'));
-lap(await S.paydayNow(me)); for(let i=0;i<40;i++){const s=await me.read('payYourself.summary'); if(s.moves.length){lap(s.moves,s.rule);break;} await kit.wait(1000);}
-lap('end');
+life.begun=10000000000n; const s=await add('before'); lap(s?.book??'', await W.exchange(me.address,'/arrivals'), await W.exchange(me.address,'/departures'));
+await S.toMoney(me); const page=me.t.page; const go=page.getByRole('button',{name:'Pay yourself'}).first(); lap(await go.count()); if(await go.count()) await go.click(); await kit.wait(1500);
+const plan=page.getByRole('region',{name:'Weekly payday'}); lap((await S.text(plan)).slice(0,900)); await t.snap('payday');
