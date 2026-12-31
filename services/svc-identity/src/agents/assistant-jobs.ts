@@ -12,6 +12,7 @@ import {
   type AssistantReview,
   type AssistantResult,
 } from '@intafaced/contracts/identity-assistant-procedures';
+import { guidance } from './assistant-progress.js';
 import { securityLockHolds } from '../auth/security-lock.js';
 
 const unavailable = { ok: false, reason: 'unavailable' } as const;
@@ -41,6 +42,8 @@ type Row = {
   reviewed_test: string | null;
   run_stopped: unknown;
   lab_results: unknown;
+  test_progress: string | null;
+  owner_saw_start: boolean;
 };
 function view(row: Row, version: string | null, now: number): AssistantJob {
   const state = row.ended_at ? 'ended' : row.ends_at.getTime() <= now ? 'expired' : version !== row.control_version ? 'locked' : 'open';
@@ -50,6 +53,8 @@ function view(row: Row, version: string | null, now: number): AssistantJob {
     until: row.ends_at.toISOString(),
     state,
     proposals: state === 'open' ? row.proposals : [],
+    ...(state === 'open' && row.test_progress ? { testProgress: row.test_progress } : {}),
+    ...(state === 'open' && row.owner_saw_start ? { ownerSawStart: true } : {}),
     ...(state === 'open' && row.lab_results ? { results: row.lab_results } : {}),
     ...(state === 'open' && row.run_stopped ? { stopped: row.run_stopped } : {}),
     ...(state === 'open' && row.reviewed_test && { reviewedTest: row.reviewed_test }),
@@ -135,6 +140,21 @@ export class AssistantJobs {
     }
     return this.sql.begin(async (tx): Promise<AssistantReply> => {
       const version = await owner(tx, userId);
+      if (input.action === 'progress') {
+        if (!this.enabled || !version) return unavailable;
+        const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${input.id} FOR UPDATE`;
+        if (!row) return unavailable;
+        const job = view(row, version, await clock(tx));
+        if (job.state !== 'open' || job.stopped || !job.proposals.some((p) => p.tool === 'test')) return unavailable;
+        if (input.stage === 'owner_saw_start') {
+          if (!this.canStart || !job.reviewedTest) return unavailable;
+          await tx`UPDATE assistant_jobs SET owner_saw_start=true WHERE id=${job.id}`;
+          return { ok: true, job: { ...job, ownerSawStart: true } };
+        }
+        if (job.results?.length) return unavailable;
+        await tx`UPDATE assistant_jobs SET test_progress=${input.stage} WHERE id=${job.id}`;
+        return { ok: true, job: { ...job, testProgress: input.stage } };
+      }
       if (input.action === 'share_test') {
         if (!result || !version) return unavailable;
         const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${input.id} FOR UPDATE`;
@@ -147,7 +167,7 @@ export class AssistantJobs {
         if (result.kind === 'final' && results[0]?.to !== result.from) return { ok: false, reason: 'wrong_order' };
         if (result.kind === 'try' && job.reviewedTest && job.reviewedTest !== result.testId) return { ok: false, reason: 'changed' };
         const shared = [...results, result];
-        await tx`UPDATE assistant_jobs SET lab_results=${tx.json(shared)} WHERE id=${job.id}`;
+        await tx`UPDATE assistant_jobs SET test_progress=NULL,lab_results=${tx.json(shared)} WHERE id=${job.id}`;
         return { ok: true, job: { ...job, results: shared } };
       }
       if (input.action === 'review_run') {
@@ -169,7 +189,7 @@ export class AssistantJobs {
       }
       if (input.action !== 'pair') {
         const id = input.action === 'end' ? input.id : null;
-        await tx`UPDATE assistant_jobs SET ended_at=clock_timestamp(),proposals='[]'::jsonb,reviewed_test=NULL,run_stopped=NULL,lab_results=NULL
+        await tx`UPDATE assistant_jobs SET ended_at=clock_timestamp(),test_progress=NULL,owner_saw_start=false,proposals='[]'::jsonb,reviewed_test=NULL,run_stopped=NULL,lab_results=NULL
           WHERE user_id=${userId} AND (${id}::uuid IS NULL OR id=${id}) AND ended_at IS NULL`;
         return { ok: true, job: null };
       }
@@ -206,7 +226,7 @@ export class AssistantJobs {
       if (job.state !== 'open') return unavailable;
       const proposals = result.ok && result.job ? result.job.proposals : job.proposals;
       await tx`UPDATE assistant_jobs SET last_stamp=${input.at},proposals=${tx.json(proposals)} WHERE id=${row.id}`;
-      return result;
+      return result.ok && result.job ? { ...result, advice: guidance(result.job) } : result;
     });
   }
 }
