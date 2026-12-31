@@ -1,0 +1,70 @@
+# Random stories of savings on machines of their own, some with a mistake put in on purpose. It lives on its own branch and starts with a push to it.
+name: Savings stories
+on:
+  push:
+    branches: ['run/storm*']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  play:
+    name: ${{ matrix.what }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [s1, s2, s3, s4, s5, s6, long1, long2, long3, long4]
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+      WHAT: ${{ matrix.what }}
+      N: ${{ strategy.job-index }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - run: node_modules/.bin/turbo run build --filter='@intafaced/svc-get-paid^...' --filter='@intafaced/svc-money^...' --output-logs=errors-only
+      - run: docker pull -q ghcr.io/foundry-rs/foundry:v1.5.1
+      - name: Play
+        working-directory: services/svc-get-paid
+        run: |
+          mkdir -p "$RUNNER_TEMP/said"
+          export MONEY_SAID="$RUNNER_TEMP/said/money.txt" RUNS=8
+          case "$WHAT" in long*) export RUNS=24 ;; esac
+          timeout 45m ../../node_modules/.bin/vitest run test/storm.test.ts 2>&1 | tee "$RUNNER_TEMP/said/out.txt"; exit "${PIPESTATUS[0]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: said-${{ matrix.what }}
+          path: ${{ runner.temp }}/said
+          retention-days: 5
+  probe:
+    name: probe ${{ matrix.how }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [plain, plain-2, plain-3, history, memory]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take the chain out of its container
+        run: |
+          docker create --name a ghcr.io/foundry-rs/foundry:v1.5.1
+          docker cp a:/usr/local/bin/anvil "$RUNNER_TEMP/anvil"
+          "$RUNNER_TEMP/anvil" --version
+      - name: Ask it
+        env:
+          HOW: ${{ matrix.how }}
+        run: |
+          export ANVIL="$RUNNER_TEMP/anvil"
+          case "$HOW" in
+            history) node .github/probe.mjs 120 --max-persisted-states 100000 ;;
+            memory) node .github/probe.mjs 120 --prune-history 5000 ;;
+            *) node .github/probe.mjs 120 ;;
+          esac
