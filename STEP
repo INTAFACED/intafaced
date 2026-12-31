@@ -1,7 +1,7 @@
 const h = H(print);
-await h.hold(r, h.k(r), /Hold to hand it in/); await r.waitForTimeout(16000);
-print('5', await h.say(r, 600));
-print('THIEF meanwhile 1 ->', await thiefPays(1));
-await r.waitForTimeout(85000); await r.reload(); await r.waitForTimeout(8000);
-if (!(await r.locator('.k-set').count())) { await r.locator('button:visible',{hasText:'I lost my main key'}).last().click(); await r.waitForTimeout(6000); }
-print('6', await h.say(r, 1500)); print(await h.k(r).locator('button').allInnerTexts());
+await h.k(r).getByRole('button',{name:'Look at it once more'}).last().click(); await r.waitForTimeout(8000);
+await h.hold(r, h.k(r), /Hold to take it back/); await r.waitForTimeout(22000);
+print('7', await h.say(r, 700));
+print('THIEF after: 1 ->', await thiefPays(1), 'has', await thiefHas());
+await q.reload(); await q.waitForTimeout(8000); print('OLD PHONE', q.url(), (await q.locator('.k-set').count()) ? await h.say(q, 700) : (await q.locator('body').innerText()).match(/protected[\s\S]{0,120}/)?.[0]);
+const b = (await r.screenshot({ type:'jpeg', quality:80 })).toString('base64'); const s = await o2.page.context().newPage(); await s.setContent(`<body style="margin:0"><img style="width:100%" src="data:image/jpeg;base64,${b}">`); await (await import('node:fs/promises')).writeFile('/tmp/back.jpg', Buffer.from(b,'base64'));
