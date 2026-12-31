@@ -1,1 +1,9 @@
-t = await home('laptop'); const p=t.page; print((await p.locator('main').innerText()).replace(/\s+/g,' ').slice(0,900)); const s={}; p.on('response',async r=>{const u=new URL(r.url()); if(!u.pathname.startsWith('/api'))return; let x=''; if(u.pathname.endsWith('/together')){const j=await r.json().catch(()=>null); x=u.searchParams.getAll('ask').map((a,i)=>a.split('?')[0].split('/').slice(-2).join('/')+':'+(j?.answers?.[i]?.status??'null')).join(' ')} s[r.status()+' '+u.pathname+' '+x]=1}); await p.reload(); await p.waitForTimeout(15000); print(Object.keys(s).join('\n').slice(0,5000)); print((await p.locator('.hero-sum').first().innerText()))
+t = await home('laptop'); const p = t.page;
+const box = p.getByRole('combobox').filter({ visible: true }).last();
+if ('laptop' === 'laptop') { await p.keyboard.press('Escape'); await p.waitForTimeout(500); print((await p.locator('main').innerText()).replace(/\s+/g,' ').slice(0,420)); await p.keyboard.press('Control+k'); }
+await box.fill(''); await p.waitForTimeout(300); await box.pressSequentially('what if BNB falls 10%');
+const el = p.locator('.price-total').filter({ visible: true }).first();
+let last = '';
+for (let i = 0; i < 40; i++) { const now = (await el.innerText({ timeout: 2000 }).catch(() => 'none')).replace(/\s+/g, ' '); if (now !== last) print(i + 's laptop: ' + now); last = now; if (/ideas hold/.test(now)) break; await p.waitForTimeout(1000); }
+print(JSON.stringify(await el.locator('p').evaluate((e) => [e.scrollWidth, e.clientWidth, e.scrollHeight, e.clientHeight], null, { timeout: 2000 }).catch(() => null)));
+await t.snap('laptop-settled');
