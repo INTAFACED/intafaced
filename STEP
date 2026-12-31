@@ -1,5 +1,4 @@
-const b = await kit.another('laptop'); 
-await b.go('/my/pay'); await b.page.waitForTimeout(4000);
-print((await b.page.locator('body').innerText()).match(/@trader_\w+/)?.[0]);
-await page.waitForTimeout(3000);
-await t.snap('pay-funded'); print((await kit.pressable(page)));
+await page.getByLabel('Who or what you pay').fill('trader_20b31cb58ad6 20');
+await page.waitForTimeout(3000); print(await kit.pressable(page));
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+print(await kit.pressable(page)); await t.snap('form'); print((await page.locator('body').innerText()).slice(-900));
