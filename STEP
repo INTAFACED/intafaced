@@ -1,0 +1,5 @@
+const out=[];
+for (const q of ['buy $5000 of btc over 30 minutes','long btc $5000 twap','long btc $5000 stop 2% over 30 minutes','show me markets with rising open interest','lost my debit card','referral link','average r','why did i take this trade','show me btc on the 15 minute chart','iceberg']) {
+  try { out.push(q+' => '+JSON.stringify(await t.ask(q)).slice(0,420)); if (/^buy \$5000/.test(q)) await t.snap('spread-home'); } catch(e){ out.push(q+' !! '+String(e).slice(0,200)); }
+}
+return out.join('\n');
