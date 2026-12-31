@@ -621,7 +621,7 @@ it('offers both directions between scan rules and a partial chart preview', asyn
   };
   await asks('scan Morning Breakouts');
   const before = bench.store.read().desk;
-  await menu('Preview matches on charts');
+  await menu('Check matches for charts');
   expect(rows()[0]?.textContent).toMatch(/Chart 2 → ETH .*Chart 3 outside results/);
   expect(bench.store.read().desk).toEqual(before);
   await menu('Open scan rules');

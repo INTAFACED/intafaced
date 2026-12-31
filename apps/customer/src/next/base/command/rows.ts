@@ -1731,7 +1731,7 @@ export function lastRow(s: Seen): Row | null {
   if (!r || !a || (a.off && !preview)) return null;
   return {
     id: 'step:again',
-    title: preview ? `Preview again: ${r.title}` : `Again: ${l.text ? r.title : `${r.title}, ${a.title.toLowerCase()}`}`,
+    title: preview ? `Check again: ${r.title}` : `Again: ${l.text ? r.title : `${r.title}, ${a.title.toLowerCase()}`}`,
     note: r.note,
     word: null,
     thing: { is: 'step' },
@@ -2107,7 +2107,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         const watch = t.place.notify;
         act(watch.on ? 'stop-watch' : 'start-watch', watch.title, { to: 'go', run: watch.run }, { also: 'watch alert notify' });
       }
-      if (t.place.chartPreview) act('charts', 'Preview matches on charts', { to: 'line', ...t.place.chartPreview });
+      if (t.place.chartPreview) act('charts', 'Check matches for charts', { to: 'line', ...t.place.chartPreview });
       if (t.place.openScan) act('rules', 'Open scan rules', { to: 'go', run: t.place.openScan }, { also: 'scanner edit conditions' });
       break;
     case 'look':
