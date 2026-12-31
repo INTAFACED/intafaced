@@ -1,8 +1,11 @@
 t = await home('phone'); const p = t.page;
-const sent = []; p.on('request', (r) => { const u = decodeURIComponent(r.url()); const n = u.match(/strategyRuns\.(stop|bringBack|start)\b/); if (n) sent.push(n[1]); });
+await p.waitForTimeout(8000);
+await t.snap('phone-money-back');
+const h = (await p.locator('body').innerText()).replace(/\n+/g, ' | ');
 await p.goto(new URL('/my/ai', p.url()).href, { waitUntil: 'domcontentloaded', timeout: 60000 }); await p.waitForTimeout(12000);
-await p.getByRole('button', { name: 'Take it back' }).click();
-await p.waitForTimeout(15000);
-await t.snap('phone-after-take');
-const ai_ = (await p.locator('body').innerText()).replace(/\n+/g, ' | ');
-return ai_.slice(0, 900) + '\nSENT ' + sent + '\nBUTTONS ' + (await p.locator('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,40)).filter(Boolean).join(' / ');
+await t.snap('phone-ai-after');
+const a = (await p.locator('body').innerText()).replace(/\n+/g, ' | ');
+await p.goto(new URL('/lab', p.url()).href, { waitUntil: 'domcontentloaded', timeout: 60000 }); await p.waitForTimeout(12000);
+await t.snap('phone-lab-after');
+const l = (await p.locator('body').innerText()).replace(/\n+/g, ' | ');
+return h.slice(0, 700) + '\n--- AI ' + a.slice(0, 700) + '\n--- LAB ' + l.slice(l.indexOf('Read it back'), l.indexOf('Read it back') + 1500);
