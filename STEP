@@ -1,9 +1,6 @@
-const part = async () => { const x = await page.locator('body').innerText(); const a = x.indexOf('Closed trades'); return x.slice(a, a+1400).split('\nOrder\nCross')[0].replace(/\n+/g,' ¦ '); };
-await page.getByRole('button',{name:'Long: show 3 trades'}).click(); await t.draws(30); await t.snap('long-list');
-const long = await part();
-await page.getByText('Results',{exact:true}).first().click(); await t.draws(20);
-const results = await part();
-await page.locator('select:has(option[value="Side"])').first().selectOption({label:'By weekday'}); await t.draws(20);
-await t.snap('weekday');
-const day = await page.locator('button.resultsCount:visible').evaluateAll(els=>els.map(e=>e.getAttribute('aria-label')));
-return {long, results: results.slice(0,900), day};
+const part = async () => { const x = await page.locator('body').innerText(); const a = x.indexOf('Closed trades'); return x.slice(a, a+1000).split('\nOrder\nCross')[0].replace(/\n+/g,' ¦ '); };
+await page.getByText('Both sides',{exact:true}).first().click(); await t.draws(20);
+await page.locator('button.resultsCount:visible').filter({hasText:/./}).first().click(); await t.draws(30); await t.snap('thursday-list');
+const thu = await part();
+const chips = await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.textContent.trim())).filter(s=>/thursday|remove|clear|every|any day/i.test(s)));
+return {thu, chips};
