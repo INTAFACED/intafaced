@@ -671,6 +671,16 @@ pub(super) fn cancel(bank: &Bank, d: &Deps<'_>, user: &str, id: &str) -> Result<
         let result = process(Some(bank), d, user, &plan, row.get(0))?;
         match field(&result, "stage")? {
             "cancelled" => {}
+            // A self-freeze can defer release of a reservation. A saved
+            // stop is final if this reference has no outgoing move.
+            "cancelling" => {
+                let id = field(&result, "id")?;
+                let state = d.t.partner.partner.as_ref().ok_or_else(unavailable)?.lock();
+                state.sure()?;
+                if state.book.by_key(&format!("dated-bill:{id}:pay")).is_some() {
+                    return Err(unavailable());
+                }
+            }
             "accepted" | "on_way" | "arrived" | "returned" | "stopped" => late = true,
             _ => return Err(unavailable()),
         }
