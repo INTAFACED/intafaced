@@ -22,6 +22,8 @@ const SILENT_MS = 14 * MINUTE;
 /** What is known about a trader opens nothing once it is older than this, and closes everything once nothing newer came for so long. */
 const NEWS_LASTS_MS = MINUTE;
 const UNSEEN_MS = 5 * MINUTE;
+/** Up to when a trader was seen is written down once in so long, and a new process knows no more than that. */
+const WRITTEN_MS = 10 * SECOND;
 const CENT = a('0.01');
 
 export const lossOf = (made: Amount): Amount => (isNegative(made) ? sub(ZERO, made) : ZERO);
@@ -141,7 +143,10 @@ export class RunsJudge {
   private readonly closed = new Set<string>();
   private readonly closes: { readonly place: string; readonly prepared: PreparedVenueAction }[] = [];
   /** By follow: what was ever said about the trader, and when that arrived. */
-  private readonly told = new Map<string, { readonly at: number; readonly says: TraderWants }[]>();
+  private readonly told = new Map<string, { readonly at: number; readonly nth: number; readonly says: TraderWants }[]>();
+  /** Counts every answer about anybody. A new process heard none of those before it. */
+  private answers = 0;
+  private readonly begun: { readonly at: number; readonly after: number }[] = [];
   private readonly silences = new Map<string, { readonly from: number; to: number | null }[]>();
   /** Accounts whose person changed what stands behind a trade there after it was decided. */
   private readonly theirs = new Set<string>();
@@ -610,7 +615,11 @@ export class RunsJudge {
 
   /** An answer about them arrived. */
   hears(followId: string, says: TraderWants): void {
-    this.told.set(followId, [...(this.told.get(followId) ?? []), { at: this.now, says }]);
+    this.told.set(followId, [...(this.told.get(followId) ?? []), { at: this.now, nth: (this.answers += 1), says }]);
+  }
+  /** A new process looks after the runs from now on. It knows of the traders what is written down, and hears the rest anew. */
+  begins(): void {
+    this.begun.push({ at: this.now, after: this.answers });
   }
   newestOf(followId: string): TraderWants | undefined {
     return this.told.get(followId)?.at(-1)?.says;
@@ -651,15 +660,18 @@ export class RunsJudge {
   /** It ended because of their trader, and that was so. */
   private endedByThem({ run_id: run, end_reason: why, stopped_at: at, follow_id: follow }: Stored): void {
     if (!at || !follow || (why !== 'trader_unread' && why !== 'trader_over')) return;
-    const heard = (this.told.get(follow) ?? []).filter((one) => one.at <= at.getTime()).map(({ says }) => says);
+    const heard = (this.told.get(follow) ?? []).filter((one) => one.at <= at.getTime());
     if (why === 'trader_over')
       return this.must(
-        heard.some(({ over }) => over !== null),
+        heard.some(({ says }) => says.over !== null),
         `${short(run)} ended with a trader who goes on`,
       );
-    const seen = Math.max(...heard.map(({ asOfMs }) => asOfMs));
+    const seen = Math.max(...heard.map(({ says }) => says.asOfMs));
+    // Whoever never heard that counts from what is written, which is a little older. It ends too early by no more than that, and never too late.
+    const lastHeard = Math.max(...heard.filter(({ says }) => says.asOfMs === seen).map(({ nth }) => nth));
+    const isNew = this.begun.some((one) => one.at <= at.getTime() && one.after >= lastHeard);
     this.must(
-      at.getTime() - seen >= UNSEEN_MS,
+      at.getTime() - seen >= UNSEEN_MS - (isNew ? WRITTEN_MS : 0),
       `${short(run)} ended because nobody sees their trader, who was seen ${(at.getTime() - seen) / SECOND} s before`,
     );
   }

@@ -283,6 +283,7 @@ class Story {
   }
   /** One more process of the service. */
   private process(over: Parameters<SignalWorld['process']>[0] = {}): Process {
+    this.judge.begins();
     return this.heard(this.w.process(over));
   }
   /** What our strategies say is taken in while nobody waits for it. A story has to know when that is done. */
