@@ -1,4 +1,10 @@
 await page.bringToFront();
-await page.locator('.historyNav').getByText('Closed trades',{exact:true}).click();
-await kit.wait(62000);
-print((await page.locator('.historyTable tbody tr').first().innerText()).replace(/\s+/g,' '));
+await page.getByRole('button',{name:'Home',exact:true}).first().click();
+await kit.wait(2500);
+await page.getByRole('button',{name:/^Activity/}).filter({visible:true}).first().click();
+await kit.wait(2500);
+await t.snap('mac-activity');
+await page.getByText('XRP',{exact:false}).filter({visible:true}).first().click();
+await kit.wait(2000);
+await t.snap('mac-line');
+print(await kit.pressable(page));
