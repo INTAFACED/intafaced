@@ -1,5 +1,7 @@
-const a = await t.long('BTC', 1000, { stop: 59000 });
-const b = await t.long('ETH', 1500, { stop: 2950 });
-const c = await t.long('SOL', 600, { stop: false });
-const d = await t.short('XRP', 500, { stop: 2.2 });
-return { a, b, c, d };
+await page.waitForTimeout(65000);
+await kit.price('BTC', 59500); await page.waitForTimeout(65000);
+await kit.price('BTC', 61500); await kit.price('ETH', 2940); await kit.price('SOL', 156); await kit.price('XRP', 2.0);
+await page.waitForTimeout(65000);
+const out = [];
+out.push(await t.close('BTC')); out.push(await t.close('SOL')); out.push(await t.close('XRP'));
+return out;
