@@ -162,7 +162,8 @@ describe('a storm', () => {
         await until(
           what,
           async () => {
-            await w.chain.mine(1);
+            // Time goes on as well, or it could stand still in the one day in which a payment that nobody sends any more could still go.
+            await w.chain.wait(3_600n);
             const all = await members();
             return all.flatMap((m) => m.payments).filter((p) => ['sending', 'arrived', 'unclear', 'stopping'].includes(p.state));
           },
