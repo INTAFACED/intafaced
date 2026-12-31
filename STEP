@@ -5,11 +5,12 @@ const W=await import(process.cwd()+'/tooling/life-85ebecd5/world.mjs'),S=await i
 const show=x=>JSON.stringify(x,(k,v)=>typeof v==='bigint'?W.said(v):v);
 const clockAt=Date.now(),lap=(...a)=>print('['+((Date.now()-clockAt)/1000).toFixed(1)+'s]',...a.map(x=>typeof x==='string'?x:show(x)));
 if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='85ebecd5'){globalThis.me=W.person(o.t,o.name,o.keep?.());globalThis.meV='85ebecd5';}}
-globalThis.me=W.person(t,'me'); globalThis.meV='x';
-await t.go('/home'); await t.go('/money'); await kit.wait(1500); lap('id',!!me.id);
-await W.startRails(); lap('bank',await W.restartBank());
-lap(await W.tool('/set',{owner:me.id,custody:'off'}).then(r=>r.status)); 
-lap(show(await me.read('payYourself.setRule').catch(e=>e.message)).slice(0,200));
-lap(show(await me.write('payYourself.setRule',{weekday:'friday',cap:'25',earnings:'share'}).catch(e=>e.message)));
-lap(await t.long('BTC',6000,{stop:false})); await kit.price('BTC',62000); lap(await t.close('BTC'));
-lap(await W.exchange(me.address,'/account-summary')); lap(await me.read('payYourself.summary').catch(e=>e.message));
+const {createRequire}=process.getBuiltinModule('module'); const fs=process.getBuiltinModule('fs');
+const cands=['packages/db/package.json','services/svc-money/package.json','services/svc-get-paid/package.json','package.json'];
+let pg; for(const c of cands){for(const n of ['pg','postgres']) try{pg??=[n,createRequire(process.cwd()+'/'+c)(n)]}catch{}} lap('driver',pg?.[0]);
+const pid=globalThis.lifeRuns.bank.pid; const url=fs.readFileSync(`/proc/${pid}/environ`,'utf8').split('\0').find(x=>x.startsWith('DATABASE_URL=')).slice(13);
+const {Client}=pg[1].Client?pg[1]:pg[1].default; const c=new Client({connectionString:url}); await c.connect();
+lap((await c.query("update bank.pay_yourself_rules set next_run_at=now() where earnings='share' returning id,next_run_at,counted_from")).rows); await c.end();
+for(let i=0;i<20;i++){await kit.wait(2000); const s=await me.read('payYourself.summary'); if(s.moves.length){lap(s.moves,s.rule);break}}
+await page.goto('/money'); await kit.wait(3000); await page.getByRole('button',{name:/^Pay yourself/}).first().click(); await kit.wait(2000);
+lap((await kit.squash(page.locator('body'))).slice(-1600)); await t.snap('payday');
