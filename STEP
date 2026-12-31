@@ -1,5 +1,1 @@
-await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{});
-await t.go('/my/get-paid').catch(e=>console.log('go', e.message.slice(0,600)));
-await t.draws(30);
-await t.snap('getpaid-empty');
-console.log(await kit.pressable(page));
+console.log('url', page.url()); console.log(await page.evaluate(()=>document.body.innerText.slice(0,1200)))
