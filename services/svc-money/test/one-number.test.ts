@@ -39,10 +39,8 @@ const rich = () => {
       s.door('people-pay').take({ userId: me, wallet, takes: [{ ...terms, ...more }] }),
     signs: ({ nonce, to, amount, validFrom, diesAt }: Terms) =>
       s.leaves().ask({ userId: me, send: { from: 'signature', coin: DOLLARS, wallet, nonce, to, amount, validFrom, diesAt } }),
-    sends: (nonce: number, amount: string, more: { try?: string; to?: string } = {}) =>
+    sends: (nonce: number, amount: string, more: { to?: string } = {}) =>
       s.leaves().ask({ userId: me, send: { from: 'wallet', coin: DOLLARS, wallet, nonce, to: BOB, amount, ...more } }),
-    never: (nonce: number, amount: string, of: string) =>
-      s.leaves().neverSent({ userId: me, coin: DOLLARS, wallet, nonce, to: BOB, amount, try: of }),
   };
 };
 const DOLLARS = { chainId: 84_532, token: USD };
@@ -125,35 +123,25 @@ it('names nothing as still going that the newest block shows, counts it all the 
   expect(await mine.used()).toBe('500');
 });
 
-// Catches: a day that is used up for good, with "free again tomorrow" said anew every day, because no node ever took what was signed.
-it('what no node ever got is free again, and what nobody has seen names no day on which it will be', async () => {
+// Catches: room that is given back for something signed that whoever has it can still hand in, and "free again tomorrow" said anew every day about it.
+it('what nobody has seen counts until its number is used, names no day, and the next one under it is what frees the rest', async () => {
   const mine = rich();
-  const send = { nonce: 0, amount: '1000' };
-  expect((await mine.sends(send.nonce, send.amount, { try: 'one' })).no).toBeNull();
+  expect((await mine.sends(0, '1000')).no).toBeNull();
   const { sql } = s.running.app;
   await sql`UPDATE sends SET at = at - interval '7 days' WHERE user_id = ${mine.me}`;
   const { ward, sending } = await mine.asks.open();
   expect([ward.used, ward.left, ward.frees]).toEqual(['1000', '0', []]);
   expect(sending).toMatchObject([{ to: BOB, amount: '1000' }]);
   expect(await mine.sends(1, '1')).toMatchObject({ no: 'over_day', again: null });
-  // Another try of the same one, which a node did take.
-  expect((await mine.sends(send.nonce, send.amount, { try: 'two' })).no).toBeNull();
-  for (let i = 0; i < 2; i++) await mine.never(send.nonce, send.amount, 'one');
+  // The same number carries only one of them, so a smaller one may go in its place. Until it is there, the dearest of the two counts.
+  expect((await mine.sends(0, '5')).no).toBeNull();
   expect(await mine.used()).toBe('1000');
-  await mine.never(send.nonce, send.amount, 'two');
-  expect(await mine.used()).toBe('0');
-  expect((await mine.asks.open()).sending).toEqual([]);
-  // Said before the question itself arrives, that one is dead.
-  await mine.never(3, '700', 'late');
-  await expect(mine.sends(3, '700', { try: 'late' })).rejects.toThrow('money.input_invalid');
-  // Nobody says it of somebody else's wallet, and the network has the last word.
-  const other = rich();
-  await expect(
-    s.leaves().neverSent({ userId: other.me, coin: DOLLARS, wallet: mine.wallet, nonce: 0, to: BOB, amount: '1000', try: 'two' }),
-  ).rejects.toThrow('money.input_invalid');
-  s.transfer(mine.wallet, BOB, '1000');
+  expect(await mine.sends(1, '1')).toMatchObject({ no: 'over_day' });
+  s.transfer(mine.wallet, BOB, '5');
   await final();
-  expect(await mine.used()).toBe('1000');
+  expect(await mine.used()).toBe('5');
+  expect((await mine.asks.open()).sending).toEqual([]);
+  expect((await mine.sends(1, '995')).no).toBeNull();
 });
 
 // Catches: money that stays theirs and uses up their day, because a payment that failed had the same number.
