@@ -13,6 +13,7 @@ import {
   refuseTestVenueOutsideTest,
   entryWithExitsOf,
   entryWithExitsProblem,
+  takesSeveralTargets,
   atMost,
   isTriggerEntry,
   marketFeeRates,
@@ -427,6 +428,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       cancelsPerAction: CANCELS_PER_ACTION,
       movesTriggersInPlace: true,
       trailsStops: true,
+      severalTargets: true,
       scheduledCancel: { minLeadMs: SCHEDULED_CANCEL_LEAD_MS },
       ...(this.paysOn ? { withdrawalChainId: this.paysOn.chainId, withdrawalNetworks: [this.paysOn] } : {}),
     };
@@ -1522,8 +1524,15 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           if (!group && order.trigger) this.refuse('not_offered', 'a stop or a target goes with the entry it belongs to, or on its own');
           if (!arrived) this.checkOne(state, order);
         }
-        const problem = group && entryWithExitsProblem(group);
+        const problem = group && entryWithExitsProblem(group, { severalTargets: takesSeveralTargets(this.venue) });
         if (problem) this.refuse('not_offered', problem);
+        // Each part is an order of its own when its price is reached, and would be turned down there for its size. So it is said before.
+        for (const { amount, trigger } of group?.exits ?? [])
+          if (trigger && amount < group!.entry.amount && compare(mul(amount, trigger.price), MIN_ORDER_NOTIONAL) < 0)
+            this.refuse(
+              'order_below_venue_min',
+              `each take profit is an order of its own, worth at least ${formatAmount(MIN_ORDER_NOTIONAL)} ${ASSET}`,
+            );
         return;
       }
       case 'replace_order': {

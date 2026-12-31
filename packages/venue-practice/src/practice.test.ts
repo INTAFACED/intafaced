@@ -757,6 +757,100 @@ describe('an entry with its stop and target', () => {
     };
   };
 
+  const several = (entry: PlaceUserOrderIntent, targets: readonly (readonly [string, string])[], stopFor = entry.amount) => {
+    const actionKey = key('several');
+    const parent = `${actionKey}:entry`;
+    const leg = (role: 'stop_loss' | 'take_profit', name: string, amount: string, at: string) =>
+      exit(role, 'sell', { amount, at, clientOrderKey: `${actionKey}:${name}`, parentClientOrderKey: parent });
+    return {
+      kind: 'place_orders' as const,
+      actionKey,
+      orders: [
+        { ...entry, clientOrderKey: parent },
+        leg('stop_loss', 'stop_loss', f(stopFor), '99000'),
+        ...targets.map(([amount, at], i) => leg('take_profit', `t${i + 1}:take_profit`, amount, at)),
+      ],
+    };
+  };
+  const standing = async (w: World) =>
+    (await openOf(w, ann))
+      .filter((o) => o.trigger?.state === 'waiting' && !o.waitsForEntry)
+      .map((o) => `${o.trigger!.role === 'stop_loss' ? 'stop' : f(o.trigger!.price)} ${f(o.remaining)}`)
+      .sort();
+
+  // Catches: a first target that takes the stop or the other targets with it, or a stop that stays larger than what is left.
+  it('closes each part at its own target, and the stop shrinks to what is left', async () => {
+    const w = btc();
+    const sent = several(market('buy', { amount: '0.1', price: '101000' }), [
+      ['0.05', '101500'],
+      ['0.03', '103000'],
+    ]);
+    expect(legs(await send(w, ann, sent)).map((l) => l.accepted)).toEqual([true, true, true, true]);
+    expect(await standing(w)).toEqual(['101500 0.05', '103000 0.03', 'stop 0.1']);
+    w.live('BTC', { bid: '101500', ask: '101510' });
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.05');
+    expect(await standing(w)).toEqual(['103000 0.03', 'stop 0.05']);
+    w.restart();
+    w.live('BTC', { bid: '103000', ask: '103010' });
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.02');
+    expect(await standing(w)).toEqual(['stop 0.02']);
+    w.live('BTC', { bid: '98990', ask: '99000' });
+    expect(await positionOf(w, ann)).toBeNull();
+    expect(await openOf(w, ann)).toEqual([]);
+    expect((await fillsOf(w, ann)).filter((o) => o.side === 'sell').map((o) => f(o.amount))).toEqual(['0.05', '0.03', '0.02']);
+  });
+
+  // Catches: the first target growing into the second one's part while the entry fills, or going off twice for the same part.
+  it('covers the targets in the order they were signed while the entry fills, and none closes more than its own part', async () => {
+    const w = btc();
+    const sent = several(order('buy', { amount: '0.1', price: '99500' }), [
+      ['0.05', '101500'],
+      ['0.03', '103000'],
+    ]);
+    await send(w, ann, { ...sent, protectEachFill: true as const });
+    const part = (sz: string) => w.trade('BTC', { px: '99490', sz, takerSide: 'sell' });
+    expect(await standing(w)).toEqual([]);
+    part('0.06');
+    expect(await standing(w)).toEqual(['101500 0.05', '103000 0.01', 'stop 0.06']);
+    w.live('BTC', { bid: '101500', ask: '101510' });
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.01');
+    expect(await standing(w)).toEqual(['103000 0.01', 'stop 0.01']);
+    w.restart();
+    w.live('BTC', { bid: '99990', ask: '100010' });
+    part('0.04');
+    expect(await standing(w)).toEqual(['103000 0.03', 'stop 0.05']);
+    w.live('BTC', { bid: '101500', ask: '101510' });
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.05');
+    w.live('BTC', { bid: '103000', ask: '103010' });
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.02');
+    w.live('BTC', { bid: '98990', ask: '99000' });
+    expect(await positionOf(w, ann)).toBeNull();
+    expect(await openOf(w, ann)).toEqual([]);
+  });
+
+  // Catches: targets that together sell more than was bought, or an entry left standing when one of its parts is turned down.
+  it('refuses the whole when the parts are more than the entry, one is too small to trade, or the stop is for a part', async () => {
+    const w = btc();
+    const entry = market('buy', { amount: '0.1', price: '101000' });
+    const tried = async (targets: readonly (readonly [string, string])[], stop?: string) =>
+      codeOf(send(w, ann, several(entry, targets, stop === undefined ? undefined : a(stop))));
+    expect(
+      await tried([
+        ['0.05', '101500'],
+        ['0.06', '103000'],
+      ]),
+    ).toBe('not_offered');
+    expect(
+      await tried([
+        ['0.05', '101500'],
+        ['0.00009', '103000'],
+      ]),
+    ).toBe('order_below_venue_min');
+    expect(await tried([['0.05', '101500']], '0.05')).toBe('not_offered');
+    expect(await positionOf(w, ann)).toBeNull();
+    expect(await openOf(w, ann)).toEqual([]);
+  });
+
   // Catches: an entry on the market without the stop the person signed with it (OPERATOR's point 1).
   it('goes in one signed action, and the stop that goes off takes the target with it', async () => {
     const w = btc();
