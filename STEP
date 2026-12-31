@@ -4,17 +4,15 @@ const names=p=>p.evaluate(()=>{const k=Object.keys(localStorage).filter(k=>/desk
 const open=async p=>{ if(!await p.getByLabel('Name for this desk').isVisible().catch(()=>false)){ await p.getByRole('button',{name:'Desks',exact:true}).click(); await p.getByLabel('Name for this desk').waitFor(); } };
 const save=async (p,n)=>{await open(p); await p.getByLabel('Name for this desk').fill(n); await p.getByLabel('Name for this desk').press('Enter'); await p.waitForTimeout(700)};
 const menu=async p=>{await open(p); const r=await p.locator(':popover-open').innerText(); await p.keyboard.press('Escape'); await p.waitForTimeout(300); return r.replace(/\s+/g,' ')};
-const B=t.B;
-// Alt+3 in the tab that has not heard of the new layout
-await page.bringToFront(); await save(page,'Charlie');
-await B.bringToFront(); await B.keyboard.press('Alt+Digit3'); await B.waitForTimeout(1500);
-print('after Alt+3 in B', await names(page));
-// busy tab: B saves while unable to hear A's write
-for (let i=1;i<=3;i++){
-  await B.bringToFront(); await open(B); await B.getByLabel('Name for this desk').fill('Busy'+i);
-  await B.evaluate(()=>setTimeout(()=>{const form=document.querySelector('form.saveAs'); const end=Date.now()+3000; while(Date.now()<end){}; form.requestSubmit();},100));
-  await page.waitForTimeout(400); await save(page,'Quick'+i);
-  await page.waitForTimeout(4000);
-  await B.keyboard.press('Escape').catch(()=>{});
-}
-print('after busy rounds', await names(page));
+const B=t.B; await page.reload(); await B.reload(); await page.waitForTimeout(3000);
+// A deletes Alpha and renames Bravo; B, still showing both, then saves, undoes and redoes
+await page.bringToFront(); await open(page); await page.getByRole('button',{name:'Delete Alpha'}).click(); await page.waitForTimeout(500);
+await open(page); await page.getByRole('button',{name:'Rename Bravo'}).click(); const n=page.getByLabel('Name',{exact:true}); await n.fill('Zulu'); await n.press('Enter'); await page.waitForTimeout(700);
+print('after A', await names(page));
+await B.bringToFront(); await B.keyboard.press('Escape'); await save(B,'Delta'); print('after B save', await names(page));
+await B.keyboard.press('Alt+KeyZ'); await B.waitForTimeout(800); print('after B undo', await names(page));
+await B.keyboard.press('Alt+Shift+KeyZ'); await B.waitForTimeout(800); print('after B redo', await names(page));
+await page.reload(); await B.reload(); await page.waitForTimeout(3000);
+print('after reload A', await names(page));
+print('A shows', (await menu(page)).match(/Yours (?!first).*?Save this|Yours Charlie.*?Save/)?.[0]);
+await t.snap('after-delete');
