@@ -7,8 +7,8 @@ export interface PlaceMemory {
   /** Whether something lay there when this browser last knew. After a sign-out that is all it still knows of some places (`left-behind.ts`). */
   had(user: string): boolean;
   keep(user: string, all: readonly string[]): void;
-  /** What was known isn't so any more, and nobody knows yet what is. */
-  forget(user: string): void;
+  /** "There was none" isn't so any more, and nobody knows yet what is. Whoever opens the page then has to wait for its read, or hear that it failed. */
+  maybe(user: string): void;
 }
 export function createPlaceMemory(name: string): PlaceMemory {
   const known = new Map<string, readonly string[]>();
@@ -38,12 +38,12 @@ export function createPlaceMemory(name: string): PlaceMemory {
         // Known for as long as the page is open.
       }
     },
-    forget(user) {
+    maybe(user) {
       known.delete(user);
       try {
-        localStorage.removeItem(nameOf(user));
+        localStorage.setItem(nameOf(user), 'true');
       } catch {
-        // It wasn't kept there either.
+        // Only this page knows it.
       }
     },
   };

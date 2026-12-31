@@ -5,7 +5,7 @@ import { dec, str, sub, sumOf, ZERO, type Scaled } from '../../../../data/decima
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import type { Dec, Refused } from '../../../plug';
 import { said } from '../../orders/words';
-import { heardOfSavings } from '../../money/savings';
+import { heardOfSavings, readSavings } from '../../money/savings';
 import type { Reading } from '../../services';
 import { live, LOADING, type Answer, type Store } from '../../store';
 
@@ -98,7 +98,17 @@ export function asksSavings(deps: SavingsDeps) {
   }
   const keyOf = (user: string): string => `next-savings:${user}`;
   const ask = (signal?: AbortSignal): Promise<ApiResult<Overview>> => call(overviewSchema, '/v1/overview', undefined, signal);
-  const reading = (user: string): Store<Reading<Overview>> => deps.read(keyOf(user), ask, LOOKS_MS);
+  const reading = (user: string): Store<Reading<Overview>> =>
+    deps.read(
+      keyOf(user),
+      async (signal) => {
+        const [asked, answer] = [performance.now(), await ask(signal)];
+        // Said once the answer itself is there to be read.
+        if (answer.ok) setTimeout(() => signal.aborted || readSavings(user, answer.data, asked));
+        return answer;
+      },
+      LOOKS_MS,
+    );
   const said = live(
     (get) => get(deps.userId) ?? '',
     (get): Answer<Overview> => {
