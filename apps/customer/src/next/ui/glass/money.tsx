@@ -399,9 +399,8 @@ function Total(): JSX.Element {
     },
     [whole, cents] = (a?.everything ? cash(a.everything) : gap).split('.');
   const spend = useSpend();
-  return (
-    <Pane className={`m-total${spend ? ' spends' : ''}`} edge={20} label={spend ? 'You can spend' : 'Everything you have'}>
-      {spend ? <GlassSpend said={spend} /> : null}
+  const parts = (
+    <>
       <div className="m-all">
         <h2>{had ?? (unread.length ? SOME : 'Everything you have')}</h2>
         <strong>
@@ -465,6 +464,19 @@ function Total(): JSX.Element {
           </div>
         </div>
       ) : null}
+    </>
+  );
+  return (
+    <Pane className={`m-total${spend ? ' spends' : ''}`} edge={20} label={spend ? 'You can spend' : 'Everything you have'}>
+      {spend ? <GlassSpend said={spend} /> : null}
+      {/* What everything comes to keeps its own name for whoever listens to the page. */}
+      {spend ? (
+        <section className="m-rest" aria-label="Everything you have">
+          {parts}
+        </section>
+      ) : (
+        parts
+      )}
     </Pane>
   );
 }
