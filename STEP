@@ -1,7 +1,7 @@
 const body = async () => (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x~').replace(/\n+/g,' / ');
-await page.locator('button:visible').filter({ hasText: /^Buy$/ }).last().click(); await page.waitForTimeout(3000);
-const w = page.getByRole('button', { name: 'From my wallet' }); if (await w.count()) await w.first().click();
-await page.getByRole('button', { name: 'Regularly' }).click();
+if (!(await page.getByRole('tab', { name: 'From my wallet' }).count())) { await page.locator('button:visible').filter({ hasText: /^Buy$/ }).last().click(); await page.waitForTimeout(3000); }
+await page.getByRole('tab', { name: 'From my wallet' }).click(); await page.waitForTimeout(3000);
+await page.getByRole('tab', { name: 'Regularly' }).click();
 await page.getByRole('textbox').filter({ visible: true }).last().fill('13'); await page.waitForTimeout(3000);
 await page.getByRole('button', { name: /^Review/ }).last().click(); await page.waitForTimeout(7000);
 const h = page.getByRole('button', { name: /^Hold to/ });
