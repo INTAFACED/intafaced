@@ -74,7 +74,11 @@ export const BANK_PAY_QUOTE = defineProcedure({
   name: 'bank.bankPay.quote',
   path: 'bankPay.quote',
   input: price.pick({ payee: true, minor: true }),
-  output: price,
+  output: price.extend({
+    preview: z
+      .object({ atMs: z.string(), perDollar: unit, dayLeft: z.string().regex(/^\d+(?:\.\d+)?$/), leavesMs: z.string().optional() })
+      .optional(),
+  }),
   samples: [
     { verdict: 'accept', input: { payee: testId, minor: '400' } },
     { verdict: 'refuse', input: 42 },

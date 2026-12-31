@@ -154,8 +154,32 @@ impl Bank {
             return Err(invalid());
         }
         let debit = field(&charge, "debit")?;
-        positive(debit)?;
+        let cents = positive(debit)?;
+        let now = d.now();
+        let wait = new_payee::preview(
+            d.store(),
+            user,
+            &token,
+            service_kit::money::Amount::from_scaled(i128::from(cents) * orders::CENT),
+            now,
+        )?;
+        let bank = d.t.custody.bank_for(user).ok_or_else(unavailable)?;
+        let room = bank.bill_room(user, now)?;
+        let mut preview = Json::obj([
+            ("atMs", Json::str(now.0.to_string())),
+            ("perDollar", Json::str(field(&charge, "perDollar")?)),
+            (
+                "dayLeft",
+                Json::str(service_kit::money::format_amount(room)),
+            ),
+        ]);
+        if let Some(at) = wait
+            && let Json::Object(fields) = &mut preview
+        {
+            fields.push(("leavesMs".to_owned(), Json::str(at.0.to_string())));
+        }
         Ok(Json::obj([
+            ("preview", preview),
             ("payee", Json::str(payee)),
             ("minor", Json::str(minor)),
             ("currency", Json::str(currency)),

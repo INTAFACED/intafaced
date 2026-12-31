@@ -29,7 +29,14 @@ it('checks the full beneficiary id even with the same last four digits, keeps ex
   const schedule = vi.fn();
   const bank = {
     save: vi.fn(async () => ({ match: 'exact' as const, id: 'new' })),
-    quote: vi.fn(async () => ({ minor: '1001', payee: 'new', currency: 'GBP' as const, fee: '0' as const, debit: '1252' })),
+    quote: vi.fn(async () => ({
+      minor: '1001',
+      payee: 'new',
+      currency: 'GBP' as const,
+      fee: '0' as const,
+      debit: '1252',
+      preview: { atMs: '1900000000000', perDollar: '80', dayLeft: '830' },
+    })),
     schedule,
   };
   const checked = await checkInvoice(bank, inspect(fields, home));

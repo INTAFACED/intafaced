@@ -74,7 +74,11 @@ export function bankBook(db, clock) {
     if (q?.op === 'directory')
       return { accounts: directory.map(({ country, name, account, bank, currency }) => ({ country, name, account, bank, currency })) };
     if (q?.op === 'verify') return verify(q);
-    if (q?.op === 'quote') return quote(q);
+    if (q?.op === 'quote') {
+      const price = quote(q);
+      const target = directory.find((row) => row.token === q.token);
+      return price && target ? { ...price, perDollar: String(target.perDollar) } : null;
+    }
     if (q?.op === 'lookup') return atomic(() => lookup(q.ref));
     if (q?.op === 'statement')
       return atomic(() => ({

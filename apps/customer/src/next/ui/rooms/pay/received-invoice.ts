@@ -98,7 +98,8 @@ export async function checkInvoice(bank: Pick<BankPart, 'save' | 'quote'>, readi
   const { name, account, country, bank: code } = destination;
   const saved = await bank.save({ id: crypto.randomUUID(), name, account, country, bank: code });
   if (saved.match !== 'exact' || !saved.id) throw new Error('The bank couldn’t verify that name and account.');
-  const quote = await bank.quote(saved.id, price.minor);
+  const { preview, ...quote } = await bank.quote(saved.id, price.minor);
+  if (!preview) throw new Error('The bank could not confirm the rate and when this can leave. Check again.');
   if (quote.payee !== saved.id || quote.minor !== price.minor || quote.currency !== price.currency || quote.fee !== '0')
     throw new Error('The quote changed. Check the invoice again.');
   const terms: Omit<BankPlan, 'firstMs'> = {
@@ -110,7 +111,7 @@ export async function checkInvoice(bank: Pick<BankPart, 'save' | 'quote'>, readi
     reference,
     previousInvoice: previous?.plan ?? 'first',
   };
-  return { terms, changed: Boolean(previous && previous.payee !== saved.id), due, destination };
+  return { terms, preview, changed: Boolean(previous && previous.payee !== saved.id), due, destination };
 }
 
 export const receiptLine = (o: BankOrder) =>

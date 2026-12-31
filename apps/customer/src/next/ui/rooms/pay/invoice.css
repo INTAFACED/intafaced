@@ -86,3 +86,24 @@
 .ph .py-invoice textarea {
   font-size: 16px;
 }
+
+.rm .py-invoice .inv-danger {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid currentColor;
+  border-radius: var(--r);
+  color: var(--warn);
+  & strong {
+    font-size: 21px;
+    line-height: 1.15;
+  }
+}
+.rm .py-invoice .inv-who {
+  font-size: 20px;
+  line-height: 1.2;
+}
+.rm .py-invoice summary {
+  cursor: pointer;
+  color: var(--w2);
+}
