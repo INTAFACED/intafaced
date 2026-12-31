@@ -1,16 +1,8 @@
-const out={};
 await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-const run = async(name, words)=>{
-  await page.keyboard.press('Control+k'); await t.draws(10);
-  await page.keyboard.type(words); await t.draws(30); await page.waitForTimeout(500); await t.draws(20);
-  await t.snap(name+'-typed');
-  const lines = (await page.locator('body').innerText()).split('\n').filter(l=>/weird|support|tell|send|sent|close/i.test(l)).slice(0,10);
-  await page.keyboard.press('Enter'); await page.waitForTimeout(2500); await t.draws(30);
-  await t.snap(name+'-sent');
-  out[name]={lines, after:(await page.locator('body').innerText()).split('\n').filter(l=>/sent|keep trading|didn|support/i.test(l)).slice(0,6), url: page.url()};
-  await page.waitForTimeout(3000); await t.draws(10);
-};
-await run('y-desk','weird: close btc did nothing');
-await page.getByRole('button',{name:'Home'}).first().click(); await page.waitForTimeout(1500); await t.draws(40);
-await run('z-home','I wish the chart stayed still');
-return out;
+await page.keyboard.press('Control+k'); await t.draws(10);
+await page.keyboard.type('this is wrong: the home line jumped'); await t.draws(30); await page.waitForTimeout(500); await t.draws(20);
+const seen=[];
+await page.keyboard.press('Enter');
+for (let i=0;i<8;i++){ await page.waitForTimeout(700); await t.draws(15); const l=(await page.locator('body').innerText()).split('\n').filter(l=>/Sent\.|didn’t reach|Keep trading/i.test(l)); seen.push(l.join('|')); if(l.length) break; }
+await t.snap('z-home-sent2');
+return {seen, field: await page.getByRole('combobox').first().inputValue().catch(()=>null)};
