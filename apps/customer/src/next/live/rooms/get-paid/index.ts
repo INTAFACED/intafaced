@@ -7,6 +7,7 @@ import {
   BACKS_CREATE,
   BACK_SIGN,
   BUYS_CREATE,
+  BUY_DOOR,
   BUY_SIGN,
   BUY_STAY,
   BUY_STOP,
@@ -17,12 +18,14 @@ import {
   MEMBERS_BRING,
   OFFERS_CREATE,
   MEMBERS_READ,
+  MEMBER_INVITE,
   OFFER_CHANGE,
   PAGE_READ,
   PRACTICE_CHAT,
   PRACTICE_DOLLARS,
   PRACTICE_PEOPLE,
   SALE_READ,
+  type Came,
   type Member,
   type Morning,
   type Offer,
@@ -36,7 +39,7 @@ import type { ZodType } from 'zod';
 import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { ApiResult } from '../../../../shared/api';
 import { toGoOn, wrongToBuy, wrongToGiveBack, wrongToStop, type Read } from '../../../get-paid/may-sign';
-import { isAhead, isBought } from '../../../get-paid/words';
+import { INVITE_USED, isAhead, isBought } from '../../../get-paid/words';
 import type { Live, Refused } from '../../../plug';
 import type { Done, GetPaidPart } from '../../../plug/rooms/get-paid';
 import { cell } from '../../cell';
@@ -52,7 +55,8 @@ const MODULE = 'get-paid',
   AWAY_MS = 20_000,
   /** The network needs a moment after a press, so it is read again then and not at its next turn. */
   AFTER_MS = [700, 2_000],
-  TRIES_MS = [800, 2_500];
+  TRIES_MS = [800, 2_500],
+  MOST_AGAIN = 20;
 const no = (refused: string, words: string): Refused => ({ refused, words });
 const OTHER = no('next.other_account', 'Another account is open now. Nothing was sent.');
 const NO_WALLET = no('next.no_wallet', 'Open your wallet first. Nothing was signed.');
@@ -206,11 +210,23 @@ export function createGetPaid(
     if ('done' in done) deps.moved();
     return done;
   };
-  const buy: GetPaidPart['buy'] = (page, { months, opened, invite }) =>
+  const create = async (user: string, { code }: Page, { opened, invite }: { opened: number; invite?: string | undefined }) => {
+    const id = await idOf(user, 'buy', code, opened),
+      made = await sure(BUYS_CREATE, { code }, { id, ...(invite === undefined ? {} : { invite }) });
+    return invite !== undefined && 'refused' in made && made.refused === 'get_paid.not_found' ? no(made.refused, INVITE_USED) : made;
+  };
+  const place: GetPaidPart['place'] = (page, how) =>
+    act('Looking for your place', (user) =>
+      withWallet(async () => {
+        const made = await create(user, page, how);
+        return 'done' in made ? { done: made.done.purchase } : made;
+      }),
+    );
+  const buy: GetPaidPart['buy'] = (page, { months, opened, ...kept }) =>
     act('Getting it ready', (user) =>
       withWallet(async (wallet) => {
-        const id = await idOf(user, 'buy', page.code, opened),
-          made = await sure(BUYS_CREATE, { code: page.code }, { id, ...(invite === undefined ? {} : { invite }) });
+        const { invite } = kept,
+          made = await create(user, page, { opened, invite });
         if (!('done' in made)) return made;
         const { purchase } = made.done;
         // It was pressed before, and only the answer got lost.
@@ -231,7 +247,7 @@ export function createGetPaid(
             every: page.every,
             network: page.network,
             freeDays: page.freeDays,
-            invited: invite !== undefined,
+            ...(kept.invite === undefined ? {} : { begins: kept.begins }),
           },
         });
       }),
@@ -281,9 +297,10 @@ export function createGetPaid(
       const { toSign } = words.done;
       if (toSign.length === 0) return { done: mine(purchase.id) };
       const done = await withWallet(async (wallet) => {
-        const read = await readOf(purchase, wallet);
-        if (!('done' in read)) return read;
-        const wrong = await wrongToStop(toSign, purchase, read.done);
+        // Taking back asks nothing of the seller's page: whatever became of that, a stop is a stop.
+        const now = morning.read();
+        if (!('value' in now)) return no('next.unread', AWAY);
+        const wrong = await wrongToStop(toSign, purchase, { wallet, network: now.value.network });
         if (wrong !== null) return no('next.differs', wrong);
         const signatures = await signAll(toSign, user, wallet);
         return 'refused' in signatures ? signatures : sure(BUY_STOP_SIGN, { id: purchase.id }, { signatures });
@@ -325,14 +342,33 @@ export function createGetPaid(
       look(`members:${offer}`);
       return 'done' in done ? { done: done.done.members } : done;
     });
-  const giveBack: GetPaidPart['giveBack'] = (payment, amount, opened) =>
+  const inviteAgain: GetPaidPart['inviteAgain'] = (offer, member) =>
+    act('Making a new link', async () => {
+      const done = await sure(MEMBER_INVITE, { id: member });
+      look(`members:${offer}`);
+      return 'done' in done ? { done: done.done.members } : done;
+    });
+  /** One that nobody signed in time is over, and the next one of the same amount has the next number. On two devices it is the same one. */
+  const backFor = async (user: string, { id: payment, left, backComing }: Came, amount: string) => {
+    for (let again = 0; ; again++) {
+      const id = await idOf(user, 'back', payment, amount, left, backComing, again),
+        made = await sure(BACKS_CREATE, { id: payment }, { id, amount, left });
+      if (!('done' in made) || again === MOST_AGAIN) return made;
+      const { back, toSign } = made.done,
+        until = Number(toSign[0]?.typedData.message['validBefore'] ?? Infinity) * 1000;
+      if (back.state !== 'missed' && back.state !== 'stopped' && until > Date.now()) return made;
+    }
+  };
+  const giveBack: GetPaidPart['giveBack'] = (payment, amount) =>
     act('Getting it ready', (user) =>
       withWallet(async (wallet) => {
         const to = payment.wallet;
         if (to === null) return no('next.by_card', 'This was paid by card. Give it back at the till.');
-        const id = await idOf(user, 'back', payment.id, amount, opened),
-          made = await sure(BACKS_CREATE, { id: payment.id }, { id, amount });
-        if (!('done' in made)) return made;
+        const made = await backFor(user, payment, amount);
+        if (!('done' in made)) {
+          lookSoon(`sale:${payment.code}`);
+          return made;
+        }
         const { back, toSign } = made.done;
         if (toSign.length === 0) return { done: back };
         const now = morning.read();
@@ -377,13 +413,21 @@ export function createGetPaid(
     change,
     connect,
     bring,
+    inviteAgain,
     giveBack,
+    place,
     buy,
     renew,
     stop,
     stay: (purchase) =>
       act('One moment', async () => {
         const done = await sure(BUY_STAY, { id: purchase.id });
+        look();
+        return done;
+      }),
+    newDoor: (purchase) =>
+      act('One moment', async () => {
+        const done = await sure(BUY_DOOR, { id: purchase.id });
         look();
         return done;
       }),

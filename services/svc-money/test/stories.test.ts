@@ -39,6 +39,8 @@ interface Agreed {
    * can want the same dollar: the token gives it to the first, and the second doesn't go. So nothing is lost, and the judge lets it pass.
    */
   cancelled: boolean;
+  /** A savings run that was given up before anybody had it. From the question on nobody sends it, also where no answer came. */
+  letGo: 'asked' | 'heard' | null;
 }
 
 class Story {
@@ -72,7 +74,13 @@ class Story {
   private canGo(one: Agreed, slack: number): boolean {
     const now = this.s.network.seconds;
     const from = one.terms.validFrom === null ? 0 : Number(toSeconds(one.terms.validFrom));
-    return !one.cancelled && this.gone(one) === null && Number(toSeconds(one.terms.diesAt)) > now + slack && from <= now + 60 - slack;
+    return (
+      !one.cancelled &&
+      one.letGo === null &&
+      this.gone(one) === null &&
+      Number(toSeconds(one.terms.diesAt)) > now + slack &&
+      from <= now + 60 - slack
+    );
   }
   private open = (wallet: string, slack = 0): bigint =>
     this.agreed.filter((one) => one.wallet === wallet && this.canGo(one, slack)).reduce((sum, one) => sum + this.most(one), 0n);
@@ -122,7 +130,7 @@ class Story {
       // What nobody answered may have been written down all the same. It counts there and isn't signed here, which is on the safe side.
       if (answer?.ok)
         for (const terms of takes)
-          this.agreed.push({ room, userId: who.userId, wallet: who.wallet, terms, signed: [terms], cancelled: false });
+          this.agreed.push({ room, userId: who.userId, wallet: who.wallet, terms, signed: [terms], cancelled: false, letGo: null });
     }
     if (said.some(({ answer }) => answer?.ok)) this.nobodyPromisedTooMuch();
   }
@@ -174,6 +182,22 @@ class Story {
     }
   }
 
+  private async letGo(): Promise<void> {
+    const one = this.some((it) => it.room === 'save' && this.canGo(it, 20));
+    if (one === undefined) return;
+    one.letGo = 'asked';
+    const said = await this.s
+      .door('save', this.copy())
+      .letGo({ userId: one.userId, wallet: one.wallet, key: one.terms.key })
+      .catch((err: unknown) => {
+        if (!(err instanceof MoneyUnanswered)) throw err;
+        return null;
+      });
+    this.told.push(`let go ${one.terms.key}: ${said?.state ?? 'nobody said'}`);
+    if (said === null) return;
+    expect([said.state, said.why], this.story()).toEqual(['released', 'let_go']);
+    one.letGo = 'heard';
+  }
   /** Whoever isn't the owner gets nothing, and hears nothing. */
   private async stranger(): Promise<void> {
     const who = this.some(() => true);
@@ -217,11 +241,26 @@ class Story {
   async step(): Promise<void> {
     const { s, dice } = this;
     const what = dice.byWeight(
-      ['buy', 'pay', 'cancel', 'lower', 'again', 'stranger', 'other end', 'pass', 'back', 'restart', 'look'] as const,
-      (it) => ({ buy: 6, pay: 5, cancel: 1, lower: 1, again: 2, stranger: 1, 'other end': 1, pass: 2, back: 1, restart: 0.4, look: 4 })[it],
+      ['buy', 'pay', 'cancel', 'let go', 'lower', 'again', 'stranger', 'other end', 'pass', 'back', 'restart', 'look'] as const,
+      (it) =>
+        ({
+          buy: 6,
+          pay: 5,
+          cancel: 1,
+          'let go': 1.5,
+          lower: 1,
+          again: 2,
+          stranger: 1,
+          'other end': 1,
+          pass: 2,
+          back: 1,
+          restart: 0.4,
+          look: 4,
+        })[it],
     );
     if (what === 'buy') return this.buy();
     if (what === 'pay') return this.pay();
+    if (what === 'let go') return this.letGo();
     if (what === 'lower') return this.lowerOne();
     if (what === 'again') return this.askAgain();
     if (what === 'stranger') return this.stranger();
@@ -263,6 +302,8 @@ class Story {
         facts.add(id);
       } else if (fate === 'cancelled') expect(said?.why, about).toBe('stopped');
       else if (late) expect(said?.why, about).toBe('ran_out');
+      else if (one.letGo === 'heard') expect(said?.why, about).toBe('let_go');
+      else if (one.letGo === 'asked') expect(['taken', 'released'], about).toContain(said?.state);
       else if (Number(toSeconds(one.terms.diesAt)) > s.network.seconds) expect(['taken', 'later'], about).toContain(said?.state);
     }
     for (const { userId, wallet, given } of this.wallets) {

@@ -9,6 +9,9 @@ import { verdictOn, type Whole } from './rows.js';
  */
 export async function settle(app: App, whole: Whole, db: Db = app.sql): Promise<Verdict> {
   const verdict = verdictOn(app, whole);
+  // First: whatever stops us after it, nobody loses a time that is theirs.
+  if (verdict.excuses.size > 0)
+    await db`UPDATE payments SET excused_at = now() WHERE id IN ${db([...verdict.excuses])} AND seen IS NULL AND stop_asked_at IS NULL AND excused_at IS NULL`;
   if (verdict.dies.size > 0)
     await db`UPDATE payments SET dead_at = now() WHERE id IN ${db([...verdict.dies])} AND outcome IS NULL AND seen IS NULL AND dead_at IS NULL`;
   return verdict;

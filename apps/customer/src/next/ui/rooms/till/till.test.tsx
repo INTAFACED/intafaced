@@ -89,6 +89,27 @@ it('shows the buyer who, what and how much, with no payment on open or rounding 
   expect(buy).not.toHaveBeenCalled();
   close();
 });
+// Catches: money for a sale that its seller never sees, and a buyer who waits at the till for a payment that can't go.
+it('shows the seller everything that came for a sale, and the buyer why nothing goes', () => {
+  const { host, open, close } = draw(),
+    sold = partial<Came>({ ...paid, at, left: amount, stray: false }),
+    other = partial<Came>({ ...paid, id: id.replace('7b', '8c'), at, left: amount, stray: true });
+  const shop = open('sale', { sale: { offer: { ...offer, paid: true }, came: [other, sold] } });
+  expect(host.querySelectorAll('.till-return')).toHaveLength(2);
+  expect(shop).toContain('It didn’t pay for this sale. Give it back.');
+  expect(shop?.indexOf(id)).toBeLessThan(shop?.indexOf(other.id) ?? 0);
+  // What nobody asked for doesn't take the code away from whoever stands there.
+  expect(open('sale', { sale: { offer, came: [other] } })).toContain('Waiting for payment');
+  expect(host.querySelector('svg')).not.toBeNull();
+  const mine = (why: Payment['why']) => {
+    const held = partial<Payment>({ id, amount, state: 'held', why, final: false, payBefore: at });
+    return open('pay', { buys: [partial<Purchase>({ code, payments: [held] })] });
+  };
+  expect(mine('money')).toContain('Not paid yet.');
+  expect(mine('paused')).toContain('Not paid. Nothing leaves your wallet');
+  expect(open('pay', { page: { ...page, shut: 'busy' } })).toContain('Somebody is paying this right now.');
+  close();
+});
 it('shows a receipt and a return to the seller and the buyer alone, even after the code expires', () => {
   const { open, close, giveBack } = draw();
   const shut = { ...page, shut: 'paid' as const, dueAt: at };

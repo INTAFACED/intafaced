@@ -4,8 +4,8 @@ import { holdingOf } from '../../../base/also.ts';
 import { stopNoun, stopNouns } from '../../../base/stop-words.ts';
 import { centsTo } from '../../../base/total.ts';
 import type { Dec, Known, Side, Time } from '../../../plug.ts';
-import type { AloneActs, AloneAsk, AloneNow, AloneResult, AloneRun, AloneStep, LeftOpen } from '../../../plug/alone.ts';
-import type { LabResult, LabRow, LabStep, LabTest } from '../../../plug/lab.ts';
+import type { AloneActs, AloneAsk, AloneNow, AloneResult, AloneRun, AloneStep, AloneTrade, LeftOpen } from '../../../plug/alone.ts';
+import type { LabResult, LabRow, LabStep, LabTest, LabTrade } from '../../../plug/lab.ts';
 import type { Rules } from '../../../plug/rest.ts';
 import type { FromTrading } from '../../../plug/spend.ts';
 import { countOf, dayAmong, dollars, exact, figure, pct, shortDay, STEP, toneOf } from '../words.ts';
@@ -432,14 +432,26 @@ export const signWords = (step: AloneStep, money: string | null, goes?: Goes | n
 
 // ---------------------------------------------------------------- how it does
 
-/** The trades of a run that are closed, in the order they were closed, each in percent of what it was worth. */
-export const closedOf = (r: AloneResult): readonly Dec[] =>
-  r.trades
-    .filter((t) => t.outAt !== null && t.percent !== null)
-    .sort((a, b) => a.outAt! - b.outAt!)
-    .map((t) => t.percent!);
-export const testedOf = (r: LabResult): readonly Dec[] =>
-  r.list.flatMap((t) => (t.percent === null || t.ended === 'end' ? [] : [t.percent]));
+/** The trades of a run that are closed, in the order they were closed. Every figure beside its test counts these and no others. */
+const closedIn = (r: Pick<AloneResult, 'trades'>): readonly AloneTrade[] =>
+  r.trades.filter((t) => t.outAt !== null && t.percent !== null).sort((a, b) => a.outAt! - b.outAt!);
+/** The same of its test. One that was still open as the test ended was closed by no rule, so what it stood at says nothing. */
+const testedIn = (r: Pick<LabResult, 'list'>): readonly LabTrade[] => r.list.filter((t) => t.percent !== null && t.ended !== 'end');
+/** Each in percent of what it was worth. */
+export const closedOf = (r: Pick<AloneResult, 'trades'>): readonly Dec[] => closedIn(r).map((t) => t.percent!);
+export const testedOf = (r: Pick<LabResult, 'list'>): readonly Dec[] => testedIn(r).map((t) => t.percent!);
+/** How many of just those made money. The `won` of a test counts one that was still open as well. */
+const wonOf = (all: readonly { readonly net: Dec | null }[]): string =>
+  all.length ? `${all.filter((t) => t.net !== null && sign(t.net) > 0).length} of ${all.length}` : '–';
+export const closedWon = (r: Pick<AloneResult, 'trades'>): string => wonOf(closedIn(r));
+export const testedWon = (r: Pick<LabResult, 'list'>): string => wonOf(testedIn(r));
+/** What the figures beside its test leave out, because it isn't closed. Null: nothing. The last row counts every trade that was opened. */
+export function openWords(run: Pick<AloneResult, 'trades'>, test: Pick<LabResult, 'list'>): string | null {
+  const [now, then] = [run.trades.some((t) => t.outAt === null), test.list.some((t) => t.ended === 'end')];
+  if (now && then) return 'The trade it has open and the one its test left open count only in the last row.';
+  if (now) return 'The trade it has open counts only in the last row.';
+  return then ? 'Its test ended with a trade still open. That one counts only in the last row.' : null;
+}
 const sum = (all: readonly Dec[]): Dec => (all.length ? add(...all) : '0');
 export const meanOf = (all: readonly Dec[]): Dec | null => (all.length ? div(sum(all), String(all.length), 'half-up') : null);
 
