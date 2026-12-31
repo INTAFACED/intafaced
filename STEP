@@ -1,8 +1,7 @@
-await page.getByRole('button',{name:/Back/}).first().click(); await page.waitForTimeout(1500);
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Savings/}).first().click(); await page.waitForTimeout(4000); await t.snap('phone-frozen-past-time');
-const s=await page.evaluate(()=>document.body.innerText);
-const now=await page.evaluate(()=>new Date().toISOString().slice(11,19));
-await page.getByRole('button',{name:/Back/}).first().click(); await page.waitForTimeout(1500);
-await t.go('/money'); await page.waitForTimeout(3000); await t.snap('phone-frozen-money');
-return now+'\n'+s.slice(0,450)+'\n'+s.slice(s.indexOf('What moved'),s.indexOf('What moved')+200)+'\n===\n'+(await page.evaluate(()=>document.body.innerText)).slice(0,400).replace(/0x[0-9a-fA-F…]+/g,'[w]');
+await page.getByRole('button',{name:/Frozen/}).first().click().catch(async()=>{await t.go('/home'); await page.getByRole('button',{name:/Frozen/}).first().click();}); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Open it again/}).first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Open it',exact:true}).click(); await page.waitForTimeout(3000);
+const c=page.getByRole('button',{name:'Confirm with my passkey'}); if(await c.count()) await c.click();
+await page.waitForTimeout(45000);
+await t.go('/money'); await page.waitForTimeout(3000); await t.snap('phone-thawed-money');
+return (await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').replace(/0x[0-9a-fA-F…]+/g,'[w]').slice(0,200)+'\n'+(await page.evaluate(()=>document.body.innerText)).slice(0,500);
