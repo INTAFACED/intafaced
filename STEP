@@ -1,7 +1,3 @@
-const r = await one('prepare_payment',{handle:'nobody_test_handle',amount:'8',asset:'USDC',membership:{code:'testcode_nothing_1',every:'month',freeDays:0,chat:'telegram'}});
-await new Promise(r=>setTimeout(r,8000)); await t.draws(30); await t.snap('g-group');
-const a=(await page.locator('body').innerText()).slice(80,900), ab=JSON.stringify(await kit.pressable(page)).slice(150,900);
-const open = page.getByRole('button',{name:/group|join|Check it|Open|Review/i}).filter({hasNotText:/desk/i});
-let b='';
-if (await open.count()) { b='PRESSED '+await open.first().innerText(); await open.first().click(); await new Promise(r=>setTimeout(r,8000)); await t.snap('g-group2'); b+='\n'+(await page.locator('body').innerText()).slice(80,700); }
-return r.slice(0,200)+'\n'+a+'\n'+ab+'\n'+b
+const all = await page.locator('body').innerText(); await t.snap('g-group3');
+const i = all.indexOf('It asks you to pay');
+return page.url()+'\n'+all.slice(i, i+500)
