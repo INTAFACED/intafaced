@@ -1,9 +1,7 @@
-const idea=JSON.parse(await globalThis.call('test',{market:'BTC',interval:'1m',days:2,rule:'sma_above_hold',fast:2,slow:3,money:'500',order:'50',stopPercent:'2'}));
-print('one-minute test proposed',idea.ok,idea.reason);
-if(!idea.ok)return;
-t.until=new Date(Date.now()+9*60000).toISOString();
-const run=JSON.parse(await globalThis.call('prepare_run',{maxOpen:'100',maxLeverage:'2',dailyLoss:'10',totalLoss:'25',ordersPerMinute:4,until:t.until}));
-print('run proposal',run.ok,run.reason,t.until);
-const test=page.getByRole('button',{name:/^Test the first/});
-try{await test.click({timeout:22000});await page.getByText(/After costs this would have/).first().waitFor({timeout:50000});await t.snap('05-test');print((await page.locator('.ai-answer').innerText()).slice(0,194));}
-catch{print('stopped before run',(await page.locator('.ai-main').innerText()).slice(-460))}
+const out = [], side = async (n = 900) => (await page.locator('.ai-side').innerText()).replace(/\n+/g, ' | ').slice(0, n), main = async (n = 700) => (await page.locator('.ai-main').innerText()).replace(/\n+/g, ' | ').slice(0, n);
+const check=page.getByRole('button', { name: 'Check it before it trades' });if(!await check.count()){print('check unavailable',await side());return;} await check.click(); await page.waitForTimeout(5000); await t.snap('v10-checked'); out.push('checked ' + (await side(900)).slice(240));
+const hold = async () => { const h = page.locator('.ai-side button', { hasText: /^Hold to let it trade/ }).last(); await h.waitFor({ timeout: 12000 }); await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up(); };
+await hold(); await page.waitForTimeout(9000); await t.snap('v10-held'); out.push('held ' + (await side(1300)).slice(240)); 
+if (await page.locator('.ai-side button', { hasText: /^Hold to let it trade/ }).count()) { await hold(); await page.waitForTimeout(14000); }
+await page.waitForTimeout(8000); await t.snap('v10-runs'); out.push('main ' + (await main())); out.push('side ' + (await side(700)));
+print('app',out.join(' ').slice(-850));
