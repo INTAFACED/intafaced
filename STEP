@@ -1,1 +1,7 @@
-print(1); return await kit.pressable(page);
+const body = async () => (await page.locator('body').innerText()).replace(/\n+/g,' / ').split('Desk /').pop().slice(0,900);
+const log = [];
+const t0 = Date.now();
+await page.getByRole('button',{name:'Switch on'}).click(); await page.waitForTimeout(2500);
+log.push('after switch on: ' + await body()); await t.snap('on-review');
+log.push(await kit.pressable(page));
+return log.join('\n----\n');
