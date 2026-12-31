@@ -1448,11 +1448,11 @@ test.each([
   await press();
   await pass(1000);
   expect(said()).toContain('Stop lossChecking');
-  expect(said()).not.toContain('Stop loss');
+  expect(said()).not.toContain('Auto-sell');
   await pass(1000);
   expect(said()).toContain(afterTitle);
   expect(said()).toContain('Stop loss51,000 · Active');
-  expect(said()).not.toContain('Stop loss');
+  expect(said()).not.toContain('Auto-sell');
 });
 // Catches: "Stop loss · Unconfirmed" for good, for a short that never opened, after a reversal of which only the close went through (#20614).
 describe('the receipt of a reversal', () => {

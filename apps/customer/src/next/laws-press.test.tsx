@@ -2765,10 +2765,10 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Long( Long)?$/, is('trade', { side: 'long' })],
   [/^Short( Short)?$/, is('trade', { side: 'short' })],
   [
-    /^([A-Z] [A-Z]+ )?((Move|Set|no) )?(stop loss|auto-buy)\b/i,
+    /^([A-Z] [A-Z]+ )?((Edit|Move|Set|no) )?(stop loss|auto-buy)\b/i,
     any(is('exit', { what: 'stop' }), (d) => !!edited(d) || !!d.price || d.draft?.do === 'protect'),
   ],
-  [/^([A-Z] [A-Z]+ )?((Move|Set|no) )?(a )?target\b/i, any(is('exit', { what: 'target' }), (d) => !!d.price)],
+  [/^([A-Z] [A-Z]+ )?((Edit|Move|Set|no) )?(a )?(target|take profit)\b/i, any(is('exit', { what: 'target' }), (d) => !!d.price)],
   [/^(Alert|Tell me at a price\b.*)$/, is('alert')],
   [/^(Half|Half Close half\b.*|Close half.*)$/, (d) => d.draft?.do === 'close' && d.draft.share === '0.5'],
   [/^(Close|Close Close|Close Click to review\b.*)$/, (d) => d === ('shut' as never) || (d.draft?.do === 'close' && d.draft.share === '1')],

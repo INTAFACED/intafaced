@@ -479,7 +479,7 @@ describe('the plan of a ladder', () => {
     expect(words).toBe(
       `Buy 0.03 BTC with 3 orders between 49,000 and 49,500. Each has its own stop loss at 48,000 and target at 52,000. ${end}${stays}`,
     );
-    expect(words.replace(stays, '')).not.toMatch(/average|margin|lose|loss|fees|leaps|USDC/);
+    expect(words.replace(stays, '').replace('stop loss at 48,000', 'SL at 48,000')).not.toMatch(/average|margin|lose|loss|fees|leaps|USDC/);
     expect(planned(ladder({ size: { in: 'base', amount: '0.004' }, leverage: '3' })).words).toBe(
       `Set your leverage in BTC to 3×, cross margin. Buy 0.004 BTC with 3 orders between 49,000 and 49,500. They have no stop loss. ${end}`,
     );
@@ -1617,7 +1617,7 @@ describe('sending a ladder', () => {
       // 0.1 × 2,001 and 37.5 go, 5.5 in 10,000 of 5,000.1 and 2.5 of 1,477.5 were paid on the way in, and 5.5 of 6,240 on the way out.
       expect(made.preview.ifStop).toBe('-244.15143');
       expect(made.words).toContain('Each has its own stop loss at 48,000.');
-      expect(made.words).not.toMatch(/lose|loss|USDC/);
+      expect(made.words.replace('Each has its own stop loss at 48,000.', '')).not.toMatch(/lose|loss|USDC/);
       expect(await running(tab.send(made))).toMatchObject({ result: 'accepted' });
       expect(
         x

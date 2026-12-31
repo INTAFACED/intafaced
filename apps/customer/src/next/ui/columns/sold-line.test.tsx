@@ -117,8 +117,9 @@ test.each<[string, JSX.Element]>([
 
     // A short was bought back, so nothing was sold.
     await act(async () => line.set({ is: 'known', value: BOUGHT_BACK, at: 2 }));
-    expect(said('Last stop loss')).toBe(`Last stop loss${BOUGHT_BACK.words}OK`);
-    expect(said()).toBeNull();
+    expect(said()).toBe(`Last stop loss${BOUGHT_BACK.words}OK`);
+    expect(said()).not.toContain(SOLD.words);
+    expect(said('Last auto-sell')).toBeNull();
   } finally {
     await act(async () => root.unmount());
     box.remove();

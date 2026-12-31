@@ -14,7 +14,7 @@ import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
-import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
+import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -1239,10 +1239,10 @@ function One({
         }
       >
         <Lens<'stop' | 'target'>
-          label="Which end"
+          label="Edit exit"
           of={[
-            ['stop', stopFormLabel(p.coin ? 'coin' : p.side)],
-            ['target', 'Target'],
+            ['stop', 'Edit stop loss'],
+            ['target', 'Edit take profit'],
           ]}
           on={what}
           set={turn}

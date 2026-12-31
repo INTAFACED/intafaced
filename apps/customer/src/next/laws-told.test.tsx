@@ -2339,8 +2339,7 @@ const TRUE_NOW = `
 . At the entry limit of #: → 3,143.1 | +$56.41
 . From your entry: @ glass sure → −$140.30 | +$573.31 | −$206.01 | +$208.21 | +$1,146.63
 . From your entry: @ glass trade → −$210.44 | +$859.97
-. If the stop loss only fills at #: → 159.58 | −$192.46
-. If the stop loss only fills at #: → 2,979.9 | −$37.10 | 46,629 | −$116.62 | 2,772.0 | −$61.74
+. If the stop loss only fills at #: → 159.58 | −$192.46 | 2,979.9 | −$37.10 | 46,629 | −$116.62 | 2,772.0 | −$61.74
 . If you get in at #: → 3,127.5 | −$26.92 | 50,251 | −$95.18
 . Only dollars can leave → $945.00
 . The whole trade: → −$383.22
@@ -2414,12 +2413,11 @@ At @ column wide → −5% | −2% | −1% | +1% | +2% | +5%
 At @ phone order → −5% | −2% | −1% | +1% | +2% | +5%
 At @ phone there → 52,000 | +3.48% | 46,900 | −6.67% | 160.00 | +5.75% | 2,900.0 | −7.27% | 130.00 | −14.08%
 At a price → 3,127.4 | 50,250 | 151.30
-At stop loss @ desk a → −$13.06 | −$10.41
+At stop loss @ desk a → −$13.06 | −$10.41 | −$12.70
 At stop loss @ desk ticket → −$13.07 | −$10.41 | −$1,235.55 | −$1,107.80 | −$741.36 | −$14.81
-At stop loss from now · est. after fees → −$71.65
+At stop loss from now · est. after fees → −$71.65 | −$259.22
 At stop loss → −$12.70
 At stop loss from entry → −$314.80
-At stop loss from now · est. after fees → −$259.22
 At stop loss · after fees → −$123.00
 At market, at most # → 3,143.1
 At most # can come out: the exchange wants # kept in this trade. → $16.59 $497.13 | $16.59
@@ -2440,19 +2438,17 @@ At this price → 3,400.0 | 8.7%
 At this price or better → 3,200.0
 At worst @ asked what → −$288.40
 At worst @ glass if → +$541
-Stop loss # · from now → 158.00 | −$156.10
-Stop loss @ desk a → 3,189.9 | −$13.06 | 3,190.1 | −$10.41 | +1% | +2% | +3% | +5%
+Stop loss # · from now → 158.00 | −$156.10 | 47,100 | −$269.96
+Stop loss @ desk a → 3,189.9 | −$13.06 | 3,190.1 | −$10.41 | +1% | +2% | +3% | +5% | 3,064.9 | −$12.70
 Stop loss @ glass trade → −$404.93
-Stop loss @ phone trade → +2.6%
+Stop loss @ phone trade → +2.6% | −2.0% | −2.2%
 Stop loss at #, estimated from now → 158.00 | −$156.10
-Stop loss covers → 3.3 | 312.19 | 279.91 | 187.32 | 3.74
-Stop loss price: # → 3,221.2 | 158.96 | 155.84 | 3221.2
+Stop loss covers → 3.3 | 312.19 | 279.91 | 187.32 | 3.74 | 0.17
+Stop loss price: # → 3,221.2 | 158.96 | 155.84 | 3221.2 | 3,033.6 | 47,100
 Stop loss, not set yet → −$156.10
 Stop loss # · about → 3,010.0 | −$30.40 | 2,800.0 | −$53.28
-Stop loss # · from now → 47,100 | −$269.96
 Stop loss # · this order, about → 47,100 | −$102.64
 Stop loss # · what it covers → 47,100 | −$326.23
-Stop loss @ desk a → 3,064.9 | −$12.70
 Stop loss @ desk whole → 47,100 | −$280.59
 Stop loss @ glass coin → 133.70 | −$40.43 | 47,100 | −$539.90
 Stop loss @ glass home → 47,100 | −$539.90
@@ -2462,13 +2458,10 @@ Stop loss @ glass sure → −$269.96 | −$30.40 | −$102.64 | −$53.28
 Stop loss @ phone coin → 133.70 | −$40.44 | 11.6% | −$539.90
 Stop loss @ phone home → −$539.90 | 133.70 | −$40.44 | 11.6%
 Stop loss @ phone share → 47,100
-Stop loss @ phone trade → −2.0% | −2.2%
 Stop loss at # estimated → 47,100, | −$102.64
 Stop loss at # estimated from now @ glass if → 47,100, | −$269.96 | −$539.91
 Stop loss at # estimated from now @ phone sure → 47,100, | −$269.96
 Stop loss at #, estimated → 3,010.0 | −$30.40 | 2,800.0 | −$53.28
-Stop loss covers → 0.17
-Stop loss price: # → 3,033.6 | 47,100
 Stop loss set at # → 47,100
 Stop loss, a price: # → 3064.9 | 3057.8 | 2996.7
 Stop loss, from now → 47,100 | −$539.90 | 6.3%
@@ -3031,11 +3024,9 @@ If it fires, your SOL makes @ glass exit → −$1.09 | −$40.44 | +$50.01
 If it fires, your SOL makes @ phone exit → −$1.09 | +$50.01
 If it gets there, you make → +$186.63 | +$116.40
 If it gets there, your SOL makes → +$186.63
-If the stop loss fires, # → +2.6%
-If the stop loss only fills at # → 159.58 | −$192.46
+If the stop loss fires, # → +2.6% | −2.0% | −$12.98 | −2.2% | −$74.90 | −$60.93 | −$59.23 | −$1.18
+If the stop loss only fills at # → 159.58 | −$192.46 | 2,979.9 | −$37.10 | 46,629 | −$116.62 | 2,772.0 | −$61.74
 If the stop loss at # fires → 3,025.0 | −$123.45
-If the stop loss fires, # → −2.0% | −$12.98 | −2.2% | −$74.90 | −$60.93 | −$59.23 | −$1.18
-If the stop loss only fills at # → 2,979.9 | −$37.10 | 46,629 | −$116.62 | 2,772.0 | −$61.74
 If you get in at # → 3,127.5 | −$26.92 | 50,251 | −$95.18
 In a day @ glass exit → −$98.17 | +$119.85 | −$294.20 | +$240.98 | −$32.55 | +$26.66
 In a day @ glass swap → −$3.44 | +$2.82
@@ -4679,14 +4670,13 @@ At the target, # → −6.4%
 At worst @ asked what → −$1,375.79 | −$4,666.80 | −$846.41 | −$2,247.64
 At worst @ glass if → −$1,376
 Stop loss @ desk a → +1% | +2% | +3% | +5%
-Stop loss @ phone trade → −0.1%
+Stop loss @ phone trade → −0.1% | −2.2%
 Stop loss price: # → 51,758
 Stop loss # · from now → 150.00 | −$31.11
 Stop loss @ glass coin → 133.70 | −$40.43 | 144.20
 Stop loss @ glass home → 133.70 | −$40.43 | 144.20
 Stop loss @ glass markets → 133.70 | −$40.43 | 144.20
 Stop loss @ phone coin → 144.20 | 133.70 | −$40.44 | 11.6%
-Stop loss @ phone trade → −2.2%
 Stop loss at #, estimated → 144.20 | 3,010.0 | −$30.40 | 2,800.0 | −$53.28
 Stop loss at #, estimated from now → 150.00 | −$31.11
 Stop loss for a part → 144.20 | 4.7%
@@ -4990,8 +4980,7 @@ If everything goes to zero, you lose # → $4,471.34
 If it fires, your SOL makes @ glass exit → +$50.01
 If it fires, your SOL makes @ phone exit → +$50.01
 If it gets there, you make → +$116.40
-If the stop loss fires, # → −0.1%
-If the stop loss fires, # → −2.2%
+If the stop loss fires, # → −0.1% | −2.2%
 If the stop loss only fills at # → 2,979.9 | −$37.10 | 2,772.0 | −$61.74
 If you get in at # → 3,127.5 | −$26.92
 If your buy of # SOL at # fills → 2.35 141.70 | −$27.50 | −$48.74
@@ -6303,11 +6292,10 @@ At or below, a price: # @ phone swap → 149.69
 At the target, # → −6.4%
 Stop loss @ desk a → +1% | +2% | +3% | +5% | 3,189.9
 Stop loss @ desk ticket → 154.33
-Stop loss @ phone trade → −0.1% | +2.6%
+Stop loss @ phone trade → −0.1% | +2.6% | −2.2%
 Stop loss price: # → 3,221.2 | 51,758 | 155.84
 Stop loss # away → 1% | 2% | 5% | 10%
 Stop loss @ desk whole → 49,245 | −$0.31
-Stop loss @ phone trade → −2.2%
 Stop loss, a price: # → 2996.7
 Available @ desk a → $0.00
 Available @ desk account → $0.00
@@ -6398,8 +6386,7 @@ If Solana falls #, nothing changes for you → 14% | 20%
 If Solana rises #, nothing changes for you → 20%
 If everything falls #, you make # → 10% $0.00 | 25% $0.00
 If everything goes to zero, you make # → $0.00
-If the stop loss fires, # → −0.1% | +2.6%
-If the stop loss fires, # → −2.2% | −$1.18
+If the stop loss fires, # → −0.1% | +2.6% | −2.2% | −$1.18
 If the stop loss only fills at # → 2,979.9 | −$37.10 | 2,772.0 | −$61.74
 If you get in at # → 3,127.5 | −$26.92
 In the last ~ → $0.00

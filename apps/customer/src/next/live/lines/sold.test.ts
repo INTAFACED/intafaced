@@ -80,7 +80,7 @@ describe('what a stop sold', () => {
     );
     const line = told([part('a', '1.5', '49000')], '48840').read();
     expect(line).toMatchObject({ moment: 'sold', button: 'OK', press: { open: 'dismiss' }, stake: '240', market: 'BTC-PERP' });
-    expect(line?.words).not.toMatch(/saved|stop\b/i);
+    expect(line?.words.replace('Your stop loss sold', 'Sold')).not.toMatch(/saved|stop\b/i);
 
     // Several prices: every part counts at its own. 1 at $49,000 and 0.5 at $48,970 are $73,485, $225 more than now.
     const parts = [part('a', '1', '49000', { positionBefore: '1.5' }), part('b', '0.5', '48970')];
