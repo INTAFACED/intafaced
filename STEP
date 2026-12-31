@@ -1,18 +1,11 @@
-t = await home('laptop');
-const p = t.page;
-const body = () => p.locator('body').innerText();
-await t.go('/money'); await p.getByRole('button', { name: /^Pay somebody/ }).click(); await p.waitForTimeout(3000);
-for (let i = 0; i < 3 && !(await p.getByRole('textbox', { name: 'They get $' }).isVisible()); i++) { await p.getByRole('button', { name: 'Back', exact: true }).last().click().catch(()=>{}); await p.waitForTimeout(2000); }
-await p.getByRole('textbox', { name: 'They get $' }).fill('4');
-if (await p.getByRole('textbox', { name: 'To', exact: true }).isVisible()) await p.getByRole('button', { name: 'trader_d5a895b22f0e', exact: true }).click();
-await p.getByRole('button', { name: 'Once', exact: true }).click(); await p.waitForTimeout(1000);
-await p.getByRole('button', { name: /^Review/ }).click(); await p.waitForTimeout(5000);
-await p.getByRole('button', { name: /^Hold to pay/ }).click({ delay: 3000 }); await p.waitForTimeout(12000);
-await t.snap('emptied');
-await kit.clock('2027-01-15T00:00:00Z');
-await p.waitForTimeout(15000);
-t = await home('laptop');
-await t.ask('what can leave'); await p.waitForTimeout(2500); await p.getByRole('option', { name: /What can leave/ }).or(p.getByRole('button', { name: /^What can leave/ })).last().click().catch(async () => p.keyboard.press('Enter')); await p.waitForTimeout(20000);
-await t.snap('what-can-leave-due');
-const b = await body();
-return { url: p.url(), text: b.slice(Math.max(0, b.indexOf('In one day') - 100), b.indexOf('In one day') + 1100) };
+const open = async (size) => {
+  t = await home(size);
+  const p = t.page;
+  await t.ask('what can leave'); await p.waitForTimeout(2500);
+  await p.getByRole('option', { name: /What can leave/ }).or(p.getByRole('button', { name: /^What can leave/ })).last().click().catch(async () => p.keyboard.press('Enter'));
+  await p.waitForTimeout(14000);
+  await t.snap('what-can-leave-now');
+  const b = await p.locator('body').innerText();
+  return b.slice(Math.max(0, b.indexOf('In one day') - 100), b.indexOf('Can still go') + 450);
+};
+return { laptop: await open('laptop'), phone: await open('phone') };
