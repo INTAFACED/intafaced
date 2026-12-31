@@ -1,4 +1,6 @@
-const p = await home('laptop');
-const pg = p.page || page;
-await pg.goto(new URL('/trade/futures?symbol=BTC-PERP', pg.url()).href); await pg.waitForTimeout(8000);
-return { url: pg.url(), now: await pg.evaluate(()=>new Date().toTimeString().slice(0,8)), list: (await pg.locator('li').allInnerTexts()).filter(x=>/Scan|XRP|BTC|ETH|SOL/.test(x)) };
+const n = async () => (await kit.phone()).filter(m=>m.kind==='alert.scan.matched').length;
+await page.waitForTimeout(230000);
+const at = await page.evaluate(()=>new Date().toTimeString().slice(0,8));
+await kit.price('LINK', 26);
+await page.waitForTimeout(100000);
+return { movedAt: at, whilePaused: await n() };
