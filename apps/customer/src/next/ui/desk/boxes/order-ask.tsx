@@ -112,6 +112,8 @@ export function useOrderAsk(where: object, away: Said | null, by: unknown = null
 }
 /** What the desk's own keys go through: they are heard outside of everything that is drawn here. */
 export type KeysAsk = RefObject<Pick<Desk, 'go' | 'recompare'> | null>;
+/** The desk in front. While a trade is played back, the one of now lies hidden behind it, and a question there would be seen by nobody. */
+const front = () => [...document.querySelectorAll('.summit')].find((one) => one.getClientRects().length) ?? document.body;
 /** Around everything in the main window, also what stands outside the panels, such as Search. */
 export function MainAsks({ children, keys }: { children: ReactNode; keys?: KeysAsk | undefined }) {
   const bench = useBench(),
@@ -122,7 +124,7 @@ export function MainAsks({ children, keys }: { children: ReactNode; keys?: KeysA
   return (
     <Unasked.Provider value={shell}>
       <Shell.Provider value={asked}>{children}</Shell.Provider>
-      {question && createPortal(question, document.querySelector('.summit') ?? document.body)}
+      {question && createPortal(question, front())}
     </Unasked.Provider>
   );
 }
