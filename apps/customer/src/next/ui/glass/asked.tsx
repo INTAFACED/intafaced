@@ -5,6 +5,8 @@
 import { notYet } from '../../base/command/not-yet.ts';
 import { NY_CLOSE, dayIn, spanWords } from '../../base/day.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
+import { marketsOf } from '../../base/command/rows.ts';
+import { ordinary } from '../../base/command/ordinary.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
 import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { JSX } from 'react';
@@ -401,6 +403,9 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
     };
   // The rows say that it isn't here. An answer to half of the words would be one to another question.
   if (notYet(text)) return null;
+  // "Can I afford another 1000 on btc" is a trade that isn't made yet: its line asks where it ends, and then says what it leaves.
+  const shelf = marketsOf(plug);
+  if (row?.thing.is === 'line' && ordinary(text, (w) => shelf.calls.has(w) || shelf.said.has(w))) return null;
   // "Nvidia and gold" is the list of the two, and not which of them did better.
   if (row?.named) return null;
   const t = inOurWords(text).trim();

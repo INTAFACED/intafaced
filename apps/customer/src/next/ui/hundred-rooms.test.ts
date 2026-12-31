@@ -48,6 +48,28 @@ it.each([
   }
   expect(missed).toEqual([]);
 });
+// Catches: a trade in ordinary words answered with "I don't know that", or with an order on what is already open (seen on a tester, 31 Dec 2026).
+it.each([
+  ['put 200 bucks on eth going up and get me out if it drops 3 percent', /^Trade: Long ETH, 200 USDC · at market · stop 97/],
+  ['I think sol is going to dump, short it with 200 bucks stop 5%', /^Trade: Short SOL, 200 USDC · at market · stop 105/],
+  ['bitcoin goes up, put 100 on it with 5x', /Is \$100 your own money in it, or the whole trade\?/],
+  ['can I afford another 1000 on btc', /^Trade: .*Where would you get out\? Then it says what you could lose/],
+  ['take some profit on eth', /How much of it\?/],
+])('“%s” is the trade it says, or one question about it', (typed, is) => {
+  for (const phone of [false, true]) expect(first(phone, typed)).toMatch(is);
+});
+// Catches: a hundred coins bought by whoever put a hundred dollars into one (review of #21183).
+it('never makes coins of a sum that is put into a coin', () => {
+  for (const typed of ['put 5 in sol', 'put 100 in sol', 'invest 500 into eth', 'put 5 on sol going up'])
+    expect(plug.say(typed, null)).toMatchObject({
+      draft: null,
+      problems: [{ words: expect.stringMatching(/^(?:Dollars or coins\?|Where is the stop\?)/) }],
+    });
+  // More coins than the account can carry stay coins: never a trade of $2,000 that seems to answer it.
+  for (const line of [...plug.say('can I afford 2000 btc?', null).next, 'buy 2000 btc and get me out if it drops 3%'])
+    expect(plug.say(line, null)).not.toMatchObject({ draft: { size: { in: 'quote' } } });
+  expect(plug.say('put 100000 in sol no stop', null).draft).toMatchObject({ size: { in: 'quote', amount: '100000' } });
+});
 // Catches: "I don't understand that" to whoever asks for their win rate before the first trade is closed (seen on a tester, 31 Dec 2026).
 it('says that no trade is closed yet', () => {
   const none = { read: () => ({ is: 'known', value: [], at: 0 }) as const, watch: () => () => {} },
