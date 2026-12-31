@@ -1,8 +1,7 @@
-t = await home('phone'); page = t.page;
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByText('Trading', { exact: true }).first().click(); await page.waitForTimeout(2500);
-print('trading page because:', await page.locator('.because:visible').allInnerTexts());
-await t.snap('trading-page');
-await t.go('/money'); await page.waitForTimeout(1500);
-print(await t.out(4500, { send: false }).catch(e=>String(e).slice(0,900)));
-await t.snap('form-too-much');
+t = await home('laptop'); page = t.page;
+await t.go('/money'); await page.waitForTimeout(1000);
+for (const c of ['BTC','SOL']) print(await t.close(c).catch(e=>String(e).slice(0,500)));
+await t.go('/money'); await page.waitForTimeout(3000);
+print('after closing trades:', await page.locator('.because:visible').allInnerTexts());
+let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Everything you have'), x.indexOf('Coins you can own')));
+await t.snap('orders-only');
