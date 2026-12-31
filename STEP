@@ -1,4 +1,12 @@
 const f = globalThis.friend, p = f.page;
-await p.getByText(/gets \$1\.07 every week/).first().click(); await p.waitForTimeout(4000);
-await f.snap('frozen-repeat');
-return (await p.locator('body').innerText()).slice(0,1500);
+await p.reload(); await p.waitForTimeout(9000);
+await f.snap('frozen-pay-again');
+const again = (await p.locator('main').last().innerText()).slice(0,500);
+const c = await kit.another('laptop', 'third');
+globalThis.third = c;
+await c.go('/my/pay'); await c.page.waitForTimeout(5000);
+globalThis.cname = ((await c.page.locator('main').last().innerText()).match(/@(trader_[a-z0-9]+)/) || [])[1];
+// third asks the first person for money
+await c.page.getByRole('button', { name: /Ask for money They pay/ }).click(); await c.page.waitForTimeout(2500);
+await c.snap('ask-form');
+return again + '\n=== third ' + Boolean(globalThis.cname) + '\n' + (await c.page.locator('main').last().innerText()).slice(0,500) + '\nTEXTBOXES: ' + (await c.page.getByRole('textbox').evaluateAll(e => e.map(x => x.getAttribute('aria-label') || x.placeholder))).join(' / ');
