@@ -139,3 +139,42 @@ it('offers an example without trades and answers a short public history before t
     el.remove();
   }
 });
+
+it('keeps an example open while the owner’s trades arrive, then shows the latest answer on close', async () => {
+  vi.setSystemTime(new Date('2026-12-31T12:00:00Z'));
+  const el = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(el);
+  const draw = async (ready: boolean) => {
+    const plug = partial<Plug>({
+      positions: live([]),
+      fills: live([]),
+      ...(ready
+        ? { seen: partial<NonNullable<Plug['seen']>>({ activity: live(partial<Drawn>({ trades: [], gaps: [], untold: [] })) }) }
+        : {}),
+    });
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <History inline close={() => {}} />
+        </HouseIs.Provider>,
+      ),
+    );
+  };
+  try {
+    await draw(false);
+    expect(el.textContent).toContain('Waiting for your trades');
+    await act(async () => el.querySelector('button')!.click());
+    const cost = el.querySelector('.pd-cost input');
+    expect(cost).not.toBeNull();
+    await draw(true);
+    expect(el.querySelector('.pd-cost input')).toBe(cost);
+    expect(el.textContent).toContain('made-up trades');
+    await act(async () => el.querySelector<HTMLButtonElement>('.pd-example button')!.click());
+    expect(el.textContent).toContain('You haven’t closed a trade yet');
+    expect(el.textContent).not.toContain('made-up trades');
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+    vi.useRealTimers();
+  }
+});
