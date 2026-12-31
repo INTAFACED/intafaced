@@ -1,2 +1,1 @@
-print((await page.locator('.months').first().innerText()).replace(/\n/g,' | '));
-print((await page.locator('body').innerText()).split('\n').filter(l=>/^\$[\d,.]+$/.test(l)).slice(0,6).join(' '));
+for(let i=0;i<20;i++){const [m,b]=await page.evaluate(()=>[document.querySelector('.months').innerText.replace(/\n/g,' '),document.body.innerText.split('\n').filter(l=>/^\$[\d,.]+$/.test(l)).slice(0,3).join(' ')]);print(i*3, m.match(/began with.*?(\$[\d,.]+)/)?.[1], m.match(/have now (\S+)/)?.[1], '|', b);await page.waitForTimeout(3000);}
