@@ -993,7 +993,8 @@ export function createPay(deps: PayDeps): Pay {
     }
     // The yes is given, so what the wallet lacks comes back from their savings now: what goes out at once, and not what a repeat takes later.
     if (!s.aside && comesFirst(r.amount) !== null) {
-      const short = await savings.bring(r.id, r.amount);
+      // Of a repeat that is its first one: the others are signed after it, and go on a later day.
+      const short = await savings.bring(r.id, r.amount, s.toSign[0]?.typedData.message['nonce']);
       if (userId.read() !== s.user) return refuse(OTHER);
       if (short) return refuse(short);
     }

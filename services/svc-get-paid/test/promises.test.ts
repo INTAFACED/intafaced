@@ -268,28 +268,25 @@ describe('whoever has frozen everything and pays without having signed in', () =
     expect((await w.read(open, id)).state).toBe('to_sign');
   });
 
-  it('is asked to wait, called neither short of money nor out, and charged once they have thawed it', async () => {
+  it('isn’t charged for what falls due in a freeze, whoever finds out that it is theirs', async () => {
     const maya = await w.person('maya');
     const { offer } = await w.club(maya, { every: 'week' });
     const open = await w.stranger(100);
     const id = await w.buy(open, offer.code);
     const human = await turnsOut(open);
-    w.frozen.add(human.id);
-    // They come in on the promise of the first payment. A freeze isn't an empty wallet, so the short trust for one doesn't run.
     await w.join(open, id);
-    await w.until('it to be paused', open, id, (p) => p.state === 'paused' && p.seat?.state === 'in');
-    await w.wait(600n);
-    await w.rounds(3);
-    const now = await w.read(open, id);
-    expect([now.state, now.seat?.state, now.payments[0]?.why]).toEqual(['paused', 'in', 'paused']);
-    const { short, members } = await morning(maya);
-    expect([short, members.now, await w.balance(maya)]).toEqual([[], 1, 0n]);
-    w.frozen.clear();
     await w.until('the first week', open, id, (p) => p.state === 'on');
     w.frozen.add(human.id);
     await w.wait(WEEK + 60n);
-    await w.until('the second to wait', open, id, (p) => p.state === 'paused' && p.payments[1]?.why === 'paused');
-    expect((await morning(maya)).short).toEqual([]);
+    await w.until('the second to be kept back', open, id, (p) => p.asks === 'skipped' && p.payments[1]?.why === 'frozen');
+    w.frozen.clear();
+    await w.rounds(4);
+    expect(await w.balance(maya)).toBe(usd(50));
+    // It stands in their account, and they pay it there.
+    const { toSign } = await w.ok(human, call.BUY_WORDS, { params: { id }, body: {} });
+    const body = { ...(await w.signed(open.wallet, toSign.slice(0, 1))), payNow: true };
+    await w.ok(human, call.BUY_SIGN, { params: { id }, body });
+    await w.until('the second week', open, id, (p) => p.payments[1]?.state === 'arrived');
   });
 });
 

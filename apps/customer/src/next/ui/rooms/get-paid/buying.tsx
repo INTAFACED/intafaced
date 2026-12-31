@@ -199,7 +199,7 @@ function Buy({ page: its, invite, first, alone }: { page: Page; invite: string |
 /** Signed once, and stopped before it left. */
 const NEVER_LEFT = ['to_sign', 'planned', 'stopping', 'stopped', 'missed'];
 /** Except for what they have to know about: it can still arrive after their stop, or it was free. */
-const isShown = ({ state, why }: Payment): boolean => !NEVER_LEFT.includes(state) || why === 'sent' || why === 'ours';
+const isShown = ({ state, why }: Payment): boolean => !NEVER_LEFT.includes(state) || why === 'sent' || why === 'ours' || why === 'frozen';
 export function Mine({ purchase: p }: { purchase: Purchase }): JSX.Element {
   const { engine, Box, to } = useHere(),
     { busy, no, run } = useGo(),
@@ -256,7 +256,9 @@ export function Mine({ purchase: p }: { purchase: Purchase }): JSX.Element {
                 : null}
             </>
           ) : null}
-          {asks === 'cheaper' ? (
+          {asks === 'skipped' ? (
+            button(`Pay ${sum(p.amount)} now`, () => void run(() => engine.renew(p, 1)))
+          ) : asks === 'cheaper' ? (
             <>
               <p className="rk-note">
                 It costs less now. Sign the lower price for what you signed before, and the higher one is never taken.

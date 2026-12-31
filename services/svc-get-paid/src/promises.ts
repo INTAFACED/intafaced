@@ -58,6 +58,9 @@ const askedOf = (p: PaymentRow): bigint => BigInt(p.asked_units ?? p.units);
 
 export const unseen = () =>
   new Refusal('get_paid.network_unseen', 'We can’t see the network right now. Nothing was sent. Try again in a moment.');
+/** It fell due in a freeze, and this yes is from before it. */
+export const heldBack = () =>
+  new Refusal('get_paid.held_back', 'Not paid: your account was frozen when this was due. Look at it again to pay it now.');
 /** Why nothing went, for whoever pays. The signature is gone, so each of these is true for good. */
 export function saidNo(code: string | null): Refusal | null {
   switch (code) {
@@ -81,7 +84,7 @@ export function saidNo(code: string | null): Refusal | null {
   }
 }
 /** What goes back can wait for these, until its own time is over. The first are up to whoever gives it back, the others are over by themselves. */
-const THEIRS: ReadonlySet<string> = new Set<TakeNo>(['money.not_enough', 'money.off', 'money.over_day', 'money.frozen']);
+const THEIRS: ReadonlySet<string> = new Set<TakeNo>(['money.not_enough', 'money.off', 'money.over_day']);
 const OURS: ReadonlySet<string> = new Set<TakeNo>(['money.wallet_held', 'money.refund_early', 'money.refund_unknown']);
 
 interface Parts {

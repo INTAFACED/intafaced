@@ -149,6 +149,7 @@ it('says beside an all-clear what an idea can still lose, and takes it back wher
     'cant tell',
     'I can’t tell from the current account data. What your ideas trade can’t be read right now.',
   ]);
+  expect(ask({ is: 'loading' })[0]).toBe('cant tell');
   const held = { side: 'long', size: '1', coin: 'TEST', stop: null } as const;
   expect(ask(read([run({ holds: [held] })]))[0]).toBe('no');
 });

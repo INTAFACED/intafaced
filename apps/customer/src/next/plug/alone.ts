@@ -164,9 +164,9 @@ export interface AloneActs {
   /**
    * `on`: it may open something. `leaving`: it is stopped, and an order that had left before has no answer yet, so it may still open something.
    * `closing`: it is over and closes what it holds. `needs`: it is over and its trade is still open, and only their own wallet can close that
-   * (`bringBack`). `unsure`: nobody could say. `off`: it is over.
+   * (`bringBack`). `unsure`: nobody could say. `unread`: it never traded, and what is left of it can't be read. `off`: it is over.
    */
-  readonly state: 'on' | 'leaving' | 'closing' | 'needs' | 'unsure' | 'off';
+  readonly state: 'on' | 'leaving' | 'closing' | 'needs' | 'unsure' | 'unread' | 'off';
   /** The wallet that alone can end it. Null: we can. */
   readonly wallet: string | null;
 }
