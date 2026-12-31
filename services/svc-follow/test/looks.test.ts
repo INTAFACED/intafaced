@@ -4,7 +4,7 @@ import { edgeTrustFromEnv } from '@intafaced/config';
 import { MemoryEventBus, type PayloadOf } from '@intafaced/events';
 import { signedInReader } from '@intafaced/feature-kit';
 import { pretendFrontDoor, startPostgres, until, type LocalPostgres } from '@intafaced/feature-test-kit';
-import { lookSchema, type Look } from '@intafaced/follow-contract';
+import { DRAWN_LIST, LOOK_READ, lookSchema, type Look } from '@intafaced/follow-contract';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
@@ -834,7 +834,7 @@ it('only a program on this machine is told what to hold', async () => {
 it('reads the traders that were drawn one after the other, behind every person, and lists them in the order of the lot', async () => {
   const drawn = [SCALPER, HOLDER, MACHINE];
   const { ask, create, ready, reader } = service({ drawn });
-  const list = async () => (await ask('anna', 'GET', '/v1/drawn')).body as unknown as { from: number; of: number; looks: Look[] };
+  const list = async () => DRAWN_LIST.output.parse((await ask('anna', 'GET', '/v1/drawn')).body);
   expect((await list()).looks).toEqual([]);
   exchange.hold('funding');
   await reader.turn();
@@ -865,21 +865,13 @@ it('reads the traders that were drawn one after the other, behind every person, 
 it('everybody may read what was drawn, and nobody can delete it or follow from it', async () => {
   const { ask, create, ready, reader } = service({ drawn: [HOLDER] });
   await reader.turn();
-  const list = () => ask('anna', 'GET', '/v1/drawn');
-  const [one] = (
-    await until('the answer', async () => (await list()).body as unknown as { looks: Look[] }, {
-      good: ({ looks }) => looks.length > 0,
-      seconds: 60,
-      everyMs: 20,
-    })
-  ).looks;
+  const list = async () => DRAWN_LIST.output.parse((await ask('anna', 'GET', '/v1/drawn')).body);
+  const { looks } = await until('the answer', list, { good: (is) => is.looks.length > 0, seconds: 60, everyMs: 20 });
+  const [one] = looks;
   for (const name of ['anna', 'boris']) {
     const { body } = await ask(name, 'GET', `/v1/looks/${one!.id}`);
-    expect([body.isDrawn, body.address, (body.answer as unknown as Look['answer'])?.verdict]).toEqual([
-      true,
-      HOLDER,
-      one && (one as unknown as { verdict: string }).verdict,
-    ]);
+    const { isDrawn, address, answer } = LOOK_READ.output.parse(body);
+    expect([isDrawn, address, answer?.verdict]).toEqual([true, HOLDER, one?.verdict]);
   }
   expect((await ask('anna', 'POST', `/v1/looks/${one!.id}/forget`)).status).toBe(404);
   const yes = { verdict: 'more', few: false };

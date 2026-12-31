@@ -157,8 +157,16 @@ describe.each([
   // Catches: a list of winners, a gain in it without the half that takes it back, and a copy that begins from a trader nobody looked at themselves.
   it('real traders stand in the order of the lot, open with one press, and nothing starts from them', async () => {
     const at = (id: string, least: string, most: string, worse: string | null): FollowDrawn['rows'][number] => ({
-      ...{ id, address: `0x${id.repeat(40)}`, readAt: Date.UTC(2026, 11, 31), verdict: 'unclear', cannot: null, money: '1000', few: false },
-      ...{ between: { least: '700', most: '1400' }, atTheirs: { least, most, bears: worse ? { worse, more: false } : null }, later: null },
+      id,
+      address: `0x${id.repeat(40)}`,
+      readAt: Date.UTC(2026, 11, 31),
+      verdict: 'unclear',
+      cannot: null,
+      money: '1000',
+      few: false,
+      between: { least: '700', most: '1400' },
+      atTheirs: { least, most, bears: worse ? { worse, more: false } : null },
+      later: null,
     });
     const rows = [at('a', '793', '897', null), at('b', '1094', '1101', '0.0005'), at('c', '1324', '1330', '0.004')],
       look = { ...own('b', lookOf(EXAMPLES.holder)), address: rows[1]!.address, isDrawn: true },
