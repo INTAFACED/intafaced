@@ -1,5 +1,7 @@
-await page.getByRole('button', { name: /Put \$10,000/ }).click(); await page.waitForTimeout(20000);
-await page.getByRole('textbox', { name: 'You pay $' }).fill('300');
-await page.getByRole('textbox', { name: 'At or below $' }).fill('1000'); await page.waitForTimeout(3000);
-await t.snap('orders-ready');
-print(JSON.stringify((await page.locator('button:visible:not([inert] *)').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(-8)));
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(5000);
+const hold = page.getByRole('button', { name: /^Hold/ }).first();
+print(await hold.innerText());
+await hold.focus({ timeout: 8000 });
+await page.keyboard.down('Enter'); await page.waitForTimeout(3500); await page.keyboard.up('Enter');
+await page.waitForTimeout(30000);
+await t.snap('orders-placed');
