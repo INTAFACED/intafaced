@@ -134,9 +134,9 @@ export function decided(
   const isGone = one.want !== null && one.want !== ZERO && held === ZERO;
   if (isGone && !mine.mayOpen) return leave(wasOpened ? 'closed_here' : 'too_late');
   if (one.want !== null) return one;
-  // They turned. What is held goes first, and only then is it known how much money is there and how much of it may still be lost.
-  if (isTurn(held, one.theirs)) return one;
   if (market === null) return leave('no_market');
+  // They turned. What is held goes first, and only then is it known how much money is there and how much of it may still be lost.
+  if (isTurn(held, one.theirs)) return mine.mayOpen ? one : leave('too_late');
   // It was there and is gone, and nobody asked between that and their next trade.
   if (one.part !== null && one.meant !== ZERO && held === ZERO) {
     if (wasOpened) return leave('closed_here');

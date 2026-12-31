@@ -190,6 +190,7 @@ class Copy {
   }
   async step(): Promise<Wants> {
     const { wants, over } = await this.look();
+    let isOut = false;
     for (const market of this.held.keys()) expect(wants.map((one) => one.market)).toContain(market);
     for (const { market, size, id, opensUntil } of wants) {
       const [has, want] = [this.held.get(market) ?? ZERO, $(size)];
@@ -201,9 +202,12 @@ class Copy {
         this.sent.set(market, Number(id.split(':').at(-1)));
       }
       if (over) expect(want).toBe(ZERO);
+      isOut ||= has !== ZERO && want === ZERO;
       if (want === ZERO) this.held.delete(market);
       else this.held.set(market, want);
     }
+    // As svc-trade does it: once something is gone it asks again, and a turn goes on from there.
+    if (isOut && !over) return this.step();
     return { ...(this.says ?? (await this.look())) };
   }
   has(market: string): string {
@@ -361,8 +365,8 @@ it.each(['one trade', 'two trades'])('goes along when they turn in %s, with next
   later(5);
   await copy.look();
   expect(copy.says?.wants).toMatchObject([{ market: 'BTC', size: '0' }]);
-  copy.held.clear();
   // The long is gone, and with it its stop.
+  copy.held.clear();
   copy.left = '100';
   await copy.step();
   expect(Number(copy.has('BTC'))).toBeCloseTo(-long, 0);

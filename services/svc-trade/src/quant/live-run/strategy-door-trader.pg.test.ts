@@ -230,6 +230,11 @@ describe('the door to following a trader', () => {
     const second = await begin(w, caller, asked(w, randomUUID()));
     expect([first.run.traderAddress, second.run.traderAddress]).toEqual([one, other]);
     expect((await caller.list({})).runs).toHaveLength(2);
+    // Whatever a service of ours does wrong one day, the database lets nobody have two of the same.
+    const { runId } = second.run;
+    await expect(
+      db.sql`UPDATE trade.quant_signal_runs SET trader = ${one!}, holds_trader = ${one!} WHERE user_id = ${w.userId} AND run_id = ${runId}`,
+    ).rejects.toThrow(/quant_signal_runs_one_copy_ux/);
   });
 
   // Catches: one number for two things, so that a yes to one trader starts another.

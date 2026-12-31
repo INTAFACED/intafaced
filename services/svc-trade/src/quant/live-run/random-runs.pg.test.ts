@@ -25,6 +25,7 @@ import {
   madeUpTrader,
   Pause,
   shownTerms,
+  traderOf,
   signalWorld,
   type MadeUpTrader,
   type SignalWorld,
@@ -520,13 +521,16 @@ class Story {
     const known = this.traders.get(id);
     if (known) return { ...known, followId: id };
     const least = Math.min(Number(limits.dailyLoss), Number(limits.totalLoss));
-    const shown = shownTerms({
-      money,
-      stop: String(Number(stopPercent) / 100),
-      mostLeverage: this.r.one(LEVERAGE)!,
-      mostPerMarket: this.r.one(PER_MARKET)!,
-      mostLoss: String(Math.min(0.5, least / Number(money))),
-    });
+    const shown = shownTerms(
+      {
+        money,
+        stop: String(Number(stopPercent) / 100),
+        mostLeverage: this.r.one(LEVERAGE)!,
+        mostPerMarket: this.r.one(PER_MARKET)!,
+        mostLoss: String(Math.min(0.5, least / Number(money))),
+      },
+      traderOf(id),
+    );
     const trader = madeUpTrader(id);
     trader.of(this.w.now);
     this.traders.set(id, { trader, shown });

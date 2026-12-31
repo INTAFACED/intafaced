@@ -602,7 +602,7 @@ export function signalWorld(
   };
 }
 /** Another address for every follow, unless a test wants two follows of one trader. */
-export const traderOf = (followId: string): string => `0x${followId.replaceAll('-', '').toLowerCase().padEnd(40, '0')}`;
+export const traderOf = (followId: string): string => `0x${followId.replaceAll('-', '').toLowerCase()}00000000`;
 export const shownTerms = (over: Partial<Shown['terms']> = {}, trader = `0x${'ab'.repeat(20)}`): Shown => ({
   trader,
   verdict: 'would_have_made',

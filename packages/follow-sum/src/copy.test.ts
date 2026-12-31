@@ -35,6 +35,8 @@ function live(seed: number, stop: Amount | null = null) {
         return sum + max(ZERO, mul(part, away, 'ceil')) + feeOn(mul(part, at, 'ceil'), $('4.5'));
       }, all);
     }, ZERO);
+  const roomNow = (have: Amount, atMs: number): Amount =>
+    min(have, terms.money) - (terms.money - mul(terms.money, terms.mostLoss, 'floor')) - taken(atMs);
   const mark = (coin: string, atMs: number): Amount => {
     const known = coins.get(coin)?.prices.last(atMs);
     const now = seen.get(coin);
@@ -69,13 +71,23 @@ function live(seed: number, stop: Amount | null = null) {
       have,
       market: about.market,
       mayOpen: true,
-      left: stop && min(have, terms.money) - (terms.money - mul(terms.money, terms.mostLoss, 'floor')) - taken(fill.atMs),
+      left: stop && roomNow(have, fill.atMs),
       others: [...held].flatMap(([coin, size]) => {
         const other = coins.get(coin);
         const worth = mul(size < ZERO ? -size : size, mark(coin, fill.atMs), 'ceil');
         return coin === fill.coin || !other || size === ZERO ? [] : [{ worth, market: other.market }];
       }),
     };
+    const turns = isTurn(had, now.theirs);
+    if (turns) {
+      // What is held goes first, and with it its stop. Only then is it said how much to hold on the other side.
+      expect(decided(now, about2, terms)).toBe(now);
+      stops.set(fill.coin, []);
+      const away = had > ZERO ? mark(fill.coin, fill.atMs) - fill.price : fill.price - mark(fill.coin, fill.atMs);
+      const out = max(ZERO, mul(abs(had), away, 'ceil')) + feeOn(mul(abs(had), fill.price, 'ceil'), $('4.5'));
+      held.set(fill.coin, ZERO);
+      Object.assign(about2, { held: ZERO, left: stop && roomNow(have, fill.atMs) - out });
+    }
     const got = decided(now, about2, terms);
     // Written down and read again it is the same, and so is a second answer about the same trade.
     expect(decided(got, { ...about2, held: got.want ?? ZERO, have: have * 2n }, terms)).toEqual(got);

@@ -565,12 +565,12 @@ export function run(
       const bar = about.prices.across(atMs, atMs + 1)?.[0];
       return bar ? all + mul(abs(held), bar.high - bar.low, 'ceil') : all;
     }, ZERO);
-  /** What all stops together can take from here, with the fee of the way out. `without`: it is closed first, so its stops go. */
-  const atStops = (without: Mine | null): Amount => {
+  /** What all stops together can take from here, with the fee of the way out. `closes`: it is closed first and at that price, before any stop of it. */
+  const atStops = (closes: { readonly one: Mine; readonly at: Amount } | null): Amount => {
     let all = ZERO;
     for (const one of open) {
-      if (one === without) continue;
-      const { held, price, stops, about } = one;
+      const { held, price, about } = one;
+      const stops = one === closes?.one ? [{ size: abs(held), at: closes.at }] : one.stops;
       let rest = abs(held);
       for (const { size, at } of stops) {
         const taken = min(size, rest);
@@ -777,7 +777,7 @@ export function run(
           return (
             min(worthNow(atMs) + off, money) -
             (money - mul(money, terms.mostLoss, 'floor')) -
-            atStops(isTurn(one.held, copied) ? one : null)
+            atStops(isTurn(one.held, copied) ? { one, at: middle } : null)
           );
         },
         terms,
