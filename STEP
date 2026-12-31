@@ -1,20 +1,17 @@
 await page.goto('https://app.local-test.invalid/trade/futures'); await page.waitForTimeout(7000);
 const size = async () => (await page.locator('tr, [role=row]').filter({hasText:'ETH'}).filter({hasText:'Half'}).first().innerText()).replace(/\s+/g,' ');
 const d = () => page.locator('[role=dialog], [popover]:popover-open, .review').filter({hasText:/ETH/}).last();
-const out = [];
-const jump = (ms) => page.evaluate((ms) => { const real = window.__realNow || (window.__realNow = Date.now.bind(Date)); Date.now = () => real() + ms; }, ms);
-const back = () => page.evaluate(() => { if (window.__realNow) Date.now = window.__realNow; });
-for (const [ms, label] of [[45000,'close, 45s late'],[75000,'close, 75s late']]) {
-  out.push(label+' before: '+await size());
-  await page.getByRole('button',{name:'Half'}).first().click(); await page.waitForTimeout(2500);
-  const go = page.getByRole('button',{name:/Confirm close half/});
-  await jump(ms);
-  out.push(label+' button disabled: '+await go.isDisabled());
-  await go.click(); await page.waitForTimeout(600);
-  await t.snap('late-'+ms);
-  out.push(label+' says: '+(await d().innerText()).replace(/\n+/g,' | ').slice(0,500));
-  await back(); await page.waitForTimeout(6000);
-  await page.keyboard.press('Escape'); await page.waitForTimeout(2000);
-  out.push(label+' after: '+await size());
-}
+const out = ['before: '+await size()];
+const r = await t.long('ETH', 200, { stop:false, send:false });
+out.push('review: '+String(typeof r === 'string' ? r : JSON.stringify(r)).replace(/\n+/g,' | ').slice(0,250));
+await page.evaluate(() => { const real = Date.now.bind(Date); window.__realNow = real; Date.now = () => real() + 45000; });
+const go = page.getByRole('button',{name:/^Confirm/}).last();
+out.push('disabled: '+await go.isDisabled()+' label: '+(await go.innerText()).replace(/\n/g,' '));
+await go.click(); await page.waitForTimeout(800);
+await t.snap('late-open-45s');
+out.push('says: '+(await page.locator('body').innerText()).match(/Not sent[^\n]*/g)?.join('; '));
+await page.evaluate(() => { Date.now = window.__realNow; });
+await page.waitForTimeout(5000);
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+out.push('after: '+await size());
 return out.join('\n');
