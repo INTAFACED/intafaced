@@ -332,6 +332,14 @@ impl Server {
             while !inside_close_trigger.load(Relaxed) {
                 match server.accept() {
                     Ok((sock, _)) => {
+                        // The connection task receives a complete request before it reaches a service.
+                        let control = match sock.try_clone() {
+                            Ok(s) => s,
+                            Err(_) => continue,
+                        };
+                        if control.set_timeouts(Some(client::READ_IDLE)).is_err() {
+                            continue;
+                        }
                         let messages = inside_messages.clone();
                         let ssl = ssl.clone();
                         let mut sock = Some(sock);
@@ -369,7 +377,7 @@ impl Server {
                                         Err(_) => return,
                                     };
 
-                                    if timeouts.set_timeouts(None).is_err() {
+                                    if timeouts.set_timeouts(Some(client::READ_IDLE)).is_err() {
                                         return;
                                     }
 
@@ -383,7 +391,8 @@ impl Server {
                                 Some(_ssl) => unreachable!(),
                             };
 
-                            let client = ClientConnection::new(write_closable, read_closable);
+                            let client =
+                                ClientConnection::new(write_closable, read_closable, control);
 
                             // Synchronization is needed for HTTPS requests to avoid a deadlock
                             if client.secure() {

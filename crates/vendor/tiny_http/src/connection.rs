@@ -100,11 +100,6 @@ impl Connection {
     }
 
     /// Sets the read and write timeouts of the underlying socket.
-    #[cfg(any(
-        feature = "ssl-openssl",
-        feature = "ssl-rustls",
-        feature = "ssl-native-tls"
-    ))]
     pub(crate) fn set_timeouts(&self, timeout: Option<std::time::Duration>) -> std::io::Result<()> {
         match self {
             Self::Tcp(s) => {
