@@ -1,13 +1,7 @@
-const before = await page.locator('.gr-list.last .gr-row:not(.gr-way)').count();
-await page.locator('.gr-ideas').getByText('One hour with me 120').click();
-await page.waitForTimeout(1500);
 const val = await page.locator('.gr-sell input').inputValue();
-const focused = await page.evaluate(() => document.activeElement?.tagName);
-await t.snap('gp-idea');
-const mid = await page.locator('.gr-main').innerText();
+const links = await page.locator('button.gr-row', { hasText: 'a month' }).count();
+const under = await page.locator('.gr-sell').innerText();
 await page.locator('.gr-sell input').fill('');
-await page.locator('.gr-list').getByRole('button', { name: /Morning calls/ }).click();
+await page.getByRole('button', { name: /^M Morning calls 1 member/ }).click();
 await page.waitForTimeout(3000);
-const offer = await page.locator('.gr').first().innerText();
-await page.getByRole('button', { name: /Open the group|Open Discord|the chat|See the group/i }).first().click().catch(e=>console.log('nochat'));
-return { before, val, focused, mid: mid.slice(-400), offer: offer.slice(0,900), btns: JSON.stringify(await kit.pressable(page)).slice(-600) };
+return { val, links, under, offer: (await page.locator('.gr').first().innerText()).slice(0,900), btns: JSON.stringify(await kit.pressable(page)).slice(-500) };
