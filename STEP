@@ -4,9 +4,7 @@ const hold = async (p, name) => { const b = p.getByRole('button', { name }).filt
 const enter = async (p) => { await p.goto(kit.PUBLIC + '/login?redirect=/uc/account'); await p.waitForTimeout(3500); await p.getByLabel('Email, phone or handle').first().fill(globalThis.me_); await p.getByRole('button', { name: 'Passkey', exact: true }).click(); await p.waitForTimeout(5000); const on = p.getByRole('button', { name: /^(Go on|Continue)/ }); if (await on.count()) await on.first().click(); await p.waitForTimeout(5000); };
 const books = async (label) => { const s = (await W.tool('/standing', { owner: me.id })).body; out.push(label + ': free ' + s.free + ', beside ' + s.beside); };
 const vis = (p, name) => p.getByRole('button', { name }).filter({ visible: true }).first();
-globalThis.ph ??= await home('phone');
-await Promise.all([[page, t], [ph.page, ph]].map(([p, k], i) => tried(i ? 'phone' : 'laptop', async () => {
-  await p.goto(kit.PUBLIC + '/my/ai'); await p.waitForTimeout(6000); await k.snap('ai-first'); 
-  if (i) { await p.mouse.wheel(0, 900); await p.waitForTimeout(700); await k.snap('ai-first-low'); }
-  await vis(p, 'SOL').click(); await p.waitForTimeout(2500); await k.snap('ai-sol'); return p.url(); }, k)));
-return out.join('\n');
+const seen = [];
+page.on('response', async (r) => { const u = r.url(); if (/candle|klines|info/i.test(u)) seen.push(r.status() + ' ' + u.slice(0, 160) + ' ' + (r.request().postData() ?? '').slice(0, 160) + ' -> ' + (await r.text().catch(() => '')).slice(0, 120)); });
+await tried('laptop', async () => { await page.goto(kit.PUBLIC + '/my/ai'); await page.waitForTimeout(6000); return page.locator('.ai-days svg').count(); });
+return out.join('\n') + '\n' + seen.slice(0, 14).join('\n');
