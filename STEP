@@ -1,1 +1,1 @@
-const x=await B(); print(new Date().toISOString(), x.match(/It has (made|lost).{0,260}/)?.[0], '|', x.match(/What it did 0.{0,400}/)?.[0], '|', x.match(/What it left out.{0,300}/)?.[0]); await t.snap('next-still');
+const x=await B(); print(new Date().toISOString(), String(kit.clock).slice(0,900)); print(x.match(/It has (made|lost).{0,170}/)?.[0], '|', x.match(/What it left out.{0,300}/)?.[0]);
