@@ -77,7 +77,7 @@ class Frozen extends Set<string> {
     return super.delete(id);
   }
   override clear(): void {
-    for (const id of [...this]) this.delete(id);
+    this.forEach((id) => this.delete(id));
   }
 }
 /** A real Postgres, a real chain, the real service, the practice town beside it, and a stand-in for who people are, which believes the front door alone. */
