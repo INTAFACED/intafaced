@@ -1,6 +1,6 @@
-const rnd=()=>Buffer.from(crypto.getRandomValues(new Uint8Array(9))).toString('base64url');
-globalThis.who={email:`look${Date.now()}@local-test.invalid`, handle:`look${Date.now().toString(36)}`, password:`TEST-${rnd()}-9a`};
-await page.context().clearCookies(); await page.evaluate(()=>{localStorage.clear(); sessionStorage.clear();});
-await kit.signUp(t, globalThis.who);
-await page.waitForTimeout(3000); await t.snap('new-person');
-return page.url().replace(/\?.*/,'')+'\n'+(await page.evaluate(()=>document.body.innerText.slice(0,600))).replace(/0x[0-9a-fA-F…]+/g,'[w]');
+const cdp=await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+globalThis.cdp=cdp;
+await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Add a passkey',exact:true}).first().click(); await page.waitForTimeout(4000); await t.snap('passkey-added');
+return (await page.evaluate(()=>document.body.innerText.slice(0,1200))).replace(/0x[0-9a-fA-F…]+/g,'[w]');
