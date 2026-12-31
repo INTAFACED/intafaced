@@ -790,7 +790,8 @@ fn a_due_rule_prepares_one_move_for_the_weeks_profit_less_what_was_paid_up_to_it
         record(&b, ADA, &key, OWNER, "3", "100").code(),
         "bank.pay_yourself_conflict"
     );
-    b.trade.answers(realised("90", &[(OWNER, "90")]));
+    // The same $90 of new earnings, reported from the start of the rule.
+    b.trade.answers(realised("270", &[(OWNER, "270")]));
     set_now("2026-11-27T00:00:00Z");
     assert_eq!(
         run_due(&b, Some("svc-bank"), r#"{"limit":10}"#).1,
@@ -1476,4 +1477,122 @@ fn a_clock_that_returns_late_reads_each_friday_in_order() {
         assert_eq!(b.trade.asked().last().unwrap().2, Some(at(end)));
     }
     assert!(moves(&db, ADA).is_empty());
+}
+
+#[test]
+fn a_missing_wallet_keeps_the_week_due_until_its_owner_chooses_another() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-17T10:00:00Z");
+    call(
+        &b,
+        ADA,
+        "payYourself.setRule",
+        r#"{"weekday":"friday","cap":"25","earnings":"share"}"#,
+    )
+    .ok();
+    let run = || {
+        b.door
+            .automations_deps(clock(), pay_yourself::run_weekly)
+            .unwrap()
+    };
+    b.trade.answers(realised("-5", &[(OWNER, "-5")]));
+    set_now("2026-11-20T00:00:01Z");
+    run();
+    b.trade.answers(realised("100", &[(OTHER_OWNER, "100")]));
+    set_now("2026-11-27T00:00:01Z");
+    run();
+    assert!(moves(&db, ADA).is_empty());
+    let status = summary(&b, ADA);
+    assert_eq!(field(&status, "paydayUnread"), Json::Bool(true));
+    assert_eq!(
+        field(&status, "paydayWallets"),
+        Json::Array(vec![Json::str(OTHER_OWNER)])
+    );
+    assert_eq!(
+        field(&field(&status, "rule"), "earningOwner"),
+        Json::str(OWNER)
+    );
+    let choose = |wallet: &str| {
+        call(
+            &b,
+            ADA,
+            "payYourself.setRule",
+            &format!(r#"{{"weekday":"friday","cap":"25","earnings":"share","owner":"{wallet}"}}"#),
+        )
+    };
+    assert_ne!(choose(OWNER).code(), "ok");
+    choose(OTHER_OWNER).ok();
+    run();
+    assert_eq!(moves(&db, ADA)[0].3, "26.00");
+    let status = summary(&b, ADA);
+    assert_eq!(field(&status, "paydayUnread"), Json::Bool(false));
+    let Json::Array(rows) = field(&status, "moves") else {
+        panic!("missing proposal")
+    };
+    assert_eq!(field(&rows[0], "owner"), Json::str(OTHER_OWNER));
+    assert_eq!(
+        field(&rows[0], "windowTo"),
+        Json::str("2026-11-27T00:00:00.000Z")
+    );
+    b.trade.answers(realised("100", &[(OWNER, "100")]));
+    assert_ne!(choose(OWNER).code(), "ok");
+}
+
+#[test]
+fn an_older_cap_counts_the_same_net_results_across_weeks_including_a_loss() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-17T10:00:00Z");
+    set_rule(&b, ADA, "friday", "50").ok();
+    b.trade.answers(realised("-25", &[(OWNER, "-25")]));
+    set_now("2026-11-20T00:00:00Z");
+    assert_eq!(run_due(&b, Some("svc-bank"), r#"{"limit":10}"#).0, 200);
+    assert!(moves(&db, ADA).is_empty());
+    b.trade.answers(realised("75", &[(OWNER, "75")]));
+    set_now("2026-11-27T00:00:00Z");
+    assert_eq!(run_due(&b, Some("svc-bank"), r#"{"limit":10}"#).0, 200);
+    assert_eq!(moves(&db, ADA)[0].3, "50.00");
+    assert_eq!(
+        b.trade.asked().last().unwrap().1,
+        at("2026-11-17T10:00:00Z")
+    );
+    assert_eq!(
+        field(&field(&summary(&b, ADA), "rule"), "rewardedHigh"),
+        Json::str("75")
+    );
+}
+
+#[test]
+fn changing_an_overdue_older_cap_keeps_the_first_friday_and_the_next() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-17T10:00:00Z");
+    set_rule(&b, ADA, "friday", "100").ok();
+    set_now("2026-11-21T10:00:00Z");
+    call(
+        &b,
+        ADA,
+        "payYourself.setRule",
+        r#"{"weekday":"friday","cap":"25","earnings":"share"}"#,
+    )
+    .ok();
+    b.trade.answers(realised("-5", &[(OWNER, "-5")]));
+    b.door
+        .automations_deps(clock(), pay_yourself::run_weekly)
+        .unwrap();
+    assert_eq!(
+        b.trade.asked().last().cloned(),
+        Some((
+            ADA.to_owned(),
+            at("2026-11-17T10:00:00Z"),
+            Some(at("2026-11-20T00:00:00Z"))
+        ))
+    );
+    set_now("2026-11-27T00:00:01Z");
+    b.trade.answers(realised("20", &[(OWNER, "20")]));
+    b.door
+        .automations_deps(clock(), pay_yourself::run_weekly)
+        .unwrap();
+    assert_eq!(moves(&db, ADA)[0].3, "6.00");
 }

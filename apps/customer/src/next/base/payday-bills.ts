@@ -43,7 +43,9 @@ export function paydayLimit(
 export function matchesPayday(plan: PaydayPlan, key: string, owner: string, amount: string): boolean {
   return (
     plan.weekly === true &&
-    (plan.rule?.earnings === 'fixed' || plan.rule?.earnings === 'share') &&
+    (plan.rule?.earnings === 'fixed' ||
+      plan.rule?.earnings === 'share' ||
+      (plan.rule?.earnings === 'legacy' && plan.rule.earningOwner?.toLowerCase() === owner.toLowerCase())) &&
     plan.moves.some(
       (m) =>
         m.status === 'prepared' &&
@@ -68,5 +70,5 @@ export function dailyWinPrompt(plan: Known<PaydayPlan>): boolean | 'loading' {
   if (plan.is === 'loading') return 'loading';
   if (plan.is !== 'known') return false;
   const { weekly, rule } = plan.value;
-  return !weekly || !rule || rule.earnings === 'legacy';
+  return !weekly || !rule || (rule.earnings === 'legacy' && !rule.earningOwner);
 }
