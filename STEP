@@ -1,4 +1,10 @@
-const b=globalThis.b;
-const short=(await b.page.locator('body').innerText()).match(/Receipt …\w+/)?.[0];
-await b.page.getByRole('button',{name:/Receipt/}).first().click().catch(e=>0); await b.page.waitForTimeout(1500); await b.snap('b-receipt-whole');
-return short+' => '+(await b.page.locator('body').innerText()).slice(90,900);
+const c = await kit.another('phone'); globalThis.c=c;
+await c.out(50);
+const p = await home('phone'); globalThis.p=p;
+await p.page.goto('https://app.local-test.invalid/my/till'); await p.page.waitForTimeout(8000); await p.snap('till-phone0');
+await p.page.getByRole('textbox',{name:'Amount in dollars'}).fill('7.25');
+await p.page.getByPlaceholder('Coffee and a pastry').fill('Test pastry');
+await p.page.getByRole('button',{name:'Show code'}).click(); await p.page.waitForTimeout(5000); await p.snap('till-phone-code');
+const sale=p.page.url();
+await c.page.goto(sale.replace('/sale/','/pay/')); await c.page.waitForTimeout(9000); await c.snap('buyer-phone');
+return sale+'\n'+(await c.page.locator('body').innerText()).slice(0,900)+'\n---\n'+(await p.page.locator('body').innerText()).slice(0,900);
