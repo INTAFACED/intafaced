@@ -294,7 +294,7 @@ export const NOTIFY_SET_MUTE = defineProcedure({
   name: 'notify.notify.setMute',
   kind: 'mutation',
   path: 'notify.setMute',
-  access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
+  access: { caller: 'scope', scope: 'notify:write', keys: 'only_tighter', module: 'notify' },
   refusals: {},
   input: z.object({ channel: z.enum(['email', 'push', 'sms']), muted: z.boolean() }),
   output: z.array(
@@ -611,7 +611,7 @@ export const NOTIFY_SET_CATEGORY_PREF = defineProcedure({
   name: 'notify.notify.setCategoryPref',
   kind: 'mutation',
   path: 'notify.setCategoryPref',
-  access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
+  access: { caller: 'scope', scope: 'notify:write', keys: 'only_tighter', module: 'notify' },
   refusals: {},
   input: z.object({
     category: z.string().min(1).max(32),

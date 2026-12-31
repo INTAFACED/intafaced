@@ -4044,7 +4044,7 @@
     },
     {
       "t": "enum",
-      "values": ["reserve", "cancel", "resume", "release"]
+      "values": ["reserve", "cancel", "resume", "release", "preview"]
     },
     {
       "t": "string",
@@ -4213,14 +4213,16 @@
         ["debit", 481],
         ["fee", 497],
         ["firstMs", 498],
-        ["times", 494],
+        ["times", 506],
         ["cadence", 499],
         ["source", 503],
         ["reference", 505],
         ["previousPayment", 480],
         ["previousInvoice", 505],
         ["invoiceDueDay", 505],
-        ["billLabel", 507]
+        ["billLabel", 507],
+        ["timeZone", 505],
+        ["nextMs", 505]
       ]
     },
     {
@@ -4346,6 +4348,23 @@
         ["minor", 481],
         ["action", 518]
       ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["monthlyPlan", 3],
+        ["skip", 3]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [["id", 3]],
+      "catchall": "strict"
+    },
+    {
+      "t": "union",
+      "options": [521, 522]
     }
   ],
   "inputs": {
@@ -4454,7 +4473,7 @@
     "cards.payBill": 484,
     "cards.changeLimits": 491,
     "cards.sample": 493,
-    "bankPay.cancel": 482,
+    "bankPay.cancel": 523,
     "bankPay.quote": 500,
     "bankPay.save": 501,
     "bankPay.schedule": 502,

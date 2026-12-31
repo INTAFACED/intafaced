@@ -6,6 +6,7 @@ import type {
   Group,
   Member,
   Morning,
+  MovedFor,
   Needs,
   Offer,
   OwnAddress,
@@ -38,6 +39,7 @@ import {
   isSold,
   isStray,
   isUnsigned,
+  NOBODY,
   payingOf,
   priceOf,
   toSignOf,
@@ -116,7 +118,7 @@ export async function backOf(app: App, b: PaymentRow, pay: PaymentRow): Promise<
     id: b.given ?? b.id,
     payment: pay.id,
     amount: toAmount(isIn(b) ? cameUnits(b) : BigInt(b.units)),
-    to: who?.name ?? 'Somebody',
+    to: who?.name ?? NOBODY,
     ...said,
     final: b.outcome !== null,
     transaction: transactionOf(app, b.seen_tx),
@@ -422,6 +424,28 @@ export const cameOf = (app: App, { w, p, at, back, coming, backAt }: Line): Came
   transaction: transactionOf(app, p.seen_tx),
   left: toAmount(cameUnits(p) - back - coming),
 });
+const MOST_MOVED = 2_000;
+/**
+ * What the newest transactions of this person were. Only one that somebody had said yes to here has a name, or whoever sends money by themselves would
+ * have it stand as a sale.
+ */
+export async function movedOf({ sql }: App, me: string): Promise<{ moved: MovedFor[] }> {
+  const rows = await sql<{ hash: string; back: boolean; sells: boolean; buyer: string; seller: string | null; title: string }[]>`
+    SELECT p.seen_tx AS hash, p.kind = 'back' AS back, o.owner = ${me} AS sells, m.name AS buyer,
+      coalesce(o.shop, '@' || l.handle) AS seller, o.title
+    FROM members m JOIN offers o ON o.id = m.offer_id JOIN payments p ON p.member_id = m.id LEFT JOIN people l ON l.user_id = o.owner
+    WHERE (o.owner = ${me} OR m.user_id = ${me}) AND p.kind IN ('pay', 'back') AND p.seen_tx IS NOT NULL AND p.signature IS NOT NULL
+      AND (p.outcome = 'paid' OR (p.outcome IS NULL AND p.seen = 'paid'))
+    ORDER BY p.seen_at DESC, p.id LIMIT ${MOST_MOVED}`;
+  return {
+    moved: rows.map(({ hash, back, sells, buyer, seller, title }) => ({
+      hash,
+      did: sells ? (back ? 'gave_back' : 'sold') : back ? 'got_back' : 'bought',
+      who: !sells ? seller : buyer === NOBODY ? null : buyer,
+      for: title,
+    })),
+  };
+}
 const QUARTER = 900n,
   MOST_GO = 50;
 type Goes = Ahead['goes'][number];

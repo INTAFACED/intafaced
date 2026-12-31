@@ -3,7 +3,7 @@ import type { ApiClient } from '../../../../shared/api';
 import { transactionOf } from '../../../ui/glass/what-for.tsx';
 import { passedOf } from '../../money/lists.ts';
 import { OFF, wardSays } from '../../pay/limit-says.ts';
-import { createLimits, NOT_NOW } from './index.ts';
+import { createLimits, NOT_NOW, signedOf } from './index.ts';
 
 const AT = '2026-12-31T04:00:00.000Z',
   TX = `0x${'ab'.repeat(32)}`,
@@ -75,11 +75,19 @@ const ward = {
 // Catches: "$300 can still leave" worked out here, while $250 is kept free for tonight and the service refuses $51.
 it('says how much can leave as the service decides it, and shows only what hasn’t left', async () => {
   const later = receipt({ id: 'get-paid/2', state: 'later', validFrom: '2027-01-31T04:00:00.000Z', fact: null });
-  const { engine, settle } = room({ '/v1/open': { ok: true, data: { ward, open: [receipt(), later] } } });
+  const { engine, settle } = room({ '/v1/open': { ok: true, data: { ward, open: [receipt(), later], signed: [] } } });
   engine.ward.read();
   await settle();
   expect(engine.ward.read()).toMatchObject({ is: 'known', value: { day: '1000', wentOut: '700', left: '50', offSince: null } });
   expect(engine.open.read()).toMatchObject({ value: [{ id: 'get-paid/2', state: 'later', from: Date.parse('2027-01-31T04:00:00.000Z') }] });
+});
+
+// Catches: "nothing can still go" about money that somebody else can hand in.
+it('shows what the wallet signed and no part of the app promised: to whom, how much and until when', () => {
+  const one = { id: 'signed/1', wallet: WALLET, to: `0x${'22'.repeat(20)}`, amount: '700', validFrom: null, diesAt: AT, signedAt: AT },
+    at = Date.parse(AT);
+  expect(signedOf(one, at - 1)).toMatchObject({ kind: 'signed', payee: '0x2222…2222', amount: '700', state: 'on its way', until: at });
+  expect(signedOf({ ...one, validFrom: AT }, at - 1)).toMatchObject({ state: 'later', from: at });
 });
 
 // Catches: a payment to an address that is refused with another figure than the one that goes, or only once it has been signed.

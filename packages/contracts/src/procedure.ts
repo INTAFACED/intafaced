@@ -25,6 +25,13 @@ export interface HttpTransport {
   readonly params?: z.ZodObject<Record<string, z.ZodString>>;
 }
 
+/**
+ * What a program's key may do with a call that a person may make: `never`; `only_tighter`, and then the service compares with what stands
+ * (`onlyThePersonLoosens`); or `any`, because nothing it does can loosen a limit or silence a warning. `keys-never-loosen.test.ts` asks every new
+ * call for one of them.
+ */
+export type KeysMay = 'never' | 'only_tighter' | 'any';
+
 export type Access =
   | { readonly caller: 'public' }
   | { readonly caller: 'jurisdiction'; readonly module: ModuleId; readonly plane?: Plane }
@@ -36,6 +43,7 @@ export type Access =
       readonly tier?: KycTier;
       readonly person?: boolean;
       readonly ownSession?: string;
+      readonly keys?: KeysMay;
       readonly check?: string;
     }
   | {

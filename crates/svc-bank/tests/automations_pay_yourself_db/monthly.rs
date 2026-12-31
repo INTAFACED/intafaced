@@ -1,0 +1,334 @@
+//! A person's original calendar and consent survive repeats, pauses and retries.
+use crate::bank_orders_db::PretendBank;
+use crate::card_ops_kit::{CUSTOMER, HOLDER, Kit, OTHER, Opts, call, text, uuid, with_clock};
+use service_kit::{
+    json::Json,
+    time::{Instant, zod_datetime},
+};
+use std::cell::Cell;
+use svc_bank::transfers::{
+    Wiring,
+    ports::{LockState, MemoryIdentity, Pauses},
+};
+
+thread_local! { static CLOCK: Cell<i64> = const {Cell::new(0)}; }
+fn at(date: &str) -> i64 {
+    zod_datetime(date, false).unwrap().0
+}
+fn clock() -> Instant {
+    Instant(CLOCK.get())
+}
+fn identity(mut k: Kit, pauses: Vec<(i64, Option<i64>)>, frozen: bool) -> Kit {
+    let lock = MemoryIdentity::default();
+    lock.set_lock(
+        HOLDER,
+        LockState {
+            self_frozen: frozen,
+            ..LockState::default()
+        },
+    );
+    lock.pauses.lock().unwrap().insert(
+        HOLDER.into(),
+        Pauses {
+            observed: clock().0,
+            periods: pauses,
+        },
+    );
+    k.door = k.door.with_transfers(Wiring {
+        recipients: Box::<MemoryIdentity>::default(),
+        lock: Box::new(lock),
+        extras: Box::<MemoryIdentity>::default(),
+        bus: Box::new(k.bus.clone()),
+        ..Wiring::none()
+    });
+    k
+}
+fn setup(bank: &PretendBank, enabled: bool) -> Option<(Kit, String)> {
+    CLOCK.set(at("2027-01-01T00:00:00Z"));
+    let mut env = bank.settings();
+    if enabled {
+        env.insert("BANK_MONTHLY_BILLS".into(), "on".into());
+    }
+    let mut k = with_clock(Opts::default(), env, clock)?;
+    k.door = k.door.with_transfers(Wiring {
+        recipients: Box::<MemoryIdentity>::default(),
+        lock: Box::<MemoryIdentity>::default(),
+        extras: Box::<MemoryIdentity>::default(),
+        bus: Box::new(k.bus.clone()),
+        ..Wiring::none()
+    });
+    let payee = uuid();
+    call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.save",
+        &Json::obj([
+            ("id", Json::str(&payee)),
+            ("country", Json::str("US")),
+            ("name", Json::str("Test Apartment")),
+            ("account", Json::str("0000000001")),
+            ("bank", Json::str("000000000")),
+        ]),
+    )
+    .ok();
+    Some((k, payee))
+}
+fn rent(id: &str, payee: &str, amount: &str) -> Json {
+    Json::obj([
+        ("id", Json::str(id)),
+        ("payee", Json::str(payee)),
+        ("minor", Json::str(amount)),
+        ("debit", Json::str(amount)),
+        ("currency", Json::str("USD")),
+        ("fee", Json::str("0")),
+        ("cadence", Json::str("monthly")),
+        ("times", Json::str("ongoing")),
+        ("source", Json::str("bill")),
+        ("billLabel", Json::str("Rent")),
+        ("timeZone", Json::str("Europe/Berlin")),
+        ("firstMs", Json::str(at("2027-01-30T23:10:00Z").to_string())),
+        ("nextMs", Json::str(at("2027-02-27T23:10:00Z").to_string())),
+    ])
+}
+fn change(j: &Json, key: &str, value: &str) -> Json {
+    let mut j = j.clone();
+    if let Json::Object(fields) = &mut j {
+        fields.retain(|(name, _)| name != key);
+        fields.push((key.to_owned(), Json::str(value)));
+    }
+    j
+}
+fn orders(k: &Kit) -> Vec<Json> {
+    let Json::Array(rows) = call(k, HOLDER, CUSTOMER, "bankPay.orders", &Json::Null).ok() else {
+        panic!()
+    };
+    rows
+}
+fn run(k: &Kit, date: &str) {
+    CLOCK.set(at(date));
+    k.door.run_bank_orders().unwrap();
+}
+
+#[test]
+fn one_approved_rent_returns_to_the_31st_and_a_retried_skip_never_skips_march() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank, true) else {
+        return;
+    };
+    k.money().fund(HOLDER, None, "USDC", "3000");
+    let plan = uuid();
+    let instruction = rent(&plan, &payee, "120001");
+    for _ in 0..2 {
+        let first = call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &instruction).ok();
+        assert_eq!(text(&first, "stage"), "reserved");
+        assert_eq!(text(&first, "times"), "ongoing");
+        let monthly = first.get("monthly").unwrap();
+        assert_eq!(text(monthly, "day"), "31");
+        assert_eq!(text(monthly, "nextMs"), text(&instruction, "nextMs"));
+    }
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "1799.99");
+    for changed in [
+        rent(&plan, &payee, "120002"),
+        change(&instruction, "id", &uuid()),
+        change(&instruction, "timeZone", "Europe/Paris"),
+        change(&instruction, "payee", &uuid()),
+        change(
+            &instruction,
+            "firstMs",
+            &at("2027-01-29T23:10:00Z").to_string(),
+        ),
+    ] {
+        assert_ne!(
+            call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &changed).0,
+            200
+        );
+    }
+    run(&k, "2027-01-30T23:10:00Z");
+    // Restart after the bank recorded the transfer but its reply was lost.
+    // The owner already sees February. The clock moves backwards first.
+    let february = text(&orders(&k)[0], "id");
+    k.db.client()
+        .execute(
+            "UPDATE bank.bank_orders SET stage='submitting',retry_ms=0 WHERE id=$1::text::uuid",
+            &[&plan],
+        )
+        .unwrap();
+    run(&k, "2027-01-30T23:09:59Z");
+    run(&k, "2027-01-30T23:10:01Z");
+    let rows = orders(&k);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(text(&rows[1], "stage"), "accepted");
+    assert_eq!(text(&rows[0], "dueMs"), text(&instruction, "nextMs"));
+    let feb = text(&rows[0], "id");
+    assert_eq!(feb, february);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "599.98");
+    let skip = Json::obj([("monthlyPlan", Json::str(&plan)), ("skip", Json::str(&feb))]);
+    assert_ne!(call(&k, OTHER, CUSTOMER, "bankPay.cancel", &skip).0, 200);
+    assert_ne!(
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.cancel",
+            &change(&skip, "skip", &plan)
+        )
+        .0,
+        200
+    );
+    drop(bank);
+    let k = identity(k, vec![], true);
+    let home = call(&k, HOLDER, CUSTOMER, "bankPay.home", &Json::Null).ok();
+    assert_eq!(home.get("monthlyBills"), Some(&Json::Bool(false)));
+    for _ in 0..2 {
+        call(&k, HOLDER, CUSTOMER, "bankPay.cancel", &skip).ok();
+    }
+    let rows = orders(&k);
+    assert_eq!(rows.len(), 3);
+    assert_eq!(
+        text(&rows[0], "dueMs"),
+        at("2027-03-30T22:10:00Z").to_string()
+    );
+    assert_eq!(text(&rows[0], "debit"), "120001");
+    assert_eq!(text(&rows[0], "stage"), "waiting");
+    for _ in 0..2 {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.cancel",
+            &Json::obj([("id", Json::str(&plan))]),
+        )
+        .ok();
+    }
+    for row in orders(&k) {
+        let monthly = row.get("monthly").unwrap();
+        assert_eq!(monthly.get("stopped"), Some(&Json::Bool(true)));
+        assert_eq!(monthly.get("nextMs"), Some(&Json::Null));
+    }
+    run(&k, "2027-04-30T22:10:00Z");
+    assert_eq!(orders(&k).len(), 3);
+}
+
+#[test]
+fn several_months_frozen_never_catch_up_and_a_later_month_can_still_pay() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank, true) else {
+        return;
+    };
+    k.money().fund(HOLDER, None, "USDC", "60");
+    call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.schedule",
+        &rent(&uuid(), &payee, "1001"),
+    )
+    .ok();
+    let begin = at("2027-01-15T00:00:00Z");
+    let end = at("2027-03-01T00:00:00Z");
+    let k = identity(k, vec![(begin, Some(end))], false);
+    for _ in 0..3 {
+        run(&k, "2027-03-01T00:01:00Z");
+    }
+    let rows = orders(&k);
+    assert_eq!(rows.len(), 3);
+    for missed in &rows[1..] {
+        assert_eq!(text(missed, "pause"), end.to_string());
+        assert!(missed.get("leftMs").is_none());
+    }
+    run(&k, "2027-03-30T22:10:01Z");
+    let rows = orders(&k);
+    assert_eq!(rows.len(), 4);
+    assert_eq!(text(&rows[1], "stage"), "accepted");
+    for missed in &rows[2..] {
+        assert!(missed.get("leftMs").is_none());
+    }
+}
+
+#[test]
+fn a_short_month_does_not_end_the_plan_and_a_different_preview_never_starts_one() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank, true) else {
+        return;
+    };
+    let id = uuid();
+    let good = rent(&id, &payee, "120001");
+    for wrong in [
+        change(&good, "nextMs", "1"),
+        change(&good, "timeZone", "BAD/ZONE"),
+        change(&good, "source", "new"),
+        change(&good, "cadence", "once"),
+        change(&good, "currency", "GBP"),
+        change(&good, "minor", "120002"),
+        change(&good, "times", "1"),
+        rent(&id, &payee, "500001"),
+        change(
+            &change(&good, "reference", "RENT-1"),
+            "previousInvoice",
+            "first",
+        ),
+    ] {
+        assert_ne!(
+            call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &wrong).0,
+            200
+        );
+    }
+    CLOCK.set(at("2027-01-30T12:00:00Z"));
+    assert_eq!(
+        call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &good).code(),
+        "bank.personal_transfer_daily_limit_exceeded"
+    );
+    assert!(orders(&k).is_empty());
+    CLOCK.set(at("2027-01-01T00:00:00Z"));
+    assert_eq!(
+        text(
+            &call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &good).ok(),
+            "stage"
+        ),
+        "waiting"
+    );
+    run(&k, "2027-01-30T23:10:01Z");
+    let rows = orders(&k);
+    assert_eq!(text(&rows[1], "stage"), "cancelled");
+    assert_eq!(text(&rows[0], "stage"), "waiting");
+    k.money().fund(HOLDER, None, "USDC", "1200.01");
+    run(&k, "2027-02-27T23:10:01Z");
+    assert_eq!(text(&orders(&k)[1], "stage"), "accepted");
+}
+
+#[test]
+fn monthly_is_opt_in_and_the_calendar_keeps_its_local_time_across_clock_changes() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank, false) else {
+        return;
+    };
+    assert_ne!(
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.schedule",
+            &rent(&uuid(), &payee, "101")
+        )
+        .0,
+        200
+    );
+    assert!(orders(&k).is_empty());
+    for (local, n, utc) in [
+        ("2028-01-31 00:10", 1, "2028-02-28T23:10:00Z"),
+        ("2027-02-28 02:30", 1, "2027-03-28T01:30:00Z"),
+        ("2027-08-31 02:30", 2, "2027-10-31T01:30:00Z"),
+        ("2027-10-01 00:10", 1, "2027-10-31T23:10:00Z"),
+    ] {
+        let due: i64 =
+            k.db.client()
+                .query_one(
+                    "SELECT bank.monthly_due($1::text::timestamp,'Europe/Berlin',$2)",
+                    &[&local, &n],
+                )
+                .unwrap()
+                .get(0);
+        assert_eq!(due, at(utc));
+    }
+}

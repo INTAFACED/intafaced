@@ -142,7 +142,7 @@ export function createGetPaid(
   );
   const look = (...more: string[]): void => {
     const user = userId.read();
-    if (user !== null) deps.again(keyOf(user, 'morning'), ...more.map((what) => keyOf(user, what)));
+    if (user !== null) deps.again(keyOf(user, 'morning'), keyOf(user, 'moved'), ...more.map((what) => keyOf(user, what)));
   };
   const lookSoon = (...more: string[]): void => {
     look(...more);
