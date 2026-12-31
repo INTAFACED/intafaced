@@ -101,11 +101,24 @@ export const unspoken = (text) =>
     .replace(BEARER, `Bearer ${LEFT_OUT}`)
     .replace(SIGNED, LEFT_OUT);
 /** What one step prints, and all of it so far. */
-export const teller = () => {
+export const teller = (wallets = new Set()) => {
   let all = '';
   return {
     print: (...said) => void (all += unspoken(`${said.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}\n`)),
-    said: () => all,
+    said: () => {
+      // The same tester can appear in full or abbreviated on the three layouts.
+      const written = new Set(wallets);
+      for (const address of wallets)
+        for (const [left, right] of [
+          [6, 4],
+          [8, 6],
+          [10, 6],
+        ])
+          written.add(address.slice(0, left) + '…' + address.slice(-right));
+      return all.replace(/0x(?:[0-9a-f]{40}|[0-9a-f]{4,8}…[0-9a-f]{4,6})/gi, (address) =>
+        written.has(address.toLowerCase()) ? '[tester]' : address,
+      );
+    },
   };
 };
 export const why = (e) =>
@@ -438,6 +451,9 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
   const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
     options: {
       protocol: 'ctap2',
+      // For this walk alone: a main key needs a passkey that also keeps a secret.
+      ctap2Version: 'ctap2_1',
+      hasPrf: true,
       transport: 'internal',
       hasResidentKey: true,
       hasUserVerification: true,
@@ -623,6 +639,15 @@ export async function clock(to) {
     ['date', '-u', '-s', at.toISOString()],
   ])
     execFileSync('sudo', ['-n', ...args]);
+}
+/** Somebody whose wallet opens with a passkey, as everybody's on the beta who isn't a walker. */
+export async function owner(size = 'phone', name = 'owner', ready = async () => {}) {
+  const who = freshTester();
+  who.email = `own${who.email.slice(4)}`;
+  const t = await openTester({ size, shotName: (x) => `${name}-${x}.webp` });
+  await ready(t);
+  await signUp(t, who);
+  return Object.assign(t, { who });
 }
 /** Somebody else with an account, a wallet and play money of their own, for a walk that needs two people. */
 export async function another(size = 'laptop', name = 'second') {
