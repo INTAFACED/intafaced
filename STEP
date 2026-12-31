@@ -1,2 +1,5 @@
-await page.getByRole('button',{name:/^Protect your money/}).last().click(); await page.waitForTimeout(9000);
-await t.snap('p2'); const s=(await page.locator('body').innerText()); return { url: page.url(), s: s.slice(s.indexOf('A stolen')>=0?s.indexOf('A stolen'):0).slice(0,2000), p: (await kit.pressable(page)).slice(0,900), inputs: await page.locator('input,textarea').evaluateAll(a=>a.map(e=>e.type+':'+(e.getAttribute('aria-label')||e.placeholder||''))) };
+t = await home('phone'); page = t.page;
+await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(8000);
+if (await page.getByRole('button',{name:/^Protect your money/}).count()) { await page.getByRole('button',{name:/^Protect your money/}).first().click(); await page.waitForTimeout(8000); }
+await t.snap('p3'); const s=(await page.locator('body').innerText()); const i=s.indexOf('A stolen');
+return { s: (i>=0?s.slice(i):s).slice(0,2500), p: (await kit.pressable(page)).slice(0,900) };
