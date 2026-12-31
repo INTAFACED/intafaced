@@ -1,3 +1,4 @@
 globalThis.P = print;
-const p = O.page;
-for (const [name, re, late] of [['at the passkey', /maySign/, 0], ['at the provider', /sign_transaction/, 0], ['while handing in', /embeddedWallet\.send/, 0], ['just after handing in', /embeddedWallet\.send/, 900]]) await chk(print, O, '4 page gone ' + name, async () => { await lookIn(p,'10'); const w = p.waitForRequest((r)=>re.test(r.url()) && r.method()==='POST', { timeout: 25000 }).catch(()=>null); hold(p,box(p),/Hold/).catch(()=>{}); const got = await w; if (late) await new Promise(r=>setTimeout(r,late)); await p.goto('about:blank').catch(()=>{}); await p.waitForTimeout(4000); await p.keyboard.up('Enter').catch(()=>{}); await mine(p); await p.waitForTimeout(9000); return [!!got, (await say(p,330))]; });
+const st = (await O.keep()).state; st.cookies = st.cookies.filter(c=>c.name!=='ifc_rt'); st.origins = [];
+globalThis.L = await kit.openTester({ size:'laptop', state: st, credentials: creds.filter(c=>c.userName==='wallet'), shotName:(x)=>`laptop2-${x}.webp` }); L.address = O.address; await wire(L.ctx); await wrap(L.ctx); await kit.comeIn(L, O.who);
+const q = L.page; q.setDefaultTimeout(20000); await openKept(q); print('LAPTOP', q.url(), await say(q, 900)); print(await btns(q)); await L.snap('1');
