@@ -207,6 +207,13 @@ const inARowOf = (_: string, ...[, n = '', unit = '']: string[]): string =>
 const PLACES = ZONE_NAMES.map((name) => ZONES[name].said).join('|');
 /** Not behind the name of a line: "the 20 EMA has been rising for 5 candles" is no rising price. */
 const NO_LINE = String.raw`(?<!\b(?:ema|sma|ma|average|vwap|rsi|macd|histogram|line|band|volume|atr|adx|mfi|cci|obv|stochastic|funding|slope)(?: (?!(?:and|or|but|when|if|while) )[^\s.;|,]+){0,3} )`;
+/**
+ * Not where a line is what stands "at its lowest", however many words are between: "RSI ( 14 ) is", "RSI is below 30 and". A new subject
+ * after "and" ends it: "RSI is below 30 and price is".
+ */
+const ITS_OWN = '(?:is )?at (?:its|the) (?:lowest|highest) ';
+const AT_ITS_END = String.raw`(?:is |its )?at (?:its|the) (lowest|highest) (?:price |level )?(?:since|in|for|of) (?:the last )?(\d+) (day|hour|candle)\b`;
+const NOT_ITS_OWN = String.raw`(?<!\b(?:(?:rsi|stochrsi|macd|histogram|volume|atr|adx|mfi|cci|obv|stochastic|stoch|williams|roc|momentum|width|funding|slope|deviation|volatility)(?: (?!(?:and|or|but)(?! ${ITS_OWN}) |(?:when|if|while|with|as|then|once|after|buy|sell|long|short) )[^\s.;|,]+)*|(?:ema|sma|wma|hma|ma|average|vwap|line|band)(?: (?!(?:and|or|but|when|if|while|with|as|then|once|after|buy|sell|long|short) )[^\s.;|,]+)*) )`;
 const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   // "Buy SOL Monday 8am": on Monday at 8am.
   [
@@ -248,11 +255,15 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
   [/\b(rsi|macd|it|price|\uE000\w+) went (?=above|below|over|under|up|down|back)/g, '$1 goes '],
   [/\b(rsi|macd|it|price|\uE000\w+) got (?=above|below|over|under|back)/g, '$1 gets '],
   [/\band sold (?=when |once |after |if )/g, 'and sell '],
-  // "At its lowest since 14 days".
+  // "Volume is above average and at its highest in 20 candles": both are the volume.
   [
-    /\b(?:price |it )?(?:is |its )?at (?:its|the) (lowest|highest) (?:price |level )?(?:since|in|for|of) (?:the last )?(\d+) (day|hour|candle)\b/g,
-    'it makes a new $2 $3 $1',
+    /\bvolume ((?:(?!(?:and|or|but|when|if|while|with) )[^\s.;|,]+ )+)and (?:is )?(?=at (?:its|the) (?:lowest|highest) )/g,
+    'volume $1and volume is ',
   ],
+  // "At its lowest since 14 days" is the price. Who says "price" keeps that word: after a rule about the RSI, "it" is the RSI.
+  [new RegExp(String.raw`\b(?:price|the close(?= is)) ${AT_ITS_END}`, 'g'), 'price makes a new $2 $3 $1'],
+  // "RSI is at its lowest in 20 candles" is the RSI, and is read as it stands.
+  [new RegExp(String.raw`(?:\bit |${NOT_ITS_OWN}\b)${AT_ITS_END}`, 'g'), 'it makes a new $2 $3 $1'],
   [/\ba new (\d+ (?:day|hour|candle)) lowest\b/g, 'a new $1 low'],
   [/\ba new (\d+ (?:day|hour|candle)) highest\b/g, 'a new $1 high'],
   // "At a 10% discount to its 30 day high".

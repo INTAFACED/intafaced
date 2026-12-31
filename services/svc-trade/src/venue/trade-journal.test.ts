@@ -200,6 +200,69 @@ describe('trade journal: the read and its own record', () => {
     return tradeJournalSchema.parse(outcome.journal);
   }
 
+  // Catches: the chart is complete before the last funding period is published. The same fills must give the same result as a fresh read.
+  it('includes each newly reported funding period once and keeps the original replay', async () => {
+    const store = new InMemoryTradeJournalStore();
+    const later = payment('BTC-PERP', 'long', '0.125', at('10:05:20'));
+    const earlier = payment('BTC-PERP', 'long', '9', at('10:00:30'));
+    const rows = [...btcFunding, earlier, later];
+    const read = (payments: UserVenueFundingPayment[] | null, first = false, book = store) => {
+      const v = venue({
+        fills: async () => ({ ...account, asOf: clock, value: btcFills }),
+        positions: async () => ({ ...account, asOf: clock, value: [] }),
+        fundingPayments: payments === null ? undefined : async () => ({ ...account, asOf: clock, value: payments }),
+        ...(!first
+          ? {
+              candles: async () => {
+                throw new Error('old candles are gone');
+              },
+            }
+          : {}),
+      });
+      return answered(readTradeJournal(deps(v, book), input, 'user-1'));
+    };
+    const original = (await read(btcFunding, true)).trades[0]!;
+    expect(original).toMatchObject({ funding: '-0.5', fundingPayments: 1, netPnl: '17.27', excursion: { complete: true } });
+    const replay = await store.replayOf(account, original.tradeId);
+    expect(replay?.complete).toBe(true);
+    const fresh = await read(rows, true, new InMemoryTradeJournalStore());
+    expect(fresh.trades[0]).toMatchObject({ funding: '-0.375', fundingPayments: 2, netPnl: '17.395', rules: { netPnl: '17.395' } });
+    for (const payments of [rows, rows, btcFunding, [], null]) {
+      const journal = await read(payments);
+      expect(journal.trades).toEqual(fresh.trades);
+      expect(journal.totals).toEqual(fresh.totals);
+      expect(await store.replayOf(account, original.tradeId)).toEqual(replay);
+    }
+  });
+
+  // Catches: one late component hiding another, or counting either twice on the next read.
+  it.each(['together', 'settlement first', 'funding first'])('combines the closing adjustment and first payment %s', async (order) => {
+    const store = new InMemoryTradeJournalStore();
+    const read = (settled: boolean, paid: boolean) => {
+      const value = btcFills.map((f) => (settled && f.side === 'sell' ? { ...f, settlementAdjustment: a('1') } : f));
+      const v = venue({
+        fills: async () => ({ ...account, asOf: clock, value }),
+        positions: async () => ({ ...account, asOf: clock, value: [] }),
+        fundingPayments: async () => ({ ...account, asOf: clock, value: paid ? btcFunding : [] }),
+      });
+      return answered(readTradeJournal(deps(v, store), input, 'user-1'));
+    };
+    expect((await read(false, false)).trades[0]).toMatchObject({ netPnl: '17.77', fundingPayments: 0 });
+    if (order === 'settlement first') expect((await read(true, false)).trades[0]?.netPnl).toBe('18.77');
+    if (order === 'funding first') expect((await read(false, true)).trades[0]?.netPnl).toBe('17.27');
+    for (const current of [true, false]) {
+      const journal = await read(current, current);
+      expect(journal.trades[0]).toMatchObject({
+        settlementAdjustment: '1',
+        funding: '-0.5',
+        fundingPayments: 1,
+        netPnl: '18.27',
+        rules: { netPnl: '18.27' },
+      });
+      expect(journal.totals).toMatchObject({ count: 1, netPnl: '18.27', rulesNetPnl: '18.27' });
+    }
+  });
+
   // Catches: a complete journal keeping its old result when the same closing fill now carries a separate settlement.
   it.each([
     ['2.5', '19.77'],

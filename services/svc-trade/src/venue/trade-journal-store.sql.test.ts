@@ -72,6 +72,29 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
     await db?.drop();
   }, 30_000);
 
+  // Catches: two readers finishing out of order, with different numbers of funding payments for identical fills.
+  it('keeps the fuller funding history across repeated writes', async () => {
+    const store = new SqlTradeJournalStore(db!.sql);
+    const book = { ...BOOK, subAccount: 'periods' };
+    const at = new Date('2026-11-28T12:10:00Z');
+    const later = new Date('2026-11-28T12:11:00Z');
+    const saved = trade('periods', at.toISOString(), true);
+    const updated = {
+      ...saved,
+      fundingPayments: 2,
+      funding: '-0.010125',
+      netPnl: '17.779875',
+      rMultiple: '1.778',
+      rules: { ...saved.rules, netPnl: '17.779875' },
+    };
+    await store.keep(book, { trades: [saved], at });
+    await store.keep(book, { trades: [saved, updated, saved], at: later });
+    for (const old of [saved, updated, { ...saved, settlementAdjustment: '1' }, { ...updated, funding: null, fundingPayments: 3 }]) {
+      await store.keep(book, { trades: [old], at: new Date('2026-11-28T12:12:00Z') });
+      expect(await store.list(book, at, 10)).toEqual([{ trade: updated, storedAt: later }]);
+    }
+  });
+
   it('adds a newly reported settlement to the same complete trade once', async () => {
     const store = new SqlTradeJournalStore(db!.sql);
     const book = { ...BOOK, subAccount: 'settled' };

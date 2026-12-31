@@ -1066,6 +1066,19 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
         expect(await moved.page.send({ nonce: 0 })).toEqual({ ...LOST, look: moved.p.wallet.address });
       }
 
+      // One of two nodes behind one address is late: this very payment has a receipt there only when it is asked for once more.
+      const late = await taken();
+      late.p.settle();
+      const { read: early } = late.p.chain;
+      const [mine] = late.p.handed.map((raw) => viem.keccak256(raw as Raw));
+      let asked = 0;
+      late.p.chain.read = async (method, params, on) =>
+        method === 'eth_getTransactionReceipt' && params[0] === mine && (asked += 1) > 1
+          ? { transactionHash: mine, status: '0x1' }
+          : early(method, params, on);
+      expect(await late.page.send({ nonce: 0 })).toEqual({ ...LOST, look: late.p.wallet.address });
+      expect(asked).toBe(2);
+
       const { p, page } = await taken();
       const { read } = p.chain;
       let turned = false;
