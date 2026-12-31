@@ -1,6 +1,5 @@
-const t = await home('phone'), p = t.page, out = [];
-const hold = p.locator('button', { hasText: 'Hold to withdraw' }).last(); const b = await hold.boundingBox();
-await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await p.waitForTimeout(2200); await p.mouse.up(); const t0 = Date.now();
-for (const ms of [1500, 4000, 9000, 9000]) { await p.waitForTimeout(ms); out.push(Math.round((Date.now() - t0) / 1000) + 's: ' + (await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(-420)); }
-await t.snap('4-arrived');
-return out.join('\n');
+const s = globalThis.second = await kit.another('phone', 'second');
+await s.go('/my/pay'); await s.page.waitForTimeout(4000);
+const text = await s.page.locator('main.rm').last().innerText();
+globalThis.her = /@([a-z0-9_]{3,32})/.exec(text)?.[1] ?? s.who.handle;
+return 'her: ' + globalThis.her + ' | ' + text.replace(/\n+/g, ' | ').slice(0, 200);
