@@ -1,6 +1,9 @@
-await page.getByRole('button',{name:'Open the desk'}).click();
-await page.waitForTimeout(8000);
-await t.snap('desk');
-const txt = await page.locator('body').innerText();
-const i = txt.search(/waits at the exchange|auto-sell/);
-return {has: txt.match(/[^\n]*(waits at the exchange|nothing waiting|auto-sell)[^\n]*/gi), buttons:(await page.locator('button:visible').allInnerTexts()).map(s=>s.trim().replace(/\n/g,' ')).filter(Boolean).slice(0,60).join(' | ')};
+await t.go('/').catch(()=>{});
+if (await page.getByRole('tab',{name:'Home'}).count()) await page.getByRole('tab',{name:'Home'}).first().click();
+await page.waitForTimeout(2000);
+const a = await t.long('BTC', 100, { stop: false });
+const b = await t.close('BTC');
+await page.getByRole('tab',{name:'Home'}).first().click();
+await page.waitForTimeout(10000);
+await t.snap('home-after-trade');
+return (await page.locator('body').innerText()).slice(0,1200);
