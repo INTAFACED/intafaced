@@ -280,9 +280,9 @@ export class MemoryMoney {
         return this.answered(said);
       },
       read: async ({ userId }) => {
-        const { counted, limit } = this.day(userId);
+        const { said, counted, limit } = this.day(userId);
         return this.answered({
-          day: leftIn(limit, counted, this.ms),
+          day: { ...leftIn(limit, counted, this.ms), ...(said.offSince !== null && { off: true }) },
           bill: leftIn(this.most.bills, billsOf(this.beside(userId), this.ms), this.ms),
         });
       },
@@ -381,8 +381,8 @@ export class MemoryMoney {
       purse: async ({ userId, wallet }): Promise<Purse> => {
         if (!this.isTheirs({ userId, wallet })) throw new Error('money.other_owner');
         const held = [...this.held.values()].some((one) => one.wallet === wallet);
-        const { counted, limit } = this.day(userId);
-        const day = leftIn(limit, counted, this.ms);
+        const { said, counted, limit } = this.day(userId);
+        const day = { ...leftIn(limit, counted, this.ms), ...(said.offSince !== null && { off: true }) };
         const mine = this.all().filter((one) => one.wallet === wallet);
         return this.sees && !held ? purseOf(mine, this.seen(wallet), day) : unseenPurse(day);
       },

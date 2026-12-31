@@ -1793,6 +1793,11 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    */
   readonly tradesSignedBy?: VenueTradeSigner;
   /**
+   * External: That this venue also takes one order that only closes with the signature of the owner's wallet itself, in a domain a wallet signs in. So
+   * somebody whose keys have all ended, as in a frozen account, still closes a trade without giving a new one. A venue that declares none needs a key.
+   */
+  readonly ownerSignsCloses?: true;
+  /**
    * External: Whether this venue takes an expiry inside the signed bytes of an order action, so it refuses one that arrives late
    * (Hyperliquid: `expiresAfter` on L1 actions). A venue that declares none may still apply late bytes until its nonce window ends.
    */

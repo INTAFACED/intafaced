@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type JSX } from 'react';
+import { useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { cmp, plain } from '../../../base/dec.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { cash } from '../../columns/kit.tsx';
@@ -8,7 +8,13 @@ import type { ScreenProps } from '../screen.ts';
 import { Buyer, Seller } from './sale.tsx';
 import './till.css';
 
-export function Counter({ engine, at, to, door, plug }: ScreenProps<TillPart>): JSX.Element {
+/** What stands in the form: the laptop shows it beside it, as whoever pays will read it. */
+export interface Typed {
+  readonly title: string;
+  readonly amount: string | null;
+}
+type CounterProps = ScreenProps<TillPart> & { typing?: ((now: Typed) => void) | undefined };
+export function Counter({ engine, at, to, door, plug, typing }: CounterProps): JSX.Element {
   const { owner, sales } = engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read);
   const path = /^(sale|pay)\/([A-Za-z0-9_-]{12,40})$/.exec(at),
@@ -23,7 +29,7 @@ export function Counter({ engine, at, to, door, plug }: ScreenProps<TillPart>): 
           </button>
         </>
       ) : at === '' ? (
-        <Start sales={sales} to={to} />
+        <Start sales={sales} to={to} typing={typing} />
       ) : !code ? (
         <p>This isn’t a shop link.</p>
       ) : path?.[1] === 'pay' ? (
@@ -35,25 +41,27 @@ export function Counter({ engine, at, to, door, plug }: ScreenProps<TillPart>): 
   );
 }
 
-type StartProps = Pick<TillPart, 'sales'> & Pick<ScreenProps, 'to'>;
+type StartProps = Pick<TillPart, 'sales'> & Pick<CounterProps, 'to' | 'typing'>;
 export function price(typed: string): string | null {
   const amount = typed.trim().replace(',', '.');
   return /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(amount) && cmp(amount, '0') > 0 ? plain(amount) : null;
 }
-function Start({ sales, to }: StartProps): JSX.Element {
+function Start({ sales, to, typing }: StartProps): JSX.Element {
   const [opened] = useState(Date.now),
     [typed, type] = useState(''),
     [what, say] = useState(''),
     amount = price(typed),
     title = what.trim(),
     { busy, bad, run, hush } = useOne();
+  useEffect(() => typing?.({ title, amount }), [typing, title, amount]);
   return (
     <>
       <header>
         <h2>Take a payment</h2>
-        <p>One buyer · USDC</p>
+        <p>Your buyer scans one code. You get USDC.</p>
       </header>
       <form
+        className="till-form"
         onSubmit={(e) => {
           e.preventDefault();
           if (!amount || !title) return;
@@ -81,6 +89,8 @@ function Start({ sales, to }: StartProps): JSX.Element {
             <input
               aria-label="Amount in dollars"
               inputMode="decimal"
+              placeholder="4.50"
+              autoFocus={matchMedia('(pointer: fine)').matches}
               disabled={!!busy}
               value={typed}
               onChange={(e) => {
@@ -104,7 +114,7 @@ function Start({ sales, to }: StartProps): JSX.Element {
             }}
           />
         </label>
-        <p>The buyer will see this description. The code lasts 15 minutes.</p>
+        <p>Your buyer reads this before paying. The code lasts 15 minutes.</p>
         {bad ? <p role="alert">{bad}</p> : null}
         <button className="press" disabled={!amount || !title || !!busy}>
           {busy ? 'Making code…' : amount ? 'Show code for ' + cash(amount) : 'Show code'}

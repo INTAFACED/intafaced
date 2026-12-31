@@ -291,7 +291,7 @@ it('reviews only the missed occurrence and confirms the choice once', async () =
     expect(el.textContent).toContain('Not paid: your account was frozen');
     await click('Pay now');
     await click('Back');
-    await click('Return to Spending');
+    await click('Take it back');
     expect(editPayday).not.toHaveBeenCalled();
     await click('Confirm');
     expect(editPayday).toHaveBeenCalledWith({

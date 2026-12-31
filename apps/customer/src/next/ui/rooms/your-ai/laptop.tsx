@@ -6,7 +6,7 @@ import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
 import { Limits } from '../../lab/alone/parts.tsx';
 import type { ScreenProps } from '../screen.ts';
-import { AsksToPay, AsksToRun, CantStart, whenOf, type HoldTo } from './ask.tsx';
+import { AsksToPay, AsksToRun, CantStart, type HoldTo } from './ask.tsx';
 import { Connect, Unwanted, type Refused } from './connect.tsx';
 import { Idea, useTests } from './idea.tsx';
 import {
@@ -114,7 +114,7 @@ function Job({ plug, engine, to, room, inbox, job, refused }: Props): JSX.Elemen
           <Pane label="What it may lose">
             <Title>{room.entry.state === 'over' ? 'What it was allowed to lose' : 'What it may lose'}</Title>
             <div className="ai-pad">
-              <Limits run={room.entry} {...(limits ? { ends: whenOf(limits.until) } : {})} />
+              <Limits run={room.entry} />
               <Stops alone={room.alone} entry={room.entry} />
             </div>
           </Pane>

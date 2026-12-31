@@ -4044,7 +4044,7 @@
     },
     {
       "t": "enum",
-      "values": ["reserve", "cancel", "resume", "release"]
+      "values": ["reserve", "cancel", "resume", "release", "preview"]
     },
     {
       "t": "string",

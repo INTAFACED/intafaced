@@ -341,3 +341,114 @@ it('the ticket says why the permission didn’t come, until it did', async () =>
   no = null;
   expect(asked()).toMatchObject([{ words: expect.stringMatching(/^A limit order can fill in parts\./) }]);
 });
+
+// Catches: a freeze that keeps somebody in a trade, a close that promises what a frozen account can't do beside it, and one that says yes to more.
+describe('in a frozen account', () => {
+  const stand = (closesByWallet: (lacks: boolean) => Promise<boolean>, isFrozen = true) => {
+    const x = exchange();
+    x.place({ symbol: 'BTC-PERP', side: 'buy', type: 'market', amount: '0.4', price: '51000', timeInForce: 'IOC' });
+    const session = { tradesSignedBy: 'session_key' as const, live: null, ...(isFrozen ? { closesByWallet: true } : {}) };
+    const tab = x.tab({ offer: (what) => ({ words: what, start: async () => {} }), tradingFirst: () => true, closesByWallet });
+    return { x, tab, session };
+  };
+  const half: Draft = { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market' };
+  it('closes a part and then the rest without a key, and says what stays', async () => {
+    const asked = vi.fn(async () => true);
+    const { x } = stand(asked);
+    const tab = x.tab({ tradingFirst: () => true, closesByWallet: asked, acting: x.byWallet });
+    for (const [draft, left] of [
+      [half, '0.2'],
+      [{ do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' }, '0'],
+    ] as const) {
+      const seen = await tab.review(draft);
+      if ('refused' in seen) throw new Error(seen.words);
+      expect(seen.words).toMatch(/About [\d,.]+ USDC comes free again\. Your account is frozen: this only closes, and the dollars stay/);
+      expect(await tab.send(seen)).toMatchObject({ result: 'accepted' });
+      expect(x.held('BTC-PERP')).toBe(left);
+    }
+    expect(asked).toHaveBeenCalledWith(true);
+    expect(x.took.slice(1).every((one) => one.reduceOnly)).toBe(true);
+  });
+  it('says no to a price of its own and to a stop that moves, and still asks for a key to open anything', async () => {
+    const { x } = stand(async () => true);
+    const tab = x.tab({ tradingFirst: () => true, closesByWallet: async () => true, acting: x.byWallet });
+    expect(await tab.review({ ...half, kind: 'limit', price: '52000' } as Draft)).toMatchObject({ refused: 'next.frozen_only_now' });
+    expect(await tab.review({ ...half, stopTo: '49000' } as Draft)).toMatchObject({ refused: 'next.frozen_only_closes' });
+    const open: Draft = {
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.1' },
+      kind: 'market',
+      stop: '48000',
+      target: 'none',
+    };
+    expect(await tab.review(open)).toMatchObject({ refused: 'trade.venue_session_needed' });
+  });
+  const tabOf = (x: ReturnType<typeof exchange>) =>
+    x.tab({
+      offer: (what) => ({ words: what, start: async () => {} }),
+      tradingFirst: () => true,
+      closesByWallet: async () => true,
+      frozenNow: async () => true,
+      acting: x.byWallet,
+    });
+  const waits = (x: ReturnType<typeof exchange>, price = '45000') =>
+    x.place({ symbol: 'BTC-PERP', side: 'buy', type: 'limit', amount: '0.1', price, clientOrderKey: `waits:${price}` });
+  const stops = (x: ReturnType<typeof exchange>, over: object = {}) =>
+    x.place({
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      type: 'market',
+      amount: '0.4',
+      price: '43000',
+      reduceOnly: true,
+      trigger: { price: '47000', source: 'mark', role: 'stop_loss' },
+      clientOrderKey: 'stop:1',
+      ...over,
+    });
+  // Catches: an order that fills in a frozen account because it couldn't be taken back, and a trade that loses its stop on the way.
+  it('takes back what waits, one or all, and never the stop of an open trade', async () => {
+    const { x } = stand(async () => true);
+    const tab = tabOf(x);
+    const [first, second, stop] = [waits(x), waits(x, '44000'), stops(x)];
+    for (const orders of [[stop.venueClientOrderId!], [first.venueClientOrderId!, stop.venueClientOrderId!]]) {
+      const no = await tab.review({ do: 'cancel', orders });
+      expect(no).toMatchObject({ refused: 'next.frozen_exits_stay' });
+    }
+    expect(x.resting()).toHaveLength(3);
+    for (const [orders, left] of [
+      [[first.venueClientOrderId!], [second, stop]],
+      ['all', [stop]],
+    ] as const) {
+      const seen = await tab.review({ do: 'cancel', orders });
+      if ('refused' in seen) throw new Error(seen.words);
+      expect(await tab.send(seen)).toMatchObject({ result: 'accepted' });
+      expect(x.resting().map((one) => one.venueClientOrderId)).toEqual(left.map((one) => one.venueClientOrderId));
+    }
+    expect(x.held('BTC-PERP')).toBe('0.4');
+  });
+  // Catches: "Close all" that says what waits is cancelled and leaves it there, to open the trade again.
+  it('closing everything also takes back what waits, as it says', async () => {
+    const { x } = stand(async () => true);
+    const tab = tabOf(x);
+    waits(x);
+    const seen = await tab.review({ do: 'close all' });
+    if ('refused' in seen) throw new Error(seen.words);
+    expect(seen.words).toMatch(/1 resting order is cancelled too\..*Your account is frozen: this only closes/);
+    expect(await tab.send(seen)).toMatchObject({ result: 'accepted' });
+    expect([x.held('BTC-PERP'), x.resting()]).toEqual(['0', []]);
+  });
+  // Catches: "Allow trading", which a frozen account refuses, offered for something it can't do.
+  it('offers no permission that can’t be given', async () => {
+    const { x } = stand(async () => true);
+    const no = await tabOf(x).review({ do: 'leverage', market: 'BTC-PERP', leverage: '2', marginMode: 'cross' });
+    expect(no).toMatchObject({ refused: 'next.frozen', words: expect.stringMatching(/close a trade and take back an order/) });
+    expect(no).not.toHaveProperty('next');
+  });
+  it('asks for the key as before where the account isn’t frozen', async () => {
+    const { tab } = stand(async () => false, false);
+    for (const draft of [half, { do: 'close all' } as Draft])
+      expect(await tab.review(draft)).toMatchObject({ refused: 'trade.venue_session_needed' });
+  });
+});

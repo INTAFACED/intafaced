@@ -25,7 +25,17 @@ export interface Picture {
   /** What lies in the wallet itself. */
   readonly has: bigint;
 }
-const NOTHING: Position = { shares: 0n, worth: 0n, pays: 0n, allowed: false };
+export const NOTHING: Position = { shares: 0n, worth: 0n, pays: 0n, allowed: false };
+
+/** Less than a cent that somebody sent by hand changes nothing worth saying, and must not hide what the rest has earned. */
+const CENT = 10_000n;
+export function earned({ position, flows }: Pick<Picture, 'position' | 'flows'>): bigint | null {
+  // Our own books and the pool don't agree: then nobody can say.
+  if (flows.shares !== position.shares) return null;
+  const { byHand } = flows;
+  if (byHand > 0n && (position.shares === 0n || (byHand * position.worth) / position.shares > CENT)) return null;
+  return position.worth + flows.takenOut - flows.putIn;
+}
 
 /** Null: nobody can say right now. */
 export async function pictureOf(app: App, person: PersonRow): Promise<Picture | null> {
@@ -39,7 +49,7 @@ export async function pictureOf(app: App, person: PersonRow): Promise<Picture | 
       const at = head.newest;
       const [plan, flows, lost, open, there] = await Promise.all([
         planNow(sql, person.user_id),
-        flowsOf(sql, wallet, pool),
+        flowsOf(sql, person),
         lostAt(sql, wallet, pool),
         openMoves(sql, person.user_id),
         app.borrower === null ? true : network.isThere(pool, at),

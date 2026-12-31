@@ -2,6 +2,7 @@ import type { Pause, PauseReader, SignInReader } from '@intafaced/feature-kit';
 import { z } from 'zod';
 import type { Held } from '../keeper/while-frozen.js';
 import type { NotWith } from '../keeper/which-wallet.js';
+import { closesOrTakesBack } from './closes-a-trade.js';
 import type { Stopped } from './what-leaves.js';
 
 export interface Transaction {
@@ -134,7 +135,7 @@ export function whilePaused(deps: {
     if (act.is === 'transaction' && toKeeper(act)) return (await deps.keptBack(userId, act)) ?? deps.pays(userId, act);
     if (takesBack(act) || (deps.isLent === true && paysLoanBack(act))) return null;
     if (known === null || signIn === 'unanswered') return 'unanswered';
-    if (known.now) return 'frozen';
+    if (known.now) return closesOrTakesBack(act, (deps.now ?? Date.now)()) ? null : 'frozen';
     const isFresh = signIn !== null && (deps.now ?? Date.now)() - Date.parse(signIn.since) <= FRESH_MS;
     return act.is === 'key' && !isFresh ? 'sign in again' : deps.pays(userId, act);
   };
