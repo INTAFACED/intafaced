@@ -7,9 +7,11 @@ import { keccak256, toHex, type Address, type Hex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { Setting } from './bank/past.js';
 
-/** Somebody with an account and a wallet. Their key is made from the seed of the day, and is worth nothing anywhere. */
+/** Somebody with a wallet, and mostly with an account. Their key is made from the seed of the day, and is worth nothing anywhere. */
 export interface Human {
   readonly key: string;
+  /** Without one they only have a wallet, and none of our services knows whose it is. */
+  readonly hasAccount: boolean;
   readonly id: string;
   readonly wallet: PrivateKeyAccount;
   readonly address: Address;
@@ -28,7 +30,10 @@ export const pretendKey = (what: string): Hex => keccak256(toHex(`money-judge ${
 /** The front door and the two services that say who people are, as far as the others ask them. */
 export class People {
   readonly door = pretendFrontDoor();
+  /** Everybody who has an account. */
   readonly all: Human[] = [];
+  /** Whoever only has a wallet. Nobody signs in with it, freezes it or sets it a limit. */
+  readonly guests: Human[] = [];
   private server: Server | null = null;
   url = '';
   /** How whoever knows about a freeze answers. `silent`: not at all. `broken`: nothing that helps. */
@@ -47,18 +52,27 @@ export class People {
   ) {}
 
   add(key: string): Human {
+    const human = this.somebody(key, this.door.account(key));
+    this.all.push(human);
+    return human;
+  }
+  guest(key: string): Human {
+    const human = this.somebody(key, null);
+    this.guests.push(human);
+    return human;
+  }
+  private somebody(key: string, account: string | null): Human {
     const wallet = privateKeyToAccount(pretendKey(`${this.seed} ${key}`));
-    const human = {
+    return {
       key,
-      id: this.door.account(key),
+      hasAccount: account !== null,
+      id: account ?? '',
       wallet,
       address: lower(wallet.address),
       handle: key,
       names: new Set([key]),
       frozen: new Setting(false),
     };
-    this.all.push(human);
-    return human;
   }
   /** Who has this name now. */
   named = (handle: string): Human | undefined => this.all.find((h) => h.handle.toLowerCase() === handle.toLowerCase().replace(/^@/, ''));

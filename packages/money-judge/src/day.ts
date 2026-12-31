@@ -116,7 +116,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
           for (const part of parts) part.handsIn?.(pays);
           book.must(
             '5 off',
-            people.told.get(`${part.service} ${pays.who.key}`) === false,
+            !pays.who.hasAccount || people.told.get(`${part.service} ${pays.who.key}`) === false,
             () => `${pays.name} was sent, and nobody had just said that ${pays.who.key} hasn't frozen everything`,
           );
         }
@@ -261,7 +261,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
     for (const s of stations) await starts(s);
     await everyPart((part) => part.front.arrive());
     const late = new Set(book.deals.filter((d) => d.validBefore <= BigInt(world.seconds) + 60n));
-    for (const h of all) book.gives(h, 1_000_000_000_000n);
+    for (const h of [...all, ...people.guests]) book.gives(h, 1_000_000_000_000n);
     await everyPart(async (part) => part.catchesUp?.());
     await settles(book, { parts, rounds });
     book.look();
@@ -270,7 +270,11 @@ export async function playDay(options: DayOptions): Promise<Day> {
     for (const deal of book.deals) {
       if (!deal.yes || deal.stopping || late.has(deal)) continue;
       const isEnded = parts.some((part) => part.endedBy?.(deal) !== undefined);
-      book.must('7 settles', book.moved(deal).length > 0 || isEnded, () => `${deal.name} was taken and never left`);
+      book.must(
+        '7 settles',
+        book.moved(deal).length > 0 || isEnded,
+        () => `${deal.name} was taken and never left: ${deal.said ?? 'nothing was said of it'}`,
+      );
     }
     await everyPart((part) => part.last());
   } catch (err) {
