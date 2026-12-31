@@ -139,6 +139,26 @@ describe('a close that the wallet signs by itself', () => {
     expect(await actions.run(close('close:b'), { venueId: 'practice' })).toMatchObject({ kind: 'refused' });
     expect([sign.mock.calls.length, venue.submit.mock.calls.length]).toEqual([0, 0]);
   });
+  // Catches: an order that somebody takes back in a frozen account and that stays, or one that goes with it although nobody named it.
+  it('and so does an order that is taken back, exactly the ones that were reviewed', async () => {
+    const one = { symbol: 'BTC-PERP', venueClientOrderId: `0x${'1'.repeat(32)}` };
+    const back = { kind: 'cancel_orders' as const, orders: [one] };
+    const gives = (orders: readonly object[]) =>
+      venue.prepare.mockImplementationOnce(async (input) => {
+        const given = answer('cancel:1', input.signer);
+        const typedData = asks({ ...back, orders });
+        Object.assign(typedData.message, { kind: 'cancel_orders' });
+        Object.assign(given.data.prepared, { venueId: 'practice', typedData });
+        return given;
+      });
+    gives([one, { ...one, venueClientOrderId: `0x${'2'.repeat(32)}` }]);
+    expect(await actions.run(back, { actionKey: 'cancel:1', venueId: 'practice' })).toMatchObject({ kind: 'refused' });
+    expect([sign.mock.calls.length, venue.submit.mock.calls.length]).toEqual([0, 0]);
+    gives([one]);
+    expect(await actions.run(back, { actionKey: 'cancel:2', venueId: 'practice' })).toMatchObject({ kind: 'outcome' });
+    expect(venue.prepare.mock.calls.at(-1)![0].signer).toEqual({ role: 'owner', address: OWNER });
+    expect(sign).toHaveBeenCalledTimes(1);
+  });
   // Catches: an order that opens, or a stop, that goes out with the wallet's name because closes may.
   it('is the only one: any other order still needs a trading key', async () => {
     const trigger = { price: '900', source: 'mark', role: 'stop_loss' } as const;

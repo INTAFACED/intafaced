@@ -182,6 +182,7 @@ const orders = createOrders({
   turnedDown: (what) => turnedDown(what),
   tradingFirst: async () => (await access.mayTrade()) === false,
   closesByWallet: access.closesByWallet,
+  frozenNow: access.frozenNow,
   feeFirst: () => lacks('fee'),
   feeAgreed: access.feeAgreed,
   asksThem,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { signedClose } from './signed-close.js';
+import { signedClose, signedTakeBack } from './signed-close.js';
 
 const ME = `0x${'aB'.repeat(20)}`;
 const OTHER = `0x${'cd'.repeat(20)}`;
@@ -80,5 +80,35 @@ describe('nothing else is one', () => {
   });
   it('nor for another wallet', () => {
     expect(signedClose(typed, OTHER)).toBeNull();
+  });
+});
+
+describe('waiting orders taken back', () => {
+  const orders = [
+    { symbol: 'BTC-PERP', venueClientOrderId: `0x${'1'.repeat(32)}` },
+    { symbol: 'ETH-PERP', venueClientOrderId: '12345' },
+  ];
+  const back = { kind: 'cancel_orders', orders, expiresAfter: '1798700000000' };
+  const asks = (over: Readonly<Record<string, unknown>> = {}, more: object = {}) => ({
+    ...typed,
+    message: { ...message, kind: 'cancel_orders', payload: JSON.stringify({ ...back, ...over }), ...more },
+  });
+  it('is read, and is never a close, nor a close one of them', () => {
+    expect(signedTakeBack(asks(), ME)).toEqual({ ...back, venue: 'practice' });
+    expect(signedClose(asks(), ME)).toBeNull();
+    expect(signedTakeBack(typed, ME)).toBeNull();
+  });
+  // Catches: an order that hides under the name of a cancel, or a cancel that lasts for ever.
+  it.each([
+    ['an order under its name', asks({ kind: 'place_order' })],
+    ['an order beside it', asks({ order: payload })],
+    ['a word more on one of them', asks({ orders: [{ ...orders[0], price: '1' }] })],
+    ['none', asks({ orders: [] })],
+    ['one without an end', asks({ expiresAfter: undefined })],
+    ['another name outside than inside', asks({}, { kind: 'place_order' })],
+    ['a trading key', asks({}, { signerRole: 'agent' })],
+    ['another person', asks({}, { owner: OTHER })],
+  ])('%s isn’t', (_, one) => {
+    expect([signedTakeBack(one, ME), signedClose(one, ME)]).toEqual([null, null]);
   });
 });

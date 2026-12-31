@@ -3158,6 +3158,16 @@ export class UserVenueDoor {
     }
   }
 
+  /** Only where a key signs every cancel and the wallet only does when all have ended. No answer counts as frozen: then a stop stays. */
+  private async mayBeFrozen(userId: string, { venue }: Awaited<ReturnType<UserVenueDoor['venue']>>, intent: VenueIntent): Promise<boolean> {
+    const read = this.deps.tradingRestriction;
+    if (!read || venue.ownerSignsCloses !== true || (intent.kind !== 'cancel_order' && intent.kind !== 'cancel_orders')) return false;
+    return read.read(userId).then(
+      (gates) => gates.selfFrozen,
+      () => true,
+    );
+  }
+
   private businessKey(intent: VenueIntent, actionKey: string | null | undefined): string {
     let key: string | null | undefined;
     if (intent.kind === 'place_order') key = intent.clientOrderKey;
@@ -3362,7 +3372,7 @@ export class UserVenueDoor {
       if (gates.selfFrozen && !(held === 'entry' && (await this.changesWhatCloses(account, intent)))) {
         throw new UserVenueDoorError(
           isAgentGrant
-            ? 'you froze this account, so no agent permission can be given; your funds stay in your own wallet and venue account, which only your wallet controls'
+            ? 'your account is frozen, so this browser can’t be allowed to trade. You can still close a trade and take back an order that waits. Your money stays in your wallet and your trading account'
             : isMoney
               ? 'your account is frozen, so no money moves, to any address. Nothing was sent. It goes again once you open your account'
               : held !== null
@@ -3683,7 +3693,10 @@ export class UserVenueDoor {
         : venue.venue.practice && venue.venue.protectsEachFill && group && group.entry.timeInForce !== 'IOC';
       if (protect) finalIntent = { ...finalIntent, protectEachFill: true };
     }
-    if (!existing?.signature && req.removesStop !== true && !opts.agentAccount && !isApiKeyPrincipal(principal))
+    // In a frozen account a yes to that isn't enough: whoever froze it may not be the one who presses.
+    const mayBare =
+      req.removesStop === true && !(signer.role === 'owner' && (await this.mayBeFrozen(principal.userId, venue, finalIntent)));
+    if (!existing?.signature && !mayBare && !opts.agentAccount && !isApiKeyPrincipal(principal))
       await this.assertStopKept(venue, account, {
         userId: principal.userId,
         intent: finalIntent,

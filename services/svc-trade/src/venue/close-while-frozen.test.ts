@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
-import { signedClose } from '@intafaced/contracts/signed-close';
+import { signedClose, signedTakeBack } from '@intafaced/contracts/signed-close';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent, PreparedVenueAction, VenueSignature, VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import type { TestVenueTypedData } from '@intafaced/venue-sim';
@@ -257,6 +257,55 @@ describe('in a frozen account', () => {
     expect(await held()).toEqual(['long 1.5']);
     const { value: fills } = await practice.fills(account, new Date(0));
     expect(fills).toHaveLength(2);
+  });
+});
+
+describe('taking an order back in a frozen account', () => {
+  const waits = () => order({ type: 'limit', amount: a('1'), price: a('2500'), timeInForce: 'GTC' });
+  const stops = () =>
+    order({ side: 'sell', price: a('2600'), reduceOnly: true, trigger: { price: a('2800'), source: 'mark', role: 'stop_loss' } });
+  const rests = async () => (await practice.openOrders(account)).value;
+  const back = async (ids: readonly string[], more: object = {}) => {
+    const orders = ids.map((venueClientOrderId) => ({ symbol: ETH, venueClientOrderId }));
+    const actionKey = `cancel:${owner}:${(made += 1)}`;
+    const asked = { owner, signer: byWallet, intent: { kind: 'cancel_orders', orders }, actionKey, ...more } as const;
+    const { prepared } = await door.prepare(principal, asked);
+    return { actionKey, prepared, send: async () => door.submit(principal, actionKey, await signed(prepared)) };
+  };
+  const named = async (role: string | null) =>
+    (await rests()).flatMap((one) => ((one.trigger?.role ?? null) === role ? [one.venueClientOrderId!] : []));
+
+  // Catches: an order that waits in a frozen account, fills, and couldn't be taken back by the one who froze it.
+  it('the wallet takes it back itself, once, and what it signs is known as that', async () => {
+    await press(waits());
+    const ids = await named(null);
+    restriction.selfFrozenUsers.add(USER);
+    wallets.expired.add(`${USER}:${owner}`);
+    const { prepared, send } = await back(ids);
+    expect(signedTakeBack(prepared.typedData as TestVenueTypedData, owner)?.orders).toEqual([{ symbol: ETH, venueClientOrderId: ids[0] }]);
+    wire = 'answer lost';
+    sent = [];
+    await Promise.allSettled([send(), send()]);
+    expect([await rests(), await held()]).toEqual([[], ['long 2']]);
+  });
+
+  // Catches: whoever got in taking the stop off a trade in a frozen account, by saying yes to it.
+  it('never takes the stop of an open trade, also when it is said, nor where nobody can say whether it is frozen', async () => {
+    await press(stops());
+    const ids = await named('stop_loss');
+    expect(ids).toHaveLength(1);
+    restriction.selfFrozenUsers.add(USER);
+    const STAYS = { code: 'trade.venue_stop_left_open' };
+    await expect(back(ids, { removesStop: true })).rejects.toMatchObject(STAYS);
+    await expect(back(ids)).rejects.toMatchObject(STAYS);
+    const read = vi.spyOn(restriction, 'read').mockRejectedValue(new Error('TEST: nobody can say'));
+    await expect(back(ids, { removesStop: true })).rejects.toMatchObject(STAYS);
+    read.mockRestore();
+    expect(await rests()).toHaveLength(1);
+    // Open again, their yes is enough as before.
+    restriction.selfFrozenUsers.clear();
+    await (await back(ids, { removesStop: true })).send();
+    expect(await rests()).toEqual([]);
   });
 });
 

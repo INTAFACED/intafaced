@@ -179,6 +179,8 @@ export function createAccess(person: Person, wallet: Wallet) {
     if (byWallet) void import('../../features/protocol/embedded-wallet/own-close').catch(() => undefined);
     return byWallet;
   }
+  /** Whether it is known to be frozen, asked where a permission would be offered that a freeze refuses. */
+  const frozenNow = async (): Promise<boolean> => saidFrozen || (await person.frozen?.(true)) === true;
   const session = (): SessionSigning => ({
     tradesSignedBy: status()?.tradesSignedBy ?? 'owner_wallet',
     live: byKey() && keyFor(current, held) === 'use' ? held : null,
@@ -649,6 +651,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     look,
     mayTrade,
     closesByWallet,
+    frozenNow,
     start(): () => void {
       const stopAnswering = answerSessionKeyAsks();
       const page = typeof document === 'undefined' ? null : document;

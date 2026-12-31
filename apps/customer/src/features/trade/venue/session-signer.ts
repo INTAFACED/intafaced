@@ -39,9 +39,12 @@ export type DeskSigner = { readonly role: 'owner' | 'agent'; readonly address: s
 export interface SessionSigning {
   readonly tradesSignedBy: 'owner_wallet' | 'session_key';
   readonly live: HeldKey | null;
-  /** Every key may have ended, as in a frozen account: the wallet signs an order that only closes by itself, and no key is made for it. */
+  /** Every key may have ended, as in a frozen account: the wallet signs by itself what only closes or takes back, and no key is made for it. */
   readonly closesByWallet?: boolean;
 }
+
+/** What the wallet may sign by itself where every key has ended: one order that only closes, or that waiting orders are taken back. */
+export const byItself = (intent: Parameters<typeof closesAtOnce>[0]): boolean => intent.kind === 'cancel_orders' || closesAtOnce(intent);
 
 export type SignerChoice = { readonly signer: DeskSigner } | { readonly needs: 'session' };
 
@@ -55,7 +58,7 @@ export function chooseSigner(
   const asOwner = { signer: { role: 'owner', address: owner.toLowerCase() } } as const;
   if (!SESSION_SIGNED_KINDS.has(kind)) return asOwner;
   if (earlier) return { signer: earlier };
-  if (session?.closesByWallet && intent && closesAtOnce(intent)) return asOwner;
+  if (session?.closesByWallet && intent && byItself(intent)) return asOwner;
   if (session?.live) return { signer: { role: 'agent', address: session.live.address.toLowerCase() } };
   if (session?.tradesSignedBy === 'session_key') return { needs: 'session' };
   return asOwner;

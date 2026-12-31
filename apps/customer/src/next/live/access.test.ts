@@ -575,9 +575,9 @@ describe('a close goes with the wallet’s own signature', () => {
     await vi.waitFor(() => expect(one.waiting).toHaveLength(1), QUICK);
     one.waiting[0]!.answer(false);
     await inTime(look);
-    expect(await one.access.closesByWallet(true)).toBe(false);
+    expect([await one.access.closesByWallet(true), await one.access.frozenNow()]).toEqual([false, false]);
     expect(await inTime(one.access.allow('trading'))).toMatchObject({ refused: 'trade.account_frozen_self' });
-    expect(await one.access.closesByWallet(true)).toBe(true);
+    expect([await one.access.closesByWallet(true), await one.access.frozenNow()]).toEqual([true, true]);
     const stop = one.access.start();
     one.signedIn(false);
     expect(one.access.acting().session()?.closesByWallet).toBeUndefined();

@@ -385,6 +385,67 @@ describe('in a frozen account', () => {
     };
     expect(await tab.review(open)).toMatchObject({ refused: 'trade.venue_session_needed' });
   });
+  const tabOf = (x: ReturnType<typeof exchange>) =>
+    x.tab({
+      offer: (what) => ({ words: what, start: async () => {} }),
+      tradingFirst: () => true,
+      closesByWallet: async () => true,
+      frozenNow: async () => true,
+      acting: x.byWallet,
+    });
+  const waits = (x: ReturnType<typeof exchange>, price = '45000') =>
+    x.place({ symbol: 'BTC-PERP', side: 'buy', type: 'limit', amount: '0.1', price, clientOrderKey: `waits:${price}` });
+  const stops = (x: ReturnType<typeof exchange>, over: object = {}) =>
+    x.place({
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      type: 'market',
+      amount: '0.4',
+      price: '43000',
+      reduceOnly: true,
+      trigger: { price: '47000', source: 'mark', role: 'stop_loss' },
+      clientOrderKey: 'stop:1',
+      ...over,
+    });
+  // Catches: an order that fills in a frozen account because it couldn't be taken back, and a trade that loses its stop on the way.
+  it('takes back what waits, one or all, and never the stop of an open trade', async () => {
+    const { x } = stand(async () => true);
+    const tab = tabOf(x);
+    const [first, second, stop] = [waits(x), waits(x, '44000'), stops(x)];
+    for (const orders of [[stop.venueClientOrderId!], [first.venueClientOrderId!, stop.venueClientOrderId!]]) {
+      const no = await tab.review({ do: 'cancel', orders });
+      expect(no).toMatchObject({ refused: 'next.frozen_exits_stay' });
+    }
+    expect(x.resting()).toHaveLength(3);
+    for (const [orders, left] of [
+      [[first.venueClientOrderId!], [second, stop]],
+      ['all', [stop]],
+    ] as const) {
+      const seen = await tab.review({ do: 'cancel', orders });
+      if ('refused' in seen) throw new Error(seen.words);
+      expect(await tab.send(seen)).toMatchObject({ result: 'accepted' });
+      expect(x.resting().map((one) => one.venueClientOrderId)).toEqual(left.map((one) => one.venueClientOrderId));
+    }
+    expect(x.held('BTC-PERP')).toBe('0.4');
+  });
+  // Catches: "Close all" that says what waits is cancelled and leaves it there, to open the trade again.
+  it('closing everything also takes back what waits, as it says', async () => {
+    const { x } = stand(async () => true);
+    const tab = tabOf(x);
+    waits(x);
+    const seen = await tab.review({ do: 'close all' });
+    if ('refused' in seen) throw new Error(seen.words);
+    expect(seen.words).toMatch(/1 resting order is cancelled too\..*Your account is frozen: this only closes/);
+    expect(await tab.send(seen)).toMatchObject({ result: 'accepted' });
+    expect([x.held('BTC-PERP'), x.resting()]).toEqual(['0', []]);
+  });
+  // Catches: "Allow trading", which a frozen account refuses, offered for something it can't do.
+  it('offers no permission that can’t be given', async () => {
+    const { x } = stand(async () => true);
+    const no = await tabOf(x).review({ do: 'leverage', market: 'BTC-PERP', leverage: '2', marginMode: 'cross' });
+    expect(no).toMatchObject({ refused: 'next.frozen', words: expect.stringMatching(/close a trade and take back an order/) });
+    expect(no).not.toHaveProperty('next');
+  });
   it('asks for the key as before where the account isn’t frozen', async () => {
     const { tab } = stand(async () => false, false);
     for (const draft of [half, { do: 'close all' } as Draft])

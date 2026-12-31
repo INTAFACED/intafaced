@@ -104,7 +104,7 @@ const GIVES: Readonly<Record<string, Act>> = {
 };
 const ACTION = field('string venue,string owner,string subAccount,string signer,string signerRole,string kind,string payload,string nonce');
 /** One order that only closes, as the practice exchange takes it from the wallet itself. */
-const closes = (over: Readonly<Record<string, unknown>> = {}): Act => ({
+const closes = (over: Readonly<Record<string, unknown>> = {}, kind = 'place_order'): Act => ({
   is: 'typed',
   from: MINE,
   domain: { name: 'INTAFACED Practice', version: '1', chainId: 421_614 },
@@ -116,7 +116,7 @@ const closes = (over: Readonly<Record<string, unknown>> = {}): Act => ({
     subAccount: '',
     signer: MINE,
     signerRole: 'owner',
-    kind: 'place_order',
+    kind,
     nonce: '1',
     payload: JSON.stringify({
       kind: 'place_order',
@@ -151,6 +151,19 @@ describe('a trade that only closes', () => {
     signIn = { userId: ME, isOpen: true, since: BEGAN.toISOString() };
     pause = 'nobody can say';
     expect(await asks(closes())).toBe('unanswered');
+  });
+  // Catches: an order that waits and fills in an account that its owner froze, because nobody could take it back.
+  it('and so are waiting orders that are taken back', async () => {
+    const orders = [{ symbol: 'BTC-PERP', venueClientOrderId: `0x${'1'.repeat(32)}` }];
+    const back = (until: number): Act => {
+      const act = closes({}, 'cancel_orders');
+      const payload = JSON.stringify({ kind: 'cancel_orders', orders, expiresAfter: String(until) });
+      return act.is === 'typed' ? { ...act, message: { ...act.message, payload } } : act;
+    };
+    expect(await asks(back(SINCE.getTime() + 300_000))).toBeNull();
+    expect(await asks(back(SINCE.getTime() + 86_400_000))).toBe('frozen');
+    pause = 'nobody can say';
+    expect(await asks(back(SINCE.getTime() + 300_000))).toBe('unanswered');
   });
   it('is the only order: one that opens, rests, waits, lasts longer or names another wallet stays', async () => {
     const day = String(SINCE.getTime() + 86_400_000);

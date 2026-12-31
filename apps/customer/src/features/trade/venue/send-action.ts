@@ -1,4 +1,4 @@
-import { closesAtOnce, venueClientOrderId } from '@intafaced/venue-contracts';
+import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { wentNowhere, type ApiResult } from '../../../shared/api';
 import {
   matchesOwnerActionTypedData,
@@ -23,8 +23,10 @@ import { isLeave, type LeaveToSend, type SendMemory } from './send-memory';
 import { orderSettled } from './account-moves';
 import { reconcileCanceledOrders } from './shared-read';
 import {
+  byItself,
   chooseSigner,
   NOT_WHAT_WAS_ASKED,
+  SESSION_SIGNED_KINDS,
   signedKindOf,
   signerOfSignature,
   whenConnected,
@@ -203,12 +205,14 @@ const approvalOf = (intent: VenueIntent | SentOrder | null): ExpectedOwnerAction
   intent?.kind === 'approve_builder_fee' && 'builder' in intent
     ? { kind: intent.kind, builder: intent.builder, maxFeeBps: intent.maxFeeBps }
     : undefined;
-/** Whether what the wallet is handed is the reviewed close and nothing more (`closesByWallet`). Null: the part that knows couldn't be loaded. */
-const isThatClose = async (typedData: unknown, intent: VenueIntent | SentOrder, { on, owner }: Acting): Promise<boolean | null> => {
+/** Whether what the wallet is handed is the reviewed close or cancel and nothing more (`closesByWallet`). Null: the part that knows couldn't be loaded. */
+const isAsReviewed = async (typedData: unknown, intent: VenueIntent | SentOrder, { on, owner }: Acting): Promise<boolean | null> => {
   const part = await import('../../protocol/embedded-wallet/own-close').catch(() => null);
   if (!part) return null;
-  if (!on || !owner || intent.kind !== 'place_order' || !('price' in intent) || !closesAtOnce(intent)) return false;
-  return part.isOwnClose(typedData, intent, { owner, ...on });
+  if (!on || !owner || !byItself(intent)) return false;
+  const context = { owner, ...on };
+  if (intent.kind === 'cancel_orders') return part.isOwnTakeBack(typedData, intent.orders, context);
+  return intent.kind === 'place_order' && 'price' in intent && part.isOwnClose(typedData, intent, context);
 };
 
 /**
@@ -284,8 +288,8 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     }
     if (expects && !(now.on && matchesOwnerActionTypedData(p.typedData, expects, { owner: now.owner ?? '', ...now.on })))
       return { kind: 'refused', code: NOT_WHAT_WAS_ASKED, message: say('Not what was asked'), beforeWallet: true };
-    if (intent?.kind === 'place_order' && now.session()?.tradesSignedBy === 'session_key') {
-      const is = await isThatClose(p.typedData, intent, now);
+    if (intent && SESSION_SIGNED_KINDS.has(intent.kind) && now.session()?.tradesSignedBy === 'session_key') {
+      const is = await isAsReviewed(p.typedData, intent, now);
       if (is === null) return { kind: 'refused', code: PREPARE_UNREAD, message: say('Prepare unread'), beforeWallet: true };
       if (!is) return { kind: 'refused', code: NOT_WHAT_WAS_ASKED, message: say('Not what was asked'), beforeWallet: true };
     }
