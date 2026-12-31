@@ -1,7 +1,7 @@
 /** The Get paid room, once for the laptop and the phone. Each brings its own panes (`Box`) and says how a payment opens another room. */
 import { useLayoutEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { inviteFor, takeInviteOf } from '../../../get-paid/invite.ts';
-import { sellSaid } from '../../../get-paid/sell-said.ts';
+import { sellSaid, type Reading } from '../../../get-paid/sell-said.ts';
 import { dayOf, PER, sum } from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Ahead, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
@@ -274,7 +274,9 @@ function Sell({ first }: { first: boolean }): JSX.Element {
     // One line is one link, however often it is pressed and whatever happens to the answer.
     [opened, open] = useState(() => Date.now()),
     { busy, no, run } = useGo(),
-    said = sellSaid(text),
+    // What they pressed holds for the line as it stood then: another letter, and it is read anew.
+    [chosen, choose] = useState<{ of: string; is: Reading } | null>(null),
+    said = chosen?.of === text ? { ...chosen.is, no: null, readings: [] } : sellSaid(text),
     { title, amount, every } = said,
     ready = said.no === null && title !== '' && amount !== null,
     make = (): void => {
@@ -327,11 +329,23 @@ function Sell({ first }: { first: boolean }): JSX.Element {
                       : `${sum(amount)} ${PER[every]} from each, until they stop`)}
             </small>
           </span>
-          <button type="submit" className="press" disabled={!ready || busy}>
-            {busy ? 'One moment' : 'Make the link'}
-          </button>
+          {said.readings.length > 0 ? null : (
+            <button type="submit" className="press" disabled={!ready || busy}>
+              {busy ? 'One moment' : 'Make the link'}
+            </button>
+          )}
         </div>
       )}
+      {said.readings.length > 0 ? (
+        <div className="gr-lines asks">
+          {said.readings.map((is) => (
+            <button key={`${is.amount} ${is.every ?? ''}`} type="button" onClick={() => choose({ of: text, is })}>
+              <b>{`${sum(is.amount)} ${is.every === null ? 'once' : PER[is.every]}`}</b>
+              <small>{is.title || 'Without a name yet'}</small>
+            </button>
+          ))}
+        </div>
+      ) : null}
       <No words={no} />
       {first ? (
         <p className="rk-note">You get a link. Whoever opens it pays into your wallet, with or without an account. No fee.</p>

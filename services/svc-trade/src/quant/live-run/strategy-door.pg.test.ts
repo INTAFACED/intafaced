@@ -229,7 +229,11 @@ describe('the door to strategies that trade by themselves', () => {
     return { tests, seen, ask: labTests(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`) };
   };
 
-  it('accepts only the reviewed job, test, end, size and limits, and rechecks on each wallet step', async () => {
+  // Catches: money that left with a start whose job is over, and nothing that leads back to it.
+  it.each([
+    { it: 'trades to its end', isOver: false },
+    { it: 'ends with its job once the money has moved, and the money comes home', isOver: true },
+  ])('accepts only the reviewed job, test, end, size and limits, rechecks on each wallet step, and $it', async ({ isOver }) => {
     const w = world();
     const { ask, tests } = await lab(
       { ...DONE, ideaId: 'current' },
@@ -247,47 +251,49 @@ describe('the door to strategies that trade by themselves', () => {
       money: '2000',
       limits: { ...asked(w).limits, maxOrder: '1000' },
     });
-    let active = true;
+    let active: boolean | 'over' = true;
     const read: ReviewRead = async (userId, job) =>
-      active && userId === w.userId && job === id
-        ? {
-            testId: TEST_ID,
-            checks: [
-              {
-                testId: TEST_ID,
-                kind: 'try',
-                from: '2026-10-02T00:00:00.000Z',
-                to: '2026-12-04T00:00:00.000Z',
-                net: '40',
-                trades: 12,
-                realCosts: true,
-                fallPercent: '3',
-                verdict: 'nothing_against_it',
+      active === 'over'
+        ? 'over'
+        : active === true && userId === w.userId && job === id
+          ? {
+              testId: TEST_ID,
+              checks: [
+                {
+                  testId: TEST_ID,
+                  kind: 'try',
+                  from: '2026-10-02T00:00:00.000Z',
+                  to: '2026-12-04T00:00:00.000Z',
+                  net: '40',
+                  trades: 12,
+                  realCosts: true,
+                  fallPercent: '3',
+                  verdict: 'nothing_against_it',
+                },
+              ],
+              idea: {
+                tool: 'test',
+                market: 'BTC',
+                interval: '1h',
+                days: 90,
+                rule: 'ema_cross',
+                fast: 20,
+                slow: 50,
+                money: '2000',
+                order: '1000',
+                stopPercent: '1',
               },
-            ],
-            idea: {
-              tool: 'test',
-              market: 'BTC',
-              interval: '1h',
-              days: 90,
-              rule: 'ema_cross',
-              fast: 20,
-              slow: 50,
-              money: '2000',
-              order: '1000',
-              stopPercent: '1',
-            },
-            limits: {
-              tool: 'prepare_run',
-              maxOpen: '2000',
-              maxLeverage: '5',
-              dailyLoss: '100',
-              totalLoss: '300',
-              ordersPerMinute: 60,
-              until,
-            },
-          }
-        : null;
+              limits: {
+                tool: 'prepare_run',
+                maxOpen: '2000',
+                maxLeverage: '5',
+                dailyLoss: '100',
+                totalLoss: '300',
+                ordersPerMinute: 60,
+                until,
+              },
+            }
+          : null;
     const final = {
       kind: 'final' as const,
       testId: randomUUID(),
@@ -301,23 +307,22 @@ describe('the door to strategies that trade by themselves', () => {
     };
     const losing: ReviewRead = async (user, job) => {
       const activeReview = await read(user, job);
-      return (
-        activeReview && {
-          ...activeReview,
-          checks: [
-            {
-              ...final,
-              kind: 'try' as const,
-              testId: TEST_ID,
-              verdict: 'nothing_against_it' as const,
-              net: '40',
-              from: '2026-10-02T00:00:00.000Z',
-              to: final.from,
-            },
-            final,
-          ],
-        }
-      );
+      if (!activeReview || activeReview === 'over') return activeReview;
+      return {
+        ...activeReview,
+        checks: [
+          {
+            ...final,
+            kind: 'try' as const,
+            testId: TEST_ID,
+            verdict: 'nothing_against_it' as const,
+            net: '40',
+            from: '2026-10-02T00:00:00.000Z',
+            to: final.from,
+          },
+          final,
+        ],
+      };
     };
     const last = { ...final, strategyId: 's-1', state: 'done' };
     tests.push(last);
@@ -350,7 +355,30 @@ describe('the door to strategies that trade by themselves', () => {
     expect((await w.venue.subAccounts(w.main)).value).toEqual([]);
     const next = callerOf(w, { lab: ask, review: read });
     active = true;
-    expect((await begin(w, next, start, true)).run).toMatchObject({ state: 'running', endsAt: until });
+    if (!isOver) {
+      expect((await begin(w, next, start, true)).run).toMatchObject({ state: 'running', endsAt: until });
+      return;
+    }
+    // Disconnected right after the money has moved: the start ends with the job, and the money can come home with one signature.
+    let step = await next.start(start);
+    while (step.sign && step.sign.step !== 'let_it_trade') step = await next.start({ ...start, signed: await signed(w, step.sign) });
+    if (!step.sign) throw new Error('expected the last signature request');
+    const pressed = { ...start, signed: await signed(w, step.sign) };
+    expect(formatAmount((await w.look(null)).equity)).toBe('8000');
+    active = false;
+    await expect(next.start(pressed)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect((await next.list({})).runs).toMatchObject([{ runId: id, state: 'waiting' }]);
+    active = 'over';
+    await expect(next.start(pressed)).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringMatching(/^this job is over/) });
+    expect((await next.list({})).runs).toMatchObject([{ runId: id, state: 'over', trades: false }]);
+    const home = await next.bringBack({ runId: id, signed: null, closes: false });
+    if (!home.sign) throw new Error('expected its money to come home');
+    await next.bringBack({ runId: id, signed: await signed(w, home.sign), closes: false });
+    expect(formatAmount((await w.look(null)).equity)).toBe('10000');
+    // Never again under this number, also when an old answer says that the job goes on.
+    active = true;
+    expect(await next.start(pressed)).toMatchObject({ run: { state: 'over', trades: false }, sign: null });
+    expect(formatAmount((await w.look(null)).equity)).toBe('10000');
   });
 
   // Catches: a run from a test that left out the costs, and one from a test that nobody could look at.

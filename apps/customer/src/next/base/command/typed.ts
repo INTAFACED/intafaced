@@ -925,7 +925,7 @@ const TELL = String.raw`(?:alert|alarm|tell me|notify me|remind me|ping me|wake 
 const BESIDE = new Set(
   'a an my of all half third quarter part some new long short position trade so i can and then price alerts'.split(' '),
 );
-function alertLine(s: Seen, names: Shelf, text: string): Row | null {
+export function alertLine(s: Seen, names: Shelf, text: string): Row | null {
   const alerts = s.plug.daily?.alerts,
     t = text.trim().toLowerCase();
   if (!alerts || !new RegExp(`(^|\\s)${TELL}(\\s|$)`).test(t)) return null;

@@ -13,6 +13,8 @@ const partial = <T>(one: Partial<T>): T => one as T;
 const NEXT = join(import.meta.dirname, '..');
 /** Leaves with a sign-out. A new name belongs here, or with its reason in `STAYS`. */
 const GOES = [
+  // The parts of their last morning: a limit in it is an amount of money.
+  'morning',
   'alone-asks',
   'real-trades-address',
   'desk:receipt:*',

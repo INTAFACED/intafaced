@@ -46,6 +46,7 @@ import { registerKeptBackDoor } from './keeper/kept-back-door.js';
 import { freezeFromSetting, whileFrozen } from './keeper/while-frozen.js';
 import { postgresPeopleOf } from './keeper/while-frozen.pg.js';
 import { postgresSendNotes } from './keeper/sends.js';
+import { whichWallet } from './keeper/which-wallet.js';
 import { postgresVouchStore } from './keeper/vouch.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
 import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
@@ -166,6 +167,7 @@ const protectedAccountUses = protectedAccountUse({
     }),
     peopleOf: postgresPeopleOf(db.sql),
   }),
+  whichWallet: whichWallet({ made: (userId) => testWallets(userId), all: (userId) => heldWallets(userId) }),
   sends: postgresSendNotes(db.sql),
 });
 /** Every wallet this person is known to hold: the one we made for them, a second one, and each they connected with a signature. */
@@ -211,6 +213,11 @@ const embeddedWalletStore = new PostgresEmbeddedWalletStore(db.sql);
 const secondWallets = shortcuts.testWalletWithoutPasskey ? postgresSecondWallets(db.sql) : null;
 const madeWallets = async (userId: string): Promise<string[]> =>
   (await Promise.all([embeddedWalletStore.find(userId), secondWallets?.find(userId)])).flatMap((one) => (one ? [one.address] : []));
+/** Those that send through us, each payment once. A wallet of any other provider only signs. */
+const testWallets = async (userId: string): Promise<string[]> =>
+  (await Promise.all([embeddedWalletStore.find(userId), secondWallets?.find(userId)])).flatMap((one) =>
+    one?.provider === 'test' ? [one.address] : [],
+  );
 /** The fee is paid where the contract stands, whatever other networks this service reads. */
 const practiceNode = keeperNodeOf([...keepers.keys()][0] ?? env.PROTOCOL_CHAIN_ID) ?? env.PROTOCOL_RPC_URL;
 const keeperPractice = practiceFromSetting(env.PROTOCOL_ACCOUNT_KEEPER_PRACTICE, practiceNode)
