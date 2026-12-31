@@ -1,4 +1,0 @@
-await t.go('/home'); await page.waitForTimeout(2000); await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
-const f = page.getByRole('combobox', { name: 'Search or say what to do' }); await f.fill('zebra chain'); await page.waitForTimeout(3000);
-await f.press('Enter'); await page.waitForTimeout(800); print('1 ' + await f.inputValue()); await f.press('Enter'); await page.waitForTimeout(800); print('2 ' + await f.inputValue());
-await f.fill('zebra chain'); await page.waitForTimeout(1500); await f.press('ArrowDown'); await f.press('ArrowUp'); await f.press('Enter'); await page.waitForTimeout(800); print('3 ' + await f.inputValue());
