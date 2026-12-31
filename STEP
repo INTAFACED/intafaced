@@ -1,5 +1,1 @@
-await t.go('/my/get-paid').catch(async e=>{console.log('go failed',e.message.slice(0,200)); await page.goto(new URL('/my/get-paid', page.url()).href)});
-await page.waitForTimeout(6000);
-console.log(page.url());
-console.log((await page.locator('body').innerText()).slice(0,2500));
-await t.snap('gp-fresh');
+return (await page.locator('body').innerText()).slice(0,2500) + ' URL ' + page.url();
