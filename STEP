@@ -1,5 +1,13 @@
-await page.getByRole('button', { name: 'market', exact: true }).first().click(); await page.waitForTimeout(800);
-await page.getByRole('button', { name: 'Details', exact: true }).first().click().catch((e)=>print('no details'));
-await page.waitForTimeout(800); await t.snap('details');
-print(await page.locator('.ticket, [aria-label="Order box"]').first().innerText().catch(()=>'?'));
-print((await page.evaluate(() => [...document.querySelectorAll('label')].map((l) => l.innerText.trim()).filter(Boolean))).join(' | ').slice(0,900));
+await t.go('/trade'); await page.waitForTimeout(5000);
+const box = page.getByLabel('Order box').first();
+await page.getByRole('radio', { name: 'market', exact: true }).first().click({ timeout: 4000 }).catch(() => page.locator('text=/^market$/i').first().click({ timeout: 4000 }));
+await page.waitForTimeout(700);
+const sp = page.getByLabel('Spread over time').first();
+if (!(await sp.isVisible())) await page.locator('button:has-text("Details")').first().click({ timeout: 4000 }).catch(() => print('no details'));
+await sp.check({ timeout: 6000 }).catch((e) => print('spread? ' + e.message.slice(0, 200)));
+await page.waitForTimeout(1200);
+await page.getByLabel(/^Size/).first().fill('1000', { timeout: 4000 }).catch((e) => print('size? ' + e.message.slice(0, 200)));
+await page.waitForTimeout(1000);
+const m = page.getByLabel('Minutes').first(); if (await m.isVisible().catch(() => false)) await m.fill('5');
+await page.waitForTimeout(1500); await t.snap('spread');
+print((await page.evaluate(() => [...document.querySelectorAll('input')].map((i) => (i.getAttribute('aria-label') || i.name || i.type) + '=' + i.value).join(' | '))).slice(0, 800));
