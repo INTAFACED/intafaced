@@ -1,8 +1,0 @@
-await page.setViewportSize({ width: 1140, height: 800 });
-await page.locator('.orderForm .unitNow').first().click(); await page.locator('[data-unit="loss"]').click(); await page.waitForTimeout(300);
-if ((await page.locator('.lossDetails').getAttribute('aria-expanded')) !== 'true') await page.locator('.lossDetails').click();
-const chip = page.locator('.chips[data-size-chips] button[aria-pressed]');
-if ((await chip.getAttribute('aria-pressed')) !== 'true') await chip.click();
-await page.waitForTimeout(400);
-print(await page.evaluate(() => { const F = document.querySelector('.orderForm').getBoundingClientRect(); return [...document.querySelectorAll('.chips[data-size-chips] button')].map((b) => { const r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(), q = b.getBoundingClientRect(); return b.innerText + ' row ' + Math.round(q.top) + ' inside ' + (t.right <= q.right + 1 && t.left >= q.left - 1 && q.right <= F.right); }); }));
-await t.snap('pressed');
