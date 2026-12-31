@@ -1,9 +1,6 @@
-const h = ben.who.handle;
-await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(5000);
-const box = page.getByPlaceholder(/maya|person|address/i).first();
-await box.fill(h + ' 500 rent'); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).split('Desk\n').slice(1).join('Desk\n').slice(0,500));
-await box.press('Enter'); await page.waitForTimeout(5000);
-print('--', (await page.locator('body').innerText()).split('Desk\n').slice(1).join('Desk\n').slice(0,1600));
-await t.snap('s8');
-print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,800));
+const see = async (n=1500) => (await page.locator('body').innerText()).split('Desk\n').slice(1).join('Desk\n').slice(0,n);
+await page.getByRole('button', { name: 'By link' }).click(); await page.waitForTimeout(2500);
+print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,700));
+const go = page.getByRole('button', { name: /link|Look|Review|\$500/i }).filter({ hasNotText: /By link|somebody/ }).first();
+print('press', await go.innerText()); await go.click(); await page.waitForTimeout(5000);
+print('--', await see()); await t.snap('s9');
