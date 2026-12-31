@@ -68,30 +68,25 @@ export async function appKnows(p, s, { seconds = 12 } = {}) {
   return [...first, later ? `right after ${Math.round(seconds + (Date.now() - from) / 1000)} s` : `still so after ${seconds + 60} s`];
 }
 
-/** Whether Activity's list explains Spending to the cent, asked until it does. Null: it does, or this version has no such list. */
+/** What Activity's list doesn't explain of Spending, asked until it does. `there` is false in a version without the list, `wrong` is null when every cent is in it. */
 export async function listKnows(p, ask) {
-  let off = null;
+  // A version without the list needn't be waited for.
+  const there = await p.read('spending.list').then(
+    () => true,
+    (e) => e.status !== 404,
+  );
+  if (!there) return { there, wrong: null };
+  let wrong = 'the list was never read';
   const right = async () => {
     const { rows, more } = await p.read('spending.list');
-    if (more) return 'longer than one page';
-    const s = await ask();
-    off = unexplained(rows, s, p.id);
-    return off === 0n && 'right';
+    const off = unexplained(rows, await ask(), p.id);
+    wrong = more ? 'it has more than one page' : `${said(off)} of Spending stands in no line of the list, or in two`;
+    return !more && off === 0n;
   };
-  // A version without the list needn't be waited for.
-  if (
-    await p.read('spending.list').then(
-      () => false,
-      (e) => e.status === 404,
-    )
-  )
-    return null;
-  try {
-    await until('the list explains what is in Spending', right, { seconds: 12, every: 1500 });
-    return null;
-  } catch (e) {
-    return off === null ? null : `${said(off)} of Spending stands in no line of the list, or in two`;
-  }
+  return until('the list explains what is in Spending', right, { seconds: 12, every: 1500 }).then(
+    () => ({ there, wrong: null }),
+    (e) => ({ there, wrong: `${wrong} (${e.message})` }),
+  );
 }
 
 /** Every line of Activity, and which of these payments stands there not at all or more than once. */

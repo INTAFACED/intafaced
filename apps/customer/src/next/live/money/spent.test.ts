@@ -1,9 +1,10 @@
 import type { SpendingRow } from '@intafaced/contracts/bank-spending-procedures';
 import { describe, expect, it } from 'vitest';
-import { str } from '../../../data/decimal';
+import { dec, str } from '../../../data/decimal';
 import { outcomeOf } from '../../ui/columns/outcome';
 import { movedOf, type Lists } from './moved';
 import { moveOf, movesOf } from './moves';
+import { NOTHING, partsOf } from './past';
 
 const AT = Date.parse('2026-12-31T04:00:00Z');
 const row = (more: Partial<SpendingRow>): SpendingRow => ({
@@ -14,6 +15,7 @@ const row = (more: Partial<SpendingRow>): SpendingRow => ({
   asset: 'USDC',
   cents: '450',
   gone: '450',
+  waits: '0',
   stage: 'paid',
   reference: null,
   ...more,
@@ -40,15 +42,30 @@ const line = (more: Partial<SpendingRow>) => {
 
 describe('what was paid from Spending', () => {
   it.each([
-    [{ stage: 'held' }, 'on its way', 'Payment to Corner Café', 'By card, held until the shop takes it', '-4.5', 'moving'],
+    [
+      { stage: 'held', gone: '0', waits: '450' },
+      'on its way',
+      'Payment to Corner Café',
+      'By card, held until the shop takes it',
+      '-4.5',
+      'moving',
+    ],
     [{ stage: 'paid' }, 'done', 'Paid Corner Café', 'By card', '-4.5', 'arrived'],
     [{ stage: 'partly_returned', gone: '300' }, 'done', 'Paid Corner Café', 'By card, $1.50 came back', '-3', 'arrived'],
     [{ stage: 'returned', gone: '0' }, 'done', '$4.50 came back from Corner Café', 'By card', null, 'came back'],
     [{ stage: 'released', gone: '0' }, 'failed', '$4.50 wasn’t taken by Corner Café', 'By card, it is free again', null, 'came back'],
+    [
+      { kind: 'bill', name: 'Rent', cents: '12000', gone: '0', stage: 'cancelled' },
+      'failed',
+      '$120.00 for Rent was called off',
+      'A bill, from Spending, it is free again',
+      null,
+      'stopped',
+    ],
     [{ stage: 'review' }, 'on its way', 'Payment to Corner Café', 'By card, the bank is looking into it', '-4.5', 'asking'],
     [{ name: null }, 'done', 'Paid a shop', 'By card', '-4.5', 'arrived'],
     [
-      { kind: 'bill', name: 'Rent', cents: '80000', gone: '80000', stage: 'set_aside' },
+      { kind: 'bill', name: 'Rent', cents: '80000', gone: '0', waits: '80000', stage: 'set_aside' },
       'on its way',
       'Set aside for Rent',
       'A bill, from Spending, it goes on its day',
@@ -91,16 +108,32 @@ describe('what was paid from Spending', () => {
   ] as const)('%j is told as it stands', (more, state, words, under, amount, stands) => {
     const { one, move } = line(more);
     expect([one.state, one.words, one.more, one.amount]).toEqual([state, words, under, amount]);
-    // The line and the balance say the same: what isn't in Spending is exactly what the line takes from it.
-    expect(one.legs.map((leg) => [leg.where, leg.asset, str(leg.amount)])).toEqual(amount === null ? [] : [['spending', 'USDC', amount]]);
+    // The line and the balance say the same: only what left is taken from Spending. What waits there still stands in its balance.
+    const left = amount === null || 'waits' in more ? [] : [['spending', 'USDC', amount]];
+    expect(one.legs.map((leg) => [leg.where, leg.asset, str(leg.amount)])).toEqual(left);
     // A bill waits for weeks without being late, and nobody is told not to send it again.
     expect([move.state, move.late, move.id]).toEqual([stands, false, one.id]);
     expect(JSON.stringify(move)).not.toMatch(/address you|network|confirmation/i);
   });
 
+  // Catches: rent set aside for next month told as gone, beside a balance that still has it: a past that was richer than it was.
+  it('changes no worth while the money still waits in Spending', () => {
+    const past = (more: Partial<SpendingRow>) => {
+      const { one } = line({ kind: 'bill', name: 'Rent', cents: '80000', ...more });
+      return partsOf(one, () => null);
+    };
+    expect(past({ stage: 'set_aside', gone: '0', waits: '80000' })).toEqual(NOTHING);
+    expect(past({ stage: 'on_way', gone: '80000' })).toEqual({ ...NOTHING, withdrawals: dec('-800') });
+  });
+  // A shop that took a part and holds the rest.
+  it('takes only the part that a shop has', () => {
+    const { one } = line({ stage: 'held', gone: '150', waits: '300' });
+    expect([one.amount, ...one.legs.map((leg) => str(leg.amount))]).toEqual(['-4.5', '-1.5']);
+  });
+
   // Catches: a payment that is still held or set aside, told as paid.
   it('says "paid" and "received" only once it is', () => {
-    for (const stage of ['held', 'set_aside', 'on_way', 'review', 'released', 'returned'] as const)
+    for (const stage of ['held', 'set_aside', 'on_way', 'review', 'released', 'cancelled', 'returned'] as const)
       expect(`${line({ stage }).one.words} ${line({ stage }).one.more}`).not.toMatch(/\bpaid\b|\breceived\b/i);
   });
   it('is the same line from its hold to its refund', () => {

@@ -10,18 +10,19 @@ use crate::spaces::space::{pg, with};
 /// The newest so many. `more` says that there are older ones.
 const MOST: i64 = 500;
 
-/// `cents`: what it is about. `gone`: how much of it is not in Spending now, because it left, or is held or set aside for it.
+/// `cents`: what it is about. `gone`: how much of it left Spending. `waits`: how much of it is held or set aside there. That is still the
+/// owner's money and stands in their total (`spaces.list`).
 /// What came in and is asked for back stays in Spending for as long as nothing was taken (`review` in `bank/incoming.rs`).
 /// A purchase that was only ever refused moved nothing, and neither did a bill whose day hasn't come: they aren't here.
 const SQL: &str = "
-SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, cents::text, gone::text, stage, reference FROM (
+SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, cents::text, gone::text, waits::text, stage, reference FROM (
   SELECT 'card:'||s.card_id||':'||s.purchase AS id, 'card' AS kind, s.started_at AS at,
     (SELECT n.body::jsonb#>>'{shop,name}' FROM bank.card_notices n
       WHERE n.card_id=s.card_id AND n.purchase=s.purchase AND n.body::jsonb#>>'{shop,name}' IS NOT NULL ORDER BY n.seq LIMIT 1) AS name,
     c.asset_id AS asset,
     CASE WHEN s.held+s.charged>0 THEN s.held+s.charged
       ELSE (SELECT max(n.hold) FROM bank.card_notices n WHERE n.card_id=s.card_id AND n.purchase=s.purchase AND n.done) END AS cents,
-    s.held+s.charged-s.returned AS gone,
+    s.charged-s.returned AS gone, s.held AS waits,
     CASE WHEN s.excess+s.standby+s.disputed>0 THEN 'review' WHEN s.charged>0 AND s.returned=s.charged AND s.held=0 THEN 'returned'
       WHEN s.charged>0 AND s.returned>0 THEN 'partly_returned' WHEN s.held>0 THEN 'held' WHEN s.charged>0 THEN 'paid' ELSE 'released' END AS stage,
     NULL::text AS reference
@@ -31,16 +32,17 @@ SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, ce
   UNION ALL
   SELECT 'bill:'||b.id, CASE WHEN b.bank_routed THEN 'bank' ELSE 'bill' END, coalesce(b.sent_at,b.set_up_at), b.label, 'USDC',
     (b.amount*100)::int8,
-    CASE WHEN coalesce(o.stage,b.stage) IN ('returned','stopped','cancelled') THEN 0 ELSE (b.amount*100)::int8 END,
-    CASE coalesce(o.stage,b.stage) WHEN 'reserved' THEN 'set_aside' WHEN 'cancelling' THEN 'set_aside' WHEN 'cancelled' THEN 'released'
+    CASE WHEN coalesce(o.stage,b.stage) IN ('returned','stopped','cancelled','reserved','cancelling') THEN 0 ELSE (b.amount*100)::int8 END,
+    CASE WHEN coalesce(o.stage,b.stage) IN ('reserved','cancelling') THEN (b.amount*100)::int8 ELSE 0 END,
+    CASE coalesce(o.stage,b.stage) WHEN 'reserved' THEN 'set_aside' WHEN 'cancelling' THEN 'set_aside' WHEN 'cancelled' THEN 'cancelled'
       WHEN 'stopped' THEN 'released' WHEN 'arrived' THEN 'paid' WHEN 'paid' THEN 'paid' WHEN 'returned' THEN 'returned'
       WHEN 'review' THEN 'review' ELSE 'on_way' END,
     (SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan)
   FROM bank.dated_bills b LEFT JOIN bank.bank_orders o ON o.id=b.id
-  WHERE b.user_id=$1 AND coalesce(o.stage,b.stage)<>'waiting' AND (coalesce(o.stage,b.stage) NOT IN ('cancelled','stopped') OR EXISTS (
+  WHERE b.user_id=$1 AND coalesce(o.stage,b.stage)<>'waiting' AND (coalesce(o.stage,b.stage)<>'cancelled' OR EXISTS (
     SELECT 1 FROM bank.partner_moves m WHERE m.to_user=$1 AND m.to_space IN ('bill:'||b.id,'bank-pay:'||b.id)))
   UNION ALL
-  SELECT 'arrival:'||a.bank_id, 'arrival', a.seen_at, NULL, 'USDC', a.cents, CASE WHEN a.stage IN ('credited','review') THEN -a.cents ELSE 0 END,
+  SELECT 'arrival:'||a.bank_id, 'arrival', a.seen_at, NULL, 'USDC', a.cents, CASE WHEN a.stage IN ('credited','review') THEN -a.cents ELSE 0 END, 0,
     CASE a.stage WHEN 'credited' THEN 'paid' WHEN 'recalled' THEN 'returned' ELSE 'review' END, NULL
   FROM bank.arrivals a WHERE a.user_id=$1
 ) all_of_it ORDER BY at DESC, id LIMIT $2";
@@ -65,8 +67,9 @@ fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
             ("asset", text(4)?),
             ("cents", text(5)?),
             ("gone", text(6)?),
-            ("stage", text(7)?),
-            ("reference", text(8)?),
+            ("waits", text(7)?),
+            ("stage", text(8)?),
+            ("reference", text(9)?),
         ]));
     }
     Ok(Json::obj([

@@ -13,9 +13,12 @@ export const spendingRowSchema = z.object({
   asset: z.string(),
   /** What it is about, in cents. */
   cents,
-  /** How much of it isn't in Spending now: it left, or is held or set aside. Below zero: it came in. */
+  /** How much of it left Spending. Below zero: it came in. */
   gone: cents,
-  stage: z.enum(['held', 'set_aside', 'on_way', 'paid', 'partly_returned', 'returned', 'released', 'review']),
+  /** How much of it is held or set aside for it. That is still in Spending, and in its balance. */
+  waits: cents,
+  /** `cancelled`: somebody called it off before it left. `released`: the shop or the bank didn't take it. */
+  stage: z.enum(['held', 'set_aside', 'on_way', 'paid', 'partly_returned', 'returned', 'released', 'cancelled', 'review']),
   /** The number of the invoice that it pays. */
   reference: z.string().nullable(),
 });

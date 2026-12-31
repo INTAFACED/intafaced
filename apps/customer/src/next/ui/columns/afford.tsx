@@ -1,0 +1,77 @@
+/** "Can I afford this?" in one sentence, for every review of a trade that opens. `base/afford.ts` writes it; here it is read and kept fresh. */
+import { useSyncExternalStore, type JSX } from 'react';
+import { afford, type Afford } from '../../base/afford.ts';
+import { wholeOf } from '../../base/aside.ts';
+import { borrowedNow } from '../../base/borrowed.ts';
+import { positionsWithExits } from '../../base/held.ts';
+import { billsForReview } from '../../base/payday-bills.ts';
+import { useLive } from '../../base/use-live.ts';
+import { cover, veil } from '../../base/veil.ts';
+import type { Known, Live, Draft, MarketId, Plug, Preview } from '../../plug.ts';
+import { useStill } from './kept.ts';
+
+/** Asked for nothing, it says so at once. */
+const NONE: Known<never> = { is: 'unknown', why: '' };
+const NOTHING: Live<never> = { read: () => NONE, watch: () => () => {} };
+const fresh = <T,>(k: Known<T>): T | null => (k.is === 'known' ? k.value : null);
+
+/**
+ * `v`: the figures that stand beside it, so that both say the same loss. `still`: it is being sent, and nothing changes under the hand. Null as long as
+ * anything is still on its way, where it opens nothing, and where somebody looks at an account that isn't theirs.
+ */
+export function useAfford(plug: Plug, draft: Draft, v?: Preview | null, still = false): Afford | null {
+  const opens = (draft.do === 'open' || draft.do === 'ladder') && plug.replayAt === undefined && !borrowedNow(plug),
+    of = <T,>(one: Live<T> | undefined): Live<T> => (opens && one ? one : NOTHING),
+    positions = useLive(of(plug.positions)),
+    dangers = useLive(of(plug.dangers)),
+    account = useLive(of(plug.account)),
+    spend = useLive(of(plug.spend?.now)),
+    own = useLive(of(plug.bills)),
+    plan = useLive(of(plug.payPlan));
+  useLive(of(plug.previewChanges));
+  // A coin that is bought to own can cost what is paid for it, and takes no auto-sell.
+  const list = useLive(of(plug.markets)),
+    coin = 'market' in draft && list.is === 'known' && list.value.find((m) => m.id === draft.market)?.kind === 'spot';
+  const read = (): Afford | null => {
+    // Without an account of their own there is no money of theirs to speak of.
+    if (!opens || coin || !plug.spend || (spend.is === 'known' && spend.value === null)) return null;
+    if ([list, positions, dangers, account, spend, own, plan].some((x) => x.is === 'loading')) return null;
+    const now = Date.now(),
+      worth = fresh(account);
+    return afford({
+      draft,
+      preview: v ?? plug.preview(draft),
+      positions: positions.is === 'known' ? positionsWithExits(positions) : null,
+      dangers: fresh(dangers)?.filter((d) => !d.draft) ?? null,
+      equity: worth ? wholeOf(worth).equity : null,
+      spend: fresh(spend),
+      // A plan that can't be read may hold a bill that nobody sees here.
+      bills: plug.bills ? (plug.payPlan && plan.is !== 'known' ? null : fresh(plug.payPlan ? billsForReview(own, plan, now) : own)) : [],
+      name: (m) => nameOf(plug, m),
+      now,
+    });
+  };
+  return useStill(still ? null : read(), still);
+}
+const nameOf = (plug: Plug, id: MarketId): string => {
+  const all = plug.markets.read();
+  return ('value' in all ? all.value.find((m) => m.id === id)?.base : undefined) ?? id;
+};
+
+export function Affords({
+  plug,
+  draft,
+  v,
+  still,
+  className = '',
+}: {
+  plug: Plug;
+  draft: Draft;
+  v?: Preview | null | undefined;
+  still?: boolean;
+  className?: string;
+}): JSX.Element | null {
+  const a = useAfford(plug, draft, v, still),
+    hidden = useSyncExternalStore(veil.watch, veil.on);
+  return a ? <p className={`${className}${a.short ? ' warn' : ''}`}>{hidden ? cover(a.words) : a.words}</p> : null;
+}
