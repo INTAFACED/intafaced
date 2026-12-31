@@ -156,10 +156,9 @@ it('giving back is promised there too, never more than came, and what is refused
 it('while svc-money is away our own people sign nothing new, strangers buy as before, and what is on its way arrives', async () => {
   const maya = await w.person('maya');
   const offer = await w.offer(maya, { amount: '4' });
-  const [gus, sam] = [await w.person('gus', 10), await w.stranger(10)];
+  const [gus, hal, sam] = [await w.person('gus', 10), await w.person('hal', 10), await w.stranger(10)];
   await w.chain.automine(false);
   const going = await w.buy(gus, offer.code);
-  const hal = await w.person('hal', 10);
   const next = await signs(hal, await opened(hal, offer.code));
   await money.kill();
   expect(await w.no(hal, call.BUY_SIGN, next)).toBe('503 get_paid.network_unseen');
