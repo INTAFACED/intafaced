@@ -1,4 +1,4 @@
-import { SpreadField } from '../../../base/SpreadOrder';
+import { SpreadField } from '../../columns/spread';
 import { visibleTickets } from '../ticket-target';
 import { madeInCents } from '../../../base/total.ts';
 import { whileItRests } from '../../../base/press';

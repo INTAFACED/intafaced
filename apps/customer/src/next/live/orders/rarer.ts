@@ -3,3 +3,4 @@ export { planChange } from './change';
 export { judgeLadder, planLadder } from './ladder';
 export { planMoves } from './move-orders';
 export { planFlip } from './turn';
+export { checkSpread, describeSpread } from './spread-terms';

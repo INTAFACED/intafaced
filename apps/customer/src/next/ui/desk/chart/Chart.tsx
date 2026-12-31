@@ -1,4 +1,4 @@
-import { SpreadRows } from '../../../base/SpreadOrder';
+import { SpreadRows } from '../../columns/spread';
 import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.

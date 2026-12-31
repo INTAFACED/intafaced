@@ -209,6 +209,11 @@ export class VenueAlgoOrders {
     );
   }
 
+  async settleSpread(principal: Principal, owner: string, clientKey: string) {
+    await this.practice();
+    return this.deps.store.settleSpread(principal.userId, owner, clientKey);
+  }
+
   async spreads(principal: Principal, owner: string) {
     const venue = await this.practice();
     const rows = (await this.deps.store.listForUser(principal.userId)).filter(

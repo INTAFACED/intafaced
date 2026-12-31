@@ -1,6 +1,5 @@
 import type { SpreadRequest } from '@intafaced/contracts/trade-spread-procedures';
-import { spreadSize } from '../../base/spread';
-import { mul, min, round } from '../../base/dec';
+import { rarerNow } from './rarer-later';
 import { add, compare, dec, div2, str, sub, ZERO } from './amounts';
 import { freed } from './aside';
 import {
@@ -357,34 +356,14 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
   const stop = order.exits.find(([kind]) => kind === 'stop_loss')?.[1];
   const targets = targetWords(order.exits, order.size, coin);
   const buys = order.side === 'buy' ? 'Buy' : 'Sell';
-  const spread: SpreadRequest | undefined = draft.spread
-    ? {
-        owner,
-        symbol: market.symbol,
-        side: order.side,
-        totalQty: order.size,
-        minutes: draft.spread.minutes,
-        vary: draft.spread.vary,
-        clientAlgoId: 'spread-' + newDraft(),
-        slipBps: Number(round(min('300', min(f.capBps ?? '0', mul(draft.slip ?? '0.03', '10000', 'floor'))), 0, 'floor')),
-      }
-    : undefined;
-  if (spread && spread.slipBps < 1) return no('next.spread_slip', 'Each piece needs at least 0.01% price tolerance.');
-  const pieces =
-    spread &&
-    spreadSize(spread, {
-      lot: market.lotSize,
-      minimum: market.minOrderNotional,
-      mark: market.mark.known ? market.mark.value : null,
-      total: order.size,
-    });
-  if (spread && !pieces?.each) return no('next.spread', 'Check the size of each piece.');
+  const terms = draft.spread ? rarerNow()?.describeSpread(draft, order, f, newDraft()) : null;
+  if (draft.spread && !terms?.spread) return no('next.spread', terms?.error ?? 'Check the spread terms again.');
+  const spread = terms?.spread;
   const entry =
-    spread && pieces?.each
-      ? `${buys} ${shown(order.size)} ${coin} over ${spread.minutes} minutes. ${pieces.pieces} market orders of about ${shown(pieces.each)} ${coin}${spread.vary ? ', varying in size' : ''}, about 30 seconds apart. Minimum total ${shown(pieces.smallest)} ${coin}. Each piece allows up to ${mul(String(spread.slipBps), '0.01', 'floor')}% from its own quote. Prices and total cost can change. INTAFACED keeps going with this page closed. No stop covers new fills automatically. Stopping leaves fills open.`
-      : order.type === 'market'
-        ? `${buys} ${shown(order.size)} ${coin} at market, ${order.side === 'buy' ? 'at no more' : 'at no less'} than ${shown(order.price)}.`
-        : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better${intent.timeInForce === 'ALO' ? ', post only: the exchange turns it down if it would trade at once' : ''}.`;
+    terms?.entry ??
+    (order.type === 'market'
+      ? `${buys} ${shown(order.size)} ${coin} at market, ${order.side === 'buy' ? 'at no more' : 'at no less'} than ${shown(order.price)}.`
+      : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better${intent.timeInForce === 'ALO' ? ', post only: the exchange turns it down if it would trade at once' : ''}.`);
   const sooner = goesFirst(draft, f);
   if ('refused' in sooner) return { ok: false, refusal: sooner };
   const { steps, wanted, keeps } = sooner;

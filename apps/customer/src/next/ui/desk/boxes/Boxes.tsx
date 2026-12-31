@@ -1,4 +1,4 @@
-import { useSpreads } from '../../../base/SpreadOrder';
+import { useSpreads } from '../../columns/spread';
 import { workingSpread } from '../../../base/spread';
 import { later } from '../../columns/later';
 import { recordedOffered } from '../../../base/recorded';

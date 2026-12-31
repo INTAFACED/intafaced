@@ -1,4 +1,4 @@
-import { spreadSize } from '../../base/spread';
+import { rarerNow } from './rarer-later';
 import { venueBound } from '@intafaced/contracts/venue-price';
 import { stopNoun } from '../../base/stop-words';
 import { add, compare, dec, decOrNull, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
@@ -380,37 +380,9 @@ function oldStop(
  */
 export function judgeOpen(asked: Open, f: Facts, depth: Depth | null = null): Judged<OpenOrder> {
   if (asked.spread) {
-    const { market, status } = f;
-    const terms = asked.spread;
     const bare = judgeAmount({ ...asked, cover: 'no' }, f, null);
-    const sizes = spreadSize(terms, {
-      lot: market.lotSize,
-      minimum: market.minOrderNotional,
-      mark: market.mark.known ? market.mark.value : null,
-      total: bare.preview.size,
-    });
-    const reason =
-      !status.venue.practice ||
-      asked.kind !== 'market' ||
-      market.kind !== 'perpetual' ||
-      asked.when !== undefined ||
-      asked.price !== undefined ||
-      asked.closesOnly ||
-      asked.wait ||
-      asked.lasts
-        ? 'Spread is available for immediate market entries on perpetuals only.'
-        : asked.stop !== 'none' ||
-            asked.target !== 'none' ||
-            asked.targets?.length ||
-            asked.trail ||
-            asked.size.in === 'risk' ||
-            asked.cover === 'yes'
-          ? 'A spread has no attached stop or target. Use a size in coins or dollars.'
-          : !sizes
-            ? 'Choose 5 to 180 whole minutes and wait for the minimum size.'
-            : sizes.short
-              ? `For ${sizes.pieces} pieces the minimum is ${shown(sizes.smallest)} ${coinOf(market.symbol)}. Increase size or shorten the time.`
-              : null;
+    const extra = rarerNow();
+    const reason = extra ? extra.checkSpread(asked, f, bare.preview.size) : 'Waiting for spread order terms.';
     if (!reason) return bare;
     const problems: Found[] = [{ field: 'size', weight: 'stops', code: 'next.spread', words: reason }, ...bare.problems];
     return { problems, order: null, preview: { ...bare.preview, problems } };

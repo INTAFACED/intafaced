@@ -1,4 +1,4 @@
-import { SpreadRows, useSpreads } from '../../../base/SpreadOrder';
+import { SpreadRows, useSpreads } from '../../columns/spread';
 import { workingSpread } from '../../../base/spread';
 import { trailShown } from '../../../base/trail.ts';
 import { guestTitle } from './guest-title';

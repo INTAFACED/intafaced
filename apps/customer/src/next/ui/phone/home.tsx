@@ -1,4 +1,4 @@
-import { SpreadRows } from '../../base/SpreadOrder';
+import { SpreadRows } from '../columns/spread';
 import { useTradeNeeds, TradeRisks, type RiskInTrade } from '../first/trade-risks.tsx';
 import { isPart } from '../../base/cover.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';

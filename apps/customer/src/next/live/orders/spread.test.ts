@@ -58,9 +58,11 @@ it('never silently drops an exit, time instruction, or market restriction', asyn
 it('keeps the market held after losing the start reply, even across a reload', async () => {
   const x = exchange();
   x.state.practice = true;
+  let connected = false;
   const original = x.asked.api.call;
   const calls = vi.spyOn(x.asked.api, 'call').mockImplementation(async (record, input) => {
-    if (record.name === 'trade.spread.start' || record.name === 'trade.spread.list')
+    if (record.name === 'trade.spread.change' && connected) return { ok: true as const, data: { today: null, cooling: null, id: null } };
+    if (record.name === 'trade.spread.start' || record.name === 'trade.spread.change')
       return { ok: false as const, reason: 'uncertain' as const, message: 'the connection was cut' };
     return original(record, input);
   });
@@ -69,6 +71,22 @@ it('keeps the market held after losing the start reply, even across a reload', a
   if ('refused' in made) throw new Error(made.words);
   expect(await tab.send(made)).toMatchObject({ result: 'unanswered' });
   expect(await tab.send(made)).toMatchObject({ result: 'unanswered' });
-  expect(await x.tab().review(order)).toMatchObject({ refused: 'next.held' });
+  const reloaded = x.tab();
+  expect(await reloaded.review(order)).toMatchObject({ refused: 'next.held' });
+  vi.useFakeTimers();
+  vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined });
+  const stop = reloaded.start();
+  try {
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(reloaded.holds.read()).toMatchObject({ value: [{ market: 'BTC-PERP' }] });
+    connected = true;
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(reloaded.holds.read()).toMatchObject({ value: [] });
+    expect(reloaded.told.read()).toMatchObject({ value: [{ reached: false }] });
+  } finally {
+    stop();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
   expect(calls.mock.calls.filter(([r]) => r.name === 'trade.spread.start')).toHaveLength(1);
 });

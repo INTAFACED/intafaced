@@ -1,4 +1,4 @@
-import { SpreadRows, useSpreads } from '../../../base/SpreadOrder';
+import { SpreadRows, useSpreads } from '../../columns/spread';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Candle, Dec, Fill, Live, MarketId, Trade } from '../../../plug';
 import type { Before } from '../../../plug/copy';

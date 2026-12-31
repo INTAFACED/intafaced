@@ -1,9 +1,7 @@
-import { localeDateTime } from '@intafaced/i18n/display';
+import { dayDate, clockTime } from './shared';
 import { useState } from 'react';
 import type { Market, Plug, Spread, SpreadTerms } from '../plug';
-import { FIRST_SPREAD, spreadSize, workingSpread } from './spread';
-import { useLive } from './use-live';
-import { NOT_YET } from './known';
+import { FIRST_SPREAD, spreadSize } from './spread';
 import { cmp } from './dec';
 import { money } from './format';
 import './spread.css';
@@ -64,10 +62,6 @@ export function SpreadField({
     </div>
   );
 }
-export function useSpreads(plug: Plug) {
-  const available = plug.mode === 'practice' && plug.replayAt === undefined && !plug.borrowed ? plug.spreads : undefined;
-  return useLive(available?.orders ?? NOT_YET);
-}
 function status(row: Spread, at: number) {
   if (row.status === 'cancelling') return 'Stopping · a piece may still fill';
   if (row.status === 'failed') return 'Ended early';
@@ -79,7 +73,7 @@ function status(row: Spread, at: number) {
   const seconds = Math.ceil((Date.parse(row.endsAt) - at) / 1000);
   return seconds > 60 ? `~${Math.ceil(seconds / 60)} min left` : seconds > 0 ? `~${seconds}s left` : 'Finishing';
 }
-function Line({ row, plug, at, old, history }: { row: Spread; plug: Plug; at: number; old: boolean; history: boolean }) {
+export function Line({ row, plug, at, old, history }: { row: Spread; plug: Plug; at: number; old: boolean; history: boolean }) {
   const [busy, start] = useState(false),
     [failed, warn] = useState(false);
   async function change(action: 'stop' | 'pause' | 'resume') {
@@ -111,7 +105,7 @@ function Line({ row, plug, at, old, history }: { row: Spread; plug: Plug; at: nu
       </span>
       {history ? (
         <span>
-          {row.fillIds.length} {row.fillIds.length === 1 ? 'fill' : 'fills'} · {localeDateTime(new Date(row.createdAt))}
+          {row.fillIds.length} {row.fillIds.length === 1 ? 'fill' : 'fills'} · {dayDate(row.createdAt)}, {clockTime(row.createdAt)}
         </span>
       ) : (
         row.status !== 'cancelling' && (
@@ -128,19 +122,6 @@ function Line({ row, plug, at, old, history }: { row: Spread; plug: Plug; at: nu
         )
       )}
       {failed && <span role="alert">Change unconfirmed. Check again.</span>}
-    </div>
-  );
-}
-export function SpreadRows({ plug, market, history = false }: { plug: Plug; market?: string; history?: boolean }) {
-  const now = useSpreads(plug);
-  if (!('value' in now)) return now.is === 'unknown' && history ? <p>Spread orders unavailable.</p> : null;
-  const list = now.value.filter((row) => (history || workingSpread(row)) && (!market || market === row.symbol));
-  if (!list.length) return null;
-  return (
-    <div className="spreadRows">
-      {list.map((row) => (
-        <Line key={row.id} plug={plug} row={row} at={now.at} old={now.is === 'old'} history={history} />
-      ))}
     </div>
   );
 }

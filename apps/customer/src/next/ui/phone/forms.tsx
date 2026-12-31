@@ -1,4 +1,4 @@
-import { SpreadField } from '../../base/SpreadOrder';
+import { SpreadField } from '../columns/spread';
 /**
  * The phone's own forms. One amount, typed or picked (25, 50, 75 %, the most); a stop or a target dragged on a small chart or picked by distance;
  * what it can cost and bring right under it; and the button to the review always at the bottom, above the keyboard. Underneath they ask the

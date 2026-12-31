@@ -1,4 +1,3 @@
-import { TRADE_SPREAD_START, TRADE_SPREAD_LIST } from '@intafaced/contracts/trade-spread-procedures';
 import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import {
   canonical,
@@ -2040,6 +2039,7 @@ export function createOrders(deps: OrdersDeps) {
     const why = await notFree(step, facts);
     if (why) return turnedDown(why);
     if (step.spread) {
+      const { TRADE_SPREAD_START } = await import('@intafaced/contracts/trade-spread-procedures');
       const stopped = note.stops();
       if (stopped || note.over.aborted) return turnedDown(stopped ?? CHANGED);
       const request = step.spread;
@@ -2361,12 +2361,21 @@ export function createOrders(deps: OrdersDeps) {
     const stood = stands(owner);
     const spread = held.sent.find((proof) => proof.by === 'answer' && proof.key.startsWith('spread-'));
     if (spread) {
-      const list = await api().call(TRADE_SPREAD_LIST, { owner });
-      if (!list.ok || stands(owner) !== stood || !list.data.orders.some((row) => row.clientAlgoId === spread.key)) return;
+      const { TRADE_SPREAD_CHANGE } = await import('@intafaced/contracts/trade-spread-procedures');
+      if (stands(owner) !== stood) return;
+      const answer = await api().call(TRADE_SPREAD_CHANGE, { owner, clientAlgoId: spread.key, action: 'settle' });
+      if (!answer.ok || stands(owner) !== stood) return;
+      const received = answer.data.id !== null;
       const mine = holdBook(owner, box);
       if (!mine.list().some((row) => row.review === held.review)) return;
-      mine.settle(held, null, { reached: true, words: 'Spread order received. See Open orders or History for fills.' });
-      mine.sentAgain(held);
+      mine.settle(held, null, {
+        reached: received,
+        words: received
+          ? 'Spread order received. See Open orders or History for fills.'
+          : 'Spread order never started. You can review a new order.',
+      });
+      if (received) mine.sentAgain(held);
+      reloadVenueReads(`next-spreads:${owner}`);
       tellHolds();
       moved?.(held.market);
       return;
