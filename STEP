@@ -1,4 +1,7 @@
-const out = [], main = async (n = 900) => (await page.locator('main.rm').last().innerText()).replace(/\n+/g, ' | ').slice(0, n);
-await page.getByRole('button', { name: 'Go on in Pay' }).click(); await page.waitForTimeout(6000); await t.snap('v4-pay');
-out.push(new URL(page.url()).pathname.replace(/[0-9a-f-]{36}/, '<job>')); out.push(await main(1100));
+const out = [], t0 = Date.now(), main = async (n = 900) => Math.round((Date.now() - t0) / 1000) + 's ' + (await page.locator('main.rm').last().innerText()).replace(/\n+/g, ' | ').slice(0, n);
+const hold = async (re) => { const h = page.locator('button', { hasText: re }).last(); await h.waitFor({ timeout: 15000 }); const b = await h.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up(); };
+await page.getByRole('button', { name: /^Bring \$9 from trading/ }).click(); await page.waitForTimeout(3500); await t.snap('v5-bring'); out.push(await main(420));
+const rev = page.getByRole('button', { name: 'Review', exact: true }); if (await rev.count()) { await rev.last().click(); await page.waitForTimeout(3000); }
+await hold(/^Hold to/); await page.waitForTimeout(32000); await t.snap('v5-came'); out.push(await main(520));
+out.push('presses ' + (await page.locator('main.rm').last().getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g, ' ').slice(0, 260));
 return out.join('\n');
