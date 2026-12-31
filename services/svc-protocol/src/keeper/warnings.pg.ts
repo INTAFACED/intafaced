@@ -10,6 +10,8 @@ interface Row {
   silence_said: string | null;
   created_at: Date | string;
   keys: string[];
+  own_key: string | null;
+  own_since: Date | string | null;
 }
 const toFollowed = (row: Row): Followed => ({
   userId: row.user_id,
@@ -19,6 +21,7 @@ const toFollowed = (row: Row): Followed => ({
   silenceSaid: row.silence_said,
   createdAt: new Date(row.created_at),
   keys: row.keys.map((one) => getAddress(one)),
+  own: row.own_key === null || row.own_since === null ? null : { key: getAddress(row.own_key), since: new Date(row.own_since) },
 });
 
 export function postgresFollowStore(sql: Sql): FollowStore {
@@ -41,29 +44,20 @@ export function postgresFollowStore(sql: Sql): FollowStore {
     },
 
     async remove({ userId, chainId, account }) {
-      // In one step, so that no moment is without them. As the oldest: the newest five stay, and an account's own come first.
       await sql`
-      WITH gone AS (
-        DELETE FROM protocol.followed_accounts WHERE user_id = ${userId} AND chain_id = ${chainId} AND account = ${account} RETURNING keys
-      )
-      UPDATE protocol.followed_accounts AS f SET keys = (
-        SELECT every.keys[greatest(cardinality(every.keys) - 4, 1):] FROM (
-          SELECT ARRAY(SELECT key FROM unnest(gone.keys) WITH ORDINALITY AS k(key, n) WHERE key <> ALL (f.keys) ORDER BY n) || f.keys AS keys
-        ) AS every
-      )
-      FROM gone WHERE f.user_id = ${userId} AND f.chain_id = ${chainId} AND f.account <> ${account}`;
+      DELETE FROM protocol.followed_accounts WHERE user_id = ${userId} AND chain_id = ${chainId} AND account = ${account}`;
     },
 
     async of(userId) {
       const rows = await sql<Row[]>`
-      SELECT user_id, chain_id, account, seen_block, silence_said, created_at, keys FROM protocol.followed_accounts
+      SELECT user_id, chain_id, account, seen_block, silence_said, created_at, keys, own_key, own_since FROM protocol.followed_accounts
       WHERE user_id = ${userId} ORDER BY created_at, chain_id, account`;
       return rows.map(toFollowed);
     },
 
     async on(chainId) {
       const rows = await sql<Row[]>`
-      SELECT user_id, chain_id, account, seen_block, silence_said, created_at, keys FROM protocol.followed_accounts
+      SELECT user_id, chain_id, account, seen_block, silence_said, created_at, keys, own_key, own_since FROM protocol.followed_accounts
       WHERE chain_id = ${chainId}`;
       return rows.map(toFollowed);
     },

@@ -15,7 +15,7 @@ import { MyCode } from '../../pay/my-code.tsx';
 import { GlassPaid, GlassPay, GlassSurePay } from '../../pay/glass.tsx';
 import { usePay } from '../../pay/here.ts';
 import type { ScreenProps } from '../screen.ts';
-import { DUE, GoesOut, useDue } from './next.tsx';
+import { GoesOut, useDue } from './next.tsx';
 import { Lately, OpenOnes, useOpenOnes } from './open.tsx';
 import { usePrepared } from './prepared.ts';
 import { AtShop, Bill, CanSend, Examples, Line, People, Ways, type Begins } from './parts.tsx';
@@ -122,8 +122,8 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
           />
         ) : null}
         {pay && due ? (
-          <Pane className="py-next" label={DUE}>
-            <Title more={due.sum === null ? undefined : sum(due.sum)}>{DUE}</Title>
+          <Pane className="py-next" label={due.title}>
+            <Title more={due.sum === null ? undefined : sum(due.sum)}>{due.title}</Title>
             <GoesOut due={due} opens={(one) => open(one, { k: 'paid', id: one })} />
           </Pane>
         ) : null}

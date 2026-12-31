@@ -159,7 +159,7 @@ export type Page = z.infer<typeof pageSchema>;
 /**
  * - `to_sign`: made, and nobody signed it.
  * - `held`: signed, and not sent on purpose. `why` says what it waits for. Nothing has left.
- * - `planned`: signed for a time that hasn't begun.
+ * - `planned`: signed for a time that hasn't begun. With `paused` nobody has agreed to it yet, and it may still be refused.
  * - `sending`: on its way.
  * - `arrived`: in a block. The network could still take back its newest blocks, so `final` is false.
  * - `paid`: there for good.

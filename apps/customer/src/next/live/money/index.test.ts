@@ -1,4 +1,5 @@
 import { overviews } from '@intafaced/savings-contract/examples';
+import { planTypedData, savingsPlace } from '@intafaced/savings-pool';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { percent } from '../../base/format';
 import { buysWith } from '../../base/free-in';
@@ -1625,6 +1626,11 @@ describe('whose money it is', () => {
       expect([looks(1), corrects()]).toEqual([expect.any(Array), ['known', [undefined, undefined], '1051.5']]);
       list.set(ok([came, { ...came, arrivalId: '1:0x2', amount: '0.5', arrivedAt: '2026-11-20T00:00:00.000Z' }]));
       expect([looks(1), looks(61), corrects()]).toEqual([expect.any(Array), expect.any(Array), ['known', ['0.5', undefined], '1051.5']]);
+      // Catches: the month standing still for 20 seconds at every cent that a price moves in the correction, with "Not listed yet" over the rest.
+      list.set(ok([came, { ...came, arrivalId: '1:0x2', amount: '0.51', arrivedAt: '2026-11-20T00:00:00.000Z' }]));
+      expect([looks(1), corrects()]).toEqual([expect.any(Array), ['known', ['0.51', undefined], '1051.5']]);
+      const running = statements.read();
+      expect('value' in running && running.value[0]!.unlisted).toBeUndefined();
       w.readings.get('next-months:ann v:0xann:')!.set(no);
       const now = statements.read();
       expect('value' in now && now.value[1]!.note).toContain('can’t be read right now');
@@ -1676,6 +1682,39 @@ describe('whose money it is', () => {
       reading('next-passage:').set(passage([{ ...row, failed: false, link: null }]));
       expect(month()).toMatchObject({ in: '1000', out: '-15', end: '1105.5' });
       expect([month().unlisted, month().corrected]).toEqual([undefined, undefined]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  // Catches: "What happened since 1 Dec can't be told right now" for good, because one network fee of the wallet can't be read (31 Dec 2026, the beta).
+  it('tells the month that runs, also when the network doesn’t say what one transaction cost', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
+    try {
+      account('0xann', 'ann', '1020.5');
+      history('0xann');
+      w.answers.set('wallet', ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount: '100' }], unread: [] }));
+      const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+      w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit }, at: 2 });
+      w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+      const from = '2026-12-17T14:24:00.000Z';
+      w.answers.set('months', ok({ opening: { at: from, value: '100.02', made: '0', prices: [] }, months: [] }));
+      const cost = { hash: '0xfee', at: Date.parse('2026-12-20T09:00:00Z'), network: 'Test', asset: 'ETH', amount: null, failed: false };
+      w.answers.set('passage', ok({ network: 'Test', chainId: 84532, from: Date.parse(from), coins: null, rows: [], costs: [cost] }));
+      const { statements } = (await openStatements()).moneyWith();
+      const { drawnAccount } = await load('./index');
+      expect(statements.read()).toMatchObject({
+        value: [
+          {
+            running: true,
+            start: '100.02',
+            in: '1000',
+            corrected: '-0.02',
+            end: '1120.5',
+            note: expect.stringMatching(/^Fees is without the unknown network fee of 20 Dec\./),
+          },
+        ],
+      });
+      expect(drawnAccount.read()).toMatchObject({ value: { everything: '1120.5' } });
     } finally {
       vi.useRealTimers();
     }
@@ -3398,6 +3437,64 @@ describe('dollars in savings', () => {
       }
     },
   );
+  // Catches: "Everything you have" $70 too high for 13 seconds after a payment, because the wallet stood at $1,000 before it and after its refill (#21534).
+  it('counts what came back for a payment once, although the wallet reads as before', async () => {
+    const at = (block: string, row: ReturnType<typeof says>) => ({
+      ...row,
+      value: { ...row.value, asOf: { block, at: new Date().toISOString() } },
+    });
+    const wallet = (block: string, amount: string) => ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [], block });
+    const { said, all, wallet: read } = await opens(at('10', says('800')), '1000');
+    read.set(wallet('10', '1000'));
+    expect(all()).toBe('2800');
+    said.set(at('13', says('800', move('out', 'sending', '70'))));
+    expect(all()).toBe('2800');
+    // The wallet hasn't been read since: neither the payment nor what came back is in it.
+    said.set(at('15', says('730', move('out', 'arrived', '70'))));
+    expect(all()).toBe('2800');
+    read.set(wallet('20', '1000'));
+    expect(all()).toBe('2730');
+  });
+  // Catches: $150 too much while the wallet shows what came out for a payment, decided and landed between two looks at the savings.
+  it.each([
+    ['came from them', '249', '1499'],
+    ['came from somebody else', '399', '1649'],
+  ])('holds the sum when the wallet rises first, until the savings say whether it %s', async (_from, worth, then) => {
+    const at = (block: string, row: ReturnType<typeof says>) => ({
+      ...row,
+      value: { ...row.value, asOf: { block, at: new Date().toISOString() } },
+    });
+    const lay = (block: string, amount: string) => ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [], block });
+    const { said, all, wallet } = await opens(at('10', says('399')), '100');
+    wallet.set(lay('10', '100'));
+    expect(all()).toBe('1499');
+    wallet.set(lay('20', '250'));
+    expect(all()).toBe('1499');
+    said.set(at('20', worth === '249' ? says(worth, move('out', 'arrived', '150')) : says(worth)));
+    expect(all()).toBe(then);
+  });
+  // Catches: $229 to spend instead of $349 for four seconds: a move that was first heard of when it had landed was in no place, because nobody could say
+  // whether the wallet had it.
+  it.each([
+    ['19', '100', '150'],
+    ['20', '250', undefined],
+  ])(
+    'knows by its block where a move lies that it first hears of when it landed, with a wallet read at %s',
+    async (block, dollars, refill) => {
+      const at = (read: string, row: ReturnType<typeof says>) => ({
+        ...row,
+        value: { ...row.value, asOf: { block: read, at: new Date().toISOString() } },
+      });
+      const lay = (read: string, amount: string) => ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [], block: read });
+      const { said, all, wallet, money } = await opens(at('10', says('399')), '100');
+      wallet.set(lay('10', '100'));
+      expect(all()).toBe('1499');
+      wallet.set(lay(block, dollars));
+      said.set(at('22', says('249', { ...move('out', 'arrived', '150'), transaction: { hash: '0xabc', url: null, block: '20' } })));
+      expect(all()).toBe('1499');
+      expect(value<{ refill?: string }>(money.have).refill).toBe(refill);
+    },
+  );
   // Catches: $500 counted twice for as long as the wallet is read as before, because the network took more than two minutes for the move.
   it('counts a move once that lands minutes after it was decided', async () => {
     const { said, all, wallet } = await opens(says('0'), '1000');
@@ -3444,13 +3541,134 @@ describe('dollars in savings', () => {
     const { said, all } = await opens({ ...says('0'), value: overviews.off }, '200');
     expect(all()).toBe('1200');
     const savings = await load('./savings');
-    if (where === 'here') savings.maybeSavings('ann');
+    if (where === 'here') savings.maybeSavings('ann', overviews.on.plan!);
     said.set({ is: 'loading' });
     expect(savings.inSavings((one) => one.read())).toMatchObject({ missing: 'loading' });
     said.set({ is: 'unknown', why: 'away' });
     expect(savings.inSavings((one) => one.read())).toMatchObject({ missing: 'unread' });
     said.set(says('800'));
     expect(all()).toBe('2000');
+  });
+  /** The room itself, with a service that takes the yes or doesn't, and reads that answer what the test says. */
+  async function switchesOn(before: Row = overviews.off) {
+    const token = '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+      person = '0x1111111111111111111111111111111111111111',
+      { address } = savingsPlace(token),
+      endsAt = Math.floor(Date.now() / 1_000) + 365 * 86_400,
+      plan = { keep: '200', most: '10000', until: new Date(endsAt * 1_000).toISOString() },
+      dollars = { chainId: 84532, token },
+      off = { ...before, dollars },
+      lost = { ok: false, reason: 'unreachable', message: '' };
+    const typedData = planTypedData(
+      { chainId: 84532, savings: address },
+      { person, runner: person, pool: person, keep: 200_000_000n, most: 10_000_000_000n, number: 1n, endsAt: BigInt(endsAt) },
+    );
+    account('0xann', 'ann', '1000');
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
+    w.answers.set('wallet', lies('1000'));
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    /** What the service says now. The yes hangs until the test ends it. */
+    const service = { overview: { ok: true, data: off } as Row, ends: null as ((answer: Row) => void) | null };
+    const taken = vi.fn();
+    const api = {
+      scopedRest: (_: string, path: string) => {
+        if (path === '/v1/overview') return Promise.resolve(service.overview);
+        if (path === '/v1/plans') return Promise.resolve({ ok: true, data: { id: 'one', plan, toSign: [{ part: 'plan', typedData }] } });
+        taken();
+        return new Promise((done) => (service.ends = done));
+      },
+    };
+    const reading = w.store<Row>({ data: null, failure: null, at: 0 });
+    let ask: ((signal: AbortSignal) => Promise<Row>) | null = null;
+    /** One look, as the shared reads do it: what fails leaves the last answer where it is. */
+    const look = async () => {
+      const said = await ask!(new AbortController().signal);
+      reading.set(said.ok ? { data: said.data, failure: null, at: Date.now() } : { ...reading.read(), failure: said });
+    };
+    const money = await load('./index');
+    const deps = {
+      api: () => api,
+      userId: w.userId,
+      address: w.store(person),
+      sign: async () => ({ status: 'signed', signature: '0x1' }),
+      alone: async (_: string, work: () => Promise<unknown>) => ({ done: await work() }),
+      read: (_: string, load: typeof ask) => ((ask = load), reading),
+      again: () => undefined,
+      wait: async () => undefined,
+    } as never;
+    const room = (await load('../rooms/savings')).createSavings(deps);
+    (await load('./savings')).joinsSavings({ runs: w.store(true), said: room.now } as never);
+    /** $800 leaves the wallet for savings, and only the wallet is read. */
+    const goesIn = () => [...w.readings].find(([key]) => key.startsWith('next-wallet:'))![1].set(lies('200'));
+    /** The total, and which places it says it couldn't read. */
+    const shown = () => [value<{ everything?: string }>(money.drawnAccount).everything, ...value<Row[]>(money.gaps).map((one) => one.id)];
+    // Asked for once, as by a page that opens.
+    money.ownAccount.read();
+    await look();
+    const pressed = () => room.on({ keep: '200', most: '10000' });
+    const inside = { ...says('800').value, dollars, plan };
+    return { pressed, service, look, shown, goesIn, taken, lost, on: { ...off, plan }, inside };
+  }
+  // Catches: $800 less than they have and not a word about it for half a minute, after they switched savings on and the savings stopped answering: what
+  // they said before that still counted.
+  it.each(['is lost', 'comes'])(
+    'leaves nothing out in silence from the yes until savings are read again, when its answer %s',
+    async (answer) => {
+      const { pressed, service, look, shown, goesIn, taken, lost, on, inside } = await switchesOn();
+      expect(shown()).toEqual(['2000']);
+      const done = pressed();
+      await vi.waitFor(() => expect(taken).toHaveBeenCalled());
+      goesIn();
+      expect(shown()).toEqual(['2000']);
+      // A look that was asked before the service had the yes knows of no money either.
+      await look();
+      expect(shown()).toEqual(['2000']);
+      service.overview = lost;
+      await look();
+      expect(shown()).toEqual(['2000', 'savings']);
+      for (let tries = 1; tries <= (answer === 'comes' ? 1 : 4); tries += 1) {
+        await vi.waitFor(() => expect(taken).toHaveBeenCalledTimes(tries));
+        service.ends!(answer === 'comes' ? { ok: true, data: on } : lost);
+      }
+      await done;
+      await look();
+      expect(shown()).toEqual(['2000', 'savings']);
+      service.overview = { ok: true, data: inside };
+      await look();
+      expect(shown()).toEqual(['2000']);
+    },
+  );
+  // Catches: a total that waits for ever, or a word about savings, for somebody whose yes was turned down.
+  it('goes on with "there are none" once they say so after the yes was turned down', async () => {
+    const browser = browserKeeps();
+    const { pressed, service, look, shown, taken, lost } = await switchesOn();
+    const done = pressed();
+    await vi.waitFor(() => expect(taken).toHaveBeenCalled());
+    expect(browser['if.next.savings-at.ann']).toBe('true');
+    service.ends!({ ok: false, reason: 'error', code: 'savings.frozen', message: 'Your account is frozen.' });
+    await done;
+    await look();
+    await vi.waitFor(() => expect(browser['if.next.savings-at.ann']).toBe('[]'));
+    expect(shown()).toEqual(['2000']);
+    service.overview = lost;
+    await look();
+    expect(shown()).toEqual(['2000']);
+  });
+  // Catches: the same silence when they were read once more, just before the money went in.
+  it.each([
+    ['they are starting', { state: 'starting' }, true],
+    ['something is due to go in', { next: { amount: '800', from: new Date(Date.now() - 1_000).toISOString(), again: false } }, true],
+    ['nothing is due', { next: null }, false],
+    ['nobody switched them on', { state: 'off', plan: null }, false],
+  ])('when one look at them fails, says so only if money can have gone in since: %s', async (_when, last, tells) => {
+    const { service, look, shown, lost, on } = await switchesOn();
+    service.overview = { ok: true, data: { ...on, ...last } };
+    await look();
+    expect(shown()).toEqual(['2000']);
+    service.overview = lost;
+    await look();
+    expect(shown()).toEqual(tells ? ['2000', 'savings'] : ['2000']);
   });
   // Catches: $800 less than they have and not a word about it, after a sign-out while the savings are away: their service isn't in the list of rooms then.
   it.each([

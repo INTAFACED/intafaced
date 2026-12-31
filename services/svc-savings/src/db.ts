@@ -91,6 +91,8 @@ export interface MoveRow {
   /** From `runs`: what became of it. Null: nothing yet. */
   readonly run_units: string | null;
   readonly run_tx: Hex | null;
+  /** What it was sent for: one that was given up can still land, under the number of the next. Null: nothing landed, or nobody knows. */
+  readonly run_because: MoveRow['because'] | null;
   readonly run_block: bigint | null;
 }
 export interface CountedRow {
@@ -113,7 +115,8 @@ export const planOf = (row: PlanRow): Plan => ({
 });
 /** With what became of each. */
 export const movesWhere = (db: Db, where: postgres.PendingQuery<postgres.Row[]>) => db<MoveRow[]>`
-  SELECT m.*, r.units AS run_units, r.tx AS run_tx, r.block AS run_block
+  SELECT m.*, r.units AS run_units, r.tx AS run_tx, r.block AS run_block, (
+    SELECT o.because FROM moves o WHERE o.user_id = m.user_id AND o.sent_tx = r.tx ORDER BY o.created_at LIMIT 1) AS run_because
   FROM moves m LEFT JOIN runs r ON r.run = m.run AND r.wallet = m.wallet AND r.way = m.way ${where}`;
 /** The plan that counts: of all that they signed, the one with the highest number. */
 export async function planNow(db: Db, userId: string): Promise<PlanRow | undefined> {

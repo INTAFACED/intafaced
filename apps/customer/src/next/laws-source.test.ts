@@ -11364,12 +11364,12 @@ ui/desk/waits/index.tsx → 11 | 7
 ui/desk/wishes.ts → 3 | 0
 ui/door/back-in.tsx → 1 | 1
 ui/door/steps.tsx → 0 | 5
-ui/first/book.tsx → 19 | 29
+ui/first/book.tsx → 19 | 28
 ui/first/entry.ts → 21 | 9
 ui/first/own.ts → 3 | 1
 ui/first/reading.tsx → 0 | 4
 ui/first/risk.tsx → 3 | 8
-ui/first/scenario.tsx → 6 | 3
+ui/first/scenario.tsx → 8 | 8
 ui/first/trade-risks.tsx → 21 | 11
 ui/first/welcome.tsx → 1 | 12
 ui/from-wallet/acts.ts → 0 | 5

@@ -211,7 +211,7 @@ export function State({ go }: { go: Go }): JSX.Element | null {
                 : comesHere(account)
                   ? 'It can come to this device now'
                   : friendsBring(account) && account.now >= account.next!.from
-                    ? 'Your new main key can take it over now'
+                    ? 'The main key on this device can take it over now'
                     : protectedWords(account, sum)}
               <small>
                 {account.restsUntil !== null
