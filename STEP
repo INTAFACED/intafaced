@@ -1,9 +1,9 @@
-const p = await open('phone'); p.page.setDefaultTimeout(8000);
-const read = async () => (await p.page.locator('body').innerText()).replace(/\n+/g,' | ');
-await p.page.getByRole('button', { name: /^Buy ETH for \$100, 4 times/ }).last().click(); await p.page.waitForTimeout(3000);
-let y = await read(); await p.snap('p-half'); print('HALF:', y.slice(y.lastIndexOf('From your wallet')).slice(0,420));
-const b = await p.page.getByRole('button', { name: 'Hold to go on' }).boundingBox();
-await p.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.page.mouse.down(); await p.page.waitForTimeout(2500); await p.page.mouse.up();
-const got = [];
-for (let i = 0; i < 30; i++) { await p.page.waitForTimeout(1000); const x = await read(); const s = x.slice(x.lastIndexOf('From your wallet')).split(' | ').slice(1,3).join(' | ').slice(0,100); if (got.at(-1) !== s) got.push(s); if (/isn’t here/.test(x) || /Waits|1 of 4|of 4 done/.test(s)) break; }
-await p.page.waitForTimeout(8000); const z = await read(); await p.snap('p-went-on'); print(got.join('\n'), '\ngone-line', /isn’t here/.test(z)); print('NOW:', z.slice(z.lastIndexOf('From your wallet')).slice(0,400));
+page.setDefaultTimeout(8000);
+await page.unroute(/__test-wallet-provider/);
+await page.reload(); await page.waitForTimeout(7000);
+const read = async (p) => (await p.locator('body').innerText()).replace(/\n+/g,' | ');
+const w = page.getByRole('button', { name: /^Wallet orders/ }); await w.click().catch(() => {}); await page.waitForTimeout(4000);
+let y = await read(page); await t.snap('l-list-after'); print('LAPTOP:', y.slice(y.lastIndexOf('On our own network')).slice(0,300));
+const p = await open('phone'); await p.page.reload(); await p.page.waitForTimeout(7000);
+const pw = p.page.getByRole('button', { name: /^Wallet orders/ }); await pw.scrollIntoViewIfNeeded().catch(() => {}); await pw.click().catch((e) => print(e.message.slice(0,80))); await p.page.waitForTimeout(4000);
+y = await read(p.page); await p.snap('p-list-after'); print('PHONE:', y.slice(y.indexOf('On our own network')).slice(0,300));
