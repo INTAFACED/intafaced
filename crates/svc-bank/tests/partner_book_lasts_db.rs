@@ -7,7 +7,7 @@
     reason = "a test"
 )]
 
-mod support;
+use crate::support;
 
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::pg::Pool;
@@ -154,6 +154,8 @@ fn every_kind_of_money_is_there_after_a_restart_and_a_repeat_changes_nothing() {
     };
     let first = bank(&db);
     let paid = everything(&first);
+    let rows = db.count("SELECT count(*) FROM bank.partner_moves");
+    assert!(rows > 10);
     let look = |p: &TestPartner| {
         let mut s = p.lock();
         let holds = s.purchase_holds("ada", T).unwrap().unwrap();
@@ -188,7 +190,10 @@ fn every_kind_of_money_is_there_after_a_restart_and_a_repeat_changes_nothing() {
     // The next move gets a name of its own.
     let m = second.lock().move_raw(&to_shop("next", "1"), T).unwrap();
     assert!(!was.1.iter().any(|x| x.id == m.id));
-    assert_eq!(db.count("SELECT count(*) FROM bank.partner_moves"), 14);
+    assert_eq!(
+        db.count("SELECT count(*) FROM bank.partner_moves"),
+        rows + 1
+    );
 }
 
 #[test]
@@ -207,8 +212,13 @@ fn a_book_that_missed_a_row_moves_nothing_until_it_has_read_it() {
     assert!(format!("{short:?}").contains("bank.partner_insufficient_funds"));
     two.lock().move_raw(&to_shop("b", "20"), T).unwrap();
     // The same payment asked of the other one is the one that was made.
-    let again = one.lock().move_raw(&to_shop("b", "20"), T);
-    assert!(again.is_ok() || format!("{again:?}").contains("bank.partner_insufficient_funds"));
+    let late = one.lock().move_raw(&to_shop("b", "20"), T).unwrap_err();
+    assert!(format!("{late:?}").contains("bank.partner_unavailable"));
+    let again = one.lock().move_raw(&to_shop("b", "20"), T).unwrap();
+    assert_eq!(
+        again.id,
+        two.lock().move_raw(&to_shop("b", "20"), T).unwrap().id
+    );
     assert_eq!(db.count("SELECT count(*) FROM bank.partner_moves"), 3);
     let third = bank(&db);
     assert_eq!(
