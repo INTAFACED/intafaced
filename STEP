@@ -1,6 +1,6 @@
-print(await sav()); print((await body()).slice(60,420));
-globalThis.me=w.me;
-print('PAY', (await S.payFriend(w.me,w.handle,300,'Dinner')).slice(0,700)); await kit.wait(1500); await t.snap('l4-paid');
-await kit.wait(4000); await W.until('settled',async()=>!/sending/.test(await sav()),{seconds:60,every:1000}).catch(e=>print(e.message)); print(await sav());
-await room(); print((await body()).slice(60,1200));
-await page.getByRole('button',{name:/^Switch off, and bring/}).first().click(); await W.until('off',async()=>/"state":"off"/.test(await sav()),{seconds:90,every:1000}).catch(e=>print(e.message)); print('OFF',await sav()); await kit.wait(2500); print((await body()).slice(60,1300)); await t.snap('l5-off');
+await room(); const L=page.getByLabel('Stays ready in your wallet'), B=page.getByRole('button',{name:'Switch on',exact:true});
+for(let i=0;i<20;i++){await L.fill('100'); await kit.wait(500); if(await B.isEnabled())break;}
+await B.click(); await W.until('on',async()=>/"state":"on"/.test(await sav()),{seconds:40,every:500}); const t0=Date.now(); await kit.wait(1500); print('ON AGAIN',await sav()); print((await body()).slice(60,420)); await t.snap('l6-again');
+await W.until('in again',async()=>JSON.parse(await sav()).worth>'1'&&!/sending/.test(await sav()),{seconds:240,every:1500}).catch(e=>print(e.message)); print('after s',Math.round((Date.now()-t0)/1000), new Date().toISOString(), await sav());
+await page.getByRole('button',{name:/^Everything is lent out/}).first().click(); await W.until('dry',async()=>JSON.parse(await sav()).can==='0',{seconds:40,every:1000}); await kit.wait(3000); await room(); print('DRY',(await body()).slice(60,420)); await t.snap('l7-dry');
+print('PAY', await S.payFriend(w.me,w.handle,200,'Too much').catch(e=>'NO: '+e.message.slice(0,900))); await kit.wait(3000); await t.snap('l8-dry-pay'); print((await body()).slice(-900)); print(await sav());
