@@ -1022,13 +1022,22 @@ export class StrategyDoor {
     return this.everythingOut(await this.deps.everything.stop(principal, { closes: positions === 'close' }, forwarded));
   }
 
-  private everythingOut({ isOff, tradesNothing, runs, others, unread, stillActs }: EverythingNow): z.input<typeof strategyRunsNowSchema> {
+  private everythingOut({
+    isOff,
+    tradesNothing,
+    hasAssistantAccess,
+    runs,
+    others,
+    unread,
+    stillActs,
+  }: EverythingNow): z.input<typeof strategyRunsNowSchema> {
     const largest = this.deps.signals?.largestOrder ?? null;
     return {
       canStart: largest !== null,
       largestOrder: largest === null ? null : formatAmount(largest),
       isOff,
       tradesNothing,
+      ...(hasAssistantAccess && { hasAssistantAccess }),
       runs: runs.map(({ runId, name, trades, isOnItsWay, isClosing, isCertain, open, needsThem }) => ({
         runId,
         name,
