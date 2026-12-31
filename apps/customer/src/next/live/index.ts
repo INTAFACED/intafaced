@@ -19,7 +19,7 @@ import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
 import { visitAt } from '../places';
-import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
+import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
 import { oneLineOn } from '../base/one-line';
 import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
@@ -33,7 +33,7 @@ import { createCopy } from './copy';
 import { createRuns } from './copy/runs';
 import { later } from './later';
 import { followLater } from './follow-later';
-import type { AloneAsk } from '../plug/alone';
+import type { AloneAsk, AlonePart } from '../plug/alone';
 import { aloneLater } from './alone/later';
 import type { LabGoing } from './lab';
 import { createAlso, ownIdeas, withAlso } from './also';
@@ -53,7 +53,8 @@ import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
 import { lastWeeksOf } from './money/drawn';
-import { billsForReview, dailyWinPrompt, paydayLimit, matchesPayday, payable } from '../base/payday-bills';
+import { paydayAllowed, spendPart } from './spend/plug';
+import { billsForReview, dailyWinPrompt, matchesPayday } from '../base/payday-bills';
 import { drawn, moneyWith, payFills, payPlan } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey, leftRead } from './money/lists';
@@ -267,17 +268,13 @@ const {
 } = createMoves({
   payday: {
     allowed(key, owner, amount) {
-      const plan = payPlan.read();
-      const limit = paydayLimit(plug);
-      return (
-        access.status()?.venue.practice === true &&
-        !!safeMoneyUser.read() &&
-        plan.is === 'known' &&
-        matchesPayday(plan.value, key, owner, amount) &&
-        !!limit &&
-        payable(amount, limit.trading.read()) === amount &&
-        limit.mayLeave(amount)
-      );
+      return paydayAllowed(plug, payPlan.read(), {
+        key,
+        owner,
+        amount,
+        practice: access.status()?.venue.practice === true,
+        signedIn: !!safeMoneyUser.read(),
+      });
     },
     async recorded(key, owner, amount, nonce) {
       const who = safeMoneyUser.read();
@@ -605,8 +602,9 @@ asksIdeas(ideaReads);
 const byItself = countsIdeas(
   aloneLater(
     later(async () => {
-      const { createAlone } = await import('./alone');
+      const [{ createAlone }, { walletAccounts }] = await Promise.all([import('./alone'), import('./alone/accounts')]);
       return createAlone({
+        accounts: walletAccounts,
         api: () => api.read(),
         userId,
         address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
@@ -629,6 +627,18 @@ const byItself = countsIdeas(
     }),
   ),
 );
+/** Which ended ideas Home has nothing more to say about. Another tab may have added one, so it is read again before one is written. */
+const settledIdeas = kept<readonly string[]>('ideas-settled', []);
+const settled: NonNullable<AlonePart['settled']> = {
+  read: settledIdeas.read,
+  watch: settledIdeas.watch,
+  add(name) {
+    settledIdeas.look();
+    const now = settledIdeas.read(),
+      names = 'value' in now ? now.value : [];
+    if (!names.includes(name)) settledIdeas.set([...names, name].slice(-200));
+  },
+};
 const also = createAlso({ alone: byItself, fromWallet, pay });
 const [leaving, walkAway] = [withAlso(risk.leaving, also), withAlso(risk.walkAway, also)];
 
@@ -877,6 +887,10 @@ const liveMoney: typeof allMoney = {
   reply: (...one) => lastPicture.sends(() => allMoney.reply(...one)),
   ...(allMoney.sale ? { sale: { ...allMoney.sale, send: (one) => lastPicture.sends(() => allMoney.sale!.send(one)) } } : {}),
 };
+const tradingWithdrawable = (get: Get): Dec | null => {
+  const sum = account.orNull(account.summary(get));
+  return sum ? account.withdrawable(get, sum) : null;
+};
 const safeMoney = createSafeMoneyPart({
   mode: () => (practice() ? 'practice' : 'test'),
   who: account.who,
@@ -885,10 +899,7 @@ const safeMoney = createSafeMoneyPart({
   have: money.have,
   risked: (get) => account.orNull(get(account.risked)),
   venueMarkets: (get) => account.orNull(get(account.ownListing)),
-  tradingWithdrawable: (get) => {
-    const sum = account.orNull(account.summary(get));
-    return sum ? account.withdrawable(get, sum) : null;
-  },
+  tradingWithdrawable,
   tradingStays: (get) => stays(get(venueStatus).up),
   tradingComing: (get) =>
     [get(account.risked), get(account.ownListing), account.summary(get), account.mode(get)].some(
@@ -909,6 +920,21 @@ const safeMoney = createSafeMoneyPart({
   saveError: safeMoneyRemote.saveError,
   retry: safeMoneyRemote.retry,
 });
+const spend = later(() =>
+  import('./spend').then(({ createSpend }) =>
+    createSpend({
+      mine: safeMoneyUser,
+      pay: pay.now,
+      plan: payPlan,
+      have: money.have,
+      ways: liveMoney.ways,
+      withdrawable: tradingWithdrawable,
+      around: risk.around,
+      worstDay: liveWorstDay,
+      pace: risk.pace,
+    }),
+  ),
+);
 const withVisitors = forVisitors({
   api: () => api.read(),
   who: derive((get) => {
@@ -1153,6 +1179,7 @@ const plug: Plug = {
   seen: { ...seen, said },
   money: liveMoney,
   safeMoney,
+  spend: spendPart(spend),
   ownWallets,
   lastPicture: lastPicture.keep,
   /** Only play money can be a copy. One that stood at the last visit says so before the exchange has. */
@@ -1224,7 +1251,7 @@ const plug: Plug = {
     later(() => import('./replay').then(({ createReplay }) => createReplay(() => api.read(), owner))),
     owner,
   ),
-  alone: byItself,
+  alone: { ...byItself, settled },
   also,
   lab: labLater(labEngine),
   follow: followLater(

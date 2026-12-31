@@ -8,6 +8,7 @@
 
 use service_kit::edge::Principal;
 use std::collections::BTreeMap;
+use svc_bank::door::calls::{OWN_ACCOUNT_ONLY, Slice};
 use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
 use svc_bank::transfers::{Settings, Wiring};
 
@@ -305,6 +306,91 @@ const GROUPS: &[Group] = &[
     ),
 ];
 
+/// Every call about a card or a bill, and whether only the owner's own account gets to it. A new one has to be written down here.
+const CARDS_AND_BILLS: [(&str, bool); 25] = [
+    ("bankPay.cancel", true),
+    ("bankPay.home", true),
+    ("bankPay.orders", true),
+    ("bankPay.quote", true),
+    ("bankPay.receive", true),
+    ("bankPay.save", true),
+    ("bankPay.schedule", true),
+    ("cards.bill", true),
+    ("cards.cashback", true),
+    ("cards.changeLimits", true),
+    ("cards.issue", true),
+    ("cards.list", true),
+    ("cards.openBill", true),
+    ("cards.partnerHeld", true),
+    ("cards.payBill", true),
+    ("cards.payFrom", true),
+    // What the card programme offers. It names nobody.
+    ("cards.programme", false),
+    ("cards.sample", true),
+    ("cards.setPayFromOrder", true),
+    ("cards.setStatus", true),
+    ("cards.tillReady", true),
+    ("payYourself.bill", true),
+    ("payYourself.record", true),
+    ("payYourself.setRule", true),
+    ("payYourself.summary", true),
+];
+
+fn own_account_only(path: &str) -> bool {
+    CARDS_AND_BILLS.iter().any(|(p, own)| *p == path && *own)
+}
+
+#[test]
+fn a_card_and_a_bill_are_reached_from_the_owners_own_account_alone() {
+    let mut served: Vec<&str> = door::calls::CALLS
+        .iter()
+        .filter(|c| {
+            c.slice == Slice::Cards
+                || ["cards.", "bankPay.", "payYourself."]
+                    .iter()
+                    .any(|p| c.path.starts_with(p))
+        })
+        .map(|c| c.path)
+        .collect();
+    served.sort_unstable();
+    assert_eq!(served, CARDS_AND_BILLS.map(|(p, _)| p));
+    let door = door();
+    let owner = Principal {
+        user_id: USER.to_owned(),
+        scopes: SCOPES.split(' ').map(str::to_owned).collect(),
+        tier: "full".to_owned(),
+        mfa: true,
+        kid: None,
+        sub_account: None,
+        sid: "22222222-2222-4222-8222-222222222222".to_owned(),
+        fam: None,
+        dev: None,
+    };
+    let key = Principal {
+        kid: Some("key-1".to_owned()),
+        ..owner.clone()
+    };
+    let sub_account = Principal {
+        sub_account: Some(SUB.to_owned()),
+        ..owner.clone()
+    };
+    for (path, own) in CARDS_AND_BILLS {
+        let says = |p: &Principal| {
+            door.admit(door::call(path).unwrap(), Some(p), None, "DE")
+                .err()
+                .map(|e| e.message)
+        };
+        assert_eq!(says(&owner), None, "{path}");
+        for other in [&key, &sub_account] {
+            assert_eq!(
+                says(other),
+                own.then(|| OWN_ACCOUNT_ONLY.to_owned()),
+                "{path}"
+            );
+        }
+    }
+}
+
 #[test]
 fn every_guarded_call_admits_or_refuses_each_caller() {
     let every_scope: Vec<String> = SCOPES.split(' ').map(str::to_owned).collect();
@@ -323,7 +409,15 @@ fn every_guarded_call_admits_or_refuses_each_caller() {
             for (g, mark) in grid.iter().zip(&want_marks) {
                 probes += 1;
                 let i = marks.iter().position(|m| m == mark).unwrap();
-                let want = answers[i].map(str::to_owned);
+                let someone_else = g
+                    .principal
+                    .as_ref()
+                    .is_some_and(|p| p.kid.is_some() || p.sub_account.is_some());
+                let want = answers[i].map(str::to_owned).or_else(|| {
+                    // Recorded before cards and bills became the owner's own.
+                    (someone_else && own_account_only(path))
+                        .then(|| format!("FORBIDDEN {OWN_ACCOUNT_ONLY}"))
+                });
                 let got = door
                     .admit(call, g.principal.as_ref(), g.service, g.region)
                     .err()

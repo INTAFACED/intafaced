@@ -35,6 +35,47 @@ async function openTarget(target) {
   await self.clients.openWindow(target);
 }
 
+/** Whether this device shows amounts. The app writes it down (`features/notifications/screen/push-amounts.ts`); as long as nobody can say, it doesn't. */
+async function showsAmounts() {
+  try {
+    const kept = await (await self.caches.open('intafaced-push')).match('/push-amounts');
+    return !!kept && (await kept.text()) === 'shown';
+  } catch {
+    return false;
+  }
+}
+
+/** Somebody is looking at the app, which tells them itself. Safari takes the permission away from a worker that keeps quiet, so there it speaks. */
+async function isLookedAt() {
+  const agent = self.navigator?.userAgent;
+  if (typeof agent !== 'string' || !/Chrome|Firefox/.test(agent) || typeof self.clients?.matchAll !== 'function') return false;
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true }).catch(() => []);
+  return windows.some((win) => win?.focused === true && win.visibilityState === 'visible');
+}
+
+/**
+ * One danger of an open trade can be told by a page of the app too (`live/lines/urgent-notice.ts`). Under one name the second replaces the first
+ * silently, so the danger stands in the name: a forced close that gets near rings again after a missing stop.
+ */
+function nameOf(notice, href) {
+  if (typeof notice.tag !== 'string') return {};
+  if (notice.tag !== 'forced' && notice.tag !== 'unprotected') return { tag: notice.tag };
+  const market = new URL(href).searchParams.get('symbol');
+  return market ? { tag: `trade:${market}:${notice.tag}` } : {};
+}
+
+async function show(notice, brand, href) {
+  if (notice.calm === true && (await isLookedAt())) return;
+  const full = notice.full && typeof notice.full === 'object' && (await showsAmounts()) ? notice.full : notice;
+  const title = typeof full.title === 'string' && full.title ? full.title : 'Notification';
+  await self.registration.showNotification(title, {
+    body: typeof full.body === 'string' ? full.body : '',
+    ...brand,
+    ...nameOf(notice, href),
+    data: { href },
+  });
+}
+
 self.addEventListener('push', (event) => {
   let notice = {};
   try {
@@ -42,12 +83,11 @@ self.addEventListener('push', (event) => {
   } catch {
     notice = { body: event.data ? event.data.text() : '' };
   }
-  const title = typeof notice.title === 'string' && notice.title ? notice.title : 'Notification';
   const body = typeof notice.body === 'string' ? notice.body : '';
   const rawHref =
     typeof notice.href === 'string' ? notice.href : notice.data && typeof notice.data.href === 'string' ? notice.data.href : undefined;
   const brand = { icon: '/brand/icon-192.png', badge: '/brand/badge-96.png' };
-  const tasks = [self.registration.showNotification(title, { body, ...brand, data: { href: sameSite(rawHref) } })];
+  const tasks = [show(notice, brand, sameSite(rawHref))];
   if (!rawHref && /\b\d{6}\b/.test(body) && typeof self.clients?.matchAll === 'function') {
     tasks.push(
       self.clients

@@ -540,6 +540,149 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "100");
 }
 
+/// Every state is asked twice at the till: a cent above what the card panel says, then exactly that.
+#[test]
+fn a_purchase_takes_exactly_what_the_card_says_it_can_take_and_refuses_a_cent_more_for_that_reason()
+{
+    use crate::card_ops_kit::{CUSTOMER, call};
+    use hmac::{Hmac, Mac};
+    use service_kit::server::Request;
+    use sha2::Sha256;
+    use std::collections::{BTreeMap, BTreeSet};
+    use svc_bank::door::system_now;
+    use svc_bank::transfers::ports::LockState;
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).unwrap();
+    let path = std::env::temp_dir().join(crate::card_ops_kit::uuid());
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut f = std::fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(&path)
+            .unwrap();
+        f.write_all(&key).unwrap();
+    }
+    let settings = BTreeMap::from([
+        ("RAIL_ISSUER".into(), "stand-in".into()),
+        ("RAIL_ISSUER_SECRET_FILE".into(), path.display().to_string()),
+    ]);
+    let built = crate::card_ops_kit::with_settings(Opts::default(), settings);
+    std::fs::remove_file(path).unwrap();
+    let Some(k) = built else { return };
+    let c = issue(
+        &k,
+        CardAsk {
+            asset: Some("USDC"),
+            ..Default::default()
+        },
+    );
+    let ask = |id: &str, minor: i64, online: bool| -> bool {
+        let at = system_now().0;
+        let body = format!(
+            r#"{{"is":"ask","id":"{id}","card":"{c}","minor":"{minor}","currency":"USD","shop":{{"name":"Cafe","category":"5812","country":"GB","online":{online}}},"at":{at},"answerBy":{},"ask":"{id}","last":false}}"#,
+            at + 2000
+        );
+        let t = at / 1000;
+        let mut mac = Hmac::<Sha256>::new_from_slice(&key).unwrap();
+        mac.update(format!("{t}.{body}").as_bytes());
+        let answer = k.door.handle_from(
+            &Request {
+                url: "/test-issuer/notice",
+                method: "POST",
+                headers: &[(
+                    "issuer-signature".into(),
+                    format!("t={t},v1={:x}", mac.finalize().into_bytes()),
+                )],
+                body: &body,
+            },
+            "event",
+            "127.0.0.1",
+        );
+        match answer.body.as_str() {
+            r#"{"approved":true}"# => true,
+            r#"{"approved":false}"# => false,
+            other => panic!("{} {other}", answer.status),
+        }
+    };
+    let mut seed = 11_u64;
+    let mut next = |n: i64| -> i64 {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        i64::try_from((seed >> 33) % u64::try_from(n).unwrap()).unwrap()
+    };
+    let dollars = |cents: i64| format!("{}.{:02}", cents / 100, cents % 100);
+    let mut reasons = BTreeSet::new();
+    let mut paid = 0;
+    for round in 0..60 {
+        k.money()
+            .fund(HOLDER, None, "USDC", &dollars(1 + next(2_000)));
+        let spent = 60_000 + i64::from(round) * 10;
+        let some = |on: bool, cents: i64| on.then(|| dollars(cents));
+        let day = some(next(3) == 0, 1 + next(spent));
+        let month = some(next(3) == 0, 1 + next(spent));
+        let (online, tap) = (next(4) != 0, next(4) != 0);
+        let abroad = next(8) != 0;
+        k.db.client()
+            .execute(
+                "UPDATE bank.cards SET per_authorization_limit=$2::text::numeric, daily_limit=$3::text::numeric, \
+                 monthly_limit=$4::text::numeric, channel_online=$5, channel_contactless=$6, channel_abroad=$7 WHERE id=$1::text::uuid",
+                &[&c, &dollars(1 + next(4_000)), &day, &month, &online, &tap, &abroad],
+            )
+            .unwrap();
+        set_status(&k, &c, if next(10) == 0 { "frozen" } else { "active" });
+        k.lock.0.locks.lock().unwrap().insert(
+            HOLDER.to_owned(),
+            LockState {
+                self_frozen: next(8) == 0,
+                locked: next(12) == 0,
+                unlocks_at: None,
+            },
+        );
+        k.posting.freeze(next(12) == 0);
+        let report = call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "cards.partnerHeld",
+            &Json::obj([("cardId", Json::str(&c)), ("limit", Json::int(5))]),
+        )
+        .ok();
+        let says = report.get("capacity").unwrap();
+        assert_eq!(
+            text(says, "held"),
+            text(report.get("figures").unwrap(), "held")
+        );
+        let shown = crate::card_ops_kit::amt(&text(says, "available"));
+        let cents = i64::try_from(shown.scaled() / 10_000_000_000_000_000).unwrap();
+        // A way of paying that is off is tried only when the other one is off too.
+        let by = online || !tap;
+        let more = format!("more-{round}");
+        assert!(!ask(&more, cents + 1, by), "{round}: {says:?}");
+        let because = row(
+            &k,
+            &format!("SELECT reason FROM bank.card_notices WHERE event_id='{more}'"),
+        )[0]
+        .clone()
+        .unwrap();
+        let because = match because.as_str() {
+            "insufficient" => "bank.card_partner_insufficient_funds",
+            other => other,
+        };
+        assert_eq!(because, text(says, "code"), "{round}: {says:?}");
+        reasons.insert(because.to_owned());
+        if cents > 0 {
+            assert!(ask(&format!("all-{round}"), cents, by), "{round}: {says:?}");
+            paid += 1;
+        }
+    }
+    assert!(paid >= 15, "{paid}");
+    assert!(reasons.len() >= 6, "{reasons:?}");
+}
+
 #[test]
 fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     use crate::card_ops_kit::{CUSTOMER, OTHER, call, uuid, with_settings};
@@ -648,7 +791,7 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
             "cards.openBill",
             &Json::obj([
                 ("id", Json::str(&sample_id)),
-                ("shop", Json::str("Test Cafe")),
+                ("shop", Json::str("Corner Cafe")),
                 ("category", Json::str("5812")),
                 ("minor", Json::str("450")),
             ]),

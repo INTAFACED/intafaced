@@ -867,15 +867,17 @@ pub fn partner_held(
         ]));
     }
     let figures = match holds {
-        Some(h) => h.figures(&card.user_id, &card.asset_id)?.json(),
-        None => Json::Null,
+        Some(h) => Some(h.figures(&card.user_id, &card.asset_id)?),
+        None => None,
     };
+    let held = figures.as_ref().and_then(|f| f.held.as_ref());
+    let capacity = super::controls::capacity(d, &card, held)?;
     Ok(Json::obj([
         ("heldBy", Json::str(held_by)),
-        ("figures", figures),
+        ("figures", figures.map_or(Json::Null, |f| f.json())),
         ("authorizations", Json::Array(authorizations)),
         ("notices", super::network::timeline(d, &card, page)?),
-        ("capacity", super::controls::capacity(d, &card)?),
+        ("capacity", capacity),
     ]))
 }
 

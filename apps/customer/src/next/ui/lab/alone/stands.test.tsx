@@ -8,7 +8,7 @@ import type { Known, Plug, Who } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AlonePart, AloneResult, AloneRun, AloneStarted } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
 import type { Lab } from '../state.ts';
-import { AloneList, Everything, Limits, RunHead, RunTrades, Start, StopIt, Unexplained } from './parts.tsx';
+import { AloneList, Did, Everything, Limits, RunHead, RunTrades, Start, StopIt, Unexplained } from './parts.tsx';
 import { useAlone } from './state.ts';
 import { copyHead } from '../../follow/copy-words.ts';
 import { abs, add, cmp, neg, sign, sub } from '../../../base/dec.ts';
@@ -42,6 +42,7 @@ const RUN: AloneRun = {
   ended: 2,
   why: 'You stopped it.',
   ownLimit: false,
+  byItself: false,
   signals: [],
   log: [],
 };
@@ -85,6 +86,10 @@ it('has a way to stop for as long as anything may still trade', async () => {
     await show(<All now={known(now)} runs={runs} />);
     expect(buttons().filter((one) => /^(Stop|Close)/.test(one))).toEqual(stand);
   }
+  await show(<All now={known({ ...NOW, tradesNothing: true, hasAssistantAccess: true })} runs={[]} />);
+  expect(buttons()).toEqual(['Stop everything']);
+  expect(box.textContent).toContain('disconnects Your AI');
+  expect(box.textContent).not.toContain('One thing still trades');
   // A repeated buy isn't closed by any press, so nothing here promises that.
   const buy: AloneActs = { id: 'b', kind: 'recurring_buy', name: null, state: 'leaving', wallet: null };
   await show(<All now={known({ ...NOW, acts: [buy] })} runs={[]} />);
@@ -143,6 +148,33 @@ it('has their wallet close what is still open once the permission of an idea is 
   await show(<One />);
   await press('Stop it and close with your wallet');
   expect(did).toEqual(['stop r', 'back r and close']);
+});
+
+// Catches: a list of ended ideas that doesn't say why each one ended, and money of an older one cut off its end (#21003).
+it('says in the list why each one ended, in the words of its own page, and keeps every one whose money still lies there', async () => {
+  const why = 'What you let it lose in total is used up.',
+    empty = { ...RUN, made: null, worth: null },
+    all = [
+      { ...empty, id: 'a', why },
+      { ...empty, id: 'b' },
+      { ...empty, id: 'c' },
+      { ...empty, id: 'd' },
+      { ...empty, id: 'e', why: null },
+      { ...RUN, id: 'f', name: 'The old one' },
+    ];
+  const List = ({ most }: { most: number }): JSX.Element => (
+    <AloneList alone={useAlone(plugWith({ runs: still(known(all)) }))} most={most} stops={false} />
+  );
+  await show(<List most={4} />);
+  const rows = (): string[] => [...box.querySelectorAll('.lab-idea')].map((one) => one.textContent ?? '');
+  expect(rows()).toHaveLength(4);
+  expect(rows()[0]).toContain('The old one');
+  expect(rows()[1]).toContain(why);
+  expect(rows()[2]).toContain('You stopped it.');
+  await show(<List most={6} />);
+  expect(rows().at(-1)).toContain('Why it ended can’t be read right now.');
+  await show(<RunHead run={all[0]!} result={null} />);
+  expect(box.textContent).toContain(why);
 });
 
 const Stops = ({ run }: { run: AloneRun }): JSX.Element => (
@@ -495,6 +527,76 @@ it('starts another one beside one that stands only after a press that says so', 
   await show(<Form runs={[first]} />);
   await act(async () => submit().click());
   expect(asked.map((one) => one.beside)).toEqual([['first']]);
+});
+
+// Catches: "It isn’t there any more." on the page of an idea that was given its money a moment ago, because the list was read before it (#21003).
+it('never calls one that has just begun gone', async () => {
+  let at!: ReturnType<typeof useAlone>;
+  function Form(): JSX.Element {
+    at = useAlone(plugWith({ start: async (ask) => ({ is: 'trades', id: ask.id }), runs: still(known([])) }));
+    return <Start alone={at} lab={partial<Lab>({ rows: LOADING.read() })} test={TEST} result={RESULT} />;
+  }
+  await show(<Form />);
+  await act(async () => at.open('t'));
+  for (const [what, value] of Object.entries({ money: '500', each: '100', day: '20', total: '100' }))
+    await act(async () => at.form(TEST, null, '1000').set(what as 'money', value));
+  await act(async () => box.querySelector<HTMLButtonElement>('button[type=submit]')!.click());
+  expect([at.view?.is, at.run, at.missing]).toEqual(['run', null, 'Reading what it does.']);
+  await act(async () => at.look({ is: 'run', id: 'never' }));
+  expect(at.missing).toBe('It isn’t there any more.');
+});
+
+// Catches: "$500.00 goes into that account" while the wallet is asked for $1.60, and a page that never says where the rest came from.
+it('says what lies in the account it takes over, before the start, while it is signed and on its page', async () => {
+  const line = (): string => box.querySelectorAll('.alone-signs li')[2]!.textContent!,
+    left: AloneRun = { ...RUN, id: 'old', worth: '498.4', made: null };
+  let set!: (what: 'money' | 'each' | 'day' | 'total', value: string) => void,
+    tell!: (now: 'move_money', goesIn: string) => void,
+    list: Known<readonly AloneRun[]> = known([left]),
+    begun: AloneAsk | null = null;
+  const heard = new Set<() => void>(),
+    plug = (free: Known<readonly (string | null)[]>): Plug =>
+      plugWith({
+        free: still(free),
+        begun: () => begun,
+        start: (ask, step) => ((begun = ask), (tell = step), new Promise<AloneStarted>(() => {})),
+        runs: { read: () => list, watch: (one) => (heard.add(one), () => void heard.delete(one)) },
+      });
+  function Form({ plug: one }: { plug: Plug }): JSX.Element {
+    const alone = useAlone(one);
+    set = alone.form(TEST, null, '1000').set;
+    return (
+      <>
+        <button type="button" id="open" onClick={() => alone.open('t')} />
+        <Start alone={alone} lab={partial<Lab>({ rows: LOADING.read() })} test={TEST} result={RESULT} />
+      </>
+    );
+  }
+  const lies = plug(known(['498.4']));
+  await show(<Form plug={lies} />);
+  await act(async () => box.querySelector<HTMLButtonElement>('#open')!.click());
+  for (const [what, value] of Object.entries({ money: '500', each: '100', day: '20', total: '100' }))
+    await act(async () => set(what as Parameters<typeof set>[0], value));
+  const both = '$498.40 is in that account from an earlier idea, and $1.60 more goes in';
+  expect(line()).toBe(both);
+  await show(<Form plug={plug({ is: 'unknown', why: 'x' })} />);
+  expect(line()).toBe('Whatever that account lacks of $500.00 goes in');
+  await show(<Form plug={plug(known([]))} />);
+  expect(line()).toBe('$500.00 goes into that account');
+  // It said that all of it goes in. Then the service took over an account after all, and the wallet is asked for less.
+  await act(async () => box.querySelector<HTMLButtonElement>('button[type=submit]')!.click());
+  await act(async () => tell('move_money', '1.6'));
+  expect(line()).toBe(both);
+  // After a reload nothing of that press is left, and the list says what lies there.
+  await act(async () => root.unmount());
+  root = createRoot(box);
+  list = known([{ ...RUN, id: begun!.id, state: 'waiting', worth: '498.4', made: null, began: null }]);
+  await show(<Form plug={plug({ is: 'loading' })} />);
+  await act(async () => box.querySelector<HTMLButtonElement>('#open')!.click());
+  expect(line()).toBe(both);
+  const words = 'Your wallet moved 1.6 USDC into the sub-account; the venue lists the move.';
+  await show(<Did run={{ ...RUN, log: [{ at: 1, words }] }} money="500" />);
+  expect(box.textContent).toContain('$498.40 was in its account from an earlier idea, and $1.60 more went in.');
 });
 
 const Listed = ({ runs }: { runs: readonly AloneRun[] }): JSX.Element => (

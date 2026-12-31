@@ -15,6 +15,8 @@ const at = (iso: string): number => Date.parse(iso);
 const atOf = (iso: string | null): number | null => (iso === null ? null : at(iso));
 export const coinOf = (symbol: string): string => symbol.replace(/-PERP$/, '');
 
+/** These ends are their own press. Any other one, a new one too, is told to them. */
+const BY_THEM: ReadonlySet<string> = new Set(['user_stop', 'liquidated', 'account_frozen']);
 /** What lies in its account. That is known also while what it made today isn't. */
 const worthOf = (r: RunView): Dec | null => r.made?.worth ?? r.worth ?? null;
 /** An account goes to the next run once it is empty. So one of them speaks for what lies there: the newest that ever began, or else the newest. */
@@ -46,6 +48,7 @@ export const runOf = (r: RunView, all: readonly RunView[]): AloneRun => ({
   ended: atOf(r.stoppedAt),
   why: r.ended?.words ?? null,
   ownLimit: r.ended?.why === 'person_daily_loss',
+  byItself: r.state === 'over' && r.ended !== null && !BY_THEM.has(r.ended.why),
   signals: r.signals.map((one) => ({
     at: at(one.candle),
     wants: one.target,
@@ -116,6 +119,23 @@ export function moneyOf(runs: readonly RunView[]): { readonly worth: Dec | null;
   if (worths.length === all.length && worths.every((one) => sign(one) === 0)) return null;
   return { worth: worths.length === all.length ? add('0', ...worths) : null, trades: all.some((one) => one.trades) };
 }
+/**
+ * What lies in each account that the next idea can take over. `accounts`: those of the open wallet, because an idea never gets another wallet's. One where
+ * something is open, or still on its way, isn't free. Null for one that can't be read.
+ */
+export function freeOf(runs: readonly RunView[], accounts: readonly string[]): readonly (Dec | null)[] {
+  const own = new Set(accounts.map((one) => one.toLowerCase())),
+    by = new Map<string, RunView[]>();
+  for (const one of runs) {
+    const account = one.account.toLowerCase();
+    if (own.has(account)) by.set(account, [...(by.get(account) ?? []), one]);
+  }
+  return [...by.values()].flatMap((here) => {
+    if (here.some((one) => one.state !== 'over' || one.isClosing || one.isOnItsWay || (one.open?.length ?? 0) > 0)) return [];
+    const worth = here.map(worthOf).find((one) => one !== null) ?? null;
+    return [here.some((one) => one.open === null) ? null : worth];
+  });
+}
 const short = (wallet: string): string => `${wallet.slice(0, 6)}…${wallet.slice(-4)}`;
 
 /**
@@ -183,6 +203,7 @@ export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null,
   return {
     off: tradesNothing && unread.size === 0 && pays.length === 0 && ours?.isOff === true && acts.every((one) => one.state === 'off'),
     tradesNothing,
+    ...(ours?.hasAssistantAccess && { hasAssistantAccess: true }),
     pays,
     acts: acts.filter((one) => one.state !== 'off'),
     unread: [...unread],

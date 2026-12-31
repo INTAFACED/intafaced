@@ -30,8 +30,8 @@ export const busRunEnded =
   (bus: Pick<EventBus, 'publish'>, runs?: { exposureAtStop(userId: string, runId: string): Promise<'closed' | 'closing' | 'unknown'> }) =>
   async (notice: Notice): Promise<void> => {
     let report = notice;
-    if (runs && notice.runId[14] === '8') {
-      // A missing account read must never suppress the stop warning.
+    if (runs) {
+      // It says that something is being closed only where something is. A missing account read must never suppress the stop warning.
       let timer: NodeJS.Timeout | undefined;
       const late = new Promise<'unknown'>((resolve) => {
         timer = setTimeout(() => resolve('unknown'), 2000);

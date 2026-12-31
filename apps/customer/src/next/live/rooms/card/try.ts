@@ -11,12 +11,16 @@ export function starterId(user: string) {
   return reference(['first-card', user]);
 }
 
+// Previewing the purchase must never create a bill or reserve Spending.
+function cafeOffer() {
+  return { shop: 'Corner Cafe', minor: '450' };
+}
+
 /** A single cafe receipt follows the account across cards and devices. */
 export function cafeBill(user: string, attempt = 'first') {
   return {
     id: reference(['test-cafe', user, attempt]),
-    shop: 'Test Cafe',
-    minor: '450',
+    ...cafeOffer(),
     category: '5812',
   };
 }
@@ -33,6 +37,7 @@ export function trial({ api, userId, moved }: Pick<CheckoutDeps, 'api' | 'userId
   }
   return {
     tillReady,
+    trial: cafeOffer,
     async tryOut(cardId: string) {
       const user = userId.read();
       if (!user || !(await tillReady()) || user !== userId.read()) throw new Error('The test till isn’t available.');

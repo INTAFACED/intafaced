@@ -48,6 +48,10 @@ const saidNo = (code: TakeNo): Error => {
     case 'money.over':
     case 'money.number_used':
       return new Refusal('personal_pay.over', 'It is too late for this one.');
+    case 'money.off':
+      return new Refusal('personal_pay.wallet_off', 'You turned payments from your wallet off. Nothing was sent.');
+    case 'money.over_day':
+      return new Refusal('personal_pay.over_day', 'That is more than can leave in 24 hours. Nothing was sent.');
     default:
       return new Error(`svc-money refused what only it and we know of: ${code}`);
   }

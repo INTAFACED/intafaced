@@ -1,4 +1,4 @@
-import { useRef, useState, type JSX } from 'react';
+import { useImperativeHandle, useRef, useState, type JSX } from 'react';
 import { cmp, isDec, sub } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { useCovered } from '../../../base/veil.ts';
@@ -8,19 +8,21 @@ import { paydayLimit, payable } from '../../../base/payday-bills.ts';
 import type { DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
 import { usePlug } from '../../columns/kit.tsx';
 import { ReviewMoney as Money } from './report.tsx';
+import { aboveBillLimit, Delay, type BillDraft, type Setup } from './setup.tsx';
 
-export function PracticePlan(): JSX.Element | null {
+type SetupProps = { setup?: Setup | undefined };
+export function PracticePlan({ setup }: SetupProps): JSX.Element | null {
   const plug = usePlug();
-  return plug.mode === 'practice' && plug.payPlan && plug.editPayday ? <Current from={plug.payPlan} /> : null;
+  return plug.mode === 'practice' && plug.payPlan && plug.editPayday ? <Current from={plug.payPlan} setup={setup} /> : null;
 }
-function Current({ from }: { from: Live<PaydayPlan> }): JSX.Element | null {
+function Current({ from, setup }: { from: Live<PaydayPlan> } & SetupProps): JSX.Element | null {
   const current = useLive(from);
   if (!('value' in current) || !current.value.weekly) return null;
   if (current.is === 'old') return <p>Checking the test bank. Wait for a fresh balance before making changes.</p>;
-  return <Plan plan={current.value} />;
+  return <Plan plan={current.value} setup={setup} />;
 }
 
-function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
+function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
   const plug = usePlug();
   const [cap, type] = useState('');
   const [basis, choose] = useState<'fixed' | 'share'>('share');
@@ -30,9 +32,30 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
   const [ask, review] = useState<PaydayEdit | null>(null);
   const [busy, wait] = useState(false);
   const [status, tell] = useState('');
+  const [stopping, stop] = useState<string | null>(null);
   const saving = useRef(false);
+  const friday = useRef<HTMLDetailsElement>(null);
+  const bill = useRef<HTMLDetailsElement>(null);
+  useImperativeHandle(setup, () => (draft: BillDraft) => {
+    if (ask || saving.current) return 'Finish the open review below first.';
+    if (!friday.current || !bill.current) return 'Check the current plan before making changes.';
+    choose(draft.rule === 'percent' ? 'share' : 'fixed');
+    type(draft.amount);
+    label(draft.name);
+    setAmount(draft.rent);
+    date(draft.date);
+    stop(null);
+    tell('Draft only. Confirm Friday and the one bill separately. Starting cash and the fee were estimates.');
+    friday.current.open = true;
+    bill.current.open = true;
+    friday.current.scrollIntoView?.({ block: 'start' });
+    return null;
+  });
+  const currentBill = plan.bills?.find((b) => b.id === stopping);
+  const updated = currentBill && (currentBill.stage === 'cancelled' || currentBill.stage === 'cancelling' || currentBill.stage === 'paid');
   const pending = plan.moves.find((m) => m.status === 'prepared' && m.source === 'rule');
   const { rule } = plan;
+  const source = pending?.owner ?? rule?.earningOwner;
   const spend = paydayLimit(plug);
   const ok = isDec(cap) && cmp(cap, '0') > 0 && (basis === 'fixed' || cmp(cap, '100') <= 0);
   const canReserve =
@@ -40,6 +63,7 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
     /^\d+(?:\.\d{1,2})?$/.test(amount) &&
     isDec(amount) &&
     cmp(amount, '0') > 0 &&
+    !aboveBillLimit(amount) &&
     Date.parse(day + 'T00:00:00Z') > Date.now();
   async function save(change: PaydayEdit) {
     if (saving.current) return;
@@ -50,7 +74,7 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
     wait(false);
     if (saved === 'day') {
       review(null);
-      tell('That’s more than can leave Spending in one day. Nothing was saved. Enter a smaller bill.');
+      tell('That’s more than can be set aside for bills in one day. Nothing was saved. Enter a smaller bill.');
       return;
     }
     if (!saved) {
@@ -58,7 +82,40 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
       return;
     }
     review(null);
-    tell('Saved. Checking the bank for the latest amounts.');
+    if (change.kind === 'bill' && change.action === 'cancel') stop(change.id);
+    if (typeof saved === 'object') {
+      tell('Already paid to the simulated biller. The payment can’t be cancelled. Receipt · ' + saved.paid);
+      return;
+    }
+    if (saved === 'frozen') {
+      tell(FROZEN_BILL);
+      return;
+    }
+    if (saved === 'locked' || saved === 'unread') {
+      tell(
+        saved === 'locked'
+          ? 'The bank’s security lock is on. This bill hasn’t been cancelled. Try again when the lock lifts.'
+          : 'The bank couldn’t read the security lock. This bill hasn’t been cancelled. Try again when the bank is back.',
+      );
+      return;
+    }
+    if (saved === 'duplicate') {
+      tell('A bill with this name and date is already on your list. Check it before setting aside more.');
+      return;
+    }
+    if (saved === 'controls') {
+      tell('This bill is above your extra-checks allowance. Review your limits before trying again.');
+      return;
+    }
+    if (saved === 'releasing') {
+      tell('Cancellation requested. Check Spending again when the bank confirms the release.');
+      return;
+    }
+    tell(
+      change.kind === 'bill' && change.action === 'cancel'
+        ? 'Cancelled. Checking Spending.'
+        : 'Saved. Checking the bank for the latest amounts.',
+    );
     if (change.kind === 'bill' && change.action === 'reserve') {
       label('');
       setAmount('');
@@ -66,15 +123,54 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
     }
   }
   const start = (change: PaydayEdit) => {
+    stop(null);
     tell('');
     review(change);
   };
   return (
     <section className="pd-plan" aria-label="Weekly payday">
+      {rule && rule.earnings !== 'paused' ? (
+        <>
+          {rule.earnings === 'legacy' ? (
+            <p>Your earlier cap includes the fee. All wallets now count together, after trading fees and losses.</p>
+          ) : null}
+          {source ? (
+            <p>
+              Pay from <bdi style={{ overflowWrap: 'anywhere' }}>{source}</bdi>
+            </p>
+          ) : null}
+          {plan.paydayUnread ? (
+            <p role="status">
+              {source && plan.paydayWallets?.length
+                ? 'This wallet is no longer available. Choose another wallet to check this week.'
+                : 'We couldn’t read all your trading results. We’ll check again before preparing a payday.'}
+            </p>
+          ) : null}
+          {pending && rule.earnings === 'legacy' && !rule.earningOwner ? (
+            <p>This older proposal hasn’t been checked against net earnings. It’s on hold.</p>
+          ) : null}
+          {!pending &&
+            (plan.paydayWallets ?? [])
+              .filter((w) => w !== source)
+              .map((owner) => (
+                <button
+                  type="button"
+                  key={owner}
+                  disabled={!!ask}
+                  style={{ overflowWrap: 'anywhere', whiteSpace: 'normal' }}
+                  onClick={() =>
+                    start({ kind: 'wallet', owner, weekday: rule.weekday, cap: rule.cap, earnings: rule.earnings ?? 'legacy' })
+                  }
+                >
+                  Pay from {owner}
+                </button>
+              ))}
+        </>
+      ) : null}
       {spend && plug.money ? (
         <>
           <h3>My payday</h3>
-          {rule && rule.earnings !== 'legacy' ? (
+          {rule ? (
             <p>
               {rule.earnings === 'paused' ? (
                 'Payday paused.'
@@ -98,11 +194,14 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
               ) : null}
             </p>
           ) : null}
-          {pending && (rule?.earnings === 'fixed' || rule?.earnings === 'share') ? (
+          {pending &&
+          (rule?.earnings === 'fixed' ||
+            rule?.earnings === 'share' ||
+            (rule?.earnings === 'legacy' && rule.earningOwner && rule.earningOwner === pending.owner)) ? (
             <Ready spend={spend} key={pending.moveKey} moveKey={pending.moveKey} amount={pending.amount} />
           ) : null}
-          <details>
-            <summary>{rule && rule.earnings !== 'legacy' ? 'Change my Friday' : 'Choose my Friday'}</summary>
+          <details ref={friday}>
+            <summary>{rule ? 'Change my Friday' : 'Choose my Friday'}</summary>
             <p>
               Only net wins above the last high count. A loss has to be earned back first. You review each move to Spending, including the
               fee.
@@ -142,8 +241,8 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
       ) : null}
       <h3>Bills in Spending</h3>
       <p>
-        We set aside the full amount as soon as it’s available. Only the simulated biller can receive it, at midnight UTC on the due date or
-        once the bank is back.
+        We set aside the full amount when it’s available. The simulated biller is due at midnight UTC on the date you choose. Wait for a
+        receipt or a release before paying another way.
       </p>
       {plan.bills?.map((b) => (
         <div className="pd-line" key={b.id}>
@@ -163,7 +262,7 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
           ) : null}
         </div>
       ))}
-      <details>
+      <details ref={bill}>
         <summary>Set aside a bill</summary>
         <div className="pd-grid">
           <label>
@@ -178,6 +277,7 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
             Due date (UTC)
             <input disabled={!!ask} type="date" value={day} onChange={(e) => date(e.target.value)} />
           </label>
+          <Delay amount={amount} date={day} />
           <button
             type="button"
             disabled={!!ask || !canReserve}
@@ -192,7 +292,12 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
       {ask ? (
         <div className="pd-check">
           <p>
-            {ask.kind === 'rule' ? (
+            {ask.kind === 'wallet' ? (
+              <>
+                Use <bdi style={{ overflowWrap: 'anywhere' }}>{ask.owner}</bdi> for this payday and future weeks? Your schedule and earnings
+                stay the same. No money moves now.
+              </>
+            ) : ask.kind === 'rule' ? (
               ask.earnings === 'paused' ? (
                 'Pause future Fridays? Existing bills keep their dates.'
               ) : (
@@ -225,25 +330,31 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
           </div>
         </div>
       ) : null}
-      <p role="status">{status}</p>
+      <p role="status">{updated ? billWords(currentBill) : status}</p>
     </section>
   );
 }
 
+const FROZEN_BILL = 'This bill won’t be paid. The money stays set aside until you unfreeze.';
 export function billWords(b: DueBill, now = Date.now()): string {
   const due = Date.parse(b.dueAt) <= now;
   if (b.stage === 'paid' && b.receipt) return 'Paid to simulated biller · ' + b.receipt;
+  if (b.stage === 'reserved' && b.leavesAt && Date.parse(b.leavesAt) > now)
+    return `Reserved in Spending · first larger bill to them, so it leaves on ${b.leavesAt.slice(0, 16).replace('T', ' at ')} UTC. Not you? Cancel it.`;
+  if (b.stage === 'cancelling' && b.releaseFrozen) return FROZEN_BILL;
+  if (b.stage !== 'paid' && b.stage !== 'cancelled' && Date.parse(b.dueAt) + 86_400_000 <= now)
+    return 'The due day has passed. Wait for the bank to confirm payment or release before paying another way.';
   if (b.stage === 'reserved')
     return due
       ? 'Reserved in Spending · due now. Waiting for the bank receipt.'
       : 'Reserved in Spending · already excluded from what you can spend.';
   if (b.stage === 'waiting' && b.why === 'day' && !due)
-    return 'Today’s limit for leaving Spending is used up. We set it aside tomorrow. Keep it free until then.';
+    return 'The bill limit is used up. We’ll set this aside as soon as there’s room under the limit. Keep the money free until then.';
   if (b.stage === 'waiting')
     return due
       ? 'Past due. No reserve confirmed. Check free Spending. The bank will retry automatically.'
       : 'Waiting for the full amount. Keep it free in Spending.';
-  if (b.stage === 'cancelled') return 'Cancelled';
+  if (b.stage === 'cancelled') return 'Cancelled · any reserve released';
   if (b.stage === 'cancelling') return 'Checking the release';
   return due ? 'Payment unconfirmed. The bank is checking. Don’t send a second payment.' : 'Checking the reserve with the bank.';
 }

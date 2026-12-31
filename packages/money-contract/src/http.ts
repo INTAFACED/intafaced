@@ -1,9 +1,20 @@
 import { callHttpRecord } from '@intafaced/contracts/procedure-http';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import type { ServiceName } from '@intafaced/contracts/service-keys';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { z } from 'zod';
-import { MoneyUnanswered, TAKE_NOS, type MoneyDoor, type TakeNo } from './door.js';
-import { MONEY_CARRY, MONEY_LET_GO, MONEY_PROMISE_READ, MONEY_PURSE, MONEY_TAKE, type ROOM_OF } from './procedures.js';
+import { MoneyUnanswered, TAKE_NOS, type DayDoor, type MoneyDoor, type TakeNo } from './door.js';
+import {
+  MONEY_CARRY,
+  MONEY_DAY_BACK,
+  MONEY_DAY_READ,
+  MONEY_DAY_TAKE,
+  MONEY_LET_GO,
+  MONEY_PROMISE_READ,
+  MONEY_PURSE,
+  MONEY_TAKE,
+  type ROOM_OF,
+} from './procedures.js';
 
 export interface MoneyAddress {
   readonly url: string;
@@ -32,10 +43,9 @@ const codeOf = (body: string): string | null => {
 };
 const isNo = (code: string): code is TakeNo => TAKE_NOS.some((one) => one === code);
 
-/** `MoneyDoor` over the network. Only a no that the service said by name is a no: whatever else happens, nobody knows, and the same call asks again. */
-export function moneyDoor({ url, service, secret, s2s, timeoutMs = 5_000 }: MoneyAddress): MoneyDoor {
+function asker({ url, service, secret, s2s, timeoutMs = 5_000 }: Omit<MoneyAddress, 'service'> & { readonly service: ServiceName }) {
   const sign = serviceCallSigner({ service, audience: 'svc-money', legacySecret: secret, s2s });
-  async function ask<R extends HttpRecord>(record: R, input: z.input<R['input']>): Promise<z.output<R['output']>> {
+  return async function ask<R extends HttpRecord>(record: R, input: z.input<R['input']>): Promise<z.output<R['output']>> {
     // Ours to repair, and nothing was sent: it isn't the service that didn't answer.
     record.input.parse(input);
     try {
@@ -54,7 +64,21 @@ export function moneyDoor({ url, service, secret, s2s, timeoutMs = 5_000 }: Mone
       if (err instanceof Said || err instanceof MoneyUnanswered) throw err;
       throw new MoneyUnanswered('it could not be asked', { cause: err });
     }
-  }
+  };
+}
+/** `DayDoor` over the network. */
+export function dayDoor(at: Omit<MoneyAddress, 'service'>): DayDoor {
+  const ask = asker({ ...at, service: 'svc-bank' });
+  return {
+    take: (what) => ask(MONEY_DAY_TAKE, what),
+    back: async (what) => void (await ask(MONEY_DAY_BACK, what)),
+    read: (what) => ask(MONEY_DAY_READ, what),
+  };
+}
+
+/** `MoneyDoor` over the network. Only a no that the service said by name is a no: whatever else happens, nobody knows, and the same call asks again. */
+export function moneyDoor(at: MoneyAddress): MoneyDoor {
+  const ask = asker(at);
   const orNull = async <T>(answer: Promise<T>): Promise<T | null> => {
     try {
       return await answer;

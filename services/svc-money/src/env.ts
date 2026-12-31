@@ -1,6 +1,6 @@
-import { baseEnvSchema, httpEnvSchema, loadEnv } from '@intafaced/config';
+import { baseEnvSchema, edgeEnvSchema, edgeTrustFromEnv, httpEnvSchema, loadEnv } from '@intafaced/config';
 import { hexOf } from '@intafaced/feature-kit';
-import { ROOMS, type Room } from '@intafaced/money-contract';
+import { payAmountSchema, ROOMS, toUnits, type Room } from '@intafaced/money-contract';
 import { z } from 'zod';
 
 /** Compose files pass an unset variable as an empty string. */
@@ -31,11 +31,19 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
      * had promised already: a part that isn't on the list and pays from the same wallet would promise the same dollar again. NO DEFAULT money.rooms_unset
      */
     MONEY_ROOMS: blankable(z.string().optional()),
+    /** The most dollars that may leave one person in 24 hours, by the card, the bank, to people and from the wallet together. Blank: no limit of ours. */
+    MONEY_DAY_MOST: blankable(payAmountSchema.optional()),
+    /** The same for money that is set aside for bills, which counts for itself. */
+    MONEY_BILLS_MOST: blankable(payAmountSchema.optional()),
     MONEY_POLL_MS: blankable(z.coerce.number().int().min(20).max(60_000).default(2_000)),
     INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
     INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
     S2S_AUTH_MODE: blankable(z.string().optional()),
     S2S_KEYRING: blankable(z.string().optional()),
+    /** Who is signed in, as the app's front door says it. */
+    EDGE_PRINCIPAL_PUBLIC_KEY: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_PUBLIC_KEY),
+    EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS),
+    EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS),
   }),
 );
 
@@ -47,6 +55,8 @@ function roomsOf(text: string | undefined): readonly Room[] {
   return rooms;
 }
 
+const unitsOf = (amount: string | undefined): bigint | null => (amount === undefined ? null : toUnits(amount));
+
 export function readSettings() {
   const env = loadEnv(schema);
   const { MONEY_RPC_URL: node, MONEY_TOKEN: token, MONEY_CHAIN_ID: chainId } = env;
@@ -54,6 +64,12 @@ export function readSettings() {
   if (name === undefined) throw new Error('money.network_refused: only a test network, whose money is worth nothing');
   if (node === undefined || token === undefined)
     throw new Error('money.network_unset: MONEY_RPC_URL and MONEY_TOKEN say where the dollars are');
-  return { env, rooms: roomsOf(env.MONEY_ROOMS), network: { node, token: hexOf(token.toLowerCase()), chainId, name } };
+  return {
+    env,
+    trust: edgeTrustFromEnv(env),
+    rooms: roomsOf(env.MONEY_ROOMS),
+    most: { day: unitsOf(env.MONEY_DAY_MOST), bills: unitsOf(env.MONEY_BILLS_MOST) },
+    network: { node, token: hexOf(token.toLowerCase()), chainId, name },
+  };
 }
 export type Settings = ReturnType<typeof readSettings>;

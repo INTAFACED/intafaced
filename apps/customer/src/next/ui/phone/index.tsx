@@ -50,7 +50,7 @@ import type { FollowPhoneProps } from '../follow/phone.tsx';
 import type { LabPhoneProps } from '../lab/phone.tsx';
 import type { RoomsProps } from '../rooms/screen.ts';
 import { followLook } from '../../base/follow-of.ts';
-import { labMarket } from '../../base/lab-of.ts';
+import { labLeads } from '../../base/lab-of.ts';
 import './phone.css';
 // Under a name of its own: one file for the Mac and the phone would be loaded before the styles of both, and their resets would take every button away.
 import './press.css';
@@ -139,7 +139,7 @@ function begin(
   }
   // The address of a recorded trade is the desk's own, so a link opens the same one on both.
   if (at?.room === 'desk' && recordedOnPhone() && recordedAt()) return { room: 'ten', page: null, first: 'ten', have: 0 };
-  if (at?.room === 'lab') labMarket.set(at.market);
+  if (at?.room === 'lab') labLeads(at);
   if (at?.room === 'follow') followLook.set(at.part);
   const room: PhoneRoom =
     at?.room === 'markets' ||
@@ -459,7 +459,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       home: () => visit('home'),
       leave: (to) => {
         if (to.room === 'replay' || to.room === 'lab' || to.room === 'follow' || to.room === 'more') {
-          labMarket.set(to.market);
+          if (to.room === 'lab') labLeads(to);
           if (to.room === 'follow') followLook.set(to.part);
           return visit(to.room, to.part);
         }

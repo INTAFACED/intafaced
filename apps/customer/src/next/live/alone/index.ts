@@ -23,12 +23,12 @@ import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Dec, Known, Refused } from '../../plug';
-import type { AloneAnswer, AloneAsk, AlonePart, AloneStarted, AloneStep } from '../../plug/alone';
+import type { AloneAnswer, AloneAsk, AlonePart, AloneStarted, AloneTell } from '../../plug/alone';
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
-import { wrongWith, type Allowed } from './may-sign';
+import { movesInto, wrongWith, type Allowed } from './may-sign';
 import { AWAY, isLost, isSaid, OFF_HERE, OTHER, OVER, SILENT, wordsAtStart, wordsOf, type Failure } from './said';
-import { moneyOf, nowOf, resultOf, runOf } from './shape';
+import { freeOf, moneyOf, nowOf, resultOf, runOf } from './shape';
 
 type Signature = z.input<typeof strategyRunSignedSchema>;
 /** The exchange behind the app, as it says itself. */
@@ -43,6 +43,8 @@ export interface AloneDeps {
   readonly userId: Store<string | null>;
   /** The wallet that is open in this tab. */
   readonly address: Store<string | null>;
+  /** The accounts beside their own that the exchange lists for the open wallet. */
+  readonly accounts: (get: Get) => Answer<readonly string[]>;
   readonly venue: () => Venue | null;
   readonly sign: (request: SignRequest, chainId: number) => Promise<SignResult>;
   readonly read: <T>(
@@ -206,7 +208,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
   };
   const messageOf = (owner: string, sign: { readonly actionKey: string; readonly digest: string }): string =>
     [owner, sign.actionKey, sign.digest].join(' ');
-  async function begin(ask: AloneAsk, tell: (now: AloneStep) => void): Promise<AloneStarted> {
+  async function begin(ask: AloneAsk, tell: AloneTell): Promise<AloneStarted> {
     const [user, owner, venue] = [userId.read(), address.read(), deps.venue()];
     // Something of it can stand from an earlier press, its money too. It goes on under the same number until our service says that it is over.
     let begun = asks().some((one) => one.id === ask.id);
@@ -342,7 +344,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
               ? { step: 'move_money', account, most: ask.money }
               : { step: 'let_it_trade', account };
       if (!allowed) return no('What your wallet would sign isn’t what you were shown. Nothing was signed.', begun);
-      tell(sign.step);
+      tell(sign.step, sign.step === 'move_money' ? (movesInto(sign.typedData as Parameters<typeof movesInto>[0]) ?? undefined) : undefined);
       const by = await signed(sign.typedData, allowed, { owner, venue, so: 'it doesn’t trade' });
       if ('words' in by) return no(by.words, begun);
       if (changed()) return no(OTHER, begun);
@@ -364,7 +366,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
         : no('It is being started in another tab right now, so nothing was started here. Go on there, or close that tab first.', true),
     );
   };
-  const start = (ask: AloneAsk, tell: (now: AloneStep) => void): Promise<AloneStarted> => {
+  const start = (ask: AloneAsk, tell: AloneTell): Promise<AloneStarted> => {
     const now =
       going.get(ask.id) ??
       inOneTab(ask, () => begin(ask, tell))
@@ -567,6 +569,12 @@ export function createAlone(deps: AloneDeps): AlonePart {
         return map(kept(one), ({ runs }) => moneyOf(runs));
       },
     ),
+    free: mine((get, user) => {
+      const runs = fresh(get(listRead(user)));
+      // Without one that is over there is no account to take over, whatever the exchange lists.
+      if (!has(runs) || !runs.value.runs.some((one) => one.state === 'over')) return map(runs, () => []);
+      return map(deps.accounts(get), (accounts) => freeOf(runs.value.runs, accounts));
+    }),
     result: perKey((id) => mine((get, user) => map(kept(get(resultRead(`${user} ${id}`))), resultOf))),
     begun: (test) => (userId.read() === null ? null : (asks().find((one) => one.test === test) ?? null)),
     start,

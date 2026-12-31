@@ -3533,6 +3533,31 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     expect(all()).toBe('1000');
   });
 
+  // Catches: the total that falls for some seconds, because $500 were looked for on the way while only $1.60 moved: the rest lay there from before.
+  it('counts only what moves as on its way where most of it lies there already', async () => {
+    account('0xann', 'ann', '1000');
+    const lies = (worth: string) => says(run({ made: { today: '0', total: '0', worth, asOf: iso(0) } }));
+    const list = await ideas(lies('498.4'));
+    const { countsIdeas } = await load('./ideas');
+    const money = await load('./index');
+    const all = () => value<{ everything: string }>(money.ownAccount).everything;
+    expect(all()).toBe('1498.4');
+    let ends!: (end: unknown) => void;
+    const told: unknown[][] = [];
+    const part = countsIdeas({
+      start: (_: unknown, step: (now: string, goesIn?: string) => void) => (step('move_money', '1.6'), new Promise((end) => (ends = end))),
+    } as never);
+    const going = part.start({ id: 'r2', money: '500' } as never, (...one) => void told.push(one));
+    expect(told).toEqual([['move_money', '1.6']]);
+    account('0xann', 'ann', '998.4');
+    expect(all()).toBe('1498.4');
+    list.set(lies('500'));
+    expect(all()).toBe('1498.4');
+    ends({ is: 'trades', id: 'r2' });
+    await going;
+    expect(all()).toBe('1498.4');
+  });
+
   // Catches: "Close it with your wallet" that has the wallet close nothing, because the count of the money dropped that word on its way.
   it('passes on that their wallet closes the trade first', async () => {
     account('0xann', 'ann', '1000');

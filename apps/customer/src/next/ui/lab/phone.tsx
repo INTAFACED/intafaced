@@ -194,7 +194,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
             <Against result={result} test={r} isOver={isDone(run)} phone />
           </>
         ) : (
-          <p className="words">{whyOf(alone.runs, 'Reading what it does.') ?? 'It isn’t there any more.'}</p>
+          <p className="words">{alone.missing}</p>
         )}
       </Pane>
       {run ? (
@@ -215,7 +215,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
             <Unexplained result={result} />
           </Part>
           <Part name="What it did">
-            <Did run={run} />
+            <Did run={run} money={alone.startedWith(run)} />
           </Part>
           <Part name="What it left out, and why">
             <LeftOut result={result} />

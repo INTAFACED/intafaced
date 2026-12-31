@@ -91,6 +91,7 @@ export interface CardPart {
     view(id:string):TestPhoneBill;
   };
   tillReady(): Promise<boolean>;
+  trial(): {shop:string;minor:string};
   tryOut(cardId:string): Promise<void>;
   first(): Promise<string>;
   settings(card:PocketCard,next:CardSettings):Promise<void>;

@@ -85,9 +85,13 @@ export function registerRoutes(server: FastifyInstance, app: App, example: Pick<
       code: codeOf(params),
     }),
   );
+  serve(call.OPEN_BUY_FIND, ({ req, params, input }) =>
+    buys.find(app, strangerOf(req.headers), { ...input, wallet: lowerHex(input.wallet), code: codeOf(params) }),
+  );
   const mine = (req: FastifyRequest): Buyer => buyerOf(who(req.headers));
   const theirs = (req: FastifyRequest): Buyer => strangerOf(req.headers);
   const read = async (buyer: Buyer, id: string) => purchaseOf(app, await buys.whole(app, buyer, id));
+  serve(call.OPEN_BUY_REKEY, ({ req, params, input }) => buys.rekey(app, theirs(req), { id: idOf(params), ...input }));
   serve(call.BUY_READ, ({ req, params }) => read(mine(req), idOf(params)));
   serve(call.OPEN_BUY_READ, ({ req, params }) => read(theirs(req), idOf(params)));
   serve(call.BUY_SIGN, ({ req, params, input }) => buys.sign(app, mine(req), { id: idOf(params), ...input }));

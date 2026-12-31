@@ -308,7 +308,7 @@ test("a room behind the app's front door can check who is asking and never say i
   const privateKey = mintLocalTestSecret('edgePrincipalPrivateKey');
   const all = roomsIn(everyService());
   const behind = all.filter((one) => one.edge);
-  assert.deepEqual(behind.map((one) => one.name).sort(), ['follow', 'get-paid', 'lab', 'onchain', 'people-pay']);
+  assert.deepEqual(behind.map((one) => one.name).sort(), ['follow', 'get-paid', 'lab', 'money', 'onchain', 'people-pay']);
   const told = (one) => envOf(one, { paths, dbPort: 18460, env: {} });
   for (const one of behind)
     assert.equal(told(one).EDGE_PRINCIPAL_PUBLIC_KEY, undefined, 'without a key the service itself refuses to start');
@@ -392,15 +392,15 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
     ['svc_follow', 'svc_personal_pay', 'svc_strategy_lab'],
     'no build, no role and no tables for one that waits',
   );
-  assert.deepEqual((await begins(rooms, asWalk)).started.sort(), [4037, 4038, 4039, 4061, 4064]);
+  assert.deepEqual((await begins(rooms, asWalk)).started.sort(), [4037, 4038, 4039, 4061, 4062, 4064]);
   assert.deepEqual(Object.keys(edgeRooms('on', rooms)).sort(), ['FOLLOW_URL', 'LAB_URL', 'PERSONAL_PAY_URL']);
   assert.deepEqual(Object.keys(edgeRooms('on')).sort(), ['FOLLOW_URL', 'LAB_URL', 'ONCHAIN_DESK_URL', 'PERSONAL_PAY_URL']);
-  assert.equal(Object.keys(edgeRooms('all')).length, 5);
+  assert.equal(Object.keys(edgeRooms('all')).length, 6);
   assert.deepEqual(edgeRooms(undefined), {}, 'an ordinary stack has none');
   // The word is all there is to it.
   const free = rooms.map((one) => ({ ...one, waitsOnBeta: undefined }));
-  assert.deepEqual((await begins(free, asBeta)).started.sort(), [4037, 4038, 4039, 4061, 4064]);
-  assert.equal(Object.keys(edgeRooms('on', free)).length, 5);
+  assert.deepEqual((await begins(free, asBeta)).started.sort(), [4037, 4038, 4039, 4061, 4062, 4064]);
+  assert.equal(Object.keys(edgeRooms('on', free)).length, 6);
   assert.equal(onBeta(all).length, all.length - waits.length);
   const page = [{ name: 'x', host: 'x.intafaced.com', port: 1, waitsOnBeta: 'why' }];
   assert.equal(pagesBeside('https://beta.intafaced.com', 'on', page), '');
@@ -663,11 +663,10 @@ test('the names, ports and roles of the rooms are their own', () => {
   const all = roomsIn(everyService());
   assert.ok(all.length >= 7);
   for (const of of [(r) => r.schema, (r) => r.service, (r) => r.name]) assert.equal(new Set(all.map(of)).size, all.length);
-  // One of three: a page under a name of its own, asked by the app's front door alone, or asked by other rooms alone.
+  // A page under a name of its own, or without one: asked by the app's front door, by other rooms, or by both.
   const byRooms = (r) => all.some(({ asks = {} }) => Object.values(asks).includes(r.name));
   for (const r of all) {
     assert.equal([r.host, r.listen, r.door].every(Boolean), !r.edge && !byRooms(r), r.name);
-    assert.ok(!(r.edge && byRooms(r)), r.name);
   }
   assert.equal(new Set(all.map((r) => r.host ?? r.edge ?? r.name)).size, all.length);
   const ports = [

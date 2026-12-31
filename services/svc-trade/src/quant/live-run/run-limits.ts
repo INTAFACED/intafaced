@@ -1,4 +1,16 @@
-import { add, compare, div, formatAmount, isNegative, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import {
+  add,
+  compare,
+  div,
+  formatAmount,
+  isNegative,
+  mul,
+  parseAmount,
+  SCALE,
+  sub,
+  ZERO,
+  type Amount,
+} from '@intafaced/ledger-client/money';
 import { isStopFirst } from '@intafaced/venue-contracts';
 
 /** What a run may do at most. Every one of them is set before it trades, and only the person can raise one. */
@@ -89,7 +101,22 @@ export interface LimitRefusal {
 
 const lost = (result: Amount): Amount => (isNegative(result) ? sub(ZERO, result) : ZERO);
 const totalOf = (all: readonly Exposure[], of: 'notional' | 'lossAtStop'): Amount => all.reduce((sum, one) => add(sum, one[of]), ZERO);
-const dollars = (value: Amount): string => `$${formatAmount(value)}`;
+const HUNDREDTH = SCALE / 100n;
+/**
+ * Two decimals, only for reading: the exact amounts decide. What an order asks for goes up, and what is allowed or left goes down, so an order that was
+ * refused for its size never reads as one that fits.
+ */
+function shown(value: Amount, side: 'up' | 'down'): Amount {
+  const down = value - (value % HUNDREDTH);
+  return side === 'up' && down !== value ? add(down, HUNDREDTH) : down;
+}
+/** Whole dollars, or dollars and cents: "$40", "$4.20". */
+export function dollars(value: Amount, side: 'up' | 'down'): string {
+  const said = formatAmount(shown(value, side));
+  return `$${/\.\d$/.test(said) ? `${said}0` : said}`;
+}
+/** A price keeps every digit: a cent is far too coarse for a coin that costs less than one. */
+const priceOf = (value: Amount): string => `$${formatAmount(value)}`;
 const room = (limit: Amount, used: Amount): Amount => most(sub(limit, used), ZERO);
 
 /** Why this order may not open, or null. Whatever only makes a position smaller is never asked about. */
@@ -99,24 +126,30 @@ export function openingRefusal(
   order: Opening,
 ): LimitRefusal | null {
   const refuse = (limit: LimitCode, message: string): LimitRefusal => ({ limit, message });
-  if (!limits.markets.includes(order.symbol)) return refuse('market', `${order.symbol} isn't one of the markets you allowed for this run`);
+  if (!limits.markets.includes(order.symbol)) return refuse('market', `${order.symbol} isn't one of the markets you allowed for it`);
   if (compare(order.notional, limits.maxOrder) > 0)
-    return refuse('order', `an order of ${dollars(order.notional)} is more than the ${dollars(limits.maxOrder)} you allowed for one`);
+    return refuse(
+      'order',
+      `an order of ${dollars(order.notional, 'up')} is more than the ${dollars(limits.maxOrder, 'down')} you allowed for one`,
+    );
   if (reserved.lastMinute >= limits.ordersPerMinute)
     return refuse('pace', `${reserved.lastMinute} orders in the last minute, and you allowed ${limits.ordersPerMinute}`);
   const open = [...run.open, ...reserved.ofRun];
   const notional = add(totalOf(open, 'notional'), order.notional);
   if (compare(notional, limits.maxOpen) > 0)
-    return refuse('open', `${dollars(notional)} would be open, and you allowed ${dollars(limits.maxOpen)}`);
-  if (compare(run.equity, ZERO) <= 0) return refuse('leverage', 'the account of this run holds no money');
+    return refuse('open', `${dollars(notional, 'up')} would be open, and you allowed ${dollars(limits.maxOpen, 'down')}`);
+  if (compare(run.equity, ZERO) <= 0) return refuse('leverage', 'its account holds no money');
   const leverage = div(notional, run.equity, 'ceil');
   if (compare(leverage, limits.maxLeverage) > 0)
-    return refuse('leverage', `leverage would be ${formatAmount(leverage)}x, and you allowed ${formatAmount(limits.maxLeverage)}x`);
+    return refuse(
+      'leverage',
+      `leverage would be ${formatAmount(shown(leverage, 'up'))}x, and you allowed ${formatAmount(shown(limits.maxLeverage, 'down'))}x`,
+    );
   const { alone } = order;
   if (alone && !isStopFirst(alone))
     return refuse(
       'margin',
-      `in ${order.symbol} only the money set aside for a trade stands behind it, and the exchange would close it by force ${alone.forcedAt === null ? 'at a price nobody can say' : `at ${dollars(alone.forcedAt)}`}, too close to its stop at ${dollars(alone.stop)}: use a closer stop, or less leverage there`,
+      `in ${order.symbol} only the money set aside for a trade stands behind it, and the exchange would close it by force ${alone.forcedAt === null ? 'at a price nobody can say' : `at ${priceOf(alone.forcedAt)}`}, too close to its stop at ${priceOf(alone.stop)}: use a closer stop, or less leverage there`,
     );
   const atRisk = add(totalOf(open, 'lossAtStop'), order.lossAtStop);
   if (!alone && compare(sub(run.equity, atRisk), div(notional, order.marketLeverage, 'ceil')) < 0)
@@ -129,17 +162,17 @@ export function openingRefusal(
     if (compare(order.lossAtStop, room(limit, used)) > 0)
       return refuse(
         code,
-        `this trade can lose ${dollars(order.lossAtStop)}, and ${dollars(room(limit, used))} is left of the ${dollars(limit)} this run may lose ${word}`,
+        `this trade can lose ${dollars(order.lossAtStop, 'up')}, and ${dollars(room(limit, used), 'down')} is left of the ${dollars(limit, 'down')} you let it lose ${word}`,
       );
   }
   if (person.limit === null) return null;
-  if (person.reached) return refuse('person_day_over', `you reached your own limit of ${dollars(person.limit)} for today`);
+  if (person.reached) return refuse('person_day_over', `you reached your own limit of ${dollars(person.limit, 'down')} for today`);
   // What was gained elsewhere gives this run no more room than the person's own limit.
   const used = add(add(most(lost(person.day), lost(run.day)), person.lossAtStops), reserved.ofPerson);
   if (compare(order.lossAtStop, room(person.limit, used)) > 0)
     return refuse(
       'person_daily_loss',
-      `this trade can lose ${dollars(order.lossAtStop)}, and ${dollars(room(person.limit, used))} is left of the ${dollars(person.limit)} you may lose today with everything you trade`,
+      `this trade can lose ${dollars(order.lossAtStop, 'up')}, and ${dollars(room(person.limit, used), 'down')} is left of the ${dollars(person.limit, 'down')} you may lose today with everything you trade`,
     );
   return null;
 }

@@ -82,3 +82,15 @@ it('a second card opens the same settled receipt without charging again', async 
   expect(call).toHaveBeenCalledTimes(2);
   expect(moved).toHaveBeenCalledTimes(1);
 });
+
+it('quotes the shop and price that the same account then pays', async () => {
+  const terms = cafeBill('one');
+  const receipt = { ...terms, seller: true, mine: true, cardId: 'first' };
+  const { card, call } = terminal([{ ready: true }, { ...receipt, state: 'open' }, { ...receipt, state: 'paid' }]);
+  const shown = card.trial();
+  expect(shown).toEqual({ shop: 'Corner Cafe', minor: '450' });
+  expect(call).not.toHaveBeenCalled();
+  await card.tryOut('first');
+  expect(call.mock.calls[1]?.[1]).toMatchObject(shown);
+  expect(call.mock.calls[2]?.[1]).toMatchObject({ ...shown, cardId: 'first' });
+});

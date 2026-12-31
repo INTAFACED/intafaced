@@ -171,7 +171,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
             <Against result={result} test={r} isOver={isDone(run)} />
           </>
         ) : (
-          <p className="words">{whyOf(alone.runs, 'Reading what it does.') ?? 'It isn’t there any more.'}</p>
+          <p className="words">{alone.missing}</p>
         )}
       </Pane>
       <div className="lab-side">
@@ -181,7 +181,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
         </Pane>
         <Pane className="lab-luck">
           <Title>What it did</Title>
-          <div className="list">{run ? <Did run={run} /> : null}</div>
+          <div className="list">{run ? <Did run={run} money={alone.startedWith(run)} /> : null}</div>
         </Pane>
       </div>
       <Pane className="lab-again">

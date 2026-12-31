@@ -581,7 +581,7 @@ export class SignalStore {
         SELECT s.candle, o.seq IS NOT NULL AND o.settled_at IS NULL AS is_open, CASE
           WHEN o.state = 'accepted' THEN 'opened'
           WHEN o.state = 'refused' THEN 'not opened: its order was taken back or refused'
-          WHEN ${isOver} THEN CASE WHEN s.target = 'flat' THEN 'the run was over' ELSE 'not opened: the run was over' END
+          WHEN ${isOver} THEN CASE WHEN s.target = 'flat' THEN 'it was over' ELSE 'not opened: it was over' END
           ELSE 'not opened: something newer came in after it' END AS outcome
         FROM trade.quant_run_signals s
         LEFT JOIN trade.quant_live_run_orders o ON o.user_id = s.user_id AND o.run_id = s.run_id AND o.action_key = ${entryOf(db)}

@@ -6,7 +6,7 @@
 import type { PublicAccount, PublicOrder } from '@intafaced/account-reader';
 import type { Doubt, Missing, Reason } from './night/answer.js';
 import { factsOf, type Facts, type Sight } from './night/facts.js';
-import { judge, nothingMissing, roomOf, type Judged } from './night/judge.js';
+import { judge, nothingMissing, roomOf, type How, type Judged } from './night/judge.js';
 import { abs, div, max, min, mul, must, ONE, parse, toStep, type Amount, type MarketId } from './night/sums.js';
 
 const CENT = parse('0.01');
@@ -124,10 +124,15 @@ function nearer(sight: Sight, row: Judged['answer']['rows'][number]): Amount | n
   return price > ZERO && div(abs(mark - price), mark) >= NEAREST ? price : null;
 }
 
-/** `worth`: a stop that frees less than this isn't named. */
-export function leaves(sight: Sight, way: Way, worth: Amount = parse('50')): Leaves {
+export interface Ask {
+  /** A stop that frees less than this isn't named. */
+  readonly worth?: Amount;
+  /** The worst day of each market in the past year. With it the first stop of a trade is the one the app offers everywhere. */
+  readonly worstDay?: How['worstDay'];
+}
+export function leaves(sight: Sight, way: Way, { worth = parse('50'), worstDay = null }: Ask = {}): Leaves {
   const facts = factsOf(sight);
-  const { answer, repairs } = judge(facts);
+  const { answer, repairs } = judge(facts, { worstDay });
   const none = { next: null, reason: null } as const;
   if (answer.is === 'cant tell') return { ...none, amount: null, arrives: null, held: 'unread', reason: answer.doubts[0] ?? null };
   if (way.free === null) return { ...none, amount: null, arrives: null, held: 'unread' };
@@ -161,6 +166,30 @@ export function leaves(sight: Sight, way: Way, worth: Amount = parse('50')): Lea
     }
   }
   return { amount, arrives, held, reason: null, next };
+}
+
+/** What an amount that leaves does to the open trades. */
+export type Leaving =
+  /** Every one still reaches its stop, or none is open. */
+  | { readonly is: 'holds'; readonly open: boolean }
+  /** More than they can spare. `late`: whose stop would come after the forced close. Null: each alone is in time, and not all of them at once. */
+  | { readonly is: 'breaks'; readonly over: Amount; readonly late: { readonly market: MarketId; readonly stop: Amount | null } | null }
+  /** One of them isn't safe already now. */
+  | { readonly is: 'missing' }
+  | { readonly is: 'unread' };
+export function leaving(sight: Sight, out: Amount): Leaving {
+  const facts = factsOf(sight);
+  const { answer } = judge(facts);
+  if (answer.is === 'cant tell') return { is: 'unread' };
+  if (answer.is === 'not yet') return { is: 'missing' };
+  if (holds(sight, out)) return { is: 'holds', open: answer.is === 'go' };
+  const then = judge(factsOf({ ...sight, account: without(sight.account, out) })).answer.why.find(({ what }) => what === 'late stop');
+  const stop = answer.rows.find(({ market }) => market === then?.market)?.stop;
+  return {
+    is: 'breaks',
+    over: out - mostOf(sight, facts, floorCents(out)),
+    late: then?.market == null ? null : { market: then.market, stop: stop == null ? null : parse(stop) },
+  };
 }
 
 /** For whoever moves the money, in the moment before it leaves: the same rule, asked for this one amount. */

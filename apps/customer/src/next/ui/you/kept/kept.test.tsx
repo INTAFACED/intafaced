@@ -1305,7 +1305,9 @@ describe('dollars from the wallet into the account', () => {
 it.each(['phone', 'laptop'])('says the reason it was given in place of the page, on the %s', async (on) => {
   const draw = async (part: Partial<Protected>, what: 'protect' | 'key lost' | 'help friend'): Promise<string> => {
     const act_ = { do: what } as const,
-      plug = partial<Plug>({ protected: partial<Protected>({ offer: still({ is: 'loading' }), accounts: still({ is: 'loading' }), ...part }) });
+      plug = partial<Plug>({
+        protected: partial<Protected>({ offer: still({ is: 'loading' }), accounts: still({ is: 'loading' }), ...part }),
+      });
     await act(async () =>
       root.render(
         <HouseIs.Provider value={partial<House>({ plug })}>
@@ -1326,5 +1328,7 @@ it.each(['phone', 'laptop'])('says the reason it was given in place of the page,
     const reading = await draw({ here: still({ is: 'loading' }), shut: still({ is: 'loading' }) }, what);
     expect(reading, what).toContain('Reading protected money…');
   }
-  expect(await draw({ here: still({ is: 'unknown', why: 'It can’t be read right now.' }) }, 'protect')).toContain('It can’t be read right now.');
+  expect(await draw({ here: still({ is: 'unknown', why: 'It can’t be read right now.' }) }, 'protect')).toContain(
+    'It can’t be read right now.',
+  );
 });

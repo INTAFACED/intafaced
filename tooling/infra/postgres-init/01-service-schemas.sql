@@ -25,7 +25,7 @@ DECLARE
     -- Phase 4 · BLUEPRINT
     'blueprint',
     -- Phase 5 · SURFACES
-    'bank', 'launch', 'academy', 'market', 'mining_pool', 'agents', 'core_ops', 'ops', 'notify', 'support', 'quant', 'tax', 'campaigns', 'partner_desk', 'payout_desk', 'personal_pay', 'get_paid', 'money', 'strategy_lab', 'trader_record', 'onchain_desk', 'follow',
+    'bank', 'launch', 'academy', 'market', 'mining_pool', 'agents', 'core_ops', 'ops', 'notify', 'support', 'quant', 'tax', 'campaigns', 'partner_desk', 'payout_desk', 'personal_pay', 'get_paid', 'money', 'savings', 'strategy_lab', 'trader_record', 'onchain_desk', 'follow',
     -- Protocol Plane (v1.1 §17.5) — svc-dex absorbed into svc-protocol
     'chain', 'indexer', 'bridge', 'protocol'
   ];

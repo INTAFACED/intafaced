@@ -28,7 +28,7 @@ use svc_bank::errors::Refusal;
 use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::pay_in::{self, CONFIRMATIONS};
 use svc_bank::partner::router::Wiring as PartnerWiring;
-use svc_bank::partner::{AccountRef, TestPartner};
+use svc_bank::partner::{AccountRef, TestPartner, payouts_account};
 use svc_bank::spaces::Wiring as SpacesWiring;
 
 use support::{EmptyLedger, TestDb};
@@ -790,7 +790,8 @@ fn a_due_rule_prepares_one_move_for_the_weeks_profit_less_what_was_paid_up_to_it
         record(&b, ADA, &key, OWNER, "3", "100").code(),
         "bank.pay_yourself_conflict"
     );
-    b.trade.answers(realised("90", &[(OWNER, "90")]));
+    // The same $90 of new earnings, reported from the start of the rule.
+    b.trade.answers(realised("270", &[(OWNER, "270")]));
     set_now("2026-11-27T00:00:00Z");
     assert_eq!(
         run_due(&b, Some("svc-bank"), r#"{"limit":10}"#).1,
@@ -990,12 +991,26 @@ fn bill_bank_with(db: &TestDb, partner: TestPartner) -> Bank {
     as_sender(b, RecipientStatus::Active, KycCapabilityState::Active)
 }
 
+thread_local! {
+    static TOLD: std::cell::RefCell<Vec<Json>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+/// What the owner is told, in this test's own thread.
+struct Tells;
+impl svc_bank::transfers::ports::Bus for Tells {
+    fn publish(&self, _subject: &str, _id: &str, envelope: &Json) -> Result<(), String> {
+        TOLD.with_borrow_mut(|t| t.push(field(envelope, "payload")));
+        Ok(())
+    }
+}
+
 fn as_sender(b: Bank, status: RecipientStatus, capability: KycCapabilityState) -> Bank {
     Bank {
         door: b.door.with_transfers(svc_bank::transfers::Wiring {
             recipients: Box::new(BillAccount(status)),
             kyc_gates: Some(Box::new(BillGate(capability))),
+            bus: Box::new(Tells),
             lock: Box::new(Open),
+            extras: Box::new(svc_bank::transfers::ports::MemoryIdentity::default()),
             ..svc_bank::transfers::Wiring::none()
         }),
         ..b
@@ -1030,6 +1045,287 @@ fn tick_bills(b: &Bank) {
         .unwrap();
 }
 
+fn bill_funds(b: &Bank, amount: &str) {
+    b.door
+        .partner()
+        .partner
+        .as_ref()
+        .unwrap()
+        .lock()
+        .book
+        .add(&AccountRef::main(ADA, "USDC"), amt(amount))
+        .unwrap();
+}
+#[test]
+fn dated_bill_two_devices_one_rent_and_one_payment() {
+    let Some(db) = db() else { return };
+    set_now("2026-11-17T10:00:00Z");
+    let b = bill_bank(&db);
+    bill_funds(&b, "100");
+    let second = RENT
+        .replace("11000000", "22000000")
+        .replace("Rent", " rent ");
+    let first = call(&b, ADA, "payYourself.bill", RENT).ok();
+    assert_eq!(
+        call(&b, ADA, "payYourself.bill", &second).code(),
+        "bank.partner_move_conflict"
+    );
+    assert_eq!(
+        call(&b, ADA, "payYourself.bill", &second.replace("50", "55")).code(),
+        "bank.partner_move_conflict"
+    );
+    assert_eq!(rent(&b), first);
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("50")));
+    assert_eq!(
+        field(&call(&b, BOB, "payYourself.bill", &second).ok(), "stage"),
+        Json::str("waiting")
+    );
+    set_now("2026-11-20T00:00:05Z");
+    tick_bills(&b);
+    assert_eq!(field(&rent(&b), "stage"), Json::str("paid"));
+    let late = call(
+        &b,
+        ADA,
+        "payYourself.bill",
+        &RENT.replace("reserve", "cancel"),
+    )
+    .ok();
+    assert_eq!(late, rent(&b));
+    assert_ne!(field(&late, "receipt"), Json::Null);
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("50")));
+}
+#[test]
+fn dated_bill_after_its_day_never_collects_new_cash_or_sends_a_late_reserve() {
+    let Some(db) = db() else { return };
+    set_now("2026-11-17T10:00:00Z");
+    let b = bill_bank(&db);
+    let _ = call(&b, ADA, "payYourself.bill", RENT).ok();
+    set_now("2026-12-25T00:00:05Z");
+    bill_funds(&b, "50");
+    tick_bills(&b);
+    set_now("2026-12-25T00:05:05Z");
+    tick_bills(&b);
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("50")));
+    assert_eq!(field(&rent(&b), "stage"), Json::str("cancelled"));
+    let next = RENT
+        .replace("11000000", "33000000")
+        .replace("2026-11-20", "2027-01-01");
+    assert_eq!(
+        field(&call(&b, ADA, "payYourself.bill", &next).ok(), "stage"),
+        Json::str("reserved")
+    );
+    set_now("2027-01-02T00:00:00Z");
+    tick_bills(&b);
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("50")));
+    assert_eq!(
+        b.door
+            .partner()
+            .partner
+            .as_ref()
+            .unwrap()
+            .lock()
+            .book
+            .amount(&svc_bank::partner::payouts_account("USDC")),
+        amt("0")
+    );
+}
+#[test]
+fn dated_bill_keeps_the_total_while_the_card_cannot_take_rent() {
+    let Some(db) = db() else { return };
+    set_now("2026-11-17T10:00:00Z");
+    let b = bill_bank(&db);
+    bill_funds(&b, "80");
+    let _ = call(&b, ADA, "payYourself.bill", RENT).ok();
+    let rows = || {
+        let Json::Array(rows) = call(&b, ADA, "spaces.list", r#"{"limit":200}"#).ok() else {
+            panic!("spaces")
+        };
+        rows.into_iter()
+            .filter(|r| {
+                field(r, "assetId") == Json::str("USDC") && field(r, "heldAt") != Json::Null
+            })
+            .map(|r| field(&r, "balance"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("30")));
+    let funds = rows();
+    assert!(
+        funds.contains(&Json::str("30")) && funds.contains(&Json::str("50")) && funds.len() == 2,
+        "{funds:?}"
+    );
+    let _ = call(
+        &b,
+        ADA,
+        "payYourself.bill",
+        &RENT.replace("reserve", "cancel"),
+    )
+    .ok();
+    assert_eq!(rows(), vec![Json::str("80")]);
+}
+#[test]
+fn dated_bill_self_freeze_stops_payment_but_only_releases_on_thaw() {
+    thaw_bill("2026-11-20T00:00:00Z");
+}
+#[test]
+fn dated_bill_due_while_frozen_is_still_cancelled_on_thaw() {
+    thaw_bill("2026-11-20T00:02:00Z");
+}
+fn thaw_bill(thaw: &str) {
+    let Some(db) = db() else { return };
+    set_now("2026-11-17T10:00:00Z");
+    let mut b = bill_bank(&db);
+    bill_funds(&b, "80");
+    let _ = call(&b, ADA, "payYourself.bill", RENT).ok();
+    use svc_bank::transfers::ports::{LockState, MemoryIdentity};
+    let freeze = |locked: bool, unread| {
+        let identity = MemoryIdentity::default();
+        if unread {
+            *identity.lock_failure.lock().unwrap() = Some(svc_bank::partner::refuse(
+                "bank.security_lock_unavailable",
+                "Cannot read the lock.",
+            ));
+        }
+        identity.locks.lock().unwrap().insert(
+            ADA.into(),
+            LockState {
+                locked,
+                unlocks_at: None,
+                self_frozen: !locked,
+            },
+        );
+        svc_bank::transfers::Wiring {
+            recipients: Box::new(BillAccount(RecipientStatus::Active)),
+            kyc_gates: Some(Box::new(BillGate(KycCapabilityState::Active))),
+            lock: Box::new(identity),
+            extras: Box::new(MemoryIdentity::default()),
+            ..svc_bank::transfers::Wiring::none()
+        }
+    };
+    b.door = b.door.with_transfers(freeze(true, false));
+    let cancel = RENT.replace("reserve", "cancel");
+    assert_eq!(
+        call(&b, ADA, "payYourself.bill", &cancel).code(),
+        "bank.security_locked"
+    );
+    b.door = b.door.with_transfers(freeze(false, true));
+    assert_eq!(
+        call(&b, ADA, "payYourself.bill", &cancel).code(),
+        "bank.security_lock_unavailable"
+    );
+    assert_eq!(field(&rent(&b), "stage"), Json::str("reserved"));
+    b.door = b.door.with_transfers(freeze(false, false));
+    assert_ne!(call(&b, ADA, "payYourself.bill", RENT).0, 200);
+    let release = RENT.replace("reserve", "cancel");
+    assert_ne!(call(&b, BOB, "payYourself.bill", &release).0, 200);
+    assert_eq!(
+        field(&call(&b, ADA, "payYourself.bill", &release).ok(), "stage"),
+        Json::str("cancelling")
+    );
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("30")));
+    assert_eq!(field(&rent(&b), "releaseFrozen"), Json::Bool(true));
+    set_now("2026-11-19T23:59:00Z");
+    tick_bills(&b);
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("30")));
+    assert_eq!(field(&rent(&b), "stage"), Json::str("cancelling"));
+    if at(thaw).0 > at("2026-11-20T00:00:00Z").0 {
+        set_now("2026-11-20T00:00:00Z");
+        tick_bills(&b);
+        assert_eq!(field(&rent(&b), "stage"), Json::str("cancelling"));
+        assert_eq!(partner_usdc(&b, ADA), Some(amt("30")));
+    }
+    b = as_sender(b, RecipientStatus::Active, KycCapabilityState::Active);
+    set_now(thaw);
+    tick_bills(&b);
+    assert_eq!(field(&rent(&b), "stage"), Json::str("cancelled"));
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("80")));
+    set_now("2026-11-20T00:05:00Z");
+    tick_bills(&b);
+    assert_eq!(
+        field(&call(&b, ADA, "payYourself.bill", &release).ok(), "stage"),
+        Json::str("cancelled")
+    );
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("80")));
+    assert_eq!(
+        b.door
+            .partner()
+            .partner
+            .as_ref()
+            .unwrap()
+            .lock()
+            .book
+            .amount(&svc_bank::partner::payouts_account("USDC")),
+        amt("0")
+    );
+}
+
+#[test]
+fn dated_bill_rechecks_extra_controls_before_reserving_and_paying() {
+    use svc_bank::transfers::ports::{Extras, MemoryIdentity};
+    let Some(db) = db() else { return };
+    set_now("2026-11-17T10:00:00Z");
+    let mut b = bill_bank(&db);
+    bill_funds(&b, "100");
+    let locked = || {
+        let identity = MemoryIdentity::default();
+        identity.set_extras(
+            ADA,
+            Extras {
+                controls: vec!["known_locations".to_owned()],
+                allowance: Some(("40".to_owned(), "USDC".to_owned())),
+            },
+        );
+        svc_bank::transfers::Wiring {
+            recipients: Box::new(BillAccount(RecipientStatus::Active)),
+            kyc_gates: Some(Box::new(BillGate(KycCapabilityState::Active))),
+            lock: Box::new(Open),
+            extras: Box::new(identity),
+            ..svc_bank::transfers::Wiring::none()
+        }
+    };
+    b.door = b.door.with_transfers(locked());
+    assert_eq!(
+        call(&b, ADA, "payYourself.bill", RENT).code(),
+        "bank.extra_controls_pending"
+    );
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("100")));
+    b = as_sender(b, RecipientStatus::Active, KycCapabilityState::Active);
+    let saved = call(&b, ADA, "payYourself.bill", RENT).ok();
+    b.door = b.door.with_transfers(locked());
+    set_now("2026-11-20T00:00:01Z");
+    tick_bills(&b);
+    assert_eq!(rent(&b), saved);
+    let _ = call(
+        &b,
+        ADA,
+        "payYourself.bill",
+        &RENT.replace("reserve", "cancel"),
+    )
+    .ok();
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("100")));
+}
+
+#[test]
+fn dated_bill_concurrent_reviews_take_only_one_reserve() {
+    let Some(db) = db() else { return };
+    set_now("2026-11-17T10:00:00Z");
+    let b = bill_bank(&db);
+    bill_funds(&b, "100");
+    let gate = std::sync::Barrier::new(2);
+    let submit = |input: &str| {
+        set_now("2026-11-17T10:00:00Z");
+        gate.wait();
+        call(&b, ADA, "payYourself.bill", input).code()
+    };
+    let mut results = std::thread::scope(|scope| {
+        let other = scope.spawn(|| submit(&RENT.replace("11000000", "44000000")));
+        [submit(RENT), other.join().unwrap()]
+    });
+    results.sort();
+    assert_eq!(results, ["bank.partner_move_conflict", "ok"]);
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("50")));
+    assert_eq!(field(&rent(&b), "stage"), Json::str("reserved"));
+}
+
 #[test]
 fn a_bill_no_day_has_room_for_is_refused_and_one_that_waits_for_tomorrow_says_so() {
     let Some(db) = db() else { return };
@@ -1038,7 +1334,7 @@ fn a_bill_no_day_has_room_for_is_refused_and_one_that_waits_for_tomorrow_says_so
     let p = b.door.partner().partner.as_ref().unwrap();
     p.lock()
         .book
-        .add(&AccountRef::main(ADA, "USDC"), amt("3000"))
+        .add(&AccountRef::main(ADA, "USDC"), amt("9000"))
         .unwrap();
     let bill = |id: &str, amount: &str| {
         RENT.replace("11000000", id)
@@ -1046,14 +1342,27 @@ fn a_bill_no_day_has_room_for_is_refused_and_one_that_waits_for_tomorrow_says_so
     };
     // Nobody is left with a bill that can never be set aside.
     assert_eq!(
-        call(&b, ADA, "payYourself.bill", &bill("12000000", "1000.01")).code(),
+        call(&b, ADA, "payYourself.bill", &bill("12000000", "5000.01")).code(),
         "bank.personal_transfer_daily_limit_exceeded"
     );
     assert_eq!(field(&summary(&b, ADA), "bills"), Json::Array(Vec::new()));
 
-    let first = call(&b, ADA, "payYourself.bill", &bill("13000000", "600")).ok();
+    let first = call(&b, ADA, "payYourself.bill", &bill("13000000", "3000")).ok();
     assert_eq!(field(&first, "stage"), Json::str("reserved"));
-    let second = call(&b, ADA, "payYourself.bill", &bill("14000000", "600")).ok();
+    let other = bill("14000000", "3000");
+    // A duplicate is refused, even on a day with too little left. A different
+    // bill still has to wait for the next day's allowance.
+    assert_eq!(
+        call(&b, ADA, "payYourself.bill", &other).code(),
+        "bank.partner_move_conflict"
+    );
+    let second = call(
+        &b,
+        ADA,
+        "payYourself.bill",
+        &other.replace("Rent", "Tuition"),
+    )
+    .ok();
     assert_eq!(field(&second, "stage"), Json::str("waiting"));
     assert_eq!(field(&second, "why"), Json::str("day"));
 
@@ -1068,8 +1377,171 @@ fn a_bill_no_day_has_room_for_is_refused_and_one_that_waits_for_tomorrow_says_so
     }
     assert_eq!(
         p.lock().card_available(ADA, "USDC", clock()),
-        Some(amt("1800"))
+        Some(amt("3000"))
     );
+}
+
+/// The first money to somebody new is small, or it takes a day. Halves don't get around it, and once they were paid nothing waits.
+#[test]
+fn a_larger_bill_to_somebody_new_leaves_a_day_after_it_was_set_up() {
+    let Some(db) = db() else { return };
+    let b = bill_bank(&db);
+    let p = b.door.partner().partner.as_ref().unwrap();
+    p.lock()
+        .book
+        .add(&AccountRef::main(ADA, "USDC"), amt("9000"))
+        .unwrap();
+    let set_up = |id: &str, name: &str, amount: &str, due: &str| {
+        call(
+            &b,
+            ADA,
+            "payYourself.bill",
+            &RENT
+                .replace("11000000", id)
+                .replace("Rent", name)
+                .replace("\"50\"", &format!("\"{amount}\""))
+                .replace("2026-11-20", due),
+        )
+        .ok()
+    };
+    let stages = |at: &str| {
+        set_now(at);
+        tick_bills(&b);
+        let Json::Array(rows) = field(&summary(&b, ADA), "bills") else {
+            panic!("bills")
+        };
+        rows.iter()
+            .map(|r| {
+                let word = |k: &str| match r.get(k) {
+                    Some(Json::String(s)) => s.clone(),
+                    _ => String::new(),
+                };
+                (word("name"), (word("stage"), word("leavesAt")))
+            })
+            .collect::<BTreeMap<_, _>>()
+    };
+    let is = |stage: &str, leaves: &str| (stage.to_owned(), leaves.to_owned());
+    const DAY_LATER: &str = "2026-11-18T10:00:00.000Z";
+
+    set_now("2026-11-17T10:00:00Z");
+    // Whoever sets it up reads at once when it leaves.
+    let whole = set_up("21000000", "Whole", "1200", "2026-11-18");
+    assert_eq!(field(&whole, "leavesAt"), Json::str(DAY_LATER));
+    // The owner hears of it at once, and once. Beside it, a half is no small bill either.
+    let told = || {
+        TOLD.with_borrow(|t| {
+            t.iter()
+                .map(|n| match (field(n, "name"), field(n, "leavesAt")) {
+                    (Json::String(name), Json::String(at)) => (name, at),
+                    other => panic!("{other:?}"),
+                })
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(told(), [is("Whole", DAY_LATER)]);
+    let far = set_up("22000000", "Far", "1100", "2026-11-25");
+    assert_eq!(far.get("leavesAt"), None);
+    assert_eq!(told()[1], is("Far", "2026-11-25T00:00:00.000Z"));
+    set_up("23000000", "Half one", "900", "2026-11-18");
+    set_up("24000000", "Half two", "900", "2026-11-18");
+    assert_eq!(told()[3], is("Half two", "2026-11-18T00:00:00.000Z"));
+
+    let midnight = stages("2026-11-18T00:00:30Z");
+    assert_eq!(midnight["Whole"], is("reserved", DAY_LATER));
+    let halves = [&midnight["Half one"], &midnight["Half two"]];
+    assert_eq!(halves.iter().filter(|h| h.0 == "paid").count(), 1);
+    assert!(halves.contains(&&is("reserved", DAY_LATER)), "{halves:?}");
+    let before = stages("2026-11-18T09:59:59Z");
+    assert_eq!(before["Whole"], is("reserved", DAY_LATER));
+    assert_eq!(before, midnight);
+    assert_eq!(p.lock().book.amount(&payouts_account("USDC")), amt("900"));
+    let after = stages("2026-11-18T10:00:30Z");
+    for name in ["Whole", "Half one", "Half two"] {
+        assert_eq!(after[name], is("paid", ""), "{name}");
+    }
+
+    // They were paid a day ago. Nothing waits any more.
+    set_now("2026-11-19T12:00:00Z");
+    let known = set_up("25000000", "Again", "1500", "2026-11-20");
+    assert_eq!(known.get("leavesAt"), None);
+    assert_eq!(told().len(), 4);
+    assert_eq!(stages("2026-11-20T00:00:30Z")["Again"], is("paid", ""));
+}
+
+#[test]
+fn a_bill_set_up_right_before_midnight_still_leaves_when_it_was_said_to() {
+    let Some(db) = db() else { return };
+    let b = bill_bank(&db);
+    let p = b.door.partner().partner.as_ref().unwrap();
+    p.lock()
+        .book
+        .add(&AccountRef::main(ADA, "USDC"), amt("9000"))
+        .unwrap();
+    set_now("2026-11-17T23:59:50Z");
+    let body = RENT
+        .replace("\"50\"", "\"1200\"")
+        .replace("2026-11-20", "2026-11-18");
+    let saved = call(&b, ADA, "payYourself.bill", &body).ok();
+    assert_eq!(
+        field(&saved, "leavesAt"),
+        Json::str("2026-11-18T23:59:50.000Z")
+    );
+    let paid = |at: &str| {
+        set_now(at);
+        tick_bills(&b);
+        p.lock().book.amount(&payouts_account("USDC"))
+    };
+    assert_eq!(paid("2026-11-18T23:59:45Z"), amt("0"));
+    // Its day has just closed. It goes all the same, as the person was told.
+    assert_eq!(paid("2026-11-19T00:00:05Z"), amt("1200"));
+}
+
+/// Catches: the bank that answers nobody any more because two people set a bill aside at the same moment.
+#[test]
+fn bills_of_many_people_at_once_stop_nobody() {
+    let Some(db) = db() else { return };
+    let b: &'static Bank = Box::leak(Box::new(bill_bank(&db)));
+    let p = b.door.partner().partner.as_ref().unwrap();
+    for user in [ADA, BOB] {
+        p.lock()
+            .book
+            .add(&AccountRef::main(user, "USDC"), amt("1000"))
+            .unwrap();
+    }
+    const EACH: usize = 6;
+    let start: &'static std::sync::Barrier = Box::leak(Box::new(std::sync::Barrier::new(8)));
+    let (done, all) = std::sync::mpsc::channel();
+    for n in 0..8_usize {
+        let done = done.clone();
+        std::thread::spawn(move || {
+            set_now("2026-11-17T10:00:00Z");
+            let user = if n % 2 == 0 { ADA } else { BOB };
+            start.wait();
+            for i in 0..EACH {
+                let bill = RENT
+                    .replace("11000000", &format!("5{n}{i}00000"))
+                    .replace("Rent", &format!("Rent {n} {i}"))
+                    .replace("\"50\"", "\"10\"");
+                let saved = call(b, user, "payYourself.bill", &bill).ok();
+                done.send(field(&saved, "stage")).unwrap();
+                // Somebody who only looks gets an answer too.
+                summary(b, if n % 2 == 0 { BOB } else { ADA });
+            }
+        });
+    }
+    for _ in 0..8 * EACH {
+        let stage = all
+            .recv_timeout(std::time::Duration::from_secs(60))
+            .expect("the bank still answers");
+        assert_eq!(stage, Json::str("reserved"));
+    }
+    // Each was set aside once.
+    for user in [ADA, BOB] {
+        assert_eq!(
+            p.lock().book.amount(&AccountRef::main(user, "USDC")),
+            amt("760")
+        );
+    }
 }
 
 #[test]
@@ -1214,6 +1686,32 @@ fn an_account_that_began_with_nothing_is_given_nothing_back_when_the_book_lasts(
         );
         assert_eq!(partner_usdc(&b, ADA), Some(amt("50")));
         assert_eq!(field(&rent(&b), "stage"), Json::str("reserved"));
+    }
+
+    // The bank dies after it paid and before it wrote that down. The next start finds the payment and makes no second one.
+    set_now("2026-11-20T00:00:01Z");
+    let b = lasting();
+    tick_bills(&b);
+    let paid = rent(&b);
+    assert_eq!(field(&paid, "stage"), Json::str("paid"));
+    drop(b);
+    for _ in 0..2 {
+        db.client()
+            .execute(
+                "UPDATE bank.dated_bills SET stage='reserved',receipt=NULL,sent_at=NULL,retry_at='epoch'",
+                &[],
+            )
+            .unwrap();
+        let b = lasting();
+        restore_bill_bank(
+            &b,
+            r#"{"restore":{"amount":"100","sent":"0","spaces":[["bill:11000000-0000-4000-8000-000000000000","50"]],"cards":[],"outgoing":[]}}"#,
+        );
+        tick_bills(&b);
+        assert_eq!(rent(&b), paid);
+        assert_eq!(partner_usdc(&b, ADA), Some(amt("50")));
+        let bank = b.door.partner().partner.as_ref().unwrap();
+        assert_eq!(bank.lock().book.amount(&payouts_account("USDC")), amt("50"));
     }
 }
 
@@ -1476,4 +1974,122 @@ fn a_clock_that_returns_late_reads_each_friday_in_order() {
         assert_eq!(b.trade.asked().last().unwrap().2, Some(at(end)));
     }
     assert!(moves(&db, ADA).is_empty());
+}
+
+#[test]
+fn a_missing_wallet_keeps_the_week_due_until_its_owner_chooses_another() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-17T10:00:00Z");
+    call(
+        &b,
+        ADA,
+        "payYourself.setRule",
+        r#"{"weekday":"friday","cap":"25","earnings":"share"}"#,
+    )
+    .ok();
+    let run = || {
+        b.door
+            .automations_deps(clock(), pay_yourself::run_weekly)
+            .unwrap()
+    };
+    b.trade.answers(realised("-5", &[(OWNER, "-5")]));
+    set_now("2026-11-20T00:00:01Z");
+    run();
+    b.trade.answers(realised("100", &[(OTHER_OWNER, "100")]));
+    set_now("2026-11-27T00:00:01Z");
+    run();
+    assert!(moves(&db, ADA).is_empty());
+    let status = summary(&b, ADA);
+    assert_eq!(field(&status, "paydayUnread"), Json::Bool(true));
+    assert_eq!(
+        field(&status, "paydayWallets"),
+        Json::Array(vec![Json::str(OTHER_OWNER)])
+    );
+    assert_eq!(
+        field(&field(&status, "rule"), "earningOwner"),
+        Json::str(OWNER)
+    );
+    let choose = |wallet: &str| {
+        call(
+            &b,
+            ADA,
+            "payYourself.setRule",
+            &format!(r#"{{"weekday":"friday","cap":"25","earnings":"share","owner":"{wallet}"}}"#),
+        )
+    };
+    assert_ne!(choose(OWNER).code(), "ok");
+    choose(OTHER_OWNER).ok();
+    run();
+    assert_eq!(moves(&db, ADA)[0].3, "26.00");
+    let status = summary(&b, ADA);
+    assert_eq!(field(&status, "paydayUnread"), Json::Bool(false));
+    let Json::Array(rows) = field(&status, "moves") else {
+        panic!("missing proposal")
+    };
+    assert_eq!(field(&rows[0], "owner"), Json::str(OTHER_OWNER));
+    assert_eq!(
+        field(&rows[0], "windowTo"),
+        Json::str("2026-11-27T00:00:00.000Z")
+    );
+    b.trade.answers(realised("100", &[(OWNER, "100")]));
+    assert_ne!(choose(OWNER).code(), "ok");
+}
+
+#[test]
+fn an_older_cap_counts_the_same_net_results_across_weeks_including_a_loss() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-17T10:00:00Z");
+    set_rule(&b, ADA, "friday", "50").ok();
+    b.trade.answers(realised("-25", &[(OWNER, "-25")]));
+    set_now("2026-11-20T00:00:00Z");
+    assert_eq!(run_due(&b, Some("svc-bank"), r#"{"limit":10}"#).0, 200);
+    assert!(moves(&db, ADA).is_empty());
+    b.trade.answers(realised("75", &[(OWNER, "75")]));
+    set_now("2026-11-27T00:00:00Z");
+    assert_eq!(run_due(&b, Some("svc-bank"), r#"{"limit":10}"#).0, 200);
+    assert_eq!(moves(&db, ADA)[0].3, "50.00");
+    assert_eq!(
+        b.trade.asked().last().unwrap().1,
+        at("2026-11-17T10:00:00Z")
+    );
+    assert_eq!(
+        field(&field(&summary(&b, ADA), "rule"), "rewardedHigh"),
+        Json::str("75")
+    );
+}
+
+#[test]
+fn changing_an_overdue_older_cap_keeps_the_first_friday_and_the_next() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-17T10:00:00Z");
+    set_rule(&b, ADA, "friday", "100").ok();
+    set_now("2026-11-21T10:00:00Z");
+    call(
+        &b,
+        ADA,
+        "payYourself.setRule",
+        r#"{"weekday":"friday","cap":"25","earnings":"share"}"#,
+    )
+    .ok();
+    b.trade.answers(realised("-5", &[(OWNER, "-5")]));
+    b.door
+        .automations_deps(clock(), pay_yourself::run_weekly)
+        .unwrap();
+    assert_eq!(
+        b.trade.asked().last().cloned(),
+        Some((
+            ADA.to_owned(),
+            at("2026-11-17T10:00:00Z"),
+            Some(at("2026-11-20T00:00:00Z"))
+        ))
+    );
+    set_now("2026-11-27T00:00:01Z");
+    b.trade.answers(realised("20", &[(OWNER, "20")]));
+    b.door
+        .automations_deps(clock(), pay_yourself::run_weekly)
+        .unwrap();
+    assert_eq!(moves(&db, ADA)[0].3, "6.00");
 }

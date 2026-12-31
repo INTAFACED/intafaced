@@ -15,9 +15,13 @@ import { ChannelRegistry, channelsFromEnv } from './channels/registry.js';
 import { NotificationDispatcher } from './dispatch.js';
 import { subscribeNotificationEvents } from './events.js';
 import { NotifyService, type CreateResult } from './notify-service.js';
+import { MemoryCommandLog } from './preferences/account.js';
+import { CategoryPrefs, type CategoryPrefStore } from './preferences/categories.js';
+import { planOutOfApp } from './preferences/gate.js';
+import { renderQuiet } from './channels/render.js';
 import { EMPTY_MUTE_PREFS, type ChannelMutePrefs } from './preferences/mute.js';
 import { pushKeyPolicy } from './push-key.js';
-import { MemoryNotifyStore } from './store.js';
+import { MemoryNotifyStore, type Notification } from './store.js';
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
@@ -301,7 +305,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     expect(push.sent).toHaveLength(0);
   });
 
-  it('never sends non-urgent notices (trade.fill, wallet.received, critical liquidation, price alerts) over push even when verified', async () => {
+  it('tells a phone of a fill, a liquidation and an alert that rang, and never of a deposit', async () => {
     const { push, email, targets, deliveries, notify, bus } = await setup();
     const notifyWithVerify = new NotifyService(
       new MemoryNotifyStore(),
@@ -333,7 +337,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       bodyKey: 'notify.trade.fill.body',
       severity: 'info',
       sourceSubject: 'intafaced.trade.fill.settled',
-      sourceIdempotencyKey: 'fill-must-not-push',
+      sourceIdempotencyKey: 'fill-to-phone',
     });
     const deposit = await notify.create({
       userId: ALICE,
@@ -351,7 +355,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       bodyKey: 'notify.trade.position.liquidated.body',
       severity: 'critical',
       sourceSubject: 'intafaced.trade.position.liquidated',
-      sourceIdempotencyKey: 'liq-must-not-push',
+      sourceIdempotencyKey: 'liq-to-phone',
     });
     const priceAlert = await notify.create({
       userId: ALICE,
@@ -360,19 +364,18 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       bodyKey: 'notify.alert.price.crossed.body',
       severity: 'action',
       sourceSubject: 'intafaced.notify.alert.price.crossed',
-      sourceIdempotencyKey: 'price-alert-must-not-push',
+      sourceIdempotencyKey: 'price-alert-to-phone',
       askedChannels: ['push'],
       onlyAsked: true,
     });
 
-    expect(push.sent).toHaveLength(0);
+    expect(push.sent.map((one) => one.kind)).toEqual(['trade.fill', 'trade.position.liquidated', 'alert.price.crossed']);
     expect(email.sent).toHaveLength(3);
-    for (const res of [fill, deposit, liq, priceAlert]) {
-      const id = res.notification?.id;
-      expect(id).toBeDefined();
-      const row = (await deliveries.listForNotification(id!)).find((d) => d.channel === 'push');
-      expect(row).toMatchObject({ status: 'refused', refusalCode: 'channel.disabled' });
-    }
+    const pushRow = async (res: CreateResult) =>
+      (await deliveries.listForNotification(res.notification!.id)).find((d) => d.channel === 'push');
+    for (const res of [fill, liq, priceAlert]) expect(await pushRow(res)).toMatchObject({ status: 'accepted' });
+    expect(await pushRow(deposit)).toMatchObject({ status: 'refused', refusalCode: 'channel.disabled' });
+    push.sent.length = 0;
 
     // Verification code (`notify.channel.verify`) and urgent trade warnings (`trade.urgent.*`) still send over push.
     const reg = await notifyWithVerify.registerTarget({ userId: ALICE, channel: 'push', address: sub, locale: 'en' });
@@ -386,7 +389,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     expect(push.sent[1]?.kind).toBe('trade.urgent.no_stop');
   });
 
-  it('marks a configured push gateway available after /health probe, stays unprobed when unhealthy, and refuses non-urgent kinds in PushChannel', async () => {
+  it('marks a configured push gateway available after /health probe, stays unprobed when unhealthy, and refuses in PushChannel what a phone is not told of', async () => {
     let healthStatus = 200;
     const calls: Array<{ url: string; method: string; body: Record<string, unknown> | null }> = [];
     const fakeFetch: typeof fetch = async (input, init) => {
@@ -426,7 +429,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     });
     expect(channels.availableChannels()).toContain('push');
 
-    // PushChannel itself refuses non-urgent kinds before ever hitting the gateway.
+    // PushChannel itself refuses what a phone is not told of before ever hitting the gateway.
     const pushAdapter = channels.get('push');
     const sub = JSON.stringify({
       endpoint: 'https://fcm.googleapis.com/fcm/send/probe-test',
@@ -434,19 +437,19 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     });
     await expect(
       pushAdapter.deliver({
-        notificationId: 'n-fill',
+        notificationId: 'n-received',
         userId: ALICE,
         channel: 'push',
-        kind: 'trade.fill',
+        kind: 'wallet.received',
         severity: 'info',
-        titleKey: 'notify.trade.fill.title',
-        bodyKey: 'notify.trade.fill.body',
-        title: 'Order filled',
-        body: 'Filled 0.1 BTC',
+        titleKey: 'notify.wallet.received.title',
+        bodyKey: 'notify.wallet.received.body',
+        title: 'Money received',
+        body: '0.1 BTC',
         href: '/trade/futures',
         locale: 'en',
         address: sub,
-        idempotencyKey: 'n-fill:push',
+        idempotencyKey: 'n-received:push',
       }),
     ).rejects.toThrow(ChannelRefusal);
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
@@ -575,7 +578,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     expect(delivered[1]?.body['kind']).toBe('trade.urgent.no_stop');
     expect(String(delivered[1]?.body['body'] ?? '')).toContain('BTC’s worst day this year would close your trade, costing $687.');
 
-    // 5. Non-urgent fill never reaches the gateway.
+    // 5. A fill reaches it with a second text without amounts, and as one that can wait while they look at the app.
     await notify.create({
       userId: ALICE,
       kind: 'trade.fill',
@@ -584,13 +587,76 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       severity: 'info',
       sourceSubject: 'intafaced.trade.fill.settled',
       sourceIdempotencyKey: 'beta-walk-fill',
+      params: { side: 'buy', qty: '0.1', marketId: 'BTC-PERP', price: '64000' },
     });
-    expect(delivered).toHaveLength(2);
+    expect(delivered).toHaveLength(3);
+    expect(delivered[1]?.body).toMatchObject({ calm: false });
+    expect(delivered[2]?.body).toMatchObject({
+      body: 'buy 0.1 on BTC-PERP at 64000.',
+      quiet: { title: 'Order filled', body: 'buy •••• on BTC-PERP at 64000.' },
+      calm: true,
+    });
 
     // 6. Sign-out removes the push target so subsequent urgent warnings send nothing.
     expect(await notify.removeTarget(ALICE, 'push')).toBe(true);
     await bus.publish('venueUrgentNotice', makeUrgent({ userId: ALICE, alertKey: 'urgent:beta-walk:2' }));
-    expect(delivered).toHaveLength(2);
+    expect(delivered).toHaveLength(3);
+  });
+});
+
+describe('what a phone is told', () => {
+  // Catches: somebody who turns fills off and with them the warning about a trade in danger, an order that waits unheard, and a size on a locked screen.
+  it('leaves out what the person turned off, but never a trade in danger', async () => {
+    const off = new Set(['orders:push']);
+    const store: CategoryPrefStore = {
+      get: async (_user, category, channel) => !off.has(`${category}:${channel}`),
+      list: async () => [],
+      set: async () => ({ changed: false }),
+    };
+    const plan = planOutOfApp(new CategoryPrefs(store, new MemoryCommandLog(), () => []));
+    const asked = (kind: string) => plan({ userId: ALICE, kind, channel: 'push', severity: 'action' });
+    expect(await asked('trade.fill')).toBe('muted');
+    for (const kind of ['trade.urgent.no_stop', 'trade.exit_failed.stop_loss', 'trade.wait.ready', 'alert.price.crossed'])
+      expect(await asked(kind)).toBe('send');
+    off.add('price_alerts:push').add('price_alerts:in_app');
+    expect(await asked('trade.wait.ready')).toBe('muted');
+    expect(await asked('trade.urgent.no_stop')).toBe('send');
+    const prefs = new CategoryPrefs(store, new MemoryCommandLog(), () => []);
+    expect(await prefs.allows(ALICE, 'trade.wait.ready', 'in_app')).toBe(true);
+    expect(await prefs.allows(ALICE, 'alert.price.crossed', 'in_app')).toBe(false);
+  });
+
+  it('takes the size out of their own words too, and keeps the price', () => {
+    const row = (titleKey: string, bodyKey: string, params: Notification['params']): Notification => ({
+      id: 'n-1',
+      userId: ALICE,
+      kind: 'trade.wait.ready',
+      titleKey,
+      bodyKey,
+      params,
+      href: null,
+      severity: 'action',
+      readAt: null,
+      sourceSubject: 'test',
+      sourceIdempotencyKey: 'test',
+      createdAt: new Date(0),
+    });
+    const waited = row('notify.wait.ready.title', 'notify.wait.closed.smaller.body', {
+      market: 'ETH',
+      planMarket: 'ETH',
+      frame: 'the hour',
+      markPrice: '2890',
+      direction: 'below',
+      targetPrice: '2900',
+      sentence: 'sell 2.5 ETH if it closes below 2,900',
+      left: '1.5',
+      was: '2.5',
+    });
+    const quiet = renderQuiet(waited, 'en');
+    expect(quiet?.body).toContain('ETH closed the hour at 2890, below 2900. You asked: “sell •••• ETH if it closes below ••••”.');
+    expect(quiet?.body).not.toMatch(/2\.5|1\.5/);
+    const rang = { marketId: 'ETH', direction: 'below', targetPrice: '2900', markPrice: '2890' };
+    expect(renderQuiet(row('notify.alert.price.crossed.title', 'notify.alert.price.crossed.body', rang), 'en')).toBeNull();
   });
 });
 
@@ -779,7 +845,9 @@ it.each(strategyPermissionEnds.schema.shape.when.options)('tells them once that 
     await bus.publish('strategyPermissionEnds', { ...ends, when, noticeKey: `strategy-permission:${runId}:0:${when}` });
   expect(create.mock.calls.map(([input]) => input.outOfApp)).toEqual([true, true]);
   const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false });
-  expect(items).toMatchObject([{ titleKey: `notify.trade.strategy_run.permission.title_${when}`, params: { name: 'TEST trend' } }]);
+  expect(items).toMatchObject([
+    { titleKey: `notify.trade.strategy_run.permission.title_${when}`, params: { name: 'TEST trend' }, href: `/lab?run=${runId}` },
+  ]);
   for (const key of [items[0]!.titleKey, items[0]!.bodyKey]) expect(Object.keys(en)).toContain(key);
 });
 
@@ -798,9 +866,36 @@ it.each(strategyRunEnded.schema.shape.reason.options)(
     expect(create.mock.calls.map(([input]) => input.outOfApp)).toEqual([true, true]);
     const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false });
     expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ titleKey: 'notify.trade.strategy_run.ended.title', params: { name: 'TEST trend' } });
+    expect(items[0]).toMatchObject({
+      titleKey: 'notify.trade.strategy_run.ended.title',
+      params: { name: 'TEST trend' },
+      href: `/lab?run=${runId}`,
+    });
     expect(Object.keys(en)).toContain(items[0]?.bodyKey);
     expect(en['notify.trade.strategy_run.ended.title']).toContain('{name}');
+  },
+);
+
+// Catches: "What it held is being closed" about one that held nothing, and "run" or "strategy" to somebody who tested an idea or copies a trader.
+it.each(strategyRunEnded.schema.shape.reason.options)(
+  'says that something is being closed only while something is (%s)',
+  async (reason) => {
+    const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
+    const bus = new MemoryEventBus('svc-trade');
+    await subscribeNotificationEvents(bus, notify);
+    const runId = '0d8d6c1e-1111-4111-8111-111111111111',
+      at = '2026-12-30T03:00:00.000Z',
+      ended = { userId: PERSON, runId, name: 'TEST trend', symbol: 'BTC-PERP', reason, endedAt: at };
+    for (const state of ['closing', 'closed', 'unknown', null] as const) {
+      const endKey = `strategy-run-ended:${state}`;
+      await bus.publish('strategyRunEnded', { ...ended, endKey, ...(state ? { exposure: { at, state } } : {}) });
+      const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false }),
+        { bodyKey } = items.find((one) => one.sourceIdempotencyKey === endKey)!,
+        said = JSON.stringify(Object.entries(en).find(([key]) => key === bodyKey)?.[1]);
+      expect(/is being closed/.test(said), said).toBe(state === 'closing');
+      expect(/Look at (it|this one) to see whether/.test(said), said).toBe(state === 'unknown' || state === null);
+      expect(said).not.toMatch(/\b(run|runs|strategy|strategies)\b(?! it)/i);
+    }
   },
 );
 

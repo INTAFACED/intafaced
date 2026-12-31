@@ -259,6 +259,29 @@ describe('a sentence read wrongly is worse than one not read', () => {
       expect(strategy.signal, text).toEqual(words(idea).strategy.signal);
     }
   });
+  // Catches: a stop cut out of the sentence together with the amount beside it, and then called missing (#21008).
+  it.each(['stop at 5%', 'stop at 7%', 'stop at 4%', '5% stop'])('%s and the amount stand in one sentence, and both are read', (stop) => {
+    const [percent] = /\d/.exec(stop) ?? [];
+    for (const start of ['start with $500', 'I have $500', 'my account is $500'])
+      for (const idea of ['Buy BTC on the 5 minute chart when the price is above 1000', 'Buy BTC when RSI is below 30'])
+        for (const text of [
+          `${idea}, ${stop}, ${start}`,
+          `${idea}, ${stop} and ${start}`,
+          `${idea}, ${start}, ${stop}`,
+          `${stop}, ${start}. ${idea}`,
+        ]) {
+          const { startMoney, strategy } = words(text);
+          expect([startMoney, strategy.stopPercent, strategy.size], text).toEqual(['500', percent, { percentOfMoney: '100' }]);
+          expect(strategy.signal, text).toEqual(words(`${idea}, ${stop}`).strategy.signal);
+        }
+  });
+  it('a rule in the same sentence as the amount stays a rule', () => {
+    for (const rule of ['Buy when the 14 RSI is below 30', 'Buy when the 20 EMA is above the 50 EMA'])
+      expect(words(`${rule}, start with $500. BTC on the 1 hour chart, stop at 3%.`), rule).toMatchObject({
+        startMoney: '500',
+        strategy: { signal: words(`${rule}. BTC on the 1 hour chart, stop at 3%.`).strategy.signal },
+      });
+  });
   it('an amount beside another number is that of the account, and no amount named stays unnamed', () => {
     const idea = 'Buy BTC when RSI is below 30, stop 4%.';
     expect(words(`${idea} Start with $10,000 and use $500 per trade.`)).toMatchObject({

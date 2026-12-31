@@ -218,6 +218,10 @@ describe('an address from before', () => {
     expect(visitAt({ pathname: '/lab', search: '?symbol=ETH-PERP&run=1' })).toEqual({ room: 'lab', market: 'ETH-PERP' });
     expect(hrefOf({ room: 'lab', market: 'ETH-PERP' })).toBe('/lab?symbol=ETH-PERP');
     expect(hrefOf({ room: 'lab' })).toBe('/lab');
+    // The address of a message about one idea at work.
+    const run = '0d8d6c1e-1111-4111-8111-111111111111';
+    expect(at(`/lab?run=${run}`)).toEqual({ room: 'lab', part: run });
+    expect(hrefOf({ room: 'lab', part: run })).toBe(`/lab?run=${run}`);
     // A room that came later stands at its own name, and each part of it is an address to come back to.
     for (const [href, part] of [['/my'], ['/my/card', 'card'], ['/my/card/limits%20of', 'card/limits%20of']] as const) {
       expect(at(href)).toEqual({ room: 'more', ...(part ? { part } : {}) });
@@ -266,6 +270,11 @@ describe('room auth policy', () => {
     const dealDoor = new URL(doorBefore(new URL('/deal/ETH-PERP/0xab', origin), false)!, origin);
     expect([visitAt(dealDoor), backFrom(dealDoor)]).toEqual([{ room: 'door' }, '/deal/ETH-PERP/0xab']);
     expect(doorBefore(new URL('/deal/ETH-PERP/0xab', origin), true)).toBeNull();
+    // The lab is open to everybody, and one idea at work in it is somebody's own: whoever signs in first still comes to it.
+    const idea = '/lab?run=0d8d6c1e-1111-4111-8111-111111111111',
+      ideaDoor = new URL(doorBefore(new URL(idea, origin), false)!, origin);
+    expect([visitAt(ideaDoor), backFrom(ideaDoor)]).toEqual([{ room: 'door' }, idea]);
+    expect(doorBefore(new URL('/lab', origin), false)).toBeNull();
   });
 
   // Catches: private pages (account, worth, next, trades, month, away, line, order, share, deal, money forms) missing from houseRoom(), allowing visitors to open them from ⌘K without hitting the sign-in door.

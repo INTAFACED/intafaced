@@ -63,7 +63,9 @@ it('shows both bill outcomes, clears them for a public reading and returns to my
     });
     expect(el.textContent).not.toContain('Rent · first shortfall');
     await seeWeeks(el);
-    expect(el.querySelector('.pd-verdict')?.textContent).toContain('Rent would have been covered every month, with $500 left');
+    expect(el.querySelector('.pd-verdict')?.textContent).toContain(
+      'Rent would have been covered all 3 times. The closest was $500, on 1 April.',
+    );
     expect(el.textContent).toContain('Rent · first shortfall');
     expect(el.textContent).toContain('With paydayNone');
     expect(el.textContent).toContain('$2,000.00');
@@ -137,5 +139,130 @@ it('offers an example without trades and answers a short public history before t
     await act(async () => root.unmount());
     vi.useRealTimers();
     el.remove();
+  }
+});
+
+it('keeps an example open while the owner’s trades arrive, then shows the latest answer on close', async () => {
+  vi.setSystemTime(new Date('2026-12-31T12:00:00Z'));
+  const el = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(el);
+  const draw = async (ready: boolean) => {
+    const plug = partial<Plug>({
+      positions: live([]),
+      fills: live([]),
+      ...(ready
+        ? { seen: partial<NonNullable<Plug['seen']>>({ activity: live(partial<Drawn>({ trades: [], gaps: [], untold: [] })) }) }
+        : {}),
+    });
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <History inline close={() => {}} />
+        </HouseIs.Provider>,
+      ),
+    );
+  };
+  try {
+    await draw(false);
+    expect(el.textContent).toContain('Waiting for your trades');
+    await act(async () => el.querySelector('button')!.click());
+    const cost = el.querySelector('.pd-cost input');
+    expect(cost).not.toBeNull();
+    await draw(true);
+    expect(el.querySelector('.pd-cost input')).toBe(cost);
+    expect(el.textContent).toContain('made-up trades');
+    await act(async () => el.querySelector<HTMLButtonElement>('.pd-example button')!.click());
+    expect(el.textContent).toContain('You haven’t closed a trade yet');
+    expect(el.textContent).not.toContain('made-up trades');
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+    vi.useRealTimers();
+  }
+});
+
+it('keeps an edited bill and weekly details through a refresh, hiding the old estimate until the new trades arrive', async () => {
+  vi.setSystemTime(new Date('2026-04-05T12:00:00Z'));
+  const el = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(el);
+  const closedAt = Date.parse('2026-01-10T12:00:00Z');
+  const draw = async (result?: string) => {
+    const trades = result ? [partial<Trade>({ openedAt: closedAt - 1, closedAt, result, market: 'BTC' })] : [];
+    const plug = partial<Plug>({
+      positions: live([]),
+      fills: live([]),
+      ...(result ? { seen: partial<NonNullable<Plug['seen']>>({ activity: live(partial<Drawn>({ trades, gaps: [], untold: [] })) }) } : {}),
+    });
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <History inline close={() => {}} />
+        </HouseIs.Provider>,
+      ),
+    );
+  };
+  try {
+    await draw('8000');
+    const cost = el.querySelector<HTMLInputElement>('.pd-cost input')!;
+    cost.focus();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(cost, '2500');
+      cost.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await seeWeeks(el);
+    const answer = el.querySelector('.pd-verdict')!.textContent;
+    expect(el.textContent).toContain('Weekly results and paydays');
+    await draw();
+    expect(el.textContent).toContain('Waiting for your trades');
+    expect(el.querySelector('.pd-verdict')).toBeNull();
+    expect(el.textContent).not.toContain('Weekly results and paydays');
+    expect(el.querySelector('.pd-cost input')).toBe(cost);
+    await draw('16000');
+    expect(el.querySelector<HTMLInputElement>('.pd-cost input')!.value).toBe('2500');
+    expect(el.querySelector<HTMLDetailsElement>('.pd-evidence')!.open).toBe(true);
+    expect(el.textContent).toContain('Weekly results and paydays');
+    expect(el.querySelector('.pd-verdict')!.textContent).not.toBe(answer);
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+    vi.useRealTimers();
+  }
+});
+
+it('names the tightest covered bill even when the last bill and closing cash look better', async () => {
+  vi.setSystemTime(new Date('2026-12-31T12:00:00Z'));
+  const el = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(el);
+  const trades = ['2026-11-03', '2026-12-09'].map((day) => {
+    const closedAt = Date.parse(day + 'T12:00:00Z');
+    return partial<Trade>({ market: 'BTC', openedAt: closedAt - 1, closedAt, result: '3840' });
+  });
+  const plug = partial<Plug>({
+    positions: live([]),
+    fills: live([]),
+    seen: partial<NonNullable<Plug['seen']>>({ activity: live(partial<Drawn>({ trades, gaps: [], untold: [] })) }),
+  });
+  try {
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <History inline close={() => {}} />
+        </HouseIs.Provider>,
+      ),
+    );
+    const cash = el.querySelectorAll<HTMLInputElement>('.pd-options input')[2]!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(cash, '837.60');
+      cash.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await seeWeeks(el);
+    expect(el.textContent).toContain('$197.60');
+    expect(el.querySelector('.pd-verdict h3')?.textContent).toBe(
+      'Rent would have been covered both times. The closest was $37.60, on 1 November.',
+    );
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+    vi.useRealTimers();
   }
 });

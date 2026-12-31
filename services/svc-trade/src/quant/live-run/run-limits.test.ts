@@ -35,13 +35,14 @@ const order = (over: Partial<Opening> = {}): Opening => ({
 });
 const held = (notional: string, loss: string): Exposure => ({ symbol: 'BTC-PERP', notional: a(notional), lossAtStop: a(loss) });
 
-function asked(
-  over: { limits?: Partial<RunLimits>; run?: Partial<RunFigures>; person?: Partial<PersonFigures>; reserved?: Partial<Reserved> } = {},
-  one: Opening = order(),
-) {
-  const figures = { run: { ...RUN, ...over.run }, person: { ...NOBODY, ...over.person }, reserved: { ...NOTHING, ...over.reserved } };
-  return openingRefusal({ ...LIMITS, ...over.limits }, figures, one)?.limit ?? null;
-}
+type Over = { limits?: Partial<RunLimits>; run?: Partial<RunFigures>; person?: Partial<PersonFigures>; reserved?: Partial<Reserved> };
+const figuresOf = (over: Over) => ({
+  run: { ...RUN, ...over.run },
+  person: { ...NOBODY, ...over.person },
+  reserved: { ...NOTHING, ...over.reserved },
+});
+const asked = (over: Over = {}, one: Opening = order()) =>
+  openingRefusal({ ...LIMITS, ...over.limits }, figuresOf(over), one)?.limit ?? null;
 
 describe('what a run may open', () => {
   // Catches: a limit that is written down and never asked, or that refuses the last dollar it allows.
@@ -94,6 +95,29 @@ describe('what a run may open', () => {
     expect(asked({ person }, order({ lossAtStop: a('10') }))).toBeNull();
     expect(asked({ person: { ...person, lossAtStops: a('6') } }, order({ lossAtStop: a('5') }))).toBe('person_daily_loss');
     expect(asked({ person, reserved: { ofPerson: a('6') } }, order({ lossAtStop: a('5') }))).toBe('person_daily_loss');
+  });
+
+  // Catches: "$4.176857" and "$4.2" on somebody's page, a loss that reads smaller or a rest that reads larger than it is, and a coin of a tenth of a cent
+  // that would be closed "at $0.00".
+  it('says in whole cents why it left a trade out, and never makes it look as if it fitted', () => {
+    const says = (over: Over, one: Opening): string | undefined =>
+      openingRefusal({ ...LIMITS, ...over.limits }, figuresOf(over), one)?.message;
+    const loses = (loss: string): Opening => order({ lossAtStop: a(loss) });
+    expect(says({ limits: { dailyLoss: a('4.2') }, run: { day: a('-1.603069') } }, loses('4.176857'))).toBe(
+      'this trade can lose $4.18, and $2.59 is left of the $4.20 you let it lose today',
+    );
+    expect(says({ run: { total: a('-120') } }, loses('4.1'))).toBe(
+      'this trade can lose $4.10, and $0 is left of the $120 you let it lose in total',
+    );
+    // Too much by less than a cent still reads as too much.
+    expect(says({ person: { limit: a('10') } }, loses('10.000001'))).toBe(
+      'this trade can lose $10.01, and $10 is left of the $10 you may lose today with everything you trade',
+    );
+    expect(says({ limits: { maxOrder: a('499.995') } }, order())).toBe('an order of $500 is more than the $499.99 you allowed for one');
+    expect(says({ limits: { maxOpen: a('499.995') } }, order())).toBe('$500 would be open, and you allowed $499.99');
+    expect(says({ run: { equity: a('166') } }, order())).toBe('leverage would be 3.02x, and you allowed 3x');
+    const cheap = { reference: a('0.0021'), stop: a('0.0019'), forcedAt: a('0.00195') };
+    expect(says({}, order({ alone: cheap }))).toContain('by force at $0.00195, too close to its stop at $0.0019:');
   });
 
   // Catches: a limit that was reached and opens again as soon as a price comes back.

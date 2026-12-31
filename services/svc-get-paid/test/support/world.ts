@@ -31,6 +31,13 @@ export const usd = (dollars: number): bigint => BigInt(Math.round(dollars * 100)
 export const until = <T>(what: string, read: () => T | Promise<T>, how: Patience & { readonly good: (value: T) => boolean }): Promise<T> =>
   untilThen<T>(what, read, { seconds: 45, ...how });
 
+/** A test that is cut off leaves no program behind. */
+function endsWithUs(child: ChildProcess): void {
+  const end = () => void child.kill('SIGKILL');
+  process.once('exit', end);
+  child.once('exit', () => process.removeListener('exit', end));
+}
+
 /** Somebody with an account of ours. */
 export interface Human {
   /** What the pretend front door calls them. */
@@ -43,6 +50,8 @@ export interface Human {
 export interface Stranger {
   readonly browser: string;
   readonly wallet: PrivateKeyAccount;
+  /** Who they are in the chat, where that isn't the same text. */
+  readonly account?: string;
 }
 type Asked = { params?: Record<string, string>; body?: unknown; query?: string };
 
@@ -63,6 +72,9 @@ export class World {
   url = '';
   private count = 0;
   private town: ChildProcess | null = null;
+  private apart: ChildProcess | null = null;
+  /** Everything that the service as a program of its own has written. */
+  log = '';
   private constructor(
     readonly chain: Chain,
     private readonly postgres: LocalPostgres,
@@ -72,6 +84,10 @@ export class World {
     readonly env: Record<string, string>,
   ) {}
 
+  /** What the practice chat keeps, all of it. */
+  get townFile(): string {
+    return join(this.dir, 'town.json');
+  }
   get app(): Running['app'] {
     if (this.running === null) throw new Error('the service doesn’t run');
     return this.running.app;
@@ -136,7 +152,7 @@ export class World {
       },
     });
     const child = this.town;
-    process.once('exit', () => child.kill('SIGKILL'));
+    endsWithUs(child);
     await until(
       'the town to open',
       () =>
@@ -195,7 +211,47 @@ export class World {
       },
     );
   }
+  /** The service as a program of its own, which can be killed. `at`: it ends by itself when it gets there, as in a power cut. */
+  async startApart(at: 'written' | 'sent' | 'never' = 'never', { log = 'warn' } = {}): Promise<ChildProcess> {
+    const child = spawn(process.execPath, ['--import', 'tsx', 'test/support/killed-at.ts', at], {
+      cwd: HERE,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, ...this.env, LOG_LEVEL: log },
+    });
+    const from = this.log.length;
+    for (const out of [child.stdout, child.stderr]) out.on('data', (some) => (this.log += String(some)));
+    const said = () => this.log.slice(from).slice(-2_000);
+    this.apart = child;
+    this.url = `http://127.0.0.1:${this.env.HTTP_PORT}`;
+    endsWithUs(child);
+    const answers = () =>
+      fetch(`${this.url}/ready`, { signal: AbortSignal.timeout(5_000) }).then(
+        (r) => r.status === 200,
+        () => false,
+      );
+    // One that has something to send may have come to its end before it says that it is ready. One that can't start at all is a fault.
+    await until('the service to see the network', async () => child.signalCode !== null || child.exitCode !== null || (await answers()), {
+      good: (ready) => ready,
+      seconds: 120,
+      told: said,
+    });
+    if (child.exitCode !== null) throw new Error(`the service could not start:\n${said()}`);
+    return child;
+  }
+  /** Whether the service as a program of its own is there. One that got to its end isn't. */
+  get lives(): boolean {
+    return this.apart !== null && this.apart.exitCode === null && this.apart.signalCode === null;
+  }
+  async killApart(): Promise<void> {
+    const child = this.apart;
+    this.apart = null;
+    if (child === null || child.exitCode !== null || child.signalCode !== null) return;
+    const gone = new Promise((done) => child.once('exit', done));
+    child.kill('SIGKILL');
+    await gone;
+  }
   async stop(): Promise<void> {
+    await this.killApart();
     await this.running?.close();
     await this.stopTown();
     this.who.close();
@@ -299,13 +355,14 @@ export class World {
     this.ok(who, 'browser' in who ? call.OPEN_BUY_READ : call.BUY_READ, { params: { id } });
   /** Goes through the door of the chat as this buyer, who is `account` there. */
   async join(who: Stranger, id: string): Promise<void> {
+    const { account = who.browser } = who;
     const at = await this.read(who, id);
     const door = at.seat?.door ?? '';
-    await this.chat(who.browser, door, 'open');
-    await until('the doorman to say where', () => this.chat(who.browser, door, 'look'), {
+    await this.chat(account, door, 'open');
+    await until('the doorman to say where', () => this.chat(account, door, 'look'), {
       good: (c) => c.said.some((s) => s.words.includes('/+')),
     });
-    await this.chat(who.browser, door, 'join');
+    await this.chat(account, door, 'join');
   }
   until = (what: string, who: Human | Stranger, id: string, good: (p: call.Purchase) => boolean) =>
     until(what, () => this.read(who, id), { good });
