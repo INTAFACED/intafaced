@@ -1,9 +1,16 @@
-const s = globalThis.__third;
-const h = await kit.sameAt('phone', s, s.who, { shotName: (x)=>`third-phone-${x}.webp` }); globalThis.__tp = h; const p = h.page;
-await h.go('/money'); await p.waitForTimeout(5000);
-await h.snap('money');
-print(await kit.pressable(p).then(x=>x.match(/button "[^"]*(paid|Pay|trader)[^"]*"/g)));
-await p.getByRole('button',{name:/Not paid/}).first().click(); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:/^Pay (now|\$5)/}).first().click(); await p.waitForTimeout(3500);
-await h.snap('missed-review');
+const h = globalThis.__tp, p = h.page;
+const b = p.getByRole('button',{name:'Hold to pay'}); const r = await b.boundingBox();
+await p.mouse.move(r.x+r.width/2, r.y+r.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(12000);
+await h.snap('paid-late');
+print((await p.locator('.sh').last().innerText().catch(()=>'closed')).slice(0,400));
+await h.go('/money'); await p.waitForTimeout(5000); await h.snap('money-paid');
+print((await p.locator('body').innerText()).match(/[^\n]*(wallet|Not paid|received|every week)[^\n]*/g));
+// a separate payment of the same amount
+await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await p.waitForTimeout(1500);
+await p.getByRole('textbox',{name:'They get'}).fill('5');
+await p.getByRole('textbox',{name:'To',exact:true}).fill('trader_12331110f7e2'); await p.waitForTimeout(3500);
+await p.getByRole('button',{name:/@trader_12331110f7e2\b/}).last().click({timeout:3000}).catch(()=>{}); await p.waitForTimeout(2000);
+await p.getByRole('button',{name:'Review',exact:true}).click(); await p.waitForTimeout(3500);
+await h.snap('separate-review');
 print(await p.locator('.sh').last().innerText());
+await p.getByRole('button',{name:'Close this page'}).last().click(); await p.waitForTimeout(1500);
