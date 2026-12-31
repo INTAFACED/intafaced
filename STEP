@@ -1,6 +1,6 @@
-const p2 = await home('phone'); const ph = p2.page ?? p2;
-print(Object.keys(p2).slice(0, 40).join(' '));
-await page.goto(new URL('/trade/futures', page.url()).href); await page.waitForTimeout(5000);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(600); await page.keyboard.type('long btc 5000 stop 2%'); await page.waitForTimeout(1800);
-await t.snap('desk-afford');
-print('DESK ' + await page.evaluate(() => (document.querySelector('.effect')?.innerText ?? 'no effect').replace(/\s+/g, ' ')));
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(4000);
+const add = page.getByText('+ Add bill').first();
+print('add buttons ' + await page.getByText('+ Add bill').count());
+await add.scrollIntoViewIfNeeded().catch(() => {}); await add.click(); await page.waitForTimeout(500);
+print(await page.evaluate(() => [...document.querySelectorAll('input')].map((i) => i.outerHTML.slice(0, 170)).join('\n')));
+await t.snap('bill-form');
