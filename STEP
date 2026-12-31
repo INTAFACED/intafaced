@@ -1,3 +1,6 @@
-const panel = page.getByText('Scanner', { exact: true }).last();
-const b = page.locator('button').filter({ has: page.locator('svg') });
-const names = (await kit.pressable(page)).toString().split(', button').filter((x) => /rule|condition|filter|scan|match/i.test(x)); print(names.join('\n'));
+const table = page.getByRole('table', { name: 'Market scanner' }).last();
+const box = page.locator('section,article,div').filter({ has: table }).last();
+const btns = await page.locator('button').evaluateAll((all) => all.map((b, i) => [i, b.getAttribute('aria-label') || b.title || b.innerText, Math.round(b.getBoundingClientRect().x), Math.round(b.getBoundingClientRect().y)]).filter((x) => x[2] > 595 && x[3] > 740));
+print(JSON.stringify(btns).slice(0, 1500));
+await page.mouse.click(766, 761); await page.waitForTimeout(1500); await t.snap('menu');
+const g = page.getByRole('group', { name: 'RSI 14, hourly', exact: true }).last(); print('group ' + await g.count());
