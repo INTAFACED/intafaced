@@ -1,12 +1,14 @@
-const lab = page.locator('main.lab'), offer = page.locator('.alone-offer');
-await offer.first().waitFor({ timeout: 95000 }).catch(() => {});
-print(await offer.allInnerTexts());
-const go = offer.locator('button').first();
-if (await go.count()) {
-  await go.click();
-  await page.waitForTimeout(1500);
-  const form = page.locator('form[aria-label="Let it trade by itself"]');
-  print((await form.innerText()).slice(0, 2200));
-  print(await form.locator('input').evaluateAll((all) => all.map((i) => [i.name, i.id, i.getAttribute('aria-label'), i.placeholder].join('/'))));
-  print((await form.locator('button').allInnerTexts()).join(' | '));
-} else print((await lab.innerText()).slice(700, 1500));
+const form = page.locator('form[aria-label="Let it trade by itself"]');
+await form.getByRole('button', { name: 'I know it lost money' }).click();
+const boxes = form.locator('input');
+for (const [i, v] of ['5000', '500', '3.3', '50'].entries()) await boxes.nth(i).fill(v);
+await page.waitForTimeout(800);
+print((await form.locator('footer').innerText()));
+print((await form.locator('.alone-means').innerText().catch(() => 'no means')));
+await form.locator('button[type=submit]').click({ timeout: 5000 });
+for (let i = 0; i < 40; i++) {
+  await page.waitForTimeout(2000);
+  if (!(await form.count())) break;
+}
+print((await page.locator('main.lab').innerText()).slice(0, 1200));
+await t.snap('running');
