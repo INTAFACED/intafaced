@@ -1131,8 +1131,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         away.add(old);
       }
       if (!lines.has(id)) lines.set(id, its);
-      // oxlint-disable-next-line garden/no-double-cast -- the stand-in keeps what the page sent, as it is
-      const sent = body as unknown as BegunView;
+      const sent = body as Omit<BegunView, 'before' | 'beganAt' | 'placed'>;
       if (!begun.has(id)) begun.set(id, { ...sent, before: its, id, beganAt: seconds(), placed: false });
       return { ok: true, data: { kept: true } };
     }
@@ -1214,8 +1213,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       fee: chain.at.price * 3n,
     });
     const no = chain.take(raw);
-    // oxlint-disable-next-line garden/no-double-cast -- a word that a wallet uses and the type doesn’t name
-    if (no) return { status: 'failed', reason: 'refused', message: 'Your wallet didn’t send it. Nothing left.' } as unknown as SignResult;
+    if (no) return { status: 'failed', reason: 'refused', message: 'Your wallet didn’t send it. Nothing left.' } as never;
     highest = Math.max(highest, nonce);
     const hash = viem.keccak256(raw);
     log(`the wallet sends ${hash.slice(0, 8)} under number ${nonce}`);
@@ -1270,7 +1268,6 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         { coin: 'USDC', token: USDC, decimals: 6, has: 5_000n * 10n ** 18n },
         { coin: 'ETH', token: null, decimals: 18, has: 10n ** 18n },
       ].map((one) => ({ ...one, chainId: CHAIN, network: 'Test' }));
-    // oxlint-disable-next-line garden/no-double-cast -- only what a payment to somebody asks for
     return {
       ...hookup.pays(load.pay),
       api: () => ({ call: async () => ({ ok: true, data: gate }) }),
@@ -1289,7 +1286,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       locks: page.device.locks,
       page: `${page.name} ${loads}`,
       pause: page.sleep,
-    } as unknown as SendingDeps;
+    } as never;
   };
   /** What a browser keeps, as a list of keys. */
   const boxOf = (kept: Map<string, string>) => ({
@@ -1313,8 +1310,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       const at = queue.findIndex((one) => one.name === lock);
       if (at >= 0) queue.splice(at, 1)[0]!.go();
     };
-    // oxlint-disable-next-line garden/no-double-cast -- the one way in which the app asks for a lock
-    const request = (async (lock: string, opts: LockOptions, work: (lock: object | null) => Promise<unknown>) => {
+    const request: Locks['request'] = (async (lock: string, opts: LockOptions, work: (lock: object | null) => Promise<unknown>) => {
       const page = pageNow();
       if (page.isOver) return never();
       const runs = async () => {
@@ -1339,7 +1335,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         });
       });
       return runs();
-    }) as unknown as Locks['request'];
+    }) as never;
     const device: Device = { name, kept: new Map(), locks: { request }, held, pages: new Set() };
     return device;
   };
@@ -1404,8 +1400,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
   const opens = (name: string, device: Device, sender: Sender): Page => {
     const user = store<string | null>('sam');
     const made = store<ReturnType<Page['made']['read']>>(null);
-    // oxlint-disable-next-line garden/no-double-cast -- the page is filled in below, before anybody sees it
-    const self = {
+    const self: { -readonly [K in keyof Page]: Page[K] } = {
       name,
       device,
       isOver: false,
@@ -1414,7 +1409,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       sender,
       run: null,
       walletNow: store<Open>(NOT_OPEN),
-    } as unknown as { -readonly [K in keyof Page]: Page[K] };
+    } as never;
     const page = self as Page;
     const node = nodeOf(() => page);
     self.read = node;
@@ -1453,8 +1448,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         api: () => apiOf(page) as never,
         userId: user,
         address: derive((get) => get(page.walletNow).address),
-        // oxlint-disable-next-line garden/no-double-cast -- every wallet here is asked in the same way, whatever it signs
-        sign: ((request: never) => page.sign(request)) as unknown as FromWalletDeps['sign'],
+        sign: ((request: never) => page.sign(request)) as never,
         sends: store(true),
         ...hookup.deps(load.pay),
         read: read as FromWalletDeps['read'],
