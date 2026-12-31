@@ -140,6 +140,7 @@ function Job({
           <AsksToRun
             {...{ job, inbox, lab, alone, idea, limits, again, hold }}
             refused={turnedDown}
+            stands={!!room.entry}
             testId={tests.first}
             key={`${tests.first} ${tests.last}`}
           />

@@ -124,7 +124,13 @@ export class Promises {
       if (!left) throw unseen();
       return;
     }
-    const takes = [...payments.map(termsOfPayment), ...links.map((l) => termsOfLink(l, vault))];
+    // Since when they have wanted it: what was signed before they let payments go again never goes by itself, however late the question gets there.
+    const signedAt = (row: { readonly signed_at: Date | null; readonly created_at: Date }) =>
+      (row.signed_at ?? row.created_at).toISOString();
+    const takes = [
+      ...payments.map((p) => ({ ...termsOfPayment(p), signedAt: signedAt(p) })),
+      ...links.map((l) => ({ ...termsOfLink(l, vault), signedAt: signedAt(l) })),
+    ];
     const said = await this.sure(() => door.take({ ...who, takes })).catch((err: unknown) => {
       if (err instanceof MoneyUnanswered) return null;
       throw err;

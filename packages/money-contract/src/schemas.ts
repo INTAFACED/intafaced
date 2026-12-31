@@ -80,8 +80,10 @@ const inOrder = (one: { validFrom: string | null; diesAt: string }) =>
 const noTwice = (all: readonly { key: string; nonce: string }[]) =>
   new Set(all.map((one) => one.key)).size === all.length && new Set(all.map((one) => one.nonce)).size === all.length;
 
+/** `signedAt`: when their wallet signed it. Stopped payments that go again are new ones, so what was signed before that gets a no. */
+const askSchema = termsSchema.extend({ signedAt: z.string().datetime().optional() });
 export const takeSchema = z
-  .object({ ...payer, takes: z.array(termsSchema.refine(inOrder, 'it ends before it begins')).min(1).max(MOST_AT_ONCE) })
+  .object({ ...payer, takes: z.array(askSchema.refine(inOrder, 'it ends before it begins')).min(1).max(MOST_AT_ONCE) })
   .strict()
   .refine(({ takes }) => noTwice(takes), 'the same payment twice');
 export type Take = z.infer<typeof takeSchema>;
@@ -188,6 +190,7 @@ const signatureSchema = z
   .strict()
   .refine(inOrder, 'it ends before it begins');
 export type SignedPayment = z.infer<typeof signatureSchema>;
+const trySchema = z.string().regex(/^[A-Za-z0-9:_-]{1,100}$/);
 export const leavesSchema = z
   .object({
     userId: userSchema,
@@ -202,6 +205,8 @@ export const leavesSchema = z
         to: walletSchema,
         /** In dollars. Null: it is another coin. */
         amount: payAmountSchema.nullable(),
+        /** What whoever asks calls this one try. With it they can say later that the network surely never got it. */
+        try: trySchema.optional(),
       })
       .strict()
       .refine(({ coin, amount }) => (coin === null) === (amount === null), 'dollars have an amount and a coin, and nothing else has either')
@@ -226,6 +231,37 @@ export const leavesSchema = z
   })
   .strict();
 export type Leaves = z.infer<typeof leavesSchema>;
+/** A try of a wallet's own transaction that no node ever got, so nobody can send it any more. */
+export const neverSentSchema = z
+  .object({
+    userId: userSchema,
+    coin: coinSchema,
+    wallet: walletSchema,
+    nonce: numberSchema,
+    to: walletSchema,
+    amount: payAmountSchema,
+    try: trySchema,
+  })
+  .strict();
+export type NeverSent = z.infer<typeof neverSentSchema>;
+
+/** Money that somebody paid and that goes back to them. Said before the wallet signs it, so that no limit on what they pay stands in its way. */
+export const givesBackSchema = z
+  .object({
+    ...payer,
+    /** The number that the wallet will sign it with. */
+    nonce: nonceSchema,
+    to: walletSchema,
+    amount: payAmountSchema,
+    diesAt: secondSchema,
+    /**
+     * The payment that brought it: who signed it, and with which number. The network says what it brought. `block`: where the shop saw it, so that nobody
+     * searches for months. Nothing is believed because of it.
+     */
+    came: z.object({ from: walletSchema, nonce: nonceSchema, block: z.number().int().nonnegative().optional() }).strict(),
+  })
+  .strict();
+export type GivesBack = z.infer<typeof givesBackSchema>;
 
 /** A transfer that the network shows: `<chain>:<transaction>:<number of its log>`. In every other list the same one is the same payment. */
 const transferSchema = promiseSchema.shape.fact.unwrap();
@@ -280,12 +316,23 @@ export const signedAloneSchema = z.object({
   signedAt: z.string().datetime(),
 });
 export type SignedAlone = z.infer<typeof signedAloneSchema>;
+/** What the wallet was let send by itself, and nobody has seen yet. It can have been refused on its way: only what the wallet sends next shows that. */
+export const sendingSchema = z.object({
+  id: z.string().min(1),
+  wallet: walletSchema,
+  /** Null: it was asked for before this was written down. */
+  to: walletSchema.nullable(),
+  amount: payAmountSchema,
+  askedAt: z.string().datetime(),
+});
+export type Sending = z.infer<typeof sendingSchema>;
 export const openSchema = z.object({
   ward: wardSchema,
   /** Everything promised that can still leave the wallet, today or on a later day, or that the network could still take back. */
   open: z.array(receiptSchema),
   /** Everything else that can. Left out by a service from before it could say this. */
   signed: z.array(signedAloneSchema).default([]),
+  sending: z.array(sendingSchema).default([]),
 });
 export type OpenPayments = z.infer<typeof openSchema>;
 export const receiptsSchema = z.object({

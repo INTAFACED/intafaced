@@ -184,6 +184,14 @@ export function Idea({ engine, inbox, job, lab, run, phone, idea, tests }: JobPr
   useEffect(() => {
     if (opened) tests.opened(opened);
   });
+  // It never traded, so its test is all there is of it.
+  if (run === 'never' && done && t)
+    return (
+      <>
+        <Rule idea={idea} />
+        <Tested key={t.id} engine={engine} inbox={inbox} job={job} lab={lab} phone={phone} idea={idea} tests={tests} t={t} end={end} />
+      </>
+    );
   // While it trades, what it does now leads, and its test is a look back.
   if (run !== 'not_started' && done && t)
     return (

@@ -44,17 +44,20 @@ export interface Numbered {
 export const nameOf = ({ room, wallet, nonce }: Numbered): string => `${room}:${wallet}:${nonce}`;
 export interface Payment extends Numbered {
   readonly to: Address;
-  /** Every amount that was signed for it. */
-  readonly units: readonly bigint[];
 }
-/** What the token did with a number. `stopped`: this money didn't move by it, because it was cancelled or spent on something else. */
+/**
+ * What the token did with a number. `stopped`: this payment didn't go by it, because it was cancelled, or because the wallet signed the same number for
+ * somebody else, and that one went. `instead` says how much, and to whom.
+ */
 export type Fate =
   | { readonly is: 'moved'; readonly block: Block; readonly tx: Hex; readonly log: number; readonly units: bigint }
-  | { readonly is: 'stopped'; readonly block: Block };
+  | { readonly is: 'stopped'; readonly block: Block; readonly instead: { readonly to: Address; readonly units: bigint } | null };
 
-/** So much left, and when, in seconds. */
+/** So much left, to whom, and when, in seconds. */
 export interface Went {
   readonly units: bigint;
+  /** Null: nothing went, or to several at once. */
+  readonly to: Address | null;
   readonly at: bigint;
 }
 
@@ -115,6 +118,18 @@ export class Network {
     return { newest, final };
   }
   readonly newest = (): Promise<Block> => this.block({ blockTag: 'latest' });
+  private readonly newestNumber = (): Promise<bigint> => this.client.getBlockNumber({ cacheTime: 0 });
+  /**
+   * The newest block, and what is asked of it by its hash. While a practice network makes the next block, it can answer such a question by that one, which
+   * isn't in its list yet: a payment gone, and the money still there. Once it is in the list, the same question is answered right. So if the next one came
+   * while we asked, everything is asked once more.
+   */
+  async asOfNewest<T>(ask: (block: Block) => Promise<T>): Promise<T> {
+    const before = await this.newestNumber();
+    const block = await this.newest();
+    const answer = await ask(block);
+    return before <= block.number && (await this.newestNumber()) > block.number ? ask(block) : answer;
+  }
   /** Whether the one lies on the branch of the other. Whoever answers, nobody can get it wrong. */
   readonly under = (old: BlockName, tip: BlockName): Promise<boolean> => this.blocks.under(old, tip);
 
@@ -155,30 +170,49 @@ export class Network {
    * What became of a number that is taken as of this block: looked for from there backwards, because it is nearly always in the first page. The node that
    * shows the event can be on another branch than the one that knew the number, and there it can have had another end. So its block has to lie under ours.
    */
-  async fate({ to, units, ...numbered }: Payment, at: Block): Promise<Fate> {
+  async fate({ to, ...numbered }: Payment, at: Block): Promise<Fate> {
     const { block, moved } = await this.tookIt(numbered, at);
-    // A wallet can sign the same number for something else. Only what was signed for this is this promise.
-    return moved !== null && lowerHex(moved.args.to) === to && units.includes(moved.args.value)
-      ? { is: 'moved', block, tx: lowerHex(moved.transactionHash), log: moved.logIndex, units: moved.args.value }
-      : { is: 'stopped', block };
+    if (moved === null) return { is: 'stopped', block, instead: null };
+    const [got, units] = [lowerHex(moved.args.to), moved.args.value];
+    // A wallet can sign the same number for somebody else. To the same one it is this payment, also with another amount than we were told: the token took
+    // a signature for it.
+    return got === to
+      ? { is: 'moved', block, tx: lowerHex(moved.transactionHash), log: moved.logIndex, units }
+      : { is: 'stopped', block, instead: { to: got, units } };
   }
   /** What left with a number that is taken as of this block, to whomever, and when. */
   async wentWith(numbered: Numbered, at: Block): Promise<Went> {
     const { block, moved } = await this.tookIt(numbered, at);
-    return { units: moved?.args.value ?? 0n, at: block.time };
+    return { units: moved?.args.value ?? 0n, to: moved && lowerHex(moved.args.to), at: block.time };
+  }
+  /**
+   * What a signed payment brought, to whom, and in which block. Null: as of this block it hasn't gone, or it was cancelled. `near`: the block where it is
+   * looked for first.
+   */
+  async brought(
+    { from, nonce, near }: { from: Address; nonce: Hex; near?: bigint | undefined },
+    at: Block,
+  ): Promise<{ to: Address; units: bigint; block: Block } | null> {
+    const it = { room: 'get-paid', wallet: from, nonce } as const;
+    if (!(await this.taken([it], at)).has(nameOf(it))) return null;
+    const { block, moved } = await this.tookIt(it, at, near);
+    return moved && { to: lowerHex(moved.args.to), units: moved.args.value, block };
   }
   /** `moved` null: it was cancelled. */
-  private async tookIt({ room, wallet, nonce }: Numbered, at: Block) {
+  private async tookIt({ room, wallet, nonce }: Numbered, at: Block, near?: bigint) {
     const ofIt = { address: this.keeper(room), abi: TOKEN_ABI, args: { authorizer: wallet, nonce }, strict: true } as const;
     let toBlock = at.number;
+    const hint = near !== undefined && near <= at.number ? [{ fromBlock: near, toBlock: near }] : [];
     for (let page = 0; page < MOST_PAGES; page++) {
-      const range = { fromBlock: toBlock >= PAGE ? toBlock - PAGE + 1n : 0n, toBlock };
+      const first = hint.pop();
+      const range = first ?? { fromBlock: toBlock >= PAGE ? toBlock - PAGE + 1n : 0n, toBlock };
       const [used, cancelled] = await Promise.all([
         this.client.getContractEvents({ ...ofIt, ...range, eventName: 'AuthorizationUsed' }),
         this.client.getContractEvents({ ...ofIt, ...range, eventName: 'AuthorizationCanceled' }),
       ]);
       const log = used[0] ?? cancelled[0];
       if (log === undefined) {
+        if (first !== undefined) continue;
         if (range.fromBlock === 0n) break;
         toBlock = range.fromBlock - 1n;
         continue;
@@ -208,10 +242,14 @@ export class Network {
   private sent = async (wallet: Address, hash: Hex): Promise<bigint> =>
     BigInt(await this.client.getTransactionCount({ address: wallet, blockHash: hash, requireCanonical: true }));
   /**
-   * How many dollars left a wallet in its transaction of this number, and when. Null: as of this block it has sent none under it yet. The very block where the count
+   * How many dollars a wallet paid to these in its transaction of this number, and when. `to` null: to anybody. Null: as of this block it has sent none under it yet. The very block where the count
    * goes past the number is looked for, and there both sides of it are proven by hash, so a node that is behind can't make it a zero.
    */
-  async wentUnder({ wallet, number }: { wallet: Address; number: bigint }, after: bigint, at: Block): Promise<Went | null> {
+  async wentUnder(
+    { wallet, number, to }: { wallet: Address; number: bigint; to: readonly string[] | null },
+    after: bigint,
+    at: Block,
+  ): Promise<Went | null> {
     if ((await this.sent(wallet, at.hash)) <= number) return null;
     let [low, high]: [bigint, BlockName] = [after, at];
     while (high.number - low > 1n) {
@@ -222,7 +260,7 @@ export class Network {
     }
     const block = await this.client.getBlock({ blockHash: high.hash });
     // It was gone before anybody asked for it here, so nothing that was asked for can go under it.
-    if ((await this.sent(wallet, block.parentHash)) > number) return { units: 0n, at: block.timestamp };
+    if ((await this.sent(wallet, block.parentHash)) > number) return { units: 0n, to: null, at: block.timestamp };
     const moved = await this.client.getContractEvents({
       address: this.token,
       abi: TOKEN_ABI,
@@ -233,10 +271,12 @@ export class Network {
     });
     const its = await Promise.all(
       moved.map(async (one) => {
+        // Into a place of their own nobody asked for it here, and it is still theirs.
+        if (to !== null && !to.includes(lowerHex(one.args.to))) return 0n;
         const { from, nonce } = await this.client.getTransaction({ hash: one.transactionHash });
         return lowerHex(from) === wallet && BigInt(nonce) === number ? one.args.value : 0n;
       }),
     );
-    return { units: its.reduce((a, b) => a + b, 0n), at: block.timestamp };
+    return { units: its.reduce((a, b) => a + b, 0n), to: null, at: block.timestamp };
   }
 }

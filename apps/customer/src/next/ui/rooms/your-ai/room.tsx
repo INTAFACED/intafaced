@@ -78,6 +78,11 @@ export function Runs({ room, job, lab, phone }: { room: Room; job: AssistantJob;
     return (
       <>
         <RunHead run={entry} result={result} />
+        {run === 'never' && job.refused ? (
+          <p className="rk-warn">
+            It didn’t start, {whenOf(job.refused.at)}. {job.refused.words}
+          </p>
+        ) : null}
         {'at' in alone.runs && isOld(alone.runs, room.now) ? (
           <p className="rk-warn" role="status">
             This is from {whenOf(new Date(alone.runs.at).toISOString())}. What it does right now can’t be read
