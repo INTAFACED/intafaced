@@ -1,14 +1,23 @@
 globalThis.P = print;
 {
-globalThis.acc = async (p) => { await p.goto(U+'/home'); await p.waitForTimeout(5000); if (await p.getByRole('button',{name:'Close this page'}).count()) { await p.getByRole('button',{name:'Close this page'}).last().click(); await p.waitForTimeout(1500); } await p.locator('button[data-goes=account]:visible').first().click(); await p.waitForTimeout(3500); };
-
-}
-{
-const { installTestWallet, TEST_WALLET } = await import(process.cwd()+'/apps/customer/tests/real-app/test-wallet.mjs');
-globalThis.B = await Promise.all(['phone','laptop'].map((size) => kit.owner(size, 'own-'+size, async (t) => { await installTestWallet(t.page, { chainId: 84532, rpcUrl: rpcOurs }); })));
-for (const [t,size] of [[B[0],'phone'],[B[1],'laptop']]) { const p = t.page; p.setDefaultTimeout(9000); for (let i=0;i<20 && !t.madeWallet();i++) await p.waitForTimeout(1000);
-  await p.goto(U+'/home'); await p.waitForTimeout(5000); await (size==='phone' ? acc(p) : p.goto(U+'/uc/account')); await p.waitForTimeout(4000); const w = p.locator('button:visible', { hasText: /^Your wallet/ }); if (!(await w.count())) P('buttons', p.url(), await btns(p)); else { await w.last().click(); await p.waitForTimeout(2500); }
-  P(size, 'CARD', (await p.locator('dialog[open], [role=dialog]').last().innerText().catch(()=>'none')).slice(0,600).replace(/\n+/g,' / '));
-  await p.getByRole('button',{name:new RegExp(TEST_WALLET.name)}).last().click().catch(()=>P('no such wallet')); await p.waitForTimeout(5000); await openKept(p); P(size, 'WITH THEIRS', await say(p,900)); await t.snap('protect'); }
+/* A person's list names two accounts that aren't theirs: one that a key owns which somebody showed for them, one where they are only a friend. */
+const { viem: v, accounts: a } = V;
+globalThis.KA = v.parseAbi(['struct Limit { uint128 perDay; uint128 perPayee; }','struct Start { address daily; address heir; uint32 silence; address[] guardians; uint8 threshold; uint8 overrule; address[] tokens; Limit[] limits; }','function make(Start s, uint256 number) returns (address safe)','function heldBy(address) view returns (address[])','function setOwner(address safe, address newOwner)','function recover(address safe, address newOwner, bool overrules, uint256 deadline, address[] signers, bytes[] signatures)','function recoverDigest(address safe, address newOwner, bool overrules, uint256 deadline) view returns (bytes32)','function take(address safe, Start s)']);
+const chain = v.defineChain({ id:84532, name:'x', nativeCurrency:{name:'E',symbol:'E',decimals:18}, rpcUrls:{default:{http:[rpcOurs]}} });
+globalThis.pub = v.createPublicClient({ chain, transport: v.http(rpcOurs) });
+globalThis.tx = async (acc, functionName, args) => { const hash = await v.createWalletClient({ account: acc, chain, transport: v.http(rpcOurs) }).sendTransaction({ to: keeper, data: v.encodeFunctionData({ abi: KA, functionName, args }) }); return (await pub.waitForTransactionReceipt({ hash })).status; };
+globalThis.readK = (functionName, args) => pub.readContract({ address: keeper, abi: KA, functionName, args });
+globalThis.st0 = (g=[], n=0) => ({ daily: v.zeroAddress, heir: v.zeroAddress, silence: 0, guardians: g, threshold: n, overrule: n ? 3 : 0, tokens: [], limits: [] });
+globalThis.X = Array.from({length:4}, () => a.privateKeyToAccount(a.generatePrivateKey())); for (const x of X) await ask('anvil_setBalance',[x.address,'0xde0b6b3a7640000']);
+const sorted = (all) => [...all].sort((x,y) => BigInt(x) < BigInt(y) ? -1 : 1);
+P('made', await tx(X[0],'make',[st0(),1n]), await tx(X[1],'make',[st0(sorted([F1.address, X[2].address, X[3].address]),2),1n]));
+globalThis.S1 = (await readK('heldBy',[X[0].address]))[0]; globalThis.S2 = (await readK('heldBy',[X[1].address]))[0]; P('two accounts', !!S1, !!S2);
+globalThis.seenReq = null; const f = F1.page; f.on('request', (r) => { if (/protectedAccount\.followed/.test(r.url())) seenReq = { url: r.url(), h: r.headers() }; });
+await openKept(f); await f.waitForTimeout(3000); P('asked as', seenReq && new URL(seenReq.url).pathname, Object.keys(seenReq?.h ?? {}).filter(x=>/auth|csrf|x-/.test(x)).join());
+globalThis.api = (path, input) => f.evaluate(async ({ base, h, path, input }) => { const r = await fetch(base + path, { method:'POST', credentials:'include', headers: { ...Object.fromEntries(Object.entries(h).filter(([k]) => /^(authorization|content-type|x-)/.test(k))), 'content-type':'application/json' }, body: JSON.stringify(input) }); return [r.status, (await r.text()).slice(0,1500)]; }, { base: seenReq.url.split('protectedAccount.')[0], h: seenReq.h, path, input });
+globalThis.meId = JSON.parse(Buffer.from((seenReq.h.authorization ?? '').split('.')[1] ?? 'e30=','base64url').toString()).sub; P('id known', !!meId);
+const signature = await X[0].signTypedData({ domain:{ name:'INTAFACED protected account', version:'1', chainId:84532, verifyingContract: v.getAddress(keeper) }, types:{ Warn:[{name:'person',type:'string'}] }, primaryType:'Warn', message:{ person: meId } });
+const cut_ = (x) => [x[0], x[1].replace(/0x[0-9a-fA-F]{40}/g, (y) => y.slice(0,8))];
+P('first', cut_(await api('protectedAccount.follow', { chainId:84532, account:S1, shown:{ key:X[0].address, signature } }))); P('second', cut_(await api('protectedAccount.follow', { chainId:84532, account:S2 })));
 
 }
