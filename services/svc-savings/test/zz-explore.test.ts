@@ -19,13 +19,14 @@ const ask = async (who: Human, need: string) => {
       return one.slice(0, 120);
     }
     if (one.state !== 'coming') return one.state;
-    await aWhile(40);
+    await aWhile(who, 1);
   }
   return 'never';
 };
-/** Real time between the presses of two windows is what this search varies. */
-// oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the search is about what the service does in these very milliseconds
-const aWhile = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** Somebody looks at their savings for a while, so that time goes by between the presses. */
+const aWhile = async (who: Human, looks: number) => {
+  for (let i = 0; i < looks; i++) await w.see(who).catch(() => null);
+};
 const str = (n: bigint) => `${n / 1000000n}.${(n % 1000000n).toString().padStart(6, '0')}`;
 it('explores', async () => {
   const end = Date.now() + Number(process.env.MS ?? 55000);
@@ -42,13 +43,13 @@ it('explores', async () => {
         const terms = await w.order();
         const no = await w.takes(who, amount, terms).catch(String);
         if (no === null)
-          void aWhile(wait)
+          void aWhile(who, wait)
             .then(() => w.collect(who, amount, terms))
             .catch(() => 0);
         return no ?? 'promised';
       };
       const R = Math.random;
-      const late = R() < 0.3 ? 400 : 0;
+      const late = R() < 0.3 ? 12 : 0;
       const before = R() < 0.5 ? pay('179.794078', late) : null;
       if (before && R() < 0.5) await before;
       const p2a = R() < 0.3 ? pay('219.748319') : null;
@@ -60,7 +61,7 @@ it('explores', async () => {
       const p2 = p2a ? await p2a : R() < 0.5 ? await pay('219.748319') : null;
       if (R() < 0.3) {
         w.identity.frozen.add(who.id);
-        await aWhile(R() * 200);
+        await aWhile(who, R() * 8);
         w.identity.frozen.delete(who.id);
       }
       const again = R() < 0.4;
@@ -68,7 +69,7 @@ it('explores', async () => {
         await w.pause();
         await w.start();
       }
-      if (R() < 0.4) await aWhile(R() * 700);
+      if (R() < 0.4) await aWhile(who, R() * 25);
       const seen = await until('to be seen', () => w.see(who), { good: (s) => s.free !== null && s.savings !== null });
       const all = units(seen.free ?? '0') + units(seen.savings?.canLeaveNow ?? '0') - 10000n;
       const one = (all * BigInt(n % 3 ? 57 : 20 + Math.floor(Math.random() * 61))) / 100n;
