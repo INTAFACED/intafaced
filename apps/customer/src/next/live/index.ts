@@ -612,7 +612,7 @@ const savesNow = runsNow('savings'),
       asksSavings({ api: () => api.read(), userId, read: (key, load, everyMs) => read(key, load, everyMs), again: reloadVenueReads }),
     ),
   );
-joinsSavings({ runs: savesNow, said: savingsNow.live((now) => now.said) });
+joinsSavings({ runs: derive((get) => (get(nextDoor).is === 'loading' ? null : get(savesNow))), said: savingsNow.live((now) => now.said) });
 const byItself = countsIdeas(
   aloneLater(
     later(async () => {
@@ -1179,6 +1179,7 @@ const plug: Plug = {
   },
   who,
   trails: derive((get): Known<boolean> => ({ is: 'known', value: get(venueStatus).up?.trailsStops === true, at: 0 })),
+  manyTargets: derive((get): Known<boolean> => ({ is: 'known', value: get(venueStatus).up?.severalTargets === true, at: 0 })),
   markets: reader.tells(market.markets),
   quotes: market.quotes,
   quote: market.quote,

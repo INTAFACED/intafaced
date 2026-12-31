@@ -239,6 +239,9 @@ export function AsksToPay({
     one = useOne(),
     items = useKnown(pay?.items),
     group = p.membership,
+    // A group is paid in the room where it is sold. Where that isn't open, no press leads there.
+    rooms = useKnown(more?.rooms),
+    shut = !!group && !rooms?.some((x) => x.name === 'get-paid'),
     went = group ? undefined : items?.find((x) => x.id === job.id),
     paid = items ? engine.paid(job, items) : null;
   const go = (): void =>
@@ -247,7 +250,7 @@ export function AsksToPay({
       async () => {
         if (!group) return leave?.({ room: 'more', part: `pay/ai/${job.id}` });
         const part = await engine.membership(more, p);
-        if (!part) throw new Error('What this group asks for now isn’t what your assistant wrote down. Nothing was sent.');
+        if (!part) throw new Error('We couldn’t confirm that this group still asks for exactly that. Nothing was sent.');
         leave?.({ room: 'more', part });
       },
       'No answer came. Nothing was sent.',
@@ -274,6 +277,12 @@ export function AsksToPay({
       {job.receipt ? (
         <p className="rk-note" role="status">
           You paid it, and your assistant has the receipt.
+        </p>
+      ) : shut && !paid ? (
+        <p className="rk-note" role="status">
+          {rooms
+            ? 'A group can’t be joined from here yet. Nothing was sent.'
+            : 'Whether this group can be joined here can’t be read right now. Nothing was sent.'}
         </p>
       ) : (
         <div className="ai-presses">

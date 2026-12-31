@@ -10,7 +10,7 @@ import { useKnown, usePlug } from '../../columns/kit.tsx';
 import { LabChart } from '../../lab/chart.tsx';
 import { UNREAL, answerOf, costsOf, daysWords, dollars, isReal, pct, resultTone } from '../../lab/words.ts';
 import { useOne } from '../family.tsx';
-import { STEPS, behind, dayWords, daysOf, ruleOf } from './state.ts';
+import { STEPS, backOf, behind, dayWords, daysOf, ruleOf } from './state.ts';
 
 export interface JobProps {
   readonly engine: Connector;
@@ -135,9 +135,7 @@ export function Idea({ engine, inbox, job, lab, run, phone, idea, tests }: JobPr
       <>
         <Rule idea={idea} />
         <details className="ai-back">
-          <summary>
-            Its test: {answerOf(end?.state.is === 'done' ? end.state.result : done).join(' ')} On days that were over by then.
-          </summary>
+          <summary>{backOf(idea, done, end?.state.is === 'done' ? end.state.result : null)}</summary>
           <Tested key={t.id} engine={engine} inbox={inbox} job={job} lab={lab} phone={phone} idea={idea} tests={tests} t={t} end={end} />
         </details>
       </>

@@ -4,6 +4,7 @@
  */
 import { WAIT_FRAME_MS, WAIT_LONGEST_MS, type WaitFrame } from '@intafaced/contracts/alert-wait';
 import { plainly } from '../../base/command/numbers';
+import { ordinary } from '../../base/command/ordinary';
 import type { Draft, Market, MarketId, Preview, Said, Time } from '../../plug';
 import type { WaitAsk, WaitLook, When } from '../../plug/waits';
 import { called, names, say } from '../say/reader';
@@ -195,6 +196,8 @@ const EMPTY = { ask: null, does: null, effect: '', leaves: false, warns: null, w
 
 /** Null: this is no waiting order, and something else may read it. */
 export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: string, here: MarketId | null): WaitLook | null {
+  // "Put 200 on eth going up and get me out if it drops 3 percent" opens a trade now, and its "if" is the stop. Nothing that is open is closed by it.
+  if (ordinary(line, (w) => Boolean(called(w, names(all))?.length))) return null;
   const lead = new RegExp(`^\\s*(${IF})\\s+`, 'i').exec(line),
     until: Time = now + WAIT_LONGEST_MS;
   const pick = (ms: readonly Market[]): Market =>

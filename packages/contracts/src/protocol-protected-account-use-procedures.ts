@@ -115,7 +115,10 @@ export const protectedAccountViewSchema = z.object({
 });
 export type ProtectedAccountView = z.infer<typeof protectedAccountViewSchema>;
 
-/** Why the contract would refuse a call now. `too soon` says from when it won't, `disputed` until when it is open whose account this is, `over limit` how much would still go. */
+/**
+ * Why a call can't be made now. `frozen`: whoever asks has frozen their account, and `freeze unread`: nobody could say whether they have. Then our service
+ * hands in nothing that takes money out or loosens the account. The rest is the contract's own answer. `too soon` says from when it won't, `disputed` until when it is open whose account this is, `over limit` how much would still go.
+ */
 export const protectedAccountCheckSchema = z.discriminatedUnion('is', [
   z.object({
     is: z.literal('good'),
@@ -130,7 +133,7 @@ export const protectedAccountCheckSchema = z.discriminatedUnion('is', [
     costs: units,
   }),
   z.discriminatedUnion('why', [
-    z.object({ is: z.literal('refused'), why: z.enum(['not yours', 'not allowed', 'not paid', 'unknown']) }),
+    z.object({ is: z.literal('refused'), why: z.enum(['not yours', 'not allowed', 'not paid', 'unknown', 'frozen', 'freeze unread']) }),
     z.object({ is: z.literal('refused'), why: z.literal('too soon'), from: time }),
     z.object({ is: z.literal('refused'), why: z.literal('disputed'), until: time }),
     z.object({ is: z.literal('refused'), why: z.literal('over limit'), left: units }),
@@ -200,11 +203,16 @@ export const PROTOCOL_PROTECTED_ACCOUNT_SEND = defineProcedure({
   name: 'protocol.protectedAccount.send',
   kind: 'mutation',
   path: 'protectedAccount.send',
-  /** `call_refused`: it surely isn't on its way. After any other answer it can be. */
+  /**
+   * `call_refused`: it surely isn't on its way. `frozen` and `freeze_unread`: this time it wasn't handed in, because the account is frozen or nobody
+   * could say whether it is. After any other answer it can be on its way.
+   */
   refusals: {
     ...AWAY,
     'protocol.protected_account_call_refused': 'BAD_REQUEST',
     'protocol.protected_account_too_many': 'TOO_MANY_REQUESTS',
+    'protocol.protected_account_frozen': 'PRECONDITION_FAILED',
+    'protocol.protected_account_freeze_unread': 'PRECONDITION_FAILED',
   },
   input: z.object({ chainId, signed: hex.max(16_384) }),
   output: z.object({ hash }),
