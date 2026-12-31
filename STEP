@@ -1,0 +1,25 @@
+const readTotal = (p) => p.evaluate(() => { const s = document.body.innerText; const m = s.match(/(Everything you have|Can leave now)\n+([^\n]*)\n*([^\n]*)\n*([^\n]*)/); return m ? [m[2], m[3], m[4]].join(' · ') : null; });
+await t.out(500); await page.waitForTimeout(3000);
+await t.go('/money'); await page.waitForTimeout(6000);
+const before = await readTotal(page);
+const mem = await page.evaluate(() => Object.keys(localStorage).filter(k => /savings-at/.test(k)).map(k => localStorage.getItem(k)));
+await page.getByRole('button', { name: /^Savings/ }).first().click();
+await page.waitForTimeout(4000);
+// The yes reaches the service, its answer is lost, and savings can't be read for a while.
+let lose = true, lost = 0;
+await page.route('**/api/savings/v1/plans/*/sign', async r => { await r.fetch(); lost++; await r.abort('failed'); });
+await page.route('**/api/savings/v1/overview**', async r => { if (lose && lost) await r.abort('failed'); else await r.continue(); });
+await page.getByRole('button', { name: 'Switch on' }).click();
+await page.waitForTimeout(9000);
+const room = (await page.locator('body').innerText()).split('Desk\n').pop().slice(0, 500);
+await t.snap('savings-lost-answer');
+await page.getByRole('tab', { name: 'Money' }).click(); await page.waitForTimeout(6000);
+const moneyLost = await readTotal(page); await t.snap('savings-lost-money');
+await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(5000);
+const homeLost = await readTotal(page); await t.snap('savings-lost-home');
+const memAfter = await page.evaluate(() => Object.keys(localStorage).filter(k => /savings-at/.test(k)).map(k => localStorage.getItem(k)));
+lose = false;
+await page.waitForTimeout(20000);
+const back = await readTotal(page); await t.snap('savings-read-again');
+await page.unrouteAll();
+return { before, mem, room, lost, moneyLost, homeLost, memAfter: memAfter.length, back };
