@@ -9,7 +9,7 @@ import { beginReview, takeReview } from '../../base/warm-review';
 import type { Dec, Draft, Market, Outcome, Plug, Preview, Refused, Reviewed } from '../../plug';
 import { Card } from './card';
 import { cash, price as shown, units, useAccountScope, usePlug, useShell } from './core';
-import { AGREED, useOneClick, useOneClickAt, type OneClickAt } from './one-click';
+import { AGREED, trades, useOneClick } from './one-click-on';
 import { chime, useTicketOptions } from './parts/Preferences';
 import { asMeant, type Plan } from './parts/plan';
 import './one-click.css';
@@ -104,7 +104,7 @@ function makeDesk() {
 }
 type Desk = ReturnType<typeof makeDesk>;
 const desks = new WeakMap<Plug, Desk>();
-export const deskOf = (p: Plug): Desk => desks.get(p) ?? (desks.set(p, makeDesk()), desks.get(p)!);
+const deskOf = (p: Plug): Desk => desks.get(p) ?? (desks.set(p, makeDesk()), desks.get(p)!);
 
 const MOST = cash(AT_ONCE_MOST).replace(/\.00$/, '');
 const turnOff = (shelf: Stored<string | null>, tell: ReturnType<typeof useShell>['tell']): void => {
@@ -160,7 +160,7 @@ export function OneClickAsk() {
 const tone = ({ side }: Ready): string => (side === 'buy' ? 'pos' : 'neg');
 const buys = (d: Order, pos: Plan['pos']): boolean => (d.do === 'open' ? d.side === 'long' : pos?.side === 'short');
 /** "Buy 0.0103 BTC", and with its price where the key doesn't stand beside it. */
-export const named = ({ draft: d, preview: v }: Ready, m: Market, at = false): string =>
+const named = ({ draft: d, preview: v }: Ready, m: Market, at = false): string =>
   (d.do === 'close' ? 'Close ' : d.side === 'long' ? 'Buy ' : 'Sell ') +
   units(v.size) +
   ' ' +
@@ -180,7 +180,7 @@ const WHY: Readonly<Record<ReviewedFor, string>> = {
 };
 
 /** What a ticket sends at one press, at its own price or at the one that was pressed. */
-export function orderOf(p: Plug, m: Market, t: Plan, price: Dec | null): Ready | null {
+function orderOf(p: Plug, m: Market, t: Plan, price: Dec | null): Ready | null {
   const d = t.draft;
   if (m.kind !== 'perp' || !d || !t.preview || t.issue || t.next) return null;
   // A pressed price belongs to a new order. For a close and for several orders it goes into the ticket, as without the switch.
@@ -377,9 +377,9 @@ const waitsFor = (t: Plan): string =>
     : t.sizeText.trim() === ''
       ? 'Set a size, and one press sends it'
       : (t.issue ?? 'Opens its review');
-export const warm = (p: Plug, one: Ready | null): void => void (one?.why === null && beginReview(p, one.draft));
+const warm = (p: Plug, one: Ready | null): void => void (one?.why === null && beginReview(p, one.draft));
 /** A press on a price. False: it only sets the price of the ticket. */
-export function take(p: Plug, m: Market, ticket: Ticket, price: Dec, e: { detail: number }): boolean {
+function take(p: Plug, m: Market, ticket: Ticket, price: Dec, e: { detail: number }): boolean {
   // A key on a row sets the price, as without the switch: held down it would press again and again.
   const one = e.detail > 0 ? ticket.at(price) : null,
     { hands } = ticket;
@@ -390,13 +390,25 @@ export function take(p: Plug, m: Market, ticket: Ticket, price: Dec, e: { detail
   return true;
 }
 /** Only a press on the key itself. Enter in one of the fields clicks this button too, and opens the review as always. */
-export function pressKey(p: Plug, m: Market, own: Ready, ticket: Ticket | null, e: MouseEvent<HTMLButtonElement>): void {
+function pressKey(p: Plug, m: Market, own: Ready, ticket: Ticket | null, e: MouseEvent<HTMLButtonElement>): void {
   if (!ticket || (e.detail === 0 && e.currentTarget.ownerDocument.activeElement !== e.currentTarget)) return;
   if (Date.now() - ticket.turned < READ_MS) return;
   if (press(p, m, own, ticket.hands, e)) e.preventDefault();
 }
+/** The ticket's own key, while it is on (`useOnePress`). `goes`: one press sends it. */
+export function pressOf(p: Plug, m: Market, t: Plan, agreed: string, ticket: RefObject<Ticket | null>) {
+  if (agreed !== AGREED || m.kind !== 'perp' || !trades(p)) return null;
+  const own = orderOf(p, m, t, null);
+  return {
+    goes: own?.why === null,
+    label: own && named(own, m) + ' now',
+    line: <TicketLine own={own} m={m} t={t} ticket={ticket} />,
+    warm: () => warm(p, own),
+    click: (e: MouseEvent<HTMLButtonElement>) => own?.why === null && pressKey(p, m, own, ticket.current, e),
+  };
+}
 /** Over the ticket's key: that it is on, what goes, and off again. It also keeps what the book and the chart send for this market. */
-export function TicketLine({ own, m, t, ticket }: { own: Ready | null; m: Market; t: Plan; ticket: RefObject<Ticket | null> }) {
+function TicketLine({ own, m, t, ticket }: { own: Ready | null; m: Market; t: Plan; ticket: RefObject<Ticket | null> }) {
   const p = usePlug(),
     desk = deskOf(p),
     { review, tell } = useShell(),
@@ -432,13 +444,42 @@ export function TicketLine({ own, m, t, ticket }: { own: Ready | null; m: Market
     </div>
   );
 }
-/** Under the head of the book: what goes at the row under the hand, or at the ticket's own price. */
-export function BookLine({ of: { ticket }, price, m }: { of: OneClickAt; price: Dec | null; m: Market }) {
+/** The one ticket of this market, while it is on. */
+function useTicketFor(m: Market): Ticket | null {
+  const { on } = useOneClick(),
+    desk = deskOf(usePlug());
+  useSyncExternalStore(desk.watch, desk.turn);
+  return on ? desk.only(m.id) : null;
+}
+/** Under the head of the book: what goes at the row under the hand, or at the ticket's own price. It takes the presses on the rows before they set the price. */
+export function BookLine({ price, m }: { price: Dec | null; m: Market }) {
+  const p = usePlug(),
+    ticket = useTicketFor(m),
+    here = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const book = here.current?.parentElement;
+    if (!ticket || !book) return;
+    const row = (e: Event): Dec | undefined => (e.target as Element).closest<HTMLButtonElement>('button[data-price]')?.dataset.price,
+      press = (e: globalThis.MouseEvent): void => {
+        const at = row(e);
+        if (at && take(p, m, ticket, at, e)) e.stopPropagation();
+      },
+      over = (e: Event): void => {
+        const at = row(e);
+        if (at) warm(p, ticket.at(at));
+      };
+    book.addEventListener('click', press, true);
+    book.addEventListener('pointerover', over);
+    return () => {
+      book.removeEventListener('click', press, true);
+      book.removeEventListener('pointerover', over);
+    };
+  });
   if (!ticket) return null;
   const one = ticket.at(price),
     goes = one?.why === null;
   return (
-    <div className={'oneClick book' + (goes ? ' goes' : '')} title={goes ? 'One press on a price sends this order' : undefined}>
+    <div ref={here} className={'oneClick book' + (goes ? ' goes' : '')} title={goes ? 'One press on a price sends this order' : undefined}>
       <b>1-click</b>
       <span>
         {!one ? (
@@ -456,13 +497,14 @@ export function BookLine({ of: { ticket }, price, m }: { of: OneClickAt; price: 
 }
 /** Beside a price in the chart, once the hand rests there. */
 export function ChartKey({ m, price }: { m: Market; price: Dec }) {
-  const { ticket, take, warm } = useOneClickAt(m),
+  const p = usePlug(),
+    ticket = useTicketFor(m),
     { review } = useShell(),
     one = ticket?.at(price);
-  if (!one || one.why) return null;
+  if (!ticket || !one || one.why) return null;
   return (
     <div className="pointActions oneClickHere">
-      <button type="button" onPointerEnter={() => warm(price)} onClick={(e) => take(price, e) || review(one.draft)}>
+      <button type="button" onPointerEnter={() => warm(p, one)} onClick={(e) => take(p, m, ticket, price, e) || review(one.draft)}>
         <span className={tone(one)}>{named(one, m, true)}</span>
       </button>
       <small>One press sends it · {detail(one, m)}</small>

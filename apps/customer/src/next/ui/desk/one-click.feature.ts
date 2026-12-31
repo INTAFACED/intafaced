@@ -17,11 +17,12 @@ export default {
   code: [
     'apps/customer/src/next/ui/desk/one-click.tsx',
     'apps/customer/src/next/ui/desk/one-click-go.tsx',
+    'apps/customer/src/next/ui/desk/one-click-on.ts',
     'apps/customer/src/next/base/at-once-asks.ts#reviewedFirst',
     'apps/customer/src/next/live/orders/at-once.ts#needsReview',
     'services/svc-trade/src/venue/user-venue-door.ts#assertInstantOrder',
   ],
-  marks: ['REVIEWED_INSTEAD', 'instantMaxQuote', 'useOnePress', 'useOneClickAt'],
+  marks: ['REVIEWED_INSTEAD', 'instantMaxQuote', 'useOnePress', 'useOneClick'],
   proof: [
     'apps/customer/src/next/ui/desk/one-click.test.tsx',
     'apps/customer/src/next/base/at-once.test.ts',

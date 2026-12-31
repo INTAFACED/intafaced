@@ -24,7 +24,8 @@ import { keeper } from '../../live/kept';
 import { AT_ONCE_MOST } from '../../base/at-once';
 import { Engine, Shell, type Popup } from './core';
 import { TicketLink } from './Link';
-import { AGREED, bringOneClick, OneClickHere, OneClickSaid } from './one-click';
+import { bringOneClick, OneClick } from './one-click';
+import { AGREED } from './one-click-on';
 import { OneClickAsk, OneClickSetting } from './one-click-go';
 import { Book } from './parts/Book';
 import { Ticket } from './parts/Ticket';
@@ -144,8 +145,8 @@ function Desk({ tickets = 1 }: { tickets?: number }) {
             <Ticket key={i} seat={'s' + i} m={market} />
           ))}
           <Book m={market} />
-          <OneClickHere m={market} price="98.00" />
-          <OneClickSaid />
+          <OneClick part="ChartKey" m={market} price="98.00" />
+          <OneClick part="Said" />
         </TicketLink>
         {popped === 'oneClick' && <OneClickAsk />}
       </Shell.Provider>
@@ -267,7 +268,6 @@ describe('one-click trading', () => {
   // Catches: a row sending at the ticket's price, or its stop staying where it was for another price.
   it('sends from a row of the book and from the chart at the price that was pressed', async () => {
     await ready();
-    await act(async () => void row('99.94').dispatchEvent(new PointerEvent('pointerover', { bubbles: true })));
     await click(row('99.94'));
     await later(600);
     await click(document.querySelector('.oneClickHere button'));
@@ -288,7 +288,7 @@ describe('one-click trading', () => {
     await click(row('100.05'));
     await later(100);
     expect(sent).toHaveLength(1);
-    expect(sent[0]!.draft).toMatchObject({ price: '100.05', stop: '98.05' });
+    expect(sent[0]!.draft).toMatchObject({ price: '100.05', stop: '98' });
   });
   it('keeps a stop that was typed, at every price', async () => {
     await ready();

@@ -101,7 +101,7 @@ function PriceCard({ m, open }: { m: Market; open: () => void }) {
 
 import { Affords } from '../columns/afford.tsx';
 import { AGAIN, useDeskReader, useLook } from './look-up';
-import { useOneClick } from './one-click';
+import { useOneClick } from './one-click-on';
 import './commands.css';
 export { AGAIN, useDeskReader, useLook };
 function Shortcut({ keys }: { keys: string }) {

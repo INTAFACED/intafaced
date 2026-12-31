@@ -11,7 +11,7 @@ import { Accounts, AccountGlance } from './parts/public-accounts';
 import { ActivityNotice } from './parts/ActivityNotice';
 import { useNoticeAccount } from '../columns/left';
 import { LateNews } from './LateNews';
-import { OneClickSaid } from './one-click';
+import { OneClick } from './one-click';
 import { toldOf } from './told';
 import { heldOf, TicketLink, useLink } from './Link';
 import { useAcceptedMargins } from './margins';
@@ -1314,7 +1314,7 @@ function WorkspaceApp({
                 </div>
               )}
               <LateNews quiet={reviewing} />
-              <OneClickSaid />
+              <OneClick part="Said" />
             </div>
             {modal === 'signIn' && (
               <Card title="Sign in">

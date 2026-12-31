@@ -1118,7 +1118,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         )}
         <Exposure id={m.id} draft={editing || limit || instruction ? t.draft : null} preview={v} />
         <div className="orderAction">
-          {once.line}
+          {once?.line}
           <small
             role="status"
             className={
@@ -1236,13 +1236,13 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
               ref={go.ref}
               onPointerDown={(e) => {
                 go.onPointerDown();
-                if (e.isPrimary && e.button === 0) (once.goes ? once.warm : t.begins)();
+                if (e.isPrimary && e.button === 0) (once?.goes ? once.warm : t.begins)();
               }}
-              onClick={once.click}
-              {...whileItRests(once.goes ? once.warm : t.begins)}
+              onClick={once?.click}
+              {...whileItRests(once?.goes ? once.warm : t.begins)}
               onKeyDown={go.onKeyDown}
             >
-              {once.goes ? (
+              {once?.goes ? (
                 <span>{once.label}</span>
               ) : m.open ? (
                 <>
