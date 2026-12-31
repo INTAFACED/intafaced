@@ -210,8 +210,10 @@ describe.each([
     if (phone) expect(at.querySelector('.fo-top')!.textContent).toMatch(/0x1010.*0x1111.*0x1212.*All 50/);
     await press('Show all 50');
     expect(says()).toContain('0x5959');
+    // With what they chose beside the field, and not with the numbers of the made-up trader that lies open until then.
+    await press('30 days');
     await press('0x1111');
-    expect(ask.mock.calls).toEqual([[lot[1], expect.objectContaining({ money: '1000' }), false]]);
+    expect(ask.mock.calls).toEqual([[lot[1], expect.objectContaining({ money: '1000', days: 30 }), false]]);
     act(() => root?.unmount());
     document.body.replaceChildren();
     // Whoever isn't signed in finds the address in the field afterwards.
