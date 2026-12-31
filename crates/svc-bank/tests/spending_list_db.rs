@@ -1,0 +1,138 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "integration test"
+)]
+//! Every payment out of Spending or into it by bank is in the person's list once, says how far it is, and is nobody else's.
+use crate::card_ops_kit::{
+    CUSTOMER, CardAsk, HOLDER, Kit, OTHER, Opts, call, issue, kit, text, uuid,
+};
+use service_kit::json::Json;
+
+fn rows(k: &Kit, user: &str) -> Vec<Json> {
+    match call(k, user, CUSTOMER, "spending.list", &Json::Null)
+        .ok()
+        .get("rows")
+    {
+        Some(Json::Array(all)) => all.clone(),
+        other => panic!("no rows: {other:?}"),
+    }
+}
+/// Its kind, name, cents, what of it isn't in Spending, and how far it is.
+fn line(row: &Json) -> [String; 5] {
+    ["kind", "name", "cents", "gone", "stage"].map(|key| text(row, key))
+}
+struct Notice<'a> {
+    purchase: &'a str,
+    kind: &'a str,
+    /// Held, taken, given back: as it stands after this one.
+    stands: [i64; 3],
+    hold: i64,
+    capture: i64,
+}
+fn notice(k: &Kit, card: &str, n: &Notice<'_>) {
+    let body = r#"{"shop":{"name":"Corner Café"},"minor":"450"}"#;
+    k.db.client()
+        .execute(
+            "INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,at_ms,hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed,done)
+             VALUES($1,$2::text::uuid,$3,$4,$5,0,$6,$7,0,0,0,$8,$9,$10,0,0,0,false,true)",
+            &[&uuid(), &card, &n.purchase, &body, &n.kind, &n.hold, &n.capture, &n.stands[0], &n.stands[1], &n.stands[2]],
+        )
+        .unwrap();
+}
+
+#[test]
+fn each_payment_is_one_line_from_its_hold_to_its_refund_and_only_its_owner_sees_it() {
+    let Some(k) = kit(Opts::default()) else {
+        return;
+    };
+    let card = issue(&k, CardAsk::default());
+    let ask = |purchase, stands, kind, hold, capture| {
+        notice(
+            &k,
+            &card,
+            &Notice {
+                purchase,
+                kind,
+                stands,
+                hold,
+                capture,
+            },
+        )
+    };
+    ask("a", [450, 0, 0], "ask", 450, 0);
+    assert_eq!(
+        rows(&k, HOLDER).iter().map(line).collect::<Vec<_>>(),
+        [["card", "Corner Café", "450", "450", "held"]]
+    );
+    let id = text(&rows(&k, HOLDER)[0], "id");
+    ask("a", [0, 450, 0], "cleared", 0, 450);
+    assert_eq!(
+        line(&rows(&k, HOLDER)[0]),
+        ["card", "Corner Café", "450", "450", "paid"]
+    );
+    ask("a", [0, 450, 150], "refund", 0, 0);
+    assert_eq!(
+        line(&rows(&k, HOLDER)[0]),
+        ["card", "Corner Café", "450", "300", "partly_returned"]
+    );
+    ask("a", [0, 450, 450], "refund", 0, 0);
+    assert_eq!(
+        line(&rows(&k, HOLDER)[0]),
+        ["card", "Corner Café", "450", "0", "returned"]
+    );
+    assert_eq!(rows(&k, HOLDER).len(), 1);
+    assert_eq!(text(&rows(&k, HOLDER)[0], "id"), id);
+    // One that was held and never taken stays in the list. One that was refused moved nothing.
+    ask("b", [200, 0, 0], "ask", 200, 0);
+    ask("b", [0, 0, 0], "released", 0, 0);
+    ask("c", [0, 0, 0], "ask", 0, 0);
+    let mut stages: Vec<_> = rows(&k, HOLDER).iter().map(line).collect();
+    stages.sort();
+    assert_eq!(
+        stages,
+        [
+            ["card", "Corner Café", "200", "0", "released"],
+            ["card", "Corner Café", "450", "0", "returned"]
+        ]
+    );
+
+    let bill = |user: &str, label: &str, stage: &str| {
+        k.db.client()
+            .execute(
+                "INSERT INTO bank.dated_bills(id,user_id,label,amount,due_at,stage,receipt,retry_at) VALUES($1::text::uuid,$2,$3,210.05,now()+interval '1 day',$4,$5,now())",
+                &[&uuid(), &user, &label, &stage, &(stage == "paid").then_some("a receipt")],
+            )
+            .unwrap();
+    };
+    bill(HOLDER, "Rent", "reserved");
+    bill(HOLDER, "Power", "waiting");
+    bill(HOLDER, "Water", "paid");
+    bill(HOLDER, "Gas", "cancelled");
+    bill(OTHER, "Somebody’s rent", "paid");
+    k.db.client()
+        .batch_execute(&format!(
+            "INSERT INTO bank.receiving_accounts(user_id,owner) VALUES('{HOLDER}',gen_random_uuid());
+             INSERT INTO bank.arrivals(bank_id,user_id,seq,cents,stage) VALUES('in-1','{HOLDER}',1,10000,'credited'),('in-2','{HOLDER}',2,500,'recalled')"
+        ))
+        .unwrap();
+    let mut all: Vec<_> = rows(&k, HOLDER)
+        .iter()
+        .map(line)
+        .filter(|l| l[0] != "card")
+        .collect();
+    all.sort();
+    assert_eq!(
+        all,
+        [
+            ["arrival", "", "10000", "-10000", "paid"],
+            ["arrival", "", "500", "0", "returned"],
+            ["bill", "Rent", "21005", "21005", "set_aside"],
+            ["bill", "Water", "21005", "21005", "paid"],
+        ]
+    );
+    assert_eq!(
+        rows(&k, OTHER).iter().map(line).collect::<Vec<_>>(),
+        [["bill", "Somebody’s rent", "21005", "21005", "paid"]]
+    );
+}

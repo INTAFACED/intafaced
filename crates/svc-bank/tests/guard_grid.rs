@@ -307,7 +307,7 @@ const GROUPS: &[Group] = &[
 ];
 
 /// Every call about a card or a bill, and whether only the owner's own account gets to it. A new one has to be written down here.
-const CARDS_AND_BILLS: [(&str, bool); 25] = [
+const CARDS_AND_BILLS: [(&str, bool); 26] = [
     ("bankPay.cancel", true),
     ("bankPay.home", true),
     ("bankPay.orders", true),
@@ -334,6 +334,7 @@ const CARDS_AND_BILLS: [(&str, bool); 25] = [
     ("payYourself.record", true),
     ("payYourself.setRule", true),
     ("payYourself.summary", true),
+    ("spending.list", true),
 ];
 
 fn own_account_only(path: &str) -> bool {

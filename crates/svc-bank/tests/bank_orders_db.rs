@@ -141,6 +141,17 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
         text(&receipt, "id")
     );
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+    // The person's own list has it once, whichever table keeps it.
+    let listed = || {
+        let all = call(&k, HOLDER, CUSTOMER, "spending.list", &Json::Null).ok();
+        let Some(Json::Array(rows)) = all.get("rows") else {
+            panic!("no rows")
+        };
+        assert_eq!(rows.len(), 1);
+        ["id", "kind", "cents", "gone", "stage"].map(|key| text(&rows[0], key))
+    };
+    let line = format!("bill:{id}");
+    assert_eq!(listed(), [line.as_str(), "bank", "1252", "1252", "on_way"]);
     let advance=Command::new("node").arg("-e").arg("new (require('node:sqlite').DatabaseSync)(process.argv[1]).exec('UPDATE clock SET offset=345600000')").arg(&file).status().unwrap();
     assert!(advance.success());
     for _ in 0..2 {
