@@ -343,7 +343,8 @@ const hold = async () => {
 test.each([
   { line: 'long sol $1500 3x at 55', side: 'long', amount: '1500', leverage: '3', price: '55' },
   { line: 'short sol $600 2x at 70', side: 'short', amount: '600', leverage: '2', price: '70' },
-  { line: 'long sol at 55', side: 'long', amount: null, leverage: '5', price: '55' },
+  // Nobody named one, so it is the ticket's.
+  { line: 'long sol at 55', side: 'long', amount: null, leverage: '1', price: '55' },
 ])('the Mac reviews “$line” and sends only the revision', async ({ line, side, amount, leverage, price }) => {
   const market = 'SOL-PERP',
     spot = 'SOL-USDC',
