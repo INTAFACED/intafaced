@@ -1,1 +1,8 @@
-await B.says('b-now'); 
+const p = B.t.page;
+B.says = async (n) => { await B.t.snap(n); const s = n + ': ' + (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(-650) + ' || ' + (B.log ?? []).join('; '); B.log = []; return s; };
+print(await B.says('b-now2'));
+await p.goto('https://app.local-test.invalid/uc/account'); await p.waitForTimeout(3500);
+await p.getByRole('button', { name: /^Freeze everything/ }).first().click(); await p.waitForTimeout(1500);
+await p.locator('input[type=password]:visible').last().fill(B.who.password); await p.waitForTimeout(800);
+await B.hold(/Hold to freeze/); await p.waitForTimeout(6000);
+print(await B.says('b-frozen')); print(p.url());
