@@ -4,10 +4,12 @@ const names = async () => (await p.getByRole('button').filter({ visible: true })
 const seen = []; p.on('response', async (r) => { if (/embedded|money/.test(r.url()) && r.request().method() === 'POST') seen.push(`${r.status()} ${new URL(r.url()).pathname}`); });
 const send = async (amount, shot) => {
   await t.go('/money'); await kit.wait(2000);
-  const to = p.getByPlaceholder('0x…').filter({ visible: true });
-  if (!(await to.count())) { await vis(p.getByRole('button', { name: /^Pay somebody/ })).click(); await kit.wait(2500); }
-  if (!(await to.count())) { await p.getByRole('button', { name: 'To an address', exact: true }).filter({ visible: true }).first().click(); await kit.wait(1500); }
-  await vis(p.getByPlaceholder('0x…')).fill('0x' + '5e'.repeat(20)); await kit.wait(500);
+  const byName = p.getByRole('button', { name: 'Pay by name', exact: true }).filter({ visible: true });
+  if (!(await byName.count())) { await vis(p.getByRole('button', { name: /^Pay somebody/ })).click(); await kit.wait(2500); }
+  if (!(await byName.count())) { await vis(p.getByRole('button', { name: 'To an address', exact: true })).click(); await kit.wait(1500); }
+  const [to, tile] = [p.getByPlaceholder('0x…').filter({ visible: true }), p.getByRole('button', { name: /^(\+ ?)?0x5e5e/i }).filter({ visible: true })];
+  if (await to.count()) await to.first().fill('0x' + '5e'.repeat(20)); else if (await tile.count()) print('its tile', (await tile.first().innerText()).replace(/\s+/g, ' '), await tile.first().getAttribute('aria-pressed'));
+  await kit.wait(500);
   await vis(p.locator('input[inputmode=decimal]')).fill(amount); await kit.wait(2000);
   const review = p.getByRole('button', { name: /^review/i }).filter({ visible: true });
   if (!(await review.count()) || !(await review.first().isEnabled())) { print(amount, 'NO REVIEW', (await names()).slice(-10).join(' | '), (await text()).slice(-900)); await t.snap(shot); return false; }
