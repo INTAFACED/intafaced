@@ -1,3 +1,3 @@
-const p = await home('phone');
-await p.page.getByRole('combobox').first().click({timeout:8000}); await p.page.keyboard.type('Protect your money'); await p.page.waitForTimeout(1500); await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(4000);
-return (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900) + ' ### ' + (await p.page.getByRole('button').allInnerTexts()).join(' / ').slice(0,700);
+const p = await home('phone'); 
+await p.page.getByRole('button',{name:'Make my main key'}).click({timeout:8000}); await p.page.waitForTimeout(25000);
+return (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1200) + ' ### ' + (await p.page.getByRole('button').allInnerTexts()).join(' / ').slice(-300);
