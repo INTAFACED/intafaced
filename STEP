@@ -1,5 +1,7 @@
-const n0=kit.phone().length;
-await kit.price('BTC', 60600); await page.waitForTimeout(45000);
-await t.snap('31-alert-rang');
-const all=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-return {phone: kit.phone().slice(n0), screen: all.match(/.{0,100}(went|reached|Price alert|crossed).{0,100}/g)?.slice(0,3)};
+const out={};
+for (const p of ['/trade/perps?symbol=BTC-PERP','/trade/positions']) {
+  await page.goto('https://app.local-test.invalid'+p); await page.waitForTimeout(5000);
+  await t.snap('32-tap-'+p.split('/')[2].split('?')[0]);
+  out[p]={url:page.url(), text:(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,200), nothing: await page.getByText('Nothing is here').count()};
+}
+return out;
