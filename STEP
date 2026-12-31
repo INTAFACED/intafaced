@@ -1,9 +1,7 @@
 const p = B.t.page;
-await p.getByRole('button', { name: 'Back' }).last().click(); await p.waitForTimeout(1200);
-await p.locator('input[placeholder="0"]:visible').first().fill('3');
-const h = p.getByPlaceholder('Their @handle').first(); await h.fill('@trader_cae15b991a4e'); await p.waitForTimeout(2000); await h.press('Enter'); await p.waitForTimeout(1000);
-print((await p.locator('button:visible').evaluateAll((a) => a.map((x) => x.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(-12))).join(' | '));
-const r = p.getByRole('button', { name: /^Review/ }).last(); if (await r.count()) { await r.click(); await p.waitForTimeout(3000); }
-print(await B.says('d-new'));
-const at = new Date(Date.now() + 7 * 86400_000 + 3 * 60_000).toISOString();
-await kit.clock(at); await p.waitForTimeout(12000); print('clock now ' + new Date().toISOString());
+await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(6000); print(p.url());
+if (/login/.test(p.url())) { await kit.signIn(B.t, B.who).catch(() => {}); await B.t.go('/money'); await p.waitForTimeout(3000); }
+await p.getByRole('button', { name: /Pay somebody/ }).first().click(); await p.waitForTimeout(2000);
+print((await p.locator('button:visible').evaluateAll((a) => a.map((x) => x.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(-6))).join(' | '));
+await p.getByRole('button', { name: /@trader_cae15b991a4e, every week/ }).last().click(); await p.waitForTimeout(20000);
+print(await B.says('e-week'));
