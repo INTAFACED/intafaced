@@ -1,0 +1,3 @@
+print(page.url()); print((await page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(0,700));
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>(b.innerText||b.ariaLabel||'').replace(/\s+/g,' ').slice(0,50)).slice(0,50).join(' ; ')));
+await t.snap('start');
