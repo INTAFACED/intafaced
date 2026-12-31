@@ -46,7 +46,12 @@ function world({ change = {}, box = new Map<string, string>() }: { change?: Para
     signed = vi.fn(),
     settled = vi.fn();
   const api = partial<ApiClient>({
-    rest: (() => Promise.resolve({ ok: true, data: { venueId: 'practice', value: is.loan, asOf: '2026-12-31T08:00:00Z' } })) as never,
+    rest: ((path: string) =>
+      Promise.resolve(
+        path === '/venue/loan'
+          ? { ok: true, data: { venueId: 'practice', value: is.loan, asOf: '2026-12-31T08:00:00Z' } }
+          : { ok: false, reason: 'unreachable', message: '' },
+      )) as never,
     call: ((_: unknown, { actionKey }: { actionKey: string }) => {
       settled(actionKey);
       if (!is.sees) return Promise.resolve({ ok: false, reason: 'uncertain', message: '' });

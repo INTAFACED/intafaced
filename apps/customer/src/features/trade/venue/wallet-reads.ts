@@ -46,7 +46,8 @@ export type WalletRead =
   | 'feeTier'
   | 'agents'
   | 'departures'
-  | 'ownMoves';
+  | 'ownMoves'
+  | 'loan';
 
 export type WalletHistoryQuery = Readonly<Record<string, string | undefined>>;
 
@@ -144,6 +145,8 @@ export function walletReader(
       arg?: string | WalletHistoryQuery,
       fresh?: boolean,
     ): Promise<ApiResult<T>> {
+      // A loan is read only at our practice exchange, which has no reader here. At the real one nobody borrows through us.
+      if (read === 'loan') return refused('error', 'trade.venue.not_offered', '', 422);
       const account: UserVenueAccount = { venueId: target.venueId, owner: owner.trim().toLowerCase(), subAccount: null };
       let value: unknown;
       try {

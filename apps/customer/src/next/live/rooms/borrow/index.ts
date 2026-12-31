@@ -1,8 +1,8 @@
 /** Borrowing on coins a person keeps, joined to the exchange. Every sum here is the exchange's own; the wallet signs only what the person read. */
 import { VENUE_ACTION_SETTLE } from '@intafaced/contracts/trade-venue-action-procedures';
-import { venueLoanReadSchema, type VenueLoan } from '@intafaced/contracts/trade-venue-door';
+import type { VenueLoan } from '@intafaced/contracts/trade-venue-door';
 import { add, dec, str, times, ZERO } from '../../../../data/decimal';
-import { createVenueActions, noOrders, type Acting, type ActionResult } from '../../../../features/trade/plain';
+import { createVenueActions, noOrders, venueApi, type Acting, type ActionResult } from '../../../../features/trade/plain';
 import type { ApiResult } from '../../../../shared/api';
 import type { Refused } from '../../../plug';
 import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow';
@@ -33,8 +33,7 @@ export function createBorrow(
     box = deps.box ?? localStorage,
     wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const keyOf = (owner: string): string => `next-loan:${owner}`,
-    ask = (owner: string, signal?: AbortSignal): Promise<ApiResult<Loan>> =>
-      api().rest('/venue/loan', venueLoanReadSchema, { query: { owner }, ...(signal ? { signal } : {}) }),
+    ask = (owner: string, signal?: AbortSignal): Promise<ApiResult<Loan>> => venueApi(api()).loan(owner, signal),
     loanOf = (owner: string) => read(keyOf(owner), (signal) => ask(owner, signal), LOOKS_MS);
   const whose = (): string => `${userId.read() ?? ''} ${address.read() ?? ''}`;
 
