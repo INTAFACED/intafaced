@@ -1,10 +1,7 @@
-const box = page.locator('textarea').first();
-const no = page.getByRole('button', { name: 'No, change the words' });
-if (await no.isVisible().catch(() => false)) { await no.click(); await page.waitForTimeout(600); }
-await box.fill('Buy BTC on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%');
-await page.getByRole('button', { name: 'Read it back to me' }).click();
-await page.getByRole('button', { name: 'Yes, test this' }).click({ timeout: 20000 });
-await page.getByText(/Let it trade/).first().waitFor({ timeout: 420000 }).catch(() => {});
+await page.getByRole('button', { name: /Let it trade by itself/ }).first().click();
 await page.waitForTimeout(3000);
-await t.snap('gh-tested');
-return page.url() + '\n' + (await page.locator('body').innerText()).slice(0, 5000);
+await t.snap('gh-alone');
+const inputs = await page.locator('input:visible').evaluateAll((l) => l.map((i) => (i.getAttribute('aria-label') || i.labels?.[0]?.innerText || i.placeholder || i.id) + ' | ' + i.type));
+const all = await page.locator('body').innerText();
+const a = all.indexOf('Let it trade');
+return JSON.stringify(inputs) + '\n' + all.slice(Math.max(0, a - 200), a + 2500);
