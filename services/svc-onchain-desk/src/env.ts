@@ -29,6 +29,7 @@ const schema = baseEnvSchema
        */
       IDENTITY_URL: blankable(z.string().url().optional()),
       INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
+      INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
       /** Blocks one log request may cover. */
       ONCHAIN_DESK_LOG_RANGE: blankable(z.coerce.number().int().min(20).max(10_000).default(1_000)),
       /** Where to begin reading the first time: at or before the block of the first order. NO DEFAULT onchain_desk.start_block_unset */

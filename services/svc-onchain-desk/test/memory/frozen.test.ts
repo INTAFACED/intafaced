@@ -129,7 +129,7 @@ describe.each(HELD)('while it is held: %s', (code, hold, release) => {
   // Catches: the next part of a repeated order bought for a frozen account, or the missed ones all at once after it.
   it('no part of a repeated order is offered, and the ones it missed don’t come later', async () => {
     await send(await repeats());
-    await desk.pass(300);
+    await desk.pass(1_200, 60);
     expect(desk.book.ever.size, 'the first part, before it').toBe(1);
     hold();
     await desk.pass(DAY + 2 * HOUR, 300);
