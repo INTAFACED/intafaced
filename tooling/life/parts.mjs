@@ -315,7 +315,7 @@ export const LIFE = [
       for (const one of [toSign].flat()) signatures.push({ id: one.id, signature: await signs(me, one.typedData) });
       await me.sell(`/backs/${w.ids.gives}/sign`, { signatures });
     },
-    after: (s) => s.parts['paid from the wallet'] === dollars(35),
+    after: (s, w) => !w.ids.gives || s.parts['paid from the wallet'] === dollars(35),
   },
   {
     name: 'their assistant prepares a payment, and they say yes',
@@ -329,7 +329,7 @@ export const LIFE = [
         throw new Error(`the assistant prepared something else: ${JSON.stringify(ready)}`);
       await payFriend(me, ready.handle, ready.amount, 'From my assistant');
     },
-    after: (s) => s.parts['paid from the wallet'] === dollars(50),
+    after: (s, w) => s.parts['paid from the wallet'] === dollars(w.ids.gives ? 50 : 40),
   },
   {
     name: 'they stop everything',

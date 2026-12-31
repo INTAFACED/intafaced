@@ -31,14 +31,16 @@ export async function appKnows(p, s, { seconds = 12 } = {}) {
   const { parts } = s;
   const free = parts['Spending, free'];
   const own = parts.trading + parts.wallet + parts['on its way'] + free + parts['Spending, set aside'];
+  const dust = parts.trading < 1_000_000n;
   let wrong = ['nothing could be read'];
   const right = async () => {
     const a = await moneySays(p);
     const tells = [
-      ['trading', a.trading, parts.trading],
+      // Less than it costs to leave stands under what is kept back.
+      ['trading', a.trading ?? 0n, dust ? 0n : parts.trading],
       ['the wallet’s dollars', a.wallet, parts.wallet],
       ['Spending', a.spending ?? (free ? null : 0n), free],
-      ['what is kept back', a.kept, parts['Spending, set aside']],
+      ['what is kept back', a.kept, parts['Spending, set aside'] + (dust ? parts.trading : 0n)],
       ['everything they have', a.all, own + (a.coins ?? 0n)],
     ];
     if (a.canSpend !== null) tells.push(['what they can spend', a.canSpend, parts.wallet + free]);
