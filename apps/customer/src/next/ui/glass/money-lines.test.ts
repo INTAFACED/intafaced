@@ -27,11 +27,11 @@ function picture({ gap, ...cards }: Seen): HTMLElement {
   }
   return flow;
 }
-/** One line of small words stands on its route: 17 above it to 4 above it, as the style has it. */
+/** One line of small words stands on its route: 17 above it to 4 above it, as the style has it. Stacked, the time stands as far below. */
 const hits = (seen: Seen): string[] => {
   const words = lay(picture(seen))!
     .tracks.filter((t) => !t.upright)
-    .map(({ id, over: { x, w, y } }) => ({ id, x, right: x + w, top: y - 17, bottom: y - 4 }));
+    .map(({ id, stacked, over: { x, w, y } }) => ({ id, x, right: x + w, top: y - 17, bottom: y + (stacked ? 17 : -4) }));
   return words.flatMap((a, i) =>
     words
       .slice(i + 1)

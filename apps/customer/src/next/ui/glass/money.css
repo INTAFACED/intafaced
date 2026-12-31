@@ -1083,6 +1083,16 @@
     margin-top: -6px;
     padding-top: 12px;
   }
+  /* The cost above the line and the time below it. While money is on it, its own time stands there. */
+  &.stacked {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 8px;
+    height: 35px;
+  }
+  &.only span {
+    display: none;
+  }
   &.upright {
     justify-content: flex-start;
     gap: 9px;
@@ -2660,7 +2670,7 @@
     padding-top: 2px;
   }
 }
-@media (max-height: 710px) {
+@media (max-height: 750px) {
   /* Every line of the month at once, in two columns, where one below the other would leave the last ones out of sight. */
   .money .months .mo-lines {
     display: block;
@@ -2688,7 +2698,7 @@
     }
   }
   .money {
-    grid-template-rows: minmax(410px, 1fr) minmax(0, 212px);
+    grid-template-rows: minmax(440px, 1fr) minmax(0, 212px);
   }
   .money .m-rest {
     display: none;
@@ -2702,7 +2712,7 @@
   }
 }
 /* Not even two lines have room under the picture. What moved has its own page, Activity. */
-@media (max-height: 620px) {
+@media (max-height: 640px) {
   .money {
     grid-template-rows: minmax(0, 1fr);
     grid-template-areas: 'flow flow hand';
