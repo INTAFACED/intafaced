@@ -1,7 +1,5 @@
-const i = page.getByRole('textbox', { name: 'Who or what you pay' });
-await i.fill('maya 200'); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: /^Freeze everything Signs/ }).click(); await page.waitForTimeout(3000);
+const b = page.getByRole('button', { name: /Hold to freeze/ });
+await b.click({ delay: 3000 }); await page.waitForTimeout(10000);
 const c = (await page.locator('body').innerText());
-await i.fill('');
-await page.getByRole('button', { name: 'Your account' }).click(); await page.waitForTimeout(4000);
-const acc = (await page.locator('body').innerText()).slice(0,1200);
-return { typed: c.slice(c.indexOf('You can'), c.indexOf('You can')+500), acc, btns: JSON.stringify(await kit.pressable(page)).slice(-900) };
+return { url: page.url(), c: c.slice(0,600), btns: JSON.stringify(await kit.pressable(page)).slice(-600), userKeys: Object.keys(t.user || {}), newest: typeof t.newestCode };
