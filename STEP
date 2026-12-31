@@ -1,5 +1,7 @@
-const p = await open('phone'); p.page.setDefaultTimeout(8000);
+const p = await home('phone'); p.page.setDefaultTimeout(8000);
 const read = async () => (await p.page.locator('body').innerText()).replace(/\n+/g,' | ');
-const w = p.page.getByRole('button', { name: /^Dollars for orders from your/ }); await w.click(); await p.page.waitForTimeout(5000);
-let y = await read(); await p.snap('p-dollars'); print('PAGE:', y.slice(-600));
-print((await p.page.getByRole('button').allInnerTexts()).filter((x) => /ETH|wallet|order|finish|allows/i.test(x)).join(' ; ').replace(/\n/g,' ').slice(0,500));
+await p.page.getByRole('button', { name: /^Ethereum 6/ }).click(); await p.page.waitForTimeout(3000);
+await p.page.getByRole('button', { name: 'Buy', exact: true }).first().click(); await p.page.waitForTimeout(2000);
+const f = p.page.getByRole('button', { name: 'From my wallet' }); if (await f.count()) await f.first().click(); else await p.page.getByRole('tab', { name: 'From my wallet' }).click(); await p.page.waitForTimeout(5000);
+let y = await read(); await p.snap('p-buy-form'); print('FORM:', y.slice(-500));
+print((await p.page.getByRole('button').allInnerTexts()).filter((x) => /Buy ETH|finish|order|allows/i.test(x)).join(' ; ').replace(/\n/g,' ').slice(0,400));
