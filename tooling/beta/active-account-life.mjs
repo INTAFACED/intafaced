@@ -171,6 +171,10 @@ export async function live({
   const account = { venueId: PRACTICE_VENUE_ID, owner: wallet.address, subAccount: null },
     signer = { role: 'owner', address: wallet.address };
   class Replay extends PracticeVenue {
+    // This offline history has no customer withdrawal or bank. Reproduce its original margin rules.
+    get protectsWithdrawals() {
+      return false;
+    }
     get mine() {
       return this.accountOf(wallet.address);
     }

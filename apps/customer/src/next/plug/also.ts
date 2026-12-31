@@ -1,5 +1,6 @@
 /**
- * WHAT IS OPEN BESIDE THE TRADES OF THEIR OWN ACCOUNT, and goes on by itself: an idea that trades, a trader they copy, an order in their own wallet, a payment that repeats.
+ * WHAT IS OPEN BESIDE THE TRADES OF THEIR OWN ACCOUNT, and doesn't end with the page: an idea that trades, or is stopped with a trade still
+ * open, a trader they copy, an order in their own wallet, a payment that repeats.
  * `plug.also`, one optional field. "What's open", "what can I lose today", "am I safe" and "What comes next" all ask here, so none of them can forget one
  * that another names. What couldn't be read is named, and is never taken for nothing.
  */
@@ -9,13 +10,13 @@ import type { WalletOrder } from './from-wallet.ts';
 import type { PayItem } from './pay.ts';
 
 /** An idea, or with `what` a trader they copy. That one trades in many markets, so it has no coin of its own. */
-export type AlsoRun = Pick<AloneRun, 'id' | 'name' | 'state' | 'closing' | 'leaving' | 'holds' | 'limits' | 'made' | 'inAll' | 'began'> &
+export type AlsoRun = Pick<AloneRun, 'id' | 'name' | 'state' | 'closing' | 'leaving' | 'holds' | 'limits' | 'made' | 'inAll' | 'began' | 'permission' | 'needsThem'> &
   ({ readonly coin: string; readonly what?: undefined } | { readonly coin: null; readonly what: 'copy' });
 export interface AlsoIdea {
   readonly run: AlsoRun;
   /**
-   * What it can still lose today, in dollars. One that trades stops itself at its limit, and one that is over loses no more than its stop. A price that
-   * jumps can go past both. Null: something it holds has no stop, or nobody can say what it holds.
+   * What it can still lose today, in dollars. One that trades stops itself at its limit. One that is over, or whose permission ended, loses no more
+   * than its stop. A price that jumps can go past both. Null: something it holds has no stop, or nobody can say what it holds.
    */
   readonly most: Dec | null;
 }

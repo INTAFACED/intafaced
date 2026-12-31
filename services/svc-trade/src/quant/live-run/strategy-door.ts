@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import type { AssistantReview } from '@intafaced/contracts/identity-assistant-procedures';
 import { matchesReview, type ReviewRead } from './assistant-review.js';
 import type { Principal } from '@intafaced/auth';
 import {
@@ -369,14 +370,33 @@ export class StrategyDoor {
     const job = input.source === 'trader' ? undefined : input.assistantJob;
     if ((input.runId[14] === '8') !== Boolean(job))
       return refuse('quant.live_request_invalid', 'open the original proposal in Your AI to continue this run', 409);
+    let checks: AssistantReview['checks'];
+    let checkedWarning: { verdict: string; says: string } | undefined;
     if (input.source !== 'trader' && job) {
       const review = await this.deps.review?.(principal.userId, job).catch(() => null);
-      if (!review || !matchesReview(review, input))
+      if (
+        !review ||
+        !matchesReview(review, input) ||
+        !review.checks ||
+        review.checks[0]?.testId !== input.testId ||
+        review.checks.some((c) => c.verdict === 'broken' || !c.realCosts || c.trades < 1)
+      )
         return refuse(
           'quant.live_request_invalid',
           'this job ended or differs from what you reviewed. Open Your AI and check the proposal',
           409,
         );
+      checks = review.checks;
+      const caution = checks.filter((c) => c.verdict !== 'nothing_against_it' || c.net.startsWith('-')).at(-1);
+      if (caution)
+        checkedWarning = {
+          verdict: caution.verdict === 'nothing_against_it' ? 'lost_money' : caution.verdict,
+          says:
+            (caution.kind === 'final' ? 'Final check' : 'First test') +
+            ' · ' +
+            caution.net +
+            ' dollars after costs. Review this warning before starting.',
+        };
     }
     if (input.source !== 'trader' && input.endsAt && Date.parse(input.endsAt) <= this.deps.now().getTime())
       return refuse('quant.live_request_invalid', 'the end you chose has passed. Review a new end before starting', 409);
@@ -392,7 +412,7 @@ export class StrategyDoor {
     const { told, asked } =
       input.source === 'trader'
         ? await this.toFollow(principal, input, { signals, run })
-        : await this.toTrade(input, { signals, run, forwarded });
+        : await this.toTrade(input, { signals, run, forwarded, checks, checkedWarning });
     const { test, follow, strategy } = told;
     if (told.stands !== null) return { run: await this.get(principal, told.stands), sign: null, test: null, ...alreadyFollowed };
     // What the lab holds against it, trades far larger than its own, and whom a run follows on which terms, are told first, and take a yes to just that.
@@ -455,14 +475,26 @@ export class StrategyDoor {
   /** A strategy of ours, or alerts: one market, one size, and what the lab says about the test behind it. */
   private async toTrade(
     input: IdeaStart,
-    { signals, run, forwarded }: { signals: SignalRuns; run: LiveRunRecord | null; forwarded: AskedAs['forwarded'] },
+    {
+      signals,
+      run,
+      forwarded,
+      checks,
+      checkedWarning,
+    }: {
+      signals: SignalRuns;
+      run: LiveRunRecord | null;
+      forwarded: AskedAs['forwarded'];
+      checks: AssistantReview['checks'];
+      checkedWarning: { verdict: string; says: string } | undefined;
+    },
   ): Promise<{ readonly told: Told; readonly asked: Asked }> {
     const { runId, owner, money, name, symbol, intervalMs, orderValue, stopPercent, source, testId, beside, limits, endsAt } = input;
     // A start can end between the run and the strategy it follows. The next one brings it, before anybody signs.
     const lacksIt = run?.state === 'signing' && source === 'strategy' && (await signals.store.strategy(run)) === null;
-    const tested = !run || lacksIt ? await this.mayTakeOver(input, forwarded) : null;
+    const tested = !run || lacksIt || (checks && run.state === 'signing') ? await this.mayTakeOver(input, forwarded, checks) : null;
     if (!run || run.state === 'signing') await this.assertStopHolds(input);
-    const test = tested && testOut(tested, input);
+    const test = tested && testOut(checkedWarning ? { ...tested, ...checkedWarning } : tested, input);
     return {
       told: { ...NOTHING_TOLD, test, needsYes: test?.needsYes ?? false, strategy: tested?.strategy ?? null },
       asked: {
@@ -618,12 +650,13 @@ export class StrategyDoor {
   private async mayTakeOver(
     { testId, source, named, symbol, intervalMs, stopPercent }: Omit<IdeaStart, 'signed' | 'yes'>,
     forwarded: Readonly<Record<string, string>>,
+    checks?: AssistantReview['checks'],
   ): Promise<Tested | null> {
     if (testId === null) {
       if (source === 'strategy') refuse('quant.live_request_invalid', 'a strategy of ours starts from a finished test of it', 400);
       return null;
     }
-    const stands: TestStands = this.deps.lab ? await this.deps.lab(testId, forwarded) : { is: 'unread' };
+    const stands: TestStands = this.deps.lab ? await this.deps.lab(testId, forwarded, checks) : { is: 'unread' };
     if (stands.is !== 'may_run') {
       const [code, message, status] = TEST_SAYS[stands.is];
       return refuse(code, message, status);
@@ -1156,7 +1189,15 @@ export class StrategyDoor {
     return this.everythingOut(await this.deps.everything.stop(principal, { closes: positions === 'close' }, forwarded));
   }
 
-  private everythingOut({ isOff, tradesNothing, runs, others, unread, stillActs }: EverythingNow): z.input<typeof strategyRunsNowSchema> {
+  private everythingOut({
+    isOff,
+    tradesNothing,
+    hasAssistantAccess,
+    runs,
+    others,
+    unread,
+    stillActs,
+  }: EverythingNow): z.input<typeof strategyRunsNowSchema> {
     const largest = this.deps.signals?.largestOrder ?? null;
     return {
       canStart: largest !== null,
@@ -1164,6 +1205,7 @@ export class StrategyDoor {
       largestOrder: largest === null ? null : formatAmount(largest),
       isOff,
       tradesNothing,
+      ...(hasAssistantAccess && { hasAssistantAccess }),
       runs: runs.map(({ runId, name, trades, isOnItsWay, isClosing, isCertain, open, needsThem }) => ({
         runId,
         name,

@@ -34,9 +34,9 @@ use svc_bank::spaces::ports::{DirError, Directory, Lookup, Lookups};
 use svc_bank::spaces::shared::Terms;
 use svc_bank::spaces::space::Rules;
 use svc_bank::spaces::{Tables, Wiring as SpacesWiring};
+use svc_bank::transfers::Approvals;
 use svc_bank::transfers::ports::Bus;
 use svc_bank::transfers::step_up::payload_hash;
-use svc_bank::transfers::{Approvals, Wiring as TransfersWiring};
 
 use support::Money;
 pub use support::TestDb;
@@ -223,6 +223,7 @@ pub struct Kit {
     pub bus: Recorder,
     pub posting: Posting,
     pub door: BankDoor,
+    pub lock: support::OwnersLock,
 }
 
 impl Kit {
@@ -255,7 +256,9 @@ pub fn with_settings(o: Opts, settings: BTreeMap<String, String>) -> Option<Kit>
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
     env.extend(settings);
-    let mut transfers = TransfersWiring::none();
+    let lock = support::OwnersLock::default();
+    let mut transfers = support::open_accounts();
+    transfers.lock = Box::new(lock.clone());
     transfers.approvals = Box::new(desk.clone());
     transfers.bus = Box::new(bus.clone());
     let door = BankDoor::new(DoorConfig {
@@ -304,6 +307,7 @@ pub fn with_settings(o: Opts, settings: BTreeMap<String, String>) -> Option<Kit>
         bus,
         posting,
         door,
+        lock,
     })
 }
 

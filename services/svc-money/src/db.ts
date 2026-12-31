@@ -46,6 +46,7 @@ export interface PromiseRow {
 }
 
 export const paymentOf = (row: PromiseRow): Payment => ({
+  room: row.room,
   wallet: row.wallet,
   nonce: row.nonce,
   to: row.pay_to,

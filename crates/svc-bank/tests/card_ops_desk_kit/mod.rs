@@ -32,8 +32,8 @@ use svc_bank::partner::TestPartner;
 use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::router::Wiring as PartnerWiring;
 use svc_bank::spaces::Wiring as SpacesWiring;
+use svc_bank::transfers::Approvals;
 use svc_bank::transfers::step_up::payload_hash;
-use svc_bank::transfers::{Approvals, Wiring as TransfersWiring};
 
 use crate::support::TestDb;
 
@@ -167,7 +167,7 @@ fn door_on(db: &TestDb, s: Setup) -> BankDoor {
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
-    let mut transfers = TransfersWiring::none();
+    let mut transfers = crate::support::open_accounts();
     transfers.approvals = Box::new(s.desk.clone());
     BankDoor::new(DoorConfig {
         edge_secret: SECRET.to_owned(),

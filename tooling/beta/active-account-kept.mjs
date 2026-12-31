@@ -191,22 +191,29 @@ export async function keepFilled({ state, bank, partner, log = (l) => console.lo
     if (!chain) return;
     // while the bank is away the wallets are still looked after
     const call = bank ? await partner().catch((err) => void log(`filled accounts: ${err.message}`)) : null;
+    let first = null;
     for (const [i, [wallet, kept]] of wallets.entries()) {
-      if (!kept.lies || (await chain.gas(markOf(wallet))) === 0n) {
-        await chain.setHolds(wallet, BigInt(kept.usd));
-        await chain.setGas(wallet, BigInt(kept.gas) < LITTLE_GAS ? GAS : BigInt(kept.gas));
-        await chain.setGas(markOf(wallet), 1n);
-        // nothing was paid in on this chain yet, and what left after the last look came back with it
-        Object.assign(kept, { lies: true, paid: '0', sent: undefined, since: undefined });
-        log(`filled account ${i + 1}: its wallet holds on the new TEST chain what it held before`);
+      try {
+        if (!kept.lies || (await chain.gas(markOf(wallet))) === 0n) {
+          await chain.setHolds(wallet, BigInt(kept.usd));
+          await chain.setGas(wallet, BigInt(kept.gas) < LITTLE_GAS ? GAS : BigInt(kept.gas));
+          await chain.setGas(markOf(wallet), 1n);
+          // nothing was paid in on this chain yet, and what left after the last look came back with it
+          Object.assign(kept, { lies: true, paid: '0', sent: undefined, since: undefined });
+          log(`filled account ${i + 1}: its wallet holds on the new TEST chain what it held before`);
+        }
+        const door = kept.user && call ? { call, pause } : null;
+        if (door && kept.bank !== bank && (await giveBack(chain, door, kept, bank))) {
+          write(keptFile(state), all);
+          log(`filled account ${i + 1}: its Spending holds again what lay there`);
+        }
+        await lookAt(chain, wallet, kept, kept.bank === bank ? door : null);
+      } catch (err) {
+        // What can't be given back to one person waits for the next pass. Everybody after them still gets theirs.
+        first ??= new Error(`filled account ${i + 1}: ${err.message}`, { cause: err });
       }
-      const door = kept.user && call ? { call, pause } : null;
-      if (door && kept.bank !== bank && (await giveBack(chain, door, kept, bank))) {
-        write(keptFile(state), all);
-        log(`filled account ${i + 1}: its Spending holds again what lay there`);
-      }
-      await lookAt(chain, wallet, kept, kept.bank === bank ? door : null);
     }
+    if (first) throw first;
   } finally {
     if (JSON.stringify(all) !== before) write(keptFile(state), all);
   }

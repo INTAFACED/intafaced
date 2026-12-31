@@ -156,6 +156,7 @@ export const EDGE_PERIMETER_MODULES: ReadonlySet<ModuleId> = new Set([
   'follow',
   'personal-pay',
   'get-paid',
+  'money',
   'onchain-desk',
 ]);
 

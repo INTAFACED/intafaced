@@ -15,7 +15,7 @@ it('only recognises unmodified bill links for this app, never passing links or f
     'Pay\nMe',
     '0002011234',
   ])
-    expect(identify(bad, origin)).toEqual({ kind: 'unknown', value: '' });
+    expect(identify(bad, origin)).toEqual({ kind: 'unknown', value: '', why: expect.any(String) });
   expect(identify('@Maya', origin).kind).toBe('person');
   expect(identify('0x' + 'a'.repeat(40), origin).kind).toBe('address');
   expect(identify('upi://pay?pa=test@bank&am=4.20', origin)).toMatchObject({
@@ -30,4 +30,11 @@ it('only recognises unmodified bill links for this app, never passing links or f
       ],
     },
   });
+});
+it('checks mixed-case addresses, handles and bill codes before opening a review', () => {
+  for (const input of ['0x' + '0'.repeat(36) + 'dead', '0x' + 'a'.repeat(39) + 'B', '@Ma\u0443a', '0002011234'])
+    expect(identify(input, origin)).toMatchObject({ kind: 'unknown', value: '', why: expect.stringMatching(/\S+/) });
+  const id = 'aaaaaaaa-aaaa-4111-8111-111111111111';
+  expect(identify(origin + '/my/pay/bill/' + id.toUpperCase(), origin)).toEqual({ kind: 'bill', value: id });
+  expect(identify('upi://pay?pa=test@bank&am=4.20', origin).shop).toMatchObject({ recipient: 'test@bank' });
 });

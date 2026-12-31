@@ -1,7 +1,7 @@
 import type { PublicAccount } from '@intafaced/account-reader';
 import { formatAmount, parseAmount } from '@intafaced/money-math';
 import { expect, test } from 'vitest';
-import { leaves, mayLeave, withStop, type Leaves, type Sight } from './index.js';
+import { leaves, leaving, mayLeave, withStop, type Leaves, type Sight } from './index.js';
 import { sightOf, wayOf, type Made } from './testing/replay.testkit.js';
 
 /** $5,000 in trading, long 0.5 BTC from 50,000 at 10×, and a stop at 48,000. */
@@ -59,4 +59,20 @@ test('with nothing open, all that the exchange lets go may leave, as long as it 
   expect(leaves(sight, { ...wayOf(made), least: parseAmount('6000') })).toMatchObject({ amount: 0n, held: 'small' });
   expect(leaves(sight, { ...wayOf(made), most: parseAmount('100') })).toMatchObject({ amount: parseAmount('100'), held: 'free' });
   expect(leaves(sight, { ...wayOf(made), free: parseAmount('1') })).toMatchObject({ amount: 0n, arrives: 0n, held: 'small' });
+});
+
+test('up to the most every stop is reached, and past it the one that comes too late is named', () => {
+  const made = at(56_000);
+  const sight = sightOf(made);
+  const { amount } = leaves(sight, wayOf(made));
+  expect(leaving(sight, amount!)).toEqual({ is: 'holds', open: true });
+  expect(leaving(sight, amount! + parseAmount('100'))).toEqual({
+    is: 'breaks',
+    over: parseAmount('100'),
+    late: { market: 'BTC', stop: parseAmount('48000') },
+  });
+  expect(leaving({ ...sight, account: { ...sight.account, orders: [] } }, parseAmount('1'))).toEqual({ is: 'missing' });
+  expect(leaving(sightOf({ ...made, trades: [] }), parseAmount('1'))).toEqual({ is: 'holds', open: false });
+  const { account } = sight;
+  expect(leaving({ ...sight, account: { ...account, terms: { ...account.terms, loans: null } } }, 1n)).toEqual({ is: 'unread' });
 });

@@ -111,6 +111,8 @@ COPY packages/personal-pay-vault/package.json packages/personal-pay-vault/
 COPY packages/savings-pool/package.json packages/savings-pool/
 COPY services/svc-personal-pay/package.json services/svc-personal-pay/
 COPY services/svc-money/package.json services/svc-money/
+COPY packages/savings-contract/package.json packages/savings-contract/
+COPY services/svc-savings/package.json services/svc-savings/
 COPY services/svc-onchain-desk/package.json services/svc-onchain-desk/
 COPY packages/pretend-chain/package.json packages/pretend-chain/
 COPY services/svc-trader-record/package.json services/svc-trader-record/

@@ -12,7 +12,7 @@ import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { dayIn, dayOf, spanWords, type DayMove } from '../../base/day.ts';
 import { dateWords } from '../columns/locale.ts';
-import { countOf, ideasMost, yoursOf } from '../../base/also.ts';
+import { countOf, ideasMost, tradesItself, yoursOf } from '../../base/also.ts';
 import { abs, add, cmp, div, isDec, mul, neg, places, round, sub } from '../../base/dec.ts';
 import { money as grouped } from '../../base/format.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';
@@ -1207,8 +1207,9 @@ function whatOpen(plug: Plug, t: string): Asked | null {
       ...upTo(
         room[1]!,
         ideas,
-        (one) => says(ideaOf(ideas, one), holds(one)),
-        (more, rest) => says(`${more} ${sortsOf(rest)}`, 'trade by themselves'),
+        (one) => says(ideaOf(ideas, one), one.run.state === 'over' ? `stopped, ${holds(one)}` : holds(one)),
+        (more, rest) =>
+          says(`${more} ${sortsOf(rest)}`, rest.every(({ run }) => tradesItself(run)) ? 'trade by themselves' : 'not all of them trade'),
       ),
       ...upTo(
         room[2]!,
@@ -1450,8 +1451,16 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ...upTo(
         room[4]!,
         limited,
-        (one) => gain(`${ideaOf(ideas, one)}, until it stops itself`, neg(one.most!)),
-        (more, rest) => gain(`${more} ${sortsOf(rest)}, until they stop themselves`, neg(tot(rest.map((one) => one.most!)))),
+        (one) =>
+          gain(
+            `${ideaOf(ideas, one)}, ${tradesItself(one.run) ? 'until it stops itself' : one.run.holds?.[0] ? `to its ${stopNoun(one.run.holds[0].side)}` : 'which holds nothing'}`,
+            neg(one.most!),
+          ),
+        (more, rest) =>
+          gain(
+            `${more} ${sortsOf(rest)}${rest.every(({ run }) => tradesItself(run)) ? ', until they stop themselves' : ''}`,
+            neg(tot(rest.map((one) => one.most!))),
+          ),
       ),
       ...upTo(
         room[2]!,

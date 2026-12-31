@@ -56,6 +56,7 @@ const practiceExchange = await (async () => {
  * `settings` are the owner's words for the beta's TEST money (project-state#5680). Blank is off: the room says so by name. A line of the same
  * name in `~/.intafaced/beta/rooms/<name>.env` on the box wins, without a restart of anything else.
  * `shares` are secrets of the stack for one call between a service and that room. A room gets no other.
+ * `asks` names settings that are the address of another room of this list. Where that one doesn't run, the setting is blank.
  * `reaches` is every place outside this machine a room's settings may name. With any other in them it isn't started. An address that stands
  * in a service's own code isn't seen here: `tooling/ci/boundary-scan.mjs` names the files that may hold one.
  * `waitsOnBeta`, if a room has it, says why the beta doesn't run it yet: it isn't built, gets no tables and isn't started there, and the front
@@ -236,8 +237,37 @@ const EVERY_ROOM = [
       PERSONAL_PAY_RPC_URL: here(chain.gate),
       PERSONAL_PAY_TOKEN: '0x000000000000000000000000000000000000d011',
       PERSONAL_PAY_COIN: 'USDC',
+      PERSONAL_PAY_MONEY_URL: here(4062),
       IDENTITY_URL: here(stack.identity),
       PROTOCOL_URL: here(stack.protocol),
+    },
+    // Whether a dollar is promised already by another part of the app. Blank: it counts its own payments, as it did before.
+    asks: { PERSONAL_PAY_MONEY_URL: 'money' },
+    shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
+  },
+  {
+    // The rooms named in MONEY_ROOMS ask it before they agree to a payment, and through the front door people ask what of theirs can still go.
+    name: 'money',
+    is: 'What is promised out of a wallet',
+    edge: 'MONEY_URL',
+    port: 4062,
+    service: 'svc-money',
+    schema: 'money',
+    connections: 4,
+    heapMb: 256,
+    reaches: [],
+    shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
+    waitsOnBeta: 'it decides what can be sent, and has to pass on a test machine first',
+    settings: {
+      // As people-pay: the only one that may stand on a chain of this machine.
+      APP_ENV: 'dev',
+      MONEY_RPC_URL: here(chain.gate),
+      MONEY_TOKEN: '0x000000000000000000000000000000000000d011',
+      // Whoever is named here has to tell it at its own start what it promised before. Until then nobody gets a yes.
+      MONEY_ROOMS: 'people-pay',
+      // TEST values: the most that may leave one person in 24 hours, over everything, and for bills by themselves.
+      MONEY_DAY_MOST: '1000',
+      MONEY_BILLS_MOST: '5000',
     },
   },
   {
@@ -351,8 +381,17 @@ export const roomsIn = (repo = REPO) => EVERY_ROOM.filter(({ service }) => fs.ex
 
 export const ROOMS = Object.freeze(roomsIn());
 
-/** Those the beta itself runs. */
-export const onBeta = (rooms = ROOMS) => rooms.filter((room) => !room.waitsOnBeta);
+/** Those the beta itself runs. What one of them would ask of a room that waits is blank. */
+export const onBeta = (rooms = ROOMS) => {
+  const running = rooms.filter((room) => !room.waitsOnBeta);
+  const runs = (name) => running.some((room) => room.name === name);
+  return running.map((room) => {
+    const blank = Object.entries(room.asks ?? {}).filter(([, other]) => !runs(other));
+    return blank.length === 0
+      ? room
+      : { ...room, settings: { ...room.settings, ...Object.fromEntries(blank.map(([name]) => [name, ''])) } };
+  });
+};
 
 /** By what the stack was started with (`LOCAL_STACK_ROOMS`): `on` is the beta, `all` a machine for a walk, and an ordinary stack runs none. */
 const beside = (rooms, which) => (which === 'all' ? rooms : which === 'on' ? onBeta(rooms) : []);

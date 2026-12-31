@@ -61,6 +61,8 @@ pub(super) fn save(book: &Book, holds: &CardHoldBook, user: &str, orders: &Out) 
         ("spaces", Json::Array(spaces)),
         ("cards", Json::Array(cards)),
         ("outgoing", Json::Array(outgoing)),
+        // This was read from a book that stays when its process ends.
+        ("lasting", Json::Bool(book.lasts())),
     ])
 }
 
@@ -87,6 +89,14 @@ pub(super) fn restore(
     now: Instant,
 ) -> Result<Json, Refusal> {
     if state.was_funded(user, FUND) {
+        return Ok(Json::Bool(true));
+    }
+    // A lasting book that still knows this person has forgotten nothing, and what it says is newer than what was saved from it.
+    if saved.get("lasting") == Some(&Json::Bool(true))
+        && state.book.lasts()
+        && state.book.holding(&AccountRef::main(user, ASSET)).is_some()
+    {
+        state.fund_nothing(user, FUND, ASSET, now)?;
         return Ok(Json::Bool(true));
     }
     let field = |name| saved.get(name).ok_or_else(not_yet);
@@ -229,10 +239,10 @@ pub(super) fn restore(
         now,
     )?;
     for (_, (space, value)) in spaces {
-        state.book.transfer(
+        state.put_back(
             &format!("restore:{}", space.key()),
-            &main,
             &space,
+            user,
             value,
             now,
         )?;
@@ -258,9 +268,7 @@ pub(super) fn restore(
         holds.holds.insert(key.to_owned(), h);
     }
     for (key, value) in outgoing {
-        state
-            .book
-            .transfer(&key, &main, &partner_chain_out_account(ASSET), value, now)?;
+        state.put_back(&key, &partner_chain_out_account(ASSET), user, value, now)?;
     }
     Ok(Json::Bool(true))
 }
@@ -335,7 +343,10 @@ mod tests {
         ));
         restore(&mut state, &mut holds, "a", &saved, &orders, now).unwrap();
         assert!(holds.holds.is_empty());
-        assert_eq!(state.card_available("a", ASSET), Some(Amount::whole(30)));
+        assert_eq!(
+            state.card_available("a", ASSET, now),
+            Some(Amount::whole(30))
+        );
         assert!(!backing::covers(
             &state.book,
             "a",
@@ -374,7 +385,10 @@ mod tests {
             "dinner",
             Amount::whole(7)
         ));
-        assert_eq!(state.card_available("a", ASSET), Some(Amount::whole(37)));
+        assert_eq!(
+            state.card_available("a", ASSET, now),
+            Some(Amount::whole(37))
+        );
         assert!(backing::covers(
             &state.book,
             "a",
@@ -404,8 +418,11 @@ mod tests {
             for _ in 0..2 {
                 restore(&mut state, &mut holds, "a", &saved, &orders, now).unwrap();
             }
-            assert_eq!(state.card_available("a", ASSET), Some(Amount::whole(30)));
-            assert_eq!(state.card_available("b", ASSET), None);
+            assert_eq!(
+                state.card_available("a", ASSET, now),
+                Some(Amount::whole(30))
+            );
+            assert_eq!(state.card_available("b", ASSET, now), None);
             assert_eq!(state.book.amount(&rent), Amount::whole(30));
             assert_eq!(
                 state.book.amount(&card_holds_account(ASSET)),
@@ -428,6 +445,7 @@ mod tests {
             drop(state);
             let funds = CardFunds {
                 partner: Some(&p),
+                lock: &crate::transfers::ports::MemoryIdentity::default(),
                 now: Instant(101),
             };
             for _ in 0..2 {
@@ -444,7 +462,10 @@ mod tests {
                     )
                     .unwrap();
             }
-            assert_eq!(p.lock().card_available("a", ASSET), Some(Amount::whole(40)));
+            assert_eq!(
+                p.lock().card_available("a", ASSET, now),
+                Some(Amount::whole(40))
+            );
             assert_eq!(
                 p.lock().book.amount(&card_holds_account(ASSET)),
                 Amount::ZERO

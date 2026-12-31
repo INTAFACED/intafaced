@@ -321,6 +321,32 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         assert_eq!(local(&blocked).body, r#"{"approved":false}"#);
         assert_eq!(k.held("USDC"), "0");
     }
+    let paused = event("ask", "paused", "100", false);
+    k.db.client().execute("INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,at_ms,hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed)
+      VALUES('paused',$1::text::uuid,'paused',$2,'ask',1,100,0,0,0,0,100,0,0,0,0,0,false)",&[&c,&paused]).unwrap();
+    set_status(&k, &c, "frozen");
+    assert_eq!(local(&paused).body, r#"{"approved":false}"#);
+    assert_eq!(k.held("USDC"), "0");
+    set_status(&k, &c, "active");
+    let declined = event("advice", "advice:paused", "100", false)
+        .replace(r#""ask":"A""#, r#""ask":"paused""#)
+        .replace(r#""last":false"#, r#""approved":false"#);
+    assert_eq!(local(&declined).status, 200);
+    {
+        use crate::card_ops_kit::{CUSTOMER, call};
+        let report = call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "cards.partnerHeld",
+            &Json::obj([("cardId", Json::str(&c)), ("limit", Json::int(1))]),
+        )
+        .ok();
+        let Some(Json::Array(rows)) = report.get("notices") else {
+            panic!("activity missing")
+        };
+        assert_eq!(text(&rows[0], "reason"), "bank.card_frozen");
+    }
     let ask = event("ask", "A", "2000", false);
     assert_eq!(
         local(&ask.replace(&c, &crate::card_ops_kit::uuid())).status,
@@ -395,8 +421,79 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
     let linked = |kind: &str, id: &str, amount: &str, ref_id: &str| {
         event(kind, id, amount, true).replace(r#""ask":"A""#, &format!(r#""ask":"{ref_id}""#))
     };
+    // The card itself is open. What stands in the way is the account, or the partner.
+    k.db.client()
+        .execute(
+            "UPDATE bank.cards SET daily_limit=NULL, monthly_limit=NULL WHERE id=$1::text::uuid",
+            &[&c],
+        )
+        .unwrap();
+    let shut = |self_frozen, locked| {
+        k.lock.0.locks.lock().unwrap().insert(
+            HOLDER.to_owned(),
+            svc_bank::transfers::ports::LockState {
+                self_frozen,
+                locked,
+                unlocks_at: None,
+            },
+        );
+    };
+    let partner = |down: bool, figures: &str| {
+        let mut state = k.door.partner().partner.as_ref().unwrap().lock();
+        let mut sw = state.board.get(HOLDER);
+        sw.down = down;
+        figures.clone_into(&mut sw.figures);
+        state.board.set(HOLDER, sw);
+    };
+    let refused = |id: &str| {
+        assert_eq!(
+            local(&event("ask", id, "100", false)).body,
+            r#"{"approved":false}"#,
+            "{id}"
+        );
+        assert_eq!(k.held("USDC"), "0.01", "{id}");
+        row(
+            &k,
+            &format!("SELECT reason FROM bank.card_notices WHERE event_id='{id}' AND done"),
+        )[0]
+        .clone()
+        .unwrap()
+    };
+    shut(true, false);
+    assert_eq!(refused("frozen"), "bank.account_frozen_self");
+    shut(false, true);
+    assert_eq!(refused("locked"), "bank.security_locked");
+    shut(false, false);
+    partner(true, "live");
+    assert_eq!(refused("away"), "unknown");
+    partner(false, "stale");
+    assert_eq!(refused("old"), "unknown");
+    partner(false, "live");
+    assert_eq!(
+        local(&event("ask", "open", "100", false)).body,
+        r#"{"approved":true}"#
+    );
+    // What came before still finishes on a shut account, and its money comes back.
+    shut(true, true);
+    assert_eq!(
+        local(&linked("released", "give-back", "100", "open")).status,
+        200
+    );
+    shut(false, false);
+    assert_eq!(k.held("USDC"), "0.01");
+    k.db.client()
+        .execute(
+            "UPDATE bank.cards SET daily_limit=20.01, monthly_limit=25 WHERE id=$1::text::uuid",
+            &[&c],
+        )
+        .unwrap();
+
     // The operator can stop new holds while old ones continue to settle.
     k.db.client().execute("INSERT INTO bank.partner_stops(partner_id, stopped_kinds,revision,reason,approved_by) VALUES('test-partner',ARRAY['card_hold'],1,'Review new requests','approver-2') ON CONFLICT(partner_id) DO UPDATE SET stopped_kinds=EXCLUDED.stopped_kinds",&[]).unwrap();
+    // A proposed hold was never posted before the stop. It is now past
+    // its deadline, so the following release must not wait behind it.
+    k.db.client().execute("INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,at_ms,hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed)
+      VALUES('old-ask',$1::text::uuid,'old-ask','{\"answerBy\":1,\"minor\":\"1\"}','ask',1,1,0,0,0,0,1,0,0,0,0,0,false)",&[&c]).unwrap();
     assert_eq!(local(&linked("released", "cancel", "1", "F")).status, 200);
     k.db.client().execute("UPDATE bank.partner_stops SET stopped_kinds=ARRAY[]::text[] WHERE partner_id='test-partner'",&[]).unwrap();
     assert_eq!(
@@ -441,6 +538,149 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
     assert_eq!(local(&refund).status, 200);
     assert_eq!(local(&refund).status, 200);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "100");
+}
+
+/// Every state is asked twice at the till: a cent above what the card panel says, then exactly that.
+#[test]
+fn a_purchase_takes_exactly_what_the_card_says_it_can_take_and_refuses_a_cent_more_for_that_reason()
+{
+    use crate::card_ops_kit::{CUSTOMER, call};
+    use hmac::{Hmac, Mac};
+    use service_kit::server::Request;
+    use sha2::Sha256;
+    use std::collections::{BTreeMap, BTreeSet};
+    use svc_bank::door::system_now;
+    use svc_bank::transfers::ports::LockState;
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).unwrap();
+    let path = std::env::temp_dir().join(crate::card_ops_kit::uuid());
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut f = std::fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(&path)
+            .unwrap();
+        f.write_all(&key).unwrap();
+    }
+    let settings = BTreeMap::from([
+        ("RAIL_ISSUER".into(), "stand-in".into()),
+        ("RAIL_ISSUER_SECRET_FILE".into(), path.display().to_string()),
+    ]);
+    let built = crate::card_ops_kit::with_settings(Opts::default(), settings);
+    std::fs::remove_file(path).unwrap();
+    let Some(k) = built else { return };
+    let c = issue(
+        &k,
+        CardAsk {
+            asset: Some("USDC"),
+            ..Default::default()
+        },
+    );
+    let ask = |id: &str, minor: i64, online: bool| -> bool {
+        let at = system_now().0;
+        let body = format!(
+            r#"{{"is":"ask","id":"{id}","card":"{c}","minor":"{minor}","currency":"USD","shop":{{"name":"Cafe","category":"5812","country":"GB","online":{online}}},"at":{at},"answerBy":{},"ask":"{id}","last":false}}"#,
+            at + 2000
+        );
+        let t = at / 1000;
+        let mut mac = Hmac::<Sha256>::new_from_slice(&key).unwrap();
+        mac.update(format!("{t}.{body}").as_bytes());
+        let answer = k.door.handle_from(
+            &Request {
+                url: "/test-issuer/notice",
+                method: "POST",
+                headers: &[(
+                    "issuer-signature".into(),
+                    format!("t={t},v1={:x}", mac.finalize().into_bytes()),
+                )],
+                body: &body,
+            },
+            "event",
+            "127.0.0.1",
+        );
+        match answer.body.as_str() {
+            r#"{"approved":true}"# => true,
+            r#"{"approved":false}"# => false,
+            other => panic!("{} {other}", answer.status),
+        }
+    };
+    let mut seed = 11_u64;
+    let mut next = |n: i64| -> i64 {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        i64::try_from((seed >> 33) % u64::try_from(n).unwrap()).unwrap()
+    };
+    let dollars = |cents: i64| format!("{}.{:02}", cents / 100, cents % 100);
+    let mut reasons = BTreeSet::new();
+    let mut paid = 0;
+    for round in 0..60 {
+        k.money()
+            .fund(HOLDER, None, "USDC", &dollars(1 + next(2_000)));
+        let spent = 60_000 + i64::from(round) * 10;
+        let some = |on: bool, cents: i64| on.then(|| dollars(cents));
+        let day = some(next(3) == 0, 1 + next(spent));
+        let month = some(next(3) == 0, 1 + next(spent));
+        let (online, tap) = (next(4) != 0, next(4) != 0);
+        let abroad = next(8) != 0;
+        k.db.client()
+            .execute(
+                "UPDATE bank.cards SET per_authorization_limit=$2::text::numeric, daily_limit=$3::text::numeric, \
+                 monthly_limit=$4::text::numeric, channel_online=$5, channel_contactless=$6, channel_abroad=$7 WHERE id=$1::text::uuid",
+                &[&c, &dollars(1 + next(4_000)), &day, &month, &online, &tap, &abroad],
+            )
+            .unwrap();
+        set_status(&k, &c, if next(10) == 0 { "frozen" } else { "active" });
+        k.lock.0.locks.lock().unwrap().insert(
+            HOLDER.to_owned(),
+            LockState {
+                self_frozen: next(8) == 0,
+                locked: next(12) == 0,
+                unlocks_at: None,
+            },
+        );
+        k.posting.freeze(next(12) == 0);
+        let report = call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "cards.partnerHeld",
+            &Json::obj([("cardId", Json::str(&c)), ("limit", Json::int(5))]),
+        )
+        .ok();
+        let says = report.get("capacity").unwrap();
+        assert_eq!(
+            text(says, "held"),
+            text(report.get("figures").unwrap(), "held")
+        );
+        let shown = crate::card_ops_kit::amt(&text(says, "available"));
+        let cents = i64::try_from(shown.scaled() / 10_000_000_000_000_000).unwrap();
+        // A way of paying that is off is tried only when the other one is off too.
+        let by = online || !tap;
+        let more = format!("more-{round}");
+        assert!(!ask(&more, cents + 1, by), "{round}: {says:?}");
+        let because = row(
+            &k,
+            &format!("SELECT reason FROM bank.card_notices WHERE event_id='{more}'"),
+        )[0]
+        .clone()
+        .unwrap();
+        let because = match because.as_str() {
+            "insufficient" => "bank.card_partner_insufficient_funds",
+            other => other,
+        };
+        assert_eq!(because, text(says, "code"), "{round}: {says:?}");
+        reasons.insert(because.to_owned());
+        if cents > 0 {
+            assert!(ask(&format!("all-{round}"), cents, by), "{round}: {says:?}");
+            paid += 1;
+        }
+    }
+    assert!(paid >= 15, "{paid}");
+    assert!(reasons.len() >= 6, "{reasons:?}");
 }
 
 #[test]
@@ -542,6 +782,25 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         assert_eq!(text(&sample(HOLDER, action).ok(), "state"), state);
     }
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+    let sample_id = uuid();
+    let open_sample = || {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "cards.openBill",
+            &Json::obj([
+                ("id", Json::str(&sample_id)),
+                ("shop", Json::str("Corner Cafe")),
+                ("category", Json::str("5812")),
+                ("minor", Json::str("450")),
+            ]),
+        )
+        .ok()
+    };
+    assert_eq!(text(&open_sample(), "state"), "open");
+    k.db.client().execute("UPDATE bank.test_bills SET expires_at=now()-interval '10 minutes' WHERE id=$1::text::uuid",&[&sample_id]).unwrap();
+    assert_eq!(text(&open_sample(), "state"), "open");
     let id = uuid();
     let request = |minor: &str, include_card: bool| {
         let mut fields = vec![
@@ -803,4 +1062,94 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     assert_eq!(latest.get("received"), Some(&Json::Bool(false)));
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.01");
     assert_eq!(k.held("USDC"), "0");
+}
+
+#[test]
+fn the_everyday_card_has_one_owner_receipt() {
+    use crate::card_ops_kit::{CUSTOMER, call, uuid};
+    let Some(k) = plain() else { return };
+    let order = || {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "cards.issue",
+            &Json::obj([
+                ("cardId", Json::str(uuid())),
+                ("assetId", Json::str("USDC")),
+                ("perAuthorizationLimit", Json::str("100")),
+                ("purpose", Json::str("Everyday")),
+                ("designId", Json::str("dragon")),
+                ("cardType", Json::str("virtual")),
+            ]),
+        )
+        .ok()
+    };
+    let first = order();
+    assert_eq!(text(&first, "id"), text(&order(), "id"));
+}
+
+#[test]
+fn two_edits_keep_the_smaller_limit_in_either_order() {
+    use crate::card_ops_kit::{CUSTOMER, call};
+    let Some(k) = plain() else { return };
+    let id = issue(
+        &k,
+        CardAsk {
+            asset: Some("USDC"),
+            ..Default::default()
+        },
+    );
+    let change = |old: &str, new: &str| {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "cards.changeLimits",
+            &Json::obj([
+                ("cardId", Json::str(&id)),
+                ("purpose", Json::str("Daily")),
+                ("perAuthorizationLimit", Json::str(new)),
+                (
+                    "previous",
+                    Json::obj([
+                        ("purpose", Json::str("Daily")),
+                        ("perAuthorizationLimit", Json::str(old)),
+                    ]),
+                ),
+            ]),
+        )
+    };
+    k.db.client().execute("UPDATE bank.cards SET purpose='Daily',per_authorization_limit=100 WHERE id=$1::text::uuid",&[&id]).unwrap();
+    change("100", "500").ok();
+    assert_eq!(
+        text(&change("100", "10").ok(), "perAuthorizationLimit"),
+        "10"
+    );
+    assert_ne!(change("100", "500").0, 200);
+    change("10", "100").ok();
+    change("100", "10").ok();
+    assert_ne!(change("100", "500").0, 200);
+    let lock = |locked| {
+        k.lock.0.set_lock(
+            HOLDER,
+            svc_bank::transfers::ports::LockState {
+                locked,
+                self_frozen: false,
+                unlocks_at: None,
+            },
+        )
+    };
+    lock(true);
+    assert_ne!(change("10", "50").0, 200);
+    change("10", "9").ok();
+    lock(false);
+    change("9", "10").ok();
+    k.db.client()
+        .execute(
+            "UPDATE bank.cards SET status='frozen',frozen_by='operator' WHERE id=$1::text::uuid",
+            &[&id],
+        )
+        .unwrap();
+    assert_ne!(change("10", "5").0, 200);
 }

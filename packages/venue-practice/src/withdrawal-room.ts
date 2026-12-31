@@ -1,0 +1,124 @@
+import { abs, add, mul, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { leaves, mayLeave, SUB_ACCOUNTS, type Sight } from '@intafaced/spendable';
+import type { UserVenuePosition } from '@intafaced/venue-contracts';
+import type { AccountState, PlacedOrder } from './account.js';
+import type { Market } from './engine.js';
+import { BPS_PER_X } from './market.js';
+import { coinOf } from './coins.js';
+import { WITHDRAWAL_FEE } from './moves.js';
+
+interface Reading {
+  now: number;
+  state: AccountState;
+  positions: readonly UserVenuePosition[];
+  free: Amount;
+  equity: Amount;
+  subAccountsInUse: number;
+  market(symbol: string): Market;
+  fee(m: Market): Amount | null;
+}
+type Account = Sight['account'];
+
+function asOrder({ order, placedAt }: PlacedOrder): Account['orders'][number] {
+  const { trigger, reduceOnly } = order;
+  const role = trigger?.state === 'waiting' && reduceOnly ? trigger.role : null;
+  return {
+    id: order.venueClientOrderId ?? order.venueOrderId ?? '',
+    coin: coinOf(order.symbol) ? order.symbol.replace('-USDC', '/USDC') : order.symbol,
+    side: order.side,
+    kind: !trigger ? 'limit' : role === 'stop_loss' ? 'stop' : role === 'take_profit' ? 'target' : 'unknown',
+    size: order.remaining,
+    price: order.price,
+    trigger: trigger?.price ?? null,
+    triggersLimit: Boolean(trigger) && order.type !== 'market',
+    closesOnly: reduceOnly,
+    placedAtMs: placedAt.getTime(),
+  };
+}
+
+function accountOf({ state, positions, now, equity, subAccountsInUse }: Reading): Account {
+  return {
+    atMs: now,
+    dollarsAtMs: now,
+    terms: {
+      role: 'person',
+      marginMode: 'one for all',
+      dollars: state.booked,
+      loans: ZERO,
+      fullMarkets: [],
+      subAccountsInUse,
+      tradingKeys: [...state.agents.values()].map((a) => ({ id: a.address, name: a.name, untilMs: a.validUntil?.getTime() ?? null })),
+    },
+    slicedOrders: [],
+    orders: [...state.orders.values()].filter((o) => !o.order.waitsForEntry).map(asOrder),
+    places: [
+      {
+        list: '',
+        equity,
+        positions: positions.map((p) => ({
+          coin: p.symbol,
+          side: p.side,
+          size: p.size,
+          value: mul(p.size, p.markPrice),
+          profit: p.unrealisedPnl,
+          margin: p.marginMode === 'isolated' ? add(p.margin, p.unrealisedPnl) : p.margin,
+          marginOwn: p.marginMode === 'isolated',
+          leverage: p.leverageBps / BPS_PER_X,
+          forcedClose: p.liquidationPrice.known ? p.liquidationPrice.value : null,
+        })),
+      },
+    ],
+  };
+}
+
+/** Read the very state being debited. No network calls or intervening writes between this judgment and the debit. */
+export function withdrawalRoom(read: Reading, out: Amount) {
+  const { state, now, market, fee, free } = read;
+  if (state.liquidating.size) return null;
+  // The exchange knows its own owner-approved keys and separately funded strategies.
+  // The debit can never touch a strategy balance. The venue has reserved unpaid hours in free.
+  const known = new Set([...state.agents.values()].map((a) => a.address));
+  known.add(SUB_ACCOUNTS);
+  const sight: Sight = {
+    account: accountOf(read),
+    until: now + 86_400_000,
+    known,
+    look: {
+      now,
+      market(coin) {
+        const m = market(coin);
+        const rate = fee(m);
+        if (rate === null) return null;
+        return {
+          coin,
+          sizeDecimals: m.szDecimals,
+          ownMarginOnly: m.onlyIsolated,
+          takerRate: rate / 10000n,
+          kind: null,
+          money: 'USDC',
+          steps: m.tiers.map((t) => ({ from: t.fromNotional, maxLeverage: t.maxLeverageBps / BPS_PER_X })),
+        };
+      },
+      live(coin) {
+        const m = market(coin);
+        if (!m.fresh.prices || m.away || !m.prices) return null;
+        const { mark, oracle, funding } = m.prices;
+        return { mark, index: oracle, funding: funding ?? ZERO, change: null };
+      },
+      mark: (coin) => market(coin).prices?.mark ?? null,
+    },
+    pricedAt: (coin) => market(coin).prices?.at.getTime() ?? null,
+    book(coin) {
+      const { book, fresh } = market(coin);
+      const p = state.positions.get(coin);
+      if (!book || !fresh.book || !p) return null;
+      const depth = (p.size > ZERO ? book.bids : book.asks).reduce((sum, l) => add(sum, l.size), ZERO);
+      if (depth < abs(p.size)) return null;
+      return { coin, bids: book.bids, asks: book.asks, atMs: book.at.getTime() };
+    },
+  };
+  const way = { free, fee: WITHDRAWAL_FEE, least: null, most: null };
+  if (mayLeave(sight, way, out)) return { allowed: true };
+  const { amount, reason } = leaves(sight, way);
+  return amount === null ? null : { allowed: false, most: amount, why: reason?.words.replaceAll('-PERP', '') ?? null };
+}

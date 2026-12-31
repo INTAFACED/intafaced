@@ -72,6 +72,7 @@ it('only reports a signed, completed withdrawal for the matching practice accoun
     );
   expect(await check()).toMatchObject({ owner: 'alice', nonce: '12', amount: '22.5', txHash: 'settled' });
   expect(await check({}, 'bob')).toBeNull();
+  expect(await check({}, 'alice', { ...action, businessKey: key + ':retry:2' })).toMatchObject({ txHash: 'settled' });
   for (const wrong of [
     { nonce: '13' },
     { destination: 'elsewhere' },

@@ -23,7 +23,7 @@ use svc_bank::cards::terms::PartnerTerms;
 use svc_bank::cards::{Settings as CardSettings, Wiring as CardsWiring};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::transfers::step_up::payload_hash;
-use svc_bank::transfers::{Approvals, Settings as TransfersSettings, Wiring as TransfersWiring};
+use svc_bank::transfers::{Approvals, Settings as TransfersSettings};
 
 use support::TestDb;
 
@@ -135,7 +135,7 @@ fn bank(db: &TestDb, s: Setup) -> BankDoor {
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
-    let mut transfers = TransfersWiring::none();
+    let mut transfers = support::open_accounts();
     if let Some(identity) = s.step_up {
         transfers.approvals = Box::new(identity);
         transfers.settings = TransfersSettings {

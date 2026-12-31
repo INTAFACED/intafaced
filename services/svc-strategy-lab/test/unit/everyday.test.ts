@@ -113,6 +113,28 @@ describe('how people say it', () => {
     expect(refused('Buy BTC when price falls 5% in a day, sell when it is above it, stop 3%')).toContain('what "it" is');
   });
 
+  it.each([
+    ['SOL $ buy when volume is higher than yesterday, stop 3%', 'the volume against that of the day before'],
+    ['ETH $ buy when volume is lower than the day before, stop 4%', 'the volume against that of the day before'],
+    ["BTC $ buy when it closes in the bottom 10% of the day's range, sell after 3 hours, stop 3%", 'the range of a day'],
+    ["ETH $ buy when it closes in the top 15% of the day's range, stop 4%", 'the range of a day'],
+    ['BTC $ buy after a red day, stop 3%', 'each day by itself'],
+    ["ETH $ buy if it's the third red day, stop 6%", 'each day by itself'],
+  ])('says that it needs day candles, where shorter ones were named: %s', (idea, what) => {
+    for (const length of ['15m', '1h', '4h']) {
+      const no = refused(idea.replace('$', length));
+      expect(no).toContain(what);
+      // No words of theirs are quoted as the fault: only the length of the candles is.
+      expect(no).toMatch(/needs candles of one day$/);
+    }
+    // Chosen beside the words, it is the same.
+    expect(() => draftFrom({ from: 'words', text: idea.replace('$ ', ''), settings: { interval: '1h' } })).toThrow(
+      expect.objectContaining({ detail: expect.stringContaining('needs candles of one day') }),
+    );
+    // What it asks for is true: on those candles the same words are an idea.
+    expect(meant(idea.replace('$', '1d').replace('3 hours', '3 days')).interval).toBe('1d');
+  });
+
   it('says what it filled in: "today", and an entry without a side', () => {
     expect(words('buy HYPE if its down 8% today and sell it up 5%, stop 8%').notes.map((n) => n.why)).toContain(
       '"Today" was read as the last 24 hours.',

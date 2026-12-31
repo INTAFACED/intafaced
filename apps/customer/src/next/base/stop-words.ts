@@ -22,6 +22,9 @@ export const isShortSide = (side: ExitSide | null | undefined): boolean => side 
 /** Lowercase noun: "auto-sell" for longs/coins, "auto-close" for shorts. */
 export const stopNoun = (side?: ExitSide | null): 'auto-sell' | 'auto-close' => (isShortSide(side) ? 'auto-close' : 'auto-sell');
 
+/** What ends these trades, by name: "auto-sell", or "auto-sell or auto-close" where some are short. Empty: there are none. */
+export const stopNouns = (sides: readonly Side[]): string => [...new Set(sides.map(stopNoun))].sort().reverse().join(' or ');
+
 /** Capitalized noun: "Auto-sell" for longs/coins, "Auto-close" for shorts. */
 export const stopCap = (side?: ExitSide | null): 'Auto-sell' | 'Auto-close' => (isShortSide(side) ? 'Auto-close' : 'Auto-sell');
 

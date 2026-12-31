@@ -124,7 +124,7 @@ fn id(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 impl<'a> Event<'a> {
-    fn read(v: &'a Json, raw: &'a str) -> Option<Self> {
+    pub(super) fn read(v: &'a Json, raw: &'a str) -> Option<Self> {
         let card = field(v, "card")?;
         let key = field(v, "id")?;
         let kind = field(v, "is")?;

@@ -3,13 +3,24 @@ import { keccak256Text } from '../../../../features/protocol/wallet/address';
 import { BANK_CARDS_OPEN_BILL, BANK_CARDS_TILL_READY } from '@intafaced/contracts/bank-cards-2-procedures';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 
-/** The same test purchase on every device and after loss of a response. */
-export function cafeBill(user: string, card: string) {
-  const hex = keccak256Text(JSON.stringify(['test-cafe', user, card])).replace(/^0x/, '');
+function reference(fields: string[]) {
+  const hex = keccak256Text(JSON.stringify(fields)).replace(/^0x/, '');
+  return [hex.slice(0, 8), hex.slice(8, 12), '4' + hex.slice(13, 16), '8' + hex.slice(17, 20), hex.slice(20, 32)].join('-');
+}
+export function starterId(user: string) {
+  return reference(['first-card', user]);
+}
+
+// Previewing the purchase must never create a bill or reserve Spending.
+function cafeOffer() {
+  return { shop: 'Corner Cafe', minor: '450' };
+}
+
+/** A single cafe receipt follows the account across cards and devices. */
+export function cafeBill(user: string, attempt = 'first') {
   return {
-    id: [hex.slice(0, 8), hex.slice(8, 12), '4' + hex.slice(13, 16), '8' + hex.slice(17, 20), hex.slice(20, 32)].join('-'),
-    shop: 'Test Cafe',
-    minor: '450',
+    id: reference(['test-cafe', user, attempt]),
+    ...cafeOffer(),
     category: '5812',
   };
 }
@@ -26,10 +37,11 @@ export function trial({ api, userId, moved }: Pick<CheckoutDeps, 'api' | 'userId
   }
   return {
     tillReady,
+    trial: cafeOffer,
     async tryOut(cardId: string) {
       const user = userId.read();
       if (!user || !(await tillReady()) || user !== userId.read()) throw new Error('The test till isn’t available.');
-      const terms = cafeBill(user, cardId);
+      const terms = cafeBill(user);
       const opened = await api().call(BANK_CARDS_OPEN_BILL, terms);
       if (
         userId.read() !== user ||
@@ -41,14 +53,14 @@ export function trial({ api, userId, moved }: Pick<CheckoutDeps, 'api' | 'userId
         opened.data.category !== terms.category
       )
         throw new Error('Couldn’t confirm the test bill.');
-      if (opened.data.state === 'expired') throw new Error('This test bill expired.');
+      if (opened.data.state === 'expired') throw new Error('This test bill expired. Check your card activity before trying again.');
       if (['paid', 'refunded', 'partially_refunded'].includes(opened.data.state)) {
         moved();
         return;
       }
       const receipt = await payAndFollow({ api, userId, moved }, terms, cardId);
-      if (!['paid', 'declined'].includes(receipt.state))
-        throw new Error('The till is still checking. See your card activity before trying again.');
+      if (receipt.state === 'declined') throw new Error('The test purchase was declined. Check your card activity before trying again.');
+      if (receipt.state !== 'paid') throw new Error('The till is still checking. See your card activity before trying again.');
     },
   };
 }

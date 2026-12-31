@@ -10,10 +10,10 @@ import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiResult } from '../../../shared/api';
 import type { Dec } from '../../plug';
-import type { AloneStarted, AloneStep } from '../../plug/alone';
+import type { AloneStarted, AloneTell } from '../../plug/alone';
 import type { Store } from '../store';
 import type { Venue } from '.';
-import { wrongWith, type Allowed } from './may-sign';
+import { movesInto, wrongWith, type Allowed } from './may-sign';
 import { isLost, isSaid, OTHER, OVER, SILENT, type Failure } from './said';
 
 export type Signature = z.input<typeof strategyRunSignedSchema>;
@@ -94,7 +94,7 @@ export function createSigning({ userId, address, venue: venueNow, sign: signs, w
   const messageOf = (owner: string, sign: { readonly actionKey: string; readonly digest: string }): string =>
     [owner, sign.actionKey, sign.digest].join(' ');
 
-  async function start(one: Start, tell: (now: AloneStep) => void): Promise<AloneStarted> {
+  async function start(one: Start, tell: AloneTell): Promise<AloneStarted> {
     const [user, owner, venue] = [userId.read(), address.read(), venueNow()];
     let { begun } = one;
     if (user === null) return no('Sign in first.', begun);
@@ -172,7 +172,7 @@ export function createSigning({ userId, address, venue: venueNow, sign: signs, w
               ? { step: 'move_money', account, most: one.money }
               : { step: 'let_it_trade', account };
       if (!allowed) return no('What your wallet would sign isn’t what you were shown. Nothing was signed.', begun);
-      tell(sign.step);
+      tell(sign.step, sign.step === 'move_money' ? (movesInto(sign.typedData as Parameters<typeof movesInto>[0]) ?? undefined) : undefined);
       const by = await signed(sign.typedData, allowed, { owner, venue, so: 'it doesn’t trade' });
       if ('words' in by) return no(by.words, begun);
       if (changed()) return no(OTHER, begun);

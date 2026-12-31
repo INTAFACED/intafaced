@@ -45,6 +45,8 @@ export interface AloneAsk {
 }
 
 export type AloneStep = 'open_account' | 'app_fee' | 'move_money' | 'let_it_trade';
+/** `goesIn`: with `move_money`, the amount in the very message that the wallet signs. It is less than their money where some lies in the account already. */
+export type AloneTell = (now: AloneStep, goesIn?: Dec) => void;
 export type AloneStarted =
   | { readonly is: 'trades'; readonly id: string }
   /** `begun`: something of it stands already, and the same press goes on from there. */
@@ -175,6 +177,7 @@ export interface AloneNow {
   readonly off: boolean;
   /** The same for what trades. With `off` false, a payment goes on or couldn't be read, or a trade is open that only their wallet can close. */
   readonly tradesNothing: boolean;
+  readonly hasAssistantAccess?: boolean;
   readonly pays: readonly AlonePays[];
   readonly acts: readonly AloneActs[];
   /** What couldn't be read, as it is called: something of it may still trade. */
@@ -194,11 +197,16 @@ export interface AlonePart {
   readonly runs: Live<readonly AloneRun[]>;
   /** What lies in the accounts of these ideas. The total has it as a place of its own (`live/money/ideas.ts`). Null: nothing. `worth` null: it can't be read right now. */
   readonly money: Live<{ readonly worth: Dec | null; readonly trades: boolean } | null>;
+  /**
+   * What lies in each account that the next idea of the open wallet can take over, because the idea before it is over and holds nothing. Our service
+   * takes the one with the most that isn't more than was asked for. Null: that one can't be read. Empty: a new account is opened.
+   */
+  readonly free: Live<readonly (Dec | null)[]>;
   result(id: string): Live<AloneResult>;
   /** What was begun for this test and isn't done, with everything they said. Null: nothing. */
   begun(test: string): AloneAsk | null;
   /** One signature after the other. `step`: which one the wallet is asked for now. */
-  start(ask: AloneAsk, step: (now: AloneStep) => void): Promise<AloneStarted>;
+  start(ask: AloneAsk, step: AloneTell): Promise<AloneStarted>;
   /** Ends it for good. `closes`: what it holds is closed, and otherwise stays with its stop at the exchange. */
   stop(id: string, closes: boolean): Promise<AloneAnswer>;
   /** Ends at once whatever we can end ourselves. What is left stands in `now`. */

@@ -360,3 +360,26 @@ test('a total saved before Spaces were recorded still loads once and the next sa
   await w.pass();
   assert.deepEqual(w.kept().commitments.spaces, [['rent', '50']]);
 });
+
+test('one person whose money cannot be put back now keeps nobody else waiting', async (t) => {
+  const w = await world(t);
+  const other = randomUUID();
+  const OTHER = `0x${'7'.repeat(40)}`;
+  remember(w.state, OTHER, { user: other, usd: 0n, spending: 20_000_000n });
+  remember(w.state, WALLET, { user: w.user, usd: 0n, spending: 80_000_000n });
+  let refuses = true;
+  const given = [];
+  const door = async (route, body) => {
+    if (body.owner === w.user) return w.bank.door(route, body);
+    if (refuses) return { status: 404, json: {} };
+    if (route === '/fund') given.push(body.amount);
+    return route === '/standing' ? { status: 404, json: {} } : { status: 200, json: {} };
+  };
+  await assert.rejects(w.pass({ partner: async () => door }), /filled account 1: the TEST partner refused \/set: 404/);
+  assert.equal(w.bank.free, 80_000_000n);
+  // The next pass gives it to them, and nobody gets theirs twice.
+  refuses = false;
+  await w.pass({ partner: async () => door });
+  assert.deepEqual(given, ['20.000000']);
+  assert.equal(await w.all(), 80_000_000n);
+});

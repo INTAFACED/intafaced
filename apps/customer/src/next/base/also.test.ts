@@ -61,6 +61,34 @@ it('names what goes on by itself, and what could not be read', () => {
   );
   expect(alsoWords(alsoOf({}))).toBe('');
 });
+// Catches: "Your idea goes on by itself." after Freeze everything, while its trade waited for the wallet (beta, 31 Dec 2026).
+it('says of a stopped idea what is still open, and never that it goes on', () => {
+  const held = { side: 'long', size: '1', coin: 'TEST', stop: { at: '9', loss: '2.5' } } as const;
+  const over = { state: 'over', holds: [held] } as const;
+  const words = (...some: Partial<AloneRun>[]) => alsoWords(alsoOf({ runs: read(some.map(run)) }));
+  const ended = { until: 1, over: true, renews: true };
+  expect(words({ ...over, needsThem: true })).toBe('Your idea is stopped, and only your wallet can close its open trade.');
+  expect(words(over)).toBe('Your idea is stopped, and its trade is still open.');
+  expect(words({ ...over, closing: true })).toBe('Your idea is stopped, and still closes what it holds.');
+  // An order that has no answer may still open something, so that comes before what it holds.
+  expect(words({ ...over, leaving: true, needsThem: true })).toBe('Your idea is stopped, and its last order has no answer yet.');
+  expect(words({ holds: [held], permission: ended })).toBe('Your idea opens nothing until you let it go on.');
+  expect(words({ permission: { ...ended, over: false } })).toBe('Your idea goes on by itself.');
+  expect(words({}, { ...over, needsThem: true })).toBe(
+    'One of your ideas goes on by itself. One of your ideas is stopped, and only your wallet can close its open trade.',
+  );
+  expect(words({ ...over, needsThem: true }, { ...over, needsThem: true })).toBe(
+    '2 of your ideas are stopped, and only your wallet can close their open trades.',
+  );
+  expect(words({ state: 'over' })).toBe('');
+});
+it('counts one whose permission ended by its stop, because it can’t stop itself', () => {
+  const permission = { until: 1, over: true, renews: true };
+  const held = { side: 'long', size: '1', coin: 'TEST', stop: { at: '9', loss: '12.5' } } as const;
+  expect(most({ permission, holds: [held] })).toBe('12.5');
+  expect(most({ permission, holds: [{ ...held, stop: null }] })).toBe(null);
+  expect(most({ permission: { ...permission, over: false }, holds: [held] })).toBe('10');
+});
 /** A trader they copy trades by itself as well, and is no idea of theirs. */
 const copy = (some: Partial<AloneRun> = {}): AlsoRun => ({ ...run({ id: 'c1', ...some }), coin: null, what: 'copy' });
 // Catches: "Nothing goes on" and "You can go" beside a copied trader that trades, or one that is called an idea of theirs.
@@ -68,6 +96,14 @@ it('names a copied trader for what it is, with what it can lose, what it holds b
   const words = (...runs: AlsoRun[]) => alsoWords(alsoOf({ runs: read(runs) }));
   expect(words(copy())).toBe('Your copied trader goes on by itself.');
   expect(words(run(), copy(), copy())).toBe('Your idea and 2 of your copied traders go on by themselves.');
+  // One that is stopped is said apart, each by its own name.
+  const over = { state: 'over', holds: [{ side: 'long', size: '1', coin: 'TEST', stop: { at: '9', loss: '2.5' } }] } as const;
+  expect(words(run(), copy({ ...over, needsThem: true }))).toBe(
+    'Your idea goes on by itself. Your copied trader is stopped, and only your wallet can close its open trade.',
+  );
+  expect(words(copy(), copy(over), run({ ...over }))).toBe(
+    'One of your copied traders goes on by itself. Your idea is stopped, and its trade is still open. One of your copied traders is stopped, and its trade is still open.',
+  );
   expect(ideasMost(alsoOf({ runs: read([run(), copy({ made: { today: '-4', total: '-4', worth: '496', at: 1 } })]) }))).toBe('16');
   const held = { side: 'long', size: '1', coin: 'TEST', stop: null } as const;
   expect(walkBeside(GO, alsoOf({ runs: read([copy({ holds: [held] })]) }))).toMatchObject({

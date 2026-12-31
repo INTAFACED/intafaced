@@ -1,3 +1,4 @@
+import { endAccess } from './end-access.js';
 import type { Queryable } from '@intafaced/db';
 import type { ApiKeyRevokedBy } from '@intafaced/contracts/api-keys';
 
@@ -39,26 +40,6 @@ export async function revokeAllApiKeys(
   if (named !== principal) {
     return { userId: named, revoked: 0 };
   }
-  const rows =
-    cause === 'support'
-      ? await sql<Array<{ id: string }>>`
-          UPDATE api_keys
-          SET revoked = true, revoked_at = now(), revoked_cause = 'support'
-          WHERE user_id = ${named} AND revoked = false
-          RETURNING id
-        `
-      : cause === 'delegate'
-        ? await sql<Array<{ id: string }>>`
-          UPDATE api_keys
-          SET revoked = true, revoked_at = now(), revoked_cause = 'delegate'
-          WHERE user_id = ${named} AND revoked = false
-          RETURNING id
-        `
-        : await sql<Array<{ id: string }>>`
-          UPDATE api_keys
-          SET revoked = true, revoked_at = now(), revoked_cause = 'owner'
-          WHERE user_id = ${named} AND revoked = false
-          RETURNING id
-        `;
-  return { userId: named, revoked: rows.length };
+  const ended = await endAccess(sql, named, { kind: 'keys', cause });
+  return { userId: named, revoked: ended.keys };
 }

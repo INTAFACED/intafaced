@@ -10,6 +10,7 @@ export function aloneLater(part: Later<AlonePart>): AlonePart {
     now: part.live((now) => now.now),
     runs: part.live((now) => now.runs),
     money: part.live((now) => now.money),
+    free: part.live((now) => now.free),
     result: perKey((id) => part.live((now) => now.result(id))),
     begun: (test) => part.here()?.begun(test) ?? null,
     start: async (ask, step) => (await here())?.start(ask, step) ?? { is: 'no', words: UNSENT.words, begun: false },

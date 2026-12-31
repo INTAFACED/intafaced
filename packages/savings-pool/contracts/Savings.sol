@@ -7,6 +7,7 @@ interface IDollars {
     function balanceOf(address account) external view returns (uint256);
     function transferFrom(address from, address to, uint256 amount) external returns (bool);
     function approve(address spender, uint256 amount) external returns (bool);
+    function allowance(address owner, address spender) external view returns (uint256);
     function permit(address owner, address spender, uint256 value, uint256 deadline, uint8 v, bytes32 r, bytes32 s) external;
 }
 
@@ -14,6 +15,7 @@ interface IDollars {
 interface IPool {
     function asset() external view returns (address);
     function balanceOf(address account) external view returns (uint256);
+    function allowance(address owner, address spender) external view returns (uint256);
     function deposit(uint256 assets, address receiver) external returns (uint256 shares);
     function withdraw(uint256 assets, address receiver, address owner) external returns (uint256 shares);
     function redeem(uint256 shares, address receiver, address owner) external returns (uint256 assets);
@@ -81,6 +83,7 @@ contract Savings {
     error Busy();
     error NotTheRunner(address caller);
     error NotSigned();
+    error NotAllowed(address token);
     error TooLate(uint256 end);
     error PlanOver(uint256 lowest);
     error RunDone(bytes32 run);
@@ -115,6 +118,9 @@ contract Savings {
     function allow(address person, address pool, uint256 deadline, Permit calldata forDollars, Permit calldata forShares) external {
         try dollars.permit(person, address(this), type(uint256).max, deadline, forDollars.v, forDollars.r, forDollars.s) {} catch {}
         try IPool(pool).permit(person, address(this), type(uint256).max, deadline, forShares.v, forShares.r, forShares.s) {} catch {}
+        // A permit that ran out of gas would look like one that was handed in before, and whoever estimates the gas for this would never notice.
+        if (dollars.allowance(person, address(this)) < 1 << 255) revert NotAllowed(address(dollars));
+        if (IPool(pool).allowance(person, address(this)) < 1 << 255) revert NotAllowed(pool);
     }
 
     /// @notice From here on no plan up to this number puts money in. What is inside stays theirs, and can still be brought back.

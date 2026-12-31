@@ -203,6 +203,7 @@ fn bank(db: &TestDb, ledger: &Book, o: &Owner) -> Bank {
         store: db.store(),
     })
     .unwrap()
+    .with_transfers(support::open_accounts())
     .with_partner(PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),

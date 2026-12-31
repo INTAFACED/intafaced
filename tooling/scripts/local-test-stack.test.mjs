@@ -276,6 +276,10 @@ async function servesOnlyTheBuild() {
         assert.deepEqual(await get(name), { status: 200, text: '<html>walk away</html>', policy: ownPolicy }, name);
       for (const name of ['/walk-away.html', '/walk-away/', '/walk-away/more'])
         assert.deepEqual(await get(name), { status: 404, text: '', policy: ownPolicy }, name);
+      const pay = async () => (({ status, text }) => ({ status, text }))(await get('/pay/abcdefghijkl'));
+      assert.deepEqual(await pay(), { status: 404, text: '' }, 'a build without the page of a link never shows the app there');
+      writeFileSync(join(good, 'pay.html'), '<html>pay</html>');
+      assert.deepEqual(await pay(), { status: 200, text: '<html>pay</html>' });
     } finally {
       server.kill('SIGTERM');
     }

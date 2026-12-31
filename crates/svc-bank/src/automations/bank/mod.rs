@@ -199,6 +199,10 @@ impl Bank {
         {
             return Err(invalid());
         }
+        crate::partner::door::fits_a_day(
+            "USDC",
+            service_kit::money::Amount::from_scaled(i128::from(debit) * orders::CENT),
+        )?;
         let price = self.price(d, user, payee, v("minor"))?;
         if field(&price, "debit")? != v("debit")
             || field(&price, "currency")? != currency

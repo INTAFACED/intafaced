@@ -183,6 +183,16 @@ export function walkAwayPage(env: Record<string, string | undefined>): Plugin {
   );
 }
 
+/** Whoever pays by a link has no account and none of the app, so the page behind it (`/pay/…`) holds nothing of it but the glass. */
+export function payPage(env: Record<string, string | undefined>): Plugin {
+  return ownPage(
+    'intafaced-pay-page',
+    'pay.html',
+    () => [stripContracts(env), noNodeBuiltins(), noAccountReader(), testBanner(env)],
+    env.LOCAL_STACK_FAST_FRONT === '1',
+  );
+}
+
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ['VITE_', 'INTAFACED_']), ...process.env };
   assertLocalTestBuildAllowed(mode, env);
@@ -200,6 +210,7 @@ export default defineConfig(({ mode }) => {
       testBanner(env),
       hostDispatchReceipt(),
       walkAwayPage(env),
+      payPage(env),
     ],
     worker: { plugins: () => [noNodeBuiltins(), noAccountReader()] },
     server: {

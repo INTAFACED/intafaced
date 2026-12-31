@@ -19,24 +19,28 @@ export const ALONE_CALLED = [
 ];
 export const ALONE_ALSO = 'strategies ideas running bots automatic repeated buys agents assistants off panic halt';
 
+/** `run`: the one idea at work that somebody came for, by its number. */
+type Asked = { readonly list: boolean; readonly run?: string };
 let asked = 0,
-  last: { readonly list: boolean } | null = null;
+  last: Asked | null = null;
 const watchers = new Set<() => void>();
-const came = (list: boolean): void => {
-  last = { list };
+const came = (to: Asked): void => {
+  last = to;
   for (const tell of watchers) tell();
 };
 /** Which page of the lab somebody came for. The room stays as they left it, so whoever comes for one of its pages by name says which. */
 export const aloneAsked = {
   /** How often somebody came for the list. */
   read: (): number => asked,
-  /** The last ask: for the list, or for the page where an idea is tested. Another one every time. Null: nobody asked yet. */
-  last: (): { readonly list: boolean } | null => last,
+  /** The last ask: for the list, for one idea at work, or for the page where an idea is tested. Another one every time. Null: nobody asked yet. */
+  last: (): Asked | null => last,
   watch: (tell: () => void): (() => void) => (watchers.add(tell), () => void watchers.delete(tell)),
   ask(): void {
     asked++;
-    came(true);
+    came({ list: true });
   },
   /** They came for the page where an idea is tested, so the list doesn't stay over it. */
-  test: (): void => came(false),
+  test: (): void => came({ list: false }),
+  /** A message about one idea at work led here. */
+  run: (id: string): void => came({ list: false, run: id }),
 };

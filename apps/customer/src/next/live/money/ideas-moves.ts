@@ -27,12 +27,16 @@ export function countsIdeas(part: AlonePart): AlonePart {
   return {
     ...part,
     async start(ask, step) {
-      const money = movesToIdea(`idea-in:${ask.id}`, ask.money);
-      const end = await part.start(ask, (now) => {
-        if (now === 'move_money') money.leaves();
-        step(now);
+      let money: ReturnType<typeof movesOf> | null = null;
+      const end = await part.start(ask, (now, much) => {
+        if (now === 'move_money') {
+          // Some of it can lie in the account already, and only the rest leaves theirs.
+          money = movesToIdea(`idea-in:${ask.id}`, much ?? ask.money);
+          money.leaves();
+        }
+        step(now, much);
       });
-      money.ends(end.is === 'trades');
+      (money as ReturnType<typeof movesOf> | null)?.ends(end.is === 'trades');
       return end;
     },
     async bringBack(id, closes) {

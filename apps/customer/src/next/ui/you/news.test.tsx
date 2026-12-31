@@ -3,7 +3,7 @@ import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Inbox, Message } from '../../plug/markets.ts';
-import type { Plug } from '../../plug.ts';
+import type { Market, Plug } from '../../plug.ts';
 import { HouseIs } from '../columns/kit.tsx';
 import { News } from './news.tsx';
 
@@ -144,4 +144,36 @@ it('leads from an answer about a trader to that very answer', async () => {
   expect(rows.map((one) => one.querySelector('b')?.textContent)).toEqual(['Notice ready']);
   await act(async () => rows[0]!.click());
   expect([leave.mock.calls, open.mock.calls]).toEqual([[[{ room: 'follow', part: 'l2' }]], []]);
+});
+
+// Catches: "your idea has stopped trading" that opens the page of its coin, where nothing says why it stopped.
+it('leads from a message about an idea at work to that idea, and not to its coin', async () => {
+  const leave = vi.fn(),
+    open = vi.fn(),
+    list = [{ ...note('ended', 'order'), market: 'BTC-PERP', idea: 'r1' }],
+    now = { is: 'known' as const, value: partial<Inbox>({ list, unread: 1 }), at: 0 },
+    inbox = {
+      ...partial<NonNullable<Plug['daily']>['inbox']>({ mark: async () => ({ done: true as const }), older: async () => false }),
+      read: () => now,
+      watch: () => () => undefined,
+    },
+    markets = { is: 'known' as const, value: [partial<Market>({ id: 'BTC-PERP', base: 'BTC' })], at: 0 },
+    none = { is: 'loading' as const },
+    house = partial<NonNullable<ComponentProps<typeof HouseIs.Provider>['value']>>({
+      leave,
+      plug: partial<Plug>({
+        daily: partial<NonNullable<Plug['daily']>>({ inbox, asset: () => ({ read: () => none, watch: () => () => undefined }) }),
+        markets: { read: () => markets, watch: () => () => undefined },
+        alone: partial<NonNullable<Plug['alone']>>({}),
+      }),
+    });
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={house}>
+        <News open={open} />
+      </HouseIs.Provider>,
+    ),
+  );
+  await act(async () => document.querySelector<HTMLButtonElement>('button.y-one')!.click());
+  expect([leave.mock.calls, open.mock.calls]).toEqual([[[{ room: 'lab', part: 'r1' }]], []]);
 });

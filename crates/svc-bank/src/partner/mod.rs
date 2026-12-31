@@ -1,6 +1,7 @@
 pub mod cash_leg;
 pub mod custody;
 pub mod desks;
+pub mod door;
 pub mod journal;
 pub mod pay_in;
 pub mod record;
@@ -931,6 +932,8 @@ impl State {
                 ),
             ));
         }
+        self.known(&person)?;
+        self.within_today(&req.from, total, now)?;
         let fees = fees_account(&req.from.asset_id);
         let mut m = self.book.made(&req.key, &req.from, &to, req.amount, now);
         m.sent_to = Some(req.sent_to.clone());
@@ -1014,22 +1017,10 @@ impl State {
         asset_id: &str,
         now: Instant,
     ) -> Result<SendLimits, Refusal> {
-        let day_start = now.0.div_euclid(86_400_000).saturating_mul(86_400_000);
-        let mut used: Amount = Amount::ZERO;
-        for m in self.book.person(user_id) {
-            if m.from.user_id == user_id
-                && m.to.user_id != user_id
-                && !is_card_move(&m.from, &m.to)
-                && m.from.asset_id == asset_id
-                && m.moved_at.0 >= day_start
-            {
-                used = add(used, m.amount)?;
-            }
-        }
         Ok(SendLimits {
             asset_id: asset_id.to_owned(),
             daily_send: fixed(DAILY_SEND),
-            used_today: used,
+            used_today: self.left_today(user_id, asset_id, now)?,
             send_fee: self
                 .board
                 .read(user_id, |s| s.fee == "known")
@@ -1065,6 +1056,10 @@ impl State {
                 "rail.bank",
                 format!("An {rail} payment needs rail.bank. It is switched off in this build."),
             ));
+        }
+        if !booked && !self.down(&req.from.user_id) {
+            self.known(&req.from.user_id)?;
+            self.within_today(&req.from, req.amount, now)?;
         }
         if self.payments.len() >= MAX_MOVES {
             return Err(partner_down());
@@ -1238,37 +1233,6 @@ impl State {
                 .collect(),
             moves: self.book.person(user_id).to_vec(),
         }
-    }
-
-    pub fn card_available(&self, user_id: &str, asset_id: &str) -> Option<Amount> {
-        if self.book.behind {
-            return None;
-        }
-        self.book.holding(&AccountRef::main(user_id, asset_id))
-    }
-
-    pub fn card_move(
-        &mut self,
-        key: &str,
-        step: CardStep,
-        user_id: &str,
-        asset_id: &str,
-        amount: Amount,
-        now: Instant,
-    ) -> Result<(), Refusal> {
-        if amount <= Amount::ZERO || self.book.by_key(key).is_some() {
-            return Ok(());
-        }
-        let main = AccountRef::main(user_id, asset_id);
-        let holds = card_holds_account(asset_id);
-        let network = card_network_account(asset_id);
-        let (from, to) = match step {
-            CardStep::Hold => (&main, &holds),
-            CardStep::Release => (&holds, &main),
-            CardStep::Capture => (&holds, &network),
-            CardStep::Refund => (&network, &main),
-        };
-        self.book.transfer(key, from, to, amount, now).map(|_| ())
     }
 
     pub fn balances(&mut self, user_id: &str, now: Instant) -> Vec<Balance> {
@@ -1531,7 +1495,7 @@ mod tests {
         let t = Instant(1_700_000_000_000);
         let p = TestPartner::new().unwrap();
         let mut s = p.lock();
-        assert_eq!(s.card_available("ada", "USDC"), None);
+        assert_eq!(s.card_available("ada", "USDC", t), None);
         s.fund(
             "ada",
             &Funding {
@@ -1542,7 +1506,7 @@ mod tests {
             t,
         )
         .unwrap();
-        assert_eq!(s.card_available("ada", "USDC"), Some(amt("400")));
+        assert_eq!(s.card_available("ada", "USDC", t), Some(amt("400")));
         let steps = [
             ("card.partner.hold:a", CardStep::Hold, "20", "380"),
             ("card.partner.hold:a", CardStep::Hold, "20", "380"),
@@ -1556,7 +1520,7 @@ mod tests {
         for (key, step, amount, main) in steps {
             s.card_move(key, step, "ada", "USDC", amt(amount), t)
                 .unwrap();
-            assert_eq!(s.card_available("ada", "USDC"), Some(amt(main)), "{key}");
+            assert_eq!(s.card_available("ada", "USDC", t), Some(amt(main)), "{key}");
         }
         assert_eq!(s.book.amount(&card_holds_account("USDC")), Amount::ZERO);
         assert_eq!(s.book.amount(&card_network_account("USDC")), amt("20"));

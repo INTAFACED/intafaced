@@ -696,7 +696,7 @@ mod tests {
         (rail, partner)
     }
     fn has(p: &TestPartner) -> String {
-        format_amount(p.lock().card_available("ada", ASSET).unwrap())
+        format_amount(p.lock().card_available("ada", ASSET, now()).unwrap())
     }
     fn now() -> Instant {
         Instant(1_700_000_000_000)
@@ -740,7 +740,7 @@ mod tests {
         rail.poll(&partner, now).unwrap();
         let (coming, free) = rail
             .arriving("ada", || {
-                partner.lock().card_available("ada", ASSET).unwrap()
+                partner.lock().card_available("ada", ASSET, now()).unwrap()
             })
             .unwrap();
         assert_eq!(format_amount(free), "2");
