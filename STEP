@@ -1,11 +1,1 @@
-const q=p2.page;
-await kit.wait(12000);
-await q.goto('https://app.local-test.invalid/uc/account'); await kit.wait(1500);
-await q.getByRole('button',{name:/^Freeze everything/}).click(); await kit.wait(700);
-await q.getByLabel(/^Your password/).last().fill(p2.who.password);
-await q.getByRole('button',{name:'Hold to freeze'}).click({delay:1700}); await kit.wait(3500);
-print(q.url(), (await kit.pressable(q)).slice(0,300));
-await kit.clock(new Date(T0+7*86400e3-15000).toISOString()); print(new Date().toISOString());
-await kit.wait(25000);
-await kit.signIn(p2,p2.who).catch(e=>print('signin',String(e).slice(0,300)));
-await kit.wait(1500); print(new Date().toISOString(), q.url(), (await q.locator('body').innerText()).slice(0,500)); await p2.snap('b2');
+print(new Date().toISOString(), p2.page.url()); await p2.snap('b3');
