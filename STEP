@@ -1,8 +1,8 @@
-const b = globalThis.b, p=b.page;
-await b.snap('b-signed-in-frozen');
-const d=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
-await p.getByRole('button',{name:'Go on'}).click().catch(()=>{}); await p.waitForTimeout(3000);
-await p.goto('https://app.local-test.invalid/pay/3dpbWcY29BfRalVq'); await p.waitForTimeout(8000);
-await b.snap('b-buy-frozen');
+await globalThis.b.ctx.close();
+globalThis.c = await kit.another(); const c=globalThis.c, p=c.page;
+await c.out(500);
+await p.goto('https://app.local-test.invalid/pay/3dpbWcY29BfRalVq'); await p.waitForTimeout(6000);
+await p.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await p.waitForTimeout(8000);
+await c.snap('c-account');
 const txt=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
-return new Date().toISOString()+' DIALOG: '+d.slice(0,500)+'\nPAY: '+txt.slice(0,1600);
+return new Date().toISOString()+' '+p.url()+' '+txt.slice(0,1400)+'\n'+(await kit.pressable(p)).slice(0,900);
