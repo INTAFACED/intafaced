@@ -1,5 +1,5 @@
-await t.go('/desk').catch(async()=>{ await page.getByRole('link',{name:'Desk'}).first().click(); });
-await page.waitForTimeout(4000);
-await t.snap('02-desk');
-const tick = page.getByText('Trailing', {exact:true});
-return {url: page.url(), trailing: await tick.count(), press: await kit.pressable(page)};
+await page.getByRole('button',{name:'Close'}).click();
+await page.getByText('Desk',{exact:true}).last().click();
+await page.waitForTimeout(6000);
+await t.snap('03-desk');
+return {url: page.url(), text:(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,3000)};
