@@ -1,5 +1,7 @@
-const p = (await open('phone')).page;
-await p.locator('button:visible',{hasText:/^\s*Send\s*$/}).first().click(); await p.waitForTimeout(5000);
-let x = await p.locator('body').innerText(); print(p.url().replace(/.*invalid/,''), x.slice(0,900).replace(/\n+/g,' / '));
+const ph = await open('phone'); const p = ph.page;
+await p.locator('input:visible[placeholder^="0x"]').fill('0x000000000000000000000000000000000000dEaD'); await p.waitForTimeout(1000);
+await p.getByRole('button',{name:'Go on'}).click(); await p.waitForTimeout(4000);
+let x = await p.locator('body').innerText(); print(x.slice(x.search(/Send ETH|To somebody|How much/)).slice(0,500).replace(/\n+/g,' / '));
 print(await p.locator('input:visible').evaluateAll(a=>a.map(e=>[e.placeholder,e.getAttribute('aria-label')])));
-await (await open('phone')).snap('send');
+print((await p.locator('button:visible').allInnerTexts()).filter(Boolean).slice(-10).join(' | '));
+await ph.snap('send2');
