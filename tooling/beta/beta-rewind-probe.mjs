@@ -134,6 +134,19 @@ export const REWIND_PROBE_SCRIPT = `(() => {
     return s.startsWith('/') ? s.slice(0, 160) : '/';
   };
 
+  /** Where they stand, with what an address may say of it: "/trade/futures?symbol=BTC-PERP" opens another page than "/trade/futures". */
+  const standsAt = () => {
+    if (typeof location === 'undefined') return '/';
+    const path = cleanPath(location.pathname);
+    if (SENSITIVE_ROUTE_RE.test(path)) return path;
+    try {
+      const kept = [...new URLSearchParams(location.search || '')].filter(([k, v]) => ALLOW_QUERY.has(k) && /^[\\w:/.-]{1,24}$/.test(v));
+      return kept.length ? path + '?' + kept.map(([k, v]) => k + '=' + v).join('&') : path;
+    } catch {
+      return path;
+    }
+  };
+
   const scrubInline = (text, maxLen = 180) =>
     String(text == null ? '' : text)
       .replace(JWT_RE, '[REDACTED]')
@@ -251,7 +264,7 @@ export const REWIND_PROBE_SCRIPT = `(() => {
   });
 
   const initialHeader = {
-    route: cleanPath(typeof location !== 'undefined' ? location.pathname : '/'),
+    route: standsAt(),
     viewport: viewportOf(),
   };
 
@@ -788,10 +801,10 @@ export const REWIND_PROBE_SCRIPT = `(() => {
     window.addEventListener('input', onInputOrChange, passiveCapture);
     window.addEventListener('change', onInputOrChange, passiveCapture);
 
-    let lastRoute = cleanPath(typeof location !== 'undefined' ? location.pathname : '/');
+    let lastRoute = standsAt();
     const emitNav = (force) => {
       if (!active) return;
-      const route = cleanPath(typeof location !== 'undefined' ? location.pathname : '/');
+      const route = standsAt();
       if (!force && route === lastRoute) return;
       lastRoute = route;
       push({ kind: 'ui.nav', route });

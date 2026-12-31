@@ -3419,6 +3419,31 @@ describe('dollars in savings', () => {
     (await load('./savings')).joinsSavings({ runs: w.store(false), said: w.store({ is: 'unknown', why: 'away' }) } as never);
     expect(value<Row[]>((await load('./index')).gaps).map((one) => one.id)).toEqual(gaps);
   });
+  // Catches: the same silence while their service is down: it isn't among the rooms that run then. And a word about savings where there never were any.
+  it.each([
+    ['is down', false, true, ['savings']],
+    ['is down, or not here: nobody can say', false, null, ['savings']],
+    ['isn’t here', false, false, []],
+  ])('remembers "none", and their service %s', async (_how, runs, away, gaps) => {
+    browserKeeps();
+    await opens({ ...says('0'), value: overviews.off }, '1000').then(({ all }) => all());
+    reload();
+    account('0xann', 'ann', '1000');
+    const said = w.store({ is: 'unknown', why: 'away' });
+    (await load('./savings')).joinsSavings({ runs: w.store(runs), away: w.store(away), said } as never);
+    expect(value<Row[]>((await load('./index')).gaps).map((one) => one.id)).toEqual(gaps);
+  });
+  // Catches: a new phone that says nothing about the savings that it can't read, because it never heard of any.
+  it('never heard of any, and their service is down: it says so', async () => {
+    account('0xann', 'ann', '1000');
+    const [runs, away, said] = [w.store(false), w.store<boolean | null>(true), w.store({ is: 'unknown', why: 'away' })];
+    (await load('./savings')).joinsSavings({ runs, away, said } as never);
+    const { gaps } = await load('./index');
+    const named = () => value<Row[]>(gaps).map((one) => one.id);
+    expect(named()).toContain('savings');
+    away.set(null);
+    expect(named()).not.toContain('savings');
+  });
   // Catches: "Your savings couldn't be read" at every visit of somebody who trades from a wallet of another app, and so can't have any.
   it('says nothing about savings that can’t be read to somebody who has no wallet of ours', async () => {
     const off = { ...says('0'), value: overviews.noWallet };
@@ -3994,8 +4019,10 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     (await load('./copied')).asksWhich(w.store({ is: 'known', value: null, at: 1 }) as never);
     w.tickers = { 'ETH-USDC': { mark: '1800', last: '1800', changePct: '0', change24h: '0' } };
     alwaysAt('ETH-USDC', '1800');
-    const [money, { moneyWith }] = [await load('./index'), await load('./rooms')];
+    const [money, { moneyWith }] = [await load('./index'), await openStatements()];
     const rooms = moneyWith();
+    // Catches: "Still reading your months…" for ever.
+    expect(rooms.statements.read()).toMatchObject({ is: 'unknown', why: expect.stringContaining('not connected') });
     const said = value<Told>(rooms.activity());
     expect(said.lines).toMatchObject([
       {

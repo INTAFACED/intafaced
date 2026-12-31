@@ -13,6 +13,8 @@ import { createPlaceMemory } from './place-memory';
 interface Joined {
   /** The front door says that savings run here. Null: it hasn't said yet. */
   readonly runs: Store<boolean | null>;
+  /** They belong here and their service doesn't answer. Null: nobody can say, because the front door can't be read. */
+  readonly away?: Store<boolean | null>;
   /** Asking for it fetches the file that reads it. */
   readonly said: Live<Overview>;
 }
@@ -22,7 +24,7 @@ export const joinsSavings = (one: Joined | null): void => void (joined = one);
 
 /**
  * Where the savings of this person lay when this browser last read them. "None" is from that time: they can have been switched on elsewhere since. So it
- * holds only while the service answers, or where it doesn't run at all. A total without them would be too low without a word.
+ * holds only while the service answers, or where there is none. A total without them would be too low without a word.
  */
 const memory = createPlaceMemory('savings-at');
 /** Who trades from a wallet of another app, by the service's last answer: they can't have any. */
@@ -80,8 +82,12 @@ export function inSavings(get: Get): Answer<InSavings> | null {
   // "None" is from the last time, and since then they may have been switched on, here or on another device. So the total waits for the answer.
   if (now?.is === 'loading') return LOADING;
   if (runs === null) return hadNone ? null : LOADING;
-  if (!now) return hadNone ? null : AWAY;
   const unread = without === user ? null : AWAY;
+  if (!now) {
+    const away = joined.away ? get(joined.away) : false;
+    // Where nobody can say whether they are down or were never here, whoever ever heard of them here is told.
+    return !hadNone || away || (away === null && last !== null) ? unread : null;
+  }
   if (!('value' in now)) return unread;
   if (now.is === 'old' && Date.now() - now.at > OLD_MS) return unread;
   const { savings } = now.value;

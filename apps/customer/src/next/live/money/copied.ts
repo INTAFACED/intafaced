@@ -51,6 +51,12 @@ function whichStands(get: Get): Answer<Which | null> {
   return stands !== null && stands !== said.value?.account ? LOADING : { value: said.value, at: said.at };
 }
 
+/** The wallet isn't connected for trading, so no account of it will ever answer here: what is kept for an account is then none, and nothing to wait for. */
+export function isUnconnected(get: Get): boolean {
+  const now = whichStands(get);
+  return practice && which !== null && get(owner).address !== null && has(now) && now.value === null;
+}
+
 const NONE: ReadonlySet<string> = new Set();
 /** Months of moves are made from it, so it stays the same one as long as it says the same. */
 const transactionsOf = kept(({ names }: { names: string }): ReadonlySet<string> => {

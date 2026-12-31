@@ -62,6 +62,8 @@ const BUY = {
   'get_paid.not_enough': 'CONFLICT',
   /** They have this already. `id` of it is in their list. */
   'get_paid.have_it': 'CONFLICT',
+  /** A sale at a till is over in minutes, a kept place belongs to one wallet, and where the money is real a page makes no wallet. */
+  'get_paid.no_exchange': 'CONFLICT',
 } as const;
 const SIGN = {
   ...INPUT,
@@ -372,10 +374,12 @@ export const OPEN_BUYS_CREATE = defineProcedure({
   params: byCode,
   access: open,
   refusals: { ...BUY, 'get_paid.key_missing': 'UNAUTHORIZED' },
-  input: z.object({ id: idSchema, wallet: addressSchema, name: titleSchema.optional(), invite }).strict(),
+  /** `later`: the money comes to this wallet from an exchange once it is signed, so nobody asks for it now. */
+  input: z.object({ id: idSchema, wallet: addressSchema, name: titleSchema.optional(), invite, later: z.boolean().optional() }).strict(),
   output: purchaseToSignSchema,
   samples: [
     { verdict: 'accept', input: { id: ID, wallet: WALLET } },
+    { verdict: 'accept', input: { id: ID, wallet: WALLET, later: true } },
     { verdict: 'refuse', input: { id: ID } },
   ],
 });
@@ -492,6 +496,47 @@ const [doorMine, doorTheirs] = both(
 );
 export const BUY_DOOR = defineProcedure(doorMine);
 export const OPEN_BUY_DOOR = defineProcedure(doorTheirs);
+
+/** What is left at the address of a purchase goes to another one, all of it or less. The wallet that the page made signs it. */
+export const OPEN_REST_CREATE = defineProcedure({
+  ...base,
+  name: 'get_paid.open.rests.create',
+  method: 'POST',
+  path: '/v1/open/buys/:id/rest',
+  params: byId,
+  access: open,
+  refusals: {
+    ...KEY,
+    ...INPUT,
+    ...NOT_FOUND,
+    ...NETWORK,
+    ...MAKE,
+    ...OVER,
+    /** Something of it has moved, or is signed for a payment. */
+    'get_paid.not_enough': 'CONFLICT',
+    /** Nobody gets it there. */
+    'get_paid.address_wrong': 'BAD_REQUEST',
+  },
+  input: z.object({ id: idSchema, to: addressSchema, amount: amountSchema }).strict(),
+  output: wordsSchema,
+  samples: [
+    { verdict: 'accept', input: { id: ID, to: WALLET, amount: '8.5' } },
+    { verdict: 'refuse', input: { id: ID, to: 'my exchange', amount: '8.5' } },
+  ],
+});
+/** `:id` is the purchase, and each signature says which transfer it is for. */
+export const OPEN_REST_SIGN = defineProcedure({
+  ...base,
+  name: 'get_paid.open.rests.sign',
+  method: 'POST',
+  path: '/v1/open/buys/:id/rest/sign',
+  params: byId,
+  access: open,
+  refusals: { ...KEY, ...INPUT, ...NOT_FOUND, ...NETWORK, ...SIGNATURE, ...OVER, 'get_paid.not_enough': 'CONFLICT' },
+  input: signatures,
+  output: purchaseSchema,
+  samples: signaturesSamples,
+});
 
 // What the service that keeps the cards says about a sale. No front door leads here.
 

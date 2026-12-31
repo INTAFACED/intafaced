@@ -412,3 +412,21 @@ it('a leader comes back from Discord, and what it gave them is used once and lea
   expect(to).toHaveBeenCalledWith('');
   close();
 });
+
+// Catches: a page that promises whoever pays something else than the line says, or a price that was only guessed.
+it('shows what they will see while the line is typed', () => {
+  const x = draw('', 'maya', {}),
+    box = x.host.querySelector<HTMLInputElement>('.gr-sell input')!,
+    say = (words: string): string => {
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, words);
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      return x.host.querySelector('.gr-page')!.textContent!;
+    };
+  expect(x.host.querySelector('.gr-page.idea')!.textContent).toContain('Trading group');
+  expect(say('One hour with me 120')).toMatch(/One hour with me.*\$120.*Hold to pay \$120/);
+  expect(say('Chess club 15 a week')).toMatch(/Chess club.*every week.*\$15.*Hold to join/);
+  expect(say('Chess club')).toMatch(/Chess club.*\$–.*Hold to pay$/);
+  x.close();
+});

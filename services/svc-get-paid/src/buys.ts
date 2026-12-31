@@ -7,7 +7,7 @@ import { transact, type Db } from './db.js';
 import { hashOf, idFrom, newCode, nonceOf, ownId } from './ids.js';
 import { judge } from './judge.js';
 import { sumOf } from './money.js';
-import { HOUR, monthsFrom } from './months.js';
+import { addressWaits, HOUR, monthsFrom } from './months.js';
 import { signedBy } from './network.js';
 import { madeBefore } from './offers.js';
 import { notFrozen, ownersOf, walletOf, type Buyer, type Who } from './people.js';
@@ -105,13 +105,14 @@ async function insert(
     | 'covers_until'
     | 'valid_after'
     | 'valid_before'
+    | 'waits'
   >[],
 ) {
   for (const r of rows)
     await tx`
-      INSERT INTO payments (id, kind, member_id, offer_id, owner, n, from_wallet, to_wallet, units, covers_from, covers_until, valid_after, valid_before, nonce, request_hash)
+      INSERT INTO payments (id, kind, member_id, offer_id, owner, n, from_wallet, to_wallet, units, covers_from, covers_until, valid_after, valid_before, waits, nonce, request_hash)
       VALUES (${r.id}, 'pay', ${r.member_id}, ${r.offer_id}, ${r.owner}, ${r.n}, ${r.from_wallet}, ${r.to_wallet}, ${r.units}, ${r.covers_from}, ${r.covers_until},
-        ${r.valid_after}, ${r.valid_before}, ${nonceOf(r.id)}, '') ON CONFLICT (id) DO NOTHING`;
+        ${r.valid_after}, ${r.valid_before}, ${r.waits}, ${nonceOf(r.id)}, '') ON CONFLICT (id) DO NOTHING`;
 }
 type For = Pick<MemberRow, 'id'> & { readonly wallet: Address };
 const common = (offer: OfferRow, member: For, n: number) => ({
@@ -124,14 +125,23 @@ const common = (offer: OfferRow, member: For, n: number) => ({
   to_wallet: offer.to_wallet,
   units: offer.units,
 });
-const months = (offer: OfferRow, member: For, { start, from, first }: { start: bigint; from: number; first: boolean }) =>
-  monthsFrom(start, offer.every ?? 'month', { count: MOST_MONTHS, first }).map((m, i) => ({
+/** `waits`: the first one waits for money from an exchange. Of minutes there is only that one then, because the next would be over before it comes. */
+const months = (
+  offer: OfferRow,
+  member: For,
+  { start, from, first, waits = false }: { start: bigint; from: number; first: boolean; waits?: boolean },
+) => {
+  const every = offer.every ?? 'month',
+    more = waits ? addressWaits(every).waits : 0n;
+  return monthsFrom(start, every, { count: waits && every === 'minute' ? 1 : MOST_MONTHS, first }).map((m, i) => ({
     ...common(offer, member, from + i),
     covers_from: m.from,
     covers_until: m.until,
     valid_after: m.validAfter,
-    valid_before: m.validBefore,
+    valid_before: m.validBefore + (i === 0 ? more : 0n),
+    waits,
   }));
+};
 
 interface Asked {
   readonly id: string;
@@ -139,6 +149,8 @@ interface Asked {
   readonly wallet: Address;
   readonly name: string;
   readonly invite?: string | undefined;
+  /** The money comes from an exchange, to a wallet that their page made for this. */
+  readonly later?: boolean | undefined;
 }
 export async function buySignedIn(app: App, { who, buyer }: { who: Who; buyer: Buyer }, asked: Pick<Asked, 'id' | 'code' | 'invite'>) {
   const me = await walletOf(app, who);
@@ -147,7 +159,8 @@ export async function buySignedIn(app: App, { who, buyer }: { who: Who; buyer: B
 /** Makes the purchase and says what to sign. Nobody has paid anything yet, and nobody is told of it. */
 export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purchase: Purchase; toSign: ToSign[] }> {
   const wallet = lowerHex(asked.wallet);
-  const hash = hashOf(['buy', asked.code, wallet, asked.invite ?? null]);
+  const later = asked.later === true;
+  const hash = hashOf(['buy', asked.code, wallet, asked.invite ?? null, ...(later ? ['later'] : [])]);
   const known = async (db: Db) => {
     const [row] = await db<MemberRow[]>`SELECT * FROM members WHERE given = ${asked.id} AND buyer = ${buyer.of}`;
     return madeBefore(row, hash);
@@ -160,6 +173,8 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
       const [offer] = await tx<OfferRow[]>`SELECT * FROM offers WHERE code = ${asked.code}`;
       if (!offer) throw notFound();
       const brought = asked.invite !== undefined && offer.kind === 'member';
+      if (later && (app.practice === null || asked.invite !== undefined || offer.kind === 'sale'))
+        throw new Refusal('get_paid.no_exchange', 'This can’t be paid from an exchange. Pay it from a wallet.');
       const shut = await shutNow(app, tx, offer);
       // Whoever was brought along is no new member, so a link that takes nobody new takes them.
       if (shut !== null && !(shut === 'closed' && brought)) throw new Refusal('get_paid.shut', SHUT[shut]);
@@ -169,17 +184,20 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
           AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.member_id = m.id AND p.signature IS NOT NULL)`;
       if (n >= MOST_UNSIGNED) throw new Refusal('get_paid.too_many', 'You opened this very often. Try again in an hour.');
       await notTwice(app, tx, { offer, wallet });
-      const member = await seated(tx, { offer, buyer, asked: { ...asked, wallet }, hash });
+      // Free days need no money, so then it is like any other wallet: the address needs it by the day of the first payment.
+      const waits = later && (offer.kind !== 'member' || offer.free_days === 0);
+      const member = await seated(tx, { offer, buyer, asked: { ...asked, wallet }, hash, waits });
       // Their free days were with their leader before, so they begin on the day they have paid until, or now if that is over.
       const free = brought ? 0n : BigInt(offer.free_days) * 86_400n;
       const starts = member.free_until > time ? member.free_until : time + free;
       // Whoever is charged on a later day needs the money on that day.
-      if (offer.kind !== 'member' || starts === time) await enough(BigInt(offer.units));
+      if (!waits && (offer.kind !== 'member' || starts === time)) await enough(BigInt(offer.units));
       if (offer.kind === 'member') {
-        await insert(tx, months(offer, { id: member.id, wallet }, { start: starts, from: 1, first: starts === time }));
+        await insert(tx, months(offer, { id: member.id, wallet }, { start: starts, from: 1, first: starts === time, waits }));
       } else {
         const due = offer.due_at === null ? null : BigInt(Math.floor(offer.due_at.getTime() / 1000));
-        const until = time + HOUR;
+        const { waits: long, more } = addressWaits(null);
+        const until = time + (waits ? long + more : HOUR);
         await insert(tx, [
           {
             ...common(offer, { id: member.id, wallet }, 1),
@@ -187,6 +205,7 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
             covers_until: null,
             valid_after: 0n,
             valid_before: due !== null && due < until ? due : until,
+            waits,
           },
         ]);
       }
@@ -203,7 +222,7 @@ async function notTwice(app: App, tx: Db, { offer, wallet, but }: { offer: Offer
     // Whoever was brought is in before they sign, and may open their link as often as they like.
     if (isUnsigned(w)) continue;
     const { state } = judge(caseOf(w, seenNow(app).time));
-    if (offer.kind === 'member' ? state !== 'over' && state !== 'to_sign' : state === 'going')
+    if (offer.kind === 'member' ? state !== 'over' && state !== 'to_sign' : state === 'going' || state === 'to_fund')
       throw new Refusal(
         'get_paid.have_it',
         offer.kind === 'member' ? 'This wallet is a member already.' : 'Your payment for this is on its way.',
@@ -216,7 +235,7 @@ async function notTwice(app: App, tx: Db, { offer, wallet, but }: { offer: Offer
  */
 async function seated(
   tx: Db,
-  { offer, buyer, asked, hash }: { offer: OfferRow; buyer: Buyer; asked: Asked; hash: string },
+  { offer, buyer, asked, hash, waits }: { offer: OfferRow; buyer: Buyer; asked: Asked; hash: string; waits: boolean },
 ): Promise<MemberRow> {
   if (asked.invite !== undefined && offer.kind === 'member') {
     // Whoever is signing for it at this moment has it. The next line looks only once they are done.
@@ -233,24 +252,29 @@ async function seated(
     return theirs;
   }
   const [made] = await tx<MemberRow[]>`
-    INSERT INTO members (id, given, offer_id, buyer, user_id, wallet, name, door, request_hash)
-    VALUES (${ownId(buyer.of, asked.id)}, ${asked.id}, ${offer.id}, ${buyer.of}, ${buyer.userId}, ${asked.wallet}, ${asked.name}, ${newCode()}, ${hash}) RETURNING *`;
+    INSERT INTO members (id, given, offer_id, buyer, user_id, wallet, name, door, by_address, funded_at, request_hash)
+    VALUES (${ownId(buyer.of, asked.id)}, ${asked.id}, ${offer.id}, ${buyer.of}, ${buyer.userId}, ${asked.wallet}, ${asked.name}, ${newCode()}, ${asked.later === true},
+      ${asked.later === true && !waits ? new Date() : null}, ${hash}) RETURNING *`;
   if (!made) throw new Error('a purchase that was made is gone');
   return made;
+}
+/** Of what is paid once: whether somebody has paid it, or is paying it. An address that no money has come to keeps nobody from it. */
+export async function takenBy(db: Db, offer: OfferRow): Promise<'paid' | 'busy' | null> {
+  // What came without anybody's yes here is no sale: it is the seller's to give back, and whoever stands at the till can still pay.
+  const [taken] = !isOnlyOnce(offer)
+    ? []
+    : await db<{ came: boolean }[]>`
+        SELECT outcome IS NOT DISTINCT FROM 'paid' OR seen IS NOT DISTINCT FROM 'paid' AS came FROM payments
+        WHERE offer_id = ${offer.id} AND kind = 'pay' AND NOT waits AND (signature IS NOT NULL OR how = 'card')
+          AND (outcome = 'paid' OR (outcome IS NULL AND (seen = 'paid' OR dead_at IS NULL))) ORDER BY came DESC LIMIT 1`;
+  return taken === undefined ? null : taken.came ? 'paid' : 'busy';
 }
 export async function shutNow(app: App, db: Db, offer: OfferRow) {
   const [group] =
     offer.group_id === null
       ? []
       : await db<{ chat_id: string | null; trouble: string | null }[]>`SELECT chat_id, trouble FROM groups WHERE id = ${offer.group_id}`;
-  // What came without anybody's yes here is no sale: it is the seller's to give back, and whoever stands at the till can still pay.
-  const [taken] = !isOnlyOnce(offer)
-    ? []
-    : await db<{ came: boolean }[]>`
-        SELECT outcome IS NOT DISTINCT FROM 'paid' OR seen IS NOT DISTINCT FROM 'paid' AS came FROM payments
-        WHERE offer_id = ${offer.id} AND kind = 'pay' AND (signature IS NOT NULL OR how = 'card')
-          AND (outcome = 'paid' OR (outcome IS NULL AND (seen = 'paid' OR dead_at IS NULL))) ORDER BY came DESC LIMIT 1`;
-  return shutOf(app, offer, { group: group ?? null, paid: taken === undefined ? null : taken.came ? 'paid' : 'busy' });
+  return shutOf(app, offer, { group: group ?? null, paid: await takenBy(db, offer) });
 }
 
 export async function words(app: App, buyer: Buyer, id: string): Promise<{ purchase: Purchase; toSign: ToSign[] }> {
@@ -346,7 +370,7 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
     await enough(
       sumOf(
         left
-          .filter((p) => p.valid_after < time && now.payments.some((q) => q.id === p.id && q.signature === null))
+          .filter((p) => !p.waits && p.valid_after < time && now.payments.some((q) => q.id === p.id && q.signature === null))
           .map((p) => BigInt(p.units)),
       ),
     );
@@ -366,7 +390,8 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
 
 /** Everything of it that somebody could still take. What is there already stays: it paid for the time they had. */
 const stoppable = (payments: readonly PaymentRow[]): PaymentRow[] =>
-  payments.filter((p) => p.outcome === null && p.signature !== null && p.seen === null);
+  // Nobody pays a fee to take back what we have never been able to send.
+  payments.filter((p) => p.outcome === null && p.signature !== null && p.seen === null && !p.waits);
 export async function stop(app: App, buyer: Buyer, id: string): Promise<{ toSign: ToSign[] }> {
   const { member: m, payments: all } = await whole(app, buyer, id);
   if (isByCard({ payments: all })) throw over('You paid this by card. Ask at the till for your money back.');

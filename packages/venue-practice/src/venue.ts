@@ -2482,6 +2482,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           positions: risk.positions.map((p) => this.viewOf(p)),
           equity: risk.equity,
           free: toMoney(atLeastZero(this.leavesOf(state, risk))),
+          idle: atLeastZero(risk.free),
           subAccountsInUse,
           market: (symbol) => this.market(symbol),
           fee: (m) => {

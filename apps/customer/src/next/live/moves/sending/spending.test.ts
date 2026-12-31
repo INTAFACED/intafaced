@@ -125,6 +125,21 @@ describe('from trading into Spending', () => {
     }
   });
 
+  // Catches: somebody who goes all the way to the wallet with a payment that their own limit doesn't let go, and one who can't top up trading because of it.
+  it('says at the review that a payment to an address is more than their limit, and never holds back what stays their own', async () => {
+    const w = world({ wallet: '300' });
+    const tab = w.tab();
+    w.state.holds = 'Your limit lets $10.00 go now.';
+    const pays = (from: 'wallet' | 'trading') => ({ do: 'send', asset: 'USDC', amount: '20', from, to: `0x${'ab'.repeat(20)}` }) as const;
+    for (const from of ['wallet', 'trading'] as const)
+      expect(await tab.review(pays(from))).toEqual({ refused: 'next.limit', words: 'Your limit lets $10.00 go now.' });
+    expect([w.state.prompts, w.kept().length]).toEqual([0, 0]);
+    for (const draft of [go('wallet', 'spending'), go('wallet', 'trading'), go('trading', 'wallet'), go('trading', 'spending')])
+      expect(await tab.review(draft)).not.toMatchObject({ refused: 'next.limit' });
+    w.state.holds = null;
+    for (const from of ['wallet', 'trading'] as const) expect(await tab.review(pays(from))).not.toHaveProperty('refused');
+  });
+
   it('finds a lost answer again and pays nothing twice', async () => {
     const w = start();
     Object.assign(w.state, { outOn: 84_532, submit: 'cut after' });

@@ -123,7 +123,7 @@ import {
   walletProviderNodes,
 } from './local-test-venue.mjs';
 import { builtFileOf, makeOneFiles, oneFileKey, oneFileOf } from './one-file.mjs';
-import { walletNodesWith } from '../beta/beta-rooms-list.mjs';
+import { edgeRooms, walletNodesWith } from '../beta/beta-rooms-list.mjs';
 import { shortWayIn } from './short-way-in.mjs';
 import { serveTestWalletProvider, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
@@ -608,7 +608,7 @@ async function hostHealth(sock = hostSocketPath(STATE)) {
   }
 }
 
-function collectPlannedHostUnits(secrets, extraUnit = null) {
+export function collectPlannedHostUnits(secrets, extraUnit = null) {
   const units = [];
   const on = (name) => !profileOff(name);
   if (secrets) {
@@ -642,6 +642,8 @@ function collectPlannedHostUnits(secrets, extraUnit = null) {
   }
   // A walk switches these on while the stack runs. The host knows their addresses from its start, so that restarts only trade.
   units.push({ name: 'test-venues', env: { TEST_VENUE_URL: urlOf('test-venue'), TEST_VENUE_B_URL: urlOf('test-venue-b') } });
+  // The wallet asks one of the rooms once the TEST chain says which dollars it has. Learned only then, that address would restart the host halfway.
+  units.push({ name: 'rooms', env: edgeRooms() });
   if (extraUnit) units.push(extraUnit);
   return units;
 }
