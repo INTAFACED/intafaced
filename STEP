@@ -1,0 +1,8 @@
+globalThis.PG=page; page.setDefaultTimeout(30000);
+globalThis.B=async(p=PG)=>(await p.locator('body').innerText()).replace(/\s+/g,' ');
+globalThis.press=async(re)=>PG.getByRole('button',{name:re}).filter({visible:true}).first().click();
+globalThis.near=(x,re,n=260)=>[...x.matchAll(re)].slice(0,4).map((m)=>x.slice(Math.max(0,m.index-60),m.index+n));
+print(await t.long('BTC',600));
+print(await t.long('ETH',300,{limit:'1500',stop:'1400'}));
+for (const where of ['/money']) { await PG.goto(new URL(where,PG.url()).href,{waitUntil:'domcontentloaded'}); await kit.wait(6000); print(where, near(await B(),/may leave|kept back|held back|stays in trading/gi)); await t.snap('money'); }
+print('OUT', await t.out(200).catch((e)=>'FAILED '+e.message.slice(0,400))); await t.snap('out'); print(await t.book());
