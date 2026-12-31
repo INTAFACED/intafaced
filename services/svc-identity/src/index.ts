@@ -188,6 +188,7 @@ import { parseWaveSize, WaitlistService } from './waitlist/waitlist-service.js';
 import { registerAffiliateProducerAccrue } from './affiliates/producer-accrue.js';
 import { registerBusinessDirectoryRoutes, sqlBusinessDirectory } from './business-directory.js';
 import { registerHolderNameCheck } from './holder-name-check.js';
+import { bankFreezes, registerBankFreezes } from './auth/bank-freezes.js';
 import { registerSelfFreezeRead } from './self-freeze-read.js';
 import { createNavigatorSessionStore } from './agents/navigator-session-store.js';
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
@@ -1235,6 +1236,12 @@ app.get<{ Params: { userId: string; id: string } }>('/internal/assistant-review/
   const review = await assistantJobs.review(userId, id);
   if (!review) return reply.code(404).send({ error: 'unavailable' });
   return { userId, id, review };
+});
+
+registerBankFreezes(app, {
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  read: (userId) => bankFreezes(sql, userId),
 });
 
 registerSelfFreezeRead(app, {

@@ -70,6 +70,21 @@ export function usePart<T, P extends string | number | boolean | null>(live: Liv
   return useSyncExternalStore(whileSeen(live.watch), read, read);
 }
 
+/**
+ * The same for a place that shows only the figures: the live line says several times a second that they still stand, and that alone draws nothing. Hears at once
+ * when a figure changes, when it is no longer known and when it is again. For what depends on how old an answer is, such as an order, take `useLive`.
+ */
+export function useFigures<T>(live: Live<T>): Known<T> {
+  const kept = useRef<Known<T>>(LOADING);
+  const read = useCallback((): Known<T> => {
+    const now = live.read(),
+      was = kept.current;
+    if (now.is === 'loading') return (kept.current = LOADING);
+    return now.is === 'known' && was.is === 'known' && Object.is(was.value, now.value) ? was : (kept.current = now);
+  }, [live]);
+  return useSyncExternalStore(whileSeen(live.watch), read, read);
+}
+
 /** Listens to several at once, however many there are: another number whenever one of them changed. `key` says which they are. */
 export function useAll(lives: readonly Live<unknown>[], key: string): number {
   const [n, tell] = useReducer((x: number) => x + 1, 0),
