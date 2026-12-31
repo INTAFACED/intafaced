@@ -1,12 +1,7 @@
 const c = globalThis.third, p = c.page;
-const mine = (await page.locator('body').innerText()).match(/trader_[a-z0-9]{12}/)?.[0];
-await t.go('/money'); await t.go('/my/pay'); await page.waitForTimeout(3000);
-const me = mine || ((await page.locator('main').last().innerText()).match(/@(trader_[a-z0-9]+)/) || [])[1];
-await p.getByRole('textbox', { name: 'Their @handle' }).or(p.getByPlaceholder('Their @handle')).fill(me); await p.waitForTimeout(2500);
-await p.keyboard.press('Enter'); await p.waitForTimeout(1500);
-await p.getByRole('textbox').first().fill('3.33');
-await p.getByPlaceholder('Say what it is for').or(p.getByRole('textbox', { name: 'Say what it is for' })).fill('tickets');
-await p.waitForTimeout(1500);
-await c.snap('ask-filled');
-const btns = (await p.getByRole('button').allInnerTexts()).filter(Boolean).join(' / ').slice(0,300);
-return 'me ' + Boolean(me) + '\n' + btns + '\n' + (await p.locator('main').last().innerText()).slice(0,500);
+await p.getByRole('button', { name: /Ask @trader_.* for \$3\.33/ }).click(); await p.waitForTimeout(6000);
+await c.snap('asked');
+await page.reload(); await page.waitForTimeout(9000);
+await t.snap('ask-arrived');
+const txt = await page.locator('main').last().innerText();
+return (await p.locator('main').last().innerText()).slice(0,300) + '\n=== PAYER\n' + txt.slice(0,700);
