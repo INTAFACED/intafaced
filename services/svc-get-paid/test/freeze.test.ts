@@ -1,0 +1,119 @@
+import { randomUUID } from 'node:crypto';
+import * as call from '@intafaced/get-paid-contract';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { until, usd, World, type Human, type Stranger } from './support/world.js';
+
+/**
+ * “Freeze everything” stops what leaves somebody: the next week they signed long ago, and money they give back. It never stops what comes to them, what
+ * they take back, or somebody else.
+ */
+let w: World;
+beforeAll(async () => {
+  w = await World.create();
+  await w.start();
+});
+afterEach(() => {
+  w.frozen.clear();
+  w.silent = false;
+});
+afterAll(() => w.stop());
+
+const WEEK = 7n * 86_400n;
+const paid = async (from: Human | Stranger, to: Human) => (await w.chain.transfers(from.wallet.address, to.wallet.address)).length;
+/** Somebody with an account who has paid the first week of a place in a group. */
+async function member() {
+  const [maya, sam] = await Promise.all([w.person('maya'), w.person('sam', 500)]);
+  const { offer } = await w.club(maya, { every: 'week' });
+  const id = await w.buy(sam, offer.code);
+  await w.join(sam, id);
+  await w.until('the first week', sam, id, (p) => p.state === 'on');
+  return { maya, sam, offer, id };
+}
+
+describe('whoever has frozen everything', () => {
+  it('isn’t charged for the next week, and is once they have thawed it while its time lasts', async () => {
+    const { maya, sam, offer, id } = await member();
+    w.frozen.add(sam.id);
+    await w.wait(WEEK + 60n);
+    const now = await w.until('it to be paused', sam, id, (p) => p.payments[1]?.why === 'paused');
+    expect([now.state, now.payments[1]?.state]).toEqual(['short', 'held']);
+    await w.rounds(5);
+    expect(await paid(sam, maya)).toBe(1);
+    // Their leader sees that it hasn't come, and not what they did with their account.
+    const { members } = await w.ok(maya, call.MEMBERS_READ, { params: { id: offer.id } });
+    expect(members[0]?.payments[1]).toMatchObject({ state: 'held', why: null });
+    expect(JSON.stringify([members, await w.ok(maya, call.MORNING_READ)])).not.toMatch(/paused|frozen/i);
+    w.frozen.clear();
+    await until('it to go', () => paid(sam, maya), { good: (n) => n === 2 });
+  });
+
+  it('is never charged later for a week whose time was over before they thawed it', async () => {
+    const { maya, sam, id } = await member();
+    w.frozen.add(sam.id);
+    await w.wait(WEEK + 60n);
+    await w.until('it to be paused', sam, id, (p) => p.payments[1]?.why === 'paused');
+    await w.wait(86_400n);
+    await w.until('them to be out', sam, id, (p) => p.state === 'over' && p.seat?.state === 'out');
+    w.frozen.clear();
+    await w.wait(WEEK);
+    await w.rounds(6);
+    expect(await paid(sam, maya)).toBe(1);
+  });
+
+  it('gives nothing back until they have thawed it, is paid all the same, and signs nothing new away', async () => {
+    const [maya, sam] = await Promise.all([w.person('maya'), w.stranger(200)]);
+    const offer = await w.offer(maya);
+    const id = await w.buy(sam, offer.code);
+    const payment = (await w.until('it to arrive', sam, id, (p) => p.state === 'on')).payments[0]?.id ?? '';
+    const back = (amount: string) => ({ params: { id: payment }, body: { id: randomUUID(), amount } });
+    const [first, second] = [back('20'), back('5')];
+    const asked = await w.ok(maya, call.BACKS_CREATE, first);
+    const later = await w.ok(maya, call.BACKS_CREATE, second);
+    await w.ok(maya, call.BACK_SIGN, { params: { id: first.body.id }, body: await w.signed(maya.wallet, asked.toSign) });
+    w.frozen.add(maya.id);
+    const body = await w.signed(maya.wallet, later.toSign);
+    expect(await w.no(maya, call.BACK_SIGN, { params: { id: second.body.id }, body })).toBe('409 get_paid.frozen');
+    await w.finish();
+    await until('it to be paused', () => w.ok(maya, call.BACKS_CREATE, first), { good: ({ back: b }) => b.why === 'paused' });
+    const other = await w.stranger(50);
+    const its = await w.buy(other, offer.code);
+    await w.until('somebody else’s payment', other, its, (p) => p.state === 'on');
+    await w.rounds(5);
+    expect(await w.chain.transfers(maya.wallet.address, sam.wallet.address)).toEqual([]);
+    w.frozen.clear();
+    await until('it to go back', () => w.balance(sam), { good: (has) => has === usd(170) });
+    expect(await w.chain.transfers(maya.wallet.address, sam.wallet.address)).toEqual([usd(20)]);
+  });
+
+  it('can still take back what they signed', async () => {
+    const { maya, sam, id } = await member();
+    w.frozen.add(sam.id);
+    const { toSign } = await w.ok(sam, call.BUY_STOP, { params: { id }, body: {} });
+    await w.ok(sam, call.BUY_STOP_SIGN, { params: { id }, body: await w.signed(sam.wallet, toSign) });
+    // In a block, and not only on its way: what comes into one later is not made certain by the next line.
+    await w.until('the next week to be stopped', sam, id, (p) => p.payments[1]?.state === 'stopping' && p.payments[1].transaction !== null);
+    await w.finish();
+    await w.until('that to be certain', sam, id, (p) => p.payments[1]?.state === 'stopped');
+    w.frozen.clear();
+    await w.wait(WEEK + 60n);
+    await w.rounds(5);
+    expect(await paid(sam, maya)).toBe(1);
+  });
+});
+
+it('while nobody can say who has, nothing leaves anybody with an account, and whoever has none pays as ever', async () => {
+  const { maya, sam, offer, id } = await member();
+  const lee = await w.person('lee', 100);
+  w.silent = true;
+  await w.wait(WEEK + 60n);
+  await w.until('it to be paused', sam, id, (p) => p.payments[1]?.why === 'paused');
+  const words = await w.ok(lee, call.BUYS_CREATE, { params: { code: offer.code }, body: { id: randomUUID() } });
+  const signs = { params: { id: words.purchase.id }, body: await w.signed(lee.wallet, words.toSign) };
+  expect(await w.no(lee, call.BUY_SIGN, signs)).toBe('503 get_paid.account_unseen');
+  const once = await w.offer(maya);
+  const tom = await w.stranger(50);
+  await w.until('somebody without an account', tom, await w.buy(tom, once.code), (p) => p.state === 'on');
+  expect([await paid(sam, maya), await paid(lee, maya)]).toEqual([1, 0]);
+  w.silent = false;
+  await until('it to go', () => paid(sam, maya), { good: (n) => n === 2 });
+});
