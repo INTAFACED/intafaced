@@ -1,22 +1,3 @@
 try{
-if(t.provisioned)throw Error('Already open');t.provisioned=true;const boot=Date.now();t.people={};
- const {person,tool,until}=await import(process.cwd()+'/tooling/life/world.mjs')
-
- for(const [label,who] of [['buyer',t]]){
-  const p=t.people[label]=person(who,label)
-  await who.page.goto(kit.PUBLIC+'/money')
-  await until('person',async()=>p.id,{seconds:25})
-  const open=await tool('/set',{owner:p.id,custody:'off'})
-  if(open.status!==200)throw Error('No Spending')
-  await until('Spending opens',async()=>(await tool('/standing',{owner:p.id,open:true})).status===200,{seconds:35})
-  const grant=await tool('/fund',{owner:p.id,fundId:'life:today',assetId:'USDC',amount:'951'})
-  print(label,'test grant',grant.status,'weekly',(await p.read('payYourself.summary')).weekly)
- }
-
-if(t.startedCash)throw Error('Already opened');t.startedCash=true;
-t.words=async target=>(await target.page.locator('.cash-day:visible').allInnerTexts()).join('\n').replace(/0x[0-9a-f]+/gi,'address').slice(0,680);
-t.cash=async target=>{await target.go('/money/activity');const box=target.page.locator('.cash-day:visible').first();await box.waitFor({timeout:28000});if(!await box.evaluate(el=>el.open))await box.locator('summary').click();await box.getByText('Free cash now',{exact:true}).waitFor({timeout:28000}).catch(()=>{});return await t.words(target)};
-print('open',await t.cash(t));
-t.button=(words)=>page.getByRole('button',{name:words,exact:true}).filter({visible:true}).first();t.visible=async words=>page.locator('.cash-day:visible').filter({hasText:words}).first().waitFor({timeout:25000}).then(()=>true,()=>false);t.picture=(target,tag)=>target.snap(tag,{scale:'css'});
-if(await t.visible('$951.00')){if(t.reserved)throw Error('Check current balance');await t.go('/money');const payday=page.locator('.pd-start:visible').first();await payday.waitFor({timeout:18000});await payday.press('Enter');await page.getByText('Set aside a bill',{exact:true}).filter({visible:true}).first().click({timeout:12000});const pick=x=>page.getByLabel(x).filter({visible:true}).first();await pick('Bill name').fill('Rent',{timeout:5400});await pick('Bill in dollars').fill('800');await pick(/Due date/).fill('2027-01-02');await t.button('Review bill').click({timeout:6000});await page.waitForTimeout(700);const panel=page.locator('.pd-sheet:visible').first(),txt=await panel.innerText();if(!txt.includes('Set aside and pay Rent')||!txt.includes('$800.00'))throw Error('Review rent');t.reserved=Date.now();await t.button('Confirm').click({timeout:6500});await page.waitForTimeout(3400);print('first',await t.cash(t));if(await t.visible('$151.00')){print('now',await t.words(t));await t.picture(t,'rent')}}
+const box=page.locator('.pd-sheet:visible').first();print('reserved?',!!t.reserved,'review',(await box.innerText({timeout:4000})).replace(/@[a-z0-9_]+/gi,'tester').replace(/0x[0-9a-f]+/gi,'address').slice(-740));print((await box.getByRole('button').allInnerTexts()).slice(-7))
 }catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
