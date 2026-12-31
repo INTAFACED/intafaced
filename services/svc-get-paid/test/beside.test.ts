@@ -17,7 +17,7 @@ beforeAll(async () => {
   w = await World.create();
   money = await w.withMoney();
   line = createServer((req, res) => {
-    const isTake = /\/takes$/.test(req.url ?? '');
+    const isTake = req.url?.endsWith('/takes') === true;
     if (isTake) asked++;
     if (isTake && takes === 'gone') return void res.destroy();
     const on = request(`${money.url}${req.url}`, { method: req.method, headers: req.headers }, (answer) => {

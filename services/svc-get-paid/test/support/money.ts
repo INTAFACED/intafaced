@@ -74,7 +74,9 @@ export class Money {
     });
     child.stderr.setEncoding('utf8').on('data', (more) => (last = (last + more).slice(-2_000)));
     this.child = child;
-    process.once('exit', () => child.kill('SIGKILL'));
+    const end = () => void child.kill('SIGKILL');
+    process.once('exit', end);
+    child.once('exit', () => process.removeListener('exit', end));
     const ready = () =>
       child.exitCode === null
         ? fetch(`${this.url}/ready`, { signal: AbortSignal.timeout(5_000) }).then(
