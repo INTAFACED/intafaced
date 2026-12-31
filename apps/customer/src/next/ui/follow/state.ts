@@ -175,8 +175,8 @@ export function useFollow(plug: Plug, part: FollowPart, door: () => void) {
       if (at && now) void ask(now.address, now.terms, true);
     },
     open,
-    /** Another account of the trader that lies open, with the same numbers. */
-    goOn: (address: string): void => void ask(address, now?.terms ?? terms),
+    /** Somebody else, with the numbers of the trader that lies open. Those of a made-up one are nobody's choice, so then the ones beside the field count. */
+    goOn: (address: string): void => void ask(address, at && now ? now.terms : terms),
     show: (one: FollowExample): void => {
       open(null);
       setExample(one);

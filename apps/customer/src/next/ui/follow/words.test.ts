@@ -144,7 +144,7 @@ describe('both ends', () => {
     expect(drawnWords(lucky).says).toBe('Too few trades');
     expect(drawnWords(machine)).toEqual({ says: 'Nobody can say', more: '', tone: '' });
     expect(drawnWords({ ...lost, atTheirs: null }).more).toBe('by the worst and the best price');
-    const row = (one: Parameters<typeof drawnWords>[0], n: number) => ({
+    const row = (one: NonNullable<Parameters<typeof drawnWords>[0]>, n: number) => ({
         ...one,
         id: `${n}`,
         address: `0x${n}`,
