@@ -1,5 +1,5 @@
 import { useState, type JSX } from 'react';
-import { dayDate, clockTime } from '../../../../shared/time.ts';
+import { dayDate, dayHeading, clockTime } from '../../../../shared/time.ts';
 import { abs, cmp, round } from '../../../base/dec.ts';
 import type { replayPay } from '../../../base/payday.ts';
 import { useCovered } from '../../../base/veil.ts';
@@ -46,7 +46,6 @@ function Dollars({ n }: { n: Dec }): JSX.Element {
   const text = useCovered(cash(n, false, whole ? 0 : 2));
   return !whole && cmp(abs(n), '0.01') < 0 ? <Money n={n} /> : <strong>{text}</strong>;
 }
-const monthDay = (at: Time) => new Date(at).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' });
 
 export function Answer({ name, result: r, outside }: { name: string; result: Replay; outside: boolean }): JSX.Element {
   const balance = r.after?.withPay ?? r.ifDueNow?.withPay ?? r.charges.at(-1)!.withPay;
@@ -61,7 +60,7 @@ export function Answer({ name, result: r, outside }: { name: string; result: Rep
           'wouldn’t have been covered'
         ) : short ? (
           <>
-            would have been <Dollars n={abs(balance)} /> short{r.after ? ' on ' + monthDay(r.after.at) : ''}
+            would have been <Dollars n={abs(balance)} /> short{r.after ? ' on ' + dayHeading(r.after.at, 'UTC') : ''}
           </>
         ) : (
           <>
