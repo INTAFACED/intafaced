@@ -3,11 +3,13 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { it, expect, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
+import type { Money, MoneyPreview, MoneyReviewed } from '../../../plug/money.ts';
 import type { Plug } from '../../../plug.ts';
 import type { PaydayPlan } from '../../../plug/payday.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import { PracticePlan, billWords } from './plan.tsx';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(fields: Partial<T>): T => fields as T;
 const rent = { name: 'Rent', amount: '50', id: 'r', dueAt: '2027-01-12T00:00:00Z', stage: 'reserved' as const, receipt: null };
 it('never says a bill was paid without the bank receipt', () => {
   expect(billWords({ ...rent, stage: 'paid' })).not.toMatch(/Paid/);
@@ -58,23 +60,31 @@ it('reviews only what can leave now and never grows a signed amount as the limit
     rule: { cap: '25', earnings: 'share', weekday: 'friday', nextRunAt: rent.dueAt },
     moves: [{ moveKey: 'week1', owner: 'a', source: 'rule', amount: '51', status: 'prepared', venueNonce: null }],
   };
-  const signed = { preview: { amount: '23.05', fee: '1' }, words: 'Move the reviewed amount', must: [] };
+  const signed = partial<MoneyReviewed>({
+    preview: partial<MoneyPreview>({ amount: '23.05', fee: '1' }),
+    words: 'Move the reviewed amount',
+    must: [],
+  });
   const review = vi.fn(async () => signed);
-  const send = vi.fn(async () => ({ result: 'accepted', move: 'one' }));
+  const send = vi.fn(async () => ({ result: 'accepted' as const, move: 'one' }));
   const draw = async (most: string) => {
-    const plug = {
-      mode: 'practice',
-      money: { review, send },
-      payPlan: still({ is: 'known', value: plan, at: Date.now() }),
-      editPayday: vi.fn(),
-      spend: {
-        trading: still({ is: 'known', value: { most, to: 'spending', words: null }, at: Date.now() }),
-        mayLeave: (amount: string) => amount === '23.05',
+    const plug = Object.assign(
+      partial<Plug>({
+        mode: 'practice',
+        money: partial<Money>({ review, send }),
+        payPlan: still({ is: 'known', value: plan, at: Date.now() }),
+        editPayday: vi.fn(),
+      }),
+      {
+        spend: {
+          trading: still({ is: 'known', value: { most, to: 'spending', words: null }, at: Date.now() }),
+          mayLeave: (amount: string) => amount === '23.05',
+        },
       },
-    };
+    );
     await act(async () =>
       root.render(
-        <HouseIs.Provider value={{ plug } as unknown as House}>
+        <HouseIs.Provider value={partial<House>({ plug })}>
           <PracticePlan />
         </HouseIs.Provider>,
       ),
