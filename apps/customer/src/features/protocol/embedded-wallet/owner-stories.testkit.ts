@@ -246,10 +246,10 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
   };
   const knows = (run: Run): Handed[] => {
     const { chainId } = run.press.asked;
-    // What this page handed in without an answer still gets there as long as nobody closed that press.
+    // What this page handed in without an answer still gets there as long as nobody closed the very press it was signed for.
     const { ours } = place(run) ?? {};
-    const isOpen = (one: Handed): boolean =>
-      ours?.rows().some(({ is, nonce, call }) => is === 'open' && nonce === one.nonce && call === one.call) ?? false;
+    const isOpen = ({ by }: GaveIn): boolean =>
+      ours?.rows().some(({ is, id }) => is === 'open' && [...by].some((one) => one.id === id)) ?? false;
     const isIn = (one: Handed): boolean => ours?.notes().some(({ hash }) => hash === one.hash) ?? false;
     const own = run.since.gave.filter((one) => one.chainId === chainId && one.maybe && (isIn(one) || isOpen(one)));
     const told = run.told.at(-1) ?? run.since.noted.get(chainId) ?? [];
