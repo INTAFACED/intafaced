@@ -46,6 +46,7 @@ import { formatUnits, parseUnits } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { madePlan, madeWallet } from '@intafaced/onchain-desk-contract/sample';
 import type { ApiResult } from '../../../shared/api';
+import { payWords } from '../../../features/protocol/embedded-wallet/owner-words';
 import { asksOver } from '../../../features/protocol/embedded-wallet/what-became.testkit';
 import type { SignResult } from '../../../features/protocol/plain';
 import type { Known, Live, Plug } from '../../plug';
@@ -2341,6 +2342,33 @@ describe('a transaction that never arrives', () => {
       expect(await s.it.send(r, [])).toMatchObject({
         words: `You turned it down in your wallet. ${before ? 'This page sent nothing more' : 'Nothing was sent'}.`,
       });
+    }
+  });
+  // Catches: "nothing left your wallet" beside a permission that did, because the wallet says it in other words than this page knows.
+  it('and that holds in all the words that a wallet has for it', async () => {
+    const every = [
+      'frozen',
+      'freeze_unread',
+      'sign_in_again',
+      'changed',
+      'off',
+      'over_day',
+      'limit_unread',
+      'refused',
+      'chain',
+      'down',
+    ] as const;
+    for (const why of every) {
+      localStorage.clear();
+      const s = stand(),
+        r = await reviewed(s, weekly),
+        real = s.pay.getMockImplementation()!,
+        no = { is: 'no', refused: `wallet.${why}`, words: payWords(why) } as const;
+      s.pay.mockImplementation(async (...tx) => (s.pay.mock.calls.length > 1 ? no : real(...tx)));
+      const said = await s.it.send(r, []);
+      expect(said).toMatchObject({ result: 'refused', code: `wallet.${why}` });
+      expect('words' in said && said.words, why).not.toMatch(/nothing (left|was)/i);
+      if (why !== 'frozen') expect(said).toMatchObject({ words: expect.stringMatching(/this page sent nothing more/i) });
     }
   });
   // Catches: one that waits forever for a number which another transaction has used up.

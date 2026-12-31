@@ -325,8 +325,8 @@ const nothingMore = (why: Refused): Refused =>
   no(
     why.refused,
     why.words.replace(
-      /\b(N|n)othing was (sent|ordered)( here)?\b/,
-      (_, n: string, what: string) => `${n === 'N' ? 'T' : 't'}his page ${what} nothing more`,
+      /\b(N|n)othing (?:was (?:signed or )?(sent|ordered)(?: here)?|left(?: your wallet| it)?)\b/,
+      (_, n: string, what = 'sent') => `${n === 'N' ? 'T' : 't'}his page ${what} nothing more`,
     ),
   );
 const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
