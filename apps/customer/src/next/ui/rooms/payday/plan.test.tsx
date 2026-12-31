@@ -16,6 +16,17 @@ it('never says a bill was paid without the bank receipt', () => {
   expect(billWords({ ...rent, stage: 'paid', receipt: 'r17' })).toContain('r17');
   expect(billWords({ ...rent, stage: 'checking' })).not.toMatch(/Reserved/);
 });
+it('distinguishes a bill still waiting for money from an unconfirmed payment at midnight UTC', () => {
+  const at = Date.parse(rent.dueAt);
+  const waiting = { ...rent, stage: 'waiting' as const };
+  expect(billWords(waiting, at - 1)).toContain('Keep it free');
+  expect(billWords(waiting, at)).toContain('Past due');
+  expect(billWords(waiting, at)).toContain('retry automatically');
+  expect(billWords(rent, at - 1)).toContain('already excluded');
+  expect(billWords(rent, at)).toContain('Waiting for the bank receipt');
+  expect(billWords({ ...rent, stage: 'checking' }, at)).toContain('Payment unconfirmed');
+  expect(billWords({ ...rent, stage: 'cancelling' }, at)).toContain('release');
+});
 it('requires a separate yes and keeps the same request after an unknown reply', async () => {
   const el = document.body.appendChild(document.createElement('div'));
   const root = createRoot(el);
@@ -61,7 +72,7 @@ it('reviews only what can leave now and never grows a signed amount as the limit
     moves: [{ moveKey: 'week1', owner: 'a', source: 'rule', amount: '51', status: 'prepared', venueNonce: null }],
   };
   const signed = partial<MoneyReviewed>({
-    preview: partial<MoneyPreview>({ amount: '23.05', fee: '1' }),
+    preview: partial<MoneyPreview>({ amount: '23.05', fee: '1', arrives: '22.05' }),
     words: 'Move the reviewed amount',
     must: [],
   });
@@ -97,6 +108,8 @@ it('reviews only what can leave now and never grows a signed amount as the limit
     expect(review).toHaveBeenCalledWith({ do: 'move', from: 'trading', to: 'spending', amount: '23.05', asset: 'USDC', payday: 'week1' });
     expect(send).not.toHaveBeenCalled();
     expect(el.textContent).toContain('Fee included');
+    expect(el.textContent).toContain('To Spending');
+    expect(el.textContent).toContain('22.05');
     await draw('18');
     expect(el.textContent).not.toContain('Move to Spending');
     await draw('51');

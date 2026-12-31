@@ -214,13 +214,20 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
   );
 }
 
-export function billWords(b: DueBill): string {
+export function billWords(b: DueBill, now = Date.now()): string {
+  const due = Date.parse(b.dueAt) <= now;
   if (b.stage === 'paid' && b.receipt) return 'Paid to simulated biller · ' + b.receipt;
-  if (b.stage === 'reserved') return 'Reserved in Spending';
-  if (b.stage === 'waiting') return 'Waiting for the full amount';
+  if (b.stage === 'reserved')
+    return due
+      ? 'Reserved in Spending · due now. Waiting for the bank receipt.'
+      : 'Reserved in Spending · already excluded from what you can spend.';
+  if (b.stage === 'waiting')
+    return due
+      ? 'Past due. No reserve confirmed. Check free Spending. The bank will retry automatically.'
+      : 'Waiting for the full amount. Keep it free in Spending.';
   if (b.stage === 'cancelled') return 'Cancelled';
   if (b.stage === 'cancelling') return 'Checking the release';
-  return 'Checking with the bank';
+  return due ? 'Payment unconfirmed. The bank is checking. Don’t send a second payment.' : 'Checking the reserve with the bank.';
 }
 
 function Ready({
@@ -299,6 +306,12 @@ function Ready({
       {review && review.preview.fee !== null ? (
         <p>
           Fee included · <Money n={review.preview.fee} />
+          {review.preview.arrives != null ? (
+            <>
+              <br />
+              To Spending · <Money n={review.preview.arrives} />
+            </>
+          ) : null}
         </p>
       ) : null}
       <p role="status">{shown}</p>
