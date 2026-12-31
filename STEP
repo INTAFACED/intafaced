@@ -1,0 +1,3 @@
+await t.go('/money'); print((await page.locator('main').innerText()).replace(/\n+/g,' | ').slice(0,3000));
+print(await page.getByRole('button').allInnerTexts());
+await t.snap('money');
