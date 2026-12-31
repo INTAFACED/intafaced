@@ -1,5 +1,8 @@
-const fs = await import('node:fs'); const path = await import('node:path'); const cp = await import('node:child_process');
-const s = kit.here?.state ?? process.env.LOCAL_STACK_STATE;
-const all = cp.execSync(`find ${s} -maxdepth 3 -name '*.log' | xargs ls -la`).toString();
-const trade = cp.execSync(`grep -rhE "svc-trade" -l ${s} --include=*.log | head; grep -rhE "hand_over|protection_engine|selfFreez|self_freez|freeze" ${s} --include=*.log | grep -v '^$' | tail -40 | cut -c1-500`).toString();
-return { s, all, trade }
+const cp = await import('node:child_process');
+const sh = (c) => { try { return cp.execSync(c, { encoding: 'utf8', stdio: ['ignore','pipe','pipe'] }) } catch (e) { return String(e.stdout) + String(e.stderr).slice(0, 600) } };
+return { cwd: process.cwd(),
+ head: sh('git log -1 --format=%H; git status --short | head'),
+ has: sh("grep -rln handed_to_exchange services/svc-trade --include=*.ts --include=*.js --include=*.mjs --exclude-dir=node_modules | head"),
+ ps: sh("ps aux | grep -i trade | grep -v grep | cut -c1-300"),
+ log: sh("tail -c 5000 /home/runner/work/_temp/stack-state/logs/trade.log"),
+ venue: sh("tail -c 2500 /home/runner/work/_temp/stack-state/logs/test-venue.log") }
