@@ -1,10 +1,11 @@
 const count = (p) => p.evaluate(() => Object.entries(localStorage).filter(([k]) => k.includes('drawings:')).map(([k, v]) => (v.match(/"shape":"level"/g) || []).length).join(','));
+await page.keyboard.press('Escape');
 const b = await page.context().newPage(); await b.setViewportSize(page.viewportSize()); await b.goto(page.url()); await b.waitForTimeout(6000);
-const menu = async (p, keys) => { await p.bringToFront(); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Draw' }).first().click(); const u = p.getByRole('button', { name: /^Undo/ }).first(); if (keys) { await u.focus(); await p.keyboard.press(keys); } else await u.click(); await p.keyboard.press('Escape'); await p.waitForTimeout(900); };
+const draw = async (p, y) => { await p.bringToFront(); await p.getByRole('button', { name: 'Draw' }).first().click(); await p.getByText('Level', { exact: true }).first().click(); await p.mouse.click(350, y); await p.waitForTimeout(900); };
 const say = async (l) => print(l, 'A', await count(page), 'B', await count(b));
-await say('start');
-await menu(page, 'Control+Shift+z'); await say('A redo');
-await menu(b); await say('B undo');
-await menu(b, 'Control+Shift+z'); await say('B redo');
-await page.bringToFront(); await t.snap('a-end');
+await say('start'); await draw(page, 590);
+await page.mouse.click(600, 590); await page.waitForTimeout(500); await say('A picked its line');
+print('drawing bar buttons', (await page.getByLabel('Drawing', { exact: true }).getByRole('button').evaluateAll(e => e.map(x => x.getAttribute('aria-label') || x.textContent))).join(' | '));
+await page.getByLabel('Drawing', { exact: true }).getByRole('button', { name: /remove|delete/i }).first().click(); await page.waitForTimeout(900); await say('A removed it');
+await draw(b, 140); await say('B drew after');
 await b.close();
