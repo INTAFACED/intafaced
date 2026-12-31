@@ -13,10 +13,12 @@ import { until, usd, World, type Human, type Stranger } from './support/world.js
  * RUNS sets how many, and SEED where to begin. A failure names its seed: SEED=<it> RUNS=1 repeats it. STEPS makes each of them longer.
  */
 const ABOUT = ['services/svc-get-paid', 'packages/get-paid-contract', 'packages/feature-kit'];
+/** Each of these showed something. They stay the stories they were. */
+const FAILED = [605311, 525306303, 525306304, 956349296];
 const SEEDS = storySeeds({
   count: Number(process.env.RUNS ?? 8),
   from: process.env.SEED,
-  failed: [605311, 525306303, 525306304, 956349296],
+  failed: FAILED,
   about: ABOUT,
 });
 const STEPS = Number(process.env.STEPS ?? 24);
@@ -72,6 +74,13 @@ describe('a storm', () => {
     async (seed) => {
       const roll = dice(seed);
       const told: string[] = [];
+      const later = dice(~seed);
+      /** One in four thinks about it before they sign, for an hour or for days. */
+      const thinks = async () => {
+        if (FAILED.includes(seed) || later(4) !== 0) return;
+        told.push('… thinks about it first');
+        await w.chain.wait(3_500n + BigInt(later(3)) * 86_400n);
+      };
       const maya: Human = await w.person('maya');
       const { offer, leaderIn } = await w.club(maya, { every: 'week', amount: '19.990001' });
       const buyers: Buyer[] = [];
@@ -91,7 +100,7 @@ describe('a storm', () => {
           if (b.id !== null) return comes(b);
           // One id for one press, however often it is pressed. The answer to a yes that was heard can be lost.
           const id = randomUUID();
-          await surely(() => w.buy(b.who, offer.code, { id }));
+          await surely(() => w.buy(b.who, offer.code, { id }, thinks));
           const made = await surely(() => w.read(b.who, id));
           if (made !== null && made.payments.some((p) => p.state !== 'to_sign')) b.id = id;
         },
@@ -175,6 +184,21 @@ describe('a storm', () => {
       // But whoever comes now is let in and charged as if nothing had been: a service that sends nothing any more would look just as calm.
       const late: Buyer = { who: await w.stranger(400), id: null, out: false, door: '' };
       buyers.push(late);
+      const slow: Buyer = { who: await w.stranger(400), id: randomUUID(), out: false, door: '' };
+      buyers.push(slow);
+      // Somebody reads what to sign, and signs it when it is certain that the first of it never came. That buys nothing, and least of all a place for free.
+      const signed = await surely(() =>
+        w.buy(slow.who, offer.code, { id: slow.id ?? '' }, async () => {
+          await w.chain.wait(2n * 86_400n);
+          await w.chain.finish();
+          await until('the first payment to be over', () => purchase(slow), {
+            good: (p) => p?.payments[0]?.state === 'missed',
+            told: () => story,
+          });
+        }),
+      );
+      const bought = await purchase(slow);
+      expect([signed, bought?.state, bought?.paidUntil], `${story}\nsigned too late`).toEqual([null, 'over', null]);
       const newcomer = async () => {
         await w.chain.mine(1);
         // Right after a start the service may still ask them to wait. They press again.
