@@ -1273,7 +1273,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     } else {
       if (!same(wallet.read(), s.from)) return refuse(NO_WALLET);
       if (!sendsHere((one) => one.read())) return refuse(cantSend());
-      step('Your everyday wallet signs it.');
+      step('The wallet that is open here signs it.');
       const turn = await inTurn(s.from, isUrgent(s), async () => {
         const good = await asNow(s);
         return 'result' in good

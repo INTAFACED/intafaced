@@ -507,7 +507,7 @@ test('an urgent one takes the place of what hangs, and what gave way is never pa
   const { provider, pay } = walletAt({ rpc: line.rpc, now: () => time });
   const [hangs, behind] = [await pay(0, 'aa'), await pay(1, 'bb')];
   const stop = await pay(0, 'cc', true);
-  assert.deepEqual([stop.status, stop.body.again], [200, false]);
+  assert.deepEqual([stop.status, stop.body.again, line.handed.length], [200, false, 3], 'at the first try');
   assert.deepEqual([...line.pool.keys()].sort(), [stop.body.hash, behind.body.hash].sort(), 'one for each number');
   // Pressed again it is the same one, and on a network that asks for more it pays more, in the same place.
   assert.deepEqual([(await pay(0, 'cc', true)).body.hash, line.pool.size], [stop.body.hash, 2]);

@@ -977,6 +977,22 @@ describe('several accounts', () => {
     for (const word of words) expect(later).toContain(word);
     expect(later?.includes('They can’t ask for it yet')).toBe(deed.what === 'heir');
   });
+  // Catches: "your main key asked for it", told to somebody who inherited the account with a wallet and has no main key.
+  it.each([
+    ['wallet', 'Your wallet asked for it'],
+    ['main', 'Your main key asked for it'],
+  ] as const)('says who asked for what waits, with a %s that owns it', async (key, words) => {
+    const deed = { what: 'cap' as const, asset: 'USDC', aDay: '9', payee: friends[0]! };
+    for (const now of [5, 50]) {
+      const said = await show(
+        { accounts: all({ key, now, waiting: [{ id: '0x1', deed, from: 9, until: 99 }] }) },
+        'kept money',
+        vi.fn(),
+        hers,
+      );
+      expect(said).toContain(words);
+    }
+  });
   // Catches: somebody whose payment gives way to their stop, and who never hears of it.
   it.each([true, undefined])('says before a stop whether it takes the place of something they confirmed: %s', async (instead) => {
     const review = vi.fn(async (order: ProtectedOrder) =>
