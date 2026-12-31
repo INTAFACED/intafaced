@@ -1,13 +1,1 @@
-const o = new URL(page.url()).origin; globalThis.o = o;
-await t.go('/my/get-paid'); await kit.wait(2000); await page.getByLabel('What you sell, and for how much').fill('Morning calls $8 a month'); await kit.wait(500);
-await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); await kit.wait(1500);
-await t.go('/my/get-paid/trading'); await kit.wait(2500); await page.getByRole('button', { name: /^Show 0x/ }).click(); await kit.wait(6000); await t.snap('oi-reading'); print('READ', (await page.locator('body').innerText()).slice(60, 500));
-await page.getByRole('button', { name: 'Take it off my page' }).click(); await kit.wait(500); await page.getByRole('button', { name: 'Take it off', exact: true }).click(); await kit.wait(3500); print('OFF', (await page.locator('body').innerText()).slice(60, 500));
-const m = await (await page.waitForResponse((r) => r.url().includes('/v1/morning'))).json(); const ex = m.example;
-const shown = { address: '0x9f3e61c7a25d4b08e1f7430ab8d6c92e57a4d07a', from: '2026-08-08T09:14:00.000Z', to: new Date(Date.now() - 8e7).toISOString(), whole: true, made: '-1204.11', record: 'example', madeUp: false };
-const lie = async (q) => q.route('**/v1/morning*', async (r) => { const a = await r.fetch(); const j = await a.json(); await r.fulfill({ response: a, json: { ...j, trading: { state: 'shown', leader: j.trading.leader, address: shown.address, says: null, minutesLeft: null, shown } } }); });
-await lie(page); await t.go('/my/get-paid/trading'); await kit.wait(4500); await t.snap('oi-shown'); await t.go('/my/get-paid'); await kit.wait(3500); await t.snap('oi-home');
-const ph = await home('phone'); const q = ph.page ?? page; await lie(q);
-await q.goto(o + '/my/get-paid/trading'); await kit.wait(5000); await ph.snap('oi-phone-shown'); print('PH', (await q.locator('body').innerText()).slice(0, 500));
-await q.goto(o + '/pay/' + ex); await kit.wait(4500); await ph.snap('oi-phone-open'); const [w] = [await q.evaluate(() => [innerWidth, document.documentElement.scrollWidth])]; print(w);
-const [pop] = await Promise.all([q.context().waitForEvent('page', { timeout: 15000 }), q.getByRole('link', { name: 'See every trade' }).click()]); await kit.wait(4000); print('POP', pop.url(), (await pop.locator('body').innerText()).slice(0, 300));
+const q = globalThis.ph?.page ?? (await home('phone')).page; await q.goto(globalThis.o + '/my/get-paid/trading'); await kit.wait(9000); const ph = await home('phone'); await ph.snap('oi-phone-shown'); print((await (ph.page).locator('body').innerText()).slice(0, 500));
