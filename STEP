@@ -1,7 +1,3 @@
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(3000);
-await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(3000);
-await page.getByText('SOL long').first().click(); await page.waitForTimeout(5000);
-print(page.url(), await page.getByText('What it risked').count());
-const more = page.getByRole('button',{name:/whole trade|This trade|Look at the trade/i}); print(await more.allInnerTexts());
-if (!(await page.getByText('What it risked').count()) && await more.count()) { await more.first().click(); await page.waitForTimeout(4000); }
-print(await page.getByText('What it risked').count()); await t.snap('mac-one');
+await page.getByRole('button',{name:/SOL sold/}).first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'The whole trade'}).first().click(); await page.waitForTimeout(5000);
+print(page.url().replace(/^https?:\/\/[^/]+/,''), await page.getByText('What it risked').count()); await t.snap('mac-whole');
