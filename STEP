@@ -1,5 +1,13 @@
-const b = await t.back();
-const p = await home('phone'); globalThis.p = p;
-await p.go('/lab'); await p.page.waitForTimeout(2000);
-await p.snap('lab-p');
-return JSON.stringify(b).slice(0,200) + '\nKEYS ' + Object.keys(p).join(',') + '\n' + (await p.page.locator('body').innerText()).slice(0,1500) + '\n---\n' + (await p.page.locator('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,600);
+const pg = p.page;
+await pg.getByRole('button',{name:/1 try/}).click(); await pg.waitForTimeout(3000);
+await pg.getByRole('button',{name:/Let it trade by itself/}).first().click(); await pg.waitForTimeout(1500);
+const know = pg.getByRole('button',{name:'I know this may be luck'}); if (await know.count()) await know.click(); await pg.waitForTimeout(500);
+for (const [l,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) await pg.getByLabel(l).fill(v);
+globalThis.n=0;
+await pg.route('**/signtyped', r => { globalThis.n++; if (globalThis.n>=3) return r.fulfill({status:400, contentType:'application/json', body:JSON.stringify({error:{code:4001,message:'User rejected the request.'}})}); return r.fallback(); });
+await pg.getByRole('button',{name:'Let it trade',exact:true}).click();
+const t0=Date.now(); const reads=[];
+for (const at of [8,20,45,80]) { await pg.waitForTimeout(at*1000-(Date.now()-t0)); const x = await pg.locator('body').innerText(); const i=x.indexOf('Go on'); const k=x.indexOf('Take it back'); reads.push(at+'s: '+x.slice(k, k+420).replace(/\n+/g,' / ')); }
+await pg.getByRole('button',{name:'Go on'}).scrollIntoViewIfNeeded().catch(()=>{});
+await p.snap('rejected-80s');
+return 'signs='+globalThis.n+'\n'+reads.join('\n');
