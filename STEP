@@ -1,1 +1,1 @@
-return { kit: Object.keys(kit), t: Object.keys(t), userType: Object.keys(t.user), keep: t.keep.toString().slice(0,160) };
+return { kit: Object.keys(kit || {}), t: Object.keys(t) };
