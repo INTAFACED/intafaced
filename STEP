@@ -1,5 +1,6 @@
-await page.getByText('Public address', { exact: true }).last().click(); await page.waitForTimeout(700);
-const inputs = page.locator('section,aside,div').filter({ hasText: 'Replay up to 90 days' }).last();
-const all = page.locator('input:visible'); const n = await all.count();
-for (let i = 0; i < n; i++) print(i, await all.nth(i).getAttribute('placeholder'), await all.nth(i).getAttribute('aria-label'), await all.nth(i).inputValue());
-print(await page.locator('button:visible').allInnerTexts());
+await page.locator('input[placeholder="0x…"]').fill('0x7ce2058fb4ba166fa5d6e3f0e54c1c627226d6e8'); await page.getByRole('button', { name: 'Read trades' }).click();
+await page.waitForTimeout(12000);
+const d = page.locator('dialog,[role=dialog]').last(); print((await d.innerText()).replace(/Day \d+\n/g,'').slice(0,1500));
+const amt = d.getByLabel('Amount ($)'), cash = d.getByLabel('Starting cash ($)');
+if (await amt.count()) { await amt.fill('800'); await cash.fill('0'); await page.waitForTimeout(3000); print('---', (await d.innerText()).replace(/Day \d+\n/g,'').slice(0,2500)); }
+print(await t.snap('payday-2'));
