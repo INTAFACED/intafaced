@@ -8,6 +8,7 @@ import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenueAccount } from
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { MemoryEventBus } from '@intafaced/events';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
+import { NO_PAUSES } from '../controls/platform-pauses.js';
 import { InMemoryRecurringStore } from '../recurring/store.js';
 import { RecurringBuys } from '../recurring/recurring-buys.js';
 import { subscribeSelfFreeze, subscribeStaffAccountFreeze } from '../self-freeze-events.js';
@@ -21,6 +22,8 @@ import { InMemorySpotConditionalStore } from './spot-conditional-store.js';
 import { VenueSpotConditionals } from './spot-conditionals.js';
 import { InMemoryServerAgentKeyStore, SERVER_AGENT_RENEW_BEFORE_MS, SERVER_AGENT_TTL_MS, ServerAgentKeys } from './server-agent-keys.js';
 import { UserVenueDoor } from './user-venue-door.js';
+import { InMemoryVenueAlgoStore } from './venue-algo-store.js';
+import { VenueAlgoOrders } from './venue-algo.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -311,7 +314,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect((await agents()).some((x) => x.address.toLowerCase() === secondKey)).toBe(false);
   });
 
-  it('engine protections: staff freeze cancels armed engine stops, leaves venue reduce-only stops, and revokeAgent rotates key', async () => {
+  it('engine protections: a staff freeze hands an engine stop to the exchange at its price, leaves the one that rests there, ends the key, and revokeAgent rotates it', async () => {
     await openIsolatedEthLong();
     const protections = new VenueProtections({
       door,
@@ -328,7 +331,31 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       now: () => clock,
     });
     const bus = new MemoryEventBus();
-    await subscribeStaffAccountFreeze(bus, { liveRuns: null, agentOrders: null, ownAgentTrading: null, venueProtections: protections });
+    // All that sign with the same key hear of the freeze at once, as in the service.
+    const spot = new VenueSpotConditionals({
+      door,
+      store: new InMemorySpotConditionalStore(),
+      keys,
+      keySeed: SEED,
+      liveTier: async () => 'full',
+      freeze,
+      now: () => clock,
+    });
+    const algo = new VenueAlgoOrders({
+      door,
+      store: new InMemoryVenueAlgoStore(),
+      agent: spot,
+      pauses: { snapshot: async () => NO_PAUSES, symbolPausedMs: async () => 0 },
+      now: () => clock,
+    });
+    await subscribeStaffAccountFreeze(bus, {
+      liveRuns: null,
+      agentOrders: null,
+      ownAgentTrading: null,
+      venueProtections: protections,
+      venueSpotConditionals: spot,
+      venueAlgo: algo,
+    });
 
     const prep = await protections.prepareAgent(person, owner);
     await signAndSend(prep);
@@ -377,8 +404,13 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     );
     const listAfter = await protections.list(person, owner);
     expect(listAfter.find((p) => p.restsOn === 'engine')?.status).toBe('cancelled');
-    expect(listAfter.find((p) => p.restsOn === 'engine')?.cancelReason).toBe('account_frozen');
-    expect((await sim.openOrders(account())).value.filter((o) => o.symbol === ETH && o.reduceOnly)).toHaveLength(1);
+    expect(listAfter.find((p) => p.restsOn === 'engine')?.cancelReason).toBe('handed_to_exchange');
+    const stops = (await sim.openOrders(account())).value.filter((o) => o.symbol === ETH && o.reduceOnly);
+    expect(stops.map((o) => [o.side, o.remaining, o.trigger?.price]).sort()).toEqual([
+      ['sell', a('0.1'), a('2800')],
+      ['sell', a('0.1'), a('2900')],
+    ]);
+    expect((await keys.list({ userId: USER, venueId, owner, kind: 'protections' })).map((k) => k.status)).toEqual(['stopped']);
 
     freeze.frozenUsers.delete(USER);
     const agentAfterLift = await protections.agent(person, owner);

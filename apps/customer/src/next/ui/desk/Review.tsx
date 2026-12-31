@@ -567,7 +567,7 @@ function Confirm({
       <p className="statement" ref={said} tabIndex={-1}>
         {dollars(sealed.words)}
       </p>
-      {swap && (
+      {!(d.do === 'open' && d.spread) && swap && (
         <button type="button" className="offer" disabled={turning} onClick={swap}>
           <span>
             {cover!.taken
@@ -582,7 +582,7 @@ function Confirm({
           )}
         </button>
       )}
-      {usual && <UsualLine of={usual} m={m} tab={tab} take={() => instead({ stop: usual.price })} />}
+      {!(d.do === 'open' && d.spread) && usual && <UsualLine of={usual} m={m} tab={tab} take={() => instead({ stop: usual.price })} />}
       {no && (
         <p className="warn" role="alert">
           {dollars(no)}
@@ -1104,6 +1104,16 @@ function Receipt({
             {out.result === 'unanswered' ? 'Back to desk' : 'Go back'}
           </button>
         )}
+      </div>
+    );
+  if (d.do === 'open' && d.spread)
+    return (
+      <div className="receipt">
+        <p className="statement">Spread order received · {d.spread.minutes} min</p>
+        <p>See Open orders for progress. Stopping the spread leaves fills open.</p>
+        <button className="primary" onClick={close}>
+          Back to desk
+        </button>
       </div>
     );
   const filled = cmp(out.filled, '0') > 0,

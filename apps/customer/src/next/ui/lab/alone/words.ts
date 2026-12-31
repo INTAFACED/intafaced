@@ -535,7 +535,7 @@ export function besideWords(
     diff = cmp(round(mine, 2, 'half-up'), round(its, 2, 'half-up'));
   if (n >= SOON && cmp(all, lane.low) < 0)
     return { tone: 'down', words: `Much worse than its test: ${pace}. Its test would have a stretch that bad once in 20 times at most.` };
-  if (n < ENOUGH) return { tone: '', words: `${isOver ? 'Too few to tell' : 'Too early to say'} after ${countOf(n, 'trade')}: ${pace}.` };
+  if (n < ENOUGH) return { tone: '', words: `After ${countOf(n, 'trade')}: ${pace}.` };
   if (diff === 0) return { tone: '', words: `As good as its test: ${pct(mine, 2)} a trade.` };
   return diff > 0 ? { tone: 'up', words: `Ahead of its test: ${pace}.` } : { tone: 'down', words: `Behind its test: ${pace}.` };
 }

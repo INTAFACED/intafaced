@@ -1,3 +1,4 @@
+import { rarerNow } from './rarer-later';
 import { venueBound } from '@intafaced/contracts/venue-price';
 import { stopNoun } from '../../base/stop-words';
 import { add, compare, dec, decOrNull, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
@@ -378,6 +379,14 @@ function oldStop(
  * stand there, the order stays as it was written, and the reason is said. Where the old stop follows the price, the added part gets one that follows too.
  */
 export function judgeOpen(asked: Open, f: Facts, depth: Depth | null = null): Judged<OpenOrder> {
+  if (asked.spread) {
+    const bare = judgeAmount({ ...asked, cover: 'no' }, f, null);
+    const extra = rarerNow();
+    const reason = extra ? extra.checkSpread(asked, f, bare.preview.size) : 'Waiting for spread order terms.';
+    if (!reason) return bare;
+    const problems: Found[] = [{ field: 'size', weight: 'stops', code: 'next.spread', words: reason }, ...bare.problems];
+    return { problems, order: null, preview: { ...bare.preview, problems } };
+  }
   const { trail } = asked;
   if (!trail) return judgeStill(asked, f, depth);
   // Until it fills, a limit order has seen no other price than its own. The exchange starts there too, or at the price of now where that is less good.
@@ -690,6 +699,14 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     );
   const asks = (field: Problem['field'], allow: Offered, code: string, words: string) =>
     void problems.push({ field, code, words, weight: 'stops', allow });
+  if (draft.spread && f.stopsAllowed === null) stops('account', 'next.stops_unread', 'Waiting for trading permission for each piece.');
+  if (draft.spread && f.stopsAllowed === false)
+    asks(
+      'account',
+      f.feeAllowed === false ? 'stops and fee' : 'stops',
+      'next.stops_not_allowed',
+      'Allow INTAFACED to place each piece while you are away. The same permission lets it set stops.',
+    );
   const asksStops = exits.length > 0 && rests && f.stopsAllowed === false;
   if (exits.length > 0 && rests && f.stopsAllowed === null)
     stops(
@@ -723,7 +740,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     return { problems, order: null, preview: { ...preview, problems, worst: draft.kind === 'market' ? price : null } };
 
   const split = planSplitOrders(size, price, market);
-  if (split)
+  if (split && !draft.spread)
     stops(
       'size',
       'trade.venue.order_above_venue_max',
@@ -841,7 +858,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     price: likely,
     ...(draft.kind === 'market' ? { filled: ifThere } : {}),
     slippage: filled?.slippage ?? null,
-    worst: draft.kind === 'market' ? price : null,
+    worst: draft.kind === 'market' && !draft.spread ? price : null,
     fee,
     ...(feeParts?.venueFee ? { feeParts: { venue: feeParts.venueFee.amount, platform: feeParts.builderFee?.amount ?? '0' } } : {}),
     inAndOut: inAndOut(depth, size, taker === null ? null : sumDecimals([taker, builderBps ?? '0'])),

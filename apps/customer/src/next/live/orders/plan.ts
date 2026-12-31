@@ -1,3 +1,5 @@
+import type { SpreadRequest } from '@intafaced/contracts/trade-spread-procedures';
+import { rarerNow } from './rarer-later';
 import { add, compare, dec, div2, str, sub, ZERO } from './amounts';
 import { freed } from './aside';
 import {
@@ -82,6 +84,7 @@ export type Step = {
       readonly do: 'order';
       readonly intent: OrderIntent;
       readonly together: SentTogether | null;
+      readonly spread?: SpreadRequest;
       /** Goes only when this order is gone and nothing more of it has filled. Else one press would trade twice. */
       readonly replaces?: { readonly id: string; readonly filled: Order['filled'] };
       /** Goes only when nothing is open in this market any more. */
@@ -353,10 +356,14 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
   const stop = order.exits.find(([kind]) => kind === 'stop_loss')?.[1];
   const targets = targetWords(order.exits, order.size, coin);
   const buys = order.side === 'buy' ? 'Buy' : 'Sell';
+  const terms = draft.spread ? rarerNow()?.describeSpread(draft, order, f, newDraft()) : null;
+  if (draft.spread && !terms?.spread) return no('next.spread', terms?.error ?? 'Check the spread terms again.');
+  const spread = terms?.spread;
   const entry =
-    order.type === 'market'
+    terms?.description ??
+    (order.type === 'market'
       ? `${buys} ${shown(order.size)} ${coin} at market, ${order.side === 'buy' ? 'at no more' : 'at no less'} than ${shown(order.price)}.`
-      : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better${intent.timeInForce === 'ALO' ? ', post only: the exchange turns it down if it would trade at once' : ''}.`;
+      : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better${intent.timeInForce === 'ALO' ? ', post only: the exchange turns it down if it would trade at once' : ''}.`);
   const sooner = goesFirst(draft, f);
   if ('refused' in sooner) return { ok: false, refusal: sooner };
   const { steps, wanted, keeps } = sooner;
@@ -379,7 +386,14 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     lost
       ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${market.quoteAsset}, ${fees}${different ? `, or about ${near.replace('-', '')} ${market.quoteAsset} if the order gets in at ${shown(str(nearStep(dec(preview.price!)!, market)))}` : ''}${leaps(made)}`
       : '';
-  steps.push({ do: 'order', words: entry, intent, together, ...(wanted.changes && wanted.leverage ? { onceSet: wanted.leverage } : {}) });
+  steps.push({
+    do: 'order',
+    words: entry,
+    intent,
+    together,
+    ...(spread ? { spread } : {}),
+    ...(wanted.changes && wanted.leverage ? { onceSet: wanted.leverage } : {}),
+  });
   const guard = stopNoun(draft.side);
   const Guard = stopCap(draft.side);
   const brings = (made: Preview): string => {
@@ -412,7 +426,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     words: [
       ...before,
       entry,
-      stop ? brings(made) : bareWords(made, coin, order.rests, market.quoteAsset, draft.side),
+      spread ? '' : stop ? brings(made) : bareWords(made, coin, order.rests, market.quoteAsset, draft.side),
       ...(made.cover?.why ? [made.cover.why] : []),
       ...targets,
       ...sharesSaid(made, order.side, market.quoteAsset),

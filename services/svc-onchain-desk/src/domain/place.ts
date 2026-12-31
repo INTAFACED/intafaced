@@ -1,3 +1,4 @@
+import type { Held } from '@intafaced/feature-kit';
 import type { CowOrderWire, OrderState } from '@intafaced/onchain-desk-contract';
 import { getAddress, type Address, type Hex } from 'viem';
 import type { App } from '../app.js';
@@ -6,7 +7,7 @@ import { findReport, readCursor, type Cursor } from '../chain/scanner.js';
 import { reasonOf } from '../errors.js';
 import { must } from '../must.js';
 import { stopPoint } from '../stop-point.js';
-import { heldFor, type Held } from './freeze.js';
+import { heldFor } from './freeze.js';
 
 interface Row {
   uid: Hex;

@@ -1,4 +1,5 @@
 import { createPublicClient, erc20Abi, http, keccak256, toHex } from 'viem';
+import { partnerRecord } from '../../../../tooling/scripts/local-test-partner-record.mjs';
 import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { expect, test as journeyTest } from './journey.mjs';
@@ -260,6 +261,7 @@ export async function venueRecord(owner, path, extra = {}, base = TEST_VENUE, su
   expect(at.status, JSON.stringify(at.body)).toBe(200);
   expect(at.body.label).toBe('TEST');
   const account = { venueId: at.body.venue.id, owner: owner.toLowerCase(), subAccount };
+  if (base === `${stackUrl('bank')}/test-partner`) return partnerRecord(path, account);
   const { status, body } = await testVenueAt(base, path, { account, ...extra });
   expect(status, JSON.stringify(body)).toBe(200);
   return body;
