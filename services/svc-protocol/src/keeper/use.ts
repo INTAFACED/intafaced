@@ -1,6 +1,6 @@
 import type { ProtectedAccountPlace } from '@intafaced/contracts/protocol-protected-account-procedures';
 import type { ProtectedAccountCheck } from '@intafaced/contracts/protocol-protected-account-use-procedures';
-import { getAddress, type Hex } from 'viem';
+import { getAddress, type Address, type Hex } from 'viem';
 import { z } from 'zod';
 import { loadArtifact } from '../chain/artifacts.js';
 import { checkCall, handIn, handInLimit, landed, lostItsPlace, signedCall, wrongWith } from './hand-in.js';
@@ -27,6 +27,8 @@ export interface UseDeps extends LookDeps {
   readonly whileFrozen: WhileFrozen;
   readonly whichWallet: WhichWallet;
   readonly sends: SendNotes;
+  /** Coins for the fee of a key whose person froze their account: what it has then, or null. Only on a practice network of ours. */
+  readonly feeWhileFrozen?: (userId: string, of: { chainId: number; key: Address; costs: bigint }) => Promise<bigint | null>;
 }
 type On = { chainId: number };
 type Asked = On & { account: string; newOwner: string; overrules: boolean; deadline: number };
@@ -85,7 +87,17 @@ const STAYS = {
 } as const;
 
 /** What somebody does with a protected account from the app. Every right is the contract’s: here is only reading, and handing on what was signed elsewhere. */
-export function protectedAccountUse({ places, open, since, vouches, whileFrozen, whichWallet, sends, mayHandIn = handInLimit() }: UseDeps) {
+export function protectedAccountUse({
+  places,
+  open,
+  since,
+  vouches,
+  whileFrozen,
+  whichWallet,
+  sends,
+  feeWhileFrozen,
+  mayHandIn = handInLimit(),
+}: UseDeps) {
   const look = protectedAccountLook({ open, since });
   const guardians = vouching(vouches);
 
@@ -119,6 +131,21 @@ export function protectedAccountUse({ places, open, since, vouches, whileFrozen,
     }
   }
 
+  /**
+   * With enough for the next few times nobody is asked anything. The page asks the everyday wallet for the rest, and that one gives nothing away during
+   * a freeze. Whatever fails here changes nothing about the answer: the key can still have enough for this one.
+   */
+  async function withFee<T extends ProtectedAccountCheck>(userId: string, of: Of, now: T): Promise<T> {
+    if (!feeWhileFrozen || now.is !== 'good' || BigInt(now.has) >= BigInt(now.costs) * 7n) return now;
+    try {
+      if (!(await whileFrozen.isHeld(userId))) return now;
+      const has = await feeWhileFrozen(userId, { chainId: of.chainId, key: of.signer, costs: BigInt(now.costs) });
+      return has === null ? now : { ...now, has: String(has) };
+    } catch {
+      return now;
+    }
+  }
+
   return {
     look: ({ chainId, account, tokens }: On & { account: string; tokens: string[] }) =>
       on(chainId, ({ keeper }) => look({ chainId, keeper, account: getAddress(account), known: addresses.parse(tokens) })),
@@ -141,11 +168,11 @@ export function protectedAccountUse({ places, open, since, vouches, whileFrozen,
         if (not) return { is: 'refused', why: not === 'unread' ? 'wallet unread' : not };
         const of = { chainId, signer: call.from };
         const now = await checkCall(at, call, (nonce) => ofNumber(of, nonce));
-        if (now.is !== 'good' || isUrgent(call.data)) return now;
+        if (now.is !== 'good' || isUrgent(call.data)) return withFee(userId, of, now);
         const same = callOf(at.keeper, call.data);
         const over = await whatIsOver(at.client, sends, { ...of, call: same });
         const twin = (await sends.from(of, 0)).some((one) => one.call === same && one.nonce !== now.nonce && !over(one));
-        return twin ? { is: 'refused', why: 'still out' } : now;
+        return twin ? { is: 'refused', why: 'still out' } : withFee(userId, of, now);
       }),
 
     /** For a wallet of ours that signs and sends by itself: asked right before it does. */

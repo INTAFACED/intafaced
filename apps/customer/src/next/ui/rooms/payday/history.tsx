@@ -5,16 +5,18 @@ import { NOT_YET } from '../../../base/known.ts';
 import { replayPay, type Budget } from '../../../base/payday.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { PastPay } from '../../../plug/payday.ts';
-import { usePlug } from '../../columns/kit.tsx';
+import { Sign, usePlug } from '../../columns/kit.tsx';
 import { Answer, Report } from './report.tsx';
 import { Weeks } from './picture.tsx';
-import { PracticePlan } from './plan.tsx';
+import { PracticePlan, useWeek } from './plan.tsx';
+import { Opens } from './row.tsx';
 import { NextBill, type Setup } from './setup.tsx';
 import './history.css';
 
 export default function History({ close, inline = false }: { close(): void; inline?: boolean }): JSX.Element {
   const setup = useRef<Setup['current']>(null);
   const box = useRef<HTMLDialogElement>(null);
+  const top = useRef<HTMLDivElement>(null);
   const [other, choose] = useState(false);
   const plug = usePlug();
   useEffect(() => {
@@ -23,7 +25,12 @@ export default function History({ close, inline = false }: { close(): void; inli
     el.showModal();
     return () => el.close();
   }, [inline]);
-  const body = (
+  const week = useWeek();
+  useEffect(() => {
+    // The phone opens inline near the foot of Money. Bring the answer above the fixed navigation once.
+    if (inline) top.current?.closest('.pd-inline')?.scrollIntoView?.({ block: 'start' });
+  }, [inline]);
+  const back = (
     <>
       {plug.readPayHistory ? (
         <nav aria-label="Whose trades">
@@ -35,17 +42,32 @@ export default function History({ close, inline = false }: { close(): void; inli
           </button>
         </nav>
       ) : null}
-      {other ? (
-        <Public />
-      ) : (
-        <>
-          <Mine setup={setup} />
-          <PracticePlan setup={setup} />
-        </>
-      )}
+      {other ? <Public /> : <Mine setup={setup} />}
     </>
   );
-  if (inline) return <div className="pd-sheet">{body}</div>;
+  // Somebody with a Friday or a bill comes for those. What the last weeks would have paid stands behind them.
+  const body =
+    week.is === 'none' ? (
+      back
+    ) : (
+      <>
+        <PracticePlan setup={setup} />
+        <Opens
+          className="pd-back"
+          mark={<Sign of="chart" />}
+          name="Would rent have been covered?"
+          under="Your last 90 days, had you paid yourself every Friday."
+        >
+          {back}
+        </Opens>
+      </>
+    );
+  if (inline)
+    return (
+      <div className="pd-sheet" ref={top}>
+        {body}
+      </div>
+    );
   return (
     <dialog
       className="pd-sheet"
@@ -58,8 +80,8 @@ export default function History({ close, inline = false }: { close(): void; inli
     >
       <header>
         <h2>Pay yourself</h2>
-        <button type="button" onClick={close}>
-          Close
+        <button type="button" className="x" aria-label="Close" onClick={close}>
+          <Sign of="shut" />
         </button>
       </header>
       {body}
@@ -113,14 +135,16 @@ function Public(): JSX.Element {
               }}
             />
           </label>
-          <button type="submit">Read trades</button>
+          <button type="submit" className="press">
+            Read trades
+          </button>
         </form>
       ) : null}
       {status ? <p role="status">{status}</p> : null}
       {history ? (
         <>
           <Replay past={history} outside />
-          <button type="button" onClick={() => show(null)}>
+          <button type="button" className="press quiet" onClick={() => show(null)}>
             Change public address
           </button>
         </>
@@ -226,7 +250,7 @@ function Replay(read: HistoryRead | { words: string; refreshing?: boolean }): JS
   return (
     <>
       <p role="status">{words}</p>
-      <button type="button" onClick={() => show(true)}>
+      <button type="button" className="press quiet" onClick={() => show(true)}>
         Try an example
       </button>
     </>
@@ -260,11 +284,6 @@ function Plan({
   waiting,
   setup,
 }: Omit<HistoryRead, 'past'> & ({ past: PastPay; waiting?: never } | { past: null; waiting: string })): JSX.Element {
-  const costField = useRef<HTMLLabelElement>(null);
-  useEffect(() => {
-    // The phone opens inline near the foot of Money. Bring the answer above the fixed navigation once.
-    costField.current?.closest('.pd-inline')?.scrollIntoView({ block: 'start' });
-  }, []);
   const ways = useLive(usePlug().money?.ways ?? NOT_YET);
   const observed =
     ways.is === 'known' ? ways.value.find((w) => w.from === 'trading' && w.to === 'spending' && w.asset === 'USDC')?.fee : null;
@@ -292,7 +311,7 @@ function Plan({
   const result = past && ok ? replayPay(past, now, { fee, startingCash, rent, rule, amount, day: Number(day) }) : null;
   return (
     <>
-      <label className="pd-cost" ref={costField}>
+      <label className="pd-cost">
         What does your month cost?
         <span>
           <span aria-hidden="true">$</span>
