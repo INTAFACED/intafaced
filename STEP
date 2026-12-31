@@ -1,11 +1,5 @@
-const pg = p.page;
-await pg.getByRole('dialog').last().getByRole('button',{name:'Look at it once more'}).click(); await pg.waitForTimeout(6000);
-const h = pg.getByRole('button',{name:/Hold to protect/});
-if (!(await h.count())) { await p.snap('review-fail'); return 'no hold: '+(await pg.getByRole('dialog').last().innerText()).slice(-600); }
-await p.snap('review');
-await h.scrollIntoViewIfNeeded(); await pg.waitForTimeout(800); await h.hover(); await pg.mouse.down(); await pg.waitForTimeout(4000); await pg.mouse.up();
-const t0 = Date.now(); let pageAt = null, sentAt = null;
-while (Date.now()-t0 < 50000) { const x = await pg.locator('body').innerText(); const s = Math.round((Date.now()-t0)/1000); if (pageAt === null && /Nothing is in it yet/.test(x)) pageAt = s; if (sentAt === null && x.includes('Our warnings about it aren’t on yet')) sentAt = s; await pg.waitForTimeout(1000); }
-await p.snap('after-protect');
-const x = await pg.locator('body').innerText(); const i = x.indexOf('Our warnings');
-return 'refused='+globalThis.refused+' account page after '+pageAt+'s, sentence after '+sentAt+'s\n'+x.slice(Math.max(0,i-600), i>=0?i+600:1200);
+const pg = p.page; globalThis.urls=[]; globalThis.fails=[];
+if (!globalThis.l) { globalThis.l=1; pg.on('request', r => { if (/protocol|protected|rpc/i.test(r.url())) globalThis.urls.push(new URL(r.url()).pathname.slice(0,90)); }); pg.on('requestfailed', r => globalThis.fails.push(new URL(r.url()).pathname.slice(0,90)+' '+r.failure()?.errorText)); pg.on('response', r => { if (r.status()>=400) globalThis.fails.push(new URL(r.url()).pathname.slice(0,90)+' '+r.status()); }); }
+globalThis.urls.length=0; globalThis.fails.length=0;
+await pg.getByRole('dialog').last().getByRole('button',{name:'Look at it once more'}).click(); await pg.waitForTimeout(9000);
+return 'refused='+globalThis.refused+'\n'+[...new Set(globalThis.urls)].slice(0,30).join('\n')+'\nFAILS\n'+[...new Set(globalThis.fails)].slice(0,20).join('\n')+'\nhold:'+(await pg.getByRole('button',{name:/Hold to protect/}).count());
