@@ -1,7 +1,7 @@
 // What the gate on the feature records has to catch, each planted once in the repository as it stands.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answer, check, find, ofFile, listsOf, load, NEXT, screensOf, wordsOf } from './feature.mjs';
+import { answer, check, find, ofFile, listsOf, guide, load, NEXT, screensOf, wordsOf } from './feature.mjs';
 
 const world = await load();
 /** The repository with one file changed, or gone. Nothing is written. */
@@ -114,4 +114,23 @@ test('no screen is said only of what no person can reach', () => {
     listed.filter((f) => !screensOf(world, f).length || said(f.name)).map((f) => f.name),
     [],
   );
+});
+
+test('two features never have one name, and may share a word to ask with', () => {
+  const twin = (more) => check({ ...world, features: [...world.features, { ...trailing, path: `${NEXT}/twin.feature.ts`, ...more }] });
+  assert.match(
+    twin({ called: [] }).join('\n'),
+    /twin\.feature\.ts: "Trailing stop" is what .*trailing-stop\.feature\.ts is called already/,
+  );
+  assert.match(twin({ name: 'Trail', called: [] }).join('\n'), /is called already/);
+  const other = { name: 'Tide stop', called: ['trailing'] };
+  assert.deepEqual(twin(other), []);
+  assert.equal(find({ features: [...world.features, { ...trailing, ...other }] }, 'trailing').length, 2);
+});
+
+test('the lists for the people’s guide hold every panel under the name the desk shows', () => {
+  const lists = guide(world);
+  assert.match(lists, /\*\*Depth, Trade flow, Large trades, Volume by price\.\*\* /);
+  assert.equal(lists.match(/^- \*\*([^*]+)\.\*\*/gm).flatMap((x) => x.split(',')).length, world.lists.panels.has.length);
+  assert.match(lists, /\*\*Shift\+H\*\* close half/);
 });

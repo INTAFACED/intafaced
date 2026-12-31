@@ -25,7 +25,7 @@ export default {
     'What is saved holds no approval and no order.',
     'A window that couldn’t open gives its panels back.',
   ],
-  note: 'Kept in this browser alone. Each width range has its own arrangement.',
+  note: 'Each width range has its own arrangement. “Your setup follows you” takes the desks to another computer.',
   reads: ['setup'],
   changes: ['setup', 'selection'],
   desks: ['pro', 'execution', 'scan', 'portfolio', 'trading', 'open', 'focus', 'scalp', 'frames', 'majors', 'manage', 'flow'],
