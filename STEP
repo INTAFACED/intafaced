@@ -1,9 +1,5 @@
-const sp = globalThis.__sp, p = sp.page;
-await p.getByRole('textbox',{name:'Others see'}).fill('paytwo_34');
-await p.getByRole('button',{name:'Take it'}).click(); await p.waitForTimeout(4000);
-print((await p.locator('.sh').last().innerText().catch(()=>'closed')).slice(0,400));
-const q = P.page;
-await q.getByRole('textbox',{name:'To',exact:true}).fill(''); await q.getByRole('textbox',{name:'To',exact:true}).fill('paytwo_34'); await q.waitForTimeout(4000);
-await P.snap('pay-filled');
-print(await q.locator('.sh').last().innerText());
-print(await kit.pressable(q));
+const p = P.page;
+await p.getByRole('button',{name:/@paytwo_34 You never/}).click(); await p.waitForTimeout(3000);
+await P.snap('pay-short');
+print(await p.locator('.sh').last().innerText());
+print(await kit.pressable(p));
