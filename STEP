@@ -1,5 +1,17 @@
 t = await home('laptop'); const p = t.page, vis = (l) => l.filter({ visible: true }).first();
 const text = () => p.evaluate(() => document.body.innerText.replace(/0x[0-9a-fA-F]{8,}/g, '[address]').replace(/\n+/g, ' | '));
-await t.go('/my/get-paid'); await kit.wait(3000); if (!(await p.getByRole('button', { name: /Let them in/ }).filter({ visible: true }).count())) { await vis(p.getByRole('button', { name: /Example group/ })).click(); await kit.wait(2500); }
-await vis(p.getByRole('button', { name: /Let them in/ })).click(); await kit.wait(20000); await t.snap('gp-3');
-print((await text()).replace(/^.*?Get paid/, '').slice(0, 900)); print((await p.getByRole('button').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').slice(0, 40)).join(' | ').slice(0, 900));
+const left = async () => { await t.go('/'); await vis(p.getByText('Everything you can do')).click(); await kit.wait(1500); await vis(p.getByText('What can leave')).click(); await kit.wait(4000); return (await text()).replace(/^.*?In one day \| /, '').slice(0, 80) + ' ... ' + (await text()).replace(/^.*?Can still go/, 'Can still go').slice(0, 330); };
+const wallet = async () => { await t.go('/money'); await kit.wait(3500); return (await text()).replace(/^.*?Your wallet \|/, 'wallet').slice(0, 60); };
+const seen = []; p.on('response', (r) => { if (/get-paid/.test(r.url()) && r.request().method() === 'POST') seen.push(`${r.status()} ${new URL(r.url()).pathname.replace(/[0-9a-f-]{20,}/g, '[id]')}`); });
+print('before', await wallet(), '//', await left());
+for (const name of [/@dario/, /@suki/]) {
+  await t.go('/my/get-paid'); await kit.wait(2500);
+  if (!(await p.getByRole('button', { name }).filter({ visible: true }).count())) { await vis(p.getByRole('button', { name: /Example group/ })).click(); await kit.wait(2500); }
+  await vis(p.getByRole('button', { name })).click(); await kit.wait(2000);
+  await vis(p.getByRole('button', { name: 'Give back', exact: true })).click(); await kit.wait(1200);
+  const h = vis(p.getByRole('button', { name: /^Hold to give back/ })); await h.scrollIntoViewIfNeeded(); const x = await h.boundingBox();
+  await p.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await p.mouse.down(); await kit.wait(2800); await p.mouse.up(); await kit.wait(6000);
+  print('gave', String(name), (await text()).replace(/^.*?Get paid \|/, '').slice(0, 420));
+}
+await t.snap('gave-back'); print(seen.join('; '));
+await kit.wait(15000); print('after', await wallet(), '//', await left()); await t.snap('limits-after-refund');
