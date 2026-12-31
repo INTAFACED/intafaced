@@ -1,5 +1,6 @@
 const p = page;
-const read = async () => { const x=(await p.locator('body').innerText()).replace(/\n+/g,' ¦ '); const a=x.search(/What it risked|While it was open/); return a<0?'NO PART; '+x.slice(-900):x.slice(Math.max(0,a-500), a+350); };
-const open = async (sum, name) => { await p.locator('button:visible').filter({hasText:sum}).first().click(); await p.waitForTimeout(2000); await p.getByRole('button',{name:'The whole trade'}).last().click(); await t.draws(30); await p.waitForTimeout(8000); await t.snap(name); const r = await read(); await p.getByRole('button',{name:'Close'}).last().click(); await p.waitForTimeout(1500); return r; };
-const btc = await open('BTC long', 'page-btc-late').catch(e=>String(e).slice(0,200));
-return {btc};
+const read = async () => { const x=(await p.locator('body').innerText()).replace(/\n+/g,' ¦ '); const a=x.lastIndexOf('after every cost'); return x.slice(a-120, a+520); };
+const open = async (sum, name) => { const row = p.locator('button:visible').filter({hasText:sum}); await row.first().click(); await p.waitForTimeout(2000); if (!(await p.getByRole('button',{name:'The whole trade'}).count())) { await row.first().click(); await p.waitForTimeout(2000); } await p.getByRole('button',{name:'The whole trade'}).last().click(); await t.draws(30); await p.waitForTimeout(8000); await t.snap(name); const r = await read(); await p.getByRole('button',{name:'Close'}).last().click(); await p.waitForTimeout(1500); return r; };
+const eth = await open('ETH sold0.3384', 'page-eth-moved').catch(e=>String(e).slice(0,300));
+const btc = await open('BTC sold0.01132', 'page-btc-late').catch(e=>String(e).slice(0,300));
+return {eth, btc};
