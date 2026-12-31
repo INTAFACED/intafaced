@@ -52,6 +52,8 @@ export function stateOf(p: Purchase): string {
   switch (p.state) {
     case 'to_sign':
       return 'Not signed yet';
+    case 'to_fund':
+      return 'Waits for your money';
     case 'door':
       return 'Signed. Open the chat to get in';
     case 'going':

@@ -58,6 +58,7 @@ async function sale(change: { to?: string; value?: string; inDays?: number } = {
     asks: null,
     off: '0',
     seat: null,
+    address: null,
     can: ['sign'],
     createdAt: iso(now),
     payments: starts.map((at, i) => ({

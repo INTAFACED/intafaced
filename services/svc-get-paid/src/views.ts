@@ -8,6 +8,7 @@ import type {
   Morning,
   Needs,
   Offer,
+  OwnAddress,
   Page,
   Payment,
   Purchase,
@@ -19,7 +20,9 @@ import { nowOf, sees } from './app.js';
 import { stateOfPayment, type Verdict } from './judge.js';
 import { sumOf, toAmount } from './money.js';
 import { LASTS } from './months.js';
+import { freeAt, lies } from './purse.js';
 import {
+  caseOf,
   cameUnits,
   groupBy,
   isByCard,
@@ -27,6 +30,7 @@ import {
   isIn,
   isNearEnd,
   isOnlyOnce,
+  isProven,
   isSaid,
   isSold,
   isStray,
@@ -34,6 +38,7 @@ import {
   payingOf,
   priceOf,
   toSignOf,
+  unfunded,
   verdictOn,
   wholes,
   type GroupRow,
@@ -205,6 +210,35 @@ async function seatOf(app: App, { member, group }: Whole, verdict: Verdict): Pro
   return { ...base, state: member.seat === 'left' ? 'left' : known ? 'ask' : 'link', door };
 }
 
+/** The address that their page made for it: what lies there, what has still to come, and what is left. */
+async function addressOf(app: App, w: Whole, { state, next }: { state: Purchase['state']; next: bigint }): Promise<OwnAddress | null> {
+  const { member, payments, rests } = w;
+  // What a wallet has is nobody's to read here who merely names it.
+  if (!member.by_address || member.wallet === null || !isProven(w)) return null;
+  const at = await lies(app, member.wallet);
+  const first = state === 'to_fund' ? payments[0] : undefined;
+  const wants = first ? BigInt(first.units) : next;
+  const none = { held: new Map(), dies: new Set<string>(), excuses: new Set<string>(), send: new Set<string>() };
+  return {
+    wallet: member.wallet,
+    has: at && toAmount(at.has),
+    misses: at === null || at.has >= wants ? '0' : toAmount(wants - at.has),
+    until: first ? isoOr(caseOf(w, null).waitsUntil) : null,
+    rest: at === null ? '0' : toAmount(await freeAt(app.sql, member.wallet, at)),
+    sent: rests
+      .filter((p) => p.signature !== null)
+      .reverse()
+      .map((p) => ({
+        id: p.id,
+        to: p.to_wallet ?? '',
+        amount: toAmount(BigInt(p.units)),
+        ...stateOfPayment(payingOf(p), { verdict: none, now: nowOf(app), sends: app.sends === 'on' }),
+        final: p.outcome !== null,
+        transaction: transactionOf(app, p.seen_tx),
+      })),
+  };
+}
+
 export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purchase[]> {
   const leader = await leaders(
     app,
@@ -223,6 +257,9 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
       const running = state !== 'over' && state !== 'to_sign' && member.stop_asked_at === null && offer.state !== 'ended';
       const cheaper = running && toSignOf(w).some((p) => p.signature !== null);
       const again = running && now !== null && isNearEnd(w, now);
+      const soon = next !== null && now !== null && next.validAfter - now <= LASTS[offer.every ?? 'month'].soon;
+      const due = payments.find((p) => verdict.send.has(p.id) && !isIn(p));
+      const wants = due ? BigInt(due.units) : (next?.units ?? 0n);
       const can: Purchase['can'] = [];
       if (state === 'to_sign') can.push('sign');
       if (running && !isByCard(w)) can.push('stop');
@@ -246,13 +283,14 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
             : {
                 at: iso(next.validAfter + 1n),
                 amount: toAmount(next.units < price ? next.units : price),
-                soon: next.validAfter - now <= LASTS[offer.every ?? 'month'].soon,
+                soon,
               },
         // Whoever has left is asked first whether they want to go on at all.
         asks: running && member.seat === 'left' ? 'stop' : cheaper ? 'cheaper' : again ? 'again' : null,
         off: '0',
         seat,
         payments: payments.map((p) => paymentOf(app, p, { verdict, backs })),
+        address: await addressOf(app, w, { state, next: wants }),
         can,
         createdAt: member.created_at.toISOString(),
       };
@@ -312,7 +350,8 @@ const isMember = (app: App, w: Whole): boolean => w.offer.kind === 'member' && !
 
 export async function offerViews(app: App, offers: readonly OfferRow[], known?: readonly Whole[]): Promise<Offer[]> {
   if (offers.length === 0) return [];
-  const all = known ?? (await wholes(app.sql, app.sql`m.offer_id IN ${app.sql(offers.map((o) => o.id))}`, 5_000));
+  const all =
+    known ?? (await wholes(app.sql, app.sql`m.offer_id IN ${app.sql(offers.map((o) => o.id))} AND NOT ${unfunded(app.sql)}`, 5_000));
   const ids = offers.flatMap((o) => o.group_id ?? []);
   const groups = ids.length === 0 ? [] : await app.sql<GroupRow[]>`SELECT * FROM groups WHERE id IN ${app.sql(ids)}`;
   const views = new Map(await Promise.all(groups.map(async (g) => [g.id, await groupOf(app, g)] as const)));
@@ -435,7 +474,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
     // A busy till would crowd out everything else they sell. Its sales stand in `came`.
     sql<OfferRow[]>`SELECT * FROM offers WHERE owner = ${me} AND kind <> 'sale' ORDER BY created_at DESC LIMIT 200`,
     sql<GroupRow[]>`SELECT * FROM groups WHERE owner = ${me} ORDER BY created_at DESC LIMIT 20`,
-    wholes(sql, sql`o.owner = ${me}`, MOST_READ),
+    wholes(sql, sql`o.owner = ${me} AND NOT ${unfunded(sql)}`, MOST_READ),
     // Somebody who only looked at what to sign hasn't bought anything, and however often they looked, it crowds out nothing they pay for.
     wholes(
       sql,
