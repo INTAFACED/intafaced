@@ -6,6 +6,7 @@ import { boughtGain, dayGainOf, gainOf, madeBy } from '../../base/made';
 import { dec } from '../../../data/decimal';
 import { sidesOf } from '../moves/coin-figures';
 import { sweep } from '../left-behind';
+import { UNCONNECTED } from '../../../shared/account-stands';
 import { moneyPages, type Page } from './pages.testkit';
 
 /** A browser that keeps what it is given, and that a sign-out goes through as through the real one. */
@@ -75,11 +76,11 @@ const services = () => {
     madeWallet: () => w.store({ data: { value: { wallet: null, provider: null } }, failure: null, at: 1 }),
     polled: () => w.store({ value: { value: { ...w.tickers, markets: [] } }, at: 1 }),
     read,
-    answered: (one: { data: { value: unknown } | null; failure: { message: string } | null; at: number }) =>
+    answered: (one: { data: { value: unknown } | null; failure: { message: string; code?: string } | null; at: number }) =>
       one.data
         ? { value: one.data.value, at: one.at }
         : one.failure
-          ? { missing: 'unread', why: one.failure.message }
+          ? { missing: 'unread', why: one.failure.message, ...(one.failure.code === UNCONNECTED ? { unconnected: true } : {}) }
           : { missing: 'loading' },
   };
 };
@@ -3932,16 +3933,161 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     value: { wallet: 'ready', chainId: 9, network: 'our own network', have: { USDC: '300', ETH: '0' }, fuel: '0', ...more },
     at: Date.now(),
   });
-  async function orders(now: unknown, runs: unknown = { value: true, at: 1 }) {
-    const [is, on] = [w.store(now), w.store(runs)];
+  async function orders(
+    now: unknown,
+    runs: unknown = { value: true, at: 1 },
+    trades: unknown = { value: { list: [], more: false }, at: 1 },
+  ) {
+    const [is, on, traded] = [w.store(now), w.store(runs), w.store(trades)];
     (await load('./orders-wallet')).asksOrdersWallet({
       now: is,
       aside: w.store({ value: [], at: 1 }),
       runs: on,
       fuel: () => w.store({ missing: 'unread', why: '' }),
+      trades: traded,
     } as never);
-    return { is, on };
+    return { is, on, traded };
   }
+  /** A weekly buy of $14, which came in as this much ETH. */
+  const bought = (more: Row = {}) => ({
+    id: '0xf1',
+    at: Date.now() - 3_600_000,
+    side: 'buy',
+    coin: 'ETH',
+    gives: { asset: 'USDC', amount: '14' },
+    got: { asset: 'ETH', amount: '0.008' },
+    transaction: '0xabc',
+    proof: null,
+    ...more,
+  });
+  const traded = (...list: Row[]) => ({ value: { list, more: false }, at: 1 });
+  /** Nobody connected this wallet for trading, so whatever is asked about its trading account is refused, also whether a copy stands there. */
+  function unconnected() {
+    history('0xann');
+    account('0xann', 'ann', '0');
+    const refused = {
+      data: null,
+      failure: { message: 'This wallet is not connected to your account. Connect it first.', code: UNCONNECTED },
+      at: 0,
+    };
+    for (const key of [...w.answers.keys()]) if (key.includes('0xann')) w.answers.set(key, refused);
+    for (const key of ['f:0xann:origins', 'funding:0xann']) w.answers.set(key, refused);
+    const up = { venue: { id: 'v', displayName: 'Hyperliquid', practice: true }, chainId: 84532, deposit: null };
+    w.venueStatus.set({ up, closed: null });
+    w.venueSays.set({ value: up, at: 2 });
+  }
+  const NOT_THERE = 'This wallet isn’t connected for trading, so nothing that its trading account did is listed';
+  type Told = { lines: Row[]; sums: unknown; gaps: string[]; coming?: string[]; unconnected?: true };
+  // Catches: "Everything that happened: Whether this is a copied account can’t be read right now." over an empty Activity, and "Everything you have: Not
+  // known" with nothing under it, for somebody whose own wallet had just traded and was never connected for trading (#21397).
+  it('tells what a wallet traded once, also when it isn’t connected for trading', async () => {
+    unconnected();
+    await orders(desk({ have: { USDC: '9986', ETH: '0.008' } }), undefined, traded(bought()));
+    (await load('./copied')).asksWhich(w.store({ is: 'known', value: null, at: 1 }) as never);
+    w.tickers = { 'ETH-USDC': { mark: '1800', last: '1800', changePct: '0', change24h: '0' } };
+    alwaysAt('ETH-USDC', '1800');
+    const [money, { moneyWith }] = [await load('./index'), await load('./rooms')];
+    const rooms = moneyWith();
+    const said = value<Told>(rooms.activity());
+    expect(said.lines).toMatchObject([
+      {
+        id: 'ordered:0xf1',
+        what: 'trade',
+        words: 'ETH-USDC bought',
+        more: '0.008 at 1750',
+        market: 'ETH-USDC',
+        where: 'orders',
+        arrives: { amount: '0.008', asset: 'ETH' },
+        effect: '0',
+        proof: { words: 'On our own network', value: '0xabc' },
+      },
+    ]);
+    // one true sentence, and nobody is told that we keep asking for what only they can change
+    expect(said.gaps).toContain(NOT_THERE);
+    expect(said).toMatchObject({ sums: null, unconnected: true });
+    expect(said.coming).toBeUndefined();
+    expect(JSON.stringify(said)).not.toMatch(/copied|couldn’t be read/);
+    for (const ask of [{ what: 'trades' }, { market: 'ETH-USDC' }, { id: 'ordered:0xf1' }, { text: 'eth' }] as const)
+      expect(value<Told>(rooms.activity(ask)).lines).toHaveLength(1);
+    expect(value<Told>(rooms.activity({ what: 'money' })).lines).toEqual([]);
+
+    expect(value(money.holdings)).toMatchObject([
+      { asset: 'USDC', where: 'orders', amount: '9986' },
+      { asset: 'ETH', where: 'orders', amount: '0.008' },
+    ]);
+    expect(value<{ words: string }[]>(money.gaps).map((one) => one.words)).toContain(
+      'This wallet isn’t connected for trading, so its trading account can’t be seen here',
+    );
+  });
+  // Catches: the same buy told twice, once by its order and once by the wallet's own list, where that one reads the network.
+  it('leaves a trade to the wallet’s own list where that has the network', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const { is } = await orders(desk({ chainId: 84532 }), undefined, traded(bought()));
+    const activity = (await load('./rooms')).moneyWith().activity({ what: 'trades' });
+    expect(value<Told>(activity).lines).toEqual([]);
+    is.set(desk());
+    expect(value<Told>(activity).lines).toMatchObject([{ id: 'ordered:0xf1' }]);
+  });
+  // Catches: an hour that nobody read beside a trade, or a trade left out and nothing said. And one list that is away emptying all the others.
+  it('names what it can’t tell of those trades, and shows the rest', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const { traded: now } = await orders(desk(), undefined, traded(bought({ id: '0xf2', at: null }), bought()));
+    const rooms = (await load('./rooms')).moneyWith();
+    const all = () => value<Told>(rooms.activity());
+    expect(all()).toMatchObject({ sums: null, coming: ['When some trades from your wallet happened is still being read'] });
+    expect(all().lines.map((one) => one.id)).toEqual(['ordered:0xf1', expect.stringContaining('0x1')]);
+    now.set(traded(bought()));
+    expect(all().sums).not.toBeNull();
+    expect(all().coming).toBeUndefined();
+    reload();
+    await orders(desk(), undefined, { missing: 'unread', why: '' });
+    const late = value<Told>((await load('./rooms')).moneyWith().activity());
+    expect(late).toMatchObject({ sums: null, coming: ['What orders from your wallet traded couldn’t be read'] });
+    expect(late.lines).toHaveLength(1);
+  });
+  // Catches: a coin sold from the own wallet that made nothing in any sum, though what it had cost there is known.
+  it('counts what a coin made that was bought and sold by orders from the wallet', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const sale = bought({
+      id: '0xf3',
+      at: Date.now() - 60_000,
+      side: 'sell',
+      gives: { asset: 'ETH', amount: '0.004' },
+      got: { asset: 'USDC', amount: '8' },
+    });
+    await orders(desk(), undefined, traded(sale, bought()));
+    const said = value<Told>((await load('./rooms')).moneyWith().activity({ what: 'trades' }));
+    expect(said.lines).toMatchObject([
+      { words: 'ETH-USDC sold', more: '0.004 at 2000', effect: '1', arrives: { amount: '8', asset: 'USDC' } },
+      { words: 'ETH-USDC bought', effect: '0' },
+    ]);
+    expect(said.sums).toMatchObject({ earned: '1', fees: '0' });
+  });
+  // Catches: one answer that doesn't come, whether it is a copied account, taking everything else that happened away with it (#21397).
+  it('shows what happened while nobody can say whether a copied account stands there, and adds nothing up', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    w.answers.set('wallet', ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount: '99' }], unread: [] }));
+    const up = { venue: { id: 'v', displayName: 'Hyperliquid', practice: true }, chainId: 84532, deposit: null };
+    w.venueStatus.set({ up, closed: null });
+    const which = w.store<unknown>({ is: 'unknown', why: '' });
+    (await load('./copied')).asksWhich(which as never);
+    const [money, { moneyWith }] = [await load('./index'), await load('./rooms')];
+    const rooms = moneyWith();
+    expect(value<Told>(rooms.activity())).toMatchObject({
+      lines: [{ what: 'deposit', amount: '1000' }],
+      sums: null,
+      coming: expect.arrayContaining(['Whether this is a copied account couldn’t be read']),
+    });
+    for (const one of [rooms.years, rooms.results('ALL')]) expect('value' in (one?.read() ?? {})).toBe(false);
+    expect(value<Row[]>(money.holdings).some((one) => one.where === 'trading')).toBe(false);
+    which.set({ is: 'known', value: { account: '1', copy: false, paidElsewhere: [] }, at: 1 });
+    expect(value<Told>(rooms.activity())).toMatchObject({ sums: { in: '1000' } });
+    expect(value<Row[]>(money.holdings)).toContainEqual(expect.objectContaining({ where: 'trading' }));
+  });
   // Catches: $300 in the wallet on the network its orders trade on, in no total (main, 30 Dec 2026). And the same wallet twice where the total reads that network.
   it('counts the wallet on the orders’ own network, and never a network twice', async () => {
     account('0xann', 'ann', '1000');

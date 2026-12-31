@@ -86,7 +86,9 @@ export function useNoMoves(none = 'No money has moved yet.'): string | null {
         ? 'Still reading what moved…'
         : now?.lines.length
           ? 'Activity shows what moved.'
-          : none,
+          : now?.unconnected
+            ? 'What moved in your trading account can’t be seen here: this wallet isn’t connected for trading.'
+            : none,
     'What moved',
     [of],
   );

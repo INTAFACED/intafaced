@@ -3,12 +3,13 @@
  * there is nothing to add. The engine that reads that wallet comes in a file of its own (`live/from-wallet`), so it is joined where the page is put
  * together (`live/index.ts`).
  */
-import { add, dec, str, ZERO, type Scaled } from '../../../data/decimal';
+import { add, dec, ratio, roundScaled, str, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec } from '../../plug';
-import type { Sum, WalletNow } from '../../plug/from-wallet';
+import type { Sum, WalletNow, WalletTrade, WalletTrades } from '../../plug/from-wallet';
 import { owner, userId } from '../services';
-import { has, LOADING, type Answer, type Get, type Store } from '../store';
+import { has, kept, LOADING, map, perObject, type Answer, type Get, type Store } from '../store';
 import type { Coin } from './have';
+import type { Moved } from './moved';
 import { createPlaceMemory } from './place-memory';
 
 interface Joined {
@@ -19,6 +20,8 @@ interface Joined {
   readonly aside: Store<Answer<readonly Sum[]>>;
   /** The network's own coin there, which pays for every move and isn't among the coins it trades. Asked of the open wallet where the service didn't say it. */
   readonly fuel: (addressAndChain: string) => Store<Answer<Dec>>;
+  /** Everything its orders traded. */
+  readonly trades?: Store<Answer<WalletTrades>>;
 }
 let joined: Joined | null = null;
 /** Said once, where the page is put together (`live/index.ts`). */
@@ -44,21 +47,27 @@ const away = (late?: string | null) =>
     why: `${late ?? 'Our service for it doesn’t answer right now.'} Its money is still in your wallet, and shows here again by itself.`,
   }) as const;
 const AWAY = away();
+/** Whether somebody has that wallet, and it said what it is. `null`: nobody has to wait for it, nor hear that it failed. */
+function readyNow(get: Get, { runs: runsNow, now: wallet }: Joined, user: string): Answer<WalletNow> | null {
+  const had = memory.had(user);
+  // whoever never had any doesn't wait for this read, nor hears that it failed
+  if (memory.last(user)?.length === 0) {
+    const now = get(wallet);
+    if (!has(now) || now.value.wallet !== 'ready') return null;
+  }
+  const runs = get(runsNow);
+  if (!has(runs)) return runs.missing === 'loading' ? LOADING : had ? AWAY : null;
+  if (!runs.value) return had ? AWAY : null;
+  const now = get(wallet);
+  if (!has(now)) return now.missing === 'loading' ? LOADING : AWAY;
+  return now;
+}
 /** `counted`: the networks whose coins stand in the total already. Null: nothing lies there that isn't counted. */
 export function inOrders(get: Get, counted: readonly number[]): Answer<InOrders> | null {
   const [user, { address }] = [get(userId), get(owner)];
   if (!joined || user === null || address === null) return null;
-  const had = memory.had(user);
-  // whoever never had any doesn't wait for this read, nor hears that it failed
-  if (memory.last(user)?.length === 0) {
-    const now = get(joined.now);
-    if (!has(now) || now.value.wallet !== 'ready') return null;
-  }
-  const runs = get(joined.runs);
-  if (!has(runs)) return runs.missing === 'loading' ? LOADING : had ? AWAY : null;
-  if (!runs.value) return had ? AWAY : null;
-  const now = get(joined.now);
-  if (!has(now)) return now.missing === 'loading' ? LOADING : AWAY;
+  const now = readyNow(get, joined, user);
+  if (now === null || !has(now)) return now;
   const { wallet, chainId, network, have, reading, late, fuel: told } = now.value;
   const none = () => (memory.keep(user, []), null);
   if (wallet !== 'ready' || chainId === undefined) return none();
@@ -83,4 +92,67 @@ export function inOrders(get: Get, counted: readonly number[]): Answer<InOrders>
     at: Math.min(...reads.map((one) => one.at)),
     ...(reads.some((one) => one.late) ? { late: true } : {}),
   };
+}
+
+export interface Ordered {
+  readonly rows: readonly Moved[];
+  /** Null: nothing is missing. */
+  readonly unread: string | null;
+  readonly note: string;
+}
+/** One trade as one line, like a coin that was bought at the exchange. Without its time it can stand in no list. */
+const lineOf = perObject((one: WalletTrade & { readonly at: number }): Omit<Moved, 'proof'> => {
+  const [gave, came] = [dec(one.gives.amount) ?? ZERO, dec(one.got.amount) ?? ZERO],
+    [coins, dollars] = one.side === 'buy' ? [came, gave] : [gave, came],
+    each = ratio(dollars, coins);
+  return {
+    id: `ordered:${one.id}`,
+    at: one.at,
+    kind: 'spot',
+    what: 'trade',
+    state: 'done',
+    words: `${one.coin}-USDC ${one.side === 'buy' ? 'bought' : 'sold'}`,
+    more: each === null ? null : `${str(coins)} at ${str(roundScaled(each, 2))}`,
+    market: `${one.coin}-USDC`,
+    asset: one.coin,
+    amount: null,
+    where: 'orders',
+    legs: [
+      { where: 'orders', asset: one.gives.asset, amount: -gave },
+      { where: 'orders', asset: one.got.asset, amount: came },
+    ],
+    // what CoW, its solvers and our fee took is in the price: `got` is what came in after all of it
+    fee: null,
+    arrives: { asset: one.got.asset, amount: came },
+    ...(each === null ? {} : { each: { asset: one.coin, price: each } }),
+    closed: ZERO,
+    funding: ZERO,
+    to: null,
+    other: null,
+  };
+});
+const isTimed = (one: WalletTrade): one is WalletTrade & { readonly at: number } => one.at !== null;
+/** Two ask, with what answers now and with what was said before. Most of the time it is the same. */
+const orderedOf = kept(({ trades: { list, more }, on }: { trades: WalletTrades; on: string }): Ordered => {
+  const timed = list.filter(isTimed);
+  return {
+    rows: timed.map((one) => ({ ...lineOf(one), proof: { words: `On ${on}`, value: one.transaction, link: one.proof } })),
+    unread: timed.length < list.length ? 'When some trades from your wallet happened is still being read' : null,
+    note: more
+      ? `On ${on} only the last ${list.length} trades of your orders are listed, with every cost in their price`
+      : `On ${on} only what your orders traded is listed, with every cost in its price`,
+  };
+}, 2);
+/**
+ * What orders from the person's own wallet traded, for the list of what happened. `isListed`: the wallet's own list has that network, and tells of the same
+ * trades there. Null: there is nothing to tell, or it is told already.
+ */
+export function ordersTraded(get: Get, isListed: (chainId: number) => boolean): Answer<Ordered> | null {
+  const [user, { address }] = [get(userId), get(owner)];
+  if (!joined?.trades || user === null || address === null) return null;
+  const now = readyNow(get, joined, user);
+  if (now === null || !has(now)) return now;
+  const { wallet, chainId, network } = now.value;
+  if (wallet !== 'ready' || chainId === undefined || isListed(chainId)) return null;
+  return map(get(joined.trades), (trades) => orderedOf({ trades, on: network ?? 'another network' }));
 }

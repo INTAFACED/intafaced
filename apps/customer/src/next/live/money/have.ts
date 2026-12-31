@@ -367,7 +367,14 @@ export function haveOf(seen: Seen, now: number): Have {
       own.stays ? undefined : own.because,
     );
   } else {
-    if (seen.trading.missing === 'unread') gap('trading', 'trading', 'Your trading account couldn’t be read');
+    if (seen.trading.missing === 'unread')
+      gap(
+        'trading',
+        'trading',
+        seen.trading.unconnected
+          ? 'This wallet isn’t connected for trading, so its trading account can’t be seen here'
+          : 'Your trading account couldn’t be read',
+      );
     place('trading', keeper, seen.address, ZERO, [], 'unknown', now);
   }
 

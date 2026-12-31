@@ -18,6 +18,7 @@ import {
   stepSchema,
   termsSchema,
   typedDataSchema,
+  tradesSchema,
   walletSchema,
 } from './schemas.js';
 
@@ -585,4 +586,17 @@ export const WALLET_READ = defineProcedure({
   access,
   refusals: { ...BUSY, ...CHAIN, ...OWN },
   output: walletSchema,
+});
+
+/** What traded for this wallet, from its first order on: the wallet's own answer leaves out the older parts of a long order. */
+export const WALLET_TRADES = defineProcedure({
+  name: 'onchain_desk.wallets.trades',
+  service,
+  transport: 'http',
+  method: 'GET',
+  path: '/v1/wallets/:wallet/trades',
+  params: z.object({ wallet: z.string() }),
+  access,
+  refusals: { ...BUSY, ...OWN },
+  output: tradesSchema,
 });

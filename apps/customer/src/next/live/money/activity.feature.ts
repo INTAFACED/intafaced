@@ -26,6 +26,8 @@ export default {
     'A month that is over never changes.',
     'A payment is one line from its hold to its refund.',
     'Money moved between somebody’s own places never went out.',
+    'What can’t be read is named, and the rest is still shown.',
+    'A trade of the own wallet stands there once, also when that wallet isn’t connected for trading.',
   ],
   note: 'The dollar value of today’s network fee can move until the day closes. The coin amount can’t.',
   reads: ['result', 'balance', 'transfer'],
@@ -34,6 +36,8 @@ export default {
   code: [
     'apps/customer/src/next/live/money/activity.ts',
     'apps/customer/src/next/live/money/files.ts',
+    'apps/customer/src/next/live/money/orders-wallet.ts',
+    'services/svc-onchain-desk/src/domain/trades.ts',
     'apps/customer/src/next/live/money/months.ts',
     'apps/customer/src/next/live/money/months-shared.ts',
     'apps/customer/src/next/live/money/statements.ts',
@@ -47,6 +51,8 @@ export default {
   ],
   proof: [
     'apps/customer/src/next/live/money/activity.test.ts',
+    'apps/customer/src/next/live/money/index.test.ts',
+    'services/svc-onchain-desk/test/memory/trades.test.ts',
     'apps/customer/src/next/live/money/months.test.ts',
     'apps/customer/src/next/live/money/spent.test.ts',
     'crates/svc-bank/tests/spending_list_db.rs',
