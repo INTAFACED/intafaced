@@ -1,5 +1,7 @@
-const p = t.page;
+t = await home('phone'); const p = t.page;
+await p.getByRole('button', { name: 'Make my main key' }).click();
+await p.waitForTimeout(4000);
 print((await p.locator('.k-set').first().innerText()).slice(0,900));
 print(await p.locator('.k-set input').evaluateAll((all)=>all.map((x)=>x.placeholder+'|'+x.getAttribute('aria-label'))));
 print(await p.locator('.k-set button').evaluateAll((all)=>all.map((x)=>x.textContent)));
-await t.snap('phone-form', { full: true });
+await t.snap('phone-form');
