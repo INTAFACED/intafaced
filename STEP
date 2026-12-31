@@ -1,5 +1,9 @@
-await page.getByRole('button',{name:'Yes, test this'}).click();
-await page.waitForTimeout(25000);
-await t.snap('tested');
+await page.getByRole('button',{name:/^Home$/}).first().click();
+await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/Everything you can do/}).first().click();
+await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Pay\s*A person/}).first().click();
+await page.waitForTimeout(5000);
+await t.snap('pay');
 const txt = await page.locator('body').innerText();
-return {text: txt.slice(txt.indexOf('Test an idea')).slice(0,3500), buttons:(await page.locator('button:visible').allInnerTexts()).map(s=>s.trim().replace(/\n/g,' ')).filter(Boolean)};
+return {text: txt.slice(0,2500), buttons:(await page.locator('button:visible').allInnerTexts()).map(s=>s.trim().replace(/\n/g,' ')).filter(Boolean)};
