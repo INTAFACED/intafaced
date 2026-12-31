@@ -9,7 +9,7 @@ use crate::transfers::ports::Pauses;
 
 use crate::db::Store;
 use crate::errors::Refusal;
-use crate::partner::{NEW_PAYEE_FREE, NEW_PAYEE_WAIT_MS};
+use crate::partner::{NEW_PAYEE_FREE, NEW_PAYEE_WAIT_MS, door::Allowance};
 use crate::spaces::space::{at, pg, with};
 use crate::transfers::notices::BillToNewPayee;
 
@@ -39,12 +39,13 @@ struct Bill {
     /// From here on it may leave whoever it goes to.
     free_at: i64,
     sent: bool,
+    routed: bool,
 }
 
 fn read(c: &mut impl GenericClient, id: &str) -> Result<Option<Bill>, Refusal> {
     let row = c
         .query_opt(
-            "SELECT user_id,payee,amount::text,floor(extract(epoch from set_up_at)*1000)::int8,sent_at IS NOT NULL \
+            "SELECT user_id,payee,amount::text,floor(extract(epoch from set_up_at)*1000)::int8,sent_at IS NOT NULL,bank_routed \
              FROM bank.dated_bills WHERE id=$1::text::uuid",
             &[&id],
         )
@@ -56,6 +57,7 @@ fn read(c: &mut impl GenericClient, id: &str) -> Result<Option<Bill>, Refusal> {
             amount: parse_amount(r.get(2)).map_err(Refusal::Other)?,
             free_at: r.get::<_, i64>(3).saturating_add(NEW_PAYEE_WAIT_MS),
             sent: r.get(4),
+            routed: r.get(5),
         })
     })
     .transpose()
@@ -112,6 +114,7 @@ pub(crate) fn preview(
         amount,
         free_at: now.0.saturating_add(NEW_PAYEE_WAIT_MS),
         sent: false,
+        routed: false,
     };
     let history = d.t.w.lock.pauses(user, now.0)?;
     with(d.store(), |c| Ok(verdict(c, "", &bill, now, &history)?.0))
@@ -125,7 +128,7 @@ pub(super) fn ready(
     pauses: &crate::transfers::ports::Pauses,
     due: i64,
     reviewed: Option<i64>,
-) -> Result<Option<bool>, Refusal> {
+) -> Result<Option<Allowance>, Refusal> {
     let mut bill = read(tx, id)?.ok_or_else(crate::partner::partner_down)?;
     let setup = bill.free_at - NEW_PAYEE_WAIT_MS;
     if super::dated::decide(Some(pauses), setup, due, reviewed, now.0)
@@ -141,7 +144,20 @@ pub(super) fn ready(
     )
     .map_err(|e| pg(&e))?;
     let (wait, early) = verdict(tx, id, &bill, now, pauses)?;
-    Ok(wait.is_none().then_some(early))
+    if wait.is_some() {
+        return Ok(None);
+    }
+    Ok(Some(if early {
+        Allowance::DatedToday
+    } else if bill.routed && now.0 < setup.saturating_add(NEW_PAYEE_WAIT_MS) {
+        // Even an earlier bill pot must use Spending for a bank payment
+        // that leaves in its first day. A known payee stays known.
+        Allowance::TransferToday
+    } else if reviewed.is_some() {
+        Allowance::ReviewedBill
+    } else {
+        Allowance::Daily
+    }))
 }
 
 pub(super) fn record(
