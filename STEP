@@ -5,7 +5,7 @@ globalThis.psearch = async (w, snap) => { const box = page.getByLabel('Search or
 globalThis.pback = async () => { const h = page.getByRole('button',{name:'Home'}); await h.first().click(); await page.waitForTimeout(1500); };
 globalThis.pback = async () => { await page.getByRole('button',{name:/Back$/}).first().click(); await page.waitForTimeout(1500); };
 globalThis.phome = async () => { for (let i = 0; i < 3; i++) { const b = page.getByRole('button',{name:/^← /}); if (!(await b.count())) { const c = page.getByRole('button',{name:'Back',exact:true}); if (!(await c.count())) return; await c.first().click(); } else await b.first().click(); await page.waitForTimeout(1500); } };
-page = (t = await home('phone')).page; await phome();
-await psearch('buy 0.1 eth at 1000', 'p-buy-search'); await page.waitForTimeout(2500);
-print((await body()).slice(-900)); print(await t.snap('p-buy-review'));
-print(JSON.stringify(await page.getByRole('button').evaluateAll(a=>a.filter(x=>x.offsetParent).map(x=>x.getAttribute('aria-label')||x.innerText.trim()).filter(Boolean).slice(-12))));
+await page.getByRole('button',{name:'Allow trading'}).click(); await page.waitForTimeout(4000);
+const hb = page.getByRole('button',{name:/^Hold to/}); print(await hb.first().innerText());
+await hb.first().click({delay:2500}); await page.waitForTimeout(5000);
+print((await body()).slice(-600)); print(await t.snap('p-held'));
