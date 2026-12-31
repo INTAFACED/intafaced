@@ -398,11 +398,18 @@ function stand(
       const [id, instead] = [String(body['id']), body['instead'] as string | undefined],
         away = { ok: false, reason: 'error', status: 409, message: '', code: 'onchain_desk.put_away' } as const;
       if (told.away.has(id)) return away;
+      let before = told.begun.get(id)?.before ?? [];
       if (instead !== undefined && !told.begun.has(id)) {
+        before = [...(told.begun.get(instead)?.before ?? []), instead];
         if (!told.begun.delete(instead)) return away;
         told.away.add(instead);
       }
-      told.begun.set(id, { ...begunSchema.omit({ beganAt: true, placed: true }).parse(body), beganAt: 1_800_000_000, placed: false });
+      told.begun.set(id, {
+        ...begunSchema.omit({ beganAt: true, placed: true }).parse(body),
+        before,
+        beganAt: 1_800_000_000,
+        placed: false,
+      });
       return { ok: true, data: { kept: true } };
     }
     if (path.endsWith('/away')) {
@@ -2035,7 +2042,12 @@ describe('an order that is gone on with on another device', () => {
     for (const [key, value] of Object.entries(here)) localStorage.setItem(key, value);
   };
   /** Another device goes on with it, and once so far something happens on the first one. */
-  const goesOnAs = async ({ b, r, sees }: Awaited<ReturnType<typeof cut>>, isAt: (s: Tab) => boolean, happens: () => Promise<unknown>) => {
+  const goesOnAs = async (
+    { b, r, sees }: Awaited<ReturnType<typeof cut>>,
+    isAt: (s: Tab) => boolean,
+    happens: () => Promise<unknown>,
+    id = r.id,
+  ) => {
     let isOver = false;
     localStorage.clear();
     const s: Tab = b.tab(
@@ -2048,7 +2060,7 @@ describe('an order that is gone on with on another device', () => {
       locksOf(),
     );
     sees(s);
-    const said = await s.it.act(r.id, 'go on');
+    const said = await s.it.act(id, 'go on');
     expect(isOver).toBe(true);
     return { s, said };
   };
@@ -2093,6 +2105,49 @@ describe('an order that is gone on with on another device', () => {
     const [its] = known(s.it.items.read()).filter((x) => x.may.includes('go on'));
     expect(await s.it.act(its!.id, 'go on')).toEqual({ ok: true });
     expect(b.all()).toBe(1);
+  });
+  // Catches: a second order, because its owner went on twice, and only the last one before was looked for: the very first one arrived in between.
+  it.each([
+    ['right before the last look', false],
+    ['and it took the number of the new one', true],
+  ])('looks for all that came before it, on any device: %s', async (_when, isReplaced) => {
+    const c = await cut(weekly),
+      { b, r, goes, says } = c;
+    localStorage.clear();
+    const between = b.tab(3, undefined, locksOf());
+    c.sees(between);
+    between.pay.mockImplementationOnce(async () => ({ is: 'no', refused: 'next.wallet_rejected', words: 'You turned it down.' }));
+    expect(await between.it.act(r.id, 'go on')).toMatchObject({ refused: 'next.wallet_rejected' });
+    const [second] = b.told.begun.values(),
+      arrives = async () => {
+        says(true);
+        await goes;
+      };
+    expect(second).toMatchObject({ before: [r.id] });
+    if (!isReplaced) {
+      const { s, said } = await goesOnAs(c, () => b.told.away.has(second!.id), arrives, second!.id);
+      expect(said).toMatchObject(CAME);
+      expect([b.all(), s.pay.mock.calls.length, known(s.goings.read())]).toEqual([1, 0, []]);
+      return;
+    }
+    localStorage.clear();
+    const s = b.tab(4, undefined, locksOf());
+    c.sees(s);
+    s.pay.mockImplementation(async () => {
+      await elsewhere(arrives);
+      return { is: 'no', refused: 'wallet.replaced', words: 'Another one went in instead. Do it again if you still want it.' };
+    });
+    expect(await s.it.act(second!.id, 'go on')).toMatchObject(CAME);
+    expect([b.all(), known(s.goings.read())]).toEqual([1, []]);
+  });
+  // Catches: "Nothing was ordered" by whoever goes on with one that another tab got placed a second ago: only this try ordered nothing.
+  it('speaks only of this try where the wallet turns the new signature down', async () => {
+    const { r, back } = await leaves(dip);
+    back.sign.mockImplementationOnce(async () => ({ status: 'rejected' }));
+    expect(await back.it.act(r.id, 'go on')).toMatchObject({
+      refused: 'next.wallet_rejected',
+      words: 'You turned it down in your wallet. Nothing more was ordered.',
+    });
   });
   // Catches: "nothing was ordered here" beside the old one, which went in or still waits, because yet another device has its place already.
   it.each([
