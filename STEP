@@ -1,10 +1,6 @@
 const out=await (async()=>{
-await t.go('/money'); await t.draws(30);
-await t.page.getByRole('button', {name: /^Pay somebody/}).click(); await t.draws(60);
 const p=t.page;
-await p.getByPlaceholder('Their @handle').fill('@trader_e19c3aa87f58');
-await p.getByPlaceholder('Say what it is for').fill('Lessons');
-await p.getByRole('button',{name:'Every week'}).click();
-return (await p.locator('body').innerText()).split('Month by month')[1].slice(-900) + '\n' + await kit.pressable(p)
+await p.getByText('They get',{exact:true}).locator('..').click(); await p.keyboard.type('20'); await t.draws(30); await t.snap('weekly-form');
+return (await p.locator('body').innerText()).split('How often in all')[1].slice(0,300)
 
 })(); throw new Error("SAY "+String(out))
