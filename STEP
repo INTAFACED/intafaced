@@ -1,9 +1,10 @@
 globalThis.P = print;
 {
-/* What the person sees, also once that account names their own main key as its next one. Then they take it off. */
-const f = F1.page; await openKept(f); P('PAGE', await say(f,1500)); await F1.snap('t1-not-theirs');
-await f.goto(U+'/uc/account'); await f.waitForTimeout(5000); P('MESSAGES', ((await f.locator('body').innerText()).match(/[^\n]*(counts as yours|as your own|your own account|off your list)[^\n]*/g) ?? []).slice(0,4));
-await openKept(f); const main = k(f).locator('button.y-row',{hasText:'Main key'}).first(); await main.click(); await f.waitForTimeout(1500); const mk = k(f).getByRole('button',{name:'Make a main key here'}); P('can make a key', await mk.count()); if (await mk.count()) { await mk.click(); await f.waitForTimeout(8000); }
-globalThis.K = await f.evaluate(() => (JSON.stringify({ ...localStorage }).match(/main-key[^}]*?(0x[0-9a-fA-F]{40})/) ?? [])[1]); P('their main key', !!K, await say(f,1600)); await F1.snap('t2-key');
+const f = F1.page; const key = K ?? (await say(f,3000)).match(/0x[0-9a-fA-F]{40}/)?.[0]; P('key', !!key);
+P('named', await tx(X[0],'setOwner',[S1, V.viem.getAddress(key)])); await f.waitForTimeout(66000); P('named after the wait', await tx(X[0],'setOwner',[S1, V.viem.getAddress(key)]));
+await openKept(f); const said = await say(f,2500); P('PAGE', said); P('no word that it is theirs', !/Your friends named|Your account can come|Your new main key can/.test(said)); await F1.snap('t3-names-their-key');
+const off = k(f).getByRole('button',{name:'Take it off my list'}); P('the way off', await off.count()); await off.click(); await f.waitForTimeout(1000); P('ASKS', (await say(f,3000)).match(/You get no more warnings[^/]*/)?.[0]); await F1.snap('t4-asks');
+await k(f).getByRole('button',{name:'Yes, take it off my list'}).click(); await f.waitForTimeout(5000); P('AFTER', await say(f,900)); await F1.snap('t5-gone');
+await openKept(f); P('AGAIN', await say(f,500));
 
 }
