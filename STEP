@@ -1,3 +1,4 @@
-await t.go('/home').catch(()=>{});
-await page.getByRole('button',{name:/Everything you can do/}).first().click(); await t.draws(30); await t.snap('everything');
-return page.url()+'\n'+(await page.locator('body').innerText()).split('Oil price').pop().slice(0,5000)+'\n---\n'+JSON.stringify(await kit.pressable(page)).slice(0,3000);
+const out=[];
+const open = async (name) => { await t.go('/home').catch(()=>{}); await page.getByRole('button',{name:/Everything you can do/}).first().click(); await t.draws(15); await page.getByRole('button',{name}).first().click(); await t.draws(60); };
+for (const [n,s] of [[/^Pay A person/,'pay'],[/^Savings/,'savings']]) { await open(n); await t.snap(s); out.push('== '+s+' '+page.url()+'\n'+(await page.locator('body').innerText()).slice(0,3000)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,1500)); }
+return out.join('\n');
