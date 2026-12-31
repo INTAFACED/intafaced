@@ -1,3 +1,5 @@
 const h = H(print);
+print(await r.evaluate(() => { const all = Object.keys(localStorage), gone = all.filter((k) => /main-key|protected|wallet|wagmi|connect/i.test(k)); for (const k of gone) localStorage.removeItem(k); return gone.map((x)=>x.replace(/[0-9a-f-]{36}/,'<me>')); }));
+await r.goto('https://app.local-test.invalid/uc/account'); await r.waitForTimeout(7000);
 await r.locator('button:visible',{hasText:'I lost my main key'}).last().click(); await r.waitForTimeout(6000);
-print('1', r.url(), await h.say(r, 1100)); print(await h.k(r).locator('button').allInnerTexts());
+print('1', await h.say(r, 1500)); print(await h.k(r).locator('button').allInnerTexts(), await h.k(r).locator('input').evaluateAll(a=>a.map(x=>x.placeholder)));
