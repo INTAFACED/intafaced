@@ -1,0 +1,14 @@
+await kit.price('ETH', 3000);
+const origin = new URL(page.url()).origin; const ph = await open('phone'); const pp = ph.page; await pp.goto(origin + '/trade/futures?symbol=ETH-PERP'); await pp.waitForTimeout(7000);
+const text = async () => (await pp.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ');
+await pp.getByRole('button', { name: 'Tell me at a price' }).first().click(); await pp.waitForTimeout(3000);
+await pp.getByRole('button', { name: 'Indicator, funding, more' }).last().click().catch(() => pp.getByText('Indicator, funding, more').last().click()); await pp.waitForTimeout(3000);
+await pp.getByText('Get an order ready').last().click().catch(async () => { for (const s of await pp.locator('select').all()) if ((await s.innerText()).includes('Get an order ready')) await s.selectOption({ label: 'Get an order ready' }); }); await pp.waitForTimeout(1500);
+await pp.locator('.cond-next button').first().click(); await pp.waitForTimeout(2500);
+for (const s of await pp.locator('form input').all()) if ((await s.getAttribute('placeholder'))?.match(/^\d/)) { await s.fill('30'); }
+await pp.waitForTimeout(1500); await ph.snap('filled'); print('SAYS: ' + (await pp.locator('.cond-says').allInnerTexts()).join(' / ').replace(/\s+/g, ' '));
+await pp.getByRole('button', { name: 'Let it wait' }).click(); await pp.waitForTimeout(5000); await ph.snap('waits'); print('AFTER: ' + (await text()).slice(-260));
+await pp.goto(origin + '/trade/futures?symbol=ETH-PERP'); await pp.waitForTimeout(6000); print('COIN: ' + (await pp.locator('.risk[data-wait]').allInnerTexts()).join('|').replace(/\s+/g, ' '));
+await page.goto(origin + '/'); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: /^Ethereum 0\.01/ }).first().click(); await page.waitForTimeout(4000); await page.getByRole('button', { name: 'Tell me at a price' }).first().click(); await page.waitForTimeout(3000); await page.getByText('Indicator, funding, more').first().click(); await page.waitForTimeout(2500); await page.getByText('Get an order ready').first().click(); await page.waitForTimeout(1500); await page.locator('.cond-next button').first().click(); await page.waitForTimeout(2500); await page.getByText('Goes above').first().click().catch(() => {}); await page.waitForTimeout(1500); await t.snap('big');
+await page.getByRole('button', { name: 'Let it wait' }).click(); await page.waitForTimeout(5000); await t.snap('big-waits'); print('BIG: ' + (await page.locator('.alert-said').innerText().catch(() => 'no')).replace(/\s+/g, ' '));
