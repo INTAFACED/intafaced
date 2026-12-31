@@ -145,6 +145,8 @@ export const dayLeftSchema = z.object({
   left: sumSchema.nullable(),
   /** When more fits again, the first one first, and how much more than before. */
   frees: z.array(z.object({ from: z.string().datetime(), amount: sumSchema })),
+  /** Their owner stopped payments from the wallet, so none of `left` goes out of it. Left out: they didn’t. */
+  off: z.boolean().optional(),
 });
 export const purseSchema = z.object({
   asOf: secondSchema.nullable(),

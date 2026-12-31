@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cmp, isDec, neg } from '../../base/dec.ts';
 import { useFrozen } from '../../base/frozen.ts';
+import { STOPPED } from '../../base/stopped.ts';
 import type { Dec, Refused, Time } from '../../plug.ts';
 import type { AskDraft, Every, Payee, PayDraft, PayProblem } from '../../plug/pay.ts';
 import { useOn } from '../columns/kept.ts';
@@ -219,9 +220,10 @@ export function usePayForm(asked: PayAsked) {
     stops = (field: PayProblem['field'], words: string): PayProblem => ({ field, words, weight: 'stops' }),
     zero = request?.from.find((x) => cmp(x.amount, '0') <= 0);
   /** The first thing that is in the way, in words. What is only not filled in yet is said by the button. */
-  const stopped = way === 'pay' && isFrozen,
+  const byThem = way === 'pay' && !isFrozen && now?.stopped === true,
+    stopped = way === 'pay' && (isFrozen || byThem),
     bad: PayProblem | undefined = stopped
-      ? stops('account', FROZEN)
+      ? stops('account', byThem ? STOPPED : FROZEN)
       : typed && !amount
         ? stops('amount', partly(typed))
         : shares && cmp(shares.left, '0') < 0
@@ -322,6 +324,8 @@ export function usePayForm(asked: PayAsked) {
     bad,
     /** Nothing goes out now, so nothing says how much could. */
     stopped,
+    /** They stopped it themselves, and no freeze is in the way: so one page lets it go again. */
+    byThem,
     /** What it would take from the wallet, where nothing but the amount can be in its way. */
     short: draft && !stopped && !problems.some((p) => p.field !== 'amount' && p.weight === 'stops') && !to?.noWallet ? amount : null,
     missing,

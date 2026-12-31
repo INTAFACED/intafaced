@@ -3,6 +3,7 @@ import { useCallback, useContext, useEffect, useRef, useState, type JSX, type Re
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFrozen } from '../../../base/frozen.ts';
 import { limitSays } from '../../../base/spend-day.ts';
+import { letThemGo, STOPPED } from '../../../base/stopped.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -53,13 +54,20 @@ export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
     frozen = useFrozen(plug),
     besides = useKnown(plug.spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount ?? null,
     { leave } = useContext(HouseIs),
+    isOff = !frozen && now?.stopped === true,
+    again = isOff ? letThemGo(leave) : undefined,
     /** Only where it is what holds them back. */
-    today = !frozen && now?.today && now.most !== null && cmp(now.today.left, now.most) < 0 ? now.today : null;
+    today = !frozen && !isOff && now?.today && now.most !== null && cmp(now.today.left, now.most) < 0 ? now.today : null;
   return (
     <div className="py-can" aria-live="polite">
       <h2>You can send now</h2>
-      <Sum>{now ? canUse(frozen ? '0' : today ? today.left : now.most) : '…'}</Sum>
-      <p className="rk-note">{frozen ? FROZEN : (after ?? canSay(now, besides))}</p>
+      <Sum>{now ? canUse(frozen || isOff ? '0' : today ? today.left : now.most) : '…'}</Sum>
+      <p className="rk-note">{frozen ? FROZEN : isOff ? STOPPED : (after ?? canSay(now, besides))}</p>
+      {again ? (
+        <button type="button" className="m-copy py-add" onClick={() => void again.start()}>
+          {again.words}
+        </button>
+      ) : null}
       {today ? (
         <button type="button" className="m-copy py-add" onClick={() => leave?.({ room: 'more', part: 'limits' })}>
           Your limit for a day
@@ -174,6 +182,8 @@ export function Line({
       else if (one.is === 'name' && whole) done(() => begins.people({ names: [whole] }));
     },
     // The camera goes on looking while the page is drawn anew, so it always hands over to the newest of these.
+    // Then the first figure is what goes from the wallet: nothing, and why.
+    stopped = useKnown(usePlug().pay?.now)?.stopped === true,
     hear = useRef(type),
     read = useCallback((code: string) => {
       look(false);
@@ -184,7 +194,7 @@ export function Line({
   });
   return (
     <>
-      {figure ? isSent(meant) ? <CanSend /> : <Can /> : null}
+      {figure ? isSent(meant) || stopped ? <CanSend /> : <Can /> : null}
       {figure && !camera ? <Empty sent={isSent(meant)} begins={begins} /> : null}
       <div className="py-line">
         <Sign of="find" />
