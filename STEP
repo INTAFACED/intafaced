@@ -1,0 +1,2 @@
+await page.goto(new URL('/my/get-paid', page.url()).href); await page.waitForTimeout(4000);
+print(page.url()); print((await page.locator('main').first().innerText()).slice(0,900)); await t.snap('getpaid');
