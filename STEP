@@ -1,12 +1,12 @@
-const pg = p.page; const dlg = pg.getByRole('dialog').last();
-for (const d of ['1','2','3']) { await dlg.getByPlaceholder('@name, or 0x…').first().fill('0x'+d.repeat(40)); await dlg.getByRole('button',{name:'Add',exact:true}).first().click(); await pg.waitForTimeout(1200); }
-await dlg.getByRole('button',{name:'Look at it once more'}).click(); await pg.waitForTimeout(3000);
-await p.snap('review');
-const h = pg.getByRole('button',{name:/Hold to protect/});
-await h.scrollIntoViewIfNeeded(); await pg.waitForTimeout(800); await h.hover(); await pg.mouse.down(); await pg.waitForTimeout(4000); await pg.mouse.up();
-const t0 = Date.now(); const seen = [];
-let first = null;
-while (Date.now()-t0 < 45000) { const x = await pg.locator('body').innerText(); if (!first && x.includes('Our warnings about it aren’t on yet')) first = Math.round((Date.now()-t0)/1000); await pg.waitForTimeout(1500); }
-await p.snap('after-protect');
-const x = await pg.locator('body').innerText(); const i = x.indexOf('Our warnings');
-return 'refused='+globalThis.refused+' sentence first after '+first+'s, there at 45s: '+(i>=0)+'\n'+x.slice(Math.max(0,i-500), i>=0?i+700:900);
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page); await page.waitForTimeout(2500);
+await page.evaluate(() => { let hid = false; Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hid ? 'hidden' : 'visible') }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => hid }); window.__h = (h) => { hid = h; document.dispatchEvent(new Event('visibilitychange')); };
+  window.__seen = []; const row = [...document.querySelectorAll('button.watchrow')].find((r) => r.innerText.startsWith('ETH')); const tell = () => { const v = +row.children[2].innerText.replace(/,/g, ''); if (__seen.at(-1) !== v) __seen.push(v); }; tell(); new MutationObserver(tell).observe(row, { subtree: true, childList: true, characterData: true }); });
+const eth = () => page.evaluate(() => __seen); let bad = 0;
+const burst = async (from, n) => { for (let i = 1; i <= n; i++) { const r = await fetch(`${kit.here.exchange}/test/set-mark`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: 'ETH-PERP', price: String(from + i) }) }); if (!r.ok) throw new Error('price not set'); await page.waitForTimeout(40); } return from + n; };
+const until = async (want, what) => { const t0 = Date.now(); let s; while ((s = await eth()).at(-1) !== want && Date.now() - t0 < 8000) await page.waitForTimeout(50); const rises = s.every((v, i) => !i || v > s[i - 1]); if (s.at(-1) !== want || !rises) bad++; print(what, 'last sent', want, 'shown', s.at(-1), 'never went back', rises, 'steps drawn', s.length, `${Date.now() - t0} ms`); };
+let p = await burst(3000, 25); await until(p, 'burst in sight:');
+await page.evaluate(() => __h(true)); p = await burst(p, 25); await page.waitForTimeout(2600); const more = burst(p, 15);
+await page.evaluate(() => __h(false)); await page.locator('button.watchrow', { hasText: /^ETH/ }).first().click(); p = await more; await until(p, 'burst while away and while pressing:');
+print('pressed market is open', await page.getByRole('form', { name: 'Order for ETH-PERP', exact: true }).first().isVisible());
+await page.context().setOffline(true); await page.waitForTimeout(1500); p = await burst(p, 20); await page.context().setOffline(false); await until(p, 'burst while the line was cut:');
+if (bad) throw new Error('a price was missing or went back');
