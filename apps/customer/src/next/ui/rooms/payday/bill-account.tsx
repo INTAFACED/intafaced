@@ -248,25 +248,6 @@ export function BillAccount({
     );
   return (
     <div className="pd-grid">
-      <label>
-        Bill name
-        <input value={label} maxLength={60} disabled={disabled} onChange={(e) => name(e.target.value)} />
-      </label>
-      <label className="wide">
-        Invoice text, if you have one
-        <textarea
-          value={source}
-          maxLength={131072}
-          spellCheck={false}
-          disabled={disabled}
-          onChange={(e) => {
-            paste(e.target.value);
-            edit(readInvoice(e.target.value));
-            pick(null);
-            act.hush();
-          }}
-        />
-      </label>
       <PaidBefore
         of={past.map((p) => ({ id: p.id, name: p.name, tail: p.tail, sure: !!fromPast(home, p) }))}
         on={saved}
@@ -279,6 +260,27 @@ export function BillAccount({
           act.hush();
         }}
       />
+      <label>
+        Bill name
+        <input value={label} maxLength={60} disabled={disabled} onChange={(e) => name(e.target.value)} />
+      </label>
+      <label>
+        Invoice text, if you have one
+        <textarea
+          rows={1}
+          placeholder="Paste it, and the rest fills in"
+          value={source}
+          maxLength={131072}
+          spellCheck={false}
+          disabled={disabled}
+          onChange={(e) => {
+            paste(e.target.value);
+            edit(readInvoice(e.target.value));
+            pick(null);
+            act.hush();
+          }}
+        />
+      </label>
       {(
         [
           ['name', 'Recipient name'],

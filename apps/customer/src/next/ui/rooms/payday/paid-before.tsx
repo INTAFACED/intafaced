@@ -35,7 +35,7 @@ export function PaidBefore({
           disabled={off || !p.sure}
           onClick={() => pick(p.id === on ? null : p.id)}
         >
-          {p.name} <small>{p.tail}</small>
+          {p.name} <small>•••• {p.tail}</small>
         </button>
       ))}
       {shown.length < of.length ? (

@@ -138,9 +138,18 @@
 .pd-inline .pd-sheet :is(input, textarea) {
   font-size: 16px;
 }
+/* One line until something is pasted, then as tall as that, to a point. */
 .pd-sheet textarea {
-  height: 84px;
+  field-sizing: content;
+  height: auto;
+  min-height: var(--pd-field);
+  max-height: 180px;
   padding: 8px 11px;
+  line-height: 1.35;
+  resize: none;
+}
+.pd-sheet label:has(+ label > textarea) {
+  align-self: start;
 }
 .pd-grid,
 .pd-sheet form {
@@ -154,6 +163,10 @@
   & > .wide {
     grid-column: 1 / -1;
   }
+}
+/* What can't be pressed yet is quiet, never a black block. */
+.pd-sheet .press:disabled::before {
+  --under-foot: rgba(0, 0, 0, 0.18);
 }
 .pd-sheet .pd-grid > .press {
   --bh: var(--pd-field);
@@ -749,7 +762,4 @@ dialog.pd-sheet .pd-way .pd-row {
 }
 .pd-sheet .pd-line > span {
   min-width: 0;
-}
-.pd-sheet .pd-plan textarea {
-  min-height: 112px;
 }
