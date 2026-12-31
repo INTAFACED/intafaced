@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { CALM, Dice, ORDINARY, Provider, RARE, RpcError, secondOf, Usdc, World, type ProviderOptions } from '@intafaced/pretend-chain';
-import { messageOf } from '@intafaced/feature-kit';
+import { hexOf, messageOf } from '@intafaced/feature-kit';
+import { keccak256 } from 'viem';
 import { by, type DayClock } from './clock.js';
 import { Book, usd, type Complaint } from './book.js';
 import { LinkVault } from './link-vault.js';
@@ -304,7 +305,7 @@ async function play(options: DayOptions): Promise<Day> {
     complaints: book.complaints,
     log: [`${kind} network, ${stations.map((one) => one.name).join(', ')}`, ...book.log],
     told: red
-      ? `${failure instanceof Error ? `${failure.stack}\n` : ''}${stations.map((s) => s.said.slice(-15).join('')).join('\n')}\n${providers.map((p) => p.told(40)).join('\n')}`
+      ? `${failure instanceof Error ? `${failure.stack}\n` : ''}${stations.map((s) => s.said.slice(-15).join('')).join('\n')}\n${providers.map((p) => p.told(40)).join('\n')}\n${handed(providers)}`
       : '',
     deals: book.deals.length,
     moved: usdc.movements().length,
@@ -323,6 +324,20 @@ async function play(options: DayOptions): Promise<Day> {
     ms: Math.round(performance.now() - began),
   };
 }
+
+/** Everything that our services gave to the network, and what they asked about it afterwards. */
+const handed = (providers: readonly Provider[]): string =>
+  providers
+    .flatMap((p, i) =>
+      p.transcript
+        .filter((l) => /^eth_(sendRawTransaction|getTransactionByHash|getTransactionReceipt)$/.test(l.method))
+        .map((l) => {
+          const raw = l.method === 'eth_sendRawTransaction' ? String(l.params[0]) : null;
+          const what = raw === null ? String(l.params[0]) : `${keccak256(hexOf(raw))} ${raw.slice(0, 700)}`;
+          return `handed ${i + 1}: ${l.n} [${l.second}, block ${l.newest}] ${l.node}${l.fault ? ` (${l.fault})` : ''} ${l.method} ${what} -> ${l.answer}`;
+        }),
+    )
+    .join('\n');
 
 /** So long, and so often looked at from beginning to end, before something that doesn't move is called stuck: on a full machine one look can take many seconds. */
 const [QUIET_MS, QUIET_LOOKS, MOST_MS] = [15_000, 10, 180_000];

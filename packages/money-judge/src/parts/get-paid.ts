@@ -558,7 +558,8 @@ export class GetPaid implements Part {
       const part = parts.get(id);
       if (part === undefined) continue;
       part.signedAt = BigInt(this.town.world.seconds);
-      part.pressedAt ??= part.signedAt;
+      // By the newest time that all of our services have seen: of a day that went by a moment ago nobody can know yet.
+      part.pressedAt ??= part.signedAt < this.book.seen ? part.signedAt : BigInt(this.book.seen);
     }
     const signatures = await Promise.all(some.map(async (one) => ({ id: one.id, signature: await signWords(who, one) })));
     const own = some.flatMap(({ id }) => parts.get(id) ?? []);
@@ -833,7 +834,8 @@ export class GetPaid implements Part {
     for (const one of p.payments) {
       const part = b.parts.get(one.id);
       if (part !== undefined && one.covers !== null) {
-        this.notEarly(part.deal, one.covers.from);
+        // The first month that is paid from an exchange begins when its money comes, and nobody could say stop before that.
+        if (!b.byExchange || one.n > 1) this.notEarly(part.deal, one.covers.from);
         // Its days have moved with the money that came late, and what was signed for it doesn't say so.
         const begins = BigInt(Date.parse(one.covers.from) / 1000);
         if (part.deal.signed && begins > part.deal.validAfter + 1n && !book.moments.includes(begins)) book.moments.push(begins);
@@ -858,7 +860,9 @@ export class GetPaid implements Part {
       }
       if (this.isTaken(told, false)) part.agreed = unitsOf(one.amount);
       const isTheirs = one.state === 'arrived' || one.state === 'paid' || (this.excused.has(part.deal) && this.isOurs(part.deal));
-      if (isTheirs && one.covers !== null) had.push(one.covers.until);
+      // While the network can't be seen nobody says what became of the newest blocks. What had come by then still counts.
+      const wasTheirs = one.state === 'unclear' && book.everPaid(part.deal);
+      if ((isTheirs || wasTheirs) && one.covers !== null) had.push(one.covers.until);
     }
     const [first] = p.payments;
     // Free days end when the first month begins.
@@ -870,8 +874,13 @@ export class GetPaid implements Part {
     );
     const next = p.next;
     if (next === null) return;
-    const deals = [...b.parts.values()].map(({ deal }) => deal);
-    const isSigned = deals.some((d) => d.validAfter + 1n === BigInt(Date.parse(next.at) / 1000) && d.signed);
+    // What was signed says from when on it can go. Where the first money came late, its days have moved, and it goes when they begin.
+    const isSigned = p.payments.some(({ id, covers }) => {
+      const deal = b.parts.get(id)?.deal;
+      const begins = covers === null ? 0n : BigInt(Date.parse(covers.from) / 1000);
+      const may = deal === undefined ? 0n : deal.validAfter + 1n;
+      return deal?.signed === true && BigInt(Date.parse(next.at) / 1000) === (begins > may ? begins : may);
+    });
     book.must('4 receipts', isSigned, () => `${name}: the next one goes on ${next.at}, and nobody signed that`);
   }
   /** Nothing goes before the first of the days that it is for: until then they can still say stop. */
@@ -1113,6 +1122,8 @@ export class GetPaid implements Part {
         .flatMap((b) => this.ahead(b))
         .sort((x, y) => Number(x.validAfter - y.validAfter));
       if (next !== undefined && dice.chance(0.5)) {
+        // Whatever else is due has its turn first: a day that goes by all at once would leave it no time.
+        await this.beforeThen(next.validAfter + 5n);
         if (next.validAfter + 5n > BigInt(world.seconds)) await world.jump(Number(next.validAfter) + 5 - world.seconds);
         await world.blocks(1);
         await rounds();
@@ -1146,6 +1157,21 @@ export class GetPaid implements Part {
     if (buy.offer.isEnded) return 'its seller ended it';
     // Whoever has missed a month, or got it back, is out, and is never charged for a later one.
     return before.some((d) => book.moved(d).length === 0 || wentBack(d)) ? 'a month before it never came' : undefined;
+  }
+  /** What was agreed to and whose time ends before that second leaves now, if it leaves at all. */
+  private async beforeThen(second: bigint): Promise<void> {
+    const { book, world, rounds } = this.town;
+    const isLeft = (d: Deal): boolean =>
+      d.yes &&
+      !d.stopping &&
+      d.validAfter < BigInt(world.seconds) &&
+      d.validBefore <= second &&
+      !book.everUsed(d) &&
+      this.endedBy(d) === undefined;
+    for (let i = 0; i < 12 && book.deals.some(isLeft); i++) {
+      await world.blocks(2);
+      await rounds();
+    }
   }
   async unsettled(): Promise<string[]> {
     const left: string[] = [];
