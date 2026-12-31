@@ -1,6 +1,5 @@
-const f=()=>page.locator('.orderForm').first();
-const vals=()=>f().locator('input:not([type=checkbox])').evaluateAll(x=>x.map(i=>i.value));
-const txt=async()=>(await f().innerText()).replace(/\n+/g,' ').match(/(Size \S+|How much can you lose\?).*?Available|Enter a[^.]*\.( *Set size to \$[\d,.]+)?/g)?.map(s=>s.slice(0,120));
-const pick=async n=>{ await f().locator('[aria-label="Size in"]').click(); await page.waitForTimeout(700); await page.locator('[data-unit-menu] [role=option]').nth(n).click(); await page.waitForTimeout(900); };
-for (const [name,n] of [['loss',3],['pctmax',2],['usdc',0]]){ await pick(n); print(name,'picked',await vals(), await txt()); await page.reload(); await page.waitForTimeout(6000); print(name,'reload',await vals(), await txt()); }
-await t.snap('unit-usdc-after');
+t=await home('phone'); page=t.page;
+await page.goto(new URL('/trade/futures/BTC-PERP', page.url()).href); await page.waitForTimeout(8000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' ').slice(0,500));
+print(await page.locator('button:visible').evaluateAll(x=>x.map(i=>(i.innerText||i.getAttribute('aria-label')||'').replace(/\n/g,' ')).slice(0,40)));
+await t.snap('coin');
