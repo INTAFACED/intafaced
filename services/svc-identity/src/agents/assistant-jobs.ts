@@ -66,12 +66,18 @@ function view(row: Row, version: string | null, now: number): AssistantJob {
     ...(state === 'open' && row.run_stopped ? { stopped: row.run_stopped } : {}),
     ...(state === 'open' && row.reviewed_test && { reviewedTest: row.reviewed_test }),
   });
+  return withCurrentExposure({ ...job, proposals: job.proposals.map(normalized) }, now);
+}
+function withCurrentExposure(job: AssistantJob, now: number): AssistantJob {
   const seen = job.stopped?.exposure;
   if (seen?.state === 'closing' && now - Date.parse(seen.at) > 30000) seen.state = 'unknown';
-  return { ...job, proposals: job.proposals.map(normalized) };
+  return job;
 }
 function ownerView(row: Row, version: string | null, now: number): AssistantJob {
   const job = view(row, version, now);
+  // Only the signed-in owner keeps the stop receipt after a disconnect or expiry.
+  if (version === row.control_version && (job.state === 'ended' || job.state === 'expired') && row.run_stopped)
+    return withCurrentExposure(assistantJob.parse({ ...job, stopped: row.run_stopped }), now);
   return job.state === 'open' && row.owner_checks ? assistantJob.parse({ ...job, checked: row.owner_checks }) : job;
 }
 /** The account's version while it may act, or null. */
@@ -149,8 +155,10 @@ export class AssistantJobs {
   }: PayloadOf<'strategyRunEnded'> | PayloadOf<'assistantRunObserved'>): Promise<void> {
     if (!this.canStart || runId[14] !== '8') return;
     const stopped = { at: new Date(endedAt).toISOString(), reason, ...(exposure ? { exposure } : {}) };
+    // Trading can report the final position after the owner disconnected and
+    // erased the review. Only a run event for this exact owner and job counts.
     await this.sql`UPDATE assistant_jobs SET run_stopped=${this.sql.json(stopped)} WHERE user_id=${userId} AND id=${runId}
-      AND reviewed_test IS NOT NULL AND ended_at IS NULL AND ends_at>clock_timestamp()
+      AND (reviewed_test IS NOT NULL OR ended_at IS NOT NULL)
       AND (run_stopped IS NULL OR (
         run_stopped->>'reason'=${reason} AND run_stopped->>'at'=${stopped.at}
         AND coalesce(run_stopped#>>'{exposure,state}','unknown') <> 'closed'
@@ -184,6 +192,11 @@ export class AssistantJobs {
   }
   /** Re-read the current owner and immutable slots on every signing step. The connector cannot reach this method. */
   async review(userId: string, id: string): Promise<AssistantReview | null> {
+    const now = await this.reviewNow(userId, id);
+    return now === 'over' ? null : now;
+  }
+  /** `over`: that job goes on never again, so a start of it that still waits can end. Null: not reviewed, or not as it stands now. */
+  async reviewNow(userId: string, id: string): Promise<AssistantReview | 'over' | null> {
     if (!this.enabled || !this.canStart) return null;
     return this.sql.begin(async (tx) => {
       const version = await owner(tx, userId);
@@ -193,7 +206,8 @@ export class AssistantJobs {
       const job = ownerView(row, version, now);
       const idea = job.proposals.find((p) => p.tool === 'test');
       const limits = job.proposals.find((p) => p.tool === 'prepare_run');
-      if (job.stopped || !job.reviewedTest || !idea || !limits || !fits(idea, limits) || Date.parse(limits.until) <= now) return null;
+      if (job.state !== 'open' || job.stopped || (limits && Date.parse(limits.until) <= now)) return 'over';
+      if (!job.reviewedTest || !idea || !limits || !fits(idea, limits)) return null;
       if (!job.checked || job.checked[0]?.testId !== job.reviewedTest) return null;
       if (job.results?.some((shared, i) => shared.testId !== job.checked?.[i]?.testId)) return null;
       return { testId: job.reviewedTest, idea, limits, checks: job.checked };

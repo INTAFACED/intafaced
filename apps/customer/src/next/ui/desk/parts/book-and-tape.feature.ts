@@ -18,7 +18,7 @@ export default {
   ],
   for: 'Shows what waits in the market and what just traded. A press on a price puts it in the order. Your own orders are marked, and each can be cancelled there.',
   never: [
-    'A press sets a price, never a size and never an order.',
+    'A press sets a price, never a size, and never an order unless one-click trading is on.',
     'A quiet tape shows its age.',
     'Cancelling one of several own orders at a price leaves the others.',
   ],

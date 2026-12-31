@@ -26,6 +26,17 @@ fn unavailable() -> Refusal {
         "The test bank couldn’t confirm this. Check the original transfer before trying again.",
     )
 }
+fn short_of_money(free: service_kit::money::Amount) -> Refusal {
+    let cents = free.scaled() / orders::CENT;
+    refuse(
+        "bank.partner_insufficient_funds",
+        format!(
+            "You have ${}.{:02} free. Nothing was sent.",
+            cents / 100,
+            cents % 100
+        ),
+    )
+}
 fn invalid() -> Refusal {
     refuse(
         "bank.validation_failed",
@@ -38,7 +49,7 @@ fn positive(s: &str) -> Result<i64, Refusal> {
         .filter(|v| *v > 0 && *v <= 999999999999 && v.to_string() == s)
         .ok_or_else(invalid)
 }
-fn may_pay(d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
+pub(super) fn may_pay(d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
     if step_up::enforced(d.t) {
         return Err(unavailable());
     }
@@ -157,7 +168,7 @@ impl Bank {
         let cents = positive(debit)?;
         let now = d.now();
         let wait = new_payee::preview(
-            d.store(),
+            d,
             user,
             &token,
             service_kit::money::Amount::from_scaled(i128::from(cents) * orders::CENT),
@@ -177,6 +188,13 @@ impl Bank {
                 Json::str(service_kit::money::format_amount(bank.day_room(user, now)?)),
             ),
         ]);
+        let free = bank.free_now(&crate::partner::AccountRef::main(user, "USDC"), now)?;
+        let missing = i128::from(cents) - free.scaled() / orders::CENT;
+        if missing > 0
+            && let Json::Object(fields) = &mut preview
+        {
+            fields.push(("missing".to_owned(), Json::str(missing.to_string())));
+        }
         if let Some(at) = wait
             && let Json::Object(fields) = &mut preview
         {
@@ -285,18 +303,25 @@ impl Bank {
             return Err(invalid());
         }
         let now = d.now().0;
-        if (source == "new" || named)
-            && times == 1
-            && first <= now + DAY
+        // A mandatory day-long wait on a large existing rent means
+        // the bank cannot send it in this first day.
+        let amount = service_kit::money::Amount::from_scaled(i128::from(debit) * orders::CENT);
+        let delayed_rent = source == "bill"
+            && !named
+            && amount
+                > service_kit::money::parse_amount(crate::partner::DAILY_SEND)
+                    .map_err(Refusal::Other)?
+            && price
+                .get("preview")
+                .and_then(|p| p.get("leavesMs"))
+                .is_some();
+        if first <= now + DAY
+            && !delayed_rent
             && let Err(full) =
                 d.t.custody
                     .bank_for(user)
                     .ok_or_else(unavailable)?
-                    .fits_now(
-                        user,
-                        service_kit::money::Amount::from_scaled(i128::from(debit) * orders::CENT),
-                        d.now(),
-                    )
+                    .fits_now(user, amount, d.now())
         {
             // Asked again for what is written already, it gets the answer to that. Otherwise nothing is written down.
             let written = with(d.store(), |c| {
@@ -314,6 +339,16 @@ impl Bank {
             if (now - 300000..=now + 366 * DAY).contains(&first) && (!named || first > now) {
                 let created=tx.execute("INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source,bill_label) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,$6,$7::bigint::smallint,$8,$9,NULLIF($10,'')) ON CONFLICT DO NOTHING",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&first,&source,&label]).map_err(|e|pg(&e))?;
                 if created == 1 {
+                    // Do this only for a new instruction. Replaying an accepted
+                    // payment must still return its receipt after the debit.
+                    if source == "new" && first <= now {
+                        let bank = d.t.custody.bank_for(user).ok_or_else(unavailable)?;
+                        let free = bank
+                            .free_now(&crate::partner::AccountRef::main(user, "USDC"), d.now())?;
+                        if free < amount {
+                            return Err(short_of_money(free));
+                        }
+                    }
                     if named {
                         let scope = format!("dated-bill:{user}:{first}");
                         tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&scope])
@@ -339,11 +374,28 @@ impl Bank {
                         let due = occurrence_start(Instant(first), cadence, n)
                             .ok_or_else(invalid)?
                             .0;
-                        let scope = format!("dated-recipient:{user}:{due}:{debit}");
+                        // An interval has no safe bucket boundary. Serialize every date
+                        // for this recipient and amount, then compare actual due times.
+                        let scope = format!(
+                            "dated-recipient:{user}:{}:{minor}",
+                            payee.to_ascii_lowercase()
+                        );
                         tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&scope])
                             .map_err(|e| pg(&e))?;
-                        if tx.query_opt("SELECT 1 FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE p.user_id=$1 AND p.payee=$2::text::uuid AND o.due_ms=$3 AND p.debit=$4 AND COALESCE((SELECT reference FROM bank.received_invoices WHERE plan=p.id),'')=$5 AND o.stage NOT IN ('cancelled','returned','stopped') LIMIT 1",&[&user,&payee,&due,&debit,&reference]).map_err(|e|pg(&e))?.is_some(){
-                            return Err(refuse("bank.partner_move_conflict","Check the existing payment first."));
+                        let prior=tx.query_opt("SELECT o.id::text FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
+                            JOIN bank.dated_bills b ON b.id=o.id
+                            WHERE p.user_id=$1 AND p.payee=$2::text::uuid AND p.minor=$3
+                            AND o.due_ms BETWEEN $4::bigint - 60000 AND $4::bigint + 60000
+                            AND o.stage NOT IN ('cancelled','returned','stopped')
+                            AND NOT EXISTS (SELECT 1 FROM bank.bank_orders r WHERE r.repeated_from=o.id AND r.stage NOT IN ('cancelled','returned','stopped'))
+                            ORDER BY b.set_up_at DESC,o.id DESC LIMIT 1", &[&user,&payee,&minor,&due]).map_err(|e|pg(&e))?
+                            .map(|row|row.get::<_,String>(0));
+                        let confirmed = if n == 0 { v("previousPayment") } else { "" };
+                        if prior.as_deref().unwrap_or_default() != confirmed {
+                            return Err(refuse(
+                                "bank.partner_move_conflict",
+                                "Check the existing payment first.",
+                            ));
                         }
                         let order_id = if n == 0 {
                             id.to_ascii_lowercase()
@@ -366,7 +418,7 @@ impl Bank {
                         if changed != 1 {
                             return Err(invalid());
                         }
-                        tx.execute("INSERT INTO bank.bank_orders(id,plan,occurrence,due_ms,retry_ms) VALUES($1::text::uuid,$2::text::uuid,$3::bigint::smallint,$4,$5)",&[&order_id,&id,&n,&due,&eligible]).map_err(|e|pg(&e))?;
+                        tx.execute("INSERT INTO bank.bank_orders(id,plan,occurrence,due_ms,retry_ms,repeated_from) VALUES($1::text::uuid,$2::text::uuid,$3::bigint::smallint,$4,$5,$6::text::uuid)",&[&order_id,&id,&n,&due,&eligible,&prior]).map_err(|e|pg(&e))?;
                         eligible = due;
                     }
                 }
@@ -381,7 +433,7 @@ impl Bank {
         order
     }
     pub fn run(&self, d: &Deps<'_>) -> Result<(), Refusal> {
-        let outgoing = orders::run(self, d).and(new_payee::tell(d, None));
+        let outgoing = orders::run(Some(self), d).and(new_payee::tell(d, None));
         outgoing.and(incoming::run(self, d))
     }
 }

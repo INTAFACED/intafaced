@@ -59,15 +59,15 @@ export function safeOf(s: Security, st: Standing | null, d: Devices | null, mail
   if (st?.is === 'frozen' && first?.to.do === 'change password')
     return {
       is: 'now',
-      title: 'Everything is frozen',
+      title: 'Your account is frozen',
       words: 'Whoever got in is out and can do nothing now. Take a new password first, then go through the rest.',
       act: first,
     };
   if (st?.is === 'frozen')
     return {
       is: 'now',
-      title: 'Everything is frozen',
-      words: `${limit?.words ?? ''} Nobody can trade or move money here, or add a way in, you neither.`.trim(),
+      title: 'Your account is frozen',
+      words: `${limit?.words ?? ''} You can still close a trade, take back an order and be paid.`.trim(),
       act: { words: 'Open it again', to: { do: 'unfreeze' } },
     };
   if (todo.length)

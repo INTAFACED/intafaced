@@ -71,6 +71,7 @@ import { walk } from '../look/walk';
 import { boxOf, roomOf } from '../../../base/size';
 import { growing, onTheWay } from './point';
 import { PointActions } from './PointActions';
+import { OneClick } from '../one-click';
 import type { SetsProps } from './Sets';
 import { useFinish } from '../look/finish';
 import { composing, keys } from '../../../base/keys.ts';
@@ -262,7 +263,7 @@ function View({
       }
     : undefined;
   const { drawings, latest, keep } = useDrawings(m.id);
-  const [played, play] = useState<Trade | null>(null);
+  const [played, play] = useState<Played | null>(null);
   const iv = played ? fitting(played) : chosen.step;
   const setup = useMemo<Setup>(
     () => ({
@@ -1259,6 +1260,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
         </>
       )}
       {!mine && positions.is === 'known' && roomy && away && now && <Untaken m={m} at={card.price} now={now} away={away} />}
+      <OneClick part="chart" m={m} price={card.price} />
     </div>
   );
 }
@@ -1800,11 +1802,13 @@ function Note({ stage, d, done }: { stage: Stage; d: Drawing; done: () => void }
 
 // ---------------------------------------------------------------- a closed trade, played back
 
+/** `whose`: it is a trade of a public account, and is named as that. */
+export type Played = Trade & { readonly whose?: string };
 /** Anything on the desk may ask for a replay; the chart that shows the market plays it. */
-export const replay = new Slot<Trade | null>(null);
+export const replay = new Slot<Played | null>(null);
 /** Only who plays one back needs it, so the desk doesn't download it before it stands. */
 const Replay = later<ComponentProps<typeof import('./Replay').Replay>>(() => import('./Replay').then((m) => m.Replay));
-function Replays({ m, play }: { m: Market; play: (t: Trade) => void }) {
+function Replays({ m, play }: { m: Market; play: (t: Played) => void }) {
   const plug = usePlug(),
     asked = useSlot(replay),
     list = useTrades().filter((t) => t.market === m.id);

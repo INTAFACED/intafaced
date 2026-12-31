@@ -12,7 +12,7 @@ function review(stage: DueBill['stage'], is: 'known' | 'old' = 'known') {
 }
 it('names a dated bill once in order review and leaves it out only for a current reserve', () => {
   for (const stage of ['checking', 'cancelling'] as const) {
-    expect(review(stage)).toMatchObject({ value: [{ name: 'Rent', locked: false }] });
+    expect(review(stage)).toEqual(base);
     expect(
       billsForReview(
         { ...base, value: [] },
@@ -21,11 +21,17 @@ it('names a dated bill once in order review and leaves it out only for a current
       ),
     ).toMatchObject({ value: [] });
   }
-  for (const stage of ['waiting', 'checking', 'cancelling'] as const)
-    expect(review(stage)).toMatchObject({ value: [{ name: 'Rent', dueDays: 2, locked: false }] });
+  expect(review('waiting')).toMatchObject({ value: [{ id: 'dated:a', name: 'Rent', dueDays: 2, locked: false }] });
   expect(review('reserved')).toMatchObject({ value: [{ name: 'Rent', locked: true }] });
   expect(review('reserved', 'old')).toMatchObject({ value: [{ name: 'Rent', locked: false }] });
   expect(review('cancelled')).toEqual(base);
+});
+
+// Catches: a reminder that is covered already asked for a second time, while the bank only checks or cancels the bill of the same name.
+it.each(['checking', 'cancelling'] as const)('a bill that is %s never takes the place or the lock of their own reminder', (stage) => {
+  const own: Known<readonly Bill[]> = { ...base, value: [{ ...base.value[0]!, id: 'mine', locked: true }] };
+  const plan: Known<PaydayPlan> = { is: 'known', at, value: { weekly: true, rule: null, moves: [], bills: [{ ...rent, stage }] } };
+  expect(billsForReview(own, plan, at)).toEqual(own);
 });
 
 it('allows one smaller payday for this owner only and never treats a stale limit as spendable', () => {

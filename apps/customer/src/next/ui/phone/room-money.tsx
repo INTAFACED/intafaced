@@ -6,7 +6,7 @@ import { money as fmtMoney } from '../../base/format.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { useCovered } from '../../base/veil.ts';
-import { countedIn } from '../../base/total.ts';
+import { countedIn, gapLine } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
 import type { Bill, Dec, Live } from '../../plug.ts';
@@ -16,6 +16,7 @@ import { shareText, useShares } from '../columns/home.tsx';
 import { Beside } from '../columns/beside.tsx';
 import { HouseIs, Sign, cash, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
+import { BecauseOf } from '../columns/because.tsx';
 import { EARNS_HERE, NOT_SAID, freePart, heldName, isWayIn, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
 import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
@@ -607,6 +608,7 @@ export function MoneyRoom(): JSX.Element {
           ' '
         )}
       </Lead>
+      <BecauseOf of={places.find((p) => p.where === 'trading' && !p.aside)?.because} few={2} />
       <KeepUsual plug={plug} />
       <Presses people={!!pay} />
       {waits.length ? (
@@ -684,7 +686,7 @@ export function MoneyRoom(): JSX.Element {
         ) : null}
         {beyond.map((g) => (
           <p key={g.id} className="words warn">
-            {g.words}
+            {gapLine(g)}
           </p>
         ))}
         <Beside />

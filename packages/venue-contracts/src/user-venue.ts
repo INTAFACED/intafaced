@@ -102,6 +102,18 @@ export interface PlaceUserOrderIntent {
    * only to a venue that says `countsExitsByEntry`.
    */
   readonly closesEntryKey?: string | null;
+  /** Practice only. The schedule's start, even on a retry after a close. */
+  readonly practiceSpreadSinceMs?: number;
+  /** A whole market exit also closes any piece of the same trade that just landed. */
+  readonly practiceCloseSpread?: boolean;
+  /** Practice only. Sign the same reduce-only stop with every piece. The first installs it atomically. */
+  readonly practiceSpreadStop?: {
+    readonly key: string;
+    readonly first: boolean;
+    readonly total: Amount;
+    readonly trigger: Amount;
+    readonly price: Amount;
+  };
   readonly clientOrderKey: string;
   readonly builderFee: OrderBuilderFee | null;
 }
@@ -797,12 +809,26 @@ export interface UserVenueAccountSummary {
   readonly maintenanceMargin: Amount;
   readonly marginRatio: MaybeKnown<Amount>;
   readonly withdrawable?: Amount;
+  /** Why less may leave than lies free, the largest part first. Not there: nothing is kept back, or this venue doesn't say. */
+  readonly heldBack?: readonly UserVenueHeldBack[];
   readonly crossAvailable?: MaybeKnown<Amount>;
   readonly cross?: UserVenueCrossMargin | null;
   readonly marginMode?: VenueMarginMode;
   readonly crossTiers?: MaybeKnown<readonly UserVenueMarginTier[]>;
   readonly collateral?: MaybeKnown<readonly UserVenueCollateralHolding[]>;
   readonly buyingPower?: Amount;
+}
+
+/** One trade or one market's waiting orders that keep money from leaving. */
+export interface UserVenueHeldBack {
+  /** `unread`: something about it couldn't be read, so nobody can say how much may leave. */
+  readonly what: 'trade' | 'order' | 'unread';
+  /** Null: it is about more than one market, or about the account. */
+  readonly symbol: string | null;
+  /** The most it may need. Null: it holds back everything, or nobody can tell. */
+  readonly upTo: Amount | null;
+  /** A whole sentence, for the person. */
+  readonly words: string;
 }
 
 export interface UserVenueCollateralHolding {

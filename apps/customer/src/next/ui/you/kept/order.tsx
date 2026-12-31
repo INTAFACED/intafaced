@@ -23,6 +23,7 @@ function What({ of }: { of: ProtectedOrder }): JSX.Element {
       ...(useKnown(part?.helps) ?? []).map((one) => one.account),
     ],
     key = useKnown(part?.key)?.address ?? null,
+    noHeirs = useKnown(part?.offer)?.heirLater !== undefined,
     at = of.do === 'protect' ? null : of.account,
     account = all.find((one) => same(one.address, at)) ?? null;
   return (
@@ -30,7 +31,7 @@ function What({ of }: { of: ProtectedOrder }): JSX.Element {
       <dt>Account</dt>
       <dd>{at === null ? 'A new one of yours' : `${account ? calledOf(account) : 'Not in your list'}, ${short(at)}`}</dd>
       <dt>What happens</dt>
-      <dd>{orderWords(of, account, key)}</dd>
+      <dd>{orderWords(of, account, key, noHeirs)}</dd>
     </dl>
   );
 }
