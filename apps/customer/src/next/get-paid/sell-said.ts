@@ -293,9 +293,9 @@ export function sellSaid(text: string): Said {
       near =
         one && `${/\S*\s*$/.exec(line.slice(0, one.from))![0]}${line.slice(one.from, one.to)}${/^\s*\S*/.exec(line.slice(one.to))![0]}`,
       readings = one && told.length === 1 && !otherIn(near!) && !ABROAD.test(near!) ? readingsOf(line, [one], [null]) : [];
-    return readings.length ? no(asks(readings, all.length), readings) : { ...no(NO_DOLLARS), title: '' };
+    return readings.length ? no(asks(readings, all.length), readings) : no(NO_DOLLARS);
   }
-  if (all.length > 0 && ABROAD_LAST.test(line)) return { ...no(NO_DOLLARS), title: '' };
+  if (all.length > 0 && ABROAD_LAST.test(line)) return no(NO_DOLLARS);
   if (CENTS.test(line)) return no('Write it in dollars, like $0.50.');
 
   const seldom = can.some((x) => SELDOM.test(line.slice(x.to))),

@@ -218,13 +218,15 @@ function Sell({ first }: { first: boolean }): JSX.Element {
                       : `${sum(amount)} ${PER[every]} from each, until they stop`)}
             </small>
           </span>
-          <button type="submit" className="press" disabled={!ready || busy}>
-            {busy ? 'One moment' : 'Make the link'}
-          </button>
+          {said.readings.length > 0 ? null : (
+            <button type="submit" className="press" disabled={!ready || busy}>
+              {busy ? 'One moment' : 'Make the link'}
+            </button>
+          )}
         </div>
       )}
       {said.readings.length > 0 ? (
-        <div className="gr-lines">
+        <div className="gr-lines asks">
           {said.readings.map((is) => (
             <button key={`${is.amount} ${is.every ?? ''}`} type="button" onClick={() => choose({ of: text, is })}>
               <b>{`${sum(is.amount)} ${is.every === null ? 'once' : PER[is.every]}`}</b>

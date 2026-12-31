@@ -38,7 +38,7 @@ function draw() {
     ),
   );
   const line = host.querySelector('input')!,
-    button = (words: string) => [...host.querySelectorAll('button')].find((b) => b.textContent!.includes(words))!;
+    button = (words: string) => [...host.querySelectorAll('button')].find((b) => b.textContent!.includes(words));
   return {
     host,
     make,
@@ -48,7 +48,7 @@ function draw() {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(line, text);
         line.dispatchEvent(new Event('input', { bubbles: true }));
       }),
-    press: (words: string) => act(async () => button(words).click()),
+    press: (words: string) => act(async () => button(words)!.click()),
     send: () => act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))),
     close: () => act(() => root.unmount()),
   };
@@ -59,7 +59,7 @@ it('a line with two prices in it makes no link before one of them is pressed', a
   const { host, make, button, type, press, send, close } = draw();
   type('2 a week coaching 50');
   expect(host.textContent).toContain('Which is the price?');
-  expect(button('Make the link').disabled).toBe(true);
+  expect(button('Make the link')).toBeUndefined();
   await send();
   expect(make).not.toHaveBeenCalled();
   await press('$50 a week');
@@ -76,9 +76,9 @@ it('another letter, and what was pressed no longer holds', async () => {
   const { host, button, type, press, close } = draw();
   type('2 a week coaching 50');
   await press('$50 once');
-  expect(button('Make the link').disabled).toBe(false);
+  expect(button('Make the link')!.disabled).toBe(false);
   type('2 a week coaching 500');
-  expect(button('Make the link').disabled).toBe(true);
+  expect(button('Make the link')).toBeUndefined();
   expect(host.textContent).toContain('Which is the price?');
   close();
 });
