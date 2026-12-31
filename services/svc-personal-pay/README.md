@@ -14,7 +14,13 @@ It keeps no money and no key of anybody. It runs on test networks with TEST doll
    where it was.
    Only one service sends at a time. Every dollar is promised once: the balance is read first, and everything else is looked at and written down in one
    turn per person (`src/purse.ts`).
-4. What happened is what the network says, at its newest block. `final` is said once the network can't change it any more.
+4. What happened is what the network says, at its newest block. `final` is said once the network can't change it any more: the block that shows it lies under
+   the newest one that nothing can take back, whichever node was asked.
+
+**Beside svc-money.** Other parts of the app pay from the same wallet. With `PERSONAL_PAY_MONEY_URL` set, svc-money has to say yes to each payment before it
+is sent (`src/promises.ts`). Every check here comes first, then what was signed is written down as asked for (`asked_signature`), and only the yes makes a
+signature of it that goes out. A no throws it away. Without an answer it stays on its way, and the same question is asked again. From the first start on,
+the database itself takes no signature without a yes, also from an older copy of this service.
 
 **A person, not a name.** A payment holds who is paid and their wallet. When a name means something else than the last time it was paid, the payer has to look
 at it first, also when somebody asks them for money (`src/people.ts`). Whoever is paid sees a payment once it is there, and a request at once.
