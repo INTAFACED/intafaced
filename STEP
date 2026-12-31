@@ -1,0 +1,6 @@
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+for (let n = 0; n < 1; n++) {
+  await page.goto(new URL('/follow', page.url()).href); await page.waitForSelector('main.fo'); await wait(4000);
+}
+print((await page.locator('main.fo').innerText()).slice(0, 1500));
+await t.snap('shown-empty-laptop');
