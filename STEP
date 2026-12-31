@@ -1,12 +1,6 @@
 globalThis.P = print;
 {
-globalThis.dl = (p) => p.locator('dialog[open], [role=dialog]').last();
-globalThis.pickLogin = async (t, c) => { const id = Buffer.from(c.credentialId,'base64').toString('base64'); await t.ctx.addInitScript((id) => { const get = navigator.credentials.get.bind(navigator.credentials); navigator.credentials.get = (o) => { const k = o.publicKey; if (k && !(k.allowCredentials?.length) && !k.extensions?.prf) return get({ ...o, publicKey: { ...k, allowCredentials: [{ type:'public-key', id: Uint8Array.from(atob(id), (x)=>x.charCodeAt(0)) }] } }); return get(o); }; }, id); };
-globalThis.thaw = async (p) => { await acc(p); await p.getByRole('button',{name:/Open it again/}).last().click(); await p.waitForTimeout(2500); P('THAW', (await dl(p).innerText()).slice(0,500).replace(/\n+/g,' / ')); const b = dl(p).getByRole('button',{name:/Open it|passkey/}).last(); await b.click(); await p.waitForTimeout(4000); const c = dl(p).getByRole('button',{name:/passkey/}); if (await c.count()) { await c.last().click(); await p.waitForTimeout(8000); } P('THEN', (await dl(p).innerText().catch(()=>'')).slice(0,400).replace(/\n+/g,' / '), 'freeze button', await p.getByRole('button',{name:/Freeze everything/}).count()); };
-}
-{
-const p=O.page; await dl(p).getByRole('button',{name:/passkey/}).last().click(); await p.waitForTimeout(8000); print('THEN', (await dl(p).innerText().catch(()=>'')).slice(0,300).replace(/\n+/g,' / ')); 
-globalThis.keyHere = async (p) => { await mine(p); if (/another device/.test(await k(p).locator('button.y-row',{hasText:'Main key'}).last().innerText())) { await k(p).getByRole('button',{name:'My main key is on this device'}).click(); await p.waitForTimeout(6000); } };
-globalThis.freeze = async (t) => { const p = t.page; await acc(p); await p.getByRole('button',{name:/Freeze everything/}).last().click(); await p.waitForTimeout(2500); await hold(p, dl(p), /Hold to freeze/); await p.waitForTimeout(8000); P('FROZEN at', p.url()); P('in', await kit.comeIn(t, t.who)); };
-await keyHere(p); print('OPEN', await say(p,300)); await back(p,'5'); await raise(p,'2000'); await mine(p); print('WAITS', await say(p,200)); 
+const p=O.page; await freeze(O); await p.waitForTimeout(50000); const mk = async()=>[await txs(), (await ask('eth_getBalance',[O.address,'latest']))]; await keyHere(p); await k(p).getByRole('button',{name:'It was me, do it now'}).click(); await p.waitForTimeout(6000); print('FROZEN, WAIT OVER', await say(p, 420));
+await thaw(p); await keyHere(p); await p.waitForTimeout(25000); print('OPEN AGAIN, 25 s later', await say(p, 420), await txs()); await O.snap('z11-after-thaw');
+await k(p).getByRole('button',{name:'It was me, do it now'}).click(); await p.waitForTimeout(7000); print('LOOK', await say(p,520)); await hold(p, k(p), /^Hold/); await p.waitForTimeout(14000); await mine(p); print('BY HAND', await say(p,200));
 }
