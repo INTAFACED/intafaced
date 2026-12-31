@@ -1,0 +1,8 @@
+await t.go('/'); await t.settle?.();
+const b = page.getByRole('button', { name: /Follow a trader/i }).or(page.getByRole('link', { name: /Follow a trader/i }));
+print('home doors', await b.count());
+if (await b.count()) await b.first().click(); else await t.go('/follow');
+await page.waitForTimeout(3000);
+print((await page.locator('main').innerText()).slice(0, 1800));
+print(await page.locator('.fo-where').allInnerTexts(), await page.locator('.fo-top input').getAttribute('placeholder'));
+print(await t.snap('follow-first'));
