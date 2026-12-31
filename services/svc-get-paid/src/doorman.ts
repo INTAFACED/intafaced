@@ -113,6 +113,17 @@ export class Doorman {
       MemberRow[]
     >`SELECT m.* FROM members m JOIN offers o ON o.id = m.offer_id JOIN groups g ON g.id = o.group_id WHERE m.door = ${one.code} AND g.chat = ${chat}`;
     if (!member) return adapter.tell(one.account, 'I don’t know this link. Open it again from the page where you joined.');
+    // One person has one place, however many wallets they have. A second one would only be charged beside the first.
+    const theirs = await wholes(
+      sql,
+      sql`o.group_id = (SELECT group_id FROM offers WHERE id = ${member.offer_id}) AND m.account = ${one.account} AND m.id <> ${member.id}`,
+      50,
+    );
+    if (theirs.some((w) => w.member.stop_asked_at === null && w.member.buyer !== null && verdictOn(this.app, w).mayBeIn))
+      return adapter.tell(
+        one.account,
+        'You have a place here already. This second one isn’t charged. Stop the first one if you want this one instead.',
+      );
     // A place is one person's. Whoever got the link from a friend can't take it over once they are in.
     const [mine] = await sql<{ id: string }[]>`
       UPDATE members SET account = ${one.account}, name = CASE WHEN user_id IS NULL AND NOT brought THEN ${one.name} ELSE name END

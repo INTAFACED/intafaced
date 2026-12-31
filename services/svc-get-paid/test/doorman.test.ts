@@ -51,7 +51,8 @@ describe('at the door', () => {
     expect(toSign, 'one dollar isn’t promised twice').toEqual([]);
     await w.chain.empty(sam.wallet.address);
     await w.join(sam, id);
-    await w.until('them to be let in', sam, id, (p) => p.seat?.state === 'in');
+    // The time they have to put it right begins with the first try.
+    await w.until('them to be let in and short', sam, id, (p) => p.seat?.state === 'in' && p.payments[0]?.why === 'money');
     await w.wait(200n);
     await w.until('them to be out again', sam, id, (p) => p.state === 'over');
     await until('the door to be shut', () => w.read(sam, id), { good: (p) => p.seat?.state === 'out' });
@@ -100,6 +101,26 @@ describe('at the door', () => {
     expect(await w.balance(maya)).toBe(usd(50));
     await w.chat(leaderIn, door, 'let_doorman_back');
     await w.until('it to go on', sam, id, (p) => p.payments[1]?.state === 'arrived');
+  });
+
+  it('one person has one place, and is never charged for a second one beside it', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { every: 'week' });
+    const sam = await w.stranger(500);
+    const first = await w.buy(sam, offer.code);
+    await w.join(sam, first);
+    await w.until('the first week', sam, first, (p) => p.state === 'on');
+    const other = { ...sam, wallet: (await w.stranger(500)).wallet };
+    const second = await w.buy(other, offer.code);
+    const door = (await w.read(other, second)).seat?.door ?? '';
+    await w.chat(sam.browser, door, 'open');
+    await until('the doorman to say so', () => w.chat(sam.browser, door, 'look'), {
+      good: (c) => c.said.some((s) => s.words.includes('already')),
+    });
+    await w.chat(sam.browser, door, 'join');
+    await w.rounds(6);
+    expect((await w.read(other, second)).state).toBe('door');
+    expect(await w.balance(other)).toBe(usd(500));
   });
 
   it('a channel works as a group does', async () => {
