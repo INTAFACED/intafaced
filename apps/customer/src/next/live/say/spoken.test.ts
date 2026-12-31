@@ -642,7 +642,6 @@ describe('spoken trades', () => {
         'same as yesterday double size 100',
         'decrease my btc long by 500 dollars',
         'lighten my btc long by 500 dollars',
-        'unload 500 dollars of my btc long',
         'lower my btc long by 500 dollars',
         'taper my btc long by 500 dollars',
         'increase my btc long by 500 dollars',
@@ -651,6 +650,10 @@ describe('spoken trades', () => {
         expect(r.draft, `must refuse "${line}"`).toBeNull();
         expect(r.problems.length, `must explain refusal for "${line}"`).toBeGreaterThan(0);
       }
+      // "Unload" is a sale like any other: the same part of the same long as "close" says, and nothing else.
+      const unloads = run('unload 500 dollars of my btc long');
+      expect(unloads.draft).toMatchObject({ do: 'close', market: 'BTC-PERP', kind: 'market' });
+      expect(unloads.draft).toEqual(run('close 500 dollars of my btc long').draft);
 
       // Singular side qualifiers ("biggest short", "smallest short", "losing short", "worst long") MUST filter by side!
       expect(run('close my biggest short').draft).toEqual<Draft>({ do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' });

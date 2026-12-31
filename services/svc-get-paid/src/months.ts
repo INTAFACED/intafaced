@@ -2,6 +2,8 @@ import { ADDRESS_WAITS_SECONDS, FIRST_MINUTES, type Every } from '@intafaced/get
 
 export const HOUR = 3_600n;
 export const DAY = 86_400n;
+/** So long what was made ready with free days in it can be signed. */
+export const READY = 600n;
 
 /** `count` times after `start`. A month keeps the day of the month, or takes the last day of a shorter one. */
 export function after(start: bigint, every: Every, count: number): bigint {

@@ -13,7 +13,7 @@ import { useLive, usePart } from '../../base/use-live.ts';
 import { isOwn } from '../../places.ts';
 import type { Plug } from '../../plug.ts';
 import { Mark } from '../columns/mark.tsx';
-import { askChart } from '../columns/chart.tsx';
+import { askChart } from '../columns/ask-chart.ts';
 import { What } from '../first/what.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { later, useIntent, Waits } from '../columns/later.tsx';

@@ -46,7 +46,7 @@ import { cell } from '../cell';
 import type { Reading } from '../services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { problemOf, readAddress } from './check';
-import { accountOf, cameToHelp, coinsBy, low, NATIVE, ofUnits, same, smallest, unitsOf, type Mine, type Reads, type Token } from './view';
+import { accountOf, coinsBy, low, NATIVE, ofUnits, same, smallest, unitsOf, type Mine, type Reads, type Token } from './view';
 import {
   ASKED_ANEW,
   BROUGHT,
@@ -465,10 +465,11 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       addresses = [...new Map([...own.value, ...follows.map((one) => one.account), ...said(get)].map((one) => [low(one), one])).values()];
     const network = networkLabel(chainId).name,
       young = valueOf(get(newest)),
-      // With the main key here the service has to know that very key. By an older one it warns them only until it sees that the account names it no more.
+      // With the main key here the service has to know by that very key whose it is. By an older one it warns them only until it sees that the account names
+      // it no more, and their other devices don't know it for theirs.
       isUnwarned = ({ key, address, owner, everyday }: Account): boolean =>
         ((key !== null && key !== 'other') || wallets(get).some((x) => same(everyday, x))) &&
-        !follows.some((x) => same(x.account, address) && (key !== 'main' || x.keys.some((one) => same(one, owner)))) &&
+        !follows.some((x) => same(x.account, address) && (key !== 'main' || same(x.own, owner))) &&
         !(young?.user === user && (young.account === null || same(young.account, address)));
     return map(
       all(
@@ -477,33 +478,56 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       ),
       (views) =>
         views.flatMap(({ one, view }) => {
-          const keys = follows.find((x) => same(x.account, one))?.keys ?? [],
+          const list = follows.find((x) => same(x.account, one)),
+            keys = list?.keys ?? [],
             account = accountOf({ chainId, account: one, network }, view, reads(get, chainId), mineNow(get, one, keys));
-          return account ? [{ account: isUnwarned(account) ? { ...account, unwarned: true as const } : account, view, keys }] : [];
+          return account
+            ? [
+                {
+                  account: isUnwarned(account) ? { ...account, unwarned: true as const } : account,
+                  view,
+                  own: list?.own ?? null,
+                  listed: list !== undefined,
+                },
+              ]
+            : [];
         }),
     );
   });
-  type Seen = { readonly account: Account; readonly view: ProtectedAccountView; readonly keys: readonly string[] };
-  /**
-   * What shows that an account is theirs, the strongest first: its key on this device, one they have on another, a new key of theirs that is coming in, or
-   * its everyday wallet. Null: nothing does. That they follow it shows nothing, because everybody who signs for a friend follows that friend's account
-   * too, and neither does their word. For such a friend only owning it does: what its owner names, a wallet for every day or a next key, is the owner's
-   * to choose.
-   */
-  const ownBy = (get: Get, { account: one, view, keys }: Seen): number | null => {
-    if (one.key === 'main' || one.key === 'wallet' || one.key === 'wallet, closed') return 0;
-    if (keys.some((x) => same(one.owner, x))) return 1;
-    if (cameToHelp(view, wallets(get))) return null;
-    if (one.next?.yours) return 2;
-    return wallets(get).some((x) => same(one.everyday, x)) ? 3 : null;
+  /** `listed`: our service has it on their list, and warns them about it. `own`: the key by which they said there that it is theirs. */
+  type Seen = {
+    readonly account: Account;
+    readonly view: ProtectedAccountView;
+    readonly own: string | null;
+    readonly listed: boolean;
   };
-  /** Null: it doesn't name them, or it is their own. */
+  /** They asked its friends on this device to bring it back, and those named the very key that they made for it. */
+  const comesBack = (get: Get, { address, next }: Account): boolean =>
+    (valueOf(get(deps.requests)) ?? []).some((one) => same(one.account, address) && same(one.newKey, next?.key ?? null));
+  /**
+   * What shows that an account is theirs, the strongest first: its key or wallet here, a key that they showed for this very account on any device, or
+   * their own request to be brought back. Null: nothing does. What an account names by itself, a wallet for every day, a friend, an heir or a next key, is
+   * its owner's to choose, so it shows nothing. Neither does their list, because somebody else can have put it there.
+   */
+  const ownBy = (get: Get, { account: one, own }: Seen): number | null =>
+    one.key === 'main' || one.key === 'wallet' || one.key === 'wallet, closed'
+      ? 0
+      : same(one.owner, own)
+        ? 1
+        : comesBack(get, one)
+          ? 2
+          : null;
+  /**
+   * Null: it is their own, or neither names them nor is on their list. Whatever is on it stands here at least, also when it names nobody of theirs:
+   * somebody else can have put it there, and what no page shows nobody takes off.
+   */
   const helps = (get: Get, seen: Seen): Pick<Helped, 'guardian' | 'heir'> | null => {
     const theirs = (address: string | null): boolean => wallets(get).some((x) => same(address, x)),
       { account: one } = seen,
       as = { guardian: one.guardians.some((g) => theirs(g.address)), heir: theirs(one.heir?.who.address ?? null) };
-    return ownBy(get, seen) === null && (as.guardian || as.heir) ? as : null;
+    return ownBy(get, seen) === null && (as.guardian || as.heir || seen.listed) ? as : null;
   };
+  const namesThem = (as: Pick<Helped, 'guardian' | 'heir'> | null): boolean => as !== null && (as.guardian || as.heir);
   /** Theirs, the one first that the most shows it of. */
   const mine = derive((get): Answer<readonly Seen[]> =>
     map(get(every), (list) => {
@@ -517,7 +541,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   const looked = derive((get): Answer<readonly Seen[]> =>
     map(get(every), (list) =>
       list.filter(
-        (one) => ownBy(get, one) === null && helps(get, one) === null && said(get).some((address) => same(address, one.account.address)),
+        (one) => ownBy(get, one) === null && !namesThem(helps(get, one)) && said(get).some((address) => same(address, one.account.address)),
       ),
     ),
   );
@@ -536,7 +560,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     const get: Get = (one) => one.read(),
       [at, shown, now] = [place.read(), shownHere(get), every.read()];
     if (!shown || !has(at) || !at.value) return false;
-    if (has(now) && oneOf(now.value, account)?.keys.some((one) => same(one, shown.key))) return true;
+    if (has(now) && same(oneOf(now.value, account)?.own ?? null, shown.key)) return true;
     const user = userId.read(),
       took = (await api().follow({ chainId: at.value.chainId, account, shown })).ok;
     if (took && user !== null && userId.read() === user) justTook(user, account, shown.key);
@@ -844,8 +868,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       fly(flight);
       const sent = await handIn();
       if (!sent.ok && NOT_TAKEN.has(sent.code ?? '')) {
-        // The same thing may be on its way from a press before this one, and its number says what became of it. Of a stop nobody has to know.
-        if (had) flyBack(flight, had);
+        // This one never left. The same thing may be on its way from a press before it, and then that one counts again.
+        flyBack(flight, had);
         return refuse(refusalOf(sent));
       }
       goesOut(s, hash);

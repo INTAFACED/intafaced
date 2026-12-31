@@ -80,7 +80,7 @@ impl Bill {
         d: &Deps<'_>,
         history: Option<&crate::transfers::ports::Pauses>,
         room: &bill_wait::Room,
-        route: Option<(&str, bool)>,
+        route: Option<(&str, bool, Option<i64>)>,
     ) -> Result<Json, Refusal> {
         let stage = if self.stage == "reserved"
             && !d
@@ -113,7 +113,7 @@ impl Bill {
             ),
             ("receipt", super::opt_str(self.receipt.as_ref())),
         ]);
-        let (status, transfer) = route.unwrap_or((stage, false));
+        let (status, transfer, turn) = route.unwrap_or((stage, false, None));
         bill_wait::Bill {
             id: &self.id,
             user: &self.user,
@@ -124,6 +124,7 @@ impl Bill {
             reviewed: self.reviewed,
             sent: self.sent,
             transfer,
+            turn,
         }
         .explain(d, history, room, &mut view)?;
         Ok(view)
@@ -315,7 +316,8 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
     }
     let rows = with(d.store(), |c| {
         let goes_now = crate::automations::bank::orders::goes_now();
-        c.query(&format!("SELECT b.id::text,b.user_id,b.label,b.amount::text,floor(extract(epoch from b.due_at)*1000)::int8,b.stage,b.receipt,b.bank_routed,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,b.reviewed_ms,o.stage,{goes_now}
+        let turn = crate::automations::bank::orders::TURN;
+        c.query(&format!("SELECT b.id::text,b.user_id,b.label,b.amount::text,floor(extract(epoch from b.due_at)*1000)::int8,b.stage,b.receipt,b.bank_routed,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,b.reviewed_ms,o.stage,{goes_now},{turn}
           FROM bank.dated_bills b LEFT JOIN bank.bank_orders o ON b.bank_routed AND o.id=b.id
           WHERE b.user_id=$1 ORDER BY (b.stage IN ('waiting','reserved','cancelling')) DESC,b.due_at,b.id LIMIT 100"),&[&user]).map_err(|e|pg(&e))
     })?;
@@ -332,7 +334,8 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
                     d,
                     history.as_ref(),
                     &room,
-                    r.get::<_, Option<&str>>(11).map(|stage| (stage, r.get(12))),
+                    r.get::<_, Option<&str>>(11)
+                        .map(|stage| (stage, r.get(12), r.get(13))),
                 )
             })
             .collect::<Result<Vec<_>, _>>()?,
@@ -569,6 +572,7 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
             reviewed: None,
             sent: false,
             transfer: false,
+            turn: None,
         }
         .preview(d, name);
     }

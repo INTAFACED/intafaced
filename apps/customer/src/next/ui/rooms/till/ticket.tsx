@@ -2,10 +2,10 @@ import { useMemo, useState, type JSX } from 'react';
 import { cash } from '../../columns/kit.tsx';
 import { squareCode } from '../../you/qr.ts';
 import { Sum } from '../family.tsx';
-export function Ticket({ title, amount }: { title: string; amount: string }): JSX.Element {
+export function Ticket({ title, amount }: { title: string; amount: string | null }): JSX.Element {
   return (
     <section className="till-ticket">
-      <Sum>{cash(amount)}</Sum>
+      <Sum>{amount === null ? '$–' : cash(amount)}</Sum>
       <bdi>{title}</bdi>
     </section>
   );
