@@ -46,6 +46,7 @@ import { forVisitors } from './copy/visitor';
 import { whileLooking } from './copy/while-looking';
 import { lazyDeals } from './deal/lazy';
 import { accountScope, keeper, noticeScope } from './kept';
+import { createSetup } from './setup';
 import { createLists, readLists } from './lists';
 import { createSaid } from './lines/said';
 import { createSafeMoneyPart, createSafeMoneyRemote, readSafeMoney } from './lines/safe';
@@ -346,7 +347,10 @@ const opensFirst = <T extends { readonly problems: readonly Problem[] }>(said: T
 
 // ---------------------------------------------------------------- the contract
 
-const kept = keeper(userId);
+/** What they arranged, on every computer they sign in on. */
+const setup = createSetup({ api: () => api.read(), userId }),
+  { kept } = setup;
+if (typeof window !== 'undefined') setup.start();
 /** One of a person's own reads as it is now. `why` is said when nobody could read it. */
 function told<T>(one: Reading<T>, why: string): Answer<T> {
   if (one.data) return { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) };
