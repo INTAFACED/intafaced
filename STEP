@@ -1,8 +1,4 @@
-await page.getByRole('button',{name:'Home',exact:true}).first().click();
-await page.waitForTimeout(5000);
-const a = await t.long('BTC', 100, { stop: false });
-const b = await t.close('BTC');
-await page.getByRole('tab',{name:'Home'}).first().click();
-await page.waitForTimeout(10000);
-await t.snap('home-after-trade');
-return (await page.locator('body').innerText()).slice(0,1200);
+const u=page.url();
+await page.goto(new URL('/', u).href);
+await page.waitForTimeout(8000);
+return {before:u.replace(/^https?:\/\/[^/]+/,''), after:page.url().replace(/^https?:\/\/[^/]+/,''), tabs: await page.getByRole('tab').allInnerTexts(), text:(await page.locator('body').innerText()).slice(0,900)};
