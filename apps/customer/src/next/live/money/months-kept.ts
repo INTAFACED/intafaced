@@ -4,7 +4,8 @@ import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueStatus } from '../services';
 import { derive, has, perKey, type Get, type Store } from '../store';
-import { NO_PINS, pinsOf, type Months, type Pins } from './months';
+import { NO_PINS, pinsOf, type Pins } from './months-shared';
+import type { Months } from './months';
 
 const EVERY_MS = 10 * 60_000;
 /**

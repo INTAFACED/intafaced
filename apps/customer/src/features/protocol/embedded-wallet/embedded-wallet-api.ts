@@ -9,9 +9,10 @@ import {
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
+  PROTOCOL_EMBEDDED_WALLET_TICKET,
 } from '@intafaced/contracts/protocol-wallet-procedures';
 import type { ApiClient, ApiResult } from '../../../shared/api';
-import type { NodeRead } from './provider-client';
+import type { NodeRead, TicketFor } from './provider-client';
 
 const keepSessionFor = PROTOCOL_EMBEDDED_WALLET_REFUSALS;
 const SHARED_STATUS_TTL_MS = 30_000;
@@ -90,6 +91,10 @@ export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
     const answer = await api.call(PROTOCOL_EMBEDDED_WALLET_READ, ask.data, { keepSessionFor }).catch(() => null);
     return answer?.ok && answer.data.error === null ? (answer.data.result ?? null) : null;
   };
+  const ticketFor: TicketFor = async (act, hash) => {
+    const answer = await api.call(PROTOCOL_EMBEDDED_WALLET_TICKET, { act, hash }, { keepSessionFor });
+    return answer.ok ? answer.data.ticket : null;
+  };
   const status = async (signal?: AbortSignal) => {
     const gen = statusGeneration;
     const result = await api.call(PROTOCOL_EMBEDDED_WALLET_STATUS, undefined, { keepSessionFor, signal });
@@ -99,11 +104,7 @@ export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
   return {
     read,
     status,
-    /** A new one for whoever is signed in. */
-    ticket: async (): Promise<string | null> => {
-      const now = await status();
-      return now.ok ? (now.data.wallet?.signerTicket ?? null) : null;
-    },
+    ticketFor,
     create: async (passkey?: EmbeddedWalletPasskey) => {
       forgetEmbeddedWalletStatus(api);
       const result = await api.call(PROTOCOL_EMBEDDED_WALLET_CREATE, passkey ? { passkey } : {}, { keepSessionFor });

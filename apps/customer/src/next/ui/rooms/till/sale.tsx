@@ -1,12 +1,14 @@
 import { clockTime as clock } from '../../../../shared/time.ts';
 import { useCallback, useState, type JSX } from 'react';
 import { cmp, plain } from '../../../base/dec.ts';
+import { NOT_YET } from '../../../base/known.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
 import type { Came, Page, Payment } from '../../../plug/rooms/get-paid.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
-import { cash, useKnown } from '../../columns/kit.tsx';
+import type { Plug } from '../../../plug.ts';
+import { Sign, cash, useKnown } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
-import { Letter, useOne, useAsked } from '../family.tsx';
+import { Letter, ReceiptNo, afterSays, useOne, useAsked } from '../family.tsx';
 import { Code, Ticket } from './ticket.tsx';
 
 type SaleProps = Pick<TillPart, 'sales'> & { code: string };
@@ -43,8 +45,9 @@ function Receipt({
       ) : null}
       {cmp(line.backComing, '0') > 0 ? <p>{cash(line.backComing)} going back</p> : null}
       {byCard ? <p>Paid by card</p> : null}
-      <p>Receipt number</p>
-      <code>{line.id}</code>
+      <p>
+        <ReceiptNo of={line.id} />
+      </p>
     </section>
   );
 }
@@ -128,50 +131,82 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
   );
 }
 
-function Pay({ sales, page, until }: { sales: TillPart['sales']; page: Page; until: number }): JSX.Element {
+type How = 'card' | 'wallet';
+/** Two ways to pay, each with what it leaves them, and one yes for the one they chose. */
+function Pay({ sales, page, until, plug }: { sales: TillPart['sales']; page: Page; until: number; plug: Plug }): JSX.Element {
   const { busy, bad, run } = useOne(),
     doing = useKnown(sales.doing),
     [sent, send] = useState(false);
-  const card = useAsked(
+  const offered = useAsked(
     useCallback(() => sales.cards?.offer(page.amount, page.shop ?? 'Shop') ?? Promise.resolve(null), [sales.cards, page.shop, page.amount]),
     15000,
-  ).is;
+  );
+  const read = useLive(plug.spend?.now ?? NOT_YET),
+    // What can't be read says so, and holds nobody up who can still choose. Only while it is being read is there something to wait for.
+    reading = !!plug.spend && read.is === 'loading',
+    spend = 'value' in read ? read.value : null,
+    // A pocket that isn't told is empty. One that is told as null couldn't be read, and is never a zero.
+    lies = (pocket: 'spending' | 'wallet'): string | null | undefined => {
+      if (!spend) return reading ? undefined : null;
+      const one = spend.parts.find((part) => part.pocket === pocket);
+      return one ? one.amount : '0';
+    },
+    [picked, pick] = useState<How | null>(null),
+    card = offered.is ?? null,
+    asking = !!sales.cards && offered.is === undefined && offered.lost === null,
+    of = { card: afterSays(lies('spending'), page.amount), wallet: afterSays(lies('wallet'), page.amount) };
+  // Settled once, so that no other way slips under a finger that already holds: a card that goes away is said, never swapped.
+  if (!picked && !asking && !reading) pick(card && (!of.card.short || of.wallet.short) ? 'card' : 'wallet');
+  const off = !!busy || !picked || of[picked].short || (picked === 'card' && !card);
   if (sent) return <p role="status">Checking payment…</p>;
   return (
     <>
-      {card && sales.cards ? (
-        <Hold
-          off={!!busy}
-          go={() =>
-            void run('card', async () => {
-              if (Date.now() >= until) throw new Error('This code has expired.');
-              await sales.cards!.send(card.id, page.code, page.amount, 'pay');
-              send(true);
-            })
-          }
-        >
-          {busy === 'card' ? 'Checking…' : `Hold to pay ${cash(page.amount)} by card · ${card.tail}`}
-        </Hold>
-      ) : null}
+      <div className="rk-pick" role="radiogroup" aria-label="Pay with">
+        {sales.cards && (card || asking || picked === 'card') ? (
+          <button type="button" role="radio" aria-checked={picked === 'card'} disabled={!card || !!busy} onClick={() => pick('card')}>
+            <i className="rk-dot" aria-hidden>
+              <Sign of="card" />
+            </i>
+            <span>
+              <b>{card ? `Card •• ${card.tail}` : 'Card'}</b>
+              <small>{card ? `Spending has ${of.card.words}` : asking ? 'Reading your card' : 'This card can’t pay this right now'}</small>
+            </span>
+          </button>
+        ) : null}
+        <button type="button" role="radio" aria-checked={picked === 'wallet'} disabled={!!busy} onClick={() => pick('wallet')}>
+          <i className="rk-dot" aria-hidden>
+            <Sign of="wallet" />
+          </i>
+          <span>
+            <b>Your wallet</b>
+            <small>{of.wallet.words}</small>
+          </span>
+        </button>
+      </div>
       <Hold
-        off={!!busy}
+        off={off}
         go={() =>
           void run('pay', async () => {
             if (Date.now() >= until) throw new Error('This code has expired.');
-            // One immutable sale. Use the same intent after a reload, a second phone or a lost answer.
-            const result = await sales.buy(page, { months: 1, opened: until });
-            if ('refused' in result) throw new Error(result.words);
+            if (picked === 'card') {
+              if (!card || !sales.cards) throw new Error('This card can’t pay this right now.');
+              await sales.cards.send(card.id, page.code, page.amount, 'pay');
+            } else {
+              // One immutable sale. Use the same intent after a reload, a second phone or a lost answer.
+              const result = await sales.buy(page, { months: 1, opened: until });
+              if ('refused' in result) throw new Error(result.words);
+            }
             send(true);
           })
         }
       >
-        {busy ? (doing ?? 'Checking…') : 'Hold to pay ' + cash(page.amount) + ' from wallet'}
+        {busy ? (picked === 'card' ? 'Checking…' : (doing ?? 'Checking…')) : 'Hold to pay ' + cash(page.amount)}
       </Hold>
       {bad ? <p role="alert">{bad}</p> : null}
     </>
   );
 }
-export function Buyer({ sales, code }: SaleProps): JSX.Element {
+export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.Element {
   const read = useLive(sales.page(code)),
     mine = useLive(sales.morning),
     now = useNow();
@@ -197,17 +232,6 @@ export function Buyer({ sales, code }: SaleProps): JSX.Element {
         </h2>
       </header>
       <Ticket title={page.title} amount={page.amount} />
-      <p>USDC</p>
-      <details>
-        <summary>Details</summary>
-        <p>
-          {page.shop && page.leader.handle ? '@' + page.leader.handle + ' · ' : ''}
-          {page.leader.wallet}
-        </p>
-        <p>
-          {page.network.coin} on {page.network.name}
-        </p>
-      </details>
       {mine.is !== 'known' ? (
         <Checking loading={mine.is === 'loading'} />
       ) : line ? (
@@ -230,8 +254,18 @@ export function Buyer({ sales, code }: SaleProps): JSX.Element {
       ) : page.shut ? (
         <p>This payment isn’t available.</p>
       ) : (
-        <Pay sales={sales} page={page} until={until} />
+        <Pay sales={sales} page={page} until={until} plug={plug} />
       )}
+      <details>
+        <summary>Details</summary>
+        <p>
+          {page.shop && page.leader.handle ? '@' + page.leader.handle + ' · ' : ''}
+          {page.leader.wallet}
+        </p>
+        <p>
+          {page.network.coin} on {page.network.name}
+        </p>
+      </details>
     </>
   );
 }
