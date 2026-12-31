@@ -14,7 +14,7 @@ import {
   type LocalPostgres,
   type Patience,
 } from '@intafaced/feature-test-kit';
-import { toAmount as amountOf, toUnits } from '@intafaced/money-contract';
+import { MoneyUnanswered, toAmount as amountOf, toUnits } from '@intafaced/money-contract';
 import * as call from '@intafaced/savings-contract';
 import type { Fill, Overview, SignPart, ToSign } from '@intafaced/savings-contract';
 import { PRACTICE_POOL_ABI } from '@intafaced/savings-pool';
@@ -466,7 +466,13 @@ export class World {
   /** Another part of the app promises a payment out of the wallet. Null: it was refused. */
   async promise(who: Human, amount: string): Promise<{ nonce: Hex; diesAt: bigint } | null> {
     const terms = await this.order();
-    return (await this.takes(who, amount, terms)) === null ? terms : null;
+    // Nobody can say it while the network is just moving on. The same number again is the same payment.
+    const once = () =>
+      this.takes(who, amount, terms).catch((err: unknown) => {
+        if (err instanceof MoneyUnanswered) return undefined;
+        throw err;
+      });
+    return (await until('a payment to be answered', once, { good: (one) => one !== undefined })) === null ? terms : null;
   }
   /** A number for one payment, and until when it can be fetched. */
   async order(): Promise<{ nonce: Hex; diesAt: bigint }> {
