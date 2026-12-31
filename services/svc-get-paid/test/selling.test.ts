@@ -160,8 +160,9 @@ describe('one link, once', () => {
     const { came: lines, offers } = await morning(maya);
     expect([lines.map((c) => c.id), offers]).toEqual([came.map((c) => c.id), []]);
     await back(maya, came[0]?.id ?? '', '4.5');
+    // It goes once the payment is certain, and has reached them once that is certain as well.
+    await w.finish();
     await until('it to go back', read, { good: (s) => s.came[0]?.back === '4.5' && s.offer.got === '0' });
-    // It has reached them once nothing can take it back any more, and not before.
     await w.finish();
     const done = await until('it to be back for good', read, { good: (s) => s.came[0]?.backAt != null });
     expect(Date.parse(done.came[0]?.backAt ?? '')).toBeGreaterThanOrEqual(Date.parse(done.came[0]?.at ?? ''));

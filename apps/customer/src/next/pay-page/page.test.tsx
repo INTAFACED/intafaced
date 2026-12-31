@@ -10,6 +10,7 @@ vi.mock('../ui/glass/pool', () => ({
 }));
 import { boughtHere, madeKey, privateLink, rememberBought } from './calls';
 import { PayPage } from './page';
+import { openMade } from './wallets';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const CODE = 'abcdefghijkl',
@@ -354,6 +355,17 @@ test('a page for real money makes no wallet of its own', async () => {
   const { openMade } = await import('./wallets');
   await expect(openMade()).rejects.toThrow('makes no wallet');
   vi.unstubAllEnvs();
+});
+
+// Catches: a page that asks a service that says no again and again, as fast as it answers.
+test('the wallet made here opens by itself once, and a no is asked again only by a press', async () => {
+  await openMade();
+  const at = await open(`/pay/${CODE}#mine=${ID}.${KEY}`, { page: page(), purchase: purchase() });
+  const dollars = () => asked.filter(({ path }) => path.endsWith('/dollars')).length;
+  await sees(() => expect(dollars()).toBe(1));
+  await sees(() => expect(asked.filter(({ path }) => path.includes('/buys/')).length).toBeGreaterThan(2));
+  expect(dollars()).toBe(1);
+  expect(at.querySelector('.warn')?.textContent).toBeTruthy();
 });
 
 const once = { kind: 'once', every: null, seat: null, paidUntil: null } as const;
