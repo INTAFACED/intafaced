@@ -8,6 +8,7 @@ import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { cents, said } from './adds.mjs';
+import { partnerRecord } from '../scripts/local-test-partner-record.mjs';
 import { onlyHere, onlyOurs } from './only.mjs';
 
 onlyHere(process.env);
@@ -159,11 +160,7 @@ export const tool = async (route, body) => {
     body: raw,
   });
 };
-const partner = async (owner, route) => {
-  const answer = await tool(route, { account: { venueId: 'test-partner-bank', owner, subAccount: null } });
-  if (answer.status !== 200) throw new Error(`Partner ${route} ${answer.status}`);
-  return answer.body.value;
-};
+const partner = async (owner, route) => (await partnerRecord(route, { venueId: 'test-partner-bank', owner, subAccount: null })).value;
 let venue = null;
 export const exchange = async (owner, route, more = {}) => {
   venue ??= (await asked(`${at(PORTS['test-venue'])}/venue`)).venue.id;
