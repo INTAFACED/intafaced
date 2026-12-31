@@ -1,14 +1,7 @@
-// Somebody whose wallet opens with a passkey, as everybody's who came before the beta made them without one: the app's own request, with a passkey in it.
-globalThis.passkeyIn = async (ctx) => ctx.route(/embeddedWallet\.create/, async (route) => { const r = route.request(); if (r.method() !== 'POST') return route.continue();
-  const body = JSON.parse(r.postData() || '{}'); const page = r.frame().page();
-  const passkey = await page.evaluate(async () => { const b = (x) => btoa(String.fromCharCode(...new Uint8Array(x))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); const challenge = crypto.getRandomValues(new Uint8Array(32));
-    const c = await navigator.credentials.create({ publicKey: { rp:{ name:'INTAFACED wallet' }, user:{ id: crypto.getRandomValues(new Uint8Array(16)), name:'wallet', displayName:'Your wallet' }, challenge, pubKeyCredParams:[{type:'public-key',alg:-7}], authenticatorSelection:{ residentKey:'required', userVerification:'required' }, attestation:'none' } });
-    return { credentialId:b(c.rawId), publicKey:b(c.response.getPublicKey()), algorithm:-7, registration:{ challenge:b(challenge.buffer), clientDataJson:b(c.response.clientDataJSON), attestationObject:b(c.response.attestationObject), transports:['internal'] } }; });
-  const with_ = JSON.stringify({ ...body, passkey }); globalThis.created = [Object.keys(body)];
-  return route.continue({ postData: with_ }); });
-globalThis.person = async (name, size='phone') => { const t = await kit.owner(size, name, async (t) => { await wire(t.ctx); await passkeyIn(t.ctx); await t.page.addInitScript(() => { window.__links = []; navigator.share = async (x) => { window.__links.push(x.url); }; }); }); for (let i=0; i<30 && !/-stand-in/.test(t.madeWallet()?.id ?? ''); i++) await t.page.waitForTimeout(1000); t.address = t.madeWallet()?.address; return t; };
-globalThis.O = await person('owner');
-print('created', created, 'wallet', O.madeWallet(), 'provider wallets', byName.size, asked, signs);
-const p = O.page; await p.waitForTimeout(4000); await p.goto(U+'/uc/account'); await p.waitForTimeout(6000);
-print((await p.locator('body').innerText()).slice(0,900).replace(/\n+/g,' / ')); print(await btns(p));
-await O.snap('account2');
+globalThis.F1 = await person('ana'); globalThis.F2 = await person('ben'); globalThis.HEIR = await person('heir');
+print('friends', !!F1.address, !!F2.address, 'heir', !!HEIR.address);
+const p = O.page; await openKept(p); print('PROTECT', await say(p)); await O.snap('1-protect');
+const s0 = signs.length;
+await k(p).getByRole('button',{name:'Make my main key'}).click(); await p.waitForTimeout(6000);
+print('KEY', await say(p, 1200)); print(await k(p).locator('input').evaluateAll(a=>a.map(x=>x.placeholder+'~'+x.ariaLabel)), await k(p).locator('button').allInnerTexts());
+await O.snap('2-setting');
