@@ -245,9 +245,41 @@ it('keeps what somebody is about to pay on the page while the sale is read again
   expect(button().textContent).toContain('Hold to pay $4.50');
   say({ is: 'old', value: page, at: 1 });
   expect(host.textContent).toContain('Flat white');
-  expect(button().textContent).toContain('Checking…');
+  expect(host.textContent).toContain('Can’t check this sale right now. Last checked at');
   expect(button().disabled || button().getAttribute('aria-disabled') === 'true').toBe(true);
   say({ is: 'known', value: page, at: 2 });
   expect(button().textContent).toContain('Hold to pay $4.50');
+  expect(host.textContent).not.toContain('Can’t check');
+  // Whatever else it said when it was last read isn't said as if it were so now.
+  say({ is: 'old', value: { ...page, shut: 'busy' }, at: 2 });
+  expect(host.textContent).not.toContain('Somebody is paying');
+  expect(host.textContent).toContain('Can’t check this sale right now');
   act(() => root.unmount());
+});
+it('never tells a seller that a sale waits or has expired once it can’t be read any more, and offers no second payment for it', () => {
+  const show = (one: Partial<Offer>, is: 'known' | 'old'): string => {
+    const host = document.createElement('div'),
+      root = createRoot(host);
+    const engine = partial<TillPart>({
+      owner: { read: () => 'alex', watch: () => () => {} },
+      sales: partial<TillPart['sales']>({
+        morning: live(partial<Morning>({ buys: [] })),
+        sale: () => still({ is, value: { offer: { ...offer, ...one }, came: [] }, at: 1 }),
+        doing: live(null),
+        urlOf: (c) => c,
+      }),
+    });
+    act(() => root.render(<Counter plug={partial<Plug>({})} at={'sale/' + code} engine={engine} to={vi.fn()} door={vi.fn()} />));
+    const said = host.textContent;
+    act(() => root.unmount());
+    return said;
+  };
+  const past = { dueAt: new Date(Date.now() - 1000).toISOString() };
+  expect(show({}, 'known')).toContain('Waiting for payment');
+  expect(show(past, 'known')).toContain('Expired');
+  for (const one of [{}, past]) {
+    const said = show(one, 'old');
+    expect(said).toContain('It may have been paid since');
+    for (const word of ['Waiting for payment', 'Expired', 'Take another payment']) expect(said).not.toContain(word);
+  }
 });
