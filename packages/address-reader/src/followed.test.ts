@@ -30,9 +30,18 @@ class Exchange {
   mostListened = 0;
   /** The next trades are not told on the line. */
   isDeaf = false;
+  /** And whoever asks isn't told of them either. */
+  isHiding = false;
   /** Nothing at all is told. */
   isSilent = false;
   isAway = false;
+  /** What they hold is told as it was so long ago, by a machine that is behind. */
+  isBehindMs = 0;
+  /** What becomes of a question about trades. */
+  answers: 'whole' | 'more than fits' | 'not' = 'whole';
+  /** Since when each question about trades wanted to know, counted back from when it was asked. */
+  readonly spans: number[] = [];
+  readonly moves: { [name: string]: Json }[] = [];
   /** How long an answer takes. */
   answersAfterMs = 0;
   private waiting: { readonly atMs: number; readonly answer: () => void }[] = [];
@@ -53,10 +62,14 @@ class Exchange {
     return (this.trades.get(address) ?? []).reduce((all, { side, sz }) => all + (side === 'B' ? 1 : -1) * Number(sz), 0);
   }
   trade(address: string, size: number, agoMs = 0): void {
-    const before = this.size(address);
-    const fill = {
-      tid: ++this.n,
-      oid: this.n,
+    const fill = this.fill({ size, before: this.size(address), time: Date.now() - agoMs, tid: ++this.n });
+    this.trades.set(address, [...(this.trades.get(address) ?? []), fill]);
+    if (!this.isDeaf) this.say(address, 'userFills', { isSnapshot: false, fills: [fill] });
+  }
+  private fill({ size, before, time, tid }: Record<'size' | 'before' | 'time' | 'tid', number>): { [name: string]: Json } {
+    return {
+      tid,
+      oid: tid,
       coin: 'BTC',
       side: size > 0 ? 'B' : 'A',
       px: '100000',
@@ -67,24 +80,22 @@ class Exchange {
       crossed: true,
       fee: '1',
       feeToken: 'USDC',
-      time: Date.now() - agoMs,
+      time,
     };
-    this.trades.set(address, [...(this.trades.get(address) ?? []), fill]);
-    if (!this.isDeaf) this.say(address, 'userFills', { isSnapshot: false, fills: [fill] });
   }
   push(address?: string): void {
     for (const one of address ? [address] : new Set(this.sockets.flatMap(({ hears }) => [...hears].map((key) => key.slice(-42))))) {
       const size = this.size(one);
       const open = size === 0 ? [] : [{ position: { coin: 'BTC', szi: String(size), leverage: { type: 'cross', value: 5 }, positionValue: String(Math.abs(size) * 100_000), unrealizedPnl: '0', marginUsed: '0' } }]; // prettier-ignore
       this.say(one, 'allDexsClearinghouseState', {
-        clearinghouseStates: [['', { time: Date.now(), marginSummary: { accountValue: '1000' }, assetPositions: open }]],
+        clearinghouseStates: [['', { time: Date.now() - this.isBehindMs, marginSummary: { accountValue: '1000' }, assetPositions: open }]],
       });
     }
   }
   drop(): void {
     for (const { socket } of this.sockets.splice(0)) socket.onclose?.();
   }
-  private say(address: string, channel: string, data: { [name: string]: Json }): void {
+  say(address: string, channel: string, data: { [name: string]: Json }): void {
     if (this.isSilent) return;
     for (const { socket, hears } of this.sockets)
       if (hears.has(channel + address)) socket.onmessage?.({ data: JSON.stringify({ channel, data: { user: address, ...data } }) });
@@ -108,7 +119,7 @@ class Exchange {
         hears.add(type + user);
         const users = new Set(this.sockets.flatMap((one) => [...one.hears].map((key) => key.slice(-42))));
         this.mostListened = Math.max(this.mostListened, users.size);
-        const newest = [...(this.trades.get(user) ?? [])].reverse().slice(0, 30);
+        const newest = this.isHiding ? [] : [...(this.trades.get(user) ?? [])].reverse().slice(0, 30);
         const soon = (tell: () => void): unknown => (this.tellsAfterMs ? setTimeout(tell, this.tellsAfterMs) : setImmediate(tell));
         soon(() => {
           if (!hears.has(type + user)) return;
@@ -117,7 +128,8 @@ class Exchange {
           if (NAMES[type] === 'coins') this.say(user, type, { spotState: { balances: [] } });
           if (NAMES[type] === 'fills') this.say(user, type, { isSnapshot: true, fills: newest });
           if (NAMES[type] === 'slices') this.say(user, type, { isSnapshot: true, twapSliceFills: [] });
-          if (NAMES[type] === 'moves') this.say(user, type, { isSnapshot: true, nonFundingLedgerUpdates: [] });
+          if (NAMES[type] === 'moves')
+            this.say(user, type, { isSnapshot: true, nonFundingLedgerUpdates: [...this.moves].reverse().slice(0, 30) });
           if (NAMES[type] === 'places') this.push(user);
         });
       },
@@ -135,9 +147,17 @@ class Exchange {
     this.answering.push(user);
     this.mostAnswering = Math.max(this.mostAnswering, new Set(this.answering).size);
     // What it knows when it is asked.
-    const rows = type === 'userFillsByTime' ? (this.trades.get(user) ?? []).filter(({ time }) => Number(time) >= startTime) : [];
+    const known = type === 'userFillsByTime' ? (this.trades.get(user) ?? []) : type === 'userNonFundingLedgerUpdates' ? this.moves : [];
+    let rows = (this.isHiding ? [] : known).filter(({ time }) => Number(time) >= startTime);
+    if (type === 'userFillsByTime') this.spans.push(Date.now() - startTime);
+    // Of more than one answer tells, the oldest come.
+    if (type === 'userFillsByTime' && this.answers === 'more than fits')
+      rows = Array.from({ length: 2_000 }, (_, n) =>
+        this.fill({ size: n % 2 ? -1 : 1, before: n % 2, time: startTime + n, tid: startTime + n }),
+      );
     if (this.answersAfterMs) await new Promise<void>((answer) => this.waiting.push({ atMs: Date.now() + this.answersAfterMs, answer }));
     this.answering.splice(this.answering.indexOf(user), 1);
+    if (type === 'userFillsByTime' && this.answers === 'not') return { ok: false, status: 500, text: async () => '' };
     return { ok: true, status: 200, text: async () => JSON.stringify(rows) };
   };
 }
@@ -182,10 +202,10 @@ async function trades(fromMs = START - 60_000, address = who(1)): Promise<string
   return ((await told).fills ?? []).map(({ size, side }) => (side === 'buy' ? '' : '-') + formatAmount(size));
 }
 /** As somebody who follows asks: every second. */
-async function goesOn(seconds: number, address = who(1)): Promise<void> {
-  for (let n = 0; n < seconds; n += 1) {
+async function goesOn(seconds: number, address = who(1), every = 1): Promise<void> {
+  for (let n = 0; n < seconds; n += every) {
     await look(address);
-    await pass(999);
+    await pass(every * 1_000 - 1);
   }
 }
 
@@ -405,4 +425,105 @@ it('gives up the line of whoever nobody asks for', async () => {
   await pass(90_000);
   expect(exchange.sockets).toHaveLength(0);
   expect((await look())?.size).toBe('0');
+});
+
+/** Twelve, so that the last of them take turns. Each is asked about once every five seconds. */
+const TWELVE = Array.from({ length: 12 }, (_, n) => who(n + 1));
+async function fiveSeconds(): Promise<void> {
+  const seen = Promise.allSettled(TWELVE.map((one) => reader.followed.now(one)));
+  await pass(200);
+  await seen;
+  await pass(4_800);
+}
+
+// Catches: a copy that never hears of a trade because an empty list, told right after the position it made, counted as its explanation.
+it.each(['one who takes turns', 'one with a line of their own'])(
+  'asks for the trade behind a position until it is there: %s',
+  async (which) => {
+    const one = which === 'one who takes turns' ? who(12) : who(1);
+    await fiveSeconds();
+    exchange.isDeaf = true;
+    exchange.trade(one, 1);
+    // Neither the line nor the exchange tells it at first.
+    exchange.isHiding = true;
+    await fiveSeconds();
+    await fiveSeconds();
+    expect(await trades(START, one)).toEqual([]);
+    exchange.isHiding = false;
+    await fiveSeconds();
+    await fiveSeconds();
+    expect(await trades(START, one)).toEqual(['1']);
+    // Once it is there nobody asks any more.
+    const asked = exchange.asked.length;
+    for (let n = 0; n < 6; n += 1) await fiveSeconds();
+    expect(exchange.asked).toHaveLength(asked);
+  },
+);
+
+// Catches: two trades of which the line told only the second. What it leaves them with is right, so nothing seems to be missing.
+it('asks for the trade before one that doesn’t begin where the last one ended', async () => {
+  await look();
+  await pass(1_000);
+  exchange.isDeaf = true;
+  exchange.trade(who(1), 1);
+  exchange.isDeaf = false;
+  exchange.trade(who(1), 2);
+  await goesOn(4);
+  expect(await trades(START)).toEqual(['1', '2']);
+});
+
+// Catches: a missing trade in a second market that waits a minute because one nobody can explain came before it.
+it('goes on asking about a position nobody explains ever more rarely, and ends when nothing of it is kept', async () => {
+  await look();
+  exchange.isHiding = true;
+  exchange.isDeaf = true;
+  exchange.trade(who(1), 1);
+  await goesOn(20);
+  expect(exchange.spans).toHaveLength(3);
+  await goesOn(15 * 60);
+  const asked = exchange.spans.length;
+  expect(asked).toBeLessThan(25);
+  await goesOn(4 * 60);
+  // Only what is asked every five minutes anyway.
+  expect(exchange.spans.length - asked).toBeLessThanOrEqual(1);
+});
+
+// Catches: one question that failed, or one with more than an answer tells, after which every later one asks for all since then, for hours.
+it.each(['more than fits', 'not'] as const)('asks no further back than it keeps when the answer is: %s', async (answers) => {
+  await look();
+  exchange.answers = answers;
+  await goesOn(70 * 60, who(1), 30);
+  expect(exchange.spans.length).toBeGreaterThanOrEqual(13);
+  expect(Math.max(...exchange.spans)).toBeLessThan(16 * 60_000);
+  // And once it answers again, only since the last time.
+  exchange.answers = 'whole';
+  await goesOn(11 * 60, who(1), 30);
+  expect(exchange.spans.at(-1)).toBeLessThan(6 * 60_000);
+});
+
+// Catches: a list of all that ever came in or went out that grows for as long as somebody is followed.
+it('forgets what came in and went out as it forgets trades, and still has all of it for whoever asks', async () => {
+  await look();
+  for (let n = 1; n <= 40; n += 1) {
+    exchange.moves.push({ hash: `0x${String(n).padStart(64, '0')}`, time: Date.now(), delta: { type: 'deposit', usdc: '5' } });
+    exchange.say(who(1), 'userNonFundingLedgerUpdates', { isSnapshot: false, nonFundingLedgerUpdates: exchange.moves.slice(-1) });
+    await goesOn(60);
+  }
+  const kept = (reader.followed as unknown as { all: Map<string, { moves: { lines: Map<string, unknown> } }> }).all.get(who(1))!;
+  expect(kept.moves.lines.size).toBeLessThanOrEqual(16);
+  const all = reader.followed.trades(who(1), { fromMs: Date.now(), movesFromMs: START });
+  await pass(1);
+  expect((await all).moves).toHaveLength(40);
+});
+
+// Catches: an answer of a machine that is behind, taken for news of them, after which nobody looks for as long as if they had just been seen.
+it('looks again soon when what came was older than what is known', async () => {
+  for (let n = 0; n < 3; n += 1) await fiveSeconds();
+  exchange.isBehindMs = 20_000;
+  const known = (await look(who(12)))!.atMs;
+  await pass(4_000);
+  expect((await look(who(12)))!.atMs).toBe(known);
+  exchange.isBehindMs = 0;
+  await pass(4_100);
+  expect(Date.now() - (await look(who(12)))!.atMs).toBeLessThan(200);
 });

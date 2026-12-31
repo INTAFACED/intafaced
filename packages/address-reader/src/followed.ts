@@ -43,8 +43,8 @@ const KEPT_MS = 15 * 60_000;
 /** How often the exchange is asked whether the line told every trade. */
 const CHECK_MS = 5 * 60_000;
 const CHECK_BACK_MS = 10_000;
-/** A trade can come a moment after the position it made. After that the exchange is asked for it. */
-const LATE_MS = 2_000;
+/** A trade can come a moment after the position it made. After that the exchange is asked for it, and again after twice as long each time. */
+const [LATE_MS, LATE_MOST_MS] = [2_000, 60_000];
 const MONEY_KEPT_MS = 10 * 60_000;
 const [AGAIN_MS, AGAIN_MOST_MS] = [1_000, 30_000];
 
@@ -87,6 +87,12 @@ class Told<T extends { readonly atMs: number }> {
 const isHere = ({ fromMs }: { readonly fromMs: number | null }, sinceMs: number): boolean => fromMs !== null && fromMs <= sinceMs;
 const fillKey = ({ id, side }: RealFill): string => `${id}:${side}`;
 
+/** What they held in a market before it changed without a trade that says so, and up to when that was known. */
+interface Doubt {
+  readonly size: Amount;
+  readonly sinceMs: number;
+}
+
 interface Trader {
   readonly address: string;
   askedMs: number;
@@ -97,7 +103,9 @@ interface Trader {
   /** What the line was asked for, and what of that has come since it began. */
   parts: readonly Part[];
   readonly heard: Set<Part>;
+  /** When what they hold came last. One that is no newer than the one before it doesn't count. */
   heardMs: number;
+  lookedMs: number;
   whole: (() => void) | null;
   lost: ((error: AddressReaderError) => void) | null;
   said: RealMoney | null;
@@ -108,9 +116,12 @@ interface Trader {
   readonly fills: Told<RealFill>;
   readonly slices: Told<RealFill>;
   readonly moves: Told<RealMarginMove>;
-  /** Markets whose position no trade explains. */
-  readonly doubts: Set<string>;
-  /** Up to then the exchange itself told what was traded. */
+  /** Markets whose position no trade explains. Only their trades end a doubt (`isExplained`), or the end of what is kept. */
+  readonly doubts: Map<string, Doubt>;
+  /** The next question about a doubt, and how long it waits. */
+  late: NodeJS.Timeout | null;
+  lateMs: number;
+  /** Up to then the exchange itself told what was traded, or it is longer ago than anything that is kept. */
   checkedMs: number | null;
   /** When the last routine question was lined up. */
   askedAtMs: number;
@@ -125,7 +136,11 @@ export interface FollowedOptions {
   readonly slots: Slots;
   readonly money: (address: string) => Promise<RealMoney>;
   /** `isRoutine`: nobody waits for it. */
-  readonly fills: (address: string, fromMs: number, isRoutine: boolean) => Promise<RealLines<RealFill> & { readonly truncated: boolean }>;
+  readonly fills: (
+    address: string,
+    fromMs: number,
+    isRoutine: boolean,
+  ) => Promise<RealLines<RealFill> & { readonly truncated: boolean; readonly wholeBeforeMs?: number }>;
   readonly moves: (address: string, fromMs: number) => Promise<readonly RealMarginMove[] | null>;
   /** Never whose they are. */
   readonly note?: (what: string) => void;
@@ -167,7 +182,7 @@ export class Followed {
       if (now - this.heardMs > SILENT_MS) this.line.close();
       else this.end(one);
     }
-    if (one.begins || (one.leave === null && (one.isKept || now - one.heardMs >= this.looksEvery()))) await this.begin(one);
+    if (one.begins || (one.leave === null && (one.isKept || this.isDue(one, now)))) await this.begin(one);
     const money = one.said ?? (await this.moneyOf(one));
     return this.told(one, money);
   }
@@ -183,6 +198,11 @@ export class Followed {
       fills: isWhole ? this.fillsOf(one).filter(({ atMs }) => atMs >= fromMs) : null,
       moves: movesAreHere ? [...one.moves.lines.values()].filter(({ atMs }) => atMs >= movesFromMs).sort((a, b) => a.atMs - b.atMs) : null,
     };
+  }
+
+  /** Whether somebody without a line of their own is looked at again. A look that brought nothing newer is made again, but not at every question. */
+  private isDue({ heardMs, lookedMs }: Trader, now: number): boolean {
+    return now - heardMs >= this.looksEvery() && now - lookedMs >= LOOKS_EVERY_MS;
   }
 
   private async reachBack(one: Trader, fromMs: number): Promise<boolean> {
@@ -216,6 +236,7 @@ export class Followed {
       parts: HEARD,
       heard: new Set(),
       heardMs: Number.NEGATIVE_INFINITY,
+      lookedMs: Number.NEGATIVE_INFINITY,
       whole: null,
       lost: null,
       said: null,
@@ -226,7 +247,9 @@ export class Followed {
       fills: new Told(fillKey),
       slices: new Told(fillKey),
       moves: new Told(({ id }) => id),
-      doubts: new Set(),
+      doubts: new Map(),
+      late: null,
+      lateMs: LATE_MS,
       checkedMs: null,
       askedAtMs: 0,
       isChecking: false,
@@ -291,6 +314,7 @@ export class Followed {
       await this.line.join(one.address, { hear: (news) => this.hear(one, news), gone: () => this.gone(one) });
       for (const of of one.parts) this.line.say('subscribe', { of, address: one.address });
       await whole;
+      one.lookedMs = this.options.clock();
       this.waitMs = AGAIN_MS;
       if (!one.isKept) this.end(one);
     } catch (error) {
@@ -340,42 +364,84 @@ export class Followed {
 
   private take(one: Trader, of: AccountNews['of'], data: Json): void {
     const { address } = one;
+    const before = one.places && { atMs: one.places.atMs, held: this.held(one) };
     if (of === 'about') [one.said, one.saidMs] = [read.moneySaid(data), this.options.clock()];
     else if (of === 'places') this.takePlaces(one, read.placesOf(data));
     else if (of === 'coins') one.coins = read.coinsOf(data);
     else if (of === 'moves') takeLines(one.moves, linesOf(data, 'nonFundingLedgerUpdates'), (rows) => read.marginMovesOf(rows, address));
     else if (of === 'fills' || of === 'slices') {
       takeLines(one[of], linesOf(data, of === 'fills' ? 'fills' : 'twapSliceFills'), (rows) => read.fillsOf(rows, address));
-      for (const coin of one.doubts) if (sizeOf(one.places, coin) === this.held(one).get(coin)?.size) one.doubts.delete(coin);
     }
+    // A trade that doesn't begin where the last one ended says that one between them is missing, just as a position without a trade does.
+    if (before && (of === 'places' || of === 'fills' || of === 'slices')) this.doubt(one, before);
   }
 
   private takePlaces(one: Trader, places: read.Places): void {
-    const { clock, note } = this.options;
-    one.heardMs = clock();
+    const last = one.places;
     // The exchange answers from more than one machine, and the one behind a new line can be a moment older.
-    if (one.places && places.atMs < one.places.atMs) return;
-    const before = one.places && this.held(one);
+    if (last && places.atMs < last.atMs) return;
+    // Told once more it is no news of them, however lately it came.
+    if (!last || places.atMs > last.atMs) one.heardMs = this.options.clock();
     one.places = places;
-    for (const told of [one.fills, one.slices]) told.forget(places.atMs - KEPT_MS);
+    for (const told of [one.fills, one.slices, one.moves]) told.forget(places.atMs - KEPT_MS);
     if (one.checkedMs === null) one.checkedMs = one.askedAtMs = places.atMs;
-    if (before) {
-      const now = this.held(one);
-      const isNew = one.doubts.size === 0;
-      for (const coin of new Set([...before.keys(), ...now.keys()]))
-        if ((before.get(coin)?.size ?? ZERO) !== (now.get(coin)?.size ?? ZERO)) one.doubts.add(coin);
-      if (isNew && one.doubts.size > 0)
-        setTimeout(() => {
-          if (one.doubts.size === 0 || !this.all.has(one.address)) return;
-          one.doubts.clear();
-          note?.('a position changed without a trade');
-          void this.check(one, false);
-        }, LATE_MS).unref();
-    }
     if (places.atMs - one.askedAtMs >= CHECK_MS) {
       one.askedAtMs = places.atMs;
-      this.routine = this.routine.then(() => (this.all.has(one.address) ? this.check(one, true) : undefined));
+      this.routine = this.routine.then(() => (this.isStillThere(one) ? this.check(one, true) : undefined));
     }
+  }
+  private isStillThere(one: Trader): boolean {
+    return this.all.get(one.address) === one;
+  }
+
+  private doubt(one: Trader, before: { readonly atMs: number; readonly held: ReturnType<Followed['held']> }): void {
+    const now = this.held(one);
+    const known = new Set(one.doubts.keys());
+    for (const coin of new Set([...before.held.keys(), ...now.keys()])) {
+      const { size = ZERO, atMs = before.atMs } = before.held.get(coin) ?? {};
+      if (size !== (now.get(coin)?.size ?? ZERO) && !known.has(coin)) one.doubts.set(coin, { size, sinceMs: atMs });
+    }
+    this.explain(one, { isAsked: false });
+    const isNew = [...one.doubts.keys()].some((coin) => !known.has(coin));
+    if (isNew && (one.late === null || one.lateMs > LATE_MS)) this.asksLater(one, LATE_MS);
+  }
+
+  /**
+   * A doubt ends when the trades since then lead from what they held before to what they hold now, each beginning where the last one ended. What they
+   * hold now proves nothing about itself. `isAsked`: the exchange has just told all of that time, so if it knows no trade there was none.
+   */
+  private explain(one: Trader, { isAsked }: { readonly isAsked: boolean }): void {
+    if (one.doubts.size === 0) return;
+    const [fills, held] = [this.fillsOf(one), this.held(one)];
+    for (const [coin, { size, sinceMs }] of one.doubts) {
+      let is: Amount | null = size;
+      let count = 0;
+      for (const fill of fills) {
+        if (fill.coin !== coin || fill.atMs < sinceMs) continue;
+        // In that same moment it can be in what they held already.
+        if (fill.atMs === sinceMs && fill.before !== is) continue;
+        if (fill.before !== is) {
+          is = null;
+          break;
+        }
+        is += fillDelta(fill);
+        count += 1;
+      }
+      const isExplained = is === (held.get(coin)?.size ?? ZERO) && (count > 0 || isAsked);
+      // Of longer ago nothing is kept, so nothing could explain it any more.
+      if (isExplained || (one.places && sinceMs < one.places.atMs - KEPT_MS)) one.doubts.delete(coin);
+    }
+  }
+  private asksLater(one: Trader, ms: number): void {
+    if (one.late) clearTimeout(one.late);
+    one.lateMs = ms;
+    one.late = setTimeout(async () => {
+      one.late = null;
+      if (!this.isStillThere(one) || one.doubts.size === 0) return;
+      if (ms === LATE_MS) this.options.note?.('a position changed without a trade');
+      await this.check(one, false);
+      if (one.doubts.size > 0 && one.late === null) this.asksLater(one, Math.min(LATE_MOST_MS, ms * 2));
+    }, ms).unref();
   }
 
   /** Asks the exchange for what was traded since the last time. What the line didn't tell is added. */
@@ -385,18 +451,24 @@ export class Followed {
       one.isAskedAgain ||= !isRoutine;
       return;
     }
-    const [fromMs, untilMs] = [one.checkedMs - CHECK_BACK_MS, one.places.atMs];
+    const untilMs = one.places.atMs;
+    // What is kept no longer needs no proof any more, so one question that fails, or many, never makes the next one longer than that.
+    const fromMs = Math.max(
+      untilMs - KEPT_MS,
+      Math.min(one.checkedMs, ...[...one.doubts.values()].map(({ sinceMs }) => sinceMs)) - CHECK_BACK_MS,
+    );
     one.isChecking = true;
     try {
-      const { lines, truncated } = await this.options.fills(one.address, fromMs, isRoutine);
-      if (!truncated) {
-        const missing = lines.filter((line) => !one.fills.has(line) && !one.slices.has(line) && line.atMs <= untilMs);
-        one.fills.add(lines);
-        one.checkedMs = untilMs;
-        this.options.note?.(`asked for ${lines.length} trades, ${missing.length} of them had not come`);
-      }
+      const { lines, truncated, wholeBeforeMs = fromMs } = await this.options.fills(one.address, fromMs, isRoutine);
+      // With more than one answer tells, it is whole up to there, and the next question goes on from there.
+      const wholeMs = truncated ? Math.min(untilMs, wholeBeforeMs) : untilMs;
+      const missing = lines.filter((line) => !one.fills.has(line) && !one.slices.has(line) && line.atMs <= wholeMs);
+      one.fills.add(lines);
+      one.checkedMs = Math.max(one.checkedMs, wholeMs);
+      this.explain(one, { isAsked: !truncated && one.places.atMs === untilMs });
+      this.options.note?.(`asked for ${lines.length} trades, ${missing.length} of them had not come`);
     } catch {
-      // The next one asks from the same moment on.
+      // The next one asks from the same moment on, or from where what is kept begins.
     } finally {
       one.isChecking = false;
     }
@@ -448,9 +520,6 @@ export class Followed {
     return money;
   }
 }
-
-const sizeOf = (places: read.Places | null, coin: string): Amount =>
-  places?.lists.flatMap(({ positions }) => positions).find((one) => one.coin === coin)?.size ?? ZERO;
 
 /** Lines the exchange told: all it still knows when a line begins, and the new ones after that. */
 function linesOf(data: Json, name: string): { readonly rows: Json; readonly isBeginning: boolean } {

@@ -54,6 +54,7 @@ const CAME_THROUGH_A_DOOR = [EDGE_PRINCIPAL_HEADER, 'x-forwarded-for', 'x-forwar
 const isFromHere = ({ socket, headers }: FastifyRequest['raw']): boolean =>
   HERE.has(socket.remoteAddress ?? '') && CAME_THROUGH_A_DOOR.every((name) => headers[name] === undefined);
 const standsAsked = z.strictObject({ followId: z.string().uuid(), userId: z.string().uuid() });
+const endedAsked = z.strictObject({ followId: z.string().uuid() });
 
 export function buildApp({
   store,
@@ -197,7 +198,20 @@ export function buildApp({
     if (!isFromHere(req.raw) || !follows) return reply.status(404).send({ code: 'follow.not_found' });
     const asked = standsAsked.safeParse(req.body);
     if (!asked.success) return reply.status(400).send({ code: 'follow.input_invalid' });
-    return follows.stands(asked.data.userId, asked.data.followId);
+    try {
+      return await follows.stands(asked.data.userId, asked.data.followId);
+    } catch (error) {
+      if (error instanceof Unread) return reply.status(503).send({ code: 'follow.unread', message: error.message });
+      throw error;
+    }
+  });
+  // Its run is over for good, and nothing of it is open or on its way: the trader's place is free for somebody else. Said twice it changes nothing.
+  app.post('/internal/follow-ended', async (req, reply) => {
+    if (!isFromHere(req.raw) || !follows) return reply.status(404).send({ code: 'follow.not_found' });
+    const asked = endedAsked.safeParse(req.body);
+    if (!asked.success) return reply.status(400).send({ code: 'follow.input_invalid' });
+    await follows.letGo(asked.data.followId);
+    return { ok: true };
   });
 
   app.get('/health', async () => ({ ok: true, service: 'svc-follow' }));

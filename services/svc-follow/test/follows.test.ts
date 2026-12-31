@@ -9,7 +9,7 @@ import { isTurn } from '@intafaced/follow-sum';
 import { formatAmount, mul, parseAmount as $, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { Besides } from '../src/beside.js';
-import { Follows, NoSuchFollow, TRADERS_MOST, Unread } from '../src/follows.js';
+import { Follows, FULL, NoSuchFollow, TRADERS_MOST, Unread } from '../src/follows.js';
 import { Source } from '../src/source.js';
 import { openDatabase, Store, type Sql } from '../src/store.js';
 
@@ -232,11 +232,43 @@ it('takes no more traders at once than it can see in time, and always one that i
   expect(await service.isFull(who(79))).toBe(true);
   expect(await service.isFull(who(3))).toBe(false);
   expect(await make(3)).toMatchObject({ address: who(3) });
-  // An hour later nobody asks for them any more, but for one that still runs.
-  await sql`UPDATE follows SET made_at = now() - interval '1 hour'`;
+  // Whoever said yes and never began holds no place for long.
+  later(16 * 60);
   expect(await service.isFull(who(79))).toBe(false);
-  await sql`UPDATE follows SET live = ${sql.json({ readMs: world.nowMs - 60_000 })}`;
-  expect(await make(79)).toBe('full');
+});
+
+// Catches: ten copies that rest, ten new ones in their places, and then twenty traders to be seen at once.
+it('keeps the place of a copy that rests, and gives it to somebody else once the copy is over', async () => {
+  const service = follows();
+  const answered = { terms: termsSchema.parse({ stop: '0.1' }), answer: { verdict: 'less' as const, unknown: [], says: ['x'] } };
+  const who = (n: number): string => `0x${n.toString(16).padStart(40, '0')}`;
+  const make = async (n: number) => {
+    const [person, id] = [randomUUID(), randomUUID()];
+    return { person, id, made: await service.make(person, id, { ...answered, id: randomUUID(), address: who(n) }) };
+  };
+  const asks = (id: string) => service.wants({ followId: id, worth: '1000', held: [] });
+  const all = [];
+  for (let n = 1; n <= TRADERS_MOST; n += 1) all.push(await make(n));
+  for (const { id } of all) await asks(id);
+  // They rest for hours: whoever comes now finds no place, and each of them can go on.
+  later(20 * 60 * 60);
+  expect((await make(99)).made).toBe('full');
+  for (const { id } of all) expect((await asks(id)).followId).toBe(id);
+  // One is over. A question that was still on its way doesn't take the place back.
+  await service.letGo(all[0]!.id);
+  await service.letGo(all[0]!.id);
+  const next = await make(99);
+  expect(next.made).toMatchObject({ address: who(99) });
+  await expect(asks(all[0]!.id)).rejects.toThrow(FULL);
+  // One that nobody ever ended and nobody asks for gives it back after a day, and may neither go on nor begin while there is no room.
+  later(23 * 60 * 60);
+  for (const { id } of [next, ...all.slice(2)]) await asks(id);
+  later(2 * 60 * 60);
+  expect((await make(98)).made).toMatchObject({ address: who(98) });
+  await expect(asks(all[1]!.id)).rejects.toThrow(FULL);
+  await expect(service.stands(all[1]!.person, all[1]!.id)).rejects.toThrow(FULL);
+  await service.letGo(next.id);
+  expect(await service.stands(all[1]!.person, all[1]!.id)).toMatchObject({ is: 'may_run' });
 });
 
 // Catches: a copy that takes over what the trader held before, or that misses their next trade, their adding, their taking half off, their end.

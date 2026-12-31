@@ -51,6 +51,7 @@ interface Row {
   readonly terms: Terms;
   readonly live: unknown;
   readonly over: keyof typeof OVER_WORDS | null;
+  readonly place_until: Date;
 }
 interface Shown {
   readonly look: string;
@@ -80,11 +81,17 @@ export interface Followed {
 }
 /**
  * So many different traders can be followed at once, by everybody together. External: the exchange lets one address listen to ten accounts, so they take
- * turns, and with more of them a trade would come later than a copy may be (packages/address-reader, `sees each of twenty`).
+ * turns, and with many more of them a trade would come later than a copy may be (packages/address-reader, `sees each of twenty`). Half of that is
+ * enough to begin with.
  */
-export const TRADERS_MOST = 20;
-/** Whoever was read for a copy, or begun, within so long is held to be followed. A copy goes on after a pause, and must find its place. */
-const FOLLOWED_MS = 15 * 60_000;
+export const TRADERS_MOST = 10;
+/**
+ * A copy that has begun keeps its trader's place, also while it rests or while svc-trade is away: it can go on at any moment. It gives it back once
+ * svc-trade says that it is over (`letGo`). Should nobody ever say so, it does after a day without a question, and has to find a place again to go on.
+ */
+const KEEPS_PLACE_MS = 24 * 60 * 60_000;
+/** So long there is one for whoever has said yes and hasn't begun. */
+const WAITS_FOR_MS = 15 * 60_000;
 export const FULL = 'So many traders are followed here right now that a copy of one more would come too late. Try again later.';
 const BORROWS = 'This answer still counts with borrowed money. A copy trades with your own money alone, so ask for it again first.';
 /** Without the zeros the table fills up with. */
@@ -156,9 +163,25 @@ export class Follows {
   async isFull(address: string, sql: Sql | postgres.TransactionSql = this.options.sql): Promise<boolean> {
     const [now] = await sql<{ others: number; is_there: boolean | null }[]>`
       SELECT count(DISTINCT address)::int AS others, bool_or(address = ${address}) AS is_there FROM follows
-      WHERE over IS NULL
-        AND (made_at > now() - ${FOLLOWED_MS / 1_000} * interval '1 second' OR (live ->> 'readMs')::numeric > ${this.now() - FOLLOWED_MS})`;
+      WHERE over IS NULL AND place_until > ${new Date(this.now())}`;
     return !!now && !now.is_there && now.others >= TRADERS_MOST;
+  }
+  /** One after the other for everybody, so that two at once can't both take the last place. */
+  private async oneByOne(tx: postgres.TransactionSql): Promise<void> {
+    await tx`SELECT pg_advisory_xact_lock(hashtextextended('follow:traders', 0))`;
+  }
+  /** Whoever goes on after giving the place back takes one like anybody else, or somebody would be seen too late. */
+  private async takesPlace({ id, address, place_until }: Row, forMs: number): Promise<void> {
+    if (place_until.getTime() > this.now()) return;
+    await this.options.sql.begin(async (tx) => {
+      await this.oneByOne(tx);
+      if (await this.isFull(address, tx)) throw new Unread(FULL);
+      await tx`UPDATE follows SET place_until = ${new Date(this.now() + forMs)} WHERE id = ${id}`;
+    });
+  }
+  /** Its copy is over for good and holds nothing any more, so nobody has to see this trader for it. Said twice it changes nothing. */
+  async letGo(id: string): Promise<void> {
+    await this.options.sql`UPDATE follows SET place_until = LEAST(place_until, ${new Date(this.now())}) WHERE id = ${id}`;
   }
 
   /** The same `id` again changes nothing. `different`: it stands for another answer or person. `full`: `isFull`. */
@@ -174,11 +197,10 @@ export class Follows {
       const [{ many } = { many: 0 }] = await tx<{ many: number }[]>`
         SELECT count(*)::int AS many FROM follows WHERE person = ${person} AND made_at > now() - interval '1 day'`;
       if (many >= MOST_A_DAY) return 'too_many';
-      // One after the other for everybody, so that two at once can't both take the last place.
-      await tx`SELECT pg_advisory_xact_lock(hashtextextended('follow:traders', 0))`;
+      await this.oneByOne(tx);
       if (await this.isFull(look.address, tx)) return 'full';
-      await tx`INSERT INTO follows (id, person, address, look, terms, verdict, few, says)
-        VALUES (${id}, ${person}, ${look.address}, ${look.id}, ${tx.json(plain(look.terms))}, ${answer.verdict}, ${isFew(look)}, ${answer.says[0] ?? ''})`;
+      await tx`INSERT INTO follows (id, person, address, look, terms, verdict, few, says, place_until)
+        VALUES (${id}, ${person}, ${look.address}, ${look.id}, ${tx.json(plain(look.terms))}, ${answer.verdict}, ${isFew(look)}, ${answer.says[0] ?? ''}, ${new Date(this.now() + WAITS_FOR_MS)})`;
       return true;
     });
     if (made === 'too_many' || made === 'full') return made;
@@ -217,7 +239,7 @@ export class Follows {
   /** What the sum over the same days needs to know of one of theirs. Null: there is no such one, or it hasn't begun. */
   async followed(person: string, id: string): Promise<Followed | null> {
     const { sql } = this.options;
-    const [row] = await sql<Row[]>`SELECT id, address, terms, live, over FROM follows WHERE id = ${id} AND person = ${person}`;
+    const [row] = await sql<Row[]>`SELECT id, address, terms, live, over, place_until FROM follows WHERE id = ${id} AND person = ${person}`;
     if (!row?.live) return null;
     const heard = await sql<{ n: number; fill: string; why: HeardRow['why'] }[]>`
       SELECT n, fill, why FROM heard WHERE follow = ${id} AND fill IS NOT NULL`;
@@ -234,6 +256,7 @@ export class Follows {
   async stands(person: string, id: string): Promise<FollowStands> {
     const [row] = await this.options.sql<(Row & Shown)[]>`SELECT * FROM follows WHERE id = ${id} AND person = ${person} AND over IS NULL`;
     if (!row) return { is: 'not_theirs', shown: null };
+    await this.takesPlace(row, WAITS_FOR_MS);
     return {
       is: 'may_run',
       shown: { trader: row.address.toLowerCase(), verdict: row.verdict, few: row.few, says: row.says, terms: row.terms },
@@ -243,7 +266,10 @@ export class Follows {
   async wants({ followId, worth, own, stays, left, held, opened }: WantsAsked): Promise<Wants> {
     const row = await this.row(this.options.sql, followId);
     if (!row) throw new NoSuchFollow();
-    if (row.over === null) await this.fresh(row);
+    if (row.over === null) {
+      await this.takesPlace(row, KEEPS_PLACE_MS);
+      await this.fresh(row);
+    }
     const [size, have] = [new Map(held.map((one) => [one.market, parseAmount(one.size)])), parseAmount(worth)];
     const openedFor = opened && new Map(opened.map((one) => [one.market, one.n]));
     const first = await this.row(this.options.sql, followId);
@@ -393,7 +419,9 @@ export class Follows {
   }
 
   private async row(sql: Sql | postgres.TransactionSql, id: string, locks = false): Promise<Row | null> {
-    const [row] = await sql<Row[]>`SELECT id, address, terms, live, over FROM follows WHERE id = ${id} ${locks ? sql`FOR UPDATE` : sql``}`;
+    const [row] = await sql<
+      Row[]
+    >`SELECT id, address, terms, live, over, place_until FROM follows WHERE id = ${id} ${locks ? sql`FOR UPDATE` : sql``}`;
     return row ?? null;
   }
 
@@ -402,6 +430,7 @@ export class Follows {
     const { id } = row;
     let reading = this.reading.get(id);
     if (!reading && this.now() - (this.readAt.get(id) ?? 0) >= READ_AGAIN_MS) {
+      for (const [one, atMs] of this.readAt) if (this.now() - atMs >= READ_AGAIN_MS) this.readAt.delete(one);
       this.readAt.set(id, this.now());
       reading = this.read(row)
         .catch((error: unknown) =>
@@ -431,6 +460,8 @@ export class Follows {
       const locked = await this.row(tx, id, true);
       if (!locked || locked.over) return;
       const was = locked.live ? readLive(locked.live) : null;
+      // It is asked about, so it keeps its place, unless it was given back while this reading was on its way.
+      const placeUntil = locked.place_until.getTime() > this.now() ? new Date(this.now() + KEEPS_PLACE_MS) : locked.place_until;
       // Somebody else has read them meanwhile.
       if (was?.readMs !== live?.readMs) return;
       // A new line can begin a moment behind the old one.
@@ -438,13 +469,13 @@ export class Follows {
       const got = was ? next(was, now, trades) : { live: firstOf(now), heard: [] };
       if ('waits' in got) {
         // Since when they don't fit is written down, so a restart neither gives up sooner nor waits for ever.
-        await tx`UPDATE follows SET live = ${tx.json(plain(keptLive(got.waits)))} WHERE id = ${id}`;
+        await tx`UPDATE follows SET live = ${tx.json(plain(keptLive(got.waits)))}, place_until = ${placeUntil} WHERE id = ${id}`;
         return;
       }
       for (const { n, fill, coin, side, price, size, atMs, want, why } of got.heard)
         await tx`INSERT INTO heard (follow, n, fill, coin, side, price, size, traded_at, want, why)
           VALUES (${id}, ${n}, ${fill}, ${coin}, ${side}, ${formatAmount(price)}, ${formatAmount(size)}, ${new Date(atMs)}, ${want === null ? null : formatAmount(want)}, ${why})`;
-      await tx`UPDATE follows SET live = ${tx.json(plain(keptLive(got.live)))} WHERE id = ${id}`;
+      await tx`UPDATE follows SET live = ${tx.json(plain(keptLive(got.live)))}, place_until = ${placeUntil} WHERE id = ${id}`;
       if (isEmptied(got.live)) await tx`UPDATE follows SET over = 'emptied', over_at = now() WHERE id = ${id}`;
     });
   }
