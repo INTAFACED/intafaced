@@ -1,8 +1,10 @@
 await page.goto(new URL('/trade/futures?layout=pro&symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(8000);
-const size = () => page.locator('.ticket input').first();
-const state = async () => page.evaluate(()=>{const i=document.querySelector('.ticket input'); const a=document.activeElement; return `Size=${i?.value} focusOnSize=${a===i} sel=${i?.selectionStart} active=${a.tagName}:${(a.getAttribute('aria-label')||a.textContent||'').trim().slice(0,30)}`;});
-const search = async (words) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(900); await page.keyboard.type(words); await page.waitForTimeout(1500); };
-const set = async (v) => { await size().fill(v); await size().click(); await page.keyboard.press('End'); };
-const opts = async () => (await page.getByRole('option').allInnerTexts()).slice(0,4).map(s=>s.replace(/\s+/g,' ')).join(' | ');
-const dialogs = async () => (await page.getByRole('dialog').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').slice(0,80)).join(' / ');
-for (const words of ['trading account','hurt','risk','watch','indicators','add','new panel','scan','layout','desk']) { await set('37'); await search(words); print(words,'->', await opts()); await page.keyboard.press('Escape'); await page.waitForTimeout(900); print(' esc:', await state()); }
+globalThis.size = () => page.locator('.ticket input').first();
+globalThis.state = async () => page.evaluate(()=>{const i=document.querySelector('.ticket input'); const a=document.activeElement; return `Size=${i?.value} on=${a===i} sel=${i?.selectionStart} mk=${document.querySelector('.ticket')?.dataset.market} active=${a.tagName}:${(a.getAttribute('aria-label')||a.textContent||'').trim().slice(0,30)}`;});
+globalThis.open_ = () => page.getByRole('combobox').first().isVisible().catch(()=>false);
+globalThis.search = async (words) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(900); await page.keyboard.type(words); await page.waitForTimeout(1500); };
+globalThis.close_ = async () => { for (let i=0;i<3 && await open_();i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(700);} };
+globalThis.set = async (v='37') => { await close_(); await size().fill(v); await size().click(); await page.keyboard.press('End'); };
+globalThis.opts = async () => (await page.getByRole('option').allInnerTexts()).slice(0,3).map(s=>s.replace(/\s+/g,' ')).join(' | ');
+for (const w of ['undo layout','link panels','undo','leaders','watch','add a panel','add watchlist','add scanner','hurt','shortcuts']) { await set(); await search(w); print(w,'->', await opts()); }
+await close_();
