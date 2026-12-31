@@ -1,14 +1,4 @@
-await page.getByRole('textbox', { name: /last four characters/ }).fill('1111');
-await page.waitForTimeout(1000);
-const b = page.getByRole('button', { name: /^Hold to send/ });
-const off = await b.isDisabled();
-await b.hover(); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(6000);
-const wallet = async () => (await page.locator('body').innerText()).match(/Dollars\n\$([\d,.]+)\nEthereum/)?.[1];
-const before = await wallet();
-await page.getByRole('checkbox', { name: /Once more/ }).or(page.getByText(/^Once more/)).first().click();
-await page.waitForTimeout(1500);
-await b.hover(); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(12000);
-await t.snap('sent2');
-return { offWithoutYes: off, dollarsAfterHoldWithoutYes: before, dollarsAfterYes: await wallet() };
+t = await home('phone');
+await t.go('/money'); await page.waitForTimeout(3000);
+await t.snap('phone-money');
+return await kit.pressable(t.page ?? page);
