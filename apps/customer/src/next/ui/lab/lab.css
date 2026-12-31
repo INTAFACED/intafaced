@@ -28,7 +28,7 @@
       contain: size;
     }
     & .lab-hero > .lab-chart {
-      min-height: 280px;
+      min-height: 250px;
     }
   }
 }
