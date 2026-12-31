@@ -1,2 +1,4 @@
-await t.snap('f-on');
-return await page.evaluate(()=>[...document.querySelectorAll('input,select,button,[role=tab]')].filter(e=>{const r=e.getBoundingClientRect();return r.left>1190&&r.top<420&&r.width}).map(e=>e.tagName+':'+(e.getAttribute('role')||'')+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||e.value)));
+await page.getByRole('button',{name:'Limit',exact:true}).click();
+await t.draws(20);
+await t.snap('g-limit');
+return await page.evaluate(()=>[...document.querySelectorAll('input,select,button,[role=tab]')].filter(e=>{const r=e.getBoundingClientRect();return r.left>1190&&r.top<600&&r.width}).map(e=>e.tagName+':'+(e.getAttribute('role')||'')+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||e.value)+(e.tagName==='INPUT'?' id='+e.id+' v='+e.value:'')));
