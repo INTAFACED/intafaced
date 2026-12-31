@@ -1,7 +1,7 @@
 import { BANK_CARDS_SALE, BANK_CARDS_TILL_READY } from '@intafaced/contracts/bank-cards-2-procedures';
 import { plain, cmp } from '../../../base/dec.ts';
 import type { TillCards } from '../../../plug/rooms/till.ts';
-import type { RoomDeps } from '../index.ts';
+import type { CheckoutDeps } from '../checkout-deps.ts';
 import { createCard } from './index.ts';
 
 function minor(amount: string) {
@@ -11,7 +11,7 @@ function minor(amount: string) {
   return (whole + fraction.padEnd(2, '0')).replace(/^0+/, '');
 }
 
-export function saleCards(deps: RoomDeps): TillCards {
+export function saleCards(deps: CheckoutDeps): TillCards {
   const { api, userId } = deps;
   const cards = createCard(deps);
   const check = async () => {

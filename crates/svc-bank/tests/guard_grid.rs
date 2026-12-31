@@ -307,7 +307,7 @@ const GROUPS: &[Group] = &[
 ];
 
 /// Every call about a card or a bill, and whether only the owner's own account gets to it. A new one has to be written down here.
-const CARDS_AND_BILLS: [(&str, bool); 25] = [
+const CARDS_AND_BILLS: [(&str, bool); 26] = [
     ("bankPay.cancel", true),
     ("bankPay.home", true),
     ("bankPay.orders", true),

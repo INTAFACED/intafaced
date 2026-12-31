@@ -252,7 +252,7 @@ export function Purchases({ now, most, to }: { now: CardsNow; most?: number; to(
       {shown.map((one) => {
         const day = heading(one.at),
           head = day === last ? null : (last = day),
-          words = stateWords(one);
+          words = one.state === 'returned' && one.cameBack ? 'Paid, then returned' : stateWords(one);
         return (
           <div key={one.id} className={`cd-one ${one.state}${one.id === now.came.id ? ' came' : ''}`}>
             {head ? <h3>{head}</h3> : null}

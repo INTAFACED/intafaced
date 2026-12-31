@@ -1,13 +1,19 @@
 import { expect, it, vi } from 'vitest';
 import { saleCards } from './sale.ts';
-import type { RoomDeps } from '../index.ts';
 
 function till() {
   let user = 'buyer';
   const call = vi.fn().mockResolvedValueOnce({ ok: true, data: { ready: true, checkout: true } });
   const again = vi.fn(),
     moved = vi.fn();
-  const engine = saleCards({ userId: { read: () => user }, api: () => ({ call }), again, moved } as unknown as RoomDeps);
+  const engine = saleCards({
+    userId: { read: () => user, watch: vi.fn() },
+    address: { read: () => null },
+    api: vi.fn().mockReturnValue({ call }),
+    again,
+    moved,
+    alone: async <T>(_user: string, work: () => Promise<T>) => ({ done: await work() }),
+  });
   return {
     call,
     engine,
