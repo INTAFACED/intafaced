@@ -135,6 +135,7 @@ export class WalletPromises implements Part {
     const open = (o: Order) => !o.dropped;
     this.acts = [
       { weight: 26, does: () => this.pays() },
+      { weight: 5, does: () => this.atOnce() },
       {
         weight: 22,
         does: some(
@@ -282,6 +283,23 @@ export class WalletPromises implements Part {
       `${who.key} pays ${to.key} ${times} times ${sure(all[0]).terms.amount} in ${room}, from ${from ?? 'now'}: ${all.map((o) => o.deal.note).join(', ')}`,
     );
     return carried ? Promise.resolve() : this.asks(all);
+  }
+  /** Two parts of the app, or two devices, at the same moment, and there is enough for one of them only. */
+  private async atOnce(): Promise<void> {
+    const { dice, people, usdc } = this.town;
+    const who = dice.one(people.all);
+    const units = (usdc.units(who.address) * BigInt(dice.whole(51, 95))) / 100n;
+    if (units === 0n) return;
+    await Promise.all(
+      [0, 1].map((i) => {
+        const to = dice.one(people.all.filter((h) => h !== who));
+        const room = this.rooms[i] ?? dice.one(this.rooms);
+        const one = this.order(room, who, { to, units, dies: this.now + BigInt(dice.one([900, 7_200])) });
+        this.takes.push([one]);
+        this.book.say(`${who.key} pays ${to.key} ${usd(units)} in ${room} at the same moment: ${one.deal.note}`);
+        return this.asks([one]);
+      }),
+    );
   }
   /** Asked before anything is signed, and asked again with the same keys by whoever never heard. */
   private async asks(all: readonly Order[], units?: bigint): Promise<Heard> {
@@ -617,7 +635,7 @@ export class WalletPromises implements Part {
       if (why === 'never_signed') book.must('8 settles', deal.letting, () => `${name}, and nobody let it go`);
       if (why === 'stopped') book.must('8 settles', this.truth(o) !== 'moved', () => `${name}, and it moved`);
       if (why === 'ran_out')
-        book.must('9 a no is a no', deal.validBefore <= BigInt(secondOf(book.world.newest)), () => `${name}: its time isn't over`);
+        book.must('9 a no is a no', deal.validBefore <= BigInt(secondOf(book.world.final)), () => `${name}: its time isn't over`);
       deal.over ??= why;
     }
     if (p.state === 'later') {
@@ -649,6 +667,13 @@ export class WalletPromises implements Part {
     const good = real && chain === String(book.world.chainId) && !book.elsewhere.has(hash);
     book.must('4 receipts', good, () => `${name} by ${p.fact?.id} with ${amount} at ${at}, and no block ever held that`);
     if (p.state !== 'final') return;
+    // For good is only what lies in the branch that won, with what it says there.
+    const stands = book.moved(deal).some((m) => m.tx === hash && usd(m.units) === amount && secondOf(m.block) === Date.parse(at) / 1000);
+    book.must(
+      '4 receipts',
+      stands,
+      () => `${name} by ${p.fact?.id} with ${amount} at ${at}, and the block that counts holds something else`,
+    );
     o.final = true;
     book.must('4 receipts', book.world.where(hash)?.final === true, () => `${name}, and the network can still take it back`);
   }
@@ -781,6 +806,9 @@ export class WalletPromises implements Part {
     for (const who of town.people.all) {
       const purse = await this.purse(who);
       const has = usd(town.usdc.units(who.address, book.world.newest));
+      if (purse !== null && purse.free !== has)
+        for (const d of book.deals.filter((one) => one.who === who && book.moved(one).length === 0 && one.numbers.length > 0))
+          book.say(`${d.name} of ${usd(d.units)}: over ${d.over}, no ${d.no}, until ${d.validBefore}, now ${secondOf(book.world.newest)}`);
       if (purse !== null && Date.parse(purse.asOf ?? '') / 1000 === secondOf(book.world.newest))
         book.must('3 free', purse.free === has, () => `${who.key} has ${has}, nothing is promised any more, and ${purse.free} is free`);
       else book.must('8 settles', purse !== null, () => `${who.key}'s wallet can't be seen in the end`);

@@ -108,6 +108,7 @@ export class PeoplePay implements Part {
     const [pays, repeats, links] = [() => this.pays, () => this.repeats, () => this.links];
     return [
       { weight: 20, does: () => this.send(who()) },
+      { weight: 4, does: () => this.atOnce(who()) },
       { weight: 6, does: () => this.ask(who()) },
       { weight: 3, does: () => this.bill(who()) },
       { weight: 4, does: () => this.repeat(who()) },
@@ -154,9 +155,14 @@ export class PeoplePay implements Part {
   private marker = (): string => `mark-${++this.count}-${randomUUID().slice(0, 8)}`;
   private others = (who: Human): Human[] => this.parts.people.all.filter((h) => h !== who);
 
-  send(who: Human): Promise<void> {
+  /** Two devices at the same moment, and there is enough for one of them only. */
+  private async atOnce(who: Human): Promise<void> {
+    const most = (this.book.usdc.units(who.address) * BigInt(this.parts.dice.whole(51, 95))) / 100n;
+    if (most > 0n) await Promise.all([this.send(who, most), this.send(who, most)]);
+  }
+  send(who: Human, units = this.amount(who)): Promise<void> {
     const { dice, people } = this.parts;
-    const [to, units, id, marker] = [dice.one(this.others(who)).handle, this.amount(who), randomUUID(), this.marker()];
+    const [to, id, marker] = [dice.one(this.others(who)).handle, randomUUID(), this.marker()];
     const deal = this.book.add({ name: `send ${marker}`, kind: 'pay', who, payees: [], units, note: marker, part: PART });
     this.book.secret(marker, `the note of ${who.key}'s payment`, (h) => h === who || (deal.payees.includes(h) && this.book.everPaid(deal)));
     this.book.secret(id, `the id of ${who.key}'s payment`, (h) => h === who);
