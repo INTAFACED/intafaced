@@ -1,3 +1,5 @@
-print('SPENDING',str((await me.read('spending.list',{})).rows.map(r=>[r.id,r.kind,r.name,r.stage])));
-for (const r of ['cards.approved','cards.authorizations','cards.holds']) print(r,str(await me.read(r,{limit:50}).catch(e=>e.message.slice(0,80))).slice(0,900));
-const seen=[]; const h=async r=>{ if(/people-pay|cards\./.test(r.url())) seen.push(r.status()+' '+r.url().replace(/^.*?\/api/,'').slice(0,90)+' '+(await r.text().catch(()=>'')).slice(0,1500)); }; page.on('response',h); await page.goto('/my/pay'); await kit.wait(3500); page.off('response',h); print(seen.join('\n'));
+print('START',await sums()); const after=async()=>(await kit.squash(pane())).slice(0,520);
+print('1 PAY FRIEND', await S.payFriend(me,w.handle,10,'Coffee').then(async()=>{await kit.wait(3000); return 'HELD; '+await after();},async()=>'stopped: '+await after())); await t.snap('e1-pay-frozen');
+print('2 WALLET>TRADING', await S.move(me,'Your wallet','Trading','50').then(async()=>{await kit.wait(4000); return 'HELD; '+await after();},no)); await t.snap('e2-to-trading-frozen');
+print('3 WALLET>SPENDING', await S.move(me,'Your wallet','Spending','30').then(async()=>{await kit.wait(4000); return 'HELD; '+await after();},no)); await t.snap('e3-to-spending-frozen');
+print('SUMS',await sums());
