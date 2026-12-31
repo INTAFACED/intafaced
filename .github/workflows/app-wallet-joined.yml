@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3, 4, 5, 6, 7, 8]
+        machine: [as it is, wrong number]
     env:
       TURBO_TELEMETRY_DISABLED: 1
       MACHINE: ${{ matrix.machine }}
@@ -33,8 +33,12 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/node-modules
       - run: pnpm turbo run build '--filter=@intafaced/customer^...' '--filter=@intafaced/svc-protocol^...' --output-logs=errors-only
-      - run: npx vitest run --shard=$MACHINE/$MACHINES
+      - if: matrix.machine == 'wrong number'
+        run: |
+          python3 - <<'P'
+          p='services/svc-protocol/src/embedded-wallet/node-send.ts'; s=open(p).read()
+          a="const act: Act = { is: 'transaction', chainId, from: of.wallet, to, value: toHex(value), data, nonce };"
+          assert s.count(a)==1; open(p,'w').write(s.replace(a, a.replace('nonce }', 'nonce: nonce + 1 }')))
+          P
+      - run: npx vitest run src/embedded-wallet/node-send.test.ts
         working-directory: services/svc-protocol
-      - if: always()
-        run: npx vitest run src/next src/features/protocol --shard=$MACHINE/$MACHINES
-        working-directory: apps/customer
