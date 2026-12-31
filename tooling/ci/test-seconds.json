@@ -29,6 +29,7 @@
     "@intafaced/pretend-chain": 1,
     "@intafaced/pretend-venue": 3,
     "@intafaced/safe-regex": 0,
+    "@intafaced/savings-pool": 20,
     "@intafaced/service-kit": 1,
     "@intafaced/strategy-lab-contract": 1,
     "@intafaced/svc-edge": 13,

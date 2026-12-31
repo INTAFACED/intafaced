@@ -45,6 +45,7 @@ export const NO_SERVICES = new Set([
   '@intafaced/pretend-chain',
   '@intafaced/pretend-venue',
   '@intafaced/safe-regex',
+  '@intafaced/savings-pool',
   '@intafaced/service-kit',
   '@intafaced/spendable',
   '@intafaced/svc-edge',
