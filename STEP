@@ -1,16 +1,20 @@
-t = await home("phone"); page = t.page;
 await kit.price('ETH', 3000);
-await page.goto('https://app.local-test.invalid/coin/ETH'); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:'More',exact:true}).filter({visible:true}).last().tap(); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'Margin',exact:true}).filter({visible:true}).last().tap(); await page.waitForTimeout(2000);
-const d = () => page.getByRole('dialog').last();
-await d().getByRole('button',{name:'Take out',exact:true}).tap(); await page.waitForTimeout(1000);
-await d().getByRole('button',{name:/^Most/}).tap(); await page.waitForTimeout(3000);
-const state = async (w) => { await page.waitForTimeout(3000); const txt=(await d().innerText()).replace(/\n/g,' '); print(`${w}: field=${await d().locator('input').first().inputValue().catch(()=>'-')} | ${txt.slice(0,330)}`); };
-await d().getByRole('button',{name:'Review',exact:true}).last().tap(); await page.waitForTimeout(2500);
-const allow = d().getByRole('button',{name:'Allow trading'}); if (await allow.count()) { await allow.tap(); await page.waitForTimeout(6000); }
-await state('REVIEW at 3000'); await t.snap('phone-review2');
-await kit.price('ETH', 2980); await state('REVIEW after fall');
-print(await d().getByRole('button').evaluateAll(n=>n.map(x=>`${x.textContent.trim()}|${x.getAttribute('aria-label')||''}|${x.disabled}`)));
-await d().getByRole('button',{name:'Close this page'}).tap(); await state('back');
-print('review button off: ' + await d().getByRole('button',{name:'Review',exact:true}).last().isDisabled().catch(e=>'?'));
+t = await home('laptop'); page = t.page;
+print(await t.long('BTC', 30000, { stop: false }));
+await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/Position\s*Long/i}).first().click(); await page.waitForTimeout(1500);
+await page.locator('summary',{hasText:'Margin and leverage'}).click();
+await page.getByRole('button',{name:'Edit margin'}).click(); await page.waitForTimeout(2500);
+const d = page.getByRole('dialog').last();
+await d.getByRole('button',{name:'Max',exact:true}).click();
+const look = async (w) => { await page.waitForTimeout(3500); const txt=(await d.innerText()).replace(/\n/g,' '); print(`${w}: field=${await d.locator('input').inputValue()} review=${await d.getByRole('button',{name:'Review margin'}).isDisabled()?'OFF':'on'} | ${txt.match(/Max to \w+ \$[\d,.]+/)?.[0]}`); };
+await look('Add Max at BTC 60000');
+for (const p of [59700, 59400, 60300]) { await kit.price('BTC', p); await look(`BTC ${p}`); }
+await t.snap('desk-add-max');
+await d.locator('input').fill('5'); await kit.price('BTC', 59500); await look('typed 5, BTC 59500');
+await d.getByRole('button',{name:'Max',exact:true}).click(); await look('Max again');
+await d.getByRole('button',{name:'Remove'}).click(); await look('switched to Remove');
+await page.keyboard.press('Escape');
+await kit.price('BTC', 60000); await page.waitForTimeout(1000);
+print(await t.close('BTC'));
