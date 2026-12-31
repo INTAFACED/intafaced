@@ -263,6 +263,14 @@ it('says where the money lies, and names what couldn’t be read', () => {
   expect(splitSays({ bills: null, elsewhere: '200', parts: [{ pocket: 'wallet', amount: '100' }] })).toBe(
     'All of it is in your wallet. $200.00 more in your wallet is another coin or on another network, so it can’t pay by name.',
   );
+  // Catches: a figure that the card and the bank then refuse, because the limit for 24 hours is nearly used up.
+  const spending = [{ pocket: 'spending' as const, amount: '1761' }];
+  expect(splitSays({ bills: null, today: '40', parts: spending })).toBe(
+    '$40.00 of it can be paid now. Your limit for 24 hours keeps the rest. All of it is in Spending.',
+  );
+  expect(splitSays({ bills: null, today: '0', parts: spending })).toBe(
+    'None of it can be paid right now: your limit for 24 hours is used up. All of it is in Spending.',
+  );
   // What the bank laid aside is in none of the figures, so nobody counts the rent as theirs to spend.
   expect(say('0', '12.50', { amount: '800', many: 1, name: 'Rent', due: 0 })).toBe(
     'All of it is in Spending. $800.00 more is set aside for Rent.',

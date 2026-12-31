@@ -152,7 +152,7 @@ const STYLE: Readonly<Record<string, readonly [ChartChoice['style'], string]>> =
   heikinashi: ['heikin', 'Heikin-Ashi'],
 };
 const RESULTS =
-  /^(?:(?:show|open)(?: me)? )?(?:my )?(?:results|(?:trade |trading )?(?:stats|statistics|performance)|how (?:am i doing|do i trade))$/;
+  /^(?:(?:show|open)(?: me)? )?(?:my )?(?:results|(?:trade |trading )?journal|(?:trade |trading )?(?:stats|statistics|performance)|how (?:am i doing|do i trade))$/;
 const NOTES =
   /^(?:(?:show|open|find|see|read)(?: me)? )?(?:(?:my|a|the) )?(?:(?:trade |trading )?notes?|(?:trade |trading )?setups|closed trades)$|^(?:add|write|make|take) (?:a |my )?(?:trade )?note$/;
 /** History, opened at one of its lists. */
@@ -225,9 +225,6 @@ function draws(w: Wishes, text: string): Place | null {
 /** Names the box itself doesn't know, so they lead to their panel also when they are said alone. */
 const SLANG: Readonly<Record<string, Kind>> = {
   dom: 'book',
-  journal: 'history',
-  'trading journal': 'history',
-  'trade journal': 'history',
   'time and sales': 'trades',
   'order form': 'ticket',
   'order ticket': 'ticket',

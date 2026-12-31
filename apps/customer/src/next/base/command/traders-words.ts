@@ -60,6 +60,7 @@ const SAME: readonly (readonly [RegExp, string])[] = [
     'close half $1',
   ],
   [/^scale in to (.+)$/, 'scale into $1'],
+  [/^(?:my )?(?:results?|pnl|profits?|performance|win rate) (?:by|per|of each) setups?$/, 'which setup earns most'],
   // Said of the price that has to come first, and then of the size: "buy when eth drops to 1500 for $200 stop 5%".
   [
     new RegExp(
