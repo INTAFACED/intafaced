@@ -1,5 +1,5 @@
-await page.getByRole('button', { name: 'Back' }).click(); await page.waitForTimeout(3000);
-const tabs = await page.locator('[role=tab]:visible').allInnerTexts();
-const out=[tabs.join(',')];
-for (const name of ['People','Add money']) { const x = page.locator('[role=tab]:visible', {hasText:name}); if (await x.count()) { await x.first().click(); await page.waitForTimeout(5000); await t.snap(name.replace(' ','')); out.push('--- '+name, (await page.locator('body').innerText()).split('For your taxes').pop().split('From your wallet\n')[0].slice(0,900)); } }
+await page.locator('[role=tab]:visible', {hasText:'Move'}).first().click(); await page.waitForTimeout(3000);
+const r = await page.locator('[role=radio]:visible').allInnerTexts(); await t.snap('move');
+const box = page.locator('[role=combobox]:visible').first(); const out=[JSON.stringify(r)];
+for (const q of ['move $500 to spending', 'add a bill rent $20']) { await box.fill(q); await page.waitForTimeout(4000); await t.snap(q.slice(0,8).replace(/\W/g,'-')); out.push('--- '+q, (await page.locator('[role=listbox]:visible, [role=dialog]:visible').allInnerTexts()).join('|').slice(0,900)); await box.fill(''); await page.keyboard.press('Escape'); await page.waitForTimeout(1000); }
 return out.join('\n')
