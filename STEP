@@ -1,6 +1,10 @@
 const out=await (async()=>{
 const p=t.page;
-const s=await p.locator('body').innerText();
-return String(s.indexOf('You decide')) + ' | ' + s.slice(s.indexOf('You decide')-200, s.indexOf('You decide')+400) + ' | notpaid ' + s.includes('Not paid')
+await p.getByRole('button',{name:'Good'}).click(); await t.draws(90); await kit.wait(5000); await t.snap('open-account');
+let s=await p.locator('body').innerText();
+const a='after Good: decide='+s.includes('You decide')+' notpaid='+s.includes('Not paid');
+await p.reload(); await t.draws(150); await kit.wait(10000); await t.snap('open-account-reload');
+s=await p.locator('body').innerText();
+return a+'\nafter reload: decide='+s.includes('You decide')+' notpaid='+s.includes('Not paid')+'\n'+s.slice(0,900)+'\n'+p.url()
 
 })(); throw new Error("SAY "+String(out))
