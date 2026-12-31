@@ -1,12 +1,10 @@
-t = await home('phone'); page = t.page; await page.waitForTimeout(2000);
-const inp = () => page.getByRole('combobox', {name: 'Search or say what to do'}).last();
-const out = [];
-const read = async () => (await page.evaluate(()=>{const b=document.body.innerText; const i=b.lastIndexOf('\n−0.01%\n'); const tail=b.slice(b.lastIndexOf('US Oil')); return tail.slice(tail.indexOf('%')+1)})).split('\n').filter(x=>x && !/^(Home|Markets|Money|Activity)$/.test(x)).slice(0,14).join(' | ');
-await inp().click(); await page.waitForTimeout(800);
-for (const l of ['long btc risk 1.000 stop 2%','buy 1.000 of btc','long btc 1.000 stop 2%','day limit 1.000','withdraw 1.000','withdraw 1.000 to','send 1.000 to @alex','pay @alex 1.000','deposit 1.000','$1.000 in btc','1.000 in btc','long btc risk 1000 stop 2%','buy exactly 1.234 btc']) {
-  await page.locator('input:focus').fill(''); await page.keyboard.type(l,{delay:5}); await page.waitForTimeout(900);
-  print(l,' => ', await read());
-  if (l==='long btc risk 1.000 stop 2%') await t.snap('p-ask');
-  if (l==='long btc 1.000 stop 2%') await t.snap('p-three');
-  if (l==='withdraw 1.000') await t.snap('p-withdraw');
+t = await home('laptop'); page = t.page;
+const read = async () => (await page.evaluate(()=>{let e=document.activeElement; while(e&&e!==document.body&&getComputedStyle(e).position!=='fixed') e=e.parentElement; return e&&e!==document.body?e.innerText:document.body.innerText.slice(0,200)})).split('\n').filter(x=>x && !/^(Esc|Enter|Ctrl|K|Open|Live|Actions|Give it a short word…)$/.test(x)).slice(0,8).join(' | ');
+for (const [w,h] of [[1710,955],[5120,1440]]) {
+  await page.setViewportSize({width:w,height:h}); await page.waitForTimeout(2500); print('SIZE',w,h, page.url());
+  for (const l of ['long btc risk 1.000 stop 2%','withdraw 1.000','1000 in btc','1.000 in btc']) {
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200); await page.keyboard.press('Control+k'); await page.waitForTimeout(600); await page.keyboard.press('Control+a'); await page.keyboard.type(l,{delay:5}); await page.waitForTimeout(1200);
+    print(l,' => ', await read());
+  }
+  await t.snap('w-inbtc-'+w);
 }
