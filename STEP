@@ -1,36 +1,7 @@
-const {execFile}=await import("node:child_process")
-const {promisify}=await import("node:util")
-const {mkdtempSync}=await import("node:fs")
-const out=mkdtempSync('/tmp/customer-packed-')
-try{
- await promisify(execFile)('node_modules/.bin/vite',['build','--outDir',out,'--logLevel','error'],{cwd:process.cwd()+'/apps/customer',env:{...process.env, LOCAL_STACK_FAST_FRONT:'0'},timeout:180000})
- const {firstFiles, tooHeavy, LIMITS} = await import(process.cwd()+'/apps/customer/deployment/first-files.mjs')
-const {readFileSync}=await import('node:fs')
-const limits = JSON.parse(readFileSync(LIMITS,'utf8'))
-const measured = firstFiles(out)
-print({measured,doorMargin:limits.door.packed-measured.door.packed,problems:tooHeavy(measured,limits)})
-}catch(error){print({code:error.code,reason:error.stderr?.slice(0,400)})}
-for(const size of ['laptop','phone']){
- const visitor=await kit.openTester({size})
- try{
- const p=visitor.page, errors=[]
- p.on('pageerror',e=>errors.push(e.name))
- await p.goto('/login',{waitUntil:'domcontentloaded'})
- const field = p.locator('input[name=username]').first()
- await field.fill('reader@example.com')
- await p.getByRole('button',{name:'Create an account',exact:true}).click()
- await p.getByText('Create your account',{exact:true}).first().waitFor()
- await p.getByRole('button',{name:'Sign in',exact:true}).first().click()
- await p.getByRole('button',{name:/get in\?/}).first().waitFor();const kept=await field.inputValue()
- await p.getByRole('button',{name:/get in\?/}).first().click()
- await p.waitForURL(/cannot-sign-in/)
- const help=new URL(p.url()).pathname
- await p.getByText('My account is frozen',{exact:true}).waitFor()
- const close=p.getByRole('button',{name:'Look around without signing in'})
- const mark=await close.locator('path').getAttribute('d')
- await close.click()
- await p.locator('.ov-sheet').first().waitFor({state:'hidden'})
- await visitor.settle()
- print({size,typed:kept==='reader@example.com',help,close:mark==='M4 4l8 8M12 4l-8 8',after:new URL(p.url()).pathname,errors})
- }finally{await visitor.ctx.close()}
+const errors=[]
+page.on('pageerror',e=>errors.push(e.name))
+for(const room of ['/money','/trade/futures','/home','/money/activity','/home']){
+ await t.go(room)
+ await t.settle()
+ print({room,shown:new URL(page.url()).pathname,errors,body:await page.locator('body').innerText().then(x=>x.length>20)})
 }
