@@ -60,33 +60,34 @@ const idea = {
     { ...figures, testId: 'last', kind: 'final', net: '-85', trades: 9, verdict: 'failed_held_back', fallPercent: '12' },
   ],
   job: AssistantJob = { id: ID, pairing: CODE, state: 'open', until: '2026-12-31T12:00:00Z', proposals: [idea, limits], checked },
-  ran = (more: Partial<AloneRun>): AloneRun => partial<AloneRun>({
-    id: ID,
-    name: 'Average cross',
-    coin: 'BTC',
-    candleMs: 3_600_000,
-    state: 'running',
-    closing: false,
-    leaving: false,
-    holds: [],
-    each: '50',
-    stop: '2',
-    test: 'first',
-    limits: { open: '200', times: '1', day: '5', total: '10' },
-    made: null,
-    inAll: null,
-    worth: null,
-    permission: null,
-    needsThem: false,
-    unread: false,
-    began: NOW,
-    ended: null,
-    why: null,
-    ownLimit: false,
-    byItself: false,
-    signals: [],
-    ...more,
-  }),
+  ran = (more: Partial<AloneRun>): AloneRun =>
+    partial<AloneRun>({
+      id: ID,
+      name: 'Average cross',
+      coin: 'BTC',
+      candleMs: 3_600_000,
+      state: 'running',
+      closing: false,
+      leaving: false,
+      holds: [],
+      each: '50',
+      stop: '2',
+      test: 'first',
+      limits: { open: '200', times: '1', day: '5', total: '10' },
+      made: null,
+      inAll: null,
+      worth: null,
+      permission: null,
+      needsThem: false,
+      unread: false,
+      began: NOW,
+      ended: null,
+      why: null,
+      ownLimit: false,
+      byItself: false,
+      signals: [],
+      ...more,
+    }),
   hold: HoldTo = ({ off, go, words }) => (
     <button type="button" disabled={off} onClick={go}>
       {words}
@@ -289,6 +290,40 @@ it('shows the same six words on the phone', async () => {
   expect(phone.says()).toContain('Your computer has begun a connection');
   await waits(CODE);
   expect(words(phone.host)).toHaveLength(6);
+});
+// Catches: "Not connected" that only cleared this page, while a reload or the phone still offered to connect it.
+it('says that nothing is connected only after the service ended that invitation, and then no device offers it', async () => {
+  const { list, decide, waits, open } = connecting(),
+    laptop = open();
+  await laptop.draw();
+  await waits(CODE);
+  let answer: (reply: Awaited<ReturnType<AssistantInbox['decide']>>) => void = () => undefined;
+  decide.mockImplementationOnce(() => new Promise((tell) => void (answer = tell)));
+  await laptop.press('They don’t');
+  expect(decide.mock.calls).toEqual([[{ action: 'cancel_invite', id: ID }]]);
+  expect(laptop.says()).not.toContain('Not connected');
+  expect(laptop.host.querySelectorAll('button:not(:disabled)')).toHaveLength(3);
+  await act(async () => answer({ ok: true, job: null }));
+  expect(laptop.says()).toContain('Not connected');
+  expect(laptop.names().some((name) => name.startsWith('They match'))).toBe(false);
+  await act(async () => list.now({ enabled: true, jobs: [] }));
+  const phone = open(true);
+  await phone.draw();
+  for (const one of [laptop, phone]) expect(words(one.host)).toEqual([]);
+});
+it.each([
+  ['unavailable', 'We couldn’t confirm that this connection is off'],
+  ['changed', 'It was connected meanwhile'],
+] as const)('never says “Not connected” where the service answers “%s”', async (reason, words) => {
+  const { decide, waits, open } = connecting(),
+    laptop = open();
+  await laptop.draw();
+  await waits(CODE);
+  decide.mockResolvedValueOnce({ ok: false, reason });
+  await laptop.press('They don’t');
+  expect(laptop.says()).toContain(words);
+  expect(laptop.says()).not.toContain('Not connected');
+  expect(laptop.names()).toContain('They don’t');
 });
 it('offers a new file once the five minutes are over', async () => {
   const { waits, open } = connecting(),

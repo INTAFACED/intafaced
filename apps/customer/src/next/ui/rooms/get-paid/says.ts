@@ -1,6 +1,7 @@
 /** The words of the Get paid room, for whoever sells. */
-import type { Member, Morning, Purchase } from '../../../plug/rooms/get-paid.ts';
-import { paymentSays, sum, when } from '../../../get-paid/words.ts';
+import { add } from '../../../base/dec.ts';
+import type { Ahead, Member, Morning, Offer, Purchase } from '../../../plug/rooms/get-paid.ts';
+import { dayOf, paymentSays, sum, when } from '../../../get-paid/words.ts';
 
 export const timeOf = (at: string): string => when(at);
 /** "about 2 minutes". A guess is never said to the second. */
@@ -17,6 +18,19 @@ export function arrives({ amount, count, certainIn }: NonNullable<Morning['comin
   ].filter(Boolean);
   return said.length > 0 ? said.join(' ') : null;
 }
+/** By the days of wherever this person is. */
+export function byDay({ days }: Pick<Ahead, 'days'>): { day: string; amount: string; count: number }[] {
+  const by = new Map<string, { day: string; amount: string; count: number }>();
+  for (const { at, amount, count } of days) {
+    const day = dayOf(at),
+      was = by.get(day);
+    by.set(day, { day, amount: was ? add(was.amount, amount) : amount, count: (was?.count ?? 0) + count });
+  }
+  return [...by.values()];
+}
+/** Made-up people buy here and nowhere else, so that whoever sells never takes one of them for a member. */
+export const EXAMPLE = 'Example group';
+export const isExample = ({ title }: Pick<Offer, 'title'>): boolean => title === EXAMPLE;
 /** Where a purchase of theirs stands, in the few words of a row. */
 export function stateOf(p: Purchase): string {
   const until = p.paidUntil === null ? null : when(p.paidUntil, p.every);

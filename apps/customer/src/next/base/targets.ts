@@ -67,7 +67,7 @@ export function withoutOne(fields: readonly TargetField[], i: number): readonly 
 }
 /** Those that stand, as fields. A percent is rounded to read, and the exact part goes with it. */
 export const fieldsOf = (aims: readonly Aim[]): readonly TargetField[] =>
-  aims.map(({ at, share }) => ({ at, percent: round(mul(share, '100', 'half-up'), 2, 'half-up').replace(/\.?0+$/, ''), share }));
+  aims.map(({ at, share }) => ({ at, percent: round(mul(share, '100', 'half-up'), 2, 'half-up'), share }));
 /** All of it at one price: then it is one target like any other. */
 export const single = (fields: readonly TargetField[]): string | null =>
   fields.length === 1 && cmp(aimOf(fields[0]!).share, '1') === 0 ? fields[0]!.at : null;

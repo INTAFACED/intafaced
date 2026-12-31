@@ -101,6 +101,7 @@ function PriceCard({ m, open }: { m: Market; open: () => void }) {
 
 import { Affords } from '../columns/afford.tsx';
 import { AGAIN, useDeskReader, useLook } from './look-up';
+import { useOneClick } from './one-click-on';
 import './commands.css';
 export { AGAIN, useDeskReader, useLook };
 function Shortcut({ keys }: { keys: string }) {
@@ -586,12 +587,35 @@ export function Commands({
     { newest, refresh } = saved;
   const says = useDeskWords(),
     [sets, keepSets] = useStored<readonly unknown[]>('chart-sets', NO_SETS),
+    { offered: clickOffered, on: clickOn } = useOneClick(),
     beside = useBeside();
   const places: Place[] = useMemo(() => {
     const list: Place[] = [
       { id: 'watchlist', title: 'Watchlist', kind: 'room', go: () => popup('watch') },
       { id: 'keys', title: 'Shortcuts', kind: 'help', also: 'shortcuts keyboard', go: () => popup('keys') },
       { id: 'settings', title: 'Desk settings', kind: 'setting', go: () => popup('settings') },
+      ...(clickOffered
+        ? [
+            {
+              id: 'one-click',
+              title: 'One-click trading',
+              kind: 'setting' as const,
+              called: [
+                'one click',
+                'one-click',
+                'one click trading',
+                '1-click',
+                '1 click',
+                'one click orders',
+                'instant orders',
+                'fast orders',
+              ],
+              also: 'one press instant limit order without review confirm perpetuals',
+              now: () => (clickOn ? 'On' : 'Off'),
+              go: () => popup('oneClick'),
+            },
+          ]
+        : []),
       { id: 'book', title: 'Order book and trades', kind: 'room', go: () => popup('flow') },
       {
         id: 'add-panel',
@@ -756,7 +780,7 @@ export function Commands({
       });
     list.push(feesPlace((it) => shell.tell(it.words)));
     return list;
-  }, [shell, popup, go, out, p.person, p.replay, p.borrowed, store, hand, now, countCharts, chart, market]);
+  }, [shell, popup, go, out, p.person, p.replay, p.borrowed, store, hand, now, countCharts, chart, market, clickOn, clickOffered]);
   useLayoutEffect(() => {
     if (alerts && !alerts.handle.current) alerts.mount(<ScanObserver alerts={alerts} />);
   }, [alerts]);

@@ -309,6 +309,8 @@ interface Way {
   readonly over: AbortSignal;
   /** From here on it can't be taken back, and only its answer ends it. Throws when it is over already. */
   readonly leaves: () => void;
+  /** Nobody read its review (`Underway.atOnce`). */
+  readonly atOnce: boolean;
 }
 /** Notes what is about to leave the browser. It throws when that can't be kept or the send is over, and then nothing leaves. */
 export interface Note {
@@ -318,6 +320,8 @@ export interface Note {
   readonly elsewhere: () => Refusal | null;
   /** That, and for a ladder whether anything else was sent in its market. Asked before an order is made ready, each time, and once more right before it leaves. */
   readonly stops: () => Refusal | null;
+  /** Nobody read its review (`Underway.atOnce`): the most it may be worth. */
+  readonly atOnce: string | undefined;
 }
 const TOO_SLOW: Refusal = { refused: 'next.too_slow', words: 'That took too long. Nothing was sent.' };
 /**
@@ -1282,7 +1286,7 @@ export function createOrders(deps: OrdersDeps) {
   }
 
   /** Several markets are one press: once the first has left, none of the others can be stopped any more. */
-  function onePress({ stop, left }: Underway): Underway {
+  function onePress({ stop, left, atOnce }: Underway): Underway {
     const quit = new AbortController();
     let gone = false;
     const stopped = () => (gone ? undefined : quit.abort());
@@ -1294,6 +1298,7 @@ export function createOrders(deps: OrdersDeps) {
         if (!gone) left();
         gone = true;
       },
+      ...(atOnce ? { atOnce } : {}),
     };
   }
 
@@ -1315,7 +1320,7 @@ export function createOrders(deps: OrdersDeps) {
     if (underway?.stop.aborted) stopped();
     const timer = setTimeout(() => end(TOO_SLOW), SEND_MS);
     try {
-      return await unlessOver(over.signal, () => run({ over: over.signal, leaves }));
+      return await unlessOver(over.signal, () => run({ over: over.signal, leaves, atOnce: underway?.atOnce === true }));
     } finally {
       clearTimeout(timer);
       underway?.stop.removeEventListener('abort', stopped);
@@ -1393,6 +1398,8 @@ export function createOrders(deps: OrdersDeps) {
     if (holdsHere.turn(market) !== mine.turn) return refused(passed);
     const not = await first?.();
     if (not) return refused(not);
+    // Hardly anybody needs it, so it isn't in the file everybody starts with. It comes while the account is read.
+    const unread = way.atOnce ? import('./at-once').catch(() => null) : null;
     // What was read before its review says nothing new about it.
     const turnedAway = (facts: Facts, from: number | null): Outcome | null =>
       from !== null && from <= mine.readAt ? null : turnsAway(mine, facts);
@@ -1401,7 +1408,9 @@ export function createOrders(deps: OrdersDeps) {
     const seen = mine.draft.do === 'margin' ? await readMargin(now.facts) : now.facts;
     const away = turnedAway(seen, now.from);
     if (away) return away;
-    const why = await noRoom(mine.plan, now.facts);
+    const rule = await unread;
+    if (way.atOnce && !rule) return refused(TOO_SLOW);
+    const why = rule?.needsReview(mine.plan.steps, now.facts) ?? (await noRoom(mine.plan, now.facts));
     if (why) return refused(why);
     if (mine.plan.priced) {
       // Ask about the same order. Keep the original review time for the duplicate check.
@@ -1491,7 +1500,7 @@ export function createOrders(deps: OrdersDeps) {
       plans.set(mine.id, hold);
       tellHolds();
     };
-    const note: Note = Object.assign(noted, { over: way.over, elsewhere, stops });
+    const note: Note = Object.assign(noted, { over: way.over, elsewhere, stops, atOnce: rule?.AT_ONCE_MOST });
     let main: Extract<Sent, { is: 'taken' }> | null = null;
     let stopped: Refusal | null = null;
     let ordered = false;
@@ -2063,6 +2072,8 @@ export function createOrders(deps: OrdersDeps) {
     const run = () =>
       actions.run(withExits?.intent ?? intent, {
         ...(judgedAt ? { reviewedAt: judgedAt } : {}),
+        // Our service holds it to the same rule, and to its own largest order where that is lower.
+        ...(note.atOnce ? { instant: true, instantMaxQuote: note.atOnce } : {}),
         givenUp: note.over,
         onSigned: () => {
           // Making it ready takes as long as the exchange likes, so much can have changed since it was asked. What isn't written down never leaves (`planMemory`).

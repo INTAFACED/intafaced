@@ -71,6 +71,7 @@ import { walk } from '../look/walk';
 import { boxOf, roomOf } from '../../../base/size';
 import { growing, onTheWay } from './point';
 import { PointActions } from './PointActions';
+import { OneClick } from '../one-click';
 import type { SetsProps } from './Sets';
 import { useFinish } from '../look/finish';
 import { composing, keys } from '../../../base/keys.ts';
@@ -1259,6 +1260,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
         </>
       )}
       {!mine && positions.is === 'known' && roomy && away && now && <Untaken m={m} at={card.price} now={now} away={away} />}
+      <OneClick part="chart" m={m} price={card.price} />
     </div>
   );
 }
@@ -1417,7 +1419,7 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
           ? (one?.makes ?? null)
           : winsAt(preview)
         : null;
-  const fromNow = card.as !== 'price' && !one && (stands ? stands.ahead !== undefined : aheadAt(preview, card.as) !== null);
+  const fromNow = card.as !== 'price' && (one ? !!one.ahead : stands ? stands.ahead !== undefined : aheadAt(preview, card.as) !== null);
   const parts = stands ? several(mine, card.as === 'stop' ? 'stop' : 'target') : 0;
   const kept = result && cmp(result, '0') >= 0,
     win = stands ? atExit(mine?.target) : atTarget(preview),

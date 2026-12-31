@@ -109,6 +109,54 @@ pub(super) fn change(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
     })
 }
 
+// "Checking" is a reserved bill whose money cannot be seen in its pot.
+// Read Spending and the pots together, including moves whose SQL receipt
+// hasn't caught up. An order already sent is never waiting for Spending.
+fn spending_and_bills(
+    d: &Deps<'_>,
+    card: &Card,
+    partner: &crate::partner::TestPartner,
+) -> Result<Option<(Amount, Amount)>, Refusal> {
+    use crate::partner::{
+        AccountRef,
+        door::{BILL, TRANSFER},
+    };
+    let now = d.now();
+    let through = now.0.saturating_add(31 * 86_400_000);
+    let rows = with(d.store(), |c| {
+        c.query(
+            "SELECT id::text,amount::text FROM bank.dated_bills
+         WHERE user_id=$1 AND stage IN ('waiting','reserved') AND sent_at IS NULL
+         AND due_at <= timestamptz 'epoch' + $2::bigint * interval '1 millisecond'",
+            &[&card.user_id, &through],
+        )
+        .map_err(|e| pg(&e))
+    })?;
+    let mut state = partner.lock();
+    let Some(spending) = state.card_available(&card.user_id, &card.asset_id, now) else {
+        return Ok(None);
+    };
+    let mut waiting = Amount::ZERO;
+    for row in rows {
+        let id: &str = row.get(0);
+        if [BILL, TRANSFER].iter().any(|prefix| {
+            let pot = AccountRef {
+                space_id: Some(format!("{prefix}{id}")),
+                ..AccountRef::main(&card.user_id, &card.asset_id)
+            };
+            state.book.amount(&pot) > Amount::ZERO
+        }) || state.book.by_key(&format!("dated-bill:{id}:pay")).is_some()
+        {
+            continue;
+        }
+        let amount = parse_amount(row.get(1)).map_err(Refusal::Other)?;
+        waiting = waiting
+            .checked_add(amount)
+            .ok_or_else(crate::partner::partner_down)?;
+    }
+    Ok(Some((spending, waiting)))
+}
+
 /// How much the next purchase in the card's own country could take, by the same rules that will decide it, and what a cent more would meet.
 /// `held` is what the partner keeps back for this person's cards. `null`: nobody knows.
 pub(super) fn capacity(d: &Deps<'_>, card: &Card, held: Option<&String>) -> Result<Json, Refusal> {
@@ -121,8 +169,7 @@ pub(super) fn capacity(d: &Deps<'_>, card: &Card, held: Option<&String>) -> Resu
     else {
         return Ok(Json::Null);
     };
-    let (Some(spending), Some(held)) =
-        (bank.card_free(&card.user_id, &card.asset_id, d.now()), held)
+    let (Some((spending, waiting)), Some(held)) = (spending_and_bills(d, card, partner)?, held)
     else {
         return Ok(Json::Null);
     };
@@ -147,15 +194,6 @@ pub(super) fn capacity(d: &Deps<'_>, card: &Card, held: Option<&String>) -> Resu
         }
     }
     let (available, code) = best.unwrap_or((Amount::ZERO, "bank.card_not_active"));
-    let waiting: String = with(d.store(), |c| {
-        Ok(c.query_one(
-            "SELECT coalesce(sum(amount),0)::text FROM bank.dated_bills WHERE user_id=$1 AND stage='waiting'",
-            &[&card.user_id],
-        )
-        .map_err(|e| pg(&e))?
-        .get(0))
-    })?;
-    let waiting = parse_amount(&waiting).map_err(Refusal::Other)?;
     Ok(Json::obj([
         ("available", Json::str(format_amount(available))),
         (
