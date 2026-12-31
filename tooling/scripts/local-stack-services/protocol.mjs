@@ -50,12 +50,13 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
       ...(process.env.LOCAL_STACK_PROTOCOL_WALLET_SANCTIONS === 'off'
         ? {}
         : { PROTOCOL_WALLET_SANCTIONS: 'TEST:0xe6d1aB28c0f3477FdBdAC2df19743CEae59e8A83' }),
+      // Whether somebody's account is paused, asked right before a wallet of ours signs and before anything goes to protected money.
+      IDENTITY_URL: urlOf('identity'),
       ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'off'
         ? {}
         : process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey'
           ? {
               PROTOCOL_EMBEDDED_WALLET_PROVIDER: 'turnkey',
-              IDENTITY_URL: urlOf('identity'),
               PROTOCOL_EMBEDDED_WALLET_TEST_URL: `http://127.0.0.1:${PORTS['test-wallet-provider']}`,
               ...(() => {
                 // Whatever else is there, the stack's own TEST chain is one of them: play money and protected money lie on it. A room that plays a
@@ -89,8 +90,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
         ? {
             PROTOCOL_ACCOUNT_KEEPERS: JSON.stringify({ [TEST_CHAIN_ID]: chain.accountKeeper }),
             PROTOCOL_ACCOUNT_KEEPER_PRACTICE: 'on',
-            // Whether somebody has frozen their account, asked right before anything goes to it.
-            IDENTITY_URL: urlOf('identity'),
           }
         : {}),
       ...(chain?.accountFactory && chain?.accountImplementation
