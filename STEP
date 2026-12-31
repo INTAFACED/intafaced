@@ -1,1 +1,8 @@
-print(Object.keys(kit).join(' ')); print(Object.keys(t).join(' ')); print(Object.keys(w.friend.t).join(' ')); print(String(kit.another).slice(0,900));
+const F=w.friend, q=F.t.page, fb=async()=>kit.squash(q.locator('body')); globalThis.F=F; globalThis.q=q; globalThis.fb=fb;
+globalThis.fsav=async()=>{const o=await F.saves('/overview');return JSON.stringify({state:o.state,held:o.held,free:o.free,worth:o.savings?.worth,can:o.savings?.canLeaveNow,next:o.next,moves:o.moves.slice(0,4).map(m=>[m.way,m.state,m.amount,m.because])})};
+await q.goto('/my/savings'); const L=q.getByLabel('Stays ready in your wallet'), B=q.getByRole('button',{name:'Switch on',exact:true}); await L.waitFor({timeout:60000});
+for(let i=0;i<40;i++){await L.fill('100'); await kit.wait(500); if(await B.isEnabled())break;} await B.click();
+await W.until('in',async()=>Number(JSON.parse(await fsav()).worth)>1&&!/sending/.test(await fsav()),{seconds:60,every:1000}).catch(e=>print(e.message)); print(await fsav());
+await q.goto('/uc/account'); await F.t.settle(); await q.getByRole('button',{name:/^Freeze everything/}).first().click(); await kit.wait(800); await q.locator('input[type=password]').last().fill(F.t.who.password); await kit.wait(500); await q.getByRole('button',{name:'Hold to freeze'}).click({delay:1500}); await kit.wait(5000); print('AFTER',q.url(),(await fb()).slice(0,300));
+await kit.signIn(F.t,F.t.who).catch(e=>print('sign in',e.message)); await kit.wait(2000); print(q.url()); print(await fsav().catch(e=>e.message));
+await q.goto('/my/savings'); await kit.wait(6000); print((await fb()).slice(0,900)); await F.t.snap('f1-frozen');
