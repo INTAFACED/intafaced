@@ -1,2 +1,3 @@
-print('CARDS',str((await me.read('cards.list',{limit:50})).map(c=>[c.id.slice(0,6),c.status]))); print('sums',await sums());
-print((await look('/my/card','0-card',4000)).slice(60,900));
+const seen=[]; const h=async r=>{ if(/cards\.|\/api\/bank/.test(r.url()) && r.request().method()==='POST') seen.push(r.status()+' '+new URL(r.url()).pathname+' '+(await r.text().catch(()=>'' )).slice(0,500)); }; page.on('response',h);
+await page.getByRole('button',{name:'Get this card',exact:true}).click(); await kit.wait(4000); page.off('response',h); print('ANSWERS',seen.join('\n')); print((await body()).slice(60,500)); print('CARDS',str((await me.read('cards.list',{limit:50})).map(c=>c.status)));
+const {execSync}=await import('node:child_process'); print(execSync(`tail -n 12 ${W.STATE}/logs/life-svc-bank.log | cut -c1-400`,{encoding:'utf8'}));
