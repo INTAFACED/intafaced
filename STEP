@@ -1,7 +1,4 @@
-t = await home('laptop'); await goAi(t, page); await page.waitForTimeout(5000); await t.snap('g-receipt');
 const body = () => page.evaluate(() => document.body.innerText.replace(/\n+/g,' | '));
-const a = await body(); let other = null;
-const others = page.locator('button:visible', { hasText: 'BTC, 12 and 26' });
-if (await others.count()) { await others.first().click(); await page.waitForTimeout(5000); await t.snap('g-receipt-first'); other = await body(); }
-const cut = (s) => s && s.slice(s.indexOf('asks you to pay') > 0 ? s.indexOf('asks you to pay') - 50 : 0, (s.indexOf('asks you to pay') > 0 ? s.indexOf('asks you to pay') : 0) + 700);
-return { a: cut(a), other: cut(other) };
+await page.locator('button:visible', { hasText: 'Show it the receipt' }).click(); await page.waitForTimeout(8000); await t.snap('g-receipt-shown');
+const a = await body();
+return a.slice(a.indexOf('asks you to pay') - 20, a.indexOf('asks you to pay') + 260);
