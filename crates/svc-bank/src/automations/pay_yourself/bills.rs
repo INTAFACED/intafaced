@@ -150,9 +150,18 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
     ))
 }
 
+fn may_send(d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
+    crate::transfers::moves::assert_can_send(d.t, user)?;
+    crate::kyc_gates::assert_capability_active(
+        d.t.w.kyc_gates.as_deref(),
+        user,
+        crate::kyc_gates::transfer_capability_for_asset(ASSET),
+        "a bill payment",
+    )
+}
+
 fn step(d: &Deps<'_>, id: &str, user: &str, cancel: bool) -> Result<Bill, Refusal> {
     let now = d.now();
-    assert_security_lock_open(d.t.w.lock.as_ref(), user, "a bill payment")?;
     let bank = d.t.custody.bank_for(user).ok_or_else(super::unset)?;
     in_tx(d.store(), |tx| {
         let row=tx.query_opt(&format!("SELECT {FIELDS} FROM bank.dated_bills WHERE id=$1::text::uuid AND user_id=$2 FOR UPDATE"),&[&id,&user]).map_err(|e|pg(&e))?.ok_or_else(||validation("Check the bill and try again."))?;
@@ -161,7 +170,11 @@ fn step(d: &Deps<'_>, id: &str, user: &str, cancel: bool) -> Result<Bill, Refusa
             return Ok(bill);
         }
         // Leave refused legs pending. A requested release must never become another payment on retry.
-        let _pending = bill.advance(&bank, now, cancel);
+        if assert_security_lock_open(d.t.w.lock.as_ref(), user, "a bill payment").is_ok()
+            && (cancel || bill.stage == "cancelling" || may_send(d, user).is_ok())
+        {
+            let _pending = bill.advance(&bank, now, cancel);
+        }
         // A lost reply is recovered by the same partner key. Back off to give the next bill its turn.
         let next = if bill.stage == "reserved" && bill.due.0 > now.0 {
             bill.due.0
@@ -190,6 +203,9 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
         zod_datetime(text(input, "dueAt"), true).ok_or_else(|| validation("Choose a due date."))?;
     let amount = amount_of(text(input, "amount"))?;
     let cancel = text(input, "action") == "cancel";
+    if !cancel {
+        may_send(d, user)?;
+    }
     if id.len() != 36
         || !id.bytes().enumerate().all(|(i, c)| {
             if matches!(i, 8 | 13 | 18 | 23) {

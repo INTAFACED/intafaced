@@ -890,6 +890,28 @@ impl svc_bank::transfers::ports::SecurityLock for Open {
     }
 }
 
+use svc_bank::kyc_gates::{KycCapabilityState, KycGates, KycGatesState};
+use svc_bank::transfers::ports::{
+    AccountOf, RecipientState, RecipientStatus, RecipientUnavailable,
+};
+struct BillAccount(RecipientStatus);
+impl RecipientState for BillAccount {
+    fn account_of(&self, _: &str) -> Result<Option<AccountOf>, RecipientUnavailable> {
+        Ok(Some(AccountOf {
+            status: self.0,
+            kyc_tier: "full".into(),
+        }))
+    }
+}
+struct BillGate(KycCapabilityState);
+impl KycGates for BillGate {
+    fn read(&self, _: &str) -> Result<KycGatesState, Refusal> {
+        Ok(KycGatesState {
+            mapped: true,
+            capabilities: BTreeMap::from([("transfer_crypto".into(), self.0)]),
+        })
+    }
+}
 fn bill_bank(db: &TestDb) -> Bank {
     let b = bank(db, true);
     let partner = b.door.partner().partner.as_ref().unwrap();
@@ -898,8 +920,14 @@ fn bill_bank(db: &TestDb) -> Bank {
         "off".clone_into(&mut sw.custody);
         partner.lock().board.set(user, sw);
     }
+    as_sender(b, RecipientStatus::Active, KycCapabilityState::Active)
+}
+
+fn as_sender(b: Bank, status: RecipientStatus, capability: KycCapabilityState) -> Bank {
     Bank {
         door: b.door.with_transfers(svc_bank::transfers::Wiring {
+            recipients: Box::new(BillAccount(status)),
+            kyc_gates: Some(Box::new(BillGate(capability))),
             lock: Box::new(Open),
             ..svc_bank::transfers::Wiring::none()
         }),
@@ -1038,4 +1066,61 @@ fn a_release_asked_during_an_outage_does_not_pay_on_retry() {
     tick_bills(&b);
     assert_eq!(field(&rent(&b), "stage"), Json::str("cancelled"));
     assert_eq!(partner_usdc(&b, ADA), Some(amt("50")));
+}
+
+#[test]
+fn a_bill_rechecks_the_sender_and_permission_when_reserving_and_again_on_the_day() {
+    let Some(db) = db() else { return };
+    set_now("2026-11-17T10:00:00Z");
+    let mut b = bill_bank(&db);
+    b.door
+        .partner()
+        .partner
+        .as_ref()
+        .unwrap()
+        .lock()
+        .book
+        .add(&AccountRef::main(ADA, "USDC"), amt("80"))
+        .unwrap();
+    for (status, capability, code) in [
+        (
+            RecipientStatus::Frozen,
+            KycCapabilityState::Active,
+            "bank.sender_cannot_send",
+        ),
+        (
+            RecipientStatus::Active,
+            KycCapabilityState::Inactive,
+            "bank.capability_inactive",
+        ),
+    ] {
+        b = as_sender(b, status, capability);
+        assert_eq!(call(&b, ADA, "payYourself.bill", RENT).code(), code);
+        assert_eq!(partner_usdc(&b, ADA), Some(amt("80")));
+    }
+    b = as_sender(b, RecipientStatus::Active, KycCapabilityState::Active);
+    let saved = call(&b, ADA, "payYourself.bill", RENT).ok();
+    assert_eq!(field(&saved, "stage"), Json::str("reserved"));
+    set_now("2026-11-20T00:00:01Z");
+    b = as_sender(b, RecipientStatus::Frozen, KycCapabilityState::Active);
+    tick_bills(&b);
+    assert_eq!(rent(&b), saved);
+    set_now("2026-11-20T00:01:01Z");
+    b = as_sender(b, RecipientStatus::Active, KycCapabilityState::Inactive);
+    tick_bills(&b);
+    assert_eq!(rent(&b), saved);
+    assert_eq!(
+        field(
+            &call(
+                &b,
+                ADA,
+                "payYourself.bill",
+                &RENT.replace("reserve", "cancel")
+            )
+            .ok(),
+            "stage"
+        ),
+        Json::str("cancelled")
+    );
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("80")));
 }
