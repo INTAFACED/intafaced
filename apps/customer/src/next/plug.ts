@@ -459,7 +459,7 @@ export interface Holding {
   cents?: Dec;
   change24h: Dec | null;
   /** `ideas`: with the ideas that trade by themselves. `orders`: in their wallet, on the network of its own where orders from it trade. */
-  where: 'wallet' | 'trading' | 'spending' | 'protected' | 'ideas' | 'orders';
+  where: 'wallet' | 'trading' | 'spending' | 'savings' | 'protected' | 'ideas' | 'orders';
   /** What the coins that are there did in the last 24 hours, fees included, and only since they were bought. Null: not known. */
   day?: Dec | null;
   /** `day` to the last digit, where that one is in the whole cents that come to the sum of the day. Only for a share (`dayGainOf`), never shown as an amount. */
@@ -1424,6 +1424,8 @@ export interface Plug {
   leaving?: Live<import('./plug/waits.ts').Leaving>;
   /** The same summary plus the 24-hour check. Only watch while answering "Can I walk away?". */
   walkAway?: Live<import('./plug/waits.ts').Leaving>;
+  /** Why each trade was taken, in the person's own words, and its setup: `plug/notes.ts`. Absent on an account that isn't theirs. */
+  notes?: import('./plug/notes.ts').Notes;
   /** A trade that somebody shared, and a link to one of the own ones: `plug/shared.ts`. */
   shared?: import('./plug/shared.ts').Shared;
   /** Orders that leave the money in the person's own wallet until it trades: `plug/from-wallet.ts`. */

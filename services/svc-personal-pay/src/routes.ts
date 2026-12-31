@@ -66,7 +66,7 @@ export function registerRoutes(server: FastifyInstance, app: App): void {
     return paymentOf(app, await payments.mine(app, me, idOf(params)), me.id);
   });
   serve(call.PAYMENT_WORDS, ({ req, params, input }) =>
-    payments.wordsFor(app, who(req.headers), { id: idOf(params), saw: input?.sawChange }),
+    payments.wordsFor(app, who(req.headers), { id: idOf(params), saw: input?.sawChange, savingsFirst: input?.savingsFirst }),
   );
   serve(call.PAYMENT_SIGN, ({ req, params, input }) => payments.signPayment(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.PAYMENT_DECLINE, ({ req, params, input }) => payments.decline(app, who(req.headers), { id: idOf(params), ...input }));
