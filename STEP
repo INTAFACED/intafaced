@@ -1,5 +1,2 @@
-const p = t.page || page;
-await p.getByRole('button',{name:'Close this page'}).click(); await p.waitForTimeout(800);
-await p.getByRole('tab',{name:'Activity'}).click(); await p.waitForTimeout(1800);
-await t.snap('p02-activity');
-return { buttons: (await kit.pressable(p)).slice(0,1200) };
+t = await home('phone');
+return { keys: Object.keys(t), pageUrl: page.url(), vw: page.viewportSize() };
