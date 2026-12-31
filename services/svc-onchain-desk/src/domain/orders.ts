@@ -15,6 +15,7 @@ import { stopPoint } from '../stop-point.js';
 import { transact, type Db } from '../store/db.js';
 import { orderViews } from '../store/views.js';
 import { isAway, oneAtATime, putAway } from './begun.js';
+import { heldFor, refusalOf, refuseWhileFrozen } from './freeze.js';
 import { marketValue, pairOf, refuseOffMarket, type Pair } from './market.js';
 
 /** CoW's own limits: https://github.com/cowprotocol/services, `order_validation.rs`. */
@@ -170,6 +171,7 @@ export async function draftOrder(
   const wallet = lower(input.wallet);
   const sellUnits = toUnits(sell, input.sellAmount);
   const buyUnits = toUnits(buy, input.atLeast);
+  await refuseWhileFrozen(app, wallet);
   await refuseContract(app, wallet);
   const head = await app.chain.current();
   // The customer's own node may be ahead of ours.
@@ -314,6 +316,11 @@ async function takeOrder(
       'onchain_desk.not_approved',
       `CoW Protocol may not take ${wire(pair.sell, sellUnits)} ${pair.sell.symbol} yet. Send the approval first.`,
     );
+  const held = await heldFor(app, wallet);
+  if (held !== null) {
+    await turnedDown(app, { wallet, uid, token: pair.sell, units: sellUnits, time });
+    throw refusalOf(held);
+  }
 
   await transact(app.sql, async (tx) => {
     // One wallet at a time, or two orders sent at once could both be the tenth.

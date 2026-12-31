@@ -130,7 +130,9 @@ export class World {
   }
   /** From the next start on it promises its payments at svc-money. */
   async withMoney(): Promise<Money> {
-    this.money = await Money.on(await this.postgres.database('money_test'), { url: this.chain.url, token: USD }, this.door.settings);
+    // Both ask the same svc-identity whether somebody froze their account.
+    const front = { ...this.door.settings, IDENTITY_URL: this.env.IDENTITY_URL ?? '' };
+    this.money = await Money.on(await this.postgres.database('money_test'), { url: this.chain.url, token: USD }, front);
     Object.assign(this.env, this.money.settings);
     return this.money;
   }
@@ -152,11 +154,11 @@ export class World {
       const [, about] = /^\/internal\/self-freeze\/([^/]+)$/.exec(req.url ?? '') ?? [];
       if (about !== undefined) {
         const signed = { rawBody: { retained: true, bytes: Buffer.alloc(0) }, mode: 'require' } as const;
-        if (verifyServiceHeaders(req.headers, this.env.INTERNAL_SERVICE_SECRET ?? '', signed).service !== 'svc-personal-pay')
-          return void say(401, {});
+        const { service } = verifyServiceHeaders(req.headers, this.env.INTERNAL_SERVICE_SECRET ?? '', signed);
+        if (service !== 'svc-personal-pay' && service !== 'svc-money') return void say(401, {});
         if (this.freezeSilent) return void res.destroy();
         const frozen = this.frozen.has(about);
-        this.freezeAsked?.(about);
+        if (service === 'svc-personal-pay') this.freezeAsked?.(about);
         return void say(200, { userId: about, frozen, since: frozen ? '2026-12-31T00:00:00.000Z' : null });
       }
       const me = read({ headers: req.headers }).principal?.userId;

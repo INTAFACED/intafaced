@@ -5,7 +5,7 @@ import type { App } from './app.js';
 export const FROZEN = 'frozen';
 export const UNASKED = 'identity';
 
-const frozen = () => new Refusal('personal_pay.frozen', 'Paused: you froze your account. Nothing was sent.');
+export const frozen = () => new Refusal('personal_pay.frozen', 'Paused: you froze your account. Nothing was sent.');
 const unknown = () =>
   new Refusal(
     'personal_pay.freeze_unknown',

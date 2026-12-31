@@ -16,12 +16,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [beside, carried, freeze, killed, known-faults, left, paying, side-by-side, what-a-no-means, what-it-says, token, form]
+        part: [beside, carried, freeze, handed-over, killed, known-faults, left, paying, side-by-side, what-a-no-means, what-it-says, token, two-nodes, form]
         beside: ['0', '1']
         exclude:
           - { part: beside, beside: '1' }
           - { part: carried, beside: '1' }
           - { part: token, beside: '1' }
+          - { part: handed-over, beside: '1' }
+          - { part: two-nodes, beside: '1' }
           - { part: form, beside: '1' }
     env:
       TURBO_TELEMETRY_DISABLED: 1
@@ -76,4 +78,4 @@ jobs:
       - run: pnpm turbo run build '--filter=@intafaced/svc-personal-pay^...' '--filter=@intafaced/svc-money^...' --output-logs=errors-only
       - run: |
           docker pull -q ghcr.io/foundry-rs/foundry:v1.5.1; cd services/svc-personal-pay; bad=0
-          for i in 1 2 3 4 5 6; do for t in freeze; do npx vitest run test/$t.test.ts > /tmp/o 2>&1 || { bad=1; echo "RED $t $i"; cat /tmp/o; }; done; done; exit $bad
+          for i in 1 2 3; do for t in beside freeze handed-over two-nodes; do npx vitest run test/$t.test.ts > /tmp/o 2>&1 || { bad=1; echo "RED $t $i"; cat /tmp/o; }; done; done; exit $bad

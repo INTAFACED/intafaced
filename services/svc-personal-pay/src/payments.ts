@@ -9,7 +9,6 @@ import { hashOf, idFrom, nonceOf, ownId } from './ids.js';
 import { sumOf, toUnits } from './money.js';
 import { signedBy } from './network.js';
 import { askee, nameChanged, otherPerson, payee, remember, walletOf, type Row, type Who } from './people.js';
-import { begunAnew, dropped, paymentKey } from './promises.js';
 import { onePersonAtATime, seenNow, withMoney } from './purse.js';
 import { isStill, paymentId, paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
 import { billOf, DAY_MS, MOST_REMINDERS, nextReminder, paymentOf, type BillRow } from './views.js';
@@ -67,7 +66,6 @@ interface Making {
 export async function addPayment(tx: Db, m: Making): Promise<void> {
   // Two accounts with one wallet would pay themselves.
   if (m.from.wallet === m.to.wallet) throw new Refusal('personal_pay.yourself', 'This is your own wallet.');
-  await begunAnew(tx, paymentKey(m.id));
   await tx`
     INSERT INTO payments (id, given, kind, creator, from_user, to_user, from_wallet, to_wallet, from_handle, to_handle, units, note, bill_id, repeat_id, place,
       valid_after, valid_before, nonce, request_hash)
@@ -99,10 +97,10 @@ export async function mine(app: App, who: Who, id: string): Promise<PaymentView>
  * moved, so its number is still free.
  */
 async function fromTheirWallet(app: App, who: Who, row: PaymentView): Promise<PaymentView> {
-  if ((row.kind !== 'ask' && row.kind !== 'share') || row.signature !== null || row.seen !== null || row.outcome !== null) return row;
+  if ((row.kind !== 'ask' && row.kind !== 'share') || row.is_signed || row.seen !== null || row.outcome !== null) return row;
   const { wallet } = await walletOf(app, who);
   if (wallet === row.from_wallet) return row;
-  await app.sql`UPDATE payments SET from_wallet = ${wallet} WHERE id = ${row.id} AND signature IS NULL AND seen IS NULL AND outcome IS NULL AND to_wallet <> ${wallet}`;
+  await app.sql`UPDATE payments SET from_wallet = ${wallet} WHERE id = ${row.id} AND NOT is_signed AND seen IS NULL AND outcome IS NULL AND to_wallet <> ${wallet}`;
   return iPay(app, who, paymentId(row, who.id));
 }
 async function iPay(app: App, who: Who, id: string): Promise<PaymentView> {
@@ -159,11 +157,11 @@ export async function wordsFor(
   const row = await fromTheirWallet(app, who, await iPay(app, who, id));
   const [payment, paidTo] = [paymentOf(app, row, { me: who.id }), row.to_wallet];
   // Made before, and signed or over by now: the answer to the same call again is what became of it.
-  if (row.signature !== null || (again && row.outcome !== null)) return { payment, paidTo, toSign: [] };
+  if (row.is_signed || (again && row.outcome !== null)) return { payment, paidTo, toSign: [] };
   open(app, row);
   await awake(app, who.id);
   await lookedAt(app, [row], saw);
-  if (!savingsFirst) await withMoney(app, { id: who.id, wallet: row.from_wallet, but: row }, (_, enough) => enough(BigInt(row.units)));
+  if (!savingsFirst) await withMoney(app, { id: who.id, wallet: row.from_wallet }, (_, enough) => enough(BigInt(row.units)));
   return { payment, paidTo, toSign: [{ id: payment.id, typedData: app.network.payData(termsOf(row)) }] };
 }
 /** Nobody gets the words for paying somebody else than they think: who has the name now is shown first, whoever typed or asked. */
@@ -172,7 +170,7 @@ export async function lookedAt(app: App, rows: readonly PaymentView[], saw: stri
     const change = otherPerson(row.to_user, row.others);
     if (change === null) continue;
     if (change.sawChange !== saw) throw nameChanged(change, row.to_now);
-    await app.sql`UPDATE payments SET saw_change = ${saw} WHERE id = ${row.id} AND signature IS NULL`;
+    await app.sql`UPDATE payments SET saw_change = ${saw} WHERE id = ${row.id} AND NOT is_signed`;
   }
 }
 function open(app: App, row: PaymentRow): void {
@@ -197,26 +195,38 @@ export async function fitting(
   return good;
 }
 
-/** Written down first and sent afterwards by the watch, so an answer that got lost changes nothing. */
+/**
+ * Written down first and sent afterwards by the watch, so an answer that got lost changes nothing. Where svc-money is asked, that comes after everything
+ * else was looked at and written down. Without its answer it stays on its way, and the watch asks again.
+ */
 export async function takeSignatures(
   app: App,
   who: Who,
   { rows, signatures }: { rows: readonly PaymentRow[]; signatures: readonly Signed[] },
 ): Promise<void> {
-  const [first, ...others] = rows.filter((p) => p.signature === null);
-  if (first === undefined) return;
-  const fresh = [first, ...others];
+  const [first, ...others] = rows.filter((p) => !p.is_signed);
+  const no = first === undefined ? waitsAs(rows) : await writeDown(app, who, { fresh: [first, ...others], signatures });
+  if (no !== null) await app.promises?.take(no);
+}
+/** The question that svc-money hasn't answered yet. */
+const waitsAs = (rows: readonly PaymentRow[]): bigint | null => rows.find((p) => p.asked_signature !== null)?.take_no ?? null;
+async function writeDown(
+  app: App,
+  who: Who,
+  { fresh, signatures }: { fresh: readonly [PaymentRow, ...PaymentRow[]]; signatures: readonly Signed[] },
+): Promise<bigint | null> {
+  const [first] = fresh;
+  const { promises } = app;
   for (const row of fresh) open(app, row);
   const good = await fitting(who, fresh, { signatures, data: (p) => app.network.payData(termsOf(p)) });
   await awake(app, who.id);
-  await app.promises?.take({ id: who.id, wallet: first.from_wallet }, { payments: fresh });
-  await withMoney(app, { id: who.id, wallet: first.from_wallet, asked: true }, async (tx, enough) => {
+  return withMoney(app, { id: who.id, wallet: first.from_wallet }, async (tx, enough) => {
     // All of it is looked at again in here: whoever was a moment faster may have signed the very same, or something else, or taken this back.
     const now = new Map((await paymentsWhere(tx, tx`p.id IN ${tx(fresh.map((p) => p.id))}`)).map((p) => [p.id, p]));
     if (!fresh.every((p) => isStill(now.get(p.id), p, termsOf)))
       throw over('It has changed since you confirmed it. Nothing was sent. Look at it again.');
-    const left = [...now.values()].filter((p) => p.signature === null);
-    if (left.length === 0) return;
+    const left = [...now.values()].filter((p) => !p.is_signed);
+    if (left.length === 0) return waitsAs([...now.values()]);
     for (const row of left) {
       if (row.outcome !== null || row.stop_asked_at !== null) throw takenBack();
       open(app, row);
@@ -226,14 +236,17 @@ export async function takeSignatures(
     }
     const { time } = seenNow(app);
     await enough(sumOf(left.filter((p) => p.valid_after < time).map((p) => BigInt(p.units))));
+    const no = promises === null ? null : await promises.next(tx);
     for (const row of left) {
+      const signature = good.get(row.id) ?? null;
       const [done] = await tx`
-        UPDATE payments SET signature = ${good.get(row.id) ?? null}, signed_at = now() WHERE id = ${row.id} AND signature IS NULL AND outcome IS NULL
-          AND stop_asked_at IS NULL RETURNING id`;
+        UPDATE payments SET ${no === null ? tx`signature = ${signature}` : tx`asked_signature = ${signature}, take_no = ${no}`}, signed_at = now()
+        WHERE id = ${row.id} AND NOT is_signed AND outcome IS NULL AND stop_asked_at IS NULL RETURNING id`;
       if (!done) throw takenBack();
       // Only now, when it is the person they know or they saw that it is another one.
       for (const name of [row.to_handle, row.to_now]) if (name !== null) await remember(tx, who.id, { name, person: row.to_user });
     }
+    return no;
   });
 }
 export async function signPayment(app: App, who: Who, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Payment> {
@@ -243,7 +256,7 @@ export async function signPayment(app: App, who: Who, { id, signatures }: { id: 
 
 /** Everything of these that somebody could still take, or could take again if the network takes back its newest blocks. */
 export function stoppable(rows: readonly PaymentRow[]): PaymentRow[] {
-  const left = rows.filter((p) => p.outcome === null && (p.signature !== null || p.seen !== null));
+  const left = rows.filter((p) => p.outcome === null && (p.is_signed || p.seen !== null));
   if (left.length === 0) throw new Refusal('personal_pay.nothing_to_stop', 'There is nothing left to stop.');
   return left;
 }
@@ -393,17 +406,13 @@ const signedAlready = () => new Refusal('personal_pay.signed_already', 'It is si
 /** Ends a request that nobody signed, in one step: a signature that comes at the same moment finds it over, or this finds the signature. */
 async function endRequest(app: App, row: PaymentRow, how: 'declined' | 'withdrawn'): Promise<void> {
   if (row.kind !== 'ask' && row.kind !== 'share') throw notFound();
-  const ended = await transact(app.sql, async (tx) => {
-    const [done] = await tx<{ promised_at: Date | null }[]>`
-      UPDATE payments SET outcome = ${how} WHERE id = ${row.id} AND signature IS NULL AND seen IS NULL AND outcome IS NULL RETURNING promised_at`;
-    if (done && done.promised_at !== null) await dropped(tx, [paymentKey(row.id)]);
-    return done !== undefined;
-  });
+  const [ended] = await app.sql`
+    UPDATE payments SET outcome = ${how} WHERE id = ${row.id} AND NOT is_signed AND seen IS NULL AND outcome IS NULL RETURNING id`;
   if (ended) return;
   // Looked at anew, because it may have changed at this very moment. What it says is what happened, not what is likely.
   const [now] = await app.sql<PaymentRow[]>`SELECT * FROM payments WHERE id = ${row.id}`;
   if (now?.outcome === how) return;
-  if (!now || now.signature !== null || now.seen !== null) throw signedAlready();
+  if (!now || now.is_signed || now.seen !== null) throw signedAlready();
   throw over(
     now.outcome === 'withdrawn' ? 'It was taken back already.' : now.outcome === 'declined' ? 'It was declined already.' : undefined,
   );
@@ -429,7 +438,7 @@ export async function remind(app: App, who: Who, id: string): Promise<Payment> {
       ? []
       : await app.sql`
           UPDATE payments SET reminders = reminders + 1, reminded_at = now() WHERE id = ${row.id} AND reminders = ${row.reminders} AND reminders < ${MOST_REMINDERS}
-            AND outcome IS NULL AND signature IS NULL AND coalesce(reminded_at, created_at) <= now() - ${DAY_MS} * interval '1 millisecond' RETURNING id`;
+            AND outcome IS NULL AND NOT is_signed AND coalesce(reminded_at, created_at) <= now() - ${DAY_MS} * interval '1 millisecond' RETURNING id`;
   if (!done) throw new Refusal('personal_pay.cannot_remind', 'Not now: at most three times, a day apart, and never after an answer.');
   return answer(app, who, id);
 }

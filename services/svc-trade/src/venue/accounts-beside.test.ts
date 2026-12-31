@@ -7,6 +7,7 @@ import {
   PRACTICE_VENUE_ID,
   withdrawalAssetOf,
   subAccountTransferAssetOf,
+  venueClientOrderId,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
   type VenueIntent,
@@ -16,7 +17,7 @@ import { InMemoryDailyLossLimitStore } from './daily-loss-limit-store.js';
 import { PersonDayCounter } from './person-day.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
-import { MemoryTradingRestrictionRead, movesMoneyAway, WHILE_FROZEN } from './trading-restriction.js';
+import { heldInFreeze, MemoryTradingRestrictionRead, movesMoneyAway, WHILE_FROZEN } from './trading-restriction.js';
 import { UserVenueDoor, type UserVenueDoorDeps } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
@@ -303,7 +304,8 @@ describe('while somebody has their account frozen', () => {
         who.selfFrozenUsers.clear();
         if (off === 'freeze') who.selfFrozenUsers.add(USER);
       },
-      ready: (intent: VenueIntent) => w.door.prepare(person, { owner, signer: { role: 'owner', address: owner }, intent }),
+      ready: (intent: VenueIntent, actionKey?: string) =>
+        w.door.prepare(person, { owner, signer: { role: 'owner', address: owner }, intent, actionKey }),
       money: async () => [await w.equity(), await w.equity(sub)],
     };
   };
@@ -378,6 +380,105 @@ describe('while somebody has their account frozen', () => {
       'vault_transfer',
       'withdraw',
     ]);
+  });
+
+  // Catches: an order that was resting before the freeze, brought to the market or made riskier by whoever is in there.
+  it('changes nothing that could open a trade or weaken one, and still moves a stop and puts money behind a trade', async () => {
+    const w = await frozenWorld();
+    const idOf = (key: string) => venueClientOrderId(PRACTICE_VENUE_ID, key);
+    const entry = (over: object) => w.order('buy', '0.01', { type: 'limit', timeInForce: 'GTC', price: a('50000'), ...over });
+    await w.press({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' });
+    await w.press(w.order('buy', '0.01'));
+    const stop = { trigger: { price: a('55000'), source: 'mark', role: 'stop_loss' }, price: a('52250') } as const;
+    await w.press(w.order('sell', '0.01', { ...stop, reduceOnly: true, clientOrderKey: 'test:stop' }));
+    await w.press(entry({ clientOrderKey: 'test:rests' }));
+    const waits = { trigger: { price: a('65000'), source: 'mark', role: 'stop_loss' }, price: a('65500') } as const;
+    await w.press(entry({ ...waits, clientOrderKey: 'test:waits' }));
+    let n = 0;
+    const moves = (key: string, trigger: string, price: string): VenueIntent => ({
+      kind: 'move_trigger',
+      symbol: 'BTC-PERP',
+      venueClientOrderId: idOf(key),
+      triggerPrice: a(trigger),
+      price: a(price),
+    });
+    const margin = (direction: 'add' | 'remove', amount: string): VenueIntent => ({
+      kind: 'update_isolated_margin',
+      symbol: 'BTC-PERP',
+      direction,
+      amount: a(amount),
+      changeKey: `margin:${++n}`,
+    });
+    const act = async (intent: VenueIntent) => {
+      const signer = { role: 'owner', address: owner } as const;
+      const { actionKey, prepared } = await w.door.prepare(person, { owner, signer, intent, actionKey: `test:${++n}` });
+      return (await w.door.submit(person, actionKey, await w.sign(prepared))).outcome;
+    };
+    await act(margin('add', '20'));
+    const HELD: Record<string, () => VenueIntent> = {
+      'its trigger': () => moves('test:waits', '60100', '60600'),
+      'its price': () => ({
+        kind: 'replace_order',
+        symbol: 'BTC-PERP',
+        venueClientOrderId: idOf('test:rests'),
+        order: entry({ price: a('59999'), clientOrderKey: `test:again:${++n}` }) as PlaceUserOrderIntent,
+      }),
+      'its leverage': () => ({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'isolated' }),
+      'the money behind it': () => margin('remove', '5'),
+    };
+    const stands = async () => [(await w.venue.openOrders(w.main)).value, (await w.venue.positions(w.main)).value.map((p) => p.margin)];
+    const before = await stands();
+    for (const [what, intent] of Object.entries(HELD))
+      for (const off of ['freeze', 'no answer'] as const) {
+        w.set(off);
+        await expect(act(intent()), `${what}, ${off}`).rejects.toMatchObject(isOff[off]);
+      }
+    // It was made ready before the freeze, and is signed after it.
+    w.set(null);
+    const ready = await w.ready(HELD['its trigger']!(), 'test:ready');
+    w.set('freeze');
+    await expect(w.door.submit(person, ready.actionKey, await w.sign(ready.prepared))).rejects.toMatchObject(FROZEN);
+    expect(await stands()).toEqual(before);
+    // Whoever is in there can't change a price in place either, frozen or not.
+    const amended = (amount: string, price: string): VenueIntent => ({
+      kind: 'amend_order',
+      symbol: 'BTC-PERP',
+      venueClientOrderId: idOf('test:rests'),
+      amount: a(amount),
+      price: a(price),
+    });
+    await expect(act(amended('0.01', '59999'))).rejects.toMatchObject({ code: 'trade.venue_order_price_change' });
+
+    for (const off of ['freeze', 'no answer'] as const) {
+      w.set(off);
+      const at = off === 'freeze' ? '56000' : '57000';
+      expect(await act(moves('test:stop', at, '53000')), off).toMatchObject({ accepted: true });
+      expect(await act(margin('add', '1')), off).toMatchObject({ accepted: true });
+    }
+    // The freeze lets a smaller size through. This exchange only takes it as a replacement.
+    await expect(act(amended('0.005', '50000'))).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
+    w.set(null);
+    for (const [what, intent] of Object.entries(HELD)) expect(await act(intent()), what).toMatchObject({ accepted: true });
+  });
+
+  // Catches: a way to take money from behind a trade, or another mode of the account, that the freeze forgets.
+  it('knows which terms wait, and which way money may go', () => {
+    const [symbol, asset, amount, changeKey, moveKey] = ['BTC-PERP', 'USDC', a('1'), 'test:1', 'test:1'];
+    const waits: readonly VenueIntent[] = [
+      { kind: 'update_leverage', symbol, leverageBps: 10_000, marginMode: 'cross' },
+      { kind: 'set_account_mode', mode: 'unified', changeKey },
+      { kind: 'set_position_mode', symbol, mode: 'one_way', changeKey },
+      { kind: 'update_isolated_margin', symbol, direction: 'remove', amount, changeKey },
+      { kind: 'market_margin_transfer', symbol, direction: 'out_of_market', asset, amount, moveKey },
+      { kind: 'spot_perps_transfer', direction: 'perps_to_spot', asset, amount, moveKey },
+    ];
+    expect(waits.map(heldInFreeze)).toEqual(waits.map(() => 'terms'));
+    const goesOn: readonly VenueIntent[] = [
+      { kind: 'update_isolated_margin', symbol, direction: 'add', amount, changeKey },
+      { kind: 'market_margin_transfer', symbol, direction: 'into_market', asset, amount, moveKey },
+      { kind: 'spot_perps_transfer', direction: 'spot_to_perps', asset, amount, moveKey },
+    ];
+    expect(goesOn.map(heldInFreeze)).toEqual([null, null, null]);
   });
 
   // Catches: a freeze that also shuts what makes somebody safer.
