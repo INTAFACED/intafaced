@@ -1,21 +1,21 @@
-await page.evaluate(() => {
-  if (window.__oc) return; const o = (window.__oc = { log: [], t: 0 });
-  addEventListener('pointerdown', () => { o.t = performance.now(); o.log.push('press'); }, true);
-  let was = '';
-  new MutationObserver(() => { const e = document.querySelector('.oneClickSaid'); const now = e ? e.dataset.is + '|' + e.innerText.replace(/\s+/g, ' ') : ''; if (now !== was) { was = now; o.log.push(Math.round(performance.now() - o.t) + ' ms ' + (now || 'gone')); } }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
-});
 const log = async () => print((await page.evaluate(() => window.__oc.log.splice(0))).join('\n'));
-const tab = async () => { await page.getByRole('tab', { name: /^Open orders/ }).or(page.getByRole('button', { name: /^Open orders/ })).first().click(); await page.waitForTimeout(500); };
-const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-await tab();
-await form.getByRole('textbox', { name: /Limit price/ }).fill('50000');
-await page.waitForTimeout(800);
-print(await page.evaluate(() => [...document.querySelectorAll('.oneClick')].map((e) => e.innerText.replace(/\s+/g, ' ')).join('\n')));
-const key = form.getByRole('button', { name: /now$/ });
-await key.dblclick();
-await page.waitForFunction(() => /placed|done|no/.test(document.querySelector('.oneClickSaid')?.dataset.is ?? ''), null, { timeout: 20000 }).catch(() => print('no answer in 20 s'));
-await t.snap('placed'); await log();
-const orders = async () => print('orders: ' + (await page.evaluate(() => [...document.querySelectorAll('[role=row],tr')].map((e) => e.innerText.replace(/\s+/g, ' ')).filter((x) => /50,000/.test(x)).join(' || '))));
-await orders();
+const wait = async (re) => page.waitForFunction((r) => new RegExp(r).test(document.querySelector('.oneClickSaid')?.dataset.is ?? ''), re, { timeout: 15000 }).catch(() => print('no answer in 15 s'));
+const gone = async () => page.waitForFunction(() => !document.querySelector('.oneClickSaid'), null, { timeout: 15000 }).catch(() => null);
+await gone(); await log();
+// a row 8 below the best bid
+const rows = page.locator('.ladder .level[data-price]');
+const n = await rows.count(); print('rows ' + n);
+const row = rows.nth(n - 1); print('row ' + (await row.getAttribute('data-price')));
+await row.hover(); await page.waitForTimeout(400);
+print(await page.evaluate(() => document.querySelector('.oneClick.book').innerText.replace(/\s+/g, ' ')));
+await t.snap('book-hover');
+await row.click(); await wait('placed|done|no'); await log(); await t.snap('book-placed');
 const back = page.getByRole('button', { name: 'Take it back', exact: true });
-if (await back.count()) { await back.click(); await page.waitForFunction(() => /done|no/.test(document.querySelector('.oneClickSaid')?.dataset.is ?? ''), null, { timeout: 15000 }).catch(() => print('no answer')); await log(); await page.waitForTimeout(800); await orders(); }
+if (await back.count()) { await back.click(); await wait('done|no'); await log(); }
+await gone();
+// chart
+const c = await page.locator('canvas').first().boundingBox();
+await page.mouse.move(c.x + c.width * 0.45, c.y + c.height * 0.62); await page.waitForTimeout(300);
+await page.mouse.move(c.x + c.width * 0.45 + 1, c.y + c.height * 0.62); await page.waitForTimeout(1800);
+print('chart: ' + (await page.evaluate(() => [...document.querySelectorAll('.oneClickHere')].map((e) => e.innerText.replace(/\s+/g, ' ')).join('|') || 'nothing')));
+await t.snap('chart');
