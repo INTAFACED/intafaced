@@ -1662,7 +1662,7 @@ body {
     font-size: 11px;
     line-height: 16px;
   }
-  /* Read from its end, so that what has no room and falls out of its one line is the sign. As narrow as the name's shortest form, never narrower. */
+  /* Laid from its end with the name first, so that what has no room and falls out of its one line is the sign. Never narrower than the name's shortest form. */
   & .t-name {
     flex: 1 0 min-content;
     display: flex;
@@ -1672,6 +1672,7 @@ body {
     overflow: hidden;
   }
   & .t-top b {
+    order: -1;
     flex: 1 0 auto;
     font-size: 12px;
     font-weight: 560;
