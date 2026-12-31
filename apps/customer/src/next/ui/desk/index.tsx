@@ -639,6 +639,11 @@ const useSharp = () => {
   return useSyncExternalStore(resized, () => (size === null ? sharpOf() : (devicePixelRatio || 1) * size));
 };
 type TicketQuestion = NonNullable<DeskEventState['limit']> | Intent;
+/** The press that chose a result may still be down. Held Enter belongs to Search, never to the order it returns to. */
+const heldEnter = (e: KeyboardEvent) => {
+  if (e.repeat && e.key === 'Enter') e.preventDefault();
+};
+/** The way back to a field of the ticket, or null where nobody was writing. */
 function ticketOpener(on: Element | null) {
   if (!(on instanceof HTMLInputElement) || on.readOnly || on.selectionStart === null || on.selectionEnd === null) return null;
   const ticket = on.closest<HTMLElement>('.summit .workArea .ticket'),
@@ -646,20 +651,19 @@ function ticketOpener(on: Element | null) {
     market = ticket?.dataset.market;
   if (!ticket || !market || !label) return null;
   const { value, selectionStart, selectionEnd, selectionDirection } = on;
-  return {
-    escape: false,
-    restore() {
-      if (
-        !document.contains(on) ||
-        !ticket.contains(on) ||
-        ticket.dataset.market !== market ||
-        on.closest<HTMLElement>('[data-label]')?.dataset.label !== label
-      )
-        return;
-      if (on.value !== value || on.readOnly || on.disabled || on.closest('[hidden],[inert]')) return;
-      on.focus({ preventScroll: true });
-      if (document.activeElement === on) on.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? 'none');
-    },
+  return () => {
+    if (
+      !document.contains(on) ||
+      !ticket.contains(on) ||
+      ticket.dataset.market !== market ||
+      on.closest<HTMLElement>('[data-label]')?.dataset.label !== label
+    )
+      return;
+    if (on.value !== value || on.readOnly || on.disabled || on.closest('[hidden],[inert]')) return;
+    on.focus({ preventScroll: true });
+    if (document.activeElement !== on) return;
+    on.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? 'none');
+    on.addEventListener('keydown', heldEnter);
   };
 }
 function purpose(intent: Intent) {
@@ -1010,7 +1014,8 @@ function WorkspaceApp({
     if (next === 'search') {
       const chart = searchChart(),
         on = document.activeElement;
-      beforeSearch.current = chart && on instanceof HTMLElement ? on : ticketOpener(on);
+      // Asked for again from a window it opened, the way back is still the one from before.
+      if (typeof beforeSearch.current !== 'function') beforeSearch.current = chart && on instanceof HTMLElement ? on : ticketOpener(on);
       seed({ text, chart });
     }
     show(next);
@@ -1018,14 +1023,14 @@ function WorkspaceApp({
   useLayoutEffect(() => {
     if (modal === 'search') return;
     const to = beforeSearch.current;
+    // A window that Search opened over the ticket has the keys until it is put away. Then the amount goes on. An order's review ends that.
+    if (typeof modal === 'string' && typeof to === 'function') return;
     beforeSearch.current = null;
-    // A new dialog, a chosen destination or a replaced chart owns its own keys.
+    // A new dialog, a chosen destination or a replaced chart owns its own keys. A destination that opens a moment later takes them then.
     const chart = command.chart;
     if (modal || under || !to || document.activeElement !== document.body) return;
-    if (!(to instanceof HTMLElement)) {
-      if (to.escape) to.restore();
-      return;
-    }
+    // Left on the page, the next digit of an amount would be a trading key and set another size.
+    if (!(to instanceof HTMLElement)) return to();
     if (!chart || !document.contains(to)) return;
     if (to.closest('[hidden],[inert]') || to.closest<HTMLElement>('[data-box]')?.dataset.box !== chart.id) return;
     if (to.closest<HTMLElement>('.chart')?.dataset.market === chart.market) to.focus({ preventScroll: true });
@@ -1272,14 +1277,6 @@ function WorkspaceApp({
           <Bolder on={!!bolder} />
           <div
             className="summit"
-            onKeyDownCapture={(e) => {
-              const to = beforeSearch.current;
-              if (to && !(to instanceof HTMLElement)) to.escape = e.key === 'Escape' && !e.nativeEvent.isComposing;
-            }}
-            onClickCapture={() => {
-              const to = beforeSearch.current;
-              if (to && !(to instanceof HTMLElement)) to.escape = false;
-            }}
             data-finish={finish.read()}
             style={{ '--px': 1 / sharp + 'px', '--one': Math.max(1, Math.round(sharp)) / sharp + 'px' } as CSSProperties}
           >
