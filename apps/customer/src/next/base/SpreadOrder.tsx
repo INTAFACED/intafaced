@@ -1,3 +1,4 @@
+import { localeDateTime } from '@intafaced/i18n/display';
 import { useState } from 'react';
 import type { Market, Plug, Spread, SpreadTerms } from '../plug';
 import { FIRST_SPREAD, spreadSize, workingSpread } from './spread';
@@ -110,7 +111,7 @@ function Line({ row, plug, at, old, history }: { row: Spread; plug: Plug; at: nu
       </span>
       {history ? (
         <span>
-          {row.fillIds.length} {row.fillIds.length === 1 ? 'fill' : 'fills'} · {new Date(row.createdAt).toLocaleString()}
+          {row.fillIds.length} {row.fillIds.length === 1 ? 'fill' : 'fills'} · {localeDateTime(new Date(row.createdAt))}
         </span>
       ) : (
         row.status !== 'cancelling' && (
