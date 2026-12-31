@@ -1,9 +1,3 @@
-let r; try { r=await t.long('BTC', 500, {stop:false}); } catch(e) { r=e.message.slice(0,200); }
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(6000);
-await t.snap('48-home');
-await page.locator('button:visible',{hasText:/Set auto-sell/}).first().click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Follows the price'}).click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Review',exact:true}).click(); await page.waitForTimeout(2500);
-await t.snap('49-home-review');
-const a=(await page.locator('body').innerText()).replace(/\n+/g,' | '); 
-return {r, rev:a.match(/Set the auto-sell of your.{0,400}/)?.[0], press:(await kit.pressable(page)).slice(0,500)};
+await page.getByRole('button',{name:/BTC Long 1×/}).first().click(); await page.waitForTimeout(2500);
+await t.snap('50-home-trade');
+return {press:(await kit.pressable(page)).slice(0,900), text:(await page.locator('dialog[open], [role=dialog]').last().innerText().catch(()=>'' )).replace(/\n+/g,' | ').slice(0,500)};
