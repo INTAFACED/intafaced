@@ -79,7 +79,7 @@ export function practiceFees({
 }
 
 /**
- * While somebody has frozen their account, the wallet we made with them gives nothing away, so the fee for their main key isn't paid by it either. A stop
+ * While somebody has frozen their account or stopped payments, the wallet we made with them gives nothing away, so the fee for their main key isn't paid by it either. A stop
  * and the way back still have to reach the network: on a practice network of ours the key finds the coins there. They are worth nothing, and nothing of
  * the person moves. Enough for eight times what this one costs, so that a busy network is no reason to ask again. Null: this person got as many as there
  * are for a day.

@@ -9,7 +9,7 @@ import { callOf, isUrgent, whatIsOver, type Of, type OneSend, type SendNotes } f
 import { vouching, type VouchStore } from './vouch.js';
 import { keyOf, refusal, type KeyShown } from './warnings.js';
 import type { NotWith, WhichWallet } from './which-wallet.js';
-import type { Held, WhileFrozen } from './while-frozen.js';
+import type { Call, Held, WhileFrozen } from './while-frozen.js';
 
 const { abi } = loadArtifact('AccountKeeper');
 const isHex = (value: string): value is Hex => /^0x[0-9a-fA-F]*$/.test(value);
@@ -27,8 +27,10 @@ export interface UseDeps extends LookDeps {
   readonly whileFrozen: WhileFrozen;
   readonly whichWallet: WhichWallet;
   readonly sends: SendNotes;
-  /** Coins for the fee of a key whose person froze their account: what it has then, or null. Only on a practice network of ours. */
-  readonly feeWhileFrozen?: (userId: string, of: { chainId: number; key: Address; costs: bigint }) => Promise<bigint | null>;
+  /** Whether their everyday wallet pays nobody now, for another reason than a freeze. */
+  readonly paysNobody: (userId: string) => Promise<boolean>;
+  /** Coins for the fee of a key whose everyday wallet gives nothing now: what it has then, or null. Only on a practice network of ours. */
+  readonly feeWhenStopped?: (userId: string, of: { chainId: number; key: Address; costs: bigint }) => Promise<bigint | null>;
 }
 type On = { chainId: number };
 type Asked = On & { account: string; newOwner: string; overrules: boolean; deadline: number };
@@ -95,7 +97,8 @@ export function protectedAccountUse({
   whileFrozen,
   whichWallet,
   sends,
-  feeWhileFrozen,
+  paysNobody,
+  feeWhenStopped,
   mayHandIn = handInLimit(),
 }: UseDeps) {
   const look = protectedAccountLook({ open, since });
@@ -133,13 +136,14 @@ export function protectedAccountUse({
 
   /**
    * With enough for the next few times nobody is asked anything. The page asks the everyday wallet for the rest, and that one gives nothing away during
-   * a freeze. Whatever fails here changes nothing about the answer: the key can still have enough for this one.
+   * a freeze, nor while its person stopped payments. What protects them never waits for that. Whatever fails here changes nothing about the answer: the key can still have enough for this one.
    */
-  async function withFee<T extends ProtectedAccountCheck>(userId: string, of: Of, now: T): Promise<T> {
-    if (!feeWhileFrozen || now.is !== 'good' || BigInt(now.has) >= BigInt(now.costs) * 7n) return now;
+  async function withFee<T extends ProtectedAccountCheck>(at: Keeper & On, call: Call, now: T): Promise<T> {
+    if (!feeWhenStopped || now.is !== 'good' || BigInt(now.has) >= BigInt(now.costs) * 7n) return now;
     try {
-      if (!(await whileFrozen.isHeld(userId))) return now;
-      const has = await feeWhileFrozen(userId, { chainId: of.chainId, key: of.signer, costs: BigInt(now.costs) });
+      if (!(await whileFrozen.protects(at, call.data))) return now;
+      if (!(await whileFrozen.isHeld(call.by)) && !(await paysNobody(call.by))) return now;
+      const has = await feeWhenStopped(call.by, { chainId: at.chainId, key: call.from, costs: BigInt(now.costs) });
       return has === null ? now : { ...now, has: String(has) };
     } catch {
       return now;
@@ -168,11 +172,11 @@ export function protectedAccountUse({
         if (not) return { is: 'refused', why: not === 'unread' ? 'wallet unread' : not };
         const of = { chainId, signer: call.from };
         const now = await checkCall(at, call, (nonce) => ofNumber(of, nonce));
-        if (now.is !== 'good' || isUrgent(call.data)) return withFee(userId, of, now);
+        if (now.is !== 'good' || isUrgent(call.data)) return withFee({ ...at, chainId }, call, now);
         const same = callOf(at.keeper, call.data);
         const over = await whatIsOver(at.client, sends, { ...of, call: same });
         const twin = (await sends.from(of, 0)).some((one) => one.call === same && one.nonce !== now.nonce && !over(one));
-        return twin ? { is: 'refused', why: 'still out' } : withFee(userId, of, now);
+        return twin ? { is: 'refused', why: 'still out' } : withFee({ ...at, chainId }, call, now);
       }),
 
     /** For a wallet of ours that signs and sends by itself: asked right before it does. */

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { decodeFunctionData, encodeFunctionData, keccak256, zeroAddress, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact } from '../chain/artifacts.js';
+import { paysNobody } from '../embedded-wallet/what-leaves.js';
 import { keeperClient } from './look.js';
 import { protectedAccountUse } from './use.js';
 import type { SendNotes } from './sends.js';
@@ -28,6 +29,8 @@ let how: 'answers' | 'fails' | 'hangs' | 'somebody else' | 'nonsense';
 let log: string[];
 let sends: SendNotes;
 let known: boolean;
+/** Payments out of the everyday wallet: stopped by its person, or nobody can say it. */
+let payments: 'go' | 'stopped' | 'unread';
 let feesGiven: { who: string; key: Address; costs: bigint }[];
 let limits: { perDay: bigint; perPayee: bigint; cap: bigint } | null;
 let identity: Server;
@@ -51,6 +54,7 @@ afterAll(() => {
 beforeEach(() => {
   sends = memorySendNotes();
   feesGiven = [];
+  payments = 'go';
   [frozen, how, log, known, limits] = [new Set(), 'answers', [], false, { perDay: 100n, perPayee: 60n, cap: 60n }];
 });
 
@@ -101,7 +105,16 @@ const use = () =>
     }),
     whichWallet: { against: async () => null },
     sends,
-    feeWhileFrozen: async (who, { key, costs }) => {
+    paysNobody: paysNobody({
+      door: {
+        ask: async ({ send }) => {
+          expect(send).toBeNull();
+          if (payments === 'unread') throw new Error('no answer');
+          return { no: payments === 'stopped' ? 'off' : null, left: null, again: null };
+        },
+      },
+    }),
+    feeWhenStopped: async (who, { key, costs }) => {
       if (how === 'fails') throw new Error('the practice network is away');
       feesGiven.push({ who, key, costs });
       return 10n ** 16n;
@@ -188,6 +201,18 @@ describe('while somebody has frozen their account', () => {
     // The answer about the stop stays what it was when nobody can give anything.
     how = 'fails';
     expect(await check(GOES['stops what waits']!)).toMatchObject({ is: 'good', has: '9' });
+  });
+
+  // Catches: a stop that waits for good, because the everyday wallet of whoever stopped payments doesn't even give the fee for their own main key.
+  it('finds that fee too when payments are stopped, or nobody can say it, and for nothing that takes out or loosens', async () => {
+    const check = (data: Hex) => use().check(ANNA, { chainId: CHAIN, from: main.address, data });
+    for (payments of ['stopped', 'unread'] as const) {
+      feesGiven = [];
+      for (const data of Object.values(GOES)) expect(await check(data)).toMatchObject({ is: 'good', has: String(10n ** 16n) });
+      expect(feesGiven).toHaveLength(Object.keys(GOES).length);
+      for (const data of Object.values(OUT)) expect(await check(data)).toMatchObject({ is: 'good', has: '9' });
+      expect(feesGiven).toHaveLength(Object.keys(GOES).length);
+    }
   });
 
   it('keeps back a limit that nobody can compare, and a call this build doesn’t know', async () => {

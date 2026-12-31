@@ -67,6 +67,7 @@ const use = () =>
     since: async () => null,
     vouches: { add: async () => false, of: async () => [], asking: async () => [] },
     whileFrozen: { heldFor: async () => null, isHeld: async () => false },
+    paysNobody: async () => false,
     whichWallet: whichWallet({
       open,
       made: wallets({ [ANNA]: [made.address], [BEN]: [bens.address] }),
