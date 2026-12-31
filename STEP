@@ -1,21 +1,7 @@
-const log = async () => print((await page.evaluate(() => window.__oc.log.splice(0))).join('\n'));
-const wait = async (re) => page.waitForFunction((r) => new RegExp(r).test(document.querySelector('.oneClickSaid')?.dataset.is ?? ''), re, { timeout: 15000 }).catch(() => print('no answer in 15 s'));
-const gone = async () => page.waitForFunction(() => !document.querySelector('.oneClickSaid'), null, { timeout: 15000 }).catch(() => null);
-await gone(); await log();
-// a row 8 below the best bid
-const rows = page.locator('.ladder .level[data-price]');
-const n = await rows.count(); print('rows ' + n);
-const row = rows.nth(n - 1); print('row ' + (await row.getAttribute('data-price')));
-await row.hover(); await page.waitForTimeout(400);
-print(await page.evaluate(() => document.querySelector('.oneClick.book').innerText.replace(/\s+/g, ' ')));
-await t.snap('book-hover');
-await row.click(); await wait('placed|done|no'); await log(); await t.snap('book-placed');
-const back = page.getByRole('button', { name: 'Take it back', exact: true });
-if (await back.count()) { await back.click(); await wait('done|no'); await log(); }
-await gone();
-// chart
-const c = await page.locator('canvas').first().boundingBox();
-await page.mouse.move(c.x + c.width * 0.45, c.y + c.height * 0.62); await page.waitForTimeout(300);
-await page.mouse.move(c.x + c.width * 0.45 + 1, c.y + c.height * 0.62); await page.waitForTimeout(1800);
-print('chart: ' + (await page.evaluate(() => [...document.querySelectorAll('.oneClickHere')].map((e) => e.innerText.replace(/\s+/g, ' ')).join('|') || 'nothing')));
-await t.snap('chart');
+const here = () => page.evaluate(() => { const e = document.querySelector('.oneClickHere'); if (!e) return 'none'; const card = e.parentElement, r = card.getBoundingClientRect(), s = getComputedStyle(card); const b = e.querySelector('button').getBoundingClientRect(); const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return JSON.stringify({ cls: card.className, r: [r.x, r.y, r.width, r.height].map(Math.round), op: s.opacity, vis: s.visibility, words: card.innerText.replace(/\s+/g, ' ').slice(0, 300), onTop: top?.closest('.oneClickHere') ? 'key' : top?.className }); });
+const c = await page.locator('canvas').first().boundingBox(); print(JSON.stringify(c));
+await page.mouse.move(700, 660); await page.waitForTimeout(800);
+await page.mouse.move(400, 430, { steps: 6 }); await page.waitForTimeout(1500);
+print('rest: ' + (await here())); await page.screenshot({ path: '/tmp/x.png' }).catch((e) => print('' + e).slice(0, 80)); await t.snap('chart2');
+const k = page.locator('.oneClickHere button'); 
+if (await k.count()) { const b = await k.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 }); await page.waitForTimeout(400); print('at the key: ' + (await here())); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(1200); print((await page.evaluate(() => window.__oc.log.splice(0))).join('\n')); await t.snap('chart-placed'); }
