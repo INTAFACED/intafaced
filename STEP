@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Add a passkey'}).first().click(); await page.waitForTimeout(3000);
-await t.snap('passkey');
-const x = await page.locator('body').innerText(); const i = x.search(/passkey/i);
-return x.slice(0,900)+'\n---\n'+(await page.locator('button:visible, input:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.innerText||e.type||'').replace(/\n/g,' ').slice(0,40)))).slice(-14).join(' | ');
+await page.getByRole('button',{name:'Make my passkey'}).click(); await page.waitForTimeout(6000);
+await t.snap('passkey-made');
+let x = await page.locator('body').innerText();
+return x.slice(0,500)+'\n'+['Type your password','A passkey','Make my passkey','refused','couldn'].map(w=>w+':'+x.includes(w)).join(' ')+'\n'+(await page.locator('input:visible').evaluateAll(es=>es.map(e=>e.type+':'+e.name)));
