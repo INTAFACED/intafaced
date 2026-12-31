@@ -1,8 +1,0 @@
-const n = kit.phone().length;
-const said = await t.ask('alert me when ETH hits 3050').catch((e) => String(e).slice(0, 700));
-await page.keyboard.press('Enter');
-await page.waitForTimeout(3000);
-const after = (await page.evaluate(() => document.body.innerText)).slice(-900);
-await kit.price('ETH', 3060);
-for (let i = 0; i < 50 && kit.phone().length === n; i++) await page.waitForTimeout(500);
-return { said: String(typeof said === 'string' ? said : JSON.stringify(said)).slice(0, 1200), after, phone: kit.phone().slice(n) };
