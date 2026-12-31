@@ -55,7 +55,17 @@ function Receipt({
     </section>
   );
 }
-function Return({ sales, line, code }: { sales: TillPart['sales']; line: Came; code: string }): JSX.Element | null {
+function Return({
+  sales,
+  line,
+  code,
+  asking,
+}: {
+  sales: TillPart['sales'];
+  line: Came;
+  code: string;
+  asking: boolean;
+}): JSX.Element | null {
   const { busy, bad, run } = useOne(),
     doing = useKnown(sales.doing),
     [sent, send] = useState(false);
@@ -65,7 +75,7 @@ function Return({ sales, line, code }: { sales: TillPart['sales']; line: Came; c
     <>
       <div className="till-return">
         <Hold
-          off={!!busy}
+          off={!!busy || asking}
           go={() =>
             void run('back', async () => {
               if ('how' in line && line.how === 'card') {
@@ -80,7 +90,7 @@ function Return({ sales, line, code }: { sales: TillPart['sales']; line: Came; c
             })
           }
         >
-          {busy ? (doing ?? 'Checking…') : 'Hold to refund ' + cash(line.left)}
+          {busy ? (doing ?? 'Checking…') : asking ? 'Checking…' : 'Hold to refund ' + cash(line.left)}
         </Hold>
       </div>
       {bad ? <p role="alert">{bad}</p> : null}
@@ -91,7 +101,8 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
   const status = useLive(sales.sale(code)),
     morning = useLive(sales.morning),
     now = useNow();
-  if (status.is !== 'known') return <Checking loading={status.is === 'loading'} />;
+  // What was read last stays on the page while it is read again. Only what somebody would hold waits for the answer.
+  if (!('value' in status)) return <Checking loading={status.is === 'loading'} />;
   const { offer, came } = status.value,
     // The one that paid for it stands first. Whatever else came for the same sale stands under it, and can go back as well.
     line = came.find((c) => !c.stray),
@@ -107,7 +118,11 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
           <button className="press" onClick={() => to('')}>
             Take another payment
           </button>
-          {morning.is === 'known' ? <Return sales={sales} line={line} code={code} /> : <Checking loading={morning.is === 'loading'} />}
+          {'value' in morning ? (
+            <Return sales={sales} line={line} code={code} asking={morning.is !== 'known' || status.is !== 'known'} />
+          ) : (
+            <Checking loading={morning.is === 'loading'} />
+          )}
         </>
       ) : line || offer.paid ? (
         <p role="status">Confirming payment…</p>
@@ -128,7 +143,9 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
       {others.map((c) => (
         <div key={c.id}>
           {c.final ? <Receipt line={c} at={c.at} extra /> : <p role="status">{cash(c.amount)} more is coming in for this sale.</p>}
-          {c.final && morning.is === 'known' ? <Return sales={sales} line={c} code={code} /> : null}
+          {c.final && 'value' in morning ? (
+            <Return sales={sales} line={c} code={code} asking={morning.is !== 'known' || status.is !== 'known'} />
+          ) : null}
         </div>
       ))}
     </>
@@ -137,7 +154,19 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
 
 type How = 'card' | 'wallet';
 /** Two ways to pay, each with what it leaves them, and one yes for the one they chose. */
-function Pay({ sales, page, until, plug }: { sales: TillPart['sales']; page: Page; until: number; plug: Plug }): JSX.Element {
+function Pay({
+  sales,
+  page,
+  until,
+  plug,
+  asking: again,
+}: {
+  sales: TillPart['sales'];
+  page: Page;
+  until: number;
+  plug: Plug;
+  /** The sale is being read again: it stays here, and nothing is sent until that is answered. */ asking: boolean;
+}): JSX.Element {
   const { busy, bad, run } = useOne(),
     doing = useKnown(sales.doing),
     [sent, send] = useState(false);
@@ -161,7 +190,7 @@ function Pay({ sales, page, until, plug }: { sales: TillPart['sales']; page: Pag
     of = { card: afterSays(lies('spending'), page.amount), wallet: afterSays(lies('wallet'), page.amount) };
   // Settled once, so that no other way slips under a finger that already holds: a card that goes away is said, never swapped.
   if (!picked && !asking && !reading) pick(card && (!of.card.short || of.wallet.short) ? 'card' : 'wallet');
-  const off = !!busy || !picked || of[picked].short || (picked === 'card' && !card);
+  const off = !!busy || again || !picked || of[picked].short || (picked === 'card' && !card);
   if (sent) return <p role="status">Checking payment…</p>;
   return (
     <>
@@ -204,7 +233,7 @@ function Pay({ sales, page, until, plug }: { sales: TillPart['sales']; page: Pag
           })
         }
       >
-        {busy ? (picked === 'card' ? 'Checking…' : (doing ?? 'Checking…')) : 'Hold to pay ' + cash(page.amount)}
+        {busy ? (picked === 'card' ? 'Checking…' : (doing ?? 'Checking…')) : again ? 'Checking…' : 'Hold to pay ' + cash(page.amount)}
       </Hold>
       {bad ? <p role="alert">{bad}</p> : null}
     </>
@@ -223,7 +252,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
   const read = useLive(sales.page(code)),
     mine = useLive(sales.morning),
     now = useNow();
-  if (read.is !== 'known') return <Checking loading={read.is === 'loading'} />;
+  if (!('value' in read)) return <Checking loading={read.is === 'loading'} />;
   const page = read.value;
   if (page.code !== code || page.kind !== 'sale' || !page.dueAt || !cents(page.amount))
     return (
@@ -233,7 +262,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
     );
   const shop = page.shop ?? (page.leader.handle ? '@' + page.leader.handle : 'Shop'),
     until = Date.parse(page.dueAt),
-    paid = mine.is === 'known' ? mine.value.buys.filter((b) => b.code === code).flatMap((b) => b.payments) : [],
+    paid = 'value' in mine ? mine.value.buys.filter((b) => b.code === code).flatMap((b) => b.payments) : [],
     line = paid.find((p) => p.final && p.state === 'paid' && p.why !== 'stray'),
     short = paid.find((p) => p.why === 'money');
   return (
@@ -245,7 +274,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
         </h2>
       </header>
       <Ticket title={page.title} amount={page.amount} />
-      {mine.is !== 'known' ? (
+      {!('value' in mine) ? (
         <Checking loading={mine.is === 'loading'} />
       ) : line ? (
         <Receipt line={line} at={line.paidAt} buyer>
@@ -269,7 +298,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
       ) : page.shut ? (
         <p>This payment isn’t available.</p>
       ) : (
-        <Pay sales={sales} page={page} until={until} plug={plug} />
+        <Pay sales={sales} page={page} until={until} plug={plug} asking={read.is !== 'known' || mine.is !== 'known'} />
       )}
       <details>
         <summary>Details</summary>
