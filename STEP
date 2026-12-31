@@ -1,5 +1,6 @@
-const s = globalThis.__second; const p = s.page;
-await s.go('/money'); await p.waitForTimeout(1500);
-await p.getByRole('button',{name:/Choose a name/}).first().click(); await p.waitForTimeout(1500);
-await s.snap('name');
+const s = globalThis.__second; const sp = await kit.sameAt('phone', s, s.who); globalThis.__sp = sp; const p = sp.page;
+await sp.go('/money'); await p.waitForTimeout(2500);
+await p.getByRole('button',{name:/Choose a name/}).first().click(); await p.waitForTimeout(2000);
+await sp.snap('second-name');
+print((await p.locator('.sh').last().innerText().catch(()=>'')).slice(0,800));
 print(await kit.pressable(p));
