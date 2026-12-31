@@ -1,1 +1,4 @@
-return (await page.locator('body').innerText()).slice(0,2500)
+await page.getByText('Everything you can do').first().click();
+await t.draws(5);
+await t.snap('everything');
+return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,3500)
