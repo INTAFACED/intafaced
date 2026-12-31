@@ -1,10 +1,8 @@
 globalThis.P = print;
-const st = (await O.keep()).state; st.cookies = st.cookies.filter(c=>c.name!=='ifc_rt'); st.origins = [];
-globalThis.N = await kit.openTester({ size:'phone', state: st, credentials: creds.filter(c=>c.userName==='wallet'), shotName:(x)=>`newphone-${x}.webp` }); N.address = O.address; await wire(N.ctx); await wrap(N.ctx); await wrap(F1.ctx); await wrap(F2.ctx); await wrap(HEIR.ctx); await N.page.addInitScript(() => { window.__links = []; navigator.share = async (x) => { window.__links.push(x.url); }; }); await kit.comeIn(N, O.who);
-const r = N.page; await mine(r); await k(r).locator('button',{hasText:'I lost my main key'}).last().click(); await r.waitForTimeout(5000);
-print('1', await say(r, 900)); await N.snap('1-lost');
-await k(r).getByRole('button',{name:'Make a new main key'}).click(); await r.waitForTimeout(8000);
-print('2', await say(r, 900)); await N.snap('2-newkey');
-await k(r).getByRole('button',{name:/Send my link/}).click(); await r.waitForTimeout(1500);
-globalThis.link = await r.evaluate(()=>window.__links[0]); print('link', String(link).replace(/0x[0-9a-fA-F]{40}/g,'0x…'));
-const f = F1.page; await f.goto(link); await f.waitForTimeout(8000); print('ANA', (await f.locator('.k-set, .k-friend, [role=dialog]').last().innerText()).slice(0,1100).replace(/\n+/g,' / ')); print(await btns(f)); await F1.snap('1');
+globalThis.fs = async (t, n=900) => (await t.page.locator('.k-set, .k-friend, [role=dialog]').last().innerText()).slice(0,n).replace(/\n+/g,' / ');
+const f = F1.page; const n0 = signs.length;
+await cutOn(f,'protectedAccount\\.vouch');
+await hold(f, f, /I heard them read/); await f.waitForTimeout(5000); print('ANA 1', await fs(F1), 'card', await card(f), await cutOff(f), signs.slice(n0)); await F1.snap('2');
+const h = f.getByRole('button',{name:/I heard them read|Try again|Hold/}).last(); if (await h.count()) { await cutOn(f,'protectedAccount\\.vouch'); await hold(f, f, /I heard them read|Hold/); await f.waitForTimeout(7000); print('ANA 2', await fs(F1), await cutOff(f), signs.slice(n0)); }
+const g = F2.page; await g.goto(link); await g.waitForTimeout(7000); await hold(g, g, /I heard them read/); await g.waitForTimeout(4000); if (await card(g)) { await g.waitForTimeout(1000); await hold(g, g, /I heard them read/); await g.waitForTimeout(3000); } print('BEN', await fs(F2), signs.slice(n0)); await F2.snap('1');
+await N.page.waitForTimeout(3000); print('NEW PHONE', await say(N.page, 700)); await N.snap('3-signed');
