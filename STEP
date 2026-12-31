@@ -1,6 +1,6 @@
-await page.getByRole('button', { name: 'Stop it' }).click();
-await page.waitForTimeout(3000);
-const h = page.getByRole('button', { name: /Hold to stop/ });
+await page.getByRole('button', { name: /Make certain/ }).click();
+await page.waitForTimeout(4000);
+const h = page.getByRole('button', { name: /^Hold to/ });
 if (await h.count()) { await h.first().hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); }
-await page.waitForTimeout(8000); await t.snap('stopping');
-return { text: (await page.locator('body').innerText()).match(/[^\n]*(top|final|Stop|second|minute)[^\n]*/gi)?.slice(0,30), press: await kit.pressable(page) };
+await page.waitForTimeout(12000); await t.snap('certain');
+return { time: new Date().toISOString(), text: (await page.locator('body').innerText()).match(/[^\n]*(Stopped|final|certain|second|minute|wallet)[^\n]*/gi)?.slice(0,30), press: await kit.pressable(page) };
