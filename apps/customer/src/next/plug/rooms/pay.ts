@@ -7,6 +7,7 @@ export interface Terms {
   minor: string;
 }
 export interface TillBill extends Terms {
+  heldMinor?: string | undefined;
   state: 'open' | 'checking' | 'paid' | 'refunded' | 'partially_refunded' | 'partially_paid' | 'review' | 'declined' | 'expired';
   mine: boolean;
   seller: boolean;
@@ -26,7 +27,7 @@ export interface ShopCode {
   amount: string | null;
 }
 export interface PayTarget {
-  kind:'bank'|'bill'|'person'|'address'|'shop'|'unknown';
+  kind:'bank'|'bill'|'person'|'address'|'shop'|'checkout'|'unknown';
   value:string;
   account?:Destination;
   shop?:ShopCode;

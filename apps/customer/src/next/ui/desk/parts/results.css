@@ -1,0 +1,35 @@
+.summit {
+  & .resultsPick {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 28px;
+    padding: 0 12px;
+    overflow: auto hidden;
+    font-size: var(--sm);
+    white-space: nowrap;
+  }
+  & .resultsPick > .tabs {
+    flex: 1 0 auto;
+  }
+  & .resultsPick > select {
+    flex: none;
+    max-width: 116px;
+    height: 22px;
+  }
+  & .resultsSums {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: 0 22px;
+    padding: 4px 12px;
+  }
+  & .resultsSums .pair small {
+    margin-inline-start: 5px;
+  }
+  & .resultsNotes {
+    padding: 2px 12px 6px;
+    font-size: var(--sm);
+    white-space: normal;
+  }
+}

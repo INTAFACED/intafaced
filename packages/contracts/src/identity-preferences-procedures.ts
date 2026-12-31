@@ -10,6 +10,7 @@ import {
   identitySafeMoneyInputSchema,
   identitySafeMoneySchema,
 } from './identity-safe-money.js';
+import { setupChartsPreferenceSchema, setupDesksPreferenceSchema, setupSettingsPreferenceSchema } from './setup-preferences.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
@@ -21,6 +22,9 @@ export const preference = z.union([
   tokenWatchlistPreferenceSchema,
   addressWatchesPreferenceSchema,
   safeMoneyPreferenceSchema,
+  setupDesksPreferenceSchema,
+  setupChartsPreferenceSchema,
+  setupSettingsPreferenceSchema,
 ]);
 
 export const IDENTITY_PREFERENCES_GET = defineProcedure({
@@ -59,6 +63,9 @@ export const storedPreference = z.union([
   tokenWatchlistPreferenceSchema.extend({ outcome: stored }).strict(),
   addressWatchesPreferenceSchema.extend({ outcome: stored }).strict(),
   safeMoneyPreferenceSchema.extend({ outcome: stored }).strict(),
+  setupDesksPreferenceSchema.extend({ outcome: stored }).strict(),
+  setupChartsPreferenceSchema.extend({ outcome: stored }).strict(),
+  setupSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
 ]);
 
 export const IDENTITY_PREFERENCES_SET = defineProcedure({
