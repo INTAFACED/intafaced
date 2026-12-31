@@ -1,6 +1,4 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-const close = page.getByRole('button',{name:'Close'}); if (await close.count()) await close.first().click().catch(()=>{});
-await page.getByRole('button',{name:/^Desk/}).first().click();
-await t.draws(60);
+await page.getByRole('button',{name:'Open the desk'}).click();
+await t.draws(90);
 await t.snap('c-desk');
-return { url: page.url(), pressable: await kit.pressable(page) };
+return { url: page.url(), pressable: (await kit.pressable(page)).slice(0,3500) };
