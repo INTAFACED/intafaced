@@ -1,6 +1,6 @@
 /** The lists behind a person's money, each from the service that keeps it: the exchange, the networks their wallet uses, and Spending. */
 import { BANK_OWN_MOVES_LIST } from '@intafaced/contracts/bank-own-moves-procedures';
-import { BANK_SPENDING_LIST } from '@intafaced/contracts/bank-spending-procedures';
+import type { BANK_SPENDING_LIST } from '@intafaced/contracts/bank-spending-procedures';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { ExplorerAddressTxsPage } from '@intafaced/contracts/indexer-procedures';
 import { exactUnits } from '../../../features/protocol/wallet/transfer';
@@ -242,7 +242,14 @@ const ownMoves = mine('money-own-moves', (signal) => api.read().call(BANK_OWN_MO
 
 type Said = ProcedureOutput<typeof BANK_SPENDING_LIST>;
 type Spent = Pick<Said, 'more'> & { readonly rows: readonly Moved[] };
-const spentRows = mine('money-spent', (signal) => api.read().call(BANK_SPENDING_LIST, undefined, { signal }), 15_000);
+const spentRows = mine(
+  'money-spent',
+  async (signal) => {
+    const asked = await import('@intafaced/contracts/bank-spending-procedures');
+    return api.read().call(asked.BANK_SPENDING_LIST, undefined, { signal });
+  },
+  15_000,
+);
 /** What a payment from Spending reads like comes in a file of its own, and only for whoever has one. */
 export const spentWords = later(() => import('./spent'));
 const spentHere = spentWords.live(({ spentOf }) => still({ is: 'known', value: spentOf, at: 0 }));
