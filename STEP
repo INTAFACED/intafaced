@@ -1,7 +1,10 @@
 const S = kit.wait; const p = page;
-W.again = async () => { for (const n of ['Back', 'Close', 'Done']) { const b = p.getByRole('button', { name: n, exact: true }).last(); if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); await S(800); break; } }
-  if (!(await p.getByPlaceholder('Their @handle').count())) { await p.getByRole('button', { name: /Pay somebody|@trader_05a6005f10eb/ }).first().click(); await S(1200); }
-  const f = p.getByPlaceholder('Their @handle').first(); if (await f.count()) { await f.fill('@' + W.handle); await S(1200); } };
-await p.waitForTimeout(3000); print(await W.text(p, 200)); W.net = [];
-await W.again(); print(await W.fin(400, 'd-400')); await S(3000); print(JSON.stringify(W.net)); W.net = [];
-await W.again(); print(await W.fin(1, 'e-1-more')); print(JSON.stringify(W.net));
+print(JSON.stringify(await p.locator('input:visible').evaluateAll((a) => a.map((x) => [x.placeholder, x.getAttribute('aria-label'), x.value, x.closest('label')?.innerText?.slice(0, 20) ?? '']))));
+W.amount = async (much) => { const all = p.locator('input[placeholder="0"]:visible'); await all.last().fill(String(much)); await S(1300); };
+W.go = async (much, name) => { await W.amount(much);
+  const b = p.getByRole('button', { name: /^Review/ }).last(); if (!(await b.count())) return 'no review: ' + (await W.text(p, 420));
+  print('review ' + (await b.isDisabled() ? 'OFF' : 'on')); await b.click({ timeout: 2500 }).catch(() => print('not pressed')); await S(1500); await t.snap(name + '-review'); const read = await W.text(p, 330);
+  if (await p.getByRole('button', { name: /old to/ }).count()) { await W.hold(p, /old to/); await S(3500); } else print('nothing to hold');
+  await t.snap(name); return 'REVIEW ' + read + ' ## AFTER ' + (await W.text(p, 330)); };
+W.net = []; print(await W.go(400, 'd-400')); print(JSON.stringify(W.net)); W.net = [];
+await W.again(); print(await W.go(1, 'e-1-more')); print(JSON.stringify(W.net));
