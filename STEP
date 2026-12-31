@@ -1,9 +1,5 @@
-await t.go('/lab'); await page.waitForTimeout(2500);
-await t.snap('lab-frozen');
-let x = await page.locator('main, body').first().innerText();
-const i = x.search(/Trading by itself|What traded by itself/);
-const head = x.slice(i, i+500);
-await page.locator('main button', { hasText: /On BTC · (Over|Stopped|Trading|Holds|Waits)/ }).first().click(); await page.waitForTimeout(2500);
-await t.snap('run-frozen');
-x = await page.locator('main, body').first().innerText();
-return head + '\n=====\n' + x.slice(0,2200) + '\n---\n' + (await page.locator('main button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,500);
+await page.getByRole('button',{name:'Frozen'}).first().click().catch(()=>{}); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Open it again'}).first().click(); await page.waitForTimeout(2500);
+await t.snap('open-again');
+let x = await page.locator('body').innerText(); const i=x.indexOf('Everything is frozen');
+return x.slice(i, i+700)+'\n---\n'+(await page.locator('button:visible, input:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.innerText||e.type||'').replace(/\n/g,' ').slice(0,40)))).join(' | ').slice(0,900);
