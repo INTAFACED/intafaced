@@ -1,12 +1,7 @@
-const b = page.getByRole('button', { name: /Hold to sell/ });
-await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-const seen = [];
-for (let i = 0; i < 12; i++) {
-  await page.waitForTimeout(3000);
-  const x = await page.locator('body').innerText(); const j = x.lastIndexOf('Sell 0.5');
-  const s = x.slice(j, j+500).replace(/\n+/g,' | ');
-  if (seen.at(-1) !== s) seen.push(s);
-  if (/take this back/.test(s)) break;
-}
-await t.snap('wallet-now');
-return seen;
+const ph = await home('phone'); const pg = ph.page;
+await ph.go('/money');
+await pg.getByRole('button', { name: /^Sell 0\.5 ETH/ }).click({ timeout: 20000 });
+await pg.waitForTimeout(3000);
+await ph.snap('ph-wallet-traded');
+const b = await pg.locator('body').innerText(); const i = b.lastIndexOf('Sell 0.5 ETH');
+return { t: b.slice(i, i+600).replace(/\n+/g,' | ') };
