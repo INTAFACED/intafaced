@@ -169,20 +169,6 @@ export function accountOf(
   };
 }
 
-/**
- * Whether the account ever named one of these wallets to help it or to inherit it, and didn't become theirs by that. Its owner can name any wallet for
- * every day, so for somebody who came as a friend that shows nothing.
- */
-export function cameToHelp({ changes }: ProtectedAccountView, wallets: readonly (string | null)[]): boolean {
-  const theirs = (address: string | null): boolean => wallets.some((one) => same(address, one));
-  let helps = false;
-  for (const one of changes.toReversed()) {
-    if ((one.what === 'guardians' && one.guardians.some(theirs)) || (one.what === 'heir' && theirs(one.heir))) helps = true;
-    if (one.what === 'taken' && theirs(one.owner)) helps = false;
-  }
-  return helps;
-}
-
 type Coins = ReturnType<typeof coinsBy>;
 type Who = (address: string) => Someone;
 export const smallest = (name: string): string => `smallest units of ${name}`;

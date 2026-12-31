@@ -881,6 +881,22 @@ describe('whom one helps', () => {
     expect(said).toContain('Nora');
     expect(said).toContain(address);
   });
+  // Catches: an account that somebody else put onto their list, that names nobody of theirs, and no way to be rid of it.
+  it('says of one that is only on their list that nobody knows it as theirs, and takes it off when they say it twice', async () => {
+    const drop = vi.fn(async () => true as const),
+      only = { guardian: false, heir: false },
+      press = (says: string) => act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === says)!.click());
+    // Whatever goes on there is none of their business.
+    const said = await show({ helps: friend({ now: 9, heir: { ...heir, opens: 1 } }, only), drop }, 'helped');
+    expect(said).toContain('We don’t know this as yours');
+    expect(said).not.toMatch(/one press|you help|you are the heir|Ask for the account/);
+    await press('Take it off my list');
+    expect(drop).not.toHaveBeenCalled();
+    await press('Yes, take it off my list');
+    expect(drop).toHaveBeenCalledExactlyOnceWith(address);
+    // A friend can stop helping too.
+    expect(await show({ helps: friend({}, { guardian: true, heir: false }) }, 'helped')).toMatch(/take it off my list/i);
+  });
   // Catches: an heir who is told that they bring somebody back and sign for a new key. They never can.
   it('tells an heir what an heir does', async () => {
     expect(await show({ helps: is([]) }, 'helped', vi.fn(), address)).toContain('gets it when they are gone');
