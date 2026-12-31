@@ -1,6 +1,7 @@
-await t.page.getByRole('button',{name:/Wallet orders/}).click();
-await t.draws(40);
-await t.page.getByRole('button',{name:/0 of 12 done, next/}).click();
-await t.draws(60);
-const b = await t.page.locator('body').innerText(); print(b.slice(-900).replace(/\n+/g,' · '));
-await t.snap('order-open');
+const p = await home('phone'); await p.draws(30);
+await p.page.getByRole('button',{name:/Wallet orders/}).click();
+await p.draws(40);
+await p.page.getByRole('button',{name:/0 of 12 done, next/}).click();
+await p.draws(60);
+const b = await p.page.locator('body').innerText(); print(b.slice(-900).replace(/\n+/g,' · '));
+await p.snap('order-open');
