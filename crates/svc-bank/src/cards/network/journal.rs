@@ -103,7 +103,7 @@ fn answer(e: &Event<'_>, row: &Row) -> Option<Json> {
 fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusal> {
     let row = with(d.store(), |c| {
         c.query_opt(
-            "SELECT event_id,hold,capture,release,refund,body,purchase FROM bank.card_notices
+            "SELECT event_id,hold,capture,release,refund,body,purchase,held FROM bank.card_notices
         WHERE card_id=$1::text::uuid AND NOT done",
             &[&card.id],
         )
@@ -145,6 +145,31 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusa
                     c.execute("UPDATE bank.card_notices SET hold=0, held=0,closed=true, reason=$2,done=true WHERE event_id=$1 AND NOT done",
                     &[&id,&why]).map(|_|()).map_err(|x|pg(&x))
                 });
+            }
+        }
+        if matches!(step, CardStep::Release | CardStep::Capture)
+            && state.book.by_key(&key).is_none()
+        {
+            let after: i64 = row.get(7);
+            let release: i64 = row.get(3);
+            let expected = after
+                + units
+                + if step == CardStep::Capture {
+                    release
+                } else {
+                    0
+                };
+            if !super::backing::covers(
+                &state.book,
+                &card.user_id,
+                &card.asset_id,
+                &purchase,
+                cents(expected),
+            ) {
+                return Err(crate::partner::refuse(
+                    "bank.partner_unset",
+                    "Waiting for this purchase's reservation to be restored.",
+                ));
             }
         }
         state.card_move(&key, step, &card.user_id, &card.asset_id, amount, d.now())?;
