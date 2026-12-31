@@ -1,3 +1,5 @@
-await page.getByRole('tab',{name:'Results'}).or(page.getByRole('button',{name:'Results',exact:true})).or(page.getByText('Results',{exact:true})).first().click(); await t.draws(30); await page.waitForTimeout(3000); await t.snap('results');
-const txt = await page.locator('body').innerText();
-const a = txt.indexOf('Closed trades'); return txt.slice(a, a+1800).split('\nOrder\nCross')[0];
+await page.getByText('By side',{exact:true}).first().click(); await t.draws(20); await t.snap('byside');
+const rows = async () => { const x = await page.locator('body').innerText(); const a = x.indexOf('Closed trades'); return x.slice(a, a+1500).split('\nOrder\nCross')[0]; };
+const before = await rows();
+const btns = await page.getByRole('button').evaluateAll(els => els.map(e => (e.getAttribute('aria-label')||e.textContent.trim())+' |'+e.className).filter(s => /^\d|trade|Long|Short/i.test(s)));
+return {before: before.slice(before.indexOf('By hour opened')), btns};
