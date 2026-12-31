@@ -26,7 +26,7 @@ PEM
 for k in 1 2 3; do docker run -d -p 127.0.0.1:854$k:8545 ghcr.io/foundry-rs/foundry:v1.5.1 "anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --accounts 10 --balance 10000 --block-base-fee-per-gas 0 --silent" >/dev/null; done
 for k in 1 2 3; do timeout 60 bash -c "until curl -sf -X POST -H 'content-type: application/json' --data '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_chainId\"}' http://127.0.0.1:854$k; do sleep 0.2; done" >/dev/null; done
 cd services/svc-protocol
-export NO_URGENT=1; [ "$MACHINE" -gt 2 ] && exit 0; N=25
+export NO_URGENT=1 BEHIND_IT=1; [ "$MACHINE" -gt 2 ] && exit 0; N=25
 export EVERYDAY=test
 one() { SEED=$1 RUNS=$2 BEHIND=$3 REQUIRE_EVM_CHAIN=1 PROTOCOL_RPC_URL=http://127.0.0.1:854$4 STORY=$O/$5.log timeout $7 pnpm exec vitest run src/keeper/random.test.ts -t "$6" > $O/$5.txt 2>&1; }
 R=1; B=${N:-80}; T='forgets or holds up'; export LOST=1
