@@ -522,7 +522,7 @@ export function createSending(deps: SendingDeps) {
         (one.is === 'left' || one.is === 'asking' || one.doubt) &&
         (one.is === 'asking' || at - (one.sentAt ?? one.at) < AGAIN_MS + (one.doubt ? WALLET_MS : 0)),
     );
-    if (own) {
+    if (own && !(own.is === 'over' && own.count === null && own.sentAt !== null)) {
       // Their wallet had sent exactly this before, maybe from another device, and turned a second one away.
       const isTold = own.is === 'over' && own.count === null && own.sentAt !== null;
       return { words: own.is === 'left' ? 'already went this way' : 'got no answer', at: own.sentAt ?? own.at, isTold };
