@@ -1,3 +1,4 @@
 const run=async(n,f)=>{const s=Date.now(); print(n,String(await f().catch(no)).slice(0,430),((Date.now()-s)/1000).toFixed(0)+" s");};
-await run('LONG ETH',async()=>JSON.stringify(await t.long('ETH',100,{stop:false}))); globalThis.PH=await home('phone').catch(e=>(print('home',no(e).slice(0,60)),PH)); globalThis.q=PH.page; q.setDefaultTimeout(9000);
-await freeze().catch(e=>print(no(e))); await home().catch(e=>print('home',no(e).slice(0,60))); globalThis.PH=await home('phone').catch(e=>(print('home',no(e).slice(0,60)),PH)); globalThis.q=PH.page; q.setDefaultTimeout(9000); print(page.url(),q.url());
+const coin=async(w)=>{ await q.goto('/coin/ETH'); await kit.wait(2500); await q.getByRole('button',{name:w,exact:true}).last().click(); await kit.wait(1500); await q.locator('input[inputmode=decimal]').last().fill('50').catch(()=>{}); await kit.wait(1500); return (await body(q)).slice(-330); };
+await run('PHONE BUY',()=>coin('Buy')); await PH.snap('1-phone-buy'); await run('PHONE LONG',()=>coin('Long')); await PH.snap('2-phone-long');
+await q.goto('/money'); await kit.wait(2000); await q.getByRole('button',{name:'Send',exact:true}).first().click(); await kit.wait(1500); print('SEND',await dl()); await PH.snap('3-phone-send');
