@@ -1,4 +1,0 @@
-const s = globalThis.shop.page; const css = '.till-today ul{list-style:none}';
-await s.addStyleTag({ content: css }); await s.waitForTimeout(300); await globalThis.shop.snap('t4-list');
-await s.setViewportSize({ width: 402, height: 874 }); await s.goto(kit.PUBLIC + '/my/till'); await s.locator('.till-again button').first().waitFor({ timeout: 15000 }); await s.waitForTimeout(1200); await s.addStyleTag({ content: css }); await globalThis.shop.snap('t4-narrow');
-return JSON.stringify(await s.locator('.till-again button').evaluateAll((a) => a.map((b) => [b.textContent, Math.round(b.getBoundingClientRect().height)]))) + ' wide ' + await s.evaluate(() => document.documentElement.scrollWidth);
