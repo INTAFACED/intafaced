@@ -84,7 +84,7 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
       looked++;
       const owed = await promisesKnow(w.me, () => sum(w.me, w.life));
       if (owed.length) say(`  THE RECEIPTS SAY SOMETHING ELSE  ${owed.join('; ')}`);
-      const app = await appKnows(w.me, s, { ask: async () => (s.parts.savings ? w.me.saves('/overview') : null) });
+      const app = await appKnows(w.me, () => sum(w.me, w.life), { ask: async () => (s.parts.savings ? w.me.saves('/overview') : null) });
       if (app.wrong.length) {
         say(`  THE APP SAYS SOMETHING ELSE  ${app.wrong.join('; ')}`);
         print(`  its own words then: ${app.words}`);
