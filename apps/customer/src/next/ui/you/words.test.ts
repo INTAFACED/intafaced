@@ -72,7 +72,17 @@ describe('what we tell somebody', () => {
     expect(pushReady).toContain('turn on alerts on this device below');
     expect(reachOf(notYet)).not.toContain('alerts on this device');
     const deviceOnly = reachOf([way('app', 'on'), way('email', 'off'), way('push', 'on', true), way('sms', 'off'), way('telegram', 'off')]);
-    expect(deviceOnly).toContain('On this device you hear only of a bare trade or a near forced close, and of nothing else.');
+    expect(deviceOnly).toContain('On this device you hear of a trade in danger, also with the app closed.');
+    const about = (['orders', 'price_alerts'] as const).map((id) => ({
+      id,
+      words: '',
+      can: ['push' as const],
+      on: ['push' as const],
+      always: false,
+    }));
+    const phone = [way('app', 'on'), way('push', 'on', true)];
+    expect(reachOf(phone, true, about)).toContain('you hear of a trade in danger, orders that fill and your alerts,');
+    expect(reachOf(phone, true, [{ ...about[0]!, on: [] }, about[1]!])).toContain('you hear of a trade in danger and your alerts,');
     expect(deviceOnly).not.toMatch(/reaches you|nothing reaches/);
     const chat = reachOf([...none, way('telegram', 'on')]);
     expect(chat).toContain(
@@ -89,7 +99,7 @@ describe('what we tell somebody', () => {
       way('telegram', 'on'),
     ]);
     expect(mailAndDevice).toMatch(
-      /reaches you by mail too\. Nothing comes by text message\. On this device you hear only of a bare trade or a near forced close, and of nothing else\. On Telegram you hear of/,
+      /reaches you by mail too\. Nothing comes by text message\. On this device you hear of a trade in danger, also with the app closed\. On Telegram you hear of/,
     );
   });
 });
