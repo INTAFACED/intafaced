@@ -1,6 +1,5 @@
 const b = globalThis.b, p = b.page;
-await b.out(500);
-await p.goto('https://app.local-test.invalid/pay/3dpbWcY29BfRalVq'); await p.waitForTimeout(6000);
-await b.snap('b-buy');
+await p.getByRole('button',{name:/^Use a wallet made here/}).click(); await p.waitForTimeout(5000);
+await b.snap('b-wallet');
 const txt=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
-return txt.slice(0,900)+'\n'+(await kit.pressable(p)).slice(0,900);
+return txt.slice(100,1500)+'\n'+(await kit.pressable(p)).slice(0,900);
