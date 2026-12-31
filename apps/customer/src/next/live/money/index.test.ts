@@ -2256,6 +2256,7 @@ describe('whose money it is', () => {
       },
     ];
     const its = (spent: unknown) => {
+      w.readings.clear();
       w.answers.set('next-money-spaces:ann', ok([{ assetId: 'USDC', balance: '85.5', heldAt }]));
       w.answers.set('next-money-partner-holds:ann', ok({ held: true }));
       w.answers.set('next-money-own-moves:ann', ok([]));
@@ -2268,7 +2269,7 @@ describe('whose money it is', () => {
       if (!('value' in now)) throw new Error(now.is);
       return {
         lines: now.value.lines.map((one) => [one.id, one.words, one.amount, one.state]),
-        missing: [...now.value.coming, ...now.value.gaps],
+        missing: [...(now.value.coming ?? []), ...(now.value.gaps ?? [])],
       };
     };
     its(ok({ rows, more: false }));

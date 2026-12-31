@@ -1,6 +1,7 @@
 /** The lists behind a person's money, each from the service that keeps it: the exchange, the networks their wallet uses, and Spending. */
 import { BANK_OWN_MOVES_LIST } from '@intafaced/contracts/bank-own-moves-procedures';
 import { BANK_SPENDING_LIST } from '@intafaced/contracts/bank-spending-procedures';
+import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { ExplorerAddressTxsPage } from '@intafaced/contracts/indexer-procedures';
 import { exactUnits } from '../../../features/protocol/wallet/transfer';
 import { APP_CHAIN_ID, createExplorerApi, nativeCurrency, networkLabel } from '../../../features/protocol/plain';
@@ -237,14 +238,15 @@ export function landedIn(get: Get, left: readonly Left[]): { readonly has: Reado
 
 const ownMoves = mine('money-own-moves', (signal) => api.read().call(BANK_OWN_MOVES_LIST, { limit: 100 }, { signal }), 15_000);
 
+type Spent = ProcedureOutput<typeof BANK_SPENDING_LIST>;
 const paidFrom = mine('money-spent', (signal) => api.read().call(BANK_SPENDING_LIST, undefined, { signal }), 15_000);
 
 /** Where money is on its way and what came or left last, without the long lists of trades. Every list has to answer: otherwise "nothing is on its way" isn't known. */
 export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
   const { address } = get(owner);
   const none = { value: null, at: Date.now() };
-  const [own, till, filled, spent] =
-    spending(get) === null ? [none, none, none, none] : [ownMoves(get), intoSpending(get), credits(get), paidFrom(get)];
+  const [own, till, filled] = spending(get) === null ? [none, none, none] : [ownMoves(get), intoSpending(get), credits(get)];
+  const spent: Answer<Spent | null> = spending(get) === null ? none : paidFrom(get);
   const called = names(get);
   return all(
     [account.arrivals(get), account.deposits(get), account.withdrawals(get), departed(get), own, till, filled, spent],
