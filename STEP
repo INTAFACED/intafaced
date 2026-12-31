@@ -1,3 +1,4 @@
-await page.getByPlaceholder('0x…').last().fill('0x1111111111111111111111111111111111111111'); await page.waitForTimeout(3000);
-await t.snap('send-150b')
-return JSON.stringify(await kit.pressable(page)).slice(-600) + '\n' + (await page.locator('main').last().innerText()).slice(-1200)
+await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(6000);
+await t.snap('send-150-review')
+const all = await page.locator('body').innerText(); const i = all.indexOf('Review');
+return JSON.stringify(await kit.pressable(page)).slice(-600) + '\n----\n' + all.split('\n').filter(l=>/limit|day|\$150|leave|review|send|fee/i.test(l)).join('\n').slice(0,1500)
