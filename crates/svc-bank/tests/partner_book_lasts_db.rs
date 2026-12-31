@@ -4,6 +4,8 @@
     clippy::unwrap_used,
     clippy::panic,
     clippy::cast_possible_wrap,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
     reason = "a test"
 )]
 
@@ -13,12 +15,15 @@ use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::pg::Pool;
 use service_kit::time::Instant;
 use support::TestDb;
+use svc_bank::db::Store;
+use svc_bank::partner::custody::{Custody, Freeze, FreezeReading};
 use svc_bank::partner::desks::Purchase;
 use svc_bank::partner::journal::{Entry, Journal, Postgres, Unwritten};
 use svc_bank::partner::{
     AccountRef, CardStep, Funding, MoveRequest, MovesQuery, PaymentRequest, SendOutRequest, SentTo,
     TestPartner, card_holds_account, card_network_account, payouts_account,
 };
+use svc_bank::transfers::ports::MemoryIdentity;
 
 const T: Instant = Instant(1_700_000_000_000);
 
@@ -342,4 +347,105 @@ fn a_thousand_payments_through_lost_answers_and_restarts_add_up_to_the_cent() {
     );
     assert_eq!(db.count("SELECT count(*) FROM bank.partner_moves"), 1_001);
     assert_eq!(db.count("SELECT max(seq) FROM bank.partner_moves"), 1_001);
+}
+
+struct Running;
+impl Freeze for Running {
+    fn read(&self) -> Result<FreezeReading, String> {
+        Ok(FreezeReading {
+            posting_enabled: true,
+            cause: None,
+        })
+    }
+}
+
+/// One way out of free Spending, asked until the bank says yes or that the day is full. A copy that was behind is asked again.
+fn leaves(custody: &Custody<'_>, way: &str, n: usize) -> bool {
+    let main = AccountRef::main("ada", "USDC");
+    let pot = |id: String| AccountRef {
+        space_id: Some(id),
+        ..main.clone()
+    };
+    let (to, amount) = match way {
+        "friend" | "link" => (AccountRef::main(way, "USDC"), "150"),
+        "transfer" => (pot(format!("bank-pay:{n}")), "150"),
+        "bill" => (pot(format!("bill:{n}")), "1000"),
+        _ => (card_holds_account("USDC"), "150"),
+    };
+    let key = format!("{way}-{n}");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while std::time::Instant::now() < until {
+        let Some(held) = custody.bank_for("ada") else {
+            continue;
+        };
+        let asked = if way == "card" {
+            held.card_move(&key, CardStep::Hold, "ada", "USDC", amt(amount), T)
+        } else {
+            held.move_(
+                &MoveRequest {
+                    key: key.clone(),
+                    from: main.clone(),
+                    to: to.clone(),
+                    amount: amt(amount),
+                    payees: None,
+                },
+                T,
+            )
+            .map(|_| ())
+        };
+        match asked {
+            Ok(()) => return true,
+            Err(why) if format!("{why:?}").contains("daily_limit_exceeded") => return false,
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(5)),
+        }
+    }
+    panic!("{key} never got an answer");
+}
+
+#[test]
+fn many_at_once_on_two_copies_of_the_bank_get_no_more_than_one_day_has() {
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
+    let copies = [bank(&db), bank(&db)];
+    fund(&copies[0], "ada", "f", "9000").unwrap();
+    let store = Store::Pool(Pool::new(&db.url, 4));
+    let lock = MemoryIdentity::default();
+    let custody = copies.each_ref().map(|partner| Custody {
+        partner: Some(partner),
+        freeze: &Running,
+        lock: &lock,
+        store: &store,
+    });
+    let ways = ["friend", "card", "transfer", "link", "bill"];
+    let together = std::sync::Barrier::new(ways.len() * 4);
+    let went: Vec<(&str, bool)> = std::thread::scope(|s| {
+        let asked: Vec<_> = (0..4)
+            .flat_map(|n| ways.map(|way| (n, way)))
+            .map(|(n, way)| {
+                let (custody, together) = (&custody[n % 2], &together);
+                s.spawn(move || {
+                    together.wait();
+                    (way, leaves(custody, way, n))
+                })
+            })
+            .collect();
+        asked.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    let yes = |bill: bool| {
+        went.iter()
+            .filter(|(way, ok)| *ok && (*way == "bill") == bill)
+            .count()
+    };
+    assert_eq!(yes(false), 6, "six of $150 fit into $1,000: {went:?}");
+    assert_eq!(yes(true), 4, "bills count for themselves: {went:?}");
+    assert!(leaves(&custody[1], "bill", 4), "the fifth $1,000");
+    assert!(!leaves(&custody[0], "bill", 5), "the sixth is over $5,000");
+
+    // A copy that starts now reads the same sum: 9,000 less 900 and 5,000.
+    let fresh = bank(&db);
+    assert_eq!(
+        fresh.lock().book.amount(&AccountRef::main("ada", "USDC")),
+        amt("3100")
+    );
 }
