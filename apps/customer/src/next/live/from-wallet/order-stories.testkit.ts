@@ -411,6 +411,29 @@ const FORGOTTEN: (typeof SCENES)[number] = ({ of }) => {
   ];
 };
 
+/** An order goes out behind something that the network then forgets, or behind a number that nobody ever took. They go on with it somewhere else. */
+const BEHIND: (typeof SCENES)[number] = ({ of }) => {
+  const isGap = of([true, true, false]);
+  const wait = of([6_000, 60_000, 400_000]);
+  return [
+    { does: 'no blocks', for: 1_800_000, after: 100 },
+    ...(isGap
+      ? [{ does: 'the network counts one too many', for: 40_000, after: 100 } as const]
+      : [{ does: 'pay', tab: of([1, 2] as const), amount: '45', after: 21_000 } as const]),
+    { does: 'order', tab: 0, what: of([2, 3]), anyway: true, after: isGap ? 200 : 100 },
+    ...(isGap ? [] : [{ does: 'the network forgets', after: of([24_000, 34_000]) } as const]),
+    ...of<readonly Move[]>([
+      [],
+      [{ does: 'load anew', tab: 0, after: 34_000 }],
+      [{ does: 'sign out', tab: 0, back: 20_000, after: 34_000 }],
+    ]),
+    { does: 'go on', tab: of([0, 1, 2, 2]), which: 0, after: 24_000 + wait },
+    { does: 'a block', after: 30_000 },
+    { does: 'what it forgot comes back', after: of([1_000, 6_000]) },
+    ...[0, 1, 2].map((): Move => ({ does: 'a block', after: 3_000 })),
+  ];
+};
+
 type Makes = readonly (readonly [number, (of: Dice['of'], span: () => number) => Does])[];
 const OURS: Makes = [
   [2.5, (of, span) => ({ does: 'whoever hands in', how: of(['before', 'after', 'down', 'late', 'quiet', 'quiet'] as const), for: span() })],
@@ -498,7 +521,12 @@ export function storyOf(seed: number, wallet?: Wallet): Story {
   const own = diceOf(~seed);
   const [isTwice, isForgotten] = [own() < 0.06, own() < 0.06];
   const mine = <T>(all: readonly T[]): T => all[Math.floor(own() * all.length)]!;
-  const scene = isTwice ? TWICE({ is, of, tab: 0 }) : isForgotten && is === 'made' ? FORGOTTEN({ is, of: mine, tab: 0 }) : some;
+  // Seeds from before this scene go on playing what they did.
+  const late = diceOf(~seed ^ 0x5bd1e995);
+  const isBehind = seed >= 21_000_000 && late() < 0.1;
+  const other = <T>(all: readonly T[]): T => all[Math.floor(late() * all.length)]!;
+  const usual = isTwice ? TWICE({ is, of, tab: 0 }) : isForgotten && is === 'made' ? FORGOTTEN({ is, of: mine, tab: 0 }) : some;
+  const scene = isBehind ? BEHIND({ is, of: other, tab: 0 }) : usual;
   if (scene.length === 0) moves.push({ does: 'order', tab: 0, what: of([1, 2, 2, 3]), anyway: false, after: 100 });
   // What often goes wrong begins as somebody would meet it, and anything else can happen in between.
   for (const { after, ...it } of scene) {
