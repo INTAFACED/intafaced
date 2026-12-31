@@ -1,3 +1,0 @@
-await page.setViewportSize({width:1440,height:900}); await kit.wait(500); await t.snap('kept-laptop');
-await page.getByRole('button',{name:/@juno_94/}).first().click(); await kit.wait(1500); print(await page.locator('.gr-main').first().innerText()); await t.snap('kept-part');
-globalThis.ph=await home('phone'); await ph.go('/my/get-paid'); await kit.wait(3000); print('PHONE',(await ph.page.locator('body').innerText()).slice(0,700)); await ph.snap('kept-phone');
