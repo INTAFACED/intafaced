@@ -1,7 +1,7 @@
-const out=[];
-for (const q of ['if xrp goes above my line on 1m, tell me']) {
-  await page.keyboard.press('Control+a'); await page.keyboard.type(q); await page.waitForTimeout(2000);
-  out.push((await page.getByRole('option').allInnerTexts()).map(x=>x.replace(/\n/g,' ')));
-}
-await t.snap('line-ask2');
-return out;
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+await page.getByRole('button',{name:'Draw'}).first().click(); await page.waitForTimeout(800);
+await page.getByRole('button',{name:'Line',exact:true}).click(); await page.waitForTimeout(500);
+await page.mouse.click(300, 250); await page.waitForTimeout(400); await page.mouse.click(600, 310); await page.waitForTimeout(1500);
+await page.mouse.click(450, 280, {button:'right'}); await page.waitForTimeout(1500);
+await t.snap('trend-right');
+return await page.evaluate(()=>[...document.querySelectorAll('[role=menu] button, [role=menuitem], .menu button')].map(e=>e.innerText.replace(/\n/g,' ')).slice(0,30));
