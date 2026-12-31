@@ -51,6 +51,7 @@ const json = (body) => ({ method: 'POST', headers: { 'content-type': 'applicatio
 // The firms and the bank outlive the step that started them.
 const runs = (globalThis.lifeRuns ??= { bank: null });
 const rails = (runs.rails ??= {});
+const answers = (runs.answers ??= { issuer: [], bank: [] });
 const keyFile = (name) => {
   const file = path.join(STATE, 'data', `life-${name}.key`);
   if (!existsSync(file)) writeFileSync(file, randomBytes(32), { mode: 0o600 });
@@ -63,6 +64,8 @@ async function rail(name, file, port, env) {
     stdio: ['ignore', log, log, 'ipc'],
   });
   rails[name] = child;
+  // The bank says once that it is ready. Unheard, that would be taken for the answer to the first thing it is told.
+  child.on('message', (m) => m?.ready || answers[name].shift()?.(m));
   await until(`the pretend ${name}`, async () => (await answered(`${at(port)}/health`)).status === 200, { seconds: 15 });
 }
 export const railEnv = () => ({
@@ -93,7 +96,7 @@ export async function startRails() {
 /** What only the one that started a firm may do: move its clock, lose an answer, let a stranger pay in. */
 export const tell = (name, words) =>
   new Promise((ok) => {
-    rails[name].once('message', ok);
+    answers[name].push(ok);
     rails[name].send(words);
   });
 
