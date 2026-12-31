@@ -1,3 +1,3 @@
 try{
-print('money later',await t.winText('L'));await t.afterWin('L','03-money');await t.localPicture('P','04-sentence');print('phone',await t.winText('P'));print('time',new Date().toISOString())
+for(const w of ['L','P']){const p=t.views[w].page;const el=p.locator('.pd-win');print(w,await el.count(),await el.evaluateAll(xs=>xs.map(e=>[e.open,e.innerText.slice(0,90),e.clientHeight,e.getBoundingClientRect().y])));await t.shield(w,'05-visible')};await t.go('/money/activity');await page.waitForTimeout(3900);print('Activity',await t.winText('L'));await t.afterWin('L','06-activity')
 }catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
