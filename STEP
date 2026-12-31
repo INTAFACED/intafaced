@@ -1,6 +1,8 @@
 t = await open('phone'); page = t.page; page.setDefaultTimeout(5000);
-const b = await page.getByRole('button', { name: 'Hold to go on' }).boundingBox();
-await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-const got = [];
-for (let i = 0; i < 24; i++) { await page.waitForTimeout(1000); const x = (await page.locator('body').innerText()).replace(/\n+/g,' | '); const s = x.slice(x.lastIndexOf('From your wallet')).slice(0,260); if (got.at(-1) !== s) got.push(s); if (/Waiting|It sells if|isn’t here/.test(s)) break; }
-await t.snap('p-went-on'); print(got.join('\n'));
+await page.waitForTimeout(8000); await t.snap('p-waits-later');
+const read = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+let x = await read(); print('STILL:', x.slice(x.lastIndexOf('From your wallet'), x.lastIndexOf('From your wallet') + 140), '| gone-line', /isn’t here/.test(x));
+await page.getByRole('button', { name: 'Close', exact: true }).last().click().catch(() => {}); await page.waitForTimeout(1500);
+await page.reload(); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: /^Wallet orders/ }).click(); await page.waitForTimeout(3000);
+x = await read(); await t.snap('p-list-after'); print('LIST:', x.slice(x.indexOf('From your wallet |')).slice(0,400));
