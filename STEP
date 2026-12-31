@@ -1,5 +1,4 @@
-t = await home('laptop');
-await page.getByRole('button', { name: /^Your ideas \$137\.07/ }).click();
+await page.getByRole('button', { name: 'Open your ideas' }).click();
 await page.waitForTimeout(5000);
-await t.snap('from-money');
-return (await page.locator('body').innerText()).slice(0,1200) + '\n---URL ' + page.url() + '\n' + await kit.pressable(page);
+await t.snap('ideas');
+return (await page.locator('body').innerText()).slice(0,900) + '\n---URL ' + page.url() + '\n' + await kit.pressable(page);
