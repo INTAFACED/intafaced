@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
 use service_kit::http::{Fetch, HttpRequest};
@@ -26,6 +26,8 @@ pub struct Kept {
     pub seen_at: Instant,
     pub available_at: Option<Instant>,
     pub move_id: Option<String>,
+    /// Paid in on a TEST chain that is gone: it was credited, and today's chain doesn't know it.
+    gone: bool,
 }
 
 #[derive(Debug, Default)]
@@ -232,7 +234,9 @@ impl PayInRail {
         let sum = |waiting: bool| {
             w.kept
                 .iter()
-                .filter(|k| k.user_id == user_id && !(waiting && k.available_at.is_some()))
+                .filter(|k| {
+                    k.user_id == user_id && !k.gone && !(waiting && k.available_at.is_some())
+                })
                 .try_fold(Amount::ZERO, |all, k| all.checked_add(k.amount))
         };
         Some((
@@ -332,7 +336,7 @@ impl PayInRail {
 
     /// What an earlier process took in counts as seen, and the look at the chain starts again for these people at their first one: a
     /// payment that arrived while no bank ran is found, also one that a later one overtook, and one that was credited keeps its name, so it
-    /// is never credited again.
+    /// is never credited again. A TEST chain that started anew doesn't know that first one, and is read from its own beginning.
     fn go_on(&self, partner: &TestPartner) -> Result<(), String> {
         let mut state = partner.lock();
         state
@@ -340,8 +344,29 @@ impl PayInRail {
             .map_err(|_| "the TEST partner's book isn't read yet".to_owned())?;
         let arrived = std::mem::take(&mut state.arrived);
         drop(state);
+        let taken = self.take_up(&arrived);
+        if taken.is_err() {
+            // The chain didn't say. The next look asks again.
+            partner.lock().arrived.extend(arrived);
+        }
+        taken
+    }
+
+    /// Whether today's chain has this payment, in the same block.
+    fn has_it(&self, k: &Kept) -> Result<bool, String> {
+        let receipt = self.rpc(
+            "eth_getTransactionReceipt",
+            Json::Array(vec![Json::str(&k.tx_hash)]),
+        )?;
+        match receipt {
+            Json::Null => Ok(false),
+            found => Ok(big(str_of(&found, "blockNumber")?)? == u128::from(k.block)),
+        }
+    }
+
+    fn take_up(&self, arrived: &[(Move, String, u64)]) -> Result<(), String> {
         let ours = format!("bank.pay-in:usdc:{}:", self.chain_id);
-        let mut first: HashMap<String, u64> = HashMap::new();
+        let mut people: BTreeMap<String, Vec<Kept>> = BTreeMap::new();
         for (m, from, block) in arrived {
             let Some((tx_hash, log_index)) = m
                 .key
@@ -357,24 +382,43 @@ impl PayInRail {
                 tx_hash,
                 log_index,
                 amount: m.amount,
-                from,
-                block,
+                from: from.clone(),
+                block: *block,
                 seen_at: m.moved_at,
                 available_at: Some(m.moved_at),
-                move_id: Some(m.id),
+                move_id: Some(m.id.clone()),
+                gone: false,
             };
-            let at = first.entry(k.user_id.clone()).or_insert(block);
-            *at = block.min(*at);
-            let mut w = self.watch();
-            if w.at.contains_key(&k.key) || w.kept.len() >= MAX_CREDITS {
+            people.entry(k.user_id.clone()).or_default().push(k);
+        }
+        // Every question comes before the first change, so a chain that falls silent halfway leaves nothing half done.
+        // They stand in the order in which they were credited: where the oldest is there, all are. Where it isn't, the newest ones may be.
+        for theirs in people.values_mut() {
+            let Some(first) = theirs.first() else {
+                continue;
+            };
+            if self.has_it(first)? {
                 continue;
             }
-            let at = w.kept.len();
-            w.at.insert(k.key.clone(), at);
-            w.kept.push(k);
+            let mut newer = true;
+            for k in theirs.iter_mut().rev() {
+                newer = newer && self.has_it(k)?;
+                k.gone = !newer;
+            }
         }
-        for (user, block) in first {
-            self.resume(&user, block);
+        for (user, theirs) in people {
+            let all_there = theirs.iter().all(|k| !k.gone);
+            let first = theirs.iter().map(|k| k.block).min().filter(|_| all_there);
+            self.resume(&user, first.unwrap_or(0));
+            let mut w = self.watch();
+            for k in theirs {
+                if w.at.contains_key(&k.key) || w.kept.len() >= MAX_CREDITS {
+                    continue;
+                }
+                let at = w.kept.len();
+                w.at.insert(k.key.clone(), at);
+                w.kept.push(k);
+            }
         }
         Ok(())
     }
@@ -476,6 +520,7 @@ impl PayInRail {
                     seen_at: now(),
                     available_at: None,
                     move_id: None,
+                    gone: false,
                 };
                 let at = w.kept.len();
                 w.at.insert(key, at);
@@ -590,21 +635,30 @@ mod tests {
         );
     }
 
-    /// A chain with three payments to one person, the last of which no bank had credited yet when it stopped.
-    struct Chain(std::sync::Arc<Mutex<u64>>);
+    /// How far a chain is, and in which blocks it has a payment of 1 to one person.
+    #[derive(Clone)]
+    struct Chain(std::sync::Arc<Mutex<(u64, Vec<u64>)>>);
     impl Fetch for Chain {
         fn fetch(
             &self,
             req: &HttpRequest,
         ) -> Result<service_kit::http::HttpResponse, service_kit::http::FetchError> {
-            let head = *self.0.lock().unwrap();
+            let (head, paid) = self.0.lock().unwrap().clone();
             let body = req.body.clone().unwrap();
             let result = if body.contains("eth_blockNumber") {
                 format!("\"0x{head:x}\"")
+            } else if body.contains("eth_getTransactionReceipt") {
+                let hash = body.split("[\"0x").nth(1).unwrap();
+                let block = u64::from_str_radix(hash.split('"').next().unwrap(), 16).unwrap();
+                if paid.contains(&block) {
+                    format!(r#"{{"blockNumber":"0x{block:x}"}}"#)
+                } else {
+                    "null".to_owned()
+                }
             } else {
                 let from = body.split("\"fromBlock\":\"0x").nth(1).unwrap();
                 let from = u64::from_str_radix(from.split('"').next().unwrap(), 16).unwrap();
-                let rows: Vec<String> = [10_u64, 20, 30]
+                let rows: Vec<String> = paid
                     .iter()
                     .filter(|b| **b >= from && **b <= head)
                     .map(|b| {
@@ -625,37 +679,48 @@ mod tests {
         }
     }
 
+    type Paper = crate::partner::journal::Paper;
+    fn start(chain: &Chain, paper: &Paper) -> (PayInRail, TestPartner) {
+        let rail = for_stack(
+            true,
+            Some("http://127.0.0.1:8545"),
+            Some("31337"),
+            Some("0x00000000000000000000000000000000000000aa"),
+            Box::new(chain.clone()),
+        )
+        .unwrap()
+        .unwrap();
+        let partner = TestPartner::new()
+            .unwrap()
+            .with_journal(Box::new(paper.clone()));
+        (rail, partner)
+    }
+    fn has(p: &TestPartner) -> String {
+        format_amount(p.lock().card_available("ada", ASSET).unwrap())
+    }
+    fn now() -> Instant {
+        Instant(1_700_000_000_000)
+    }
+    /// A bank that has credited what was paid in block 10 and 20, and stopped before it could credit block 30.
+    fn stopped() -> (Chain, Paper) {
+        let (chain, paper) = (
+            Chain(std::sync::Arc::new(Mutex::new((5, vec![10, 20, 30])))),
+            Paper::default(),
+        );
+        let (rail, partner) = start(&chain, &paper);
+        rail.route("ada");
+        rail.poll(&partner, now).unwrap();
+        chain.0.lock().unwrap().0 = 31;
+        rail.poll(&partner, now).unwrap();
+        assert_eq!(has(&partner), "2");
+        (chain, paper)
+    }
+
     #[test]
     fn a_payment_that_came_while_the_bank_was_away_is_credited_and_an_old_one_never_again() {
-        let paper = crate::partner::journal::Paper::default();
-        let head = std::sync::Arc::new(Mutex::new(5));
-        let start = || {
-            let rail = for_stack(
-                true,
-                Some("http://127.0.0.1:8545"),
-                Some("31337"),
-                Some("0x00000000000000000000000000000000000000aa"),
-                Box::new(Chain(head.clone())),
-            )
-            .unwrap()
-            .unwrap();
-            let partner = TestPartner::new()
-                .unwrap()
-                .with_journal(Box::new(paper.clone()));
-            (rail, partner)
-        };
-        let has = |p: &TestPartner| format_amount(p.lock().card_available("ada", ASSET).unwrap());
-        let now = || Instant(1_700_000_000_000);
-        {
-            let (rail, partner) = start();
-            rail.route("ada");
-            rail.poll(&partner, now).unwrap();
-            *head.lock().unwrap() = 31;
-            rail.poll(&partner, now).unwrap();
-            assert_eq!(has(&partner), "2");
-        }
-        *head.lock().unwrap() = 45;
-        let (rail, partner) = start();
+        let (chain, paper) = stopped();
+        chain.0.lock().unwrap().0 = 45;
+        let (rail, partner) = start(&chain, &paper);
         for _ in 0..3 {
             rail.poll(&partner, now).unwrap();
         }
@@ -663,6 +728,34 @@ mod tests {
         let (seen, _) = rail.credits("ada");
         assert_eq!(seen.len(), 3);
         assert!(seen.iter().all(|k| k.available_at.is_some()));
-        assert_eq!(start().1.lock().book.moves_held(), 3);
+        assert_eq!(start(&chain, &paper).1.lock().book.moves_held(), 3);
+    }
+
+    #[test]
+    fn a_chain_that_started_anew_is_read_from_its_beginning_and_the_old_payments_stay_credited() {
+        let (chain, paper) = stopped();
+        // Shorter than the old one, with a payment that came before this bank asked for the first time.
+        *chain.0.lock().unwrap() = (24, vec![22]);
+        let (rail, partner) = start(&chain, &paper);
+        rail.poll(&partner, now).unwrap();
+        let (coming, free) = rail
+            .arriving("ada", || {
+                partner.lock().card_available("ada", ASSET).unwrap()
+            })
+            .unwrap();
+        assert_eq!(format_amount(free), "2");
+        assert_eq!(format_amount(coming.seen), "1");
+        assert_eq!(format_amount(coming.waiting), "1");
+        chain.0.lock().unwrap().0 = 34;
+        rail.poll(&partner, now).unwrap();
+        assert_eq!(has(&partner), "3");
+        assert_eq!(rail.credits("ada").0.len(), 3);
+        // The next start still tells the two chains apart.
+        let (rail, partner) = start(&chain, &paper);
+        rail.poll(&partner, now).unwrap();
+        rail.poll(&partner, now).unwrap();
+        assert_eq!(has(&partner), "3");
+        let (coming, _) = rail.arriving("ada", || Amount::ZERO).unwrap();
+        assert_eq!(format_amount(coming.seen), "1");
     }
 }

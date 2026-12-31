@@ -638,7 +638,7 @@ impl State {
         let words: Vec<&str> = e.detail.iter().map(String::as_str).collect();
         let user = m.to.user_id.clone();
         match (e.kind, words.as_slice()) {
-            (Kind::Fund, [fund_id]) => {
+            (Kind::Fund | Kind::Open, [fund_id]) => {
                 self.funds.insert(
                     format!("{user}|{fund_id}"),
                     (m.to.asset_id.clone(), m.amount),
@@ -1186,6 +1186,35 @@ impl State {
         )?;
         self.funds.insert(fund_key, (f.asset_id.clone(), f.amount));
         Ok(self.funded(&account, now))
+    }
+
+    /// Under this name nothing was owed, and that is written down like a grant: whoever asks for money under it later, after a start for
+    /// example, is told that it was settled. Otherwise what came in since would be granted on top of itself.
+    pub(crate) fn fund_nothing(
+        &mut self,
+        user_id: &str,
+        fund_id: &str,
+        asset_id: &str,
+        now: Instant,
+    ) -> Result<(), Refusal> {
+        if self.was_funded(user_id, fund_id) {
+            return Ok(());
+        }
+        if self.down(user_id) {
+            return Err(partner_down());
+        }
+        let fund_key = format!("{user_id}|{fund_id}");
+        self.book.pay_in(
+            Kind::Open,
+            &AccountRef::main(user_id, asset_id),
+            &format!("pay-in:{fund_key}"),
+            Amount::ZERO,
+            vec![fund_id.to_owned()],
+            now,
+        )?;
+        self.funds
+            .insert(fund_key, (asset_id.to_owned(), Amount::ZERO));
+        Ok(())
     }
 
     fn funded(&self, account: &AccountRef, now: Instant) -> Balance {
