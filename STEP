@@ -1,2 +1,2 @@
-await page.getByRole('button',{name:'Make the link'}).click(); await page.waitForTimeout(8000); await t.snap('getpaid-link');
-return (await page.evaluate(()=>document.body.innerText)).slice(0,1200)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(0,600)+'\nlinks: '+(await page.locator('a').filter({visible:true}).evaluateAll(a=>a.map(x=>x.href))).join(' ').slice(0,400);
+await page.getByRole('button',{name:'Connect Telegram'}).click(); await page.waitForTimeout(8000); await t.snap('getpaid-connect');
+return (await page.evaluate(()=>document.body.innerText)).slice(0,1200)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(0,600);
