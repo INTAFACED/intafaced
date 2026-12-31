@@ -1,3 +1,1 @@
-console.log(page.url(), JSON.stringify(page.viewportSize()));
-await t.snap('start');
-console.log(JSON.stringify(await kit.pressable(page)));
+return { url: page.url(), v: page.viewportSize(), p: await kit.pressable(page) };
