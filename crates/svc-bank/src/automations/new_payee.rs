@@ -5,11 +5,31 @@ use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
 
 use super::Deps;
+use crate::transfers::ports::Pauses;
+
 use crate::db::Store;
 use crate::errors::Refusal;
 use crate::partner::{NEW_PAYEE_FREE, NEW_PAYEE_WAIT_MS};
 use crate::spaces::space::{at, pg, with};
 use crate::transfers::notices::BillToNewPayee;
+
+/// Last possible first payment with 24 unfrozen hours behind it. Walk
+/// backwards over the same union of pauses that extends a new bill's wait.
+fn known_by(now: i64, pauses: &Pauses) -> i64 {
+    let mut since = now.saturating_sub(NEW_PAYEE_WAIT_MS);
+    let mut seen = now;
+    for &(start, end) in pauses.periods.iter().rev() {
+        let end = end.unwrap_or(pauses.observed).min(seen);
+        if end <= since {
+            break;
+        }
+        if start < end {
+            since = since.saturating_sub(end - start);
+            seen = start;
+        }
+    }
+    since
+}
 
 /// One bill, as this rule sees it.
 struct Bill {
@@ -47,6 +67,7 @@ fn verdict(
     id: &str,
     b: &Bill,
     now: Instant,
+    pauses: &Pauses,
 ) -> Result<(Option<Instant>, bool), Refusal> {
     if b.sent || b.free_at <= now.0 {
         return Ok((None, false));
@@ -55,12 +76,12 @@ fn verdict(
     let row = c
         .query_one(
             &format!(
-                "SELECT EXISTS (SELECT 1 FROM bank.dated_bills WHERE user_id=$1 AND payee=$2 AND stage='paid' AND sent_at <= {since_at}), \
+                "SELECT EXISTS (SELECT 1 FROM bank.dated_bills WHERE user_id=$1 AND payee=$2 AND stage='paid' AND sent_at <= {known}), \
                  (SELECT coalesce(sum(amount),0)::text FROM bank.dated_bills WHERE user_id=$1 AND early AND stage<>'cancelled' \
                   AND id IS DISTINCT FROM NULLIF($3::text,'')::uuid AND sent_at > {since_at})",
-                since_at = at("$4")
+                since_at = at("$4"),known = at("$5")
             ),
-            &[&b.user, &b.payee, &id, &since],
+            &[&b.user, &b.payee, &id, &since, &known_by(now.0, pauses)],
         )
         .map_err(|e| pg(&e))?;
     if row.get(0) {
@@ -79,7 +100,7 @@ fn verdict(
 
 /// A quote reads the same history as dispatch. It does not mark a bill sent or spend any early allowance.
 pub(crate) fn preview(
-    store: &Store,
+    d: &Deps<'_>,
     user: &str,
     payee: &str,
     amount: Amount,
@@ -92,7 +113,8 @@ pub(crate) fn preview(
         free_at: now.0.saturating_add(NEW_PAYEE_WAIT_MS),
         sent: false,
     };
-    with(store, |c| Ok(verdict(c, "", &bill, now)?.0))
+    let history = d.t.w.lock.pauses(user, now.0)?;
+    with(d.store(), |c| Ok(verdict(c, "", &bill, now, &history)?.0))
 }
 
 /// Serialised with the journal move. The permission itself never marks a payment sent.
@@ -118,7 +140,7 @@ pub(super) fn ready(
         &[&bill.user],
     )
     .map_err(|e| pg(&e))?;
-    let (wait, early) = verdict(tx, id, &bill, now)?;
+    let (wait, early) = verdict(tx, id, &bill, now, pauses)?;
     Ok(wait.is_none().then_some(early))
 }
 
@@ -137,6 +159,7 @@ pub(crate) fn later(
     store: &Store,
     id: &str,
     free_at: i64,
+    pauses: &Pauses,
     due: Instant,
     now: Instant,
 ) -> Result<Option<Instant>, Refusal> {
@@ -148,21 +171,21 @@ pub(crate) fn later(
     with(store, |c| {
         read(c, id)?.map_or(Ok(None), |mut bill| {
             bill.free_at = free_at;
-            Ok(verdict(c, id, &bill, Instant(day))?.0)
+            Ok(verdict(c, id, &bill, Instant(day), pauses)?.0)
         })
     })
 }
 
 /// With what was set up for new people in the day before it, this bill is more than may go to them at once. So halves are told of too.
-fn beyond_free(c: &mut impl GenericClient, id: &str) -> Result<bool, Refusal> {
+fn beyond_free(c: &mut impl GenericClient, id: &str, known: i64) -> Result<bool, Refusal> {
     let row = c
         .query_one(
             "SELECT coalesce(sum(o.amount),0)>$2::text::numeric FROM bank.dated_bills b JOIN bank.dated_bills o \
                ON o.user_id=b.user_id AND o.stage<>'cancelled' AND o.set_up_at<=b.set_up_at \
                AND o.set_up_at>b.set_up_at-$3::int8*interval '1 millisecond' \
              WHERE b.id=$1::text::uuid AND b.stage<>'cancelled' AND NOT EXISTS (SELECT 1 FROM bank.dated_bills p WHERE p.user_id=o.user_id \
-               AND p.payee IN (o.payee,b.payee) AND p.stage='paid' AND p.sent_at<=b.set_up_at-$3::int8*interval '1 millisecond')",
-            &[&id, &NEW_PAYEE_FREE, &NEW_PAYEE_WAIT_MS],
+               AND p.payee IN (o.payee,b.payee) AND p.stage='paid' AND p.sent_at<=timestamptz 'epoch'+$4::int8*interval '1 millisecond')",
+            &[&id, &NEW_PAYEE_FREE, &NEW_PAYEE_WAIT_MS, &known],
         )
         .map_err(|e| pg(&e))?;
     Ok(row.get(0))
@@ -173,7 +196,7 @@ fn beyond_free(c: &mut impl GenericClient, id: &str) -> Result<bool, Refusal> {
 pub(crate) fn tell(d: &Deps<'_>, only: Option<&str>) -> Result<(), Refusal> {
     let rows = with(d.store(), |c| {
         c.query(
-            "SELECT id::text,label,floor(extract(epoch from due_at)*1000)::int8 FROM bank.dated_bills \
+            "SELECT id::text,label,floor(extract(epoch from due_at)*1000)::int8,user_id FROM bank.dated_bills \
              WHERE NOT told AND ($1::text IS NULL OR id=$1::text::uuid) ORDER BY set_up_at,due_at LIMIT 50",
             &[&only],
         )
@@ -183,8 +206,15 @@ pub(crate) fn tell(d: &Deps<'_>, only: Option<&str>) -> Result<(), Refusal> {
     // One notice that doesn't get through holds up no other.
     for row in rows {
         let (id, name, due): (String, String, i64) = (row.get(0), row.get(1), row.get(2));
+        let history = match d.t.w.lock.pauses(row.get(3), d.now().0) {
+            Ok(h) => h,
+            Err(e) => {
+                out = Err(e);
+                continue;
+            }
+        };
         let told = with(d.store(), |c| {
-            let Some(bill) = read(c, &id)? else {
+            let Some(mut bill) = read(c, &id)? else {
                 return Ok(());
             };
             let told = c
@@ -196,10 +226,11 @@ pub(crate) fn tell(d: &Deps<'_>, only: Option<&str>) -> Result<(), Refusal> {
             if told.get(0) {
                 return Ok(());
             }
-            if beyond_free(c, &id)? {
-                let set_up = Instant(bill.free_at.saturating_sub(NEW_PAYEE_WAIT_MS));
+            let set_up = Instant(bill.free_at.saturating_sub(NEW_PAYEE_WAIT_MS));
+            if beyond_free(c, &id, known_by(set_up.0, &history))? {
+                bill.free_at = super::dated::first_day(set_up.0, &history);
                 let day = Instant(due.max(set_up.0));
-                let leaves = verdict(c, &id, &bill, day)?.0.unwrap_or(day);
+                let leaves = verdict(c, &id, &bill, day, &history)?.0.unwrap_or(day);
                 d.t.notices()
                     .bill_to_new_payee(&BillToNewPayee {
                         bill_id: id.clone(),
@@ -224,4 +255,24 @@ pub(crate) fn tell(d: &Deps<'_>, only: Option<&str>) -> Result<(), Refusal> {
         out = out.and(told);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_known_payee_has_a_whole_day_of_unpaused_time() {
+        let hour = 3_600_000;
+        let pauses = Pauses {
+            observed: 55 * hour,
+            periods: vec![
+                (12 * hour, Some(16 * hour)),
+                (15 * hour, Some(19 * hour)),
+                (30 * hour, Some(31 * hour)),
+            ],
+        };
+        assert_eq!(known_by(25 * hour, &pauses), -6 * hour);
+        assert_eq!(known_by(32 * hour, &pauses), 0);
+        assert_eq!(known_by(55 * hour, &pauses), 31 * hour);
+    }
 }
