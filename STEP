@@ -1,0 +1,22 @@
+const who = kit.freshTester();
+const A = await kit.openTester({ size: 'laptop' });
+await kit.signUp(A, who);
+kit.here.A = A; kit.here.who = who;
+const a = A.page;
+await a.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+await a.waitForTimeout(5000);
+await a.getByRole('button', { name: 'Indicators and comparisons' }).first().click();
+for (const one of ['RSI', 'EMA']) {
+  await a.getByLabel('Find an indicator or a market').fill(one);
+  await a.waitForTimeout(300);
+  await a.keyboard.press('Enter');
+  await a.waitForTimeout(300);
+}
+await a.getByLabel('Find an indicator or a market').fill('');
+await a.waitForTimeout(500);
+await A.snap('sets-1-before');
+await a.getByLabel('Name for the indicators on this chart').fill('breakout');
+await a.keyboard.press('Enter');
+await a.waitForTimeout(500);
+await A.snap('sets-2-saved');
+print('sets:', await a.getByRole('group', { name: 'Your sets' }).innerText());
