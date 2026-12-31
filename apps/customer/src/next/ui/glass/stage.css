@@ -711,6 +711,22 @@
     line-height: 17px;
   }
 }
+/* A long idea never pushes what it does out of sight: that has a line of its own, and is read whole. */
+.glass .ideas-here .s-line {
+  height: auto;
+  min-height: 30px;
+  padding-block: 6px;
+  & .name {
+    line-height: 17px;
+  }
+  & .name small {
+    display: block;
+    margin: 0;
+    line-height: 15px;
+    white-space: normal;
+    text-wrap: pretty;
+  }
+}
 .glass .usual {
   & > div {
     display: flex;

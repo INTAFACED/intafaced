@@ -25,8 +25,9 @@ async function read(missing: number[], opts: { old?: boolean; unread?: boolean; 
     ...(opts.uncounted ? { uncounted: opts.uncounted } : {}),
   });
   const plug = partial<Plug>({
+    markets: live([]),
     positions: opts.old ? still({ is: 'old', value: [], at: today }) : live([]),
-    fills: opts.unread ? still({ is: 'unknown', why: 'unread' }) : live([]),
+    fills: opts.unread ? still<never>({ is: 'unknown', why: 'unread' }) : live([]),
     seen: partial<NonNullable<Plug['seen']>>({ activity: live(book) }),
   });
   try {

@@ -7,6 +7,7 @@ import { useLive } from '../../../base/use-live.ts';
 import type { PastPay } from '../../../plug/payday.ts';
 import { usePlug } from '../../columns/kit.tsx';
 import { Answer, Report } from './report.tsx';
+import { Weeks } from './picture.tsx';
 import { PracticePlan } from './plan.tsx';
 import { NextBill, type Setup } from './setup.tsx';
 import './history.css';
@@ -291,14 +292,6 @@ function Plan({
   const result = past && ok ? replayPay(past, now, { fee, startingCash, rent, rule, amount, day: Number(day) }) : null;
   return (
     <>
-      {gaps.length ? <p>Partial history · {gaps.join(' · ')}</p> : null}
-      {!past ? (
-        <p role="status">{waiting}</p>
-      ) : result ? (
-        <Answer name={name.trim()} result={result} outside={outside} />
-      ) : (
-        <p role="alert">Check the bill, day (1–31), starting cash, fee and payday. A share can’t exceed 100%.</p>
-      )}
       <label className="pd-cost" ref={costField}>
         What does your month cost?
         <span>
@@ -306,6 +299,18 @@ function Plan({
           <input aria-label="Monthly cost in dollars" inputMode="decimal" value={rent} onChange={(e) => cost(e.target.value)} />
         </span>
       </label>
+      {gaps.length ? <p>Partial history · {gaps.join(' · ')}</p> : null}
+      {!past ? (
+        <p role="status">{waiting}</p>
+      ) : result ? (
+        <div className="pd-answer">
+          <Answer name={name.trim()} result={result} outside={outside} />
+          {setup ? <NextBill setup={setup} name={name.trim()} rent={rent} day={Number(day)} rule={rule} amount={amount} /> : null}
+          <Weeks name={name.trim()} result={result} start={{ startingCash, rent }} />
+        </div>
+      ) : (
+        <p role="alert">Check the bill, day (1–31), starting cash, fee and payday. A share can’t exceed 100%.</p>
+      )}
       <p className="pd-note">
         {outside ? 'Public trades before funding. ' : ''}
         {result?.ifDueNow ? 'Bill tested as due now. ' : ''}Estimate only. Nothing moves.
@@ -350,7 +355,6 @@ function Plan({
           {expanded && past && result ? <Report name={name.trim()} past={past} result={result} outside={outside} /> : null}
         </details>
       ) : null}
-      {setup && result ? <NextBill setup={setup} name={name.trim()} rent={rent} day={Number(day)} rule={rule} amount={amount} /> : null}
     </>
   );
 }

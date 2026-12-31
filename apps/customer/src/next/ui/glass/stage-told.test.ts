@@ -527,7 +527,7 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
       every: 'week',
       each: [],
     });
-    const nothing: Also = { ideas: [], orders: [], pays: [], unread: [], coming: false };
+    const nothing: Also = { ideas: [], ended: [], ideasUnread: false, orders: [], pays: [], unread: [], coming: false };
     const also = (some: Partial<Also>): Plug => ({ ...long, orders: live([]), also: live({ ...nothing, ...some }) });
     const ideas = [{ run, most: '10' }];
     const lose = asked(also({ ideas }), risk, false);
