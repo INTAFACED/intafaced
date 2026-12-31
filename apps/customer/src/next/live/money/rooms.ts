@@ -371,6 +371,7 @@ const years = part((get): Answer<readonly Year[]> => {
 
 // ---------------------------------------------------------------- moving
 
+export const payFills = part((get) => map(get(listed), ({ fills }) => account.fillsOf(fills)));
 const moves = part((get): Answer<readonly Move[]> => map(get(listed), ({ moved }) => movesOf(moved, Date.now(), flies(get))));
 /** Without the trades, which can take a while: those of the exchange's lists that say what came into trading and what left it, or nothing. */
 const crossed = part((get): Answer<readonly Move[]> =>

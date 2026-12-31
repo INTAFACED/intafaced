@@ -1210,6 +1210,8 @@ export interface OwnWallet {
 }
 
 export interface Plug {
+  payFills?: Live<readonly Fill[]>;
+  readPayHistory?(address: string, signal: AbortSignal): Promise<import("./plug/payday.ts").PastPay | null>;
   /** `practice`: play money at real prices. `test`: INTAFACED on a test network. `watching`: somebody's public address, read only. */
   readonly mode: 'practice' | 'test' | 'watching';
 
