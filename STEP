@@ -1,4 +1,5 @@
-const run=async(n,f)=>{const s=Date.now(); print(n,String(await f().catch(no)).slice(0,430),((Date.now()-s)/1000).toFixed(0)+" s");};
-const coin=async(w)=>{ await q.goto('/coin/ETH'); await kit.wait(2500); await q.getByRole('button',{name:w,exact:true}).last().click(); await kit.wait(1500); await q.locator('input[inputmode=decimal]').last().fill('50').catch(()=>{}); await kit.wait(1500); return (await body(q)).slice(-330); };
+const run=async(n,f)=>{const s=Date.now(); print(n,String(await f().catch(no)).slice(0,700),((Date.now()-s)/1000).toFixed(0)+" s");};
+const press=async(w)=>{ const all=q.getByRole('button',{name:w,exact:true}); for(let i=await all.count()-1;i>=0;i--){ if(await all.nth(i).click({timeout:1500}).then(()=>1,()=>0)) return i; } return 'none of '+await all.count(); };
+const coin=async(w)=>{ await q.goto('/home'); await kit.wait(1500); await q.goto('/coin/ETH'); await kit.wait(3500); const at=await press(w); await kit.wait(1500); await q.locator('input[inputmode=decimal]').last().fill('50',{timeout:2000}).catch(()=>{}); await kit.wait(1500); return at+' | '+await dl(); };
 await run('PHONE BUY',()=>coin('Buy')); await PH.snap('1-phone-buy'); await run('PHONE LONG',()=>coin('Long')); await PH.snap('2-phone-long');
-await q.goto('/money'); await kit.wait(2000); await q.getByRole('button',{name:'Send',exact:true}).first().click(); await kit.wait(1500); print('SEND',await dl()); await PH.snap('3-phone-send');
+await q.goto('/money'); await kit.wait(2500); print('PRESS',await press('To an address')); await kit.wait(1500); print('SEND',await dl()); await PH.snap('3-phone-send');
