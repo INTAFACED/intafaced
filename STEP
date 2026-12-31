@@ -8,18 +8,40 @@ const safe=s=>s.replace(/\b0x[\da-f]+/gi,'[address]').replace(/[\w.-]+@[\w.-]+/g
 const txt=async p=>safe(await p.locator('body').innerText({timeout:5000})).replace(/\n+/g,' | ');
 const show=async(p,n=1100)=>print((await txt(p)).slice(0,n));
 const B=page,S=W.seller?.page;
-const {person,tool,until}=await import(process.cwd()+'/tooling/life/world.mjs')
-const {move}=await import(process.cwd()+'/tooling/life/steps.mjs')
-for(const [name,who] of [['buyer',t],['shop',W.seller]]){
-t.step='open '+name; const p=W[name]=person(who,name);
-await go(who.page,'/money');await until('account',async()=>p.id,{seconds:24})
-const set=await tool('/set',{owner:p.id,custody:'off'})
-await until('Spending',async()=>(await tool('/standing',{owner:p.id,open:true})).status===200,{seconds:30})
-const paid=await tool('/fund',{owner:p.id,fundId:'life:first',assetId:'USDC',amount:'1'})
-print(name,'opening',set.status,paid.status)
+const read=async(p,sel)=>safe((await p.locator(sel+':visible').first().innerText({timeout:4400}).catch(()=>'?')).replace(/\n+/g,' / '));
+const audit=async(p,flag)=>{
+ await go(p,'/money');await wait(1200);const m=await read(p,'[data-vessel="spending"]'),v=await read(p,'[data-vessel="wallet"]');
+ await go(p,'/my/card');await wait(750);const c=await read(p,'.cd-can'),h=await read(p,'.cd-one');
+ await go(p,'/my/pay');await wait(600);const q=await read(p,'.py-can'),r=await read(p,'.py-shop');
+ await go(p,'/money/activity');await wait(1100);const a=(await txt(p)).split('Desk | ').at(-1).replace(/@\S+/g,'[tester]').slice(0,470)
+ print(flag,'money',m.slice(0,183),'wallet',v.slice(0,126),'card',c.slice(0,160),h.slice(0,120),'pay',q.slice(0,174),r.split('At a shop').at(-1).slice(0,102),'activity',a)
 }
-t.step='directory';print('bank records',(await W.buyer.read('bankPay.home')).directory.length)
-t.step='withdraw';await t.out(150);print('wallet funded');
-t.step='move';await move(W.buyer,'Your wallet','Spending','126.57');await wait(4600);await show(B,1150)
 
+const ticket=async()=>{
+await go(S,'/my/till');
+await S.getByLabel('Amount in dollars').fill('12.34',{timeout:8200})
+await S.getByPlaceholder('Coffee and a pastry').fill('Tea and a sandwich',{timeout:6000})
+await tap(S,/^Show code for/)
+const img=S.getByRole('img',{name:'Scan in Pay'});
+await img.waitFor({timeout:12000});
+const {d,n}=await img.evaluate(s=>({d:s.querySelector('path').getAttribute('d'),n:s.viewBox.baseVal.width}))
+const side=n*6,pixels=new Uint8ClampedArray(side*side*4).fill(255)
+for (const [,x,y] of d.matchAll(/M(\d+) (\d+)h1v1h-1z/g)) for(let j=0;j<6;j++)for(let i=0;i<6;i++){
+const k=(((+y+4)*6+j)*side+(+x+4)*6+i)*4;pixels.fill(0,k,k+3)
+}
+const {createRequire}=await import('node:module')
+const jsqr=createRequire(process.cwd()+'/apps/customer/package.json')('jsqr')
+const found=jsqr(pixels,side,side)?.data
+if(!found?.startsWith(kit.PUBLIC+'/pay/')) throw Error('Code unreadable')
+print('QR decoded and has the right site');W.ticket=found;W.sellerPath=new URL(S.url()).pathname
+}
+const offer=async()=>{
+await go(B,'/my/pay')
+await B.getByLabel('Who or what you pay').fill(W.ticket,{timeout:6500})
+await tap(B,/Open this sale/);await wait(3000);await show(B,550)
+}
+
+await audit(B,'funded')
+await go(S,'/my/card');if(await btn(S,'Get this card').isVisible())await tap(S,'Get this card')
+await ticket();await offer()
 } catch(e){print('Stopped at',t.step||'opening',String(e?.name||'step'),String(e?.message||'').split('\n')[0].replace(/https?:\/\/\S+/g,'[page]').slice(0,140))}
