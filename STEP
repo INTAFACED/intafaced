@@ -1,8 +1,4 @@
-const o = new URL(page.url()).origin; globalThis.o = o;
-await t.go('/my/get-paid'); await kit.wait(2000); await page.getByLabel('What you sell, and for how much').fill('Morning calls $8 a month'); await kit.wait(500);
-await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); await kit.wait(1500);
-globalThis.code = new URL(await page.getByRole('link', { name: 'See what they see' }).getAttribute('href'), o).pathname.split('/').pop();
-await t.go('/my/get-paid'); await kit.wait(2500); await t.snap('oh-home');
-await page.getByRole('button', { name: /Show how you trade/ }).click(); await kit.wait(1500); await t.snap('oh-none'); print((await page.locator('body').innerText()).slice(60, 900));
-await page.getByRole('button', { name: /^Show 0x/ }).click(); await kit.wait(5000); await t.snap('oh-reading'); print('READ', (await page.locator('body').innerText()).slice(60, 700));
-print(JSON.stringify(await page.evaluate(() => fetch('/api/rooms').then((r) => r.json()))).slice(0, 600));
+const o = globalThis.o; await kit.wait(20000); await t.go('/my/get-paid/trading'); await kit.wait(3000); await t.snap('oh-after'); print('AFTER', (await page.locator('body').innerText()).slice(60, 800));
+const seen = await page.waitForResponse((r) => r.url().includes('/v1/morning'), { timeout: 15000 }); const m = await seen.json(); print(m.example, JSON.stringify(m.trading));
+await page.goto(o + '/my/get-paid/buy-' + m.example); await kit.wait(4000); await t.snap('oh-mira'); print('MIRA', (await page.locator('body').innerText()).slice(60, 900));
+await page.goto(o + '/pay/' + m.example); await kit.wait(4000); await t.snap('oh-mira-open'); print('OPEN', (await page.locator('body').innerText()).slice(0, 900));
