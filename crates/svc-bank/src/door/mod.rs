@@ -495,13 +495,14 @@ impl BankDoor {
             req,
             peer,
             || self.service(req, BodyBind::Require),
-            |partner, owner, open| {
+            |partner, owner, request| {
                 crate::automations::own_moves::standing::standing(
                     partner,
                     self.partner.pay_in.as_ref(),
                     &self.store,
                     owner,
-                    open,
+                    &self.cards.holds,
+                    request,
                     (self.now)(),
                 )
             },
