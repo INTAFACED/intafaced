@@ -1,3 +1,40 @@
-SAID.splice(0);
-try { print('back', String(await Promise.race([t.back(41), new Promise((r) => setTimeout(() => r('no end after 45s'), 45000))])).slice(0, 200)); } catch (e) { print('back', String(e).slice(0, 200)); }
-print('CUT', await page.evaluate(() => window.CUTS)); print(SAID.splice(0)); const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); print(w.slice(w.search(/What moved lately/)).slice(0, 300)); await t.snap('lost');
+const ctx = page.context(), url = new URL('/trade/futures', page.url()).href;
+let bad = 0; const say = (what, ok, more = '') => { if (!ok) bad++; print(ok ? 'PASS' : 'FAIL', what, more); };
+const poll = { polling: 100, timeout: 45000 };
+const settle = async (p) => { await p.waitForFunction(() => document.querySelector('.desk.boxes [data-box] .ticket') && document.querySelector('.box:not([hidden]) .chart canvas[tabindex]'), null, poll); await p.waitForTimeout(1500); for (let i = 0; i < 12 && (await p.evaluate(() => !!document.querySelector('.workArea[inert], .ar'))); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(400); } };
+const tab = async () => { const p = await ctx.newPage(); p.on('pageerror', (e) => say('no page error', false, String(e).slice(0, 160))); await p.goto(url, { waitUntil: 'domcontentloaded' }); await settle(p); return p; };
+const box = '.box:not([hidden]) .chart ';
+const kept = (p) => p.evaluate(() => Object.keys(localStorage).filter((x) => x.includes('desk:drawings:') && !x.includes('.visitor.')).flatMap((x) => JSON.parse(localStorage[x]).filter((d) => !d.told).map((d) => Math.round(d.at[0].p))));
+const menu = async (p) => { await p.evaluate((s) => document.querySelector(s).click(), box + 'button[aria-label="Draw"]'); await p.waitForFunction(() => document.querySelector('[popover]:popover-open button'), null, poll); };
+const shows = async (p) => { await menu(p); const n = await p.evaluate(() => Number([...document.querySelectorAll('[popover]:popover-open button')].map((x) => x.innerText.trim()).find((x) => /^Remove all/.test(x))?.match(/\d+/)?.[0] ?? 0)); await p.evaluate(() => document.querySelector('[popover]:popover-open').hidePopover()); return n; };
+const arm = async (p) => { await menu(p); await p.evaluate(() => [...document.querySelectorAll('[popover]:popover-open button')].find((x) => x.innerText.trim() === 'Level').click()); await p.waitForTimeout(200); };
+const press = async (p, part) => { const r = await p.evaluate((s) => { const b = document.querySelector(s).getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; }, box + 'canvas[tabindex]'); await p.mouse.click(r.x + r.w * 0.45, r.y + r.h * part); };
+const level = async (p, part) => { await p.bringToFront(); await arm(p); await press(p, part); await p.waitForTimeout(400); };
+const key = async (p, x) => { await p.bringToFront(); await p.evaluate((s) => document.querySelector(s).focus(), box + 'canvas[tabindex]'); await p.keyboard.press(x); await p.waitForTimeout(400); };
+const A = await tab(), B = await tab();
+const both = async (what, n) => { const got = [await shows(A), await shows(B), (await kept(A)).length, (await kept(B)).length]; say(what, got.every((x) => x === n), `A ${got[0]} B ${got[1]} kept ${got[2]}/${got[3]}, meant ${n}`); };
+await level(A, 0.3); await both('A drew: B shows it', 1);
+await level(B, 0.6); await both('B drew: A keeps its own', 2);
+await level(A, 0.45); await both('A drew again', 3);
+await key(B, 'Control+z'); await both('Undo in B takes only its own', 2);
+await key(B, 'Control+Shift+z'); await both('redo in B', 3);
+await key(A, 'Control+z'); await both('Undo in A takes only its own', 2);
+await level(B, 0.75); await both('B drew', 3);
+await B.evaluate(() => document.querySelector('.picked [aria-label="Remove"]').click()); await B.waitForTimeout(400); await both('B removed it at once: it stays gone', 2);
+await level(A, 0.2); await both('A drew after that: nothing came back', 3);
+for (let i = 1; i <= 4; i++) { await arm(A); await arm(B); await Promise.all([press(A, 0.12 + i * 0.03), press(B, 0.52 + i * 0.03)]); await A.waitForTimeout(700); await both('both draw in the same instant, ' + i, 3 + 2 * i); }
+const before = JSON.stringify(await kept(A));
+await Promise.all([A, B].map(async (p) => { await p.reload({ waitUntil: 'domcontentloaded' }); await settle(p); }));
+await both('after a reload of both', 11); say('the same prices', JSON.stringify(await kept(B)) === before);
+// The case: drawn in A, seen and removed in B, and B closes at once.
+await level(A, 0.36); say('B sees the new line', (await shows(B)) === 12);
+await B.bringToFront(); const r = await B.evaluate((s) => { const b = document.querySelector(s).getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; }, box + 'canvas[tabindex]');
+await B.mouse.click(r.x + r.w * 0.45, r.y + r.h * 0.36); await B.waitForFunction(() => document.querySelector('.picked [aria-label="Remove"]'), null, poll);
+await B.evaluate(() => document.querySelector('.picked [aria-label="Remove"]').click()); await B.close({ runBeforeUnload: false });
+await A.bringToFront(); await A.waitForTimeout(500); say('removed in B, which closed at once: gone in A', (await shows(A)) === 11 && (await kept(A)).length === 11, `${await shows(A)}/${(await kept(A)).length}`);
+await level(A, 0.4); say('A draws on: it is still gone', (await shows(A)) === 12); await key(A, 'Control+z');
+// And the other way: A draws and closes in the same moment as C draws.
+const C = await tab(); await arm(A); await arm(C); await Promise.all([press(A, 0.33).then(() => A.close()), press(C, 0.5)]); await C.waitForTimeout(900);
+say('A drew and closed while C drew: both are there', (await shows(C)) === 13 && (await kept(C)).length === 13, `${await shows(C)}/${(await kept(C)).length}`);
+await C.reload({ waitUntil: 'domcontentloaded' }); await settle(C); say('and after a reload', (await shows(C)) === 13);
+print(bad ? bad + ' FAILED' : 'ALL PASS');
