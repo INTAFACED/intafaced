@@ -15,7 +15,7 @@ const row = z.object({
 export async function bankFreezes(sql: Sql, userId: string) {
   const rows = row.array().parse(
     await sql`
-   WITH owner AS (SELECT id,status,created_at FROM users WHERE id = ${userId}),
+   WITH owner AS (SELECT id,status,created_at,status_pauses FROM users WHERE id = ${userId}),
    pauses AS (
      SELECT since,lifted_at,state FROM account_self_freezes WHERE user_id IN (SELECT id FROM owner)
      UNION ALL
@@ -24,11 +24,10 @@ export async function bankFreezes(sql: Sql, userId: string) {
        CASE WHEN state='ended' OR unlocks_at<=statement_timestamp() THEN 'lifted' ELSE 'frozen' END
      FROM account_security_locks WHERE user_id IN (SELECT id FROM owner)
      UNION ALL
-     SELECT since,lifted_at,CASE WHEN lifted_at IS NULL THEN 'frozen' ELSE 'lifted' END
-     FROM bank_status_pauses WHERE user_id IN (SELECT id FROM owner)
+     SELECT lower(period),upper(period),CASE WHEN upper_inf(period) THEN 'frozen' ELSE 'lifted' END
+     FROM owner CROSS JOIN LATERAL unnest(status_pauses) AS entry(period)
      UNION ALL
-     SELECT created_at,NULL,'frozen' FROM owner WHERE status='frozen' AND NOT EXISTS (
-       SELECT 1 FROM bank_status_pauses WHERE user_id=owner.id AND lifted_at IS NULL)
+     SELECT created_at,NULL,'frozen' FROM owner WHERE status='frozen' AND NOT coalesce(upper_inf(status_pauses),false)
    )
    SELECT floor(extract(epoch FROM statement_timestamp()) * 1000)::bigint::text AS observed,
           floor(extract(epoch FROM f.since) * 1000)::bigint::text AS start,
