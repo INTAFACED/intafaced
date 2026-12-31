@@ -1,8 +1,8 @@
-import { MoneyUnanswered, type DayDoor, type MoneyDoor, type TakeAnswer } from './door.js';
+import { MoneyUnanswered, type DayDoor, type Held, type MoneyDoor, type TakeAnswer, type TakeNo, type Whose } from './door.js';
 import {
-  again,
   ANY,
   billsOf,
+  carried,
   countedOf,
   dayNow,
   leftIn,
@@ -59,6 +59,12 @@ export class MemoryMoney {
   /** Every payment number that the token took, and the transfer it made. Null: it was cancelled. */
   private readonly used = new Map<string, Used>();
   private readonly said = new Map<string, Said>();
+  /** Whose each wallet is, once something was promised from it. */
+  private readonly owners = new Map<string, string>();
+  /** What was carried and contradicts what stands here. */
+  private readonly held = new Map<string, Held & { readonly wallet: string; readonly nonce: string; readonly diesAt: string }>();
+  /** What each key was told for good. */
+  private readonly refused = new Map<string, TakeNo>();
   private readonly elsewhere = new Map<string, Elsewhere & { readonly userId: string }>();
   private block = 1_000n;
   private sent = 0;
@@ -146,13 +152,17 @@ export class MemoryMoney {
       if (used && used.block <= final) this.rows.set(id, { ...one, end: one.fact ? 'final' : 'stopped' });
       else if (!used && toSeconds(one.terms.diesAt) <= this.time - 2n * FINAL_AFTER) this.rows.set(id, { ...one, end: 'ran_out' });
     }
+    for (const [id, { wallet, nonce, diesAt }] of this.held) {
+      const used = this.used.get(`${wallet} ${nonce}`);
+      if (used ? used.block <= final : toSeconds(diesAt) <= this.time - 2n * FINAL_AFTER) this.held.delete(id);
+    }
   }
 
   // ---------------------------------------------------------------- the door
 
   private seen(wallet: string): Seen {
     if (!this.sees) throw new MoneyUnanswered('the network can’t be seen');
-    return { has: this.has(wallet), block: this.block, time: this.time };
+    return { has: this.has(wallet), block: this.block, time: this.time, now: this.time };
   }
   private answered<T>(answer: T): T {
     if (this.losesAnswers > 0) {
@@ -169,10 +179,17 @@ export class MemoryMoney {
   private write(room: Room, row: Omit<Kept, 'room' | 'end' | 'fact' | 'signed'>): void {
     this.rows.set(`${room} ${row.terms.key}`, { ...row, room, signed: [toUnits(row.terms.amount)], end: null, fact: null });
   }
-  private lower(room: Room, terms: Terms): void {
-    const row = this.rows.get(`${room} ${terms.key}`);
-    if (row) this.rows.set(`${room} ${terms.key}`, { ...row, terms, signed: [...row.signed, toUnits(terms.amount)] });
+  private add(room: Room, terms: Terms): void {
+    const [row, units] = [this.rows.get(`${room} ${terms.key}`), toUnits(terms.amount)];
+    if (row)
+      this.rows.set(`${room} ${terms.key}`, {
+        ...row,
+        terms: units < toUnits(row.terms.amount) ? terms : row.terms,
+        signed: [...row.signed, units],
+      });
   }
+  /** Nobody hears anything about a wallet of somebody else. */
+  private readonly isTheirs = ({ userId, wallet }: Whose): boolean => (this.owners.get(wallet) ?? userId) === userId;
 
   private get ms(): number {
     return Number(this.time) * 1000;
@@ -214,11 +231,7 @@ export class MemoryMoney {
         .map(receipt),
     });
     return {
-      receipts: async () =>
-        this.of(userId)
-          .filter((one) => one.end !== 'never_signed')
-          .reverse()
-          .map(receipt),
+      receipts: async () => this.of(userId).reverse().map(receipt),
       open: async () => open(),
       off: async () => {
         this.say(userId, (said) => ({ ...said, offSince: said.offSince ?? this.now }));
@@ -281,6 +294,12 @@ export class MemoryMoney {
           room,
           userId,
           wallet,
+          owner: this.owners.get(wallet) ?? null,
+          held: [...this.held.values()].some((one) => one.wallet === wallet),
+          refused: takes.flatMap(({ key }) => {
+            const code = this.refused.get(`${room} ${key}`);
+            return code === undefined ? [] : [{ key, code }];
+          }),
           takes,
           open: all.filter((one) => one.wallet === wallet),
           known: takes.flatMap(({ key }) => this.at(room, key) ?? []),
@@ -289,44 +308,52 @@ export class MemoryMoney {
           seen: this.seen(wallet),
           ward: this.allows(userId),
         });
-        if ('no' in said) return this.answered({ ok: false, code: said.no });
+        const no = (code: TakeNo): TakeAnswer => {
+          for (const { key } of takes) if (this.at(room, key) === undefined) this.refused.set(`${room} ${key}`, code);
+          return this.answered({ ok: false, code });
+        };
+        if ('no' in said) return no(said.no);
         // The token took this number for something that was never promised here. It takes it for nothing else.
-        if (said.fresh.some(({ nonce }) => this.used.has(`${wallet} ${nonce}`)))
-          return this.answered({ ok: false, code: 'money.number_used' });
-        for (const terms of said.lower) this.lower(room, terms);
+        if (said.fresh.some(({ nonce }) => this.used.has(`${wallet} ${nonce}`))) return no('money.number_used');
+        for (const terms of said.lower) this.add(room, terms);
         for (const terms of said.fresh) this.write(room, { userId, wallet, terms, takenAt: this.now });
+        if (said.fresh.length > 0) this.owners.set(wallet, userId);
         return this.answered({
           ok: true,
           promises: takes.flatMap(({ key }) => this.at(room, key) ?? []).map((one) => promiseOf(one, this.time)),
         });
       },
-      carry: async (given: Carry): Promise<void> => {
+      carry: async (given: Carry): Promise<readonly Held[]> => {
+        const held: Held[] = [];
         for (const { userId, wallet, signedAt, ...terms } of carrySchema.parse(given).rows) {
-          const before = this.at(room, terms.key);
-          const is = before ? again(before, { userId, wallet, terms }) : null;
-          if (is === null) this.write(room, { userId, wallet, terms, takenAt: signedAt });
-          else if (is === 'lower') this.lower(room, terms);
-          else if (is !== 'same') throw new Error(is);
+          const number = this.all().find((one) => one.wallet === wallet && one.terms.nonce === terms.nonce);
+          const is = carried({ userId, wallet, terms }, { key: this.at(room, terms.key), number, owner: this.owners.get(wallet) ?? null });
+          if (is === 'fresh') {
+            this.write(room, { userId, wallet, terms, takenAt: signedAt });
+            this.owners.set(wallet, userId);
+          } else if (is === 'amount') this.add(room, terms);
+          else if (is !== 'same') {
+            const { key, nonce, diesAt } = terms;
+            held.push({ key, why: is.held });
+            this.held.set(`${room} ${key}`, { key, why: is.held, wallet, nonce, diesAt });
+          }
         }
-        this.answered(undefined);
+        return this.answered(held);
       },
-      read: async (key: string): Promise<MoneyPromise | null> => {
+      read: async ({ key, ...whose }): Promise<MoneyPromise | null> => {
         const one = this.at(room, key);
-        return this.answered(one ? promiseOf(one, this.time) : null);
+        return this.answered(one && one.userId === whose.userId && one.wallet === whose.wallet ? promiseOf(one, this.time) : null);
       },
-      letGo: async (key: string): Promise<MoneyPromise | null> => {
-        const one = this.at(room, key);
-        if (one && one.end === null && one.fact === null) this.rows.set(`${room} ${key}`, { ...one, end: 'never_signed' });
-        const now = this.at(room, key);
-        return this.answered(now ? promiseOf(now, this.time) : null);
-      },
-      purse: async ({ wallet }): Promise<Purse> =>
-        this.sees
+      purse: async ({ userId, wallet }): Promise<Purse> => {
+        if (!this.isTheirs({ userId, wallet })) throw new Error('money.other_owner');
+        const held = [...this.held.values()].some((one) => one.wallet === wallet);
+        return this.sees && !held
           ? purseOf(
               this.all().filter((one) => one.wallet === wallet),
               this.seen(wallet),
             )
-          : UNSEEN_PURSE,
+          : UNSEEN_PURSE;
+      },
     };
   }
 }

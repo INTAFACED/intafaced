@@ -71,6 +71,7 @@ async function no(door: MoneyDoor, take: Take, code: string) {
   assert.deepEqual(await door.take(take), { ok: false, code });
 }
 const sumOf = (all: readonly { readonly amount: string }[]): string => toAmount(all.reduce((sum, { amount }) => sum + toUnits(amount), 0n));
+const read = (door: MoneyDoor, whose: string, { key }: Terms) => door.read({ userId: NINA, wallet: whose, key });
 const freeOf = async (door: MoneyDoor, whose: string) => (await door.purse({ userId: NINA, wallet: whose })).free;
 
 /** WHAT HOLDS WHOEVER KEEPS THE PROMISES. Each is a story with one end, and both keepers are tried on all of them. */
@@ -110,7 +111,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       assert.equal(await freeOf(door, mine), '4');
       await no(door, from(mine, { ...one, amount: '7' }), 'money.key_used');
       await no(door, from(mine, { ...one, to: world.wallet() }), 'money.key_used');
-      await no(door, { ...from(mine, one), userId: SAM }, 'money.key_used');
+      await no(door, { ...from(mine, one), userId: SAM }, 'money.other_owner');
       await no(door, from(mine, { ...one, key: `payment:again-${made}` }), 'money.number_used');
       await no(world.door('get-paid'), from(mine, one), 'money.number_used');
     },
@@ -132,7 +133,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       await no(door, from(mine, two), 'money.not_enough');
       await world.pay(mine, { ...one, amount: '5' });
       await world.pass(4);
-      const now = await door.read(one.key);
+      const now = await read(door, mine, one);
       assert.deepEqual([now?.state, now?.fact?.amount], ['arrived', '5']);
       assert.equal(await freeOf(door, mine), '5');
       await no(door, from(mine, { ...one, amount: '4' }), 'money.over');
@@ -148,7 +149,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       await yes(door, from(mine, { ...one, amount: '5' }));
       await world.pay(mine, one);
       await world.pass(LONG);
-      const now = await door.read(one.key);
+      const now = await read(door, mine, one);
       assert.deepEqual([now?.state, now?.amount, now?.fact?.amount], ['final', '5', '8']);
       assert.equal(await freeOf(door, mine), '2');
     },
@@ -165,15 +166,18 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
     },
   ],
   [
-    'nobody sees or ends a promise of another part of the app',
+    'nobody sees a promise of another part of the app, or of somebody else',
     async (world) => {
       const [people, shop, mine] = [world.door('people-pay'), world.door('get-paid'), world.wallet()];
       await world.give(mine, '5');
       const one = terms(world, '5');
       await yes(people, from(mine, one));
-      assert.equal(await shop.read(one.key), null);
-      assert.equal(await shop.letGo(one.key), null);
-      assert.equal((await people.read(one.key))?.state, 'taken');
+      assert.equal(await read(shop, mine, one), null);
+      assert.equal((await read(people, mine, one))?.state, 'taken');
+      // The same part of the app gets no answer about it for somebody else, or for another wallet.
+      assert.equal(await people.read({ userId: SAM, wallet: mine, key: one.key }), null);
+      assert.equal(await people.read({ userId: NINA, wallet: world.wallet(), key: one.key }), null);
+      assert.equal((await read(people, mine, one))?.state, 'taken');
     },
   ],
   [
@@ -185,12 +189,12 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       await yes(door, from(mine, one));
       await world.pay(mine, one);
       await world.pass(4);
-      const now = await door.read(one.key);
+      const now = await read(door, mine, one);
       assert.equal(now?.state, 'arrived');
       assert.ok(now.fact);
       assert.equal(await freeOf(door, mine), '4');
       await world.pass(LONG);
-      assert.equal((await door.read(one.key))?.state, 'final');
+      assert.equal((await read(door, mine, one))?.state, 'final');
       await no(door, from(mine, terms(world, '4.000001')), 'money.not_enough');
       await yes(door, from(mine, terms(world, '4')));
     },
@@ -207,7 +211,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       await world.pass(4);
       await world.takeBack(20);
       await world.pass(4);
-      const now = await door.read(one.key);
+      const now = await read(door, mine, one);
       assert.equal(now?.state, 'taken');
       assert.equal(now.fact, null);
       assert.equal(await freeOf(door, mine), '4');
@@ -222,9 +226,9 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       await yes(door, from(mine, stopped, late));
       await world.cancel(mine, stopped.nonce);
       await world.pass(2);
-      assert.equal((await door.read(stopped.key))?.state, 'taken');
+      assert.equal((await read(door, mine, stopped))?.state, 'taken');
       await world.pass(1_000);
-      const [a, b] = [await door.read(stopped.key), await door.read(late.key)];
+      const [a, b] = [await read(door, mine, stopped), await read(door, mine, late)];
       assert.deepEqual([a?.state, a?.why, b?.state, b?.why], ['released', 'stopped', 'released', 'ran_out']);
       assert.equal(await freeOf(door, mine), '10');
       await no(door, from(mine, stopped), 'money.over');
@@ -247,7 +251,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       assert.deepEqual([purse.promised, purse.free, purse.later.map((one) => one.amount)], ['50', '10', ['50', '50']]);
       await world.pay(mine, now);
       await world.pass(DAY);
-      assert.equal((await door.read(next.key))?.state, 'taken');
+      assert.equal((await read(door, mine, next))?.state, 'taken');
       assert.equal(await freeOf(door, mine), '0');
       await no(door, from(mine, terms(world, '1')), 'money.not_enough');
     },
@@ -259,7 +263,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       await world.give(mine, '10');
       const [a, b] = [terms(world, '6'), terms(world, '5')];
       await no(door, from(mine, a, b), 'money.not_enough');
-      assert.deepEqual([await door.read(a.key), await door.read(b.key)], [null, null]);
+      assert.deepEqual([await read(door, mine, a), await read(door, mine, b)], [null, null]);
       assert.equal(await freeOf(door, mine), '10');
     },
   ],
@@ -276,7 +280,19 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       await no(door, back('5'), 'money.refund_unknown');
       await world.pay(mine, paid);
       await world.pass(4);
+      // The network could still take it back, and then something would have been given back that was never paid.
+      await no(door, back('5'), 'money.refund_early');
+      await world.takeBack(20);
+      await world.pass(4);
+      await no(door, back('5'), 'money.refund_unknown');
+      await world.pay(mine, paid);
+      await world.pass(LONG);
       await no(door, { ...back('5'), wallet: world.wallet() }, 'money.refund_unknown');
+      // It goes back to whoever paid, and nobody else can use up what they are owed.
+      const [thief] = back('20').takes;
+      assert.ok(thief);
+      await no(door, from(theirs, { ...thief, to: world.wallet() }), 'money.refund_unknown');
+      await no(door, from(theirs, { ...thief, key: `${thief.key}:2`, toUser: SAM }), 'money.refund_unknown');
       await yes(door, back('15'));
       await no(door, back('5.000001'), 'money.refund_too_much');
       await yes(door, back('5'));
@@ -294,7 +310,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       const purse = await door.purse({ userId: NINA, wallet: mine });
       assert.deepEqual([purse.asOf, purse.has, purse.promised, purse.free], [null, null, null, null]);
       await world.see(true);
-      assert.equal(await door.read(one.key), null);
+      assert.equal(await read(door, mine, one), null);
       await yes(door, from(mine, one));
     },
   ],
@@ -309,28 +325,103 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       await door.carry({ rows, last: false });
       await door.carry({ rows, last: true });
       await world.pass(4);
-      assert.equal((await door.read(gone.key))?.state, 'arrived');
+      assert.equal((await read(door, mine, gone))?.state, 'arrived');
       const purse = await door.purse({ userId: NINA, wallet: mine });
       assert.deepEqual([purse.has, purse.promised, purse.free], ['9', '12', '0']);
       await no(door, from(mine, terms(world, '0.000001')), 'money.not_enough');
     },
   ],
   [
-    'a payment nobody signed is let go at once, and one that moved is never',
+    'a wallet is one person’s: nobody else pays from it, uses up its money, or hears about it',
+    async (world) => {
+      const [people, shop, mine] = [world.door('people-pay'), world.door('get-paid'), world.wallet()];
+      await world.give(mine, '10');
+      const month = terms(world, '2', { validFrom: later(world, 5 * DAY), diesAt: later(world, 6 * DAY) });
+      await yes(people, from(mine, terms(world, '2'), month));
+      for (const door of [people, shop]) {
+        await no(door, { ...from(mine, terms(world, '8')), userId: SAM }, 'money.other_owner');
+        await assert.rejects(door.purse({ userId: SAM, wallet: mine }), /other_owner/);
+      }
+      assert.equal(await freeOf(shop, mine), '8');
+      await yes(shop, from(mine, terms(world, '8')));
+    },
+  ],
+  [
+    'a no is for good: the same question finds it again whatever came later, and another try asks under another key',
     async (world) => {
       const [door, mine] = [world.door('people-pay'), world.wallet()];
+      await world.give(mine, '5');
+      const [one, fits] = [terms(world, '6'), terms(world, '5')];
+      await no(door, from(mine, one), 'money.not_enough');
+      await no(door, from(mine, fits, one), 'money.not_enough');
+      await world.give(mine, '50');
+      await no(door, from(mine, one), 'money.not_enough');
+      await no(door, from(mine, fits), 'money.not_enough');
+      assert.equal(await freeOf(door, mine), '55');
+      const [again] = await yes(door, from(mine, { ...one, key: `${one.key}:2` }));
+      assert.equal(again?.state, 'taken');
+      // A no to something else under a key that has its yes changes nothing about that yes.
+      await no(door, from(mine, { ...one, key: `${one.key}:2`, amount: '7' }), 'money.key_used');
+      await yes(door, from(mine, { ...one, key: `${one.key}:2` }));
+    },
+  ],
+  [
+    'what can leave on a later day is the most that was signed for it',
+    async (world) => {
+      const [door, mine] = [world.door('get-paid'), world.wallet()];
       await world.give(mine, '10');
-      const [turned, moved] = [terms(world, '6'), terms(world, '4')];
-      await yes(door, from(mine, turned, moved));
-      await world.pay(mine, moved);
-      await world.pass(4);
-      assert.equal((await door.letGo(turned.key))?.why, 'never_signed');
-      assert.equal((await door.letGo(moved.key))?.state, 'arrived');
-      assert.equal(await freeOf(door, mine), '6');
-      // Whoever turned round can turn round again, also for another amount.
-      const [now] = await yes(door, from(mine, { ...turned, amount: '6' }));
-      assert.deepEqual([now?.state, now?.why], ['taken', null]);
-      assert.equal(await freeOf(door, mine), '0');
+      const one = terms(world, '10', { validFrom: later(world, DAY), diesAt: later(world, 2 * DAY) });
+      await yes(door, from(mine, one));
+      await yes(door, from(mine, { ...one, amount: '6' }));
+      const purse = await door.purse({ userId: NINA, wallet: mine });
+      assert.deepEqual([purse.free, purse.later.map((it) => it.amount)], ['10', ['10']]);
+      await world.pass(DAY + 10);
+      const then = await door.purse({ userId: NINA, wallet: mine });
+      assert.deepEqual([then.promised, then.free], ['10', '0']);
+    },
+  ],
+  [
+    'what was carried and contradicts what stands here holds up its own wallet, until neither of the two can go, and nobody else’s',
+    async (world) => {
+      const [people, shop, mine, theirs] = [world.door('people-pay'), world.door('get-paid'), world.wallet(), world.wallet()];
+      await world.give(mine, '10');
+      await world.give(theirs, '10');
+      const stands = terms(world, '5', { diesAt: later(world, 600) });
+      await yes(shop, from(mine, stands));
+      const other = { ...stands, key: `${stands.key}:other`, amount: '4' };
+      const fine = terms(world, '3');
+      const signedAt = world.now;
+      const rows = [
+        { userId: NINA, wallet: mine, ...other, signedAt },
+        { userId: SAM, wallet: theirs, ...fine, signedAt },
+      ];
+      const held = [{ key: other.key, why: 'number_used' }];
+      assert.deepEqual(await people.carry({ rows, last: false }), held);
+      assert.deepEqual(await people.carry({ rows, last: true }), held);
+      await no(people, from(mine, terms(world, '1')), 'money.wallet_held');
+      assert.equal(await freeOf(people, mine), null);
+      assert.ok((await shop.take({ userId: SAM, wallet: theirs, takes: [terms(world, '7')] })).ok);
+      // What stood there goes on as it was, and one of the two going is the end of both.
+      assert.equal((await read(shop, mine, stands))?.state, 'taken');
+      await world.pay(mine, stands);
+      await world.pass(LONG);
+      assert.equal(await freeOf(people, mine), '5');
+      await yes(people, from(mine, terms(world, '5')));
+    },
+  ],
+  [
+    'somebody else’s payment that was carried for a wallet stops that wallet, and tells neither of them about the other',
+    async (world) => {
+      const [people, mine] = [world.door('people-pay'), world.wallet()];
+      await world.give(mine, '10');
+      await yes(people, from(mine, terms(world, '1')));
+      const strange = terms(world, '2', { diesAt: later(world, 300) });
+      const held = await people.carry({ rows: [{ userId: SAM, wallet: mine, ...strange, signedAt: world.now }], last: false });
+      assert.deepEqual(held, [{ key: strange.key, why: 'other_owner' }]);
+      assert.equal(await people.read({ userId: SAM, wallet: mine, key: strange.key }), null);
+      await no(people, from(mine, terms(world, '1')), 'money.wallet_held');
+      await world.pass(1_000);
+      await yes(people, from(mine, terms(world, '1')));
     },
   ],
   [
@@ -383,11 +474,12 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
         ['30'],
       );
       assert.deepEqual(await ask(shop, terms(world, '20.000001')), tooMuch);
-      const [last] = [terms(world, '20')];
+      const last = terms(world, '20');
       assert.ok((await ask(shop, last)).ok);
       assert.deepEqual(await ask(people, terms(world, '0.000001')), tooMuch);
-      // What nobody signed never left, so it uses nothing of the day.
-      await shop.letGo(last.key);
+      // What was cancelled for good never leaves, so it uses nothing of the day.
+      await world.cancel(mine, last.nonce);
+      await world.pass(LONG);
       assert.equal((await payer.open()).ward.used, '30');
       // For another day: only one that is too much alone is refused today.
       const month = (amount: string) => terms(world, amount, { validFrom: later(world, 9 * DAY), diesAt: later(world, 10 * DAY) });
@@ -473,7 +565,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       const paid = terms(world, '20', { to: theirs, toUser: them, what: { kind: 'purchase', title: 'A course', payee: 'sam' } });
       assert.ok((await door.take({ userId: me, wallet: mine, takes: [paid] })).ok);
       await world.pay(mine, paid);
-      await world.pass(4);
+      await world.pass(LONG);
       const back = terms(world, '5', { to: mine, refunds: paid.key, what: { kind: 'refund', title: 'A course', payee: null } });
       assert.ok((await door.take({ userId: them, wallet: theirs, takes: [back] })).ok);
       assert.deepEqual(

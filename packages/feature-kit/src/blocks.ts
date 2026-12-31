@@ -21,6 +21,11 @@ const TRIES = 4;
 /** So many new ones for one question. What is further away is known a little better after each try. */
 const MOST_AT_ONCE = 5_000;
 const KEPT = 100_000;
+const KEPT_WALKS = 1_000;
+function forget<V>(all: Map<Hash, V>, most: number): void {
+  const [oldest] = all.keys();
+  if (all.size > most && oldest !== undefined) all.delete(oldest);
+}
 
 /**
  * WHETHER ONE BLOCK LIES UNDER ANOTHER. A block's hash says which block came before it, for ever and whoever is asked. So the way down from a block is the
@@ -29,17 +34,25 @@ const KEPT = 100_000;
 export class Blocks {
   /** The block before, by hash. */
   private readonly before = new Map<Hash, Hash>();
+  /** From where a way down began to where it had got to. So a gap of any length is closed in the end, and a long one is kept in one line. */
+  private readonly walked = new Map<Hash, BlockName>();
   private readonly coming = new Map<Hash, Promise<void>>();
   constructor(private readonly ask: Headers) {}
 
   /** Throws when no node shows the way between them: then nobody knows. */
   async under(old: BlockName, tip: BlockName): Promise<boolean> {
-    let at = tip;
+    let at: BlockName = tip;
     let asked = tip.number + PAGE;
     let left = MOST_AT_ONCE;
     while (at.number > old.number) {
+      const far = this.walked.get(at.hash);
+      if (far !== undefined && far.number >= old.number) {
+        at = far;
+        continue;
+      }
       let hash = this.before.get(at.hash);
       if (hash === undefined) {
+        this.walk(tip, at);
         if (left <= 0) throw new Error(`the way down from block ${tip.number} to ${old.number} isn’t known yet`);
         // Where the last page didn't get us far, its nodes are of several branches. By its hash there is only one answer.
         const alone = asked - at.number < FAR;
@@ -50,7 +63,11 @@ export class Blocks {
       }
       at = { number: at.number - 1n, hash };
     }
+    this.walk(tip, at);
     return at.number === old.number && at.hash === old.hash;
+  }
+  private walk(from: BlockName, to: BlockName): void {
+    if (to.number < (this.walked.get(from.hash) ?? from).number) forget(this.walked.set(from.hash, to), KEPT_WALKS);
   }
 
   private learn(from: BlockName, down: bigint): Promise<void> {
@@ -75,9 +92,6 @@ export class Blocks {
       }
   }
   private keep({ hash, parentHash }: Header): void {
-    this.before.set(hash, parentHash);
-    if (this.before.size <= KEPT) return;
-    const [oldest] = this.before.keys();
-    if (oldest !== undefined) this.before.delete(oldest);
+    forget(this.before.set(hash, parentHash), KEPT);
   }
 }

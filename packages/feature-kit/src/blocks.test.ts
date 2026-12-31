@@ -70,3 +70,19 @@ it('where no node shows the way, nobody knows', async () => {
   await expect(blocks.under(at(ours, 100), at(ours, 400))).rejects.toThrow();
   expect(await blocks.under(at(ours, 201), at(ours, 400))).toBe(true);
 });
+
+it('a gap is closed in the end, however long it is', async () => {
+  const long = branch('a', 60_000);
+  let asked = 0;
+  const find = (n: number) => (asked++, Promise.resolve(at(long, n)));
+  const blocks = new Blocks({ byNumber: (n) => find(Number(n)), byHash: (h) => find(Number(h.slice(3))) });
+  // The network goes on in the meantime.
+  let tries = 0;
+  for (let top = 50_000; ; top += 10, tries++) {
+    const said = await blocks.under(at(long, 100), at(long, top)).catch(() => null);
+    if (said === null && tries < 100) continue;
+    expect(said).toBe(true);
+    break;
+  }
+  expect(asked).toBeLessThan(55_000);
+});

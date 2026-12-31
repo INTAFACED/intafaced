@@ -29,6 +29,8 @@ const CALL = { 'money.input_invalid': 'BAD_REQUEST', 'money.service_only': 'UNAU
 /** Nobody can say right now. Nothing was taken by this call, and the same call asks again. */
 const UNSEEN = { 'money.unseen': 'SERVICE_UNAVAILABLE' } as const;
 const NOT_FOUND = { 'money.not_found': 'NOT_FOUND' } as const;
+/** The wallet is somebody else's here. */
+const OWNER = { 'money.other_owner': 'FORBIDDEN' } as const;
 const OTHER = {
   /** The same key with other terms. */
   'money.key_used': 'CONFLICT',
@@ -52,8 +54,9 @@ const sample = {
 const signed = { ...sample, userId: NINA, wallet: WALLET, signedAt: '2026-12-30T10:00:00.123Z' };
 
 /**
- * Asked before a signature is stored or sent. All of these or none. The same call again gives the same promises. Whoever gets no answer knows nothing
- * and asks again with the same keys. Without a yes from here nothing may be sent.
+ * Asked for a signature that is stored and not sent yet. All of these or none. The same call again gives the same promises. Whoever gets no answer knows
+ * nothing and asks again with the same keys. Without a yes from here nothing may be sent. A no by name is for good: the same keys get it again, also when
+ * the first question arrives after the second one, so whoever hears it can throw the signature away. Another try takes other keys.
  */
 export const MONEY_TAKE = defineProcedure({
   ...base,
@@ -64,16 +67,21 @@ export const MONEY_TAKE = defineProcedure({
     ...UNSEEN,
     ...OTHER,
     'money.not_enough': 'CONFLICT',
-    /** Its time is over, or it was let go. It is never taken again. */
+    /** Its time is over, or the token took its number for nothing. It is never taken again. */
     'money.over': 'CONFLICT',
-    /** What it gives back isn't known here, hasn't arrived, or was paid to somebody else. */
+    /** What it gives back isn't known here, was paid to somebody else, or this would go to somebody who didn't pay it. */
     'money.refund_unknown': 'CONFLICT',
+    /** It has arrived, and the network could still take it back. */
+    'money.refund_early': 'CONFLICT',
     'money.refund_too_much': 'CONFLICT',
     /** The payer turned payments off, or wants no more than so much to leave in a day. */
     'money.off': 'CONFLICT',
     'money.over_day': 'CONFLICT',
     /** Savings go only into the one contract that brings them back. */
     'money.not_there': 'CONFLICT',
+    ...OWNER,
+    /** Something that was signed for this wallet contradicts what stands here. */
+    'money.wallet_held': 'CONFLICT',
   },
   input: takeSchema,
   checks: {
@@ -99,13 +107,17 @@ export const MONEY_CARRY = defineProcedure({
   ...base,
   name: 'money.takes.carry',
   path: '/s2s/v1/takes/carry',
-  refusals: { ...CALL, ...OTHER },
+  refusals: CALL,
   input: carrySchema,
   checks: {
     ends_after_it_begins: { at: 'input.rows[]', says: 'it ends before it begins' },
     no_payment_twice: { at: 'input', says: 'the same payment twice' },
   },
-  output: z.object({ kept: z.number().int() }),
+  /** `held`: these contradict what stood here. They are written down, and nothing new leaves their wallet until neither of the two can go any more. */
+  output: z.object({
+    kept: z.number().int(),
+    held: z.array(z.object({ key: keySchema, why: z.enum(['other_owner', 'other_terms', 'number_used']) })),
+  }),
   samples: [
     { verdict: 'accept', input: { rows: [], last: true } },
     { verdict: 'accept', input: { rows: [signed], last: false } },
@@ -120,34 +132,20 @@ export const MONEY_PROMISE_READ = defineProcedure({
   name: 'money.promises.read',
   path: '/s2s/v1/promises/read',
   refusals: { ...CALL, ...NOT_FOUND },
-  input: z.object({ key: keySchema }).strict(),
+  input: z.object({ userId: userSchema, wallet: walletSchema, key: keySchema }).strict(),
   output: promiseSchema,
   samples: [
-    { verdict: 'accept', input: { key: sample.key } },
-    { verdict: 'refuse', input: { key: 'Pizza for sam' } },
+    { verdict: 'accept', input: { userId: NINA, wallet: WALLET, key: sample.key } },
+    { verdict: 'refuse', input: { key: sample.key } },
+    { verdict: 'refuse', input: { userId: NINA, wallet: WALLET, key: 'Pizza for sam' } },
   ],
 });
-/**
- * The payer turned round before they signed, so nothing can move. Only for a payment whose signature the part of the app never had: anything that was
- * signed ends when the network says so. One that has moved all the same is answered as it is.
- */
-export const MONEY_LET_GO = defineProcedure({
-  ...base,
-  name: 'money.promises.let_go',
-  path: '/s2s/v1/promises/let-go',
-  refusals: { ...CALL, ...NOT_FOUND },
-  input: z.object({ key: keySchema, because: z.literal('never_signed') }).strict(),
-  output: promiseSchema,
-  samples: [
-    { verdict: 'accept', input: { key: sample.key, because: 'never_signed' } },
-    { verdict: 'refuse', input: { key: sample.key, because: 'paid' } },
-  ],
-});
+/** Of this wallet for its owner, and for nobody else. */
 export const MONEY_PURSE = defineProcedure({
   ...base,
   name: 'money.purse.read',
   path: '/s2s/v1/purse',
-  refusals: CALL,
+  refusals: { ...CALL, ...OWNER },
   input: z.object({ userId: userSchema, wallet: walletSchema }).strict(),
   output: purseSchema,
   samples: [

@@ -115,8 +115,8 @@ export type Carry = z.infer<typeof carrySchema>;
  */
 export const promiseStateSchema = z.enum(['later', 'taken', 'arrived', 'final', 'released']);
 export type PromiseState = z.infer<typeof promiseStateSchema>;
-/** `stopped`: the token took its number for nothing. `ran_out`: its time is over for good. `never_signed`: the part of the app never had a signature. */
-export const releasedWhySchema = z.enum(['stopped', 'ran_out', 'never_signed']);
+/** `stopped`: the token took its number for nothing. `ran_out`: its time is over for good. */
+export const releasedWhySchema = z.enum(['stopped', 'ran_out']);
 
 export const promiseSchema = z.object({
   room: roomSchema,

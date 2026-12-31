@@ -3,14 +3,16 @@ import type { Carry, Left, MoneyPromise, Purse, Take } from './schemas.js';
 /** A clear no: nothing was taken, and nothing may be sent. */
 export const TAKE_NOS = [
   'money.not_enough',
-  /** Its time is over, or it was let go. It is never taken again. */
+  /** Its time is over, or the token took its number for nothing. It is never taken again. */
   'money.over',
   /** The same key with other terms. */
   'money.key_used',
   /** This wallet's payment number stands for something else. */
   'money.number_used',
-  /** What it gives back isn't known here, hasn't arrived, or was paid to somebody else. */
+  /** What it gives back isn't known here, was paid to somebody else, or this would go to somebody who didn't pay it. */
   'money.refund_unknown',
+  /** What it gives back has arrived, and the network could still take that back. Later it goes. */
+  'money.refund_early',
   'money.refund_too_much',
   /** The payer has turned payments from their wallet off. */
   'money.off',
@@ -18,6 +20,10 @@ export const TAKE_NOS = [
   'money.over_day',
   /** Savings go only into the one contract that brings them back. */
   'money.not_there',
+  /** This wallet is somebody else's here. */
+  'money.other_owner',
+  /** Something that was signed for this wallet contradicts what stands here. Nothing new until neither of the two can go any more. */
+  'money.wallet_held',
 ] as const;
 export type TakeNo = (typeof TAKE_NOS)[number];
 export type TakeAnswer = { readonly ok: true; readonly promises: readonly MoneyPromise[] } | { readonly ok: false; readonly code: TakeNo };
@@ -30,20 +36,30 @@ export class MoneyUnanswered extends Error {
   }
 }
 
-/** What a part of the app asks about promises. The service answers it, and `memory.ts` does in tests, by the same laws (`laws.ts`). */
+/** Whose promise is meant. There is no answer without the wallet and its owner. */
+export interface Whose {
+  readonly userId: string;
+  readonly wallet: string;
+}
+/** What was carried and contradicts what stood here already. It holds up its own wallet and nobody else's. */
+export interface Held {
+  readonly key: string;
+  readonly why: 'other_owner' | 'other_terms' | 'number_used';
+}
+/**
+ * What a part of the app asks about promises. The service answers it, and `memory.ts` does in tests, by the same laws (`laws.ts`).
+ *
+ * A promise stands for a signature that exists, so nobody can let it go: it ends when the network says so. Store the signature first, as one that has no yes
+ * yet, then `take`, and send it only after the yes.
+ */
 export interface MoneyDoor {
-  /** Before a signature is stored or sent. All of these or none. */
+  /** All of these or none. A no by name is for good: the same keys get it again, whatever comes later, and another try takes other keys. */
   take(what: Take): Promise<TakeAnswer>;
   /** What was signed before promises were kept here. */
-  carry(what: Carry): Promise<void>;
-  /** Null: there is no such promise of this part of the app. */
-  read(key: string): Promise<MoneyPromise | null>;
-  /**
-   * Only for what the part of the app never had a signature for, and never will have under this take: it is gone for good, dropped by whoever would have
-   * signed. The same key can be taken anew afterwards.
-   */
-  letGo(key: string): Promise<MoneyPromise | null>;
-  purse(whose: { readonly userId: string; readonly wallet: string }): Promise<Purse>;
+  carry(what: Carry): Promise<readonly Held[]>;
+  /** Null: there is no such promise of theirs in this part of the app. */
+  read(whose: Whose & { readonly key: string }): Promise<MoneyPromise | null>;
+  purse(whose: Whose): Promise<Purse>;
 }
 
 /** What of a day is left before anybody asks to move money. */
