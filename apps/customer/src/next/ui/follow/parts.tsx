@@ -771,7 +771,7 @@ function DrawnRows({ follow: f, of, most }: { follow: Follow; of: FollowDrawn; m
 export function Drawn({ follow: f, of }: { follow: Follow; of: FollowDrawn }): JSX.Element {
   const [all, show] = useState(false),
     days = of.rows.map(({ readAt }) => readAt),
-    [first, last] = [shortDay(Math.min(...days)), shortDay(Math.max(...days))];
+    [first, last] = days.length ? [Math.min(...days), Math.max(...days)].map(shortDay) : [];
   return (
     <>
       {allDrawnWords(of).map((one) => (
@@ -779,7 +779,7 @@ export function Drawn({ follow: f, of }: { follow: Follow; of: FollowDrawn }): J
           {one}
         </p>
       ))}
-      {days.length ? <h3>$1,000 at their exact prices, which nobody gets. Read {first === last ? first : `${first} to ${last}`}</h3> : null}
+      {first ? <h3>$1,000 at their exact prices, which nobody gets. Read {first === last ? first : `${first} to ${last}`}</h3> : null}
       <DrawnRows follow={f} of={of} most={all ? undefined : FIRST_DRAWN} />
       {!all && of.lot.length > FIRST_DRAWN ? (
         <button type="button" className="press quiet" onClick={() => show(true)}>

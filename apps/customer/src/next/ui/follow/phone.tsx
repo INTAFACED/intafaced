@@ -86,7 +86,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
       <Way back={back} />
       <Pane className="fo-top">
         <Ask follow={f} phone />
-        <NoAddress follow={f} picks drawn={drawn} toAll={() => list.current?.scrollIntoView({ block: 'start' })} />
+        <NoAddress follow={f} picks drawn={drawn} toAll={() => list.current?.scrollIntoView?.({ block: 'start' })} />
       </Pane>
       <Pane className="fo-hero">
         {now ? <Whose follow={f} look={now} /> : null}

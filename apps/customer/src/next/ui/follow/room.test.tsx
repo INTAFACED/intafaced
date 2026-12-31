@@ -180,11 +180,13 @@ describe.each([
     const title = [...page.querySelectorAll('h2')].find((one) => one.textContent === DRAWN),
       lines = [...page.querySelectorAll('.fo-both')].map((one) => one.textContent);
     expect(title).toBeDefined();
-    expect(lines).toEqual([
+    const three = [
       '$793 to $897a loss even at their prices',
       '$1,094 to $1,101the gain is gone at 0.05% worse',
       '$1,324 to $1,330the gain is gone at 0.4% worse',
-    ]);
+    ];
+    // On the phone the first of them stand under the field as well, in the same words.
+    expect(lines).toEqual(phone ? [...three, ...three] : three);
     if (phone) await press('All 50');
     await press('0xbbbb');
     const buttons = [...page.querySelectorAll('button')].map((one) => (one.textContent ?? '').trim());
