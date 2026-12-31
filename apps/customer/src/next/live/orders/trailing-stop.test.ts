@@ -65,6 +65,44 @@ describe('a stop that follows the price', () => {
     expect(x.held(BTC)).toBe('0');
   });
 
+  // Catches: more of a trade whose stop follows the price getting one that stays behind while the price rises.
+  it('gives what is added a stop that follows as far behind, and says it where one stays', async () => {
+    const { x, tab, stops } = world();
+    await press(tab, buy({ trail: TWO }));
+    x.priceTo(BTC, '52000');
+    const more = buy({ stop: 'none', cover: 'as meant', size: { in: 'base', amount: '0.1' } });
+    const made = await reviewed(tab, more);
+    expect(made.preview.cover).toMatchObject({ taken: true, trail: TWO, stop: '50960' });
+    expect(made.words).toContain('The added 0.1 BTC gets an auto-sell of its own from 50,960');
+    expect(made.words).toContain('It follows 2% behind the highest price BTC reaches');
+    expect(await press(tab, more)).toMatchObject({ result: 'accepted' });
+    x.priceTo(BTC, '55000');
+    expect(stops().map((o) => [o.amount, o.trigger?.price])).toEqual(
+      expect.arrayContaining([
+        ['0.4', '53900'],
+        ['0.1', '53900'],
+      ]),
+    );
+    const written = await reviewed(tab, { ...more, stop: '53900' } as Draft);
+    expect(written.preview.cover).toMatchObject({ taken: true, still: true, stop: '53900' });
+    expect(written.words).toContain('That auto-sell stays there; only the one you have follows the price.');
+    const rungs = await reviewed(tab, {
+      do: 'ladder',
+      market: BTC,
+      side: 'long',
+      size: { in: 'base', amount: '0.03' },
+      from: '54000',
+      to: '54500',
+      count: 3,
+      stop: 'none',
+      target: 'none',
+      cover: 'as meant',
+    });
+    expect(rungs.words).toContain('That auto-sell stays there; only the one you have follows the price.');
+    x.priceTo(BTC, '53900');
+    expect(x.held(BTC)).toBe('0');
+  });
+
   it('takes the place of a stop that stands: the new one first, then the old one goes, and one is left', async () => {
     const { x, tab, stops } = world();
     await press(tab, buy());

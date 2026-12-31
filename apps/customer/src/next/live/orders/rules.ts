@@ -359,11 +359,14 @@ function mostThatFits(draft: Open, f: Facts): { steps: bigint; step: Scaled; non
 }
 
 /** The stop that the price meets first on the position an order adds to, and whether the stops there are for all of it. */
-function oldStop(draft: Pick<Open, 'side'>, f: Facts): { readonly at: string; readonly was: 'all' | 'part' } | null {
+function oldStop(
+  draft: Pick<Open, 'side'>,
+  f: Facts,
+): { readonly at: string; readonly was: 'all' | 'part'; readonly trail: Trail | null } | null {
   const held = positionIn(f);
   if (!held || held.side !== draft.side) return null;
   const { parts, bare } = standing(held, f.orders, 'stop_loss');
-  return parts[0] ? { at: canonical(parts[0].at), was: bare > ZERO ? 'part' : 'all' } : null;
+  return parts[0] ? { at: canonical(parts[0].at), was: bare > ZERO ? 'part' : 'all', trail: trailOf(parts[0].order) } : null;
 }
 
 /**
@@ -371,7 +374,7 @@ function oldStop(draft: Pick<Open, 'side'>, f: Facts): { readonly at: string; re
  *
  * A stop keeps the size it was placed with, so what an order adds has none. With `cover` the order is judged both ways, and the old stop
  * goes along as a stop of the order's own: signed together, so the added part is never open without it. Where nobody chose it and it can't
- * stand there, the order stays as it was written, and the reason is said.
+ * stand there, the order stays as it was written, and the reason is said. Where the old stop follows the price, the added part gets one that follows too.
  */
 export function judgeOpen(asked: Open, f: Facts, depth: Depth | null = null): Judged<OpenOrder> {
   const { trail } = asked;
@@ -390,13 +393,16 @@ export function judgeOpen(asked: Open, f: Facts, depth: Depth | null = null): Ju
 
 function judgeStill(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrder> {
   return withOldStop(draft, f, {
-    judge: (stop) => judgeAmount({ ...draft, stop }, f, depth),
+    judge: (stop, trail) => {
+      const { cover: _with, ...alone } = draft;
+      return trail ? judgeOpen({ ...alone, stop, trail }, f, depth) : judgeAmount({ ...draft, stop }, f, depth);
+    },
     say: (order, says) => ({ ...order, ending: (end) => says(order.ending(end)) }),
     fills: 'this order fills',
   });
 }
 
-/** The same for whatever adds: one order, or several in one press (`ladder.ts`). `judge`: all of it with this stop. */
+/** The same for whatever adds: one order, or several in one press (`ladder.ts`). `judge`: all of it with this stop, `trail` where it follows the price. */
 export function withOldStop<T>(
   draft: Pick<Open, 'side' | 'stop' | 'cover'>,
   f: Facts,
@@ -404,8 +410,11 @@ export function withOldStop<T>(
     judge,
     say: tells,
     fills,
+    follows = true,
   }: {
-    readonly judge: (stop: Open['stop']) => Judged<T>;
+    readonly judge: (stop: Open['stop'], trail?: Trail) => Judged<T>;
+    /** Whether a stop that goes out with it can follow the price. */
+    readonly follows?: boolean;
     readonly say: (order: T, says: (preview: Preview) => Preview) => T;
     readonly fills: string;
   },
@@ -414,7 +423,9 @@ export function withOldStop<T>(
   const own = draft.stop !== 'none';
   if (!old || (own && dec(draft.stop) !== dec(old.at))) return judge(draft.stop);
   const bare = judge('none');
-  const along = judge(old.at);
+  // A price that somebody wrote stays the price they wrote.
+  const trail = !own && follows ? old.trail : null;
+  const along = trail ? judge(old.at, trail) : judge(old.at);
   const { stops } = bare.preview;
   // An old stop that is for more than is open covers what comes back too.
   if (stops && stops.covers === stops.of) return own ? along : bare;
@@ -429,7 +440,9 @@ export function withOldStop<T>(
     taken || !hinder
       ? {}
       : { why: hinder.code === WRONG_SIDE ? `Your stop at ${shown(old.at)} would fire before ${fills}.` : hinder.words };
-  const say = (preview: Preview): Preview => ({ ...preview, cover: { stop: old.at, adds, was: old.was, taken, ...why } });
+  const moves = trail ? { trail } : old.trail ? { still: true as const } : {};
+  const stop = (trail && along.preview.ownAt?.stop) || old.at;
+  const say = (preview: Preview): Preview => ({ ...preview, cover: { stop, adds, was: old.was, taken, ...why, ...moves } });
   const { order } = judged;
   return {
     ...judged,

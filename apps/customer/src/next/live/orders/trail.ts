@@ -52,6 +52,9 @@ export function beginTrail(trail: Trail, side: Side, from: Dec | null, f: Pick<F
     : { ok: true, at };
 }
 
+/** What an added part's own stop does beside one that follows, where it can't or shouldn't. */
+export const stillWords = (guard: string): string => `That ${guard} stays there; only the one you have follows the price.`;
+
 /** What it does, in one sentence each: how it moves, and who does it. */
 export function trailWords(trail: Trail, side: Side, coin: string): string {
   const [best, up] = side === 'long' ? ['highest', 'up'] : ['lowest', 'down'];

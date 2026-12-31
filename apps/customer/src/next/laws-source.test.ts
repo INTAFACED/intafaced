@@ -2928,7 +2928,7 @@ live/orders/rules.ts
   =share → size.amount | size | share
   =size → size.amount | size ×4 | lotSize
   =sizedAt → bid
-  =stop → stop ×2
+  =stop → stop ×2 | ownAt.stop
   =stopAt → stop
   =sum → soFar ×4
   =taken → was

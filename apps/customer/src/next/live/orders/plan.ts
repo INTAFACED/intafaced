@@ -40,7 +40,7 @@ import {
 } from './rules';
 import { getsCents, paysCents } from '../moves/coin-figures';
 import { nearStep } from './so-far';
-import { trailWords } from './trail';
+import { stillWords, trailWords } from './trail';
 import { cents, coinOf, shown, type Refusal } from './words';
 
 /** One order of several that move in one press: the two steps that move it share this. Whatever becomes of it holds up no other. */
@@ -393,11 +393,13 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     }
     if (draft.size.in === 'risk' && draft.size.atReach && lost)
       return `${Guard} at ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. If the price jumps past your ${guard}, you can lose more than ${shown(draft.size.amount)} ${market.quoteAsset}.`;
+    if (cover?.trail)
+      return `The added ${shown(cover.adds)} ${coin} gets an ${guard} of its own from ${shown(stop!)}${costs(made)}. ${trailWords(cover.trail, draft.side, coin)}${order.rests ? ' It begins once the order fills.' : ''}`;
     if (draft.trail)
       return `${Guard} from ${shown(stop!)}${costs(made)}. ${trailWords(draft.trail, draft.side, coin)}${order.rests ? ' It begins once the order fills.' : ''}`;
     if (!cover || !stops) return `${Guard} at ${shown(stop!)}${costs(made)}.`;
     const both = { closes: dec(stops.covers) ?? ZERO, of: dec(stops.of) ?? ZERO };
-    return `The added ${shown(cover.adds)} ${coin} gets your ${guard} at ${shown(stop!)} too${costs(made)}. ${coverWords(both, coin, order.rests, 'it fills', draft.side)}`;
+    return `The added ${shown(cover.adds)} ${coin} gets your ${guard} at ${shown(stop!)} too${costs(made)}. ${coverWords(both, coin, order.rests, 'it fills', draft.side)}${cover.still ? ` ${stillWords(guard)}` : ''}`;
   };
   const say = (made: Preview) => ({
     preview: made,
@@ -413,7 +415,13 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
   });
   const { cover: _asked, ...asked } = draft;
   /** What was reviewed: the size and the stop don't follow the account on the way out. */
-  const fixed = { ...asked, size: { in: 'base', amount: order.size }, stop: stop ?? 'none' } as const;
+  const follows = stop && preview.cover?.taken && preview.cover.trail;
+  const fixed = {
+    ...asked,
+    size: { in: 'base', amount: order.size },
+    stop: stop ?? 'none',
+    ...(follows ? { trail: follows } : {}),
+  } as const;
   return {
     ok: true,
     plan: {

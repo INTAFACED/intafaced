@@ -154,7 +154,9 @@ export function usePlan(m: Market, seat: Seat = '') {
   const picked = useMargins(m.id);
   const [limit, limitTo] = useState<Dec | null>(was?.limit ?? null);
   const [stop, stopTo] = useState<Dec | null>(was?.stop ?? null),
-    [trail0, trailBy] = useState<Trail | null>(was?.trail ?? null),
+    /** Undefined: nobody chose, so it does as the stop of the trade it adds to. */ [trail0, trailBy] = useState<Trail | null | undefined>(
+      was?.trail,
+    ),
     [target, targetTo] = useState<Dec | null>(was?.target ?? null);
   const [targetEnabled, enableTarget] = useState(was?.targetEnabled ?? (!!pos && coverage(pos, 'target').full));
   const [when, triggers] = useState<string | null>(was?.when ?? null);
@@ -357,7 +359,8 @@ export function usePlan(m: Market, seat: Seat = '') {
         : '');
   // Several orders have no one entry for a stop to follow from. A distance typed before the exchange stopped offering it stays typed and isn't sent.
   const offersTrail = trails && m.kind === 'perp' && !ladder,
-    trail = protect && offersTrail ? trail0 : null,
+    theirTrail = stop === null && !byLoss && theirStop && theirStop.status !== 'After liquidation' ? pos?.stop?.trail : null,
+    trail = protect && offersTrail ? ((trail0 === undefined ? theirTrail : trail0) ?? null) : null,
     trailFrom = trail && kind === 'limit' && starts && mark && cmp(starts, mark) < 0 === (side === 'long') ? starts : mark,
     trailAt = trail ? trailStart(trail, side, trailFrom, (x) => m.priceStep(x)) : null;
   const trailUnit = (by: Trail['by']) => trail && trailBy(trailIn(by, trail, side, trailFrom, trailAt));
@@ -388,7 +391,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     if (v !== side) {
       sideTo(v);
       stopTo(null);
-      trailBy(null);
+      trailBy(undefined);
       targetTo(null);
       enableTarget(!!pos && pos.side === v && coverage(pos, 'target').full);
       // What was typed for a purchase would sell at once: then both ends start again. Ends that can wait on the new side stay as they were typed.
@@ -477,7 +480,7 @@ export function usePlan(m: Market, seat: Seat = '') {
       limitTo(null);
       restTo(null);
       stopTo(null);
-      trailBy(null);
+      trailBy(undefined);
       targetTo(null);
       triggers(null);
       lastsFor('rests');
@@ -587,7 +590,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     byHand =
       sided ||
       kind !== options.kind ||
-      !!(size || limit || stop || trail0 || target || from0 || to0) ||
+      !!(size || limit || stop || trail0 !== undefined || target || from0 || to0) ||
       (target !== null && targetEnabled !== theirTarget) ||
       when != null ||
       lasts !== 'rests' ||
@@ -603,7 +606,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     unit: pickedUnit,
     limit,
     stop,
-    trail: trail0,
+    ...(trail0 !== undefined && { trail: trail0 }),
     target,
     targetEnabled,
     when,
@@ -640,7 +643,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     limitTo(null);
     restTo(null);
     stopTo(null);
-    trailBy(null);
+    trailBy(undefined);
     targetTo(null);
     enableTarget(theirTarget);
     triggers(null);

@@ -1839,6 +1839,30 @@ describe('a stop that follows the price', () => {
     await send();
     expect(reviewed()).not.toHaveProperty('trail');
   });
+  // Catches: more of a trade that trails starting with a price that stays behind.
+  test('starts as the stop of the trade it adds to, until somebody writes a price', async () => {
+    left = { trails: live(true), book: () => NOT_YET };
+    const trail = { by: 'percent', away: '3' } as const;
+    await showTicket([
+      partial<Position>({
+        market: market.id,
+        side: 'long',
+        size: '1',
+        entry: '100',
+        mark: '100',
+        guardsRead: 'known',
+        stop: partial<NonNullable<Position['stop']>>({ trigger: '97', trail }),
+        guards: [partial<NonNullable<Position['guards']>[number]>({ kind: 'stop', covers: '1', trigger: '97', trail })],
+      }),
+    ]);
+    await size();
+    expect(tick('Trailing')!.checked).toBe(true);
+    await send();
+    expect(reviewed()).toMatchObject({ stop: '97', trail });
+    act(() => tick('Trailing')!.click());
+    await send();
+    expect(reviewed()).not.toHaveProperty('trail');
+  });
   test('is no choice where the exchange can’t hold one', async () => {
     await showTicket();
     expect(tick('Trailing')).toBeUndefined();

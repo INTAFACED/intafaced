@@ -909,9 +909,10 @@ export interface Preview {
   /**
    * Only for a draft with `cover`, where the stop of the position leaves out what this order adds: that `stop`, the size it `adds`, and whether
    * it was for all of the position. `taken`: it goes out with the order, and every figure here counts it. Not taken, the added part has no stop:
-   * `why` says what keeps it from standing there, and without `why` it is an offer.
+   * `why` says what keeps it from standing there, and without `why` it is an offer. Where the stop there follows the price, `trail` says that this one
+   * follows as far behind, and `stop` is where it begins; `still` says that this one stays where it is.
    */
-  cover?: { stop: Dec; adds: Dec; was: 'all' | 'part'; taken: boolean; why?: string };
+  cover?: { stop: Dec; adds: Dec; was: 'all' | 'part'; taken: boolean; why?: string; trail?: Trail; still?: true };
   /** Only when it adds to a position or waits for its price: the stop and the target of this order alone. `exits` names the ones that are met first,
    * also older ones, and nothing yet for an order that waits. */
   ownAt?: { stop: Dec | null; target: Dec | null };
