@@ -131,8 +131,8 @@ export const PLANTS = {
     edits: [
       [
         S,
-        `WHERE user_id = ${userId} AND run_id = ${runId} AND state = 'admitted' AND NOT reduce_only`,
-        `WHERE user_id = ${userId} AND run_id = ${runId} AND state = 'gone' AND NOT reduce_only`,
+        `WHERE user_id = \${userId} AND run_id = \${runId} AND state = 'admitted' AND NOT reduce_only`,
+        `WHERE user_id = \${userId} AND run_id = \${runId} AND state = 'gone' AND NOT reduce_only`,
       ],
       [S, `r.state IN ('running', 'unknown'))\n        AND NOT EXISTS`, `r.state IS NOT NULL)\n        AND NOT EXISTS`],
       [
@@ -147,8 +147,8 @@ export const PLANTS = {
     edits: [
       [
         S,
-        `WHERE user_id = ${userId} AND run_id = ${runId} AND state = 'admitted' AND NOT reduce_only`,
-        `WHERE user_id = ${userId} AND run_id = ${runId} AND state = 'gone' AND NOT reduce_only`,
+        `WHERE user_id = \${userId} AND run_id = \${runId} AND state = 'admitted' AND NOT reduce_only`,
+        `WHERE user_id = \${userId} AND run_id = \${runId} AND state = 'gone' AND NOT reduce_only`,
       ],
     ],
   },
