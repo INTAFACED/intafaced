@@ -8,10 +8,18 @@ const safe=s=>s.replace(/\b0x[\da-f]+/gi,'[address]').replace(/[\w.-]+@[\w.-]+/g
 const txt=async p=>safe(await p.locator('body').innerText({timeout:5000})).replace(/\n+/g,' | ');
 const show=async(p,n=1100)=>print((await txt(p)).slice(0,n));
 const B=page,S=W.seller?.page;
-const detail=async p=>print(safe(await p.locator('body').evaluate(el=>Array.from(el.querySelectorAll('button,[role="radio"],[role="tab"],input,textarea')).filter(e=>e.getClientRects().length).map(e=>(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').slice(0,44).replace(/\n/g,' ')).filter(Boolean).join(' | '))).slice(0,940))
-
-print('shop',!!S);await detail(B);await show(B,1650)
-await go(B,'/my/pay');await show(B,1100);await detail(B);
-await go(B,'/my/card');await wait(3600);await show(B,900);await detail(B)
+const {person,tool,until}=await import(process.cwd()+'/tooling/life/world.mjs')
+const {move}=await import(process.cwd()+'/tooling/life/steps.mjs')
+for(const [name,who] of [['buyer',t],['shop',W.seller]]){
+t.step='open '+name; const p=W[name]=person(who,name);
+await go(who.page,'/money');await until('account',async()=>p.id,{seconds:24})
+const set=await tool('/set',{owner:p.id,custody:'off'})
+await until('Spending',async()=>(await tool('/standing',{owner:p.id,open:true})).status===200,{seconds:30})
+const paid=await tool('/fund',{owner:p.id,fundId:'life:first',assetId:'USDC',amount:'1'})
+print(name,'opening',set.status,paid.status)
+}
+t.step='directory';print('bank records',(await W.buyer.read('bankPay.home')).directory.length)
+t.step='withdraw';await t.out(150);print('wallet funded');
+t.step='move';await move(W.buyer,'Your wallet','Spending','126.57');await wait(4600);await show(B,1150)
 
 } catch(e){print('Stopped at',t.step||'opening',String(e?.name||'step'),String(e?.message||'').split('\n')[0].replace(/https?:\/\/\S+/g,'[page]').slice(0,140))}
