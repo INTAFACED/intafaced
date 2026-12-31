@@ -19,6 +19,7 @@ export type Popup =
   | { trade: string }
   | 'keyGuide'
   | 'lists'
+  | 'real'
   | 'signIn'
   | 'search'
   | 'settings'

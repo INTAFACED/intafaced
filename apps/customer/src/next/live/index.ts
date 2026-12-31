@@ -31,6 +31,7 @@ import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
+import { realLater } from './copy/real-later';
 import { runsLater } from './copy/runs-later';
 import { asks, later, UNSENT } from './later';
 import { followLater } from './follow-later';
@@ -851,6 +852,7 @@ const runs = runsLater(
     ),
   ),
 );
+const realTrades = realLater({ api: () => api.read(), who: userId, last: kept('real-trades-address', '') });
 const { which, ...ownCopy } = createCopy({
   pendingElsewhere,
   api: () => api.read(),
@@ -1206,6 +1208,9 @@ const plug: Plug = {
   get copy() {
     const last = access.status() ? null : copied.seen.read();
     return practice() || (last && 'value' in last && last.value.at === 'copied') ? copied : undefined;
+  },
+  get real() {
+    return practice() ? realTrades : undefined;
   },
   /** Only where the money isn't real does anybody get more of it, or begin again. */
   get runs() {

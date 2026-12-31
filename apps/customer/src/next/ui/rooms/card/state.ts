@@ -20,6 +20,7 @@ export interface Bought {
   readonly amount: Dec;
   /** What of it came back, while the rest stays with the shop. */
   readonly cameBack: Dec | null;
+  readonly paidThenReturned: boolean;
   readonly says: string;
   readonly repair: CardNotice['repair'];
   /** Until when they can ask for it back. Null: nobody said so, or it is over. */
@@ -70,6 +71,7 @@ export function boughtOf(notices: readonly CardNotice[]): readonly Bought[] {
       state,
       amount: fromMinor(COUNTS.has(state) && (with_ > 0n || state === 'review') ? with_.toString() : one.minor),
       cameBack,
+      paidThenReturned: state === 'returned' && cameBack !== null && one.charged === one.returned,
       says:
         one.kind === 'released' && one.held !== '0'
           ? cash(fromMinor(one.held)) + ' is still set aside for the shop.'
@@ -263,3 +265,9 @@ export const whereWords = (card: PocketCard, categories: CardPart['categories'])
   (card.onlyCategory ? (categories.find((x) => x.code === card.onlyCategory)?.name ?? 'One kind of shop') : 'Any shop');
 export const moneyOf = (one: Bought): string =>
   one.state === 'returned' || one.state === 'won' ? `+${cash(one.amount)}` : cash(one.amount);
+
+/** A purchase and its full return together show the original price, never a gain. */
+export const purchaseLine = (one: Bought) =>
+  one.paidThenReturned && one.cameBack
+    ? { words: 'Paid, then returned', amount: cash(one.cameBack), quiet: true }
+    : { words: stateWords(one), amount: moneyOf(one), quiet: false };
