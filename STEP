@@ -1,4 +1,3 @@
-await t.back();
 await t.go('/lab'); await page.waitForTimeout(3000);
 await page.locator('main button', { hasText: /1 try/ }).first().click(); await page.waitForTimeout(3000);
 await page.getByRole('button',{name:/Let it trade by itself|Start another one/}).first().click(); await page.waitForTimeout(1500);
@@ -8,4 +7,4 @@ await page.route('**/signtyped', r => r.fulfill({status:400, contentType:'applic
 await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(8000);
 await page.unroute('**/signtyped');
 const x = await page.locator('main, body').first().innerText(); const k=x.indexOf('What your wallet');
-return x.slice(k,k+400)+'\n'+(await page.locator('main button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,200);
+return x.slice(k,k+400);
