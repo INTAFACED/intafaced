@@ -1,3 +1,3 @@
 globalThis.P = print;
-const h = HEIR.page, n0 = signs.length; while (Date.now()-tS < 128000) await h.waitForTimeout(2000);
-await h.goto(U+'/uc/account?kept=helped'); await h.waitForTimeout(7000); await h.getByRole('button',{name:'Ask for the account'}).click(); await h.waitForTimeout(7000); await hold(h, h, /Hold to ask for it/); await h.waitForTimeout(16000); print('ASKED AGAIN', await fs(HEIR,300), signs.slice(n0)); globalThis.tS = Date.now();
+const h = HEIR.page, n0 = signs.length; while (Date.now()-tS < 112000) await h.waitForTimeout(2000);
+await h.goto(U+'/uc/account?kept=helped'); await h.waitForTimeout(8000); print('TAKE', await fs(HEIR,1500)); print((await h.locator('.k-set button').allInnerTexts())); await HEIR.snap('7-take');
