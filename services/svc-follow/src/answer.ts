@@ -69,16 +69,19 @@ const CANNOT: Readonly<Record<NonNullable<FollowAnswer['cannot']>, string>> = {
   no_trades: 'They made no trade in this time.',
   no_worth: 'The exchange doesn’t say how much money they had, so nobody can say how large your trades would have been.',
   too_little_known:
-    'They trade so often that the exchange no longer tells of enough of it. Less than two weeks is left, and that says nothing.',
+    'They trade so often that your orders would always come too late. The exchange itself keeps less than two weeks of what they did.',
   missing_trades: 'Too many of their trades are missing from what the exchange still tells.',
   market_gone:
     'Too much of what they traded was on markets the exchange has closed since, and nobody can work out any more how that would have ended for you.',
   no_prices: 'For too much of that time the prices are gone.',
   no_funding: 'What holding their positions cost isn’t known for too much of that time.',
+  not_here: 'They trade on markets that can’t be traded here, so no order of yours could have followed them.',
   too_few_followed: 'None of their trades could have been copied with this much money and these limits.',
   too_many_markets: `They trade on more than ${MARKETS_MOST} markets. Without all of them the answer would be wrong, and reading them takes too long.`,
   source_wrong: 'What the exchange told of them doesn’t fit together.',
 };
+/** That is no missing answer: it is one. */
+const NOT_TO_BE_FOLLOWED: ReadonlySet<NonNullable<FollowAnswer['cannot']>> = new Set(['too_little_known', 'not_here']);
 const TAKES: Readonly<Record<FollowAnswer['steps'][number]['step'], string>> = {
   not_followed: 'what they made with money and markets you can’t follow',
   start: 'positions they had before you came',
@@ -117,7 +120,10 @@ export function cannotAnswer(
     verdict: 'cannot',
     cannot,
     unsure: [],
-    says: ['Nobody can say what following them would have left you.', CANNOT[cannot]],
+    says: [
+      NOT_TO_BE_FOLLOWED.has(cannot) ? 'You can’t follow them.' : 'Nobody can say what following them would have left you.',
+      CANNOT[cannot],
+    ],
     money: terms.money,
     left: null,
     between: null,
@@ -410,19 +416,28 @@ export const isTold = ({ role, fills, worth }: AccountReading): boolean =>
   (role === 'account' || role === 'sub-account') && (fills.length > 0 || worth.length > 0);
 /** Whether the same person has other accounts there, so that what is seen here may be only one half of something. */
 export const hasOthers = ({ role, others }: AccountReading): boolean => role === 'sub-account' || others > 0;
+/** Where they do trade, for an address that is quiet. */
+const elsewhereIn = ({ elsewhere }: AccountReading): Pick<FollowAnswer, 'elsewhere'> =>
+  elsewhere.length > 0
+    ? { elsewhere: elsewhere.map(({ address, lastTradeAtMs }) => ({ address, lastTradeAt: new Date(lastTradeAtMs).toISOString() })) }
+    : {};
 const NOBODY = { 'trading key': 'trading_key', vault: 'vault' } as const;
 /** The answer about somebody of whom their trades and their money alone say that there is none. Null: there may be one. */
 export function settledAnswer(reading: AccountReading, terms: Terms, sum: SumTerms): FollowAnswer | null {
   if (!isTold(reading)) {
     const why = reading.role === 'trading key' || reading.role === 'vault' ? NOBODY[reading.role] : 'never_used';
-    return cannotAnswer(why, terms, sum);
+    return { ...cannotAnswer(why, terms, sum), ...elsewhereIn(reading) };
   }
   const { tape } = tapeOf(reading, { markets: [], bars: new Map(), stop: null });
   const cannot = settledBy(tape, sum);
   if (cannot === null) return null;
   const fromMs = countedFrom(tape, sum);
   const cut = cutOff({ fromMs, cannot }, sum);
-  return { ...cannotAnswer(cannot, terms, { fromMs, untilMs: sum.untilMs }), unknown: [...NEVER_KNOWN, ...(cut ? [cut] : [])] };
+  return {
+    ...cannotAnswer(cannot, terms, { fromMs, untilMs: sum.untilMs }),
+    ...elsewhereIn(reading),
+    unknown: [...NEVER_KNOWN, ...(cut ? [cut] : [])],
+  };
 }
 
 const share = ({ dollars, ofDollars }: LeftOut): string => percent(ofDollars === ZERO ? ZERO : (dollars * SCALE) / ofDollars);

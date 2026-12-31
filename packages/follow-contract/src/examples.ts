@@ -4,7 +4,7 @@ import type { Look } from './schemas.js';
  * Three looks as the service answers them, for the screen and its pictures. The traders are made up, and so are their addresses and prices.
  * - `holder`: the trader gained, and whoever followed gained much less.
  * - `scalper`: the trader gained, and whoever followed lost.
- * - `machine`: nobody can say.
+ * - `machine`: nobody can follow them.
  * Written by `services/svc-follow/scripts/write-examples.ts`, and held to the service by its test.
  */
 export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> = {
@@ -1581,8 +1581,8 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
       cannot: 'too_little_known',
       unsure: [],
       says: [
-        'Nobody can say what following them would have left you.',
-        'They trade so often that the exchange no longer tells of enough of it. Less than two weeks is left, and that says nothing.',
+        'You can’t follow them.',
+        'They trade so often that your orders would always come too late. The exchange itself keeps less than two weeks of what they did.',
       ],
       money: '1000',
       left: null,

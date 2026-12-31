@@ -303,6 +303,41 @@ const LESS_FROM = new RegExp(
 );
 const FROM_OR_LESS = new RegExp(String.raw`${NO_STOP}(?<!\bwithin )\b${PERCENT} or (?:less|closer) (?:away )?(?:from|off) ${A_LINE}`, 'gi');
 const nearIt = (text: string): string => text.replace(LESS_FROM, 'within $1% of ').replace(FROM_OR_LESS, 'within $1% of ');
+const RISING = 'rising|going up|pointing up|point up|rise|climbing|climb';
+const FALLING = 'falling|going down|pointing down|point down|fall|dropping|drop';
+const AN_AVERAGE = '(?:ema|sma|ma|moving average|average)';
+const BOTH_LINES = new RegExp(
+  String.raw`\b(?:both )?(?:the |its )?(\d+)([ -](?:day|hour))?(?: ${AN_AVERAGE})? and (?:the |its )?(\d+)([ -](?:day|hour))? (${AN_AVERAGE})s? (?:are |both )*(?:(${RISING})|(?:${FALLING}))\b(?! (?:to|below|under|above|over|through))`,
+  'gi',
+);
+/** "Both the 9 and 21 EMA are rising": each of them, and no crossing. "The 9 EMA drops" is its own way, and not the price under it. */
+const linesOnTheMove = (text: string): string =>
+  text
+    .replace(BOTH_LINES, (_, ...[a = '', aUnit, b = '', bUnit, what = '', up]: string[]) => {
+      const way = up === undefined ? 'falling' : 'rising';
+      const unit = aUnit ?? bUnit ?? '';
+      return `the ${a}${unit} ${what} is ${way} and the ${b}${bUnit ?? unit} ${what} is ${way}`;
+    })
+    .replace(
+      new RegExp(
+        String.raw`\b(\d+(?:[ -](?:day|hour))? ${AN_AVERAGE}) (?:(goes up|climbs|moves up)|(?:goes down|drops|declines|moves down|falls))(?=\s*(?:[,.;|]|$|and\b|then\b))`,
+        'gi',
+      ),
+      (_, line: string, up?: string) => `${line} is ${up === undefined ? 'falling' : 'rising'}`,
+    );
+const A_PRICE = String.raw`\$?(\d[\d.,]*\d|\d)(?![\d.]|,\d| ?(?:%|percent|k\b|ema|sma|ma\b|day|hour|candle|period|week|bar|minute|usd|dollars? (?:above|below|under|over)))`;
+const TWO_PRICES = new RegExp(
+  String.raw`\b((?:buy|long|short)\b[^.;]{0,80}?\b(?:crosses|breaks|passes|hits|reaches|touches|to|at|above|below|under|over|through) )${A_PRICE}([^;]{0,90}?\b(?:sell|exit|out|cover|close)\b[^.;,]{0,40}? (?:when|once|if|as soon as) (?:it|price|the price) )(?:crosses|breaks|passes) ${A_PRICE}`,
+  'gi',
+);
+/** "Buy when it crosses 100, sell when it crosses 120": the second is reached from the first. */
+const fromPriceToPrice = (text: string): string =>
+  !/\b(?:crosses|breaks|passes) \$?\d/i.test(text)
+    ? text
+    : text.replace(TWO_PRICES, (all, ...[before = '', from = '', between = '', to = '']: string[]) => {
+        const [a, b] = [Number(from.replaceAll(',', '')), Number(to.replaceAll(',', ''))];
+        return a === b ? all : `${before}${from}${between}${b > a ? 'rises above' : 'falls below'} ${to}`;
+      });
 /** "Volume triples in an hour": against the hour before it. */
 const volumeGrows = (text: string): string =>
   text.replace(
@@ -331,10 +366,14 @@ const datesInFigures = (text: string): string =>
 const atHour = (hour = '', minutes = '', half = ''): string => (half === '' ? `${hour}${minutes || ':00'}` : `${hour}${minutes}${half}`);
 /** The same thing in words that both readers know. */
 export const sameThing = (text: string): string =>
-  nearIt(
-    volumeGrows(
-      volumeOverTime(
-        datesInFigures(putsDollars(lastOfThose(withDollars(soldAtPercent(closeOfDay(hoursBetween(heldOn(unitAgain(text))))))))),
+  fromPriceToPrice(
+    linesOnTheMove(
+      nearIt(
+        volumeGrows(
+          volumeOverTime(
+            datesInFigures(putsDollars(lastOfThose(withDollars(soldAtPercent(closeOfDay(hoursBetween(heldOn(unitAgain(text))))))))),
+          ),
+        ),
       ),
     ),
   )
@@ -347,6 +386,24 @@ export const sameThing = (text: string): string =>
     .replace(
       /\b((?:stop(?: ?loss)?|sl|tp|take profit|profit target|target)(?: (?:at|of|is|:))* ?\d[\d.]* ?(?:%|percent)),? or (?:else )?(?:on |at )?a (?:daily |candle )?close (?=under |below |above |over |beneath )/gi,
       '$1, exit when it closes ',
+    )
+    // "But if it is a Sunday wait": nothing is bought then.
+    .replace(
+      /(?<=[,.;] ?)(?:(?:but|and) )?(?:if|when|whenever) ((?:(?!\b(?:buy|sell|short|long|exit|cover|then|else)\b)[^,.;|]){3,70}?),? (?:then )?(?:i |just )*(?:wait|skip it|skip|stay out|do nothing|leave it|leave it alone|pass|hold off|forget it|no trade|don'?t (?:buy|trade|enter)(?: it)?)(?=\s*(?:[,.;|]|$))/gi,
+      'skip it if $1',
+    )
+    .replace(
+      /(?<=[,.;] ?)(?:(?:but|and) )?(?:pass|hold off|stay out|wait|do nothing|don'?t (?:buy|trade|enter)(?: it)?) (?:if|when) /gi,
+      'skip it if ',
+    )
+    // The whole of that day, and not its first moment.
+    .replace(
+      /\b(?:skip|ignore|avoid)(?: it)? if (?:it is|it'?s|its|today is)(?: (?:a|on(?: a)?|the))? ((?:mon|tues|wednes|thurs|fri|satur|sun)day|weekend)s?(?=\s*(?:[,.;|]|$))/gi,
+      'not on $1s',
+    )
+    // "The lowest price of the day" is that of the day so far, as its low is.
+    .replace(/\b(lowest|highest) (?:price|point) of (?:the|that|this) day\b/gi, (_, end: string) =>
+      /^l/i.test(end) ? 'low of the day' : 'high of the day',
     )
     // "At 9 and 15 UTC" is at either of them.
     .replace(

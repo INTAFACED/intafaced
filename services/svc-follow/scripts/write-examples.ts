@@ -3,6 +3,7 @@ import { answer } from '@intafaced/follow-sum';
 import { termsSchema, type Look } from '@intafaced/follow-contract';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { answerOf, soFarOf, sumTerms } from '../src/answer.js';
+import { Follows } from '../src/follows.js';
 import { DELAYS_MS } from '../src/looks.js';
 import { BAR_MS, barsFor, coinsOf, tapeOf, type BarName } from '../src/tape.js';
 import type { BarReading } from '../src/source.js';
@@ -23,7 +24,7 @@ async function look(past: Past, n: number): Promise<Look> {
   const { tape, gapsUnknown, stopFails } = tapeOf(past.reading, { markets, bars, stop: sum.stop });
   const bitcoin = holder().bars('BTC', { barMs: BAR_MS['1h'], startMs: sum.fromMs - BAR_MS['1h'], endMs: UNTIL });
   const got = await answer(tape, sum, { delaysMs: DELAYS_MS, isWhole: true });
-  return {
+  const read: Look = {
     id: `00000000-0000-4000-8000-00000000000${n}`,
     address: `0x${String(n).repeat(40)}`,
     terms,
@@ -35,6 +36,7 @@ async function look(past: Past, n: number): Promise<Look> {
     askedAt: new Date(NOW).toISOString(),
     readAt: new Date(NOW).toISOString(),
   };
+  return { ...read, notToFollow: Follows.never(read) };
 }
 
 const examples = { holder: await look(holder(), 1), scalper: await look(scalper(), 2), machine: await look(machine(), 3) };
@@ -46,7 +48,7 @@ await writeFile(
  * Three looks as the service answers them, for the screen and its pictures. The traders are made up, and so are their addresses and prices.
  * - \`holder\`: the trader gained, and whoever followed gained much less.
  * - \`scalper\`: the trader gained, and whoever followed lost.
- * - \`machine\`: nobody can say.
+ * - \`machine\`: nobody can follow them.
  * Written by \`services/svc-follow/scripts/write-examples.ts\`, and held to the service by its test.
  */
 export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> = ${JSON.stringify(examples, null, 2)};

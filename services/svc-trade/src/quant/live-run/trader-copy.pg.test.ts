@@ -270,6 +270,62 @@ describe('a run that follows a trader', () => {
     expect((await looks(6)).held).toEqual({});
   });
 
+  // Catches: a process that goes by what it heard before another one acted. It closes what that one has just opened, opens what the trader has left
+  // already, and the next look turns all of it back: three orders and their fees for nothing. Its answer can lie there already, or still be on its way.
+  it.each([
+    { name: 'lies there', isLate: false },
+    { name: 'is on its way', isLate: true },
+  ])('does nothing by an answer that $name since before another process acted', async ({ isLate }) => {
+    const trader = madeUpTrader();
+    const waits: { readonly is: Promise<void>; readonly now: () => void }[] = [];
+    let isSlow = false;
+    const w = signalWorld(db.sql, {
+      coins: COINS,
+      trader,
+      asksTrader: async (question) => {
+        const answer = await trader.asks(question);
+        if (isSlow) {
+          const late = moment();
+          waits.push(late);
+          await late.is;
+        }
+        return answer;
+      },
+    });
+    worlds.push(w);
+    for (const coin of COINS) w.price(10_000, coin);
+    const run = await w.follows(trader.followId);
+    const other = w.process();
+    trader.holds('ETH', '0.03');
+    trader.holds('BTC', '0.02');
+    w.wait(3_000);
+    await w.first.runs.tick();
+    w.wait(3_000);
+    isSlow = isLate;
+    await other.runs.tick();
+    isSlow = false;
+    trader.holds('ETH', '-0.02');
+    trader.holds('BTC', '0.05');
+    await w.first.runs.tick();
+    const right = { ETH: '-0.02', BTC: '0.05' };
+    expect((await w.look(run.subAccount)).held).toEqual(right);
+    for (const late of waits) late.now();
+    await new Promise(setImmediate);
+    const [sent, asked] = [w.sent.length, trader.questions.length];
+    w.wait(1_000);
+    await other.runs.tick();
+    expect((await w.look(run.subAccount)).held).toEqual(right);
+    expect(w.sent.length).toBe(sent);
+    expect(trader.questions.length).toBe(asked + 1);
+    // What it hears now counts again.
+    trader.holds('ETH', '0');
+    trader.holds('BTC', '0');
+    w.wait(3_000);
+    await other.runs.tick();
+    expect((await w.look(run.subAccount)).held).toEqual({});
+    await isAdded(w, run);
+  });
+
   // Catches: a copy that ends as unseen in the very look in which its trader is seen again: the service was away for hours, the first answer comes late,
   // and what was known before it is taken together with what is known after it.
   it('goes on when the first answer after hours comes while it already decides', async () => {

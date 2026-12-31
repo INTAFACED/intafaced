@@ -245,8 +245,8 @@ describe.each([
     expect(says()).toContain('We recommend nobody.');
     expect(at.querySelector('.fo-top')!.textContent).not.toMatch(/0x[0-9a-f]{2}/i);
     const names = phone
-        ? ['You gain too', 'Only they gain', 'Nobody can say']
-        : ['One that gained, and so would you', 'One that gained, and you would have lost', 'One nobody can say anything about'],
+        ? ['You gain too', 'Only they gain', 'Can’t be followed']
+        : ['One that gained, and so would you', 'One that gained, and you would have lost', 'One that nobody can follow'],
       heads: string[] = [];
     for (const name of names) {
       await press(name);
@@ -396,7 +396,7 @@ describe.each([
         const said = colours(),
           { at } = open(phone, {
             looks: [own('a', { ...look, state: { is: 'ready', answer: is, anyway: null } })],
-            rows: [{ ...listed(EXAMPLES.holder, 'a'), short: { verdict: is.verdict, between: is.between, few: is.few } }],
+            rows: [{ ...listed(EXAMPLES.holder, 'a'), short: { verdict: is.verdict, between: is.between, cannot: null, few: is.few } }],
           }),
           has = {
             green: said.has(tint('u', 0.22)) || said.has(tint('u', 0.85)) || [...at.querySelectorAll('.up')].length > 0,
@@ -412,10 +412,30 @@ describe.each([
     expect(drawn(answer)).toEqual({ green: true, red: true });
   });
 
-  // Catches: the gain of a trader who doesn't exist as the only figure under "nobody can say".
+  // Catches: an empty address that ends there, though the exchange shows where the same person trades; or a press that asks with other numbers.
+  it('an address without trades leads to the accounts they trade from', async () => {
+    const there = `0x${'c'.repeat(36)}beef`,
+      from = lookOf(EXAMPLES.machine);
+    if (from.state.is !== 'ready') throw new Error('the example is ready');
+    const quiet: FollowLook = {
+        ...from,
+        terms: { ...from.terms, days: 30 },
+        state: {
+          ...from.state,
+          answer: { ...from.state.answer, cannot: 'no_trades', elsewhere: [{ address: there, lastTradeAt: Date.now() - 3 * 3_600_000 }] },
+        },
+      },
+      { ask, press, says } = open(phone, { looks: [own('a', quiet)], rows: [listed(EXAMPLES.machine, 'a')] });
+    expect(says()).toContain('They trade from another account.');
+    expect(says()).toContain('last trade 3 hours ago');
+    await press('Look at 0xcccc…beef');
+    expect(ask).toHaveBeenCalledWith(there, expect.objectContaining({ days: 30 }), false);
+  });
+
+  // Catches: the gain of a trader who doesn't exist as the only figure under "you can’t follow them".
   it('no made-up trader stands under an answer', () => {
     const { at, says } = open(phone, { looks: [own('a', lookOf(EXAMPLES.machine))], rows: [listed(EXAMPLES.machine, 'a')] });
-    expect(says()).toContain('Nobody can say');
+    expect(says()).toContain('You can’t follow them.');
     expect(at.querySelector('.fo-sample')).toBeNull();
     expect(at.querySelector('.up')).toBeNull();
   });

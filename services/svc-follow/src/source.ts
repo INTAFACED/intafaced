@@ -33,6 +33,8 @@ export const readingSchema = z.object({
   role: z.enum(['account', 'sub-account', 'vault', 'never used', 'trading key']),
   /** How many other accounts the same person has beside it. */
   others: z.number().int().nonnegative(),
+  /** Those of them they traded from in this time, where they made no trade from this one. */
+  elsewhere: z.array(z.object({ address: z.string(), lastTradeAtMs: z.number() })).default([]),
   fills: fillsSchema,
   open: z.array(z.object({ coin: z.string(), size: amount })),
   /** When that was. The trades reach up to it. */

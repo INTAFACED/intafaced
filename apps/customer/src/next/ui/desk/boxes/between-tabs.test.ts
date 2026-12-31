@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { keeper } from '../../../live/kept.ts';
+import { FIRST } from '../chart/first.ts';
 import { asItCame, drop, keepAs, kinds, rename, type SetUp } from './desks.ts';
 import { ids } from './layout.ts';
 import { Store, withTabs } from './store.ts';
@@ -154,6 +155,66 @@ test('two changes to one ready desk both stay, and nothing moves in the tab that
   expect(then.read().desk.boxes['chart3']!.market).toBe('NVDA');
   expect(then.read().desk.boxes['chart2']!.market).toBe('GOLD');
   expect(kindsOn(then)).toContain('exposure');
+});
+
+// ---- one chart that both tabs change. It writes all it has each time, as the chart itself does.
+const chartIn = (s: Store, id = 'chart1') => ({ ...FIRST, ...(s.read().desk.boxes[id]!.chosen as Partial<typeof FIRST> | undefined) });
+const sets = (s: Store, part: Partial<typeof FIRST>, id = 'chart1') =>
+  s.set1(id, { chosen: { ...chartIn(s, id), ...part } }, 'Setting', 'choose:' + id);
+const study = (key: string, p = [14]) => ({ key, id: key.slice(0, 3), p });
+const studies = (s: Store) => chartIn(s).studies.map((u) => u.key);
+
+// Catches: RSI added in one tab is gone as soon as the other one turns the same chart to 5 minutes.
+test('what each tab sets on one chart stays, and neither chart turns under a hand', () => {
+  const [a, b] = [tab(), tab()],
+    began = chartIn(a);
+  expect(began.step).not.toBe('5m');
+  sets(a, { studies: [study('rsi1')] });
+  sets(b, { step: '5m' });
+  expect(chartIn(b)).toEqual({ ...began, step: '5m' });
+  expect(chartIn(a)).toEqual({ ...began, studies: [study('rsi1')] });
+  expect(chartIn(reload())).toEqual({ ...began, step: '5m', studies: [study('rsi1')] });
+  sets(a, { style: 'area', vs: ['ETH'] });
+  sets(b, { studies: [study('ema1')], vs: ['SOL'] });
+  expect(chartIn(reload())).toEqual({ ...began, step: '5m', style: 'area', studies: [study('rsi1'), study('ema1')], vs: ['ETH', 'SOL'] });
+});
+
+test('a study taken away or changed in one tab stays so when the other one changes that chart, and Undo takes back its own step alone', () => {
+  const first = tab();
+  sets(first, { studies: [study('rsi1'), study('ema1')] });
+  const [a, b] = [tab(), tab()];
+  sets(a, { studies: [study('ema1', [50])] });
+  sets(b, { studies: [...chartIn(b).studies, study('atr1')] });
+  expect(chartIn(reload()).studies).toEqual([study('ema1', [50]), study('atr1')]);
+  b.undo();
+  expect(chartIn(reload()).studies).toEqual([study('ema1', [50])]);
+  b.redo();
+  expect(studies(reload())).toEqual(['ema1', 'atr1']);
+  // Both change the same thing: the last hand has it.
+  sets(a, { step: '4h' });
+  sets(b, { step: '1d' });
+  expect(chartIn(reload()).step).toBe('1d');
+});
+
+test('a chart turned to another market in one tab keeps the study that the other one added', () => {
+  for (const turnsLast of [true, false]) {
+    localStorage.clear();
+    const [a, b] = [tab(), tab()];
+    for (const s of [a, b]) s.open('majors');
+    const turn = () => b.market('chart2', 'GOLD'),
+      add = () => sets(a, { studies: [study('rsi1')] }, 'chart2');
+    for (const does of turnsLast ? [add, turn] : [turn, add]) does();
+    const now = reload();
+    expect(now.read().desk.boxes['chart2']!.market).toBe('GOLD');
+    expect(chartIn(now, 'chart2').studies).toEqual([study('rsi1')]);
+  }
+});
+
+test('a chart both tabs compare with others keeps four of them, the last ones', () => {
+  const [a, b] = [tab(), tab()];
+  sets(a, { vs: ['ETH', 'SOL', 'XRP'] });
+  sets(b, { vs: ['HYPE', 'ZEC'] });
+  expect(chartIn(reload()).vs).toEqual(['SOL', 'XRP', 'HYPE', 'ZEC']);
 });
 
 // Catches: the first change undone puts the whole desk back as it came, with what the other tab changed on it since.
@@ -319,6 +380,20 @@ test('a save that a busy tab wrote over comes back, from the tab that made it', 
   told(localStorage.getItem(KEY));
   expect(own(reload())).toEqual(['Alpha']);
   // Nothing goes back and forth after that.
+  const now = localStorage.getItem(KEY);
+  told(now);
+  expect(localStorage.getItem(KEY)).toBe(now);
+});
+
+test('a study that a busy tab wrote over comes back, once, beside what that tab set', async () => {
+  const [a, b] = [await here(), await here()];
+  sets(a, { style: 'line' });
+  const old = localStorage.getItem(KEY);
+  sets(a, { studies: [study('rsi1')] });
+  late(old, () => sets(b, { step: '5m' }));
+  expect(studies(reload())).toEqual([]);
+  told(localStorage.getItem(KEY));
+  expect(chartIn(reload())).toMatchObject({ step: '5m', style: 'line', studies: [study('rsi1')] });
   const now = localStorage.getItem(KEY);
   told(now);
   expect(localStorage.getItem(KEY)).toBe(now);

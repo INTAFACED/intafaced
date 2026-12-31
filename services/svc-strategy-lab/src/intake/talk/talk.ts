@@ -2474,7 +2474,13 @@ const WAITS_AFTER =
   /(?<!\b(?:sell(?! (?:\S+ )?short)|exit|out|cover|close|leave|hold|held|sold|stop|profit|target)\b[^.;|,]*)\b(?:a|an|one|\d+) (?:candle|minute|hour|day|week) after (?:when )?(?:it|price|(?:the |its )?(?:price|rsi|macd|\d+ (?:day |hour |candle )?(?:ema|sma|ma|average)|stochastic|volume|histogram)|a (?:drop|fall|rise|pump|dump|red|green|new)) /;
 /** "Buy when the RSI is below 30, stop 4% if it closes under the 50 EMA": it belongs to buying or to getting out. */
 const STOP_IF =
-  /\b(?:when|if|whenever|once|each time|every time)\b[^.;|]*\b(?:stop|stop loss)(?: (?:at|of|is|:))* \d[\d.]* % (?:if|when|once|whenever) (?![^.;|,]*\b(?:buy|sell|exit|short|long|out|cover|close|leave|get|go)\b)/;
+  /\b(?:when|if|whenever|once|each time|every time)\b[^.;|]*\b(?:(?:stop|stop loss|take profit|target)(?: (?:at|of|is|:))*|(?:sell|exit|out|cover) (?:at|with|on)) \d[\d.]* %(?: (?:profit|gain|up))? (?:if|when|once|whenever) (?![^.;|,]*\b(?:buy|sell|exit|short|long|out|cover|close|leave|get|go)\b)/;
+/** "ETH bounces at 2000, so buy at 2000 and sell at 2200": the first one is what they think of it. */
+const PRICE_TODAY =
+  /^(?:(?!\b(?:if|when|whenever|once|after|every|each|buy|sell|short|long|entry|enter|as soon as|until)\b)[^.;|])*\b(?:is|its|trades|sits|stands|bounces|bounced|turns|turned|stops|stopped|was)(?: (?:now|at|around|about|always|usually|currently|near|to))+ \$?\d[\d.]*(?: usd)?(?: (?:now|today|right now))?(?! ?(?:%|\d|day|hour|candle|minute))(?=[^.;|]*[ ,.;|](?:buy|short|long)\b(?:(?!\b(?:sell|exit|cover|out)\b)[^.;|,])* at \$?\d)/;
+/** "Buy 5% lower than now". */
+const THAN_NOW =
+  /(?<!\b(?:sell|exit|out|cover|close|leave|profit|target)\b[^.;|,]*)\b\d[\d.]* % (?:lower|cheaper|less|higher|below|under|above|over)(?: than)? (?:now|today|(?:the )?(?:current|present) price|where it is(?: now)?|it is now)(?= (?:[.,;|]|and|sell|with)|$)/;
 const UP_TO_MONEY = /\b(?:with|for|of|use|using|spend|spending|invest|put|buy) up to \d[\d.]* usd\b/;
 /** "One of the last 5 candles was red", "at least 3 of the last 5". */
 const HOW_MANY_OF =
@@ -2501,6 +2507,12 @@ function askedAtOnce(heard: string): void {
   const [whose] = STOP_IF.exec(heard) ?? [];
   if (whose !== undefined)
     throw new Asked(whose, 'say what that rule is for: "sell when ..." if you get out then, or put it beside the rule to buy with "and"');
+  const [where] = PRICE_TODAY.exec(heard) ?? [];
+  if (where !== undefined)
+    throw new Asked(where, 'where the price is or turned before is no rule. Leave it out, or put "when" before it if you wait for that');
+  const [now] = THAN_NOW.exec(heard) ?? [];
+  if (now !== undefined)
+    throw new Asked(now, 'in a test "now" is every moment there was. Say in what time it falls that far, as "falls 5% in a day"');
   const [upTo] = UP_TO_MONEY.exec(heard) ?? [];
   if (upTo !== undefined) throw new Asked(upTo, 'say one amount, as "with 500 dollars". Every trade uses the same');
   const [aside] = AWAY_FROM.exec(heard) ?? [];

@@ -1,4 +1,4 @@
-import { sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { abs, compare, isNegative, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { UserVenueMarket, UserVenuePosition } from '@intafaced/venue-contracts';
 import { allowsMarket, EVERY_MARKET, type RunLimits } from './run-limits.js';
 import { copyOrderKey, type SignalStore, type TraderTerms } from './signal-store.js';
@@ -35,6 +35,27 @@ export type CopyOpened =
   | { readonly is: 'unsure' };
 type Opens = Extract<TraderStep, { does: 'open' }>;
 type Ends = Extract<TraderStep, { does: 'end' }>;
+type Orders = Exclude<TraderStep, Ends | { does: 'skip' }>;
+
+/** Whether this one order explains all that is held differently now. It can have filled in part. */
+const explains = (order: Orders | null, before: ReadonlyMap<string, Amount>, held: ReadonlyMap<string, Amount>): boolean =>
+  [...new Set([...before.keys(), ...held.keys()])].every((symbol) => {
+    const change = sub(held.get(symbol) ?? ZERO, before.get(symbol) ?? ZERO);
+    if (change === ZERO) return true;
+    if (order?.symbol !== symbol || isNegative(change) !== (order.side === 'sell')) return false;
+    return compare(abs(change), order.size) <= 0;
+  });
+
+/**
+ * One question about a trader. `isFirst`: nobody had asked for longer than a moment before it, so what it says decides, and not the time before.
+ * `isPast`: somebody else changed what the run holds since then, another process or its person. They may have known more, so nothing is done by its answer.
+ */
+interface Question {
+  readonly at: number;
+  readonly isFirst: boolean;
+  isOpen: boolean;
+  isPast: boolean;
+}
 
 /** What a run lets this do. Every order goes the way of every other order of a run, with the same limits and the same stop. */
 export interface CopyHands {
@@ -57,12 +78,13 @@ export interface CopyHands {
 
 /** Holds what svc-follow says a trader's follower should hold. After a restart it asks again, and goes on counting how long nobody has seen them. */
 export class TraderCopy {
-  /** `isFirst`: nobody had asked for longer than a moment before it, so what it says decides, and not the time before. */
-  private readonly asked = new Map<string, { readonly at: number; readonly isFirst: boolean; isOpen: boolean }>();
+  private readonly asked = new Map<string, Question>();
   /** The last answer came late, so the next one isn't waited for. */
   private isSlow = false;
   /** The last answer about each run that fitted what the run held. */
-  private readonly told = new Map<string, TraderWants>();
+  private readonly told = new Map<string, { readonly says: TraderWants; readonly to: Question }>();
+  /** What each run held when this process looked last. */
+  private readonly left = new Map<string, ReadonlyMap<string, Amount>>();
   /**
    * The first question since the last answer that said something new. The silence counts from here: before it nobody had asked. One asked while nothing
    * was open begins no silence: nothing was in danger, and another process can have seen them since and opened something.
@@ -90,7 +112,7 @@ export class TraderCopy {
   }
 
   private async writes(r: LiveRunRecord, { isExact }: { readonly isExact: boolean }): Promise<void> {
-    const [at, last] = [this.told.get(r.runId)?.asOfMs, this.written.get(r.runId) ?? 0];
+    const [at, last] = [this.told.get(r.runId)?.says.asOfMs, this.written.get(r.runId) ?? 0];
     if (at === undefined || at <= last || (!isExact && at - last < WRITTEN_AGAIN_MS)) return;
     await this.deps.store.noteTraderSeen(r, new Date(at));
     this.written.set(r.runId, at);
@@ -105,12 +127,13 @@ export class TraderCopy {
 
   /** The same rule by which `traderSteps` opens nothing any more, for whoever is told that. Null: there is no answer here, and then nothing opens either. */
   sees({ runId }: Pick<LiveRunRecord, 'runId'>): { readonly upTo: string; readonly opens: boolean } | null {
-    const last = this.told.get(runId);
+    const last = this.told.get(runId)?.says;
     return last ? { upTo: new Date(last.asOfMs).toISOString(), opens: this.deps.now().getTime() - last.asOfMs <= OPENS_BY_MS } : null;
   }
 
   async step(r: LiveRunRecord, terms: TraderTerms, hands: CopyHands): Promise<void> {
     let open = await hands.open();
+    this.finds(r, open, null);
     await this.ask(r, terms, { open, hands });
     for (let sent = 0; sent < ORDERS_AT_ONCE; sent += 1) {
       const steps = await this.steps(r, terms, { open, hands });
@@ -121,7 +144,19 @@ export class TraderCopy {
       if (step.does === 'end') return void (await hands.ends(step));
       if (!(await this.does(r, step, { open, hands }))) return;
       open = await hands.open();
+      this.finds(r, open, step);
     }
+  }
+
+  /**
+   * Two processes can look after the same run for a while, and one of them can have heard of a newer trade than the other. So a word counts only for as
+   * long as nothing but the orders of this process changed what is held. `order`: the one it sent since it looked last.
+   */
+  private finds(r: LiveRunRecord, open: readonly UserVenuePosition[], order: Orders | null): void {
+    const [before, held] = [this.left.get(r.runId), heldIn(open)];
+    this.left.set(r.runId, held);
+    if (!before || explains(order, before, held)) return;
+    for (const question of [this.asked.get(r.runId), this.told.get(r.runId)?.to]) if (question) question.isPast = true;
   }
 
   private waitsForFirst({ runId }: LiveRunRecord): boolean {
@@ -132,7 +167,7 @@ export class TraderCopy {
   /** False: there is no more to do in this look. */
   private async does(
     r: LiveRunRecord,
-    step: Exclude<TraderStep, Ends | { does: 'skip' }>,
+    step: Orders,
     { open, hands }: { readonly open: readonly UserVenuePosition[]; readonly hands: CopyHands },
   ): Promise<boolean> {
     const actionKey = copyOrderKey(r.runId, step.id, { symbol: step.symbol, step: step.does });
@@ -174,9 +209,9 @@ export class TraderCopy {
     const held = heldIn(open);
     const last = this.told.get(r.runId);
     // Read together with it: a late answer can arrive while the rest is read, and then what was known before it isn't a silence. Neither is an answer that
-    // doesn't know all that is held: another process can have opened something since. The next look asks anew.
-    const askedMs = this.unseen.get(r.runId)?.at ?? last?.asOfMs ?? this.deps.now().getTime();
-    const says = last ? fitting(last, { followId: terms.followId, held }) : null;
+    // doesn't know all that is held, or that somebody else has acted after. The next look asks anew.
+    const askedMs = this.unseen.get(r.runId)?.at ?? last?.says.asOfMs ?? this.deps.now().getTime();
+    const says = last && !last.to.isPast ? fitting(last.says, { followId: terms.followId, held }) : null;
     const changed = (says?.wants ?? []).filter((one) => one.size !== (held.get(one.symbol) ?? ZERO));
     const [answered, limits, markets, prices] = await Promise.all([
       this.deps.store.answeredOf(
@@ -212,26 +247,30 @@ export class TraderCopy {
   ): Promise<void> {
     const at = this.deps.now().getTime();
     const last = this.asked.get(r.runId);
-    if (last && (last.isOpen || at - last.at < ASK_AGAIN_MS)) return;
+    if (last && !last.isPast && (last.isOpen || at - last.at < ASK_AGAIN_MS)) return;
     if (open.length > 0) await this.goesOnCounting(r);
     if (this.unseen.get(r.runId)?.isFlat !== false) this.unseen.set(r.runId, { at, isFlat: open.length === 0 });
     const { asks } = this.deps;
     if (!asks) return hands.noAnswer(new Unreadable('nobody here can say what a trader holds'));
     const held = heldIn(open);
     const [{ worth, left }, opened] = await Promise.all([hands.room(), this.deps.store.openedFor(r)]);
-    const question = { at, isFirst: !last || at - last.at > UNSEEN_MS, isOpen: true };
+    const isFirst = !last || at - last.at > UNSEEN_MS || (last.isPast && last.isFirst);
+    const question: Question = { at, isFirst, isOpen: true, isPast: false };
     this.asked.set(r.runId, question);
     const byCoin = <T>(all: ReadonlyMap<string, T>) => new Map([...all].map(([symbol, one]) => [coinOf(symbol), one]));
     const answered = asks({ followId, worth, left, held: byCoin(held), opened: byCoin(opened) })
       .then(async (answer) => {
+        // Another question is asked in its place, and that one's answer counts.
+        if (question.isPast) return;
         const says = fitting(inSymbols(answer), { followId, held });
         if (!says) throw new Unreadable('the answer about the trader leaves out something that is held');
-        if (says.asOfMs > (this.told.get(r.runId)?.asOfMs ?? 0)) this.unseen.delete(r.runId);
-        this.told.set(r.runId, says);
+        if (says.asOfMs > (this.told.get(r.runId)?.says.asOfMs ?? 0)) this.unseen.delete(r.runId);
+        this.told.set(r.runId, { says, to: question });
         hands.answers();
         await this.writes(r, { isExact: false });
       })
       .catch(async (error: unknown) => {
+        if (question.isPast) return;
         await this.writes(r, { isExact: true }).catch(() => undefined);
         await hands.noAnswer(error);
       })

@@ -51,7 +51,8 @@ import { later } from '../../columns/later';
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
-import { heard, NONE, saved, SHAPES, type Drawing, type Drawings, type Shape } from './drawings';
+import { NONE, openKept, SHAPES, together, type Drawing, type Drawings, type Shape, type Shelf } from './drawings';
+import { FIRST } from './first.ts';
 import { Slot } from './loop';
 import { timesRisk, type Mark } from './marks';
 import { several } from '../protection';
@@ -78,7 +79,6 @@ export interface ChartChoice {
   studies: readonly Used[];
   vs: readonly MarketId[];
 }
-const FIRST: ChartChoice = { step: '1h', style: 'candles', scale: 'linear', studies: [], vs: [] };
 const STYLES: readonly [Style, string, string][] = [
   ['candles', 'Candles', 'M6 3v4m0 8v6M3 7h6v8H3zM17 3v8m0 7v3m-3-10h6v7h-6z'],
   ['hollow', 'Hollow candles', 'M6 3v4m0 8v6M3 7h6v8H3zM17 5v14M14 8h6v8h-6z'],
@@ -216,21 +216,9 @@ export const chartPart: Part<ChartChoice> = {
 
 /** What is drawn on a market, by everybody's charts of it and in every tab of this browser. */
 function useDrawings(market: MarketId) {
-  const shelf: Live<Drawings> & { set(next: Drawings): unknown; look?(): void } = useShelf('drawings:' + market, NONE),
-    drawings = val(useFeed(shelf)) ?? NONE;
-  const { latest, keep } = useMemo(() => {
-    const read = () => val(shelf.read()) ?? NONE,
-      keep = (next: Drawings) => saved(next, shelf.set(next) !== false);
-    const latest = () => {
-      const was = read();
-      shelf.look?.();
-      const is = read(),
-        now = was === is ? is : heard(was, is);
-      if (now !== is) keep(now);
-      return now;
-    };
-    return { latest, keep };
-  }, [shelf]);
+  const shelf: Live<Drawings> & Shelf = useShelf('drawings:' + market, NONE),
+    drawings = openKept(val(useFeed(shelf)) ?? NONE).list,
+    { latest, keep } = useMemo(() => together(shelf), [shelf]);
   useEffect(() => {
     latest();
     window.addEventListener('storage', latest);

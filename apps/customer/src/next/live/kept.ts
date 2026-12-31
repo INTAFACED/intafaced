@@ -60,9 +60,9 @@ export function keeper(who: Scope, { visitor = true }: { readonly visitor?: bool
   person.watch(() => forgets.forEach((forget) => forget(person.read())));
   /**
    * `set` says whether the browser took it. If not it holds for this page alone. `look`: takes what the browser has by now, because another tab may have
-   * written it a moment ago. Until then a page goes on with what it read first.
+   * written it a moment ago. Until then a page goes on with what it read first. With the browser's event it gives back what that says was written here.
    */
-  return function kept<T>(name: string, first: T): Live<T> & { set(next: T): boolean; look(): void } {
+  return function kept<T>(name: string, first: T): Live<T> & { set(next: T): boolean; look(told?: StorageEvent): T | undefined } {
     /** `of` null: a visitor's, which goes from the page like anybody's. `has`: what the browser had when this page read or wrote it last. */
     const all = new Map<string, { readonly of: string | null; readonly is: Cell<T>; has: string | null }>();
     forgets.push((now) => all.forEach(({ of }, key) => of !== now && all.delete(key)));
@@ -120,15 +120,22 @@ export function keeper(who: Scope, { visitor = true }: { readonly visitor?: bool
           return false;
         }
       },
-      look() {
+      look(told) {
         const key = keyOf(),
           one = mine(),
           known = key === null ? undefined : all.get(key);
-        if (key === null || one === null || !known) return;
+        if (key === null || one === null || !known) return undefined;
         const { has, value } = inBrowser(key);
-        if (has === known.has) return;
-        known.has = has;
-        one.set({ is: 'known', value, at: Date.now() });
+        if (has !== known.has) {
+          known.has = has;
+          one.set({ is: 'known', value, at: Date.now() });
+        }
+        try {
+          if (told?.key === key && told.newValue) return JSON.parse(told.newValue) as T;
+        } catch {
+          // unreadable: as if nothing was said
+        }
+        return undefined;
       },
     };
   };
