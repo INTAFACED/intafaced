@@ -1,4 +1,4 @@
-print(page.url());
-await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type('scan'); await page.waitForTimeout(1500);
-print(await page.locator('[role=option]').allInnerTexts());
-print(await t.snap('search-scan'));
+await page.getByRole('option',{name:/^Add Scanner/}).click(); await page.waitForTimeout(3000);
+await page.locator('.scanFace').first().click(); await page.waitForTimeout(800);
+print(await page.locator('.scanPop').last().innerText());
+print(await page.locator('.scanPop select').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label'))));
