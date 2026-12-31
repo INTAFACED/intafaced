@@ -223,15 +223,9 @@ fn locked<T>(
         }
         if held.len() == ordered.len() {
             let result = conn.lend(|| body(waited)).map_err(|e| Refusal::Other(e.0));
-            // A failure observed by the operation itself still counts, even
-            // if its last query's error was ignored.
-            let ended = conn.client().is_ok_and(|client| client.is_closed());
-            if let Err(error) = release(&mut conn, &held, key) {
+            if release(&mut conn, &held, key).is_err() {
                 // release discarded the session. A failure first encountered
                 // during cleanup cannot change the outcome of a finished write.
-                if ended {
-                    return result?.and(Err(error));
-                }
                 eprintln!("bank discarded a session during lock cleanup");
             }
             return result?;

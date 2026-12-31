@@ -298,7 +298,7 @@ impl Pool {
                 // it outside the pool mutex and before any caller's statement.
                 // Only the checkout is repeated, never the caller's work.
                 let mut conn = out(client, state);
-                if conn.client()?.simple_query("").is_ok() {
+                if conn.client()?.is_valid(Duration::from_secs(2)).is_ok() {
                     return Ok(conn);
                 }
                 conn.discard();
