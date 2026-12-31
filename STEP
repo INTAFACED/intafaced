@@ -1,5 +1,6 @@
-const d = page.getByRole('dialog').last();
-await d.getByText('Isolated',{exact:true}).click();
-await d.getByRole('button',{name:'Apply now'}).click(); await page.waitForTimeout(4000);
-await t.snap('mode-applied');
+await page.getByRole('button',{name:/Confirm change leverage/}).click(); await page.waitForTimeout(5000);
 print(await page.getByRole('dialog').allInnerTexts());
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+print(await t.long('ETH', 2000, { stop: false }));
+await page.waitForTimeout(3000);
+print((await page.locator('button').filter({hasText:/Isolated\s*·|Cross\s*·/}).allInnerTexts()));
