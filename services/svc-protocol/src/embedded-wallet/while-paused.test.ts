@@ -1,10 +1,12 @@
-import { FreezeUnanswered, type Pause } from '@intafaced/feature-kit';
+import { FreezeUnanswered, SignInUnanswered, type Pause } from '@intafaced/feature-kit';
 import { encodeFunctionData, maxUint256, parseAbi, type Hex } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { whilePaused, type Act, type Transaction } from './while-paused.js';
+import { FRESH_MS, whilePaused, type Act, type Transaction } from './while-paused.js';
 
-const [ME, KEEPER, COIN, SHOP, MINE] = [
+const [ME, OTHER, SESSION, KEEPER, COIN, SHOP, MINE] = [
   '44444444-4444-4444-8444-444444444444',
+  '55555555-5555-4555-8555-555555555555',
+  '5e551011-0000-4000-8000-000000000001',
   '0x00000000000000000000000000000000000A11cE',
   '0x0000000000000000000000000000000000005dc0',
   '0x0000000000000000000000000000000000000077',
@@ -13,6 +15,8 @@ const [ME, KEEPER, COIN, SHOP, MINE] = [
 const [BEGAN, BEFORE, SINCE] = ['12:00', '11:59', '12:01'].map((at) => new Date(`2026-12-31T${at}:00Z`)) as [Date, Date, Date];
 
 let pause: Pause | 'nobody can say';
+let signIn: { userId: string; isOpen: boolean; since: string } | null | 'nobody can say';
+let now: number;
 const keptBack = vi.fn(async (): Promise<'frozen' | null> => null);
 const deps = {
   pauses: {
@@ -21,12 +25,21 @@ const deps = {
       return pause;
     },
   },
+  signIns: {
+    signInOf: async (sessionId: string) => {
+      if (signIn === 'nobody can say') throw new SignInUnanswered('no answer');
+      return sessionId === SESSION ? signIn : null;
+    },
+  },
+  now: () => now,
   keeperOn: (chainId: number) => (chainId === 84_532 ? KEEPER : undefined),
   keptBack,
 };
-const asks = (act: Act, ticketAt: Date | null = SINCE) => whilePaused(deps)(ME, act, ticketAt);
+const asks = (act: Act, ticketAt: Date | null = SINCE) => whilePaused(deps)(ME, act, ticketAt && { at: ticketAt, sessionId: SESSION });
 beforeEach(() => {
   pause = { now: false, changedAt: null };
+  signIn = { userId: ME, isOpen: true, since: BEGAN.toISOString() };
+  now = SINCE.getTime();
   keptBack.mockReset().mockResolvedValue(null);
 });
 
@@ -105,8 +118,21 @@ describe.each(Object.entries(GIVES))('%s', (_, act) => {
     pause = { now: false, changedAt: BEGAN };
     expect(await asks(act, BEFORE)).toBe('old ticket');
     expect(await asks(act, BEGAN)).toBe('old ticket');
-    // A passkey is there each time anew.
-    expect(await asks(act, null)).toBeNull();
+    // A passkey is there each time anew. The key takes a sign-in beside it.
+    expect(await asks(act, null)).toBe(act.is === 'key' ? 'sign in again' : null);
+  });
+  // Catches: a ticket that goes on working after its person signed out, there or everywhere, or set a new password.
+  it('isn’t signed for a sign-in that has ended, that is somebody else’s, or that nobody can say anything about', async () => {
+    if (signIn === null || signIn === 'nobody can say') throw new Error('nobody is signed in');
+    const mine = signIn;
+    for (const gone of [{ ...mine, isOpen: false }, { ...mine, userId: OTHER }, null]) {
+      signIn = gone;
+      expect(await asks(act)).toBe('signed out');
+    }
+    signIn = 'nobody can say';
+    expect(await asks(act)).toBe('unanswered');
+    signIn = mine;
+    expect(await asks(act)).toBeNull();
   });
 });
 
@@ -118,7 +144,23 @@ describe.each(Object.entries(BACK))('taken back: %s', (_, act) => {
     }
     pause = { now: true, changedAt: BEGAN };
     expect(await asks(act, BEFORE)).toBe('old ticket');
+    signIn = 'nobody can say';
+    expect(await asks(act)).toBeNull();
+    signIn = null;
+    expect(await asks(act)).toBe('signed out');
   });
+});
+
+// Catches: the key given to whoever finds a page that somebody left open.
+it('its key goes only right after signing in, and never while the account is paused', async () => {
+  const key: Act = { is: 'key' };
+  now = BEGAN.getTime() + FRESH_MS;
+  expect(await asks(key)).toBeNull();
+  now += 1;
+  expect(await asks(key)).toBe('sign in again');
+  expect(await asks({ is: 'message' })).toBeNull();
+  pause = { now: true, changedAt: BEGAN };
+  expect(await asks(key)).toBe('frozen');
 });
 
 // Catches: something that gives money away under the name of something that takes it back.

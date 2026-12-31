@@ -1134,6 +1134,15 @@ app.get<{ Params: { sessionId: string } }>('/internal/sessions/:sessionId', asyn
   return row;
 });
 
+app.get<{ Params: { sessionId: string } }>('/internal/sign-ins/:sessionId', async (req, reply) => {
+  if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
+    return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
+  }
+  const { sessionId } = req.params;
+  const found = z.string().guid().safeParse(sessionId).success ? await placeDoor.signInOf(sessionId) : null;
+  return found ?? reply.code(404).send({ error: 'session not found', code: 'identity.session_not_found' });
+});
+
 app.get<{ Params: { userId: string } }>('/internal/account/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });

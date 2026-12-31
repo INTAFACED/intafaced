@@ -22,6 +22,7 @@ export default {
     'apps/customer/src/next/ui/desk/parts/scan-charts.ts',
     'packages/venue-practice/src/interest-file.ts',
     'services/svc-trade/src/venue/open-interest.ts',
+    'services/svc-trade/src/venue/venue-day-lines.ts#hourlyRsiOf',
   ],
   marks: ['useScanWatch', 'scanner-rules'],
   proof: [
@@ -29,6 +30,7 @@ export default {
     'apps/customer/src/next/ui/desk/parts/scanner.test.ts',
     'packages/venue-practice/src/interest-file.test.ts',
     'services/svc-trade/src/venue/open-interest.test.ts',
+    'services/svc-trade/src/venue/venue-day-lines.test.ts',
     'apps/customer/src/next/ui/desk/parts/scan-watch.test.ts',
     'apps/customer/src/next/ui/desk/search-scans.test.tsx',
   ],

@@ -91,11 +91,13 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
               <Suspense fallback={null}>
                 <PayMyself
                   of={d}
-                  draw={(row, friday) => (
+                  draw={(words, button, to) => (
                     <>
                       <Part name="Pay yourself" />
-                      <Row id="pay-myself" {...row} />
-                      {friday ? <Words>{friday}</Words> : null}
+                      <Words>{words}</Words>
+                      <button type="button" className="go" onClick={() => open(to, at)}>
+                        {button}
+                      </button>
                     </>
                   )}
                 />

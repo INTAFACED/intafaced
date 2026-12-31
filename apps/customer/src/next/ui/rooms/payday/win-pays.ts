@@ -5,9 +5,13 @@ import type { Deal } from '../../../plug/deal.ts';
 import type { Move } from '../../../plug/money.ts';
 import type { PaydayPlan } from '../../../plug/payday.ts';
 import type { FromTrading, SpendNow } from '../../../plug/spend.ts';
+import { booked } from '../../columns/cents.ts';
 import { cash } from '../../columns/kit.tsx';
 import { readyOf } from './first.ts';
 
+/** What they get is told to the cent below, what is still needed to the cent above. */
+const down = (of: Dec): string => cash(round(of, 2, 'floor')),
+  up = (of: Dec): string => cash(round(of, 2, 'ceil'));
 const WEEK = 7 * 86_400_000;
 export interface Seen {
   readonly trading: Known<FromTrading | null>;
@@ -61,15 +65,15 @@ export function winPays(
     pocket = spending.is === 'known' ? spending.value?.parts.find((p) => p.pocket === 'spending') : null,
     free = pocket === undefined ? '0' : (pocket?.amount ?? null),
     next = bills?.filter((b) => b.stage === 'waiting').sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt))[0],
-    plainly = `${cash(arrives)} to Spending, after the ${cash(may.fee)} fee`;
+    plainly = `Into Spending, after the ${booked(may.fee)} fee`;
   let words = plainly;
   if (next && free !== null) {
     const needs = max('0', sub(next.amount, free)),
       rest = sub(arrives, needs),
-      name = cmp(needs, next.amount) === 0 ? `${next.name}, ${cash(needs)}` : `the ${cash(needs)} ${next.name} still needs`;
+      name = cmp(needs, next.amount) === 0 ? `${next.name}, ${up(needs)}` : `the ${up(needs)} ${next.name} still needs`;
     if (isZero(needs)) words = `${plainly}. ${next.name} is covered already`;
-    else if (cmp(rest, '0') < 0) words = `Covers ${cash(arrives)} of ${name}`;
-    else words = isZero(rest) ? `Covers ${name}` : `Covers ${name}, and leaves you ${cash(rest)}`;
+    else if (cmp(rest, '0') < 0) words = `Covers ${down(arrives)} of ${name}`;
+    else words = isZero(rest) ? `Covers ${name}` : `Covers ${name}, and leaves you ${down(rest)}`;
   }
   const friday = readyOf(plan.value).may
     ? 'This week’s payday still waits for your yes as well.'

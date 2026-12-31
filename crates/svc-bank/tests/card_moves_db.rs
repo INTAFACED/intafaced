@@ -904,6 +904,34 @@ fn a_purchase_takes_exactly_what_the_card_says_it_can_take_and_refuses_a_cent_mo
     }
     assert!(paid >= 15, "{paid}");
     assert!(reasons.len() >= 6, "{reasons:?}");
+
+    // Catches: shops that ask the same card at the same moment, and some hear no although the money is there.
+    k.lock.0.set_lock(HOLDER, LockState::default());
+    set_status(&k, &c, "active");
+    k.posting.freeze(false);
+    k.db.client()
+        .execute(
+            "UPDATE bank.cards SET per_authorization_limit=1000, daily_limit=NULL, monthly_limit=NULL, \
+             channel_online=true, channel_abroad=true WHERE id=$1::text::uuid",
+            &[&c],
+        )
+        .unwrap();
+    k.money().fund(HOLDER, None, "USDC", "50");
+    for round in 0..4 {
+        let approved = std::thread::scope(|shops| {
+            let all: Vec<_> = (0..8)
+                .map(|shop| {
+                    let ask = &ask;
+                    shops.spawn(move || ask(&format!("together-{round}-{shop}"), 100, true))
+                })
+                .collect();
+            all.into_iter()
+                .map(|one| one.join().unwrap())
+                .filter(|yes| *yes)
+                .count()
+        });
+        assert_eq!(approved, 8, "{round}");
+    }
 }
 
 #[test]
