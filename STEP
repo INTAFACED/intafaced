@@ -1,7 +1,9 @@
 const clean = (x) => x.replace(/0x[0-9a-fA-F…]{6,}/g, '0x…');
-const body = async () => { const x = clean(await page.locator('body').innerText()); const i = x.lastIndexOf('From my wallet'); return x.slice(i < 0 ? x.length - 1800 : i, (i < 0 ? x.length - 1800 : i) + 1800); };
-await page.getByRole('button', { name: /^Review/ }).click();
-await page.waitForTimeout(6000);
-await t.snap('gh-w4-review');
-const out = { review: await body(), press: (await kit.pressable(page)).slice(-500) };
+const out = {};
+await page.getByRole('button', { name: 'Hold to buy' }).click({ delay: 2500 });
+await page.waitForTimeout(20000);
+await t.snap('gh-w5-placed');
+let x = clean(await page.locator('body').innerText());
+out.placed = x.slice(x.lastIndexOf('From its top'), x.lastIndexOf('From its top') + 1200);
+out.press = (await kit.pressable(page)).slice(-700);
 return out;
