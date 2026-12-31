@@ -1,6 +1,8 @@
 /** What the room of their assistant knows: where a job stands, and what is said of it. It works out nothing about money or orders: those come from the Lab and from what trades by itself. */
 import type { AssistantJob } from '../../../plug/person.ts';
 import type { AssistantRunState, TestIdea } from '../../../plug/rooms/ai.ts';
+import type { LabResult } from '../../../plug/lab.ts';
+import { answerOf } from '../../lab/words.ts';
 import { short } from '../../pay/words.ts';
 
 export type Limits = Extract<AssistantJob['proposals'][number], { tool: 'prepare_run' }>;
@@ -24,6 +26,22 @@ export const behind = (test: { readonly first: boolean; readonly last: boolean }
 export const daysOf = (idea: Pick<TestIdea, 'days'>): { readonly open: number; readonly closed: number } =>
   idea.days === 2 ? { open: 1, closed: 1 } : { open: 63, closed: 27 };
 export const dayWords = (n: number): string => (n === 1 ? 'day' : `${n} days`);
+/**
+ * Its test in one line once it trades. Both parts stand there with their own days and trades: the average beside it counts the first days, so a sum of the
+ * last days alone would never add up to it. It begins as the lab answers: with the doubt, where there is one.
+ */
+export function backOf(idea: Pick<TestIdea, 'days'>, first: LabResult, last: LabResult | null): string {
+  const { open, closed } = daysOf(idea),
+    [begins] = answerOf(last ?? first),
+    made = (r: LabResult): string => {
+      const [, words] = answerOf(r);
+      return r.trades === 0 ? 'traded nothing' : `${words} in ${r.trades} ${r.trades === 1 ? 'trade' : 'trades'}`;
+    },
+    start = (last ?? first).trades === 0 ? 'It' : begins;
+  return last
+    ? `Its test. ${start} ${made(last)} on the last ${dayWords(closed)}, and ${made(first)} on the first ${dayWords(open)}.`
+    : `Its test. ${start} ${made(first)} on the first ${dayWords(open)}.`;
+}
 
 /** The rule in its parts, each a thing that happens. */
 export function ruleOf(idea: TestIdea): readonly (readonly [string, string])[] {

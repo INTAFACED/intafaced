@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Known } from '../../../plug.ts';
 import type { Payee } from '../../../plug/pay.ts';
+import type { LabResult } from '../../../plug/lab.ts';
 import type { AssistantJob, AssistantProposal } from '../../../plug/person.ts';
 import { commandOf } from '../../you/your-ai-connect.tsx';
 import { isThem, preparedOf } from '../pay/prepared.ts';
 import { askFor } from './connect.tsx';
 import { runNow, whatOf } from './room.tsx';
-import { behind, firstOf, ideaOf, lineOf, ruleOf } from './state.ts';
+import { backOf, behind, firstOf, ideaOf, lineOf, ruleOf } from './state.ts';
 
 const NOW = Date.parse('2026-12-31T08:00:00Z'),
   ID = '52a39e5e-45f0-4a08-84d3-184d43e12345',
@@ -81,6 +82,20 @@ describe('the room of your AI', () => {
     expect(ruleOf(ideaOf(job({ proposals: [idea] }))!)[0]).toEqual(['Buys SOL', 'when the 20 EMA crosses above the 50']);
   });
   // Catches: a button that lets it trade where the service has not opened that.
+  // Catches: a sum of the last days alone, under an average that counts the first ones. Whoever multiplies the two finds that they don't agree.
+  it('names both parts of its test, each with its own days and trades', () => {
+    const made = (net: string, trades: number): LabResult =>
+      ({ start: '500', net, gross: net, trades, costs: {}, trust: null }) as Partial<LabResult> as LabResult;
+    expect(backOf({ days: 90 }, made('-15.82', 25), made('-1.62', 12))).toBe(
+      'Its test. After costs this would have lost $1.62 in 12 trades on the last 27 days, and lost $15.82 in 25 trades on the first 63 days.',
+    );
+    expect(backOf({ days: 90 }, made('-15.82', 1), null)).toBe(
+      'Its test. After costs this would have lost $15.82 in 1 trade on the first 63 days.',
+    );
+    expect(backOf({ days: 90 }, made('-15.82', 25), made('0', 0))).toBe(
+      'Its test. It traded nothing on the last 27 days, and lost $15.82 in 25 trades on the first 63 days.',
+    );
+  });
   it('offers the start only where the service lets something start', () => {
     const one = job({ proposals: [idea, run] }),
       room = (canStart: boolean) =>
