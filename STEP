@@ -1,14 +1,8 @@
 const said = async (p) => (await p.locator('body').innerText()).replace(/\n+/g,' | ');
-const tail = (s) => s.slice(s.lastIndexOf('Before |'));
+const seen = []; L.on('response', async (r) => { const m = r.url().match(/strategyRuns\.(\w+)/); if (m && m[1] !== 'list' && m[1] !== 'now') seen.push([m[1], r.status(), (await r.text().catch(()=>'')).slice(0,260)]); });
 await L.bringToFront();
-await L.getByRole('button',{name:/^Bring its/}).click(); await L.waitForTimeout(12000);
-await L.reload(); await L.waitForTimeout(6000);
-await t.snap('3-home-laptop');
-const laptop = await said(L);
-await L.getByRole('button',{name:/Over\. It never/}).click(); await L.waitForTimeout(2500);
-await t.snap('4-opened-laptop'); const opened = await said(L);
-await ph.page.bringToFront(); await ph.page.reload(); await ph.page.waitForTimeout(6000);
-const last = ph.page.getByText(/^Over\. It never/).first(); if (await last.count()) await last.scrollIntoViewIfNeeded();
-await ph.snap('3-home-phone'); const phone = await said(ph.page);
-await last.click(); await ph.page.waitForTimeout(2500); await ph.snap('4-opened-phone');
-return { top: laptop.slice(60,300), laptop: tail(laptop), opened: opened.slice(60,900), phone: tail(phone) };
+await L.goto(new URL('/my/ai', L.url()).href); await L.waitForTimeout(5000);
+await L.getByRole('button',{name:/^Bring its/}).click();
+const steps = []; for (let i=0;i<12;i++){ await L.waitForTimeout(2000); steps.push((await said(L)).slice(150,330)); }
+await t.snap('5-pressed-bring');
+return { seen, steps: [...new Set(steps)] };
