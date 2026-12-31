@@ -1,2 +1,5 @@
-await page.keyboard.press('Escape'); await page.goto('/uc/account'); await t.settle();
-await page.getByRole('button',{name:/^Add a passkey/}).last().click(); await kit.wait(2500); print((await body()).slice(-900)); print(await kit.pressable(page)); await t.snap('c2-passkey');
+await page.getByLabel('Call it').fill('My laptop'); await page.getByRole('button',{name:'Make my passkey',exact:true}).click(); await kit.wait(2000);
+const pw=page.locator('input[type=password]').last(); if(await pw.isVisible().catch(()=>false)){ await pw.fill(t.who.password); await kit.wait(300); await page.keyboard.press('Enter'); await kit.wait(2500);} 
+print((await body()).slice(-700)); await t.snap('c3-passkey-made');
+await page.goto('/uc/account'); await t.settle(); await kit.wait(1500); print((await body()).match(/How you get in.{0,300}/)?.[0]);
+await page.getByRole('button',{name:/^Freeze everything/}).first().click(); await kit.wait(2500); print('FORM',(await body()).match(/What happened Freeze everything.{0,900}/)?.[0]);
