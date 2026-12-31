@@ -74,3 +74,11 @@ it('uses the recorded reason for a refusal, including the last row of a page', (
     expect(shown?.description).not.toMatch(/different amount/i);
   }
 });
+
+it('a second card opens the same settled receipt without charging again', async () => {
+  const paid = { ...cafeBill('one'), seller: true, mine: true, cardId: 'first', state: 'paid' };
+  const { card, call, moved } = terminal([{ ready: true }, paid]);
+  await card.tryOut('other');
+  expect(call).toHaveBeenCalledTimes(2);
+  expect(moved).toHaveBeenCalledTimes(1);
+});

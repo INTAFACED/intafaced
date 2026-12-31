@@ -33,7 +33,7 @@ pub(super) fn change(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
         .ok_or_else(changed)?;
     d.assert_module_enabled()?;
     d.assert_issuer_may_mutate()?;
-    if step_up::enforced(d) || d.issuer().sim_partner().is_none() {
+    if d.issuer().sim_partner().is_none() {
         return Err(changed());
     }
     let input = &ctx.input;
@@ -79,6 +79,12 @@ pub(super) fn change(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
             return Err(changed());
         }
         if widens {
+            if step_up::enforced(d) {
+                return Err(refuse(
+                    "bank.step_up_required",
+                    "Confirm before increasing what this card can spend.",
+                ));
+            }
             crate::transfers::ports::assert_security_lock_open(
                 d.t.w.lock.as_ref(),
                 &who.user_id,

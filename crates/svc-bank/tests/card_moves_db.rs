@@ -920,6 +920,21 @@ fn two_edits_keep_the_smaller_limit_in_either_order() {
     change("10", "100").ok();
     change("100", "10").ok();
     assert_ne!(change("100", "500").0, 200);
+    let lock = |locked| {
+        k.lock.0.set_lock(
+            HOLDER,
+            svc_bank::transfers::ports::LockState {
+                locked,
+                self_frozen: false,
+                unlocks_at: None,
+            },
+        )
+    };
+    lock(true);
+    assert_ne!(change("10", "50").0, 200);
+    change("10", "9").ok();
+    lock(false);
+    change("9", "10").ok();
     k.db.client()
         .execute(
             "UPDATE bank.cards SET status='frozen',frozen_by='operator' WHERE id=$1::text::uuid",
