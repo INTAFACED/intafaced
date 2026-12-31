@@ -1,7 +1,1 @@
-await t.go('/desk').catch(async e => { await page.getByRole('button',{name:/^Desk/}).first().click(); });
-await t.draws(30);
-await page.keyboard.press('Control+k');
-await page.keyboard.type('one-click trading');
-await t.draws(20);
-await t.snap('b-search');
-return { url: page.url(), pressable: await kit.pressable(page) };
+print("me", await page.evaluate(()=>location.href))
