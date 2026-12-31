@@ -1027,6 +1027,16 @@ describe('a number is what it was said for', () => {
     expect(text).not.toContain('at or above 4');
   });
   it.each([
+    'dump it at +4, bail at -5',
+    'bail at -5, dump it at +4',
+    'close it at +4, close it at -5',
+    'sell all at +4, unload at minus 5',
+  ])('both ends without a percent are what is won and what is lost: %s', (out) => {
+    const text = said(`buy eth when the rsi is under 30, ${out}`);
+    expect(text).toContain('first close that is 4% or more in profit');
+    expect(text).toContain('Stop: 5% from the entry');
+  });
+  it.each([
     ['after 2 candles below it', `Leave the long position when the closing price is below ${ema}, 2 candles in a row.`],
     ['after two closes under the 20 ema', `Leave the long position when the closing price is below ${ema}, 2 candles in a row.`],
     ['after 5 hours below 60000', 'Leave the long position when the closing price is below 60000, 5 candles in a row.'],
