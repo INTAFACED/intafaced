@@ -1,3 +1,15 @@
-const d = await page.evaluate(() => [...document.querySelectorAll('dialog[open]')].map(x => ({ cls: x.className, label: x.getAttribute('aria-label'), text: x.innerText.slice(0, 300), modal: x.matches(':modal') })));
-await page.screenshot({ path: '/tmp/bl-20787/gh/a-wide2.png' });
-return d;
+const dlg = () => page.evaluate(() => { const d = document.querySelector('dialog[open]'); return d ? { value: d.querySelector('input[role=combobox]')?.value } : null; });
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+const out = { start: await dlg() };
+for (const q of ['ETH', 'SOL', 'BTC leaders']) {
+  await page.keyboard.press('Control+k'); await page.waitForTimeout(150);
+  await page.keyboard.type(q, { delay: 70 }); await page.waitForTimeout(1200);
+  const before = await dlg();
+  const price = await page.evaluate(() => document.querySelector('dialog[open] .pricecard')?.innerText.replace(/\n/g,' ').slice(0,160));
+  if (q === 'SOL') await t.snap('wide-sol');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+  const one = await dlg();
+  if (one) { await page.keyboard.press('Escape'); await page.waitForTimeout(800); }
+  out[q] = { before, price, afterOneEsc: one, afterSecond: one ? await dlg() : undefined };
+}
+return out;
