@@ -12,7 +12,7 @@ import { ofCoin, planCoin } from './coin';
 import type { Depth } from './cost';
 import { freeAfter, type Facts } from './facts';
 import { isExit } from './guards';
-import { planLadder } from './ladder';
+import { ladderNow } from './ladder-later';
 import { planMargin } from './margin';
 import { planMoves } from './move-orders';
 import { plan, type Plan, type Planned } from './plan';
@@ -31,7 +31,7 @@ function planIn(draft: Draft, f: Facts, depth: Depth | null): Planned {
   if (draft.do === 'change order') return planChange(draft, f);
   if (draft.do === 'move orders') return planMoves(draft, f);
   if (draft.do === 'margin') return planMargin(draft, f);
-  if (draft.do === 'ladder') return planLadder(draft, f);
+  if (draft.do === 'ladder') return ladderNow()?.planLadder(draft, f) ?? { ok: false, refusal: LADDER_AWAY };
   return plan(draft, f, depth);
 }
 
@@ -50,6 +50,7 @@ export interface Whole {
 
 const open = (positions: readonly VenuePosition[]) => positions.filter((one) => (dec(one.size) ?? ZERO) > ZERO);
 export const refusal = (refused: string, words: string): Refusal => ({ refused, words });
+const LADDER_AWAY = refusal('next.ladder_away', "The ladder didn't open. Nothing was sent. Try again.");
 
 /** The same press, once for each market it touches. */
 export function onesOf(draft: Wide, { positions, orders, listed }: Whole): readonly (Draft & { market: string })[] | Refusal {
