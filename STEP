@@ -1,0 +1,8 @@
+const txt=async(q,sel='body')=>(await q.locator(sel).innerText()).replace(/\s+/g,' ');globalThis.txt=txt;
+await t.out(2501);globalThis.ann=await kit.another('laptop','ann');
+await ann.page.goto('/money');await ann.page.waitForTimeout(6000);
+globalThis.name=((await txt(ann.page)).match(/You are (@\w+)/)??[])[1];print('ANN',name);
+await page.goto('/money');await page.waitForTimeout(6000);
+print((await page.locator('.m-all').innerText()).replace(/\n+/g,' | '));
+print((await page.getByRole('button').allInnerTexts()).filter(Boolean).map(x=>x.replace(/\s+/g,' ')).join(' | ').slice(0,900));
+print('INPUTS',await page.locator('input').evaluateAll(l=>l.map(e=>[e.placeholder,e.getAttribute('aria-label'),e.dataset.main].join('/')).join(' | ')));
