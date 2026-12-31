@@ -52,6 +52,17 @@ describe('what a card bought', () => {
       ['p1', 'returned', '19.80', NOW - 3 * H],
     ]);
   });
+  it('keeps the remaining hold separate from money collected, and an unfunded decision out of the total', () => {
+    const all = boughtOf([
+      note({ purchase: 'one', kind: 'released', state: 'released', held: '900', minor: '100' }),
+      note({ purchase: 'two', kind: 'advice', state: 'review', minor: '780', review: '780' }),
+    ]);
+    expect(all[0]).toMatchObject({ state: 'approved', amount: '9.00' });
+    expect(all[0]?.says).toContain('$9.00 is still set aside');
+    expect(counts(all[1]!)).toBe(false);
+    expect(sumOf(all)).toBe('9.00');
+    expect(placesOf(all)).toHaveLength(1);
+  });
   it('keeps the order of the notices where two carry the same millisecond', () => {
     const [one] = boughtOf([note({ state: 'collected', charged: '1980' }), note({ state: 'approved', held: '1980' })]);
     expect(one!.state).toBe('collected');

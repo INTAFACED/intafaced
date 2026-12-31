@@ -1,0 +1,63 @@
+.spreadField,
+.spreadLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  font-size: 13px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.spreadField {
+  padding-block: 6px;
+}
+.spreadField label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.spreadField input[type='number'] {
+  width: 5em;
+  background: transparent;
+  color: inherit;
+  border: 1px solid #82909a;
+  border-radius: 4px;
+  padding: 3px 5px;
+}
+.spreadField input[type='checkbox'] {
+  accent-color: #69e4b4;
+}
+.spreadRows {
+  flex: none;
+  overflow: auto;
+  max-height: 145px;
+}
+.spreadLine {
+  padding: 7px 12px;
+  border-block-end: 1px solid #ffffff26;
+}
+.spreadLine button {
+  padding: 4px 8px;
+  border: 1px solid #82909a;
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+}
+.spreadLine button.stopSpread {
+  color: #ffafa6;
+  border-color: #eb968c99;
+}
+.spreadLine button:hover {
+  background: #ffffff14;
+}
+@media (pointer: coarse) {
+  .spreadLine button,
+  .spreadField label {
+    min-height: 44px;
+  }
+  .spreadRows {
+    max-height: 32vh;
+  }
+}
