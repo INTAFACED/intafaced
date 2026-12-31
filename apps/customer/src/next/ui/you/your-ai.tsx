@@ -3,6 +3,7 @@ import { utcDay as utc } from '../../../shared/time.ts';
 import type { AssistantInbox, AssistantJob, AssistantProposal } from '../../plug/person.ts';
 import type { LabPart, LabDraft } from '../../plug/lab.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
+import { abs, neg } from '../../base/dec.ts';
 import { pct } from '../lab/words.ts';
 import { ReviewRun, CheckRecipient } from './assistant-review.tsx';
 import { cash, day, hour, useKnown, usePlug } from '../columns/kit.tsx';
@@ -38,8 +39,12 @@ function TestResult({ lab, id, final }: { lab: LabPart; id: string; final?: (id:
         {t.kind === 'final' ? 'Final check' : 'First test'} · {utc(t.from)} through {utc(t.until - 1)} UTC
       </p>
       <p className="y-say">
-        {r.trades} trades · {cash(r.net)} after costs · largest fall {pct(r.fallPercent, 2, false)}
+        {r.trades} trades · {cash(r.net)} after costs · largest fall {pct(neg(abs(r.fallPercent)), 1, false)}
       </p>
+      <details className="y-say">
+        <summary>Exact figures</summary>
+        {r.net} dollars after costs · largest fall {r.fallPercent}%
+      </details>
       <p className="y-say">{r.trust?.says ?? t.notAPromise}</p>
       {final ? (
         <Press quiet press={() => final(id)}>
