@@ -1,12 +1,4 @@
-const l = await open('laptop'); const p = l.page;
-for (const c of [
- 'Buy SOL when everyone is long and the RSI is below 30, stop 4%',
- 'Buy SOL when the RSI is below 30 with momentum, stop 4%',
- 'Buy SOL when the RSI is below 30 or so, stop 4%',
- 'Buy SOL when the RSI is below 30 with default settings, stop 4%',
- 'Buy SOL when the RSI is below 30 and keep it simple, stop 4%']) print('## '+c+' => '+(await t.read(p, c)).slice(0,420));
-const ph = await open('phone'); const q = t.kp; await q.bringToFront();
-print('PHONE ## => '+(await t.read(q, 'Buy SOL when the RSI is below 30 and everyone is long, stop 4%')).slice(0,520));
-await q.getByRole('button',{name:/Nearly your idea/}).click(); await q.waitForTimeout(8000);
-let s = await q.locator('body').innerText(); print(s.slice(s.lastIndexOf('Test an idea'), s.lastIndexOf('Test an idea')+450).replace(/\n+/g,' | '));
-print('PHONE ## => '+(await t.read(q, 'Buy SOL when the RSI is below 30, my friend swears by it, stop 4%')).slice(0,700));
+// node hand.mjs run tooling/life/good.js --branch <branch> --own-prices
+const { live } = await import(`${process.cwd()}/tooling/life/life.mjs`);
+const { faults } = await live({ t, kit, print });
+if (faults.length) throw new Error(`${faults.length} steps don't hold`);
