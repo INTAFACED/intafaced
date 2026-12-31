@@ -1,4 +1,2 @@
-const p = O.page; const n0 = signs.length;
-globalThis.sendIn = async (p, n) => { const n0 = signs.length, a = await usd(safe); await row(p,'Send in').click().catch(()=>{}); await p.waitForTimeout(1500); await inp(p).fill(n); await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); await tick(box(p)); await hold(p, box(p), /Hold/); await p.waitForTimeout(15000);
- print('SEND IN', n, '->', (await say(p, 260)), '| inside', a, '->', await usd(safe), 'signs', signs.slice(n0).map(x=>x[0])); };
-await openKept(p, 'kept money'); await sendIn(p, '2000'); await O.snap('8-in'); await back(p, '100'); await O.snap('9-back');
+globalThis.mine = async (p) => { await p.goto(U + '/uc/account?kept=protect'); await p.waitForTimeout(6000); if (!(await k(p).locator('button.y-row',{hasText:'Send in'}).count())) { await p.locator('button:visible',{hasText:/Nothing is protected yet|A stolen everyday wallet|Protected money/}).last().click(); await p.waitForTimeout(3000); } };
+const p = O.page; await mine(p); await sendIn(p, '2000'); await O.snap('8-in'); await back(p, '100'); await O.snap('9-back');
