@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import type { Known, Live } from '../../plug';
 import { createSay, type SayDeps } from './index.ts';
 
+const partial = <T>(some: { readonly [K in keyof T]?: unknown }): T => some as T;
 const live = <T>(value: T): Live<T> => {
   const now: Known<T> = { is: 'known', value, at: 0 };
   return { read: () => now, watch: () => () => {} };
@@ -22,39 +23,41 @@ const market = (base: string, name: string) => ({
   minValue: '10',
 });
 const at = { mark: '100', bid: '100', ask: '100' };
-const say = createSay({
-  markets: live([market('BTC', 'Bitcoin'), market('ETH', 'Ethereum'), market('SOL', 'Solana')]),
-  quotes: live({ 'BTC-PERP': at, 'ETH-PERP': at, 'SOL-PERP': at }),
-  account: live({ equity: '10000', free: '8000' }),
-  positions: live([
-    {
-      market: 'SOL-PERP',
-      side: 'short',
-      size: '10',
-      entry: '98',
-      mark: '100',
-      value: '1000',
-      profit: '-20',
-      margin: '200',
-      leverage: '5',
-      marginMode: 'cross',
-      stop: null,
-      target: null,
-      guardsRead: 'known',
-    },
-  ]),
-  orders: live([]),
-  holdings: live([]),
-  watchlist: live([]),
-  setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
-  lastRisk: () => null,
-} as unknown as SayDeps);
+const say = createSay(
+  partial<SayDeps>({
+    markets: live([market('BTC', 'Bitcoin'), market('ETH', 'Ethereum'), market('SOL', 'Solana')]),
+    quotes: live({ 'BTC-PERP': at, 'ETH-PERP': at, 'SOL-PERP': at }),
+    account: live({ equity: '10000', free: '8000' }),
+    positions: live([
+      {
+        market: 'SOL-PERP',
+        side: 'short',
+        size: '10',
+        entry: '98',
+        mark: '100',
+        value: '1000',
+        profit: '-20',
+        margin: '200',
+        leverage: '5',
+        marginMode: 'cross',
+        stop: null,
+        target: null,
+        guardsRead: 'known',
+      },
+    ]),
+    orders: live([]),
+    holdings: live([]),
+    watchlist: live([]),
+    setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
+    lastRisk: () => null,
+  }),
+);
 const read = (line: string, here: string | null = 'BTC-PERP') => {
   const { draft, problems } = say(line, here);
   return draft ?? problems.map((p) => p.words).join(' ');
 };
 
-// Catches: several orders with a side, a sum, a count or a stop nobody said (project-state#6018).
+// Catches: several orders with a side, a sum, a count or a stop nobody said.
 it.each([
   ['scale into eth 3000 3 orders from 90 to 95 stop 85', { market: 'ETH-PERP', side: 'long', count: 3, from: '90', to: '95', stop: '85' }],
   [

@@ -11,7 +11,7 @@ import type { Account, Change, Draft, Exit, Known, Live, Market, Order, Plug, Po
 import type { MarketsPart } from '../../plug/markets';
 import type { Money } from '../../plug/money';
 import type { Rest } from '../../plug/rest';
-import { Bench, Desk, useBench } from './boxes/Boxes';
+import { Bench, Desk } from './boxes/Boxes';
 import { DeskBar } from './boxes/DeskBar';
 import { searchChart } from './chart-focus';
 import { Commands, useDeskReader } from './Commands';
@@ -96,7 +96,7 @@ const trades = live(
   ),
 );
 const person = live<Who>({ as: 'person', name: 'ann', blocked: null });
-const deps = {
+const deps = partial<SayDeps>({
   markets,
   quotes,
   account: live({ equity: '10000', free: '8000' }),
@@ -106,7 +106,7 @@ const deps = {
   watchlist: live([]),
   setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
   lastRisk: () => null,
-} as unknown as SayDeps;
+});
 /** What is risked decides the size; everything else is as large as it was typed. */
 const preview = (d: Draft): Preview =>
   partial<Preview>({

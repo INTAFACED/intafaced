@@ -74,7 +74,7 @@ const LONG = [...NAMES.keys()].sort((a, b) => b.length - a.length).map((n) => n.
     /^(?:(?:please|can you) )?(?:remove|delete|hide|take off|take away|turn off|disable|drop|get rid of|clear)(?: all)?(?: an?| the| my)? /,
   TAIL = / (?:indicators?|study|studies|line|overlay|(?:on|to|from|off)(?: (?:the|my|this))? charts?|on|off)$/;
 function study(w: Wishes, text: string): Place | null {
-  const drops = DROPS.test(text) || / off$/.test(text),
+  const drops = DROPS.test(text) || text.endsWith(' off'),
     said = text.replace(DROPS, '').replace(ADDS, '').replace(TAIL, '').replace(TAIL, '').trim(),
     all =
       drops &&

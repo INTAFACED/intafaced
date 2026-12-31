@@ -16,7 +16,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// Catches: an amount, an address, somebody's name or a wallet's words written down on the beta's machine (project-state#6018).
+// Catches: an amount, an address, somebody's name or a wallet's words written down on the beta's machine.
 it.each([
   ['heat map for eth', 'heat map for eth'],
   ['twap $10,000 over 2 hours', 'twap # over # hours'],
