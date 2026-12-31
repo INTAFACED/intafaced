@@ -124,11 +124,13 @@ jobs:
         env:
           OF: ${{ matrix.of }}
           PART: ${{ matrix.part }}
-          # The orders' and the ideas' tests say it as a heading too. For savings it is a story like the others.
-          SEED: ${{ matrix.of != 'savings' && steps.first.outputs.number || 'none' }}
+          SEED: ${{ steps.first.outputs.number }}
         run: |
           mkdir -p "$RUNNER_TEMP/failed"
-          grep -v '✓' "$RUNNER_TEMP/said.txt" | grep -oE 'seed [0-9]+' | sort -u | grep -vx "seed $SEED" \
+          # The others say the first number as a heading too. For savings it is a story like the rest.
+          heading="seed $SEED"
+          if [ "$OF" = savings ]; then heading='no heading'; fi
+          grep -v '✓' "$RUNNER_TEMP/said.txt" | grep -oE 'seed [0-9]+' | sort -u | grep -vx "$heading" \
             | sed "s/^/- $OF: /" > "$RUNNER_TEMP/failed/$PART.txt" || echo "- $OF: part $PART ended without a number" > "$RUNNER_TEMP/failed/$PART.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
