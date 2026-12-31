@@ -115,6 +115,8 @@ export interface Run {
   readonly saw: Map<string, unknown>;
   /** Something else of this wallet was under way there when it began. */
   readonly beside: boolean;
+  /** Or a screen was asking about this very one, and may have been closing it. */
+  readonly asked: boolean;
   readonly quoted: Map<string, unknown>;
   /** What our service said that it handed in, each time it was asked. */
   readonly told: (readonly Handed[])[];
@@ -230,6 +232,8 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
   };
   /** What each signature was asked for, so that what goes in can be held against it. */
   const asked = new Map<Press, string[]>();
+  /** Handed in twice, and the network has never seen it: as it is signed it gets nowhere. */
+  const isStuck = ({ since }: Run, one: GaveIn): boolean => one.by.size > 1 && since.unseen.has(one.hash);
   const name = ({ press, isLook }: Run) => `${isLook ? 'a look at ' : ''}press ${press.id}`;
   const gone = ({ page, visit }: Run) => page.visit !== visit;
   const place = ({ press }: Run) => at(press.who, press.asked.chainId);
@@ -261,7 +265,8 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
   const holds = (run: Run): Handed[] => {
     const { nonce, chainId } = run.press.asked;
     const before = knows(run).filter((one) => one.nonce === nonce);
-    if (run.since.little.has(`${chainId}:${nonce}`)) return before;
+    if (run.since.little.has(`${chainId}:${nonce}`) || run.since.gave.some((one) => one.nonce === nonce && isStuck(run, one)))
+      return before;
     const there = before.filter(({ hash }) => run.saw.get(hash) !== null);
     return there.length === 0 && (number(run.quoted.get('pending')) ?? 0n) > BigInt(nonce) ? before : there;
   };
@@ -393,8 +398,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
             one.nonce === nonce &&
             one.call === callOf(press.asked) &&
             !since.sure.has(one.hash) &&
-            // Handed in twice, and the network has never seen it: with that signature it gets nowhere.
-            !(one.by.size > 1 && since.unseen.has(one.hash)),
+            !isStuck(run, one),
         )
       )
         wrong('needless signature', `${name(run)} was to be signed anew, and the one before could go in again`);
@@ -556,11 +560,12 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       hand.isOpen ||= said !== 'no';
       hand.isBack = !hand.isOpen;
     },
-    /** Whether something that didn't go through us has its number. Then nobody can ever show what took it. */
-    isTheirs({ who, asked: { chainId, nonce } }: Press): boolean {
+    /** Whether nobody can ever say what became of it: something that didn't go through us has its number, or the network has forgotten it and nothing has. */
+    isOpen({ who, asked: { chainId, nonce } }: Press): boolean {
       const { chain, ours } = at(who, chainId) ?? {};
-      const raw = [...(chain?.mined ?? [])].find(([, one]) => (viem.parseTransaction(one).nonce ?? 0) === nonce);
-      return raw !== undefined && !ours?.notes().some(({ hash }) => hash === raw[0]);
+      const [hash] = [...(chain?.mined ?? [])].find(([, one]) => (viem.parseTransaction(one).nonce ?? 0) === nonce) ?? [];
+      if (hash === undefined) return ![...(chain?.waiting.values() ?? [])].some((one) => (viem.parseTransaction(one).nonce ?? 0) === nonce);
+      return !ours?.notes().some((one) => one.hash === hash);
     },
     /** At the end of the story, when all that was on its way got there: whether anything arrived that was said not to have been sent. */
     ends(): void {
@@ -668,6 +673,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
         // It may be out when somebody said nothing or half of it, when it was handed in, and beside something that is under way in another tab.
         down:
           run.silence ||
+          run.asked ||
           heard.has('down') ||
           since.gave.some((one) => one.call === call) ||
           // It went out from somewhere else.

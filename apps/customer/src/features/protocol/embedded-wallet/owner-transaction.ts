@@ -214,20 +214,32 @@ function askerOf(
   const ask: Ask = async (method, params) => (left() ? undefined : read(method, params, chainId).catch(() => undefined));
   const count = async (at: 'latest' | 'pending') => quantity(await ask('eth_getTransactionCount', [address, at]));
   const isOwn = (from: unknown): boolean => typeof from === 'string' && from.toLowerCase() === address.toLowerCase();
-  const block = async (height: bigint): Promise<unknown> => {
+  const block = async (height: bigint) => {
     const answer = await ask('eth_getBlockByNumber', [`0x${height.toString(16)}`, false]);
-    return typeof answer === 'object' && answer !== null && 'hash' in answer ? answer.hash : null;
+    const { hash, parentHash } = typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>) : {};
+    return { hash, parentHash };
   };
   /**
-   * Another one of ours has its number, so deep that nothing takes it back: it names its block, that block is still the one that stands there, and the
-   * network went no block back while all of this was read. One that didn't come through us has nothing to show, so of that nobody can be certain.
+   * Whether so many blocks lie on that one. Each names the one under it, and the top one is asked for last: a hash stands for everything below it, so where the
+   * top one stands, all of them do. Read one by one, blocks could be replaced in between.
+   */
+  const isUnder = async (height: bigint, hash: unknown): Promise<boolean> => {
+    const between = await Promise.all(Array.from({ length: Number(DEEP) - 1 }, (_, n) => block(height + BigInt(n) + 1n)));
+    let below = hash;
+    for (const one of [...between, await block(height + DEEP)]) {
+      if (typeof below !== 'string' || typeof one.hash !== 'string' || one.parentHash !== below) return false;
+      below = one.hash;
+    }
+    return true;
+  };
+  /**
+   * Another one of ours has its number, so deep that nothing takes it back. One that didn't come through us has nothing to show, so of that nobody can be
+   * certain.
    */
   const isTaken = async (): Promise<boolean> => {
-    const head = quantity(await ask('eth_blockNumber', []));
-    const handed = head === null ? null : await door.handedIn(chainId, address, nonce).catch(() => null);
-    if (head === null || !handed || left()) return false;
+    const handed = await door.handedIn(chainId, address, nonce).catch(() => null);
+    if (!handed || left()) return false;
     const those = handed.filter((one) => one.nonce === nonce);
-    const receipts = (these: readonly Handed[]) => Promise.all(these.map(({ hash }) => ask('eth_getTransactionReceipt', [hash])));
     const its = those.filter((one) => one.call === call);
     for (const other of those.filter((one) => one.call !== call)) {
       const [receipt, sent] = await Promise.all([
@@ -235,12 +247,10 @@ function askerOf(
         ask('eth_getTransactionByHash', [other.hash]).then((answer) => itself(answer, other.hash, 'hash')),
       ]);
       const height = quantity(receipt?.blockNumber);
-      if (!receipt || !sent || height === null || height + DEEP > head) continue;
+      if (!receipt || !sent || height === null) continue;
       if (!isOwn(receipt.from) || !isOwn(sent.from) || quantity(sent.nonce) !== BigInt(nonce)) continue;
-      if ((await receipts(its)).some((answer) => answer !== null) || typeof receipt.blockHash !== 'string') return false;
-      if ((await block(height)) !== receipt.blockHash) return false;
-      const now = quantity(await ask('eth_blockNumber', []));
-      return now !== null && now >= head && !left();
+      const own = await Promise.all(its.map(({ hash }) => ask('eth_getTransactionReceipt', [hash])));
+      return own.every((answer) => answer === null) && (await isUnder(height, receipt.blockHash)) && !left();
     }
     return false;
   };

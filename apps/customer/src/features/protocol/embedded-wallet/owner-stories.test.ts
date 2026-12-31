@@ -663,6 +663,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     return { ...client, sendTransaction: (...one) => client.sendTransaction(...one).finally(arrived) } satisfies typeof client;
   };
   const runOf = (press: Press, page: Tab, beside: boolean, isLook = false): Run => ({
+    asked: [...runs].some((one) => one.isLook && one.press === press && one.page.device === page.device),
     isLook,
     press,
     page,
@@ -1380,14 +1381,14 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
       clock += WAITS;
       happens('three blocks');
     }
-    if (press.said === 'lost' && !rules.isTheirs(press)) rules.wrong('never settled', `nobody ever says what became of press ${press.id}`);
+    if (press.said === 'lost' && !rules.isOpen(press)) rules.wrong('never settled', `nobody ever says what became of press ${press.id}`);
   }
   // Every screen that tells of one says the same by now.
   for (const press of presses.filter((one) => one.who === 'alice' && net.at('alice', one.asked.chainId)).slice(-6)) {
     const from = log.length;
     void looks(page, press);
     await goesOn(0);
-    if (log.slice(from).some((line) => line.includes('it became {"ok":false,"failure":"down"')) && !rules.isTheirs(press))
+    if (log.slice(from).some((line) => line.includes('it became {"ok":false,"failure":"down"')) && !rules.isOpen(press))
       rules.wrong('never settled', `a screen never tells what became of press ${press.id}`);
   }
   lands();

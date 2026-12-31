@@ -81,7 +81,7 @@ export function network(id: number = CHAIN, wallet?: string) {
     if (method === 'eth_getBlockByNumber') {
       const height = hash === 'latest' ? now.blocks.length - 1 : Number(hash);
       const one = now.blocks[height];
-      return one ? { number: hex(height), hash: one.hash } : null;
+      return one ? { number: hex(height), hash: one.hash, parentHash: now.blocks[height - 1]?.hash ?? `0x${'0'.repeat(64)}` } : null;
     }
     if (method === 'eth_getTransactionCount') {
       if (params[1] === 'pending') return hex(next(now));
