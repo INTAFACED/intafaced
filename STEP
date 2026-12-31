@@ -1,5 +1,7 @@
 const txt=async(q)=>(await q.locator('body').innerText()).replace(/\s+/g,' ');
-print(JSON.stringify(await t.out(500)));
-await page.goto('/my/savings');await page.waitForTimeout(6000);print((await txt(page)).slice(60,900));
-print('PRESS',(await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').replace(/\n/g,' ').slice(0,500));
-print('FIELDS',(await page.locator('input').evaluateAll(x=>x.map(y=>(y.closest('label')?.innerText||y.placeholder)+'='+y.value))).join(' | '));
+await page.getByRole('button',{name:/^Switch on/}).first().click();
+let s='';for(let i=0;i<25;i++){await page.waitForTimeout(2000);s=await txt(page);if(/\$(39|40)\d\.\d\d/.test(s.slice(60,400)))break;}print('ON',s.slice(60,420));
+const ph=await home('phone');globalThis.ph=ph;await ph.page.goto('/money');await ph.page.waitForTimeout(5000);
+print('PHONE',(await ph.page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').replace(/\n/g,' ').slice(0,600));
+await page.goto('/money');await page.waitForTimeout(5000);const m=await txt(page);print('MONEY',m.slice(60,420));
+print('LAPTOP',(await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').replace(/\n/g,' ').slice(0,600));
