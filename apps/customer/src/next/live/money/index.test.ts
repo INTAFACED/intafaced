@@ -2261,6 +2261,20 @@ describe('whose money it is', () => {
       end: '1020.5',
       note: expect.stringContaining('Spending couldn’t be read'),
     });
+
+    // Catches: "Came in +$300.00" from nobody in a month that is over, because one list that says it was the person's own move is silent.
+    const [from, to] = [new Date(Date.now() - 6 * 86_400_000).toISOString(), new Date(Date.now() - 86_400_000).toISOString()];
+    const sums = { start: '0', in: '1000', out: '-300', apart: '0', trading: '0', coins: '0', funding: '0', fees: '0', corrected: '0' };
+    const over = { id: from.slice(0, 7), from, to, ...sums, end: '700', made: '0', prices: [], note: null };
+    w.answers.set('months', ok({ opening: { at: from, value: '0', made: '0', prices: [] }, months: [over] }));
+    w.answers.set('next-money-spaces:ann', ok([{ assetId: 'USDC', balance: '300', heldAt }]));
+    w.answers.set('next-money-own-moves:ann', no);
+    w.readings.clear();
+    reload();
+    const alone = (await load('./rooms')).moneyWith().statements.read();
+    if (!('value' in alone)) throw new Error(alone.is);
+    expect(alone.value).toMatchObject([{ in: '1000', out: '-300', end: '700' }]);
+    expect([...w.readings.keys()].some((key) => key.startsWith('next-money-spending-past:'))).toBe(false);
   });
   // Catches: a statement of money that isn't real handed to somebody who can't know it, and one of real money that says it isn't.
   it('says in a file that the money isn’t real, exactly where it isn’t', async () => {

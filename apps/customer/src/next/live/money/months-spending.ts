@@ -110,7 +110,8 @@ export function withSpending(
   months: readonly Statement[],
   { past, moved, now }: { readonly past: Past; readonly moved: readonly Moved[]; readonly now: Scaled },
 ): readonly Statement[] {
-  return months.map((one) => {
+  let wrong = false;
+  const all = months.map((one) => {
     const [a, b] = [past.get(one.from), past.get(endOf(one))];
     if (!a || !b) return one;
     const lay = (at: Until): Scaled => inCents(sub(at.came, at.left));
@@ -125,6 +126,8 @@ export function withSpending(
       out: sub(sub(dec(one.out)!, inCents(own.wentOut)), gone),
       fees: sub(dec(one.fees)!, inCents(own.fees)),
     };
+    // a month can have been kept before one of its moves was listed, and that one can't be taken out of it
+    if (sums.in < ZERO || sums.out > ZERO) wrong = true;
     const [begins, ends] = [add(dec(one.start)!, start), add(dec(one.end)!, end)];
     const told = { ...one, in: str(sums.in), out: str(sums.out), fees: str(sums.fees), start: str(begins), end: str(ends) };
     const over = sub(ends, add(begins, sumOf(LINES.map((line) => dec(told[line]) ?? ZERO))));
@@ -133,6 +136,7 @@ export function withSpending(
     const note = withoutThat(one.note);
     return { ...rest, ...(rounding === ZERO ? {} : { rounding: str(rounding) }), ...(note === undefined ? {} : { note }) };
   });
+  return wrong ? months : all;
 }
 
 /** What lies in Spending and on its way there. Null: some of it is no dollar. */

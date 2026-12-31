@@ -1,3 +1,4 @@
+import { BANK_PARTNER_PAST } from '@intafaced/contracts/bank-partner-past-procedures';
 import { describe, expect, it } from 'vitest';
 import { dec, str, sumOf, ZERO } from '../../../data/decimal';
 import type { Holding } from '../../plug';
@@ -5,6 +6,7 @@ import type { Statement } from '../../plug/money';
 import type { Moved } from './moved';
 import { withSpendingOf, WITHOUT_SPENDING } from './months-spending';
 
+const partial = <T extends object>(one: Partial<T>): T => one as T;
 const [DEC, JAN, FEB] = [Date.UTC(2026, 11, 1), Date.UTC(2027, 0, 1), Date.UTC(2027, 1, 1)];
 const day = (n: number) => JAN + n * 86_400_000;
 const month = (over: Partial<Statement>): Statement => ({
@@ -24,7 +26,7 @@ const month = (over: Partial<Statement>): Statement => ({
   ...over,
 });
 const own = (at: number, spending: string, other: string, fee: [string, 'trading' | 'spending'] | null = null) =>
-  ({
+  partial<Moved>({
     kind: 'own',
     at,
     legs: [
@@ -32,15 +34,14 @@ const own = (at: number, spending: string, other: string, fee: [string, 'trading
       { where: 'trading', asset: 'USDC', amount: dec(other)! },
     ],
     fee: fee && { where: fee[1], asset: 'USDC', amount: dec(fee[0])! },
-  }) as unknown as Moved;
-type Said = Parameters<typeof withSpendingOf>[0]['said'];
+  });
 const inside = (assetId: string, ...of: [number, string, string][]) =>
-  ({
+  BANK_PARTNER_PAST.output.parse({
     held: true,
     moments: of.map(([at, came, left]) => ({ at: new Date(at).toISOString(), assets: [{ assetId, came, left }] })),
-  }) as unknown as Said;
+  });
 const said = (...of: [number, string, string][]) => inside('USDC', ...of);
-const lies = (amount: string, asset = 'USDC') => [{ where: 'spending', asset, amount, value: amount }] as unknown as Holding[];
+const lies = (amount: string, asset = 'USDC') => [partial<Holding>({ where: 'spending', asset, amount, value: amount })];
 const LINES = ['start', 'in', 'out', 'apart', 'trading', 'coins', 'funding', 'fees', 'rounding', 'corrected'] as const;
 const whole = (...of: Parameters<typeof withSpendingOf>) => {
   const all = withSpendingOf(...of);
@@ -107,6 +108,13 @@ describe('Spending in a month', () => {
     });
     expect(then).toMatchObject({ start: '500', in: '0', out: '-30', end: '470', note: 'Early.' });
     expect(now).toMatchObject({ start: '470', in: '0', out: '-15.5', end: '454.5' });
+  });
+
+  // Catches: "Went out +$951.00" in a month that was kept before the move into Spending stood in any list.
+  it('leaves the months as they are kept where one of them never knew of a move', () => {
+    const kept = month({ id: '2026-12', from: DEC, to: JAN, running: false, start: '500', end: '500' });
+    const all = { months: [kept], said: said([DEC, '0', '0'], [JAN, '100', '0']), at: [JAN, DEC], holdings: lies('100') };
+    expect(withSpendingOf({ ...all, moved: [own(DEC + 5, '100', '-100')] })).toBe(all.months);
   });
 
   it('leaves the months as they are kept where the past of Spending isn’t known in dollars', () => {
