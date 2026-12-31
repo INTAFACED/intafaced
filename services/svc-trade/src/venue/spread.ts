@@ -10,7 +10,7 @@ export const venueAlgoKey = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'>, s
   `venue-algo:${row.owner}:${row.clientKey}:${slice}`;
 
 /** Divide whole lots. Vary neighbouring pieces in pairs, without changing their total or crossing the minimum. Persist this plan once. */
-export function spreadPlan(market: UserVenueMarket, total: Amount, minutes: number, vary: boolean) {
+export function spreadPlan(market: UserVenueMarket, total: Amount, { minutes, vary }: { minutes: number; vary: boolean }) {
   const lot = market.lotSize;
   const price = market.mark.known ? market.mark.value : null;
   if (!price || price <= 0n || lot <= 0n || market.minOrderNotional === null)
@@ -29,8 +29,8 @@ export function spreadPlan(market: UserVenueMarket, total: Amount, minutes: numb
     const room = each - least < each / 5n ? each - least : each / 5n;
     for (let i = 1; i < count; i += 2) {
       const shift = ((room * BigInt(randomInt(-1000, 1001))) / 1000n) * lot;
-      plan[i - 1] = plan[i - 1]! + shift;
-      plan[i] = plan[i]! - shift;
+      plan[i - 1] = (through(i) - through(i - 1)) * lot + shift;
+      plan[i] = (through(i + 1) - through(i)) * lot - shift;
     }
   }
   return plan;
@@ -38,6 +38,7 @@ export function spreadPlan(market: UserVenueMarket, total: Amount, minutes: numb
 
 /** Attribute only actual venue fills. One read covers the whole account, including a piece still awaiting its acknowledgement. */
 export function spreadProgress(row: VenueAlgoOrder, fills: ReadonlyMap<string, UserVenueFill[]>, pausedByPlatform: boolean): SpreadOrder {
+  if (row.spreadBps === undefined) throw new TradeError('Not a spread order.', 'trade.algo_bad_state');
   const childIds = Array.from({ length: Math.min(row.nextSlice + 1, row.plan.length) }, (_, i) =>
     venueClientOrderId(row.venueId, venueAlgoKey(row, i)),
   );
@@ -65,7 +66,7 @@ export function spreadProgress(row: VenueAlgoOrder, fills: ReadonlyMap<string, U
     totalQty: formatAmount(row.totalQty),
     minutes: row.durationMs / 60_000,
     vary: row.varySize ?? false,
-    slipBps: row.spreadBps!,
+    slipBps: row.spreadBps,
     pieces: row.plan.length,
     sent: row.nextSlice,
     status: row.status,

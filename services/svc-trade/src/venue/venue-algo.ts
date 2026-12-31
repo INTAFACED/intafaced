@@ -171,7 +171,7 @@ export class VenueAlgoOrders {
     assertTradingLevel(principal, 'place_order');
     const market = (await venue.markets(null)).value.find((m) => m.symbol === symbol && m.kind === 'perpetual');
     if (!market) throw new TradeError('Choose a perpetual market.', 'trade.market_not_found');
-    const plan = spreadPlan(market, totalQty, minutes, vary);
+    const plan = spreadPlan(market, totalQty, req);
     const paused = newBotPausedReason(await this.deps.pauses.snapshot(), 'twap', symbol);
     if (paused) throw new TradeError(paused, 'trade.bots_paused_by_platform');
     const agent = await this.deps.agent.agent(principal, account.owner);
@@ -214,9 +214,10 @@ export class VenueAlgoOrders {
     const rows = (await this.deps.store.listForUser(principal.userId)).filter(
       (r) => r.spreadBps !== undefined && r.owner === owner && r.venueId === venue.venue.id,
     );
-    if (!rows.length) return { orders: [], asOf: this.deps.now().toISOString() };
+    const first = rows[0];
+    if (!first) return { orders: [], asOf: this.deps.now().toISOString() };
     const account = await this.deps.door.account(owner);
-    const read = await venue.fills(account, rows[0]!.createdAt, false, { fresh: true });
+    const read = await venue.fills(account, first.createdAt, false, { fresh: true });
     const fills = new Map<string, UserVenueFill[]>();
     for (const fill of read.value) {
       const id = fill.venueClientOrderId;
@@ -232,7 +233,7 @@ export class VenueAlgoOrders {
     };
   }
 
-  async changeSpread(principal: Principal, owner: string, id: string, action: 'pause' | 'resume' | 'stop') {
+  async changeSpread(principal: Principal, { owner, id, action }: { owner: string; id: string; action: 'pause' | 'resume' | 'stop' }) {
     const row = await this.require(principal, id);
     if (row.owner !== owner || row.spreadBps === undefined) throw new TradeError('No such spread order.', 'trade.algo_not_found');
     if (action === 'stop') {

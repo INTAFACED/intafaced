@@ -1,3 +1,4 @@
+import { partial } from '@intafaced/service-kit/testing';
 import { describe, it, expect, vi } from 'vitest';
 import { parseAmount as a } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
@@ -38,26 +39,36 @@ function desk() {
   const fills: UserVenueFill[] = [];
   const venue = {
     venue: { id: PRACTICE_VENUE_ID, practice: true },
-    markets: async () => ({ value: [market] }),
-    fills: async () => ({ value: fills, asOf: new Date(time) }),
+    markets: async () => ({ value: [market], asOf: new Date(time), venueId: PRACTICE_VENUE_ID }),
+    fills: async () => ({ value: fills, venueId: PRACTICE_VENUE_ID, asOf: new Date(time) }),
   };
   const send = vi.fn(async (_row: unknown, intent: PlaceUserOrderIntent) => {
     const id = venueClientOrderId(venue.venue.id, intent.clientOrderKey);
     if (!fills.some((f) => f.venueClientOrderId === id))
       fills.push({ venueClientOrderId: id, fillId: id, price: a('50000'), amount: intent.amount } as UserVenueFill);
-    return { kind: 'done', order: null };
+    return { kind: 'done' as 'done' | 'pending', order: null };
   });
-  const deps = {
-    door: {
-      account: async () => ({ owner: order.owner, venueId: venue.venue.id }),
-      venue: async () => venue,
-      byItself: { off: async () => {} },
-    },
-    agent: { agent: async () => ({ approved: true, agentAddress: order.owner }), sendAsAgent: send },
+  const deps: VenueAlgoDeps = {
+    door: partial<VenueAlgoDeps['door']>({
+      account: async () => ({ owner: order.owner, venueId: venue.venue.id, subAccount: null }),
+      venue: async () =>
+        partial<import('@intafaced/venue-contracts').UserVenue>({
+          ...venue,
+          venue: partial({ id: venue.venue.id, ...(venue.venue.practice ? { practice: true as const } : {}) }),
+        }),
+      byItself: partial({ off: async () => {} }),
+    }),
+    agent: partial<VenueAlgoDeps['agent']>({
+      agent: async () => partial<Awaited<ReturnType<VenueAlgoDeps['agent']['agent']>>>({ approved: true, agentAddress: order.owner }),
+      sendAsAgent: async (row, intent) => {
+        if (intent.kind !== 'place_order') throw new Error('Expected an entry');
+        return send(row, intent);
+      },
+    }),
     now: () => new Date(time),
     store,
-    pauses: { snapshot: async () => NO_PAUSES },
-  } as unknown as VenueAlgoDeps;
+    pauses: { snapshot: async () => NO_PAUSES, symbolPausedMs: async () => 0 },
+  };
   const restart = () => new VenueAlgoOrders(deps);
   return {
     restart,
@@ -75,12 +86,12 @@ describe('spreading a market order', () => {
   it('keeps every lot, including an uneven remainder, and the minimum on every piece', () => {
     for (const vary of [true, false])
       for (const total of ['0.012', '0.01201', '5.00001']) {
-        const sizes = spreadPlan(market, a(total), 30, vary);
+        const sizes = spreadPlan(market, a(total), { minutes: 30, vary });
         expect(sizes).toHaveLength(60);
         expect(sizes.reduce((x, y) => x + y, 0n)).toBe(a(total));
         expect(sizes.every((q) => q % market.lotSize === 0n && q >= a('0.0002'))).toBe(true);
       }
-    for (const small of ['0.01199', '0.012001']) expect(() => spreadPlan(market, a(small), 30, true)).toThrow();
+    for (const small of ['0.01199', '0.012001']) expect(() => spreadPlan(market, a(small), { minutes: 30, vary: true })).toThrow();
   });
   it('one parent on concurrent confirms, one key after losing a reply, no catch-up burst, stops just the rest', async () => {
     const { engine, store, send, advance, restart, fills } = desk();
@@ -88,7 +99,8 @@ describe('spreading a market order', () => {
     expect(id).toBe(again);
     expect(store.rows.size).toBe(1);
     await expect(engine.startSpread(person, { ...order, totalQty: '5' }, 'DE')).rejects.toThrow();
-    const original = send.getMockImplementation()!;
+    const original = send.getMockImplementation();
+    if (!original) throw new Error('Missing sender');
     send.mockImplementationOnce(async (row, intent) => {
       await original(row, intent);
       return { kind: 'pending', order: null };
@@ -98,16 +110,16 @@ describe('spreading a market order', () => {
     expect(await next.tick()).toEqual({ sent: 1 });
     expect(send.mock.calls[0]?.[1]).toEqual(send.mock.calls[1]?.[1]);
     expect(fills).toHaveLength(1);
-    await next.changeSpread(person, order.owner, id, 'pause');
+    await next.changeSpread(person, { owner: order.owner, id, action: 'pause' });
     advance();
     advance();
     expect(await next.tick()).toEqual({ sent: 0 });
-    await next.changeSpread(person, order.owner, id, 'resume');
+    await next.changeSpread(person, { owner: order.owner, id, action: 'resume' });
     advance();
     advance();
     expect(await next.tick()).toEqual({ sent: 1 });
     expect(await next.tick()).toEqual({ sent: 0 });
-    await next.changeSpread(person, order.owner, id, 'stop');
+    await next.changeSpread(person, { owner: order.owner, id, action: 'stop' });
     advance();
     expect(await next.tick()).toEqual({ sent: 0 });
     expect(fills).toHaveLength(2);
@@ -119,7 +131,7 @@ describe('spreading a market order', () => {
       filled: '0.16666',
     });
     expect((await next.spreads({ ...person, userId: 'two' }, order.owner)).orders).toEqual([]);
-    await expect(next.changeSpread({ ...person, userId: 'two' }, order.owner, id, 'stop')).rejects.toThrow();
+    await expect(next.changeSpread({ ...person, userId: 'two' }, { owner: order.owner, id, action: 'stop' })).rejects.toThrow();
   });
   it('never starts on another venue and rechecks before sending', async () => {
     const { engine, venue, send } = desk();
