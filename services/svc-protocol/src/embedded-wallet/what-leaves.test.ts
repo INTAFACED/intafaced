@@ -39,6 +39,7 @@ it.each<[string, Act, string | null]>([
     goes({ data: encodeFunctionData({ abi: erc20Abi, functionName: 'transferFrom', args: [MINE, SHOP, 5_000_000n] }) }),
     '5',
   ],
+  ['dollars with everything in capitals', goes({ data: `0x${transfer(SHOP, 2_000_000n).slice(2).toUpperCase()}` }), '2'],
   ['another coin', goes({ to: OTHER_COIN, data: transfer(SHOP, 5n) }), null],
   ['the same address on another network', goes({ chainId: 421_614, data: transfer(SHOP, 5n) }), null],
   ['the network’s own coin', goes({ to: SHOP, value: '0x1' }), null],

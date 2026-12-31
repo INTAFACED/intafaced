@@ -1,19 +1,16 @@
+/* The counter and its day stand as one thing: both as tall as the taller one, and no taller than what is in them. */
 .glass main.rm[data-room='till'] {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 440px);
+  grid-template-rows: fit-content(100%);
+  place-content: center;
   gap: 12px;
 }
 .glass .till-box {
-  flex: 0 1 440px;
   min-width: 0;
   max-height: 100%;
   overflow: hidden auto;
-}
-/* Both of them as tall as the taller one, so that the counter and its day stand as one thing. */
-.glass main.rm[data-room='till']:has(.till-today) .till-box {
-  align-self: center;
-  height: min(520px, 100%);
 }
 .rm .till,
 .rm .till form,
@@ -128,12 +125,12 @@
     margin-top: 6px;
     user-select: text;
   }
-  & .till-return .hold {
-    background: none;
-    border-color: transparent;
-    box-shadow: none;
-    color: var(--w2);
+  /* Giving it back stands behind taking the next one. */
+  & .till-return .hold.hold {
+    --main-rim: linear-gradient(rgba(var(--t3), 0.2), rgba(var(--t3), 0.2));
+    font-weight: 500;
     font-size: var(--rk-small);
+    text-shadow: none;
   }
 }
 .till-today {

@@ -11,12 +11,13 @@ import './payday.css';
 
 const History = lazy(() => import('./history.tsx'));
 
-const QUESTION = 'Would rent be covered?';
+/** Under its name as long as nothing is set. */
+const NOTHING_SET = 'What your wins can pay for';
 
 /** The bank lists open bills first, earliest due first. Read its reservation without taking it off Spending again. */
 export function paydayLine(current: Known<PaydayPlan>, now: number, left?: Told, halted = false): string {
-  if (current.is !== 'known') return current.is === 'old' ? 'Checking payday…' : QUESTION;
-  if (!current.value.weekly) return QUESTION;
+  if (current.is !== 'known') return current.is === 'old' ? 'Checking payday…' : NOTHING_SET;
+  if (!current.value.weekly) return NOTHING_SET;
   const { bills = [], moves, rule } = current.value;
   const frozen = bills.find((b) => b.stage === 'cancelling' && b.releaseFrozen);
   if (frozen) return frozen.name + ' · stopped · held until you unfreeze';
@@ -48,7 +49,7 @@ export function paydayLine(current: Known<PaydayPlan>, now: number, left?: Told,
   if (held) return held.name + ' · ' + cash(held.amount) + ' set aside';
   const asked = bills.find((bill) => bill.stage === 'checking');
   if (asked) return asked.name + ' · being checked';
-  return QUESTION;
+  return NOTHING_SET;
 }
 
 export function useBillsInPayday() {
@@ -86,7 +87,7 @@ export function Payday({ inline = false, on: On }: { inline?: boolean; on: Glass
   const label = (
     <>
       <strong>Pay yourself</strong>
-      {plug.mode === 'practice' && plug.payPlan && plug.editPayday ? <Now from={plug.payPlan} /> : <span>{QUESTION} ›</span>}
+      {plug.mode === 'practice' && plug.payPlan && plug.editPayday ? <Now from={plug.payPlan} /> : <span>{NOTHING_SET} ›</span>}
     </>
   );
   if (inline)

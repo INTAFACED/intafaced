@@ -128,7 +128,7 @@ describe('from trading into Spending', () => {
   it('says at the review that a payment to an address is more than their limit, and never holds back what stays their own', async () => {
     const w = world({ wallet: '300' });
     const tab = w.tab();
-    w.state.limit = 'Your limit lets $10.00 go now.';
+    w.state.holds = 'Your limit lets $10.00 go now.';
     const to = `0x${'ab'.repeat(20)}`;
     expect(await tab.review({ do: 'send', asset: 'USDC', amount: '20', from: 'wallet', to })).toEqual({
       refused: 'next.limit',
@@ -137,7 +137,7 @@ describe('from trading into Spending', () => {
     expect([w.state.prompts, w.kept().length]).toEqual([0, 0]);
     for (const draft of [go('wallet', 'spending'), go('wallet', 'trading')])
       expect(await tab.review(draft)).not.toMatchObject({ refused: 'next.limit' });
-    w.state.limit = null;
+    w.state.holds = null;
     expect(await tab.review({ do: 'send', asset: 'USDC', amount: '20', from: 'wallet', to })).not.toMatchObject({ refused: 'next.limit' });
   });
 

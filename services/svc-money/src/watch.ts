@@ -142,21 +142,23 @@ export class Watch {
   /** What became of a wallet's own transactions: once its number is gone for good, exactly what left under it counts. Later than a day nothing of it counts. */
   private async sends(final: Block): Promise<number> {
     const { sql, network, log } = this.app;
-    const rows = await sql<{ wallet: Address; number: bigint; after_block: bigint }[]>`
-      SELECT wallet, number, after_block FROM sends WHERE went IS NULL AND at > now() - interval '2 days' ORDER BY at LIMIT ${AT_ONCE}`;
+    const open = await sql<{ wallet: Address; number: bigint; after_block: bigint }[]>`
+      SELECT wallet, number, after_block FROM sends WHERE went IS NULL AND at > now() - interval '2 days' ORDER BY at`;
     let missed = 0;
-    await Promise.all(
-      rows.map(async ({ wallet, number, after_block }) => {
-        try {
-          const went = await network.wentUnder({ wallet, number }, after_block, final);
-          if (went !== null)
-            await sql`UPDATE sends SET went = ${went.toString()} WHERE wallet = ${wallet} AND number = ${number} AND went IS NULL`;
-        } catch (err) {
-          missed++;
-          log.warn({ err }, 'what a wallet sent could not be read');
-        }
-      }),
-    );
+    // All of them in each round: one that never goes out holds up nobody else's.
+    for (let i = 0; i < open.length; i += AT_ONCE)
+      await Promise.all(
+        open.slice(i, i + AT_ONCE).map(async ({ wallet, number, after_block }) => {
+          try {
+            const went = await network.wentUnder({ wallet, number }, after_block, final);
+            if (went !== null)
+              await sql`UPDATE sends SET went = ${went.toString()} WHERE wallet = ${wallet} AND number = ${number} AND went IS NULL`;
+          } catch (err) {
+            missed++;
+            log.warn({ err }, 'what a wallet sent could not be read');
+          }
+        }),
+      );
     return missed;
   }
 

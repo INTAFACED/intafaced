@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
-import { hexOf } from '@intafaced/feature-kit';
+import { lowerHex } from '@intafaced/feature-kit';
 import { leavesDoor, toAmount, type LeavesDoor } from '@intafaced/money-contract';
 import { decodeFunctionData, erc20Abi } from 'viem';
 import { z } from 'zod';
@@ -27,12 +27,12 @@ export const testSpending = (userId: string): string =>
 /** By a signature others can hand in. Taking one back is another type. */
 const PAYS: ReadonlySet<string> = new Set(['TransferWithAuthorization', 'ReceiveWithAuthorization']);
 
-/** Whom it pays, and in which coin. Null: it pays nobody by itself. */
+/** Whom it pays, and in which coin. The same bytes can be written in small and in capital letters. Null: it pays nobody by itself. */
 function paid({ to, value, data }: Transaction): { readonly to: string; readonly token: string | null; readonly units: bigint } | null {
   const own = value === '0x' ? 0n : BigInt(value);
   if (own > 0n) return { to: to.toLowerCase(), token: null, units: own };
   try {
-    const { functionName, args } = decodeFunctionData({ abi: erc20Abi, data: hexOf(data) });
+    const { functionName, args } = decodeFunctionData({ abi: erc20Abi, data: lowerHex(data) });
     const [who, units] = functionName === 'transfer' ? args : functionName === 'transferFrom' ? [args[1], args[2]] : [null, 0n];
     return who === null || units === 0n ? null : { to: who.toLowerCase(), token: to.toLowerCase(), units };
   } catch {
