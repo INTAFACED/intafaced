@@ -45,7 +45,10 @@ export function shownScan({ id, scanId, name, ask, active, checkedAt, createdAt,
 }
 export async function readScans(api: ApiClient, signal: AbortSignal): Promise<ApiResult<readonly WatchedScan[]>> {
   const answer = await api.call(NOTIFY_WATCHED_SCANS, {}, { signal });
-  return answer.ok ? { ok: true, data: answer.data.scans.map((one) => shownScan(one)) } : answer;
+  if (!answer.ok) return answer;
+  // Where our service can't read the markets, only an open desk can watch a scan.
+  if (!answer.data.kept) return { ok: false, reason: 'not_supported', message: 'Only an open desk can watch a scan right now.' };
+  return { ok: true, data: answer.data.scans.map((one) => shownScan(one)) };
 }
 
 export async function watchScan(
