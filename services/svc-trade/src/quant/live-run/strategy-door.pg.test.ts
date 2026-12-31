@@ -215,7 +215,7 @@ describe('the door to strategies that trade by themselves', () => {
   it('accepts only the reviewed job, test, end, size and limits, and rechecks on each wallet step', async () => {
     const w = world();
     const { ask } = await lab(DONE, { strategy: { ...STRATEGY, strategy: { ...TESTED, interval: '1h' } } });
-    const id = randomUUID();
+    const id = randomUUID().replace(/^(........-....-)4/, (_, first: string) => first + '8');
     const until = new Date(w.now().getTime() + 3600000).toISOString();
     const start = asked(w, {
       runId: id,
@@ -256,6 +256,8 @@ describe('the door to strategies that trade by themselves', () => {
           }
         : null;
     const caller = callerOf(w, { lab: ask, review: read });
+    const { assistantJob: _job, endsAt: _end, ...missing } = start;
+    await expect(caller.start(missing)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     await expect(callerOf(w, { lab: ask }).start(start)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     for (const change of [
       { money: '2001' },

@@ -300,6 +300,21 @@ it('makes one of it, however often an answer gets lost', async () => {
 });
 
 // Catches: the same idea begun a second time in another tab, because that one went on showing it as not begun.
+it('refuses a Lab resume without the job terms before the first wallet signature, keeping the original for Your AI', async () => {
+  const original = { ...ASK, assistant: { until: '2027-01-01T00:00:00.000Z', ordersPerMinute: 2 }, limits: { ...ASK.limits, open: '300' } };
+  const browser = { asks: [original] };
+  const tab = tradesOf([], browser);
+  expect(await tab.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no', begun: true, words: expect.stringContaining('Your AI') });
+  expect(tab.calls.filter((c) => c.path === 'strategyRuns.start')).toHaveLength(0);
+  expect(browser.asks).toEqual([original]);
+  expect((await tab.alone.start(original, () => undefined)).is).toBe('trades');
+  expect(tab.calls.find((c) => c.path === 'strategyRuns.start')?.input).toMatchObject({
+    assistantJob: ASK.id,
+    endsAt: original.assistant.until,
+    limits: { maxOpen: '300', ordersPerMinute: 2 },
+  });
+});
+
 it('shows in every tab at once what was begun in one of them, and asks what trades now', async () => {
   vi.stubGlobal('window', new EventTarget());
   try {

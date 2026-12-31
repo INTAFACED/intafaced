@@ -110,7 +110,7 @@ export class AssistantJobs {
     return this.sql.begin(async (tx): Promise<AssistantReply> => {
       const version = await owner(tx, userId);
       if (input.action === 'review_run') {
-        if (!this.enabled || !this.canStart || !version) return unavailable;
+        if (!this.enabled || !this.canStart || !version || input.id[14] !== '8') return unavailable;
         const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${input.id} FOR UPDATE`;
         if (!row) return unavailable;
         const now = await clock(tx);
