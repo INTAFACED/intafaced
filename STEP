@@ -1,4 +1,5 @@
-await page.getByRole('textbox',{name:'In the link $'}).fill('300'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
 const b=await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.innerText.replace(/\s+/g,' ').slice(0,60))+(e.disabled?' (off)':'')));
-await t.snap('link-filled');
-return b.slice(b.findIndex(x=>x.startsWith('Choose a person'))).join(' | ');
+const txt=(await page.locator('body').innerText()).replace(/\n+/g,' / '); const i=txt.indexOf('For your taxes');
+await t.snap('link-review');
+return txt.slice(i,i+700)+'\n'+b.slice(b.findIndex(x=>x.startsWith('Save it'))).join(' | ');
