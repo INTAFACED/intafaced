@@ -1,8 +1,13 @@
 const m = await home('phone'); const p = m.page;
-const out=[];
-const go = async()=>{ await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(5000);
- await p.getByRole('button', { name: /^Order from your own wallet/ }).first().click(); await p.waitForTimeout(5000); };
-await go();
-await m.snap('order-open');
-out.push(JSON.stringify(await p.locator('button:visible, [role=tab]:visible').allInnerTexts()).slice(-500));
-return out.join('\n');
+await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(5000);
+await p.getByRole('button', { name: /^Order from your own wallet/ }).first().click(); await p.waitForTimeout(3000);
+await p.getByRole('tab', { name: 'From my wallet' }).click(); await p.waitForTimeout(3000);
+await p.locator('input:visible').last().fill('100'); await p.waitForTimeout(6000);
+await p.getByRole('button', { name: /^Review/ }).click(); await p.waitForTimeout(5000);
+await m.snap('review');
+const b = p.getByRole('button', { name: /^Hold to buy/ });
+await b.scrollIntoViewIfNeeded(); await b.hover(); await p.mouse.down(); await p.waitForTimeout(3500); await p.mouse.up();
+const seen=[];
+for (let i=0;i<14;i++){ await p.waitForTimeout(2000); const s = await p.locator('body').innerText(); const a=s.lastIndexOf('Buy ETH for $100'); const x=a<0?'':s.slice(a,a+200).replace(/\n+/g,' · '); if (seen[seen.length-1]!==x) seen.push(x); }
+await m.snap('bought');
+return seen.join('\n-> ');
