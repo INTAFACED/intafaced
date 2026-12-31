@@ -3,7 +3,7 @@
  * with. Nothing of it sends, closes or cancels anything, and no amount stands in it that wasn't typed.
  */
 import { deeds } from './deeds.ts';
-import { marketsOf, placeRow, steps, type Group, type Row, type Seen } from './rows.ts';
+import { marketRow, marketsOf, placeRow, steps, type Group, type Row, type Seen } from './rows.ts';
 import { plain } from './match.ts';
 import { lacking } from './over-time.ts';
 import { placesNamed } from './room-names.ts';
@@ -116,6 +116,13 @@ export function closeBy(s: Seen, typed: string): Group[] {
       .filter((w) => !EMPTY.has(w))
       .flatMap((w) => names.calls.get(w) ?? [])
       .find((m) => m.kind === 'perp'),
+    /** The coin whose chart was asked for. Bitcoin counts here, though it is the coin of the lines anyway. */
+    drawn =
+      named ??
+      plain(typed)
+        .split(' ')
+        .flatMap((w) => (w === 'btc' ? (names.calls.get(w) ?? []) : []))
+        .find((m) => m.kind === 'perp'),
     coin = (named?.base ?? (here?.kind === 'perp' ? here.base : 'btc')).toLowerCase(),
     asked = wordsIn(missing ? missing.like : elsewhere ? 'markets chart' : typed),
     trades = s.plug.mode !== 'watching',
@@ -143,7 +150,11 @@ export function closeBy(s: Seen, typed: string): Group[] {
   for (const x of steps(s)) add(x.row, near(asked, x.row.title, x.also));
   for (const x of deeds(s, names)) if (!x.about) add(x.row, near(asked, x.row.title, x.names.words.join(' ')));
   leads.sort((a, b) => called.indexOf(a.id) - called.indexOf(b.id));
-  const first = [...(missing?.lines ?? []).filter(may).map((text) => line(text.replace('{coin}', coin), 'Closest to it')), ...leads],
+  const first = [
+      ...(missing?.lines ?? []).filter(may).map((text) => line(text.replace('{coin}', coin), 'Closest to it')),
+      ...(elsewhere && drawn ? [marketRow(s, drawn, names.by)] : []),
+      ...leads,
+    ],
     best = found.sort((a, b) => b.score - a.score || a.row.title.length - b.row.title.length).map((x) => x.row),
     /** Nothing of it is known at all: where most things begin. */
     start = (['long {coin} ', 'alert {coin} '] as const)

@@ -3,6 +3,7 @@
  * how long it takes. What such an order can't carry is said, and it never goes out at once in place of it.
  */
 import type { Said, SpreadTerms } from '../../plug.ts';
+import { sign } from '../dec.ts';
 import { NOT_OVER_TIME, notYet, type NotYet } from './not-yet.ts';
 import { val, type Seen } from './rows.ts';
 
@@ -16,7 +17,9 @@ const UNIT = '(m|mins?|minutes?|h|hrs?|hours?)',
   ),
   /** Its size and its coin are said, so it is an order and no question. */ ORDER =
     /^(?:(?:please|pls|i want to|i'd like to|can you|let's|go) )*(?:buy|long|short|sell|open|spread|split|work|twap|get|put|enter|close|exit)\b/,
-  CARRIES = /\b(?:stop|sl|stop-?loss|target|tp|take ?profit|trail\w*|limit|if|when|once|get me out)\b|@|\bat \$?\d/;
+  /** Where it ends, which such an order can carry: one price, or how far from the price. */ STOP =
+    /\b(?:stop(?:[- ]?loss)?|sl)(?: (?:loss|at|of|is|to|on))*(?: \$?\d[\d.,]*k?(?: ?(?:%|percent))?)?/,
+  CARRIES = /\b(?:target|tp|take ?profit|trail\w*|limit|if|when|once|get me out)\b|@|\bat \$?\d/;
 
 export interface OverTime {
   /** The same without how long it takes. */
@@ -85,7 +88,8 @@ export function readOverTime(s: Seen, line: string, read: (line: string) => Said
     }),
     after = (n: number): string => `${stem} over ${n} minutes`;
   if (/^(?:close|exit)\b/.test(stem)) return no('Only a new trade can go out over time. A close goes at once.', [stem]);
-  if (CARRIES.test(stem)) return no('A trade that goes out over time can’t carry a price, a stop or a target yet.', [stem]);
+  const ends = STOP.test(stem);
+  if (CARRIES.test(stem.replace(STOP, ' '))) return no('A trade that goes out over time carries a stop, and no other price yet.', [stem]);
   if (!/\b(?:buy|long|short|sell|get)\b/.test(stem))
     return no(
       'Long or short?',
@@ -99,16 +103,26 @@ export function readOverTime(s: Seen, line: string, read: (line: string) => Said
       (_, polite: string) => `${polite}${/\bsell\b/.test(stem) ? 'short' : 'long'}`,
     ),
     held = val(s.plug.positions.read()),
-    base = read(`${side} no stop`),
+    base = read(ends ? side : `${side} no stop`),
     d = base.draft,
     back = (n: string): string => `${n.replace(/ no stop$/, '')} over ${minutes} minutes`;
   if (!d) return { ...base, next: base.next.map(back) };
   if (d.do !== 'open' || d.kind !== 'market' || d.size.in === 'risk')
     return no('Only a new trade at the market, of a size you say, can go out over time.', [stem]);
+  // "Sell $500 of my eth": the coin they own, which is no short on top of it.
+  if (/\bsell\b/.test(stem)) {
+    const coins = val(s.plug.holdings.read()),
+      base = [...(val(s.plug.markets.read()) ?? [])].find((m) => m.id === d.market)?.base;
+    if (/\b(?:my|coins?)\b/.test(stem) || !coins || !base || coins.some((h) => h.asset === base && sign(h.amount) > 0))
+      return no(coins ? 'Your own coin is sold at once, not over time.' : 'Your coins can’t be read right now.', [stem]);
+  }
+  // What was said and isn't in the trade is never left out in silence.
+  if (d.target !== 'none' || d.trail || d.targets?.length || (d.stop === 'none') === (ends && !/\bno stop/.test(stem)))
+    return no('A trade that goes out over time carries a stop, and no other price yet.', [stem]);
   if (!held) return no('Your trades can’t be read right now.');
   const against = held.find((p) => p.market === d.market && p.side !== d.side);
   if (against) return no(`You hold a ${against.side} there, and this would close it. A close goes at once.`, [stem]);
-  const { price: _price, trail: _trail, targets: _targets, ...open } = d,
+  const { price: _price, ...open } = d,
     spread: SpreadTerms = { minutes, vary: false };
-  return { ...base, draft: { ...open, stop: 'none', target: 'none', cover: 'no', spread }, next: [] };
+  return { ...base, draft: { ...open, cover: 'no', spread }, next: [] };
 }

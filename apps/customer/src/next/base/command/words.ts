@@ -50,9 +50,9 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
     case 'open': {
       const verb = m?.kind === 'spot' ? (d.side === 'long' ? 'Buy' : 'Sell') : cap(d.side);
       return {
-        title: `${verb} ${name}, ${sizeWords(d.size, m)}`,
+        title: `${verb} ${name}, ${sizeWords(d.size, m)}${d.spread ? ` over ${d.spread.minutes} minutes` : ''}`,
         note: [
-          d.spread ? `over ${d.spread.minutes} minutes` : d.kind === 'limit' && d.price ? `at ${at(d.price)}` : 'at market',
+          d.spread ? 'in pieces' : d.kind === 'limit' && d.price ? `at ${at(d.price)}` : 'at market',
           d.stop === 'none' ? (m?.kind === 'spot' ? '' : 'no stop') : `stop ${at(d.stop)}${behind(d.trail)}`,
           d.target !== 'none' && `target ${at(d.target)}`,
           d.leverage && `${short(d.leverage)}× ${d.marginMode ?? ''}`.trim(),

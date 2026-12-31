@@ -337,7 +337,7 @@ const step = (s: Seen, id: string, title: string, note: string, act: Do, off: st
   do: act,
 });
 
-function marketRow(s: Seen, m: Market, by: Shelf['by']): Row {
+export function marketRow(s: Seen, m: Market, by: Shelf['by']): Row {
   const name = m.name && m.name !== m.base ? `${m.name}, ` : '';
   // Bitcoin is there twice: to own, and to go long or short on. Which one it is stands in words.
   return row(s, `market:${m.id}`, label(m, by), name + (m.kind === 'spot' ? 'the coin itself' : name ? 'future' : `${m.group} future`), {

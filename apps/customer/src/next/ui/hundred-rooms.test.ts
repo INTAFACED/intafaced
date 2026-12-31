@@ -49,7 +49,7 @@ it.each([
       want = !onDesk(typed)
         ? /^(?!NOTHING|I don’t know that yet|(?:told|form): I (?:can’t|don’t))/
         : phone
-          ? /^That is on the desk, on a computer\. Here: (?:Markets|Trade on the phone)/
+          ? /^That is on the desk, on a computer\. Here: (?:Markets|Trade on the phone|BTC ·|ETH ·)/
           : /^Your desk: Go on with “.+” on the desk · It opens there/;
     if (!want.test(said)) missed.push(`“${typed}” → ${said}`);
   }
@@ -214,14 +214,21 @@ it('makes a trade that goes out over time', () => {
   const who: Plug = { ...with_(), spreads: partial<NonNullable<Plug['spreads']>>({}) };
   for (const phone of [false, true]) {
     for (const typed of ['buy $5000 of btc over 30 minutes', 'long btc $5000 twap 30m', 'twap long btc $5000 over half an hour'])
-      expect(first(phone, typed, who), typed).toMatch(/^Trade: Long BTC, 5,000 USDC · over 30 minutes · no stop/);
+      expect(first(phone, typed, who), typed).toMatch(/^Trade: Long BTC, 5,000 USDC over 30 minutes · in pieces · no stop/);
     expect(first(phone, 'long btc over 30 minutes', who)).toMatch(/^Trade: .*How much/);
     expect(first(phone, 'split my order', who)).toMatch(/^Trade: /);
     expect(first(phone, 'twap 10000 btc', who)).toMatch(/Long or short\?/);
     expect(first(phone, 'iceberg', who)).toMatch(/^No hidden order here\. One can go out over time/);
-    expect(first(phone, 'long btc $5000 stop 2% over 30 minutes', who)).toMatch(/can’t carry a price, a stop or a target yet/);
+    expect(first(phone, 'long btc $5000 stop 2% over 30 minutes', who)).toMatch(
+      /^Trade: Long BTC, 5,000 USDC over 30 minutes · in pieces · stop /,
+    );
+    expect(first(phone, 'long btc $5000 target 5% over 30 minutes', who)).toMatch(/carries a stop, and no other price yet/);
     expect(first(phone, 'long btc $5000 over 30 minutes', with_())).not.toMatch(/^Trade: Long/);
   }
+});
+// Catches: a chart asked for on the phone that leads to anything but its coin.
+it('opens the coin on the phone where a chart of it was asked for', () => {
+  expect(first(true, 'show me btc on the 15 minute chart')).toMatch(/^That is on the desk, on a computer\. Here: BTC/);
 });
 // Catches: an order offered without the end that was said for it.
 it('never offers a trade without the exit that was said', () => {
