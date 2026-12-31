@@ -1,8 +1,6 @@
-await page.getByRole('button', { name: 'Back', exact: true }).click();
-await page.waitForTimeout(4000);
-const room = (await page.locator('.gr').first().innerText());
-await t.snap('dc-ready');
-const link = page.getByRole('link', { name: 'See what they see' });
-const href = await link.getAttribute('href');
-const ctx = await page.context().browser().newContext({ ...{ ignoreHTTPSErrors: true }, viewport: { width: 1280, height: 860 } }).catch(e=>null);
-return room.slice(0,900) + '\nHREF ' + href + ' ' + await link.getAttribute('target') + ' ctx ' + !!ctx;
+const ctx = await page.context().browser().newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 860 } });
+globalThis.m = await ctx.newPage();
+await globalThis.m.goto('https://app.local-test.invalid/pay/SaOMUHUoL9Dgbt1h');
+await globalThis.m.waitForTimeout(6000);
+await globalThis.m.screenshot({ path: '/tmp/look-21426/gh/member-pay.png' }).catch(e=>console.log(e.message));
+return (await globalThis.m.locator('body').innerText()).slice(0,1800) + '\nBTN ' + JSON.stringify(await globalThis.m.getByRole('button').allInnerTexts());
