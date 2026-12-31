@@ -223,6 +223,51 @@ it('shows both figures anew, and lets a loss trade only after a second press', a
   expect(start).toHaveBeenCalledWith(expect.objectContaining({ id: ID, accepts: 'failed_held_back' }), expect.any(Function));
 });
 
+// Catches: "Whether it trades can't be read" for good, on every device, about a start that was turned down before anything moved (#21631).
+it('says on every device that a refused start didn’t begin, and why', async () => {
+  const { list, start, decide, open } = trading(),
+    words = 'Your open trades can spare up to 2239.85 USDC.',
+    at = '2026-12-31T06:00:00.000Z',
+    laptop = open();
+  start.mockResolvedValue({ is: 'no', words, begun: false });
+  // The service, as it answers: the yes is kept, and the refusal uses it up.
+  decide.mockImplementation(async (input) => {
+    if (input.action === 'review_run') list.now({ enabled: true, canStart: true, jobs: [{ ...job, reviewedTest: 'first' }] });
+    if (input.action === 'start_refused')
+      list.now({ enabled: true, canStart: true, jobs: [{ ...job, refused: { at, words: input.words } }] });
+    return { ok: true, job: input.action === 'review_run' ? { ...job, reviewedTest: 'first' } : job };
+  });
+  await laptop.draw();
+  await laptop.press('Check it before it trades');
+  await laptop.press('Hold to let it trade anyway');
+  expect(decide).toHaveBeenLastCalledWith({ action: 'start_refused', id: ID, testId: 'first', words });
+  const phone = open();
+  await phone.draw();
+  for (const one of [laptop, phone]) {
+    expect(one.host.querySelector('output')?.textContent).toBe('not_started');
+    expect(one.says()).not.toContain('can’t be read');
+    expect(one.says().split(words)).toHaveLength(2);
+  }
+  expect(phone.says()).toContain('It didn’t start');
+  expect(phone.names()).toContain('Check it before it trades');
+});
+it('says nothing of a refusal where something of the start stands, or nobody knows', async () => {
+  for (const answer of [
+    { is: 'no', words: 'Not now.', begun: true },
+    { is: 'unanswered', words: 'No answer came.' },
+    { is: 'trades', id: ID },
+  ] as const) {
+    const { start, decide, open } = trading(),
+      laptop = open();
+    start.mockResolvedValue(answer);
+    await laptop.draw();
+    await laptop.press('Check it before it trades');
+    await laptop.press('Hold to let it trade anyway');
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(decide.mock.calls.map(([input]) => input.action)).not.toContain('start_refused');
+  }
+});
+
 // Catches: a device that goes on saying that it runs, or offers it anew, after it stopped.
 it('says that a run stopped on the device that started it and on every other, and offers it on none', async () => {
   const { list, runs, open } = trading(),

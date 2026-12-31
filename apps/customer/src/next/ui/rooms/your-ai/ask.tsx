@@ -143,6 +143,11 @@ export function AsksToRun({
             (next) => at(next),
           );
           at(null);
+          // Nothing of it stands. Only this page knows that, so it says so for their other devices, with the reason. Unsaid, they go on asking.
+          if ((a.is === 'no' || a.is === 'asks') && !a.begun)
+            await inbox
+              .decide({ action: 'start_refused', id: job.id, testId, words: (a.is === 'no' ? a.words : a.says).slice(0, 400) })
+              .catch(() => undefined);
           if (a.is === 'trades') begin(Date.now());
           else if (a.is === 'asks') warn(a);
           else throw new Error(a.words);
@@ -166,6 +171,11 @@ export function AsksToRun({
       </p>
       {again ? (
         <p className="rk-note">You agreed to this before, and it isn’t in your list. Starting it again never makes a second one.</p>
+      ) : null}
+      {job.refused && !shown && !warning && !one.bad ? (
+        <p className="rk-warn" role="status">
+          It didn’t start, {whenOf(job.refused.at)}. {job.refused.words}
+        </p>
       ) : null}
       {shown && !changed ? (
         <ul className="ai-checks">

@@ -108,7 +108,7 @@ export function lineOf(job: AssistantJob, run: AssistantRunState, now: number, w
   if (run === 'unknown') return 'Whether it trades can’t be read';
   if (job.state === 'locked') return 'Locked';
   if (!isOn(job, now)) return job.state === 'ended' ? 'Disconnected' : 'Its time is over';
-  if (limitsOf(job)) return 'Asks to trade by itself';
+  if (limitsOf(job)) return job.refused ? 'Didn’t start, nothing trades' : 'Asks to trade by itself';
   if (paymentOf(job)) return 'Asks you to pay';
   if (ideaOf(job)) return 'Has an idea for you';
   return 'Connected, no idea yet';

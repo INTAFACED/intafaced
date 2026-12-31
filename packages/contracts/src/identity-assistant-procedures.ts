@@ -95,6 +95,7 @@ export const assistantReview = z.strictObject({
 });
 export type AssistantReview = z.infer<typeof assistantReview>;
 const receipt = z.strictObject({ id: z.uuid(), handle: pay.shape.handle, amount, asset: pay.shape.asset, verifiedAt: z.iso.datetime() });
+const refusedStart = z.strictObject({ at: z.iso.datetime(), words: z.string().trim().min(1).max(400) });
 export const assistantJob = z.strictObject({
   id: z.uuid(),
   pairing,
@@ -108,6 +109,8 @@ export const assistantJob = z.strictObject({
   /** Read by the owner in the app. Never included in a connector reply. */
   checked: checks.optional(),
   reviewedTest: assistantReview.shape.testId.optional(),
+  /** The last yes to a run was turned down before anything of it stood. Read by the owner in the app, never by the connector. */
+  refused: refusedStart.optional(),
   stopped: z
     .strictObject({
       at: z.iso.datetime(),
@@ -151,6 +154,12 @@ const decision = z.discriminatedUnion('action', [
     id: z.uuid(),
     review: assistantReview,
     acknowledged: z.array(z.uuid()).max(2).optional(),
+  }),
+  z.strictObject({
+    action: z.literal('start_refused'),
+    id: z.uuid(),
+    testId: assistantReview.shape.testId,
+    words: refusedStart.shape.words,
   }),
 ]);
 export type AssistantDecision = z.infer<typeof decision>;
