@@ -79,8 +79,23 @@ export class Judge {
     return [...of('in', ins), ...of('out', outs)].sort((a, b) => Number(a.block - b.block));
   }
 
-  /** At any moment, whatever is on its way. */
-  async always(told: Told, seen: Overview): Promise<string[]> {
+  /**
+   * What was read of a block, or null. Asked about its newest block while it makes another one, this chain answers with what the other one has. So it counts
+   * only when none was made meanwhile, or when the block was an older one all along.
+   */
+  async of<T>(blockOf: (it: T) => bigint | null, work: () => Promise<T>): Promise<T | null> {
+    const newest = async () => (await this.w.chain.read.getBlock()).number;
+    for (let tries = 0; tries < 5; tries++) {
+      const before = await newest();
+      const it = await work();
+      const block = blockOf(it);
+      if (block === null || before > block || (await newest()) <= block) return it;
+    }
+    return null;
+  }
+
+  /** At any moment, whatever is on its way. `isSure`: whether what the page says is surely of the block that it names. */
+  async always(told: Told, seen: Overview, isSure = true): Promise<string[]> {
     const wrong: string[] = [];
     const { who } = told;
     const { read } = this.w.chain;
@@ -129,7 +144,7 @@ export class Judge {
       if (isByItself && !open.some(({ at }) => at <= one.at && at > one.at - JUST_NOW_MS))
         wrong.push(`something was sent ${one.way} by itself, and nobody had just said that the account isn't frozen`);
     }
-    return [...wrong, ...(await this.page(told, seen))];
+    return isSure ? [...wrong, ...(await this.page(told, seen))] : wrong;
   }
 
   /** "What the page says is what there is." At the block that the page itself names. */
@@ -145,21 +160,18 @@ export class Judge {
     // Blocks that were replaced meanwhile are of another story than the page's.
     if (block === null || Number(block.timestamp) * 1_000 !== Date.parse(seen.asOf.at)) return [];
     const it = { address: lowerHex(pool), abi: PRACTICE_POOL_ABI, blockHash: block.hash } as const;
-    let is: { worth: bigint; pays: bigint };
-    try {
-      if ((await read.getCode({ address: it.address, blockHash: block.hash })) === undefined) is = { worth: 0n, pays: 0n };
-      else {
-        const shares = await read.readContract({ ...it, functionName: 'balanceOf', args: [address] });
-        const [worth, pays] = await Promise.all([
-          read.readContract({ ...it, functionName: 'convertToAssets', args: [shares] }),
-          read.readContract({ ...it, functionName: 'maxWithdraw', args: [address] }),
-        ]);
-        is = { worth, pays };
-      }
-    } catch {
-      // The network has replaced that block since.
-      return [];
-    }
+    const reads = async (): Promise<{ worth: bigint; pays: bigint }> => {
+      if ((await read.getCode({ address: it.address, blockHash: block.hash })) === undefined) return { worth: 0n, pays: 0n };
+      const shares = await read.readContract({ ...it, functionName: 'balanceOf', args: [address] });
+      const [worth, pays] = await Promise.all([
+        read.readContract({ ...it, functionName: 'convertToAssets', args: [shares] }),
+        read.readContract({ ...it, functionName: 'maxWithdraw', args: [address] }),
+      ]);
+      return { worth, pays };
+    };
+    // Null as well when the network has replaced that block since.
+    const is = await this.of(() => blockNumber, reads).catch(() => null);
+    if (is === null) return [];
     const { worth, canLeaveNow, earned, putIn, takenOut } = seen.savings;
     const all = await this.went(told, blockNumber);
     if ((await read.getBlock({ blockNumber })).hash !== block.hash) return [];
