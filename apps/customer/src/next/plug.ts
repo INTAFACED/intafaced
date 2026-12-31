@@ -1272,6 +1272,7 @@ export interface Plug {
   /** Schedules on this person's own account. Pausing or stopping leaves filled trades alone. */
   spreads?:{orders:Live<readonly Spread[]>; change(row:Spread,action:'stop'|'pause'|'resume'):Promise<boolean>};
   payPlan?: Live<import('./plug/payday.ts').PaydayPlan>;
+  previewBill?(bill: Pick<import('./plug/payday.ts').DueBill, 'id'|'name'|'amount'|'dueAt'>): Promise<import('./plug/payday.ts').BillEstimate | null>;
   editPayday?(change: import('./plug/payday.ts').PaydayEdit): Promise<import('./plug/payday.ts').PaydayReply>;
   payFills?: Live<readonly Fill[]>;
   readPayHistory?(address: string, signal: AbortSignal): Promise<import('./plug/payday.ts').PastPay | null>;

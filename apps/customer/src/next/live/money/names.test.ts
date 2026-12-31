@@ -117,9 +117,10 @@ describe('what a person calls somebody', () => {
         { [hash('a')]: '@bee', [hash('c')]: YOUR_LINK },
       );
     expect(moved.map((one) => `${one.words}|${one.more}`).sort()).toEqual([
-      'USDC received from your link|From your link',
-      'USDC sent to @bee|To @bee',
-      'USDC sent to your link|To your link',
+      // Catches: "Sent to @bee" with "To @bee" beside it once more.
+      'USDC received from your link|null',
+      'USDC sent to @bee|null',
+      'USDC sent to your link|null',
       `USDC sent|To ${ANNA.slice(0, 6)}…${ANNA.slice(-4)}`,
     ]);
     expect(movesOf(moved, NOW).find((one) => one.kind === 'receive')).toMatchObject({ from: { where: 'outside', name: YOUR_LINK } });

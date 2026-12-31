@@ -21,6 +21,28 @@ const text = (bytes: Uint8Array) =>
 /** The whole connector as text. It holds the secret, so it goes into the person's download and nowhere else. */
 export const connector = (origin: string, invite: string, secret: string) =>
   template.replace(/['"]__SETTINGS__['"]/, () => JSON.stringify({ origin, invite, secret, words, tools }));
+/** Well formed and signed by nobody: the service says no to it and does nothing. */
+const NOBODY = JSON.stringify({ pairing: 'A'.repeat(43), at: 1, body: '{}', signature: 'A'.repeat(86) });
+/**
+ * Asks at the connector's own door, as the connector does: without anything of this browser's sign-in. The service itself never answers with a
+ * redirect, so one can only come from a login that stands in front of it, and no program gets past that.
+ */
+export const way: Connector['way'] = async () => {
+  try {
+    const answer = await fetch('/api/identity/trpc/assistant.ask', {
+      method: 'POST',
+      redirect: 'manual',
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5_000),
+      headers: { 'content-type': 'application/json' },
+      body: NOBODY,
+    });
+    return answer.type === 'opaqueredirect' ? 'shut' : answer.ok ? 'open' : 'unread';
+  } catch {
+    return 'unread';
+  }
+};
 /**
  * Opens an invitation that only the file it saves can answer. The service gets the hash of the secret, and neither the page, the file's name nor the
  * command shows it. Null: no invitation was opened.
