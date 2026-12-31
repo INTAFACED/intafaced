@@ -1,8 +1,10 @@
-const out = [];
-const panel = async (label) => { await page.waitForTimeout(3500); await t.snap(label); const x = await page.locator('body').innerText(); out.push(label + ' :: ' + x.slice(x.indexOf('Month by month'))); };
-await t.go('/money'); await page.waitForTimeout(1500);
-await page.getByText('Get paid', { exact: true }).first().click(); await panel('gh-get-paid');
-await t.go('/money'); await page.waitForTimeout(1500);
-await page.getByText('What your wins can pay for').click(); await page.waitForTimeout(1500);
-await page.getByText('Try an example').click(); await panel('gh-wins-example');
-return out.join('\n=====\n');
+const seen = [];
+const on = async (r) => { const u = r.url(); if (/spending\.list|payYourself|cards\.|bankOrders|spaces\.list|testPartner/.test(u)) { let b=''; try { b = (await r.text()).slice(0, 500); } catch {} seen.push(r.status() + ' ' + u.replace(/^https?:\/\/[^/]+/,'').slice(0,120) + ' ' + b.replace(/0x[0-9a-fA-F]{8,}/g,'0x…')); } };
+page.on('response', on);
+await page.goto(page.url()); await page.waitForTimeout(9000);
+await t.go('/money'); await page.waitForTimeout(5000);
+await page.getByText('Activity', { exact: true }).first().click(); await page.waitForTimeout(8000);
+page.off('response', on);
+await t.snap('gh-activity');
+const x = await page.locator('body').innerText();
+return x.slice(0, 1200) + '\n===\n' + seen.join('\n');
