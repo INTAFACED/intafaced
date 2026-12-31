@@ -9,6 +9,7 @@ export default {
     'The money goes straight from payer to seller, never through us.',
     'A payment is known before it is signed, so it can’t be made twice.',
   ],
+  rooms: ['my/get-paid'],
   reads: ['account', 'transfer'],
   changes: ['transfer', 'message'],
   code: [

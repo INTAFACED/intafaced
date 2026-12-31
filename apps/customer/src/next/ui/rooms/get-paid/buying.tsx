@@ -12,7 +12,8 @@ import { No, useGo, useHere } from './kit.tsx';
 const AT_FIRST = 3,
   SOME = [1, 3, 6, 12] as const;
 
-export function Buying({ code }: { code: string }): JSX.Element {
+/** `invite`: whose place is kept for them, from the link their leader gave them. */
+export function Buying({ code, invite }: { code: string; invite?: string }): JSX.Element {
   const { engine, Box } = useHere(),
     now = useLive(engine.page(code)),
     page = known(now),
@@ -20,7 +21,7 @@ export function Buying({ code }: { code: string }): JSX.Element {
       (p) => p.code === code && !['over', 'to_sign'].includes(p.state) && p.kind === 'member',
     );
   if (mine) return <Mine purchase={mine} />;
-  if (page) return <Buy page={page} />;
+  if (page) return <Buy page={page} invite={invite} />;
   return (
     <div className="gr one">
       <Box>
@@ -29,11 +30,10 @@ export function Buying({ code }: { code: string }): JSX.Element {
     </div>
   );
 }
-function Buy({ page }: { page: Page }): JSX.Element {
+function Buy({ page, invite }: { page: Page; invite: string | undefined }): JSX.Element {
   const { engine, Box, Hold, to } = useHere(),
     [picked, pick] = useState(AT_FIRST),
     [opened] = useState(() => Date.now()),
-    invite = new URLSearchParams(location.search).get('for') ?? undefined,
     { busy, no, run } = useGo(),
     doing = known(useLive(engine.doing)),
     member = page.kind === 'member',
