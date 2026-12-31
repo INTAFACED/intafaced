@@ -1,0 +1,5 @@
+await t.out(500);
+await t.go('/my/savings'); await page.waitForTimeout(5000);
+await t.snap('savings-1');
+print((await page.locator('body').innerText()).slice(0,1200));
+print(await kit.pressable(page));
