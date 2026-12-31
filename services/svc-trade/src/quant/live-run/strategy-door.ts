@@ -592,13 +592,18 @@ export class StrategyDoor {
     { actionKey, signature, movesSeen }: Signed & { readonly movesSeen: number | undefined },
   ): Promise<void> {
     const sent: VenueSignature = { ...signature, signedBy: signature.signedBy.toLowerCase() };
+    const run = await this.deps.runs.find(principal.userId, runId);
+    // Sent again after the run began, or after it ended: that signature did its work, or has none left to do.
+    const isPast = run !== null && run.state !== 'signing';
     if (actionKey === `${OPEN_ACCOUNT}${runId}` || actionKey === `${AGREE_FEE}${runId}`) {
-      const { outcome } = await this.deps.door.submit(principal, actionKey, sent);
-      if (outcome.definite && !outcome.accepted) await this.notTaken(principal, runId, outcome.refusal.detail);
+      const { door } = this.deps;
+      const outcome = isPast
+        ? (await door.stored(principal, actionKey))?.lastOutcome
+        : (await door.submit(principal, actionKey, sent)).outcome;
+      if (outcome?.definite && !outcome.accepted) await this.notTaken(principal, runId, outcome.refusal.detail);
       return;
     }
-    // Sent again after the run began, or after it ended: that signature did its work, or has none left to do.
-    if ((await this.deps.runs.find(principal.userId, runId))?.state !== 'signing') return;
+    if (run === null || isPast) return;
     const after = await this.deps.live.submit(principal, runId, actionKey, sent, movesSeen).catch((error: unknown) => {
       if (!(error instanceof AccountUsedError)) throw error;
       if (error.by === null) return refuse(IS_OVER, error.message, 409);
