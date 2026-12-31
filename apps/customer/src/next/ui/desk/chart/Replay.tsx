@@ -6,6 +6,7 @@ import { day, pct, time as clock, tone, Tool, units, usePlug, val } from '../cor
 import { Glyph, signed, useSlot } from './Chart';
 import type { Stage } from './stage';
 import { fitting, lasts } from './steps';
+import './replay.css';
 
 export function Replay({ trade: t, stage, m, close }: { trade: Trade; stage: Stage; m: Market; close: () => void }) {
   const plug = usePlug(),

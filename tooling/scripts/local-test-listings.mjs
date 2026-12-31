@@ -17,10 +17,10 @@ const listsTradedMarkets = (env) =>
 
 const listsEveryMarket = (env) => userVenueKind(env.LOCAL_STACK_USER_VENUE) === 'practice';
 
-/** How long the trade service waits between two markets when it reads their day charts. Live practice paces to respect external rate limits; offline `practice-test` reads local synthetic history at the minimum 1s pace so Home tiles and "Moves like it" populate promptly. */
+/** How long the trade service waits between two markets when it reads their day charts. Practice answers from what it hears live and its reader keeps the exchange's allowance, so there the shortest pace asks the exchange for nothing more. At 5 seconds one round of 346 markets took 29 minutes, and after a start each needs two. */
 export function dayLinesPace(env) {
-  if (startedVenueKind(env.LOCAL_STACK_USER_VENUE) === 'practice-test') return { TRADE_VENUE_DAY_LINES_PACE_MS: '1000' };
-  if (listsEveryMarket(env)) return { TRADE_VENUE_DAY_LINES_PACE_MS: '5000' };
+  if (startedVenueKind(env.LOCAL_STACK_USER_VENUE) === 'practice-test' || listsEveryMarket(env))
+    return { TRADE_VENUE_DAY_LINES_PACE_MS: '1000' };
   return listsTradedMarkets(env) ? { TRADE_VENUE_DAY_LINES_PACE_MS: '12000' } : {};
 }
 

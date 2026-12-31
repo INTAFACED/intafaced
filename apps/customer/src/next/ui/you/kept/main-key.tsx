@@ -7,7 +7,7 @@ import { Press } from '../bits.tsx';
 import { linkHandOver } from './ends.ts';
 import { Copy } from './copy.tsx';
 import { Heard, Order } from './order.tsx';
-import { KeyLine } from './protect.tsx';
+import { ByItself, KeyLine } from './protect.tsx';
 import { same, short } from './said.ts';
 
 /** This browser forgets the key with every sign-out, and the device doesn't. */
@@ -39,13 +39,16 @@ export function FindKey({ account }: { account: Account | null }): JSX.Element |
 }
 /** On the device that is to hold it from now on: the old one said yes, and this one has to say it too. */
 export function TakeOver({ account, phone }: { account: Account; phone: boolean }): JSX.Element | null {
-  const key = useKnown(usePlug().protected?.key) ?? null;
+  const part = usePlug().protected,
+    key = useKnown(part?.key) ?? null,
+    offer = useKnown(part?.offer) ?? null;
   if (account.next?.by !== 'main key' || account.next.key.toLowerCase() !== key?.address.toLowerCase()) return null;
   return (
     <div className="k-takes">
       <p className="y-lead">
         Your account can come to this device now. Its friends, heir and limits stay. Name your everyday wallet again after it.
       </p>
+      <ByItself offer={offer} />
       <Order order={{ do: 'accept', account: account.address }} look="Take it over here" hold="Hold to take it over" phone={phone} />
     </div>
   );

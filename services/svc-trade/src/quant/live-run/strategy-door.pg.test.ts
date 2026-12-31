@@ -677,6 +677,32 @@ describe('the door to strategies that trade by themselves', () => {
     expect(formatAmount((await w.look(next.run.account)).equity)).toBe(total);
   });
 
+  // Catches: "the key … was already used for a different action", said on every further try to somebody whose start died after its permission was made
+  // ready, and whose account another strategy got meanwhile. An account that already held the whole sum needs no move, so nothing else noticed it.
+  it.each([{ is: 'no other account is free' }, { is: 'another account is free' }])(
+    'says that a start is over when its permission was made ready for an account that went to another one: $is',
+    async ({ is }) => {
+      const w = world();
+      const caller = callerOf(w);
+      const both = [await begin(w, caller, asked(w)), ...(is.startsWith('another') ? [await begin(w, caller, asked(w))] : [])];
+      for (const { run } of both) await caller.stop({ runId: run.runId, positions: 'close' });
+      await w.first.runs.tick();
+      w.wait(1000);
+      const first = asked(w);
+      const died = vi.spyOn(w.first.live, 'insertOnce').mockRejectedValueOnce(new Error('TEST: it died'));
+      await expect(caller.start(first)).rejects.toThrow('it died');
+      died.mockRestore();
+      w.wait(61_000);
+      const { run } = await begin(w, caller, asked(w));
+      expect(both.map((one) => one.run.account)).toContain(run.account);
+      const before = moves(w);
+      for (let press = 0; press < 2; press += 1) expect(await refusedWith(caller.start(first))).toBe(OVER);
+      expect(moves(w)).toBe(before);
+      // Nothing is held for it, and the new one that they start instead trades.
+      expect((await begin(w, caller, asked(w))).run).toMatchObject({ state: 'running' });
+    },
+  );
+
   // Catches: the same where the money came after the start stood, and before its person signed for the rest.
   it('moves nothing once what lies there and what is moved are more than they said', async () => {
     const w = world();

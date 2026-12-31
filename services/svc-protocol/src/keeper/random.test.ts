@@ -61,7 +61,8 @@ const SEEDS = storySeeds({
   from: process.env.SEED,
   // Each found something: a word to somebody who was out by then, a payment that went twice, and an heir who was back and heard no more.
   // The third: the main key and the everyday wallet each sent the same payment, once an answer had got lost.
-  failed: [18, 23, 2_900_200, 62_230_290_059],
+  // The fourth: our service knew an account by an older main key only, and the page said nothing.
+  failed: [18, 23, 2_900_200, 3_300_148, 62_230_290_059],
   about: [
     'services/svc-protocol/src/keeper',
     'services/svc-protocol/contracts/keeper',
@@ -244,8 +245,9 @@ class Story {
       if (this.swaps?.maybe(0.2)) {
         const by = this.swaps.one([this.ann, this.hal]);
         by.has.set(this.swaps.one(['sends', 'sends', 'only signs', 'closed']));
+        by.unheard = this.swaps.maybe(0.4);
         count('the wallet changes');
-        this.say(`   the wallet of ${by.name}: ${by.has.read()}`);
+        this.say(`   the wallet of ${by.name}: ${by.has.read()}${by.unheard ? ', and nobody takes that they want to be warned' : ''}`);
       }
       await work();
       await this.judge();
@@ -314,6 +316,7 @@ class Story {
     const press: Press = { by, order, hashes: new Set(), call, out: null };
     this.presses.push(press);
     wish?.presses.push(press);
+    const has = by.has.read();
     return by.as(async () => {
       const reviewed = await tab.engine.review(order);
       await together?.();
@@ -323,6 +326,10 @@ class Story {
       press.out = out;
       this.say(`   ${by.name} ${order.do}: ${out.result} ${'code' in out ? out.code : out.words.slice(0, 40)}`);
       count(`${order.do} ${out.result}`);
+      // Nothing begins with a wallet that can't send, or of which nobody knows it.
+      const named = order.do === 'take' ? order.everyday : order.do === 'everyday' ? order.wallet : null;
+      if (has !== 'sends' && by.has.read() === has && (order.do === 'protect' || order.do === 'inherit' || named !== null))
+        expect(out.result, `${by.name} began ${order.do} with a wallet that ${has}`).toBe('refused');
       if (out.result === 'done' && this.net.turned === turned) await this.wasDone(press, out.words, turned);
       return out;
     }, press);
@@ -411,7 +418,15 @@ class Story {
         all.push([
           now >= state.nextFrom ? 6 : 0.5,
           'take',
-          async () => this.wish(comes, await pages(comes), { do: 'take', as: 'new key', account, ...this.settings(comes) }),
+          async () =>
+            this.wish(comes, await pages(comes), {
+              do: 'take',
+              as: 'new key',
+              account,
+              ...this.settings(comes),
+              // As the page does: a wallet that can't send isn't named.
+              ...(comes.has.read() === 'sends' ? {} : { everyday: null }),
+            }),
         ]);
       if (comes && !state.byGuardians) all.push([4, 'accept', as(comes, { do: 'accept', account })]);
       const heir = this.people.find((one) => one.address === state.heir);
@@ -665,6 +680,10 @@ class Story {
       if (!this.store.rows.some((row) => row.userId === one.userId && row.account === one.account)) {
         const state = await this.net.state(one.account, (await this.net.head()).block - 3n);
         expect(isIn(state, [...one.keys, ...this.walletsOf(one)]), 'somebody who is in the account isn’t warned any more').toBe(false);
+        expect(
+          this.heard.some((said) => said.userId === one.userId && said.account === one.account && said.warning === 'left_out'),
+          'somebody isn’t warned any more, and nobody told them',
+        ).toBe(true);
       }
   }
   private walletsOf = ({ userId }: Pick<Followed, 'userId'>): string[] =>
@@ -723,6 +742,15 @@ class Story {
   private async isTrue(one: Person, tab: Tab): Promise<void> {
     const seen = tab.seen();
     for (const { shown, as } of seen) await this.sameAsChain(one, shown, as);
+    // Whoever reads nothing about warnings counts on them, for as long as that key owns the account.
+    for (const { shown } of seen)
+      if (shown.key === 'main' && !shown.unwarned)
+        expect(
+          this.store.rows.some(
+            (row) => row.userId === one.user && same(row.account, shown.address) && row.keys.some((key) => same(key, shown.owner)),
+          ),
+          `${one.name} reads nothing about warnings, and our service doesn’t know their main key`,
+        ).toBe(true);
     for (const account of this.accounts) {
       const state = await this.net.state(account);
       const his = same(state.owner, one.address) || same(state.owner, this.keyHere(one));
@@ -734,7 +762,12 @@ class Story {
       const may = await one.as(() => tab.engine.takesIn(account));
       const { now } = await this.net.head();
       const closed = await this.closed(account, state, now);
-      expect(may === true, `sending in: ${JSON.stringify(may)}, and the chain says ${closed ?? 'open'}`).toBe(closed === null);
+      const has = one.has.read();
+      if (has !== 'sends')
+        expect(may, `sending in with a wallet that ${has === 'closed' ? 'isn’t open' : 'only signs'}`).toMatchObject({
+          refused: has === 'closed' ? 'protected.not_open' : 'protected.not_yet',
+        });
+      else expect(may === true, `sending in: ${JSON.stringify(may)}, and the chain says ${closed ?? 'open'}`).toBe(closed === null);
     }
   }
   /** The main key that their browser knows of. */
@@ -868,7 +901,7 @@ class Story {
     for (const { warningKey, userId, account, warning } of this.heard) {
       const person = this.people.find((one) => one.user === userId)!;
       const found = all.find(({ told }) => warningKey.includes(told.key));
-      if (warning === 'unfollowed' || warning === 'silence') continue;
+      if (warning === 'left_out' || warning === 'silence') continue;
       expect(found, `${person.name} was warned of ${warning}, and it isn’t in the chain`).toBeDefined();
       const states = await Promise.all([
         net.state(getAddress(account), found!.fact.block),

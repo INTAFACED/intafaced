@@ -117,7 +117,7 @@ export function Order({
             {review.signs === 'main key' ? 'Your main key signs it. ' : 'The wallet that is open here signs it. '}
             The network takes at most {atMost(review.fee.amount)} {review.fee.asset}
             {review.gift
-              ? `, and your everyday wallet ${review.gift.first ? 'first' : 'then'} gives your main key up to ${atMost(review.gift.amount)} ${review.gift.asset} for ${review.gift.first ? 'it' : 'the next time'}`
+              ? `, and the wallet that is open here ${review.gift.first ? 'first' : 'then'} gives your main key up to ${atMost(review.gift.amount)} ${review.gift.asset} for ${review.gift.first ? 'it' : 'the next time'}`
               : ''}
             .
           </p>

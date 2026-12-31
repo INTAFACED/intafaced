@@ -12,7 +12,7 @@ import { ONLY_OPEN_FRIEND } from '../../../base/protected-said.ts';
 import { Copy } from './copy.tsx';
 import { addressIn, linkBad, long } from './ends.ts';
 import { Heard, Order } from './order.tsx';
-import { CantSend, Setting, startFrom } from './protect.tsx';
+import { NotYet, Setting, startFrom } from './protect.tsx';
 import { at } from './rescue.tsx';
 import { short } from './said.ts';
 
@@ -138,15 +138,15 @@ function Heir({ of: { account }, phone, go }: { of: Helped; phone: boolean; go(a
     return account.now < heir.from ? (
       <>
         <p className="y-say">You can ask for the account from {at(heir.from)}, if their main key does nothing until then.</p>
-        {offer.onlySigns ? <CantSend /> : null}
+        {offer.notYet ? <NotYet why={offer.notYet} /> : null}
       </>
     ) : (
       <>
         <p className="y-say">
           Their main key has been silent for {long(heir.silence)}. Try to reach them first: we can tell them only while their app is open.
         </p>
-        {offer.onlySigns ? (
-          <CantSend />
+        {offer.notYet ? (
+          <NotYet why={offer.notYet} />
         ) : (
           <Order order={{ do: 'inherit', account: account.address }} look="Ask for the account" hold="Hold to ask for it" phone={phone} />
         )}

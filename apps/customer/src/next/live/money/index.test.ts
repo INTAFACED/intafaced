@@ -2137,6 +2137,30 @@ describe('whose money it is', () => {
     const week = money.days!('1W').read();
     expect('value' in week && week.value.at(-1)!.soFar).toBe('-3.25');
   });
+  // Catches: an old unconfirmed charge erasing the calendar or presenting the other fees as a complete total.
+  it('keeps the Activity calendar and flags only the affected dates and weeks', async () => {
+    account('0xann', 'ann', '1000');
+    history('0xann');
+    const cost = { network: 'Test', asset: 'USDC', failed: false };
+    const costs = [
+      { ...cost, hash: '0xa', amount: null, at: Date.now() - 12 * 86400000 },
+      { ...cost, hash: '0xb', amount: '1.23', at: Date.now() - 86400000 },
+    ];
+    w.answers.set('passage', ok({ network: 'Test', chainId: 84532, from: 0, coins: null, rows: [], costs }));
+    const { drawn, moneyWith } = await load('./rooms');
+    const page = drawn.read();
+    if (!('value' in page)) throw new Error('Activity did not load');
+    expect(page.value.days[0]).toMatchObject({ missingFees: 1 });
+    expect(page.value.days.at(-2)).toMatchObject({ fees: '-1.23', booked: '-1.23' });
+    expect(page.value.weeks.filter((day) => day.missingFees)).toHaveLength(1);
+    expect(moneyWith().activity({}).read()).toMatchObject({ value: { sums: { missingFees: 1, fees: '-1.23', funding: '0' } } });
+    expect(
+      moneyWith()
+        .activity({ from: Date.now() - 2 * 86400000 })
+        .read(),
+    ).toMatchObject({ value: { sums: { fees: '-1.23' } } });
+  });
+
   // Catches: a calendar of what each day made going blank because the list of deposits didn't answer, which no day's result needs.
   it('still says what each day made while only the deposits are silent', async () => {
     account('0xann', 'ann', '1020.5');
