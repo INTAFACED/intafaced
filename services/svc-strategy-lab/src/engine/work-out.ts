@@ -6,6 +6,7 @@ import { CodeProcess, TEST_LIMITS, datesIn, type CodeLimits } from '../signal/co
 import { rulesSignal } from '../signal/rules.js';
 import type { Signal } from '../signal/signal.js';
 import { luckIn100, type Setting } from './chance.js';
+import { weekendPaper } from './weekend.js';
 import { dice, lossOf, type Loss } from './loss.js';
 import { lookForPeeking } from './peek.js';
 import { curveOf, moneyReport, tradeRows } from './report.js';
@@ -213,6 +214,7 @@ export async function workOut(spec: TestSpec): Promise<WorkedOut> {
         costs: spec.costs,
       }),
       facts: factsOf({
+        weekend: weekendPaper(spec)?.words ?? null,
         kind: spec.kind,
         start: money,
         bars,
