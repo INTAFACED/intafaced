@@ -1,5 +1,9 @@
-page.setDefaultTimeout(12000);
-const last=sent.filter((x)=>x[0]==='sendtx').pop()[1], tx0=last.payload.transaction, acc='dc322682e72B63D98027978348A33A38E9DD5092'.toLowerCase();
-const tx={ to:'0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14', data:'0xa9059cbb'+acc.padStart(64,'0')+(10n**16n).toString(16).padStart(64,'0'), value:'0x0', chainId:tx0.chainId, nonce:tx0.nonce+1 };
-print(await page.evaluate(async ({walletId,ticket,tx})=>{ const r=await fetch('/__test-wallet-provider/client/sendtx',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({walletId,payload:{transaction:tx},ticket})}); return r.status+' '+(await r.text()).slice(0,300); },{walletId:last.walletId,ticket:last.ticket,tx}));
-const s0=Date.now(); let x=''; while(Date.now()-s0<25000){ x=await S(); if(/Can come back/.test(x)) break; await kit.wait(1500);} print(x.slice(250,1500)); await t.snap('aside-laptop');
+const ph=await home('phone'), q=ph.page; globalThis.Q=q; globalThis.PH=ph; q.setDefaultTimeout(12000);
+globalThis.phoneCalls=[]; q.on('request',(r)=>{ if(/test-wallet-provider\/client/.test(r.url())){ const b=r.postDataJSON()||{}; phoneCalls.push(r.url().split('/').pop()+' '+(b.method||'')+' '+(b.chainId||b.payload?.transaction?.chainId||'')); }});
+await q.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(5000);
+await q.getByText('What it allows').filter({visible:true}).first().click(); await kit.wait(2500);
+const b=q.getByRole('button',{name:'Bring it back to my wallet'}).filter({visible:true}); print('button', await b.count());
+print('before', (await q.locator('body').innerText()).replace(/\s+/g,' ').match(/Can come back.{0,500}/)?.[0]); await ph.snap('phone-before');
+print('calls before', [...new Set(phoneCalls)]); phoneCalls.length=0;
+await b.last().click(); const s0=Date.now(); let x=''; while(Date.now()-s0<25000){ await kit.wait(1000); x=(await q.locator('body').innerText()).replace(/\s+/g,' '); if(/asked right now|Nothing was sent/.test(x)||!/Can come back/.test(x)) break; }
+print('ms', Date.now()-s0, 'refused', /asked right now|Nothing was sent/.test(x), 'still aside', /Can come back/.test(x)); print(phoneCalls.slice(0,20)); print(x.match(/From your wallet On our.{0,700}/)?.[0] ?? x.slice(-1200)); await ph.snap('phone-after');
