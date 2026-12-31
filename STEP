@@ -1,0 +1,5 @@
+await t.go('/money'); await page.getByRole('button',{name:/^Get paid/}).click(); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/^Weekly calls 15 a week/}).click(); await page.waitForTimeout(4000);
+await t.snap('new-offer');
+const txt=(await page.locator('body').innerText()).replace(/\n+/g,' / ');
+return txt.slice(0,900)+'\n'+(await kit.pressable(page)).slice(300,1200);
