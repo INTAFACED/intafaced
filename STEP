@@ -1,15 +1,1 @@
-const origin = new URL(page.url()).origin;
-await page.goto(origin + '/trade/futures?symbol=ETH-PERP'); await page.waitForTimeout(6000);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(900);
-await page.keyboard.type('if ETH-PERP rises to 3200, buy $300 stop 2%', { delay: 10 }); await page.waitForTimeout(3000); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await page.keyboard.press('Escape');
-const text = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ');
-const ph = await open('phone'); const pp = ph.page; await pp.goto(origin + '/'); await pp.waitForTimeout(7000);
-let h = await text(pp), i = h.indexOf('Comes next'); print('PHONE COMES NEXT: ' + (i < 0 ? 'none' : h.slice(i, i + 250)));
-await pp.getByText('Comes next').first().scrollIntoViewIfNeeded().catch(() => {}); await pp.waitForTimeout(800); await ph.snap('comes-next');
-await kit.price('ETH', 3210); await page.waitForTimeout(20000);
-await page.goto(origin + '/'); await page.waitForTimeout(7000); await user.snap?.('x').catch(() => {}); await t.snap('laptop-home'); print('LAPTOP HOME: ' + (await text(page)).slice(0, 900));
-await page.getByText('ETH: your order is ready').first().click(); await page.waitForTimeout(4000); await t.snap('laptop-coin'); print('LAPTOP LINE: ' + (await page.locator('.risk[data-wait]').allInnerTexts()).join(' | ').replace(/\s+/g, ' '));
-await pp.goto(origin + '/trade/futures?symbol=ETH-PERP&wait=x'); await pp.waitForTimeout(6000);
-await pp.getByRole('button', { name: 'Let it pass' }).first().click(); await pp.waitForTimeout(5000); print('AFTER PASS, LINES: ' + await pp.locator('.risk[data-wait]').count());
-print('EXCHANGE: ' + JSON.stringify(kit.bookLine(await kit.venueBook(user))));
-await page.waitForTimeout(3000); print('LAPTOP LINES: ' + await page.locator('.risk[data-wait]').count());
+print('LAPTOP LINES: ' + await page.locator('.risk[data-wait]').count() + ' ' + (await page.locator('.risk[data-wait]').allInnerTexts()).join('|')); await t.snap('laptop-later');
