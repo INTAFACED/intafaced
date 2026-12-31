@@ -1,0 +1,7 @@
+await t.settle?.(); 
+const txt = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+print('LAPTOP', await txt());
+await t.snap('home');
+const p = await home('phone'); await p.page.waitForTimeout(3000);
+await p.snap('home');
+print('PHONE', (await p.page.locator('body').innerText()).replace(/\n+/g,' | '));
