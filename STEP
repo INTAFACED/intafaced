@@ -1,0 +1,20 @@
+const W=globalThis.W??=await import(`${process.cwd()}/tooling/life/world.mjs`), S=globalThis.S??=await import(`${process.cwd()}/tooling/life/steps.mjs`), P=globalThis.P??=await import(`${process.cwd()}/tooling/life/parts.mjs`);
+const w=globalThis.w??=await P.begin(t,kit); const me=globalThis.me=w.me; 
+globalThis.body=async()=>(await kit.squash(page.locator('body'))); globalThis.pane=()=>S.pane(page);
+globalThis.look=async(url,n,wt=2500)=>{await page.goto(url); await t.settle(); await kit.wait(wt); if(n) await t.snap(n); return body();};
+globalThis.str=o=>JSON.stringify(o,(k,v)=>typeof v==='bigint'?String(v):v);
+globalThis.sums=async()=>{const s=(await W.tool('/standing',{owner:me.id})).body; return str({free:s.free,beside:s.beside,seen:s.seen,bills:s.commitments.spaces.map(x=>x[1]),cards:s.commitments.cards.map(x=>x[1]),wallet:await W.onChain(me.address),friend:await W.onChain(w.friend.address)});};
+globalThis.no=e=>'NO: '+String(e.message).slice(0,600);
+globalThis.payGo=async(kind,amount,note,often)=>{ await S.toMoney(me); await page.getByRole('button',{name:'Pay somebody',exact:true}).click(); await kit.wait(600);
+ if(kind==='link') await pane().getByText('By link',{exact:true}).first().click();
+ else { const to=pane().getByRole('textbox',{name:'To',exact:true}); await to.fill('@'+w.handle); await to.press('Enter'); await kit.wait(1200); const f=pane().locator('.pay-found button').first(); if(await f.isVisible().catch(()=>false)) await f.click(); }
+ if(often) await pane().getByText(often,{exact:true}).first().click();
+ await kit.wait(500); const n=pane().getByPlaceholder('Say what it is for'); if(await n.isVisible().catch(()=>false)) await n.fill(note);
+ const m=pane().locator('input[inputmode=decimal]').first(), b=pane().locator('button.m-go').first();
+ for(let i=0;i<25&&!(await b.isEnabled());i++){ if(Number(await m.inputValue())!==amount) await m.fill(String(amount)); await kit.wait(300);} 
+ await b.click(); const h=page.getByRole('button',{name:/^Hold to/}).last(); await h.waitFor({timeout:15000}); await h.click({delay:1300}); await kit.wait(3000); return kit.squash(pane()); };
+globalThis.ask=async(is,id,much,more={})=>{const r=await S.terminal({is,id,card:w.ids.card,minor:String(Math.round(much*100)),currency:'USD',...more}); return JSON.stringify(r.body).slice(0,200);};
+globalThis.cafe={name:'Corner Cafe',category:'5812',country:'US',online:true};
+await t.out(1200); await S.move(me,'Your wallet','Spending','600');
+print('LONG', JSON.stringify(await t.long('BTC',2000,{stop:48000}).catch(no)).slice(0,120)); print('ETH', JSON.stringify(await t.long('ETH',500,{stop:false}).catch(no)).slice(0,120)); print('SOL', JSON.stringify(await t.long('SOL',300,{limit:50,stop:false}).catch(no)).slice(0,120));
+w.ids.card=(await S.takeCard(me)).id; print('sums',await sums());
