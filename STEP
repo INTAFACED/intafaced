@@ -1,3 +1,4 @@
-const { p, b } = globalThis;
-for (const [n, q] of [['SELLER', page], ['BUYER', p]]) { await q.getByRole('link', { name: 'Activity', exact: true }).or(q.getByRole('button', { name: 'Activity', exact: true })).first().click(); await kit.wait(5000); print(n, q.url(), (await q.locator('body').innerText()).split('\n').filter((l) => /paid for|USDC|From |To /i.test(l)).slice(0, 14).join(' | ')); }
-await t.snap('seller-act2'); await b.snap('buyer-act2');
+const { p, b, o } = globalThis; const see = async (q) => (await q.locator('body').innerText()).split('\n').filter((l) => /paid for|USDC|From |To /i.test(l)).slice(0, 14).join(' | ');
+const l = await home('laptop'); const f = await home('phone');
+for (const [n, h] of [['laptop', l], ['phone', f]]) { await h.go('/money/activity'); await kit.wait(6000); await h.snap('act-' + n); }
+await p.goto(o + '/money/activity'); await kit.wait(7000); await b.snap('act-buyer'); print('BUYER', p.url(), await see(p)); print('SELLER', page.url(), await see(page));
