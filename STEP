@@ -1,5 +1,5 @@
 await t.go('/money');
-await page.getByText('Savings', { exact: true }).last().click();
+await page.getByRole('button', { name: 'Your account' }).or(page.getByRole('link', { name: 'Your account' })).first().click();
 await t.draws(8);
-await t.snap('savings-row');
-return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,2500) + '\n--- ' + (await page.locator('a[href*="sav"]').evaluateAll(a=>a.map(x=>x.getAttribute('href')))).join(' ');
+await t.snap('account');
+return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,2500) + '\n--- ' + (await page.locator('a, button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,1500);
