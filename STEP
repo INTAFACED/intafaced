@@ -4,8 +4,6 @@ const hold = async (p, name) => { const b = p.getByRole('button', { name }).filt
 const enter = async (p) => { await p.goto(kit.PUBLIC + '/login?redirect=/uc/account'); await p.waitForTimeout(3500); await p.getByLabel('Email, phone or handle').first().fill(globalThis.me_); await p.getByRole('button', { name: 'Passkey', exact: true }).click(); await p.waitForTimeout(5000); const on = p.getByRole('button', { name: /^(Go on|Continue)/ }); if (await on.count()) await on.first().click(); await p.waitForTimeout(5000); };
 const books = async (label) => { const s = (await W.tool('/standing', { owner: me.id })).body; out.push(label + ': free ' + s.free + ', beside ' + s.beside); };
 const vis = (p, name) => p.getByRole('button', { name }).filter({ visible: true }).first();
-await kit.clock(new Date(Date.now() + 26.3 * 3600000).toISOString().replace(/\.\d+Z/, 'Z')); await page.waitForTimeout(4000);
-await tried('due page', async () => { await page.goto(kit.PUBLIC + '/uc/account'); return read_(page, t, 's6-due'); });
-await tried('due money', async () => { await page.goto(kit.PUBLIC + '/money'); await page.waitForTimeout(3500); await t.snap('s6-room'); const line = await page.locator('.pd-start').first().innerText(); await page.getByRole('button', { name: 'Pay yourself' }).first().click({ timeout: 20000 }); await page.waitForTimeout(4000); await t.snap('s6-payday'); return line + ' >>> ' + (await page.locator('dialog.pd-sheet').innerText()).slice(0, 900); });
-await books('due while frozen');
+await tried('open', async () => { await page.goto(kit.PUBLIC + '/uc/account'); await page.waitForTimeout(3500); await vis(page, /^Open it again/).click(); await page.waitForTimeout(2000); await page.getByRole('button', { name: 'Open it', exact: true }).click(); await page.waitForTimeout(2000); await page.getByRole('button', { name: 'Confirm with my passkey' }).click(); await page.waitForTimeout(7000); return read_(page, t, 's7-decide'); });
+await tried('phone decide', async () => { await enter(ph.page); return read_(ph.page, ph, 's7-decide'); }, ph);
 return out.join('\n');
