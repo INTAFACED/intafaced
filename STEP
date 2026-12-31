@@ -1,0 +1,6 @@
+const say = async (n) => { await page.waitForTimeout(3500); await t.snap(n); console.log('##' + n + '\n' + (await page.locator('main').first().innerText()).slice(0, 900)); };
+await t.go('/my/pay'); await say('pay');
+await t.go('/my/card'); await say('card');
+const p = await home('phone'); 
+await p.go('/my/pay'); await p.page.waitForTimeout(4000); await p.snap('pay-phone'); console.log((await p.page.locator('.room:not([hidden]) main, main').last().innerText()).slice(0, 900));
+await p.go('/my/card'); await p.page.waitForTimeout(4000); await p.snap('card-phone'); console.log((await p.page.locator('main').last().innerText()).slice(0, 700));
