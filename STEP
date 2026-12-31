@@ -1,7 +1,4 @@
 globalThis.P = print;
 {
-const p=O.page; await raise(p,'5000'); await mine(p); print('WAITS', await say(p,120));
-globalThis.pool = async () => { const c = await ask('txpool_content'); return Object.entries(c.pending ?? {}).flatMap(([a,m]) => Object.entries(m).map(([n,t]) => [a.slice(0,8), Number(n), t.input.slice(0,10), Number(BigInt(t.maxFeePerGas ?? t.gasPrice))/1e9])); };
-await ask('evm_setIntervalMining',[0]);
-await row(p,'Friends').click(); await p.waitForTimeout(1500); await box(p).locator('input').first().fill('0x'+'6b'.repeat(20)); await box(p).getByRole('button',{name:'Add'}).click(); await p.waitForTimeout(1200); await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); print('FRIENDS LOOK', (await bx(p,1200)).slice(-420)); await hold(p, box(p), /^Hold/); await p.waitForTimeout(12000); print('HANGS', (await bx(p,1200)).slice(-300), 'pool', await pool(), await ask('eth_blockNumber')); await O.snap('z12-hangs');
+const p=O.page; await mine(p); print('SEEN', await say(p,300)); await k(p).getByRole('button',{name:'Stop it'}).first().click(); await p.waitForTimeout(7000); print('STOP LOOK', await say(p,700)); await O.snap('z13-stop-look'); await hold(p, k(p), /^Hold/); await p.waitForTimeout(9000); print('PRESSED', await say(p,400), 'pool', await pool(), await ask('eth_blockNumber')); await O.snap('z14-stop-pressed');
 }
