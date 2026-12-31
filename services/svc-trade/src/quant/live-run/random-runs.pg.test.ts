@@ -980,7 +980,9 @@ class Story {
     const { on } = this;
     const [copy, idea] = [await this.judge.copyOn(place), await this.judge.ideaOn(place)];
     const isMove = intent.kind === 'sub_account_transfer';
+    this.judge.isFreeFor(copy === null ? place : null);
     const answer = await this.asks(`by hand: ${what} ${place.slice(0, 6)}`, () => this.w.press(intent, isMove ? null : place, { on }));
+    this.judge.isFreeFor(null);
     if ('no' in answer && answer.no.includes(COPY_HAS_IT)) {
       this.count('hands off a copy');
       this.must(this.isBusy || copy !== null, `${intent.kind} on ${place.slice(0, 6)} is refused for a copy, and none has it`);

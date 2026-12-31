@@ -413,7 +413,8 @@ export class RunsJudge {
     say(!mine.permission_until || mine.permission_until > this.of.world.now(), 'something after its permission ran out');
     say(!this.lacksPrice(mine), 'something though the price that the day began at is gone');
     const decided = (await this.openings()).find((one) => one.action_key === key)?.created_at.getTime() ?? 0;
-    if (opening.isTheirs) await this.isTheirPart(opening, { mine, decided, entry });
+    if (opening.isTheirs)
+      await this.isTheirPart(opening, { mine, decided, entry, endsMs: prepared.signedExpiryMs ?? prepared.expiresAtMs ?? Infinity });
     // Decided on figures that are the ones of now, apart from what other ideas did.
     if (decided > this.changedAt && this.knowsDay) await this.fits({ opening, prepared, risk }, { place, decided });
     this.sent.set(prepared.digest, { opening, prepared, risk });
@@ -449,6 +450,7 @@ export class RunsJudge {
     if (!place || !isByHand(prepared) || HARMLESS.has(intent.kind)) return;
     const copy = await this.copyOn(place);
     if (copy !== null && (await this.hasNothingToDo(copy, place))) return;
+    if (copy !== null && this.freed === place && (await this.wasStopped(copy))) return;
     this.must(copy === null, `${intent.kind} by hand on the account of ${short(copy ?? '')}, a copy that may still send something`);
     const idea = intent.kind === 'sub_account_transfer' ? await this.ideaOn(place, ['running', 'unknown']) : await this.ideaOn(place);
     this.must(idea === null, `${intent.kind} by hand on the account of ${short(idea ?? '')}, an idea that trades`);
@@ -457,6 +459,14 @@ export class RunsJudge {
   async ideaOn(place: string, states: readonly string[] = ['signing', 'running', 'unknown']): Promise<string | null> {
     const has = (one: Stored) => one.place === place.toLowerCase() && !this.trader.has(one.run_id) && states.includes(one.state);
     return (await this.stored()).find(has)?.run_id ?? null;
+  }
+  /** By hand, and let through while the account was theirs: what is asked of a stopped copy in the same moment finds it on its way. */
+  isFreeFor(place: string | null): void {
+    this.freed = place?.toLowerCase() ?? null;
+  }
+  private freed: string | null = null;
+  private async wasStopped(run: string): Promise<boolean> {
+    return (await this.stored()).some((one) => one.run_id === run && one.state === 'stopped');
   }
   /** Everything is stopped in the same moment, also one that was over and holds nothing: it is only asked to look once more. */
   async hasNothingToDo(run: string, place: string): Promise<boolean> {
@@ -767,7 +777,14 @@ export class RunsJudge {
       mine,
       decided,
       entry,
-    }: { readonly mine: Stored; readonly decided: number; readonly entry: { symbol: string; side: string; amount: Amount } },
+      endsMs,
+    }: {
+      readonly mine: Stored;
+      readonly decided: number;
+      readonly entry: { symbol: string; side: string; amount: Amount };
+      /** The exchange itself refuses it from then on. */
+      readonly endsMs: number;
+    },
   ): Promise<void> {
     const { symbol, side, amount } = entry;
     const held = (await this.open(mine.place)).find((one) => one.symbol === symbol);
@@ -784,7 +801,8 @@ export class RunsJudge {
         (one) =>
           `${one.symbol}-PERP` === symbol &&
           Number(one.id.split(':').at(-1)) === word &&
-          this.now < one.opensUntilMs &&
+          // A process can stand still in the moment it sends. Then its order still leaves, and carries the end that the exchange holds it to.
+          (this.now < one.opensUntilMs || (this.now >= endsMs && endsMs <= one.opensUntilMs)) &&
           isNegative(one.size) === isNegative(next) &&
           compare(sizeOf(next), sizeOf(one.size)) <= 0,
       );
