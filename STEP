@@ -1,6 +1,9 @@
-const q = t.page; const vis = (l) => l.filter({ visible: true }).first();
-await t.out(500);
-await vis(q.getByRole('button', { name: /Everything you can do/i })).click(); await kit.wait(1200);
-await vis(q.getByText('What can leave', { exact: true })).click(); await kit.wait(3500);
-print(q.url()); print(await q.evaluate(() => document.querySelector('main')?.innerText.slice(0, 1500) ?? document.body.innerText.slice(0, 1500)));
-await t.snap('r14-laptop');
+t = await home('laptop'); const q = t.page; const vis = (l) => l.filter({ visible: true }).first();
+const go = async () => { await t.go('/'); await vis(q.getByText('Everything you can do')).click(); await kit.wait(2500); await vis(q.getByText('What can leave')).click(); await kit.wait(4500); };
+const say = () => q.evaluate(() => document.body.innerText.replace(/^[\s\S]*?Desk\n/, '').slice(0, 1100));
+await go(); print(await say());
+await vis(q.getByRole('radio', { name: /^\$250/ }).or(q.getByRole('button', { name: /^\$250/ })).or(q.getByRole('tab', { name: /^\$250/ }))).click(); await kit.wait(500);
+await vis(q.getByRole('button', { name: '$250 a day' })).click(); await kit.wait(3000);
+await vis(q.getByText('$500', { exact: true })).click(); await kit.wait(500);
+await vis(q.getByRole('button', { name: '$500 a day' })).click(); await kit.wait(3000);
+print('---- 250 now, 500 waits'); print(await say()); await t.snap('r14-laptop');
