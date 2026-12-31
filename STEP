@@ -1,9 +1,5 @@
 page.setDefaultTimeout(12000);
-globalThis.P=async(p)=>(await p.locator('body').innerText()).replace(/\s+/g,' ');
-globalThis.sent=[]; page.on('request',(r)=>{ if(/test-wallet-provider\/client\/(challenge|sendtx)/.test(r.url())) sent.push([r.url().split('/').pop(), r.postDataJSON()]); });
-const b=page.getByRole('button',{name:'Take everything away'}).filter({visible:true});
-if(!await b.count()) await page.getByText('What it allows').first().click();
-await b.last().click(); const s0=Date.now(); while(Date.now()-s0<30000 && !sent.some((x)=>x[0]==='sendtx')) await kit.wait(500);
-await kit.wait(5000);
-print(sent.map(([n,b])=>[n,Object.keys(b),JSON.stringify(b.payload).slice(0,500)]));
-print((await D().innerText()).replace(/\s+/g,' ').slice(0,1500)); await t.snap('taken-away');
+const last=sent.filter((x)=>x[0]==='sendtx').pop()[1], tx0=last.payload.transaction, acc='dc322682e72B63D98027978348A33A38E9DD5092'.toLowerCase();
+const tx={ to:'0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14', data:'0xa9059cbb'+acc.padStart(64,'0')+(10n**16n).toString(16).padStart(64,'0'), value:'0x0', chainId:tx0.chainId, nonce:tx0.nonce+1 };
+print(await page.evaluate(async ({walletId,ticket,tx})=>{ const r=await fetch('/__test-wallet-provider/client/sendtx',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({walletId,payload:{transaction:tx},ticket})}); return r.status+' '+(await r.text()).slice(0,300); },{walletId:last.walletId,ticket:last.ticket,tx}));
+const s0=Date.now(); let x=''; while(Date.now()-s0<25000){ x=await S(); if(/Can come back/.test(x)) break; await kit.wait(1500);} print(x.slice(250,1500)); await t.snap('aside-laptop');
