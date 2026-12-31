@@ -1,8 +1,0 @@
-globalThis.P = print;
-{
-const b = await pub.getBlock(); await F1.page.waitForTimeout(10000); const c = await pub.getBlock(); P('blocks in 10 s', Number(c.number - b.number), 'now', Number(c.number));
-const logs = await pub.getLogs({ address: keeper, fromBlock: 0n }); P('last of the second', logs.filter(l => (l.topics[1]??'').toLowerCase().includes(S2.slice(2).toLowerCase())).map(l => Number(l.blockNumber)).join());
-const ab = V.viem.parseAbi(['function accountOf(address) view returns ((address owner,uint48 lastSeen,uint48 restUntil,address daily,uint48 nextFrom,address heir,uint32 silence,uint48 heirFrom,address next,uint48 frozenUntil,uint8 threshold,uint8 overrule,bool byGuardians,bool overrules,uint64 round,uint64 claims,uint64 era,address[] guardians))']); const s = await pub.readContract({ address: keeper, abi: ab, functionName:'accountOf', args:[S2] }); P('friend still', s.guardians.length, 'owner is that key', s.owner === X[0].address, 'next', s.next.slice(0,6), 'daily', s.daily.slice(0,6));
-P('LIST', (await F1.page.evaluate(async ({ url, h }) => { const r = await fetch(url, { headers: { authorization: h.authorization } }); return (await r.text()).slice(0,600); }, { url: seenReq.url, h: seenReq.h })).replace(/0x[0-9a-fA-F]{40}/g, (y) => y.slice(0,8)), 'S1', S1.slice(0,8), 'S2', S2.slice(0,8));
-
-}
