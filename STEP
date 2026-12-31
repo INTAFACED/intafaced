@@ -1,0 +1,5 @@
+await t.go('/trade').catch(e=>console.log(e.message.slice(0,200)));
+await page.waitForTimeout(8000);
+console.log(page.url(), JSON.stringify(page.viewportSize()));
+await t.snap('desk');
+console.log(await kit.pressable(page));
