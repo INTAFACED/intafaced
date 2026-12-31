@@ -1,6 +1,41 @@
 globalThis.P = print;
 {
-P('answer', (await ask('eth_call',[{to:keeper,data:V.viem.encodeFunctionData({abi:V.viem.parseAbi(['function accountOf(address) view returns (uint256)']),functionName:'accountOf',args:[safe]})},'latest'])).slice(0,400));
-await hangs(O,'30'); await keepsHanging(O.address); await busy(60); await O.page.waitForTimeout(6000); P('BUSY', await gwei(), 'pending number', Number(await ask('eth_getTransactionCount',[O.address,'pending']))); await stopWatch(O,'gift2');
+globalThis.txs = async (a) => [Number(await ask('eth_getTransactionCount',[a,'latest'])), Number(await ask('eth_blockNumber')), await usd(safe)];
+globalThis.pool = async () => { const c = await ask('txpool_content'); return Object.entries({...c.pending, ...c.queued}).flatMap(([a,m]) => Object.entries(m).map(([n,t]) => [a.slice(0,8), Number(n), t.input.slice(0,10), Number(BigInt(t.maxFeePerGas ?? t.gasPrice))/1e9])).filter(x=>!x[0].startsWith('0xd31c')); };
+globalThis.bx = async (p, n=700) => (await box(p).innerText().catch(()=>'(no box)')).replace(/\n+/g,' / ').slice(0,n);
+globalThis.raise = async (p, n) => { await mine(p); await row(p,'A day out of it').click(); await p.waitForTimeout(1500); const sel = box(p); const i = sel.locator('input:not([type=checkbox])'); if (await i.count()) await i.first().fill(n); await sel.getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); P('LOOK', await bx(p)); await tick(sel); const h = sel.getByRole('button',{name:/Hold/}); if (await h.count()) { await hold(p, sel, /Hold/); await p.waitForTimeout(14000); } P('THEN', await bx(p)); };
+/** Nothing gets into a block, then the network goes on and is busier than what hangs pays for. */
+globalThis.still = () => ask('evm_setIntervalMining',[0]);
+globalThis.busy = async (gwei) => { const f = () => ask('anvil_setNextBlockBaseFeePerGas',['0x'+(BigInt(Math.round(gwei*1000))*10n**6n).toString(16)]); clearInterval(globalThis.high); globalThis.high = setInterval(() => void f(), 700); await f(); await ask('evm_setIntervalMining',[4]); };
+globalThis.calm = async () => { clearInterval(globalThis.high); await ask('anvil_setNextBlockBaseFeePerGas',['0x3b9aca00']); await ask('evm_setIntervalMining',[2]); };
+globalThis.gwei = async () => Number(await ask('eth_gasPrice'))/1e9;
+globalThis.eth = async (a) => Number(BigInt(await ask('eth_getBalance',[a,'latest'])))/1e18;
+globalThis.ownerOf = async () => { const { viem: v } = V; const abi = v.parseAbi(['function accountOf(address) view returns ((address owner,uint48 lastSeen,uint48 restUntil,address daily,uint48 nextFrom,address heir,uint32 silence,uint48 heirFrom,address next,uint48 frozenUntil,uint8 threshold,uint8 overrule,bool byGuardians,bool overrules,uint64 round))']); const x = await ask('eth_call',[{to:keeper,data:v.encodeFunctionData({abi,functionName:'accountOf',args:[safe]})},'latest']); return '0x'+x.slice(90,130); };
+/** The stop as a person does it from the page of the account. */
+globalThis.stopIt = async (t, tag) => { const p = t.page, a = t.address, o = await ownerOf(); P('BEFORE THE STOP', tag, 'owner is the wallet:', o === a.toLowerCase(), 'wallet txs', await txs(a), 'pool', await pool(), 'owner has', await eth(o), 'gas', await gwei());
+  await mine(p); for (let press=1; press<=2; press++) { const b = k(p).getByRole('button',{name:'Stop it'}).first(); if (!(await b.count())) { P('no Stop it any more', await say(p,300)); break; } await b.click(); await p.waitForTimeout(6500); P('STOP LOOK', press, await say(p,900)); const h = k(p).getByRole('button',{name:/^Hold/}); if (!(await h.count())) continue; await hold(p, k(p), /^Hold/); await p.waitForTimeout(16000); P('STOP THEN', press, (await say(p,1200)).slice(-600), 'pool', await pool(), 'txs', await txs(a)); await t.snap(`${tag}-stop-${press}`); await mine(p); }
+  P('AFTER', tag, await say(p,300)); };
+/** A payment out of the account by this wallet, that hangs. */
+globalThis.hangs = async (t, n) => { const p = t.page; await still(); await mine(p); await row(p,'Send back').click(); await p.waitForTimeout(1500); await inp(p).fill(n); await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); P('PAY LOOK', await bx(p,400)); await tick(box(p)); await hold(p, box(p), /Hold/); await p.waitForTimeout(8000); P('PAID?', (await bx(p,900)).slice(-250), 'pool', await pool(), await txs(t.address)); };
+
+}
+{
+/** Our test chain throws out what cannot pay for the next block; a real one keeps it in the queue. So what hangs is put back. */
+globalThis.keepsHanging = async (a) => { const c = await ask('txpool_content'); const m = Object.entries({...c.pending, ...c.queued}).find(([k])=>k.toLowerCase()===a.toLowerCase()); if(!m) return P('nothing hangs for', a.slice(0,8)); const raws=[]; for (const t of Object.values(m[1])) raws.push([t.hash, await ask('eth_getRawTransactionByHash',[t.hash])]); clearInterval(globalThis.again); let said=0; const put = async () => { for (const [h,r] of raws) await ask('eth_sendRawTransaction',[r]).catch(e=>{ const x=String(e?.message??e).slice(0,120); if(!/already|known|imported/i.test(x) && said++<3) P('put back:', x); }); }; globalThis.again = setInterval(()=>void put(), 250); await put(); P('kept hanging', raws.map(x=>x[0].slice(0,10)), 'pending number', Number(await ask('eth_getTransactionCount',[a,'pending']))); };
+globalThis.letGo = () => clearInterval(globalThis.again);
+
+}
+{
+/** What the page says while "Stop it" is carried through, second by second, and what the network has. */
+globalThis.stopWatch = async (t, tag, name='Stop it') => { const p = t.page; await mine(p); const b = p.getByRole('button',{name}).first(); if (!(await b.count())) return P('no button', name, await say(p,500)); await b.click(); await p.waitForTimeout(6500); const h = p.getByRole('button',{name:/^Hold to stop/}); P('LOOK', (await say(p,3000)).match(/It counts at once[^/]*/)?.[0], 'holds', await h.count()); await h.last().focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter'); let last=''; const t0 = Date.now(); while (Date.now()-t0 < 45000) { const s = await p.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert],.k-say,.k-no,.k-step')].map(x=>x.innerText).filter(Boolean).join(' | ')); const q = JSON.stringify(await pool()); const now = s.slice(0,400)+' '+q; if (now!==last) { P(((Date.now()-t0)/1000).toFixed(0)+'s', now); last = now; } await p.waitForTimeout(500); } await t.snap(tag); P('END', (await say(p,1500)).slice(0,1500), await txs(t.address)); };
+
+}
+{
+P('gas', await gwei()); await busy(60); await new Promise(r=>setTimeout(r,9000)); const MAIN = await ownerOf(); P('main', MAIN.slice(0,8), await eth(MAIN));
+const f = async (m,a) => (await (await fetch(rpcOurs,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:m,params:a})})).json());
+letGo(); await calm(); await new Promise(r=>setTimeout(r,5000));
+await hangs(O,'30'); const c = await ask('txpool_content'); const m = Object.entries({...c.pending,...c.queued}).find(([k])=>k.toLowerCase()===O.address.toLowerCase()); const t = Object.values(m[1])[0]; const raw = await f('eth_getRawTransactionByHash',[t.hash]); P('raw', !!raw.result, raw.error);
+await busy(60); await new Promise(r=>setTimeout(r,9000)); P('again', JSON.stringify(await f('eth_sendRawTransaction',[raw.result])).slice(0,300), Number(await ask('eth_getTransactionCount',[O.address,'pending'])), JSON.stringify(await pool()));
+await new Promise(r=>setTimeout(r,1000)); P('1s later', Number(await ask('eth_getTransactionCount',[O.address,'pending'])), JSON.stringify(await pool()), (await ask('web3_clientVersion')));
 
 }
