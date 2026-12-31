@@ -93,7 +93,8 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
     const h = await history(w.me, w.events).catch((e) => ({ list: e.message, missing: [], twice: [] }));
     print(`IN THE HISTORY  not there: ${h.missing.join(', ') || 'none'} | more than once: ${h.twice.join(', ') || 'none'}\n${h.list}`);
   }
-  if (looks) print(`ACTIVITY EXPLAINED SPENDING TO THE CENT after ${explained} of ${lived.length} steps`);
+  if (explained) print(`ACTIVITY EXPLAINED SPENDING TO THE CENT after ${explained} of ${lived.length} steps`);
+  else if (looks) print('ACTIVITY AND SPENDING WERE NOT COMPARED');
   print(
     faults.length
       ? `FAULTS\n${faults.join('\n')}`
