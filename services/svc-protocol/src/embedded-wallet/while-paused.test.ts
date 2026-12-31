@@ -216,6 +216,7 @@ describe('a loan on their own coins', () => {
     from: MINE,
     primaryType: 'Action',
     types: { Action: field(fields) },
+    domain: { name: 'INTAFACED Practice', version: '1', chainId: 1_337_000 },
     message: {
       venue: 'practice',
       owner: MINE,
@@ -260,6 +261,11 @@ describe('a loan on their own coins', () => {
     ['other signed fields', act({}, said, `${THERE},address to`)],
     ['fewer signed fields', act({}, said, 'string kind,string payload')],
     ['another act', { ...act(), primaryType: 'Permit' } as Act],
+    ['words for another program', { ...act(), domain: { name: 'Another exchange', version: '1', chainId: 1_337_000 } } as Act],
+    [
+      'words for a contract',
+      { ...act(), domain: { name: 'INTAFACED Practice', version: '1', chainId: 1_337_000, verifyingContract: SHOP } } as Act,
+    ],
   ])('%s stays while the account is frozen', async (_, one) => {
     pause = { now: true, changedAt: BEGAN };
     expect(await lending(one)).toBe('frozen');

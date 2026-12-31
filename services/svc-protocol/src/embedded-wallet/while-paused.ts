@@ -64,7 +64,8 @@ function takesBack(act: Act): boolean {
   return act.is === 'transaction' && isNothing(act.value) && ENDS_A_RIGHT.test(act.data);
 }
 
-/** What the practice exchange calls one act of an account (`TEST_VENUE_TYPES` in packages/venue-sim). */
+/** The practice exchange, and what it calls one act of an account (`practiceTypedData` in packages/venue-practice). */
+const THERE = z.strictObject({ name: z.literal('INTAFACED Practice'), version: z.literal('1'), chainId: z.number() });
 const ACT_THERE = [
   'string venue',
   'string owner',
@@ -89,6 +90,7 @@ const PAYS_BACK = z.strictObject({
  */
 function paysLoanBack(act: Act): boolean {
   if (act.is !== 'typed' || act.primaryType !== 'Action' || fieldsOf(act.types.Action) !== ACT_THERE) return false;
+  if (!THERE.safeParse(act.domain).success) return false;
   const { owner, signer, signerRole, subAccount, kind, payload } = act.message;
   const isTheirs = [owner, signer].every((one) => typeof one === 'string' && one.toLowerCase() === act.from.toLowerCase());
   if (!isTheirs || signerRole !== 'owner' || subAccount !== '' || kind !== 'repay' || typeof payload !== 'string') return false;
