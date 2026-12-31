@@ -9,4 +9,7 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='cbbe7e79'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 if(globalThis.me) globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-await add('payday later'); lap(await me.read('payYourself.summary').then(x=>x.moves)); const plan=me.t.page.getByRole('region',{name:'Weekly payday'}); lap((await S.text(plan)).slice(0,400));
+const tr=async(w,f)=>{try{const r=await f();lap('--',w,show(r).slice(0,900));return r}catch(e){lap('--',w,'REFUSED',e.message.slice(0,300))}}; const page=me.t.page;
+lap(await t.out(301)); await kit.wait(2500); await add('300 in the wallet'); await S.toMoney(me); await kit.wait(1500);
+const all=await S.text(page.locator('body')); lap((all.match(/You can spend.{0,200}/)??[])[0]); await t.snap('spend');
+await page.goto('/more/card').catch(()=>{}); await kit.wait(3500); lap(page.url(), (await S.text(page.locator('body'))).slice(0,900)); await t.snap('card');
