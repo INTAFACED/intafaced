@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { sleep } from '@intafaced/contracts/sleep';
 import * as call from '@intafaced/savings-contract';
 import { encodeFunctionData, parseAbi } from 'viem';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
@@ -178,9 +177,11 @@ it('what was paid and what comes back for it land in one block, and a node’s c
     await isPaid;
     // As much as before: 150 went, and 150 came.
     expect(await w.has(ivy)).toBe(usd(200));
+    const stop = line.stopAt('eth_call', beginOf('broughtBack'));
     const id = asks(ivy, '230');
-    // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- it has to look once before our books know of the new block, and nothing shows that it did
-    await sleep(400);
+    // It looks once before our books know of the new block.
+    await Promise.race([stop.here, id]);
+    stop.goOn();
     await round();
     const its = await id;
     await round();

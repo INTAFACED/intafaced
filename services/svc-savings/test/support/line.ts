@@ -3,7 +3,7 @@ import { freePort } from '@intafaced/feature-test-kit';
 import { SAVINGS_ABI } from '@intafaced/savings-pool';
 import { decodeFunctionData, getAbiItem, keccak256, parseTransaction, toFunctionSelector, type Address, type Hex } from 'viem';
 
-type Method = 'eth_estimateGas' | 'eth_sendRawTransaction';
+type Method = 'eth_call' | 'eth_estimateGas' | 'eth_sendRawTransaction';
 interface Stop {
   /** Once a call like this has come in, and hasn't got further. */
   readonly here: Promise<void>;
@@ -15,7 +15,8 @@ interface Asked {
 }
 
 /** How a call of our contract begins. */
-export const beginOf = (name: 'putIn' | 'bringBack' | 'bringAll'): Hex => toFunctionSelector(getAbiItem({ abi: SAVINGS_ABI, name }));
+export const beginOf = (name: 'putIn' | 'bringBack' | 'bringAll' | 'broughtBack'): Hex =>
+  toFunctionSelector(getAbiItem({ abi: SAVINGS_ABI, name }));
 
 /** Money that the service handed to the network to be moved: whose, which way, and when. */
 export interface Handed {
