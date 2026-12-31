@@ -1,7 +1,11 @@
-const a = globalThis.A, p = a.page;
-await kit.btn(p, 'Go on').click();
-await a.settle();
-const asked = globalThis.asked = []; p.on('request', (r) => { const u = new URL(r.url()); if (r.method() !== 'GET') asked.push(r.method() + ' ' + u.pathname.replace(/[^/]{30,}/g, '…')); });
-try { print(await a.close('BTC', { half: true, send: false })); } catch (e) { print('ERR', e.message.slice(0, 700)); }
-print(await a.snap('3-review-half'));
-print([...new Set(asked)].join('\n'));
+const a = globalThis.A, p = a.page, asked = globalThis.asked; asked.length = 0;
+const names = (await p.getByRole('button').filter({ visible: true }).allInnerTexts()).filter((x) => /send|close|hold|confirm|back|edit/i.test(x));
+print(JSON.stringify(names.slice(0, 30)));
+const send = p.getByRole('dialog').last().getByRole('button', { name: /^(Send|Close|Confirm|Sell)/ }).last();
+print('presses', await send.innerText().catch((e) => e.message.slice(0, 100)));
+await send.dblclick();
+await p.waitForTimeout(6000);
+print((await kit.squash(p.getByRole('dialog'))).slice(-900));
+print(await a.snap('4-half-closed'));
+print('book', await a.book());
+print(asked.join('\n'));
