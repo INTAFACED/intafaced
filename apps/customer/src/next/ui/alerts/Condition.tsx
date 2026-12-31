@@ -291,7 +291,9 @@ export function Condition({ plug, market, first, edits, done, close }: Condition
             {market.base} {saysOf(watch)} {reached ? '' : whenOf(watch)}
           </b>
         ) : (
-          <b>Enter a number</b>
+          <b>
+            {d.than.is === 'level' && !d.value.trim() ? 'Enter a number' : 'That can’t be followed. Choose another number or timeframe.'}
+          </b>
         )}
         <span>
           {is === null ? 'What it is now can’t be read yet.' : `Now ${is}${other === null ? '' : ` against ${other}`}.`}

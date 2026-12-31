@@ -10,6 +10,7 @@ import {
   valuesOf,
   valueWords,
   wrongWith,
+  wrongWithWatch,
 } from '@intafaced/conditions';
 import {
   WATCH_FRAME_MS,
@@ -162,7 +163,8 @@ export function watchOf(d: Draft): Watch | null {
   // A price is above zero, so one that isn't would never ring.
   if (value !== null && onPrice(what) && toPixel(value) <= 0) return null;
   const than: WatchSide = value === null ? d.than : { is: 'level', value };
-  return what.is === 'fact' ? { what, way, than, frame: null, on: 'touch' } : { what, way, than, frame, on };
+  const watch: Watch = what.is === 'fact' ? { what, way, than, frame: null, on: 'touch' } : { what, way, than, frame, on };
+  return wrongWithWatch(watch) === null ? watch : null;
 }
 /**
  * What our service is asked for. A price that is reached from the side it is on now is a plain price alert, which stands as a line on the chart and can be
