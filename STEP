@@ -1,1 +1,8 @@
-const h = page.getByRole('button',{name:'Hold to move $5.00'}); await h.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(90000); await t.go('/money'); await page.waitForTimeout(8000); await t.snap('moved'); const b0 = (await page.locator('body').innerText()); return b0.split('Desk')[1].slice(0,400) + '\n---\n' + b0.split('What moved lately')[1]?.slice(0,600).replace(/0x[0-9a-fA-F]{6,}/g,'0x[hidden]')
+t = await home('laptop'); const p = t.page;
+await p.goto(kit.PUBLIC + '/'); await p.waitForTimeout(12000);
+const main = async () => (await p.locator('.home').first().innerText({ timeout: 3000 }).catch(() => 'none')).replace(/\s+/g, ' ');
+const state = async () => { const x = await main(); return (/as it was at [\d:]+/.exec(x) ?? /Your (trading )?account[^.]*\./.exec(x) ?? ['settled'])[0]; };
+await p.keyboard.press('Control+k'); const box = p.getByRole('combobox').filter({ visible: true }).last(); await box.pressSequentially('what if BNB falls 10%');
+let last = '';
+for (let i = 0; i < 75; i++) { const now = await state() + ' | ' + (await p.locator('.price-total p').filter({ visible: true }).first().innerText({ timeout: 300 }).catch(() => '-')); if (now !== last) print(i + 's: ' + now); last = now; await p.waitForTimeout(1000); }
+print((await main()).slice(0, 700));
