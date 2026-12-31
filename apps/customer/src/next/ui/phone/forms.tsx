@@ -1617,6 +1617,8 @@ export function MarginForm({
     adds = f.way === 'add',
     then = ends.after ?? ends.now,
     line = then.at,
+    /** Why Review is off. It stands over the button, where nothing scrolls it away (#21095). */
+    stuck = trouble?.weight === 'stops' ? plain(trouble.words) : null,
     [touched, touch] = useState(!!amount);
   const lines = useMemo<readonly Mark[]>(
     () => [...all, ...(line ? [{ price: line, word: 'Liquidation', kind: 'new' as const }] : [])],
@@ -1670,7 +1672,7 @@ export function MarginForm({
             f.pick(word);
           }}
           shares={f.picks}
-          wrong={trouble?.weight === 'stops' && touched ? plain(trouble.words) : null}
+          wrong={touched ? stuck : null}
         />
         {f.picks.length ? <p className="f-say">How far away its liquidation then is</p> : null}
         <div className="f-chart">
@@ -1697,7 +1699,7 @@ export function MarginForm({
             </>
           ) : null}
         </div>
-        <Say of={trouble} />
+        <Say of={stuck ? undefined : trouble} />
         <div className="sh-end" />
       </div>
       <GoBar
@@ -1706,13 +1708,17 @@ export function MarginForm({
         press={() => f.draft && f.ready && open({ k: 'sure', draft: f.draft }, at)}
         begins={() => beginReview(plug, f.draft)}
         note={
-          own ? (
+          stuck ? (
+            <span className={trouble?.reading ? undefined : 'warn'} role="status">
+              {stuck}
+            </span>
+          ) : own ? (
             <>
               {gets(own.most)} {adds ? 'is free' : 'can come out'}
             </>
           ) : undefined
         }
-        answer={trouble?.weight === 'stops' ? plain(trouble.words) : ends.after ? <>Liquidation then {farOf(ends.after)}</> : null}
+        answer={stuck ?? (ends.after ? <>Liquidation then {farOf(ends.after)}</> : null)}
       >
         Review
       </GoBar>
