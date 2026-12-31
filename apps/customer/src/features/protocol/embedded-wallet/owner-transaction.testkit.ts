@@ -34,6 +34,8 @@ export function network(id: number = CHAIN, wallet?: string) {
   const ever = new Set<string>();
   /** What another one of the same number took the place of. */
   const outbid = new Map<string, Raw>();
+  /** What it lost. Each of them is still signed, and anybody can hand it in once more. */
+  const lost = new Map<string, Raw>();
   /** The node never takes these, and says so in words that nobody knows. */
   const barred = new Set<string>();
   const at = {
@@ -47,6 +49,8 @@ export function network(id: number = CHAIN, wallet?: string) {
     dead: false,
     /** It answers as it was before the last block. */
     behind: false,
+    /** So many of this account it thinks are waiting that nobody ever sent. */
+    tooMany: 0,
     /** It answers this, whatever it is asked about a transaction. A function gets what is true. */
     lies: undefined as unknown,
     /** It turns away what it gets, in words that nobody knows. `for good`: that very one also later on. */
@@ -84,7 +88,7 @@ export function network(id: number = CHAIN, wallet?: string) {
       return one ? { number: hex(height), hash: one.hash, parentHash: now.blocks[height - 1]?.hash ?? `0x${'0'.repeat(64)}` } : null;
     }
     if (method === 'eth_getTransactionCount') {
-      if (params[1] === 'pending') return hex(next(now));
+      if (params[1] === 'pending') return hex(next(now) + at.tooMany);
       const then = params[1] === 'latest' ? now.latest : now.blocks[Number(params[1])]?.used;
       return then === undefined ? undefined : hex(then);
     }
@@ -242,7 +246,18 @@ export function network(id: number = CHAIN, wallet?: string) {
     },
     /** It lost everything that waits. */
     forget() {
+      for (const one of waiting) lost.set(...one);
       waiting = new Map();
+    },
+    /** Another node had kept what this one lost, and hands in whatever can still go. Says how many that were. */
+    comesBack(): number {
+      const back = [...lost].filter(
+        ([hash, raw]) =>
+          !mined.has(hash) && nonceOf(raw) >= at.latest && ![...waiting.values()].some((other) => nonceOf(other) === nonceOf(raw)),
+      );
+      lost.clear();
+      for (const one of back) waiting.set(...one);
+      return back.length;
     },
   };
 }
