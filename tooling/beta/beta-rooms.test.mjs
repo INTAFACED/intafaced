@@ -50,6 +50,7 @@ const everyService = () => {
     'strategy-lab',
     'personal-pay',
     'get-paid',
+    'money',
     'onchain-desk',
     'follow',
   ]) {
@@ -328,9 +329,12 @@ test("a room behind the app's front door can check who is asking and never say i
 test('a room that waits is nowhere on the beta, and everywhere on a machine for a walk', async () => {
   const real = roomsIn(everyService());
   assert.deepEqual(
-    real.filter((one) => one.waitsOnBeta).map((one) => one.name),
-    ['get-paid'],
-    'the one whose first check is still to come',
+    real
+      .filter((one) => one.waitsOnBeta)
+      .map((one) => one.name)
+      .sort(),
+    ['get-paid', 'money'],
+    'those whose first check is still to come',
   );
   // A room that moves money and doesn't wait stands on this machine's own practice network, with every address it is told on this machine.
   for (const [name, on] of [
@@ -347,7 +351,7 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   }
   // The one that would do the most harm stands for whichever waits next.
   const all = real.map((one) => (one.name === 'onchain' ? { ...one, waitsOnBeta: 'why' } : one));
-  const waits = ['onchain', 'get-paid'];
+  const waits = ['onchain', 'get-paid', 'money'];
   const paths = roomPaths(folder('waits'));
   // Whatever stands on the box, its settings among it, changes nothing about that.
   fs.mkdirSync(paths.rooms, { recursive: true });
@@ -432,17 +436,37 @@ test('a part inside a service that waits is shut on the beta, and open on a mach
 });
 
 // Catches: another room that can speak to the beta's services, and a room that doesn't start because that one word isn't there yet.
-test('partner desks get the one word they share with the desk, and no other room and no other word', () => {
+test('a room gets the one word it shares with whom it speaks to, and no other word', () => {
   const paths = roomPaths(folder('shares'));
   const all = () => ROOMS.map((one) => [one.name, envOf(one, { paths, dbPort: 18460, env: {} })]);
   for (const [, own] of all()) assert.equal(own.INTERNAL_SERVICE_SECRET, undefined);
   fs.mkdirSync(path.dirname(paths.stackSecrets), { recursive: true });
-  fs.writeFileSync(paths.stackSecrets, JSON.stringify({ internalService: 'TEST-the-whole-beta', tradePartnerDesk: 'TEST-these-two' }));
+  fs.writeFileSync(
+    paths.stackSecrets,
+    JSON.stringify({ internalService: 'TEST-the-whole-beta', tradePartnerDesk: 'TEST-these-two', moneyRooms: 'TEST-who-pays' }),
+  );
   for (const [name, own] of all()) {
-    assert.equal(own.INTERNAL_SERVICE_SECRET, name === 'desks' ? 'TEST-these-two' : undefined);
-    assert.equal(own.INTERNAL_SERVICE_BODY_BIND, name === 'desks' ? 'require' : undefined, 'without it the service refuses to start');
+    const word = { desks: 'TEST-these-two', 'people-pay': 'TEST-who-pays', money: 'TEST-who-pays' }[name];
+    assert.equal(own.INTERNAL_SERVICE_SECRET, word, name);
+    assert.equal(own.INTERNAL_SERVICE_BODY_BIND, word && 'require', 'without it the service refuses to start');
     assert.ok(!Object.values(own).includes('TEST-the-whole-beta'));
   }
+});
+
+// Catches: a room that asks one which isn't there, and so refuses everybody, and one that doesn't ask although the other runs beside it.
+test('what a room asks of another one is blank where that one waits, and its address where it runs', () => {
+  const real = roomsIn(everyService());
+  const paths = roomPaths(folder('asks'));
+  const asked = (rooms) =>
+    envOf(
+      rooms.find((one) => one.name === 'people-pay'),
+      { paths, dbPort: 18460, env: {} },
+    ).PERSONAL_PAY_MONEY_URL;
+  assert.equal(asked(onBeta(real)), '');
+  assert.equal(asked(onBeta(real.filter((one) => one.name !== 'money'))), '');
+  const money = real.find((one) => one.name === 'money');
+  for (const rooms of [real, onBeta(real.map((one) => ({ ...one, waitsOnBeta: undefined })))])
+    assert.equal(asked(rooms), `http://127.0.0.1:${money.port}`);
 });
 
 // Catches: practice that reaches a real network, a room that practises without the word that makes it the beta, a pretend network that lives on
@@ -639,9 +663,13 @@ test('the names, ports and roles of the rooms are their own', () => {
   const all = roomsIn(everyService());
   assert.ok(all.length >= 7);
   for (const of of [(r) => r.schema, (r) => r.service, (r) => r.name]) assert.equal(new Set(all.map(of)).size, all.length);
-  // Either a page under a name of its own, or asked by the app's front door alone.
-  for (const r of all) assert.equal([r.host, r.listen, r.door].every(Boolean), !r.edge, r.name);
-  assert.equal(new Set(all.map((r) => r.host ?? r.edge)).size, all.length);
+  // One of three: a page under a name of its own, asked by the app's front door alone, or asked by other rooms alone.
+  const byRooms = (r) => all.some(({ asks = {} }) => Object.values(asks).includes(r.name));
+  for (const r of all) {
+    assert.equal([r.host, r.listen, r.door].every(Boolean), !r.edge && !byRooms(r), r.name);
+    assert.ok(!(r.edge && byRooms(r)), r.name);
+  }
+  assert.equal(new Set(all.map((r) => r.host ?? r.edge ?? r.name)).size, all.length);
   const ports = [
     6210,
     6211,
