@@ -16,6 +16,8 @@ P = [
     ('an order account may act as another', W, "one.value === 0n && !one.isDelegateCall && ", "one.value === 0n && ", RULE),
     ('coins go home to anybody', W, "coin?.functionName === 'transfer' && coin.args[0].toLowerCase() === wallet", "coin?.functionName === 'transfer'", RULE),
     ('any contract is the keeper', W, "keeper !== undefined && there === keeper.toLowerCase()", "keeper !== undefined", RULE),
+    ('our own short name is unknown', W, '/^INTAFACED( |$)/', '/^INTAFACED /', RULE),
+    ('whoever starts like us is us', W, '/^INTAFACED( |$)/', '/^INTAFACED/', RULE),
     ('the page says nothing about Spending', SEND, "if (stopped !== null) return no('next.limit', stopped);", "void stopped;", MOVES),
     ('out of trading it says nothing', SEND, "to === null && !till ? null", "to === null ? null", MOVES),
 ]
