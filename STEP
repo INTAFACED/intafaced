@@ -1,11 +1,9 @@
 const body = async () => (await page.locator('body').innerText()).replace(/\n+/g,' / ');
 const out = [];
-await page.locator('textarea:visible').fill('@tom 2027-01-31\n@ana 2027-02-14');
-await page.waitForTimeout(600);
-out.push('BTN ' + (await page.locator('button:visible').allInnerTexts()).filter(x=>/Bring/.test(x)).join(','));
-await page.getByRole('button', { name: /Bring 2 members/ }).click();
-await page.waitForTimeout(4000);
-await t.snap('brought-laptop');
-out.push('BROUGHT ' + (await body()).split('Members you have already')[1]?.slice(0,800));
-out.push('MEMBERS ' + (await body()).split(' Members / ')[1]?.slice(0,400));
+await page.getByRole('button', { name: '← Get paid' }).click(); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /T Trading group/ }).click(); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'End it' }).click(); await page.waitForTimeout(1200);
+await t.snap('end-laptop');
+out.push('ASK ' + (await body()).split('Change it')[1]?.slice(0,500));
+out.push('BTN ' + (await page.locator('button:visible').allInnerTexts()).slice(7).map(x=>x.replace(/\n/g,' ')).join(' | '));
 return out.join('\n');
