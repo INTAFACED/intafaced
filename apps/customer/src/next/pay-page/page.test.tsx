@@ -293,7 +293,8 @@ test('pressed again after a lost answer it finds what was signed, and signs noth
     await act(async () => pays()?.click());
     await sees(() => expect(calls.filter((c) => c.path.endsWith('/buys'))).toHaveLength(times));
   }
-  await sees(() => expect(pays()).toBeUndefined());
+  // Until it is told, so that nothing of this page is still under way in the next one.
+  await sees(() => expect(button(at, 'Stop')).toBeDefined());
   const [made, again] = calls.filter((c) => c.path.endsWith('/buys'));
   expect(again?.body.id).toBe(made?.body.id);
   expect(calls.filter((c) => c.path.endsWith('/sign')).map((c) => c.body.signatures?.length)).toEqual([3]);

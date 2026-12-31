@@ -182,10 +182,18 @@ export class Doorman {
     if (!mine)
       return 'Somebody has opened this door already. If it was you with another account, get a new door on the page where you joined.';
     if (one.enter) {
-      if (w.member.seat === 'refused') return 'Whoever runs this group has put you out, so only they can let you in again.';
-      await one.enter({ id: w.group.chat_id, role: w.group.role_id });
+      if (w.member.seat === 'refused') return PUT_OUT;
+      const place = { id: w.group.chat_id, role: w.group.role_id };
+      const how = await one.enter(place);
+      if (how === 'full') return 'You are in as many servers as the chat allows. Leave one of them, then open this again.';
+      if (how === 'banned') {
+        await sql`UPDATE members SET seat = 'refused' WHERE id = ${member.id}`;
+        return PUT_OUT;
+      }
+      // They may have left and come back by themselves before anybody noticed.
+      const again = how === 'came' || (await adapter.look(place, one.account, w.member.seen_in_at)) === 'out';
       // Coming in is asking to come in, also for somebody who left before. The doorman opens the rooms in its next round.
-      await sql`UPDATE members SET seat = 'asked', chat_asked_at = NULL WHERE id = ${member.id} AND seat NOT IN ('in', 'refused')`;
+      await sql`UPDATE members SET seat = 'asked', chat_asked_at = NULL WHERE id = ${member.id} AND seat <> 'refused' AND (seat <> 'in' OR ${again})`;
     }
     this.wake(member.id);
     return one.enter
@@ -198,7 +206,7 @@ export class Doorman {
     const { sql } = this.app;
     const account = group.leader_account;
     const at: Place = { id: place.id, role: group.role_id };
-    if (account === null || (await adapter.look(at, account)) !== 'admin') {
+    if (account === null || (await adapter.look(at, account, null)) !== 'admin') {
       return account === null ? null : 'Only somebody who runs the group can let me in there.';
     }
     const done = await sql<GroupRow[]>`
@@ -309,7 +317,7 @@ export class Doorman {
     const { sql } = this.app;
     // Only if nothing else has changed it meanwhile: whoever asked to come in a moment ago is looked at once more.
     await sql`
-      UPDATE members SET chat_asked_at = now() ${member.seat === seat ? sql`` : sql`, seat = ${seat}, seat_at = ${nowOf(this.app)}`}
+      UPDATE members SET chat_asked_at = now() ${seat === 'in' ? sql`, seen_in_at = now()` : sql``} ${member.seat === seat ? sql`` : sql`, seat = ${seat}, seat_at = ${nowOf(this.app)}`}
       WHERE id = ${member.id} AND seat = ${member.seat}`;
   }
 
@@ -324,22 +332,24 @@ export class Doorman {
     const mayBeIn = (await settle(app, w)).mayBeIn;
     if (mayBeIn ? !isDue && member.seat !== 'asked' : !isDue && member.seat !== 'in' && member.seat !== 'asked') return;
     if (mayBeIn) {
-      let where = await adapter.look(place, account);
+      let where = await adapter.look(place, account, member.seen_in_at);
       if ((where === 'out' || where === 'bare') && (member.seat === 'asked' || member.seat === 'none' || member.seat === 'out')) {
         await adapter.letIn(place, account);
-        where = await adapter.look(place, account);
+        where = await adapter.look(place, account, member.seen_in_at);
       }
-      await this.seat(member, seatFrom(where, member.seat));
+      // Nobody's place changes by it. The group gets a new one, and with it everybody who was in.
+      if (where === 'unmade') return this.check(group, adapter);
+      await this.seat(member, seatFrom(where, member.seat, adapter));
       return;
     }
     // What we have sent may be in the next block. Whoever has paid is never put out for it.
     if (mayStillLand(w, now, app.settings.GET_PAID_RETRY_SECONDS)) return;
     const others = await wholes(app.sql, app.sql`o.group_id = ${group.id} AND m.account = ${account} AND m.id <> ${member.id}`, 50);
     const stays = others.some((o) => verdictOn(app, o).mayBeIn);
-    const where = await adapter.look(place, account);
+    const where = await adapter.look(place, account, member.seen_in_at);
     if (where === 'in' && !stays) {
       await adapter.takeOut(place, account);
-      if ((await adapter.look(place, account)) === 'in') throw new Error('somebody is still in after they were taken out');
+      if ((await adapter.look(place, account, null)) === 'in') throw new Error('somebody is still in after they were taken out');
       if (member.stop_asked_at === null && offer.state !== 'ended')
         await adapter.tell(
           account,
@@ -351,10 +361,13 @@ export class Doorman {
 }
 
 /** `left`: they were in, may stay, and went by themselves. */
-function seatFrom(where: Where, before: SeatIs): SeatIs {
+function seatFrom(where: Exclude<Where, 'unmade'>, before: SeatIs, adapter: ChatAdapter): SeatIs {
   if (where === 'in' || where === 'admin') return 'in';
   if (where === 'banned') return 'refused';
   // Nobody can take the role off themselves. Whoever runs the server did.
   if (where === 'bare') return before === 'in' ? 'refused' : before;
-  return before === 'in' || before === 'left' ? 'left' : before === 'refused' ? 'out' : before;
+  // A ban that was lifted lets them ask again. A role that was taken comes back only from whoever took it, also when they leave and come again.
+  if (before === 'refused') return adapter.prepare ? 'refused' : 'out';
+  return before === 'in' ? 'left' : before;
 }
+const PUT_OUT = 'Whoever runs this group has put you out, so only they can let you in again.';

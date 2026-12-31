@@ -7,6 +7,8 @@ import { Busy, ChatNo, type Arrival, type ChatAdapter, type Heard, type Place, t
 const RIGHT = { invite: 1n << 0n, admin: 1n << 3n, rooms: 1n << 4n, server: 1n << 5n, see: 1n << 10n, roles: 1n << 28n } as const;
 const WANTS = RIGHT.invite | RIGHT.rooms | RIGHT.see | RIGHT.roles;
 const UNKNOWN_MEMBER = 10_007;
+const BANNED = 40_007;
+const IN_TOO_MANY = 30_001;
 /** So long what we know of a server's roles is good enough to say where somebody stands. */
 const FRESH_MS = 5_000;
 const ROLE = 'Members';
@@ -17,7 +19,7 @@ const user = z.object({ id, username: z.string(), global_name: z.string().nullis
 const role = z.object({ id, name: z.string(), permissions: z.string(), position: z.number() });
 const guild = z.object({ id, name: z.string(), owner_id: id, roles: z.array(role) });
 type Guild = z.infer<typeof guild>;
-const member = z.object({ roles: z.array(id) });
+const member = z.object({ roles: z.array(id), joined_at: z.string().nullish() });
 const given = z.object({ access_token: z.string(), guild: z.object({ id, name: z.string() }).optional() });
 
 /** Discord says no, and with which number. */
@@ -125,12 +127,17 @@ export class Discord implements ChatAdapter {
       name: me.global_name || `@${me.username}`,
       place: said.guild ? { id: said.guild.id, title: said.guild.name } : null,
       // They are in the server then, and see what everybody sees there. The rooms for members open with the role.
-      enter: async (place) =>
-        void (await this.call(`/guilds/${place.id}/members/${me.id}`, {
-          method: 'PUT',
-          body: { access_token: said.access_token },
-          output: z.unknown(),
-        })),
+      enter: async (place) => {
+        try {
+          const body = { access_token: said.access_token };
+          // It says who came, and nothing about somebody who was there.
+          return (await this.call(`/guilds/${place.id}/members/${me.id}`, { method: 'PUT', body, output: z.unknown() })) ? 'came' : 'there';
+        } catch (err) {
+          if (err instanceof No && err.code === BANNED) return 'banned';
+          if (err instanceof No && err.code === IN_TOO_MANY) return 'full';
+          throw err;
+        }
+      },
     };
   }
 
@@ -146,11 +153,14 @@ export class Discord implements ChatAdapter {
   private rightsOf({ roles, id: everyone }: Guild, theirs: readonly string[]): bigint {
     return roles.filter((r) => r.id === everyone || theirs.includes(r.id)).reduce((all, r) => all | BigInt(r.permissions), 0n);
   }
-  async look(place: Place, account: string): Promise<Where> {
+  async look(place: Place, account: string, seen: Date | null): Promise<Where> {
     const [is, server] = [await this.member(place, account), await this.guild(place)];
     if (is === null) return 'out';
     if (server.owner_id === account || (this.rightsOf(server, is.roles) & (RIGHT.admin | RIGHT.server)) !== 0n) return 'admin';
-    return place.role !== null && is.roles.includes(place.role) ? 'in' : 'bare';
+    if (place.role !== null && is.roles.includes(place.role)) return 'in';
+    // Before anybody counts as put out: is there a role at all, as of now?
+    if (!(await this.guild(place, true)).roles.some((r) => r.id === place.role)) return 'unmade';
+    return seen !== null && Date.parse(is.joined_at ?? '') > seen.getTime() ? 'out' : 'bare';
   }
   private async role(method: 'PUT' | 'DELETE', place: Place, account: string): Promise<void> {
     if (place.role === null) return;

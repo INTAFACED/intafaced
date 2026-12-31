@@ -117,6 +117,9 @@ describe('a group in Discord', () => {
     const maya = await w.person('maya');
     const { sam, id, door, group, at, account } = await member(maya);
     await inDiscord(`/guilds/${at.server}/roles/${at.role}`, 'DELETE');
+    // Whoever is looked at before the group is.
+    await w.app.sql`UPDATE groups SET checked_at = now() + interval '1 hour' WHERE given = ${group.id}`;
+    await w.app.sql`UPDATE members SET chat_asked_at = NULL WHERE given = ${id}`;
     const now = await until('a new role', () => serverOf(group), { good: (g) => g.role !== at.role });
     await until('them to have it', () => has(now, account), { good: (is) => is === 'the role' });
     await w.until('them to count as in', sam, id, (p) => p.seat?.state === 'in');
@@ -124,10 +127,39 @@ describe('a group in Discord', () => {
     await inDiscord(`/guilds/${at.server}/members/${account}/roles/${now.role}`, 'DELETE');
     await w.until('it to be noticed', sam, id, (p) => p.seat?.state === 'refused');
     expect((await w.sayYes(sam.browser, door)).says).toContain('Whoever runs this group has put you out');
+    // Leaving and coming again doesn't undo it.
+    await w.chat(sam.browser, door, 'leave');
+    await w.rounds(5);
+    await w.chat(sam.browser, door, 'join');
+    expect((await w.sayYes(sam.browser, door)).says).toContain('Whoever runs this group has put you out');
     await w.wait(WEEK + 60n);
     await w.rounds(5);
     expect(await has(now, account)).toBe('no role');
     expect(await w.balance(maya)).toBe(usd(50));
+    // Only the leader can, and they do it in Discord itself.
+    await inDiscord(`/guilds/${at.server}/members/${account}/roles/${now.role}`, 'PUT');
+    await w.until('them to be in again', sam, id, (p) => p.seat?.state === 'in');
+  });
+
+  it('never tells somebody who left and came back that the leader put them out, and tells it to whoever is banned', async () => {
+    const maya = await w.person('maya');
+    const { sam, id, door, at, account } = await member(maya);
+    // Back by anybody's invitation before it was noticed: they are there without the rooms, and their own door opens them.
+    await w.chat(sam.browser, door, 'leave');
+    await w.chat(sam.browser, door, 'join');
+    await w.until('it to be noticed', sam, id, (p) => p.seat?.state === 'left' && p.seat.door !== null);
+    await w.sayYes(sam.browser, door);
+    await w.until('the rooms to open', sam, id, (p) => p.seat?.state === 'in');
+    // Back by their own door before it was noticed.
+    await w.chat(sam.browser, door, 'leave');
+    await w.sayYes(sam.browser, door);
+    await until('the rooms to open again', () => has(at, account), { good: (is) => is === 'the role' });
+    await w.rounds(5);
+    expect((await w.read(sam, id)).seat?.state).toBe('in');
+
+    await inDiscord(`/guilds/${at.server}/bans/${account}`, 'PUT');
+    expect((await w.sayYes(sam.browser, door)).says).toContain('Whoever runs this group has put you out');
+    expect((await w.read(sam, id)).seat?.state).toBe('refused');
   });
 
   it('charges nobody while the bot is out of the server, and the leader lets it back in by the same way', async () => {

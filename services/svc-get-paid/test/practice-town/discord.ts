@@ -13,6 +13,8 @@ const guildSchema = z.object({
   roles: z.array(roleSchema),
   /** Whoever is in the server, and which roles they have. */
   members: z.record(z.string(), z.array(z.string())),
+  joined: z.record(z.string(), z.string()),
+  bans: z.array(z.string()),
   rooms: z.array(z.object({ name: z.string(), sees: z.array(z.string()) })),
   fault: z.enum(['slow', 'wait', 'lost']).nullable(),
 });
@@ -79,6 +81,8 @@ export class PretendDiscord {
       owner_id: owner.id,
       roles: [{ id, name: '@everyone', permissions: RIGHT.see.toString(), position: 0 }],
       members: { [owner.id]: [] },
+      joined: { [owner.id]: new Date().toISOString() },
+      bans: [],
       rooms: [{ name: 'general', sees: [id] }],
       fault: null,
     };
@@ -114,6 +118,11 @@ export class PretendDiscord {
     this.kept.codes.push({ code, person: who.id, back: q.get('redirect_uri') ?? '', scope, guild: guild?.id ?? null });
     if (this.kept.codes.length > MOST) this.kept.codes.splice(0, 500);
     return { code, state: q.get('state') ?? '', guild };
+  }
+  /** By an invitation of anybody's, or brought by a bot. Nobody has a role then. */
+  comeIn(g: Guild, who: string): void {
+    g.members[who] = [];
+    g.joined[who] = new Date().toISOString();
   }
   leave(who: Person, g: Guild): void {
     if (g.owner_id !== who.id) delete g.members[who.id];
@@ -176,6 +185,11 @@ export class PretendDiscord {
       guild.rooms.push({ name: textOf(body.name), sees: rules.filter((r) => (BigInt(r.allow) & RIGHT.see) !== 0n).map((r) => r.id) });
       return {};
     }
+    if (what === 'bans' && who !== undefined) {
+      delete guild.members[who];
+      guild.bans = [...guild.bans.filter((b) => b !== who), ...(method === 'PUT' ? [who] : [])];
+      return null;
+    }
     if (what !== 'members' || who === undefined) throw new No(404, 0, '404: Not Found');
     const has = guild.members[who];
     if (role !== undefined) {
@@ -190,11 +204,13 @@ export class PretendDiscord {
       const word = this.kept.words.find((w) => w.word === body.access_token);
       if (word?.person !== who || !word.scope.split(' ').includes('guilds.join')) throw new No(403, 50_025, 'Invalid OAuth2 access token');
       this.needs(guild, RIGHT.invite);
-      guild.members[who] ??= [];
-      return {};
+      if (guild.bans.includes(who)) throw new No(403, 40_007, 'The user is banned from this guild.');
+      if (has !== undefined) return null;
+      this.comeIn(guild, who);
+      return { user: { id: who }, roles: [] };
     }
     if (has === undefined) throw new No(404, 10_007, 'Unknown Member');
-    return { user: { id: who, username: this.nameOf(who) }, roles: has };
+    return { user: { id: who, username: this.nameOf(who) }, roles: has, joined_at: guild.joined[who] ?? null };
   }
   /** A code is good once, for whoever it was given to, and only with the address it was asked for. */
   private fetched(authorization: string, body: Record<string, unknown>): unknown {

@@ -1,5 +1,8 @@
-/** Where somebody stands in a group, as the chat itself says. `admin`: the doorman never touches them. `bare`: there, without what opens the rooms. */
-export type Where = 'in' | 'admin' | 'bare' | 'out' | 'banned';
+/**
+ * Where somebody stands in a group, as the chat itself says. `admin`: the doorman never touches them. `bare`: there, without what opens the rooms.
+ * `unmade`: what opens the rooms is gone, so it says nothing about anybody.
+ */
+export type Where = 'in' | 'admin' | 'bare' | 'unmade' | 'out' | 'banned';
 export interface Place {
   readonly id: string;
   /** Discord: the role that opens the rooms for members. */
@@ -23,8 +26,11 @@ export interface Arrival {
   readonly name: string;
   /** The group they let us into with the same yes. */
   readonly place: { readonly id: string; readonly title: string } | null;
-  /** Brings them there. The rooms for members stay shut until the doorman opens them. */
-  enter(place: Place): Promise<void>;
+  /**
+   * Brings them there. The rooms for members stay shut until the doorman opens them. `there`: they were already. `full`: they are in as many as the chat
+   * lets anybody be.
+   */
+  enter(place: Place): Promise<'came' | 'there' | 'banned' | 'full'>;
 }
 
 export interface ChatAdapter {
@@ -32,7 +38,8 @@ export interface ChatAdapter {
   door(code: string): Promise<string>;
   /** Where a leader lets the doorman into a group of theirs. */
   bringDoor(code: string): Promise<string>;
-  look(place: Place, account: string): Promise<Where>;
+  /** `seen`: when they were last in. Whoever came there only after it had left meanwhile, and is `out`. */
+  look(place: Place, account: string, seen: Date | null): Promise<Where>;
   letIn(place: Place, account: string): Promise<void>;
   takeOut(place: Place, account: string): Promise<void>;
   /** The link by which somebody asks to come in. It opens nothing by itself. */
