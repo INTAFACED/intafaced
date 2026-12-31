@@ -297,10 +297,11 @@ export class Story implements Listens {
   }
 
   // ---- by bank transfer to somebody outside
-  async saves(who: Somebody): Promise<void> {
-    const [token, account] = this.dice.one(
-      ACCOUNTS.filter(([kind]) => !who.payees.some((one) => one.token === kind)).concat(who.payees.length > 0 ? [] : [ACCOUNTS[0]]),
+  async saves(who: Somebody, whose?: (typeof ACCOUNTS)[number][0]): Promise<void> {
+    const others = ACCOUNTS.filter(([kind]) => !who.payees.some((one) => one.token === kind)).concat(
+      who.payees.length > 0 ? [] : [ACCOUNTS[0]],
     );
+    const [token, account] = this.dice.one(whose === undefined ? others : ACCOUNTS.filter(([kind]) => kind === whose));
     const said = await this.app(who, 'bankPay.save', { id: randomUUID(), ...account });
     const id = at(said?.data, 'id');
     if (typeof id !== 'string' || who.payees.some((one) => one.id === id)) return;
