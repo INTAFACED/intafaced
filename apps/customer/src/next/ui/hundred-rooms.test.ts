@@ -4,15 +4,21 @@ import { expect, it } from 'vitest';
 import { notYet } from '../base/command/not-yet.ts';
 import { onDesk } from '../base/command/desk-things.ts';
 import type { Row } from '../base/command/index.ts';
-import type { Plug, Trade } from '../plug.ts';
+import type { Known, Live, Plug, Trade } from '../plug.ts';
 import type { Noted, Notes, TradeNote } from '../plug/notes.ts';
-import { partial, plug } from './desk/hundred-person.testkit.ts';
+import { deps, partial, plug } from './desk/hundred-person.testkit.ts';
 import { HUNDRED } from './desk/hundred.testkit.ts';
+import { createSay } from '../live/say/index.ts';
 import { asked, endsHere, titleOf, understood } from './glass/asked.tsx';
 import { formsOf } from './glass/stage-ask.ts';
 import { createRoomCommand } from './room-command.ts';
 
 await import('./glass/stage-told.ts');
+const live = <T>(value: T): Live<T> => {
+    const now = { is: 'known', value, at: 0 } as const;
+    return { read: () => now, watch: () => () => {} };
+  },
+  known = <T>(one: Known<T>): T => (one as { value: T }).value;
 function first(phone: boolean, text: string, who: Plug = plug): string {
   const { c } = createRoomCommand({ plug: who, here: () => null, go: () => {}, visit: () => {}, onColours: () => {}, phone });
   c.open();
@@ -167,10 +173,60 @@ it.each(['tell me what I paid in funding this week', 'chart options', 'trailing 
   '“%s” is never answered with what isn’t built',
   (typed) => expect(notYet(typed)).toBeNull(),
 );
+/** The same person with these trades open, on the account that got its money from us. */
+const with_ = (...markets: readonly string[]): Plug => {
+  const [eth] = known(plug.positions.read()),
+    positions = live(markets.map((market) => ({ ...eth!, market })));
+  return {
+    ...plug,
+    mode: 'practice',
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+    positions,
+    say: createSay({ ...deps, positions }),
+  };
+};
+// Catches: the first questions of somebody new answered with "I don't understand that" (played on the beta, 31 Dec 2026).
+it('says whether the money is real, and shows how a trade is closed', () => {
+  for (const phone of [false, true]) {
+    for (const typed of [
+      'is this real money',
+      'Is this real?',
+      'am i trading with real money',
+      'can i lose my own money',
+      'whose money is this',
+    ])
+      expect(first(phone, typed, with_()), typed).toMatch(/^Answer: It isn’t real money · The money here came from us, .* It can’t leave/);
+    expect(first(phone, 'are the prices real', with_())).toMatch(/^Answer: The prices are real\. The money isn’t\./);
+    expect(first(phone, 'is this real money', plug)).not.toMatch(/came from us/);
+    for (const typed of ['how do i close my trade', 'How do I close a trade?', 'how to close my position', 'how do i get out']) {
+      expect(first(phone, typed, with_('ETH-PERP')), typed).toMatch(/^Trade: Close ETH · at market/);
+      expect(first(phone, typed, with_('ETH-PERP', 'SOL-PERP')), typed).toMatch(/^Trade: close my (?:trade|position) · Which market\?/);
+      expect(first(phone, typed, with_()), typed).toMatch(/· You have no open trade\.$/);
+    }
+    // How to sell a coin may as well ask where, or whether.
+    expect(first(phone, 'how do i sell eth?', with_('ETH-PERP'))).not.toMatch(/^Trade/);
+    for (const typed of ['close my account', 'how do i close my account'])
+      expect(first(phone, typed, with_('ETH-PERP')), typed).toMatch(/^Do: Close my account/);
+  }
+});
+// Catches: an order offered without the end that was said for it.
+it('never offers a trade without the exit that was said', () => {
+  for (const phone of [false, true])
+    for (const typed of [
+      'buy 200 of bitcoin and sell if it falls 3%',
+      'buy 5 of sol and sell if it falls 3%',
+      'buy $200 of bitcoin and sell at 110',
+      'buy 200 of bitcoin and sell when it gets scary',
+    ]) {
+      const said = first(phone, typed, with_());
+      expect(said, typed).toMatch(/^Trade: (?:Long .* stop|.*(?:Dollars or coins\?|profit, or your stop\?|When should it end\?))/);
+      expect(said, typed).not.toMatch(/without/);
+    }
+});
 // Catches: an alert at a price of $30, offered to whoever asked for one at an RSI of 30 (seen on a tester, 31 Dec 2026).
 it('makes no price out of an indicator', () => {
   for (const typed of ['alert me when eth rsi below 30', 'tell me when btc funding is above 0.01']) {
     expect(formsOf(plug, typed)).toEqual([]);
-    expect(first(false, typed)).toMatch(/^Alerts follow prices here, not indicators yet: /);
+    expect(first(false, typed)).toMatch(/^Do: Tell me when (?:ETH: RSI 14 is below 30|· Percent an hour\?)/);
   }
 });

@@ -466,11 +466,10 @@ export function Bill({
           )}
           {now.card ? (
             <p className={now.lacks ? 'rk-warn' : 'rk-note'}>
-              {now.has === null
-                ? 'What Spending has can’t be read yet.'
-                : now.lacks
-                  ? `Spending has ${canUse(now.has)}, and this needs ${cash(amount!)}.`
-                  : `Spending has ${canUse(now.has)}. It is paid from there, with no fee.`}
+              {now.has === null ? 'How much this card can spend can’t be read yet.' : `This card can spend ${canUse(now.has)} now.`}
+              {now.why ? ` ${now.why}` : ''}
+              {now.spending !== null && now.spending !== now.has ? ` Spending has ${canUse(now.spending)}.` : ''}
+              {now.ready ? ' Pay from Spending, with no fee.' : ''}
             </p>
           ) : null}
           {now.bad ? (
@@ -482,7 +481,15 @@ export function Bill({
             <button type="button" className="press" onClick={() => leave?.({ room: 'more', part: 'card' })}>
               Get your card
             </button>
-          ) : now.lacks ? (
+          ) : now.lacks && !now.pressed && now.card && !now.needsMoney ? (
+            <button
+              type="button"
+              className="press"
+              onClick={() => leave?.({ room: 'more', part: now.card ? `card/${now.card.id}` : 'card' })}
+            >
+              See card
+            </button>
+          ) : now.needsMoney && !now.pressed ? (
             <button type="button" className="press" onClick={() => leave?.({ room: 'money', part: 'add' })}>
               Add money
             </button>
