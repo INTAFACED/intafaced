@@ -1,15 +1,4 @@
-const startHere = async (p) => {
-  await p.getByRole('button',{name:'Let it trade by itself'}).first().click(); await p.waitForTimeout(3000);
-  const k = p.getByRole('button',{name:'I know that is too little to go by'}); if (await k.isVisible().catch(()=>false) && (await k.getAttribute('aria-pressed'))!=='true') await k.click();
-  await p.waitForTimeout(1000);
-  await p.getByRole('textbox',{name:/It gets/}).fill('100');
-  await p.getByRole('textbox',{name:/One trade is worth/}).fill('50');
-  await p.getByRole('textbox',{name:/in a day/}).fill('20');
-  await p.getByRole('textbox',{name:/in all/}).fill('40');
-  await p.waitForTimeout(2000);
-  await p.getByRole('button',{name:'Let it trade',exact:true}).click(); await p.waitForTimeout(12000);
-};
-const runText = async (p) => { const b = await p.locator('body').innerText(); const i = b.indexOf('Back'); return b.slice(i, i+650); };
-await page.waitForTimeout(200000); print(await runText(page));
-print(await kit.clock('2026-12-31 07:00:20'));
-await page.waitForTimeout(90000); print(await runText(page));
+// node hand.mjs run tooling/life/twice.js --branch <branch> --own-prices
+const { live } = await import(`${process.cwd()}/tooling/life/life.mjs`);
+const { faults } = await live({ t, kit, print, goes: 'twice' });
+if (faults.length) throw new Error(`${faults.length} steps don't hold`);
