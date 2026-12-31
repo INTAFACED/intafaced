@@ -421,6 +421,7 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         .env("PATH", std::env::var_os("PATH").unwrap())
         .envs(settings)
         .env("APP_ENV", "test")
+        .env("RAIL_MAKER", "stand-in")
         .env("TEST_ISSUER_FILE", dir.join("events.sqlite"))
         .env(
             "TEST_CARD_BANK_URL",
@@ -448,6 +449,26 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         },
     );
     k.money().fund(HOLDER, None, "USDC", "40");
+    let sample = |user, action: &str| {
+        call(
+            &k,
+            user,
+            CUSTOMER,
+            "cards.sample",
+            &Json::obj([("cardId", Json::str(&card)), ("action", Json::str(action))]),
+        )
+    };
+    assert_ne!(sample(OTHER, "order").0, 200);
+    for (action, state) in [
+        ("order", "ordered"),
+        ("send", "sent"),
+        ("order", "sent"),
+        ("receive", "delivered"),
+        ("activate", "activated"),
+    ] {
+        assert_eq!(text(&sample(HOLDER, action).ok(), "state"), state);
+    }
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
     let id = uuid();
     let request = |minor: &str, include_card: bool| {
         let mut fields = vec![

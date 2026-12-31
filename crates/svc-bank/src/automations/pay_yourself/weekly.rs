@@ -98,6 +98,64 @@ pub(super) fn prepare(d: &Deps<'_>, r: &Rule, out: &mut RunDue) -> Result<(), Re
     Ok(())
 }
 
+/// A browser may be gone by the time a payout lands. This path cannot send anything.
+/// Each key has at most one withdrawal, including when trading allowed only a smaller amount.
+/// Check the venue outside the transaction and finish only the still-pending proposal.
+pub(super) fn reconcile(d: &Deps<'_>) -> Result<(), Refusal> {
+    let Some(source) =
+        d.w.pay_yourself
+            .realised
+            .as_ref()
+            .filter(|s| s.weekly_enabled())
+    else {
+        return Ok(());
+    };
+    let Some(rail) = d.t.partner.pay_in.as_ref() else {
+        return Ok(());
+    };
+    let batch = d.now().0.div_euclid(30_000).to_string();
+    let rows = super::with(d.store(), |c| {
+        c.query(
+            "SELECT m.user_id,m.move_key,m.owner,m.amount::text FROM bank.pay_yourself_moves m
+ JOIN bank.pay_yourself_rules r ON r.id=m.rule_id AND r.user_id=m.user_id
+ WHERE m.source='rule' AND m.status='prepared' AND r.earnings!='legacy' AND m.asset_id='USDC'
+ AND m.window_from=r.counted_from AND m.owner=r.earning_owner
+ ORDER BY hashtext(m.move_key || $1::text) LIMIT 12",
+            &[&batch],
+        )
+        .map_err(|e| pg(&e))
+    })?;
+    for row in rows {
+        let text = |i: usize| row.try_get::<_, &str>(i).map_err(|e| pg(&e));
+        let user = text(0)?;
+        let key = text(1)?;
+        let Some(receipt) = source.completed(user, key) else {
+            continue;
+        };
+        if receipt.owner != text(2)?
+            || !super::nonce_shape(&receipt.nonce)
+            || receipt.destination != rail.route(user)
+            || receipt.tx_hash.len() != 66
+            || !receipt
+                .tx_hash
+                .strip_prefix("0x")
+                .is_some_and(|hex| hex.bytes().all(|c| c.is_ascii_hexdigit()))
+            || receipt.amount <= Amount::ONE
+            || receipt.amount > amount_of(text(3)?)?
+            || receipt.amount.scaled() % 1_000_000_000_000 != 0
+        {
+            continue;
+        }
+        super::with(d.store(), |c| {
+            c.execute(&format!(
+   "UPDATE bank.pay_yourself_moves SET status='sent',amount=$4::text::numeric,venue_nonce=$5,sent_at={}
+    WHERE user_id=$1 AND move_key=$2 AND owner=$3 AND status='prepared' AND amount>=$4::text::numeric",at("$6")),
+   &[&user,&key,&receipt.owner,&format_amount(receipt.amount),&receipt.nonce,&d.now().0]).map_err(|e|pg(&e))
+        })?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -6,6 +6,7 @@ import { useLive } from '../../../base/use-live.ts';
 import type { PastPay } from '../../../plug/payday.ts';
 import { usePlug } from '../../columns/kit.tsx';
 import { Report } from './report.tsx';
+import { PracticePlan } from './plan.tsx';
 import './history.css';
 
 export default function History({ close, inline = false }: { close(): void; inline?: boolean }): JSX.Element {
@@ -31,7 +32,14 @@ export default function History({ close, inline = false }: { close(): void; inli
           </button>
         </nav>
       ) : null}
-      {other ? <Public /> : <Mine />}
+      {other ? (
+        <Public />
+      ) : (
+        <>
+          <Mine />
+          <PracticePlan />
+        </>
+      )}
     </>
   );
   if (inline) return <div className="pd-sheet">{body}</div>;
