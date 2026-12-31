@@ -1,8 +1,5 @@
 const q = L.page;
-await q.getByRole('button',{name:'They match. Connect for 1 hour'}).click(); await q.waitForTimeout(5000);
-globalThis.HANDLE = 'trader_2ac7a35787bc';
-const r = await rpc('tools/call',{name:'prepare_payment',arguments:{handle:HANDLE, amount:'50', asset:'USDC', membership:{code:CODE, every:'month', freeDays:0, chat:'telegram'}}});
-print(JSON.stringify(r).slice(0,300).replace(/0x[0-9a-f]+/gi,'0x…'));
-await q.waitForTimeout(9000);
-await L.snap('proposal');
-print(await look(q,1000));
+await q.getByRole('button',{name:'Look at the group'}).click(); await q.waitForTimeout(9000);
+await L.snap('checkout-one');
+print(q.url().replace(/pay\/[^.?]+/,'pay/CODE').replace(CODE,'CODE'));
+print(await look(q,1600));
