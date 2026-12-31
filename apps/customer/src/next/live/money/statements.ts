@@ -17,6 +17,15 @@ import { answer, pastFor, usesSpending } from './then';
 
 /** A correction that is gone again a moment later was a list that came late. So a new one waits this long, and until then what was told last stays. */
 const STANDS_MS = 20_000;
+/**
+ * A coin that no list explains counts at its price of now, so a correction with one in it moves by cents at every price. That is no news of a list: a
+ * month that waited for it stood still nearly always, and what the prices did meanwhile was called "Not listed yet" (1 Jan 2027, the beta).
+ */
+const BY_PRICE = dec('0.05')!;
+const isNear = (a: Dec, b: Dec): boolean => {
+  const apart = sub(dec(a)!, dec(b)!);
+  return apart <= BY_PRICE && -apart <= BY_PRICE;
+};
 interface Standing {
   /** Whose it is, and after which month. */
   readonly whose: string;
@@ -28,8 +37,8 @@ interface Standing {
 let standing: Standing | null = null;
 function standingNow(whose: string, corrected: Dec, value: readonly Statement[]): readonly Statement[] {
   const last = standing?.whose === whose ? standing : null;
-  const since = last?.other === corrected ? last.since : Date.now();
-  const waits = last && corrected !== '0' && corrected !== last.corrected && Date.now() - since < STANDS_MS;
+  const since = last && isNear(last.other, corrected) ? last.since : Date.now();
+  const waits = last && corrected !== '0' && !isNear(corrected, last.corrected) && Date.now() - since < STANDS_MS;
   standing = waits ? { ...last, other: corrected, since } : { whose, corrected, value, other: corrected, since };
   return standing.value;
 }
