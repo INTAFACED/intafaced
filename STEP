@@ -1,2 +1,2 @@
-await t.go('/money'); await page.waitForTimeout(4000); await t.snap('phone-money-after-on');
-return (await page.evaluate(()=>document.body.innerText)).slice(0,600).replace(/0x[0-9a-fA-F…]+/g,'[w]');
+await page.getByRole('button',{name:/^Savings/}).first().click(); await page.waitForTimeout(4000); await t.snap('phone-savings-check');
+return (await page.evaluate(()=>document.body.innerText)).slice(0,900);
