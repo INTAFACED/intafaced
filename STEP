@@ -1,3 +1,2 @@
 await t.snap('01-start');
-console.log((await kit.squash(page.locator('body'))).slice(0,2500));
-console.log(await kit.pressable(page));
+console.log((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,3000));
