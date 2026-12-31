@@ -9,6 +9,8 @@ P = [
     ('any other word goes', W, "direction === 'withdraw') ? null : 'lets fetch'", "direction === 'withdraw') ? null : null", RULE),
     ('the key goes', W, "if (act.is === 'key') return 'lets fetch';", "if (act.is === 'key') return null;", RULE),
     ('Spending counts as a payment', W, "pays.uncounted || intoSpending(userId, pays) ||", "pays.uncounted ||", RULE),
+    ('money that comes home waits', W, 'if (another !== undefined && (another !== null || own === 0n)) return another;', 'if (another) return another;', RULE),
+    ('coins beside money that comes home go', W, '(another !== null || own === 0n)', 'true', RULE),
     ('a swap back goes', W, "return !isOthers ? 'lets fetch'", "return !isOthers ? null", RULE),
     ('ending an order waits', W, "data === '0x' || endsOrders(wallet, data)", "data === '0x'", RULE),
     ('an order account may act as another', W, "one.value === 0n && !one.isDelegateCall && ", "one.value === 0n && ", RULE),
