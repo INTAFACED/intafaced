@@ -1,14 +1,10 @@
-const o = new URL(page.url()).origin; globalThis.o = o;
-await t.go('/my/get-paid'); await kit.wait(2000); await page.getByLabel('What you sell, and for how much').fill('Two hours $20'); await kit.wait(500);
-await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); await kit.wait(1500);
-const code = new URL(await page.getByRole('link', { name: 'See what they see' }).getAttribute('href'), o).pathname.split('/').pop(); globalThis.code = code;
-const b = await kit.another(); globalThis.b = b; const p = b.page; globalThis.p = p; print(await b.out(60));
-globalThis.hold = async (q, name) => { const el = q.getByRole('button', { name }).first(); await el.scrollIntoViewIfNeeded(); const r = await el.boundingBox(); await q.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await q.mouse.down(); await kit.wait(2600); await q.mouse.up(); };
-await p.goto(o + '/my/get-paid/buy-' + code); await kit.wait(4500); await globalThis.hold(p, /^Hold to/);
-await kit.wait(6000); await t.go('/my/get-paid'); await kit.wait(2500);
-const row = page.locator('button.gr-row', { hasText: 'Two hours' }).filter({ hasText: '$20' }).first(); await row.click(); await kit.wait(1500);
-print('RECEIPT', page.url(), (await page.locator('body').innerText()).slice(60, 700));
-await page.getByRole('button', { name: 'Give back', exact: true }).click(); await kit.wait(400);
-const f = page.getByLabel('How much goes back'); print('ALL', await page.locator('.gr-in p').last().innerText()); await f.fill('5'); await kit.wait(400); print('PART', await page.locator('.gr-in p').last().innerText()); await t.snap('ot-before');
-await globalThis.hold(page, /^Hold to give back/); await kit.wait(4000); await t.snap('ot-after'); print('AFTER', (await page.locator('.gr-main').innerText()), '|', (await page.locator('.gr-col').nth(1).innerText()));
-const t0 = Date.now(); let last = ''; while (Date.now() - t0 < 45000) { const x = (await page.locator('.gr-main').innerText()).replace(/\s+/g, ' '); if (x !== last) { print(((Date.now() - t0) / 1000).toFixed(0), x.slice(0, 420)); last = x; } await kit.wait(500); }
+const { o, p } = globalThis; const paid = page.url();
+await t.go('/my/get-paid'); await kit.wait(1500); await page.getByLabel('What you sell, and for how much').fill('Morning calls $8 a month'); await kit.wait(500);
+await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); await kit.wait(1200);
+const code = new URL(await page.getByRole('link', { name: 'See what they see' }).getAttribute('href'), o).pathname.split('/').pop();
+await p.goto(o + '/my/get-paid/buy-' + code); await kit.wait(4000); await p.getByRole('button', { name: '3 months', exact: true }).click(); await kit.wait(400); await globalThis.hold(p, 'Hold to join'); await kit.wait(6000);
+print('YES', (await p.locator('body').innerText()).slice(60, 700));
+const wait = (j) => { if (Array.isArray(j)) j.forEach(wait); else if (j && typeof j === 'object') { if (j.state === 'planned' && j.why === null) j.why = 'paused'; Object.values(j).forEach(wait); } return j; };
+await p.context().route('**/v1/**', async (r) => { try { const a = await r.fetch(); if (!/json/.test(a.headers()['content-type'] ?? '')) return r.fulfill({ response: a }); await r.fulfill({ response: a, json: wait(await a.json()) }); } catch { await r.continue().catch(() => undefined); } });
+await p.goto(o + '/my/get-paid'); await kit.wait(4500); await p.locator('button.gr-row', { hasText: 'Morning calls' }).first().click(); await kit.wait(1500); print('ROOM', (await p.locator('body').innerText()).slice(60, 700)); await p.screenshot({ path: 'ot-room.png' }).catch(() => undefined);
+const ph = await home('phone'); const q = ph.page ?? ph; await q.goto(paid); await kit.wait(5000); await ph.snap('ot-phone'); print('PHONE', await q.evaluate(() => [innerWidth, document.documentElement.scrollWidth]), (await q.locator('body').innerText()).slice(0, 400));
