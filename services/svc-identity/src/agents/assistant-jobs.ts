@@ -1,3 +1,4 @@
+import type { PayloadOf } from '@intafaced/events';
 import { createPublicKey, verify } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import {
@@ -37,6 +38,7 @@ type Row = {
   proposals: unknown;
   last_stamp: string;
   reviewed_test: string | null;
+  run_stopped: unknown;
 };
 function view(row: Row, version: string | null, now: number): AssistantJob {
   const state = row.ended_at ? 'ended' : row.ends_at.getTime() <= now ? 'expired' : version !== row.control_version ? 'locked' : 'open';
@@ -46,6 +48,7 @@ function view(row: Row, version: string | null, now: number): AssistantJob {
     until: row.ends_at.toISOString(),
     state,
     proposals: state === 'open' ? row.proposals : [],
+    ...(state === 'open' && row.run_stopped ? { stopped: row.run_stopped } : {}),
     ...(state === 'open' && row.reviewed_test && { reviewedTest: row.reviewed_test }),
   });
 }
@@ -81,6 +84,12 @@ export class AssistantJobs {
     private readonly enabled: boolean,
     private readonly canStart = false,
   ) {}
+  async stopped({ userId, runId, reason, endedAt }: PayloadOf<'strategyRunEnded'>): Promise<void> {
+    if (!this.canStart || runId[14] !== '8') return;
+    const stopped = { at: new Date(endedAt).toISOString(), reason };
+    await this.sql`UPDATE assistant_jobs SET run_stopped=${this.sql.json(stopped)} WHERE user_id=${userId} AND id=${runId}
+      AND reviewed_test IS NOT NULL AND run_stopped IS NULL AND ended_at IS NULL AND ends_at>clock_timestamp()`;
+  }
   async list(userId: string) {
     if (!this.enabled) return { enabled: false, jobs: [] };
     return this.sql.begin(async (tx) => {
@@ -101,7 +110,7 @@ export class AssistantJobs {
       const job = view(row, version, now);
       const idea = job.proposals.find((p) => p.tool === 'test');
       const limits = job.proposals.find((p) => p.tool === 'prepare_run');
-      if (!job.reviewedTest || !idea || !limits || Date.parse(limits.until) <= now) return null;
+      if (job.stopped || !job.reviewedTest || !idea || !limits || Date.parse(limits.until) <= now) return null;
       return { testId: job.reviewedTest, idea, limits };
     });
   }
@@ -116,7 +125,7 @@ export class AssistantJobs {
         const now = await clock(tx);
         const job = view(row, version, now);
         const { idea, limits, testId } = input.review;
-        if (job.state !== 'open' || Date.parse(limits.until) <= now) return unavailable;
+        if (job.stopped || job.state !== 'open' || Date.parse(limits.until) <= now) return unavailable;
         if (
           (job.reviewedTest && job.reviewedTest !== testId) ||
           ![idea, limits].every((slot) => job.proposals.some((old) => JSON.stringify(old) === JSON.stringify(slot)))
@@ -127,7 +136,7 @@ export class AssistantJobs {
       }
       if (input.action !== 'pair') {
         const id = input.action === 'end' ? input.id : null;
-        await tx`UPDATE assistant_jobs SET ended_at=clock_timestamp(),proposals='[]'::jsonb,reviewed_test=NULL
+        await tx`UPDATE assistant_jobs SET ended_at=clock_timestamp(),proposals='[]'::jsonb,reviewed_test=NULL,run_stopped=NULL
           WHERE user_id=${userId} AND (${id}::uuid IS NULL OR id=${id}) AND ended_at IS NULL`;
         return { ok: true, job: null };
       }

@@ -107,6 +107,24 @@ if (await postgresAvailable(url)) {
     expect(await local.review(b.id, id)).toBeNull();
     expect(await local.review(a.id, id)).toEqual(review);
     expect((await local.decide(a.id, { ...yes, review: { ...review, testId: 'version-8' } })).ok).toBe(false);
+    const endedAt = new Date().toISOString();
+    const event = {
+      userId: a.id,
+      runId: id,
+      reason: 'daily_loss' as const,
+      endedAt,
+      name: hostile,
+      endKey: 'end-' + id,
+      symbol: 'BTC-PERP',
+    };
+    await local.stopped({ ...event, userId: b.id });
+    expect(await local.review(a.id, id)).toEqual(review);
+    await local.stopped(event);
+    await local.stopped({ ...event, reason: 'strategy_failed' });
+    const status = await local.ask(proof({ tool: 'watch' }));
+    expect(status).toMatchObject({ ok: true, job: { stopped: { at: endedAt, reason: 'daily_loss' } } });
+    expect(JSON.stringify(status)).not.toContain(hostile);
+    expect(await local.review(a.id, id)).toBeNull();
     await local.decide(a.id, { action: 'stop' });
     expect(await local.review(a.id, id)).toBeNull();
   });
