@@ -1,29 +1,20 @@
 /** What goes on beside the trades of the account, read once for every screen, and the verdict "Can I walk away?" with it. */
-import { alsoOf, alsoWords, bareIdea } from '../base/also';
+import { alsoOf, alsoWords, bareIdea, kindOf } from '../base/also';
 import type { Known, Live } from '../plug';
-import type { AlonePart, AloneRun } from '../plug/alone';
 import type { Also } from '../plug/also';
 import type { FromWallet } from '../plug/from-wallet';
 import type { Pay } from '../plug/pay';
 import type { Leaving, Walk } from '../plug/waits';
-import { ideaAccounts } from './money/ideas';
+import { ideaAccounts, tradesAlone } from './money/ideas';
 import { owner, userId } from './services';
 import { derive, has, type Get } from './store';
 
 interface Parts {
-  readonly alone: Pick<AlonePart, 'runs'>;
   readonly fromWallet: Pick<FromWallet, 'here' | 'items'>;
   readonly pay: Pick<Pay, 'here' | 'items'>;
 }
-/** Their ideas. Somebody without one isn't asked for them every few seconds: the read of the total, once a minute, says that there is none. */
-export const ownIdeas = ({ runs }: Pick<AlonePart, 'runs'>): Live<readonly AloneRun[]> =>
-  derive<Known<readonly AloneRun[]>>((get) => {
-    const accounts = get(ideaAccounts);
-    return get(userId) === null || (has(accounts) && accounts.value.length === 0) ? { is: 'known', value: NONE, at: 0 } : get(runs);
-  });
-const NONE: readonly AloneRun[] = [];
 const NOTHING: Also = { ideas: [], orders: [], pays: [], unread: [], coming: false };
-export function createAlso({ alone, fromWallet, pay }: Parts): Live<Also> {
+export function createAlso({ fromWallet, pay }: Parts): Live<Also> {
   let last: { readonly said: string; readonly value: Also } | null = null;
   return derive<Known<Also>>((get: Get) => {
     if (get(userId) === null) return { is: 'known', value: NOTHING, at: 0 };
@@ -36,7 +27,7 @@ export function createAlso({ alone, fromWallet, pay }: Parts): Live<Also> {
     };
     const wallet = get(owner).address !== null && at(fromWallet.here);
     const value = alsoOf({
-      ...(none ? {} : { runs: get(alone.runs) }),
+      ...(none ? {} : { runs: get(tradesAlone) }),
       ...(wallet ? { orders: get(fromWallet.items) } : {}),
       ...(at(pay.here) ? { pays: get(pay.items) } : {}),
     });
@@ -53,7 +44,7 @@ export function walkBeside(walk: Walk | undefined, also: Also): Walk | undefined
   const bare = bareIdea(also);
   // A trade of their own that needs them comes first: this one is said once that is repaired.
   if (bare && walk.is !== 'not yet')
-    return { is: 'not yet', words: 'Not yet', line: `Your idea holds ${bare.coin}, and nothing protects it.`, fix: null };
+    return { is: 'not yet', words: 'Not yet', line: `Your ${kindOf(bare.run)} holds ${bare.coin}, and nothing protects it.`, fix: null };
   if (walk.is !== 'go') return walk;
   if (also.unread[0]) return { is: 'cant tell', words: 'I can’t tell', line: `${also.unread[0]} can’t be read right now.`, fix: null };
   return also.coming ? undefined : walk;

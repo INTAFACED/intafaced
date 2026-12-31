@@ -856,12 +856,27 @@ export class SignalRuns {
       const mostInMarket = wish.inMarket ? mul(wish.inMarket.part, min(wish.inMarket.of, own.equity), 'floor') : undefined;
       const judge = (
         { ofRun, ...reserved }: Reserved,
-        { notional, lossAtStop: loss, setAside, alone }: Pick<typeof plan, 'notional' | 'lossAtStop' | 'setAside' | 'alone'>,
+        {
+          notional,
+          lossAtStop: loss,
+          stopAt,
+          setAside,
+          alone,
+        }: Pick<typeof plan, 'notional' | 'lossAtStop' | 'stopAt' | 'setAside' | 'alone'>,
       ) =>
         openingRefusal(
           held.limits,
           { run, person: personFigures, reserved: { ...reserved, ofRun: ofRun.map(behind) } },
-          { symbol: wish.symbol, notional, lossAtStop: loss, setAside, marketLeverage: plan.marketLeverage, mostInMarket, alone },
+          {
+            symbol: wish.symbol,
+            notional,
+            lossAtStop: loss,
+            stop: stopAt,
+            setAside,
+            marketLeverage: plan.marketLeverage,
+            mostInMarket,
+            alone,
+          },
         );
       const seen: { reserved: Reserved | null } = { reserved: null };
       const admitted = await this.store.admitOpening(order, person, {
@@ -956,6 +971,7 @@ export class SignalRuns {
       size: count,
       notional: mul(count, most, 'ceil'),
       lossAtStop: lossAtStop({ size: count, from: price, stop, feeBps: { entry, exit } }),
+      stopAt: { isLong: side === 'buy', size: count, at: stop },
       setAside: marginMode === 'cross' ? undefined : setAsideFor(mul(count, most, 'ceil'), leverageBps, entry),
       alone: marginMode === 'cross' ? null : standsAlone(market, { side, size: count, price, reference: mid, stop, leverageBps }, there),
     });

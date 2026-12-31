@@ -289,6 +289,7 @@ const exposureOf = (o: SignalOrder): Exposure => ({
   symbol: o.symbol,
   notional: notionalOf(o),
   lossAtStop: o.lossAtStop ?? ZERO,
+  ...(o.stopPrice !== null && { stop: { isLong: o.side === 'buy', size: o.size, at: o.stopPrice } }),
 });
 const SCALE = parseAmount('1');
 /** Rounded up, like every figure that uses room. */

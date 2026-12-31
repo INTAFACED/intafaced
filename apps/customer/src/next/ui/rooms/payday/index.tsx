@@ -1,8 +1,39 @@
 import { lazy, Suspense, useState, type JSX } from 'react';
-import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { useLive } from '../../../base/use-live.ts';
+import { useCovered } from '../../../base/veil.ts';
+import type { Known, Live } from '../../../plug.ts';
+import type { PaydayPlan } from '../../../plug/payday.ts';
+import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import './payday.css';
 
 const History = lazy(() => import('./history.tsx'));
+
+const QUESTION = 'Would rent be covered?';
+
+/** The bank lists open bills first, earliest due first. Read its reservation without taking it off Spending again. */
+export function paydayLine(current: Known<PaydayPlan>, now: number): string {
+  if (current.is !== 'known') return current.is === 'old' ? 'Checking payday…' : QUESTION;
+  if (!current.value.weekly) return QUESTION;
+  const { bills = [], moves, rule } = current.value;
+  const late = bills.find((bill) => !['cancelled', 'paid'].includes(bill.stage) && Date.parse(bill.dueAt) <= now);
+  if (late) {
+    if (late.stage === 'cancelling') return late.name + ' · checking release';
+    if (late.stage === 'waiting') return late.name + ' · past due';
+    return late.name + ' · awaiting receipt';
+  }
+  const held = bills.find((bill) => bill.stage === 'reserved');
+  if (held) return held.name + ' · ' + cash(held.amount) + ' set aside';
+  if ((rule?.earnings === 'share' || rule?.earnings === 'fixed') && moves.some((m) => m.source === 'rule' && m.status === 'prepared'))
+    return 'Review payday';
+  const waiting = bills.find((bill) => bill.stage === 'waiting' || bill.stage === 'checking');
+  if (waiting) return waiting.name + (waiting.stage === 'checking' ? ' · checking reserve' : ' · awaiting reserve');
+  return QUESTION;
+}
+
+function Now({ from }: { from: Live<PaydayPlan> }): JSX.Element {
+  const current = useLive(from);
+  return <span>{useCovered(paydayLine(current, Date.now()))} ›</span>;
+}
 
 export function Payday({ inline = false }: { inline?: boolean }): JSX.Element | null {
   const plug = usePlug();
@@ -12,7 +43,7 @@ export function Payday({ inline = false }: { inline?: boolean }): JSX.Element | 
   const label = (
     <>
       <strong>Pay yourself</strong>
-      <span>Would rent be covered? ›</span>
+      {plug.mode === 'practice' && plug.payPlan && plug.editPayday ? <Now from={plug.payPlan} /> : <span>{QUESTION} ›</span>}
     </>
   );
   if (inline)
