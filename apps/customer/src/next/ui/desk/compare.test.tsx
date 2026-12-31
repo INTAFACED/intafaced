@@ -111,8 +111,10 @@ const partial = <T,>(fields: Partial<T>) => fields as T,
       groups: [],
     }),
   board = cell(figures(COINS.map(([, , day]) => day))),
+  scope = cell<string | null>(known('first')),
   plug = partial<Plug>({
     mode: 'test',
+    noticeScope: scope,
     who: cell<Who>(known(partial<Who>({ as: 'person', name: 'Test' }))),
     markets: cell<readonly Market[]>(
       known(
@@ -164,6 +166,7 @@ let root: Root;
 beforeEach(async () => {
   localStorage.clear();
   vi.clearAllMocks();
+  scope.set(known('first'));
   board.set(figures(COINS.map(([, , day]) => day)));
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
@@ -221,6 +224,62 @@ test('Search returns the keyboard to the same chart only while it still shows th
   expect(field()).toBeNull();
   expect(document.activeElement).not.toBe(canvas);
 });
+
+const size = () => document.querySelector<HTMLInputElement>('[data-label="Size"] input')!;
+function beginSize() {
+  const panel = document.createElement('section');
+  panel.className = 'ticket';
+  panel.dataset.market = 'BTC-PERP';
+  panel.innerHTML = '<form class="orderForm"><label data-label="Size"><input inputmode="decimal"></label></form>';
+  document.querySelector('.workArea')!.append(panel);
+  const input = size();
+  input.value = '12345';
+  input.focus();
+  return input;
+}
+
+// Catches: Escape dropping the cursor from the draft, or replacing the entire number on the next keystroke.
+test('Escape restores the ticket selection and caret without changing the draft', async () => {
+  const input = beginSize();
+  for (const [start, end] of [
+    [1, 4],
+    [2, 2],
+  ] as const) {
+    input.setSelectionRange(start, end, 'backward');
+    await search('');
+    input.setSelectionRange(0, 0);
+    await press('Escape');
+    expect(document.activeElement === input).toBe(true);
+    expect(input.value).toBe('12345');
+    expect([input.selectionStart, input.selectionEnd]).toEqual([start, end]);
+    if (start !== end) expect(input.selectionDirection).toBe('backward');
+  }
+  expect(reviews).not.toHaveBeenCalled();
+});
+
+// Catches: putting the next number in a different draft or taking focus from an explicit destination.
+test.each(['listing', 'account', 'replaced', 'value', 'hidden', 'label', 'destination'])(
+  'Search leaves the old ticket alone after a change of %s',
+  async (why) => {
+    const input = beginSize();
+    if (why === 'destination') {
+      await compares();
+      await act(async () => button('Open BTC').click());
+    } else {
+      await search('');
+      if (why === 'listing') input.closest<HTMLElement>('.ticket')!.dataset.market = 'ETH-PERP';
+      if (why === 'account') await act(async () => scope.set(known('second')));
+      if (why === 'replaced') input.replaceWith(input.cloneNode());
+      if (why === 'value') input.value = '678';
+      if (why === 'hidden') input.closest<HTMLElement>('.ticket')!.hidden = true;
+      if (why === 'label') input.closest<HTMLElement>('[data-label]')!.dataset.label = 'Close';
+      await press('Escape');
+    }
+    expect(field()).toBeNull();
+    expect(document.activeElement?.closest('.ticket')).toBeNull();
+    expect(input.value).toBe(why === 'value' ? '678' : '12345');
+  },
+);
 
 // Catches: restoring an independent chart over an explicit destination from Search.
 test('opening a comparison result leaves the keyboard off the old chart', async () => {
