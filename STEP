@@ -1,4 +1,6 @@
-await page.getByRole('button', { name: 'Open your ideas' }).click();
-await page.waitForTimeout(5000);
-await t.snap('ideas');
-return (await page.locator('body').innerText()).slice(0,900) + '\n---URL ' + page.url() + '\n' + await kit.pressable(page);
+await page.getByRole('button', { name: 'See how it does' }).click();
+await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Stop it', exact: true }).click();
+await page.waitForTimeout(6000);
+await t.snap('stopped');
+return (await page.locator('body').innerText()).slice(0,1200) + '\n---\n' + await kit.pressable(page);
