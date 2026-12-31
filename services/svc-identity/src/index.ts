@@ -151,6 +151,7 @@ import { installApiKeyRequestSignExchange, parseRequestSignWindow } from './auth
 import { createDeveloperKeysRouter } from './developer-keys-router.js';
 import { createAssistantRouter } from './agents/assistant-router.js';
 import { AssistantJobs } from './agents/assistant-jobs.js';
+import { followStops } from './agents/assistant-notices.js';
 import { parseApiKeyCapByTier, parsePortfolioKeyCap, parseApiKeyIdleExpirySeconds, passkeyMintRule } from './auth/developer-keys.js';
 import { parseDeveloperRoles } from './auth/developer-team.js';
 import { installApiKeyRateExchange, parseRatePolicy } from './auth/api-rate-limits.js';
@@ -688,7 +689,10 @@ const embeddedWalletMaker = turnkeyFromSettings({
 const embeddedWalletRoute = embeddedWalletRouteFromSettings(env.IDENTITY_EMBEDDED_WALLET_WALKERS, env.IDENTITY_EMBEDDED_WALLET_OWNER_WALK);
 const assistantJobs = new AssistantJobs(sql, testNetworksAllowed(), isExplicitDevOrTest(process.env.APP_ENV));
 const assistantEnd = isExplicitDevOrTest(process.env.APP_ENV)
-  ? await bus.subscribe('strategyRunEnded', (notice) => assistantJobs.stopped(notice), { durable: 'identity-assistant-ended' })
+  ? followStops(
+      () => bus.subscribe('strategyRunEnded', (notice) => assistantJobs.stopped(notice), { durable: 'identity-assistant-ended' }),
+      () => app.log.warn('assistant.waiting_for_trade'),
+    )
   : null;
 const inlineSchema1 = z.object({ email: z.string().nullable() }).array();
 
