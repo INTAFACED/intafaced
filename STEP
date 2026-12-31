@@ -1,12 +1,5 @@
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('tab',{name:'People'}).click(); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:/Sending from trading costs/}).click(); await page.waitForTimeout(2000);
-const all0 = await page.locator('body').innerText();
-await page.getByRole('textbox',{name:'To'}).last().fill('0x1111111111111111111111111111111111111111').catch(()=>{});
-await page.getByRole('textbox',{name:'Amount $'}).last().fill('5').catch(()=>{}); await page.waitForTimeout(2000);
-await t.snap('send-off-form')
-const p = JSON.stringify(await kit.pressable(page)).slice(-500)
-const rv = page.getByRole('button',{name:/^Review/}).last(); if (await rv.count() && await rv.isEnabled()) { await rv.click(); await page.waitForTimeout(5000); }
-await t.snap('send-off-review')
-const all = await page.locator('body').innerText();
-return p+'\n----\n'+all.split('\n').filter(l=>/stop|payment|hold to|send|frozen/i.test(l)).join('\n').slice(0,1200)
+await page.getByRole('button',{name:'0x1111…1111 once'}).click().catch(e=>0); await page.waitForTimeout(3000);
+await t.snap('send-off-picked')
+const p = JSON.stringify(await kit.pressable(page)).slice(-450)
+const main = await page.locator('body').innerText()
+return p+'\n----\n'+main.slice(main.indexOf('Your wallet\nTrading')-200, main.indexOf('Your wallet\nTrading')+600)
