@@ -1,2 +1,8 @@
-await page.waitForTimeout(8000); await t.snap('l-tao-daily');
-const y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(y.slice(y.indexOf('New idea')).slice(0,200), ' KEPT:', (y.match(/Kept back \| [^|]*/)||[''])[0]);
+page.setDefaultTimeout(8000);
+const read = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+await page.getByRole('button', { name: 'No, change the words' }).click(); await page.waitForTimeout(2000);
+await page.locator('textarea').first().fill("Buy NEAR on the daily chart when the 14 RSI falls below 45, sell when it rises above 55, stop at 8%"); await page.waitForTimeout(1000);
+await page.getByRole('button', { name: 'Read it back to me' }).click(); await page.waitForTimeout(4000);
+await page.getByRole('button', { name: 'Yes, test this' }).click();
+for (let i = 0; i < 70; i++) { await page.waitForTimeout(1000); if (await page.locator('.lab-next button').count()) break; }
+await page.waitForTimeout(2000); await t.snap('l-near-daily'); const y = await read(); print(y.slice(y.indexOf('New idea')).slice(0,200), ' NEW DAYS:', (y.match(/On new days\? \| [^|]*/)||[''])[0]);
