@@ -1,19 +1,8 @@
-const L = t.page;
-for (const p of t.browser.contexts().flatMap(c=>c.pages())) { if (/\/pay\//.test(p.url()) && (await p.locator('body').innerText()).includes('nothing more is charged')) { const x=await p.locator('body').innerText(); const i=x.indexOf('Stopped.'); print('MEMBER LATER:', x.slice(i, i+200)); } }
-await t.ctx.grantPermissions(['clipboard-read','clipboard-write']);
-await L.bringToFront();
-await L.getByRole('button',{name:/Their link|Copy it by hand|Copied/}).last().click(); await L.waitForTimeout(800);
-const u = new URL(await L.evaluate(()=>navigator.clipboard.readText()));
-const origin = new URL(L.url()).origin;
-const ctx = await t.browser.newContext({viewport:{width:390,height:844}, hasTouch:true, isMobile:true, ignoreHTTPSErrors:true, reducedMotion:'reduce'});
-const m = await ctx.newPage();
-await m.goto(origin + u.pathname + u.search); await m.bringToFront(); await m.waitForTimeout(8000);
-const body = async () => { const x = await m.locator('body').innerText(); const i=x.indexOf('Network fee'); return x.slice(i, i+600); };
-const press = async (name) => { const b=m.getByRole('button',{name}); await b.first().click({force:true}); };
-print('phone address keeps ?for=', m.url().includes('for='));
-await press(/Use a wallet made here/); await m.waitForTimeout(10000); print('BEFORE SIGN:', await body());
-await press('Sign and join'); await m.waitForTimeout(25000); print('SIGNED:', await body());
-await press('Stop'); await m.waitForTimeout(3000); print('ASKS:', (await body()).match(/Stop it\?[^\n]*/)?.[0]);
-await press('Stop it'); await m.waitForTimeout(20000); print('STOPPED:', await body());
-print('sideways scroll', await m.evaluate(()=>document.documentElement.scrollWidth-innerWidth));
-await L.bringToFront();
+for (const p of t.browser.contexts().flatMap(c=>c.pages())) { if (/\/pay\//.test(p.url())) { const x=await p.locator('body').innerText(); const i=x.indexOf('Stopped.'); if(i>=0) print('MEMBER NOW:', x.slice(i, i+130).replace(/\n+/g,' / ')); } }
+const L = t.page; await L.bringToFront();
+if (await L.getByRole('button',{name:'← Get paid'}).count()) { await L.getByRole('button',{name:'← Get paid'}).click(); await L.waitForTimeout(3000); }
+await L.getByRole('button',{name:/Take a payment/}).click(); await L.waitForTimeout(4000);
+await t.snap('till');
+let x = await L.locator('body').innerText(); print(x.slice(x.indexOf('Desk'), x.indexOf('Desk')+600));
+print('BUTTONS', await L.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).join(' | ').slice(0,500)));
+print('inputs', JSON.stringify(await L.locator('input:visible').evaluateAll(a=>a.map(e=>[e.getAttribute('aria-label'),e.value]))));
