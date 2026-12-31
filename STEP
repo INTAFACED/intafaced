@@ -1,2 +1,3 @@
-console.log('hello', page.url());
-return (await page.locator('body').innerText()).slice(0,3000);
+const main = async () => (await page.locator('body').innerText()).split('Everything you can do').join('|').slice(0,3500);
+await t.go('/pay'); await t.draws(30); console.log('== PAY', page.url(), await main());
+console.log(await kit.pressable(page));
