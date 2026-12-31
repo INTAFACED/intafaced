@@ -1,6 +1,1 @@
-await t.go('/lab');
-await page.waitForTimeout(2000);
-console.log(page.url());
-console.log((await page.locator('body').innerText()).slice(0,2500));
-console.log(await kit.pressable(page));
-await t.snap('lab');
+return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,3000);
