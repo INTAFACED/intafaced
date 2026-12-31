@@ -1,21 +1,2 @@
-const inputs = page.locator('input:visible');
-const out={};
-const run = async (label, press) => {
-  await page.evaluate(() => { window.__t = {}; });
-  const n=[]; const h = r => { if (r.method()==='POST' && /venue\/submit/.test(r.url())) n.push(1); }; page.on('request',h);
-  const start = await page.evaluate(()=>performance.now());
-  await press();
-  await page.waitForTimeout(6000);
-  const tt = await page.evaluate(()=>window.__t); page.off('request',h);
-  const b = await page.locator('body').innerText();
-  out[label]={placedMs: tt.placed && Math.round(tt.placed-start), submits:n.length, line: b.match(/[^\n]*(Placed|Bought|Sold)[^\n]*(\n[^\n]*){0,2}/)?.[0], count: b.match(/Positions\n?\s*\d+\n?Open orders\n?\s*\d+/)?.[0]};
-};
-// fills at once: a limit above the price
-await inputs.nth(0).fill('52000'); await page.waitForTimeout(1200);
-await run('filled', async () => { await page.getByRole('button',{name:/Buy [\d.]+ BTC now/}).first().click(); });
-await t.snap('desk-oneclick-bought');
-// a row of the order book, far enough to rest
-await inputs.nth(0).fill('50000'); await page.waitForTimeout(800);
-await run('book', async () => { await page.mouse.click(1074, 604); });
-await t.snap('desk-oneclick-book');
-return out;
+await t.snap('desk-oneclick-now');
+const b = await page.locator('body').innerText(); return b.slice(b.indexOf('Buy / Long'), b.indexOf('Slippage'));
