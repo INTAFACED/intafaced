@@ -1,6 +1,14 @@
-const p = globalThis.mine;
-await p.locator('.k-in').getByRole('button',{name:'Switch it off'}).click(); await p.waitForTimeout(6000);
-const hold = p.locator('.k-in').getByRole('button',{name:/Hold/});
-if (await hold.count()) { await hold.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter'); await p.waitForTimeout(12000); }
-print((await p.locator('.k-list').innerText()).replace(/\n/g,' | '));
-const before = globalThis.calls.slice(0,3); print(before.map((x)=>x[0]+' '+x[1].slice(0,160)+' '+(x[2]??'').slice(0,80)+' '+x[3]));
+const p = globalThis.mine; let auth = null, at = null, chainId = null;
+p.on('request', (r) => { if (r.url().includes('protectedAccount.')) auth = r.headers().authorization; });
+p.on('response', async (r) => { if (r.url().includes('protectedAccount.followed')) { const x = await r.json().catch(()=>null); const a = (Array.isArray(x)?x[0]:x)?.result?.data?.accounts?.[0]; if (a) { at = a.account; chainId = a.chainId; } } });
+await p.reload(); await p.waitForTimeout(6000);
+print([!!auth, chainId, !!at]);
+const out = await p.evaluate(async ([auth, account, chainId]) => { const r = await fetch('/api/protocol/trpc/protectedAccount.unfollow', { method: 'POST', headers: { authorization: auth, 'content-type': 'application/json' }, body: JSON.stringify({ chainId, account }) }); return [r.status, (await r.text()).slice(0,200)]; }, [auth, at, chainId]);
+print(out);
+await p.addInitScript(() => { Object.defineProperty(window, 'ethereum', { configurable: false, get: () => undefined, set() {} }); window.addEventListener('eip6963:announceProvider', (e) => e.stopImmediatePropagation(), true); });
+await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (/main-key|protected|wallet|wagmi|connector/i.test(k)) localStorage.removeItem(k); });
+await p.goto('https://app.local-test.invalid/uc/account?kept=protect'); await p.waitForTimeout(8000);
+print('--- forgotten, no wallet'); print((await p.locator('.k-set').first().innerText()).slice(0,900));
+await p.screenshot({ path: 'x.png' }).catch(()=>0);
+await p.getByRole('button',{name:'My main key is on this device'}).first().click(); await p.waitForTimeout(9000);
+print('--- found'); print((await p.locator('.k-set').first().innerText()).slice(0,700));
