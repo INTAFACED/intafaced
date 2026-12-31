@@ -5,17 +5,10 @@ import {
   BANK_CARDS_PARTNER_HELD,
 } from '@intafaced/contracts/bank-cards-procedures';
 import { BANK_CARDS_ISSUE } from '@intafaced/contracts/bank-cards-2-procedures';
-import { z } from 'zod';
+import { cardFinish as finish } from '@intafaced/contracts/bank-cards-procedures';
 import type { RoomDeps } from '../index.ts';
 import type { CardPart } from '../../../plug/rooms/card.ts';
 
-const finish = z.object({
-  image: z
-    .string()
-    .max(1400000)
-    .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/)
-    .nullable(),
-});
 export function createCard({ userId, api, again }: RoomDeps): CardPart {
   const signed = () => {
     const id = userId.read();
