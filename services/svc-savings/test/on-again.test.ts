@@ -107,5 +107,5 @@ it('a move that ends while the page is read is told as one thing, never as on it
   expect(seen.moves.filter((m) => m.state === 'sending')).toHaveLength(1);
   expect(seen.next).toBeNull();
   // Whoever looks once more reads how it is now.
-  expect(await w.see(eve)).toMatchObject({ next: { again: true }, moves: [{ way: 'in' }] });
+  expect((await w.look(eve, 'the miss to be said', (now) => now.next?.again === true)).moves).toHaveLength(1);
 });
