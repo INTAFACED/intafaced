@@ -1,11 +1,4 @@
-await t.go('/money'); await t.close('SOL'); await t.go('/money'); await page.waitForTimeout(3000);
-const out=[]; let off=0, n=0;
-for (let i=0;i<40;i++) {
-  const s = await page.evaluate(() => document.body.innerText);
-  const a = s.match(/needs? \$([\d,]+\.\d\d) more behind/)?.[1];
-  const k = [...s.matchAll(/Kept back\s+\$([\d,]+\.\d\d)/g)].map(m=>m[1]);
-  n++;
-  if (a && k.some(x=>x!==a)) { off++; out.push(`sentence ${a} kept ${[...new Set(k)].join('/')}`); if (off===1) await t.snap('gh-cent-off'); }
-  await page.waitForTimeout(1700);
-}
-return `samples ${n}, off ${off}\n` + out.join('\n');
+t = await home('phone'); await t.go('/money'); await page.waitForTimeout(3000);
+await t.snap('gh-phone-two');
+const s = await page.evaluate(() => document.body.innerText);
+return s.split('\n').filter(l=>/needs? .*behind|auto-sell|Kept back|^\$[\d,]+\.\d\d$|can leave|can go|Trading/i.test(l)).join(' | ') + '\nPRESS: ' + await kit.pressable(page);
