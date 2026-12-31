@@ -130,22 +130,6 @@ export function registerRoutes(server: FastifyInstance, app: App, example: Pick<
   written(call.CARD_SETTLE, async ({ req, input }) => (bank(req), cards.settle(app, input)));
   written(call.CARD_BACK, async ({ req, input }) => (bank(req), cards.back(app, input)));
 
-  const { serviceVerifier: verifier, s2sMode: mode } = s2sFromEnv(settings, 'svc-get-paid');
-  /** Whose signature it is, and never what the call says. */
-  const bank = (req: FastifyRequest): void => {
-    const { service } = verifyServiceRequest(req, {
-      verifier,
-      mode,
-      legacySecret: settings.INTERNAL_SERVICE_SECRET,
-      bodyBindMode: 'require',
-    });
-    if (service !== 'svc-bank') throw new Refusal('get_paid.service_only', 'Only whoever keeps the cards can ask this.');
-  };
-  // These wait for nobody by name: each takes the turn of its sale in the database.
-  written(call.CARD_HOLD, async ({ req, input }) => (bank(req), cards.hold(app, input)));
-  written(call.CARD_SETTLE, async ({ req, input }) => (bank(req), cards.settle(app, input)));
-  written(call.CARD_BACK, async ({ req, input }) => (bank(req), cards.back(app, input)));
-
   serve(call.PRACTICE_DOLLARS, ({ input }) => practice().dollars(lowerHex(input.wallet), input.amount));
   serve(call.PRACTICE_PEOPLE, async ({ req, params }) => {
     const town = practice();

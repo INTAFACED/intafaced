@@ -101,6 +101,7 @@ export interface PaymentRow {
   readonly sent_at: Date | null;
   readonly was_sent: boolean;
   readonly excused_at: Date | null;
+  readonly left_units: string | null;
   readonly problem: string | null;
   readonly created_at: Date;
 }

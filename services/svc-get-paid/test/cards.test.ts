@@ -108,7 +108,7 @@ describe('a sale that is paid by card', () => {
     expect(twice.map((one) => one.back)).toEqual(['1.25', '1.25']);
     expect(await no(call.CARD_BACK, { ...part, amount: '1.26' })).toBe('409 get_paid.id_used');
     expect(await no(call.CARD_BACK, back(`b2-${ref}`, '3.26'))).toBe('409 get_paid.more_than_came');
-    const asked = { params: { id: payment }, body: { id: randomUUID(), amount: '1' } };
+    const asked = { params: { id: payment }, body: { id: randomUUID(), amount: '1', left: '4.5' } };
     expect(await w.no(maya, call.BACKS_CREATE, asked)).toBe('409 get_paid.over');
     expect((await card(call.CARD_BACK, back(`b3-${ref}`, '3.25'))).back).toBe('4.5');
     const { offer, came } = await readSale(maya, code);
