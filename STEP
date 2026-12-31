@@ -1,13 +1,2 @@
-const g = L.page; const d = g.getByRole('dialog').first(); await kit.price('ETH', 1640);
-if (!(await d.getByRole('button', { name: /^Confirm/ }).count())) { await g.keyboard.press('Escape'); await g.locator('form:visible').first().getByRole('button', { name: /^Review/ }).first().click(); await g.waitForTimeout(4000); }
-await d.getByRole('button', { name: /^Confirm/ }).first().click(); await g.waitForTimeout(7000);
-print((await d.innerText().catch(() => 'closed')).slice(0, 250));
-print((await kit.venueBook(user)).orders.map((o) => [o.origin, o.amount, o.trigger?.price, o.trigger?.trail?.retracement ?? ''].join(' ')));
-await g.keyboard.press('Escape');
-const p = await home('phone'); globalThis.P = p; const h = p.page; h.setDefaultTimeout(30000); await h.waitForTimeout(4000); await kit.price('ETH', 1640);
-await h.getByRole('button', { name: /ETH|Ethereum/ }).first().click(); await h.waitForTimeout(4000);
-await h.getByRole('button', { name: /^Target/ }).first().click(); await h.waitForTimeout(3500);
-await p.snap('phone-stand');
-await h.getByLabel('Target 1, how much it closes').fill('33.33'); await h.waitForTimeout(1500);
-await p.snap('phone-third');
-print((await h.locator('[role=dialog]:visible').last().innerText().catch(() => '')).slice(0, 600));
+const h = P.page;
+print(await h.locator('.targetLine label').evaluateAll((x) => x.slice(0, 2).map((e) => { const c = getComputedStyle(e); return [c.display, c.alignItems, c.padding, e.getBoundingClientRect().y, ...[...e.children].map((k) => { const s = getComputedStyle(k), r = k.getBoundingClientRect(); return [k.tagName, s.position, s.margin, s.height, s.lineHeight, s.alignSelf, r.y, r.height].join(' '); })]; })));
