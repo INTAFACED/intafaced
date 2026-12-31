@@ -351,7 +351,7 @@ export const FIXES: readonly Fix[] = [
   },
   {
     // "Momentum is above 5", with no length. "Below 5" would be a rise of less than that, which no sentence of the lab says.
-    is: /\b(?:(?:the|its|price) )*(?:momentum|roc|rate of change) (?:is )?(?:(?:above|over|>) (\d+(?:\.\d+)?)|(?:below|under|<) (?:minus|-) ?(\d+(?:\.\d+)?))(?: percent)?(?![\d.]| (?:day|hour|bar|week|month|ema|sma|ma)\b)(?= |$)/,
+    is: /\b(?:(?:the|its|price) )*(?:momentum|roc|rate of change) (?:is )?(?:(?:above|over|>) (?:up )?(\d+(?:\.\d+)?)|(?:below|under|<) (?:minus |down |-)(\d+(?:\.\d+)?))(?: percent)?(?![\d.]| (?:day|hour|bar|week|month|ema|sma|ma)\b)(?= |$)/,
     to: ([, up, down = '']) =>
       Number(up ?? down) === 0
         ? []
