@@ -29,6 +29,7 @@ import {
 } from '../core';
 import { OwnHere, ownHere, ownSays } from './own-here';
 import { FROM, fromOf, useBigger } from './tape-from';
+import { OneClick } from '../one-click';
 import { PriceStudy, usePricePoint } from './PriceStudy';
 import { Head } from '../look';
 import { fit, useFinish, whole } from '../look/finish';
@@ -271,6 +272,7 @@ export function Book({ m }: { m: Market }) {
   }
   return (
     <>
+      <OneClick part="book" price={study.point?.price ?? null} m={m} />
       <div className={'level labels' + (tight ? ' tight' : '')}>
         Price<span>Size</span>
         <span>Total</span>

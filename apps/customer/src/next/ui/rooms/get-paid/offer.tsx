@@ -8,7 +8,7 @@ import { known } from '../../columns/trail.ts';
 import { squareCode } from '../../you/qr.ts';
 import { Letter, Sum } from '../family.tsx';
 import { CameRow, Copy, No, useGo, useHere } from './kit.tsx';
-import { memberSays } from './says.ts';
+import { isExample, memberSays } from './says.ts';
 
 export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Morning }): JSX.Element {
   const { engine, Box, to } = useHere(),
@@ -39,7 +39,7 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
             <Link url={url} />
           )}
           {o.state === 'closed' ? <p className="rk-note">Its link takes nobody new. Whoever is a member stays one.</p> : null}
-          {open && morning.practice ? <People offer={o} /> : null}
+          {open && morning.practice && isExample(o) ? <People offer={o} /> : null}
         </Box>
       </div>
       <div className="gr-col">
@@ -89,7 +89,7 @@ function Square({ rows }: { rows: Rows }): JSX.Element {
     </svg>
   );
 }
-/** Where the money isn't real: made-up people who come by this link. */
+/** Where the money isn't real: made-up people who come by the link of the example, and by no other. */
 function People({ offer }: { offer: Offer }): JSX.Element {
   const { engine } = useHere(),
     { busy, no, run } = useGo(),
@@ -97,7 +97,9 @@ function People({ offer }: { offer: Offer }): JSX.Element {
   return (
     <div className="gr-try">
       <p className="rk-note">
-        {came === null ? 'See how it goes before you share it.' : `${came} made-up people are on their way. Watch them arrive.`}
+        {came === null
+          ? 'Made-up people buy it, get into the group and stand in your list.'
+          : `${came} made-up people are on their way. Watch them arrive.`}
       </p>
       <button
         type="button"
@@ -105,7 +107,7 @@ function People({ offer }: { offer: Offer }): JSX.Element {
         disabled={busy}
         onClick={() => void run(() => engine.practice.people(offer.id)).then((n) => n !== null && say(n))}
       >
-        {busy ? 'One moment' : 'Let made-up people buy it'}
+        {busy ? 'One moment' : 'Let them in'}
       </button>
       <No words={no} />
     </div>

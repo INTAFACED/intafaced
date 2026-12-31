@@ -47,6 +47,12 @@ describe('SqlVenueAlgoStore on Postgres (trade.user_venue_algo_orders)', () => {
     await db?.drop();
   });
 
+  it('recovers the exact spread stop and closing price limit from a fresh store', async () => {
+    const stop = { trigger: a('49000.25'), worst: a('47000') };
+    const started = await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000ab', 'spread-2', { spreadBps: 50, stop }));
+    expect((await new SqlVenueAlgoStore(db!.sql).get(USER, started.id))?.stop).toEqual(stop);
+  });
+
   it('a start racing its settlement can only leave the order it reported, or no order and no late start', async () => {
     const spread = row('aaaaaaaa-0000-4000-8000-0000000000aa', 'spread-1', { spreadBps: 50 });
     const [id, created] = await Promise.all([
