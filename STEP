@@ -1,4 +1,6 @@
-await t.go('/money'); await page.waitForTimeout(2000);
-const add = page.getByRole('button',{name:'Add money'}).last(); 
-await add.click().catch(()=>{}); await page.waitForTimeout(3000); await t.snap('a-add');
-return {a:(await page.locator('body').innerText()).slice(-3000)};
+await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{});
+const o = await t.out(1500);
+await t.go('/money'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Get paid',exact:true}).first().click().catch(async()=>{ await page.getByText('What do you sell, and for how much?').click(); });
+await page.waitForTimeout(3500); await t.snap('a-getpaid');
+return {o, url:page.url(), a:(await page.locator('body').innerText()).slice(-2500)};
