@@ -16,9 +16,9 @@ const tryIt = async (name, open) => {
 };
 const hit = (n, o={}) => page.locator('.summit').getByRole('button',{name:n, ...o}).first().click({timeout:4000});
 page.setDefaultTimeout(5000);
-await tryIt('exits', () => hit('Edit exits',{exact:true}));
-await tryIt('close', () => page.locator('.summit button.dangerAction',{hasText:/^Close$/}).first().click());
-await tryIt('close-all', () => page.locator('.summit button.dangerAction',{hasText:/^Close all$/}).first().click());
-await tryIt('note', async () => { await hit('Add a note, BTC long'); await page.locator('#noteSetup').fill('Breakout'); });
-await tryIt('risk', () => hit('What can hurt me?'));
-await tryIt('account', () => hit('Account details'));
+await tryIt('settings', async () => { await hit('Desk settings'); });
+await tryIt('position', () => page.locator('.summit .marketLink',{hasText:'BTC'}).first().click());
+await tryIt('lists', () => hit('Manage watchlists'));
+await tryIt('search-oneclick', async () => { await hit('Search',{exact:true}); await page.keyboard.type('one-click'); });
+await tryIt('review-long', async () => { await page.locator('.summit .cta.long').first().click(); });
+await tryIt('try-eth', async () => { await hit('Try ETH long at 1×'); });
