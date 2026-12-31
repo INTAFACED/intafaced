@@ -29,6 +29,7 @@ struct Bill {
     seller: bool,
     card: Option<String>,
     state: String,
+    held: i64,
     attempt: Option<String>,
 }
 
@@ -36,7 +37,7 @@ impl Bill {
     fn read(d: &Deps<'_>, id: &str, user: &str) -> Result<Self, Refusal> {
         with(d.store(), |c| {
             let row=c.query_opt("SELECT id::text,shop,category,minor::text,expired,payer_id IS NOT NULL,coalesce(payer_id=$2,false),owner_id=$2,
-                CASE WHEN payer_id=$2 THEN card_id::text END,state,attempt::text
+                CASE WHEN payer_id=$2 THEN card_id::text END,CASE WHEN open_hold>0 AND state='expired' THEN 'checking' ELSE state END,attempt::text,open_hold
                 FROM bank.till_status WHERE id=$1::text::uuid
                 AND (payer_id=$2 OR owner_id=$2 OR state IN ('open','declined'))",
                 &[&id,&user]).map_err(|e|pg(&e))?.ok_or_else(unavailable)?;
@@ -52,6 +53,7 @@ impl Bill {
                 card: row.get(8),
                 state: row.get(9),
                 attempt: row.get(10),
+                held: row.get(11),
             })
         })
     }
@@ -69,6 +71,7 @@ impl Bill {
                     &self.state
                 }),
             ),
+            ("heldMinor", Json::str(self.held.to_string())),
             ("mine", Json::Bool(self.mine)),
             ("seller", Json::Bool(self.seller)),
             ("cardId", self.card.clone().map_or(Json::Null, Json::str)),
@@ -81,12 +84,26 @@ pub(crate) fn answer(
     ctx: &Ctx<'_>,
     issuer: Option<&Receiver>,
 ) -> Result<Json, Refusal> {
-    let issuer = issuer.filter(|r| r.1.is_some()).ok_or_else(unavailable)?;
     d.assert_module_enabled()?;
-    d.assert_issuer_may_mutate()?;
     let p = ctx.principal.ok_or_else(unavailable)?;
     let user = &p.user_id;
     let field = |name| text(&ctx.input, name);
+    // The buyer and shop keep their receipt, even after the issuer has gone.
+    if ctx.call.path == "cards.bill" {
+        let bill = Bill::read(d, field("id"), user)?;
+        if !bill.mine && !bill.seller && issuer.is_none() {
+            return Err(unavailable());
+        }
+        return Ok(bill.view());
+    }
+    d.assert_issuer_may_mutate()?;
+    let offline = || {
+        refuse(
+            "bank.partner_unset",
+            "The card company isn’t answering. Try again when it’s back.",
+        )
+    };
+    let issuer = issuer.filter(|r| r.1.is_some()).ok_or_else(offline)?;
     if ctx.call.path == "cards.sample" {
         return sample(d, issuer, user, field("cardId"), field("action"));
     }
@@ -95,6 +112,9 @@ pub(crate) fn answer(
     let category = field("category");
     let minor = field("minor");
     if ctx.call.path == "cards.openBill" {
+        if !issuer.ready() {
+            return Err(offline());
+        }
         let cents = minor.parse::<i64>().map_err(|_| unavailable())?;
         if !(1..=999_999_999_999).contains(&cents)
             || minor != cents.to_string()
@@ -122,9 +142,6 @@ pub(crate) fn answer(
         })?;
     }
     let bill = Bill::read(d, id, user)?;
-    if ctx.call.path == "cards.bill" {
-        return Ok(bill.view());
-    }
     if bill.shop != shop || bill.minor != minor || bill.category != category {
         return Err(unavailable());
     }
@@ -157,6 +174,9 @@ pub(crate) fn answer(
             return Err(unavailable());
         }
         return Ok(bill.view());
+    }
+    if !issuer.ready() {
+        return Err(offline());
     }
     if bill.expired || d.t.custody.bank_for(user).is_none() || card.status != "active" {
         return Err(unavailable());

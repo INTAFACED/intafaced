@@ -52,7 +52,7 @@ const SHOP: Address = `0x${'5e'.repeat(20)}`;
 /** As the beta gives a room its database: one schema, few connections, and no right to anything else. */
 async function itsOwn(url: string): Promise<string> {
   const sql = postgres(url, { max: 1, onnotice: () => undefined });
-  await sql`CREATE ROLE svc_savings LOGIN PASSWORD 'test' CONNECTION LIMIT 6`;
+  await sql`CREATE ROLE svc_savings LOGIN PASSWORD 'test' CONNECTION LIMIT 5`;
   await sql`CREATE SCHEMA savings AUTHORIZATION svc_savings`;
   await sql.end();
   return Object.assign(new URL(url), { username: 'svc_savings', password: 'test' }).href;
@@ -91,6 +91,7 @@ export class World {
       LOG_LEVEL: process.env.SAVINGS_TEST_LOG ?? 'fatal',
       HTTP_PORT: String(port),
       DATABASE_URL: database,
+      DATABASE_POOL_MAX: '3',
       SAVINGS_RPC_URL: chain.url,
       SAVINGS_TOKEN: USD,
       SAVINGS_PRACTICE: 'on',
