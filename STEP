@@ -1,9 +1,9 @@
-const p = t.page; await p.bringToFront();
-await t.go('/money'); await p.waitForTimeout(2000);
+const p = t.page;
+await p.keyboard.press('Escape'); await p.mouse.click(5,890); await t.go('/'); await t.go('/money'); await p.waitForTimeout(3000);
 await p.getByRole('button',{name:'Pay somebody'}).first().click(); await p.waitForTimeout(1500);
 await p.getByRole('textbox',{name:/They get/}).fill('5');
 await p.getByRole('textbox',{name:'To',exact:true}).fill('paytwo_34'); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:/@paytwo_34/}).last().click().catch(()=>{}); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:/@paytwo_34 /}).last().click({timeout:3000}).catch(()=>{}); await p.waitForTimeout(1500);
 await p.getByRole('button',{name:'Every week'}).click(); await p.waitForTimeout(800);
 await t.snap('weekly-form');
-print(await kit.pressable(p).then(x=>x.slice(x.indexOf('tab "Withdraw"'), x.indexOf('tab "Withdraw"')+600)));
+print(await kit.pressable(p).then(x=>x.slice(x.indexOf('tab "Withdraw"'), x.indexOf('tab "Withdraw"')+700)));
