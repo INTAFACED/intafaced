@@ -29,7 +29,7 @@ it('rechecks a signed withdrawal on the same state as the debit and lets it thro
   expect(await send(w, who, { kind: 'update_leverage', symbol: BTC, leverageBps: 100000, marginMode: 'cross' })).toMatchObject(ok);
   expect(await send(w, who, market('buy', { amount: '0.25', price: '52000' }))).toMatchObject(ok);
   expect((await w.venue.accountSummary(who.account)).value.withdrawable).toBe(a('0'));
-  expect((await room())?.why).toMatch(/stop/i);
+  expect((await room())?.why).toBe('BTC has no auto-sell.');
   expect(await send(w, who, exit('stop_loss', 'sell', { amount: '0.25', at: '44500' }))).toMatchObject(ok);
   const before = await money(w, who);
   const denied = await room();
@@ -120,4 +120,32 @@ it('reserves the unpaid funding hour and allows the rest down to the last millio
   expect(await take(all + a('0.000001'))).toMatchObject({ accepted: false });
   expect(await take(all)).toMatchObject({ accepted: true });
   expect(await money(w, who)).toBe('1');
+});
+
+it('quotes a protected trade down to a payable amount and stops quoting when its prices expire', async () => {
+  const w = world({ venueId });
+  const who = customer('protected');
+  w.live('BTC', { bid: '100000', ask: '100010' });
+  expect(await send(w, who, market('buy', { amount: '0.05', price: '101000' }))).toMatchObject({ accepted: true });
+  expect(await send(w, who, exit('stop_loss', 'sell', { amount: '0.05', at: '96000' }))).toMatchObject({ accepted: true });
+  const quote = async () => (await w.venue.accountSummary(who.account)).value.withdrawable;
+  const limit = await quote();
+  expect(limit).toBeGreaterThan(a('1'));
+  if (limit === undefined) throw new Error('No withdrawal quote');
+  expect((await w.venue.practiceWithdrawal(who.account, limit + a('0.01'))).value?.allowed).toBe(false);
+  expect((await w.venue.practiceWithdrawal(who.account, limit)).value?.allowed).toBe(true);
+  w.now += 61_000;
+  expect(await quote()).toBeUndefined();
+  expect((await w.venue.practiceWithdrawal(who.account, limit)).value).toBeNull();
+  w.live('BTC', { bid: '100000', ask: '100010' });
+  const take = (amount: bigint) =>
+    send(w, who, {
+      kind: 'withdraw',
+      asset: withdrawalAssetOf({}, 'USDC'),
+      amount,
+      destination: who.wallet.address,
+      withdrawalKey: key('protected-out'),
+    });
+  expect(await take(limit + a('0.01'))).toMatchObject({ accepted: false });
+  expect(await take(limit)).toMatchObject({ accepted: true });
 });

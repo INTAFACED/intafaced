@@ -119,5 +119,5 @@ export function withdrawalRoom(read: Reading, out: Amount) {
   const way = { free, fee: WITHDRAWAL_FEE, least: null, most: null };
   if (mayLeave(sight, way, out)) return { allowed: true, most: null };
   const { amount, reason } = leaves(sight, way);
-  return amount === null ? null : { allowed: false, most: amount, why: reason?.words ?? null };
+  return amount === null ? null : { allowed: false, most: amount, why: reason?.words.replaceAll('-PERP', '') ?? null };
 }
