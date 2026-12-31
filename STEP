@@ -1,7 +1,0 @@
-const d = await open('laptop'); const p = d.page;
-print(await d.long('BTC', 500, { stop: undefined }));
-await d.go('/trade/futures?symbol=BTC-PERP'); const c = p.getByRole('application', { name: /BTC chart/ }).first(); await c.waitFor(); await p.waitForTimeout(2500);
-const b = await c.boundingBox(); let hit = null;
-for (let y = b.y + 30; y < b.y + b.height - 40 && !hit; y += 3) { await p.mouse.move(b.x + b.width * 0.35, y); await p.waitForTimeout(25); const w = await p.locator('.atPointer.wide').first().innerText({ timeout: 40 }).catch(() => ''); if (/stop/i.test(w)) hit = y; }
-print('stop line found: ' + !!hit);
-if (hit) { await p.mouse.down(); await p.mouse.move(b.x + b.width * 0.35, hit - 12, { steps: 6 }); await p.waitForTimeout(300); print('card while pulled: ' + (await p.locator('.atPointer.wide').first().innerText().catch(() => 'none')).replace(/\s+/g, ' ')); await d.snap('pulled'); await p.mouse.up(); await p.waitForTimeout(1500); print('after letting go: ' + (await p.getByRole('dialog').last().innerText().catch(() => 'no dialog')).replace(/\s+/g, ' ').slice(0, 200)); await d.snap('let-go'); }
