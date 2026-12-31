@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:/^Open/}).first().click().catch(async()=>{await page.keyboard.press('Enter')});
-await t.draws(30);
-await t.snap('yourai');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,2500)
+await page.getByRole('button',{name:'Connect your assistant'}).click();
+await t.draws(60);
+await t.snap('connect');
+return (await page.locator('body').innerText()).slice(0,2500)+'\n---\n'+JSON.stringify(await kit.pressable(page)).slice(0,1500)
