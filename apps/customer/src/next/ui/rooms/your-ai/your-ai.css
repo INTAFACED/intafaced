@@ -39,6 +39,8 @@
 }
 .ph .ai-pad {
   display: grid;
+  /* A long name ends in dots, and never makes the page wider. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   padding: 0 16px 16px;
 }
