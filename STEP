@@ -1,0 +1,3 @@
+await t.ask('your ai'); await t.snap('g-search');
+const found = await page.getByText('Your AI').count(); console.log('found', found, page.url().replace(/^https?:\/\/[^/]+/,''));
+console.log(await page.evaluate(() => document.body.innerText.slice(0,1500)));
