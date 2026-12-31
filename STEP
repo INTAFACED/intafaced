@@ -1,4 +1,6 @@
 globalThis.P = print;
-const p = O.page; await p.getByRole('button',{name:'Make one without a passkey'}).click(); await p.waitForTimeout(9000);
-print('AFTER', (await p.locator('dialog[open], [role=dialog]').last().innerText().catch(()=> 'none')).replace(/\n+/g,' / ')); await O.snap('nino-2-made');
-await openKept(p); await p.waitForTimeout(3000); print('PROTECT', await say(p, 900)); print('kbtns', await k(p).locator('button').allInnerTexts()); await O.snap('nino-3-protect');
+const p = O.page; const made = O.madeWallet(); print('wallets', JSON.stringify(made));
+await k(p).getByRole('button',{name:'Make my main key'}).click(); await p.waitForTimeout(6000);
+for (const x of ['1','2','3']) { await k(p).locator('input[aria-label^="A friend"]').fill('0x' + (x + 'a').repeat(20)); await k(p).getByRole('button',{name:'Add'}).first().click(); await p.waitForTimeout(1200); }
+await k(p).getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(7000); print('REVIEW', await say(p, 700));
+await hold(p, k(p), /Hold to protect/); await p.waitForTimeout(22000); print('AFTER', await say(p, 500)); print(await k(p).locator('button').allInnerTexts()); await O.snap('nino-4-protected');
