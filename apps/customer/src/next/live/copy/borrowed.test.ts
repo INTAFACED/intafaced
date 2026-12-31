@@ -295,7 +295,21 @@ it('takes nothing of the person’s own account, and leaves what they keep about
   const desk = lookOnly(plug, found, SIGNED_IN);
   go(THEN);
   for (const part of Object.values(desk)) if (part && typeof part === 'object' && 'read' in part) (part as Plug['account']).read();
-  const PUBLIC = ['who', 'markets', 'quotes', 'quote', 'book', 'prints', 'candles', 'lately', 'glass', 'watchlist', 'copy', 'kept'];
+  const PUBLIC = [
+    'who',
+    'markets',
+    'quotes',
+    'quote',
+    'book',
+    'prints',
+    'candles',
+    'lately',
+    'interestSince',
+    'glass',
+    'watchlist',
+    'copy',
+    'kept',
+  ];
   // `replay`: only whether there is a room for its ten minutes, and nothing of it is handed on.
   expect([...taken].filter((name) => ![...PUBLIC, 'replay'].includes(name))).toEqual([]);
   expect(desk.replay).toBeUndefined();

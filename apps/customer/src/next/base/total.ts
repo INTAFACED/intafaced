@@ -30,7 +30,15 @@ export function mayHold(g: Pick<Gap, 'asset' | 'coins'>, asset?: string): boolea
   return asset === undefined || !named.length || named.includes(asset) || named.includes(ANY_COINS);
 }
 /** Every place that the total counts. A new one doesn't compile before it stands here, so none can be missing from a total that calls itself whole. */
-const COUNTED: Readonly<Record<Where, true>> = { trading: true, wallet: true, spending: true, protected: true, ideas: true, orders: true };
+const COUNTED: Readonly<Record<Where, true>> = {
+  trading: true,
+  wallet: true,
+  spending: true,
+  savings: true,
+  protected: true,
+  ideas: true,
+  orders: true,
+};
 /** Whether a gap is a place that couldn't be read, or a part of one ("wallet-Base", "orders-ETH"). Without it the total is less than they have. */
 export const isPlaceGap = (id: string): boolean => Object.hasOwn(COUNTED, id.split('-')[0]!);
 /** The same with what is on its way between two places, which stands in neither. */

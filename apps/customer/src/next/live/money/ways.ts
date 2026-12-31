@@ -36,6 +36,7 @@ const place: Record<Where, string> = {
   trading: 'your trading account',
   wallet: 'your wallet',
   spending: 'Spending',
+  savings: 'savings',
   protected: 'protected money',
   ideas: 'your ideas',
   orders: 'your wallet for orders',

@@ -53,6 +53,8 @@ import {
   exitProtectsNow,
   takesExitsWithEntry,
   takesTriggerEntry,
+  trailProblem,
+  trailsStops,
   isTriggerEntry,
   triggerEntryProblem,
   triggerFiresAbove,
@@ -94,6 +96,8 @@ import {
   VENUE_CANDLE_INTERVALS,
   type VenueCandleInterval,
   type VenueCandleQuery,
+  type MaybeKnown,
+  type VenueOpenInterestChange,
   type VenuePastPrices,
   atMost,
   pastPricesOf,
@@ -1105,6 +1109,8 @@ function assertPlaceIntent(intent: PlaceUserOrderIntent): void {
   if (!TIMES_IN_FORCE.has(i.timeInForce)) invalid('timeInForce must be GTC, IOC or ALO');
   if (typeof i.reduceOnly !== 'boolean') invalid('reduceOnly must be true or false');
   if (typeof i.clientOrderKey !== 'string') invalid('clientOrderKey must be the business key of this order');
+  const follows = trailProblem(intent);
+  if (follows) invalid(follows);
   if (i.label !== undefined && i.label !== null) {
     if (typeof i.label !== 'string' || !VENUE_ORDER_LABEL_RE.test(i.label)) {
       throw new UserVenueDoorError('A label is up to 36 letters, digits and . _ : - with no spaces.', 'trade.order_label_invalid', 400);
@@ -1535,6 +1541,7 @@ export class UserVenueDoor {
       amendsInPlace: venue.venue.amendsInPlace === true,
       replacesCarryBuilderFee: venue.venue.replacesCarryBuilderFee !== false,
       movesTriggersInPlace: venue.venue.movesTriggersInPlace === true,
+      trailsStops: trailsStops(venue.venue),
       replacedOrdersPostOnly: venue.venue.replacedOrdersPostOnly === true,
       cancelsPerAction: cancelsTakenTogether(venue.venue),
       exitsWithEntry: takesExitsWithEntry(venue.venue) && this.deps.closeSlippageBps != null,
@@ -2404,6 +2411,28 @@ export class UserVenueDoor {
       if (err.refusal.code !== 'not_offered') return { asOf: now, value: [] };
     }
     return pastPricesOneByOne(venue, { ...ask, symbols }, now);
+  }
+
+  /** How the open interest of every market we list changed over the last `hours`. Null: this exchange notes none. */
+  async openInterestChanges(hours: number): Promise<AsOf<readonly VenueOpenInterestChange[]> | null> {
+    const venue = await this.venue();
+    if (!venue.openInterestChanges) return null;
+    const now = this.deps.now();
+    const shown = await this.deps.listings.shown(venue.venue.id, now);
+    try {
+      const read = await venue.openInterestChanges(hours);
+      return { ...read, value: read.value.filter(({ symbol }) => shown.has(symbol)) };
+    } catch (err) {
+      if (!(err instanceof VenueRefusalError)) throw err;
+      return err.refusal.code === 'not_offered' ? null : { venueId: venue.venue.id, asOf: now, value: [] };
+    }
+  }
+
+  /** The same of one market, for whoever acts on it, such as an alert. Not known is an answer of its own, never a change of zero. */
+  async openInterestChange(symbol: string, hours: number): Promise<MaybeKnown<VenueOpenInterestChange>> {
+    const read = await this.openInterestChanges(hours);
+    const value = read?.value.find((one) => one.symbol === symbol);
+    return value ? { known: true, value } : { known: false };
   }
 
   async chartMarkets() {

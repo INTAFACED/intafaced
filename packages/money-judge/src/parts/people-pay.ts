@@ -13,6 +13,8 @@ import type { Act, Part, PartKind, Town } from '../part.js';
 import { betweenServices, pretendKey, type Human } from '../people.js';
 import type { Station } from '../power.js';
 
+const PART = 'people-pay';
+
 type Words = call.ToSign;
 interface Order {
   readonly id: string;
@@ -82,7 +84,8 @@ export class PeoplePay implements Part {
     private readonly parts: Town,
     stations: readonly Station[],
   ) {
-    const { book, people } = parts;
+    const { book, people, services } = parts;
+    if (services.has('svc-money')) book.asksFirst.add(PART);
     this.front = new Front(parts, {
       prefix: 'personal_pay',
       stations,
@@ -154,7 +157,7 @@ export class PeoplePay implements Part {
   send(who: Human): Promise<void> {
     const { dice, people } = this.parts;
     const [to, units, id, marker] = [dice.one(this.others(who)).handle, this.amount(who), randomUUID(), this.marker()];
-    const deal = this.book.add({ name: `send ${marker}`, kind: 'pay', who, payees: [], units, note: marker });
+    const deal = this.book.add({ name: `send ${marker}`, kind: 'pay', who, payees: [], units, note: marker, part: PART });
     this.book.secret(marker, `the note of ${who.key}'s payment`, (h) => h === who || (deal.payees.includes(h) && this.book.everPaid(deal)));
     this.book.secret(id, `the id of ${who.key}'s payment`, (h) => h === who);
     let saw: string | undefined;
@@ -287,7 +290,7 @@ export class PeoplePay implements Part {
     const { dice } = this.parts;
     const from = dice.one(this.others(who));
     const [units, id, marker] = [dice.chance(0.5) ? this.amount(from) : BigInt(dice.whole(1, 40_000_000)), randomUUID(), this.marker()];
-    const deal = this.book.add({ name: `ask ${marker}`, kind: 'pay', who: from, payees: [who], units, note: marker });
+    const deal = this.book.add({ name: `ask ${marker}`, kind: 'pay', who: from, payees: [who], units, note: marker, part: PART });
     this.book.secret(marker, `the note of ${who.key}'s request`, (h) => h === who || h === from);
     this.book.secret(id, `the id of ${who.key}'s request`, (h) => h === who);
     const body = { id, of: from.handle, amount: usd(units), note: marker, payWithinDays: dice.whole(1, 3) };
@@ -317,6 +320,7 @@ export class PeoplePay implements Part {
         payees: [who],
         units: units[i] ?? 0n,
         note: marker,
+        part: PART,
       });
       this.pays.push({ id, who: from, marker, deal, make, payId: null, made: false, asked: { by: who } });
     });
@@ -373,6 +377,7 @@ export class PeoplePay implements Part {
             payees: r.payees,
             units: r.units,
             note: r.marker,
+            part: PART,
           }),
         );
     this.book.must('1 once', r.deals.size === r.times, () => `the repeat ${r.marker} has become ${r.deals.size} payments`);
@@ -390,7 +395,7 @@ export class PeoplePay implements Part {
     const { dice } = this.parts;
     const [id, marker, units] = [randomUUID(), this.marker(), this.amount(who)];
     const key = pretendKey(`link ${marker}`);
-    const deal = this.book.add({ name: `link ${marker}`, kind: 'link', who, payees: [], units, note: marker });
+    const deal = this.book.add({ name: `link ${marker}`, kind: 'link', who, payees: [], units, note: marker, part: PART });
     this.book.secret(id, `the id of ${who.key}'s link`, (h) => h === who);
     const body = { id, claimKey: privateKeyToAccount(key).address, amount: usd(units), note: marker, openForDays: dice.whole(1, 3) };
     const link: LinkOrder = { id, who, marker, deal, make: () => this.front.ask(who, call.LINKS_CREATE, { body }), key, code: null };
@@ -554,7 +559,8 @@ export class PeoplePay implements Part {
     if (seen.free === null || seen.free === undefined || seen.standing.asOf === null) return;
     const [second, free] = [Date.parse(seen.standing.asOf) / 1000, unitsOf(seen.free)];
     if (second <= book.replaced) return;
-    const blocks = book.blocksAt(second);
+    // Whoever keeps the promises has looked for itself, at that block or at a later one.
+    const blocks = book.asksFirst.has(PART) ? book.blocksFrom(second) : book.blocksAt(second);
     if (blocks.length === 0) return;
     const left = (owes: (block: Block) => bigint) =>
       blocks.map((block) => book.usdc.units(who.address, block) - owes(block)).map((n) => (n < 0n ? 0n : n));
@@ -671,7 +677,7 @@ export class PeoplePay implements Part {
       );
       for (const m of all) {
         const deal = m.nonce === null ? undefined : book.byNumber.get(`${m.from}:${lower(m.nonce)}`);
-        if (deal === undefined || deal.kind === 'link' || (m.from !== who.address && m.to !== who.address)) continue;
+        if (deal === undefined || deal.part !== PART || deal.kind === 'link' || (m.from !== who.address && m.to !== who.address)) continue;
         book.must('4 receipts', told.has(m.tx), () => `${who.key} isn't told that ${deal.name} moved`);
       }
       const has = book.usdc.units(who.address, book.world.newest);

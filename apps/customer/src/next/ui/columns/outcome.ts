@@ -27,6 +27,7 @@ const AT = {
   protected: 'protected money',
   ideas: 'your ideas',
   orders: 'your wallet for orders',
+  savings: 'your savings',
 } as const;
 /** An end as it stands in the middle of a sentence. */
 export const endWords = (e: End): string =>

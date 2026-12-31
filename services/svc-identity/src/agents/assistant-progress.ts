@@ -11,7 +11,9 @@ export function guidance(job: AssistantJob) {
       ? 'The owner app reported starting this version. Current exposure is unknown.'
       : job.reviewedTest
         ? 'Owner review began. The outcome is unknown.'
-        : 'Only drafts are visible.';
+        : job.receipt
+          ? 'The owner shared a final payment receipt.'
+          : 'Only drafts are visible.';
   const authority = 'You cannot spend. Never infer whether the owner signed or spent from your own access.';
   if (job.results?.length || !job.proposals.some((p) => p.tool === 'test')) return { owner, authority };
   const progress =

@@ -10,7 +10,10 @@ interface State {
 }
 interface WayIn {
   readonly is: string;
-  readonly touches: readonly string[];
+  /** A file, or a file and what it has to say about the new thing where the name alone doesn't tell. */
+  readonly touches: readonly (string | readonly [string, string])[];
+  /** A record that changes one of these gets the list with its answer. */
+  readonly with?: readonly string[];
 }
 const NEXT = 'apps/customer/src/next';
 
@@ -27,6 +30,7 @@ const states = {
   protection: {
     is: 'Whether a stop closes all, part or none of a trade in time.',
     places: [
+      'packages/venue-contracts/src/cover.ts#coverOfStops',
       `${NEXT}/live/account.ts#guardsOf`,
       `${NEXT}/live/orders/guards.ts#guardsOf`,
       `${NEXT}/base/cover.ts#coverOf`,
@@ -111,6 +115,7 @@ const states = {
     is: 'What the person arranged: desks, watchlist, scans, own words, keys, colours.',
     places: [
       `${NEXT}/live/kept.ts#keeper`,
+      `${NEXT}/live/setup/index.ts#createSetup`,
       `${NEXT}/live/lists.ts#createLists`,
       `${NEXT}/ui/desk/boxes/store.ts#Store`,
       `${NEXT}/ui/desk/parts/scans.ts#settled`,
@@ -142,7 +147,32 @@ const states = {
   },
 } as const satisfies Record<string, State>;
 
+const LIGHT = [
+  'apps/customer/deployment/first-files.json',
+  'what a page downloads before it stands may not grow: fetch the new part late',
+] as const;
+
 const waysIn = {
+  money: {
+    is: 'Money that moves or is spent',
+    with: ['transfer', 'balance', 'spendable'],
+    touches: [
+      [
+        `${NEXT}/live/moves/sending/own.ts#books`,
+        'another account opened in between: what was read or begun for the one before never goes out',
+      ],
+      [`${NEXT}/live/moves/sending/book.ts#bookOf`, 'an answer that never came: it is looked up, never sent a second time'],
+      ['packages/spendable/src/leave.ts#mayLeave', 'what open trades need stays, asked with the newest reading'],
+      [`${NEXT}/live/money/ways.ts#waysOf`, 'the network’s fee, the least amount and how long it takes'],
+      ['packages/contracts/src', 'a new reason for a no gets its code here, and its words with the way out on laptop and phone'],
+      [`${NEXT}/live/money/activity.ts#rowsOf`, 'Activity shows it once, for the one who pays and the one who gets it'],
+      [`${NEXT}/ui/phone/room-activity.tsx`, 'the same line on the phone'],
+      ['services/svc-notify/src/events.ts', 'whoever receives it is told'],
+      [`${NEXT}/base/command/typed.ts#moneyLine`, 'the same thing typed or said in Search'],
+      [`${NEXT}/ui/pay/glass.tsx`, 'laptop and phone share one engine and one form, so a change on one holds on the other'],
+      [`${NEXT}/ui/pay/phone.tsx`, 'its twin on the phone'],
+    ],
+  },
   panel: {
     is: 'A new box on the desk',
     touches: [
@@ -160,6 +190,7 @@ const waysIn = {
       `${NEXT}/frame/words.ts`,
       `${NEXT}/laws-press.test.tsx`,
       `${NEXT}/laws-source.test.ts`,
+      LIGHT,
     ],
   },
   room: {
@@ -172,6 +203,7 @@ const waysIn = {
       `${NEXT}/ui/desk/Commands.tsx#ROOMS`,
       'apps/customer/src/app/next-paths.ts',
       `${NEXT}/laws-press.test.tsx`,
+      LIGHT,
     ],
   },
   action: {

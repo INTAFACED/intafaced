@@ -154,8 +154,8 @@ const WALLET_PROMISES: readonly Plant[] = [
   {
     name: 'what has just become final counts nowhere',
     file: 'promises.js',
-    from: "(ended IS NULL OR (ended = 'final' AND seen_block > ${after}))",
-    by: '(ended IS NULL OR ${after} < 0)',
+    from: 'seen_block > ${after} OR id IN (',
+    by: '${after} < 0 AND id IN (',
   },
   { name: 'final while the network can still take it back', file: 'watch.js', from: 'row.seen_block <= final.number', by: 'true' },
   {
@@ -166,7 +166,7 @@ const WALLET_PROMISES: readonly Plant[] = [
   },
   { name: 'over while it can still be sent', file: 'watch.js', from: 'row.dies_at <= final.time', by: 'row.dies_at <= final.time + 3000n' },
   { name: 'over as of the newest block', file: 'watch.js', from: 'row.dies_at <= final.time', by: 'row.dies_at <= final.time + 26n' },
-  { name: 'paid, whoever got it', file: 'network.js', from: 'args: { from: wallet, to },', by: 'args: { from: wallet },' },
+  { name: 'paid, whoever got it', file: 'network.js', from: 'lowerHex(next.args.to) === to && ', by: '' },
   {
     name: 'the same key for somebody else',
     in: 'money-contract',

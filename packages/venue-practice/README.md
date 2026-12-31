@@ -77,6 +77,9 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
 - **The rates of nearly all markets come in one read** (`src/rates.ts`), out of the public statement of the exchange's own liquidity vault, which
   holds nearly every market. The few that aren't in it are read one by one, with a small share of each minute, behind everybody who waits.
 - **The real market's closed candles** lie in a file of their own beside it. It may be deleted at any time.
+- **The open interest of every market** (`src/interest-file.ts`) is noted every five minutes out of the prices that come in anyway, in a file of its own that
+  may be deleted at any time. It keeps eight days, about 37 MB for 400 markets, and never grows beyond 128 MB. A gap stays a gap: `openInterestChanges`
+  names the moment it really counts from, and leaves out a market it can't tell. `openInterestChange` of `svc-trade`'s door answers for one market.
 - **What closes an entry closes what that entry filled** (`leftToClose` in `src/engine.ts`): its stop, its target and the exits our service
   places for its parts (`closesEntryKey`) count together, over restarts too. One with nothing left to close leaves.
 - **No price, no fill.** When a market's live prices are away, only cancelling works there. A resting order that the price

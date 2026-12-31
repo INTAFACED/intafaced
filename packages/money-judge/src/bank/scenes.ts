@@ -1,6 +1,5 @@
 import type { Look } from './look.js';
 import type { Card, Dated, Somebody, Visit } from './people.js';
-import type { Cut } from '../power.js';
 import type { Story } from './story.js';
 
 export interface Stage {
@@ -43,20 +42,23 @@ class Play {
   /** Every place where a line can break while the bank writes this down, one after the other. */
   async cutAnywhere(does: () => Promise<{ first: () => Promise<unknown>; again: () => Promise<unknown> }>): Promise<void> {
     const { story } = this.stage;
-    const places = (at: Cut['at'], most: number) => Array.from({ length: most }, (_, i) => ({ at, nth: i + 1 }));
-    for (const place of [...places('commit', 3), ...places('database', 12)])
-      for (const side of place.at === 'commit' ? (['before', 'after'] as const) : (['before'] as const)) {
-        const { first, again } = await does();
-        await this.step(async () => {
-          story.plans({ ...place, side, what: 'line' });
-          await first();
-          story.at.bank.plan(null);
-          await story.keeps();
-          await this.power();
-          await story.keeps();
-          await again();
-        });
-      }
+    const sides = { commit: ['before', 'after'], database: ['before'] } as const;
+    for (const at of ['commit', 'database'] as const)
+      for (let [nth, isThere] = [1, true]; isThere && nth <= 40; nth++)
+        for (const side of sides[at]) {
+          const { first, again } = await does();
+          await this.step(async () => {
+            story.plans({ at, nth, side, what: 'line' });
+            await first();
+            // Whatever is still to come lies behind the end of it.
+            isThere = !story.at.bank.waiting;
+            story.at.bank.plan(null);
+            await story.keeps();
+            await this.power();
+            await story.keeps();
+            await again();
+          });
+        }
   }
 }
 

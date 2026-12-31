@@ -289,6 +289,7 @@ export class Store {
       desk = filled(setUp.at[width] === undefined ? this.seated(made, setUp.id) : made, {
         top: this.top,
         main: this.main,
+        out: this.outside(x.away, setUp, made),
         ...(was && !this.anew ? { was } : {}),
         ...(this.lent ? { lent: this.picks(setUp.id) } : {}),
       });
@@ -302,6 +303,15 @@ export class Store {
       undo: this.past.at(-1)?.why ?? null,
       redo: this.later.at(-1)?.why ?? null,
     };
+  }
+  /** What the small charts of this desk show that stand in a window of their own. They come home with it, so no other chart takes it meanwhile. */
+  private outside(away: Now['away'], setUp: SetUp, desk: Desk): MarketId[] {
+    const on = setUp.research?.from ?? setUp.id;
+    return Object.entries(away).flatMap(([id, b]) => {
+      const home = this.homes.get(id),
+        ours = home?.setUp === on && home.whose === this.others && !desk.boxes[id];
+      return ours && b.kind === 'chart' && b.link === 0 && b.market ? [b.market] : [];
+    });
   }
   private seated(desk: Desk, on: string): Desk {
     const came = this.came;
