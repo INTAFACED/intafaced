@@ -1,11 +1,4 @@
-page.setDefaultTimeout(10000);
-const fs=page.getByRole('form',{name:'Order for BTC-PERP'});
-const read=async(i)=>{const f=fs.nth(i); const v=async(n)=>await f.getByRole('textbox',{name:n}).count()?await f.getByRole('textbox',{name:n}).inputValue():'-'; const b=async(n)=>await f.getByRole('button',{name:n,exact:true}).getAttribute('aria-pressed'); const po=f.getByRole('checkbox',{name:'Post only'}); return (await b('Sell / Short')==='true'?'sell':'buy')+' '+(await b('limit')==='true'?'limit':'market')+' price '+await v('Limit price')+' size "'+await v('Size')+'" post '+(await po.count()?await po.isChecked():'-');};
-const f=fs.nth(0);
-await f.getByRole('textbox',{name:'Limit price'}).fill('60208'); await f.getByRole('textbox',{name:'Size'}).fill('52.5'); await page.waitForTimeout(2000);
-print('before: t1',await read(0),'| t2',await read(1)); print(await t.snap('before-goes-through'));
-await f.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(1500);
-await page.getByRole('dialog').last().getByRole('button',{name:/Confirm/}).click(); await page.waitForTimeout(9000);
-const d=page.getByRole('dialog').last(); print('DIALOG: '+(await d.innerText()).slice(0,60));
-await d.getByRole('button',{name:/^Done/}).click(); await page.waitForTimeout(2500);
-print('after it went out: t1',await read(0),'| t2',await read(1)); print(await t.snap('after-goes-through'));
+// node hand.mjs run tooling/life/good.js --branch <branch> --own-prices
+const { live } = await import(`${process.cwd()}/tooling/life/life.mjs`);
+const { faults } = await live({ t, kit, print });
+if (faults.length) throw new Error(`${faults.length} steps don't hold`);
