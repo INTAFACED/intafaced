@@ -101,7 +101,7 @@ const LONG = [...PANELS.keys()]
   .map((name) => [new RegExp(`(^|[\\s,;/])${name.replace(/ /g, '\\s+')}(?=$|[\\s,;/])`, 'g'), `$1${joined(name)}`] as const);
 const SPOKEN: ReadonlyMap<string, string | null> = new Map([...PANELS].map(([name, kind]) => [joined(name), kind]));
 /** What the approved desk doesn't hold. */
-const NEWER = new Set(['exposure', 'scanner', 'depth', 'flow', 'blocks', 'profile', 'pulse', 'turnover', 'relative']);
+const NEWER = new Set(['exposure', 'scanner', 'depth', 'flow', 'blocks', 'profile', 'pulse', 'turnover', 'relative', 'alerts']);
 const FILLER = new Set([
   'with',
   'and',
