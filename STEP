@@ -1,2 +1,2 @@
-await page.getByRole('button',{name:'Desk'}).first().click(); await page.waitForTimeout(4000); await t.snap('a1');
-return (await kit.pressable(page));
+await page.getByRole('button',{name:/Loss/}).last().click(); await page.waitForTimeout(800); await t.snap('a2');
+return (await kit.pressable(page)).slice(-1500);
