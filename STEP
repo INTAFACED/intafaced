@@ -1,4 +1,14 @@
-await page.getByRole('button', { name: /Review/ }).last().click();
-await page.waitForTimeout(6000);
-await t.snap('pay-name-confirm');
-return (await page.locator('main').last().innerText()).slice(0,700) + '\nDIALOG: ' + (await page.getByRole('dialog').allInnerTexts()).join(' | ').slice(0,900) + '\nBUTTONS: ' + (await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' / ').slice(0,600);
+const b = page.getByRole('button', { name: 'Hold to pay' });
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(1600); await page.mouse.up();
+// a second press at once, as an impatient person does
+await b.click({ timeout: 1500 }).catch(() => {});
+await page.mouse.down(); await page.waitForTimeout(1600); await page.mouse.up();
+await page.waitForTimeout(2500);
+await t.snap('pay-name-sent-early');
+const early = (await page.locator('main').last().innerText()).slice(0,600);
+await page.waitForTimeout(30000);
+await t.snap('pay-name-sent');
+const late = (await page.locator('main').last().innerText()).slice(0,900);
+await globalThis.friend.page.reload(); await globalThis.friend.page.waitForTimeout(8000);
+await globalThis.friend.snap('got');
+return 'EARLY:\n' + early + '\nLATE:\n' + late + '\nFRIEND:\n' + (await globalThis.friend.page.locator('main').last().innerText()).slice(0,900);
