@@ -1,0 +1,21 @@
+try {
+const W=t.w??={};
+const wait=kit.wait;
+const go=async(p,at)=>{t.step=at;await p.goto(kit.PUBLIC+at,{waitUntil:'domcontentloaded',timeout:18000});await wait(2250)};
+const btn=(p,name)=>p.getByRole('button',{name,exact:typeof name==='string'}).first();
+const tap=async(p,name,delay=0)=>{t.step=String(name);await btn(p,name).click({timeout:8000,delay});await wait(1100)};
+const safe=s=>s.replace(/\b0x[\da-f]+/gi,'[address]').replace(/[\w.-]+@[\w.-]+/g,'[tester]').replace(/https?:\/\/\S+/g,'[link]').replace(/[\da-z_-]{20,}/gi,'[ref]').replace(/[•·]{2,}\s*\d+/g,'[card]');
+const txt=async p=>safe(await p.locator('body').innerText({timeout:5000})).replace(/\n+/g,' | ');
+const show=async(p,n=1100)=>print((await txt(p)).slice(0,n));
+const B=page,S=W.seller?.page;
+print('revision',kit.here.sha.slice(0,12))
+await go(B,'/my/card');await show(B,650);
+if(await btn(B,'Get this card').isVisible()){await tap(B,'Get this card');await wait(2100);await show(B,690)}
+await go(B,'/money');await show(B,1050)
+const box=B.getByRole('region',{name:'Move, send, add',exact:true})
+if(await box.count())print('move',safe(await box.innerText()).slice(0,400))
+t.step='shop'
+W.seller=await kit.another('laptop','shop');
+await go(W.seller.page,'/my/till');await show(W.seller.page,720)
+
+} catch(e){print('Stopped at',t.step||'opening',String(e?.name||'step'),String(e?.message||'').split('\n')[0].replace(/https?:\/\/\S+/g,'[page]').slice(0,140))}
