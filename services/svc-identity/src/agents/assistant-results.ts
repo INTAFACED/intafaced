@@ -27,7 +27,10 @@ function matches(value: unknown, p: Idea) {
     interval: p.interval,
     size: { usd: p.order },
     stopPercent: p.stopPercent,
-    signal: { kind: 'rules', inputs: [], lines: [], enterLong: { fn: 'crossover', args }, exitLong: { fn: 'crossunder', args } },
+    signal:
+      p.rule === 'sma_above_hold'
+        ? { kind: 'rules', inputs: [], lines: [], enterLong: { op: '>', a: args[0], b: args[1] } }
+        : { kind: 'rules', inputs: [], lines: [], enterLong: { fn: 'crossover', args }, exitLong: { fn: 'crossunder', args } },
   };
   return isDeepStrictEqual(expected, strategy.data);
 }
@@ -47,7 +50,7 @@ export async function readResult(
     const t = checked.parse(one);
     const strategy = list.parse(all).strategies.find((s) => s.strategyId === t.strategyId);
     if (t.testId !== testId || t.money.start !== idea.money || !matches(strategy?.strategy, idea)) return null;
-    if (Date.parse(t.to) - Date.parse(t.from) !== (t.kind === 'try' ? 63 : 27) * 86_400_000) return null;
+    if (Date.parse(t.to) - Date.parse(t.from) !== (idea.days === 2 ? 1 : t.kind === 'try' ? 63 : 27) * 86_400_000) return null;
     return assistantResult.parse({
       testId,
       kind: t.kind,
