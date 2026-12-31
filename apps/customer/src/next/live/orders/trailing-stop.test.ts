@@ -116,6 +116,21 @@ describe('a stop that follows the price', () => {
     expect(x.cancels).toHaveLength(1);
   });
 
+  // Catches: a stop that was asked to follow and stays where it began, where no one stop for the whole trade stood before.
+  it('follows where the trade had no stop, or several that each covered a part', async () => {
+    const { x, tab, stops } = world();
+    await press(tab, buy({ stop: 'none' }));
+    expect(await press(tab, follow(TWO))).toMatchObject({ result: 'accepted' });
+    expect(stops()).toMatchObject([{ amount: '0.4', trigger: { price: '49000', trail: { by: 'percent', retracement: '2' } } }]);
+    await press(tab, buy({ stop: '48000', size: { in: 'base', amount: '0.1' } }));
+    expect(stops()).toHaveLength(2);
+    await press(tab, follow({ by: 'percent', away: '1' }));
+    expect(stops()).toMatchObject([{ amount: '0.5', trigger: { price: '49500', trail: { retracement: '1' } } }]);
+    x.priceTo(BTC, '55000');
+    x.priceTo(BTC, '54450');
+    expect(x.held(BTC)).toBe('0');
+  });
+
   it('changes its distance, goes back to a fixed price, and comes off', async () => {
     const { tab, stops } = world();
     await press(tab, buy({ trail: TWO }));
