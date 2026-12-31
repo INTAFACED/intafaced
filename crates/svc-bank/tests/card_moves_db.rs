@@ -1687,3 +1687,45 @@ fn a_retired_issuer_leaves_its_receipts_and_returns_only_open_money_once() {
         );
     }
 }
+
+#[test]
+fn a_card_counts_only_near_bills_still_in_free_spending() {
+    use crate::card_ops_kit::{CUSTOMER, OTHER, call, uuid};
+    let Some(k) = plain() else { return };
+    k.money().fund(HOLDER, None, "USDC", "70");
+    let card = issue(
+        &k,
+        CardAsk {
+            asset: Some("USDC"),
+            ..Default::default()
+        },
+    );
+    let add = |user: &str, stage: &str, days: i64, amount: &str, sent: bool| {
+        let id = uuid();
+        k.db.client().execute("INSERT INTO bank.dated_bills(id,user_id,label,amount,due_at,stage,retry_at,sent_at)
+          VALUES ($1::text::uuid,$2,'Bill',$3::text::numeric,now()+$4::bigint * interval '1 day',$5,now(),CASE WHEN $6 THEN now() END)",
+          &[&id,&user,&amount,&days,&stage,&sent]).unwrap();
+        id
+    };
+    add(HOLDER, "waiting", 30, "10.20", false);
+    add(HOLDER, "reserved", -1, "3.45", false);
+    add(HOLDER, "reserved", 1, "6", true);
+    add(HOLDER, "waiting", 32, "700", false);
+    add(OTHER, "waiting", 1, "12", false);
+    for (stage, prefix) in [("reserved", "bill:"), ("waiting", "bank-pay:")] {
+        let id = add(HOLDER, stage, 2, "5", false);
+        k.money()
+            .fund(HOLDER, Some(&format!("{prefix}{id}")), "USDC", "5");
+    }
+    let report = call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "cards.partnerHeld",
+        &Json::obj([("cardId", Json::str(&card)), ("limit", Json::int(5))]),
+    )
+    .ok();
+    let capacity = report.get("capacity").unwrap();
+    assert_eq!(text(capacity, "waiting"), "13.65");
+    assert_eq!(text(capacity, "spending"), "70");
+}
