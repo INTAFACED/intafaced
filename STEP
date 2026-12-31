@@ -3,15 +3,14 @@ const where = () => page.evaluate(() => {
   for (let e = a; e && e !== document.body; e = e.parentElement) { const m = e.querySelectorAll('[data-menu]'); if (m.length === 1) { box = m[0].getAttribute('data-menu'); break; } if (m.length > 1) break; }
   return `${a.tagName}.${String(a.className).slice(0, 30)} label=${a.getAttribute('aria-label') || ''} text=${(a.innerText || '').trim().slice(0, 40).replace(/\n/g, ' ')} box=${box}`;
 });
-// remove the scanner again, then a fresh load where its file comes slowly
-await page.locator('.summit [data-menu="scanner1"]').focus(); await page.keyboard.press('Escape');
-await page.keyboard.press('Alt+w'); await page.waitForTimeout(800);
+await page.locator('.summit [data-menu="scanner1"]').focus(); await page.keyboard.press('Alt+w'); await page.waitForTimeout(800);
 await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(6000);
 print('scanners after reload', await page.locator('.summit [data-menu^="scanner"]').count());
-const slowed = []; await page.route(/\.(js|mjs)(\?|$)/, async r => { slowed.push(r.request().url().split('/').pop()); await new Promise(f => setTimeout(f, 3000)); await r.continue(); });
-await page.locator('.summit canvas[tabindex]').first().focus(); print('before', await where());
+await page.route(/Scanner-[^/]*\.js/, async r => { await new Promise(f => setTimeout(f, 5000)); await r.continue(); });
+await page.locator('.summit canvas[tabindex]').first().focus();
 await page.keyboard.press('Control+k'); await page.waitForTimeout(800); await page.keyboard.type('Add Scanner'); await page.waitForTimeout(600);
-await page.keyboard.press('Enter'); await page.waitForTimeout(500); print('while loading', await where()); await t.snap('slow-loading');
-await page.waitForTimeout(8000); print('arrived', await where()); await t.snap('slow-arrived');
-print('slowed files', slowed);
-await page.unroute(/\.(js|mjs)(\?|$)/);
+await page.keyboard.press('Enter'); await page.waitForTimeout(600); print('while loading', await where());
+const c = page.locator('.summit canvas[tabindex]').first(); const b = await c.boundingBox(); await page.mouse.click(b.x + b.width * 0.4, b.y + b.height * 0.5);
+await page.waitForTimeout(100); print('after clicking the chart', await where());
+await page.waitForTimeout(9000); print('after Scanner arrived', await where(), 'scanFace', await page.locator('.summit .scanFace').count()); await t.snap('slow-left');
+await page.unroute(/Scanner-[^/]*\.js/);
