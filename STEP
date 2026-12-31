@@ -1,4 +1,7 @@
-await page.getByRole('button',{name:'Orders',exact:true}).or(page.getByRole('tab',{name:'Orders',exact:true})).first().click(); await page.waitForTimeout(2500); await t.snap('s12');
-await page.getByRole('button',{name:/^Positions/}).or(page.getByRole('tab',{name:/^Positions/})).first().click({timeout:5000}).catch(async()=>{await page.getByText(/^Positions/).first().click()}); await page.waitForTimeout(1000);
-await t.close('BTC'); await page.waitForTimeout(3000);
-return {book: await t.book()};
+let q = await home('phone'); const p = q.page;
+await q.go('/').catch(()=>{}); await p.waitForTimeout(1000);
+await q.go('/markets'); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:/Ethereum/}).first().click(); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:'Long',exact:true}).first().click(); await p.waitForTimeout(1500);
+await q.snap('e1');
+return (await kit.pressable(p)).slice(0,1200);
