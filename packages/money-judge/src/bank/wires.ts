@@ -6,27 +6,9 @@ import { isRecord } from '@intafaced/contracts/guards';
 export const keys = () => ({ edge: randomBytes(32).toString('hex'), inside: randomBytes(32).toString('hex'), issuer: randomBytes(32) });
 export type Keys = ReturnType<typeof keys>;
 
-const mac = (key: string | Buffer, text: string): string => createHmac('sha256', key).update(text).digest('hex');
+export const mac = (key: string | Buffer, text: string): string => createHmac('sha256', key).update(text).digest('hex');
 const seconds = (): number => Math.floor(Date.now() / 1000);
 
-/** A signed-in person, as the front door tells it to a service. */
-export function asPerson({ edge }: Keys, user: string): Record<string, string> {
-  const said = JSON.stringify({
-    sub: user,
-    scopes: ['bank:read', 'bank:write'],
-    // oxlint-disable-next-line garden/no-made-up-principal -- it signs for the made people of one day, with a key that only that day's bank knows
-    tier: 'full',
-    mfa: true,
-    sid: '99999999-9999-4999-8999-999999999999',
-    userId: user,
-    expiresAt: '2099-01-01T00:00:00.000Z',
-  });
-  return {
-    'x-intafaced-principal': said,
-    'x-intafaced-principal-sig': mac(edge, `${said}\nregion=DE`),
-    'x-intafaced-region': 'DE',
-  };
-}
 export function asService({ inside }: Keys, service: string, body: string): Record<string, string> {
   const [at, digest] = [String(seconds()), createHash('sha256').update(body).digest('hex')];
   const part = (text: string): string => `${text.length}:${text}\n`;

@@ -7,7 +7,8 @@ import { freePort } from '@intafaced/feature-test-kit';
 import { z } from 'zod';
 import { Station } from '../power.js';
 import { identity, ledger, network, TOKEN, type Identity } from './around.js';
-import { asPerson, asService, asShop, at, door, keys, parsed, type Door, type Keys, type Said } from './wires.js';
+import { asPerson } from './signer.testkit.js';
+import { asService, asShop, at, door, keys, parsed, type Door, type Keys, type Said } from './wires.js';
 
 export interface TownOptions {
   /** A checkout with the bank already built: the one that is judged, with its own issuer and its own loop. */
