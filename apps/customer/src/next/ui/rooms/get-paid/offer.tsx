@@ -24,7 +24,6 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
             <button type="button" className="m-copy" onClick={() => to('')}>
               ← Get paid
             </button>
-            <Copy of={url} words="Copy the link" />
           </header>
           <div className="gr-sum">
             <h2>{o.title}</h2>
@@ -70,9 +69,12 @@ function Link({ url }: { url: string }): JSX.Element {
       <div>
         <code>{url.replace(/^https?:\/\//, '')}</code>
         <p className="rk-note">Send it, put it in your profile, or let somebody scan it. It stays the same.</p>
-        <a className="m-copy" href={url} target="_blank" rel="noreferrer">
-          See what they see
-        </a>
+        <div className="gr-few">
+          <Copy of={url} words="Copy the link" />
+          <a className="m-copy" href={url} target="_blank" rel="noreferrer">
+            See what they see
+          </a>
+        </div>
       </div>
     </div>
   );
@@ -285,22 +287,44 @@ function Bring({ offer }: { offer: Offer }): JSX.Element {
 function Change({ offer: o }: { offer: Offer }): JSX.Element {
   const { engine, Box } = useHere(),
     { busy, no, run } = useGo(),
-    [price, type] = useState<string | null>(null),
-    [ends, end] = useState(false),
-    amount = /^\d{1,9}(\.\d{1,6})?$/.test(price ?? '') && !/^0+(\.0+)?$/.test(price ?? '') ? price : null,
-    fixed = o.kind === 'invoice' || o.kind === 'sale';
+    [does, begin] = useState<'price' | 'end' | null>(null),
+    [price, type] = useState(o.amount),
+    amount = /^\d{1,9}(\.\d{1,6})?$/.test(price) && !/^0+(\.0+)?$/.test(price) ? price : null,
+    member = o.kind === 'member',
+    leave = (words: string): JSX.Element => (
+      <button type="button" className="press quiet" onClick={() => begin(null)}>
+        {words}
+      </button>
+    );
   return (
-    <Box title="Change it">
+    <Box title="Change it" more={`Made ${when(o.createdAt)}`}>
       <div className="gr-in">
-        {fixed ? null : price === null ? (
-          <button type="button" className="press quiet" onClick={() => type(o.amount)}>
-            Another price
-          </button>
-        ) : (
+        {does === null ? (
+          <div className="gr-few">
+            {o.kind === 'invoice' || o.kind === 'sale' ? null : (
+              <button type="button" className="m-copy" onClick={() => (type(o.amount), begin('price'))}>
+                Another price
+              </button>
+            )}
+            {member ? (
+              <button
+                type="button"
+                className="m-copy"
+                disabled={busy}
+                onClick={() => void run(() => engine.change(o.id, { state: o.state === 'open' ? 'closed' : 'open' }))}
+              >
+                {o.state === 'open' ? 'Take nobody new' : 'Take new members again'}
+              </button>
+            ) : null}
+            <button type="button" className="m-copy" onClick={() => begin('end')}>
+              End it
+            </button>
+          </div>
+        ) : does === 'price' ? (
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (amount) void run(() => engine.change(o.id, { amount })).then((done) => done && type(null));
+              if (amount) void run(() => engine.change(o.id, { amount })).then((done) => done && begin(null));
             }}
           >
             <label className="rk-field">
@@ -308,41 +332,26 @@ function Change({ offer: o }: { offer: Offer }): JSX.Element {
               <input value={price} inputMode="decimal" aria-label="The new price" onChange={(e) => type(e.target.value.trim())} />
             </label>
             <p className="rk-note">
-              {o.kind === 'member'
+              {member
                 ? 'A lower price reaches everybody, and members are asked to sign it. A higher one holds only for whoever joins from now on.'
                 : 'It holds for whoever pays from now on.'}
             </p>
             <div className="gr-does">
-              <button type="button" className="press quiet" onClick={() => type(null)}>
-                Cancel
-              </button>
+              {leave('Cancel')}
               <button type="submit" className="press" disabled={busy || amount === null}>
                 {busy ? 'One moment' : 'Change the price'}
               </button>
             </div>
           </form>
-        )}
-        {o.kind === 'member' ? (
-          <button
-            type="button"
-            className="press quiet"
-            disabled={busy}
-            onClick={() => void run(() => engine.change(o.id, { state: o.state === 'open' ? 'closed' : 'open' }))}
-          >
-            {o.state === 'open' ? 'Take nobody new' : 'Take new members again'}
-          </button>
-        ) : null}
-        {ends ? (
+        ) : (
           <>
             <p className="rk-note">
-              {o.kind === 'member'
+              {member
                 ? 'Nobody is charged any more, and each stays in until the day they have paid for. This can’t be undone.'
                 : 'Its link takes nobody any more. This can’t be undone.'}
             </p>
             <div className="gr-does">
-              <button type="button" className="press quiet" onClick={() => end(false)}>
-                Keep it
-              </button>
+              {leave('Keep it')}
               <button
                 type="button"
                 className="press"
@@ -353,12 +362,7 @@ function Change({ offer: o }: { offer: Offer }): JSX.Element {
               </button>
             </div>
           </>
-        ) : (
-          <button type="button" className="press quiet" onClick={() => end(true)}>
-            End it
-          </button>
         )}
-        <p className="rk-note">Made {when(o.createdAt)}</p>
         <No words={no} />
       </div>
     </Box>

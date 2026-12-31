@@ -59,8 +59,15 @@
   justify-items: start;
   padding: 18px 20px;
 }
-.ph .gr-main {
+.ph .gr .gr-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   padding: 18px 16px;
+}
+/* The phone has its own way back above the pane. */
+.ph .gr-top {
+  display: none;
 }
 .gr-in,
 .gr-in > form {
@@ -95,7 +102,7 @@
   }
 }
 .ph .gr-in {
-  padding: 2px 14px 14px;
+  padding: 2px 16px 16px;
   & textarea {
     font-size: 16px;
   }
@@ -208,6 +215,16 @@
     cursor: text;
   }
 }
+.gr-few {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gr a.m-copy {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
 .gr-code {
   flex: none;
   width: 104px;
@@ -296,6 +313,9 @@
     color: var(--w4);
   }
 }
+.ph .gr-list > .rk-note {
+  padding: 0 16px 14px;
+}
 .ph .gr-row {
   min-height: 56px;
 }
@@ -344,9 +364,13 @@
     font-size: var(--rk-small);
   }
 }
-.gr-chat {
-  padding: 0;
-  overflow: hidden;
+.gr .gr-chat {
+  display: block;
+  padding: 16px 18px 18px;
+  & header .press {
+    width: auto;
+    margin-left: auto;
+  }
 }
 @media (max-width: 1180px) {
   .glass main.rm[data-room='get-paid'] {

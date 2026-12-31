@@ -140,7 +140,8 @@ function Arrived({ morning, late }: { morning: Morning; late: boolean }): JSX.El
           ? 'The network can’t be read right now, so there is no sum. Nothing is lost.'
           : late
             ? 'This is from a moment ago. We keep asking.'
-            : [coming ? arrives(coming) : null, members(morning)].filter(Boolean).join(' ') || 'In your wallet already.'}
+            : [coming ? arrives(coming) : null, members(morning)].filter(Boolean).join(' ') ||
+              (arrived === '0' ? 'Nothing yet.' : 'In your wallet already.')}
       </p>
     </div>
   );
