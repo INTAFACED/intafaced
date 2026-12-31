@@ -7782,7 +7782,10 @@ beforeAll(async () => {
   const unstyled = new Proxy({}, { get: (_, key) => (key === 'getPropertyValue' ? () => '' : '') }) as CSSStyleDeclaration;
   vi.stubGlobal('getComputedStyle', () => unstyled);
   localStorage.setItem('intafaced:switch:one-line', '1');
-  vi.stubGlobal('fetch', async () => new Response('{}', { status: 503 }));
+  // The front door says what else runs here: nothing, and nothing that is only away. Everything else that is fetched stays unanswered.
+  vi.stubGlobal('fetch', async (asked: unknown) =>
+    asked === '/api/rooms' ? Response.json({ rooms: [], away: [] }) : new Response('{}', { status: 503 }),
+  );
   w.lose(FILLS[0]!);
   const { openPlug } = await import('./live');
   if (ended) return;

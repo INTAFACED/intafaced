@@ -4,7 +4,7 @@ import { spreads } from './orders/spreads';
  * money has one answer, worked out in one place from the services' own figures. What isn't answered says so and is never empty or zero.
  */
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
-import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
+import { browserHost, readPermission } from '../../features/notifications/screen/push-permission';
 import { pageSession } from '../../features/session/page-session';
 import {
   onLookAgain,

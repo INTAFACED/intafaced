@@ -1,77 +1,18 @@
-export type DevicePermission = 'unsupported' | 'default' | 'granted' | 'denied';
+import { hasPush, readPermission, type PushHost } from './push-permission';
+
+export {
+  asPermission,
+  browserHost,
+  hasPush,
+  readPermission,
+  type DevicePermission,
+  type PushHost,
+  type PushRegistration,
+} from './push-permission';
 
 export type PushGuidanceKind = 'iphone' | 'brave' | 'denied' | 'unsupported';
 
-export type PushHost = {
-  Notification?: { permission: string; requestPermission(): Promise<string> };
-  PushManager?: unknown;
-  matchMedia?(query: string): { matches: boolean };
-  navigator: {
-    userAgent?: string;
-    platform?: string;
-    maxTouchPoints?: number;
-    standalone?: boolean;
-    brave?: { isBrave?(): Promise<boolean> };
-    serviceWorker?: {
-      register(url: string, options?: { scope?: string }): Promise<PushRegistration>;
-      getRegistration?(scope?: string): Promise<PushRegistration | undefined>;
-      ready?: Promise<PushRegistration>;
-      startMessages?(): void;
-      addEventListener?(type: 'message', listener: (event: { data?: unknown }) => void): void;
-      removeEventListener?(type: 'message', listener: (event: { data?: unknown }) => void): void;
-    };
-  };
-};
-
-export type PushRegistration = {
-  active?: unknown;
-  pushManager: {
-    getSubscription(): Promise<PushSubscriptionLike | null>;
-    subscribe(options: { userVisibleOnly: true; applicationServerKey: Uint8Array<ArrayBuffer> }): Promise<PushSubscriptionLike>;
-  };
-};
-
-type PushSubscriptionLike = {
-  endpoint?: string;
-  toJSON(): { endpoint?: string; keys?: Record<string, string> };
-  options?: { applicationServerKey?: ArrayBuffer | null };
-  unsubscribe?(): Promise<boolean>;
-};
-
-type BrowserNavigatorExtras = Navigator & {
-  readonly standalone?: boolean;
-  readonly brave?: { isBrave?(): Promise<boolean> };
-};
-
-export function browserHost(): PushHost {
-  if (typeof window === 'undefined') return { navigator: {} };
-  const nav = window.navigator as BrowserNavigatorExtras;
-  return {
-    ...(typeof window.Notification === 'function' ? { Notification: window.Notification } : {}),
-    ...('PushManager' in window ? { PushManager: (window as Window & { PushManager?: unknown }).PushManager } : {}),
-    ...(typeof window.matchMedia === 'function' ? { matchMedia: (query: string) => window.matchMedia(query) } : {}),
-    navigator: {
-      userAgent: nav.userAgent,
-      platform: nav.platform,
-      maxTouchPoints: nav.maxTouchPoints,
-      ...(typeof nav.standalone === 'boolean' ? { standalone: nav.standalone } : {}),
-      ...(nav.brave ? { brave: nav.brave } : {}),
-      ...(nav.serviceWorker ? { serviceWorker: nav.serviceWorker } : {}),
-    },
-  };
-}
-
 const PUSH_OWNER_STORAGE_KEY = 'intafaced:push-device-owner';
-
-export const asPermission = (value: string): DevicePermission => (value === 'granted' || value === 'denied' ? value : 'default');
-
-export function hasPush(host: PushHost): boolean {
-  return Boolean(host.Notification && host.PushManager && host.navigator.serviceWorker);
-}
-
-export function readPermission(host: PushHost): DevicePermission {
-  return hasPush(host) && host.Notification ? asPermission(host.Notification.permission) : 'unsupported';
-}
 
 /** True on iPhone / iPad Safari tabs where Web Push is unavailable until installed to the Home Screen. */
 export function isIosNonStandalone(host: PushHost): boolean {
