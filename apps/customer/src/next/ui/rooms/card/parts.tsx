@@ -11,6 +11,8 @@ import { MoneyBack, PhoneToo } from './trouble.tsx';
 import { METAL, Plate, Small } from './metal.tsx';
 import { backOf, counts, daysOf, isOpen, nameOf, placesOf, purchaseLine, saidOf, spentIn, whereWords, type CardsNow } from './state.ts';
 
+/** What opens at the foot of a pane comes into view by itself, so nobody opens it and sees nothing. */
+const seen = (at: HTMLElement | null): void => at?.scrollIntoView?.({ block: 'nearest' });
 export const useMoneyRoom = (): (() => void) => {
   const { leave } = useContext(HouseIs);
   return () => leave?.({ room: 'money', part: 'add' });
@@ -443,7 +445,11 @@ export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(a
           <b>{value}</b>
           <Sign of="go" />
         </button>
-        {open === which ? <div className="cd-body">{body}</div> : null}
+        {open === which ? (
+          <div className="cd-body" ref={seen}>
+            {body}
+          </div>
+        ) : null}
       </div>
     );
   return (

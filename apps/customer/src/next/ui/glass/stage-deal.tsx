@@ -156,7 +156,9 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
               draw={(words, button, to) => (
                 <Group name="Pay yourself">
                   <Say>{words}</Say>
-                  <Press press={() => go(to)}>{button}</Press>
+                  <div className="pay-my">
+                    <Press press={() => go(to)}>{button}</Press>
+                  </div>
                 </Group>
               )}
             />
