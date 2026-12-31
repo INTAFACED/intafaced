@@ -41,14 +41,15 @@ const orders=async()=>print('bank orders',(await W.buyer.read('bankPay.orders'))
 
 
 const prior=await W.buyer.read('bankPay.orders')
-if(prior.some(o=>!o.billLabel))throw Error('Check earlier payment')
-await go(B,'/my/card');print('metal',await btn(B,/^Metal card/).innerText({timeout:3000}))
-await invoice('Test Apartment','0000000001','USD 21.37','S-101')
-await orders();await books('First bank payment');await audit(B,'First bank payment')
-await invoice('Test Return','00000002','GBP 8.01','S-102')
-await orders();await books('Second bank payment');await audit(B,'Second bank payment')
+if(prior.length!==3||prior.some(o=>o.stage!=='arrived'))throw Error('Read receipts first')
+await books('Before the return')
+t.step='next banking day'
+const now=Date.now()
+await kit.clock(new Date(now+3*86400000+300000).toISOString())
+print('Days advanced',(Date.now()-now)/86400000)
+await wait(7500);await home();await wait(1600);await go(B,'/money');await wait(2100)
 const {until}=await import(process.cwd()+'/tooling/life/world.mjs')
-await until('Received',async()=> (await W.buyer.read('bankPay.orders')).filter(o=>o.stage==='arrived').length===3,{seconds:75,every:3000})
-await orders();await books('Arrived')
+await until('Return received',async()=>(await W.buyer.read('bankPay.orders')).some(o=>o.reference==='S-102'&&o.stage==='returned'),{seconds:60,every:2200})
+await orders();await books('Settled return');await audit(B,'Settled return')
 
 } catch(e){print('Stopped at',t.step||'opening',String(e?.name||'step'),String(e?.message||'').split('\n')[0].replace(/https?:\/\/\S+/g,'[page]').slice(0,140))}
