@@ -1,4 +1,6 @@
 const p = await open('phone'); const pg = p.page;
-await pg.getByRole('button',{name:/^Stop it/}).last().click({timeout:8000}); await pg.waitForTimeout(6000);
-await p.snap('phone-stop-pressed');
-return (await pg.getByRole('button').allInnerTexts()).filter(x=>/stop|cancel|hold/i.test(x)).join(' / ') + ' ### ' + (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600);
+const got = [];
+for (let i=0;i<2;i++) { await page.waitForTimeout(8000); await pg.getByRole('button',{name:/^Stop it/}).last().click({timeout:8000}); await pg.waitForTimeout(8000);
+const s=(await pg.locator('body').innerText()).replace(/\n+/g,' | '); got.push((/It ends by itself \|[^|]*\|(.{0,200})/.exec(s)??[])[1] ?? s.slice(-300)); }
+await p.snap('phone-stop-again');
+return JSON.stringify(got);
