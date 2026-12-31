@@ -22,12 +22,14 @@ export const DEEP = 3n;
 type Fields = Readonly<Record<string, unknown>>;
 export const quantityOf = (value: unknown): bigint | null =>
   typeof value === 'string' && /^0x[0-9a-fA-F]{1,64}$/.test(value) ? BigInt(value) : null;
-const fields = (answer: unknown): Fields | null => (typeof answer === 'object' && answer !== null ? (answer as Fields) : null);
+const isFields = (answer: unknown): answer is Fields => typeof answer === 'object' && answer !== null;
+const fields = (answer: unknown): Fields | null => (isFields(answer) ? answer : null);
 /** Null: the network says that it has nothing. Undefined: nobody answered, or with something that is no answer. */
 export const itself = (answer: unknown, hash: string, name: string): Fields | null | undefined => {
   if (answer === null) return null;
-  const said = fields(answer)?.[name];
-  return typeof said === 'string' && said.toLowerCase() === hash.toLowerCase() ? fields(answer)! : undefined;
+  const all = fields(answer);
+  const said = all?.[name];
+  return all && typeof said === 'string' && said.toLowerCase() === hash.toLowerCase() ? all : undefined;
 };
 
 export interface Block {

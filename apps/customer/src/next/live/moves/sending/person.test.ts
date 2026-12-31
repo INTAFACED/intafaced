@@ -202,6 +202,25 @@ describe('sending to somebody out of the wallet', () => {
     expect(w.chain.sent).toHaveLength(1);
   });
 
+  // Catches: "it is in your wallet" about money that another payment, or this very one, may have taken along.
+  it('says that the money is in the wallet only where that is certain, however it ended', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    w.state.wallet_ = 'lost before';
+    await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+    const over = { ...w.kept()[0]!, is: 'over' as const };
+    const told = (more: Partial<typeof over>): string => rowOf({ ...over, ...more }, {}, Date.now()).move.now.words;
+    expect(over.count).not.toBe(null);
+    for (const tx of [null, `0x${'ab'.repeat(32)}`]) {
+      for (const ended of ['replaced', 'once', 'not known', null] as const)
+        expect(told({ ended, tx }), `${ended}`).not.toMatch(/in your wallet/);
+      for (const ended of ['never', 'unseen'] as const) expect(told({ ended, tx }), ended).toMatch(/in your wallet/);
+      expect(told({ ended: 'turned down', back: true, tx })).toMatch(/in your wallet/);
+    }
+    // It never came as far as the wallet.
+    expect(told({ ended: null, count: null })).toMatch(/in your wallet/);
+  });
+
   it('never says that nothing left when the browser stops keeping things while the wallet has it', async () => {
     const w = world({ wallet: '80' });
     const tab = w.tab();

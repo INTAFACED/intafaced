@@ -1,6 +1,5 @@
 // Which modules lie in what a page asks for first, and how long each is once packed.
 import { build } from 'vite';
-import fs from 'node:fs';
 import path from 'node:path';
 const chunks = {};
 await build({

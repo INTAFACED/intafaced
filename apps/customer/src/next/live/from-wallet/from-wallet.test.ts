@@ -2114,6 +2114,19 @@ describe('a transaction that never arrives', () => {
     const numbers = s.pay.mock.calls.map(([, , nonce]) => nonce);
     expect(numbers[0]).toBe(numbers[1]);
   });
+  // Catches: "Nothing was sent" after a permission went out and its fee was paid.
+  it('says that nothing more was sent once something was', async () => {
+    const s = stand(),
+      no = { is: 'no', refused: 'next.wallet_rejected', words: 'You turned it down in your wallet. Nothing left.' } as const,
+      r = await reviewed(s, weekly);
+    s.pay.mockImplementationOnce(async () => no);
+    expect(await s.it.send(r, [])).toMatchObject({ words: 'You turned it down in your wallet. Nothing was sent.' });
+    const again = await reviewed(s, weekly),
+      real = s.pay.getMockImplementation()!;
+    s.pay.mockImplementationOnce(real).mockImplementationOnce(async () => no);
+    expect(await s.it.send(again, [])).toMatchObject({ words: 'You turned it down in your wallet. Nothing more was sent.' });
+    expect(s.pay).toHaveBeenCalledTimes(3);
+  });
   // Catches: one that waits forever for a number which another transaction has used up.
   it('is said to be replaced when another one has its number, and then it takes a new one', async () => {
     let made = 0;
