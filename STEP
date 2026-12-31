@@ -1,5 +1,2 @@
-await page.getByRole('button', { name: 'Yes, test this' }).click();
-await page.waitForTimeout(20000);
 await t.snap('tested');
-const text = await page.locator('body').innerText();
-return text.slice(0,2500);
+return (await page.locator('body').innerText()).slice(0,3000);
