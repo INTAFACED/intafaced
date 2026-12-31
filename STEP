@@ -1,4 +1,10 @@
-await page.getByRole('combobox',{name:'Size in'}).click();
+await page.getByRole('option',{name:'USDC'}).click();
 await t.draws(15);
-await t.snap('h-units');
-return await page.getByRole('option').allInnerTexts();
+const price = page.getByRole('textbox',{name:'Limit price'});
+await price.fill('50500');
+const size = page.locator('input:visible').nth(1);
+await size.fill('500');
+await t.draws(30);
+await t.snap('i-500');
+const text = await page.evaluate(()=>[...document.querySelectorAll('button,[role=status],p,div')].filter(e=>{const r=e.getBoundingClientRect();return r.left>1190&&r.top<420&&r.width&&e.children.length<=2}).map(e=>e.innerText.trim()).filter(Boolean));
+return [...new Set(text)];
