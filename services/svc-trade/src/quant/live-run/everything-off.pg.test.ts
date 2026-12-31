@@ -380,6 +380,37 @@ describe('everything that trades for a person by itself, stopped at once', () =>
     expect(await off(w, others).stop(w.person, { closes: true })).toMatchObject({ isOff: true, unread: [] });
   });
 
+  // Catches: strategies that can't be read, and because of them nothing else is stopped and nothing is told.
+  it('stops everything else also when nobody can say what the strategies do, and says that', async () => {
+    const w = world();
+    const buys = new Set(['a']);
+    const others: Other[] = [
+      {
+        kind: 'recurring_buy',
+        on: async () => [...buys].map((id) => ({ id, isOnItsWay: false })),
+        stop: async (_who, id) => buys.delete(id),
+      },
+    ];
+    const did: string[] = [];
+    const { byItself } = w.first.door;
+    const switchedOff = vi.spyOn(byItself, 'off').mockImplementation(async () => void did.push('off'));
+    vi.spyOn(w.first.runs, 'all').mockImplementation(async () => {
+      did.push('asks');
+      throw new Error('TEST: no answer');
+    });
+    expect(await off(w, others).stop(w.person, { closes: true })).toMatchObject({
+      isOff: false,
+      tradesNothing: false,
+      runs: [],
+      others: [{ id: 'a', trades: false }],
+      unread: ['strategy'],
+    });
+    // Whatever was decided before the press leaves no more, and that didn't wait for anybody.
+    expect(did).toEqual(['off', 'asks', 'off']);
+    expect(switchedOff).toHaveBeenCalledWith(w.userId, null);
+    expect(await off(w, others).now(w.person)).toMatchObject({ isOff: false, unread: ['strategy'] });
+  });
+
   // Catches: "everything is off" while the person's own wallet goes on buying, somebody is paid each week, or nobody could ask.
   describe('what only the person can end', () => {
     const { acting } = EXAMPLES;

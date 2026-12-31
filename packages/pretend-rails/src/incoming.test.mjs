@@ -34,3 +34,18 @@ test('wrong references stay at the receiving account, amounts bind to bank ids, 
   assert.deepEqual(read('one', last.seq), []);
   db.close();
 });
+
+test('the same statement identifies itself on restart and reports its current head', () => {
+  const db = new DatabaseSync(':memory:');
+  const book = bankBook(db, Date.now);
+  const a = book.request({ op: 'assign', owner: 'one' });
+  const read = () => book.request({ op: 'arrivals', owner: 'one', after: '0' });
+  const first = read();
+  assert.match(first.bookId, /^[0-9a-f-]{36}$/);
+  assert.equal(first.headSeq, '0');
+  assert.equal(book.incoming({ ...a, kind: 'deposit', ref: 'first', cents: '200' }), true);
+  const restarted = bankBook(db, Date.now);
+  assert.deepEqual(restarted.request({ op: 'status' }), { bookId: first.bookId, headSeq: '1' });
+  assert.equal(read().headSeq, '1');
+  db.close();
+});

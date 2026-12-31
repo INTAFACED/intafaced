@@ -114,6 +114,7 @@ const use = () =>
     sends,
     paysNobody: paysNobody({
       door: {
+        neverSent: async () => undefined,
         ask: async ({ send }) => {
           expect(send).toBeNull();
           if (payments === 'unread') throw new Error('no answer');

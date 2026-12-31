@@ -251,7 +251,7 @@ export function Others({ room, to }: { room: Room; to(at: string): void }): JSX.
             <Letter of={idea?.market ?? 'A'} dim={!isOn(job, room.now)} />
             <span>
               <b>{idea ? `${idea.market}, ${idea.fast} and ${idea.slow}` : (entry?.name ?? 'Without an idea')}</b>
-              <small>{lineOf(job, room.runOf(job), room.now, entry?.worth ?? null, !!entry?.left?.arrives)}</small>
+              <small>{lineOf(job, room.runOf(job), room.now, entry?.worth ?? null, entry?.left)}</small>
             </span>
             <Sign of="go" />
           </button>

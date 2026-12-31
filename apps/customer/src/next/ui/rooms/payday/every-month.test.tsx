@@ -246,3 +246,35 @@ it('doesn’t ask to set aside by hand what comes by itself', () => {
   expect(againOf(paid, 'Rent', now)).toBeNull();
   expect(againOf({ ...paid, monthly: { ...january.monthly!, stopped: true, nextMs: null } }, 'Rent', now)).not.toBeNull();
 });
+
+it('shows the shortfall before confirming a monthly bill', async () => {
+  const f = await form({
+    save: async () => ({ match: 'exact', id: 'us' }),
+    quote: async () => ({
+      payee: 'us',
+      currency: 'USD',
+      minor: '1500',
+      debit: '1500',
+      fee: '0',
+      preview: { atMs: String(now), perDollar: '1', dayLeft: '500000', nowLeft: '100000', missing: '201' },
+    }),
+  });
+  await fill(f);
+  await f.press('Every month');
+  await f.press('Review bill');
+  expect(f.el.textContent).toContain('Spending is $2.01 short. The first bill waits for the full amount.');
+  expect(f.el.textContent).not.toContain('is set aside now');
+});
+
+it('leaves one stop button on January without promising the cancelled February payment', async () => {
+  const paid = { ...january, stage: 'arrived' as const };
+  const skipped = { ...january, id: 'feb', number: '2', dueMs: january.monthly!.nextMs!, stage: 'cancelled' as const };
+  const orders = [paid, skipped];
+  const first = await line(paid, {}, { orders });
+  expect(first.el.textContent).not.toContain('the one after');
+  expect(first.button('Stop monthly bill')).toBeDefined();
+  act(() => root.unmount());
+  const second = await line(skipped, {}, { orders });
+  expect(second.button('Stop monthly bill')).toBeUndefined();
+  expect(second.el.textContent).not.toContain('the one after');
+});

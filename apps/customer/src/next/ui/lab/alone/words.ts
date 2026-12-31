@@ -771,9 +771,11 @@ export const namedOf = (now: AloneNow, runs: readonly AloneRun[]): readonly { id
                 ? `opens nothing any more, and still holds ${has || 'its trade'}`
                 : one.state === 'unsure'
                   ? 'nobody can say yet whether it stopped'
-                  : waits(runs, one)
-                    ? 'waits for your wallet, and trades nothing before that'
-                    : `${run?.permission?.over ? 'opens nothing until you let it go on' : 'trades by itself'}${has ? `, and holds ${has}` : has === '' ? ', and holds nothing' : ''}`,
+                  : one.state === 'unread'
+                    ? 'never traded, and what is left of it can’t be read right now'
+                    : waits(runs, one)
+                      ? 'waits for your wallet, and trades nothing before that'
+                      : `${run?.permission?.over ? 'opens nothing until you let it go on' : 'trades by itself'}${has ? `, and holds ${has}` : has === '' ? ', and holds nothing' : ''}`,
       },
     ];
   });
@@ -786,7 +788,7 @@ export function headOf(now: AloneNow, runs: readonly AloneRun[] = []): string {
   if (now.tradesNothing && theirs)
     return `${theirs === 1 ? 'One trade is' : `${theirs} trades are`} still open, and only your wallet can close ${theirs === 1 ? 'it' : 'them'}.`;
   if (now.tradesNothing) return `Nothing trades for you any more${but}.`;
-  const left = now.acts.filter((one) => one.state !== 'closing' && one.state !== 'leaving' && one.state !== 'needs'),
+  const left = now.acts.filter(({ state }) => !['closing', 'leaving', 'needs', 'unread'].includes(state)),
     on = left.filter((one) => !waits(runs, one)).length;
   if (on) return on === 1 ? 'One thing still trades by itself.' : `${on} things still trade by themselves.`;
   if (left.length && !now.unread.length)
@@ -798,13 +800,16 @@ export function headOf(now: AloneNow, runs: readonly AloneRun[] = []): string {
   return leaving.length ? 'Stopped, and one order is still under way.' : 'Stopped, and still closing.';
 }
 /** A press of ours can still end something of it. */
-const isOurs = (one: AloneActs): boolean => one.wallet === null && one.state !== 'closing' && one.state !== 'needs';
+const isOurs = (one: AloneActs): boolean => one.wallet === null && !['closing', 'needs', 'unread'].includes(one.state);
+/** Nothing else is unclear than what is left of a start that never traded. No press of ours changes that. */
+export const onlyLeftUnread = (now: AloneNow): boolean =>
+  now.unread.length === 1 && now.acts.length > 0 && now.acts.every((one) => one.state === 'unread');
 /**
  * Whether the one press stands there: something of ours may still trade, or something couldn't be read. An order that left before the first press counts
  * too, because whoever said "keep" then can still say "close". What is being closed already needs no press.
  */
 export const mayStop = (now: AloneNow): boolean =>
-  !!now.hasAssistantAccess || now.acts.some(isOurs) || (!now.tradesNothing && now.unread.length > 0);
+  !!now.hasAssistantAccess || now.acts.some(isOurs) || (!now.tradesNothing && now.unread.length > 0 && !onlyLeftUnread(now));
 /**
  * All that is left of ours is stopped, with an order still under way. Null: more than that. `says` is true of every one of them: only an idea closes
  * what it opened, a repeated buy or a plan doesn't. `closes`: one more press can close something.

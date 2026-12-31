@@ -347,4 +347,84 @@ describe('a start that is taken back while something for it is being signed', ()
     expect(await caller.now({})).toMatchObject({ isOff: true, runs: [] });
     await expect(caller.bringBack({ runId: start.runId })).resolves.toEqual({ amount: null, sign: null });
   });
+
+  /** One that was taken back while the exchange had no answer to its money, and one beside it that trades. */
+  const besideOneThatTrades = async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = await until(w, caller, 'move_money');
+    w.wire.submit = async ({ intent }, forward) => (intent.kind === 'sub_account_transfer' ? LOST : forward());
+    await caller.start(start).catch(() => undefined);
+    await caller.stop({ runId: start.runId, positions: 'close' });
+    w.wire.submit = null;
+    const trades = await w.start();
+    expect(await w.state(trades)).toMatchObject({ state: 'running' });
+    return { w, caller, start, trades };
+  };
+
+  it.each([
+    { what: 'a connection that breaks', fails: async () => Promise.reject(new Error('TEST: fetch failed: ECONNRESET')) },
+    { what: 'an answer that doesn’t come before what trades is stopped', fails: null },
+  ])('stops what trades before it asks what an earlier start left ($what)', async ({ fails }) => {
+    // Catches: "Stop everything" that asks the exchange about an old start first, fails there, and leaves everything trading.
+    const { w, caller, start, trades } = await besideOneThatTrades();
+    const asked = w.venue.transfer.bind(w.venue);
+    const states: unknown[] = [];
+    w.venue.transfer = async (...question) => {
+      states.push((await w.state(trades))?.state);
+      return fails ? fails() : asked(...question);
+    };
+    const said = await caller.stopEverything({ positions: 'close' });
+    expect(states.length).toBeGreaterThan(0);
+    expect(new Set(states)).toEqual(new Set(['stopped']));
+    expect(await w.state(trades)).toEqual({ state: 'stopped', endReason: 'user_stop' });
+    expect(said).toMatchObject({ isOff: false, tradesNothing: false });
+    // Nobody could ask, so it may still arrive, and everybody else is told of all the same.
+    expect(said.runs.find(({ runId }) => runId === start.runId)).toMatchObject({ isOnItsWay: true, left: { arrives: 'money' } });
+    expect(said.runs.find(({ runId }) => runId === trades.runId)).toMatchObject({ trades: false });
+  });
+
+  it.each(['the money', 'the permission', 'both'])('doesn’t say that everything is off while %s of a start can’t be read', async (what) => {
+    // Catches: "Everything is off. Nothing of yours trades or pays by itself" over money and a permission that nobody could look at.
+    const w = world();
+    const [here, there] = [callerOf(w), callerOf(w, w.process())];
+    const start = await until(w, there, 'let_it_trade');
+    const way = heldUp(w, 'approve_agent');
+    const sent = there.start(start).catch((error: unknown) => error);
+    await way.reached;
+    await here.stop({ runId: start.runId, positions: 'close' });
+    way.goes();
+    await sent;
+    const { accountSummary, agents } = w.venue;
+    const away = async () => Promise.reject(new Error('TEST: the exchange is away'));
+    if (what !== 'the permission') w.venue.accountSummary = away;
+    if (what !== 'the money') w.venue.agents = away;
+    const left = { money: what === 'the permission' ? '200' : null, permission: what === 'the money' ? true : null };
+    for (const says of [await here.now({}), await here.stopEverything({ positions: 'close' })])
+      expect(says).toMatchObject({
+        isOff: false,
+        tradesNothing: false,
+        unread: ['start_left'],
+        runs: [{ runId: start.runId, trades: false, isCertain: false, left }],
+      });
+    Object.assign(w.venue, { accountSummary, agents });
+    expect(await here.now({})).toMatchObject({ unread: [], runs: [{ isCertain: true, left: { money: '200', permission: true } }] });
+    expect(await allHome(w, here, start.runId)).toEqual(['200', 'permission']);
+    expect(await here.now({})).toMatchObject({ isOff: true, runs: [] });
+  });
+
+  it('takes no signature for our fee either once it was taken back', async () => {
+    // Catches: a start that is over, and a yes to our fee that still goes out for it.
+    const w = world();
+    const caller = callerOf(w);
+    const start = askedOf(w);
+    let answer = await caller.start(start);
+    while (answer.sign && answer.sign.step !== 'app_fee') answer = await caller.start({ ...start, signed: await signed(w, answer.sign) });
+    const yes = await signed(w, answer.sign!);
+    await caller.stopEverything({ positions: 'close' });
+    const before = w.sent.length;
+    await caller.start({ ...start, signed: yes }).catch(() => undefined);
+    expect(w.sent.length).toBe(before);
+    expect(await w.state({ userId: w.userId, runId: start.runId })).toMatchObject({ state: 'ended' });
+  });
 });

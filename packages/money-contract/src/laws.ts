@@ -339,6 +339,57 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
     },
   ],
   [
+    'what goes back counts for no limit once the shop has said it, and whatever nobody said is a payment like any other',
+    async (world) => {
+      const [door, shop, buyer, me] = [world.door('get-paid'), world.wallet(), world.wallet(), world.someone()];
+      await world.give(shop, '100');
+      await world.give(buyer, '50');
+      await world.payer(me).day('10');
+      const paid = terms(world, '50', { to: shop });
+      const back = (amount: string, more: Partial<Terms> = {}) =>
+        terms(world, amount, { to: buyer, what: { kind: 'refund', title: 'Back', payee: null }, ...more });
+      const take = (...takes: Terms[]) => door.take({ userId: me, wallet: shop, takes });
+      const says = ({ nonce, to, amount, diesAt }: Terms) =>
+        door.givesBack({ userId: me, wallet: shop, nonce, to, amount, diesAt, came: { from: buyer, nonce: paid.nonce } });
+      const unknown = { ok: false, code: 'money.refund_unknown' };
+      assert.deepEqual(await says(back('5')), unknown);
+      await world.pay(buyer, paid);
+      await world.pass(4);
+      const early = back('5');
+      assert.deepEqual(await says(early), { ok: true });
+      assert.deepEqual(await take(early), { ok: false, code: 'money.refund_early' });
+      await world.pass(LONG);
+      const [one, two] = [back('40'), back('5')];
+      assert.deepEqual(await take(back('40')), { ok: false, code: 'money.over_day' });
+      assert.deepEqual([await says(one), await says(one), await says(two)], [{ ok: true }, { ok: true }, { ok: true }]);
+      assert.deepEqual(await says(back('0.01')), { ok: false, code: 'money.refund_too_much' });
+      assert.deepEqual(await says({ ...one, amount: '39' }), unknown);
+      assert.deepEqual(await says({ ...back('1'), to: hex(0xdead, 20) }), unknown);
+      assert.equal((await take(one)).ok, true);
+      assert.equal((await world.payer(me).open()).ward.used, '0');
+      await world.pay(shop, one);
+      await world.pass(LONG);
+      assert.equal((await world.payer(me).open()).ward.used, '0');
+      assert.deepEqual(await take(terms(world, '10.01')), { ok: false, code: 'money.over_day' });
+    },
+  ],
+  [
+    'what was signed before payments went again is never promised',
+    async (world) => {
+      const [door, wallet, me] = [world.door('people-pay'), world.wallet(), world.someone()];
+      await world.give(wallet, '10');
+      const take = (signedAt: string | undefined) =>
+        door.take({ userId: me, wallet, takes: [{ ...terms(world, '1'), ...(signedAt !== undefined && { signedAt }) }] });
+      const old = '2020-01-01T00:00:00.000Z';
+      assert.equal((await take(old)).ok, true);
+      await world.payer(me).off();
+      await world.payer(me).on();
+      assert.deepEqual(await take(old), { ok: false, code: 'money.off' });
+      assert.equal((await take('2099-01-01T00:00:00.000Z')).ok, true);
+      assert.equal((await take(undefined)).ok, true);
+    },
+  ],
+  [
     'whoever can’t see the network says so, takes nothing, and calls nothing zero',
     async (world) => {
       const [door, mine] = [world.door('people-pay'), world.wallet()];

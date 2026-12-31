@@ -89,12 +89,36 @@ pub(crate) struct Take<'a> {
     pub lookup: bool,
 }
 
+/// A read of svc-money's rolling day. Each release adds to the room before it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DayRoom {
+    left: Amount,
+    frees: Vec<(Instant, Amount)>,
+}
+
+impl DayRoom {
+    /// No time is promised if even all known releases fall short.
+    pub(crate) fn opens(&self, amount: Amount, now: Instant) -> Option<Instant> {
+        let mut room = self.left;
+        if room >= amount {
+            return Some(now);
+        }
+        for &(at, more) in &self.frees {
+            room = room.checked_add(more)?;
+            if room >= amount {
+                return Some(at.max(now));
+            }
+        }
+        None
+    }
+}
+
 pub(crate) trait SharedDay: Send + Sync {
     fn take(&self, what: &Take<'_>) -> Result<Answer, Silent>;
     /// `amount`: all of it that has come back so far.
     fn back(&self, user: &str, name: &str, amount: Amount) -> Result<(), Silent>;
     /// What of the day is left. `None`: there is no limit there.
-    fn left(&self, user: &str) -> Result<Option<Amount>, Silent>;
+    fn left(&self, user: &str) -> Result<Option<DayRoom>, Silent>;
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -362,12 +386,17 @@ impl TestPartner {
         own: Amount,
         now: Instant,
     ) -> Result<Amount, Refusal> {
+        Ok(self
+            .shared_room(user, now)?
+            .map_or(own, |room| room.left.min(own)))
+    }
+
+    pub(super) fn shared_room(&self, user: &str, now: Instant) -> Result<Option<DayRoom>, Refusal> {
         let Some(day) = &self.day else {
-            return Ok(own);
+            return Ok(None);
         };
         self.report_day(day, user, now, false)?;
-        let left = day.there.left(user).map_err(|Silent| unavailable())?;
-        Ok(left.map_or(own, |left| left.min(own)))
+        day.there.left(user).map_err(|Silent| unavailable())
     }
 
     /// Asked before something is written down. The move itself asks again, and only then it is counted.
@@ -483,7 +512,7 @@ impl SharedDay for MoneyHttp {
         }
     }
 
-    fn left(&self, user: &str) -> Result<Option<Amount>, Silent> {
+    fn left(&self, user: &str) -> Result<Option<DayRoom>, Silent> {
         let (status, answer) = self.post(
             "/s2s/v1/day/read",
             &Json::obj([("userId", Json::str(user)), ("asset", Json::str("USDC"))]),
@@ -491,7 +520,25 @@ impl SharedDay for MoneyHttp {
         if status != 200 {
             return Err(Silent);
         }
-        left_of(answer.get("day").ok_or(Silent)?)
+        let day = answer.get("day").ok_or(Silent)?;
+        let Some(left) = left_of(day)? else {
+            return Ok(None);
+        };
+        let Some(Json::Array(rows)) = day.get("frees") else {
+            return Err(Silent);
+        };
+        let mut frees = Vec::with_capacity(rows.len());
+        for row in rows {
+            let from = service_kit::time::zod_datetime(text(row, "from").ok_or(Silent)?, false)
+                .ok_or(Silent)?;
+            let more = parse_amount(text(row, "amount").ok_or(Silent)?).map_err(|_| Silent)?;
+            if more <= Amount::ZERO {
+                return Err(Silent);
+            }
+            frees.push((from, more));
+        }
+        frees.sort_unstable_by_key(|r| r.0);
+        Ok(Some(DayRoom { left, frees }))
     }
 }
 
@@ -578,9 +625,12 @@ mod tests {
             row.1 = row.1.max(amount);
             Ok(())
         }
-        fn left(&self, _user: &str) -> Result<Option<Amount>, Silent> {
+        fn left(&self, _user: &str) -> Result<Option<DayRoom>, Silent> {
             self.heard()?;
-            Ok((!self.unlimited.load(Ordering::SeqCst)).then(|| self.room()))
+            Ok((!self.unlimited.load(Ordering::SeqCst)).then(|| DayRoom {
+                left: self.room(),
+                frees: vec![],
+            }))
         }
     }
 
@@ -936,7 +986,13 @@ mod tests {
         }
         let read = |answer| asked(answer).left("u");
         let day = r#"{"day":{"limited":true,"left":"7","frees":[]},"bill":{"limited":false,"left":null,"frees":[]}}"#;
-        assert_eq!(read(Ok((200, day))), Ok(Some(amt("7"))));
+        assert_eq!(
+            read(Ok((200, day))),
+            Ok(Some(DayRoom {
+                left: amt("7"),
+                frees: vec![]
+            }))
+        );
         let none = r#"{"day":{"limited":false,"left":null,"frees":[]}}"#;
         assert_eq!(read(Ok((200, none))), Ok(None));
         // Limited, and nobody says how much is left: that is no answer.

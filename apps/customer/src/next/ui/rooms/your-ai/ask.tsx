@@ -14,7 +14,7 @@ import { dollars, exact, pct } from '../../lab/words.ts';
 import { short } from '../../pay/words.ts';
 import { useOne } from '../family.tsx';
 import { Bad } from './idea.tsx';
-import { allowsOf, dayWords, daysOf, type Limits, type Payment } from './state.ts';
+import { allowsOf, dayWords, daysOf, uncheckable, type Limits, type Payment } from './state.ts';
 
 export const whenOf = (iso: string): string => `${day(Date.parse(iso))} at ${hour(Date.parse(iso))}`;
 /** The one yes of a screen, held until it is full. */
@@ -210,7 +210,10 @@ export function AsksToRun({
             </li>
           ))}
           {shown.length === 1 ? (
-            <li className="rk-note">Nobody has looked at the last {dayWords(daysOf(idea).closed)} yet. They would tell you more first.</li>
+            <li className="rk-note">
+              {uncheckable(t.state.is === 'done' ? t.state.result : null) ??
+                `Nobody has looked at the last ${dayWords(daysOf(idea).closed)} yet. They would tell you more first.`}
+            </li>
           ) : null}
         </ul>
       ) : null}
