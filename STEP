@@ -1,10 +1,6 @@
 const p = await home('phone'); const pg = p.page;
-const txt = async () => (await pg.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x~').split('From my wallet').pop().replace(/\n+/g,' / ').slice(0,900);
-await pg.getByText('Order from your own wallet').first().click(); await pg.waitForTimeout(3000);
-const show = pg.getByRole('button', { name: /Show that/ });
-if (await show.count()) { await show.first().click(); await pg.waitForTimeout(7000); }
-await pg.getByRole('button', { name: 'Regularly' }).click();
-await pg.getByLabel('You pay each time').or(pg.getByRole('textbox')).first().fill('12');
-await pg.waitForTimeout(6000);
+const txt = async () => (await pg.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x~').split('From my wallet').pop().replace(/\n+/g,' / ').slice(0,1100);
+await pg.getByRole('button', { name: /Put \$10,000/ }).click(); await pg.waitForTimeout(12000);
+await pg.getByRole('button', { name: 'Review' }).click(); await pg.waitForTimeout(6000);
 print(await txt());
-await p.snap('weekly');
+await p.snap('weekly-review');
