@@ -96,7 +96,9 @@ it('a yes that got lost for longer than the first of them had: that one is misse
   const { toSign } = await w.ok(ann, call.REPEATS_CREATE, { body: { id, to: 'bob', amount: '4', note: '', every: 'day', times: 3 } });
   line.losesAnswer = /takes$/;
   line.isCutAfter = true;
-  await w.ok(ann, call.REPEAT_SIGN, { at: { id }, body: await w.sign(ann, toSign) });
+  const signed = await w.ok(ann, call.REPEAT_SIGN, { at: { id }, body: await w.sign(ann, toSign) });
+  // Nobody knows of a yes yet, also not for the ones of the next days.
+  expect(signed.payments.map(({ payment }) => payment.waitsFor)).toEqual(['service', 'service', 'service']);
   await w.wait(86_405n);
   await w.chain.finish();
   await until('the first to be over there', async () => (await purse(ann)).later.length, { good: (left) => left === 1 });
