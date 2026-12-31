@@ -294,11 +294,12 @@ async function passedOn(address: string, chainId: number): Promise<readonly Pass
   });
 }
 
-/** The network's own coin and other dollars are stopped by "off" and never by the limit, which counts the app's own dollars. */
+/** The network's own coin, other dollars and what goes into Spending are stopped by "off" and never by the limit, which counts the app's own dollars. */
 async function limitNow(of: Parameters<SendingDeps['limit']>[0], much: Dec): Promise<string | null> {
   const now = await api.read().scopedRest('money', '/v1/open', openSchema);
   if (!now.ok) return null;
-  return wardSays(now.data.ward, of === 'trading' || (of.token !== null && of.chainId === APP_CHAIN_ID) ? much : null);
+  const counts = of === 'trading' || (of !== 'to spending' && of.token !== null && of.chainId === APP_CHAIN_ID);
+  return wardSays(now.data.ward, counts ? much : null);
 }
 
 export interface SendingJoins {

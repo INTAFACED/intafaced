@@ -503,6 +503,118 @@ it('stops looking for a test that the Lab doesn’t have, once its lists were re
   expect(start()?.disabled).toBe(false);
 });
 
+// Catches: "You have already seen what happened on some of these days" as the only answer, over a button that gives it again for ever (#21633).
+it('tests an idea on days they have seen before without a final check, after it said so', async () => {
+  const { decide, confirm, laptop, start, begun } = testing('needs_owner', false),
+    day = 86_400_000,
+    from = NOW - 90 * day;
+  await laptop.draw();
+  await later(65_000);
+  confirm.mockResolvedValueOnce({ ok: false, words: 'You have already seen them.', seen: true });
+  await act(async () => start()?.click());
+  expect(confirm).toHaveBeenLastCalledWith('d1', { days: { from, until: NOW } });
+  expect(laptop.says()).toContain('You have seen some of the last 27 days of BTC before');
+  expect(laptop.says()).toContain('An idea for a coin you haven’t tested can have one');
+  expect(laptop.says()).not.toContain('Closed until you open them');
+  expect(laptop.says()).not.toContain('You can start it again.');
+  expect(start()).toBeUndefined();
+  // Another idea of theirs may keep days closed among the first ones. That is still asked, and what they were told before still holds.
+  confirm.mockResolvedValueOnce({ ok: false, words: 'It would lose them.', loses: [{ id: 'older', name: 'Older', idea: null }] });
+  await laptop.press('Test without a final check');
+  const unkept = { days: { from, until: NOW - 27 * day }, nothingKept: true };
+  expect(confirm).toHaveBeenLastCalledWith('d1', unkept);
+  await laptop.press('Give that up and test');
+  expect(confirm).toHaveBeenLastCalledWith('d1', { ...unkept, givesUp: ['older'] });
+  expect(decide).toHaveBeenCalledWith({ action: 'progress', id: begun.id, stage: 'needs_owner' });
+  // On any other page it is found by those days, and never promises some that can be opened.
+  const other = testing('awaiting_share', false);
+  await other.laptop.draw();
+  expect(other.start()?.disabled).toBe(true);
+  await act(async () =>
+    other.ideas.now([
+      partial<LabIdea>({
+        id: 'i1',
+        name: 'Its words',
+        coin: 'BTC',
+        step: '1h',
+        from,
+        until: NOW - 27 * day,
+        kept: { from: NOW - 27 * day, until: NOW - 27 * day, state: 'none', openedAt: null },
+      }),
+    ]),
+  );
+  expect(other.laptop.says()).toContain('This page shows the answer by itself.');
+  expect(other.laptop.says()).toContain('you have seen them before');
+  expect(other.laptop.says()).not.toContain('Closed');
+});
+// Catches: "Open the last 27 days" where nothing is left to open, and "Nobody has looked at them yet" beside the yes to a run.
+it.each([true, false])('offers the closed days only while they are closed: %s', async (closed) => {
+  const { checked: all, ...rest } = job,
+    why = 'No days were set aside for this one.',
+    { reviewedTest: _, ...fresh } = { ...rest, checked: all!.slice(0, 1) } as AssistantJob,
+    result = partial<LabResult>({
+      net: '40',
+      netPercent: '20',
+      start: '200',
+      end: '240',
+      gross: '41',
+      held: '3',
+      fallPercent: '-2',
+      trades: 12,
+      won: 7,
+      costs: { fee: '1', app: '0', spread: '0', slips: '0', late: '0', funding: '0' },
+      line: [],
+      hold: null,
+      list: [],
+      trust: {
+        verdict: closed ? 'nothing_against_it' : 'not_known',
+        says: 'It made $40 after costs.',
+        checks: closed ? [] : [{ name: 'unseen_days', state: 'not_known', says: why }],
+        luckIn100: 2,
+        realCosts: true,
+      },
+    }),
+    test = still({
+      is: 'known' as const,
+      at: NOW,
+      value: partial<LabTest>({
+        id: 'first',
+        idea: 'i1',
+        kind: 'try',
+        name: 'Average cross',
+        coin: 'BTC',
+        step: '1h',
+        from: NOW - 90 * 86_400_000,
+        until: NOW - 27 * 86_400_000,
+        asRun: { stop: '2', target: null, open: [], each: '50' },
+        madeUp: false,
+        says: [],
+        words: null,
+        state: { is: 'done', result },
+      }),
+    }),
+    none = still<never>({ is: 'loading' }),
+    lab = partial<LabPart>({ test: (id) => (id === 'first' ? test : none), tests: () => none, ideas: none }),
+    inbox = partial<AssistantInbox>({ decide: async () => ({ ok: true, job: fresh }) }),
+    engine = partial<Connector>({}),
+    Page = (): JSX.Element => (
+      <>
+        <Idea {...{ engine, inbox, lab, idea }} job={fresh} tests={useTests(fresh)} run="not_started" phone={false} />
+        <AsksToRun {...{ inbox, lab, idea, limits, hold }} job={fresh} alone={partial<AlonePart>({})} testId="first" again={false} />
+      </>
+    ),
+    laptop = device(Page);
+  await laptop.draw();
+  await laptop.press('Check it before it trades');
+  expect(laptop.names().includes('Open the last 27 days')).toBe(closed);
+  expect([...laptop.host.querySelectorAll('.ai-path li')].map((one) => one.textContent)).toEqual(
+    closed ? ['Idea', 'First test', 'Closed days', 'Trades'] : ['Idea', 'First test', 'Trades'],
+  );
+  expect(laptop.host.querySelector('.ai-path .now')?.textContent).toBe(closed ? 'Closed days' : 'Trades');
+  expect(laptop.says().includes('Nobody has looked at the last 27 days yet')).toBe(closed);
+  expect(laptop.says().split(why)).toHaveLength(closed ? 1 : 3);
+});
+
 // Catches: an empty "Before" after a disconnected assistant's run was stopped, so nobody finds how it ended.
 it('keeps a job that traded in the list after it was disconnected, and nothing of one that never did', () => {
   const over: AssistantJob = { ...job, state: 'ended', proposals: [] },
