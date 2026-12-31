@@ -62,6 +62,8 @@ const CODES = words(
     `[€£¥₹₩₽₺฿₫₱₦₿₴₪₡₲₵₸]|(?<![\\p{L}])(?!us\\$)[a-z]{1,2}\\$|\\d\\s?k?\\s?(?:${CODES}|${FOREIGN}|TRY|[Ww]on|[Ll]ira)(?![\\p{L}\\d])|(?<![\\p{L}\\d])(?:${CODES})\\.?\\s?\\$?\\s?\\d|(?<![\\p{L}\\d])TRY\\s?\\d`,
     'u',
   ),
+  /** What somebody trades, or is called: before a number with its own sign it is what the line is about, and never which dollars. */
+  COIN_BEFORE = /(?:^|\s)[(]?(?:btc|bitcoins?|eth|ether|sats|xrp|doge|bnb|hype|ltc|avax|sol|ada|matic|ron)[:,.]?\s*$/iu,
   otherIn = (line: string): boolean => OTHER.test(line) || OTHER.test(line.toLowerCase()),
   FAR = words(
     'eur euros? gbp jpy idr aud cad sgd nzd hkd chf inr aed mxn brl zar krw cny php thb myr canadian australian aussie singapore',
@@ -74,7 +76,7 @@ const CODES = words(
 /** Before a number it is a name's: "Tier 2", "Vol. 3", "iPhone 15", "Top 100". */
 const LABEL = new RegExp(
     `(?<![\\p{L}])(?:${words(
-      'tier level lvl phase part vol volume version ver v chapter module lesson unit season episode ep stage step class grade group? gen generation series edition ed no nr number room table seat lot page day week month year q quarter top best first last next age ages over under above below formula web gpt claude python java ios android windows iphone ipad galaxy pixel ps playstation xbox area route studio catch apollo model size type category cat act scene round batch cohort plan option package pack set bundle zone district street floor gate flight boeing airbus porsche unit channel fm radio u under- psalm article section rule law world cup euro olympics agenda vision summer winter spring autumn fall',
+      'tier level lvl phase part vol volume version ver v chapter module lesson unit season episode ep stage step class grade group? gen generation series edition ed no nr number room table seat lot page day week month year q quarter top best first last next age ages over under above below formula web gpt python java ios android windows iphone ipad galaxy pixel ps playstation xbox area route studio catch apollo model size type category cat act scene round batch cohort plan option package pack set bundle zone district street floor gate flight boeing airbus porsche unit channel fm radio u under- psalm article section rule law world cup euro olympics agenda vision summer winter spring autumn fall',
     )
       .replace('group?|', '')
       .replace(/\|under-/, '')})\\.?\\s?$`,
@@ -289,10 +291,12 @@ export function sellSaid(text: string): Said {
   if (/(?:^|[\s(])[-−–]\$?\d|\$[-−–]\d/.test(line)) return no('A price has no minus in front of it. Write it like $50.');
   if (otherIn(line)) {
     // "BTC 100k party $10": the other money is what it is about, and the dollars are the price. Beside the other money's name nobody knows whose dollars they are.
-    const [one] = told,
-      near =
-        one && `${/\S*\s*$/.exec(line.slice(0, one.from))![0]}${line.slice(one.from, one.to)}${/^\s*\S*/.exec(line.slice(one.to))![0]}`,
-      readings = one && told.length === 1 && !otherIn(near!) && !ABROAD.test(near!) ? readingsOf(line, [one], [null]) : [];
+    const theirs = told.filter((one) => {
+        const before = line.slice(0, one.from),
+          near = `${line[one.from] === '$' && COIN_BEFORE.test(before) ? '' : /\S*\s*$/.exec(before)![0]}${line.slice(one.from, one.to)}${/^\s*\S*/.exec(line.slice(one.to))![0]}`;
+        return !otherIn(near) && !ABROAD.test(near);
+      }),
+      readings = theirs.length ? readingsOf(line, theirs, [null]) : [];
     return readings.length ? no(asks(readings, all.length), readings) : no(NO_DOLLARS);
   }
   if (all.length > 0 && ABROAD_LAST.test(line)) return no(NO_DOLLARS);

@@ -423,6 +423,16 @@ $20 a month, AUD => -
 50$ cad => -
 x3 lessons 90 => 90
 $20 a month AUD => -
+Signals for BTC $20 a month => 20m
+Trading SOL $30 => 30
+Coaching with Ada $50 => 50
+Coaching with Ron $50 per session => 50
+ETH $15/week alerts => 15w
+AUD $50 coaching => -
+CAD $50/month => -
+BTC $65,000 breakout signals $20 a month => 20m
+Signals for BTC A$20 => -
+Trade SOL $30 AUD => -
 $50 or 45 euros => 50
 Canadian tax course $50 => 50
 `;

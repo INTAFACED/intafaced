@@ -32,6 +32,7 @@ function draw() {
         Box={({ children }) => <section>{children}</section>}
         Hold={({ children }) => <button type="button">{children}</button>}
         trade={vi.fn()}
+        money={vi.fn()}
         has={() => false}
         go={vi.fn()}
       />,
