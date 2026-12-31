@@ -1,5 +1,5 @@
 const T0=Date.now();
-const r=await t.out(500); const a=Date.now()-T0;
+const r=await t.out(600); const a=Date.now()-T0;
 await page.getByRole('button',{name:'Your account'}).click();
 await page.getByRole('button',{name:/^Freeze everything/}).click();
 const h=page.getByRole('button',{name:'Hold to freeze with my passkey'});
