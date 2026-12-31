@@ -1,15 +1,18 @@
-if(!t.testBegin)throw Error('Missing test');
-const lab=page.locator('main.lab:visible').first();
-const offer=lab.locator('.alone-offer:visible').first();
-const ok=await offer.waitFor({timeout:111000}).then(()=>true,()=>false);
-print('TIME offer',ok,(Date.now()-t.testBegin)/1000);
-print('IDEA answer',t.sanitise((await lab.innerText()).slice(0,1750)));await t.snap('04-result');
-if(ok){
- print('IDEA offer',await offer.innerText());
- const go=offer.getByRole('button',{name:/Let it trade/}).first();
- if(await go.isVisible()){
-  await go.click();await page.waitForTimeout(2200);await t.snap('05-form');
-  const form=lab.locator('form:visible').first();print('IDEA form',t.sanitise((await form.innerText({timeout:3000})).slice(0,2000)));
-  print('IDEA inputs',await form.locator('input').evaluateAll(list=>list.map(l=>[l.getAttribute('aria-label'),l.placeholder,l.value])));
- }
+const lab=page.locator('main.lab:visible').first(),form=lab.locator('form:visible').first();
+const ack=form.getByRole('button',{name:'I know it lost money',exact:true});
+if(await ack.isVisible()&&await ack.getAttribute('aria-pressed')==='false')await ack.click();
+const fields=form.locator('.alone-fields input:visible');
+if(await fields.count()!==4||t.runSent)throw Error('Check the four fields or previous submission');
+const terms=['100','25','1','2'];
+for(const [i,value] of terms.entries())await fields.nth(i).fill(value);
+await page.waitForTimeout(1500);await t.snap('06-limits');
+const text=await form.innerText(),go=form.getByRole('button',{name:'Let it trade',exact:true});
+print('IDEA terms',t.sanitise(text.slice(-1400)));print('RESULT enabled',await go.isEnabled());
+const same=JSON.stringify(await fields.evaluateAll(xs=>xs.map(x=>x.value)))===JSON.stringify(terms);
+if(same&&await go.isEnabled()&&text.includes('BTC')&&text.includes('$25')&&text.includes('$100')){
+ t.runSent=Date.now();await go.click();await page.waitForTimeout(1850);await t.snap('07-submitted');
+ const there=page.locator('main.lab.trading:visible').first();
+ print('TIME started',await there.waitFor({timeout:45000}).then(()=>true,()=>false),(Date.now()-t.runSent)/1000);
+ await page.waitForTimeout(3400);await t.snap('08-started');
+ print('IDEA run',t.sanitise((await lab.innerText()).slice(0,1250)));
 }
