@@ -70,6 +70,33 @@ describe('what can be paid with now', () => {
     expect(at(pays('900'))).toBe('200');
     expect(at(pays('150', 2))).toBe('0');
   });
+  it('counts what a payment brings back from the savings, once, and never for a card', () => {
+    const holdings = [coin('USDC', '100')];
+    const wallet = place('wallet', '100');
+    const savings = place('savings', '0', { value: '901.45' });
+    const at = (places: Place[], pay: Known<PayNow>) => pocketsOf({ places, holdings }, pay)!;
+    const says = (more: Partial<PayNow>) =>
+      known<PayNow>({ most: '1001.45', saved: '901.45', chainId: 1, off: null, links: false, ...more });
+    expect(at([place('spending', '10'), wallet, savings], says({}))).toMatchObject({
+      now: '1011.45',
+      atShop: '10',
+      parts: [
+        { pocket: 'spending', amount: '10' },
+        { pocket: 'savings', amount: '901.45' },
+        { pocket: 'wallet', amount: '100' },
+      ],
+    });
+    // Without the network's coin only a payment by name goes: 20 of the wallet's 100 are promised already, and the savings don't fill that up.
+    const short = place('wallet', '0', { value: '100', stuck: lacking('100') });
+    expect(at([short, savings], says({ most: '981.45' })).now).toBe('981.45');
+    expect(at([wallet, savings], says({ off: 'Payments are stopped.' })).now).toBe('100');
+    expect(at([wallet, savings], NO_PAY).now).toBe('100');
+    // Nobody can say it: it is named, and never called zero.
+    const unread = { now: '100', parts: [{ pocket: 'savings', amount: null }, { pocket: 'wallet' }] };
+    expect(at([wallet, savings], { is: 'unknown', why: '' })).toMatchObject(unread);
+    expect(at([wallet, place('savings', '0', { read: 'unknown' })], pays('100'))).toMatchObject(unread);
+    expect(at([wallet], pays('100')).parts).toHaveLength(1);
+  });
   it('names what the bank laid aside for bills, and only that', () => {
     const bill = (stage: DueBill['stage'], amount: string): DueBill =>
       partial<DueBill>({ stage, amount, name: `TEST ${stage}`, dueAt: '2027-01-01T00:00:00.000Z' });

@@ -22,7 +22,7 @@ const NOT_A_READ = /\/(stream|file)(\?|$)/;
 const CSV = /[?&]format=csv(?:&|$)/i;
 /** Keep history and the checks awaited after readFacts calls early out of the initial ticket batch. */
 const HEAVY_PATH =
-  /^\/api\/(?:v1\/venue\/(?:fills|funding-payments|funding-history|account-history|candles|chart-candles|book|public-book|public-trades|trades|orders\/history|arrivals|departures|own-moves|convert\/history|protection-agent|spot-agent|builder-fee-approval|fee-tier)|trade\/trpc\/(?:facts\.(?:dayLines|marketDays|pastPrices)|dailyLoss\.get|coolDown\.get|entryExits\.list|journal\.[^?]+))(?:$|\?)/;
+  /^\/api\/(?:v1\/venue\/(?:fills|funding-payments|funding-history|account-history|candles|chart-candles|book|public-book|public-trades|trades|orders\/history|arrivals|departures|own-moves|convert\/history|protection-agent|spot-agent|builder-fee-approval|fee-tier)|trade\/trpc\/(?:facts\.(?:dayLines|marketDays|pastPrices|openInterest)|dailyLoss\.get|coolDown\.get|entryExits\.list|journal\.[^?]+))(?:$|\?)/;
 /** Every market with its rules and prices is about a megabyte. What somebody has is a few lines, and stands before all of that is read. */
 const MARKET_PATH = /^\/api\/v1\/venue\/(?:markets|tickers|market-states)(?:$|\?)/;
 /** What came in and went out counts in every total, and takes as long as the exchange needs for its list: neither history nor the account waits for it. */
@@ -149,7 +149,15 @@ function withFreshStamps(
   return { ok: true, body: { ...target, ...patch } };
 }
 
-export function parsedResponse({ body, status, id }: { readonly body: unknown; readonly status: number; readonly id: string | null }): Response {
+export function parsedResponse({
+  body,
+  status,
+  id,
+}: {
+  readonly body: unknown;
+  readonly status: number;
+  readonly id: string | null;
+}): Response {
   const stream = new ReadableStream<Uint8Array>(
     {
       pull(controller) {

@@ -176,6 +176,46 @@ test.each(['close', 'undo'])('%s returns one chart to its place with the choices
   check(crash());
 });
 
+// Catches (#21062): the chart that stayed took the market of the one that went out, and the two had traded places once its window closed.
+const pair = (s: Store) => ['chart2', 'chart3'].map((id) => s.read().desk.boxes[id]?.market);
+test.each([
+  ['chart2', 'close', false],
+  ['chart3', 'close', false],
+  ['chart2', 'undo', false],
+  ['chart3', 'undo', false],
+  ['chart2', 'close', true],
+  ['chart3', 'close', true],
+  ['chart2', 'undo', true],
+  ['chart3', 'undo', true],
+] as const)('%s goes out and comes home by %s, and both small charts show what they showed (borrowed account: %s)', (id, how, lent) => {
+  const s = page(scope('ann'), 'open');
+  if (lent) s.face('BTC', true);
+  const before = pair(s),
+    stays = id === 'chart2' ? 1 : 0;
+  expect(before).toEqual(['ETH', 'SOL']);
+  s.leave(id);
+  expect(pair(s)[stays]).toBe(before[stays]);
+  expect(s.read().away[id]?.market).toBe(before[1 - stays]);
+  if (!lent) {
+    const back = crash();
+    back.open('open');
+    expect(pair(back)).toEqual(before);
+  }
+  if (how === 'undo') s.undo();
+  s.home(id);
+  expect(s.read().away[id]).toBeUndefined();
+  expect(pair(s)).toEqual(before);
+});
+
+test('another market in front while a small chart is out changes only the chart that showed it', () => {
+  const s = page(scope('ann'), 'open');
+  s.leave('chart2');
+  s.face('SOL');
+  expect(pair(s)).toEqual([undefined, 'BTC']);
+  s.home('chart2');
+  expect(pair(s)).toEqual(['ETH', 'BTC']);
+});
+
 // Catches: Redo of a neighbouring edit replayed the gap left by a window that Undo already closed.
 test('redo of a layout edit while the chart was away keeps the returned chart', () => {
   const s = page();

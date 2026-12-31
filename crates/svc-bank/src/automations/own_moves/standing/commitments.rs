@@ -5,7 +5,8 @@ use crate::automations::own_moves::partner_chain_out_account;
 use crate::cards::network::backing;
 use crate::cards::reads::{self, CardHoldBook, Hold, book_id};
 use crate::errors::Refusal;
-use crate::partner::{AccountRef, Book, CardStep, Funding, State, pay_in::ASSET};
+use crate::partner::door::set_aside_for;
+use crate::partner::{AccountRef, Book, Funding, State, card_holds_account, pay_in::ASSET};
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
@@ -122,13 +123,13 @@ pub(super) fn restore(
             return Err(not_yet());
         };
         // Use today's bill book even when the snapshot predates a reservation, release or payment.
-        if text(id)?.starts_with("bill:") {
-            continue;
-        }
         let account = AccountRef {
             space_id: Some(text(id)?.to_owned()),
             ..main.clone()
         };
+        if set_aside_for(&account).is_some() {
+            continue;
+        }
         let value = amount(value)?;
         if account.key() == main.key()
             || state.book.amount(&account) != Amount::ZERO
@@ -248,7 +249,8 @@ pub(super) fn restore(
         )?;
     }
     for (key, h) in cards {
-        state.card_move(key, CardStep::Hold, user, ASSET, h.open(), now)?;
+        // It was held before. No limit of today decides about it again.
+        state.put_back(key, &card_holds_account(ASSET), user, h.open(), now)?;
         if backing::valid_key(key) {
             // Already counted in the partner's book. Ordinary card expiry
             // cannot settle it. Only an issuer notice changes this hold.
@@ -278,7 +280,7 @@ pub(super) fn restore(
 mod tests {
     use super::*;
     use crate::cards::reads::CardFunds;
-    use crate::partner::{TestPartner, card_holds_account};
+    use crate::partner::{CardStep, TestPartner};
     use service_kit::json;
 
     #[test]
@@ -396,6 +398,35 @@ mod tests {
             "train",
             Amount::whole(10)
         ));
+    }
+
+    #[test]
+    fn purchases_above_a_days_limit_are_all_held_again() {
+        let nothing = Out {
+            bills: Vec::new(),
+            sent: Amount::ZERO,
+            opening: Vec::new(),
+        };
+        let saved = json::parse(r#"{"amount":"2000","sent":"0","spaces":[],"cards":[["card.partner.hold:a","600","0",100,"partner_holds"],["card.partner.notice:b:b:card_hold","700","0",100,"issuer"]],"outgoing":[]}"#).unwrap();
+        let p = TestPartner::new().unwrap();
+        let mut state = p.lock();
+        restore(
+            &mut state,
+            &mut CardHoldBook::default(),
+            "a",
+            &saved,
+            &nothing,
+            Instant(10),
+        )
+        .unwrap();
+        assert_eq!(
+            state.book.amount(&card_holds_account(ASSET)),
+            Amount::whole(1300)
+        );
+        assert_eq!(
+            state.card_available("a", ASSET, Instant(10)),
+            Some(Amount::whole(700))
+        );
     }
 
     #[test]

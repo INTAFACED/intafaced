@@ -57,7 +57,7 @@ fn verdict(
             &format!(
                 "SELECT EXISTS (SELECT 1 FROM bank.dated_bills WHERE user_id=$1 AND payee=$2 AND stage='paid' AND sent_at <= {since_at}), \
                  (SELECT coalesce(sum(amount),0)::text FROM bank.dated_bills WHERE user_id=$1 AND early AND stage<>'cancelled' \
-                  AND id<>$3::text::uuid AND sent_at > {since_at})",
+                  AND id IS DISTINCT FROM NULLIF($3::text,'')::uuid AND sent_at > {since_at})",
                 since_at = at("$4")
             ),
             &[&b.user, &b.payee, &id, &since],
@@ -75,6 +75,24 @@ fn verdict(
             (Some(Instant(b.free_at)), false)
         },
     )
+}
+
+/// A quote reads the same history as dispatch. It does not mark a bill sent or spend any early allowance.
+pub(crate) fn preview(
+    store: &Store,
+    user: &str,
+    payee: &str,
+    amount: Amount,
+    now: Instant,
+) -> Result<Option<Instant>, Refusal> {
+    let bill = Bill {
+        user: user.to_owned(),
+        payee: payee.to_owned(),
+        amount,
+        free_at: now.0.saturating_add(NEW_PAYEE_WAIT_MS),
+        sent: false,
+    };
+    with(store, |c| Ok(verdict(c, "", &bill, now)?.0))
 }
 
 /// Asked in a transaction right before a bill's money leaves its pot. What it lets go is written down with it, so two bills can't use the
@@ -134,7 +152,7 @@ fn beyond_free(c: &mut impl GenericClient, id: &str) -> Result<bool, Refusal> {
             "SELECT coalesce(sum(o.amount),0)>$2::text::numeric FROM bank.dated_bills b JOIN bank.dated_bills o \
                ON o.user_id=b.user_id AND o.stage<>'cancelled' AND o.set_up_at<=b.set_up_at \
                AND o.set_up_at>b.set_up_at-$3::int8*interval '1 millisecond' \
-             WHERE b.id=$1::text::uuid AND NOT EXISTS (SELECT 1 FROM bank.dated_bills p WHERE p.user_id=o.user_id \
+             WHERE b.id=$1::text::uuid AND b.stage<>'cancelled' AND NOT EXISTS (SELECT 1 FROM bank.dated_bills p WHERE p.user_id=o.user_id \
                AND p.payee IN (o.payee,b.payee) AND p.stage='paid' AND p.sent_at<=b.set_up_at-$3::int8*interval '1 millisecond')",
             &[&id, &NEW_PAYEE_FREE, &NEW_PAYEE_WAIT_MS],
         )
