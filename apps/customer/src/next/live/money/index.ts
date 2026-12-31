@@ -2,7 +2,7 @@
 import { coinName } from '@intafaced/contracts/coin-name';
 import { add, dec, str, sub, sumOf, ZERO } from '../../../data/decimal';
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
-import type { VenuePosition } from '../../../features/trade/venue-api';
+import type { VenueAccountSummary, VenuePosition } from '../../../features/trade/venue-api';
 import { coinFullName } from '../../../shared/coin-names';
 import type { Account, Dec, Holding, Known, Live, Quote, Time } from '../../plug';
 import type { Because, Gap, Place, Where } from '../../plug/money';

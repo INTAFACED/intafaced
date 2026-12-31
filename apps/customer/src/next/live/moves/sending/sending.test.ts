@@ -251,7 +251,7 @@ describe('one confirmation takes money out once', () => {
   it('says why no more may leave, where the exchange says it', async () => {
     const w = world({ trading: '50' }),
       reason = 'Your waiting ETH order can open a trade, so up to $303.30 stays behind it.';
-    Object.assign(w.state, { keeps: [reason] });
+    Object.assign(w.state, { says: [reason] });
     expect(await words(w.tab(), out('60'))).toBe(`50 USDC may leave trading now. ${reason}`);
     expect(await words(w.tab(), out('30'))).not.toContain(reason);
   });
