@@ -1,11 +1,19 @@
 .glass main.rm[data-room='till'] {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
 }
 .glass .till-box {
-  width: min(440px, 100%);
+  flex: 0 1 440px;
+  min-width: 0;
   max-height: 100%;
   overflow: hidden auto;
+}
+/* Both of them as tall as the taller one, so that the counter and its day stand as one thing. */
+.glass main.rm[data-room='till']:has(.till-today) .till-box {
+  align-self: center;
+  height: min(520px, 100%);
 }
 .rm .till,
 .rm .till form,
@@ -117,5 +125,77 @@
     box-shadow: none;
     color: var(--w2);
     font-size: var(--rk-small);
+  }
+}
+.till-today {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 12px 10px;
+  font-size: var(--rk-read);
+  & header {
+    padding: 0 8px;
+  }
+  & h2 {
+    font-size: var(--rk-small);
+    font-weight: 500;
+    color: var(--w2);
+  }
+  & header p {
+    margin-top: 2px;
+    font-size: var(--rk-small);
+    color: var(--w2);
+  }
+  & ul {
+    display: grid;
+  }
+  & li + li {
+    border-top: 1px solid rgba(var(--t3), 0.08);
+  }
+  & li button {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding: 7px 8px;
+    border-radius: 8px;
+    text-align: left;
+    &:hover {
+      background: rgba(var(--t3), 0.06);
+    }
+    & > span {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+  & time,
+  & small {
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+  & time {
+    flex: none;
+    width: 38px;
+    font-variant-numeric: tabular-nums;
+  }
+  & b,
+  & small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & b,
+  & strong {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & strong {
+    font-variant-numeric: tabular-nums;
+  }
+  & strong.dim {
+    color: var(--w3);
+    text-decoration: line-through;
   }
 }

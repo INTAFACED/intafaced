@@ -7,6 +7,7 @@ import type { Plug } from '../../../plug.ts';
 import type { Came, Morning, Offer, Page, Payment, Purchase, Sale } from '../../../plug/rooms/get-paid.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
+import { dayOf } from './today.tsx';
 import { Counter, price } from './counter.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -162,4 +163,31 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
   expect(send).not.toHaveBeenCalled();
   expect(buy).not.toHaveBeenCalled();
   act(() => root.unmount());
+});
+it('adds up only what is there for good today, less what goes back, and never calls a part of the day all of it', () => {
+  const now = Date.now(),
+    one = (more: Partial<Came>): Came =>
+      partial<Came>({
+        kind: 'sale',
+        amount: '4.5',
+        back: '0',
+        backComing: '0',
+        left: '4.5',
+        final: true,
+        at: new Date(now).toISOString(),
+        ...more,
+      }),
+    old = new Date(now - 2 * 86_400_000).toISOString(),
+    came = [
+      one({}),
+      one({ amount: '12.35', back: '10', backComing: '2.35', left: '0' }),
+      one({ amount: '99', final: false }),
+      one({ amount: '7', at: old }),
+      one({ amount: '8', kind: 'member' }),
+    ],
+    day = dayOf({ came, more: 0, since: old }, now);
+  expect(day).toMatchObject({ took: '16.85', returned: '12.35', kept: '4.5', unsure: 1, partly: false });
+  expect(day.sales).toHaveLength(3);
+  expect(dayOf({ came, more: 2, since: old }, now).partly).toBe(true);
+  expect(dayOf({ came, more: 0, since: new Date(now).toISOString() }, now).partly).toBe(true);
 });
