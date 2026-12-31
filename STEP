@@ -1,33 +1,13 @@
-const w=t.w;
 const {sum,line}=await import(process.cwd()+'/tooling/life/sum.mjs');
-const books=async label=>print('BALANCE '+label,line(await sum(w.me,w.life)));
-const plan=page.locator('.pd-plan:visible').first();
-const summary=await w.me.read('payYourself.summary');
-if(!summary.rule||summary.rule.cap!=='950'||t.tradeOpened)throw Error('Confirm weekly rule before trading');
-const start=Date.now();
-await kit.price('BTC',60000);
-t.tradeOpened=Date.now();await t.long('BTC',6000,{stop:false});
-print('TIME open',(Date.now()-start)/1000);await t.snap('15-trading');
-await kit.price('BTC',71000);await page.waitForTimeout(2000);
-await t.snap('16-win');await t.close('BTC');await page.waitForTimeout(2300);print('TIME close',(Date.now()-start)/1000);await t.snap('17-closed');
-await books('closed');await t.openPlan();
-print('PAYDAY before Friday',t.publicText(await plan.innerText()).slice(0,660));await t.snap('18-before-friday');
-const next=Date.parse(summary.rule.nextRunAt);
-if(!Number.isFinite(next)||next<=Date.now()||next>Date.now()+8*86400000)throw Error('Check the date');
-print('TIME due',new Date(next).toISOString());t.friday=next;
-await kit.clock(new Date(next+3000).toISOString());const tick=Date.now();
-const ask=plan.getByRole('button',{name:'Review payday',exact:true});
-let fresh=await ask.waitFor({timeout:58000}).then(()=>true,()=>false);
-print('TIME automatic offer',fresh,(Date.now()-tick)/1000);await t.snap('19-friday');
-if(!fresh){await t.openPlan();fresh=await ask.waitFor({timeout:14000}).then(()=>true,()=>false);print('RESULT after reload',fresh);}
-print('PAYDAY',t.publicText(await plan.innerText()).slice(0,880));await books('offer');
-if(fresh){
- await ask.click();const go=plan.getByRole('button',{name:'Move to Spending',exact:true});
- await go.waitFor({timeout:25000});await page.waitForTimeout(500);print('PAYDAY review',t.publicText(await plan.innerText()).slice(0,810));await t.snap('20-review');
- const terms=await plan.innerText();
- if(!terms.includes('$951')||!terms.includes('$950'))throw Error('Verify net offer');
- t.fridayPressed=Date.now();await go.click();await page.waitForTimeout(1200);await t.snap('21-pending');print('PAYDAY started',t.publicText(await plan.innerText()).slice(0,650));
- let arrived;
- for(let i=0;i<46;i++){const s=await sum(w.me,w.life);if(s.parts['Spending, free']>=951000000n){arrived=s;break}await page.waitForTimeout(1350);}
- print('TIME arrival',!!arrived,(Date.now()-t.fridayPressed)/1000);await books('after');await t.snap('22-landed');
+const {exchange}=await import(process.cwd()+'/tooling/life/world.mjs');const w=t.w;
+print('TIME since',(Date.now()-t.fridayPressed)/1000,new Date().toISOString());
+for(const delay of [0,14000]){
+ await page.waitForTimeout(delay);
+ const s=await sum(w.me,w.life);print('BALANCE',line(s));
+ const plan=await w.me.read('payYourself.summary');
+ print('PAYDAY moves',plan.moves.map(x=>[x.amount,x.status,x.preparedAt,x.completedAt]));
+ const d=await exchange(w.me.address,'/departures');print('RESULT departures',d.map(x=>[x.amount,x.accountFee,x.status,x.at]));
 }
+await t.go('/my/pay');await page.waitForTimeout(3400);print('MONEY Pay',await page.locator('.py-can').allInnerTexts());await t.snap('22a-pay');
+await t.go('/money');await page.waitForTimeout(3700);print('MONEY',t.publicText(await page.locator('body').innerText()).split('\n').filter(l=>/Spending|spend|trading|wallet|set aside|Kept back|\$[\d,.]+/.test(l)).slice(0,35));await t.snap('22b-balances');
+await t.go('/money/activity');await page.waitForTimeout(2800);print('RESULT Activity',t.publicText((await page.locator('body').innerText())).split('\n').filter(s=>/Spending|on its way|\$95[01]|moved|withdraw|sent/i.test(s)).slice(0,16));await t.snap('22c-activity');
