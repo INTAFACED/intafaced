@@ -288,7 +288,6 @@ const {
       await record(who, key, owner, amount, nonce);
     },
   },
-  feels: (out) => spend.here()?.behind(out) ?? null,
   access,
   asksThem,
   offer,
@@ -654,7 +653,7 @@ const settled: NonNullable<AlonePart['settled']> = {
     if (!names.includes(name)) settledIdeas.set([...names, name].slice(-200));
   },
 };
-const also = createAlso({ alone: byItself, fromWallet, pay });
+const also = createAlso({ alone: byItself, fromWallet, pay, rooms: nextDoor });
 const [leaving, walkAway] = [withAlso(risk.leaving, also), withAlso(risk.walkAway, also)];
 
 const FUEL_MS = 15_000;
@@ -1189,6 +1188,7 @@ const plug: Plug = {
   prints: market.prints,
   candles: market.candles,
   lately: market.lately,
+  interestSince: market.interestSince,
   account: money.ownAccount,
   worth: (range, of) => (of === 'everything' ? line(range) : then.worth(range, of)),
   change: then.change,

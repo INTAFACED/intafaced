@@ -403,6 +403,7 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route
     file,
     copy: path.join(path.dirname(file), PRACTICE_ACCOUNTS_COPY),
     candles: path.join(path.dirname(file), 'real-candles.sqlite'),
+    interest: path.join(path.dirname(file), 'real-open-interest.sqlite'),
     start: PRACTICE_START,
     coins: null,
     dexs: HL_TESTNET_PERP_DEXS,
@@ -423,6 +424,7 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route
 function answerTestsAt(server, market) {
   const does = {
     '/test/set-mark': ({ symbol, price }) => market.setPrice(symbol, price),
+    '/test/set-funding': ({ symbol, rate }) => market.setFunding(symbol, rate),
     '/test/cut-line': ({ seconds }) => market.cutLine(seconds),
   };
   const [exchange] = server.listeners('request');

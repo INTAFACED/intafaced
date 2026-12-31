@@ -8,7 +8,7 @@ import type { Dec, Known, Live, MarketId } from '../../plug';
 import type { Place, Way } from '../../plug/money';
 import type { PayNow } from '../../plug/pay';
 import type { PaydayPlan } from '../../plug/payday';
-import type { Behind, FromTrading, SpendNow, SpendPart } from '../../plug/spend';
+import type { Behind, FromTrading, Pocket, SpendNow, SpendPart } from '../../plug/spend';
 import { money, price } from '../../base/format';
 import { stopNoun, stopNouns } from '../../base/stop-words';
 import { byNameIn } from '../../base/by-name';
@@ -46,7 +46,7 @@ const least = (a: Scaled, b: Scaled): Scaled => (a < b ? a : b);
  * What of the wallet's dollars can be paid with. Where the network's own coin is missing, only a payment by name goes, and only as much as its service
  * says. Coins are no money to pay with before they are sold.
  */
-function inWallet(place: Place, holdings: Have['holdings'], pay: Known<PayNow>): { readonly goes: Scaled; readonly noFee: Scaled } {
+function inWallet(place: Place, holdings: Have['holdings'], pay: Known<PayNow>): Scaled {
   const dollars = holdings
     .filter((one) => one.where === 'wallet' && !one.onItsWay && isDollar(one.asset))
     .reduce((sum, { amount }) => sum + (dec(amount) ?? ZERO), ZERO);
@@ -54,10 +54,19 @@ function inWallet(place: Place, holdings: Have['holdings'], pay: Known<PayNow>):
     .flatMap(({ parts }) => parts ?? [])
     .reduce((sum, { lacks }) => sum + ((lacks && dec(lacks.dollars)) ?? ZERO), ZERO);
   const byName = dec(byNameIn(place, pay)?.amount) ?? ZERO;
-  return {
-    goes: least(dollars - lacking + byName, (dec(place.mayLeave) ?? ZERO) + byName),
-    noFee: lacking > byName ? lacking - byName : ZERO,
-  };
+  return least(dollars - lacking + byName, (dec(place.mayLeave) ?? ZERO) + byName);
+}
+
+/**
+ * What a payment by name brings back from the savings by itself, as its own service says it. Null: nobody can say right now. Undefined: they have none, or
+ * the first answer is still on its way.
+ */
+function fromSavings(place: Place | undefined, pay: Known<PayNow>): Scaled | null | undefined {
+  if (pay.is === 'loading') return undefined;
+  const now = pay.is === 'old' && Date.now() - pay.at >= LATE_MS ? null : valueOf(pay);
+  if (now?.off) return place && ZERO;
+  if (now?.saved) return dec(now.saved);
+  return place && (now && now.most !== null && place.read !== 'unknown' ? ZERO : null);
 }
 
 /** What the bank has already laid aside for bills. It isn't in what may leave Spending any more. */
@@ -76,16 +85,17 @@ export function pocketsOf(
   // Where what may leave couldn't be read, all of it waits for that check: its zero is no figure.
   const silent = (one: Place): boolean =>
     one.read === 'unknown' || (one.read === 'old' && Date.now() - one.at >= LATE_MS) || one.stuck.some(({ why }) => why === 'check');
-  const at = (where: 'spending' | 'wallet') => places.find((one) => one.where === where && !one.aside);
+  const at = (where: Pocket) => places.find((one) => one.where === where && !one.aside);
   const [spending, wallet] = [at('spending'), at('wallet')];
   const stillComing = holdings
     .filter((one) => (one.where === 'wallet' || one.where === 'spending') && one.onItsWay && isDollar(one.asset))
     .reduce((sum, { amount }) => sum + (dec(amount) ?? ZERO), ZERO);
-  const own = wallet && !silent(wallet) ? inWallet(wallet, holdings, pay) : null;
+  const saved = fromSavings(at('savings'), pay);
   const { now, card, parts } = spendable({
     // What waits for a shop or a check already stands apart from what may leave.
     spending: !spending || silent(spending) ? null : { balance: dec(spending.mayLeave) ?? ZERO, held: ZERO, bills: ZERO },
-    ...(wallet ? { wallet: own && { balance: own.goes, promised: ZERO } } : {}),
+    ...(saved === undefined ? {} : { savings: saved }),
+    ...(wallet ? { wallet: silent(wallet) ? null : { balance: inWallet(wallet, holdings, pay), promised: ZERO } } : {}),
   });
   // Somebody without Spending has none that could be unread.
   const theirs = parts.filter(({ pocket }) => spending || pocket !== 'spending');
@@ -95,7 +105,6 @@ export function pocketsOf(
         now: written(now),
         atShop: spending && card !== null ? written(card) : null,
         stillComing: written(stillComing),
-        ...(own && own.noFee >= CENT ? { noFee: written(own.noFee) } : {}),
         bills: spending ? bills : null,
         parts: theirs.map(({ pocket, amount }) => ({ pocket, amount: amount === null ? null : written(amount) })),
       };

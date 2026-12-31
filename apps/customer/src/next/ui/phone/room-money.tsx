@@ -1,6 +1,6 @@
-import { Payday } from '../rooms/payday/index.tsx';
+import { Payday, useBillsInPayday } from '../rooms/payday/index.tsx';
 /** Phone Money room: where balances lie, what moves, and who you send to. */
-import { useState, type JSX } from 'react';
+import { useContext, useState, type JSX } from 'react';
 import { add, cmp, isDec, round, sub } from '../../base/dec.ts';
 import { money as fmtMoney } from '../../base/format.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
@@ -14,9 +14,9 @@ import type { Move, Where } from '../../plug/money.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import { shareText, useShares } from '../columns/home.tsx';
 import { Beside } from '../columns/beside.tsx';
-import { Sign, cash, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { HouseIs, Sign, cash, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
-import { NOT_SAID, freePart, heldName, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
+import { EARNS_HERE, NOT_SAID, freePart, heldName, isWayIn, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
 import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
 import { known, placePage } from '../columns/trail.ts';
@@ -25,8 +25,6 @@ import { useCountedOn } from '../from-wallet/form.ts';
 import { PhoneFromWallet } from '../from-wallet/phone.tsx';
 import { usePay } from '../pay/here.ts';
 import { PhonePeople } from '../pay/phone.tsx';
-import { PhoneSpend } from '../spend/phone.tsx';
-import { useSpend } from '../spend/said.ts';
 import { came, saidOf } from './add.tsx';
 import { Line, Presses, Title, Tube, useLines } from './home.tsx';
 import { useOpens } from './opens.ts';
@@ -37,7 +35,7 @@ const WHERE: Record<Where, readonly [string, string]> = {
   trading: ['Trading', 'chart'],
   wallet: ['Your wallet', 'wallet'],
   spending: ['Spending', 'card'],
-  savings: ['Savings', 'line'],
+  savings: ['Savings', 'grows'],
   protected: ['Protected money', 'shield'],
   ideas: ['Your ideas', 'find'],
   orders: ['Wallet for orders', 'clock'],
@@ -90,6 +88,7 @@ function PhoneBills(): JSX.Element | null {
   const plug = usePlug();
   const open = useOpens();
   const who = useKnown(plug.who);
+  const managed = useBillsInPayday();
   const billsState = useLive(plug.bills ?? NO_BILLS);
   const bills = billsState.is === 'known' || billsState.is === 'old' ? billsState.value : undefined;
   const safeEnabled = oneLineOn() && Boolean(plug.safeMoney);
@@ -106,7 +105,7 @@ function PhoneBills(): JSX.Element | null {
   const [editingSafe, setEditingSafe] = useState(false);
   const [safeInput, setSafeInput] = useState('');
   const [safeErr, setSafeErr] = useState<string | null>(null);
-  if (!plug.bills || plug.mode === 'watching') return null;
+  if (!plug.bills || plug.mode === 'watching' || (managed && !safeEnabled)) return null;
   const list = bills ?? [];
   const isUnread = Boolean(billsState.is === 'unknown' || (safeEnabled && safeStatusState.is === 'unknown'));
   const isLoading = Boolean(!isUnread && (billsState.is === 'loading' || (safeEnabled && safeStatusState.is === 'loading')));
@@ -450,27 +449,31 @@ function PhoneBills(): JSX.Element | null {
           ) : null}
         </div>
       ) : null}
-      <div className="ph-s-sub">
-        <div className="ph-s-sub-head">
-          <span>Upcoming bills</span>
-          <button
-            type="button"
-            className="ph-b-add"
-            onClick={() => {
-              setAdding((v) => !v);
-              setError(null);
-            }}
-          >
-            {adding ? 'Cancel' : '+ Add bill'}
-          </button>
+      {managed ? (
+        <p className="words">Review bills and reminders in Pay yourself.</p>
+      ) : (
+        <div className="ph-s-sub">
+          <div className="ph-s-sub-head">
+            <span>Upcoming bills</span>
+            <button
+              type="button"
+              className="ph-b-add"
+              onClick={() => {
+                setAdding((v) => !v);
+                setError(null);
+              }}
+            >
+              {adding ? 'Cancel' : '+ Add bill'}
+            </button>
+          </div>
+          {saveError && !adding ? (
+            <p className="words ph-b-err" role="status">
+              {saveError}
+            </p>
+          ) : null}
+          {billsBlock}
         </div>
-        {saveError && !adding ? (
-          <p className="words ph-b-err" role="status">
-            {saveError}
-          </p>
-        ) : null}
-        {billsBlock}
-      </div>
+      )}
     </Pane>
   );
 }
@@ -505,7 +508,8 @@ export function MoneyRoom(): JSX.Element {
     pay = usePay();
   useLines(plug);
   useLook();
-  const { places, gaps, byPlace } = usePlaces(),
+  const { leave } = useContext(HouseIs),
+    { places, gaps, byPlace } = usePlaces(),
     on = useCountedOn(),
     people = useKnown(plug.money?.people) ?? [],
     moves = useKnown(plug.money?.moves) ?? [],
@@ -563,49 +567,44 @@ export function MoneyRoom(): JSX.Element {
         ).size,
     ),
   );
-  const spend = useSpend();
   return (
     <div className="money">
-      {spend ? (
-        <PhoneSpend said={spend} />
-      ) : (
-        <Lead
-          label={onlyByName ? 'Can be paid by name now' : (left?.label ?? 'Can leave now')}
-          figure={
-            <>
-              {main}
-              {cents ? <i>{`.${cents}`}</i> : null}
-            </>
-          }
-        >
-          {lost ? (
-            <span>It can’t be read right now</span>
-          ) : ready.length || byName || held.length || unread.length || unsaid.length ? (
-            <>
-              {ready.map((x) => (
-                <span key={x.where}>
-                  {cash(x.worth)} {USABLE[x.where]}
-                </span>
-              ))}
-              {byName ? <span>{cash(byName.part)} to pay by name</span> : null}
-              {cmp(less, '0') > 0 ? <span>less {cash(less)} rounding</span> : null}
-              {held.map((x) => (
-                <span key={x.id}>
-                  {cash(x.amount)} {x.words}
-                </span>
-              ))}
-              {unread.map((p) => (
-                <span key={p.where}>{WHERE[p.where][0]} not read</span>
-              ))}
-              {unsaid.map((x) => (
-                <span key={x.where}>{WHERE[x.where][0]} not known</span>
-              ))}
-            </>
-          ) : (
-            ' '
-          )}
-        </Lead>
-      )}
+      <Lead
+        label={onlyByName ? 'Can be paid by name now' : (left?.label ?? 'Can leave now')}
+        figure={
+          <>
+            {main}
+            {cents ? <i>{`.${cents}`}</i> : null}
+          </>
+        }
+      >
+        {lost ? (
+          <span>It can’t be read right now</span>
+        ) : ready.length || byName || held.length || unread.length || unsaid.length ? (
+          <>
+            {ready.map((x) => (
+              <span key={x.where}>
+                {cash(x.worth)} {USABLE[x.where]}
+              </span>
+            ))}
+            {byName ? <span>{cash(byName.part)} to pay by name</span> : null}
+            {cmp(less, '0') > 0 ? <span>less {cash(less)} rounding</span> : null}
+            {held.map((x) => (
+              <span key={x.id}>
+                {cash(x.amount)} {x.words}
+              </span>
+            ))}
+            {unread.map((p) => (
+              <span key={p.where}>{WHERE[p.where][0]} not read</span>
+            ))}
+            {unsaid.map((x) => (
+              <span key={x.where}>{WHERE[x.where][0]} not known</span>
+            ))}
+          </>
+        ) : (
+          ' '
+        )}
+      </Lead>
       <KeepUsual plug={plug} />
       <Presses people={!!pay} />
       {waits.length ? (
@@ -656,10 +655,10 @@ export function MoneyRoom(): JSX.Element {
           <Line
             key={p.where}
             className="place"
-            to={placePage(p.where)}
+            {...(p.where === 'savings' && leave ? { press: () => leave({ room: 'more', part: 'savings' }) } : { to: placePage(p.where) })}
             face={<Sign of={WHERE[p.where][1]} />}
             name={WHERE[p.where][0]}
-            sub={p.where === 'wallet' ? (on ? `On ${on}` : 'Only you') : p.keptBy}
+            sub={p.where === 'wallet' ? (on ? `On ${on}` : 'Only you') : isWayIn(p) ? EARNS_HERE : p.keptBy}
             mid={
               <span className="fill">
                 <i

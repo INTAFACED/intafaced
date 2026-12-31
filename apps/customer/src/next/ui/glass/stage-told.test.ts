@@ -544,7 +544,8 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
     const thirds = ['r1', 'r2'].map((id) => ({ run: { ...run, id }, most: '3.334' }));
     expect(title(also({ ideas: thirds }), risk)).toBe('From now, your trade and your 2 ideas can lose about $1,006.66 today');
     const unknown = asked(also({ ideas: [{ run, most: null }] }), risk, false);
-    expect(unknown?.title).not.toContain('idea');
+    // Catches: an amount for the trades alone that reads as all there is to lose.
+    expect(unknown?.title).toBe('From now, your trades can lose about $1,000.00 at the auto-sell, without your idea');
     expect(unknown?.lines[0]).toMatchObject({ words: 'Your idea on ETH', text: 'what it can lose isn’t known' });
     const open = asked(also({ ideas, orders: [order], pays: [pay] }), 'what do i have open', false);
     expect(open?.title).toBe('You have 1 trade, 1 idea, 1 order and 1 repeated payment open');
@@ -844,6 +845,36 @@ it('says whether the account can be left alone, and what needs the person', () =
   ]);
   expect(said(stop)).toEqual(['Only what your auto-sells would cost', [expect.stringContaining('if it fills at the stop.')]]);
   expect(said()).toEqual(['Nothing of yours needs you now', undefined]);
+  // Catches: "Nothing of yours needs you now" while Home says that the money of an ended idea waits (#21003).
+  const idea = {
+      id: 'r1',
+      name: 'Buy the dip',
+      coin: 'BTC',
+      why: null,
+      ended: 1,
+      holds: [],
+      closing: false,
+      leaving: false,
+      needsThem: false,
+    },
+    nowOf = (settled: readonly string[], ...all: Danger[]): unknown => {
+      const also = live(partial<Also>({ ended: [{ ...idea, worth: '999.138', unread: false }], ideas: [], unread: [] })),
+        x = asked(
+          plug({
+            also,
+            dangers: live(all),
+            alone: partial<NonNullable<Plug['alone']>>({ settled: { ...live(settled), add: () => undefined } }),
+          }),
+          'what needs me',
+          false,
+        );
+      return [x?.title, x?.topic?.text ?? x?.lines.map((l) => l.words)];
+    };
+  const waits = '“Buy the dip” on BTC ended by itself. $999.13 waits in its account.';
+  expect(nowOf([])).toEqual(['An idea of yours ended', [waits]]);
+  expect(nowOf([], bare)).toEqual(['One thing needs you', ['BTC has no stop', waits]]);
+  // Put away on Home is put away here.
+  expect(nowOf(['r1'])).toEqual(['Nothing of yours needs you now', []]);
 
   // Catches: "$2,090.92 if it falls 50%", "You can go" and "its price has to fall 12%" told as of now while nothing could be read any more, and with that
   // the order without an answer left out, so that somebody sends it again.

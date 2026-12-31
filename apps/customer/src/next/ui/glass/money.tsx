@@ -24,8 +24,6 @@ import { Costs, Lately, Months, Years } from './money-lately.tsx';
 import { CENT, Picture } from './money-picture.tsx';
 import { GlassFromWallet } from '../from-wallet/glass.tsx';
 import { usePay } from '../pay/here.ts';
-import { GlassSpend } from '../spend/glass.tsx';
-import { useSpend } from '../spend/said.ts';
 import { usePayItem } from '../pay/acts.ts';
 import { BetweenYou } from '../pay/between.tsx';
 import { GlassPaid, GlassSurePay } from '../pay/glass.tsx';
@@ -271,6 +269,7 @@ interface Slice {
   /** What may leave of it, where that is a cent less than it is worth: it is said, and nobody is promised that cent. */ leaves?: Dec;
   /** What could leave when its place was last read: nobody promises it now. */ was?: true;
   /** Nobody holds it: it lies in their own wallet, and no way out of there begins here. */ stays?: true;
+  /** It earns, and comes back by itself when they pay. */ earns?: true;
   /** The whole sentence, where the name is shorter. */ words?: string;
   /** Beside a copied account: it stands in the list, and has no share of the total. */ aside?: true;
   to: Page;
@@ -337,6 +336,7 @@ function useSlices(): readonly Slice[] {
         amount: x.amount,
         is: 'held',
         ...(p.where === 'orders' ? { stays: true as const } : {}),
+        ...(p.where === 'savings' ? { earns: true as const } : {}),
         ...(p.aside ? { aside: p.aside } : {}),
         words: x.words,
         to: placePage(p.where),
@@ -357,10 +357,10 @@ function useSlices(): readonly Slice[] {
     });
   return all.filter((x) => toPixel(x.amount) >= CENT);
 }
-const SAYS = { held: 'held', way: 'coming', stays: 'stays there' } as const,
-  says = ({ is, was, leaves, byName, stays }: Slice, brief: boolean): string =>
+const SAYS = { held: 'held', earns: 'earns', way: 'coming', stays: 'stays there' } as const,
+  says = ({ is, was, leaves, byName, stays, earns }: Slice, brief: boolean): string =>
     is !== 'free'
-      ? SAYS[stays ? 'stays' : is]
+      ? SAYS[stays ? 'stays' : earns ? 'earns' : is]
       : byName
         ? `${leaves ? `${cash(leaves)} ` : ''}${brief ? 'by name' : 'can be paid by name'}`
         : `${leaves ? `${cash(leaves)} ` : ''}${was ? 'could' : 'can'} ${brief ? 'go' : 'leave'}`;
@@ -399,12 +399,8 @@ function Total(): JSX.Element {
       return n === undefined ? '' : `${tenthsText(n, x.amount, total)}, `;
     },
     [whole, cents] = (a?.everything ? cash(a.everything) : gap).split('.');
-  const spend = useSpend(),
-    /** "You can spend" says beside it what trading can add, so the bar doesn't say a third time what can go. */ quiet = (
-      x: Slice,
-    ): boolean => !!spend && !x.aside && x.is === 'free' && !x.byName;
-  const parts = (
-    <>
+  return (
+    <Pane className="m-total" edge={20} label="Everything you have">
       <div className="m-all">
         <h2>{had ?? (unread.length ? SOME : 'Everything you have')}</h2>
         <strong>
@@ -415,7 +411,7 @@ function Total(): JSX.Element {
           {why ??
             (had
               ? ' '
-              : may && !spend
+              : may
                 ? may.now
                   ? byName
                     ? cmp(may.amount, '0') > 0
@@ -456,31 +452,18 @@ function Total(): JSX.Element {
                 </span>
                 <b>{cash(x.amount)}</b>
                 <small>
-                  {x.aside ? 'not counted' : <em className="share">{quiet(x) ? share(x).replace(/, $/, '') : share(x)}</em>}
+                  {x.aside ? 'not counted' : <em className="share">{share(x)}</em>}
                   <em className="whole">
                     {x.aside ? ', ' : ''}
-                    {quiet(x) ? '' : says(x, false)}
+                    {says(x, false)}
                   </em>
-                  <em className="brief">{x.aside || quiet(x) ? '' : says(x, true)}</em>
+                  <em className="brief">{x.aside ? '' : says(x, true)}</em>
                 </small>
               </button>
             ))}
           </div>
         </div>
       ) : null}
-    </>
-  );
-  return (
-    <Pane className={`m-total${spend ? ' spends' : ''}`} edge={20} label={spend ? 'You can spend' : 'Everything you have'}>
-      {spend ? <GlassSpend said={spend} /> : null}
-      {/* What everything comes to keeps its own name for whoever listens to the page. */}
-      {spend ? (
-        <section className="m-rest" aria-label="Everything you have">
-          {parts}
-        </section>
-      ) : (
-        parts
-      )}
     </Pane>
   );
 }

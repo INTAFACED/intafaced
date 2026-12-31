@@ -20,6 +20,10 @@ const order = price.extend({
   id,
   plan: id,
   dueMs: z.string(),
+  billLabel: z.string().optional(),
+  leftMs: z.string().optional(),
+  arrivedMs: z.string().optional(),
+  reference: z.string().optional(),
   number: z.string(),
   stage: z.enum([
     'waiting',
@@ -51,6 +55,7 @@ export const BANK_PAY_HOME = defineProcedure({
   output: z.object({
     directory: z.array(destination.extend({ currency })),
     payees: z.array(payee),
+    invoices: z.array(z.object({ plan: id, payee: id })).optional(),
     orders: z.array(order),
     receiving: receiving.nullable(),
   }),
@@ -67,12 +72,18 @@ export const BANK_PAY_SAVE = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
+const dollars = z.string().regex(/^\d+(?:\.\d+)?$/);
 export const BANK_PAY_QUOTE = defineProcedure({
   ...read,
   name: 'bank.bankPay.quote',
   path: 'bankPay.quote',
   input: price.pick({ payee: true, minor: true }),
-  output: price,
+  output: price.extend({
+    // `nowLeft`: the room for what goes within a day, shared with the card and all else that leaves. `dayLeft`: what can still be set aside for bills.
+    preview: z
+      .object({ atMs: z.string(), perDollar: unit, dayLeft: dollars, nowLeft: dollars, leavesMs: z.string().optional() })
+      .optional(),
+  }),
   samples: [
     { verdict: 'accept', input: { payee: testId, minor: '400' } },
     { verdict: 'refuse', input: 42 },
@@ -82,7 +93,18 @@ export const BANK_PAY_SCHEDULE = defineProcedure({
   ...write,
   name: 'bank.bankPay.schedule',
   path: 'bankPay.schedule',
-  input: price.extend({ ...repeats.shape, source: z.enum(['new', 'bill']), id, firstMs: z.string().regex(/^[1-9]\d{0,12}$/) }),
+  input: price.extend({
+    ...repeats.shape,
+    reference: z
+      .string()
+      .regex(/^[A-Z0-9][A-Z0-9_./-]{0,47}$/)
+      .optional(),
+    previousInvoice: z.union([id, z.literal('first')]).optional(),
+    billLabel: z.string().min(1).max(60).optional(),
+    source: z.enum(['new', 'bill']),
+    id,
+    firstMs: z.string().regex(/^[1-9]\d{0,12}$/),
+  }),
   output: order,
   samples: [
     {

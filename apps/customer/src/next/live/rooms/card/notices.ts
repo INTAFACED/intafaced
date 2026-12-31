@@ -38,6 +38,8 @@ function explain(n: Event, frozen: boolean): Detail {
         return detail('refused', 'This costs more than your limit per purchase.', 'limit');
       case 'bank.card_daily_limit_exceeded':
         return detail('refused', 'You’ve reached the daily limit.');
+      case 'bank.personal_transfer_daily_limit_exceeded':
+        return detail('refused', 'You’ve reached what can leave Spending in 24 hours.');
       case 'bank.card_monthly_limit_exceeded':
         return detail('refused', 'You’ve reached the monthly limit.');
       case 'bank.card_wrong_merchant':
@@ -104,6 +106,8 @@ function words(reason?: string): string {
       return 'Your remaining monthly allowance is lower.';
     case 'limit':
       return 'Your limit per purchase is lower than Spending.';
+    case 'leaving':
+      return 'Cards, bank payments and sends share one limit for 24 hours. This is what’s left of it.';
     case 'spending':
       return 'Only Spending can pay. Money set aside is already excluded.';
     case 'frozen':

@@ -2,7 +2,7 @@
  * What the scanner works out from the reads every desk already has: the prices of all markets, and the last day of each by the hour. Statistics to sort
  * and draw by, never an amount somebody trades with, so plain numbers. What can't be known is null and never zero.
  */
-import type { Candle, Dec, Market, MarketId, Quote, Time } from '../../../plug';
+import type { Candle, Dec, InterestSince, Market, MarketId, Quote, Time } from '../../../plug';
 import { rsi } from '../chart/studies';
 import { toPixel } from '../../../base/dec';
 
@@ -135,7 +135,7 @@ export function rangeOf(bars: readonly Candle[] | undefined, q: Quote): { low: n
   return high > low ? { low, high, at: (mark - low) / (high - low) } : null;
 }
 
-// ---------------------------------------------------------------- open interest, which nobody keeps for us
+// ---------------------------------------------------------------- open interest, which the exchange tells of now only
 
 const MINUTE = 60_000;
 /** How close together what was noted stays, by its age: closer than this it is dropped. After a day it goes. */
@@ -154,15 +154,45 @@ export interface Since {
   held: number;
   price: number;
 }
+/** By the hours they cover. */
+export type Told = Readonly<Record<number, Readonly<Record<MarketId, InterestSince>>>>;
+/** Our service answers every minute. An answer older than this is no change up to now. */
+const TOLD_FOR_MS = 5 * MINUTE;
 /**
- * The exchange tells open interest of now only. So it is noted every two minutes while a scanner stands on the desk, for a day at most: about 110 notes of
+ * Our service notes it for every market, also while no desk is open, and what it tells comes first. Where it keeps none, or can't be reached, the notes
+ * of this desk stand in: it is noted every two minutes while a scanner stands on the desk, for a day at most: about 110 notes of
  * two numbers for each market. A change is always said with the time it counts from.
  */
 export class Interest {
   private readonly places = new Map<MarketId, number>();
   private readonly now = new Map<MarketId, { told: Dec; held: number; mark: number }>();
   private notes: Note[] = [];
+  private told: { at: Time; spans: ReadonlyMap<number, { from: Time; all: Readonly<Record<MarketId, InterestSince>> }> } | null = null;
+  private heard: Told | null = null;
 
+  /** What our service tells, and when it was last sure of it. */
+  hear(told: Told, at: Time): void {
+    if (told === this.heard && this.told) {
+      this.told.at = at;
+      return;
+    }
+    this.heard = told;
+    const spans = new Map<number, { from: Time; all: Readonly<Record<MarketId, InterestSince>> }>();
+    for (const [hours, all] of Object.entries(told)) {
+      // Nearly every market was noted in the same moment. One that came later says so in its own row.
+      const count = new Map<Time, number>();
+      for (const { from } of Object.values(all)) count.set(from, (count.get(from) ?? 0) + 1);
+      const from = [...count].sort(([a, x], [b, y]) => y - x || a - b)[0]?.[0];
+      if (from !== undefined) spans.set(Number(hours), { from, all });
+    }
+    this.told = { at, spans };
+  }
+  /** The service's answer, unless this desk noted clearly closer to the moment that is asked for: right after the service began, for example. */
+  private ofService(now: Time, span: Span) {
+    const one = this.told && now - this.told.at <= TOLD_FOR_MS ? this.told.spans.get(span) : undefined,
+      own = this.start(now, span);
+    return one && (!own || one.from <= Math.max(own.at, now - span * HOUR) + 5 * MINUTE) ? one : null;
+  }
   take(at: Time, quotes: Quotes): void {
     for (const id in quotes) {
       const q = quotes[id]!,
@@ -204,9 +234,13 @@ export class Interest {
     }
     return out;
   }
+  /** Whether our service noted it, and not only this desk. */
+  isTold(now: Time, span: Span): boolean {
+    return this.ofService(now, span) !== null;
+  }
   /** What a change over `span` counts from: that long ago, or as long as it has been noted. Null: only just begun. */
   from(now: Time, span: Span): Time | null {
-    return this.start(now, span)?.at ?? null;
+    return this.ofService(now, span)?.from ?? this.start(now, span)?.at ?? null;
   }
   private start(now: Time, span: Span): Note | null {
     const wish = now - span * HOUR;
@@ -219,6 +253,15 @@ export class Interest {
     return found;
   }
   since(now: Time, span: Span): (id: MarketId) => Since | null {
+    const noted = this.ofService(now, span);
+    if (noted)
+      return (id) => {
+        const one = noted.all[id],
+          held = num(one?.change),
+          then = positive(one?.mark),
+          mark = this.now.get(id)?.mark;
+        return one && held !== null && then !== null && mark ? { at: one.from, held, price: mark / then - 1 } : null;
+      };
     const start = this.start(now, span);
     return (id) => {
       const place = this.places.get(id),
@@ -262,6 +305,12 @@ export interface Row {
   /** Change of the contracts open, and of the price in the same time. */
   interest: number | null;
   interestPrice: number | null;
+  /** What both count from. */
+  interestFrom: Time | null;
+  /** The time it covers, in words: a market that was listed two hours ago has "2h" under 24. */
+  interestCovers: string | null;
+  /** Whether that is the whole time that was asked for. */
+  interestWhole: boolean;
   /** The rate of now, times the hours of a year. Above zero longs pay. */
   funding: number | null;
   rate: Dec | null;
@@ -338,6 +387,9 @@ export function rowsOf({ markets, quotes, days, now, span, since, exactListings 
       open: q.openInterest,
       interest: held?.held ?? null,
       interestPrice: held?.price ?? null,
+      interestFrom: held?.at ?? null,
+      interestCovers: held ? coversOf(now, held.at, span) : null,
+      interestWhole: held !== null && coversWhole(now, held.at, span),
       funding: rate === null || !every ? null : (rate * YEAR_HOURS) / every,
       rate: q.funding?.rate ?? null,
       every: every ?? null,
@@ -409,10 +461,11 @@ export function heldTo(rows: readonly Row[], ids: readonly MarketId[], all: read
   return [...ids.flatMap((id) => by.get(id) ?? []), ...rows.filter((row) => !was.has(row.id))];
 }
 
+const coversWhole = (now: Time, from: Time, span: Span): boolean => now - from >= span * HOUR * 0.95;
 /** The time a change of open interest really covers: "1h", or "23m" as long as it hasn't been noted for an hour. */
 export function coversOf(now: Time, from: Time, span: Span): string {
   const age = now - from;
-  if (age >= span * HOUR * 0.95) return `${span}h`;
+  if (coversWhole(now, from, span)) return `${span}h`;
   return age >= HOUR ? `${Math.floor(age / HOUR)}h` : `${Math.max(1, Math.floor(age / MINUTE))}m`;
 }
 export const middleOf = (all: readonly (number | null)[]): number | null => {
