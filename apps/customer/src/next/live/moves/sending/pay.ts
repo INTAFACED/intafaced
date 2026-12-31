@@ -11,6 +11,9 @@ const ours = (address: string) => {
   return now?.wallet?.address.toLowerCase() === address.toLowerCase() ? now : null;
 };
 
+/** Whether `pay` can have this one take the place of what hangs in that wallet. One that their browser brings decides that itself. */
+export const paysAhead = (address: string): boolean => ours(address)?.provider?.test === true;
+
 /** Whether `pay` asks the wallet we made, and not one that their browser brings. */
 export const paysItself = (address: string): boolean => {
   const own = ours(address);
@@ -40,15 +43,21 @@ const WORDS: Readonly<Record<ClientFailure, string>> = {
   spent: 'The service that keeps your wallet has reached its limit for now. Nothing left. Try again later.',
   chain: 'The network turned it down before it was sent. Nothing left.',
   in_doubt: 'An earlier payment from your wallet has no answer yet. Nothing more was sent.',
+  twice:
+    'You sent exactly this before, and it went out or still can. Nothing more was sent. Look at where that one is before you send it once more.',
 };
 const no = (refused: string, words: string): Paid => ({ is: 'no', refused, words });
 
-export const pay: Pay = async (call, owner, count) => {
+export const pay: Pay = async (call, owner, count, how) => {
   const own = ours(owner);
   if (own?.wallet && own.provider) {
     const client = embeddedWalletClient(own.provider, own.wallet, createEmbeddedWalletApi(api.read()).read);
     if (!client) return no('next.wallet_away', 'The service that keeps this wallet can’t be reached here. Nothing left. Try again later.');
-    const sent = await client.sendTransaction(own.wallet.providerWalletId, { ...call, nonce: count });
+    const sent = await client.sendTransaction(own.wallet.providerWalletId, {
+      ...call,
+      nonce: count,
+      ...(how?.urgent ? { urgent: true } : {}),
+    });
     if (sent.ok) return { is: 'sent', hash: sent.data.hash };
     if (sent.failure === 'down' && !sent.nothingSent) return { is: 'lost' };
     return no(`wallet.${sent.failure}`, WORDS[sent.failure]);

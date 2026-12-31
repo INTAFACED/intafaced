@@ -21,6 +21,7 @@ import { keeperClient } from './look.js';
 import { protectedAccountUse } from './use.js';
 import type { Recovery, Vouch } from './vouch.js';
 import { memorySendNotes } from './sends.testkit.js';
+import { whichWallet } from './which-wallet.js';
 import { whileFrozen } from './while-frozen.js';
 import { MemoryFollowStore } from './warnings.testkit.js';
 import {
@@ -114,6 +115,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       vouches: memoryVouches(),
       mayHandIn: (who) => (counted.push(who), true),
       whileFrozen: whileFrozen({ freeze: { frozen: async () => frozen }, peopleOf: async () => [] }),
+      whichWallet: whichWallet({ made: async () => [daily.address], all: async () => [daily.address] }),
       sends,
     });
   const look = () => using().look({ chainId: chain.id, account: safe, tokens: [coin] });

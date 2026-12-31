@@ -113,6 +113,17 @@ export async function checkInvoice(bank: Pick<BankPart, 'save' | 'quote'>, readi
   return { terms, preview, changed: Boolean(previous && previous.payee !== saved.id), due, destination };
 }
 
+export function recentPayment(orders: readonly BankOrder[], plan: Pick<BankPlan, 'payee' | 'minor'>, due: number) {
+  const active = orders.filter((o) => o.stage !== 'cancelled' && o.stage !== 'returned' && o.stage !== 'stopped');
+  return active.find(
+    (o) =>
+      o.payee === plan.payee &&
+      o.minor === plan.minor &&
+      Math.abs(Number(o.dueMs) - due) <= 60_000 &&
+      !active.some((next) => next.repeatedFrom === o.id),
+  );
+}
+
 const DAY_MS = 86_400_000;
 /** The room for it, as the bank counts: what goes within a day shares it with all else that leaves, a later one counts with the bills. */
 export function roomFor({ preview, due }: Pick<Awaited<ReturnType<typeof checkInvoice>>, 'preview' | 'due'>, when: 'now' | 'due') {

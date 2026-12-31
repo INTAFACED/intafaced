@@ -13,6 +13,7 @@ import type { BalanceWatchCursor, BalanceWatchStore } from './balance-watch-stor
 import type { AccountPace } from './account-pace.js';
 import type { OwnerSignedAccount } from './prepared-action-store.js';
 import { accountTag, fillNotices, type VenueFillNotice } from './fill-notices.js';
+import type { PieceOf } from './spread-fills.js';
 import { isNotOfferedError, isRateLimitError } from './venue-capabilities.js';
 
 const BALANCE_WATCH_FILL_OVERLAP_MS = 10 * 60_000;
@@ -256,6 +257,8 @@ export interface VenueBalanceWatchDeps {
   readonly store: BalanceWatchStore;
   readonly publish: (userId: string, change: VenueBalanceChange) => Promise<void>;
   readonly publishFill?: (userId: string, fill: VenueFillNotice) => Promise<void>;
+  /** Which of the fills since then are pieces of one order over time. */
+  readonly pieces?: (account: UserVenueAccount, since: Date) => Promise<ReadonlyMap<string, PieceOf>>;
   readonly now: () => Date;
   readonly pace?: AccountPace;
   readonly deskMinIntervalMs?: number;
@@ -486,7 +489,10 @@ export class VenueBalanceWatch {
       loadMarkets(),
     ]);
     const publishFill = this.deps.publishFill;
-    const notices = cursor && publishFill ? await fillNotices({ venue, account, seen: cursor.seen, fills: fills.value, markets, now }) : [];
+    const named = fills.value.some((fill) => fill.venueClientOrderId !== null && !cursor?.seen.has(`fill:${fill.fillId}`));
+    const pieces = (cursor && publishFill && named && (await this.deps.pieces?.(account, since))) || new Map<string, PieceOf>();
+    const notices =
+      cursor && publishFill ? await fillNotices({ venue, account, seen: cursor.seen, fills: fills.value, markets, pieces, now }) : [];
     if (notices === 'not_listed_yet') return 0;
     const step = balanceStep({ account, cursor, reading: { balances, arrivals, fills: fills.value, markets }, now });
     for (const change of step.changes) for (const userId of users) await this.deps.publish(userId, change);

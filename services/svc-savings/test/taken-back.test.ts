@@ -57,7 +57,9 @@ it('a pool that is made while we look is looked at once more', async () => {
   const pool = lowerHex(privateKeyToAddress(generatePrivateKey()));
   const real = app.network.isThere;
   let asked = 0;
-  const spy = vi.spyOn(app.network, 'isThere').mockImplementation(async (address, at) => (address === pool && ++asked === 1) || real(address, at));
+  const spy = vi
+    .spyOn(app.network, 'isThere')
+    .mockImplementation(async (address, at) => (address === pool && ++asked === 1) || real(address, at));
   try {
     expect((await pictureOf(app, { ...row, pool }))?.position).toEqual({ shares: 0n, worth: 0n, pays: 0n, allowed: false });
     expect(asked).toBeGreaterThan(1);

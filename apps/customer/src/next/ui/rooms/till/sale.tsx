@@ -1,12 +1,12 @@
 import { clockTime as clock } from '../../../../shared/time.ts';
-import { useState, type JSX } from 'react';
+import { useCallback, useState, type JSX } from 'react';
 import { cmp, plain } from '../../../base/dec.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
 import type { Came, Page, Payment } from '../../../plug/rooms/get-paid.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { cash, useKnown } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
-import { Letter, useOne } from '../family.tsx';
+import { Letter, useOne, useAsked } from '../family.tsx';
 import { Code, Ticket } from './ticket.tsx';
 
 type SaleProps = Pick<TillPart, 'sales'> & { code: string };
@@ -16,6 +16,7 @@ function Checking({ loading }: { loading: boolean }): JSX.Element {
 }
 type Line = Pick<Payment, 'id' | 'amount' | 'back' | 'backComing' | 'backAt'>;
 function Receipt({ line, at, buyer = false }: { line: Line; at: string | null; buyer?: boolean }): JSX.Element {
+  const byCard = 'how' in line && line.how === 'card';
   const returned = !!line.backAt && cmp(line.back, line.amount) >= 0,
     going = cmp(line.backComing, '0') > 0 || (!line.backAt && cmp(line.back, '0') > 0);
   return (
@@ -26,16 +27,17 @@ function Receipt({ line, at, buyer = false }: { line: Line; at: string | null; b
       {at && !returned && !going ? <p>{clock(at)}</p> : null}
       {line.backAt && cmp(line.back, '0') > 0 ? (
         <p>
-          {cash(line.back)} {buyer ? 'back in your wallet' : 'returned'} at {clock(line.backAt)}
+          {cash(line.back)} {buyer ? (byCard ? 'back in Spending' : 'back in your wallet') : 'returned'} at {clock(line.backAt)}
         </p>
       ) : null}
       {cmp(line.backComing, '0') > 0 ? <p>{cash(line.backComing)} going back</p> : null}
+      {byCard ? <p>Paid by card</p> : null}
       <p>Receipt number</p>
       <code>{line.id}</code>
     </section>
   );
 }
-function Return({ sales, line }: { sales: TillPart['sales']; line: Came }): JSX.Element | null {
+function Return({ sales, line, code }: { sales: TillPart['sales']; line: Came; code: string }): JSX.Element | null {
   const { busy, bad, run } = useOne(),
     doing = useKnown(sales.doing),
     [sent, send] = useState(false);
@@ -48,6 +50,12 @@ function Return({ sales, line }: { sales: TillPart['sales']; line: Came }): JSX.
           off={!!busy}
           go={() =>
             void run('back', async () => {
+              if ('how' in line && line.how === 'card') {
+                if (!sales.cards || !('ref' in line) || typeof line.ref !== 'string') throw new Error('Card returns aren’t available.');
+                await sales.cards.send(line.ref, code, line.left, 'back');
+                send(true);
+                return;
+              }
               const result = await sales.giveBack(line, line.left, Date.parse(line.at));
               if ('refused' in result) throw new Error(result.words);
               send(true);
@@ -79,7 +87,7 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
           <button className="press" onClick={() => to('')}>
             Take another payment
           </button>
-          {morning.is === 'known' ? <Return sales={sales} line={line} /> : <Checking loading={morning.is === 'loading'} />}
+          {morning.is === 'known' ? <Return sales={sales} line={line} code={code} /> : <Checking loading={morning.is === 'loading'} />}
         </>
       ) : line || offer.paid ? (
         <p role="status">Confirming payment…</p>
@@ -105,9 +113,27 @@ function Pay({ sales, page, until }: { sales: TillPart['sales']; page: Page; unt
   const { busy, bad, run } = useOne(),
     doing = useKnown(sales.doing),
     [sent, send] = useState(false);
+  const card = useAsked(
+    useCallback(() => sales.cards?.offer(page.amount, page.shop ?? 'Shop') ?? Promise.resolve(null), [sales.cards, page.shop, page.amount]),
+    15000,
+  ).is;
   if (sent) return <p role="status">Checking payment…</p>;
   return (
     <>
+      {card && sales.cards ? (
+        <Hold
+          off={!!busy}
+          go={() =>
+            void run('card', async () => {
+              if (Date.now() >= until) throw new Error('This code has expired.');
+              await sales.cards!.send(card.id, page.code, page.amount, 'pay');
+              send(true);
+            })
+          }
+        >
+          {busy === 'card' ? 'Checking…' : `Hold to pay ${cash(page.amount)} by card · ${card.tail}`}
+        </Hold>
+      ) : null}
       <Hold
         off={!!busy}
         go={() =>

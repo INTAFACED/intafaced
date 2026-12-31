@@ -18,7 +18,7 @@ use service_kit::time::Instant;
 /// this rule even on a repeating plan. Later occurrences have the bill allowance.
 pub(crate) const GOES_NOW: &str = "((p.source='new' OR p.bill_label IS NOT NULL) AND o.occurrence=0 AND o.due_ms<=floor(extract(epoch from b.set_up_at)*1000)::int8+86400000)";
 fn select() -> String {
-    format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{GOES_NOW},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms
+    format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{GOES_NOW},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms,o.repeated_from::text
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
@@ -48,6 +48,7 @@ struct Order {
     left: Option<i64>,
     arrived: Option<i64>,
     reviewed: Option<i64>,
+    repeated_from: Option<String>,
 }
 fn over_the_day(e: &Refusal) -> bool {
     matches!(e, Refusal::Bank(b) if b.row.code == OVER_THE_DAY)
@@ -77,6 +78,7 @@ impl Order {
             left: r.get(19),
             arrived: r.get(20),
             reviewed: r.get(21),
+            repeated_from: r.get(22),
         }
     }
     fn amount(&self) -> Amount {
@@ -116,6 +118,7 @@ impl Order {
         if let Json::Object(fields) = &mut view {
             for (key, value) in [
                 ("billLabel", self.label.clone()),
+                ("repeatedFrom", self.repeated_from.clone()),
                 ("leftMs", self.left.map(|t| t.to_string())),
                 ("arrivedMs", self.arrived.map(|t| t.to_string())),
             ] {
@@ -167,6 +170,9 @@ impl Order {
             "arrived" => d.now().0.saturating_add(3600000),
             _ => d.now().0.saturating_add(RETRY_MS),
         };
+        self.save_at(d, stage, retry)
+    }
+    fn save_at(&mut self, d: &Deps<'_>, stage: &str, retry: i64) -> Result<(), Refusal> {
         let bill = match stage {
             "waiting" => "waiting",
             "cancelled" | "returned" | "stopped" => "cancelled",
@@ -216,10 +222,25 @@ impl Order {
                 space_id: Some(format!("{BILL}{}", self.id)),
                 ..main.clone()
             };
-            if held
-                .move_by_key(&format!("dated-bill:{}:reserve", self.id))
-                .is_some_and(|m| m.to == old)
-            {
+            let state = d.t.partner.partner.as_ref().ok_or_else(unavailable)?.lock();
+            state.sure()?;
+            // A restored first occurrence may still have its old bill
+            // pocket even if the reservation predates the journal.
+            let key = |leg: &str| format!("dated-bill:{}:{leg}", self.id);
+            let before = state
+                .book
+                .by_key(&key("reserve"))
+                .map(|m| &m.to)
+                .or_else(|| state.book.by_key(&key("pay")).map(|m| &m.from))
+                .or_else(|| state.book.by_key(&key("cancel")).map(|m| &m.from));
+            if before == Some(&old) {
+                pot = old;
+            } else if before.is_none() && state.book.amount(&old) != Amount::ZERO {
+                if state.book.amount(&old) != self.amount()
+                    || state.book.amount(&pot) != Amount::ZERO
+                {
+                    return Err(unavailable());
+                }
                 pot = old;
             }
         }
@@ -257,7 +278,20 @@ impl Order {
             if sent {
                 return self.save(d, "review");
             }
-            if exists(&reserve)? {
+            // A restored Payday pocket may predate its reserve receipt.
+            // Only this order's exact balance may stand in for that receipt.
+            let funded = if exists(&reserve)? {
+                true
+            } else {
+                let state = d.t.partner.partner.as_ref().ok_or_else(unavailable)?.lock();
+                state.sure()?;
+                let balance = state.book.amount(&reserve.to);
+                if balance != Amount::ZERO && balance != reserve.amount {
+                    return Err(unavailable());
+                }
+                balance == reserve.amount
+            };
+            if funded {
                 post(&cancel)?;
             }
             return self.save(d, "cancelled");
@@ -420,6 +454,15 @@ impl Order {
                 held.move_(&back, d.now())?;
             }
         }
+        // Only a confirmed reply can end the ninety days of follow-up.
+        // A gap in polling, even a long one, is not an answer from the bank.
+        if next == "arrived"
+            && self
+                .arrived
+                .is_some_and(|at| d.now().0 >= at.saturating_add(90 * DAY))
+        {
+            return self.save_at(d, next, i64::MAX);
+        }
         self.save(d, next)
     }
 }
@@ -446,7 +489,13 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
             .collect::<Result<_, _>>()?,
     ))
 }
-fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<Json, Refusal> {
+fn process(
+    bank: Option<&Bank>,
+    d: &Deps<'_>,
+    user: &str,
+    plan: &str,
+    n: i64,
+) -> Result<Json, Refusal> {
     let load = || -> Result<Order, Refusal> {
         let row = with(d.store(), |c| {
             c.query_opt(
@@ -473,8 +522,16 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
         {
             return before.view(d);
         }
-        let sending = !before.sent && before.stage != "cancelling";
-        let allowed = if sending { may_pay(d, user) } else { Ok(()) };
+        // A temporarily closed test bank can still release an expired or
+        // cancelled reservation. No new hold or dispatch may start here.
+        let sending = bank.is_some() && !before.sent && before.stage != "cancelling";
+        let allowed = if bank.is_none() {
+            Err(unavailable())
+        } else if sending {
+            may_pay(d, user)
+        } else {
+            Ok(())
+        };
         let checks = dated::Checks::read(d, user, before.amount(), sending);
         let custody = d.t.custody.observed(&checks.observed);
         let (order, ask) = with_lock(d.store(), "bank-pay", plan, || {
@@ -525,9 +582,9 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
         }
         break (order, ask);
     };
-    if !ask {
+    let Some(bank) = bank.filter(|_| ask) else {
         return order.view(d);
-    }
+    };
     // The rail knows this one immutable reference. A late answer cannot overtake
     // a later observation. A missing answer leaves the claimed attempt for lookup.
     let Ok(answer) = order.ask(d, bank) else {
@@ -548,7 +605,7 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
     current.view(d)
 }
 pub(super) fn first(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str) -> Result<Json, Refusal> {
-    process(bank, d, user, &plan.to_ascii_lowercase(), 0)
+    process(Some(bank), d, user, &plan.to_ascii_lowercase(), 0)
 }
 pub(super) fn cancel(bank: &Bank, d: &Deps<'_>, user: &str, id: &str) -> Result<Json, Refusal> {
     let plan = id.to_ascii_lowercase();
@@ -558,14 +615,17 @@ pub(super) fn cancel(bank: &Bank, d: &Deps<'_>, user: &str, id: &str) -> Result<
         })
     })?;
     for row in pending {
-        process(bank, d, user, &plan, row.get(0))?;
+        process(Some(bank), d, user, &plan, row.get(0))?;
     }
     list(d, user)
 }
-pub(super) fn run(bank: &Bank, d: &Deps<'_>) -> Result<(), Refusal> {
+pub(crate) fn run(bank: Option<&Bank>, d: &Deps<'_>) -> Result<(), Refusal> {
     let now = d.now().0;
     let rows = with(d.store(), |c| {
-        c.query(&format!("SELECT p.id::text,p.user_id,o.occurrence::int8 FROM bank.bank_orders o JOIN bank.bank_plans p ON o.plan=p.id WHERE {ACTIVE} AND o.retry_ms<=$1 AND (o.stage<>'arrived' OR o.due_ms>=$2) ORDER BY o.retry_ms,o.id LIMIT 16"),&[&now,&(now-90*DAY)]).map_err(|e|pg(&e))
+        c.query(&format!("SELECT p.id::text,p.user_id,o.occurrence::int8 FROM bank.bank_orders o JOIN bank.bank_plans p ON o.plan=p.id WHERE {ACTIVE} AND o.retry_ms<=$1
+        AND ($2 OR (o.stage='cancelling' OR (o.stage IN ('waiting','reserved','submitting') AND o.due_ms<=$1))
+            AND EXISTS (SELECT 1 FROM bank.dated_bills b WHERE b.id=o.id AND b.sent_at IS NULL))
+        ORDER BY o.retry_ms,o.id LIMIT 16"),&[&now,&bank.is_some()]).map_err(|e|pg(&e))
     })?;
     for row in rows {
         match process(bank, d, row.get(1), row.get(0), row.get(2)) {

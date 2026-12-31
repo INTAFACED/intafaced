@@ -133,7 +133,7 @@ describe('reading a public address', () => {
     expect(all.tell(YOU, { address: null, seen: soon.version })!.trades).toBeNull();
     go();
     const end = await until(YOU, over);
-    expect(end).toMatchObject({ tradesFrom: new Date(AT), cut: 0, open: 0, apartResult: ZERO, fundingApart: ZERO });
+    expect(end).toMatchObject({ tradesFrom: new Date(AT), olderUnread: false, cut: 0, open: 0, apartResult: ZERO, fundingApart: ZERO });
     expect(end.trades!.map(({ side, held }) => [side, held])).toEqual([
       ['long', { heldPaid: a('-1.5'), whole: true }],
       // three hours, and the exchange tells of none
@@ -150,7 +150,7 @@ describe('reading a public address', () => {
     });
     all.tell(YOU, { address: ADDRESS, seen: null });
     const end = await until(YOU, over);
-    expect(end).toMatchObject({ state: 'here', tradesFrom: new Date(newest[0]!.atMs), fundingApart: null });
+    expect(end).toMatchObject({ state: 'here', tradesFrom: new Date(newest[0]!.atMs), olderUnread: true, fundingApart: null });
     expect(end.trades).toHaveLength(1);
     expect(warned.join()).not.toContain('0x');
   });
@@ -175,10 +175,17 @@ describe('reading a public address', () => {
 
   // Catches: one person's address or trades told to another, and an address kept after its time.
   it('is told to whoever asked for it, and forgotten after a quarter of an hour', async () => {
-    const { all, until, later } = reading({ fills: async () => ({ fromMs: null, lines: newest }) });
+    const fills = vi.fn(async () => ({ fromMs: null, lines: newest }));
+    const { all, until, later } = reading({ fills });
     all.tell(YOU, { address: ADDRESS, seen: null });
     await until(YOU, over);
     expect(all.tell(OTHER, { address: null, seen: null })).toBeNull();
+    // Catches: a second screen that waits a whole minute again for a busy account, and an old answer told as today's.
+    const again = all.tell(OTHER, { address: ADDRESS.toUpperCase().replace('0X', '0x'), seen: null });
+    expect([again?.state, fills.mock.calls.length]).toEqual(['here', 1]);
+    later(6 * 60_000);
+    all.tell('third', { address: ADDRESS, seen: null });
+    expect(fills).toHaveBeenCalledTimes(2);
     later(16 * 60_000);
     expect(all.tell(YOU, { address: null, seen: null })).toBeNull();
   });

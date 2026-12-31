@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 import { belongsTo, cleaned, FELT_PER_DAY, feltEvent, feltFile, feltText, fileFelt, keepAsked, stepsOf } from './beta-felt.mjs';
-import { FELT_PATH, frontApp, WATCH_SCRIPT } from './beta-front.mjs';
+import { FELT_PATH, frontApp, TOLD, WATCH_SCRIPT } from './beta-front.mjs';
 import { ownTemp } from '../scripts/own-temp.test-util.mjs';
 
 process.env.TMPDIR = ownTemp();
@@ -85,6 +85,7 @@ const deps = (over = {}) => {
     log,
     describe: async (e) => feltText(e),
     find: async () => null,
+    isOpen: async () => true,
     open: async ({ title }) => (log.push(['open', title]), ++n),
     comment: async (to) => log.push(['comment', to]),
     wake: async (to) => log.push(['wake', to]),
@@ -113,6 +114,19 @@ test('each sentence is filed once and calls a chat; one that failed is filed by 
   assert.deepEqual(await fileFelt({ root, deps: found, log: quiet }), [55]);
   assert.deepEqual(found.log, [['wake', 55]]);
   assert.equal(fs.existsSync(path.join(root, 'felt.lock')), false);
+});
+test('said again after its issue was closed, it gets a new one', async () => {
+  const root = own(),
+    quiet = () => {};
+  put(root, at(1_000, 'weird: the stop jumped'));
+  await fileFelt({ root, deps: deps(), log: quiet });
+  put(root, at(60_000, 'weird: it jumped again'));
+  const later = deps({ isOpen: async () => false });
+  await fileFelt({ root, deps: later, log: quiet });
+  assert.deepEqual(
+    later.log.map((x) => x[0]),
+    ['open', 'wake'],
+  );
 });
 test('a flood ends under one issue', async () => {
   const root = own(),
@@ -153,6 +167,56 @@ test('the last steps stand in it, without what was typed', () => {
     '5 s before: typed in input.x',
     '3 s before: the server answered 503',
   ]);
+});
+
+test('whoever is recorded is told so, once, and nobody else', () => {
+  const kept = new Map(),
+    visit = (felt) => {
+      const stands = [],
+        made = () => ({
+          style: {},
+          on: {},
+          append(...x) {
+            this.text = [...(this.text ?? []), ...x];
+          },
+          setAttribute() {},
+          remove() {
+            stands.length = 0;
+          },
+          addEventListener(type, fn) {
+            this.on[type] = fn;
+          },
+        });
+      vm.runInNewContext(WATCH_SCRIPT, {
+        innerWidth: 1440,
+        document: {
+          documentElement: { dataset: felt ? { felt } : {} },
+          body: { append: (x) => stands.push(x) },
+          createElement: made,
+          querySelectorAll: () => [],
+        },
+        localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) },
+        sessionStorage: { getItem: () => null, setItem() {} },
+        fetch: async () => ({ json: async () => ({}) }),
+        setInterval: () => 1,
+        setTimeout: () => 1,
+        clearInterval() {},
+        location: { reload() {}, origin: 'https://beta.intafaced.com', pathname: '/desk' },
+        navigator: { sendBeacon() {} },
+        addEventListener() {},
+      });
+      return stands;
+    };
+  assert.equal(visit(null).length, 0);
+  assert.equal(visit('on').length, 0, 'taken, but nobody is recorded');
+  const stands = visit('seen');
+  assert.equal(stands[0].text[0], TOLD);
+  assert.equal(visit('seen').length, 1, 'not read yet: it left before that');
+  stands[0].text[1].on.click();
+  assert.equal(stands.length, 0);
+  assert.equal(visit('seen').length, 0);
+  // The app takes a browser that keeps anything under our name for one that has been here (apps/customer/src/app/comes-new.ts).
+  assert.ok([...kept.keys()].every((k) => !k.startsWith('intafaced')));
 });
 
 const post = (port, body, email = 'ann@example.com') =>

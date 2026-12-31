@@ -117,6 +117,10 @@
     opacity: 0.66;
   }
 }
+.cond-then {
+  /* The buttons stay over the end of the form. */
+  scroll-margin-block: 50px;
+}
 .cond-no {
   margin: 0;
 }
@@ -138,6 +142,16 @@
   }
   & .go:disabled {
     opacity: 0.45;
+  }
+}
+.cond-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  & button {
+    height: calc(var(--cond-h) - 8px);
+    padding: 0 9px;
+    background: var(--cond-fill);
   }
 }
 /* A finger needs more room than a mouse, and a phone zooms into a field with small letters. */

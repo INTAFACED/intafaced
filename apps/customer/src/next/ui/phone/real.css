@@ -1,0 +1,51 @@
+.ph .real {
+  & .real-ask {
+    display: flex;
+    gap: 8px;
+    padding: 4px var(--pad) 8px;
+    & input {
+      flex: 1;
+      min-width: 0;
+      height: 40px;
+      padding-inline: 10px;
+      border-radius: 8px;
+      background: rgba(var(--t1), 0.05);
+      border: 1px solid rgba(var(--t1), 0.1);
+      color: var(--w1);
+      font-size: 16px;
+    }
+    & .ph-b-save {
+      height: 40px;
+      padding-inline: 16px;
+      border-radius: 8px;
+      background: rgba(var(--t1), 0.08);
+      border: 1px solid rgba(var(--t1), 0.12);
+      color: var(--w1);
+      font-size: 13px;
+      font-weight: 560;
+    }
+    & .ph-b-save:disabled {
+      opacity: 0.38;
+    }
+  }
+  & .real-forget {
+    color: var(--w3);
+    font-size: 12px;
+  }
+  & .real-says {
+    font-size: 13px;
+    & button {
+      display: inline;
+      padding: 0;
+      font: inherit;
+      text-align: start;
+      text-decoration: underline dotted;
+      text-underline-offset: 3px;
+    }
+    &.first {
+      color: var(--w1);
+      font-size: 15px;
+      line-height: 1.4;
+    }
+  }
+}

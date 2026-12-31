@@ -9,8 +9,11 @@ import { Sum } from '../family.tsx';
 import { No, useGo, useHere } from './kit.tsx';
 import { timeOf } from './says.ts';
 
-/** Only money that nothing can take back, and of which nothing went back, is offered for trading. */
-export const canTrade = (c: Pick<Came, 'final' | 'back' | 'backComing'>): boolean => c.final && c.back === '0' && c.backComing === '0';
+/** Only money that nothing can take back, and of which nothing went back, is offered for trading. What was paid by card isn't in the wallet at all. */
+export const canTrade = (c: Pick<Came, 'final' | 'back' | 'backComing' | 'wallet'>): boolean =>
+  c.wallet !== null && c.final && c.back === '0' && c.backComing === '0';
+const whereIs = ({ wallet, final }: Came): string =>
+  wallet === null ? 'Paid by card.' : final ? 'In your wallet, for good.' : 'In your wallet. It is certain in a few minutes.';
 
 export function Receipt({ code, id }: { code: string; id: string }): JSX.Element {
   const { engine, Box, to, trade } = useHere(),
@@ -46,9 +49,7 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
           <div className="gr-sum">
             <h2>From {came.from}</h2>
             <Sum>{sum(came.amount)}</Sum>
-            <p className="rk-note">
-              {gone ? 'All of it went back.' : came.final ? 'In your wallet, for good.' : 'In your wallet. It is certain in a few minutes.'}
-            </p>
+            <p className="rk-note">{gone ? 'All of it went back.' : whereIs(came)}</p>
           </div>
           <dl className="gr-facts">
             <Fact name="For">{came.for}</Fact>
@@ -60,7 +61,7 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
               </Fact>
             ) : null}
             {came.backComing !== '0' ? <Fact name="On its way back">{sum(came.backComing)}</Fact> : null}
-            <Fact name="From the wallet">{`${came.wallet.slice(0, 6)}…${came.wallet.slice(-4)}`}</Fact>
+            {came.wallet === null ? null : <Fact name="From the wallet">{`${came.wallet.slice(0, 6)}…${came.wallet.slice(-4)}`}</Fact>}
             <Fact name="Receipt">
               <code>{came.id}</code>
             </Fact>
@@ -83,7 +84,13 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
             </div>
           </Box>
         ) : null}
-        {gone ? null : <GiveBack came={came} />}
+        {gone ? null : came.wallet === null ? (
+          <Box title="Give it back">
+            <p className="rk-note">This was paid by card, so it goes back to the card. That is done in your till.</p>
+          </Box>
+        ) : (
+          <GiveBack came={came} />
+        )}
       </div>
     </div>
   );

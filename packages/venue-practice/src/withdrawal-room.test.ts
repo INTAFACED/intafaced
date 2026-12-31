@@ -14,6 +14,13 @@ function customer(name: string) {
   return { ...who, account: { ...who.account, venueId } };
 }
 
+/** As the service reads it: over the wire, where a field that can't be empty breaks the whole answer. */
+const overWire = <T>(answer: T): T => {
+  const read = decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(answer)))) as T;
+  expect(read).toEqual(answer);
+  return read;
+};
+
 it('rechecks a signed withdrawal on the same state as the debit and lets it through after the position closes', async () => {
   const w = world({ start: '2000', venueId });
   const who = customer('money-out');
@@ -36,13 +43,15 @@ it('rechecks a signed withdrawal on the same state as the debit and lets it thro
   expect(await send(w, who, { kind: 'update_leverage', symbol: BTC, leverageBps: 100000, marginMode: 'cross' })).toMatchObject(ok);
   expect(await send(w, who, market('buy', { amount: '0.25', price: '52000' }))).toMatchObject(ok);
   expect((await w.venue.accountSummary(who.account)).value.withdrawable).toBe(a('0'));
-  expect((await room())?.why).toBe('BTC has no auto-sell.');
+  expect((await room())?.why).toMatch(/^Your BTC trade has no auto-sell, so up to \$13,[\d.]+ stays behind it\.$/);
   expect(await send(w, who, exit('stop_loss', 'sell', { amount: '0.25', at: '44500' }))).toMatchObject(ok);
   const before = await money(w, who);
   const denied = await room();
   expect(denied?.allowed).toBe(false);
   expect(denied?.most).toBeLessThan(amount);
   expect((await w.venue.accountSummary(who.account)).value.withdrawable).toBe(denied?.most);
+  // Its auto-sell comes after the forced close, so nothing may leave and no amount says how much it needs.
+  expect(overWire((await w.venue.accountSummary(who.account)).value).heldBack).toMatchObject([{ what: 'trade', symbol: BTC, upTo: null }]);
   expect(await w.venue.submit(ready.prepared, ready.signature)).toMatchObject({
     definite: true,
     accepted: false,
@@ -167,12 +176,17 @@ it('quotes a protected trade down to a payable amount and stops quoting when its
   expect((await w.venue.practiceWithdrawal(who.account, limit)).value?.allowed).toBe(true);
   w.book('BTC', { bid: '100000', ask: '100010', size: '0.001' });
   expect(await quote()).toBeUndefined();
-  expect((await w.venue.practiceWithdrawal(who.account, limit)).value).toBeNull();
+  expect((await w.venue.practiceWithdrawal(who.account, limit)).value).toMatchObject({ allowed: false });
   w.live('BTC', { bid: '100000', ask: '100010' });
   expect(await quote()).toBe(limit);
   w.now += 61_000;
   expect(await quote()).toBeUndefined();
-  expect((await w.venue.practiceWithdrawal(who.account, limit)).value).toBeNull();
+  const old = overWire((await w.venue.practiceWithdrawal(who.account, limit)).value);
+  expect(old).toMatchObject({ allowed: false, why: 'The BTC price is old.' });
+  expect(old).not.toHaveProperty('most');
+  expect(overWire((await w.venue.accountSummary(who.account)).value).heldBack).toMatchObject([
+    { what: 'unread', words: 'The BTC price is old.' },
+  ]);
   w.live('BTC', { bid: '100000', ask: '100010' });
   const take = (amount: bigint) =>
     send(w, who, {
@@ -222,7 +236,7 @@ it('lets no more go to an account beside than the open trades can spare, asked b
 
   expect(await send(w, who, { kind: 'update_leverage', symbol: BTC, leverageBps: 100000, marginMode: 'cross' })).toMatchObject(ok);
   expect(await send(w, who, market('buy', { amount: '0.25', price: '52000' }))).toMatchObject(ok);
-  await expect(signed(w, who, move(a('51')))).rejects.toThrow('BTC has no auto-sell');
+  await expect(signed(w, who, move(a('51')))).rejects.toThrow('Your BTC trade has no auto-sell');
   expect(await send(w, who, exit('stop_loss', 'sell', { amount: '0.25', at: '44500' }))).toMatchObject(ok);
   const [before, at] = [await money(w, who), await forcedClose()];
   await expect(signed(w, who, move(a('51')))).rejects.toThrow('can spare up to 0 USDC');
@@ -295,11 +309,66 @@ it('lets no more leave an account beside than the trade kept there can spare, an
   // Nobody can tell while the price is unread, and then nothing leaves from behind an open trade.
   w.now += 61_000;
   expect((await w.venue.accountSummary(beside.account)).value.withdrawable).toBeUndefined();
-  await expect(signed(w, who, move(a('0.01')))).rejects.toThrow('is not known right now. Close them first, or ask again in a moment.');
+  await expect(signed(w, who, move(a('0.01')))).rejects.toThrow(
+    'is not known right now. The BTC price is old. Close them first, or ask again in a moment.',
+  );
   w.live('BTC', { bid: '52000', ask: '52000' });
   expect(await send(w, beside, market('sell', { amount: '0.25', price: '52000', reduceOnly: true }))).toMatchObject(ok);
   // With nothing open all of it goes, also while no price can be read.
   w.now += 61_000;
   expect(await send(w, who, move(a(await money(w, beside))))).toMatchObject(ok);
   expect(await money(w, beside)).toBe('0');
+});
+
+// Catches: all the free money of an account held back because one small order waits, or one small trade has no auto-sell, and nobody told why.
+it('lets all the free money leave beside a small trade and a waiting order, and holds back what they need by name once they need it', async () => {
+  const w = world({ start: '10000', venueId });
+  const who = customer('small-trade');
+  const ok = { accepted: true, definite: true };
+  w.live('BTC', { bid: '50902', ask: '50902' });
+  w.live('HYPE', { bid: '60', ask: '60' });
+  const summary = async () => overWire((await w.venue.accountSummary(who.account)).value);
+  expect(await send(w, who, { kind: 'update_leverage', symbol: BTC, leverageBps: 10000, marginMode: 'cross' })).toMatchObject(ok);
+  expect(await send(w, who, { kind: 'update_leverage', symbol: 'HYPE-PERP', leverageBps: 10000, marginMode: 'cross' })).toMatchObject(ok);
+  expect(await send(w, who, market('buy', { amount: '0.01172', price: '50902' }))).toMatchObject(ok);
+  const stop = exit('stop_loss', 'sell', { amount: '0.01172', at: '49883' });
+  expect(await send(w, who, stop)).toMatchObject(ok);
+  expect(await send(w, who, order('buy', { symbol: 'HYPE-PERP', amount: '6', price: '50' }))).toMatchObject(ok);
+  const before = await summary();
+  expect(before.free).toBeGreaterThan(a('9100'));
+  expect(before.withdrawable).toBe(before.free);
+  expect(before.heldBack).toBeUndefined();
+
+  // Without its auto-sell the trade may lose all it is worth. At 10× the exchange itself would let more go than that leaves.
+  expect(await send(w, who, { kind: 'update_leverage', symbol: BTC, leverageBps: 100000, marginMode: 'cross' })).toMatchObject(ok);
+  expect(await send(w, who, { kind: 'cancel_order', symbol: BTC, clientOrderKey: stop.clientOrderKey })).toMatchObject(ok);
+  const bare = await summary();
+  expect(bare.heldBack?.map(({ what, symbol }) => [what, symbol])).toEqual([
+    ['trade', BTC],
+    ['order', 'HYPE-PERP'],
+  ]);
+  expect(bare.heldBack?.map(({ words }) => words)).toEqual([
+    expect.stringMatching(/^Your BTC trade has no auto-sell, so up to \$60\d\.\d\d stays behind it\.$/),
+    'Your waiting HYPE order can open a trade, so up to $303.30 stays behind it.',
+  ]);
+  const most = bare.withdrawable ?? a('0');
+  expect(most).toBeLessThan(bare.free);
+  expect(most + (bare.heldBack ?? []).reduce((all, { upTo }) => all + (upTo ?? a('0')), a('0'))).toBeGreaterThan(bare.equity - a('0.05'));
+  const take = (amount: bigint) =>
+    send(w, who, {
+      kind: 'withdraw',
+      asset: withdrawalAssetOf({}, 'USDC'),
+      amount,
+      destination: who.wallet.address,
+      withdrawalKey: key('small-out'),
+    });
+  expect(await take(most + a('0.01'))).toMatchObject({ accepted: false });
+  expect(await take(most)).toMatchObject(ok);
+  // The worst day: the order fills, and both coins are worth next to nothing. The exchange closes neither by force.
+  w.live('HYPE', { bid: '50', ask: '50' });
+  w.live('HYPE', { bid: '1', ask: '1' });
+  w.live('BTC', { bid: '1', ask: '1' });
+  w.venue.tick();
+  expect((await w.venue.positions(who.account)).value.map(({ symbol }) => symbol)).toContain(BTC);
+  expect((await summary()).equity).toBeGreaterThan(a('0'));
 });

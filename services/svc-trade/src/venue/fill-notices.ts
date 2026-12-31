@@ -9,6 +9,7 @@ import {
   type UserVenueMarket,
   type UserVenueOrderRecord,
 } from '@intafaced/venue-contracts';
+import type { PieceOf } from './spread-fills.js';
 import { isRateLimitError } from './venue-capabilities.js';
 
 export type VenueFillNotice = Omit<Payload<'venueOrderFilled'>, 'userId'>;
@@ -20,6 +21,8 @@ type Group = {
   readonly market: UserVenueMarket['kind'];
   /** The order they are all of. Null: the venue doesn't name it. */
   readonly order: string | null;
+  /** The order over time these are pieces of. */
+  readonly spread: { readonly total: string; last: boolean } | null;
   readonly fills: Fills;
 };
 
@@ -133,6 +136,8 @@ export async function fillNotices(input: {
   seen: ReadonlySet<string>;
   fills: readonly UserVenueFill[];
   markets: readonly UserVenueMarket[];
+  /** The pieces of orders over time, by the name each piece was sent under. */
+  pieces?: ReadonlyMap<string, PieceOf>;
   now: Date;
 }): Promise<VenueFillNotice[] | 'not_listed_yet'> {
   const { venue, account, seen, now } = input;
@@ -146,19 +151,28 @@ export async function fillNotices(input: {
     const market = kinds.get(fill.symbol);
     if (market === undefined) continue;
     const fired = reduces(fill) ? firedBy(orders, fill) : null;
-    const order = fill.venueOrderId ?? fill.venueClientOrderId ?? fired?.order ?? null;
+    // The person placed one order, and each piece of it is an order of its own to the venue.
+    const piece = (fill.venueClientOrderId !== null && input.pieces?.get(fill.venueClientOrderId)) || null;
+    const order = piece ? `spread:${piece.id}` : (fill.venueOrderId ?? fill.venueClientOrderId ?? fired?.order ?? null);
     const whose = order !== null ? `order:${order}` : fired ? `fired:${fired.key}` : `fill:${fill.fillId}`;
     const before = groups.get(whose);
     if (before && before.fills.length < FILLS_IN_ONE) {
       before.fills.push(fill);
+      if (piece?.last && before.spread) before.spread.last = true;
       continue;
     }
     // A full message stays as it is, and the order goes on in the next one.
     if (before) groups.set(`${whose}:${before.fills[0].fillId}`, before);
     groups.delete(whose);
-    groups.set(whose, { exit: fired?.exit ?? null, market, order, fills: [fill] });
+    groups.set(whose, {
+      exit: fired?.exit ?? null,
+      market,
+      order,
+      spread: piece && { total: piece.total, last: piece.last },
+      fills: [fill],
+    });
   }
-  return [...groups.values()].map(({ exit, market, order, fills }) => {
+  return [...groups.values()].map(({ exit, market, order, spread, fills }) => {
     const [first] = fills;
     const last = fills.at(-1) ?? first;
     return {
@@ -176,6 +190,7 @@ export async function fillNotices(input: {
       test: isTestVenue(venue.venue),
       filledAt: last.filledAt.toISOString(),
       ...(exit ? { exit } : {}),
+      ...(spread ? { spread } : {}),
       ...(market === 'perpetual' ? outcomeOf(fills) : {}),
     };
   });
