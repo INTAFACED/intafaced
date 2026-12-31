@@ -1315,7 +1315,15 @@ fn dated_bill_rechecks_extra_controls_before_reserving_and_paying() {
     );
     assert_eq!(partner_usdc(&b, ADA), Some(amt("100")));
     b = as_sender(b, RecipientStatus::Active, KycCapabilityState::Active);
-    let saved = call(&b, ADA, "payYourself.bill", RENT).ok();
+    let mut saved = call(&b, ADA, "payYourself.bill", RENT).ok();
+    // The entire reservation is unchanged. Only the due-time check is new.
+    assert_eq!(saved.get("wait"), None);
+    if let Json::Object(fields) = &mut saved {
+        fields.push((
+            "wait".into(),
+            Json::obj([("reason", Json::str("checking"))]),
+        ));
+    }
     b.door = b.door.with_transfers(locked());
     set_now("2026-11-20T00:00:01Z");
     tick_bills(&b);
@@ -1829,7 +1837,15 @@ fn a_bill_rechecks_the_sender_and_permission_when_reserving_and_again_on_the_day
         assert_eq!(partner_usdc(&b, ADA), Some(amt("80")));
     }
     b = as_sender(b, RecipientStatus::Active, KycCapabilityState::Active);
-    let saved = call(&b, ADA, "payYourself.bill", RENT).ok();
+    let mut saved = call(&b, ADA, "payYourself.bill", RENT).ok();
+    // The entire reservation is unchanged. Only the due-time check is new.
+    assert_eq!(saved.get("wait"), None);
+    if let Json::Object(fields) = &mut saved {
+        fields.push((
+            "wait".into(),
+            Json::obj([("reason", Json::str("checking"))]),
+        ));
+    }
     assert_eq!(field(&saved, "stage"), Json::str("reserved"));
     set_now("2026-11-20T00:00:01Z");
     b = as_sender(b, RecipientStatus::Frozen, KycCapabilityState::Active);
