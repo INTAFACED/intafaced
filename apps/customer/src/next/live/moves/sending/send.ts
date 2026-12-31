@@ -100,7 +100,8 @@ export type Node = (method: string, params: unknown[]) => Promise<unknown>;
 export type Paid = { is: 'sent'; hash: string } | { is: 'lost' } | { is: 'no'; refused: string; words: string };
 /** What the wallet is asked to send, and on which network. */
 export type Call = ReturnType<typeof callOf> & { readonly chainId: number };
-export type Pay = (call: Call, owner: string, count: number) => Promise<Paid>;
+/** `urgent`: it takes the place of whatever hangs under that number, and waits for nothing. */
+export type Pay = (call: Call, owner: string, count: number, how?: { readonly urgent?: true }) => Promise<Paid>;
 /** A payment out of the wallet, as a list of that network tells it. */
 export interface Passed {
   readonly hash: string;

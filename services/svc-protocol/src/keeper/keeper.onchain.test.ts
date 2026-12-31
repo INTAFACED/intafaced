@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   createTestClient,
   createWalletClient,
@@ -20,6 +20,7 @@ import { ProtectedAccountWarnings, watchedChain, type Warning } from './warnings
 import { keeperClient } from './look.js';
 import { protectedAccountUse } from './use.js';
 import type { Recovery, Vouch } from './vouch.js';
+import { memorySendNotes } from './sends.testkit.js';
 import { whileFrozen } from './while-frozen.js';
 import { MemoryFollowStore } from './warnings.testkit.js';
 import {
@@ -101,15 +102,19 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     return (await clients.publicClient.waitForTransactionReceipt({ hash })).status === 'success';
   }
   const store = new MemoryFollowStore();
+  let sends = memorySendNotes();
   let frozen = false;
+  /** Under which name each hand-in was counted for the hour. */
+  const counted: string[] = [];
   const using = () =>
     protectedAccountUse({
       places: keeperPlaces({ keepers: new Map([[chain.id, keeper]]), nodeOf: () => rpcUrl, dollarsOn: () => new Set() }),
       open: () => keeperClient(rpcUrl),
       since: (chainId, account) => store.since(chainId, account),
       vouches: memoryVouches(),
-      mayHandIn: () => true,
+      mayHandIn: (who) => (counted.push(who), true),
       whileFrozen: whileFrozen({ freeze: { frozen: async () => frozen }, peopleOf: async () => [] }),
+      sends,
     });
   const look = () => using().look({ chainId: chain.id, account: safe, tokens: [coin] });
   /** The way the app sends: tried first, signed on the person's own device, and handed in here. */
@@ -214,6 +219,148 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(await handedIn(owner, call('setDaily', [safe, daily.address]))).toBe('done');
     expect(await held(safe)).toBe(10_000n);
     await tester().revert({ id: here });
+  });
+
+  /** One key and a network that puts nothing into a block until it is told to, and forgets what somebody drops. */
+  describe('while nothing gets into a block', () => {
+    let here: Hex;
+    beforeEach(async () => {
+      sends = memorySendNotes();
+      here = await tester().snapshot();
+      await tester().setAutomine(false);
+    });
+    afterEach(async () => {
+      sends = memorySendNotes();
+      await tester().dropAllTransactions();
+      await tester().setAutomine(true);
+      await tester().revert({ id: here });
+    });
+    const FIVE = () => call('pay', [safe, coin, shop, 5n]);
+    const SEVEN = () => call('pay', [safe, coin, shop, 7n]);
+    const ALIVE = () => call('alive', [safe]);
+    const STOP = () => call('stop', [safe, 0n, [], []]);
+    const block = () => tester().mine({ blocks: 1 });
+    type Press = { raw: Hex; hash: Hex; nonce: number; fee: bigint };
+    /** Looked at, signed and handed in, or what our service says against it. A new device each time: nothing here remembers anything. */
+    async function press(data: Hex): Promise<Press | string> {
+      const use = using();
+      const check = await use.check(ALICE, { chainId: chain.id, from: owner.address, data });
+      if (check.is === 'refused') return check.why;
+      const fee = BigInt(check.maxFeePerGas);
+      const raw = await signs(data, check.nonce, fee, BigInt(check.maxPriorityFeePerGas));
+      return use.send(ALICE, { chainId: chain.id, signed: raw }).then(
+        ({ hash }) => ({ raw, hash: hash as Hex, nonce: check.nonce, fee }),
+        (err: Error) => err.message.split(':')[0]!,
+      );
+    }
+    const signs = (data: Hex, nonce: number, maxFeePerGas: bigint, maxPriorityFeePerGas: bigint) =>
+      owner.signTransaction({
+        type: 'eip1559',
+        chainId: chain.id,
+        to: keeper,
+        data,
+        nonce,
+        gas: 900_000n,
+        maxFeePerGas,
+        maxPriorityFeePerGas,
+      });
+    const goes = async (data: Hex): Promise<Press> => {
+      const out = await press(data);
+      if (typeof out === 'string') throw new Error(out);
+      return out;
+    };
+    const forgets = async (...all: Press[]) => {
+      for (const one of all) await tester().dropTransaction({ hash: one.hash });
+    };
+    /** What somebody else's node still had comes back, where its number is still free. */
+    const comesBack = (one: Press) => clients.publicClient.sendRawTransaction({ serializedTransaction: one.raw }).catch(() => null);
+    const got = async (before: bigint) => (await held(shop)) - before;
+
+    // Catches: a payment that goes twice, because the network forgot it together with what was before it and nobody remembered that it had been handed in.
+    it.each([
+      ['on another device', false],
+      ['after a sign of life went first', true],
+    ])('pays once when the network forgot two in a row and the same is confirmed again %s', async (_, alive) => {
+      const shopHad = await held(shop);
+      const [first, pays] = [await goes(SEVEN()), await goes(FIVE())];
+      expect(pays.nonce).toBe(first.nonce + 1);
+      await forgets(first, pays);
+      if (alive) await forgets(await goes(ALIVE()));
+      // With the lower number both could go in.
+      expect(await press(FIVE())).toBe('still out');
+      const past = await signs(FIVE(), first.nonce, pays.fee, 1n);
+      await expect(using().send(ALICE, { chainId: chain.id, signed: past })).rejects.toThrow('protocol.protected_account_still_out');
+      // Something else takes that number, and then the same payment takes its old one: of the two only one can go in.
+      expect((await goes(ALIVE())).nonce).toBe(first.nonce);
+      expect((await goes(FIVE())).nonce).toBe(pays.nonce);
+      await comesBack(pays);
+      await comesBack(first);
+      await block();
+      await block();
+      expect(await got(shopHad)).toBe(5n);
+    });
+    it('sends a single forgotten one again at once, and what is through already a second time when they ask for it', async () => {
+      const shopHad = await held(shop);
+      const pays = await goes(FIVE());
+      await forgets(pays);
+      expect((await goes(FIVE())).nonce).toBe(pays.nonce);
+      await comesBack(pays);
+      await block();
+      expect(await got(shopHad)).toBe(5n);
+      expect((await goes(FIVE())).nonce).toBe(pays.nonce + 1);
+      await block();
+      expect(await got(shopHad)).toBe(10n);
+    });
+
+    // Catches: a stop that lines up behind a payment that hangs, and one that hangs itself and can't be made faster.
+    it.each([
+      ['a stop', STOP],
+      ['a sign of life', ALIVE],
+    ])('lets %s take the place of a payment that hangs, and be made faster itself', async (_, urgent) => {
+      const shopHad = await held(shop);
+      const [pays, next] = [await goes(FIVE()), await goes(SEVEN())];
+      const one = await goes(urgent());
+      expect([one.nonce, one.fee > pays.fee]).toEqual([pays.nonce, true]);
+      const two = await goes(urgent());
+      expect([two.nonce, two.fee > one.fee]).toEqual([pays.nonce, true]);
+      // The page that sent the payment hands it in again for as long as nobody sees it. It doesn't push the stop out.
+      await forgets(two);
+      await expect(using().send(ALICE, { chainId: chain.id, signed: pays.raw })).rejects.toThrow('protocol.protected_account_gave_way');
+      expect((await goes(urgent())).nonce).toBe(pays.nonce);
+      await comesBack(next);
+      // What gave way doesn't go out a second time under another number, for as long as a block can still be replaced.
+      expect(await press(FIVE())).toBe('still out');
+      await block();
+      expect(await press(FIVE())).toBe('still out');
+      expect(await got(shopHad)).toBe(7n);
+      await tester().mine({ blocks: 4 });
+      expect((await goes(FIVE())).nonce).toBe(next.nonce + 1);
+    });
+    it('raises the fee until it takes the place of one that nobody here knows', async () => {
+      const { nonce, fee } = await goes(ALIVE());
+      await tester().dropAllTransactions();
+      sends.forget(
+        { chainId: chain.id, signer: owner.address },
+        (await sends.from({ chainId: chain.id, signer: owner.address }, nonce)).at(-1)!.hash,
+      );
+      await clients.publicClient.sendRawTransaction({ serializedTransaction: await signs(FIVE(), nonce, fee * 3n, fee * 3n) });
+      const shopHad = await held(shop);
+      expect(await press(STOP())).toBe('protocol.protected_account_fee_too_low');
+      expect((await goes(STOP())).nonce).toBe(nonce);
+      await block();
+      expect(await got(shopHad)).toBe(0n);
+      // However many payments somebody handed in within the hour, a stop is counted apart from them.
+      await goes(FIVE());
+      expect(counted.slice(-2)).toEqual([`${ALICE} urgent`, ALICE]);
+    });
+    it('sends a stop although nobody can read what went before it, and nothing else', async () => {
+      const away = () => Promise.reject(new Error('away'));
+      sends = { note: away, from: away, forget: away, tooLow: away };
+      await expect(press(FIVE())).rejects.toThrow('protocol.protected_account_unavailable');
+      const past = await signs(FIVE(), await clients.publicClient.getTransactionCount({ address: owner.address }), 3_000_000_000n, 1n);
+      await expect(using().send(ALICE, { chainId: chain.id, signed: past })).rejects.toThrow('protocol.protected_account_call_refused');
+      expect((await goes(STOP())).hash).toMatch(/^0x/);
+    });
   });
 
   it('is back in its owner’s hands after a lost key, and a stolen daily key never spent more than the limit', async () => {
