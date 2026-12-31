@@ -1,5 +1,4 @@
-const { o, p } = globalThis; let n = 0; const log = []; await p.context().unrouteAll({ behavior: 'ignoreErrors' }); await p.unrouteAll({ behavior: 'ignoreErrors' });
-const wait = (j) => { if (Array.isArray(j)) j.forEach(wait); else if (j && typeof j === 'object') { if (j.state === 'planned' && j.why === null) { j.why = 'paused'; n++; } Object.values(j).forEach(wait); } return j; };
-await p.route((u) => /\/v1\/morning/.test(u.pathname), async (r) => { try { const a = await r.fetch(); const j = await a.json(); log.push(a.status() + ' ' + JSON.stringify((j.buys ?? []).map((b) => b.payments.map((x) => x.state + ':' + x.why)))); await r.fulfill({ response: a, json: wait(j) }); } catch (e) { log.push(String(e).slice(0, 200)); await r.continue().catch(() => undefined); } });
-await p.goto(o + '/my/get-paid'); await kit.wait(7000); print('LOG', n, log.slice(0, 3).join(' | ').slice(0, 700));
-const row = p.locator('button', { hasText: 'Morning calls' }).first(); if (await row.count()) { await row.click(); await kit.wait(1500); } print('BODY', (await p.locator('body').innerText()).slice(60, 800));
+const { o, p } = globalThis; await p.unrouteAll({ behavior: 'ignoreErrors' });
+await p.addInitScript(() => { const real = window.fetch; window.fetch = async (...a) => { const r = await real(...a); if (!/\/v1\/morning/.test(r.url)) return r; const s = (await r.text()).replace(/"state":"planned","why":null/g, '"state":"planned","why":"paused"'); return new Response(s, { status: r.status, headers: r.headers }); }; });
+await p.goto(o + '/my/get-paid'); await kit.wait(6000); const row = p.locator('button', { hasText: 'Morning calls' }).first(); if (await row.count()) { await row.click(); await kit.wait(1500); }
+print('BODY', (await p.locator('body').innerText()).slice(60, 600)); print('WIDE', await p.evaluate(() => [innerWidth, document.documentElement.scrollWidth]));
