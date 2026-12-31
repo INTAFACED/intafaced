@@ -56,7 +56,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const began = Date.now();
   const { seed, steps } = options;
   const dice = new Dice(`day ${seed}`);
-  const start = Math.floor(began / 1000) - Math.max(0, ...options.parts.map(({ kind }) => kind.begins ?? 0));
+  const start = Math.floor(began / 1000) - Math.max(0, ...options.parts.map(({ kind }) => kind.begins?.(dice) ?? 0));
   const world = new World({ chainId: 84532, speed: 'brisk', seed, start });
   const usdc = new Usdc(world, TOKEN);
   const vault = world.add(new LinkVault(world.chainId, usdc.address));
@@ -280,10 +280,12 @@ export async function playDay(options: DayOptions): Promise<Day> {
     deals: book.deals.length,
     moved: usdc.movements().length,
     went: Object.fromEntries(
-      [...new Set(book.deals.map((d) => d.part))].map((part) => {
-        const own = book.deals.filter((d) => d.part === part);
-        return [part, [own.length, own.filter(book.everPaid).length]];
-      }),
+      options.parts.flatMap(({ kind: { name, givesBack } }) =>
+        [false, ...(givesBack === true ? [true] : [])].map((isBack) => {
+          const own = book.deals.filter((d) => d.part === name && d.isBack === isBack);
+          return [isBack ? `${name}, what goes back` : name, [own.length, own.filter(book.everPaid).length]];
+        }),
+      ),
     ),
     calls: parts.reduce((sum, part) => sum + part.front.calls, 0),
     starts: stations.reduce((sum, s) => sum + s.starts, 0),
