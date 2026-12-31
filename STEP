@@ -1,4 +1,14 @@
-page = PH; let cuts = 1; globalThis.SENT = []; const bad = []; PH.on('response', (r) => { if (r.status() >= 400 && /embeddedWallet/.test(r.url())) bad.push(r.status() + r.url().slice(-60)); });
+page = PH;
+await page.context().route('https://api.turnkey.com/**', async (route) => {
+  const r = route.request();
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' };
+  if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+  const what = new URL(r.url()).pathname.split('/submit/')[1];
+  const said = await P.submit(what, r.headers()['x-stamp-webauthn'], r.postData());
+  LOG.push(`${what} ${said.status} ${said.status === 200 ? '' : JSON.stringify(said.body).slice(0, 120)}`);
+  await route.fulfill({ status: said.status, headers: cors, contentType: 'application/json', body: JSON.stringify(said.body) });
+});
+ let cuts = 1; globalThis.SENT = []; const bad = []; PH.on('response', (r) => { if (r.status() >= 400 && /embeddedWallet/.test(r.url())) bad.push(r.status() + r.url().slice(-60)); });
 await PH.context().route('**/embeddedWallet.send*', async (r) => { SENT.push(JSON.stringify(r.request().postDataJSON()).slice(-90)); if (cuts-- > 0) { const a = await r.fetch(); print('CUT', a.status()); return r.abort(); } return r.continue(); });
-count(); await b('The other way round').click(tm); await S(1200); await PH.getByLabel(/^Amount/).filter({ visible: true }).last().fill('30', tm); await S(1200); await b(/^Review/).click(tm); await S(2000); await holdIt().catch((e) => print(String(e).slice(0, 100))); await S(9000); print('IN', (await say(5000, 'What moved lately')).slice(0, 700)); print(count(), 'handed in', SENT.length, new Set(SENT).size, 'signed', P.signatures(), bad);
+count();  await holdIt().catch((e) => print(String(e).slice(0, 100))); await S(9000); print('IN', (await say(5000, 'What moved lately')).slice(0, 700)); print(count(), 'handed in', SENT.length, new Set(SENT).size, 'signed', P.signatures(), bad);
 print(await SQL`SELECT chain_id, nonce, tries, hash IS NOT NULL AS sent FROM protocol.wallet_sends ORDER BY opened_at`); await shot('p6');
