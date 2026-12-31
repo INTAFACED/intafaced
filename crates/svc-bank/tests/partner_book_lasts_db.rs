@@ -374,10 +374,8 @@ fn leaves(custody: &Custody<'_>, way: &str, n: usize) -> bool {
     };
     let key = format!("{way}-{n}");
     let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let held = custody.bank_for("ada").unwrap();
     while std::time::Instant::now() < until {
-        let Some(held) = custody.bank_for("ada") else {
-            continue;
-        };
         let asked = if way == "card" {
             held.card_move(&key, CardStep::Hold, "ada", "USDC", amt(amount), T)
         } else {
@@ -409,6 +407,12 @@ fn many_at_once_on_two_copies_of_the_bank_get_no_more_than_one_day_has() {
     };
     let copies = [bank(&db), bank(&db)];
     fund(&copies[0], "ada", "f", "9000").unwrap();
+    for p in &copies {
+        let mut s = p.lock();
+        let mut sw = s.board.get("ada");
+        "off".clone_into(&mut sw.custody);
+        s.board.set("ada", sw);
+    }
     let store = Store::Pool(Pool::new(&db.url, 4));
     let lock = MemoryIdentity::default();
     let custody = copies.each_ref().map(|partner| Custody {
