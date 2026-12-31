@@ -1,2 +1,2 @@
-await page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await page.waitForTimeout(4000);
-await t.snap('pay'); print(await kit.pressable(page));
+await t.go('/money/pay').catch(e=>print(e.message.slice(0,500))); await page.waitForTimeout(4000);
+await t.snap('payroom'); print(page.url().replace(/^https?:\/\/[^/]+/,''), await kit.pressable(page));
