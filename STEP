@@ -1,11 +1,37 @@
-const phone=await open('phone'),p=phone.page,w=t.w;
-const {until}=await import(process.cwd()+'/tooling/life/world.mjs');
-if((await w.me.read('bankPay.orders')).some(o=>o.reference==='GB-106'))throw Error('Already scheduled');
-const section=p.locator('.py-invoice'),hold=section.locator('button.hold');
-if(!(await section.innerText()).includes('GB-106')||await hold.getAttribute('aria-disabled')!=='true')throw Error('Wrong review.');
-await section.getByRole('checkbox').check();await hold.press('Enter',{delay:1800});
-await section.getByText('Invoice receipt').waitFor({timeout:24000});
-await until('arrived',async()=>(await w.me.read('bankPay.orders')).find(o=>o.reference==='GB-106')?.stage==='arrived',{seconds:95,every:2500});
-await section.getByText('Arrived in the test account.').waitFor({timeout:20000});await phone.snap('08-arrived');
-const orders=await w.me.read('bankPay.orders');print('receipts',orders.map(o=>[o.reference,o.debit,o.stage]));
-if(orders.length!==2||new Set(orders.map(o=>o.payee)).size!==2||orders.some(o=>o.debit!=='1252'||o.stage!=='arrived'))throw Error('Receipt mismatch');
+let mode = 'new'; const hits = {};
+await page.context().route(/\.js(\?|$)/, async (r) => {
+  if (mode === 'new') return r.continue();
+  const res = await r.fetch(); let b = await res.text(); const n0 = b;
+  b = b.replace(/detail === "comparison" \? (\w+(?:\$\d+)?) : /g, () => ((hits.impact = (hits.impact ?? 0) + 1), ''));
+  b = b.replace(/\w+(?:\$\d+)?\.is === "known" && \w+(?:\$\d+)?\.is === "known" && Object\.is\(\w+(?:\$\d+)?\.value, \w+(?:\$\d+)?\.value\) \? /g, () => ((hits.rows = (hits.rows ?? 0) + 1), 'false ? '));
+  await r.fulfill({ response: res, body: b, headers: { ...res.headers(), 'content-encoding': 'identity' } });
+});
+const cdp = await page.context().newCDPSession(page);
+await cdp.send('Network.enable'); await cdp.send('Network.setCacheDisabled', { cacheDisabled: true }); await cdp.send('Network.setBypassServiceWorker', { bypass: true });
+await cdp.send('Performance.enable'); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 });
+let marks = 0; cdp.on('Network.webSocketFrameReceived', (e) => { if (/"ch":"marks"/.test(e.response.payloadData.slice(0, 80))) marks++; });
+const task = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration').value * 1000;
+const open1 = async (m) => { mode = m; await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page); await page.waitForTimeout(5000); };
+const sum = (profile) => {
+  const byId = new Map(profile.nodes.map((n) => [n.id, n])), parent = new Map(), self = new Map(), T = {}; let js = 0;
+  for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
+  profile.samples.forEach((id, j) => self.set(id, (self.get(id) ?? 0) + (profile.timeDeltas[j] ?? 0)));
+  for (const [id, us] of self) { if (/^\((idle|program)/.test(byId.get(id).callFrame.functionName)) continue; js += us; const seen = new Set();
+    for (let at = id; at !== undefined; at = parent.get(at)) { const f = byId.get(at).callFrame.functionName; if (/^(FitRow|WatchRow|withImpact|performWorkOnRoot)$/.test(f) && !seen.has(f)) { seen.add(f); T[f] = (T[f] ?? 0) + us; } } }
+  return { js: Math.round(js / 1000), ...Object.fromEntries(Object.entries(T).map(([k, v]) => [k, +(v / 1000).toFixed(1)])) };
+};
+const prep = () => page.evaluate(() => { let hid = false; Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hid ? 'hidden' : 'visible') }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => hid });
+  window.__h = (h) => { hid = h; document.dispatchEvent(new Event('visibilitychange')); }; window.__ev = [];
+  new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.name === 'click') __ev.push([Math.round(e.duration), Math.round(e.processingEnd - e.processingStart)]); }).observe({ type: 'event', durationThreshold: 16 }); });
+let lost = 0;
+for (const m of ['old', 'new', 'new', 'old']) { await open1(m); await prep(); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 }); const js = [], usable = [];
+  for (const coin of ['ETH', 'SOL', 'BTC', 'ETH', 'SOL']) {
+    const b = await page.locator('button.watchrow', { hasText: new RegExp(`^${coin}`) }).first().boundingBox(); await page.mouse.move(b.x + 30, b.y + b.height / 2);
+    await page.evaluate(() => __h(true)); await page.waitForTimeout(2600);
+    await cdp.send('Profiler.start');
+    const got = page.evaluate((c) => new Promise((done) => { const t0 = performance.now(); __h(false); const look = () => { const f = document.querySelector(`form[aria-label="Order for ${c}-PERP"]`), now = performance.now() - t0; if (f?.offsetParent && [...f.querySelectorAll('button')].some((x) => /review|buy|long/i.test(x.innerText) && !x.disabled)) done(Math.round(now)); else if (now > 5000) done(null); else requestAnimationFrame(look); }; look(); }), coin);
+    await page.mouse.down(); await page.mouse.up(); const u = await got; if (u === null) lost++; usable.push(u); await page.waitForTimeout(1200);
+    js.push(sum((await cdp.send('Profiler.stop')).profile)); }
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }); const avg = (k) => Math.round(js.reduce((s, x) => s + (x[k] ?? 0), 0) / js.length);
+  print(m, JSON.stringify({ usable, click: await page.evaluate(() => __ev), js: avg('js'), FitRow: avg('FitRow'), WatchRow: avg('WatchRow'), react: avg('performWorkOnRoot') })); }
+print('lost presses', lost, 'switched off', JSON.stringify(hits)); await t.snap('return');
