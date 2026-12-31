@@ -1,7 +1,5 @@
 page.setDefaultTimeout(10000);
-globalThis.seen=[]; page.on('request',(r)=>{ const u=r.url(), b=r.postData()||''; if(/onchain|rpc|chain/i.test(u)||/eth_|jsonrpc/.test(b)) seen.push(r.method()+' '+u.slice(0,160)+' '+b.slice(0,160)); });
-await page.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(6000);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,2500));
-print([...new Set(seen)].slice(0,25));
-print(await page.locator('button:visible').evaluateAll((l)=>l.map((x)=>x.innerText.replace(/\s+/g,' ').slice(0,40)).join(' | ')));
-await t.snap('money');
+const got=[]; const h=async(r)=>{ if(/api\/onchain\/v1\/(desk|wallets)/.test(r.url())) got.push(r.url().replace(/^https:\/\/[^/]+/,'')+' '+(await r.text().catch(()=>'')).slice(0,1800)); };
+page.on('response',h);
+await page.getByText('What it allows').first().click(); await kit.wait(4000); page.off('response',h);
+print(got.slice(0,4)); print((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/What it allows.{0,900}/)?.[0]); print(await page.evaluate(()=>typeof window.ethereum));
