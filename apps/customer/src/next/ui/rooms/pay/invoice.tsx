@@ -6,7 +6,7 @@ import type { BankHome, BankOrder, BankPlan } from '../../../plug/rooms/bank.ts'
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { Chips, Letter, Sum, fromMinor, useAsked, useOne } from '../family.tsx';
-import { checkInvoice, checkoutIn, inspect, keys, readInvoice, receiptLine, type InvoiceFields } from './received-invoice.ts';
+import { checkInvoice, checkoutIn, inspect, keys, readInvoice, receiptLine, roomFor, type InvoiceFields } from './received-invoice.ts';
 import './invoice.css';
 
 const labels: InvoiceFields = {
@@ -59,10 +59,13 @@ function Timing({ checked, when }: { checked: Checked; when: 'now' | 'due' }) {
   const { preview, destination, terms, due } = checked;
   const debit = fromMinor(terms.debit);
   const delayed = preview.leavesMs && Number(preview.leavesMs) > (when === 'now' ? Number(preview.atMs) : due);
-  if (cmp(debit, preview.dayLeft) > 0)
+  const room = roomFor(checked, when),
+    later = roomFor(checked, 'due');
+  if (cmp(debit, room.left) > 0)
     return (
       <p className="rk-warn">
-        Only ${preview.dayLeft} can still be set aside today. This transfer needs ${debit}.
+        {room.soon ? `Only $${room.left} more can leave Spending right now.` : `Only $${room.left} can still be set aside today.`} This
+        transfer needs ${debit}.{room.soon && !later.soon && cmp(debit, later.left) <= 0 ? ' You can set it aside until its due day.' : ''}
       </p>
     );
   if (delayed && preview.leavesMs)
@@ -127,7 +130,8 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
   const send = () =>
     void action.run('send', async () => {
       if (!checked || pending || !home || !reading || reading.existing || (checked.changed && !confirmed)) return;
-      if (cmp(fromMinor(checked.terms.debit), checked.preview.dayLeft) > 0) throw new Error('This is above the amount available today.');
+      if (cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0)
+        throw new Error('This is above the amount available today.');
       if (when === 'due' && checked.due <= Date.now()) throw new Error('The due day has arrived. Choose Pay now to continue.');
       const plan = { ...checked.terms, firstMs: String(when === 'now' ? Date.now() : checked.due) };
       save(plan);
@@ -332,7 +336,7 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
               <Timing checked={checked} when={when} />
               <Hold
                 thumb
-                off={busy || Boolean(changed && !confirmed) || cmp(fromMinor(checked.terms.debit), checked.preview.dayLeft) > 0}
+                off={busy || Boolean(changed && !confirmed) || cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0}
                 go={send}
               >
                 {when === 'due' ? 'Hold to set aside' : 'Hold to pay'}

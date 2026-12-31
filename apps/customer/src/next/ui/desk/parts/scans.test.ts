@@ -100,6 +100,27 @@ test('what isn’t known is neither a match nor a miss, and a figure is compared
   expect(reasonWords(row({ change24h: '0.03' }), [least, busy], 24)).toContain('isn’t known');
 });
 
+// Catches: a change of two hours answered as one of 24, or a gap in the notes that counts as "it didn't move".
+test('a change of open interest answers a scan only where the whole time was noted', () => {
+  const rose: Condition = { of: 'interest', way: 'least', than: 5 },
+    row = (hours: number | null, span: 4 | 24 = 24) =>
+      rowsOf({
+        markets: [market('A-PERP')],
+        quotes: { 'A-PERP': quote() },
+        days: {},
+        now: T0,
+        span,
+        since: () => (hours === null ? null : { at: T0 - hours * HOUR, held: 0.05, price: 0.01 }),
+      })[0]!;
+  expect(settled({ when: [rose] }).unsupported).toBeUndefined();
+  expect(matchOf(row(24), [rose])).toBe('yes');
+  expect(matchOf(row(24), [{ ...rose, than: 6 }])).toBe('no');
+  expect(matchOf(row(4, 4), [rose])).toBe('yes');
+  for (const short of [row(2), row(null)]) for (const than of [5, 6]) expect(matchOf(short, [{ ...rose, than }])).toBe('unknown');
+  expect(reasonWords(row(24), [rose], 24)).toMatch(/^Matches: OI 24h \+5\.00% \(since .+\), asked at least 5%$/);
+  expect(reasonWords(row(2), [rose], 24)).toBe('Can’t be checked: its open interest wasn’t noted for that long yet');
+});
+
 // Catches: a scan lost because another tab saved one too, one that the next person on this browser sees, and "saved" where nothing was kept.
 test('scans stand under their person, and two tabs lose none', async () => {
   let user = 'ann';

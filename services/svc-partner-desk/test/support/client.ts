@@ -1,3 +1,4 @@
+import { until } from '@intafaced/feature-test-kit';
 import { abs, parseAmount } from '@intafaced/money-math';
 import { PARTNER_DESK_CLOSE_TODAY, PARTNER_DESK_READ, PARTNER_DESK_STATEMENT } from '@intafaced/partner-desk-contract';
 import type {
@@ -272,6 +273,18 @@ export class Person {
   }
   async closeToday(deskId: string): Promise<StatementView> {
     return PARTNER_DESK_CLOSE_TODAY.output.parse(await this.post(`/v1/desks/${deskId}/close-today`, {}));
+  }
+  /**
+   * Comes back when the service itself reads a later time at the exchange than this. Its clock is never ahead of the exchange's, so it is a
+   * little behind: a close by hand right after a trade can carry the trade's own millisecond or an earlier one, and then rightly leaves the
+   * trade to the whole day. An open statement ends one millisecond after the later of that clock and the newest trade.
+   */
+  async clockIsPast(deskId: string, ms: number): Promise<void> {
+    await until(`the service's clock to pass ${new Date(ms).toISOString()}`, () => this.statement(deskId), {
+      good: (s) => Date.parse(s.to) - 1 > ms,
+      seconds: 60,
+      everyMs: 5,
+    });
   }
   async desk(deskId: string): Promise<DeskView> {
     return PARTNER_DESK_READ.output.parse(await this.get(`/v1/desks/${deskId}`));

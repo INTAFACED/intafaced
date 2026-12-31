@@ -188,8 +188,9 @@ fn decide_locked(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {
     commit_partner_hold(m, &card, &claimed)
 }
 
-pub(super) const PARTNER_NOT_ASKED: [&str; 10] = [
+pub(super) const PARTNER_NOT_ASKED: [&str; 11] = [
     // The door out of Spending said no before anything moved.
+    crate::partner::door::OVER_THE_DAY,
     "bank.account_frozen_self",
     "bank.security_locked",
     "bank.security_lock_unavailable",

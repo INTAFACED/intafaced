@@ -1,15 +1,17 @@
 /** Pay on the laptop: the line and the people in it, what is between them and others, and the card for the shops. */
-import { useCallback, useContext, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
 import type { Dec } from '../../../plug.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { cmp, sub } from '../../../base/dec.ts';
 import { HouseIs, cash, useKnown, useOpen, usePlug, type House } from '../../columns/kit.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { Hold } from '../../glass/hold.tsx';
+import { MoveCard, Review } from '../../glass/money-form.tsx';
 import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
 import type { PayAsked } from '../../pay/form.ts';
 import { sum } from '../../pay/words.ts';
+import { MyCode } from '../../pay/my-code.tsx';
 import { GlassPaid, GlassPay, GlassSurePay } from '../../pay/glass.tsx';
 import { usePay } from '../../pay/here.ts';
 import type { ScreenProps } from '../screen.ts';
@@ -17,6 +19,7 @@ import { DUE, GoesOut, useDue } from './next.tsx';
 import { Lately, OpenOnes, useOpenOnes } from './open.tsx';
 import { AtShop, Bill, CanSend, Examples, Line, People, Ways, type Begins } from './parts.tsx';
 import '../../glass/money.css';
+import { Invoice } from './invoice.tsx';
 import './pay.css';
 
 export function Pay(props: ScreenProps<PayPart>): JSX.Element {
@@ -28,8 +31,9 @@ interface Flow {
   readonly n: number;
   readonly asked: PayAsked;
   /** An ask that is answered has no form. */ readonly bare?: true;
-  /** What stands over the form: its review, then what became of it. */
-  readonly over: Extract<Page, { k: 'surepay' | 'paid' }> | null;
+  /** What stands over the form: its review, then what became of it, and between them the money that has to come over first. */
+  readonly over: Extract<Page, { k: 'surepay' | 'paid' | 'suremoney' | 'move' }> | null;
+  /** Where that money was missing: there it goes on. */ readonly goesOn?: Extract<Page, { k: 'surepay' }> | null;
 }
 function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   const pay = usePay(),
@@ -48,7 +52,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
     }, []),
     begins: Begins = {
       people: (asked) => {
-        if (bill) to('');
+        if (bill || kind === 'invoice') to('');
         set((was) => ({ n: (was?.n ?? 0) + 1, asked, over: null }));
       },
       address: (address) => open('pay', { k: 'send', to: address, name: null }),
@@ -56,14 +60,25 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         end();
         to(`bill/${one}`);
       },
+      bring(page) {
+        if (page.k !== 'suremoney' && page.k !== 'move') return;
+        if (bill || kind === 'invoice') to('');
+        set((was) => ({ n: (was?.n ?? 0) + 1, asked: {}, bare: true, over: page }));
+      },
     };
+  // Somebody's own code was opened: the form that pays them stands there, and nothing goes by that.
+  useEffect(() => {
+    if (kind === 'to' && id) set((was) => ({ n: (was?.n ?? 0) + 1, asked: { names: [id] }, over: null }));
+  }, [kind, id]);
   /** Nobody paid yet, and nobody paid them: the line in the middle of the room, and beside it what else it can do. */
   const fresh = !!pay && !!people && !people.length && !!between.all && !between.open.length && !between.all.done.length;
   return (
     <div className={`py${fresh ? ' fresh' : ''}`}>
       <div className="py-left">
         <Pane className="py-main" label="Pay">
-          {bill ? (
+          {kind === 'invoice' && id ? (
+            <Invoice key={id} engine={engine} id={id} back={() => to('')} />
+          ) : bill ? (
             <Bill
               engine={engine}
               id={bill}
@@ -92,7 +107,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
           <OpenOnes
             of={between.open}
             answer={(item) => {
-              if (bill) to('');
+              if (bill || kind === 'invoice') to('');
               set((was) => ({ n: (was?.n ?? 0) + 1, asked: {}, bare: true, over: { k: 'surepay', draft: { do: 'answer', item } } }));
             }}
           />
@@ -106,7 +121,14 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         {fresh ? (
           <Pane label="Also between people">
             <Title>Also between people</Title>
-            <Ways begins={begins} />
+            <Ways
+              begins={begins}
+              bank={engine.bank}
+              invoice={() => {
+                end();
+                to('invoice/new');
+              }}
+            />
           </Pane>
         ) : null}
       </div>
@@ -121,15 +143,28 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         <Pane className="py-shop-pane" label="At a shop">
           <AtShop engine={engine} />
         </Pane>
+        {pay && people && !people.length ? (
+          <Pane label="How others pay you">
+            <Title>How others pay you</Title>
+            <MyCode says="Say it to them, or let them scan this." go={(page) => open('me', page)} />
+          </Pane>
+        ) : null}
         {pay && !fresh ? (
           <Pane label="Also between people">
             <Title>Also between people</Title>
-            <Ways begins={begins} />
+            <Ways
+              begins={begins}
+              bank={engine.bank}
+              invoice={() => {
+                end();
+                to('invoice/new');
+              }}
+            />
             <Title>Type it as you’d say it</Title>
             <Examples
               press={(text) => {
                 end();
-                if (bill) to('');
+                if (bill || kind === 'invoice') to('');
                 say(({ n }) => ({ n: n + 1, text }));
               }}
             />
@@ -165,13 +200,33 @@ function Flowing({
         ...house,
         open(lane, at, id, page, walk) {
           if (page?.k === 'surepay' || page?.k === 'paid') set({ ...flow, over: page });
+          else if (page?.k === 'move') set({ ...flow, over: page, goesOn: over?.k === 'surepay' ? over : (flow.goesOn ?? null) });
+          else if (page?.k === 'suremoney') set({ ...flow, over: page, goesOn: over?.k === 'surepay' ? over : null });
+          // What is missing, its fee included, was worked out already: its review is next, and the payment stays filled in under it.
+          else if (page?.k === 'shift' && page.amount)
+            set({
+              ...flow,
+              over: { k: 'suremoney', draft: { do: 'move', asset: 'USDC', amount: page.amount, from: page.from, to: page.to } },
+              goesOn: over?.k === 'surepay' ? over : null,
+            });
           else if (page?.k === 'pay') set({ n: flow.n + 1, asked: page, over: null });
           else house.open(lane, at, id, page, walk);
         },
       }),
-      [house, flow, set],
+      [house, flow, set, over],
     ),
+    isBringing = over?.k === 'suremoney' || over?.k === 'move',
+    moved = useKnown(usePlug().money?.moves)?.find((m) => over?.k === 'move' && m.id === over.id),
+    goOn = useCallback(() => {
+      if (flow.goesOn) set({ ...flow, over: flow.goesOn, goesOn: null });
+      else if (flow.bare) end();
+      else set({ ...flow, over: null });
+    }, [flow, set, end]),
     after = leaves && most && cmp(leaves, most) <= 0 ? `${cash(sub(most, leaves))} stays after this.` : undefined;
+  // It is here: back to the payment, with everything still filled in.
+  useEffect(() => {
+    if (moved?.state === 'arrived') goOn();
+  }, [moved?.state, goOn]);
   return (
     <HouseIs.Provider value={here}>
       <div className="py-top">
@@ -179,9 +234,15 @@ function Flowing({
         <button
           type="button"
           className="m-copy"
-          onClick={() => (over?.k === 'surepay' && !flow.bare ? set({ ...flow, over: null }) : end())}
+          onClick={() => (isBringing ? goOn() : over?.k === 'surepay' && !flow.bare ? set({ ...flow, over: null }) : end())}
         >
-          {over?.k === 'surepay' && !flow.bare ? 'Change it' : over?.k === 'paid' ? 'Done' : 'Cancel'}
+          {isBringing && (flow.goesOn || !flow.bare)
+            ? 'Back to the payment'
+            : over?.k === 'surepay' && !flow.bare
+              ? 'Change it'
+              : over?.k === 'paid' || over?.k === 'move'
+                ? 'Done'
+                : 'Cancel'}
         </button>
       </div>
       <div className="money in-sheet py-flow">
@@ -190,6 +251,8 @@ function Flowing({
         </div>
         {over?.k === 'surepay' ? <GlassSurePay key={JSON.stringify(over.draft)} draft={over.draft} /> : null}
         {over?.k === 'paid' ? <GlassPaid key={over.id} id={over.id} /> : null}
+        {over?.k === 'suremoney' ? <Review key={JSON.stringify(over.draft)} draft={over.draft} leave={goOn} /> : null}
+        {over?.k === 'move' ? <MoveCard key={over.id} id={over.id} /> : null}
       </div>
     </HouseIs.Provider>
   );
