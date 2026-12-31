@@ -1,9 +1,1 @@
-const offer = page.getByRole('button',{name:/Let it trade/}).first(); await offer.waitFor({timeout:40000}); await offer.click(); await page.waitForTimeout(1500);
-const f = page.locator('form').last(); const v=['1000','500','2.8','20']; const b = await f.getByRole('textbox').filter({visible:true}).all();
-for (let i=0;i<b.length && i<4;i++) await b[i].fill(v[i]);
-await page.waitForTimeout(600); const k = f.getByRole('button',{name:'I know it lost money'}); if (await k.count()) await k.click(); await page.waitForTimeout(800);
-await f.getByRole('button',{name:'Let it trade',exact:true}).click({timeout:5000});
-await page.locator('main.lab.trading').waitFor({timeout:45000}).catch(()=>print('not trading yet'));
-print((await page.locator('main.lab').innerText()).replace(/\n+/g,' | ').slice(0,400));
-const p = await home('phone');
-await Promise.all([page, p.page].map(async (q,i)=>{ await q.goto('https://app.local-test.invalid/coin/BTC'); const l=q.getByRole('button',{name:/Trades by itself/}).first(); await l.waitFor({timeout:15000}).catch(()=>print('NO LINE '+i)); await l.scrollIntoViewIfNeeded(); await q.waitForTimeout(700); await (i?p:t).snap('f2-coin'); }));
+await page.goto('https://app.local-test.invalid/'); const c = page.locator('.idea-ended').first(); await c.waitFor({timeout:80000}).catch(()=>print('not ended yet')); if (await c.count()) print((await c.innerText()).replace(/\n+/g,' | '));
