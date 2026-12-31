@@ -1,4 +1,9 @@
-await page.getByRole('button',{name:'I know it lost money'}).click();
-await page.waitForTimeout(1000);
-const inputs = await page.locator('input:visible').evaluateAll(e=>e.map(x=>[x.getAttribute('aria-label'), x.labels?.[0]?.innerText, x.value, x.disabled]));
-return inputs;
+const f = n => page.getByLabel(n, {exact:false}).first();
+await f('It gets').fill('2000'); await f('One trade is worth').fill('1000');
+await f('Stop after losing in a day').fill('200'); await f('Stop after losing in all').fill('400');
+await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Let it trade'}).click();
+await page.waitForTimeout(8000);
+await t.snap('letting');
+const txt = await page.locator('body').innerText();
+return {text: txt.slice(-2200), buttons:(await page.locator('button:visible').allInnerTexts()).map(s=>s.trim().replace(/\n/g,' ')).filter(Boolean)};
