@@ -556,7 +556,8 @@ impl Held<'_> {
         day: &str,
         now: Instant,
     ) -> Result<service_kit::json::Json, Refusal> {
-        self.partner.lock().statement(user, day, now)
+        let rows = self.partner.lock().statement(user, day, now)?;
+        rows.view(self.custody.store, user, day)
     }
 
     pub fn passed_until(

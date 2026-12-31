@@ -3,12 +3,17 @@
 use super::{
     AccountRef, CARD_HOLDS_OWNER, CARD_NETWORK_OWNER, Move, State, add, door, partner_down, sub,
 };
-use crate::errors::Refusal;
+use crate::{
+    db::Store,
+    errors::Refusal,
+    spaces::space::{pg, with},
+};
 use service_kit::{
     json::Json,
     money::{Amount, format_amount},
     time::{Instant, zod_datetime},
 };
+use std::collections::HashMap;
 
 const DAY: i64 = 86_400_000;
 const ZERO: Amount = Amount::ZERO;
@@ -31,14 +36,22 @@ impl Balance {
         Ok(())
     }
 }
-struct Day {
+struct Line {
+    at: Instant,
+    name_key: Option<String>,
+    id: String,
+    amount: Amount,
+    kind: &'static str,
+    reference: Json,
+}
+pub(super) struct Day {
     start: Instant,
     until: Instant,
     opening: Balance,
     closing: Balance,
     current: Balance,
-    changes: Vec<(Instant, Json)>,
-    paid: Vec<(Instant, Json)>,
+    changes: Vec<Line>,
+    paid: Vec<Line>,
 }
 
 fn reference(m: &Move) -> Json {
@@ -97,7 +110,7 @@ impl Day {
         at: Instant,
         free: Amount,
         owned: Amount,
-        kind: &str,
+        kind: &'static str,
     ) -> Result<(), Refusal> {
         self.current.post(free, owned)?;
         if at > self.until {
@@ -109,30 +122,76 @@ impl Day {
         }
         let (lines, amount) = if !free.is_zero() {
             (&mut self.changes, free)
-        } else if owned.is_negative() {
+        } else if owned.is_negative() && kind != "other" {
             (&mut self.paid, owned)
         } else {
             return Ok(());
         };
-        lines.push((
+        let name_key = door::set_aside_for(&m.from)
+            .or_else(|| door::set_aside_for(&m.to))
+            .or_else(|| {
+                m.key
+                    .strip_prefix("dated-bill:")
+                    .and_then(|v| v.split_once(':').map(|(id, _)| id))
+            })
+            .map(|id| format!("bill:{id}"))
+            .or_else(|| door::purchase(&m.key).map(|id| format!("card:{id}")));
+        lines.push(Line {
             at,
-            Json::obj([
-                ("id", Json::str(m.id.clone())),
-                ("at", Json::str(at.iso())),
-                ("amount", Json::str(format_amount(amount))),
-                ("kind", Json::str(kind)),
-                ("name", Json::Null),
-                ("ref", reference(m)),
-            ]),
-        ));
+            name_key,
+            id: m.id.clone(),
+            amount,
+            kind,
+            reference: reference(m),
+        });
         Ok(())
     }
-    fn value(self, day: &str) -> Json {
-        let lines = |mut rows: Vec<(Instant, Json)>| {
-            rows.sort_by_key(|(at, _)| *at);
-            Json::Array(rows.into_iter().map(|(_, v)| v).collect())
+
+    // The caller has dropped the book lock before asking the bank for labels.
+    pub(super) fn view(self, store: &Store, user: &str, day: &str) -> Result<Json, Refusal> {
+        let keys: Vec<&str> = self
+            .changes
+            .iter()
+            .chain(&self.paid)
+            .filter_map(|line| line.name_key.as_deref())
+            .collect();
+        let mut names = HashMap::<String, String>::new();
+        if !keys.is_empty() {
+            let rows = with(store, |c| {
+                c.query("SELECT 'bill:'||id::text,label FROM bank.dated_bills
+                WHERE user_id=$1 AND 'bill:'||id::text=ANY($2::text[])
+                UNION ALL SELECT DISTINCT ON (n.purchase) 'card:'||n.purchase,n.body::jsonb#>>'{shop,name}'
+                FROM bank.card_notices n JOIN bank.cards c ON n.card_id=c.id
+                WHERE c.user_id=$1 AND 'card:'||n.purchase=ANY($2::text[]) AND n.body::jsonb#>>'{shop,name}' IS NOT NULL",
+                &[&user,&keys]).map_err(|e|pg(&e))
+            })?;
+            for row in rows {
+                names.insert(row.get(0), row.get(1));
+            }
+        }
+        let lines = |mut rows: Vec<Line>| {
+            rows.sort_by_key(|r| r.at);
+            Json::Array(
+                rows.into_iter()
+                    .map(|r| {
+                        Json::obj([
+                            ("id", Json::str(r.id)),
+                            ("at", Json::str(r.at.iso())),
+                            ("amount", Json::str(format_amount(r.amount))),
+                            ("kind", Json::str(r.kind)),
+                            (
+                                "name",
+                                r.name_key
+                                    .and_then(|key| names.get(&key))
+                                    .map_or(Json::Null, |v| Json::str(v.clone())),
+                            ),
+                            ("ref", r.reference),
+                        ])
+                    })
+                    .collect(),
+            )
         };
-        Json::obj([
+        Ok(Json::obj([
             ("held", Json::Bool(true)),
             ("day", Json::str(day)),
             ("until", Json::str(self.until.iso())),
@@ -142,7 +201,7 @@ impl Day {
             ("closingAside", Json::str(format_amount(self.closing.aside))),
             ("changes", lines(self.changes)),
             ("fromAside", lines(self.paid)),
-        ])
+        ]))
     }
 }
 
@@ -152,7 +211,7 @@ impl State {
         user: &str,
         date: &str,
         now: Instant,
-    ) -> Result<Json, Refusal> {
+    ) -> Result<Day, Refusal> {
         self.sure()?;
         let start = zod_datetime(&format!("{date}T00:00:00Z"), false)
             .filter(|s| *s <= now && s.iso().starts_with(date))
@@ -233,6 +292,6 @@ impl State {
         day.opening.sure()?;
         day.closing.sure()?;
         day.current.sure()?;
-        Ok(day.value(date))
+        Ok(day)
     }
 }
