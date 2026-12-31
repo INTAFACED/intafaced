@@ -18,6 +18,8 @@ export interface BorrowCoin {
   readonly room: Dec | null;
   /** When the exchange sells of it for the loan, it may pay so much less than its price, as a share of one. The most it can be. */
   readonly soldBelow: Dec;
+  /** The exchange sells of the coins once the debt is more than this share of their worth, each coin counted at its own. */
+  readonly sellsAt: Dec;
 }
 export interface BorrowNow {
   /** The dollar that is owed, by its name. */

@@ -161,6 +161,7 @@ export function createBorrow(
               price: c.price,
               room: c.room,
               soldBelow: c.soldBelow,
+              sellsAt: c.sellsAt,
             })),
             sells,
             mayLeave,

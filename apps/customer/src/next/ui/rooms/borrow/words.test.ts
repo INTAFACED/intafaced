@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import type { BorrowNow } from '../../../plug/rooms/borrow.ts';
-import { agreed, backStops, costSays, rateSays, sellsSays, stops, takes, takesSays, theirs } from './words.ts';
+import { agreed, backStops, costSays, once, rateSays, sellsSays, stops, takes, takesSays, theirs, wouldSell } from './words.ts';
 
-const btc = { coin: 'BTC', free: '0.1', behind: '0', price: '60000', room: '1200', soldBelow: '0.165' },
-  hype = { coin: 'HYPE', free: '0', behind: '0', price: '40', room: '0', soldBelow: '0.1155' };
+const btc = { coin: 'BTC', free: '0.1', behind: '0', price: '60000', room: '1200', soldBelow: '0.165', sellsAt: '0.75' },
+  hype = { coin: 'HYPE', free: '0', behind: '0', price: '40', room: '0', soldBelow: '0.1155', sellsAt: '0.825' };
 const none: BorrowNow = {
   asset: 'USDC',
   owed: '0',
@@ -26,13 +26,34 @@ it('says how much of the coin a loan takes, rounded up, counting what stands the
   expect(takes(owing, behind, '100')).toBe('0.005');
   expect(agreed('0.01666667', '0.1')).toBe('0.01700001');
   expect(agreed('0.0999', '0.1')).toBe('0.1');
-  expect(takesSays(owing, behind, '40')).toBe(
-    'What stands behind your loan is enough for this too. If it falls so far that the exchange has to sell of it, you can lose up to 17% of what is sold.',
-  );
+  expect(takesSays(owing, behind, '40')).toBe('What stands behind your loan is enough for this too.');
   expect(takesSays(none, btc, '200')).toBe(
-    '0.01666667 BTC stands behind it. It stays yours, and you can’t sell it until you have paid back. If it falls so far that the exchange has to sell of it, you can lose up to 17% of what is sold.',
+    '0.01666667 BTC stands behind it. It stays yours, and you can’t sell it until you have paid back.',
   );
   expect(takes({ ...owing, coins: [{ ...behind, price: null }, hype] }, { ...hype, free: '1' }, '20')).toBeNull();
+});
+
+// Catches: a danger that is told only once the loan is there, or told smaller than the exchange tells it afterwards.
+it('says before the press at which price the exchange would sell, as it is said afterwards', () => {
+  // The same loan as in the exchange's own test: $6,000 on BTC at $60,000 are sold at $16,000.
+  const one = { ...none, coins: [{ ...btc, free: '1' }, hype] };
+  expect(once(one, one.coins[0]!, '6000')).toMatchObject({
+    owed: '6000',
+    coins: [{ free: '0.5', behind: '0.5' }, hype],
+    sells: { fall: '0.733333333333333333', price: '16000' },
+  });
+  expect(wouldSell(one, one.coins[0]!, '6000')).toBe(
+    'If BTC falls below $16,000, 73% from here, the exchange sells of it to pay back your loan, for up to 17% less than its price.',
+  );
+  // $200 are owed on 0.02 BTC. $40 more need nothing more behind them, so it comes closer: 240 / (0.02 × 0.75).
+  expect(wouldSell(owing, behind, '40')).toMatch(/^With this too: if BTC falls below \$16,000, 73% from here, /);
+  expect(wouldSell(owing, behind, '20')).toContain('$14,667, 75%');
+  // A second coin beside it: 300 owed on 1,200 of BTC and 300 of HYPE, so 300 / (1,200 × 0.75 + 300 × 0.825), rounded down.
+  const two = { ...hype, free: '100', room: '800' };
+  expect(wouldSell({ ...owing, coins: [behind, two] }, two, '100')).toBe(
+    'With this too: if they fall 73% together, the exchange sells of them to pay back your loan, for up to 17% less than their price.',
+  );
+  expect(wouldSell({ ...owing, coins: [{ ...behind, price: null }, two] }, two, '100')).toBeNull();
 });
 
 it('says before the press why a sum doesn’t go, and the next thing to do', () => {

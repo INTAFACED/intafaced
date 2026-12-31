@@ -6,7 +6,7 @@ import type { Dec, Refused } from '../../../plug.ts';
 import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow.ts';
 import { cash, when } from '../../columns/kit.tsx';
 import { brief, Chips, Sum, useOne } from '../family.tsx';
-import { agreed, backStops, costSays, many, rateSays, sellsSays, share, stops, takes, takesSays, theirs } from './words.ts';
+import { agreed, backStops, costSays, many, rateSays, sellsSays, share, stops, takes, takesSays, theirs, wouldSell } from './words.ts';
 import '../savings/savings.css';
 import './borrow.css';
 
@@ -42,15 +42,15 @@ const typedDollars = (typed: string): Dec | null => {
   return isDec(plain) && !plain.startsWith('-') && (plain.split('.')[1]?.length ?? 0) <= 2 ? plain : null;
 };
 
-/** Nothing is owed yet: what it does, and what it costs. */
-export function Tells({ children }: { children?: JSX.Element }): JSX.Element {
+/** Nothing is owed yet: what it does, and what it costs. `isSaid`: the loan below says itself when the exchange would sell. */
+export function Tells({ children, isSaid = false }: { children?: JSX.Element; isSaid?: boolean }): JSX.Element {
   return (
     <div className="sv-tells">
       <h2>Dollars on the coins you keep</h2>
       <p>Borrow dollars on your BTC or HYPE and spend them, without selling any. Your coins stay yours and go on rising and falling.</p>
       <p className="rk-note">
-        You pay interest until you pay back, whenever you like. If the coins fall very far, the exchange sells of them to pay it, below
-        their price.
+        You pay interest until you pay back, whenever you like.
+        {isSaid ? null : ' If the coins fall very far, the exchange sells of them to pay it, below their price.'}
       </p>
       {children}
     </div>
@@ -125,6 +125,12 @@ export function Lend({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
     no = amount === null ? null : stops(now, coin, amount),
     needs = amount === null ? null : takes(now, coin, amount),
     ready = amount !== null && no === null && needs !== null,
+    // Before anything is typed the first loan already says it, of the least there is: how far that is doesn't change with the amount.
+    sells = ready
+      ? wouldSell(now, coin, amount)
+      : typed === '' && sign(now.owed) === 0 && !stops(now, coin, now.least)
+        ? wouldSell(now, coin, now.least)
+        : null,
     busy = is.busy !== null,
     go = (e: FormEvent): void => {
       e.preventDefault();
@@ -155,6 +161,7 @@ export function Lend({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
                   : `Up to ${cash(round(coin.room, 2, 'floor'))}. That is ${share(now.most)} of what your ${coin.coin} is worth.`
               : takesSays(now, coin, amount)))}
       </p>
+      {sells ? <p className="bo-sells">{sells}</p> : null}
       {sign(now.owed) > 0 || now.yearly === null ? null : <p className="rk-note">{rateSays(now)}</p>}
       <div className="sv-do">
         <button type="submit" className="press" disabled={!ready || busy}>

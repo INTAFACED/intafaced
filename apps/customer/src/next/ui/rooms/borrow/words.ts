@@ -34,6 +34,26 @@ export function takes(now: BorrowNow, coin: BorrowCoin, amount: Dec): Dec | null
   const lacks = sub(div(add(now.owed, amount), now.most, 'ceil'), worth);
   return sign(lacks) <= 0 ? '0' : round(div(lacks, coin.price, 'ceil'), 8, 'ceil');
 }
+/** How it stands once so many dollars more are borrowed, as the exchange will say it then. Null: a price isn't known. */
+export function once(now: BorrowNow, coin: BorrowCoin, amount: Dec): BorrowNow | null {
+  const needs = takes(now, coin, amount);
+  if (needs === null) return null;
+  const owed = add(now.owed, amount),
+    coins = now.coins.map((one) => (one.coin === coin.coin ? { ...one, free: sub(one.free, needs), behind: add(one.behind, needs) } : one)),
+    behind = coins.filter((one) => sign(one.behind) > 0),
+    holds = behind.reduce<Dec>((sum, one) => add(sum, mul(mul(one.behind, one.price ?? '0', 'floor'), one.sellsAt, 'floor')), '0'),
+    [first, second] = behind;
+  if (!first || sign(holds) === 0) return null;
+  return {
+    ...now,
+    owed,
+    coins,
+    sells: {
+      fall: max('0', sub('1', div(owed, holds, 'ceil'))),
+      price: second ? null : div(owed, mul(first.behind, first.sellsAt, 'floor'), 'ceil'),
+    },
+  };
+}
 /** What is agreed to: a little more than it takes now, for a price that moves until it is signed. */
 export const agreed = (needs: Dec, free: Dec): Dec => min(free, round(mul(needs, '1.02', 'ceil'), 8, 'ceil'));
 
@@ -75,15 +95,20 @@ export function stops(now: BorrowNow, coin: BorrowCoin, amount: Dec): string | n
   if (cmp(amount, coin.room) > 0) return `You can borrow up to ${cash(round(coin.room, 2, 'floor'))} on your ${coin.coin}.`;
   return null;
 }
+/** When the exchange would sell once so much is borrowed, in the words that stand there afterwards. */
+export function wouldSell(now: BorrowNow, coin: BorrowCoin, amount: Dec): string | null {
+  const then = once(now, coin, amount),
+    says = then && sellsSays(then);
+  if (!says || sign(now.owed) === 0) return says;
+  return `With this too: ${says.charAt(0).toLowerCase()}${says.slice(1)}`;
+}
 /** What it takes, before anybody signs. */
 export function takesSays(now: BorrowNow, coin: BorrowCoin, amount: Dec): string | null {
   const needs = takes(now, coin, amount);
   if (needs === null) return null;
-  const stands =
-    sign(needs) === 0
-      ? 'What stands behind your loan is enough for this too.'
-      : `${many(needs, coin.coin)} stands behind it. It stays yours, and you can’t sell it until you have paid back.`;
-  return `${stands} If it falls so far that the exchange has to sell of it, you can lose up to ${lost([coin])} of what is sold.`;
+  return sign(needs) === 0
+    ? 'What stands behind your loan is enough for this too.'
+    : `${many(needs, coin.coin)} stands behind it. It stays yours, and you can’t sell it until you have paid back.`;
 }
 /** Whether so much can go back now. */
 export function backStops(now: BorrowNow, amount: Dec): string | null {

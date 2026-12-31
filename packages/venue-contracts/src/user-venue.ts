@@ -1230,6 +1230,8 @@ export interface UserVenueLoanCoin {
   readonly room: Amount | null;
   /** When the venue sells of it for the debt, it may pay so much less than its price, as a share of one. The most it can be. */
   readonly soldBelow: Amount;
+  /** The venue sells of the coins once the debt is more than this share of their worth, each coin counted at its own. */
+  readonly sellsAt: Amount;
 }
 export interface UserVenueLoan {
   readonly asset: string;

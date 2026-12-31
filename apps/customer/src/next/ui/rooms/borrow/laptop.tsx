@@ -6,6 +6,7 @@ import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Back, Bad, Lend, Tells, There, useBorrow } from './parts.tsx';
+import { theirs } from './words.ts';
 
 export function Borrow({ engine, door }: ScreenProps<BorrowPart>): JSX.Element {
   const is = useBorrow(engine),
@@ -24,7 +25,7 @@ export function Borrow({ engine, door }: ScreenProps<BorrowPart>): JSX.Element {
           <p className="rk-note">{is.unread ?? 'Reading what you can borrow'}</p>
         ) : (
           <>
-            {owes ? <There now={now} old={is.old} /> : <Tells />}
+            {owes ? <There now={now} old={is.old} /> : <Tells isSaid={theirs(now).length > 0} />}
             <Lend is={is} engine={engine} now={now} />
             <Bad is={is} />
           </>

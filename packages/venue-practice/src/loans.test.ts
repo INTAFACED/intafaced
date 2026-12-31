@@ -204,6 +204,11 @@ it('sells of the coins only once they have fallen far enough, and never more tha
   const { sells } = await loan(w, who);
   // Half a bitcoin stands behind 6,000 dollars, and the exchange sells once they are three quarters of its worth.
   expect(sells).toEqual({ fall: div(sub(a('60000'), a('16000')), a('60000'), 'floor'), price: a('16000') });
+  // From these shares the page says the same before anybody signs (the app's `once`, with this very loan).
+  expect((await loan(w, who)).coins.map((one) => [one.asset, one.sellsAt])).toEqual([
+    ['BTC', a('0.75')],
+    ['HYPE', a('0.825')],
+  ]);
   priced(w, 16_001);
   expect((await loan(w, who)).owed).toBe(a('6000'));
   const { total } = await purse(w, who);
