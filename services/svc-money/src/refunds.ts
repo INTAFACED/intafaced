@@ -1,4 +1,4 @@
-import { Refusal } from '@intafaced/feature-kit';
+import { lowerHex, Refusal } from '@intafaced/feature-kit';
 import { toSeconds, toUnits, type GivesBack } from '@intafaced/money-contract';
 import { goesBack, type GoesBack } from '@intafaced/money-contract/rules';
 import type { Address, Hex } from 'viem';
@@ -32,7 +32,7 @@ export const goesBackOf = (row: Pick<RefundRow, 'pay_to' | 'units' | 'dies_at'>)
 /** What was said to go back under these numbers of a wallet, and still can. */
 export async function announcedFor(db: Db, wallet: string, nonces: readonly string[]) {
   const rows = await db<RefundRow[]>`SELECT * FROM refunds WHERE wallet = ${wallet} AND nonce IN ${db([...nonces])} AND over_at IS NULL`;
-  return new Map(rows.map((row) => [row.nonce as string, { ...goesBackOf(row), sure: row.sure }]));
+  return new Map<string, GoesBack & { readonly sure: boolean }>(rows.map((row) => [row.nonce, { ...goesBackOf(row), sure: row.sure }]));
 }
 
 /** What the payment brought that this gives back, as the network shows it now. */
@@ -62,7 +62,7 @@ const WHY = {
 export async function givesBack(app: App, { userId, wallet, nonce, to, amount, diesAt, came: by }: GivesBack): Promise<{ ok: true }> {
   const [asked, came] = [
     { wallet, nonce, to, units: toUnits(amount), diesAt: toSeconds(diesAt), came: by },
-    { from: by.from as Address, nonce: by.nonce as Hex },
+    { from: lowerHex(by.from), nonce: lowerHex(by.nonce) },
   ];
   const brought = await cameWith(app, came);
   await app.sql.begin(async (tx) => {

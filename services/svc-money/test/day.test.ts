@@ -560,7 +560,12 @@ type Buyer = Awaited<ReturnType<typeof paidBy>>;
 /** What the shop says before its wallet signs. */
 const givesBack = (shop: ReturnType<typeof rich>, buyer: Buyer, { nonce, to, amount, diesAt }: Terms) =>
   s.door('get-paid').givesBack({
-    ...{ userId: shop.me, wallet: shop.wallet, nonce, to, amount, diesAt },
+    userId: shop.me,
+    wallet: shop.wallet,
+    nonce,
+    to,
+    amount,
+    diesAt,
     came: { from: buyer.wallet, nonce: buyer.paid.nonce },
   });
 const backTo = (buyer: Buyer, amount: string): Terms => ({

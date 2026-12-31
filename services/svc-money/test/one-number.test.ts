@@ -181,8 +181,8 @@ it('takes nothing that was signed before payments went again', async () => {
   expect(await mine.pay(payment('2'), { signedAt: before })).toEqual({ ok: false, code: 'money.off' });
   expect((await mine.pay(payment('3'), { signedAt: new Date(Date.now() + 1_000).toISOString() })).ok).toBe(true);
   // To press it once more moves nothing.
-  const after = new Date(Date.now() + 10).toISOString();
-  await new Promise((done) => setTimeout(done, 20));
+  await s.running.app.sql`UPDATE payers SET on_since = on_since - interval '1 minute' WHERE user_id = ${mine.me}`;
+  const after = new Date(Date.now() - 30_000).toISOString();
   await mine.asks.on();
   expect((await mine.pay(payment('4'), { signedAt: after })).ok).toBe(true);
 });
