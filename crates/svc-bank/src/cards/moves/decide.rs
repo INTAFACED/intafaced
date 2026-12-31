@@ -31,7 +31,7 @@ fn channel_open(card: &Card, channel: &str) -> bool {
     }
 }
 
-fn approved_spend(
+pub(crate) fn approved_spend(
     m: &Moves<'_>,
     card_id: &str,
     unit: &str,

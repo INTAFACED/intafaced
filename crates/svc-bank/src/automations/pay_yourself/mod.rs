@@ -1,3 +1,4 @@
+pub mod bills;
 pub mod realised;
 mod weekly;
 
@@ -346,6 +347,7 @@ pub fn summary(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
         ("realised", realised),
         ("moves", Json::Array(moves.iter().map(Move::json).collect())),
         ("credits", Json::Array(credits)),
+        ("bills", bills::list(d, user_id)?),
         (
             "weekly",
             Json::Bool(
@@ -609,6 +611,7 @@ impl RunDue {
 }
 
 pub fn run_weekly(d: &Deps<'_>) -> Result<(), Refusal> {
+    weekly::reconcile(d)?;
     run(d, 25, true).map(|_| ())
 }
 
@@ -709,6 +712,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         .unwrap_or_default();
     let input = &ctx.input;
     Some(match ctx.call.path {
+        "payYourself.bill" => bills::save(d, ctx),
         "payYourself.summary" => summary(d, user),
         "payYourself.record" => amount_of(text(input, "amount")).and_then(|amount| {
             record(

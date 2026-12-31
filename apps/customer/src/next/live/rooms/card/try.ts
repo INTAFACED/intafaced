@@ -1,0 +1,58 @@
+import { keccak256Text } from '../../../../features/protocol/wallet/address';
+import { BANK_CARDS_OPEN_BILL, BANK_CARDS_PAY_BILL, BANK_CARDS_TILL_READY } from '@intafaced/contracts/bank-cards-2-procedures';
+import type { CheckoutDeps } from '../checkout-deps.ts';
+
+/** The same test purchase on every device and after loss of a response. */
+export function cafeBill(user: string, card: string) {
+  const hex = keccak256Text(JSON.stringify(['test-cafe', user, card])).replace(/^0x/, '');
+  return {
+    id: [hex.slice(0, 8), hex.slice(8, 12), '4' + hex.slice(13, 16), '8' + hex.slice(17, 20), hex.slice(20, 32)].join('-'),
+    shop: 'Test Cafe',
+    minor: '450',
+    category: '5812',
+  };
+}
+export function trial({ api, userId, moved }: Pick<CheckoutDeps, 'api' | 'userId' | 'moved'>) {
+  async function tillReady() {
+    const user = userId.read();
+    if (!user) return false;
+    try {
+      const result = await api().call(BANK_CARDS_TILL_READY, undefined);
+      return userId.read() === user && result.ok && result.data.ready;
+    } catch {
+      return false;
+    }
+  }
+  return {
+    tillReady,
+    async tryOut(cardId: string) {
+      const user = userId.read();
+      if (!user || !(await tillReady()) || user !== userId.read()) throw new Error('The test till isn’t available.');
+      const terms = cafeBill(user, cardId);
+      const opened = await api().call(BANK_CARDS_OPEN_BILL, terms);
+      if (
+        userId.read() !== user ||
+        !opened.ok ||
+        !opened.data.seller ||
+        opened.data.id !== terms.id ||
+        opened.data.shop !== terms.shop ||
+        opened.data.minor !== terms.minor ||
+        opened.data.category !== terms.category
+      )
+        throw new Error('Couldn’t confirm the test bill.');
+      if (opened.data.state === 'expired') throw new Error('This test bill expired.');
+      if (opened.data.state === 'paid' || opened.data.state === 'declined') return;
+      const paid = await api().call(BANK_CARDS_PAY_BILL, { ...terms, cardId });
+      if (
+        userId.read() !== user ||
+        !paid.ok ||
+        !paid.data.mine ||
+        paid.data.cardId !== cardId ||
+        paid.data.id !== terms.id ||
+        !['paid', 'declined'].includes(paid.data.state)
+      )
+        throw new Error('Check your card activity. The test till hasn’t confirmed the result.');
+      if (paid.data.state === 'paid') moved();
+    },
+  };
+}

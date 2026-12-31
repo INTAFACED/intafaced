@@ -1,3 +1,4 @@
+import { maker } from './maker.mjs';
 /** Independent TEST issuer. Only its parent can arrange a fault or advance the test clock.
  * No payment credentials, account balances or external hosts here. */
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -26,6 +27,7 @@ db.exec(`PRAGMA journal_mode=WAL;
   CREATE TABLE IF NOT EXISTS clock (id INTEGER PRIMARY KEY, offset INTEGER NOT NULL);
   INSERT OR IGNORE INTO clock VALUES(1,0);`);
 const now = () => Date.now() + db.prepare('SELECT offset FROM clock WHERE id=1').get().offset;
+const sample = maker(db, env.RAIL_MAKER, now);
 const sign = (stamp, raw) =>
   createHmac('sha256', secret)
     .update(stamp + '.' + raw)
@@ -122,6 +124,10 @@ async function handle(req, res) {
     event = JSON.parse(raw);
   } catch {
     return reply(res, 400, {});
+  }
+  if (event?.is === 'sample') {
+    const result = sample(event);
+    return result ? reply(res, 200, result) : reply(res, 400, {});
   }
   if (
     !validId(event?.id) ||

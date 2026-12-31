@@ -1,0 +1,56 @@
+import type { Bill, Dec, Known } from '../plug.ts';
+import type { PaydayPlan } from '../plug/payday.ts';
+import { cmp } from './dec.ts';
+
+/** A stale reserve can't certify coverage. A known reservation has already left free Spending. */
+export function billsForReview(existing: Known<readonly Bill[]>, plan: Known<PaydayPlan>, now: number): Known<readonly Bill[]> {
+  if (!('value' in existing) || !('value' in plan) || !plan.value.weekly) return existing;
+  const value = [...existing.value];
+  for (const bill of plan.value.bills ?? []) {
+    if (bill.stage === 'paid' || bill.stage === 'cancelled') continue;
+    const dueAt = Date.parse(bill.dueAt);
+    if (!Number.isFinite(dueAt)) continue;
+    const locked = plan.is === 'known' && bill.stage === 'reserved';
+    const same = value.findIndex(
+      (b) => b.dueAt === dueAt && b.name === bill.name && cmp(b.amount, bill.amount) === 0 && !b.id.startsWith('dated:'),
+    );
+    const row = {
+      id: 'dated:' + bill.id,
+      name: bill.name,
+      amount: bill.amount,
+      dueAt,
+      dueDays: Math.floor(dueAt / 86400000) - Math.floor(now / 86400000),
+      locked,
+    };
+    if (same === -1) value.push(row);
+    else value[same] = row;
+  }
+  return { ...existing, value };
+}
+
+/** The balance room is loaded independently. Until its trading read is present, no payday may leave. */
+export function paydayLimit(
+  plug: import('../plug.ts').Plug & {
+    spend?: {
+      trading: import('../plug.ts').Live<{ most: Dec | null; words: string | null; to: 'spending' | 'wallet' | null } | null>;
+      mayLeave(out: Dec): boolean;
+    };
+  },
+) {
+  return plug.spend;
+}
+
+export function matchesPayday(plan: PaydayPlan, key: string, owner: string, amount: string): boolean {
+  return (
+    plan.weekly === true &&
+    (plan.rule?.earnings === 'fixed' || plan.rule?.earnings === 'share') &&
+    plan.moves.some(
+      (m) =>
+        m.status === 'prepared' &&
+        m.source === 'rule' &&
+        m.moveKey === key &&
+        m.owner?.toLowerCase() === owner.toLowerCase() &&
+        cmp(amount, m.amount) === 0,
+    )
+  );
+}
