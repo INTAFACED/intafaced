@@ -98,7 +98,7 @@ impl Crowd {
 
     /// One person's turn at one way out. What it answers when it went through.
     fn go(&self, way: &str, user: &'static str) -> String {
-        let s = Json::str::<&str>;
+        let s = |v: &str| Json::str(v);
         let ask = |path: &str, fields: Vec<(&str, Json)>| {
             call(&self.k, user, CUSTOMER, path, &Json::obj(fields)).ok()
         };
