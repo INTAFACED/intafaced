@@ -50,6 +50,7 @@ function anHourAndAHalf(reads: number, moved: (n: number) => string | null) {
     price: '100',
     size: '1',
     before,
+    fee: null,
     atMs,
   });
   const fills = [fill('a', '0', T0 + 500), fill('b', '1', T0 + 90 * MINUTE + 30_000)];
