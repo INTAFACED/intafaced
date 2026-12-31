@@ -558,3 +558,41 @@ it('leaves room for both background queues when foreground reads alone keep one 
   expect(later.sentMs()).toBe(Date.now());
   line.close();
 });
+
+// Catches: scans that can't check most markets for hours after a start, because what lists are made of stood behind everything nobody waits for: beside
+// people two to four markets a minute, of 346 (seen on the beta, 31 Dec 2026). And charts, an account or the whole minute paying for it.
+it('reads the lines of every market within half an hour of a start, beside people and lookups, and takes only what those lookups would have', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const ignore = () => undefined;
+  const want = (coin: string) => ({
+    type: 'candleSnapshot' as const,
+    coin,
+    interval: '1m',
+    startMs: Date.now() - 1_800_000,
+    endMs: Date.now(),
+    toNow: true as const,
+  });
+  // As on the beta: people look at books, and lookups that nobody asked for and older background charts never end.
+  const look = setInterval(() => void line.ask({ type: 'l2Book', coin: 'BTC', figures: 3 }, 'person').answer.catch(ignore), 1_200);
+  for (let n = 0; n < 5_000; n += 1) void line.room(7, 'ahead').catch(ignore);
+  for (let n = 0; n < 300; n += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'later').answer.catch(ignore);
+  let read = 0;
+  for (let n = 0; n < 346; n += 1) void line.ask(want(`M${n}`), 'lines').answer.then(() => (read += 1), ignore);
+  const [charts, account] = [vi.fn(), vi.fn()];
+  line.report();
+  for (let minute = 1; minute <= 29; minute += 1) {
+    if (minute === 10) for (let n = 0; n < 8; n += 1) void line.ask(want(`C${n}`), 'person').answer.then(charts, ignore);
+    if (minute === 15) for (let n = 0; n < 12; n += 1) void line.room(20, 'person').then(account);
+    await vi.advanceTimersByTimeAsync(1_000);
+    if (minute === 10) expect(charts).toHaveBeenCalledTimes(8);
+    if (minute === 15) expect(account).toHaveBeenCalledTimes(12);
+    await vi.advanceTimersByTimeAsync(59_000);
+    const { lines, ahead, later } = line.report();
+    expect(lines.weight).toBeLessThanOrEqual(360);
+    expect(lines.weight + ahead.weight + later.weight).toBeLessThanOrEqual(560);
+    if (minute > 2 && minute < 10) expect(ahead.weight).toBeGreaterThan(50);
+  }
+  expect(read).toBe(346);
+  clearInterval(look);
+  line.close();
+});
