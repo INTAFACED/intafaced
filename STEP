@@ -1,5 +1,4 @@
-const q=ph.page;
-await q.getByRole('button',{name:nm}).last().tap(); await kit.wait(800);
-await q.getByRole('button',{name:/^Review/}).last().tap(); await kit.wait(3000);
-print('PHONE',new Date().toISOString(),(await q.locator('body').innerText()).slice(-600)); await ph.snap('review');
-const l=p2.page; await l.getByRole('button',{name:/^Check it/}).click(); await kit.wait(1500); print('CHECK IT',(await l.locator('body').innerText()).slice(-230)); await p2.snap('checked');
+const l=p2.page; await l.getByRole('button',{name:'Close',exact:true}).first().click(); await kit.wait(500);
+await pay('Once'); await l.getByRole('button',{name:'Pay again anyway'}).click(); await kit.wait(1500); print(await kit.pressable(l));
+const h=l.getByRole('button',{name:/^Hold to pay/}); if(await kit.vis(h)){await h.click({delay:1500}); await kit.wait(5000);} print('AGAIN',(await l.locator('body').innerText()).slice(-200));
+print((await l.locator('body').innerText()).match(/Dollars in your wallet\n(.*)/)?.[1]);
