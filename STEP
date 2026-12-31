@@ -1,2 +1,2 @@
-await page.getByRole('button',{name:'Your account'}).click(); await t.draws(60); await t.snap('account');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,1800)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,1500);
+await page.getByRole('button',{name:/^Freeze everything/}).click(); await t.draws(200); await page.waitForTimeout(5000); await t.snap('freeze-form');
+return (await page.locator('body').innerText()).split('Desk')[1]?.slice(0,3500)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,900);
