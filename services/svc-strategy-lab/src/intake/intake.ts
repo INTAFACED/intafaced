@@ -13,7 +13,7 @@ import { readBack } from '../format/read-back.js';
 import { need } from '../fx.js';
 import { Refusal } from '../refusal.js';
 import { readPine } from './pine.js';
-import { CoinNames } from './coins.js';
+import { CoinNames, unmarked } from './coins.js';
 import { STOP } from './fixes.js';
 import { offersFor, type Held, type Lacks, type Tried } from './offers.js';
 import { Asked, Doubt, Unclear } from './talk/phrases.js';
@@ -23,7 +23,7 @@ import { plainText } from './talk/plain-text.js';
 import { NO_ENTRY, heldAgainst, readTalk, withCoins } from './talk/talk.js';
 import type { Said } from './talk/said.js';
 import { WHICH_HOUR, hourWithoutPlace } from './numbers.js';
-import { readOnce, readWords, unreadIn, wordsIn, type FromWords, type Word } from './words.js';
+import { readOnce, readsWith, readWords, unreadIn, wordsIn, type FromWords, type Word } from './words.js';
 
 export interface Draft {
   readonly strategy: Strategy;
@@ -137,10 +137,13 @@ function heard(
   } catch (error) {
     if (error instanceof Unclear) {
       const [first = ''] = error.words.split('|');
-      const words = error.goesOn ? unreadIn(wordsIn(first, names), 0, { text, names }) : asTheyWrote(error.words, text);
+      const bare = (words: string): string => words.replaceAll('coin_', '');
+      const words = error.goesOn
+        ? bare(unreadIn(wordsIn(first, names), 0, { text, names }))
+        : asTheyWrote(bare(error.words).trim(), text, readsWith(names), (typed) => unmarked(plainText(typed, names)).trim());
       return {
         why: error.message,
-        words: words.replaceAll('coin_', ''),
+        words,
         doubts: error instanceof Doubt,
         asks: error instanceof Asked || error.guess !== null,
       };
