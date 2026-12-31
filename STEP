@@ -1,11 +1,7 @@
-await page.getByRole('button',{name:'Manage watchlists'}).first().click();
-await page.locator('.listEdit').first().waitFor({timeout:20000});
-print(await page.evaluate(()=>{const l=document.querySelector('.listEdit'),i=document.querySelector('.importList'),inp=i&&i.querySelector('input'),s=(e)=>e&&getComputedStyle(e);return {maxH:s(l)?.maxHeight,row:s(l.querySelector('.spread'))?.minHeight,imp:s(i)?.position,opacity:s(inp)?.opacity,inpPos:s(inp)?.position,dialog:l.closest('[role=dialog],dialog')?.textContent?.slice(0,200)}}));
-await t.snap('lists');
-await page.keyboard.press('Escape');
-print(await t.long('BTC',200));
+await page.getByRole('tab',{name:'History'}).or(page.getByRole('button',{name:'History',exact:true})).first().click();
+await page.locator('.historyNav').first().waitFor({timeout:20000});
 await page.waitForTimeout(3000);
-print(await t.close('BTC'));
-await page.waitForTimeout(5000);
-print(await page.evaluate(()=>[...document.querySelectorAll('button,[role=tab],a')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.textContent||'').trim()).filter(x=>/histor|closed|fill|order|position|trade|activity/i.test(x)).slice(0,40).join(' | ')));
-await t.snap('after-trade');
+const styles=()=>page.evaluate(()=>{const s=(q)=>{const e=document.querySelector(q);return e?getComputedStyle(e):null};return {nav:[s('.historyNav')?.display,s('.historyNav')?.height],table:s('.historyTable')?.maxHeight,first:getComputedStyle(document.querySelector('.historyTable td')||document.body,'::first-letter').textTransform,small:s('.historyEmpty > small')?.padding,tabs:[...document.querySelectorAll('.historyNav button')].map(b=>b.textContent.trim()),text:document.querySelector('.historyTable')?.innerText.slice(0,200)}});
+print(await styles());
+await t.snap('history');
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/play|replay|back/i.test((b.getAttribute('aria-label')||'')+b.textContent+b.title)).map(b=>[b.getAttribute('aria-label'),b.textContent.trim().slice(0,40),b.title])));
