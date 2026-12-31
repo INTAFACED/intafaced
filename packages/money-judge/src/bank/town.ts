@@ -8,6 +8,7 @@ import { Station } from '../power.js';
 import { identity, ledger, network, TOKEN, type Identity } from './around.js';
 import { asPerson } from './signer.testkit.js';
 import { StandIn } from './stand-in.js';
+import { Wallets } from './wallets.js';
 import { asBank, asService, asShop, at, door, keys, parsed, type Door, type Keys, type Said } from './wires.js';
 
 export interface TownOptions {
@@ -20,6 +21,8 @@ export interface TownOptions {
   readonly name: string;
   /** Of this day alone. */
   readonly folder: string;
+  /** Also with their wallets: svc-money, built, and an empty database of its own. */
+  readonly money?: { readonly folder: string; readonly database: string; readonly seed: number } | undefined;
 }
 const NOTICE = z.object({
   id: z.string(),
@@ -46,6 +49,8 @@ export interface Listens {
   sent(notice: Notice): (said: Said | null) => void;
   /** Whether the answer to something that the bank asks the issuer gets back to it. */
   isHeard(): boolean;
+  /** The same of what the bank asks about somebody's day. */
+  isDayHeard(): boolean;
 }
 /** What an app sends, and whether it only looks something up. */
 export type Asks = Readonly<Record<string, unknown>> & { readonly reads?: boolean };
@@ -92,6 +97,8 @@ export class BankTown {
       readonly issuer: Door;
       readonly rail: Door;
       readonly rest: readonly Door[];
+      /** Null: Spending is all that these people have. */
+      readonly wallets: Wallets | null;
     },
     ports: { readonly issuer: number; readonly rail: number | null; readonly bank: number; readonly env: Readonly<Record<string, string>> },
   ) {
@@ -176,6 +183,13 @@ export class BankTown {
       });
       return listens.isHeard() ? said : null;
     });
+    const wallets = options.money === undefined ? null : await Wallets.open(options.money, { keys: secrets, identity: who.url });
+    const toMoney = await door(async ({ path, body, request }) => {
+      const names = Object.entries(request.headers).filter(([name]) => name.startsWith('x-') || name === 'content-type');
+      const headers = Object.fromEntries(names.map(([name, value]) => [name, String(value)]));
+      const said = (await wallets?.passes(path, { headers, body })) ?? null;
+      return listens.isDayHeard() ? said : null;
+    });
     const values = parsed(readFileSync(join(options.root, 'tooling/profiles/test-owner-values/bank.json'), 'utf8'));
     const value = (name: string): Record<string, string> => ({ [name]: String(at(values, 'values', name, 'value') ?? '') });
     const env = {
@@ -214,19 +228,24 @@ export class BankTown {
       RAIL_ISSUER: 'stand-in',
       RAIL_ISSUER_URL: toIssuer.url,
       RAIL_ISSUER_SECRET_FILE: secret,
+      ...(wallets === null ? {} : { BANK_MONEY_URL: toMoney.url }),
       ...(railPort === null
         ? {}
         : { RAIL_BANK: 'stand-in', RAIL_BANK_URL: toRail.url, RAIL_BANK_SECRET_FILE: join(options.folder, 'rail.secret') }),
     };
     town = new BankTown(
       options,
-      { keys: secrets, identity: who, post, issuer: toIssuer, rail: toRail, rest: [books, chain] },
+      { keys: secrets, identity: who, post, issuer: toIssuer, rail: toRail, rest: [books, chain, toMoney], wallets },
       { issuer: issuerPort, rail: railPort, bank: bankPort, env },
     );
     return town;
   }
   get identity(): Identity {
     return this.doors.identity;
+  }
+
+  get wallets(): Wallets | null {
+    return this.doors.wallets;
   }
 
   // ---- the issuer, and the bank on the other side of a transfer
@@ -339,6 +358,7 @@ export class BankTown {
     this.issuer.kill();
     this.rail?.kill();
     await this.bank.stop();
+    await this.wallets?.close();
     const { identity: who, post, issuer, rail, rest } = this.doors;
     await Promise.all([who, post, issuer, rail, ...rest].map((one) => one.close()));
   }
