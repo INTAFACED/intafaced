@@ -1,7 +1,7 @@
 /** The words of the Get paid room, for whoever sells. */
 import { add, cmp, sub } from '../../../base/dec.ts';
 import type { Ahead, Came, Member, Morning, Offer, Purchase } from '../../../plug/rooms/get-paid.ts';
-import { dayOf, paymentSays, sum, when } from '../../../get-paid/words.ts';
+import { dayOf, hasPaid, paymentSays, sum, when } from '../../../get-paid/words.ts';
 
 export const timeOf = (at: string): string => when(at);
 /** "about 2 minutes". A guess is never said to the second. */
@@ -70,7 +70,7 @@ export function stateOf(p: Purchase): string {
     case 'going':
       return 'On its way';
     case 'on':
-      return p.kind === 'member' && until ? `Paid until ${until}` : 'Paid';
+      return p.kind === 'member' && until ? (hasPaid(p) || p.next === null ? `Paid until ${until}` : `First payment on ${until}`) : 'Paid';
     case 'short':
       return 'This one isn’t paid';
     case 'paused':
@@ -98,5 +98,7 @@ export function memberSays(m: Member, every: Purchase['every']): string {
   if (m.seat === 'link' || m.seat === 'ask') return 'Hasn’t come through the door yet';
   if (m.seat === 'refused') return 'You put them out';
   if (m.seat === 'left') return 'Left the group';
+  // Whoever was brought along has paid their leader elsewhere.
+  if (until !== null && !m.brought && !hasPaid(m)) return `In their free days, until ${until}`;
   return until !== null ? `Paid until ${until}` : last ? paymentSays(last) : 'On their way';
 }

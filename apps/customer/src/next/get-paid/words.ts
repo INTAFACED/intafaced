@@ -83,6 +83,9 @@ export function firstOf({ payments: [first], amount, seat }: Pick<Purchase, 'pay
 }
 export const INVITE_USED =
   'Somebody has signed with this link already, or your leader has made you a new one. Ask them for it. Nothing was charged.';
+/** Something of it has come. In their free days somebody is a member and has paid nothing yet. */
+export const hasPaid = ({ payments }: { readonly payments: readonly Pick<Payment, 'state' | 'why'>[] }): boolean =>
+  payments.some(({ state, why }) => (state === 'arrived' || state === 'paid') && why !== 'stray');
 /** One sentence on where somebody stands with what they bought. */
 export function standing(p: Purchase): string {
   const { every, seat } = p,
@@ -102,6 +105,8 @@ export function standing(p: Purchase): string {
         ? `This hasn’t gone. The wallet hasn’t got ${sum(p.amount)} any more: something else was paid from it first. Put it back, and it goes by itself.`
         : `${sum(p.amount)} is on its way to ${who(p.leader.handle)}.`;
     case 'on':
+      if (p.kind === 'member' && !hasPaid(p) && p.next !== null)
+        return `You’re a member. The first payment goes on ${when(p.next.at, every)}, and nothing before it.`;
       return p.kind === 'member'
         ? `You’re a member. Paid until ${until}${p.payments.some(({ state, final }) => state === 'arrived' && !final) ? ', and certain in a moment' : ''}.`
         : p.payments[0]?.final === false
