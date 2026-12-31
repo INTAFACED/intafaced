@@ -38,6 +38,8 @@ import { resolveHistoryTrade, resolvePortfolioClose } from './portfolio';
 import { ordinaryIn } from '../../base/command/everyday';
 import { ordinary } from '../../base/command/ordinary';
 import { wished } from '../../base/command/wished';
+import { ownSale, ownThing } from '../../base/command/own-sale';
+import { onlyOwned } from './own-sale';
 import { corrects, eitherIn } from './restate';
 import { MARGIN_SIZE, normalizeSpoken, type SpokenOutcome } from './spoken';
 
@@ -568,6 +570,18 @@ function sayMeant(
 }
 
 export function say(s: Mine, look: Look, all: readonly Market[], line: string, here0: MarketId | null, how0: SayOptions = {}): Said {
+  const read = (text: string, how: SayOptions): Said => sayAny(s, look, all, text, here0, how),
+    book = names(all),
+    coin = ownSale(line, (w) => !!called(w, book)?.length),
+    said = read(line, how0);
+  const thing = coin ? null : ownThing(line);
+  if (!coin && !thing) return said;
+  const again = (text: string): Said => read(text, { pasted: how0.pasted, owns: how0.owns });
+  if (thing) return onlyOwned(s, look, line, { ...thing, here: how0.pasted ? null : here0 }, said, again);
+  const bases = new Set(called(coin!.replace('$', '').toLowerCase(), book)!.map((m) => m.base));
+  return onlyOwned(s, look, line, { word: coin!, is: 'either', bases }, said, again);
+}
+function sayAny(s: Mine, look: Look, all: readonly Market[], line: string, here0: MarketId | null, how0: SayOptions): Said {
   const primary = saySingle(s, look, all, line, here0, how0);
   const alts = how0.alternatives?.filter((a) => a.trim() && a.trim().toLowerCase() !== line.trim().toLowerCase()) ?? [];
   if (alts.length === 0) return primary;

@@ -73,7 +73,8 @@ export interface MoneyDoor {
    * answer on. Where its number is taken already, it stays as it is. Go by what the answer says of it.
    */
   letGo(whose: Whose & { readonly key: string }): Promise<MoneyPromise | null>;
-  purse(whose: Whose): Promise<Purse>;
+  /** `numbers`: payments that may be about to leave this wallet. The answer says which of them are `settled`, read at the same moment as the rest. */
+  purse(whose: Whose & { readonly numbers?: readonly string[] }): Promise<Purse>;
 }
 
 /** What of a day is left before anybody asks to move money. */

@@ -143,6 +143,7 @@ import {
   HOUR_MS,
   isWaiting,
   madeOf,
+  ownOf,
   moneyIn,
   newAccount,
   settingOf,
@@ -1610,13 +1611,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       }
       case 'borrow':
       case 'repay': {
-        if (intent.kind === 'borrow' && !this.options.lends) this.refuse('not_offered', 'nothing is lent here yet');
+        if (!this.options.lends && (intent.kind === 'borrow' || !state.loan)) this.refuse('not_offered', 'nothing is lent here yet');
         if (intent.asset !== ASSET) this.refuse('not_offered', `only ${ASSET} is lent and paid back`);
         if (toMoney(intent.amount) !== intent.amount) this.refuse('venue_rejected', 'a loan has at most 6 decimal places');
         if (intent.kind === 'repay') return;
         if (!standsBehind(intent.behind.asset)) this.refuse('not_offered', `nothing is lent on ${intent.behind.asset}`);
         const little = tooLittle(intent.amount);
         if (little) this.refuse('order_below_venue_min', little);
+        if (intent.behind.amount % COIN_UNIT !== ZERO) this.refuse('venue_rejected', 'a coin has at most 8 decimal places');
         return;
       }
       case 'cancel_order':
@@ -1823,13 +1825,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         ? (Array.isArray(intent.orders) ? intent.orders : []).map((order) => order?.symbol)
         : intent.kind === 'place_order' || intent.kind === 'replace_order' || intent.kind === 'move_trigger'
           ? [intent.symbol]
-          : intent.kind === 'update_isolated_margin' ||
-              intent.kind === 'update_leverage' ||
-              intent.kind === 'withdraw' ||
-              intent.kind === 'repay'
+          : intent.kind === 'update_isolated_margin' || intent.kind === 'update_leverage' || intent.kind === 'withdraw'
             ? []
-            : intent.kind === 'borrow'
-              ? [intent.behind.asset].filter(isOwnable).map(coinSymbol)
+            : intent.kind === 'borrow' || intent.kind === 'repay'
+              ? // What stands behind the loan already counts too, also when some of it is to come free.
+                [...(intent.kind === 'borrow' ? [intent.behind.asset] : []), ...(this.of(account).loan?.pledged.keys() ?? [])]
+                  .filter(isOwnable)
+                  .map(coinSymbol)
               : null;
     if (intent.kind === 'sub_account_transfer') {
       const main = this.of(account);
@@ -2076,6 +2078,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         this.refuse('venue_rejected', 'this was already done with other terms: a new one has a key of its own');
       return done(before.moveId.slice(OWN_MOVE.length));
     }
+    // Pressed on another device too, or in another tab, before this one could show it.
+    if (intent.changes !== undefined && intent.changes !== this.store.loanChanges(tx.state.no))
+      this.refuse('venue_rejected', 'your loan changed after you looked at it: look at it again first');
     if (intent.kind === 'repay') {
       if (!tx.state.loan || tx.state.loan.owed === ZERO) this.refuse('venue_rejected', 'nothing is owed here');
       const paid = payBack(tx, { asset, amount, nonce, asked }, this.loanPrice);
@@ -2090,18 +2095,19 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const coin = intent.behind.asset;
     if (rateAt(this.loanRate, tx.now.getTime()) === null)
       this.refuse('feed_stale', 'What a loan costs now is not known, so nothing is lent.');
-    const more = toPledge(tx.state.loan, { amount, coin }, this.loanPrice);
-    if (more === null) return this.refuse('feed_stale', `The live price of ${coin} is not known right now, so nothing is lent.`);
+    const [needs, more] = [toPledge(tx.state.loan, { amount, coin }, this.loanPrice), intent.behind.amount];
+    if (needs === null) return this.refuse('feed_stale', `The live price of ${coin} is not known right now, so nothing is lent.`);
     const free = freeCoin(tx.state, coin);
-    if (compare(more, free) > 0)
+    const wanted = compare(needs, more) > 0 ? needs : more;
+    if (compare(wanted, free) > 0)
       this.refuse(
         'insufficient_balance',
-        `${formatAmount(more)} ${coin} would have to stand behind it, and ${formatAmount(atLeastZero(free))} is free`,
+        `${formatAmount(wanted)} ${coin} would have to stand behind it, and ${formatAmount(atLeastZero(free))} is free`,
       );
-    if (compare(more, intent.behind.most) > 0)
+    if (wanted !== more)
       this.refuse(
         'venue_rejected',
-        `the price moved: it takes ${formatAmount(more)} ${coin} now, and you agreed to ${formatAmount(intent.behind.most)}`,
+        `the price moved: it takes ${formatAmount(needs)} ${coin} now, and you agreed to ${formatAmount(more)}`,
       );
     lend(tx, { asset, amount, coin, more, nonce, asked });
     return done(nonce);
@@ -2114,7 +2120,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const yearly = this.options.lends ? rateAt(this.loanRate, this.clock().getTime()) : null;
     return this.about(
       s,
-      loanView(s.loan, { asset: ASSET, yearly, free: (coin) => atLeastZero(freeCoin(s, coin)), priceOf: this.loanPrice }),
+      loanView(s.loan, {
+        asset: ASSET,
+        yearly,
+        changes: this.store.loanChanges(s.no),
+        free: (coin) => atLeastZero(freeCoin(s, coin)),
+        priceOf: this.loanPrice,
+      }),
     );
   }
 
@@ -2295,7 +2307,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     // The last point before the range is where it starts, or the range would miss what the first trade in it cost.
     const kept = this.store.line(s.no, since, HISTORY_POINTS).map((p) => (p.at.getTime() < since ? { ...p, at: new Date(since) } : p));
     const live = this.riskIn(s);
-    const ends = live ? [...kept, { at: now, value: live.equity, pnl: madeOf(s, live.equity) }] : kept;
+    const ends = live ? [...kept, { at: now, value: ownOf(s, live.equity), pnl: madeOf(s, live.equity) }] : kept;
     const line = (of: (p: (typeof ends)[number]) => Amount): readonly UserVenueHistoryPoint[] =>
       ends.map((p) => ({ at: p.at, value: of(p) }));
     const first = ends[0]?.pnl ?? ZERO;

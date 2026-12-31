@@ -78,7 +78,7 @@ describe('assertSignerMaySign', () => {
     { kind: 'amend_order', symbol: 'BTC-USDC', venueClientOrderId: '0xabc', amount: 1n, price: 1n },
     { kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: 'order:u:1' },
     { kind: 'withdraw', asset: withdrawalAssetOf({}, 'USDC'), amount: 1n, destination: '0xowner', withdrawalKey: 'withdraw:u:1' },
-    { kind: 'borrow', asset: 'USDC', amount: 1n, behind: { asset: 'BTC', most: 1n }, moveKey: 'loan:u:1' },
+    { kind: 'borrow', asset: 'USDC', amount: 1n, behind: { asset: 'BTC', amount: 1n }, moveKey: 'loan:u:1' },
     { kind: 'repay', asset: 'USDC', amount: 1n, moveKey: 'repay:u:1' },
     { kind: 'approve_builder_fee', builder: '0xbuilder', maxFeeBps: 1n },
     { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 100_000, marginMode: 'isolated' },

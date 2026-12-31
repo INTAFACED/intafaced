@@ -328,6 +328,15 @@ describe('what a freeze leaves', () => {
       unread: false,
     });
     expect(names(leftOf({ standing, trades: known(all.slice(0, 2)) }, true)).decide).toEqual(['ETH has no auto-close any more']);
+    // A coin sells only once the account is open. A trade closes in both.
+    const coin = known({
+      stops: [{ id: 'c', coin: 'ETH-USDC', holds: 'coin' as const, size: '2', price: '2900' }],
+      orders: [],
+      unread: false,
+    });
+    expect(leftOf({ standing: coin }, true).decide[0]!.more).toMatch(/To sell it, open your account again\.$/);
+    expect(leftOf({ standing: coin }, false).decide[0]!.more).toMatch(/You can sell it\.$/);
+    expect(leftOf({ standing }, true).decide[0]!.more).toMatch(/You can close it now\.$/);
     expect(names(leftOf({ trades: known(['A', 'B', 'C', 'D', 'E'].map((x) => trade(`${x}-PERP`))) }, true)).runs).toEqual([
       '5 open trades, each with its auto-sell',
     ]);
