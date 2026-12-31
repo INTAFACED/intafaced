@@ -1,3 +1,12 @@
-const inp = page.getByRole('textbox',{name:'Who or what you pay'}).or(page.getByLabel('Who or what you pay')).first();
-await inp.fill('150 to '+globalThis.into.replace(/.{4}$/,'beef')); await page.waitForTimeout(3500); await t.snap('c-pay150');
-return {a: await words('Desk', 800), bs:(await page.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ').replace(/0x\S+/g,'0x…')).filter(Boolean).slice(5,14)};
+globalThis.other = '0x' + '1234567890abcdef1234567890abcdef12345678';
+globalThis.toAddr = async (amt) => { await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{}); await t.go('/'); await page.waitForTimeout(1500);
+ await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(1500);
+ await page.getByRole('button',{name:'To an address'}).click(); await page.waitForTimeout(1500);
+ await page.getByRole('textbox',{name:'To',exact:true}).fill(globalThis.other);
+ await page.getByRole('textbox',{name:/Amount/}).last().fill(amt); await page.waitForTimeout(3000); };
+await toAddr('150');
+const form = await words('To an address, on its network', 700);
+const r = page.getByRole('button',{name:/^Review/});
+if(await r.count()){ await r.click(); await page.waitForTimeout(4000); }
+await t.snap('c-send150');
+return {form, after: await words('To an address, on its network', 900)};
