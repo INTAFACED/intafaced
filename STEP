@@ -1,10 +1,12 @@
+await page.setViewportSize({width:390,height:844}); await page.waitForTimeout(5000);
 const out=[]; let last=''; const t0=Date.now();
-while(Date.now()-t0<120000){
+while(Date.now()-t0<75000){
   const s=await page.evaluate(()=>document.body.innerText);
-  const i=s.indexOf('This is from'); const j=s.indexOf('It trades by itself');
   const k=(s.match(/It trades by itself[^.]*\.|It holds [^.]*\.|This is from[^\n]*\n?[^\n]*|can’t be read[^\n]*/g)||[]).join(' / ');
   if(k!==last){out.push(Math.round((Date.now()-t0)/1000)+'s '+k); last=k;}
   await page.waitForTimeout(3000);
 }
-await t.snap('run-after-2min');
-return out.join('\n');
+await t.snap('phone-run');
+await page.getByRole('button',{name:'Stop it'}).first().click(); await page.waitForTimeout(8000); await t.snap('phone-run-stopped');
+const s=await page.evaluate(()=>document.body.innerText);
+return out.join('\n')+'\n=== '+s.slice(0,600);
