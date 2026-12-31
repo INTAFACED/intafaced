@@ -253,6 +253,7 @@ function View({
     : undefined;
   const { drawings, latest, keep } = useDrawings(m.id);
   const [played, play] = useState<Played | null>(null);
+  usePlayAsked(m.id, play);
   const iv = played ? fitting(played) : chosen.step;
   const setup = useMemo<Setup>(
     () => ({
@@ -1151,17 +1152,17 @@ export type Played = Trade & { readonly whose?: string };
 export const replay = new Slot<Played | null>(null);
 /** Only who plays one back needs it, so the desk doesn't download it before it stands. */
 const Replay = later<ComponentProps<typeof import('./Replay').Replay>>(() => import('./Replay').then((m) => m.Replay));
-function Replays({ m, play }: { m: Market; play: (t: Played) => void }) {
-  const plug = usePlug(),
-    asked = useSlot(replay),
-    list = useTrades().filter((t) => t.market === m.id);
+/** Every chart listens, however narrow it is. Only the menu below needs room. */
+function usePlayAsked(market: MarketId, play: (t: Played) => void) {
+  const asked = useSlot(replay);
   useEffect(() => {
-    if (asked?.market === m.id) {
-      replay.set(null);
-      play(asked);
-    }
-  }, [asked, m.id, play]);
-  void plug;
+    if (asked?.market !== market) return;
+    replay.set(null);
+    play(asked);
+  }, [asked, market, play]);
+}
+function Replays({ m, play }: { m: Market; play: (t: Played) => void }) {
+  const list = useTrades().filter((t) => t.market === m.id);
   if (!list.length) return null;
   return (
     <Drop say="Play back a trade" face={<Icon name="history" size={14} />}>
