@@ -1,6 +1,15 @@
+await page.getByRole('button',{name:/^Back$/}).last().click().catch(()=>{}); await page.waitForTimeout(2000);
+await t.go('/'); await page.waitForTimeout(2500); await t.go('/money'); await page.waitForTimeout(5000);
+await page.evaluate(() => { const f = window.fetch; window.__lose = true; window.__block = false; window.__blocked = [];
+  window.fetch = async (...a) => { const u = String(a[0]?.url ?? a[0]); const body = String(a[1]?.body ?? '');
+    if (window.__block && !u.includes('sendtx')) { const what = u.replace(location.origin,'').split('?')[0]; const m = /"method":"([a-zA-Z_]+)"/.exec(body)?.[1];
+      if (/client\/rpc|nodeRead|eth_|\.rpc|\/read/i.test(what + ' ' + body)) { window.__blocked.push(what + (m ? ' ' + m : '')); throw new TypeError('Failed to fetch'); } }
+    if (window.__lose && u.includes('sendtx')) { await f(...a).catch(()=>{}); window.__block = true; window.__lose = false; throw new TypeError('Failed to fetch'); }
+    return f(...a); }; });
 await page.getByRole('tab',{name:'People'}).click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'To an address',exact:true}).click(); await page.waitForTimeout(1500); await page.getByRole('button',{name:/^0x0000…dead (new|once|twice|\d)/}).click(); await page.waitForTimeout(1500);
-await page.getByRole('textbox',{name:/Amount/}).fill('7');
+const x = page.getByRole('button',{name:'To an address',exact:true}); if (await x.count()) await x.click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^0x0000…dead (new|once|twice|\d)/}).click(); await page.waitForTimeout(1500);
+await page.getByRole('textbox',{name:/Amount/}).fill('8');
 await page.waitForTimeout(4000);
 await page.getByRole('button',{name:/^(Review|Choose)/}).last().click(); await page.waitForTimeout(6000);
 await page.getByRole('textbox',{name:/last four/i}).fill('dEaD').catch(async()=>{ await page.getByPlaceholder(/last four|never sent/i).fill('dEaD'); });
@@ -8,6 +17,6 @@ const c = page.getByRole('checkbox'); if (await c.count()) await c.last().check(
 await page.waitForTimeout(1000);
 const b = page.getByRole('button',{name:/Hold to send/});
 await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(15000);
-await t.snap('lost7');
-return JSON.stringify([await page.evaluate(()=>window.__lost), (await page.locator('body').innerText()).split('For your taxes\nSave it as a file')[1]?.slice(0,1200), (await kit.pressable(page)).split('tab "Add money",')[1]]);
+await page.waitForTimeout(12000);
+await t.snap('unknown8');
+return JSON.stringify([await page.evaluate(()=>window.__blocked.slice(0,8)), (await page.locator('body').innerText()).split('For your taxes\nSave it as a file')[1]?.slice(0,900), (await kit.pressable(page)).split('button "Save it as a file",')[1]]);
