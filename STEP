@@ -1,3 +1,3 @@
 const q = F1.page;
-await q.getByRole('button',{name:/^Trading group 50 a month/}).click(); await q.waitForTimeout(6000);
-print(await look(q,1800));
+await q.getByRole('button',{name:'Make the link'}).click(); await q.waitForTimeout(9000);
+print(await look(q,2200));
