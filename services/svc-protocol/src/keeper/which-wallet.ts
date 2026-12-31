@@ -12,7 +12,7 @@ export type Lets = NonNullable<Extract<ProtectedAccountPlace, { state: 'ready' }
  * What is open today. The page reads it from here too, so the two can't disagree. Whoever opens one shows first, with that kind of wallet, that what it
  * sends goes out once whatever the network does, and that a stop gets past everything that hangs in it.
  */
-export const OPEN_NOW: readonly Lets[] = [];
+export const OPEN_NOW: readonly Lets[] = ['heir'];
 
 /** Why a call stays here: it would go with a wallet that isn't open for that yet, or nobody could say whose wallet it is. */
 export type NotWith = Lets | 'unread';
@@ -73,8 +73,11 @@ export function whichWallet({ open = OPEN_NOW, made, all }: WalletDeps) {
       try {
         const daily = names(what.name, what.args);
         if (daily && !open.includes('brought wallet') && !has(await made(call.by), daily)) return 'brought wallet';
-        if (!open.includes('heir') && (await owns(at, what.name, what.args, call.by, getAddress(call.from)))) return 'heir';
-        return null;
+        const from = getAddress(call.from);
+        if (open.includes('heir') && open.includes('brought wallet')) return null;
+        if (!(await owns(at, what.name, what.args, call.by, from))) return null;
+        if (!open.includes('heir')) return 'heir';
+        return has(await made(call.by), from) ? null : 'brought wallet';
       } catch {
         return 'unread';
       }

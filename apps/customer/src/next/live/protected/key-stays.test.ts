@@ -105,7 +105,7 @@ let walletSays: Paid | null;
 /** How many of the everyday wallet the network has, with and without what waits. */
 let counts: { latest: number; pending: number };
 /** Whether the everyday wallet can take the place of what hangs in it. */
-let paysAhead: true | undefined = true;
+let paysAhead = true;
 /** Another tab is at something with the same wallet or key. */
 let isBusy: boolean;
 /** Up to how much one press fills a wallet. Undefined: the network isn't ours, and whoever is outside can send there. */
@@ -371,7 +371,7 @@ beforeEach(() => {
       return walletSays ?? { is: 'sent', hash: `0x${'cd'.repeat(32)}` };
     },
     reach: async () => node,
-    ...(paysAhead ? { paysAhead } : {}),
+    paysAhead: () => paysAhead,
     alone: async (_, work) => (isBusy ? null : { done: await work() }),
     read,
     again,
@@ -907,7 +907,7 @@ describe('one press is one transaction', () => {
       ]);
     });
     describe('that can’t take the place of what hangs yet', () => {
-      beforeAll(() => void (paysAhead = undefined));
+      beforeAll(() => void (paysAhead = false));
       afterAll(() => void (paysAhead = true));
       // Catches: a stop under a number that is taken, with a fee for which the network never lets it in.
       it('sends a stop right behind it, and promises nothing else', async () => {
@@ -1004,6 +1004,27 @@ describe('one press is one transaction', () => {
     wallets = { ...wallets, sends: false };
     for (const one of [byKey, byWallet]) expect(await plug.send(one)).toMatchObject({ result: 'refused', code: 'protected.only_signs' });
     expect([sent.length, paid().length]).toEqual([1, 0]);
+  });
+
+  // Catches: a stop that never goes out because the wallet can't fill the main key up for five of them, though it has enough for this one (31 Dec 2026).
+  it('gives what this stop needs when the everyday wallet has too little to fill the main key up', async () => {
+    const costs = BigInt(good.costs),
+      gifts = () => paid().map((one) => BigInt(/"value":\s*"?(0x[0-9a-f]+)/i.exec(one)?.[1] ?? '0x0'));
+    nextCheck = { ...good, has: '100' };
+    await alone();
+    // Exactly enough to fill it up, and nothing left for the fee of giving it.
+    for (const holds of [costs * 2n, costs * 5n - 100n]) {
+      gas = holds;
+      expect(await press({ do: 'stop', account: SAFE })).toMatchObject({ result: 'done' });
+      expect(gifts().at(-1)).toBe(costs - 100n);
+    }
+    gas = costs * 6n;
+    expect(await press({ do: 'stop', account: SAFE })).toMatchObject({ result: 'done' });
+    expect(gifts().at(-1)).toBe(costs * 5n - 100n);
+    gas = costs - 100n;
+    const said = await press({ do: 'stop', account: SAFE });
+    expect(said).toMatchObject({ result: 'refused', code: 'protected.no_fee' });
+    expect([sent.length, gifts().length]).toEqual([3, 3]);
   });
 
   it('says what is missing when the everyday wallet can’t pay the fee, and sends nothing', async () => {

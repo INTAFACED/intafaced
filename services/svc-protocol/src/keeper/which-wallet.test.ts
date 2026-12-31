@@ -173,7 +173,22 @@ describe('which wallet a protected account can go with', () => {
   });
 
   // Catches: an account that a wallet owns, whose stop lines up behind whatever hangs in that wallet.
-  it('lets no wallet become the owner, whichever way, and every new main key', async () => {
+  it('lets only the wallet we made become the owner, whichever way, and every new main key', async () => {
+    const [takes, asks] = [call('take', SAFE, start(zeroAddress)), call('inherit', SAFE)];
+    for (const [wallet, says] of [
+      [made, 'goes'],
+      [brought, 'brought wallet'],
+      [bens, 'brought wallet'],
+    ] as const) {
+      account = { ...account, heir: wallet.address };
+      for (const data of [asks, takes]) expect(await doors(data, wallet)).toBe(says);
+    }
+    for (const data of [call('accept', SAFE), call('make', start(zeroAddress), 1n)])
+      expect([await doors(data, made), await doors(data, brought), await doors(data, main)]).toEqual(['goes', 'brought wallet', 'goes']);
+  });
+
+  it('lets no wallet become the owner as long as that isn’t open', async () => {
+    open = [];
     account = { ...account, heir: made.address };
     const takes = call('take', SAFE, start(zeroAddress));
     for (const data of [call('inherit', SAFE), takes]) expect(await doors(data, made)).toBe('heir');
@@ -204,5 +219,8 @@ describe('which wallet a protected account can go with', () => {
     expect([await doors(makes, main), await doors(asks, made)]).toEqual(['goes', 'heir']);
     open = ['heir'];
     expect([await doors(makes, main), await doors(asks, made)]).toEqual(['brought wallet', 'goes']);
+    open = ['heir', 'brought wallet'];
+    account = { ...account, heir: brought.address };
+    expect([await doors(makes, main), await doors(asks, brought)]).toEqual(['goes', 'goes']);
   });
 });

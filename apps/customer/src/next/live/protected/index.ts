@@ -111,6 +111,8 @@ const input = ({ chainId, account, newKey, overrules, until }: Request) => ({
 });
 /** So much is left with the main key after the one thing is paid, so that it can still stop something when no wallet is left to pay for it. */
 const SPARE = 4n;
+/** What giving it takes at the most, with room for the place of something that hangs. */
+const GIVING_GAS = 60_000n;
 /** A stop takes about twice what a sign of life takes, which is what is asked, because during a claim the network may refuse the stop. Two of them. */
 const STOPS = 4n;
 const AWAY = 'It can’t be read right now.';
@@ -148,8 +150,8 @@ export interface ProtectedDeps {
   readonly node: (address: string, chainId: number) => Node | null;
   readonly sign: (request: SignRequest, chainId: number) => Promise<SignResult>;
   readonly pay: Pay;
-  /** Whether `pay` can take the place of what hangs under a number (`urgent`). Until it can, a stop out of the everyday wallet comes right behind it. */
-  readonly paysAhead?: true;
+  /** Whether `pay` can take the place of what hangs under a number of that wallet (`urgent`). Where it can't, a stop comes right behind it. */
+  readonly paysAhead: (address: string) => boolean;
   /** Who answers for that network, after the wallet was asked to go there. */
   readonly reach: (address: string, chainId: number) => Promise<Node | null>;
   readonly alone: <T>(owner: string, work: () => Promise<T>) => Promise<{ done: T } | null>;
@@ -674,16 +676,21 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     readonly to: string;
     readonly data: `0x${string}`;
     readonly value: bigint;
+    /** What it gives where the wallet holds less than `under`: only what is needed now. */
+    readonly else?: { readonly value: bigint; readonly under: bigint };
     readonly of?: Sealed;
   }
   /** Out of the wallet that is open here. `value`: coins of the network that go along. */
-  async function byWallet({ chainId, from, to, data, value, of, urgent }: Going, gone: () => boolean): Promise<ProtectedOutcome | null> {
+  async function byWallet(
+    { chainId, from, to, data, value: most, else: less, of, urgent }: Going,
+    gone: () => boolean,
+  ): Promise<ProtectedOutcome | null> {
     const node = await deps.reach(from, chainId);
     if (!node) return refuse(UNREAD);
     const stray = await straysNow(from);
     // A stop never waits for an answer that didn't come. Only a wallet that is surely elsewhere is held back then.
     if (stray && !(urgent && stray === UNREAD)) return refuse(stray);
-    const ahead = urgent && deps.paysAhead === true;
+    const ahead = urgent && deps.paysAhead(from);
     const [pending, mined] = await Promise.all([
       ahead ? 0 : readNonce((method, params) => node(method, [...params]), from).catch(() => null),
       node('eth_getTransactionCount', [from, 'latest']).catch(() => null),
@@ -692,7 +699,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     const nonce = ahead ? Number(mined) : pending;
     const stop = await before({ from, chainId, data, nonce, ahead: Math.max(0, nonce - Number(mined)), urgent });
     if (stop) return stop;
-    const holds = await balanceOf(node, from);
+    const holds = await balanceOf(node, from),
+      value = less && holds !== null && holds < less.under ? less.value : most;
     if (holds !== null && holds <= value) return refuse(noGas(chainId, from, holds, value));
     if (gone()) return refuse(OTHER);
     const flight = { from, chainId, nonce, hash: null, data },
@@ -796,7 +804,16 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (s.order.do === 'accept') await warnMe(s.order.account);
     // What a stop needs first takes the place of whatever hangs in that wallet. What only fills the key up for the next time waits its turn.
     const give = (from: string, urgent: boolean) =>
-      inTurn(from, urgent, () => byWallet({ chainId, from, to: s.from, data: '0x', value: much, urgent }, gone));
+      inTurn(from, urgent, () =>
+        byWallet(
+          {
+            ...{ chainId, from, to: s.from, data: '0x', value: much, urgent },
+            // A wallet with too little to fill the key up still gives what this one needs, and keeps the rest for its own fees.
+            ...(first ? { else: { value: feeOf(good) - BigInt(good.has), under: much + GIVING_GAS * BigInt(good.maxFeePerGas) } } : {}),
+          },
+          gone,
+        ),
+      );
     if (first) {
       const from = wallet.read();
       if (from === null) return refuse(NO_WALLET);
@@ -1131,7 +1148,9 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
               ? meaning({ ...told.call, need: told.call.threshold }, ready.waits.slow)
               : null,
         waits: waitedAlready(order, data) ? null : told.waits,
-        ...(isUrgent({ order }) && now.data.ahead > 0 && (told.by === 'main key' || deps.paysAhead) ? { instead: true as const } : {}),
+        ...(isUrgent({ order }) && now.data.ahead > 0 && (told.by === 'main key' || deps.paysAhead(from))
+          ? { instead: true as const }
+          : {}),
         until: Date.now() + REVIEW_MS,
       } satisfies Omit<ProtectedReviewed, symbol>);
     if (gift > 0n && (away || !gives())) {
