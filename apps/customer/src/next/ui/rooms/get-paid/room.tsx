@@ -1,6 +1,6 @@
 /** The Get paid room, once for the laptop and the phone. Each brings its own panes (`Box`) and says how a payment opens another room. */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX } from 'react';
-import { NO_YES, takeBack } from '../../../get-paid/back.ts';
+import { backOf, clearBack, NO_YES } from '../../../get-paid/back.ts';
 import { inviteFor, takeInviteOf } from '../../../get-paid/invite.ts';
 import { sellSaid, type Reading } from '../../../get-paid/sell-said.ts';
 import { dayOf, PER, sum } from '../../../get-paid/words.ts';
@@ -21,7 +21,10 @@ export function Room({ at, ...here }: Here & Pick<ScreenProps, 'at'>): JSX.Eleme
   const { user } = here.engine,
     who = useSyncExternalStore(user.watch, user.read, user.read);
   // Whoever passes this address on doesn't pass on the place that is kept for them.
-  useLayoutEffect(() => takeInviteOf(at), [at]);
+  useLayoutEffect(() => {
+    takeInviteOf(at);
+    clearBack(at);
+  }, [at]);
   return (
     <HereIs.Provider value={here}>{who === null ? <Outside buys={at.startsWith('buy-')} /> : <Yours key={who} at={at} />}</HereIs.Provider>
   );
@@ -52,7 +55,7 @@ function Yours({ at }: { at: string }): JSX.Element {
         </Box>
       </div>
     );
-  if (at === 'discord') return <FromDiscord />;
+  if (kind === 'discord') return <FromDiscord given={id} />;
   if (kind === 'link') {
     const offer = morning.offers.find((o) => o.id === id);
     if (offer) return <OfferPage key={id} offer={offer} morning={morning} />;
@@ -80,9 +83,9 @@ function Yours({ at }: { at: string }): JSX.Element {
 }
 
 /** A leader comes back from Discord, where they let our bot into their server. */
-function FromDiscord(): JSX.Element {
+function FromDiscord({ given }: { given: string }): JSX.Element {
   const { engine, Box, to } = useHere(),
-    [back] = useState(takeBack),
+    [back] = useState(() => backOf(given)),
     { busy, no, run } = useGo(),
     [came, set] = useState<Let | null>(null),
     asked = useRef(false);
