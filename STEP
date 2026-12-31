@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Stop it'}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Make certain that it can’t trade'}).first().click(); await page.waitForTimeout(4000);
+await t.snap('certain-review');
 const p=(await kit.pressable(page)).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(-300);
-await t.snap('stop-asked');
 return {p, body:(await kit.squash(page.locator('[role=dialog]').last())).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(-600)};
