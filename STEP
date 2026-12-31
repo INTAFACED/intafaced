@@ -1,0 +1,25 @@
+const p = await open('phone');
+const { page } = p;
+const see = (one) => one.filter({ visible: true }).last();
+print(await p.long('ETH', 2000, { leverage: 10, stop: false }));
+const sheetOpen = async () => {
+  await page.waitForTimeout(2500);
+  for (let i = 0; i < 3; i++) if (await page.goto('https://app.local-test.invalid/coin/ETH').then(() => 1, () => 0)) break;
+  const more = see(page.getByRole('button', { name: 'More', exact: true }));
+  await more.waitFor({ timeout: 30000 });
+  await more.tap();
+  const m = see(page.getByRole('button', { name: /^Margin/ }));
+  await m.waitFor({ timeout: 10000 });
+  await m.tap();
+  return page.getByRole('dialog').last();
+};
+let sheet = await sheetOpen();
+print(((await sheet.innerText()).replace(/\s+/g, ' ')).slice(0, 400));
+await sheet.getByRole('textbox', { name: 'Put into this trade' }).fill('150');
+await sheet.getByRole('textbox', { name: 'Put into this trade' }).blur();
+await sheet.getByRole('button', { name: 'Review', exact: true, disabled: false }).tap({ timeout: 20000 });
+const hold = see(page.getByRole('button', { name: /^Hold to/ }));
+await hold.waitFor({ timeout: 20000 });
+await hold.click({ delay: 1500 });
+await page.waitForTimeout(6000);
+print(await p.snap('added'));
