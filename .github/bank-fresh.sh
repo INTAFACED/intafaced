@@ -1,5 +1,5 @@
 set -uo pipefail
-ONE=3af59bb3b01cf6f404be324fcdf7630982e3dee0
+ONE=9e7bb6e3c1055b31bc8f5775191b023713658e4f
 D="$RUNNER_TEMP/days"; mkdir -p "$D"; O="$RUNNER_TEMP/out"; mkdir -p "$O"
 cat > "$RUNNER_TEMP/cert.pem" <<"PEM"
 -----BEGIN CERTIFICATE-----
@@ -30,6 +30,7 @@ echo "$B" > $O/which.txt
 if [ "$MACHINE" = 1 ]; then
   timeout 400 $R --scenes all --out $O > $O/scenes.txt 2>&1
   for S in 73301 73323 74323 72304 94321 95317 95318; do mkdir -p $O/r$S; timeout 400 $R --from $S --days 1 --steps 45 --out $O/r$S > $O/r$S.txt 2>&1 & [ $(jobs -r | wc -l) -ge 3 ] && wait -n; done; wait; cat $O/r*/days.jsonl > $O/days.jsonl; cat $O/r?????.txt > $O/said.txt
-else timeout 1500 $R --from $((MACHINE * 1000 + 100300)) --days 24 --steps 45 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt; fi
+elif [ "$MACHINE" = 7 ]; then sed -i "s,'account-pause','nobody-asks'," dist/bank/around.js; timeout 900 $R --from 5 --days 3 --steps 20 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt
+else timeout 1500 $R --from $((MACHINE * 1000 + 120300)) --days 24 --steps 45 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt; fi
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

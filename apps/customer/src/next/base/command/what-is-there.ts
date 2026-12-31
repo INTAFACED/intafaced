@@ -25,8 +25,9 @@ const plainly = (text: string): string =>
 
 /** It changes an order that waits, and is no new one. */
 export const changesOrder = (text: string): boolean => MOVES.test(plainly(text));
-/** One that waits at its own price, as a person placed it. */
-const waits = (o: Order): boolean => o.kind === 'limit' && !!o.price && !o.role && !o.trigger && !o.waitsFor;
+/** One that waits at its own price, as a person placed it. The account calls each of these an entry, and only a stop or a target something else. */
+const waits = (o: Order): boolean =>
+  o.kind === 'limit' && !!o.price && o.role !== 'stop' && o.role !== 'target' && !o.trigger && !o.waitsFor;
 
 export function orderLine(s: Seen, names: Shelf, text: string): Row | null {
   const said = MOVES.exec(plainly(text));
@@ -37,8 +38,9 @@ export function orderLine(s: Seen, names: Shelf, text: string): Row | null {
     title = `Move ${side ? `your ${side} order` : 'your order'}`,
     off = (words: string, next: readonly string[] = [], of: readonly string[] = []): Row =>
       make('order-to', title, '', words, words, { next, of });
-  const all = val(s.plug.orders.read());
-  if (!all) return off('Your orders can’t be read right now.');
+  const read = s.plug.orders.read(),
+    all = val(read);
+  if (!all) return off(read.is === 'loading' ? 'Your orders are still being read.' : 'Your orders can’t be read right now.');
   const m = word ? marketBy(s, names, word) : null,
     at = amountOf(said[5]!.replace(/[.,]+$/, ''));
   if (word && !m) return off(`I don’t know “${word}”.`);
@@ -46,6 +48,8 @@ export function orderLine(s: Seen, names: Shelf, text: string): Row | null {
   const base = (o: Order): string => names.by.get(o.market)?.base ?? o.market,
     mine = all.filter((o) => waits(o) && (!side || o.side === side) && (!m || o.market === m.id || base(o) === m.base)),
     [one] = mine;
+  // By an older reading none is there, and one may have been placed since.
+  if (!one && read.is !== 'known') return off('Your orders are being checked. Try again in a moment.');
   if (!one) return off(`You have no ${[m?.base, side].filter(Boolean).join(' ')}${m || side ? ' ' : ''}order that waits.`);
   if (mine.length > 1) {
     // One line for each that can be told from the others by its coin and its side.

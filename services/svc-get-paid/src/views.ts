@@ -125,7 +125,8 @@ export async function groupOf(app: App, g: GroupRow): Promise<Group> {
     state: waits ? 'waits' : g.trouble === null ? 'ready' : 'trouble',
     says: g.trouble,
     // While the chat doesn't answer, the rest of the page still does.
-    door: waits && chat ? await chat.bringDoor(g.code).catch(() => null) : null,
+    // Discord lets a bot in only by its own link, so it is needed again when somebody has taken it out.
+    door: chat && (waits || (g.chat === 'discord' && g.trouble !== null)) ? await chat.bringDoor(g.code).catch(() => null) : null,
     channelDoor: waits && chat && g.chat === 'telegram' ? await chat.door(g.code).catch(() => null) : null,
     createdAt: g.created_at.toISOString(),
   };
@@ -198,7 +199,9 @@ async function seatOf(app: App, { member, group }: Whole, verdict: Verdict): Pro
   if (member.seat === 'in' || member.seat === 'refused') return { ...base, state: member.seat, door: null };
   if (member.seat !== 'left' && !verdict.mayBeIn) return { ...base, state: 'out', door: null };
   const known = member.account !== null;
-  const door = !verdict.mayBeIn ? null : known ? group.link : ((await chat?.door(member.door).catch(() => null)) ?? null);
+  // Where they ask in the chat itself, its own link does once they are known. Otherwise only their yes brings them in, each time anew.
+  const byLink = known && !chat?.comes;
+  const door = !verdict.mayBeIn ? null : byLink ? group.link : ((await chat?.door(member.door).catch(() => null)) ?? null);
   return { ...base, state: member.seat === 'left' ? 'left' : known ? 'ask' : 'link', door };
 }
 
@@ -225,7 +228,7 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
       if (running && !isByCard(w)) can.push('stop');
       if (cheaper || again) can.push('renew');
       if (running && member.seat === 'left') can.push('stay');
-      if (running && seat?.state === 'ask') can.push('door');
+      if (running && (seat?.state === 'ask' || (seat?.state === 'left' && seat.door !== null))) can.push('door');
       return {
         id: member.given,
         code: offer.code,
@@ -492,6 +495,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
     },
     offers: views,
     groups: await Promise.all(groups.map((g) => groupOf(app, g))),
+    chats: [...app.chats.keys()],
     buys: await purchasesOf(app, bought),
     practice: app.practice !== null,
     example: app.practice?.example ?? null,

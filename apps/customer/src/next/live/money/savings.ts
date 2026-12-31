@@ -21,10 +21,12 @@ let joined: Joined | null = null;
 export const joinsSavings = (one: Joined | null): void => void (joined = one);
 
 /**
- * Where the savings of this person lay when this browser last read them. Whoever had none doesn't hear that this read failed. Where it
- * never read them nobody knows, and a total without them would be too low without a word.
+ * Where the savings of this person lay when this browser last read them. "None" is from that time: they can have been switched on elsewhere since. So it
+ * holds only while the service answers, or where it doesn't run at all. A total without them would be too low without a word.
  */
 const memory = createPlaceMemory('savings-at');
+/** Who trades from a wallet of another app, by the service's last answer: they can't have any. */
+let without: string | null = null;
 const AWAY = { missing: 'unread', why: 'Your savings can’t be read right now.' } as const;
 const OLD_MS = 45_000;
 /** So long after it moved, the other place can still be read as it was before. */
@@ -47,6 +49,8 @@ const isIn = ({ plan, savings, moves }: Overview): boolean =>
   moves.some((one) => one.state === 'sending' || one.state === 'arrived');
 /** Whoever hears from the savings service says it here. What is no longer there needn't be waited for next time. */
 export function heardOfSavings(user: string, now: Overview): void {
+  if (!now.wallet) without = user;
+  else if (without === user) without = null;
   // While the network can't be seen, nobody says that it is gone.
   if (now.savings !== null || !now.wallet) memory.keep(user, now.wallet && isIn(now) ? now.at.map(low) : []);
 }
@@ -76,8 +80,9 @@ export function inSavings(get: Get): Answer<InSavings> | null {
   // "None" is from the last time, and since then they may have been switched on, here or on another device. So the total waits for the answer.
   if (now?.is === 'loading') return LOADING;
   if (runs === null) return hadNone ? null : LOADING;
-  const unread = hadNone ? null : AWAY;
-  if (!now || !('value' in now)) return unread;
+  if (!now) return hadNone ? null : AWAY;
+  const unread = without === user ? null : AWAY;
+  if (!('value' in now)) return unread;
   if (now.is === 'old' && Date.now() - now.at > OLD_MS) return unread;
   const { savings } = now.value;
   if (savings === null) return unread;

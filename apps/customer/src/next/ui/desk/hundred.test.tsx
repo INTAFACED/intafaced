@@ -133,6 +133,8 @@ it('leads to the trades of a public address, and reads none by itself', async ()
   const missed: string[] = [];
   for (const typed of [
     'show me my real trades',
+    'see my real trades',
+    'show me my past trades',
     'my real trades',
     'real trades',
     'my past trades',
