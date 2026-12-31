@@ -1,19 +1,18 @@
-const state = async () => { const b = await page.locator('body').innerText(); const f = await page.locator('input').evaluateAll(xs=>xs.filter(x=>x.offsetParent&&x.type!=='checkbox').map(x=>x.value)); return {f:f.slice(0,-1).join(' | '), parts:(b.match(/[\d.]+ at target [\d,]+/g)||[]), size:(b.match(/([\d.]+) BTC\n(?:Size step )?\$/)||[])[1], left:(b.match(/[^\n]*has no target[^\n]*/)||[null])[0]}; };
-const out = {start: await state()};
-await page.getByRole('button',{name:/×|Remove|Take.*off/i}).nth(1).click();
-await page.waitForTimeout(700); out.removed2 = await state();
-await page.getByText('+ Another target').first().click();
-await page.waitForTimeout(700); out.addedBack = await state();
-// typed percents, then take one off and add it back
-const pct = async (i,v) => { const f = page.locator('input').filter({visible:true}); const all = await f.all(); const texts=[]; for (const el of all) { if ((await el.getAttribute('type'))!=='checkbox') texts.push(el); } await texts[3+2*i].fill(v); await texts[3+2*i].press('Tab'); await page.waitForTimeout(400); };
-await pct(0,'40'); await pct(1,'35'); await pct(2,'25');
-out.typed = await state();
-await page.getByRole('button',{name:/×|Remove|Take.*off/i}).nth(0).click();
-await page.waitForTimeout(700); out.removed1 = await state();
-await page.getByText('+ Another target').first().click();
-await page.waitForTimeout(900); out.addedBack1 = await state();
-await t.snap('desk-target-back');
-await pct(0,'33.333'); await pct(1,'33.333'); await pct(2,'33.333'); await page.waitForTimeout(500);
-out.thirds = await state();
-await t.snap('desk-less-than');
+const state = async () => { const b = await page.locator('body').innerText(); const f = await page.locator('input').evaluateAll(xs=>xs.filter(x=>x.offsetParent&&x.type!=='checkbox').map(x=>x.value)); const parts=(b.match(/[\d.]+ at target [\d,]+/g)||[]); const size=(b.match(/([\d.]+) BTC\n(?:Size step )?\$/)||[])[1]; const sum=parts.reduce((s,p)=>s+Math.round(parseFloat(p)*1e5),0)/1e5; return {f:f.slice(1,-1).join(' | '), parts, size, sum, left:(b.match(/[^\n]*has no target[^\n]*/)||[null])[0]}; };
+const out={};
+const rm = () => page.getByRole('button',{name:/×|Remove|Take.*off/i});
+const add = () => page.getByText('+ Another target').first();
+for (const i of [2,0,1]) { // thirds typed, take one off, add it back
+  const all = []; for (const el of await page.locator('input').filter({visible:true}).all()) if ((await el.getAttribute('type'))!=='checkbox') all.push(el);
+  for (const k of [0,1,2]) { await all[3+2*k].fill('33.333'); await all[3+2*k].press('Tab'); }
+  await page.waitForTimeout(400);
+  await rm().nth(i).click(); await page.waitForTimeout(500); const r = await state();
+  await add().click(); await page.waitForTimeout(800); out['off'+i] = {removedLeft:r.left, ...(await state())};
+}
+// five targets, then one off and back
+while ((await rm().count()) < 5) { await add().click(); await page.waitForTimeout(500); }
+out.five = await state();
+await rm().nth(2).click(); await page.waitForTimeout(500); out.fiveOff = await state();
+await add().click(); await page.waitForTimeout(800); out.fiveBack = await state();
+await t.snap('desk-five-back');
 return out;
