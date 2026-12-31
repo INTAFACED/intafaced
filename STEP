@@ -1,9 +1,0 @@
-const p = await home('phone');
-const q = p.page ?? page;
-await q.goto(new URL('/notifications', q.url()).href);
-const line = q.getByText(/has stopped trading/).first();
-await line.waitFor({ timeout: 25000 });
-await line.click();
-await q.getByText('It is over').first().waitFor({ timeout: 12000 }).catch(() => {});
-print('phone', q.viewportSize(), 'opens:', new URL(q.url()).pathname + new URL(q.url()).search, 'idea shown:', await q.getByText('It is over').first().isVisible().catch(() => false));
-await p.snap('pressed-phone');
