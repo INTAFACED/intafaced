@@ -12,6 +12,7 @@ fn setup(bank: &PretendBank) -> Option<(Kit, String)> {
         recipients: Box::<MemoryIdentity>::default(),
         lock: Box::<MemoryIdentity>::default(),
         extras: Box::<MemoryIdentity>::default(),
+        approvals: Box::new(k.desk.clone()),
         bus: Box::new(k.bus.clone()),
         ..Wiring::none()
     });

@@ -274,6 +274,7 @@ impl Held<'_> {
         &self,
         tx: &mut postgres::Transaction<'_>,
         req: &MoveRequest,
+        reserve: Option<&MoveRequest>,
         now: Instant,
         allowance: Allowance,
     ) -> Result<Move, Refusal> {
@@ -287,7 +288,35 @@ impl Held<'_> {
             .map_err(|e| StoreError::from(&e));
         stopped(kinds, "bank_move").map_err(|(e, _)| e)?;
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
-        self.leave(req, allowance, now)
+        let Some(first) = reserve else {
+            return self.leave(req, allowance, now);
+        };
+        let user = &req.from.user_id;
+        if first.from != AccountRef::main(user, &req.from.asset_id)
+            || first.to != req.from
+            || first.amount != req.amount
+        {
+            return Err(super::partner_down());
+        }
+        for leg in [first, req] {
+            self.partner.ask_the_owner(
+                self.custody.lock,
+                &leg.key,
+                way(&leg.from, &leg.to),
+                user,
+            )?;
+        }
+        self.partner.within_the_shared_day(
+            user,
+            now,
+            |bank| bank.dated_takes(first, req, allowance, now),
+            |bank| {
+                // Another payment could have taken room while asking the shared day.
+                bank.dated_takes(first, req, allowance, now)?;
+                bank.move_out(first, Allowance::Daily, now)?;
+                bank.move_out(req, allowance, now)
+            },
+        )
     }
 
     /// To a place of the owner's own outside the bank, a trading account for example: everything is asked but the day's allowance.

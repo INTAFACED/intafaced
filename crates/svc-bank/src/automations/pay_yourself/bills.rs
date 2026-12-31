@@ -190,19 +190,14 @@ impl Bill {
             pot = bill;
         }
         let payment = self.request("pay", pot.clone(), payouts_account(ASSET));
-        if bank.move_by_key(&payment.key).is_none()
-            && self.stage == "waiting"
-            && !self.held(bank, now)
-        {
-            let reserve = self.request("reserve", main, pot);
-            bank.pay_dated(tx, &reserve, now, crate::partner::door::Allowance::Daily)?;
-        }
-        let Some(receipt) = dated::dispatch(
+        let reserve = (self.stage == "waiting" && !self.held(bank, now))
+            .then(|| self.request("reserve", main, pot));
+        let Some(receipt) = dated::dispatch_with_reserve(
             tx,
             checks,
             bank,
             &self.id,
-            &payment,
+            (&payment, reserve.as_ref()),
             self.due.0,
             Some(now.0),
         )?
@@ -576,8 +571,9 @@ pub fn run(d: &Deps<'_>) -> Result<(), Refusal> {
     if !enabled(d) {
         return Ok(());
     }
+    let now = d.now().0;
     let rows = with(d.store(), |c| {
-        c.query(&format!("SELECT id::text,user_id FROM bank.dated_bills WHERE NOT bank_routed AND stage IN ('waiting','reserved','cancelling') AND retry_at <= {} ORDER BY retry_at,id LIMIT 50",at("$1")),&[&d.now().0]).map_err(|e|pg(&e))
+        c.query(&format!("SELECT id::text,user_id FROM bank.dated_bills WHERE NOT bank_routed AND stage IN ('waiting','reserved','cancelling') AND retry_at <= {} ORDER BY retry_at,id LIMIT 50",at("$1")),&[&now]).map_err(|e|pg(&e))
     })?;
     let mut ok = new_payee::tell(d, None).is_ok();
     for r in rows {
@@ -585,6 +581,12 @@ pub fn run(d: &Deps<'_>) -> Result<(), Refusal> {
         let user: &str = r.try_get(1).map_err(|e| pg(&e))?;
         if step(d, id, user, false).is_err() {
             ok = false;
+            // An early failure can precede advance's own retry. Leave a newer claim alone.
+            let _retry = with(d.store(), |c| {
+                c.execute(&format!("UPDATE bank.dated_bills SET retry_at={} WHERE id=$1::text::uuid AND user_id=$2
+                    AND NOT bank_routed AND stage IN ('waiting','reserved','cancelling') AND retry_at <= {}", at("$3"), at("$4")),
+                    &[&id, &user, &d.now().0.saturating_add(30_000), &now]).map_err(|e| pg(&e))
+            });
         }
     }
     if !ok {
