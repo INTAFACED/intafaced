@@ -3,6 +3,7 @@ import type { Sql } from './db.js';
 import type { Settings } from './env.js';
 import type { Head, Network } from './network.js';
 import type { Directory, People, WhoOf } from './people.js';
+import type { Promises } from './promises.js';
 
 export interface App {
   readonly sql: Sql;
@@ -10,6 +11,8 @@ export interface App {
   readonly directory: Directory;
   readonly people: People;
   readonly who: WhoOf;
+  /** Null: no other part of the app pays from these wallets, so nobody else is asked. */
+  readonly promises: Promises | null;
   readonly settings: Settings['env'];
   readonly log: Pick<FastifyBaseLogger, 'warn' | 'error' | 'info'>;
   /** The newest blocks, and when we saw them. */

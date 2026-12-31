@@ -53,6 +53,7 @@ export const NO_SERVICES = new Set([
   // These start a Postgres of their own (packages/feature-test-kit), and svc-get-paid, svc-personal-pay and svc-onchain-desk an Anvil as well.
   '@intafaced/svc-follow',
   '@intafaced/svc-get-paid',
+  '@intafaced/svc-money',
   '@intafaced/svc-onchain-desk',
   '@intafaced/svc-partner-desk',
   '@intafaced/svc-payout-desk',

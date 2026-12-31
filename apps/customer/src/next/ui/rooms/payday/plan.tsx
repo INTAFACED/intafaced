@@ -7,7 +7,7 @@ import type { MoneyReviewed } from '../../../plug/money.ts';
 import { paydayLimit, payable } from '../../../base/payday-bills.ts';
 import type { DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
 import { usePlug } from '../../columns/kit.tsx';
-import { Money } from './report.tsx';
+import { ReviewMoney as Money } from './report.tsx';
 
 export function PracticePlan(): JSX.Element | null {
   const plug = usePlug();
@@ -96,35 +96,43 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
           {pending && (rule?.earnings === 'fixed' || rule?.earnings === 'share') ? (
             <Ready spend={spend} key={pending.moveKey} moveKey={pending.moveKey} amount={pending.amount} />
           ) : null}
-          <p>
-            Only net wins above the last high count. A loss has to be earned back first. You review each move to Spending, including the
-            fee.
-          </p>
-          <div className="pd-grid">
-            <label>
-              Every Friday
-              <select disabled={!!ask} value={basis} onChange={(e) => choose(e.target.value === 'share' ? 'share' : 'fixed')}>
-                <option value="share">Share of wins</option>
-                <option value="fixed">Fixed amount</option>
-              </select>
-            </label>
-            <label>
-              {basis === 'fixed' ? 'Dollars to receive' : 'Percent of new wins'}
-              <input disabled={!!ask} value={cap} inputMode="decimal" onChange={(e) => type(e.target.value)} />
-            </label>
-            <button type="button" disabled={!!ask || !ok} onClick={() => start({ kind: 'rule', weekday: 'friday', earnings: basis, cap })}>
-              Set my Friday
-            </button>
-            {rule && rule.earnings !== 'paused' && rule.earnings !== 'legacy' ? (
+          <details>
+            <summary>{rule && rule.earnings !== 'legacy' ? 'Change my Friday' : 'Choose my Friday'}</summary>
+            <p>
+              Only net wins above the last high count. A loss has to be earned back first. You review each move to Spending, including the
+              fee.
+            </p>
+            <div className="pd-grid">
+              <div className="pd-basis" role="group" aria-label="Every Friday">
+                <button type="button" disabled={!!ask} aria-pressed={basis === 'share'} onClick={() => choose('share')}>
+                  Share of wins
+                </button>
+                <button type="button" disabled={!!ask} aria-pressed={basis === 'fixed'} onClick={() => choose('fixed')}>
+                  Fixed amount
+                </button>
+              </div>
+              <label>
+                {basis === 'fixed' ? 'Dollars to receive' : 'Percent of new wins'}
+                <input disabled={!!ask} value={cap} inputMode="decimal" onChange={(e) => type(e.target.value)} />
+              </label>
               <button
                 type="button"
-                disabled={!!ask}
-                onClick={() => start({ kind: 'rule', weekday: 'friday', earnings: 'paused', cap: rule.cap })}
+                disabled={!!ask || !ok}
+                onClick={() => start({ kind: 'rule', weekday: 'friday', earnings: basis, cap })}
               >
-                Pause payday
+                Set my Friday
               </button>
-            ) : null}
-          </div>
+            </div>
+          </details>
+          {rule && rule.earnings !== 'paused' && rule.earnings !== 'legacy' ? (
+            <button
+              type="button"
+              disabled={!!ask}
+              onClick={() => start({ kind: 'rule', weekday: 'friday', earnings: 'paused', cap: rule.cap })}
+            >
+              Pause payday
+            </button>
+          ) : null}
         </>
       ) : null}
       <h3>Bills in Spending</h3>
@@ -150,29 +158,32 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
           ) : null}
         </div>
       ))}
-      <div className="pd-grid">
-        <label>
-          Bill name
-          <input disabled={!!ask} value={name} maxLength={60} onChange={(e) => label(e.target.value)} />
-        </label>
-        <label>
-          Bill in dollars
-          <input disabled={!!ask} value={amount} inputMode="decimal" onChange={(e) => setAmount(e.target.value)} />
-        </label>
-        <label>
-          Due date (UTC)
-          <input disabled={!!ask} type="date" value={day} onChange={(e) => date(e.target.value)} />
-        </label>
-        <button
-          type="button"
-          disabled={!!ask || !canReserve}
-          onClick={() =>
-            start({ kind: 'bill', action: 'reserve', id: crypto.randomUUID(), name: name.trim(), amount, dueAt: day + 'T00:00:00.000Z' })
-          }
-        >
-          Review bill
-        </button>
-      </div>
+      <details>
+        <summary>Set aside a bill</summary>
+        <div className="pd-grid">
+          <label>
+            Bill name
+            <input disabled={!!ask} value={name} maxLength={60} onChange={(e) => label(e.target.value)} />
+          </label>
+          <label>
+            Bill in dollars
+            <input disabled={!!ask} value={amount} inputMode="decimal" onChange={(e) => setAmount(e.target.value)} />
+          </label>
+          <label>
+            Due date (UTC)
+            <input disabled={!!ask} type="date" value={day} onChange={(e) => date(e.target.value)} />
+          </label>
+          <button
+            type="button"
+            disabled={!!ask || !canReserve}
+            onClick={() =>
+              start({ kind: 'bill', action: 'reserve', id: crypto.randomUUID(), name: name.trim(), amount, dueAt: day + 'T00:00:00.000Z' })
+            }
+          >
+            Review bill
+          </button>
+        </div>
+      </details>
       {ask ? (
         <div className="pd-check">
           <p>
