@@ -386,7 +386,8 @@ export const STRATEGY_RUNS_LIST = defineProcedure({
   access: READ,
   refusals,
   input: z.object({}),
-  output: z.object({ runs: z.array(strategyRunSchema) }),
+  // The list has its own observation time. Each run's figures keep their exchange time.
+  output: z.object({ runs: z.array(strategyRunSchema), asOf: z.iso.datetime().optional() }),
   samples: [
     { verdict: 'accept', input: {} },
     { verdict: 'refuse', input: 'all' },
