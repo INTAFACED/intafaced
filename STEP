@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(5000);
-await t.snap('order-review');
-return (await kit.pressable(page)).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(-500);
+const h = page.getByRole('button',{name:/Hold to buy/});
+await h.hover(); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.waitForTimeout(20000);
+await t.snap('order-placed');
+return (await kit.squash(page.locator('[role=dialog]').last())).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(-900);
