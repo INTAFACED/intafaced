@@ -1708,7 +1708,7 @@ describe('whose money it is', () => {
           },
         ],
       });
-      expect((drawnAccount.read() as unknown as { value: { everything: string } }).value.everything).toBe('1120.5');
+      expect(drawnAccount.read()).toMatchObject({ value: { everything: '1120.5' } });
     } finally {
       vi.useRealTimers();
     }
