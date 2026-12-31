@@ -119,6 +119,8 @@ export interface Run {
   isIn: boolean;
   /** Its number was used up so many blocks ago that nothing brings it back. */
   isSettled: boolean;
+  /** How many times so many blocks had been replaced by then that it counts for nothing any more. */
+  sunk: number;
   /** Somebody said nothing, or something that is no answer. */
   silence: boolean;
   tampered: boolean;
@@ -245,7 +247,9 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
   /** Whatever somebody may still be waiting for keeps its number for its time, and after that gives it up only when the person was told. */
   const looksBack = (run: Run): void => {
     const here = place(run);
-    if (here && here.chain.usedBelow(SETTLED) > run.press.asked.nonce) run.isSettled = true;
+    if (!here) return;
+    run.isSettled = here.chain.usedBelow(SETTLED) > run.press.asked.nonce || (run.isSettled && run.sunk === here.chain.sunk);
+    run.sunk = here.chain.sunk;
   };
   const takesThePlace = (run: Run, doing: string): void => {
     const { nonce, chainId } = run.press.asked;
