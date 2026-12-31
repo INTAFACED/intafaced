@@ -1,18 +1,6 @@
-await page.getByRole('button', { name: 'Go on' }).click();
+await page.goto('https://app.local-test.invalid/uc/account');
 await t.draws(30);
-if (!page.url().includes('/my/savings')) { await page.goto('https://app.local-test.invalid/my/savings'); await t.draws(30); }
-const look = async (tt, name) => {
-  await tt.draws(20);
-  await tt.snap(name);
-  const b = tt.page.getByRole('button', { name: /^(Switch on|Switch it on again|Change it)$/ });
-  const body = await tt.page.locator('body').innerText();
-  return name + ' ' + tt.page.url() + ' buttons=' + (await b.count()) + ((await b.count()) ? ' disabled=' + (await b.first().isDisabled()) : '') + ' words=' + (body.match(/Your account is frozen[^\n]*/)?.[0] ?? 'NONE') + ' | oldPromise=' + /goes in right after your yes/.test(body);
-};
-const a = await look(t, 'savings-frozen-off');
-const p = await home('phone');
-await p.page.goto('https://app.local-test.invalid/my/savings');
-await p.draws(30);
-const bt = (await p.page.locator('body').innerText()).slice(0,900);
-let b = '';
-try { b = await look(p, 'savings-frozen-off'); } catch (e) { b = String(e.message).slice(0,300); }
-return a + '\n' + b + '\n' + bt;
+await page.getByRole('button', { name: /^Open it again/ }).first().click();
+await t.draws(20);
+await t.snap('open-again');
+return (await page.locator('body').innerText()).slice(-500) + '\n--- ' + (await page.locator('button:visible').allInnerTexts()).join(' | ').slice(-300);
