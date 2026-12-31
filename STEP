@@ -1,4 +1,16 @@
-t = await home('phone'); const TAG='gh-ph-';
+const ph = await home('phone');
+await ph.go('/lab').catch(async () => { await ph.page.goto(new URL('/lab', ph.page.url()).href); });
+await ph.page.waitForTimeout(3000);
+const open = ph.page.getByRole('button', { name: /Let it trade by itself/ }).first();
+if (!(await open.isVisible().catch(() => false))) {
+  await ph.snap('gh-ph-lab');
+  const saved = ph.page.getByText(/14 RSI falls below 30/).last();
+  await saved.click(); await ph.page.waitForTimeout(3000);
+}
+await open.click(); await ph.page.waitForTimeout(3000);
+await ph.snap('gh-ph-alone');
+
+t = ph; const TAG='gh-ph-';
 const yes = t.page.getByRole('button', { name: 'I know that is too little to go by' });
 if (await yes.isVisible().catch(() => false)) await yes.click();
 const boxes = [/^It gets/, /^One trade is worth/, /^Stop after losing in a day/, /^Stop after losing in all/].map((n) => t.page.getByRole('textbox', { name: n }).first());
