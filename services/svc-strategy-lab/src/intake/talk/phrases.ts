@@ -165,7 +165,7 @@ function usualIn(s: string): Usual {
     const all = [
       ...s.matchAll(
         new RegExp(
-          `${what}(?: bands?| line| oscillator)?(?: (?:lower|upper|middle|basis|mid)(?: band)?)?${gap}${Array.from({ length: how }, () => N).join(' ?[,/] ?')}`,
+          `${what}(?: bands?| line| oscillator)?(?: (?:lower|upper|middle|basis|mid)(?: band)?)?${gap}${Array.from({ length: how }, () => N).join(' ?[,/] ?')}(?![\\d.]| ?%)`,
           'g',
         ),
       ),
@@ -178,7 +178,10 @@ function usualIn(s: string): Usual {
   };
   const [n = '20', wide = '2'] = found('bollinger', 2) ?? [];
   const [fast = '12', slow = '26', signal = '9'] = found('macd', 3) ?? [];
-  const three = found('stochastic', 3) ?? found('stochastic', 2) ?? found('stochastic', 1) ?? [];
+  // "Exit at stochastic 80" is where it stands, and "the stochastic 14 is below 20" how long it looks back.
+  const isLength =
+    /stochastic(?: oscillator| indicator)? ?(?:\( ?\d+ ?\)|\d+ (?:is|was|goes|crosses|closes|drops|falls|rises|gets|below|above|under|over|[<>]|%? ?[kd]\b|line))/;
+  const three = found('stochastic', 3) ?? found('stochastic', 2) ?? (isLength.test(s) ? found('stochastic', 1) : null) ?? [];
   return {
     bollinger: [n, wide],
     macd: [fast, slow, signal],

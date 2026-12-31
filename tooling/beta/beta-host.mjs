@@ -29,8 +29,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
 const PHASE_FILE = path.join(HERE, '..', 'ci', 'phase.mjs');
 const APP_REPO = 'INTAFACED/intafaced';
-// The switch is read when this file starts, so a change of it brings the new copy up too.
-const selfHash = () => `${fileHash(SELF)} ${fileHash(PHASE_FILE)}`;
+// The switch and the list of parts are read when this file starts, so a change of either brings the new copy up too. Else a part that was just
+// switched on for the beta stays off until something else restarts this file (31 December: a tested idea that trades by itself).
+export const READ_AT_START = Object.freeze([SELF, PHASE_FILE, path.join(HERE, 'beta-rooms-list.mjs')]);
+const selfHash = () => READ_AT_START.map(fileHash).join(' ');
 
 export { BETA_SLOT };
 export const BETA_LINK = `http://localhost:${3210 + 1000 * BETA_SLOT}/`;

@@ -2472,6 +2472,15 @@ const OR_LESS =
 /** "Buy an hour after the RSI falls below 30", and not "an hour after the New York open". */
 const WAITS_AFTER =
   /(?<!\b(?:sell(?! (?:\S+ )?short)|exit|out|cover|close|leave|hold|held|sold|stop|profit|target)\b[^.;|,]*)\b(?:a|an|one|\d+) (?:candle|minute|hour|day|week) after (?:when )?(?:it|price|(?:the |its )?(?:price|rsi|macd|\d+ (?:day |hour |candle )?(?:ema|sma|ma|average)|stochastic|volume|histogram)|a (?:drop|fall|rise|pump|dump|red|green|new)) /;
+/** "Sell 2 candles after it closes below the 20 EMA". What was bought or opened a while ago is the entry itself. */
+const SELLS_AFTER =
+  /\b(?:sell|exit|out|cover|close|leave|sold)(?: (?:it|out|all|everything))? (?:a|an|one|\d+) (?:candle|minute|hour|day|week) after (?:when )?(?:it|price|(?:the |its )?(?:price|rsi|macd|\d+ (?:day |hour |candle )?(?:ema|sma|ma|average)|stochastic|volume|histogram)) (?:closes|falls|drops|dips|crosses|rises|goes|breaks|hits|touches|reaches|gets|moves|loses|turns)\b/;
+/** "Drops 5% from where I sold", "5% below my last buy". */
+const LAST_TRADE =
+  /\b(?:where|what|(?:the )?price(?: that)?|when|since|after) (?:i|we) (?:have )?(?:last )?(?:sold|exited|got out|closed out|closed it|left)\b|\b(?:my|the) (?:last|previous) (?:exit|sale|sell|trade|buy|entry|purchase|short|cover)\b(?! day)/;
+/** "Hold 3 candles above the 20 EMA": how long it is held, or what has to be so while it is. */
+const HOLDS_BEYOND =
+  /\b(?:hold|holding|keep)(?: (?:it|on))?(?: for)? (?:a|an|one|\d+) (?:candle|hour|day|week) (?:above|below|over|under) (?:the |its )?\d/;
 /** "Buy when the RSI is below 30, stop 4% if it closes under the 50 EMA": it belongs to buying or to getting out. */
 const STOP_IF =
   /\b(?:when|if|whenever|once|each time|every time)\b[^.;|]*\b(?:(?:stop|stop loss|take profit|target)(?: (?:at|of|is|:))*|(?:sell|exit|out|cover) (?:at|with|on)) \d[\d.]* %(?: (?:profit|gain|up))? (?:if|when|once|whenever) (?![^.;|,]*\b(?:buy|sell|exit|short|long|out|cover|close|leave|get|go)\b)/;
@@ -2503,6 +2512,24 @@ function askedAtOnce(heard: string): void {
     throw new Asked(
       waits,
       'the lab acts as soon as a rule is so, and does not wait from there. It counts time from when you got in, or in a row up to now',
+    );
+  const [sells] = SELLS_AFTER.exec(heard) ?? [];
+  if (sells !== undefined)
+    throw new Asked(
+      sells,
+      'the lab gets out as soon as a rule is so, and does not wait from there. It counts time from when you got in, or in a row up to now',
+    );
+  const [lastTrade] = LAST_TRADE.exec(heard) ?? [];
+  if (lastTrade !== undefined)
+    throw new Asked(
+      lastTrade,
+      'every trade in a test begins anew and knows nothing of the one before. Say how far it falls and in what time, as "falls 5% in a day"',
+    );
+  const [holds] = HOLDS_BEYOND.exec(heard) ?? [];
+  if (holds !== undefined)
+    throw new Asked(
+      holds,
+      'say each by itself: how long you hold it, as "hold 3 days", and what ends it, as "sell when it closes below the 20 EMA"',
     );
   const [whose] = STOP_IF.exec(heard) ?? [];
   if (whose !== undefined)
