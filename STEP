@@ -1,6 +1,7 @@
-globalThis.readBook=async()=>{
-const at="http://127.0.0.1:17560",venueId=(await (await fetch(at+'/venue')).json()).venue.id;
-const rd=async path=>(await (await fetch(at+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:{venueId,owner:user,subAccount:t.acc}})})).json()).value;
-const b=await kit.venueBook(user,rd);print('run subaccount',kit.bookLine(b));return b;
-};
+const ph=globalThis.ph;
+if(!ph)return;
+const check=async()=>{if(await ph.page.locator('.ai-words li').count())return;print('phone actions',(await ph.page.locator('.ai button').allTextContents()).map(x=>x.slice(0,50)).slice(0,10));};
+await check();await ph.page.reload();await ph.page.waitForTimeout(6000);await check();
+if(!await ph.page.locator('.ai-words li').count())await ph.snap('06-held');
+await globalThis.check('06-both');
 await globalThis.readBook();
