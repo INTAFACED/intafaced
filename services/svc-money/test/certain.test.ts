@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { hexOf, sure } from '@intafaced/feature-kit';
 import { MoneyUnanswered, toUnits, type MoneyPromise, type TakeAnswer, type Terms } from '@intafaced/money-contract';
 import { Dice, type ProviderOptions } from '@intafaced/pretend-chain';
@@ -111,6 +112,43 @@ it.each([FIRST, FIRST + 1, FIRST + 2])(
   },
 );
 
+// Catches: an end for good that is read from a node on the other branch, where the same number ended the other way.
+it.each(['paid', 'cancelled'] as const)(
+  'a payment that was %s stays that, whatever a node on the other branch shows of it',
+  async (really) => {
+    const s = await world({
+      mix: {
+        nodes: [
+          { name: 'fine', kind: 'fine' },
+          { name: 'left', kind: 'left' },
+        ],
+      },
+    });
+    s.provider.aim = () => ({ node: 'fine' });
+    const wallet = s.wallet();
+    s.give(wallet, '10');
+    const one = terms(s, '6');
+    expect((await s.door('people-pay').take({ userId: USER, wallet, takes: [one] })).ok).toBe(true);
+    const [pay, cancel] = [() => s.pay(wallet, one), () => s.cancel(wallet, one.nonce)];
+    await (really === 'paid' ? cancel : pay)();
+    await s.takeBack(1);
+    await (really === 'paid' ? pay : cancel)();
+    const read = () => s.door('people-pay').read({ userId: USER, wallet, key: one.key });
+    const fromTheOther = new Set(['eth_getLogs', 'eth_getBlockByHash']);
+    s.provider.aim = ({ method }) => ({ node: fromTheOther.has(method) ? 'left' : 'fine' });
+    for (const seconds of [0, 20, 200]) {
+      await s.network.pass(seconds);
+      for (let round = 0; round < 3; round++) await s.running.watch.look().catch(() => null);
+      expect(await read()).toMatchObject({ state: 'taken', why: null, fact: null });
+    }
+    s.provider.aim = () => ({ node: 'fine' });
+    await s.look();
+    expect(await read()).toMatchObject(
+      really === 'paid' ? { state: 'final', fact: { amount: '6' } } : { state: 'released', why: 'stopped', fact: null },
+    );
+  },
+);
+
 // Catches: a dollar promised twice, because a node with an old block says that a payment for later hasn’t begun yet.
 it('time never runs backwards, whichever node answers and whichever copy is asked', async () => {
   const s = await world({
@@ -187,10 +225,12 @@ it('the same question at two copies at once, with lines that are cut, has one an
         .door('people-pay', at, patience)
         .take({ userId: USER, wallet, takes: [one] })
         .catch(() => null);
-    // Some hang up in the middle of it.
-    const asked = Array.from({ length: 8 }, (_, i) => ask(i % 2 === 0 ? s.url : url, i < 4 ? 5 + turn * 20 * i : undefined));
-    // Money comes in while they are under way.
-    s.give(wallet, '10');
+    // One after the other, and some hang up in the middle of it. As soon as anybody has heard an answer, more money comes in.
+    const asked = Array.from({ length: 8 }, async (_, i) => {
+      await sleep(i * 25);
+      return ask(i % 2 === 0 ? s.url : url, i < 4 ? 5 + turn * 20 * i : undefined);
+    });
+    void Promise.any(asked.map(async (one) => sure(await one))).then(() => s.give(wallet, '10'));
     const said = (await Promise.all(asked)).filter((it) => it !== null);
     const last = sure(await ask(url));
     for (const it of said) expect(it.ok ? 'yes' : it.code).toBe(last.ok ? 'yes' : last.code);
