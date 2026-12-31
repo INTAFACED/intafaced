@@ -1,3 +1,12 @@
-const ph=t.ph??(t.ph=await home('phone'));
-await ph.page.goto('/pay');await ph.page.waitForTimeout(8000);
-print(ph.page.url());print((await ph.page.locator('body').innerText()).slice(0,700).replace(/\n+/g,' | '));print(await ph.snap('b-pay'));
+const P=await import(process.cwd()+'/tooling/life/parts.mjs');const w=t.w,ph=t.ph;
+await ph.page.goto('/home');await ph.page.waitForTimeout(3000);
+await ph.page.getByRole('button',{name:'Pay',exact:true}).first().click();await ph.page.waitForTimeout(6000);
+const can=t.can=async()=>(await ph.page.locator('.py-can').first().innerText({timeout:500}).catch(()=>'none')).replace(/\n+/g,' | ');
+print('phone before',await can(),ph.page.url());
+const reqs=t.reqs=[];ph.page.on('request',r=>{const u=r.url().replace(/^https?:\/\/[^/]+/,'').split('?')[0];if(!/\.(js|css|woff|png|webp|svg)/.test(u))reqs.push([Date.now(),u.slice(0,70)])});
+const was=await can();const s=P.LIFE.find(x=>x.name==='rent is set aside');await s.run(w);const at=Date.now();
+let ok=false;for(let i=0;i<100;i++){const is=await can();if(is!==was){print('phone changed ms after the laptop had it:',Date.now()-at,is);ok=true;break;}await ph.page.waitForTimeout(100);}
+if(!ok)print('no change in 10 s',await can());
+print(await ph.snap('c-phone'));
+const tally=async n=>{reqs.length=0;await ph.page.waitForTimeout(20000);const c={};for(const [,u] of reqs)c[u]=(c[u]||0)+1;print('20 s of '+n+':',reqs.length,JSON.stringify(c));};
+await tally('Pay');
