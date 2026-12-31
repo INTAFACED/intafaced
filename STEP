@@ -1,12 +1,6 @@
-await t.long('ETH', 1000, {}).catch((e) => print('long ' + String(e).slice(0, 200)));
 const p = await home('phone');
-await p.page.getByRole('button', { name: /^Ethereum/ }).first().click({ timeout: 8000 }).catch((e) => print(String(e).slice(0, 200)));
-await p.page.waitForTimeout(1500);
-const go = async (name) => { await p.page.getByRole('button', { name }).last().click({ timeout: 6000 }).catch((e) => print(String(name) + ' ' + String(e).slice(0, 200))); await p.page.waitForTimeout(1800); };
-await go('Tell me at a price'); await go('Indicator, funding, more');
-await p.snap('phone-more2');
-await go('1m'); await go('Goes above');
-const n = p.page.getByLabel('The number'); await n.fill('50'); 
-await go('Set the alert'); await p.page.waitForTimeout(1500);
-await p.snap('phone-set');
-return p.page.evaluate(() => [...document.querySelectorAll('.sh-body')].pop()?.innerText);
+await p.page.waitForTimeout(500);
+const own = await p.page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.innerText.replace(/\n/g, ' ')).filter((x) => /RSI|alert/i.test(x)));
+await p.snap('phone-next');
+await kit.price?.('ETH', '3020').catch?.((e) => print(String(e)));
+return { own, kit: Object.keys(kit) };
