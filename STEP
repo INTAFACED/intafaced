@@ -1,6 +1,0 @@
-globalThis.P = print;
-{
-const set = (a, x) => ask('anvil_setBalance',[a,'0x'+BigInt(Math.round(x*1e18)).toString(16)]);
-await calm(); await set(HEIR.address, 1); await raise(HEIR.page,'5000'); await hangs(HEIR,'30'); await busy(30); await HEIR.page.waitForTimeout(4000); await stopWatch(HEIR,'b3-heir-stops-on-a-busy-network'); P('B3', await txs(HEIR.address)); await calm();
-
-}
