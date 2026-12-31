@@ -1,1 +1,8 @@
-return (await page.locator('body').innerText()).slice(0,2500) + ' URL ' + page.url();
+const i = page.locator('.gr-sell input');
+await i.fill('Morning calls 50 a month');
+await page.waitForTimeout(500);
+await i.press('Enter');
+await page.waitForTimeout(5000);
+const txt = (await page.locator('.gr').first().innerText()).slice(0,1800);
+await t.snap('gp-link-page');
+return txt + ' URL ' + page.url();
