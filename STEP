@@ -1,11 +1,21 @@
-const T0=Date.now(); const el=()=>((Date.now()-T0)/1000).toFixed(1)+'s';
-const list=()=>page.evaluate(()=>{const i=[...document.querySelectorAll('input')].find(x=>x.offsetParent&&(x.getAttribute('role')==='combobox'||/search|ask/i.test(x.getAttribute('aria-label')||x.placeholder||'')));const d=i?.closest('dialog,[role=dialog],form')||i?.parentElement?.parentElement?.parentElement;return (i?.value??'none')+' => '+(d?.innerText??'').replace(/\s*\n\s*/g,' | ').slice(0,230)});
-print(String(await t.long('ETH',1000)).slice(0,60)); print(String(await t.long('BTC',500,{limit:48000,stop:47000})).slice(0,60)); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-const now=()=>page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter(e=>e.offsetParent!==null||e.open).map(x=>x.innerText.replace(/\s*\n\s*/g,' | ')).filter(Boolean).join(' || ').slice(0,330));
-for (const [wait] of [[0],[60],[250]]) {
-  await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.press('Control+a'); await page.keyboard.insertText('eth take half at 1800 and the rest at 2000'); await page.waitForTimeout(2500); print(el(),'A',await list());
-  await page.keyboard.press('Control+a'); await page.keyboard.insertText('move my buy order to 47500'); if(wait) await page.waitForTimeout(wait); await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
-  print(el(),'ENTER after',wait,'ms opened:',await now()); await t.snap('fast'+wait); await page.keyboard.press('Escape'); await page.waitForTimeout(400); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-}
-for (const q of ['move my buy order to 47500','see my real trades','this is weird']) { await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.press('Control+a'); await page.keyboard.insertText(q); await page.waitForTimeout(2500); print(el(),await list()); await page.keyboard.press('Escape'); await page.waitForTimeout(300); }
-print(kit.bookLine(await kit.venueBook(user)));
+const p = await open('phone');
+await p.go('/money/activity');
+const box = p.page.locator('.real-ask input');
+await box.waitFor({ state: 'visible', timeout: 15000 });
+await box.scrollIntoViewIfNeeded();
+const tell = async (width) => {
+  await p.page.setViewportSize({ width, height: 844 });
+  await box.scrollIntoViewIfNeeded();
+  return box.evaluate((e) => {
+    const s = getComputedStyle(e);
+    const c = document.createElement('canvas').getContext('2d');
+    c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    const gives = e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+    const was = [e.value, e.scrollWidth, e.clientWidth];
+    return JSON.stringify({ at: innerWidth, hint: e.placeholder, name: e.getAttribute('aria-label'), needs: Math.ceil(c.measureText(e.placeholder).width), gives, scroll: was });
+  });
+};
+print(await tell(390));
+print(await p.snap('real-390'));
+print(await tell(360));
+print(await tell(320));
