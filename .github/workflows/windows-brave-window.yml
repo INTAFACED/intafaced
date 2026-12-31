@@ -181,7 +181,7 @@ jobs:
           test -n "$rows"
           export INTAFACED_SANCTIONS_REGIONS="$rows"
           export INTAFACED_SANCTIONS_LIST_SOURCE="local-test:public-config-rows"
-          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-window.mjs ${{ matrix.machine }}
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-window.mjs ${{ matrix.machine }} ends
       - name: Keep the pictures of the TEST desk
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -447,7 +447,7 @@ serve('candidate');
   }
 }
 report('signed in');
-const spots = await attempt('measure', measure);
+const spots = process.argv[3] === 'ends' ? null : await attempt('measure', measure);
 for (const n of [1, 2]) if (spots) await attempt('trader', () => trader(`trader-${MACHINE}-signed-out-${n}`, spots));
 
 // The earlier question, one variable at a time: `brave-window.mjs <machine> ways`.
@@ -474,7 +474,7 @@ async function bare(guard) {
   await once(server, 'listening');
   const context = await start(own());
   try {
-    const page = context.pages()[0],
+    const page = context.pages()[0] ?? (await context.newPage()),
       loaded = [];
     if (guard) await page.route(ORDER, (r) => r.abort());
     for (let i = 0; i < 3; i++) {
@@ -522,7 +522,7 @@ async function braveAt(profile, url) {
   const run = async (fn, userGesture = false) =>
     (await send('Runtime.evaluate', { expression: `(${fn})()`, userGesture, returnByValue: true })).result?.value;
   const gone = async () => {
-    for (let i = 0; i < 20 && brave.exitCode === null && brave.signalCode === null; i++) await wait(250);
+    for (let i = 0; i < 100 && brave.exitCode === null && brave.signalCode === null; i++) await wait(250);
     const inTime = brave.exitCode !== null || brave.signalCode !== null;
     if (!inTime) spawn('taskkill', ['/PID', String(brave.pid), '/T', '/F'], { stdio: 'ignore' });
     ws.close();
@@ -553,13 +553,15 @@ const press = async (b) => {
 const kill = (b, ...force) => spawn('taskkill', ['/PID', String(b.brave.pid), '/T', ...force], { stdio: 'ignore' });
 const ENDS = {
   'nothing out, Brave killed': { out: false, end: (b) => kill(b, '/F') },
-  'watchlist out, its window closed, Brave killed': { shut: true, end: (b) => kill(b, '/F') },
+  'watchlist out, its window closed, Brave killed 8 s later': { shut: 8, end: (b) => kill(b, '/F') },
+  'watchlist out, its window closed, Brave killed 80 s later': { shut: 80, end: (b) => kill(b, '/F') },
   'watchlist out, desk loaded again': { again: true },
   'watchlist out, Brave quit': { end: (b) => void b.send('Browser.close') },
   'watchlist out, Windows closes every window': { end: (b) => kill(b) },
   'watchlist out, Brave killed': { end: (b) => kill(b, '/F') },
+  'watchlist out for 45 s, Brave killed': { sits: 45, end: (b) => kill(b, '/F') },
 };
-async function ended(way, { out = true, shut, again, end }, profile = own()) {
+async function ended(way, { out = true, sits = 8, shut, again, end }, profile = own()) {
   serve('candidate');
   let b = await braveAt(profile, DESK),
     inTime = null;
@@ -568,7 +570,7 @@ async function ended(way, { out = true, shut, again, end }, profile = own()) {
   const before = await b.run(panels);
   if (out) await press(b);
   // Brave writes what a page keeps to the disk a few seconds later.
-  await wait(8000);
+  await wait(sits * 1000);
   const during = await b.run(panels);
   assert.equal(during.watchlist, !out, 'the watchlist did not go out');
   if (shut) {
@@ -576,7 +578,9 @@ async function ended(way, { out = true, shut, again, end }, profile = own()) {
     const list = await fetch('http://127.0.0.1:9444/json/list').then((r) => r.json());
     const it = list.find((t) => t.type === 'page' && !t.url.startsWith(customerUrl));
     await fetch('http://127.0.0.1:9444/json/close/' + it.id);
-    await wait(8000);
+    await wait(1500);
+    report('CLOSED', { way, back: (await b.run(panels)).watchlist });
+    await wait(shut * 1000);
   }
   if (again) await b.send('Page.reload');
   else {
@@ -596,13 +600,14 @@ async function ended(way, { out = true, shut, again, end }, profile = own()) {
   await b.gone();
 }
 
-for (const guard of MACHINE % 2 ? [true, false] : [false, true]) await attempt('no app', () => bare(guard));
-const ends = Object.keys(ENDS);
-for (let i = 0; i < 3; i++) {
-  const way = ends[(MACHINE + i * 2) % ends.length];
-  await attempt(way, () => ended(way, ENDS[way]));
-}
+// `ends` only: the parts above have their answer.
+const plan = [
+  ['watchlist out, its window closed, Brave killed 8 s later', 'watchlist out, its window closed, Brave killed 80 s later'],
+  ['watchlist out, Windows closes every window', 'nothing out, Brave killed'],
+][MACHINE % 2];
+if (process.argv[3] !== 'ends') for (const guard of [true, false]) await attempt('no app', () => bare(guard));
+for (const way of plan) await attempt(way, () => ended(way, ENDS[way]));
 // Signed in, the desk is kept with the account as well.
-const mine = ['watchlist out, Brave quit', 'watchlist out, Brave killed'][MACHINE % 2];
+const mine = 'watchlist out for 45 s, Brave killed';
 await attempt(mine, () => ended(mine, ENDS[mine], signedIn));
 if (stopped) process.exitCode = 1;
