@@ -1,4 +1,4 @@
-await t.go('/money'); await page.waitForTimeout(3000);
-let b = await page.locator('body').innerText(); print(b.slice(0,1800));
-await t.snap('money-with-order');
-print(await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')).filter(x=>/cancel|take back|order|0\.002/i.test(x))));
+await page.getByRole('button',{name:/BTC-USDC buy/}).first().click(); await page.waitForTimeout(3000);
+let b = await page.locator('body').innerText(); print(b.slice(-1500));
+await t.snap('order-open');
+print(await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')).filter(x=>/cancel|take back|withdraw it|stop|back/i.test(x))));
