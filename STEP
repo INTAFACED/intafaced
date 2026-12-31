@@ -1,7 +1,6 @@
 t = await home('laptop'); page = t.page;
-await t.go('/'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Week',exact:true}).or(page.getByRole('tab',{name:'Week',exact:true})).or(page.getByRole('radio',{name:'Week'})).first().click(); await page.waitForTimeout(10000);
-await t.snap('week-laptop');
-print((await page.locator('main.desk').innerText()).replace(/\n+/g,' | ').slice(0,200));
-const p = await home('phone');
-for (const s of ['Day','Week']) { await p.page.getByRole('button',{name:s,exact:true}).or(p.page.getByRole('tab',{name:s,exact:true})).or(p.page.getByRole('radio',{name:s})).first().click(); await p.page.waitForTimeout(8000); print(s, (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,200)); await p.snap('span-'+s); }
+print(await t.close('BTC').catch(e=>'close: '+e.message.slice(0,200)));
+await t.go('/'); await page.getByText('Test an idea').first().click(); await page.waitForTimeout(3000);
+print((await page.locator('main.desk').innerText()).replace(/\n+/g,' | ').slice(0,900));
+print(await page.locator('main.desk textarea, main.desk input').evaluateAll(a=>a.map(e=>e.tagName+':'+(e.placeholder||e.getAttribute('aria-label')))));
+await t.snap('lab-empty');
