@@ -1,7 +1,16 @@
-await page.getByRole('button', { name: /Let it trade by itself/ }).first().click();
-await page.waitForTimeout(3000);
-await t.snap('gh-alone');
-const inputs = await page.locator('input:visible').evaluateAll((l) => l.map((i) => (i.getAttribute('aria-label') || i.labels?.[0]?.innerText || i.placeholder || i.id) + ' | ' + i.type));
-const all = await page.locator('body').innerText();
-const a = all.indexOf('Let it trade');
-return JSON.stringify(inputs) + '\n' + all.slice(Math.max(0, a - 200), a + 2500);
+const TAG='gh-';
+const yes = t.page.getByRole('button', { name: 'I know that is too little to go by' });
+if (await yes.isVisible().catch(() => false)) await yes.click();
+const boxes = [/^It gets/, /^One trade is worth/, /^Stop after losing in a day/, /^Stop after losing in all/].map((n) => t.page.getByRole('textbox', { name: n }).first());
+const CASES = { over: ['12000','500','100','500'], stopAll: ['2000','500','100','2500'], two: ['12000','500','100','13000'], tradeBig: ['1000','2000','100','500'], emptyThenWrong: ['12000','', '100','500'], small: ['2000','1','100','500'], right: ['2000','500','100','500'] };
+const out = [];
+const go = t.page.getByRole('button', { name: 'Let it trade', exact: true }).last();
+for (const [name, values] of Object.entries(CASES)) {
+  for (const [i, v] of values.entries()) await boxes[i].fill(v);
+  await t.page.waitForTimeout(700);
+  await go.scrollIntoViewIfNeeded().catch(() => {});
+  const lines = (await t.page.locator('body').innerText()).split('\n').filter((l) => /^Change “|Still missing|Nothing trades before|amounts are yours|Say yes|free\.|it gets\.|Less than|More than|At least|fund/i.test(l));
+  out.push(name + ' ' + values.join('/') + ' disabled=' + (await go.isDisabled()) + ' :: ' + lines.join(' | '));
+  await t.snap(TAG + name);
+}
+return out.join('\n');
