@@ -7,7 +7,11 @@ const { origin, tools, invite, words } = settings;
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const pairing = publicKey.export({ format: 'jwk' }).x;
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-const match = [...pairing.slice(0, 6)].map((c) => words[alphabet.indexOf(c)]).join(' ');
+const match = pairing
+  .slice(0, 6)
+  .split('')
+  .map((c) => words[alphabet.indexOf(c)])
+  .join(' ');
 const answer = (data, isError = false) => ({ content: [{ type: 'text', text: JSON.stringify(data) }], isError });
 let last = 0;
 async function ask(call) {

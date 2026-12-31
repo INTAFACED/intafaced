@@ -10,7 +10,11 @@ const words = (
 ).split(' ');
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 export function matching(code: string): string {
-  return [...code.slice(0, 6)].map((c) => words[alphabet.indexOf(c)]).join(' ');
+  return code
+    .slice(0, 6)
+    .split('')
+    .map((c) => words[alphabet.indexOf(c)])
+    .join(' ');
 }
 const descriptions = {
   test: 'Prepare one 90-day test in Lab. The owner confirms before testing.',
