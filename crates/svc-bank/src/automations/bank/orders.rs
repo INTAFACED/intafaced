@@ -17,7 +17,7 @@ use service_kit::time::Instant;
 /// day, or comes back every month, is a bill and counts with those. What it looks at never changes.
 pub(crate) const GOES_NOW: &str = "(p.source='new' AND p.times=1 AND o.due_ms<=floor(extract(epoch from b.set_up_at)*1000)::int8+86400000)";
 fn select() -> String {
-    format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{GOES_NOW},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan)
+    format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{GOES_NOW},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
@@ -42,6 +42,9 @@ struct Order {
     sent: bool,
     goes_now: bool,
     reference: Option<String>,
+    label: Option<String>,
+    left: Option<i64>,
+    arrived: Option<i64>,
 }
 fn over_the_day(e: &Refusal) -> bool {
     matches!(e, Refusal::Bank(b) if b.row.code == OVER_THE_DAY)
@@ -67,6 +70,9 @@ impl Order {
             sent: r.get(15),
             goes_now: r.get(16),
             reference: r.get(17),
+            label: r.get(18),
+            left: r.get(19),
+            arrived: r.get(20),
         }
     }
     fn amount(&self) -> Amount {
@@ -95,6 +101,17 @@ impl Order {
             ("times", Json::str(self.times.to_string())),
         ]);
         let main = AccountRef::main(&self.user, "USDC");
+        if let Json::Object(fields) = &mut view {
+            for (key, value) in [
+                ("billLabel", self.label.clone()),
+                ("leftMs", self.left.map(|t| t.to_string())),
+                ("arrivedMs", self.arrived.map(|t| t.to_string())),
+            ] {
+                if let Some(value) = value {
+                    fields.push((key.to_owned(), Json::str(value)));
+                }
+            }
+        }
         if let Some(reference) = &self.reference
             && let Json::Object(fields) = &mut view
         {
@@ -135,10 +152,13 @@ impl Order {
         };
         super::in_tx(d.store(), |tx| {
             tx.execute(
-                "UPDATE bank.bank_orders SET stage=$2,retry_ms=$3 WHERE id=$1::text::uuid",
-                &[&self.id, &stage, &retry],
+                "UPDATE bank.bank_orders SET stage=$2,retry_ms=$3,left_ms=COALESCE(left_ms,$4),arrived_ms=COALESCE(arrived_ms,$5) WHERE id=$1::text::uuid",
+                &[&self.id, &stage, &retry,&self.left,&self.arrived],
             )
             .map_err(|e| pg(&e))?;
+            if stage == "cancelled" && self.reference.is_some() {
+                tx.execute("UPDATE bank.received_invoices SET cancelled=true WHERE plan=$1::text::uuid AND user_id=$2",&[&self.plan,&self.user]).map_err(|e|pg(&e))?;
+            }
             let n=tx.execute("UPDATE bank.dated_bills SET stage=$2,receipt=CASE WHEN $2='paid' THEN id::text END WHERE bank_routed AND id=$1::text::uuid AND user_id=$3",&[&self.id,&bill,&self.user]).map_err(|e|pg(&e))?;
             if n != 1 {
                 return Err(invalid());
@@ -201,6 +221,9 @@ impl Order {
                 return self.save(d, "review");
             }
             may_pay(d, &self.user)?;
+            if self.label.is_some() {
+                crate::automations::pay_yourself::bills::may_send(d, &self.user, self.amount())?;
+            }
             // After a restart that forgot, what was set aside lies there again without its old move.
             let there = held.balance(&reserve.to, d.now()).amount == Some(reserve.amount);
             match if there { Ok(()) } else { post(&reserve) } {
@@ -240,6 +263,9 @@ impl Order {
                 return self.save(d, "review");
             }
             may_pay(d, &self.user)?;
+            if self.label.is_some() {
+                crate::automations::pay_yourself::bills::may_send(d, &self.user, self.amount())?;
+            }
             let mut request = Json::obj([
                 ("op", Json::str("submit")),
                 ("ref", Json::str(&self.id)),
@@ -272,6 +298,19 @@ impl Order {
             || (self.stage == "on_way" && next == "accepted")
         {
             return self.save(d, "review");
+        }
+        // Only the partner knows when money left and arrived. A retry or a later lookup cannot move those times.
+        if let Some(Json::Array(events)) = answer.get("events") {
+            let time = |state: &str| {
+                events
+                    .iter()
+                    .find(|e| field(e, "state").ok() == Some(state))
+                    .and_then(|e| e.get("at"))
+                    .and_then(Json::as_whole)
+                    .filter(|at| *at > 0)
+            };
+            self.left = self.left.or_else(|| time("on_way"));
+            self.arrived = self.arrived.or_else(|| time("arrived"));
         }
         if matches!(next, "returned" | "stopped") {
             post(&back)?;

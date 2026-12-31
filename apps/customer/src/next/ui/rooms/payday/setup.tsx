@@ -1,5 +1,5 @@
 import { useState, type JSX, type RefObject } from 'react';
-import { utcDay } from '../../../../shared/time.ts';
+import { clockTime, dayDate, utcDay } from '../../../../shared/time.ts';
 import { cmp, sub } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
@@ -68,7 +68,7 @@ export function NextBill({ setup, day, ...choice }: Choice & { setup: Setup; day
     <div className="pd-step">
       <p>
         <strong>
-          {choice.name} · next due {date} UTC
+          {choice.name} · next due {dayDate(date + 'T00:00:00Z')}, {clockTime(date + 'T00:00:00Z')}
         </strong>
         {' · '}
         {same ? (

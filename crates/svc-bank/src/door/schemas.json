@@ -4212,7 +4212,8 @@
         ["cadence", 499],
         ["source", 503],
         ["reference", 505],
-        ["previousInvoice", 505]
+        ["previousInvoice", 505],
+        ["billLabel", 507]
       ]
     },
     {
@@ -4237,6 +4238,23 @@
         {
           "k": "max_length",
           "n": 48
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 508
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 60
         }
       ]
     }

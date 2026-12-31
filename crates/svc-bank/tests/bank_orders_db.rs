@@ -340,6 +340,9 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
         let receipt = paid();
         assert_eq!(text(&receipt, "stage"), state);
         assert_eq!(text(&receipt, "reference"), "C-44");
+        let left = text(&receipt, "leftMs").parse::<i64>().unwrap();
+        let arrived = text(&receipt, "arrivedMs").parse::<i64>().unwrap();
+        assert_eq!(arrived - left, 20_000);
         assert_eq!(text(&receipt, "id"), plan);
     }
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
@@ -497,4 +500,90 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &month).ok();
     k.door.run_bank_orders().unwrap();
     assert_eq!(k.bus.sent().len(), before + 1);
+}
+
+#[test]
+fn a_named_bill_holds_one_amount_until_cancelled_and_the_same_invoice_can_be_reviewed_again() {
+    let bank = PretendBank::start();
+    let Some(mut k) = with_settings(Opts::default(), bank.settings()) else {
+        return;
+    };
+    k.door = k.door.with_transfers(Wiring {
+        recipients: Box::<MemoryIdentity>::default(),
+        lock: Box::<MemoryIdentity>::default(),
+        bus: Box::new(k.bus.clone()),
+        ..Wiring::none()
+    });
+    k.money().fund(HOLDER, None, "USDC", "2000");
+    let payee = uuid();
+    call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.save",
+        &Json::obj([
+            ("id", Json::str(&payee)),
+            ("country", Json::str("US")),
+            ("name", Json::str("Test Apartment")),
+            ("account", Json::str("0000000001")),
+            ("bank", Json::str("000000000")),
+        ]),
+    )
+    .ok();
+    let now = k.door.now().0;
+    let first = now + 3_600_000;
+    let send = |id: &str, name: &str, reference: &str, previous: &str| {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.schedule",
+            &Json::obj([
+                ("id", Json::str(id)),
+                ("payee", Json::str(&payee)),
+                ("minor", Json::str("120001")),
+                ("currency", Json::str("USD")),
+                ("fee", Json::str("0")),
+                ("debit", Json::str("120001")),
+                ("cadence", Json::str("once")),
+                ("times", Json::str("1")),
+                ("source", Json::str("bill")),
+                ("firstMs", Json::str(first.to_string())),
+                ("billLabel", Json::str(name)),
+                ("reference", Json::str(reference)),
+                ("previousInvoice", Json::str(previous)),
+            ]),
+        )
+    };
+    let id = uuid();
+    for _ in 0..2 {
+        let held = send(&id, "Rent", "JAN-1", "first").ok();
+        assert_eq!(text(&held, "stage"), "reserved");
+        assert_eq!(text(&held, "billLabel"), "Rent");
+        assert!(text(&held, "leavesMs").parse::<i64>().unwrap() >= now + 86_400_000);
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "799.99");
+    }
+    assert_ne!(send(&id, "Other", "JAN-1", "first").0, 200);
+    assert_ne!(send(&uuid(), "rent", "JAN-2", &id).0, 200);
+    for _ in 0..2 {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.cancel",
+            &Json::obj([("id", Json::str(&id))]),
+        )
+        .ok();
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "2000");
+    }
+    assert_eq!(
+        text(&send(&id, "Rent", "JAN-1", "first").ok(), "stage"),
+        "cancelled"
+    );
+    let next = uuid();
+    assert_eq!(
+        text(&send(&next, "Rent", "JAN-1", &id).ok(), "stage"),
+        "reserved"
+    );
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "799.99");
 }
