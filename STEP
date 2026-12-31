@@ -1,3 +1,11 @@
-await page.waitForTimeout(75000);
-await t.snap('after-4h-later');
-return (await page.locator('.panel.scanner').first().innerText()).replace(/\n/g,' ').slice(0,500);
+const sc = page.locator('.panel.scanner').first();
+await sc.getByRole('button',{name:'4h',exact:true}).or(sc.getByRole('tab',{name:'4h',exact:true})).first().click();
+await page.waitForTimeout(5000);
+await t.snap('oi-4h');
+const a = (await sc.innerText()).replace(/\n/g,' ').slice(0,450);
+const title = await sc.locator('[title^="Contracts open since"]').first().getAttribute('title').catch(e=>e.message.slice(0,80));
+await sc.getByRole('button',{name:'24h',exact:true}).or(sc.getByRole('tab',{name:'24h',exact:true})).last().click();
+await page.waitForTimeout(5000);
+await t.snap('oi-24h');
+const b = (await sc.innerText()).replace(/\n/g,' ').slice(0,450);
+return '4h: '+a+'\n'+title+'\n24h: '+b;
