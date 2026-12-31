@@ -11,10 +11,10 @@ export function usePay(): Pay | null {
   const pay = usePlug().pay;
   return useKnown(pay?.here) ? pay! : null;
 }
-/** What asks for an answer of theirs, and what was pressed here and never sent. */
+/** What asks for an answer of theirs, what a freeze kept back, and what was pressed here and never sent. */
 export function useAsksMe(): readonly PayItem[] {
   const pay = usePlug().pay,
-    asked = (useKnown(pay?.items) ?? []).filter(needsMe);
+    asked = (useKnown(pay?.items) ?? []).filter((x) => needsMe(x) || x.state === 'not paid');
   return [...asked, ...(useKnown(pay?.elsewhere) ?? []).filter((x) => x.cut)];
 }
 /**

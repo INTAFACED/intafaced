@@ -106,9 +106,10 @@ export const paymentStateSchema = z.enum([
 export type PaymentState = z.infer<typeof paymentStateSchema>;
 
 /**
- * Why it isn't on its way although it is signed. It goes on by itself once that is over, until `payBefore`.
+ * Why it isn't on its way although it is signed.
  *
- * - `frozen`: whoever pays froze their account, and it was never handed to the network. Nothing was sent.
+ * - `money`, `service`: it goes on by itself once that is over, until `payBefore`.
+ * - `frozen`: its time hasn't come, and whoever pays has frozen their account. What comes due before they are back doesn't go (`heldBack`).
  * - `left_before_freeze`: they froze it after it had been handed to the network. It can't be called back and can still arrive.
  */
 export const waitsForSchema = z.enum(['money', 'service', 'frozen', 'left_before_freeze']);
@@ -129,6 +130,15 @@ export const paymentSchema = z.object({
    */
   changed: changeSchema.nullable(),
   waitsFor: waitsForSchema.nullable(),
+  /**
+   * For whoever pays: it was due while their account was frozen, so nothing was sent, and it never goes by itself. Until `payBefore` they can pay it with
+   * a new yes (`sign` with `payNow`), or leave it.
+   */
+  heldBack: z.literal(true).optional(),
+  /** For whoever pays, of one time of a repeat: it was held back and they paid it with a new yes. So it stands by itself too, and its repeat goes on. */
+  paidLate: z.literal(true).optional(),
+  /** For whoever pays, of one time of a repeat: it can be taken from then on. */
+  startsAt: instantSchema.optional(),
   /** For an ask or a share, seen by the one who asked: how often they were reminded, and when they can be again. Null: not again. */
   reminders: z.object({ count: z.number().int(), nextAt: instantSchema.nullable() }).nullable(),
   bill: z.object({ id: idSchema, title: z.string() }).nullable(),
@@ -190,7 +200,7 @@ export const repeatToSignSchema = z.object({ repeat: repeatSchema, paidTo, toSig
  * - `open`: it can be collected.
  * - `leaving`: somebody is collecting it or it goes back, in no block that nothing can change. `goes` says which. Not certain yet.
  * - `collected`, `returned`: over for good.
- * - `missed`: it never went in, for good.
+ * - `missed`: it never went in. With `heldBack` its sender's account was frozen, and it never does.
  * - `unclear`: we can't see the network right now.
  */
 export const linkSchema = z.object({
@@ -212,6 +222,8 @@ export const linkSchema = z.object({
   /** For its sender: the address of its key. Its number follows from it, so the app can hold what takes it back against this very link. */
   claimKey: addressSchema.nullable(),
   waitsFor: waitsForSchema.nullable(),
+  /** For its sender: their account was frozen before it went in. Another one takes its place, if they still want it. */
+  heldBack: z.literal(true).optional(),
   /** From then on nobody can collect it, and it goes back by itself. */
   openUntil: instantSchema,
   transaction: transactionSchema.nullable(),

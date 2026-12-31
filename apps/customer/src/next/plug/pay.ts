@@ -101,6 +101,8 @@ export type PayState =
   | 'stopped'
   /** It didn't go, and it can't any more. */
   | 'never left'
+  /** It was due while their account was frozen, and it never goes by itself. Until `ends` they can pay it now (`finish`), or leave it. */
+  | 'not paid'
   /**
    * Nothing has left, because the service hasn't got it. `ends` says until when the first try can still come in. Null: it can't, the door turned it
    * away. The only state in which trying it again is offered, and that is always the same payment.
@@ -117,7 +119,7 @@ export type PayState =
   | 'back'
   | 'runs'
   | 'ended';
-/** `drop`: puts one away that was never signed (`cut`). `yes`: opens the review of paying it. `again`: `Pay.again`. `finish`: opens the review of the same payment, that was made on another device. `no for good`: they can't ask this person again. */
+/** `drop`: puts one away that was never signed (`cut`). `yes`: opens the review of paying it. `again`: `Pay.again`. `finish`: opens the review of the same payment, that was made on another device or kept back in a freeze. `no for good`: they can't ask this person again. */
 export type PayAct = 'yes' | 'no' | 'no for good' | 'remind' | 'take back' | 'stop' | 'again' | 'finish' | 'drop';
 /** One thing between people, from the first second to the last. */
 export interface PayItem {
@@ -141,10 +143,12 @@ export interface PayItem {
   /** Pressed in this browser, and the page went before it was signed. So nothing of it was sent, and nothing can come of it. */
   cut?: true;
   /**
-   * Why it isn't on its way although it is signed. `frozen`: they froze their account, and it was never handed to the network. `left_before_freeze`: it
-   * was, and can still arrive.
+   * Why it isn't on its way although it is signed. `frozen`: its time hasn't come, and they have frozen their account. `left_before_freeze`: it was handed
+   * to the network before that, and can still arrive.
    */
   waits: 'money' | 'service' | 'frozen' | 'left_before_freeze' | null;
+  /** It didn't go because their account was frozen, whatever became of it since. */
+  heldBack?: true;
   /** While it stops: how many minutes that usually takes on this network, from the network itself. Not known: it isn't there. */
   settles?: number;
   /** Until when: an ask can be paid, a link can be collected. */
@@ -160,8 +164,8 @@ export interface PayItem {
   mine?: Dec;
   got?: Dec;
   every?: Every;
-  /** For a repeat: each time, in order, and `waits` where a frozen account keeps it back. */
-  each?: readonly { at: Time; state: PayState; waits?: 'frozen' }[];
+  /** For a repeat: each time, in order. One that a freeze kept back is an item of its own as well. */
+  each?: readonly { at: Time; state: PayState; waits?: 'frozen'; heldBack?: true }[];
   /** For a link that can still be collected, in the browser it was made in. Null: it was made in another one, and only that one has it. */
   url?: string | null;
 }

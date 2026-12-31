@@ -6,7 +6,17 @@ import type { Db } from './db.js';
 import { FROZEN, pausedNow } from './freeze.js';
 import { sumOf, toAmount } from './money.js';
 import { otherPerson } from './people.js';
-import { linkRowId, linksWhere, paymentId, paymentsWhere, type LinkRow, type LinkView, type PaymentRow, type PaymentView } from './rows.js';
+import {
+  isHeld,
+  linkRowId,
+  linksWhere,
+  paymentId,
+  paymentsWhere,
+  type LinkRow,
+  type LinkView,
+  type PaymentRow,
+  type PaymentView,
+} from './rows.js';
 
 const iso = (seconds: bigint): string => new Date(Number(seconds) * 1000).toISOString();
 export const DAY_MS = 86_400_000;
@@ -34,14 +44,11 @@ export function stateOf(app: App, p: PaymentView): PaymentState {
 export const nextReminder = (p: PaymentView): Date | null =>
   p.outcome !== null || p.is_signed || p.reminders >= MOST_REMINDERS ? null : new Date((p.reminded_at ?? p.created_at).getTime() + DAY_MS);
 
-type Tried = Pick<PaymentRow, 'problem' | 'sent_tx' | 'asked_signature'>;
-/** It was about to go when we learned that its owner froze their account, and it was never handed to the network before. */
-export const stayed = ({ problem, sent_tx }: Pick<Tried, 'problem' | 'sent_tx'>): boolean => problem === FROZEN && sent_tx === null;
+type Tried = Pick<PaymentRow, 'problem' | 'asked_signature'>;
 const waiting = (row: Tried, app: App): Payment['waitsFor'] =>
+  // What hadn't gone yet was kept back, and doesn't wait for anything any more.
   row.problem === FROZEN
-    ? stayed(row)
-      ? 'frozen'
-      : 'left_before_freeze'
+    ? 'left_before_freeze'
     : row.problem === 'money'
       ? 'money'
       : row.problem !== null || row.asked_signature !== null || app.sends !== 'on'
@@ -52,18 +59,20 @@ const SOON_SECONDS = 60n;
 
 interface Reader {
   readonly me: string;
-  /** They have frozen their account now. What is still to come says so before its time, and what is due once it was held back. */
+  /** They have frozen their account now. What is still to come says so before its time. */
   readonly frozen?: boolean;
 }
 export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Reader): Payment {
   const state = stateOf(app, p);
   const [pays, asked] = [p.from_user === me, p.kind === 'ask' || p.kind === 'share'];
   const nextAt = nextReminder(p);
+  // One time of a repeat goes with all the others, until it was kept back: from then on it is a payment of its own.
+  const alone = p.repeat_id === null || p.held_at !== null;
   const can: Payment['can'] = [];
-  if (state === 'to_sign' && pays && p.repeat_id === null) can.push('sign');
+  if (state === 'to_sign' && pays && alone) can.push('sign');
   if (state === 'asked') can.push(...(pays ? (['pay', 'decline'] as const) : (['withdraw'] as const)));
   if (state === 'asked' && !pays && nextAt !== null && nextAt.getTime() <= Date.now()) can.unshift('remind');
-  if (['sending', 'planned'].includes(state) && pays && p.repeat_id === null) can.push('stop');
+  if (['sending', 'planned'].includes(state) && pays && alone) can.push('stop');
   return {
     id: paymentId(p, me),
     kind: p.kind,
@@ -85,6 +94,9 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
           : frozen && state === 'planned' && p.sent_tx === null && p.valid_after > (app.head?.time ?? 0n) + SOON_SECONDS
             ? 'frozen'
             : null,
+    ...(pays && isHeld(p) && p.outcome !== 'declined' && p.outcome !== 'withdrawn' ? { heldBack: true as const } : {}),
+    ...(pays && p.repeat_id !== null && p.held_at !== null && !isHeld(p) ? { paidLate: true as const } : {}),
+    ...(pays && p.repeat_id !== null ? { startsAt: iso(p.valid_after + 1n) } : {}),
     reminders: asked ? { count: p.reminders, nextAt: pays ? null : (nextAt?.toISOString() ?? null) } : null,
     bill: p.bill_given !== null && p.bill_title !== null ? { id: p.bill_given, title: p.bill_title } : null,
     // Whoever is paid sees the payment, and not how often more of them were promised.
@@ -138,7 +150,10 @@ export function repeatOf(app: App, repeat: RepeatRow, { rows, frozen = false }: 
   const payments = [...rows].sort((a, b) => (a.place ?? 0) - (b.place ?? 0));
   const [first] = payments;
   if (!first) throw new Error('a repeat without payments');
-  const [over, signed] = [payments.every((p) => p.outcome !== null), payments.some((p) => p.is_signed || p.seen !== null)];
+  const [over, signed] = [
+    payments.every((p) => p.outcome !== null),
+    payments.some((p) => p.is_signed || p.seen !== null || p.held_at !== null),
+  ];
   const state: Repeat['state'] = over
     ? repeat.stop_asked_at !== null
       ? 'stopped'
@@ -189,7 +204,9 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
   const state: Link['state'] =
     l.outcome ??
     (!l.is_signed && l.seen === null
-      ? 'to_sign'
+      ? isHeld(l)
+        ? 'missed'
+        : 'to_sign'
       : !sees(app)
         ? 'unclear'
         : l.seen === null && l.back_signature === null
@@ -197,13 +214,7 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
           : leaving || over
             ? 'leaving'
             : 'open');
-  const [collects, held] = [l.collector === me && !back, l.collect_signature !== null && !back && l.seen === 'open' && stayed(l)];
-  const waitsHere = (): Link['waitsFor'] => {
-    // What goes back isn't held back.
-    const it = waiting(back && l.problem === FROZEN ? { ...l, problem: null } : l, app);
-    // Somebody had signed for it, so it had been in the contract, until the network took that block back.
-    return it === 'frozen' && state === 'sending' && l.collect_signature !== null ? 'left_before_freeze' : it;
-  };
+  const collects = l.collector === me && !back;
   const knows = mine || collects;
   return {
     id: linkRowId(l, me),
@@ -222,14 +233,19 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
         : null,
     collectedAt: knows && !back && l.seen === 'collected' ? (l.collected_at?.toISOString() ?? null) : null,
     claimKey: mine ? l.claim_key : null,
-    waitsFor: mine && (state === 'sending' || state === 'leaving') ? waitsHere() : null,
+    // What goes back isn't kept by a freeze.
+    waitsFor:
+      mine && (state === 'sending' || state === 'leaving')
+        ? waiting(back && l.problem === FROZEN ? { ...l, problem: null } : l, app)
+        : null,
+    ...(mine && isHeld(l) ? { heldBack: true as const } : {}),
     openUntil: iso(l.expires),
     // It leads to the wallets of both.
     transaction: knows ? transactionOf(app, l.seen_tx) : null,
     can: mine
       ? state === 'to_sign'
         ? ['sign']
-        : state === 'open' || state === 'sending' || (state === 'leaving' && held)
+        : state === 'open' || state === 'sending'
           ? ['take_back']
           : []
       : state === 'open'

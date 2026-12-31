@@ -4,7 +4,7 @@ import { claimCall, giveBackCall, openCall, takeBackCall } from '@intafaced/pers
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import type { App } from './app.js';
 import type { Db } from './db.js';
-import { FROZEN, pausedNow, UNASKED } from './freeze.js';
+import { FROZEN, isOverdue, pauseNow, UNASKED } from './freeze.js';
 import type { Head, Network, Terms, Trace } from './network.js';
 import { linkTermsOf, termsOf, type LinkRow, type PaymentRow } from './rows.js';
 
@@ -27,6 +27,16 @@ interface Steps {
   readonly write: (tx: Hex) => Promise<boolean>;
   readonly sent: () => PromiseLike<unknown>;
   readonly fail: (why: string) => Promise<void>;
+}
+/** Something that takes somebody's money out, for the moment before it goes. */
+interface Leaving {
+  /** Since when it could have gone. */
+  readonly due: Date;
+  /** What we handed in for it last. */
+  readonly tx: Hex | null;
+  readonly say: (problem: string) => PromiseLike<unknown>;
+  /** Drops the signature, so that nothing goes without a new yes. Nothing comes back when something else has happened to it meanwhile. */
+  readonly keep: () => PromiseLike<readonly unknown[]>;
 }
 class TurnLost extends Error {
   constructor() {
@@ -223,12 +233,20 @@ export class Watch {
     if (!app.links) await this.makeVault(relayer, still);
     // Once nobody answers, nobody is asked again in this round, so that what may go out without asking isn't kept waiting.
     let silent = false;
-    const mayLeave = async (owner: string, say: (problem: string) => PromiseLike<unknown>): Promise<boolean> => {
-      const paused = silent ? UNASKED : await pausedNow(app, owner);
-      silent = paused === UNASKED;
-      if (paused !== null) await say(paused);
-      return paused === null;
+    const mayLeave = async (owner: string, { due, tx, say, keep }: Leaving): Promise<boolean> => {
+      const pause = silent ? null : await pauseNow(app, owner);
+      silent = pause === null;
+      if (pause === null) return (await say(UNASKED), false);
+      if (!isOverdue(pause, due)) return true;
+      const isOut = tx === null ? false : await network.isUnderWay(tx).catch(() => null);
+      if (isOut === false && (await keep()).length === 1) return false;
+      // It had left before, or nobody can say that it hadn't. While they are away we do nothing more for it.
+      if (pause.now || isOut !== true) return (await say(pause.now ? FROZEN : 'network'), false);
+      return true;
     };
+    /** When a time on the network's clock was by ours. A clock that runs ahead was there earlier than it says, and one that stands still wasn't later. */
+    const since = (time: bigint, signed: Date | null): Date =>
+      new Date(Math.max(signed?.getTime() ?? 0, Math.min(Number(time) * 1000, Date.now() - Number(head.time - time) * 1000)));
     const payments = await sql<PaymentRow[]>`
       SELECT * FROM payments WHERE outcome IS NULL AND seen IS NULL AND (signature IS NOT NULL OR stop_signature IS NOT NULL) AND valid_before > ${head.time} AND ${due}
         AND (stop_signature IS NOT NULL OR valid_after < ${head.time}) ORDER BY signed_at LIMIT 50`;
@@ -244,7 +262,18 @@ export class Watch {
         { to: network.at.token, data },
         {
           still,
-          may: async () => stops !== null || mayLeave(p.from_user, say),
+          may: async () =>
+            stops !== null ||
+            mayLeave(p.from_user, {
+              due: since(p.valid_after, p.signed_at ?? p.created_at),
+              tx: p.sent_tx,
+              say,
+              keep: () => sql`
+                UPDATE payments SET signature = NULL, signed_at = NULL, held_at = now(),
+                  held_no = CASE WHEN promised_at IS NOT NULL THEN coalesce(held_no, take_no, 0) END, sent_tx = NULL, sent_at = NULL, problem = NULL
+                WHERE id = ${p.id} AND signature = ${p.signature} AND sent_tx IS NOT DISTINCT FROM ${p.sent_tx} AND stop_asked_at IS NULL AND seen IS NULL
+                  AND outcome IS NULL RETURNING id`,
+            }),
           // Never a payment that was stopped a moment ago: this row says so before anything goes out.
           write: async (tx) =>
             (
@@ -270,7 +299,24 @@ export class Watch {
         sql`UPDATE links SET sent_at = now(), problem = ${problem} WHERE id = ${l.id} AND outcome IS NULL AND (back_signature IS NOT NULL) = ${back}`;
       await this.submit(relayer, what, {
         still,
-        may: async () => !what.leaves || mayLeave(l.owner, say),
+        may: async () =>
+          !what.leaves ||
+          mayLeave(l.owner, {
+            due: (l.seen === null ? l.signed_at : l.collect_at) ?? l.created_at,
+            tx: l.sent_tx,
+            say,
+            keep: () =>
+              l.seen === null
+                ? sql`
+                    UPDATE links SET signature = NULL, signed_at = NULL, held_at = now(), sent_tx = NULL, sent_at = NULL, problem = NULL
+                    WHERE id = ${l.id} AND signature = ${l.signature} AND sent_tx IS NOT DISTINCT FROM ${l.sent_tx} AND collect_signature IS NULL
+                      AND back_signature IS NULL AND seen IS NULL AND outcome IS NULL RETURNING id`
+                : // The money stays in the link. Whoever has it can sign for it anew once its sender is back.
+                  sql`
+                    UPDATE links SET collect_to = NULL, collect_signature = NULL, collect_at = NULL, sent_tx = NULL, sent_at = NULL, problem = NULL
+                    WHERE id = ${l.id} AND collect_signature = ${l.collect_signature} AND sent_tx IS NOT DISTINCT FROM ${l.sent_tx} AND seen = 'open'
+                      AND outcome IS NULL RETURNING id`,
+          }),
         // Never one that was taken back a moment ago.
         write: async (tx) =>
           (

@@ -4,13 +4,13 @@ import type { Address } from 'viem';
 import type { App } from './app.js';
 import { sees } from './app.js';
 import { transact, type Db } from './db.js';
-import { awake, FROZEN } from './freeze.js';
+import { awake, FROZEN, heldBack } from './freeze.js';
 import { hashOf, idFrom, nonceOf, ownId } from './ids.js';
 import { sumOf, toUnits } from './money.js';
 import { signedBy } from './network.js';
 import { askee, nameChanged, otherPerson, payee, remember, walletOf, type Row, type Who } from './people.js';
 import { onePersonAtATime, seenNow, withMoney } from './purse.js';
-import { isStill, paymentId, paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
+import { isHeld, isStill, paymentId, paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
 import { billOf, DAY_MS, MOST_REMINDERS, nextReminder, paymentOf, type BillRow } from './views.js';
 
 export type Wallet = Row & { readonly wallet: Address };
@@ -103,9 +103,10 @@ async function fromTheirWallet(app: App, who: Who, row: PaymentView): Promise<Pa
   await app.sql`UPDATE payments SET from_wallet = ${wallet} WHERE id = ${row.id} AND NOT is_signed AND seen IS NULL AND outcome IS NULL AND to_wallet <> ${wallet}`;
   return iPay(app, who, paymentId(row, who.id));
 }
+/** One time of a repeat isn't theirs to pay alone, until a freeze kept it back. */
 async function iPay(app: App, who: Who, id: string): Promise<PaymentView> {
   const row = await mine(app, who, id);
-  if (row.from_user !== who.id || row.repeat_id !== null) throw notFound();
+  if (row.from_user !== who.id || (row.repeat_id !== null && row.held_at === null)) throw notFound();
   return row;
 }
 const answer = async (app: App, who: Who, id: string): Promise<Payment> => paymentOf(app, await mine(app, who, id), { me: who.id });
@@ -161,7 +162,8 @@ export async function wordsFor(
   open(app, row);
   await awake(app, who.id);
   await lookedAt(app, [row], saw);
-  if (!savingsFirst) await withMoney(app, { id: who.id, wallet: row.from_wallet }, (_, enough) => enough(BigInt(row.units)));
+  if (!savingsFirst)
+    await withMoney(app, { id: who.id, wallet: row.from_wallet }, (_, enough) => enough(BigInt(row.units), keptFor([row])));
   return { payment, paidTo, toSign: [{ id: payment.id, typedData: app.network.payData(termsOf(row)) }] };
 }
 /** Nobody gets the words for paying somebody else than they think: who has the name now is shown first, whoever typed or asked. */
@@ -177,6 +179,9 @@ function open(app: App, row: PaymentRow): void {
   if (row.outcome !== null || row.seen !== null) throw over('This one is over already.');
   if (row.valid_before <= seenNow(app).time) throw over();
 }
+
+/** What svc-money still keeps free for these: it had said yes to them before a freeze kept them back. */
+const keptFor = (rows: readonly PaymentRow[]): bigint => sumOf(rows.filter((p) => p.held_no !== null).map((p) => BigInt(p.units)));
 
 /** Finds the one signature that belongs to each of these. */
 export async function fitting(
@@ -202,13 +207,13 @@ export async function fitting(
 export async function takeSignatures(
   app: App,
   who: Who,
-  { rows, signatures }: { rows: readonly PaymentRow[]; signatures: readonly Signed[] },
+  { rows, signatures, payNow = false }: { rows: readonly PaymentRow[]; signatures: readonly Signed[]; payNow?: boolean | undefined },
 ): Promise<void> {
   const [first, ...others] = rows.filter((p) => !p.is_signed);
   const no =
     first === undefined
       ? waitsAs(rows)
-      : await writeDown(app, who, { fresh: [first, ...others], signatures }).catch(async (err: unknown) => {
+      : await writeDown(app, who, { fresh: [first, ...others], signatures, payNow }).catch(async (err: unknown) => {
           // The press before this one can have written all of it down in the meantime. Then it goes on, whatever this one met.
           if (!(err instanceof Refusal)) throw err;
           const now = await paymentsWhere(app.sql, app.sql`p.id IN ${app.sql(rows.map((p) => p.id))}`);
@@ -222,10 +227,12 @@ const waitsAs = (rows: readonly PaymentRow[]): bigint | null => rows.find((p) =>
 async function writeDown(
   app: App,
   who: Who,
-  { fresh, signatures }: { fresh: readonly [PaymentRow, ...PaymentRow[]]; signatures: readonly Signed[] },
+  { fresh, signatures, payNow }: { fresh: readonly [PaymentRow, ...PaymentRow[]]; signatures: readonly Signed[]; payNow: boolean },
 ): Promise<bigint | null> {
   const [first] = fresh;
   const { promises } = app;
+  // The words are the same as before the freeze, so the same signature fits. That they want it now has to be said beside it.
+  if (!payNow && fresh.some(isHeld)) throw heldBack();
   for (const row of fresh) open(app, row);
   const good = await fitting(who, fresh, { signatures, data: (p) => app.network.payData(termsOf(p)) });
   await awake(app, who.id);
@@ -238,13 +245,15 @@ async function writeDown(
     if (left.length === 0) return waitsAs([...now.values()]);
     for (const row of left) {
       if (row.outcome !== null || row.stop_asked_at !== null) throw takenBack();
+      if (!payNow && isHeld(row)) throw heldBack();
       open(app, row);
       if (row.from_wallet !== first.from_wallet) throw wrongSignature();
       const change = otherPerson(row.to_user, row.others);
       if (change !== null && change.sawChange !== row.saw_change) throw nameChanged(change, row.to_now);
     }
     const { time } = seenNow(app);
-    await enough(sumOf(left.filter((p) => p.valid_after < time).map((p) => BigInt(p.units))));
+    const due = left.filter((p) => p.valid_after < time);
+    await enough(sumOf(due.map((p) => BigInt(p.units))), keptFor(due));
     const no = promises === null ? null : await promises.next(tx);
     for (const row of left) {
       const signature = good.get(row.id) ?? null;
@@ -258,8 +267,12 @@ async function writeDown(
     return no;
   });
 }
-export async function signPayment(app: App, who: Who, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Payment> {
-  await takeSignatures(app, who, { rows: [await iPay(app, who, id)], signatures });
+export async function signPayment(
+  app: App,
+  who: Who,
+  { id, ...yes }: { id: string; signatures: readonly Signed[]; payNow?: boolean | undefined },
+): Promise<Payment> {
+  await takeSignatures(app, who, { rows: [await iPay(app, who, id)], ...yes });
   return answer(app, who, id);
 }
 

@@ -10,7 +10,8 @@ const PAGE = 100;
 
 /** What svc-money knows one try by. `0`: signed before anybody was asked. */
 type Tried = { readonly id: string; readonly take_no: bigint | null };
-export const paymentKey = ({ id, take_no }: Tried): string => `payment:${id}:${take_no ?? 0}`;
+export const paymentKey = ({ id, take_no, held_no }: Tried & { readonly held_no: bigint | null }): string =>
+  `payment:${id}:${held_no ?? take_no ?? 0}`;
 export const linkKey = ({ id, take_no }: Tried): string => `link:${id}:${take_no ?? 0}`;
 
 /** One line, as it is shown among everything else that somebody paid. */
@@ -136,12 +137,13 @@ export class Promises {
       const none = tx`asked_signature = NULL, signed_at = NULL, take_no = NULL`;
       if (said.ok) {
         const yes = tx`signature = asked_signature, asked_signature = NULL, promised_at = now()`;
-        await tx`UPDATE payments SET ${none} WHERE id IN (SELECT unnest(${never}::uuid[])) AND take_no = ${no} AND asked_signature IS NOT NULL
+        await tx`UPDATE payments SET ${none}, held_no = NULL WHERE id IN (SELECT unnest(${never}::uuid[])) AND take_no = ${no} AND asked_signature IS NOT NULL
           AND stop_asked_at IS NULL AND outcome IS NULL`;
         await tx`UPDATE payments SET ${yes} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND outcome IS NULL`;
         await tx`UPDATE links SET ${yes} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND outcome IS NULL`;
       } else {
-        await tx`UPDATE payments SET ${none} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND stop_asked_at IS NULL AND outcome IS NULL`;
+        // Whoever signs again asks a new question, also about one that had its yes before a freeze.
+        await tx`UPDATE payments SET ${none}, held_no = NULL WHERE take_no = ${no} AND asked_signature IS NOT NULL AND stop_asked_at IS NULL AND outcome IS NULL`;
         await tx`UPDATE links SET ${none} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND back_signature IS NULL AND outcome IS NULL`;
       }
     });

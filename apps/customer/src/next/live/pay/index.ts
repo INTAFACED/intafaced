@@ -144,6 +144,8 @@ export interface Waiting {
   readonly never?: true;
   /** The service has it and its signature, so what becomes of it stands in its own lists. It is kept until that is final. */
   readonly heard?: true;
+  /** They saw that it was kept back in a freeze, and wanted it then. */
+  readonly payNow?: true;
   /** What the service was asked for first, and what it gave to sign, should it no longer know of it. */
   readonly made: { readonly path: string; readonly body: Readonly<Record<string, unknown>>; readonly words: string } | null;
 }
@@ -154,6 +156,8 @@ interface Sealed {
   readonly at: string;
   readonly toSign: readonly ToSign[];
   readonly made: { path: string; body: Readonly<Record<string, unknown>> } | null;
+  /** Since when it stands in front of them as kept back in a freeze. Null: it isn't. */
+  readonly heldAt: number | null;
   signed: readonly Signed[] | null;
   going: Promise<PayOutcome> | null;
 }
@@ -247,12 +251,16 @@ export function createPay(deps: PayDeps): Pay {
     if (all.some((x) => x.id === id)) deps.waits.set(all.filter((x) => x.id !== id));
   };
   /** Signed as the service knows it. An ask stays "asked" until then. */
-  const signedIn = (x: PayItem | null | undefined): x is PayItem => !!x && x.state !== 'asked';
+  const signedIn = (x: PayItem | null | undefined): x is PayItem => !!x && x.state !== 'asked' && x.state !== 'not paid';
+  /** A freeze kept it back after this was sent: what was confirmed then counts no more, and only a new yes does. */
+  const isPast = (w: Waiting, x: PayItem): boolean => !!x.heldBack && !signedIn(x) && (!!w.heard || !w.payNow);
   const isSettled = (x: PayItem): boolean => x.final || !['on its way', 'unsure', 'arrived'].includes(x.state);
   function settle(listed: readonly PayItem[]): void {
     lookInBrowser();
     const all = valueOf(deps.waits.read()) ?? [],
-      still = all.filter((w) => !listed.some((x) => x.id === w.id && signedIn(x) && isSettled(x)) && Date.now() < w.ends + SETTLES_MS);
+      still = all.filter(
+        (w) => !listed.some((x) => x.id === w.id && (isPast(w, x) || (signedIn(x) && isSettled(x)))) && Date.now() < w.ends + SETTLES_MS,
+      );
     if (still.length < all.length) deps.waits.set(still);
   }
   /** What became of it, by the id it was made with. This only reads. */
@@ -329,9 +337,14 @@ export function createPay(deps: PayDeps): Pay {
         open = new Map(lost.map((w) => [w.id, w] as const)),
         // What they were asked for and have confirmed can't be answered a second time before the service has said that it hasn't got the first.
         listed = all.map((x) => {
-          const w = x.state === 'asked' ? open.get(x.id) : undefined,
-            is = w && itemOfWaiting(get, w);
-          return !is ? x : is.state === 'not there' ? { ...is, may: [...is.may, ...x.may.filter((k) => k !== 'yes')] } : is;
+          const asks = x.state === 'asked' || x.state === 'not paid',
+            w = asks ? open.get(x.id) : undefined,
+            is = w && !isPast(w, x) ? itemOfWaiting(get, w) : undefined;
+          return !is
+            ? x
+            : is.state === 'not there'
+              ? { ...is, may: [...is.may, ...x.may.filter((k) => k !== 'yes' && k !== 'finish')] }
+              : is;
         }),
         there = new Set(listed.map((x) => x.id)),
         fresh = mine.user === user ? mine.items : new Map<string, PayItem>(),
@@ -580,8 +593,11 @@ export function createPay(deps: PayDeps): Pay {
       ...onceOf(p.to),
       note: p.note || p.bill?.title || null,
       ends: Date.parse(p.payBefore),
-      wrong: (at) =>
-        wrongWith(toSign, { ...at, amount: p.amount, times: 1, to: paidTo, when: [{ from: null, until: Date.parse(p.payBefore) }] }),
+      wrong: (at) => {
+        // One time of a repeat that a freeze kept back: its day has come, so it can be taken at once like any other.
+        const from = p.startsAt && Date.parse(p.startsAt) <= Date.now() ? Date.parse(p.startsAt) : null;
+        return wrongWith(toSign, { ...at, amount: p.amount, times: 1, to: paidTo, when: [{ from, until: Date.parse(p.payBefore) }] });
+      },
     }),
     repeat: ({ repeat: r, paidTo, toSign }: ZodInfer<typeof repeatToSignSchema>): Made => ({
       kind: 'repeats',
@@ -760,7 +776,7 @@ export function createPay(deps: PayDeps): Pay {
       (asked
         ? wrongAnswer(
             { amount: m.amount, to: whom({ who: m.to, once: m.once }), ends: m.ends },
-            { amount: asked.amount, to: whom(asked), ends: asked.ends, asked: asked.kind === 'ask' },
+            { amount: asked.amount, to: whom(asked), ends: asked.ends, asked: asked.kind === 'ask' || !!asked.heldBack },
           )
         : d.do === 'pay'
           ? wrongEnd(m.ends)
@@ -808,7 +824,16 @@ export function createPay(deps: PayDeps): Pay {
       asks: deps.asksThem() ? m.toSign.length : 0,
       until: Date.now() + REVIEW_MS,
     } as PayReviewed;
-    sealed.set(result, { user, kind: m.kind, at: m.at, toSign: m.toSign, made: m.made ?? null, signed: null, going: null });
+    sealed.set(result, {
+      user,
+      kind: m.kind,
+      at: m.at,
+      toSign: m.toSign,
+      made: m.made ?? null,
+      heldAt: asked?.heldBack ? Date.now() : null,
+      signed: null,
+      going: null,
+    });
     return result;
   }
   const standing = live(whose, (get) => map(overview(get), (o) => o.standing));
@@ -852,7 +877,7 @@ export function createPay(deps: PayDeps): Pay {
     if (userId.read() !== s.user) return refuse(OTHER);
     // Confirmed before, and nobody has said yet what became of it: that one goes on, and nothing is signed a second time.
     const open = waitingFor(r.id);
-    if (open) return resend(s.user, open);
+    if (open && !(s.heldAt !== null && open.sentAt < s.heldAt)) return resend(s.user, open);
     if (Date.now() >= r.until) return refuse(no('next.review_old', 'This review is too old. Nothing was sent. Review it again.'));
     if (r.must.some((m) => !agreed.includes(m.id))) return refuse(no('next.not_agreed', 'Agree to what changed first. Nothing was sent.'));
     if (r.open.length && !agreed.includes(PAY_ANYWAY))
@@ -894,6 +919,7 @@ export function createPay(deps: PayDeps): Pay {
       ends: r.ends,
       ...(r.draft.do === 'repeat' ? { every: r.draft.every } : {}),
       signatures: s.signed,
+      ...(s.heldAt === null ? {} : { payNow: true as const }),
       made: s.made && { ...s.made, words: wordsOf(s.toSign) },
     });
   }
@@ -923,7 +949,8 @@ export function createPay(deps: PayDeps): Pay {
   async function deliver(user: string, w: Waiting, isSecond = false): Promise<PayOutcome> {
     if (userId.read() !== user) return refuse(OTHER);
     keep(w);
-    const go = () => post(SCHEMA[w.kind], `/v1/${w.kind}/${w.at}/sign`, { signatures: w.signatures });
+    const go = () =>
+      post(SCHEMA[w.kind], `/v1/${w.kind}/${w.at}/sign`, { signatures: w.signatures, ...(w.payNow ? { payNow: true } : {}) });
     let answer = await go();
     // The service doesn't know of it any more: it is made once more with its own id, and goes only if that gives the very words that were signed.
     if (!answer.ok && answer.code === GONE && w.made) {
