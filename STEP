@@ -1,13 +1,15 @@
-const c = await page.context().browser().newContext({ viewport:{width:390,height:844}, isMobile:true, hasTouch:true, ignoreHTTPSErrors:true }); 
-const v = await c.newPage(); const origin = new URL(page.url()).origin;
-const body = async () => (await v.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600);
-try {
-  await v.goto(origin+'/money', {waitUntil:'domcontentloaded'}); await v.waitForTimeout(8000);
-  print('HOME', v.url().replace(origin,''), await body());
-  print(JSON.stringify(await v.locator('input:visible, button:visible').evaluateAll(a=>a.map(e=>(e.innerText||e.placeholder||e.getAttribute('aria-label')||'').slice(0,40)))));
-  await v.getByRole('button',{name:'Skip'}).last().tap().catch(e=>print('skip',e.message.slice(0,80))); await v.waitForTimeout(3000); await v.goto(origin+'/money', {waitUntil:'domcontentloaded'}); await v.waitForTimeout(8000); print('AFTER', v.url().replace(origin,''), await body()); print(JSON.stringify(await v.locator('input:visible, button:visible').evaluateAll(a=>a.map(e=>(e.innerText||e.placeholder||e.getAttribute('aria-label')||'').slice(0,40)))));
-  await v.getByRole('button',{name:/Search, or say it/}).first().click({timeout:8000}).catch(e=>print('open',e.message.slice(0,80))); await v.waitForTimeout(1500); const box = v.locator('input[role=combobox]:visible').first();
-  await box.fill('stop everything'); await v.waitForTimeout(2000); await v.keyboard.press('Enter'); await v.waitForTimeout(9000);
-  print('PAGE', v.url().replace(origin,''), await body()); print('BUTTONS', JSON.stringify((await v.getByRole('button').allInnerTexts()).filter(Boolean)));
-} catch(e) { print('ERR', e.message.slice(0,300)); }
-await c.close();
+const openAll = async (pg) => {
+  await pg.getByRole('button',{name:'Desk'}).count();
+  const box = pg.getByRole('combobox').first();
+  if (!(await box.isVisible())) await pg.getByRole('button',{name:/Am I safe|Search|trade needs|idea/}).last().click();
+  await pg.getByRole('combobox').first().fill('stop everything'); await pg.waitForTimeout(1500);
+  await pg.getByText('See everything that trades without you, and stop it in one press.').first().click(); await pg.waitForTimeout(5000);
+};
+const said = async (pg, tag) => { const b=(await pg.locator('body').innerText()).replace(/\n+/g,' | '); print(tag, b.slice(0,900)); print(tag, JSON.stringify((await pg.getByRole('button').allInnerTexts()).filter(Boolean))); };
+const p = await home('phone');
+await p.page.unrouteAll({behavior:'ignoreErrors'});
+await p.page.goto(new URL(page.url()).origin + '/home', {waitUntil:'domcontentloaded'}); await p.page.waitForTimeout(8000);
+await openAll(p.page); await said(p.page,'PHONE');
+await p.page.getByRole('button',{name:'Stop everything and close'}).click(); await p.page.waitForTimeout(25000);
+await said(p.page,'STOPPED'); await p.snap('stopped-phone');
+t = await home('laptop'); page=t.page; await t.go('/'); await openAll(page); await said(page,'LAPTOP'); await t.snap('stopped-laptop');
