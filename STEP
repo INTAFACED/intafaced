@@ -1,4 +1,3 @@
 const S = kit.wait; const say = async (n = 900) => { const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); const i = w.search(/For your taxes/); return w.slice(i > 0 ? i : -n).slice(0, n); };
-await page.getByLabel(/^Amount/).filter({ visible: true }).last().fill('100'); await S(1500);
-await page.getByRole('button', { name: /^Review/ }).filter({ visible: true }).last().click(); await S(2500);
-print(await say(1200)); print((await kit.pressable(page)).slice(-600)); await t.snap('out-review');
+const h = page.getByRole('button', { name: /^Hold to/ }).filter({ visible: true }).last(); const x = await h.boundingBox(); await page.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await page.mouse.down(); await S(2500); await page.mouse.up();
+await S(20000); print(await say(900)); await t.snap('out-done');
