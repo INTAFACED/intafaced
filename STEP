@@ -1,4 +1,5 @@
 globalThis.P = print;
 {
-if (await card(O.page)) print('card'); 
+globalThis.mine = async (p) => { await p.goto(U + '/uc/account?kept=protect'); await p.waitForTimeout(6000); if (!(await k(p).locator('button.y-row',{hasText:'Send in'}).count())) { await p.locator('button:visible',{hasText:/Nothing is protected yet|A stolen everyday wallet|Protected money/}).last().click(); await p.waitForTimeout(3000); } };
+const p = O.page; await mine(p); await sendIn(p, '2000'); await O.snap('8-in'); await back(p, '100'); await O.snap('9-back');
 }
