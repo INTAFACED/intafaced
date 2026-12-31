@@ -1,0 +1,35 @@
+const readTotal = () => page.evaluate(() => { const s = document.body.innerText; const m = s.match(/(Everything you have|Can leave now)\n+([^\n]*)\n*([^\n]*)\n*([^\n]*)/); return m ? [m[2], m[3], m[4]].join(' · ') : null; });
+const mem = () => page.evaluate(() => Object.keys(localStorage).filter(k => /savings-at/.test(k)).map(k => localStorage.getItem(k)));
+await t.out(500); await page.waitForTimeout(3000);
+await t.go('/money'); await page.waitForTimeout(6000);
+const api = await page.context().newPage();
+await api.goto(page.url()); await api.waitForTimeout(3000);
+await page.bringToFront();
+const memBefore = await mem();
+await page.getByRole('button', { name: /^Savings/ }).first().click();
+await page.waitForTimeout(4000);
+let lost = 0;
+// The yes reaches the service, its answer is lost, and then savings can't be read for a while.
+await page.route(/\/api\/savings\/v1\/plans\/[^/]+\/sign/, async r => {
+  const q = r.request();
+  lost = await api.evaluate(async q => (await fetch(q.url, { method: 'POST', headers: q.headers, body: q.body, credentials: 'include' })).status, { url: q.url(), headers: await q.allHeaders().then(h => Object.fromEntries(Object.entries(h).filter(([k]) => !/^(:|cookie|host|origin|referer|content-length|user-agent|sec-|accept-encoding|connection)/.test(k)))), body: q.postData() });
+  await r.abort('failed');
+});
+await page.route(/\/api\/savings\/v1\/overview/, async r => { if (lost) await r.abort('failed'); else await r.continue(); });
+await page.getByRole('button', { name: 'Switch on' }).click();
+for (let i = 0; i < 80 && !lost; i++) await page.waitForTimeout(500);
+await page.waitForTimeout(3000);
+const memAfter = (await mem()).length;
+await page.getByRole('tab', { name: 'Money' }).click();
+const seen = [], t0 = Date.now(); let pics = 0;
+const note = () => page.evaluate(() => { const s = document.body.innerText; const i = s.indexOf('Everything you have'); const part = s.slice(i, i + 90).replace(/\n+/g, ' '); const sav = /Savings\n+[^\n]*\n+(\$[\d,.]+)/.exec(s); return part.slice(20, 80) + (sav ? ' | Savings row ' + sav[1] : '') + (/savings can.t be read/i.test(s) ? ' | says savings can’t be read' : ''); });
+while (Date.now() - t0 < 70000) {
+  const x = await note();
+  if (seen.at(-1)?.[1] !== x) { seen.push([Math.round((Date.now() - t0) / 1000), x]); if (pics++ < 6) await t.snap('savings-repeat-' + pics); }
+  await page.waitForTimeout(1000);
+}
+await page.unrouteAll({ behavior: 'ignoreErrors' });
+await page.waitForTimeout(20000);
+const back = await note(); await t.snap('savings-repeat-back');
+await api.close();
+return { memBefore, lost, memAfter, seen, back };
