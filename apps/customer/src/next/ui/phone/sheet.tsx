@@ -24,7 +24,7 @@ import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
 import { ShareTrade, TakenForm } from './taken.tsx';
 import { PhoneSureWallet, PhoneSwap, PhoneWalletOrder, PhoneWalletPlace } from '../from-wallet/phone.tsx';
-import { PhoneCollect, PhonePaid, PhonePay, PhoneSurePay } from '../pay/phone.tsx';
+import { GoOnPaying, PhoneCollect, PhonePaid, PhonePay, PhoneSurePay } from '../pay/phone.tsx';
 import { AccountSheet } from '../you/sheet.tsx';
 import { EDGE, SWIPES, type From } from './touch.ts';
 import { useOnLayout } from '../columns/kept.ts';
@@ -678,6 +678,14 @@ function body(p: Any, at: number): JSX.Element {
       return (
         <div className="sh-body">
           <PhoneCollect at={at} />
+        </div>
+      );
+    case 'move':
+      return (
+        <div className="sh-body">
+          <PageOf page={p} />
+          <GoOnPaying id={p.id} at={at} />
+          <div className="sh-end" />
         </div>
       );
     case 'paid':
