@@ -1,6 +1,15 @@
-const pg = p.page; const dlg = pg.getByRole('dialog').last();
-const have = await dlg.getByRole('button',{name:/^Take 0x/}).count();
-for (const d of ['1','2','3'].slice(have)) { await dlg.getByPlaceholder('@name, or 0x…').first().fill('0x'+d.repeat(40)); await dlg.getByRole('button',{name:'Add',exact:true}).first().click(); await pg.waitForTimeout(1200); }
-await dlg.getByRole('button',{name:'Look at it once more'}).click(); await pg.waitForTimeout(9000);
-await p.snap('review2');
-return 'hold:'+(await pg.getByRole('button',{name:/Hold to protect/}).count())+' friends:'+(await dlg.getByRole('button',{name:/^Take 0x/}).count())+'\n'+(await dlg.innerText().catch(()=> '')).slice(-500);
+const pg = p.page;
+await pg.unroute(/protectedAccount\.follow/); await p.ctx.unroute(/protectedAccount\.follow/);
+globalThis.refused = 0; globalThis.block = true;
+await p.ctx.route(/protectedAccount\.follow(?!ed)/, r => { if (globalThis.block) { globalThis.refused++; return r.abort(); } return r.fallback(); });
+const dlg = pg.getByRole('dialog').last();
+await dlg.getByRole('button',{name:'Look at it once more'}).click(); await pg.waitForTimeout(8000);
+const h = pg.getByRole('button',{name:/Hold to protect/});
+if (!(await h.count())) return 'no hold: '+(await dlg.innerText()).slice(-400);
+await p.snap('review');
+await h.scrollIntoViewIfNeeded(); await pg.waitForTimeout(800); await h.hover(); await pg.mouse.down(); await pg.waitForTimeout(4000); await pg.mouse.up();
+const t0 = Date.now(); let pageAt = null, sentAt = null;
+while (Date.now()-t0 < 55000) { const x = await pg.locator('body').innerText(); const s = Math.round((Date.now()-t0)/1000); if (pageAt === null && /Nothing is in it yet/.test(x)) pageAt = s; if (sentAt === null && x.includes('Our warnings about it aren’t on yet')) sentAt = s; await pg.waitForTimeout(1000); }
+await p.snap('after-protect');
+const x = await pg.locator('body').innerText(); const i = x.indexOf('Our warnings');
+return 'refused='+globalThis.refused+' account page after '+pageAt+'s, sentence after '+sentAt+'s\n'+x.slice(Math.max(0,i-600), i>=0?i+600:1200);
