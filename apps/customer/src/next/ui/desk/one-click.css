@@ -20,6 +20,10 @@
       min-width: 0;
       text-wrap: pretty;
     }
+    /* Two lines, also with one in them: the key under it never moves away from the hand. */
+    &:not(.book) > span {
+      min-height: 32px;
+    }
     &.goes > span {
       color: var(--fg);
     }
@@ -35,6 +39,12 @@
     margin: 0;
     padding: 3px 10px;
     border-radius: 0;
+    /* One line, whatever it says: the rows under it never move away from the hand. */
+    & > span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
   & .oneClickHere button::after {
     content: none;

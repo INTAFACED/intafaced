@@ -168,8 +168,8 @@ const named = ({ draft: d, preview: v }: Ready, m: Market, at = false): string =
   (at ? ' at ' + shown(d.price, m) : '');
 const exitsOf = ({ draft: d, stop }: Ready, m: Market): string =>
   d.do === 'close' ? '' : (stop ? 'stop ' + shown(stop, m) : 'no stop') + (d.target !== 'none' ? ' · target ' + shown(d.target, m) : '');
-/** What the press does beyond its size, before it: that it won't wait, and its exits. */
-const detail = (one: Ready, m: Market): string => [one.crosses ? 'trades at once' : '', exitsOf(one, m)].filter(Boolean).join(' · ');
+/** The same before the press. "Buy now": it trades at once instead of waiting. */
+const ahead = (one: Ready, m: Market, at = false): string => named(one, m, at).replace(' ', one.crosses ? ' now ' : ' ');
 const WHY: Readonly<Record<ReviewedFor, string>> = {
   market: 'Market orders open their review',
   several: 'This order opens its review',
@@ -437,7 +437,7 @@ function TicketLine({ own, m, t, ticket }: { own: Ready | null; m: Market; t: Pl
   return (
     <div className={'oneClick' + (goes ? ' goes' : '')} role="status">
       <b>1-click</b>
-      <span>{!own ? waits : own.why ? WHY[own.why] : [named(own, m, true), detail(own, m)].filter(Boolean).join(' · ')}</span>
+      <span>{!own ? waits : own.why ? WHY[own.why] : [ahead(own, m, true), exitsOf(own, m)].filter(Boolean).join(' · ')}</span>
       <button type="button" onClick={() => turnOff(shelf, tell)}>
         Turn off
       </button>
@@ -451,7 +451,7 @@ function useTicketFor(m: Market): Ticket | null {
   useSyncExternalStore(desk.watch, desk.turn);
   return on ? desk.only(m.id) : null;
 }
-/** Under the head of the book: what goes at the row under the hand, or at the ticket's own price. It takes the presses on the rows before they set the price. */
+/** Under the head of the book: what goes at the row under the hand, or at the ticket's own price. It takes the presses on the rows before they set the price. The past trades in the same box only ever set it. */
 function BookLine({ price, m }: { price: Dec | null; m: Market }) {
   const p = usePlug(),
     ticket = useTicketFor(m),
@@ -459,7 +459,7 @@ function BookLine({ price, m }: { price: Dec | null; m: Market }) {
   useEffect(() => {
     const book = here.current?.parentElement;
     if (!ticket || !book) return;
-    const row = (e: Event): Dec | undefined => (e.target as Element).closest<HTMLButtonElement>('button[data-price]')?.dataset.price,
+    const row = (e: Event): Dec | undefined => (e.target as Element).closest<HTMLButtonElement>('.depth [data-price]')?.dataset.price,
       press = (e: globalThis.MouseEvent): void => {
         const at = row(e);
         if (at && take(p, m, ticket, at, e)) e.stopPropagation();
@@ -479,7 +479,11 @@ function BookLine({ price, m }: { price: Dec | null; m: Market }) {
   const one = ticket.at(price),
     goes = one?.why === null;
   return (
-    <div ref={here} className={'oneClick book' + (goes ? ' goes' : '')} title={goes ? 'One press on a price sends this order' : undefined}>
+    <div
+      ref={here}
+      className={'oneClick book' + (goes ? ' goes' : '')}
+      title={one && goes ? `One press on a price sends this order: ${ahead(one, m)} · ${exitsOf(one, m)}` : undefined}
+    >
       <b>1-click</b>
       <span>
         {!one ? (
@@ -488,7 +492,7 @@ function BookLine({ price, m }: { price: Dec | null; m: Market }) {
           WHY[one.why]
         ) : (
           <>
-            <b className={tone(one)}>{named(one, m)}</b> {detail(one, m)}
+            <b className={tone(one)}>{ahead(one, m)}</b> {exitsOf(one, m)}
           </>
         )}
       </span>
@@ -505,9 +509,9 @@ function ChartKey({ m, price }: { m: Market; price: Dec }) {
   return (
     <div className="pointActions oneClickHere">
       <button type="button" onPointerEnter={() => warm(p, one)} onClick={(e) => take(p, m, ticket, price, e) || review(one.draft)}>
-        <span className={tone(one)}>{named(one, m, true)}</span>
+        <span className={tone(one)}>{ahead(one, m, true)}</span>
       </button>
-      <small>One press sends it · {detail(one, m)}</small>
+      <small>One press sends it · {exitsOf(one, m)}</small>
     </div>
   );
 }

@@ -284,11 +284,23 @@ describe('one-click trading', () => {
     says = { problems: [{ field: 'price', weight: 'warns', words: 'TEST at once' }] };
     await type('Limit price', '100.05');
     await later(600);
-    expect(document.querySelector('.oneClick.book')!.textContent).toContain('trades at once');
+    expect(document.querySelector('.oneClick.book')!.textContent).toContain('Buy now 5 X');
     await click(row('100.05'));
     await later(100);
     expect(sent).toHaveLength(1);
     expect(sent[0]!.draft).toMatchObject({ price: '100.05', stop: '98' });
+  });
+  // Catches: a press on a past trade, which stands in the same box as the book, sending an order at that old price.
+  it('only sets the price from a past trade beside the book', async () => {
+    plug.book = () => feed(partial<Depth>({ asks: [], bids: [] })) as never;
+    plug.prints = () => feed([{ id: 'a', at: Date.now(), price: '99.90', size: '1', side: 'buy' }]) as never;
+    await act(async () => root.render(null));
+    await render();
+    await ready();
+    await click(document.querySelector('.tape[data-price="99.90"]'));
+    await later(100);
+    expect(sent).toEqual([]);
+    expect(at).toHaveBeenCalledWith('99.90', 'X-PERP');
   });
   it('keeps a stop that was typed, at every price', async () => {
     await ready();
