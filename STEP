@@ -1,60 +1,14 @@
-const a=t.timedA,b=t.timedB,p=a.page,q=b.page;
-if(!t.payStarted||t.askStarted) throw Error('Check first payment or existing request before continuing');
-const scrub=s=>s.replace(/@?trader_\w+/ig,'friend').replace(/0x[0-9a-f]+/ig,'address');
-print('RECEIPT open first',await p.locator('.pay-item .pay-state').allInnerTexts());
-const activity=async(br,name)=>{
- await br.go('/money/activity');await br.page.waitForTimeout(3800);
- const lines=await br.page.locator('.dayof .told:visible').allInnerTexts();print('RESULT Activity',name,lines.filter(l=>l.includes('4.50')).length,lines.filter(l=>l.includes('$2.00')).length,lines.slice(0,5).map(scrub));
- await br.snap(name);
-};
-const pay=async(br,expected,name)=>{
- await br.go('/my/pay');await br.page.locator('.py-can').filter({hasText:expected}).waitFor({timeout:16000});
- await br.page.waitForTimeout(1300);print('PAY',name,await br.page.locator('.py-can').allInnerTexts());await br.snap(name);
-};
-t.endActivity=activity;t.endPay=pay;
-for(const [br,expected] of [[a,'$19.50'],[b,'$4.50']]){
- await pay(br,expected,'13-direct-wallet');
- const line=br.page.locator('.pay-line:visible').filter({hasText:'lunch'});
- if(await line.count()!==1)throw Error('Unexpected count of lunch');
- await line.click();await br.page.waitForTimeout(1300);
- print('RECEIPT direct',scrub(await br.page.locator('.pay-item:visible').last().innerText({timeout:7400})));
- await br.snap('14-direct-receipt');
- await activity(br,'15-activity');
- await pay(br,expected,'16-ready');
-}
-const input=q.getByLabel('Who or what you pay').first();
-await input.fill('ask '+t.whoA+' 2 for tea');await q.waitForTimeout(650);await b.snap('17-ask');
-await input.press('Enter');
-const ask=q.getByRole('button',{name:/^Ask @.* for \$2$/}).last();
-await ask.waitFor({timeout:11000});await q.waitForTimeout(950);await b.snap('18-ask-review');
-if(!(await ask.innerText()).includes(t.whoA))throw Error('Wrong person');
-const timing=async(br,name,loc,begin,timeout=65000)=>{
- const ok=await loc.first().waitFor({timeout}).then(()=>true,()=>false);
- print('RESULT '+name,ok,((Date.now()-begin)/1000).toFixed(2));if(ok)await br.snap(name);return ok;
-};
-const request=p.locator('.pay-line:visible').filter({hasText:'tea'});
-t.askStarted=Date.now();
-await Promise.all([ask.click({timeout:8000}),timing(b,'19-asked',q.locator('.pay-item .pay-state:visible').filter({hasText:'No answer yet'}),t.askStarted),timing(a,'20-ask-arrived',request,t.askStarted)]);
-if(await request.count()!==1)throw Error('No single request');
-await request.click({timeout:9000});
-const yes=p.getByRole('button',{name:/^Pay \$2(\.00)?$/}).last();await yes.waitFor({timeout:9500});await p.waitForTimeout(700);await a.snap('21-answer');await yes.click();
-const review=p.locator('.pay-sure:visible').last(),button=review.getByRole('button',{name:'Hold to pay',exact:true});
-await button.waitFor({timeout:10000});await p.waitForTimeout(950);
-const words=await review.innerText();print('PAY terms',scrub(words));await a.snap('22-approve');
-if(!words.includes(t.whoB)||!words.includes('$2.00')||!words.includes('$17.50')||!await button.isEnabled())throw Error('Check terms');
-const cdp=await p.context().newCDPSession(p);
-await p.evaluate(()=>{window.testVisibility=[document.visibilityState];document.addEventListener('visibilitychange',()=>window.testVisibility.push(document.visibilityState));});
-await button.scrollIntoViewIfNeeded();t.teaBegan=Date.now();
-const paid=timing(b,'24-paid',q.locator('.pay-item .pay-state:visible').filter({hasText:/Arrived|Paid/}),t.teaBegan,55000);
-const [,sent]=await Promise.all([button.click({delay:1150,timeout:7000}),timing(a,'23-sent',p.locator('.pay-item .pay-state:visible').filter({hasText:/On its way|Arrived/}),t.teaBegan,15000)]);
-if(!sent)throw Error('Check receipt before any other action');
-const freeze=Date.now();
-try{await cdp.send('Page.setWebLifecycleState',{state:'frozen'});await paid;await q.waitForTimeout(2000);}
-finally{await cdp.send('Page.setWebLifecycleState',{state:'active'});}
-const resumed=Date.now();
-await p.bringToFront();
-print('RESULT background seconds',(resumed-freeze)/1000,await p.evaluate(()=>window.testVisibility),await p.locator('.pay-item .pay-state').allInnerTexts());
-await timing(a,'25-resumed',p.locator('.pay-item .pay-state:visible').filter({hasText:/Arrived|Paid/}),resumed,45000);
-print('RESULT visibility',await p.evaluate(()=>window.testVisibility));
-await cdp.detach();
-for(const [br,amount] of [[a,'$17.50'],[b,'$6.50']]){await pay(br,amount,'26-after');await activity(br,'27-both');}
+const a=t.timedA,p=a.page,cdp=await p.context().newCDPSession(p);
+await p.evaluate(()=>{window.phoneStates=[document.visibilityState];document.addEventListener('visibilitychange',()=>window.phoneStates.push(document.visibilityState))});
+const expose=async key=>print('RESULT',key,await p.evaluate(()=>({states:window.phoneStates,seen:document.visibilityState,focused:document.hasFocus()})));
+await expose('initial');
+await cdp.send('Emulation.setFocusEmulationEnabled',{enabled:false});
+const tab=await a.ctx.newPage();
+await tab.bringToFront();await tab.waitForTimeout(600);
+await expose('next tab');
+await cdp.send('Page.setWebLifecycleState',{state:'frozen'});
+await tab.waitForTimeout(700);
+await cdp.send('Page.setWebLifecycleState',{state:'active'});
+await expose('after freeze');
+await p.bringToFront();await p.waitForTimeout(350);await expose('back');
+await tab.close();await cdp.detach();
