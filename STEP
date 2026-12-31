@@ -1,6 +1,8 @@
+for (const x of page.context().pages()) if (x !== page) await x.close().catch(() => {});
 const p = await home('phone');
-await p.go('/trade/futures?symbol=BTC-PERP').catch(e => print('go', e.message.slice(0,100)));
+await p.go('/').catch(()=>{});
+await p.page.getByText('Order from your own wallet').first().click();
 await p.page.waitForTimeout(5000);
 print(p.page.url());
-print(await p.page.getByRole('button').evaluateAll(els => els.map(e => e.getAttribute('aria-label') || e.textContent.trim()).filter(Boolean).slice(0,60).join(' | ')));
-await p.snap('coin');
+print((await p.page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x~').slice(0,1500));
+await p.snap('wallet');
