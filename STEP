@@ -1,4 +1,3 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
-await page.getByText('Everything you can do').first().click(); await page.waitForTimeout(5000);
-print(page.url()); print((await page.locator('body').innerText()).slice(0, 3000));
-print((await page.locator('a[href]').evaluateAll(es=>[...new Set(es.map(e=>e.getAttribute('href')))].filter(x=>!x.startsWith('/trade')&&!x.startsWith('/coin')).join(' '))));
+await page.getByText('A person, an address or a shop’s bill, all from one line.').first().click(); await page.waitForTimeout(15000);
+await t.snap('pay-room');
+print(page.url()); print((await page.locator('main, body').first().innerText()).slice(0, 2500));
