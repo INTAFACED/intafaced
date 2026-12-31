@@ -1,7 +1,4 @@
-const p = await home('phone'); await globalThis.__join(p.page);
-const txt = async (pg) => (await pg.locator('body').innerText()).replace(/\s+/g,' ');
-globalThis.__txt = txt;
-for (const [one,name] of [[await home(),'laptop'],[p,'phone']]) {
-  await one.page.goto(new URL('/money/activity', one.page.url()).href); await one.page.waitForTimeout(6000);
-  print(name, 'activity:', (await txt(one.page)).slice(0,1200)); await one.snap('2-'+name+'-activity-before');
+for (const [one,name] of [[await home(),'laptop'],[await home('phone'),'phone']]) {
+  await one.page.goto(new URL('/home', one.page.url()).href); await one.page.waitForTimeout(6000);
+  print(name, 'home:', (await globalThis.__txt(one.page)).slice(0,1500)); await one.snap('3-'+name+'-home-before');
 }
