@@ -53,6 +53,9 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
     bring = vi.fn<GetPaidPart['bring']>(async () => ({ done: [] })),
     make = vi.fn<GetPaidPart['make']>(async () => ({ done: partial<Offer>({ id: 'o9' }) })),
     chat = vi.fn<GetPaidPart['practice']['chat']>(async () => ({ done: partial<PracticeChat>({}) })),
+    connect = vi.fn<GetPaidPart['connect']>(async () => ({ done: partial<Group>({ id: 'g1', door: 'https://chat.test/door' }) })),
+    change = vi.fn<GetPaidPart['change']>(async () => ({ done: partial<Offer>({ id: 'o1' }) })),
+    arrive = vi.fn<GetPaidPart['arrive']>(async () => ({ done: { says: 'Our bot is in.', link: null, code: null, group: 'g1' } })),
     engine = partial<GetPaidPart>({
       user: { read: () => user, watch: () => () => undefined },
       morning: live(
@@ -60,6 +63,7 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
           buys: [],
           offers: [],
           groups: [],
+          chats: ['telegram', 'discord'],
           came: [],
           needs: [],
           short: [],
@@ -82,7 +86,9 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
       inviteAgain,
       bring,
       make,
-      connect: async () => ({ done: partial<Group>({ id: 'g1', door: 'https://chat.test/door' }) }),
+      connect,
+      change,
+      arrive,
       practice: partial<GetPaidPart['practice']>({ chat }),
     });
   act(() =>
@@ -110,7 +116,7 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
       />,
     ),
   );
-  return { host, buy, place, inviteAgain, bring, to, make, chat, close: () => act(() => root.unmount()) };
+  return { host, buy, place, inviteAgain, bring, to, make, chat, connect, change, arrive, close: () => act(() => root.unmount()) };
 }
 
 // Catches: the place of somebody, passed on with the address, and a payment on a day that nobody read.
@@ -312,4 +318,55 @@ it('made-up people are offered in the example alone', () => {
     return said.includes('Let them in');
   };
   expect([of(EXAMPLE), of('Trading group')]).toEqual([true, false]);
+});
+
+const shop = partial<Offer>({
+  id: 'o1',
+  code: CODE,
+  kind: 'member',
+  title: 'Calls',
+  amount: '50',
+  every: 'month',
+  state: 'open',
+  group: null,
+  got: '0',
+  createdAt: begins,
+});
+it('a leader chooses Discord for their group, and is told what the role opens', async () => {
+  const first = draw('link-o1', 'maya', { offers: [shop] });
+  await act(async () => [...first.host.querySelectorAll('button')].find((b) => b.textContent === 'Connect Discord')?.click());
+  expect(first.connect).toHaveBeenCalledWith('discord', expect.any(Number));
+  expect(first.change).toHaveBeenCalledWith('o1', { group: 'g1' });
+  first.close();
+  const group = partial<Group>({ id: 'g1', chat: 'discord', title: 'The floor', state: 'ready', door: null, says: null });
+  const { host, close } = draw('link-o1', 'maya', { offers: [{ ...shop, group }] });
+  expect(host.textContent).toContain('Whoever pays gets the role Members, which opens the room #members.');
+  close();
+});
+// Catches: a bot that was put out, and no way for the leader to let it back in.
+it('a leader whose bot was put out of the server adds it again from the same place', () => {
+  const group = partial<Group>({
+    id: 'g1',
+    chat: 'discord',
+    title: 'The floor',
+    state: 'trouble',
+    door: 'https://chat.test/again',
+    says: 'Our bot isn’t in the server any more.',
+  });
+  const { host, close } = draw('link-o1', 'maya', { offers: [{ ...shop, group }] });
+  expect(host.textContent).toContain('Our bot isn’t in the server any more. Nobody is charged meanwhile.');
+  expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toContain('Add the bot');
+  close();
+});
+// Catches: a code that gives a server to whoever has the address.
+it('a leader comes back from Discord, and what it gave them is used once and leaves the address', async () => {
+  history.replaceState(null, '', '/my/get-paid/discord-on%2Fce.wo-rd');
+  const { host, arrive, to, close } = draw('discord-on%2Fce.wo-rd', 'maya');
+  await act(async () => undefined);
+  expect(arrive.mock.calls).toEqual([['discord', { code: 'on/ce', state: 'wo-rd' }]]);
+  expect(location.pathname + location.search).toBe('/my/get-paid/discord');
+  expect(host.textContent).toContain('Our bot is in.');
+  await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Get paid')?.click());
+  expect(to).toHaveBeenCalledWith('');
+  close();
 });
