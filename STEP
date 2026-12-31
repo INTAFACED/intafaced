@@ -1,5 +1,0 @@
-globalThis.pay=async(n)=>{await page.goto('/money');await page.waitForTimeout(3500);await page.getByRole('button',{name:/^Pay somebody/}).first().click();await page.waitForTimeout(1000);
-await page.locator('input[data-main]').first().fill(n);await page.getByPlaceholder('Their @handle').first().fill(name);await page.waitForTimeout(1800);
-await page.getByRole('button',{name:/@trader_\w+ you never|@trader_\w+ last/}).last().click({timeout:4000}).catch(()=>{});await page.waitForTimeout(800);
-await page.getByRole('button',{name:/^Review/}).click({timeout:8000});const h=page.getByRole('button',{name:/^Hold/}).last();await h.waitFor({timeout:8000});await page.waitForTimeout(500);await h.click({delay:1800});await page.waitForTimeout(10000);print(n,(await txt(page)).slice(-260));};
-await pay('600');await page.goto('/my/pay');await page.waitForTimeout(5000);print('PAY',(await txt(page,'.py-can')));print(await t.snap('pay-400'));
