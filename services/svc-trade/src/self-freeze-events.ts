@@ -24,10 +24,13 @@ async function applySelfFreeze(consumers: SelfFreezeConsumers, { userId, since }
     consumers.agentOrders?.applySelfFreeze(userId),
     consumers.ownAgentTrading?.applySelfFreeze(userId),
     consumers.recurringBuys?.applySelfFreeze(userId),
-    consumers.venueProtections?.applySelfFreeze(userId),
-    consumers.venueSpotConditionals?.applySelfFreeze(userId),
-    consumers.venueAlgo?.applySelfFreeze(userId),
   ];
+  // It hands the stops it holds to the exchange before it ends its key. Coins that wait for a price and orders sent in parts sign with the same
+  // one, so neither ends it before that.
+  const protections = Promise.resolve(consumers.venueProtections?.applySelfFreeze(userId));
+  const stopsAreOver = protections.catch(() => undefined);
+  const coins = stopsAreOver.then(() => consumers.venueSpotConditionals?.applySelfFreeze(userId));
+  parts.push(protections, consumers.venueAlgo?.applySelfFreeze(userId, stopsAreOver), coins);
   const failed = (await Promise.allSettled(parts)).filter((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (failed.length > 0) {
     throw new Error(

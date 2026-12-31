@@ -46,7 +46,9 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
     frozen = when === 'frozen',
     all = when !== 'after',
     card = useRoom<CardPart>(plug, 'card', all),
-    pay = useRoom<PayPart>(plug, 'pay', true).part?.bank,
+    // Bills and bank payments are kept by the same service: where it isn't, there are none of either.
+    room = useRoom<PayPart>(plug, 'pay', !!plug.payPlan),
+    pay = room.part?.bank,
     approved = useLive(card.part?.approved ?? (card.lost ? LOST : NOT_YET)),
     paid = useLive((all && plug.pay?.items) || NOT_YET),
     moves = useLive((all && plug.money?.moves) || NOT_YET),
@@ -57,9 +59,14 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
       useCallback(async () => (ask ? ask() : null), [ask]),
       frozen ? 15_000 : null,
     ),
-    // Null: there are no bank payments here, so none of them can be left.
     bank = useAsked(
-      useCallback(async () => (pay ? { home: await pay.home() } : null), [pay]),
+      useCallback(async () => {
+        if (!pay) return null;
+        const home = await pay.home();
+        // It answers an empty list where there is nothing. Nothing at all is no answer, and may never pass for "no payments".
+        if (!home) throw new Error('The bank payments can’t be read.');
+        return home;
+      }, [pay]),
       frozen ? 15_000 : null,
     );
   const left = leftOf(
@@ -68,7 +75,7 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
       paid: all && plug.pay ? paid : undefined,
       moves: all && plug.money ? moves : undefined,
       bills: plug.payPlan ? bills : undefined,
-      bank: pay && bank.is?.home !== null ? readOf({ is: bank.is?.home, lost: bank.lost }) : undefined,
+      bank: room.offered === false ? undefined : room.lost ? { is: 'unknown', why: '' } : readOf(bank),
       standing: ask ? readOf(at) : undefined,
       alone: frozen && plug.alone ? alone : undefined,
     },

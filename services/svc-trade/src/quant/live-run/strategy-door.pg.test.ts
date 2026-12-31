@@ -157,6 +157,18 @@ describe('the door to strategies that trade by themselves', () => {
     },
   );
 
+  it('dates each look at a quiet run from the start of that read', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const { run } = await begin(w, caller, asked(w));
+    const first = w.now().toISOString();
+    expect(await caller.list({})).toMatchObject({ asOf: first, runs: [{ runId: run.runId, state: 'running', open: [] }] });
+    w.wait(20_000);
+    const next = w.now().toISOString();
+    expect(next).not.toBe(first);
+    expect(await caller.list({})).toMatchObject({ asOf: next, runs: [{ runId: run.runId, state: 'running', open: [] }] });
+  });
+
   // Catches: a start that is signed step by step, and only then says that its stop can't hold in this market.
   it('says before anything is signed that the stop is too wide where a trade has only its own money behind it', async () => {
     const w = world({ market: { maxLeverage: 10, onlyIsolated: true } });
@@ -167,7 +179,7 @@ describe('the door to strategies that trade by themselves', () => {
         /^In BTC only the money set aside .* before a stop at 5% is met\. There a stop holds up to 2\.7%\. Nothing was started$/,
       ),
     });
-    expect(await caller.list({})).toEqual({ runs: [] });
+    expect(await caller.list({})).toEqual({ runs: [], asOf: w.now().toISOString() });
     expect((await w.venue.subAccounts(w.main)).value).toEqual([]);
     expect((await begin(w, caller, asked(w, { stopPercent: '2.7' }))).run.state).toBe('running');
     const shared = world();
@@ -182,7 +194,7 @@ describe('the door to strategies that trade by themselves', () => {
     for (const start of [without, { ...without, orderValue: '' }, { ...without, orderValue: null }, { ...without, orderValue: 'all' }])
       await expect(caller.start(start as Asked)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     await expect(begin(w, caller, asked(w, { orderValue: '0' }))).rejects.toThrow();
-    expect(await caller.list({})).toEqual({ runs: [] });
+    expect(await caller.list({})).toEqual({ runs: [], asOf: w.now().toISOString() });
   });
 
   /** A lab that answers for one test of one person, and what it was asked with. */
@@ -379,7 +391,7 @@ describe('the door to strategies that trade by themselves', () => {
       const test = { verdict: name, says: 'TEST: it lost', needsYes: true, isSizeFar: false, ...its };
       for (const yes of [null, yesTo('fragile'), yesTo(name, 'test-2'), { ...yesTo(name), verdict: null }])
         expect(await caller.start({ ...start, yes })).toEqual({ run: null, sign: null, test });
-      expect(await caller.list({})).toEqual({ runs: [] });
+      expect(await caller.list({})).toEqual({ runs: [], asOf: w.now().toISOString() });
       const yes = { ...start, yes: yesTo(name) };
       expect(await caller.start(yes)).toMatchObject({ sign: { step: 'open_account' }, test: { ...test, needsYes: false } });
       expect((await begin(w, caller, yes)).run.state).toBe('running');

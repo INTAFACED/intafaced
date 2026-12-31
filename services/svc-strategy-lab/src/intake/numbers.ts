@@ -76,6 +76,12 @@ export function hourWithoutPlace(theirs: string): string | null {
   const [, there, plain] = HOUR_ALONE.exec(theirs) ?? [];
   return there ?? plain ?? null;
 }
+const TONIGHT = new RegExp(
+  `\\btonight,? (?:(?:at|around|about|by) )+(?!(?:1[3-9]|2\\d):)\\d{1,2}(?::\\d\\d)?(?![:.,]?\\d| ?(?:%|percent\\b|[ap]\\.?m\\b|utc\\b|gmt\\b|(?:in )?(?:${PLACES})\\b))`,
+  'i',
+);
+/** "Tonight at 8" is an hour as well, and never a price: that is asked before anybody reads the 8 as one. */
+export const hourTonight = (theirs: string): string | null => TONIGHT.exec(theirs)?.[0] ?? null;
 export const WHICH_HOUR =
   'the lab cannot know which hour that is. Say it in UTC or with its place, as "at 8:00 UTC" or "at 8:00 New York time"';
 
