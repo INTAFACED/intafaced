@@ -1,11 +1,22 @@
-const T=t, FROM=0, TO=6, LONG=520;
+const ph=await home('phone'); const T={page:ph.page,snap:(n)=>ph.snap('phone-'+n)}; const LONG=230;
+const FROM=0,TO=8;
 const S=[
-['v1','Buy ETH when the RSI is under 30, dump it at +4, bail at -5'],
-['v2','Buy ETH when the RSI is under 30, dump it at +4, stop 5%'],
-['v3','Buy ETH when the RSI is under 30, dump it at +4%, bail at -5%'],
-['v4','Buy ETH when the RSI is under 30, bail at -5'],
-['v5','Buy ETH when the RSI is under 30, sell after 2 candles below the 20 EMA, stop 4%'],
-['v6','Buy ETH when the RSI is under 30, sell after 3 candles or when it is below the 20 EMA, stop 4%'],
+['20910a','Buy SOL when 10 day momentum is positive, stop 3%'],
+['20939a','Buy SOL when RSI is below 30 and the trend is above 5, stop 3%'],
+['20939b','Buy SOL when it is now above 5, stop 3%'],
+['20883a','Buy ETH on the 1 hour chart when the RSI is under 30, dump it at +4, bail at -5'],
+['20883b','Long ETH over 3500, close under 3400, stop 5%'],
+['20883c','Buy bitcoin unless it is already up 5% today, when the RSI is under 40, stop 4%'],
+['20870a','Buy bitcoin when the RSI is below 30, but if it is a Sunday wait, stop 4%'],
+['20870b','Buy AAVE when it crosses 100, sell when it crosses 120, stop 5%'],
+['20848a','Buy bitcoin when it is less than 1% away from its 200 day average, stop 4% or when it closes under the 50 EMA'],
+['20848b','Buy bitcoin when it is 5% away from the 50 EMA, stop 4%'],
+['20852a','Buy BTC on the 1 hour chart when the RSI is below 30, hold 3 days, then sell if it is up 2%, stop at 4%'],
+['20852b','Buy BTC on the 1 hour chart when it is below the 50, take profit at 5%, stop at 3%'],
+['20885','Buy BTC on the 1 hour chart when the RSI is below 30, stop at the 10 candle low or 5% max, target 2R'],
+['20950a','Buy SOL when the RSI is below 30 and smart money is buying the dip, stop 3%'],
+['20950b','Buy SOL when the RSI is below 30 and whales sold above 60k, stop 3%'],
+['21045','Buy BTC on the 1 hour chart when the 14 RSI is below 30. Stop at 5%, start with $500.'],
 ];
 const p=T.page; const hero='.lab-hero';
 if(!/\/lab/.test(p.url())){ await p.goto(new URL('/lab',p.url()).href); await p.waitForTimeout(3000); }
