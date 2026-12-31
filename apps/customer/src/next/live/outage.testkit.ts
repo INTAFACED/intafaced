@@ -33,7 +33,7 @@ export function services() {
   const sent: number[] = [];
   const asked: { readonly at: number; readonly path: string }[] = [];
   /** What the exchange says now. */
-  const now = { equity: '1000', size: '1', orders: ['a'], mark: '100', spending: '50', available: true };
+  const now = { equity: '1000', size: '1', orders: ['a'], mark: '100', spending: '50', safe: 1, available: true };
   const sockets = new Set<FakeSocket>();
   /** The only sign-in that counts. Null: any. */
   let good: string | null = null;
@@ -196,6 +196,8 @@ export function services() {
         holds: [],
         released: [],
       }),
+    // Nothing kept yet: the app has an answer for that.
+    'preferences.get': () => ok({ namespace: 'money.safe', version: now.safe, value: null }),
     'payYourself.summary': () =>
       ok({ payIn: { unset: 'TEST' }, partnerFee: null, realised: { unread: 'TEST' }, moves: [], credits: [], rule: null }),
     'embeddedWallet.status': () => ({
@@ -333,7 +335,7 @@ export function services() {
     /** They are there again, and meanwhile everything of the account has moved. */
     comesBack(parts: readonly Part[] = ALL) {
       for (const part of parts) away.delete(part);
-      Object.assign(now, { equity: '900', size: '2', orders: ['b'], mark: '110', spending: '60' });
+      Object.assign(now, { equity: '900', size: '2', orders: ['b'], mark: '110', spending: '60', safe: 2 });
     },
   };
 }

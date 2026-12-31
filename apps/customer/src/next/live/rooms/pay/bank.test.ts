@@ -1,0 +1,20 @@
+import { expect, it, vi } from 'vitest';
+import type { CheckoutDeps } from '../checkout-deps.ts';
+import { bankPay } from './bank.ts';
+
+const partial = <T>(fields: Partial<T>): T => fields as T;
+const answering = (answer: object) =>
+  bankPay(
+    partial<CheckoutDeps>({
+      api: () => partial<ReturnType<CheckoutDeps['api']>>({ call: vi.fn().mockResolvedValue(answer) }),
+      userId: { read: () => 'u1', watch: () => () => undefined },
+    }),
+  );
+const HOME = { directory: [], payees: [{ id: 'p' }], orders: [{ id: 'o' }], receiving: null };
+
+// Catches: "couldn't check your bank payments" for somebody who can't have any, and "none" where the bank only didn't answer.
+it('tells "there is no bank here" apart from a bank that doesn’t answer', async () => {
+  expect(await answering({ ok: true, data: HOME }).home()).toEqual(HOME);
+  expect(await answering({ ok: false, reason: 'not_supported', code: 'NOT_IMPLEMENTED' }).home()).toMatchObject({ payees: [], orders: [] });
+  for (const reason of ['unreachable', 'error', 'invalid_response']) expect(await answering({ ok: false, reason }).home()).toBeNull();
+});

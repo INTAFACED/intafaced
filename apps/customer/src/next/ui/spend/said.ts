@@ -102,7 +102,8 @@ function wordsOf({ most, arrives, fee, held, words }: FromTrading, stops: string
   if (cmp(arrives, '0') > 0)
     return [
       `Trading can add ${cash(most)}${fee && cmp(fee, '0') > 0 ? `, ${cash(fee).replace(/\.00$/, '')} of it is the fee` : ''}`,
-      ...(stops ? [`Every trade still reaches its ${stops}`] : []),
+      // A trade without one can't reach it: then what stays behind for it is said instead.
+      ...(held === 'missing' ? (words ? [words] : []) : stops ? [`Every trade still reaches its ${stops}`] : []),
     ].join('. ');
   if (held === 'missing') return `Trading can add nothing yet. ${words ?? ''}`.trim();
   if (held === 'shut' && words) return words;

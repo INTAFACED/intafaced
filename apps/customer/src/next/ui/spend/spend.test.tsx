@@ -109,6 +109,13 @@ it('says what is missing where a trade has no stop', () => {
   );
   expect(text).toContain('Trading can add nothing yet. BTC has no auto-sell.');
 });
+// Catches: "Every trade still reaches its auto-sell" over a trade that has none, where something can still be added beside it.
+it('never says that a trade without a stop reaches it, and says what stays behind for it', () => {
+  const words = 'Your BTC trade has no auto-sell, so up to $100.50 stays behind it.';
+  const text = draw(known(NOW), known({ ...TRADING, most: '95', arrives: '94', held: 'missing', words, next: null }));
+  expect(text).toContain(`Trading can add $95.00, $1 of it is the fee. ${words}`);
+  expect(text).not.toContain('still reaches');
+});
 it('says where the money is when nothing of it can be spent, and says so while trading is still read', () => {
   const none = known<SpendNow>({ now: '0', atShop: null, stillComing: '0', bills: null, parts: [{ pocket: 'wallet', amount: '0' }] });
   const text = draw(none, { is: 'loading' });

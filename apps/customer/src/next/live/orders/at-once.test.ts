@@ -52,6 +52,21 @@ describe('one press without a review', () => {
     expect(x.state.atOnce).toEqual([{ amount: '0.2', price: '49000', most: '10000' }]);
   });
 
+  // Catches: "Placed" waiting for another look at the whole account, long after the exchange has said it.
+  it('answers with the exchange, and not after one more look at the account', async () => {
+    const looksAfter = async (atOnce: boolean) => {
+      const x = exchange();
+      const tab = x.tab();
+      const made = await reviewed(tab, buys('0.2'));
+      // Counts down with each look at what is open.
+      x.state.onTheWay = () => (x.state.slow = 100);
+      expect(await sent(tab, made, atOnce)).toMatchObject({ result: 'accepted', filled: '0' });
+      return 100 - x.state.slow;
+    };
+    expect(await looksAfter(true)).toBe(0);
+    expect(await looksAfter(false)).toBeGreaterThan(0);
+  });
+
   // Catches: an order somebody did read being held to the rules of one that nobody read.
   it('says nothing of the kind about an order whose review was read', async () => {
     const x = exchange();

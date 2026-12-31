@@ -166,6 +166,12 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     let id = uuid();
     assert_ne!(submit(&id, now, "1000", "once", "1").0, 200);
     let receipt = submit(&id, now, "1252", "once", "1").ok();
+    for delta in [1, 33_000, 60_000] {
+        assert_eq!(
+            submit(&uuid(), now + delta, "1252", "once", "1").code(),
+            "bank.partner_move_conflict"
+        );
+    }
     assert_eq!(text(&receipt, "stage"), "accepted");
     assert_eq!(
         submit(&uuid(), now, "1252", "once", "1").code(),
@@ -276,13 +282,9 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     .ok();
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
 
-    let invoice = |plan: &str, reference: &str, previous: &str, due_at: i64| {
-        call(
-            &k,
-            HOLDER,
-            CUSTOMER,
-            "bankPay.schedule",
-            &Json::obj([
+    let invoice_with_repeat =
+        |plan: &str, reference: &str, previous: &str, due_at: i64, repeat: Option<&str>| {
+            let mut draft = Json::obj([
                 ("id", Json::str(plan)),
                 ("payee", Json::str(&payee)),
                 ("minor", Json::str("1001")),
@@ -295,8 +297,14 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
                 ("firstMs", Json::str(due_at.to_string())),
                 ("reference", Json::str(reference)),
                 ("previousInvoice", Json::str(previous)),
-            ]),
-        )
+            ]);
+            if let (Some(id), Json::Object(fields)) = (repeat, &mut draft) {
+                fields.push(("previousPayment".to_owned(), Json::str(id)));
+            }
+            call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &draft)
+        };
+    let invoice = |plan: &str, reference: &str, previous: &str, due_at: i64| {
+        invoice_with_repeat(plan, reference, previous, due_at, None)
     };
     let first_invoice = uuid();
     let received = invoice(&first_invoice, "C-42", "first", now + 86400000).ok();
@@ -317,13 +325,35 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
         200
     );
     assert_ne!(invoice(&uuid(), "C-43", "first", now + 86400000).0, 200);
+    assert_eq!(
+        invoice(&uuid(), "C-43", &first_invoice, now + 86400000 + 1).code(),
+        "bank.partner_move_conflict"
+    );
     let second_invoice = uuid();
     assert_eq!(
         text(
-            &invoice(&second_invoice, "C-43", &first_invoice, now + 86400000).ok(),
+            &invoice_with_repeat(
+                &second_invoice,
+                "C-43",
+                &first_invoice,
+                now + 86400000,
+                Some(&first_invoice)
+            )
+            .ok(),
             "reference"
         ),
         "C-43"
+    );
+    assert_eq!(
+        invoice_with_repeat(
+            &uuid(),
+            "C-44",
+            &second_invoice,
+            now + 86400001,
+            Some(&first_invoice)
+        )
+        .code(),
+        "bank.partner_move_conflict"
     );
     for plan in [&first_invoice, &second_invoice] {
         call(

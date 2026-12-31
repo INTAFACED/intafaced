@@ -2662,6 +2662,9 @@
 }
 /* A low window, such as a laptop's at 125 or 150 %: the picture keeps the height its roads need, and the lower row takes what is left. */
 @media (max-height: 750px) {
+  .money {
+    grid-template-rows: minmax(440px, 1fr) minmax(0, 212px);
+  }
   /* Five lines and the file button fit together at 641px. Longer statements scroll above the button. */
   .money .months .mo-in {
     padding-bottom: 4px;
@@ -2670,7 +2673,7 @@
     padding-top: 2px;
   }
 }
-@media (max-height: 750px) {
+@media (max-height: 710px) {
   /* Every line of the month at once, in two columns, where one below the other would leave the last ones out of sight. */
   .money .months .mo-lines {
     display: block;
@@ -2696,9 +2699,6 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-  }
-  .money {
-    grid-template-rows: minmax(440px, 1fr) minmax(0, 212px);
   }
   .money .m-rest {
     display: none;
@@ -3158,7 +3158,7 @@
   }
 }
 /* No room for the picture as well: the bar over it says where the money lies. */
-@media (max-width: 1160px) and (max-height: 859px), (max-width: 799px) {
+@media (max-width: 1160px) and (max-height: 979px), (max-width: 799px) {
   .money {
     grid-template-rows: auto minmax(0, 1fr);
   }

@@ -132,6 +132,29 @@ it.each(cases.map(named))(
   30_000,
 );
 
+// Catches: the balance is back, and whoever moves money is still told that their safe money can't be checked.
+it.each([10, 60, 300])(
+  'safe money is read again within 15 seconds after %i seconds of silence',
+  async (seconds) => {
+    const ours = services();
+    ours.begin(false);
+    const { pageSession } = await import('../../features/session/page-session');
+    const { safeMoneyReading } = await import('./lines/safe/reading');
+    const me = session();
+    pageSession.commit(me);
+    const safe = safeMoneyReading(me.userId);
+    ends.push(safe.watch(() => undefined));
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(safe.read()).toMatchObject({ failure: null, data: { version: 1 } });
+    ours.goes('silent');
+    await vi.advanceTimersByTimeAsync(seconds * 1_000);
+    ours.comesBack();
+    await vi.advanceTimersByTimeAsync(WITHIN_S * 1_000);
+    expect(safe.read()).toMatchObject({ failure: null, data: { version: 2 } });
+  },
+  30_000,
+);
+
 // Catches: a machine that has too much to do is asked everything twice for being slow, and gets slower (three to nine times the calls).
 it.each([3, 7])(
   'services that need %i seconds for an answer are asked no more often than quick ones',

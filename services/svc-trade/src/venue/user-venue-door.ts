@@ -3248,7 +3248,7 @@ export class UserVenueDoor {
       if (room?.allowed !== true)
         throw new UserVenueDoorError(
           room?.most == null
-            ? 'How much can leave trading is not known. Nothing was sent.'
+            ? `How much can leave trading is not known.${room?.why ? ` ${room.why}` : ''} Nothing was sent.`
             : `Up to ${formatAmount(room.most)} USDC can leave trading safely.${room.why ? ` ${room.why}` : ''} Nothing was sent.`,
           'trade.venue_withdrawal_limit',
           409,

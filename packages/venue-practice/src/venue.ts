@@ -2159,6 +2159,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       free,
       // The fee comes out of what arrives. Money of an account beside the main one can go home also where nothing is paid out.
       ...((this.paysOn || beside) && withdrawable != null ? { withdrawable } : {}),
+      ...(room?.by && room.by.length > 0 ? { heldBack: room.by } : {}),
       usedMargin: isolated.reduce((sum, p) => add(sum, atLeastZero(p.position.margin)), r.crossInitial),
       maintenanceMargin: maintenance,
       marginRatio: compare(r.equity, ZERO) > 0 ? { known: true, value: div(maintenance, r.equity, 'ceil') } : { known: false },
@@ -2433,7 +2434,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if (room?.most == null)
       this.refuse(
         'insufficient_balance',
-        `How much ${into ? 'your open trades' : 'the trades on this account'} can spare is not known right now.${into ? '' : ' Close them first, or ask again in a moment.'}`,
+        `How much ${into ? 'your open trades' : 'the trades on this account'} can spare is not known right now.${room?.why ? ` ${room.why}` : ''}${into ? '' : ' Close them first, or ask again in a moment.'}`,
       );
     this.refuse(
       'insufficient_balance',

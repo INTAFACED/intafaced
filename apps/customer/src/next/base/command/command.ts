@@ -39,7 +39,7 @@ import {
 } from './rows.ts';
 import { answered } from './words.ts';
 import { closeBy } from './close-by.ts';
-import { notYet } from './not-yet.ts';
+import { lacking } from './over-time.ts';
 import { answered as wasAnswered, leftUnanswered, unanswered } from './unanswered.ts';
 import { goodUntil } from '../good-until.ts';
 import { MOD_WORDS } from '../keys.ts';
@@ -382,7 +382,7 @@ export class Command {
     this.show({ groups, rows, at: same ? was.at : 0 });
     if (!same) for (const r of rows) this.changed.set(r.id, this.now());
     this.nearTo = text;
-    if (!was) this.lacks(text);
+    this.lacks(text);
   }
   /** The words whose rows are only what stands nearest. Null: the rows answer them. */
   private nearTo: string | null = null;
@@ -457,7 +457,7 @@ export class Command {
       menu: null,
       hint,
     });
-    if (notYet(text)) this.lacks(text);
+    if (lacking({ plug: this.plug }, text)) this.lacks(text);
   }
   /** Figures that follow a price are kept fresh in their own row. Nothing else moves. */
   private follow(rows: readonly Row[]): void {
