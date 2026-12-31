@@ -1,11 +1,10 @@
-await page.keyboard.press('Escape');
-await page.getByRole('button',{name:'History',exact:true}).first().click();
+await page.getByText('History',{exact:true}).first().click();
 await kit.wait(800);
-await page.locator('.historyNav button',{hasText:'Closed trades'}).click();
+await page.locator('.historyNav').getByText('Closed trades',{exact:true}).click();
 await kit.wait(1500);
 await t.snap('closed');
 print((await page.locator('.historyTable').first().innerText()).replace(/\t/g,' | '));
-await page.locator('.historyNav button',{hasText:'Results'}).click();
+await page.locator('.historyNav').getByText('Results',{exact:true}).click();
 await kit.wait(1500);
 await t.snap('results');
 print((await page.locator('.historyTable.results').first().innerText()).replace(/\t/g,' | '));
