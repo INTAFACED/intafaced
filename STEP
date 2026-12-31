@@ -1,46 +1,3 @@
-{
-if(t.B)throw Error('Check previous run or pair');
-const b=t.B=await kit.another('laptop','peer');
-t.sanitise=s=>s.replace(/@?\b[\w-]{14,}\b/g,'…').replace(/@\w+/g,'friend');
-for(const [br,key] of [[b,'B'],[t,'A']]){
- const p=br.page;
- await br.go('/my/pay');await p.waitForTimeout(5100);await br.snap('20-first');
- const label=p.locator('.pay-code:visible').first();
- print('MONEY wallet',key,await p.locator('.py-can:visible').allInnerTexts());
- const original=(await label.innerText({timeout:9500})).match(/@[a-zA-Z0-9_]{3,32}\b/)?.[0];
- if(!original)throw Error('Missing payment name');
- t['name'+key]=original;
- print('RESULT name shown',key,true);
- print('RESULT funding',key,(await p.locator('body').innerText()).split('\n').filter(x=>/trading|money|withdraw|wallet|bring it over|move/i.test(x)).slice(0,11).map(t.sanitise));
-}
-
-}
-{
-const p=page;
-const field=p.getByLabel('How much arrives in your wallet').first();
-await field.fill('24');await p.waitForTimeout(950);
-const terms=await p.locator('.py-bring:visible').first().innerText();await t.snap('21-funding');
-print('RESULT net',terms);
-if(!terms.includes('24')||!terms.includes('25')||!terms.includes('fee')||t.cashPressed)throw Error('Check transfer terms');
-await p.getByRole('button',{name:'Bring $24 here',exact:true}).last().click();
-await p.waitForTimeout(2000);await t.snap('22-fund-review');
-const text=(await p.locator('body').innerText()).split('\n').filter(l=>/wallet|transfer|move|\$2[45]|fee|hold|trading/i.test(l));
-print('RESULT draft',text.slice(0,21).map(t.sanitise));
-const go=p.getByRole('button',{name:/^Hold to (move|withdraw|send)/i}).last();
-print('RESULT can',await go.isVisible(),(await p.getByRole('button').allInnerTexts()).filter(x=>/hold|move|withdraw/i.test(x)).slice(0,6));
-if(await go.isVisible()&&text.join(' ').includes('25')&&text.join(' ').includes('24')&&await go.isEnabled()){
- t.cashPressed=Date.now();await go.click({delay:1600});await p.waitForTimeout(2250);await t.snap('23-fund-pending');
- await t.go('/my/pay');
- const ok=await p.locator('.py-can:visible').filter({hasText:'$24.00'}).waitFor({timeout:86000}).then(()=>true,()=>false);
- print('TIME funding',ok,(Date.now()-t.cashPressed)/1000);await t.snap('24-funded');
-}
-
-}
-t.moneyAt=async(br)=>{const can=br.page.locator('.py-can:visible').first();await can.waitFor({timeout:16000});return (await can.innerText()).split('\n').map(x=>x.trim()).find(x=>/^\$[\d,.]+$/.test(x))??'unknown'};
-t.v=async()=>t.party==='A'?t:t.B;
-t.pay=async (br,label)=>{await br.go('/my/pay');await br.page.waitForTimeout(4100);await br.snap(label);return t.moneyAt(br)};
-t.scrub=s=>s?.replace(/@?\b[\w-]{14,}\b/g,'…').replace(/@\w+/g,'friend').replace(/0x[0-9a-f]+/gi,'address');
-t.other=()=>t.party==='A'?t.nameB:t.nameA;
 t.party='A';
 if(!t.nameB||!t.cashPressed||!t.nameA)throw Error('Check pair');
 {
@@ -48,24 +5,24 @@ print('RESULT names',t.nameA.length-1,t.nameB.length-1);
 const br=await t.v('laptop'),p=br.page,amount='4.53',note='the wooden table near the front window and lunch for the whole group after our long walk across town',kind='pay',peer=t.other(),n='25';
 const ask=kind==='ask';
 if(t.party!==(ask?'B':'A'))throw Error('Check role');
-const before=await t.pay(br,n+'-pay');
+if(t[n])throw Error('Previously approved');const before=await t.moneyAt(br);
 print('MONEY before',before);
 if(before==='unknown'||await p.locator('.pay-line:visible, .py-lately .py-row:visible').filter({hasText:note}).count())throw Error('No reliable starting point');
 const input=p.getByLabel('Who or what you pay').first();
-await input.fill(kind+' '+peer+' '+amount+' for '+note);await p.waitForTimeout(950);await br.snap(n+'a-input');
-await input.press('Enter');await p.waitForTimeout(2000);await br.snap(n+'b-draft');
+await input.fill(kind+' '+peer+' '+amount+' for lunch');await p.waitForTimeout(950);await br.snap(n+'a-input');
+await input.press('Enter');await p.waitForTimeout(2000);const field=p.getByRole('textbox',{name:'For',exact:true}).last();await field.fill(note,{timeout:13000});if(await field.inputValue()!==note)throw Error('Incomplete reason');await br.snap('26-draft');
 let press;
 if(ask){
  press=p.getByRole('button',{name:/^Ask @.* for \$/}).last();await press.waitFor({timeout:11000});
  const words=await press.innerText();
- if(!words.includes(peer)||!words.includes('$'+amount))throw Error('Check who is being asked or the amount');
+ if(!words.includes(note)||!words.includes(peer)||!words.includes('$'+amount))throw Error('Check who is being asked or the amount');
 }else{
  await p.getByRole('button',{name:/^Review( Enter)?$/}).last().click({timeout:12000});
  const pane=p.locator('.pay-sure:visible, .pay-mac.review:visible').last();press=pane.getByRole('button',{name:'Hold to pay',exact:true});
  await press.waitFor({timeout:13000});await p.waitForTimeout(950);await br.snap(n+'c-review');
  const words=await pane.innerText();
  print('RESULT review',t.scrub(words).slice(0,300));
- if(!words.includes(peer)||!words.includes('$'+amount)||!(await press.isEnabled()))throw Error('No exact person & amount');
+ if(!words.includes(note)||!words.includes(peer)||!words.includes('$'+amount)||!(await press.isEnabled()))throw Error('No exact person & amount');
 }
 await press.scrollIntoViewIfNeeded();
 if(t[n])throw Error('Already pressed');t[n]=Date.now();await press.click({delay:ask?80:1250,timeout:8500});
