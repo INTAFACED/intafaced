@@ -120,6 +120,7 @@ export type Step = {
       readonly do: 'keep';
       readonly role: ExitLeg[0];
       readonly at: string;
+      readonly trail?: Trail;
       readonly entry: string;
       readonly entrySide: 'buy' | 'sell';
       readonly entryAt: string;

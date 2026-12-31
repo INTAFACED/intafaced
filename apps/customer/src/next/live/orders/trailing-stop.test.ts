@@ -108,6 +108,17 @@ describe('a stop that follows the price', () => {
     expect(stops()).toMatchObject([{ trigger: { price: '48500', trail: { by: 'percent', retracement: '3' } } }]);
   });
 
+  it('goes on following on the part that filled when the rest of its order is cancelled', async () => {
+    const { x, tab, stops } = world();
+    await press(tab, buy({ kind: 'limit', price: '49000', trail: TWO }));
+    const entry = x.resting(BTC).find((o) => !o.trigger)!.venueClientOrderId!;
+    x.fill(entry, '0.1');
+    const made = await reviewed(tab, { do: 'cancel', orders: [entry], market: BTC });
+    expect(made.words).toContain('Your stop that follows by 2% is put back on the 0.1.');
+    expect(await press(tab, { do: 'cancel', orders: [entry], market: BTC })).toMatchObject({ result: 'accepted' });
+    expect(stops()).toMatchObject([{ remaining: '0.1', trigger: { trail: { by: 'percent', retracement: '2' } } }]);
+  });
+
   it('is refused where the exchange has none, and no plain stop or bare order goes out in its place', async () => {
     const { x, tab } = world();
     x.state.trails = false;

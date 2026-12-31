@@ -1840,7 +1840,8 @@ export function createOrders(deps: OrdersDeps) {
       bare = seen.is === 'bare' ? bare + 1 : 0;
       if (seen.is !== 'bare' || bare < 2) continue;
       const side = step.entrySide === 'buy' ? 'sell' : 'buy';
-      const set = await placeExit({ do: 'exit', words: '', role: step.role, side, size: seen.size, at: step.at, symbol }, note);
+      const follows = step.trail ? { trail: step.trail } : {};
+      const set = await placeExit({ do: 'exit', words: '', role: step.role, side, size: seen.size, at: step.at, ...follows, symbol }, note);
       if (set.is === 'refused')
         return turnedDown({ ...set.refusal, words: keepLine(step, { is: 'refused', open, why: set.refusal.words }) });
       if (set.is === 'unanswered') return set;
