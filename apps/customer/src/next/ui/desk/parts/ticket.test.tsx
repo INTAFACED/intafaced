@@ -235,6 +235,77 @@ const typeIntoFocus = (value: string) =>
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
+// Catches: a new ticket turning a loss budget into a reviewable order value. Both sizes are valid decimals and use different units.
+test('a fresh practice ticket waits for a size after the first order and remembers only the chosen unit', async () => {
+  document.getElementById('root')!.dataset.moneyMode = 'test';
+  const page = async (placed: boolean) => {
+    await act(async () => root.unmount());
+    root = createRoot(document.getElementById('root')!);
+    left = {
+      mode: 'practice',
+      book: () => NOT_YET,
+      account: live({ ...account, free: '9950.21', equity: '10000', hasPlacedOrder: placed }),
+    };
+    return showTicket();
+  };
+  const field = () => document.querySelector<HTMLInputElement>('.field:has(.unitNow) input')!;
+  const pair = () => [sizeIn().textContent, field().value];
+  const type = async (value: string) => {
+    act(() => field().focus());
+    await typeIntoFocus(value);
+  };
+  const empty = async () => {
+    expect(document.querySelector<HTMLButtonElement>('.orderAction [type=submit]')!.disabled).toBe(true);
+    await send();
+    expect(review).not.toHaveBeenCalled();
+  };
+  await page(false);
+  expect(pair()).toEqual(['Loss', '']);
+  await type('2');
+  const render = await page(false);
+  expect(pair()).toEqual(['Loss', '']);
+  await type('2');
+  await render({
+    accepted: {
+      do: 'open',
+      market: 'ETH-PERP',
+      kind: 'market',
+      side: 'long',
+      size: { in: 'quote', amount: '50' },
+      stop: 'none',
+      target: 'none',
+    },
+  });
+  expect(pair()).toEqual(['Loss', '2']);
+  await page(true);
+  expect(pair()).toEqual(['USDC', '']);
+  await empty();
+  await press('Use $500.00');
+  expect(pair()).toEqual(['USDC', '500']);
+  expect(review).not.toHaveBeenCalled();
+  await send();
+  expect(review.mock.lastCall![0].size).toEqual({ in: 'quote', amount: '500' });
+  review.mockClear();
+  await slideTo('Loss');
+  await type('2');
+  await page(true);
+  expect(pair()).toEqual(['Loss', '']);
+  await empty();
+  await slideTo('USDC');
+  await type('37');
+  await page(false);
+  expect(pair()).toEqual(['USDC', '']);
+  await empty();
+  await type('37');
+  await send();
+  expect(review.mock.lastCall![0].size).toEqual({ in: 'quote', amount: '37' });
+  await type('');
+  expect(pair()).toEqual(['USDC', '']);
+  await press('10%');
+  expect(pair()).toEqual(['USDC', '995.02']);
+  expect(sendToExchange).not.toHaveBeenCalled();
+});
+
 // The chart needs a valid proposal. What fits only needs the side of the ticket beside it.
 test.each([false, true])('What fits keeps the chosen side through edits, permission pending = %s', async (blocked) => {
   left = {

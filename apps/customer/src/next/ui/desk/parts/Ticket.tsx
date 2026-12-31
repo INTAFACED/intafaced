@@ -567,6 +567,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     }
   }, [limit, m.id, t]);
   // It stands where the review stands otherwise: a press meant for the review never starts it (#17797).
+  const suggestedSize = hidden ? null : t.suggestedSize;
   const emptySize = t.sizeText === '' && t.issue === 'Enter a size above zero';
   const resolvedOrderLine = orderLine ?? (deskLine ? <TicketOneLine line={deskLine} /> : null);
   const candidateLine = !t.next && !t.warning && (!t.issue || emptySize) ? resolvedOrderLine : null;
@@ -1078,6 +1079,13 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
             ) : emptySize && !t.warning ? (
               byLoss ? (
                 'Enter a loss in dollars to review.'
+              ) : suggestedSize ? (
+                <>
+                  Enter a size to review.
+                  <button key={suggestedSize} type="button" className="useMost" onClick={() => t.typeSize(suggestedSize)}>
+                    Use {cash(suggestedSize)}
+                  </button>
+                </>
               ) : (
                 'Enter a size to review.'
               )
