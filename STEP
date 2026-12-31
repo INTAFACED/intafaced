@@ -1,2 +1,10 @@
-await t.go('/home'); await page.waitForTimeout(3000); await t.snap('phone-home-frozen');
-return (await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/0x[0-9a-fA-F…]+/g,'[w]').slice(0,500);
+await page.getByRole('button',{name:/Frozen/}).first().click(); await page.waitForTimeout(3000); await t.snap('phone-frozen-account');
+await page.getByRole('button',{name:/^Open it again/}).first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Open it',exact:true}).click(); await page.waitForTimeout(3000);
+const c=page.getByRole('button',{name:'Confirm with my passkey'}); if(await c.count()) await c.click();
+await page.waitForTimeout(8000);
+const a=await page.evaluate(()=>document.body.innerText);
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Savings/}).first().click(); await page.waitForTimeout(3000); await t.snap('phone-savings-off');
+const s=await page.evaluate(()=>document.body.innerText);
+return a.slice(0,200)+'\n===\n'+s.slice(0,900);
