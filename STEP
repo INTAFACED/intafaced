@@ -27,10 +27,9 @@ const after = async (snap) => {
   const between = b.indexOf('Between you and others');
   return between >= 0 ? b.slice(between, between + 250) : b.slice(-400);
 };
-const out = {};
 await openPay();
-for (const kind of ['once', 'weekly', 'link']) {
-  out[kind] = await review(kind, `phone-review-${kind}`);
-  out[kind + 'After'] = await after(`phone-after-${kind}`);
-}
-return out;
+await review('once', 'phone-confirm-once');
+await p.getByRole('button', { name: /^Hold to pay/ }).click({ delay: 3000 });
+await p.waitForTimeout(10000);
+await t.snap('phone-paid');
+return { b: (await body()).slice(-900), press: (await kit.pressable(p)).slice(0, 900) };
