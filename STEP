@@ -1,6 +1,7 @@
-const body = kit.phone().at(-1).body;
-await page.evaluate((b) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'intafaced:push-verify', body: b }, origin: location.origin, source: navigator.serviceWorker.controller })), body);
-await page.waitForTimeout(3500);
-const all = await page.evaluate(() => document.body.innerText); print(all.slice(all.lastIndexOf('On this device')).slice(0, 260));
-await page.waitForTimeout(65000);
+const code = /\d{6}/.exec(kit.phone().filter((x) => x.kind === 'notify.channel.verify').at(-1).body)[0];
+const f = page.getByLabel(/code/i).first(); await f.fill(code, { timeout: 5000 }).catch(async () => { await page.locator('input[inputmode=numeric], input[autocomplete=one-time-code]').first().fill(code, { timeout: 5000 }); });
+await page.getByRole('button', { name: /Confirm/ }).first().click({ timeout: 5000 }).catch(() => print('no confirm button'));
+await page.waitForTimeout(3000);
+const all = await page.evaluate(() => document.body.innerText); print(all.slice(all.lastIndexOf('On this device')).slice(0, 200));
+for (let i = 0; i < 80; i++) { await page.waitForTimeout(2000); if (kit.phone().some((x) => x.kind === 'trade.fill')) break; }
 print(JSON.stringify(kit.phone().slice(1), null, 1)); print(await kit.bookLine(await kit.venueBook(user)));
