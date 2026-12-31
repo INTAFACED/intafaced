@@ -1,6 +1,6 @@
 import { HouseIs } from '../../columns/kit.tsx';
 import { cmp } from '../../../base/dec.ts';
-import { localeDateTime, localeDate, localeTime } from '@intafaced/i18n/display';
+import { clockTime, dayDate, weekdayLong, dayHeading, yearOf } from '../../../../shared/time.ts';
 import { useContext, useCallback, useRef, useState, type JSX } from 'react';
 import type { BankHome, BankOrder, BankPlan } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -17,8 +17,8 @@ const labels: InvoiceFields = {
   due: 'Due date',
   reference: 'Reference',
 };
-const dateOf = (ms: string) =>
-  localeDateTime(Number(ms), { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const dateOf = (ms: string) => weekdayLong(Number(ms)) + ' ' + dayDate(Number(ms)) + ', ' + clockTime(Number(ms));
+const fullDate = (day: string) => dayHeading(day) + (yearOf(day) === yearOf(Date.now()) ? ' ' + yearOf(day) : '');
 const local = (currency: string, minor: string) =>
   currency === 'IDR' ? 'Rp ' + minor : (currency === 'GBP' ? '£' : currency === 'EUR' ? '€' : '$') + fromMinor(minor);
 type Checked = Awaited<ReturnType<typeof checkInvoice>>;
@@ -48,6 +48,7 @@ function Receipt({ order, home }: { order: BankOrder; home: BankHome }) {
           </p>
         ) : null}
         <p>Requested for {dateOf(order.dueMs)}</p>
+        {order.currency !== 'USD' ? <p>The dollar cost includes rounding up to a whole cent.</p> : null}
         <p className="rk-note">Transfer {order.id}</p>
       </details>
     </div>
@@ -287,6 +288,10 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
                     The last invoice for {checked.destination.name} went to •••• {reading?.prior?.tail}. This one goes to ••••{' '}
                     {checked.destination.account.slice(-4)}. Check with the supplier using a number you already know.
                   </p>
+                  <label className="rk-warn">
+                    <input type="checkbox" checked={confirmed} onChange={(e) => confirm(e.target.checked)} /> I confirmed the new account
+                    directly with the supplier.
+                  </label>
                 </div>
               ) : null}
               <div className="inv-payee">
@@ -299,18 +304,17 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
               <p>
                 {local(checked.terms.currency, checked.terms.minor)} for invoice {checked.terms.reference}
               </p>
-              <p>Due {localeDate(checked.due, { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+              <p>Due {fullDate(fields.due)}</p>
               <Sum>{'$' + fromMinor(checked.terms.debit)}</Sum>
               <p className="rk-note">From Spending · No fee</p>
               <p className="rk-note">
-                $1 = {local(checked.terms.currency, checked.preview.perDollar)} at{' '}
-                {localeTime(Number(checked.preview.atMs), { hour: '2-digit', minute: '2-digit' })}
+                $1 = {local(checked.terms.currency, checked.preview.perDollar)} at {clockTime(Number(checked.preview.atMs))}
               </p>
-              {changed ? (
-                <label className="rk-warn">
-                  <input type="checkbox" checked={confirmed} onChange={(e) => confirm(e.target.checked)} /> I confirmed the new account
-                  directly with the supplier.
-                </label>
+              {checked.terms.currency !== 'USD' ? (
+                <details>
+                  <summary>Details</summary>
+                  <p>The dollar cost is rounded up to the next cent when the conversion gives a fraction of a cent.</p>
+                </details>
               ) : null}
               <Chips<'now' | 'due'>
                 label="When to pay"

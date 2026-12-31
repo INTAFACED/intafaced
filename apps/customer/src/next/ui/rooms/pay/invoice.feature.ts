@@ -11,9 +11,9 @@ export default {
   changes: ['spendable'],
   marks: ['checkInvoice', 'previousInvoice'],
   code: [
-    'ui/rooms/pay/invoice.tsx#Invoice',
-    'ui/rooms/pay/received-invoice.ts#checkInvoice',
+    'apps/customer/src/next/ui/rooms/pay/invoice.tsx#Invoice',
+    'apps/customer/src/next/ui/rooms/pay/received-invoice.ts#checkInvoice',
     'crates/svc-bank/src/automations/bank/mod.rs#schedule',
   ],
-  proof: ['ui/rooms/pay/received-invoice.test.ts', 'crates/svc-bank/tests/bank_orders_db.rs'],
+  proof: ['apps/customer/src/next/ui/rooms/pay/received-invoice.test.ts', 'crates/svc-bank/tests/bank_orders_db.rs'],
 } satisfies Feature;
