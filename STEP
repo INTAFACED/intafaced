@@ -1,6 +1,4 @@
-const s = await kit.another('laptop','third'); globalThis.__third = s; const p = s.page;
-await s.go('/'); await p.waitForTimeout(1500);
-await p.getByRole('button',{name:'Your account'}).first().click(); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:'Add a passkey',exact:true}).first().click(); await p.waitForTimeout(3000);
-await s.snap('passkey');
-print(await kit.pressable(p).then(x=>x.match(/(button|textbox) "[^"]*(passkey|Hold|pass|Add)[^"]*"/gi)), await p.locator('input[type=password]').count());
+const s = globalThis.__third, p = s.page;
+await p.getByRole('button',{name:'Make my passkey'}).click(); await p.waitForTimeout(8000);
+await s.snap('passkey-made');
+print((await p.locator('body').innerText()).match(/[^\n]*(passkey|Passkey)[^\n]*/g));
