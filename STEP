@@ -1,4 +1,4 @@
 const got = [];
-page.on('response', async r => { if (/payYourself\.summary|partner\.holds|partnerHolds/i.test(r.url())) { try { got.push(r.status()+' '+r.url().split('/api/')[1].slice(0,60)+' '+(await r.text()).replace(/0x[0-9a-fA-F]{6,}/g,'0x…').slice(0,900)); } catch {} } });
-await page.reload(); await t.draws(150);
-print([...new Set(got)].slice(0,3).join('\n'));
+page.on('response', async r => { if (/api\/bank|partner/i.test(r.url())) { try { got.push(r.status()+' '+r.url().split('/api/')[1].slice(0,90)+' '+(await r.text()).replace(/0x[0-9a-fA-F]{6,}/g,'0x…').slice(0,700)); } catch(e) { got.push('x '+e.message) } } });
+await page.reload(); await t.draws(100); await t.go('/money').catch(e=>print('go',e.message.slice(0,200))); await t.draws(300);
+print(got.slice(0,8).join('\n'));
