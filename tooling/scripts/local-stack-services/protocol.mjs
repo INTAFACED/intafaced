@@ -17,10 +17,18 @@ export function venueConnectionTtl(raw) {
 /** No lawyer has seen it (project-state#5620). What says so is the version, `TEST-…` or `draft-…`: svc-protocol starts with one of those on a test stack alone. */
 const NOT_THERE = 'I am not located in, or acting for anyone in, a region where this service is not available.';
 
+/** `HL_TESTNET_DEPOSIT_ROUTE` of `@intafaced/venue-hyperliquid`. A test compares the two. */
+export const HL_TESTNET_TAKES_IN = Object.freeze({
+  chainId: HL_TESTNET_WALLET_NODE.chainId,
+  token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
+  to: '0x08cfc1b6b2dcf36a1480b99353a354aa8ac56f89',
+});
+
 /** Where svc-money runs, a wallet we made asks it before it signs a payment. What goes to trading or into their Spending is no payment. */
 export function counted({ moneyRooms }, chain, { MONEY_URL } = edgeRooms()) {
   if (!MONEY_URL || !moneyRooms || !chain?.usdToken) return {};
-  const dollars = { chainId: TEST_CHAIN_ID, token: chain.usdToken, trading: [TEST_VENUE_DEPOSIT_ADDRESS], spending: 'TEST' };
+  const here = { chainId: TEST_CHAIN_ID, token: chain.usdToken };
+  const dollars = { ...here, trading: [{ ...here, to: TEST_VENUE_DEPOSIT_ADDRESS }, HL_TESTNET_TAKES_IN], spending: 'TEST' };
   return { PROTOCOL_MONEY_URL: MONEY_URL, PROTOCOL_MONEY_SECRET: moneyRooms, PROTOCOL_DOLLARS: JSON.stringify(dollars) };
 }
 

@@ -106,6 +106,8 @@ it('what is left before anybody asks goes through to the last cent, and not one 
   await asks.day('600');
   const lowered = (await read()).day;
   expect([lowered.left, lowered.frees.map(({ amount }) => amount)]).toEqual(['0', ['33.333333', '566.666667']]);
+  // Catches: "It lets $1,000 from tomorrow" with a limit of 600. The room and the review of a payment to an address read this one.
+  expect((await asks.open()).ward).toMatchObject({ day: '600', left: '0', frees: lowered.frees });
 });
 
 it('a bill counts for itself, and nobody lifts their limit above ours or within the day', async () => {

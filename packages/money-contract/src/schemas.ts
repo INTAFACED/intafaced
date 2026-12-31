@@ -206,8 +206,8 @@ export const wardSchema = z.object({
   used: sumSchema,
   /** So much can still be agreed to now, and not a cent more. What is agreed to for tonight is kept free. Null: there is no limit. */
   left: sumSchema.nullable(),
-  /** When each part of it stops counting, the first one first. */
-  frees: z.array(z.object({ from: z.string().datetime(), amount: sumSchema })),
+  /** When more fits again, the first one first, and how much more than before. */
+  frees: dayLeftSchema.shape.frees,
   /** A higher one, or none at all, that was asked for and doesn't hold yet. */
   next: z.object({ day: sumSchema.nullable(), from: z.string().datetime() }).nullable(),
 });

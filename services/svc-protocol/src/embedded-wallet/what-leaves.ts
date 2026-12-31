@@ -15,8 +15,8 @@ export interface Dollars {
 }
 /** Where money goes and stays its person's own. No limit counts it, and whoever has to put money behind a trade now never waits for one. */
 export interface OwnPlaces {
-  /** Where trading takes dollars in. */
-  readonly trading: ReadonlySet<string>;
+  /** Where trading takes money in, on each network that it does: in that coin and at that address, and nowhere else. */
+  readonly trading: readonly (Dollars & { readonly to: string })[];
   /** Where Spending takes theirs in. Null: nobody can say, so that counts as a payment. */
   readonly spending: ((userId: string) => string) | null;
 }
@@ -42,7 +42,8 @@ function paid({ to, value, data }: Transaction): { readonly to: string; readonly
 
 /**
  * Asked of svc-money right before a wallet that we made signs a payment. Decided by what is signed: a plain transfer to an address, dollars or not, and a
- * signature that lets somebody fetch dollars. Trading, swaps and rights are no payments, and a freeze holds those too. `door` null: nobody counts anything here.
+ * signature that lets somebody fetch dollars. Trading, rights and swaps from one coin into another are no payments, and a freeze holds those too. Whatever
+ * sends the network's own coin is one, also a swap out of it: anybody can write a few bytes beside a payment. `door` null: nobody counts anything here.
  */
 export function whatLeaves(deps: { readonly door: LeavesDoor | null; readonly dollars: Dollars | null; readonly own: OwnPlaces }) {
   const { door, dollars, own } = deps;
@@ -51,8 +52,11 @@ export function whatLeaves(deps: { readonly door: LeavesDoor | null; readonly do
     if (door === null) return null;
     const payment = act.is === 'transaction' ? paid(act) : null;
     if (payment === null && !(act.is === 'typed' && PAYS.has(act.primaryType))) return null;
-    if (payment !== null && act.is === 'transaction' && isDollars(act.chainId, payment.token))
-      if (own.trading.has(payment.to) || own.spending?.(userId) === payment.to) return null;
+    if (payment !== null && act.is === 'transaction') {
+      const { chainId } = act;
+      if (own.trading.some((one) => one.chainId === chainId && one.token === payment.token && one.to === payment.to)) return null;
+      if (isDollars(chainId, payment.token) && own.spending?.(userId) === payment.to) return null;
+    }
     try {
       const send =
         payment === null || act.is !== 'transaction'
@@ -71,11 +75,15 @@ export function whatLeaves(deps: { readonly door: LeavesDoor | null; readonly do
   };
 }
 
+const addressSchema = z
+  .string()
+  .regex(/^0x[0-9a-fA-F]{40}$/)
+  .transform((one) => one.toLowerCase());
+const coinSchema = z.object({ chainId: z.number().int().positive(), token: addressSchema });
 const placesSchema = z.object({
-  chainId: z.number().int().positive(),
-  token: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
-  /** Where trading takes them in. */
-  trading: z.array(z.string().regex(/^0x[0-9a-fA-F]{40}$/)).max(20),
+  ...coinSchema.shape,
+  /** Where trading takes money in, and in which coin. */
+  trading: z.array(coinSchema.extend({ to: addressSchema })).max(20),
   /** `TEST`: at svc-bank's own partner for tests. */
   spending: z.enum(['TEST']).nullable(),
 });
@@ -88,7 +96,7 @@ export function leavesFromSetting(at: {
   readonly s2s?: { readonly signer: ServiceSigner; readonly mode: ServiceAuthMode } | undefined;
 }): Parameters<typeof whatLeaves>[0] {
   const { url, secret, s2s } = at;
-  if (url === undefined) return { door: null, dollars: null, own: { trading: new Set(), spending: null } };
+  if (url === undefined) return { door: null, dollars: null, own: { trading: [], spending: null } };
   if (secret === undefined || at.dollars === undefined)
     throw new Error('protocol.money_unset: with PROTOCOL_MONEY_URL set PROTOCOL_MONEY_SECRET and PROTOCOL_DOLLARS too');
   let json: unknown;
@@ -100,12 +108,12 @@ export function leavesFromSetting(at: {
   const said = placesSchema.safeParse(json);
   if (!said.success)
     throw new Error(
-      'protocol.dollars_invalid: PROTOCOL_DOLLARS is {"chainId", "token", "trading": ["<address>"], "spending": "TEST" or null}',
+      'protocol.dollars_invalid: PROTOCOL_DOLLARS is {"chainId", "token", "trading": [{"chainId", "token", "to"}], "spending": "TEST" or null}',
     );
   const { chainId, token, trading, spending } = said.data;
   return {
     door: leavesDoor({ url, secret, s2s, timeoutMs: 2_000 }),
-    dollars: { chainId, token: token.toLowerCase() },
-    own: { trading: new Set(trading.map((one) => one.toLowerCase())), spending: spending === null ? null : testSpending },
+    dollars: { chainId, token },
+    own: { trading, spending: spending === null ? null : testSpending },
   };
 }

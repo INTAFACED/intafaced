@@ -86,7 +86,7 @@ function Used({ ward }: { ward: Ward }): JSX.Element {
           ? `${cash(ward.wentOut)} of your ${brief(ward.day)} a day is used.`
           : `Up to ${brief(ward.day)} in any 24 hours. Nothing has gone yet.`}
         {first
-          ? ` ${cmp(first.amount, ward.wentOut) === 0 ? 'It' : `${cash(first.amount)} of it`} is free again ${sameDay(first.from, now) ? 'at ' : ''}${said(first.from, now)}.`
+          ? ` ${cmp(first.amount, ward.wentOut) === 0 ? 'It is free again' : `${cash(first.amount)} more can go`} ${sameDay(first.from, now) ? 'at ' : ''}${said(first.from, now)}.`
           : ''}
       </p>
     </div>

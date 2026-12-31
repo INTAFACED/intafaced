@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../../../shared/api';
 import { transactionOf } from '../../../ui/glass/what-for.tsx';
 import { passedOf } from '../../money/lists.ts';
+import { OFF, wardSays } from '../../pay/limit-says.ts';
 import { createLimits, NOT_NOW } from './index.ts';
 
 const AT = '2026-12-31T04:00:00.000Z',
@@ -79,6 +80,23 @@ it('says how much can leave as the service decides it, and shows only what hasnâ
   await settle();
   expect(engine.ward.read()).toMatchObject({ is: 'known', value: { day: '1000', wentOut: '700', left: '50', offSince: null } });
   expect(engine.open.read()).toMatchObject({ value: [{ id: 'get-paid/2', state: 'later', from: Date.parse('2027-01-31T04:00:00.000Z') }] });
+});
+
+// Catches: a payment to an address that is refused with another figure than the one that goes, or only once it has been signed.
+it('says before a payment to an address why it canâ€™t go, and nothing where it can', () => {
+  const at = Date.parse(AT) - 3_600_000;
+  const open = { ...ward, left: '250', frees: [{ from: AT, amount: '50' }] };
+  expect(wardSays(open, '250.01', at)).toMatch(/^Your limit lets \$250\.00 go now, and \$50\.00 more from .+\.$/);
+  expect(wardSays({ ...open, left: '0', frees: [{ from: AT, amount: '500' }] }, '1', at)).toMatch(
+    /^Your limit lets nothing more go now\. It lets \$500\.00 from .+\.$/,
+  );
+  for (const [now, much] of [
+    [open, '250'],
+    [open, null],
+    [{ ...open, day: null, left: null, frees: [] }, '9000'],
+  ] as const)
+    expect(wardSays(now, much, at)).toBeNull();
+  for (const much of ['1', null]) expect(wardSays({ ...open, offSince: AT }, much, at)).toBe(OFF);
 });
 
 // Catches: a line of Activity that vanishes or says something else because svc-money doesn't answer.

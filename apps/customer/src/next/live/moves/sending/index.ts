@@ -33,7 +33,7 @@ import { isDollar } from '../../money/past';
 import { withPlace } from '../../money/place-dollars';
 import { askTill, depositRoute, spending, till, wallet, walletReads, type WalletChainState } from '../../money/reads';
 import { refusedAs, type Refusal } from '../../orders/words';
-import { limitSays, OFF } from '../../pay/limit-says';
+import { wardSays } from '../../pay/limit-says';
 import { answered, api, owner, read, userId, venueStatus, walletNow } from '../../services';
 import type { Entry } from './book';
 import { books, its, mine } from './own';
@@ -298,12 +298,7 @@ async function passedOn(address: string, chainId: number): Promise<readonly Pass
 async function limitNow({ chainId, token }: { chainId: number; token: string | null }, much: Dec): Promise<string | null> {
   const now = await api.read().scopedRest('money', '/v1/open', openSchema);
   if (!now.ok) return null;
-  const { offSince, left, frees } = now.data.ward;
-  if (offSince !== null) return OFF;
-  const [asks, may] = [dec(much), left === null ? null : dec(left)];
-  if (token === null || chainId !== APP_CHAIN_ID || asks === null || may === null || left === null || compare(asks, may) <= 0) return null;
-  const [first] = frees;
-  return limitSays({ left, more: first ? { from: Date.parse(first.from), amount: first.amount } : null });
+  return wardSays(now.data.ward, token === null || chainId !== APP_CHAIN_ID ? null : much);
 }
 
 export interface SendingJoins {

@@ -10,7 +10,8 @@ const [DOLLARS, OTHER_COIN, SHOP, TRADING, MINE] = ['d011', '0c01', '77', 'de905
 ) as [Address, Address, Address, Address, Address];
 const ask = vi.fn<LeavesDoor['ask']>();
 const dollars = { chainId: 84_532, token: DOLLARS };
-const own = { trading: new Set<string>([TRADING]), spending: testSpending };
+const ELSEWHERE = { chainId: 421_614, token: OTHER_COIN, to: `0x${'08'.repeat(20)}` } as const;
+const own = { trading: [{ ...dollars, to: TRADING }, ELSEWHERE], spending: testSpending };
 const pays = (act: Act) => whatLeaves({ door: { ask }, dollars, own })(ME, act);
 const goes = (more: Partial<Transaction>): Act => ({
   is: 'transaction',
@@ -74,6 +75,7 @@ it('asks nobody about money that stays their own, nor about what pays nobody', a
   for (const act of [
     goes({ data: transfer(TRADING, 5_000_000_000n) }),
     goes({ data: `${transfer(TRADING, 5_000_000_000n)}00000001` }),
+    goes({ chainId: 421_614, to: OTHER_COIN, data: transfer(ELSEWHERE.to, 5_000_000_000n) }),
     goes({ data: transfer(testSpending(ME), 5_000_000_000n) }),
     goes({ data: transfer(SHOP, 0n) }),
     goes({ to: SHOP, data: swap }),
@@ -84,8 +86,14 @@ it('asks nobody about money that stays their own, nor about what pays nobody', a
     expect(await pays(act)).toBeNull();
   // Somebody else's Spending is somebody else.
   expect(await pays(goes({ data: transfer(testSpending(ME.replace(/4/g, '5')), 5n) }))).toBe('limit unanswered');
-  // Trading takes in these dollars and nothing else.
-  expect(await pays(goes({ to: OTHER_COIN, data: transfer(TRADING, 5n) }))).toBe('limit unanswered');
+  // Trading takes in this coin on this network, and what else goes to that address is gone.
+  for (const lost of [
+    goes({ to: OTHER_COIN, data: transfer(TRADING, 5n) }),
+    goes({ chainId: 421_614, to: OTHER_COIN, data: transfer(TRADING, 5n) }),
+    goes({ data: transfer(ELSEWHERE.to, 5n) }),
+    goes({ chainId: 421_614, to: OTHER_COIN, data: transfer(testSpending(ME), 5n) }),
+  ])
+    expect(await pays(lost)).toBe('limit unanswered');
 });
 
 it('makes the address of somebody’s Spending as the bank’s own test does', () => {
@@ -95,7 +103,7 @@ it('makes the address of somebody’s Spending as the bank’s own test does', (
 
 it('starts with all of its settings or with none', async () => {
   const [url, secret] = ['http://127.0.0.1:4062', 's'.repeat(32)];
-  const said = JSON.stringify({ chainId: 84_532, token: DOLLARS, trading: [TRADING], spending: 'TEST' });
+  const said = JSON.stringify({ chainId: 84_532, token: DOLLARS, trading: [{ ...dollars, to: TRADING }], spending: 'TEST' });
   const none = leavesFromSetting({ url: undefined, secret, dollars: said });
   expect(await whatLeaves(none)(ME, goes({ to: SHOP, value: '0x1' }))).toBeNull();
   expect(leavesFromSetting({ url, secret, dollars: said })).toMatchObject({ dollars });

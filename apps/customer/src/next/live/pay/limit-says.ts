@@ -1,3 +1,4 @@
+import type { Ward } from '@intafaced/money-contract/schemas';
 import { dec, str } from '../../../data/decimal';
 import { moment } from '../../base/moment';
 import type { Dec } from '../../plug';
@@ -18,3 +19,10 @@ export const limitSays = ({ left, more }: NonNullable<PayNow['today']>, at = Dat
 };
 /** The same words wherever they are about to pay: in Pay, and to an address in Money. */
 export const OFF = 'You stopped payments from your wallet. Nothing was sent. “What can leave” turns them on again.';
+/** Why so much can't leave now. `much` null: no limit counts it. Null: nothing speaks against it. */
+export function wardSays({ offSince, left, frees: [first] }: Ward, much: Dec | null, at?: number): string | null {
+  if (offSince !== null) return OFF;
+  const [asks, may] = [much === null ? null : dec(much), left === null ? null : dec(left)];
+  if (asks === null || may === null || left === null || asks <= may) return null;
+  return limitSays({ left, more: first ? { from: Date.parse(first.from), amount: first.amount } : null }, at);
+}
