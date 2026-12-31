@@ -3,8 +3,22 @@
 import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { answered, cents, exchange, person, PORTS, restartBank, startRails, tell, terminal, tool, transfersRun, until } from './world.mjs';
-import { move, payFriend, paydayNow, toMoney } from './steps.mjs';
+import {
+  answered,
+  cents,
+  day,
+  exchange,
+  person,
+  PORTS,
+  restartBank,
+  startRails,
+  tell,
+  terminal,
+  tool,
+  transfersRun,
+  until,
+} from './world.mjs';
+import { freezeCard, move, payFriend, payStall, paydayNow, takeCard, toMoney } from './steps.mjs';
 
 const otherBanks = () => {
   if (!transfersRun()) throw new Gap('beside the beta’s settings the bank takes no transfers yet');
@@ -130,15 +144,21 @@ export const LIFE = [
   {
     name: 'they take a card',
     async run({ me, ids, life }) {
-      const one = await me.write('cards.issue', {
-        cardId: (ids.cardId ??= randomUUID()),
-        assetId: 'USDC',
-        cardType: 'virtual',
-        perAuthorizationLimit: '200',
-        designId: 'tiger',
-      });
+      // Two devices at the same moment press with the calls that the room makes. Every other day it is the room itself.
+      const one =
+        day.is === 'twice'
+          ? await me.write('cards.issue', {
+              cardId: (ids.cardId ??= randomUUID()),
+              assetId: 'USDC',
+              cardType: 'virtual',
+              perAuthorizationLimit: '100',
+              designId: 'tiger',
+            })
+          : await takeCard(me);
       ids.card = one.id;
-      life.cards.push(one.id);
+      if (!life.cards.includes(one.id)) life.cards.push(one.id);
+      const all = await me.read('cards.list', { limit: 50 });
+      if (all.length !== 1) throw new Error(`they took one card and have ${all.length}`);
     },
   },
   {
@@ -165,7 +185,8 @@ export const LIFE = [
     async run(w) {
       const bill = { id: (w.ids.bill ??= randomUUID()), shop: 'Warung', category: '5814', minor: '1275' };
       await w.friend.write('cards.openBill', bill);
-      await w.me.write('cards.payBill', { ...bill, cardId: w.ids.card });
+      if (day.is === 'twice') await w.me.write('cards.payBill', { ...bill, cardId: w.ids.card });
+      else await payStall(w.me, bill.id);
       const paid = (p) =>
         until('the bill is paid', async () => (await p.read('cards.bill', { id: bill.id })).state === 'paid', { seconds: 40 });
       await Promise.all([paid(w.me), paid(w.friend)]);
@@ -309,7 +330,8 @@ export const LIFE = [
     async run({ me, ids }) {
       await me.write('payYourself.setRule', { weekday: 'friday', cap: '25', earnings: 'paused' });
       await me.write('payYourself.bill', { action: 'cancel', ...ids.rent });
-      await me.write('cards.setStatus', { cardId: ids.card, status: 'frozen' });
+      if (day.is === 'twice') await me.write('cards.setStatus', { cardId: ids.card, status: 'frozen' });
+      else await freezeCard(me);
       await me.module('identity', 'write')('assistant.decide', { action: 'stop' });
     },
     after: (s) => s.parts['Spending, set aside'] === 0n,

@@ -36,7 +36,8 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
   const faults = [];
   const say = (words) => print(`[${Math.round((Date.now() - t0) / 1000)} s] ${words}`);
   // One gift of a dollar came in before the first look.
-  for (const [i, step] of (bad === 'first' ? steps.slice(0, half) : steps).entries()) {
+  const lived = bad === 'first' ? steps.slice(0, half) : steps;
+  for (const [i, step] of lived.entries()) {
     let s = null;
     day.is = now(i);
     lost.clear();
@@ -86,7 +87,7 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
   print(
     faults.length
       ? `FAULTS\n${faults.join('\n')}`
-      : `ONE WHOLE LIFE, AND EVERY STEP ADDS UP. ${steps.length} steps, the day goes ${goes}${bad === 'all' ? '' : ` in its ${bad} half`}${broke ? `, ${broke} answers to the screen were lost` : ''}${day.cuts ? `, the bank died ${day.cuts} times` : ''}`,
+      : `${bad === 'first' ? 'HALF A LIFE' : 'ONE WHOLE LIFE'}, AND EVERY STEP ADDS UP. ${lived.length} steps, the day goes ${goes}${bad === 'all' ? '' : ` in its ${bad} half`}${broke ? `, ${broke} answers to the screen were lost` : ''}${day.cuts ? `, the bank died ${day.cuts} times` : ''}`,
   );
   return { w, faults };
 }
