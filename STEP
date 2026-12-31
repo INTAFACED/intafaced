@@ -1,5 +1,1 @@
-await t.go('/your-ai').catch(e => console.log('go', e.message.slice(0,800)));
-await page.waitForTimeout(4000);
-await t.snap('ai-start');
-console.log(page.url());
-console.log((await page.locator('body').innerText()).slice(0,3000));
+return (await page.locator('body').innerText()).slice(0,3000) + ' | ' + page.url();
