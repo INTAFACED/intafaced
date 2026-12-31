@@ -1,5 +1,0 @@
-await page.mouse.move(400, 330); await page.waitForTimeout(400); await page.mouse.move(700, 330); await page.waitForTimeout(1000);
-await t.snap('desk-chartkey2');
-const k = await page.evaluate(()=>{ const e=document.elementFromPoint(712,330); return e?.outerHTML?.slice(0,300); });
-const bs = await page.locator('button:visible').evaluateAll(xs=>xs.map(x=>{const r=x.getBoundingClientRect(); return [x.getAttribute('aria-label')||x.innerText.slice(0,40), Math.round(r.x), Math.round(r.y)];}).filter(a=>a[1]>215&&a[1]<740&&a[2]>100&&a[2]<630));
-return {k, bs};
