@@ -1,0 +1,5 @@
+await page.goto('https://app.local-test.invalid/trade/futures?layout=pro').catch(e=>print(e.message));
+await t.settle();
+print(page.url());
+print(await t.snap('pro-before'));
+print(await page.evaluate(() => [...document.querySelectorAll('button[aria-label]')].map(b=>b.getAttribute('aria-label')).join(' | ')));
