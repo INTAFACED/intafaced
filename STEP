@@ -1,13 +1,4 @@
-await page.waitForTimeout(100000);
-await page.getByRole('button', { name: /Coffee and cake/ }).last().click();
+await page.goto('https://app.local-test.invalid/my/get-paid');
 await t.draws(40); await page.waitForTimeout(4000);
-await t.snap('receipt');
-const lap = (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x…').slice(0,1100);
-const url = page.url();
-globalThis.receiptUrl = url;
-const p = await home('phone');
-await p.page.goto(url);
-await p.draws(60); await p.page.waitForTimeout(5000);
-await p.snap('receipt');
-const ph = (await p.page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x…').slice(0,900);
-return new URL(url).pathname.split('/').slice(0,3).join('/') + '\n' + lap + '\n=== phone\n' + ph;
+await t.snap('get-paid-list');
+return (await page.locator('body').innerText()).slice(0,1000) + '\n--- ' + (await page.locator('button:visible, a:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(-500);
