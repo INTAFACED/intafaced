@@ -1,10 +1,12 @@
-let p, note = '';
-try { p = await home('phone'); } catch (e) { note = 'first: ' + String(e.message).slice(0,120); p = await home('phone'); }
+const p = await home('phone');
 const pg = p.page;
-const go = pg.getByRole('button', { name: 'Go on' });
-if (await go.count()) await go.click();
-await p.draws(20);
-await pg.goto('https://app.local-test.invalid/my/savings');
-await p.draws(60); await pg.waitForTimeout(5000);
-await p.snap('savings-frozen-on');
-return note + '\n' + pg.url() + '\n' + (await pg.locator('body').innerText()).slice(0,1000);
+await pg.getByRole('textbox', { name: 'Stays ready in your wallet' }).fill('150');
+await p.draws(10);
+const c = pg.getByRole('button', { name: /^Change it$/ }), o = pg.getByRole('button', { name: /^Switch off/ });
+const r = 'change disabled=' + (await c.isDisabled()) + ' offDisabled=' + (await o.isDisabled());
+await p.snap('savings-frozen-on-changed');
+await o.click();
+await p.draws(60); await pg.waitForTimeout(40000);
+await p.snap('savings-frozen-switched-off');
+const b = pg.getByRole('button', { name: /^(Switch on|Switch it on again)$/ });
+return r + '\n' + (await pg.locator('body').innerText()).slice(0,1200) + '\nswitch on disabled=' + ((await b.count()) ? await b.first().isDisabled() : 'none');
