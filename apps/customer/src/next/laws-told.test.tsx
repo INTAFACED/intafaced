@@ -4022,7 +4022,7 @@ At or above @ phone trade → +1.1%
 Stop loss covers → 3.3
 Stop loss @ glass coin → 133.70 | −$40.43
 Stop loss @ phone coin → 133.70 | −$40.44 | 11.6%
-Stop loss @ phone trade → −2.0%
+Stop loss @ phone trade → +2.6% | −2.0%
 Stop loss hit → −$535.50
 Stop loss price: # → 3,033.6
 Stop loss, a price: # → 3064.9
@@ -4094,7 +4094,7 @@ If every price rises # → 14%
 If it fires, your SOL makes @ glass exit → −$1.09
 If it fires, your SOL makes @ phone exit → −$1.09
 If it gets there, you make → +$186.63
-If the stop loss fires, # → −2.0% | −$12.98
+If the stop loss fires, # → +2.6% | −2.0% | −$12.98
 In a day @ glass trade → −$17.22 | +$14.11
 In a week @ glass trade → +$1.61 | +$32.60
 In at # @ glass coin → 149.20
@@ -4297,7 +4297,7 @@ At or above @ phone trade → +1.1%
 Stop loss covers → 3.3
 Stop loss @ glass coin → 133.70 | −$40.43
 Stop loss @ phone coin → 133.70 | −$40.44 | 11.6%
-Stop loss @ phone trade → −2.0%
+Stop loss @ phone trade → +2.6% | −2.0%
 Stop loss price: # → 3,033.6
 Stop loss, a price: # → 3064.9
 Available @ desk holding → $7,011.11
@@ -4358,7 +4358,7 @@ Highest ever @ glass home → 70,350
 If it fires, your SOL makes @ glass exit → −$1.09
 If it fires, your SOL makes @ phone exit → −$1.09
 If it gets there, you make → +$186.63
-If the stop loss fires, # → −2.0% | −$12.98
+If the stop loss fires, # → +2.6% | −2.0% | −$12.98
 In a day @ glass trade → −$17.22 | +$14.11
 In a week @ glass trade → +$1.61 | +$32.60
 In at # @ glass coin → 149.20
@@ -7145,7 +7145,7 @@ glass exit BTC BTC-PERP stop 49500 › typed 1.2 → 0 0 0 0 0 1 0
 glass exit BTC BTC-PERP stop 49500 › typed 60 → 0 0 0 0 0 1 0
 glass exit BTC BTC-PERP target 56000 → 1 1 1 1 1 0 0
 glass exit BTC BTC-PERP target 56000 › # → 0 0 0 0 0 1 0
-glass exit BTC BTC-PERP target 56000 › Stop loss → 0 0 0 0 0 1 0
+glass exit BTC BTC-PERP target 56000 › Edit stop loss → 0 0 0 0 0 1 0
 glass exit BTC BTC-PERP target 56000 › typed 1.2 → 0 0 0 0 0 1 0
 glass exit BTC BTC-PERP target 56000 › typed 60 → 0 0 0 0 0 1 0
 glass exit SOL SOL-PERP stop 158 → 1 1 1 1 1 0 0
@@ -7158,7 +7158,7 @@ glass exit SOL SOL-USDC stop 140 › typed 1.2 → 0 0 0 0 0 1 0
 glass exit SOL SOL-USDC stop 140 › typed 60 → 0 0 0 0 0 1 0
 glass exit SOL SOL-USDC target 170 → 1 1 1 1 1 0 0
 glass exit SOL SOL-USDC target 170 › # → 0 0 0 0 0 1 0
-glass exit SOL SOL-USDC target 170 › Stop loss → 0 0 0 0 0 1 0
+glass exit SOL SOL-USDC target 170 › Edit stop loss → 0 0 0 0 0 1 0
 glass exit SOL SOL-USDC target 170 › typed 1.2 → 0 0 0 0 0 1 0
 glass exit SOL SOL-USDC target 170 › typed 60 → 0 0 0 0 0 1 0
 glass home → 4 32 28 23 11 0 0

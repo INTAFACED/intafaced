@@ -200,7 +200,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     expect(push.sent[2]?.body).toBe('BTC stop loss only covers 40%. Its worst day this year would cost you $320 on the rest.');
     expect(push.sent[3]?.title).toBe('BTC stop loss comes after liquidation');
     expect(push.sent[3]?.body).toBe('BTC stop loss comes after liquidation. Its worst day this year would cost you $687.');
-    // Never say "stop loss" on a short trade.
+    // A stop loss on a short buys back the position.
     expect(push.sent[1]?.title.toLowerCase()).not.toContain('auto-sell');
     expect(push.sent[3]?.title.toLowerCase()).not.toContain('auto-sell');
     expect(push.sent[3]?.body.toLowerCase()).not.toContain('auto-sell');
@@ -800,8 +800,8 @@ describe('one order is one notice', () => {
     expect(await notify.unreadCount(PERSON)).toBe(2);
   });
 
-  // Catches: a short stop-loss fill calling itself "stop loss" in emails/notifications (`project-state#5690`).
-  it('uses side-aware stop loss (long) and stop loss (short) titles for stop-loss fills', async () => {
+  // Catches: a short stop-loss fill described as a sale.
+  it('names stop-loss fills consistently on longs and shorts', async () => {
     const { bus, byOrder } = await inbox();
     await bus.publish('venueOrderFilled', {
       ...filled('long-sl', [fill(1, '0')]),

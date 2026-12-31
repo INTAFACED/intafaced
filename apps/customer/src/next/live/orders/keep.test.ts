@@ -445,6 +445,21 @@ describe('cancelling the rest of an order that filled in part', () => {
     expect(stands(there)).toEqual(['stop_loss 0.4 at 48000', 'take_profit 0.4 at 52000']);
   });
 
+  it('names both waiting stop losses when one entry has two stop prices', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, buys('0.4', { target: 'none' }));
+    const first = x.resting(BTC).find((o) => o.waitsForEntry)!;
+    x.orders.set('second-stop', {
+      ...first,
+      venueClientOrderId: 'second-stop',
+      venueOrderId: 'second-stop',
+      trigger: { ...first.trigger!, price: '46000' },
+    });
+    const made = await reviewed(tab, cancel(entries(x)[0]!.venueClientOrderId!));
+    expect(made.words).toContain('Its waiting stop losses at 48,000 and 46,000 also end.');
+  });
+
   // Catches: one of two stops cancelled without a word about the part that loses its own.
   it('says how much the other stops still cover when one of them is cancelled', async () => {
     const x = exchange();

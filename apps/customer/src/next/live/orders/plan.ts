@@ -763,7 +763,7 @@ function attachedEndedWords(f: Facts, wanted: readonly VenueOrder[], rests: Retu
     for (const role of ['stop_loss', 'take_profit'] as const) {
       const prices = waits.flatMap((exit) => (exit.trigger?.role === role ? [shown(exit.trigger.price)] : []));
       if (prices.length === 0) continue;
-      const what = `${namedMarket ? `${coin} ` : ''}${nameOf(role, side)}${prices.length > 1 ? 's' : ''}`;
+      const what = `${namedMarket ? `${coin} ` : ''}${nameOf(role, side)}${prices.length > 1 ? (role === 'stop_loss' ? 'es' : 's') : ''}`;
       items.push(`${what} at ${andOf(prices)}`);
       ends += prices.length;
     }

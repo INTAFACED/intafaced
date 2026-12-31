@@ -1242,7 +1242,7 @@ function One({
           label="Edit exit"
           of={[
             ['stop', 'Edit stop loss'],
-            ['target', 'Edit take profit'],
+            ['target', 'Target'],
           ]}
           on={what}
           set={turn}

@@ -567,9 +567,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   function changeStop() {
     expand(true);
     requestAnimationFrame(() => {
-      const input = body.current?.querySelector<HTMLInputElement>(
-        '[aria-label="Stop loss, a price"], [aria-label="Stop loss, a price"], [aria-label="Stop, a price"]',
-      );
+      const input = body.current?.querySelector<HTMLInputElement>('[aria-label="Stop loss, a price"], [aria-label="Stop, a price"]');
       input?.focus();
       input?.select();
     });
