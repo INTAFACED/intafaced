@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { verifyServiceHeaders } from '@intafaced/contracts/service-auth';
-import { afterAll, beforeAll, expect, it } from 'vitest';
-import { freezeReader, FreezeUnanswered } from './freeze.js';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { freezeReader, FreezeUnanswered, patiently } from './freeze.js';
 
 const SECRET = 'TEST-only-a-word-of-at-least-32-letters';
 const me = randomUUID();
@@ -34,6 +34,26 @@ it('says what svc-identity says about this person, and signs as the service that
   expect(asked).toEqual({ path: `/internal/self-freeze/${me}`, service: 'svc-personal-pay' });
   answer({ userId: me, frozen: false, since: null });
   expect(await reader().frozen(me)).toBe(false);
+});
+
+// Catches: one of the two questions that everybody still waits for one after the other while svc-identity hangs.
+it('once a question hung, neither is asked for a while, and a quick no holds up nobody', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  let asks = 0;
+  const lasting = (ms: number) => {
+    const silent = async (): Promise<never> => {
+      asks += 1;
+      vi.setSystemTime(Date.now() + ms);
+      throw new FreezeUnanswered('silent');
+    };
+    return patiently({ frozen: silent, paused: silent });
+  };
+  const [quick, slow] = [lasting(0), lasting(1_100)];
+  for (const ask of [quick.paused, quick.frozen]) await expect(ask(me)).rejects.toBeInstanceOf(FreezeUnanswered);
+  expect(asks).toBe(2);
+  for (const ask of [slow.paused, slow.frozen, slow.paused]) await expect(ask(me)).rejects.toBeInstanceOf(FreezeUnanswered);
+  expect(asks).toBe(3);
+  vi.useRealTimers();
 });
 
 // Catches: an account that we stopped, or that is locked, taken for an open one because its person didn’t freeze it.

@@ -3,14 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
-import { signedClose, signedTakeBack } from '@intafaced/contracts/signed-close';
+import { signedClose, signedPayBack, signedTakeBack } from '@intafaced/contracts/signed-close';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-import type {
-  PlaceUserOrderIntent,
-  PreparedVenueAction,
-  VenueIntent,
-  VenueSignature,
-  VenueSubmitOutcome,
+import {
+  PRACTICE_VENUE_ID,
+  type PlaceUserOrderIntent,
+  type PreparedVenueAction,
+  type VenueIntent,
+  type VenueSignature,
+  type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import type { TestVenueTypedData } from '@intafaced/venue-sim';
 import { PracticeStore, PracticeVenue } from '@intafaced/venue-practice';
@@ -197,6 +198,23 @@ describe('in a frozen account', () => {
     expect(await held()).toEqual(['long 1.5']);
     expect((await press(close('1.5'))).outcome).toMatchObject({ accepted: true });
     expect(await held()).toEqual([]);
+  });
+
+  // Catches: a loan that nobody can pay back while the account is frozen, because the wallet doesn't know our own words for it, and one that stays good for days.
+  it('what the wallet is asked to sign for a loan is known as a pay-back that ends within minutes', async () => {
+    restriction.selfFrozenUsers.add(USER);
+    const intent = { kind: 'repay', asset: 'USDC', amount: a('50'), moveKey: 'loan:while-frozen' } as const;
+    const { prepared } = await door.prepare(principal, { owner, signer: byWallet, intent });
+    expect(signedPayBack(prepared.typedData as TestVenueTypedData, owner)).toEqual({
+      ...intent,
+      amount: '50',
+      venue: 'practice',
+      chainId: 421_614,
+      nonce: prepared.nonce,
+      expiresAfter: String(clock + 5 * 60_000),
+    });
+    // The wallet knows the exchange that lends by this name.
+    expect(PRACTICE_VENUE_ID).toBe('intafaced-practice');
   });
 
   // Catches: a wallet of ours that doesn't know our own close, or one that says yes to an order with a word more than a close has.

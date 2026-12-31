@@ -692,7 +692,8 @@ const NONCE_WINDOW_MARGIN_MS = 10 * 60 * 1000;
 const LANDS_WITHIN_MS: Readonly<Record<VenueSigner['role'], number>> = { agent: 60_000, owner: 5 * 60_000 };
 /**
  * A cancel or a leverage change with no answer keeps its market shut until it can't land any more. Neither one buys or sells
- * anything, and it can be asked for again: so its time is short.
+ * anything, and it can be asked for again: so its time is short. A loan that is paid back ends soon as well: the wallet we make
+ * signs that in a frozen account too, and it must be worth nothing later.
  */
 const SHORT_LANDS_WITHIN_MS: typeof LANDS_WITHIN_MS = { ...LANDS_WITHIN_MS, agent: 20_000 };
 /**
@@ -710,7 +711,7 @@ const ORDER_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set([
   'move_trigger',
   'move_position',
 ]);
-const SHORT_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set(['cancel_order', 'cancel_orders', 'update_leverage']);
+const SHORT_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set(['cancel_order', 'cancel_orders', 'update_leverage', 'repay']);
 const UNSIGNED_HOLD_MS = 15_000;
 /** An action can be given up while it is still being made ready: it is looked for this often, and this long in between. */
 const RELEASE_LOOKS = 5;

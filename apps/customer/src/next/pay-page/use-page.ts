@@ -4,8 +4,8 @@ import type { Page, PracticeChat, Purchase, Signed, ToSign } from '@intafaced/ge
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DiscoveredWallet } from '../../shared/eip1193';
 import { inviteFor, keepInvite, takeInvite } from '../get-paid/invite';
-import { toGoOn, wrongToBuy, wrongToGiveBack, wrongToStop } from '../get-paid/may-sign';
-import { INVITE_USED, isAhead, isBought, total } from '../get-paid/words';
+import { beginsAt, toGoOn, wrongToBuy, wrongToGiveBack, wrongToStop } from '../get-paid/may-sign';
+import { freeUsed, INVITE_USED, isAhead, isBought, total } from '../get-paid/words';
 import { ask, boughtHere, browserOf, chatAccount, mark, privateLink, rememberBought, takePrivate, type Own } from './calls';
 import { openAddress, openMade, openTheirAddress, openWallet, watchWallets, type Payer } from './wallets';
 
@@ -21,6 +21,8 @@ export interface Now {
   readonly bought: Purchase | null;
   /** Their leader keeps a place for them. */
   readonly invited: boolean;
+  /** The service has said that this wallet had its free days here. */
+  readonly hadFree: boolean;
   /** That place, with the day of its first payment. Null: it hasn't been read yet, because it belongs to a wallet. */
   readonly place: { readonly purchase: Purchase; readonly toSign: readonly ToSign[] } | null;
   /** Somebody else has it, so they can only come as somebody new. */
@@ -40,9 +42,11 @@ export const playSum = ({ amount, months }: Pick<Page, 'amount' | 'months'>): st
 };
 /** The same link in our own app. A place that waits for them is kept in this browser and doesn't stand in the address. */
 export const inOurApp = (code: string): string => `/my/get-paid/buy-${code}`;
-/** Whoever has a place kept for them has no free days a second time, and gets in when nobody new does. */
-const forThem = (page: Page, invited: boolean): Page =>
-  invited && page.kind === 'member' ? { ...page, freeDays: 0, shut: page.shut === 'closed' ? null : page.shut } : page;
+/** Nobody has free days a second time, and whoever has a place kept for them gets in when nobody new does. */
+const forThem = (page: Page, { invited, hadFree }: Pick<Now, 'invited' | 'hadFree'>): Page =>
+  page.kind !== 'member' || !(invited || hadFree)
+    ? page
+    : { ...page, freeDays: 0, shut: invited && page.shut === 'closed' ? null : page.shut };
 export const codeOf = (path: string): string | null => /^\/pay\/([A-Za-z0-9_-]{12,40})\/?$/.exec(path)?.[1] ?? null;
 const isMoving = (p: Purchase): boolean =>
   ['to_fund', 'door', 'going', 'short', 'paused'].includes(p.state) ||
@@ -57,6 +61,7 @@ export function usePayPage(code: string | null) {
       unread: null,
       bought: null,
       invited: code !== null && takeInvite(code) !== undefined,
+      hadFree: false,
       place: null,
       used: false,
       wallets: [],
@@ -81,7 +86,7 @@ export function usePayPage(code: string | null) {
   const readPage = useCallback(async (): Promise<void> => {
     if (code === null) return;
     const said = await ask(get.PAGE_READ, { params: { code } });
-    if (said.ok) put({ page: forThem(said.value, latest.current.invited), nothing: false, unread: null });
+    if (said.ok) put({ page: forThem(said.value, latest.current), nothing: false, unread: null });
     else if (said.code === 'get_paid.not_found') put({ nothing: true });
     else put({ unread: said.words });
   }, [code, put]);
@@ -198,7 +203,11 @@ export function usePayPage(code: string | null) {
   /** What was made ready is for the wallet that was open then. */
   const leave = (): void => {
     making.current = null;
-    put({ payer: null, no: null, place: null, used: false });
+    const had = latest.current.hadFree;
+    latest.current = { ...latest.current, hadFree: false };
+    put({ payer: null, no: null, place: null, used: false, hadFree: false });
+    // Another wallet may have them still.
+    if (had) void readPage();
   };
   const make = ({ code: of }: Page, payer: Payer, more: { name?: string; invite?: string; later?: boolean }) => {
     const own = (making.current ??= { id: crypto.randomUUID(), key: mark() });
@@ -287,16 +296,26 @@ export function usePayPage(code: string | null) {
         toSign = made.value.toSign.slice(0, page.kind === 'member' ? months : 1);
       // It was pressed before, and only the answer got lost. What comes next would be months that nobody was shown.
       if (isBought(purchase)) return take(own, page, purchase);
+      // Whatever isn't signed below was made ready for what stood here before, so the next press makes it anew.
+      const anew = (why: string): string => {
+        making.current = null;
+        return why;
+      };
       if (purchase.amount !== page.amount) {
         await readPage();
-        return 'The price has just changed. Look at it again. Nothing was signed.';
+        return anew('The price has just changed. Look at it again. Nothing was signed.');
+      }
+      if ((purchase.freeDays ?? 0) < page.freeDays) {
+        latest.current = { ...latest.current, hadFree: true };
+        put({ hadFree: true, page: { ...page, freeDays: 0 } });
+        return anew(freeUsed(page.amount));
       }
       const wrong = await wrongToBuy(toSign, purchase, {
         ...readOf(page, payer),
         freeDays: page.freeDays,
         waits: payer.made !== undefined,
       });
-      if (wrong !== null) return wrong;
+      if (wrong !== null) return anew(wrong);
       return finish(own, page, await signAll(payer, toSign));
     });
   const take = ({ id, key: by }: Own, page: Page, bought: Purchase): null => {
@@ -410,7 +429,12 @@ export function usePayPage(code: string | null) {
           put({ bought: said.value.purchase });
           return null;
         }
-        const wrong = await wrongToBuy(toSign, said.value.purchase, { ...readOf(page, payer), amount: bought.amount });
+        const wrong = await wrongToBuy(toSign, said.value.purchase, {
+          ...readOf(page, payer),
+          amount: bought.amount,
+          waits: bought.address !== null,
+          begins: beginsAt(bought),
+        });
         if (wrong !== null) return wrong;
         return finish({ id: bought.id, key: key() }, page, await signAll(payer, toSign));
       }),

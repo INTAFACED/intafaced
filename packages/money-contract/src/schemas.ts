@@ -164,10 +164,15 @@ export type Purse = z.infer<typeof purseSchema>;
 
 /** Something that a wallet is about to sign, and that pays somebody or lets them fetch: a transaction with its own number, an order to the exchange to pay
  * out, or a signature that others hand in. */
+/** Which coin, on which network. Two that are both dollars are two coins: what became of a number of the one says nothing about the other. */
+const coinSchema = z.object({ chainId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), token: walletSchema }).strict();
+export type Coin = z.infer<typeof coinSchema>;
+const numberSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 /** A payment that others hand in (EIP-3009). Under its number the token takes one from this wallet, once and between these two seconds. */
 const signatureSchema = z
   .object({
     from: z.literal('signature'),
+    coin: coinSchema,
     wallet: walletSchema,
     nonce: nonceSchema,
     to: walletSchema,
@@ -183,16 +188,34 @@ export const leavesSchema = z
     userId: userSchema,
     send: z
       .object({
-        /** What it is paid out of. */
-        from: z.enum(['wallet', 'trading']),
+        from: z.literal('wallet'),
+        /** Null: it is no dollars, so nothing of it is counted. */
+        coin: coinSchema.nullable(),
         wallet: walletSchema,
-        /** Its number among the wallet's own, or the one that the exchange takes only once. */
-        nonce: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+        /** Its number among the wallet's own. */
+        nonce: numberSchema,
         to: walletSchema,
         /** In dollars. Null: it is another coin. */
         amount: payAmountSchema.nullable(),
       })
       .strict()
+      .refine(({ coin, amount }) => (coin === null) === (amount === null), 'dollars have an amount and a coin, and nothing else has either')
+      .or(
+        z
+          .object({
+            from: z.literal('trading'),
+            wallet: walletSchema,
+            /** The exchange takes it only once. */
+            nonce: numberSchema,
+            to: walletSchema,
+            amount: payAmountSchema.nullable(),
+            /** From when until when the exchange would take it. Each has its own rule, so whoever knows which one it is says it. */
+            validFrom: secondSchema.nullable(),
+            diesAt: secondSchema,
+          })
+          .strict()
+          .refine(inOrder, 'it ends before it begins'),
+      )
       .or(signatureSchema)
       .nullable(),
   })
