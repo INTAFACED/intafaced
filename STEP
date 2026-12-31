@@ -1,2 +1,5 @@
-const d=(o)=>o && typeof o==='object'?Object.keys(o):typeof o;
-return JSON.stringify({keep:d(t.keep), wallet:d(t.wallet), mailed:t.mailedCode.length, signIn: String(kit.signIn).slice(0,160).replace(/(['"`])[^'"`]{6,}\1/g,"'…'"), field: String(kit.field).slice(0,200)});
+const names=['who','tester','me','account','acct','password','PASSWORD','u'];
+const out={}; for (const n of names) out[n]=eval(`typeof ${n}`);
+out.keepArity=t.keep.length; out.walletArity=t.wallet.length; out.signInArity=kit.signIn.length;
+out.globals=Object.keys(globalThis).slice(-15);
+return JSON.stringify(out);
