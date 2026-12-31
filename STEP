@@ -1,12 +1,12 @@
-const check=page.getByRole('button',{name:'Check it before it trades'});
-const actions=async()=>print('actions',(await page.locator('.ai button').allTextContents()).join(' | ').slice(0,350));
-if(!await check.waitFor({state:"visible",timeout:19000}).then(()=>true,()=>false)){await actions();print('proposal pane',await page.locator('.ai-asks').first().innerText({timeout:3000}).catch(()=>''));return;}
-await check.click();await page.waitForTimeout(4000);
-const hold=page.locator('.ai-side button',{hasText:/^Hold to let it trade/}).last();
-if(!await hold.waitFor({state:'visible',timeout:15000}).then(()=>true,()=>false)){print('owner review',(await page.locator('.ai-side').innerText()).slice(0,550));return;}
-await t.snap('02-owner');
-const agree=async()=>{await hold.scrollIntoViewIfNeeded();const b=await hold.boundingBox();await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();await page.waitForTimeout(2300);await page.mouse.up();};
-await agree();await page.waitForTimeout(11000);
-if(await hold.isVisible() && /lost|loss|poor|losing|down|even so|enough|few|trust|certain/i.test(await page.locator('.ai-side').innerText())){await agree();await page.waitForTimeout(12000);}
-await actions();print('run now',(await page.locator('.ai-main').innerText()).slice(0,380),(await page.locator('.ai-side').innerText()).slice(0,320));
-await t.snap('03-started');
+const {exchange,PORTS,until}=await import(process.cwd()+'/tooling/life/world.mjs');
+const venueId=(await (await fetch('http://127.0.0.1:'+PORTS['test-venue']+'/venue')).json()).venue.id;
+const read=globalThis.readPosition=async()=>{
+  const r=await t.me.module('trade','read')('strategyRuns.list',{}),a=await t.me.module('identity','read')('assistant.list');
+  const run=r.runs.find(v=>!t.acc||v.account===t.acc);if(!run?.account)return null;
+  t.acc=run.account;
+  const job=a.jobs.find(j=>j.id===run.runId || j.id===run.id);
+  const get=path=>exchange(user,path,{account:{owner:user,venueId,subAccount:t.acc},fresh:true});
+  const [positions,orders]=await Promise.all([get('/positions'),get('/open-orders')]);
+  return {identity:job?.state,proposals:job?.proposals.length,state:run.state,open:run.open?.length,receipt:job?.stopped?.exposure?.state,reason:job?.stopped?.reason,at:job?.stopped?.at,seen:job?.stopped?.exposure?.at,money:run?.worth,positions:positions.length,orders:orders.length,atRead:new Date().toISOString()};
+};
+print('on the exchange',await read(),'choices',await page.locator('.ai button').allTextContents());
