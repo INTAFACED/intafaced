@@ -1,4 +1,3 @@
-const run=async(n,f)=>{const s=Date.now(); print(n,String(await f().catch(no)).slice(0,430),((Date.now()-s)/1000).toFixed(0)+" s");};
-await S.payFriend(W.me,F2,1,'before').then(()=>print('PAID BY LAPTOP'),e=>print('pay',no(e).slice(0,120))); await kit.wait(500); const h=page.getByRole('button',{name:/^Hold to/}).last(); if(await h.isVisible().catch(()=>false)){ await h.click({delay:1600}).catch(()=>{}); await kit.wait(2500);} print((await words(page)));
-await run('WEEKLY',()=>payGo('name',0.4,'weekly',{often:'Every week'}));
-await run('PHONE REVIEW',()=>qpay(0.4,'open sheet',{review:true})); await PH.snap('3-phone-open-sheet');
+print('BEFORE',(await body(q)).slice(-260)); globalThis.nav=[]; q.on('request',r=>r.isNavigationRequest()&&nav.push(new Date().toISOString().slice(14,23)+' asks '+r.url())); 
+await freeze().catch(e=>print(no(e))); for(let i=0;i<20&&!q.url().includes('redirect');i++) await kit.wait(500); await kit.wait(1500);
+print('PHONE +',Date.now()-frozeAt,q.url(),(await body(q)).slice(-420)); await PH.snap('1-phone-signed-out'); print(nav.join('\n')); print('LAPTOP',(await body()).slice(-330)); await t.snap('1-laptop-froze');
