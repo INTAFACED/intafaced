@@ -1,7 +1,6 @@
 const b = B.t, p = b.page, S = kit.wait; p.setDefaultTimeout(4000);
-print(JSON.stringify(await p.locator('input:visible').evaluateAll((a) => a.map((x) => [x.placeholder, x.getAttribute('aria-label'), x.value.slice(0, 12)]))));
-await p.getByLabel(/They get/).first().fill('5').catch(() => p.locator('input:visible').nth(-3).fill('5').catch(() => print('no amount'))); await S(2500);
-const n = (await p.locator('button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(-8); print(n.join(' | '));
-const go = p.getByRole('button', { name: /^(Review|Pay \$|Next|Go on|Pay)/ }).last(); await go.click().catch((e) => print('not pressed')); await S(2500);
-if (await p.getByRole('button', { name: /old to/ }).count()) { await B.hold(p, /old to/).catch(() => print('no hold')); await S(3000); }
-await b.snap('g-person'); print((await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(-520)); print('passkeys ' + await p.evaluate(() => (window.__pk ?? []).join()));
+await p.getByRole('button', { name: /you never paid them/ }).click(); await S(1500);
+const n = async () => (await p.locator('button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(-7).join(' | '); print(await n());
+await p.getByRole('button', { name: /^(Look at it|Review|Pay|Next)/ }).last().click().catch(() => print('not pressed')); await S(3000); print(await n());
+const h = p.getByRole('button', { name: /old to/ }); if (await h.count()) { await B.hold(p, /old to/); await S(3500); }
+await b.snap('h-person'); print((await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(-650)); print('passkeys ' + await p.evaluate(() => (window.__pk ?? []).join()));
