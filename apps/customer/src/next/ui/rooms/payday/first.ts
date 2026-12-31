@@ -62,9 +62,15 @@ export function promised(bills: readonly DueBill[] | undefined): Told {
         : [`Set aside for ${named(all)}`],
   };
 }
-/** Free Spending is without what is set aside already. What still waits to be set aside comes off it here, so nobody spends it twice. */
-export function leftOver(free: Dec | null | undefined, bills: readonly DueBill[] | undefined): Told {
-  if (free == null) return { sum: null, words: 'Can’t be read', under: ['Free Spending isn’t there right now'] };
+/**
+ * Free Spending is without what is set aside already. What still waits to be set aside comes off it here, so nobody spends it twice.
+ * `free` null: it can't be read. Undefined: this person has no Spending yet.
+ */
+export function leftOver(read: Dec | null | undefined, bills: readonly DueBill[] | undefined): Told {
+  if (read === null) return { sum: null, words: 'Can’t be read', under: ['Free Spending isn’t there right now'] };
+  if (read === undefined && !bills?.some((b) => b.stage === 'waiting'))
+    return { sum: null, words: 'Nothing yet', under: ['Your Spending is still empty'] };
+  const free = read ?? '0';
   if (!bills) return { sum: free, words: '', under: ['Free in Spending, without knowing your bills'] };
   const waits = bills.filter((b) => b.stage === 'waiting'),
     asked = bills.filter((b) => b.stage === 'checking'),

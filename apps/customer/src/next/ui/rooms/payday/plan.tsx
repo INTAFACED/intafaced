@@ -88,7 +88,9 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
   const { rule } = plan;
   const { move: pending, may: ready } = readyOf(plan);
   const spending = useLive(plug.spend?.now ?? NOT_YET);
-  const free = spending.is === 'known' ? spending.value?.parts.find((p) => p.pocket === 'spending')?.amount : null;
+  // Null: it can't be read. Undefined: there is no Spending yet.
+  const pocket = spending.is === 'known' ? spending.value?.parts.find((p) => p.pocket === 'spending') : null;
+  const free = pocket ? pocket.amount : pocket;
   const source = pending?.owner ?? rule?.earningOwner;
   const spend = paydayLimit(plug);
   const ok = isDec(cap) && cmp(cap, '0') > 0 && (basis === 'fixed' || cmp(cap, '100') <= 0);
@@ -257,7 +259,7 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
             {rule?.earnings === 'legacy' ? (
               <p>Your earlier cap includes the fee. All wallets now count together, after trading fees and losses.</p>
             ) : null}
-            <div className="pd-grid">
+            <div className="pd-grid friday">
               <div className="pd-basis" role="group" aria-label="Every Friday">
                 <button type="button" disabled={!!ask} aria-pressed={basis === 'share'} onClick={() => choose('share')}>
                   Share of wins
@@ -270,19 +272,6 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
                 {basis === 'fixed' ? 'Dollars to receive' : 'Percent of new wins'}
                 <input disabled={!!ask} value={cap} inputMode="decimal" onChange={(e) => type(e.target.value)} />
               </label>
-            </div>
-            {plan.paydayUnread ? null : wallets}
-            <div className="pd-do">
-              {rule && rule.earnings !== 'paused' && rule.earnings !== 'legacy' ? (
-                <button
-                  type="button"
-                  className="press quiet"
-                  disabled={!!ask}
-                  onClick={() => start({ kind: 'rule', weekday: 'friday', earnings: 'paused', cap: rule.cap })}
-                >
-                  Pause payday
-                </button>
-              ) : null}
               <button
                 type="button"
                 className="press"
@@ -293,6 +282,20 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
               </button>
             </div>
             {asked('friday')}
+            {plan.paydayUnread ? null : wallets}
+            {rule && rule.earnings !== 'paused' && rule.earnings !== 'legacy' ? (
+              <div className="pd-do">
+                <small>Bills you have set aside keep their dates.</small>
+                <button
+                  type="button"
+                  className="press quiet"
+                  disabled={!!ask}
+                  onClick={() => start({ kind: 'rule', weekday: 'friday', earnings: 'paused', cap: rule.cap })}
+                >
+                  Pause payday
+                </button>
+              </div>
+            ) : null}
           </Opens>
         ) : null}
         {plan.bills ? null : <p>Your bills can’t be read right now. What is set aside stays set aside.</p>}
@@ -381,7 +384,7 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
         ))}
         {reminderError ? <p role="alert">{reminderError}</p> : null}
         {asked('end')}
-        <Opens box={bill} mark="+" name="Set aside a bill" under="It leaves Spending on its day. You can cancel until then.">
+        <Opens box={bill} mark={<Plus />} name="Set aside a bill" under="It leaves Spending on its day. You can cancel until then.">
           {desk.is ? (
             <BillAccount
               key={generation}
@@ -395,7 +398,7 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
             <p>Checking your bank…</p>
           ) : (
             <>
-              <div className="pd-grid three">
+              <div className="pd-grid bill">
                 <label>
                   Bill name
                   <input disabled={!!ask} value={name} maxLength={60} onChange={(e) => label(e.target.value)} />
@@ -408,10 +411,6 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
                   Due date (UTC)
                   <input disabled={!!ask} type="date" value={day} onChange={(e) => date(e.target.value)} />
                 </label>
-              </div>
-              <Delay amount={amount} date={day} />
-              <div className="pd-do">
-                <small>It goes to the simulated biller.</small>
                 <button
                   type="button"
                   className="press"
@@ -430,6 +429,8 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
                   Review bill
                 </button>
               </div>
+              <Delay amount={amount} date={day} />
+              <p>It goes to the simulated biller.</p>
             </>
           )}
           {asked('bill')}
@@ -438,6 +439,11 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
     </section>
   );
 }
+const Plus = (): JSX.Element => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M8 3v10M3 8h10" />
+  </svg>
+);
 function Friday({ rule }: { rule: NonNullable<PaydayPlan['rule']> }): JSX.Element {
   if (rule.earnings === 'paused') return <>Paused. Your bills keep their dates.</>;
   return (
