@@ -1,3 +1,4 @@
+import { trailShown } from '../../base/trail.ts';
 import { madeInCents } from '../../base/total.ts';
 import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
@@ -449,6 +450,7 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
             <b className={tone(atExit(e))}>{atExit(e) === null ? priced(m, e.trigger) : cash(atExit(e), true)}</b>
           )}
           {e.ahead && !several(p, what) ? ' from now' : ''}
+          {e.trail && !several(p, what) ? `, follows by ${trailShown(e.trail, (x) => priced(m, x))}` : ''}
           {part && what === 'stop' ? <b className="warn">, for {part} of it</b> : null}
         </>
       ) : what === 'stop' ? (

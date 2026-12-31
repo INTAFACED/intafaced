@@ -395,7 +395,7 @@ export type AgentKeySign = (prepared: PreparedVenueAction) => Promise<VenueSigna
 function asEntry(prepared: PreparedVenueAction): PreparedVenueAction {
   if (prepared.intent.kind !== 'place_orders') return prepared;
   const group = entryWithExitsOf(prepared.intent.orders);
-  return group && entryWithExitsProblem(group) === null ? { ...prepared, intent: group.entry } : prepared;
+  return group && entryWithExitsProblem(group, { severalTargets: true }) === null ? { ...prepared, intent: group.entry } : prepared;
 }
 
 export class CappedAgentSigner {

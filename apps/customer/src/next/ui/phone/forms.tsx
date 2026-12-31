@@ -3,6 +3,8 @@
  * what it can cost and bring right under it; and the button to the review always at the bottom, above the keyboard. Underneath they ask the
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
+import { TRAIL_WAYS, trailBehind, trailLabel, TRAILS } from '../../base/trail.ts';
+import { useTrail } from '../../base/use-trail.ts';
 import { alertSubtext, hasPlace, isOpen } from '../../base/alerts.ts';
 import { LossLine } from '../columns/LossLine.tsx';
 import { OrderNote } from '../columns/note.tsx';
@@ -1419,14 +1421,27 @@ export function ExitForm({
     offer = useKept([stops, m?.id, !!mark, !!p, !!account], () =>
       mark && m ? away(mark, m, stops ? Number(stopAway('0.05', weighs)) : 0.1, down) : '',
     );
+  const trails = useKnown(plug.trails) === true,
+    follows = useTrail({
+      offered: trails && stops && !!p && !p.coin,
+      side: p?.side,
+      stop: p?.stop,
+      mark,
+      step: (x) => m?.priceStep(x) ?? '1',
+      pulled: first,
+    }),
+    { trail } = follows;
   const [text, set] = useState<string | null>(null),
-    value = text ?? first ?? p?.[what]?.trigger ?? offer,
-    price = good(value),
-    typed = useTyped(value, set, nearer(mark));
-  const draft: Draft | null = price && p ? endAt(p, what, price) : null,
+    value = trail ? trail.away : (text ?? first ?? p?.[what]?.trigger ?? offer),
+    price = trail ? follows.at : good(value),
+    typed = useTyped(value, trail ? (x) => follows.away(x) : set, trail ? undefined : nearer(mark));
+  const draft: Draft | null = trail ? follows.draft(market) : price && p ? endAt(p, what, price) : null,
     v = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems);
-  const { now, part, changed, action } = exitChange(p, what, price),
+  const was = exitChange(p, what, price),
+    { now, part } = was,
+    changed = trail ? follows.changed || !!part : was.changed || (follows.changed && !!price),
+    action = changed ? 'Review' : trail ? `Your ${stopNoun(p?.side)} follows like this` : was.action,
     ready = !!draft && changed && trouble?.weight !== 'stops',
     brings = p ? endMakes(p, what, v) : null,
     ahead = p ? endAhead(p, what, v) : null,
@@ -1484,8 +1499,24 @@ export function ExitForm({
           market={market}
         />
         {stops ? <div className="f-kind">{stopFormLabel(p.coin ? 'coin' : p.side)}</div> : null}
+        {follows.offered ? (
+          <div className="f-when">
+            <div className="f-tabs">
+              {TRAIL_WAYS.map(([way, words]) => (
+                <button
+                  key={way}
+                  type="button"
+                  aria-pressed={(way === 'follows') === !!trail}
+                  onClick={() => follows.follow(way === 'follows')}
+                >
+                  {words}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
-          <span>{endLabel(what, up, !p.coin)}</span>
+          <span>{trail ? trailLabel(p.side) : endLabel(what, up, !p.coin)}</span>
           <input
             value={typed.value}
             inputMode="decimal"
@@ -1499,12 +1530,16 @@ export function ExitForm({
               if (e.key === 'Enter') e.currentTarget.blur();
             }}
           />
-          <em>$</em>
+          <em>{trail?.by === 'percent' ? '%' : '$'}</em>
         </label>
         <Chips
-          of={(stops ? stopsAway(weighs) : [0.05, 0.1, 0.15, 0.25]).map((x) => [percent(x), away(mark, m, Number(x), down)] as const)}
-          on={value}
-          set={set}
+          of={
+            trail
+              ? TRAILS.map((x) => [`${x}%`, x] as const)
+              : (stops ? stopsAway(weighs) : [0.05, 0.1, 0.15, 0.25]).map((x) => [percent(x), away(mark, m, Number(x), down)] as const)
+          }
+          on={trail?.by === 'price' ? '' : value}
+          set={trail ? (x) => follows.away(x, 'percent') : set}
           near
         />
         <div className="f-chart">
@@ -1513,7 +1548,9 @@ export function ExitForm({
             marks={lines}
             drag={(x) => {
               const edge = away(mark, m, 0.002, down);
-              set(edge && (down ? cmp(x, edge) > 0 : cmp(x, edge) < 0) ? edge : x);
+              const to = edge && (down ? cmp(x, edge) > 0 : cmp(x, edge) < 0) ? edge : x;
+              if (trail) follows.pull(to);
+              else set(to);
             }}
             says={
               brings ? (
@@ -1529,6 +1566,8 @@ export function ExitForm({
           </Finger>
         </div>
         <div className="facts">
+          {trail && changed && price ? <Fact name="It begins at">{priced(m, price)}</Fact> : null}
+          {trail ? <Fact name="It follows">{trailBehind(trail, p.side, (x) => priced(m, x))}</Fact> : null}
           {/* One that can't be set makes nothing: why stands below, and at the button. */}
           {brings || trouble?.weight !== 'stops' ? (
             <Fact name={ahead ? aheadSays(brings) : stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}>
@@ -1542,7 +1581,8 @@ export function ExitForm({
           ) : null}
           {p.coin && v?.arrives ? <Fact name="You get about, after fees">{cash(v.arrives.amount)}</Fact> : null}
           <Fact name={`From the ${p.coin ? '' : 'mark '}price now`}>{far(price, mark)}</Fact>
-          {now ? (
+          {now && trail && !changed ? <Fact name="It stands at">{priced(m, now)}</Fact> : null}
+          {now && !(trail && !changed) ? (
             <Fact name={stops ? `Your ${stopNoun(p.coin ? 'coin' : p.side)} until now` : 'Your target until now'}>{priced(m, now)}</Fact>
           ) : null}
           {part ? (
@@ -1617,6 +1657,8 @@ export function MarginForm({
     adds = f.way === 'add',
     then = ends.after ?? ends.now,
     line = then.at,
+    /** Why Review is off. It stands over the button, where nothing scrolls it away (#21095). */
+    stuck = trouble?.weight === 'stops' ? plain(trouble.words) : null,
     [touched, touch] = useState(!!amount);
   const lines = useMemo<readonly Mark[]>(
     () => [...all, ...(line ? [{ price: line, word: 'Liquidation', kind: 'new' as const }] : [])],
@@ -1670,7 +1712,7 @@ export function MarginForm({
             f.pick(word);
           }}
           shares={f.picks}
-          wrong={trouble?.weight === 'stops' && touched ? plain(trouble.words) : null}
+          wrong={touched ? stuck : null}
         />
         {f.picks.length ? <p className="f-say">How far away its liquidation then is</p> : null}
         <div className="f-chart">
@@ -1697,7 +1739,7 @@ export function MarginForm({
             </>
           ) : null}
         </div>
-        <Say of={trouble} />
+        <Say of={stuck ? undefined : trouble} />
         <div className="sh-end" />
       </div>
       <GoBar
@@ -1706,13 +1748,17 @@ export function MarginForm({
         press={() => f.draft && f.ready && open({ k: 'sure', draft: f.draft }, at)}
         begins={() => beginReview(plug, f.draft)}
         note={
-          own ? (
+          stuck ? (
+            <span className={trouble?.reading ? undefined : 'warn'} role="status">
+              {stuck}
+            </span>
+          ) : own ? (
             <>
               {gets(own.most)} {adds ? 'is free' : 'can come out'}
             </>
           ) : undefined
         }
-        answer={trouble?.weight === 'stops' ? plain(trouble.words) : ends.after ? <>Liquidation then {farOf(ends.after)}</> : null}
+        answer={stuck ?? (ends.after ? <>Liquidation then {farOf(ends.after)}</> : null)}
       >
         Review
       </GoBar>

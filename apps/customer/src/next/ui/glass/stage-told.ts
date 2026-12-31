@@ -769,7 +769,7 @@ function lists(plug: Plug, t: string): Asked | null {
     b = (m: string): string => baseOf(plug, m);
   if (
     !own &&
-    !/^which (trades?|positions?|orders?)\b|^(open (trades|positions|orders|profit)|win ?rate|pnl|p&l|leverage)$|^(best|worst|biggest|largest) (trade|win|loss)\b/.test(
+    !/^which (trades?|positions?|orders?)\b|^(open (trades|positions|orders|profit)|win ?rate(?: .+)?|pnl|p&l|leverage)$|^(best|worst|biggest|largest) (trade|win|loss)\b/.test(
       t,
     )
   )

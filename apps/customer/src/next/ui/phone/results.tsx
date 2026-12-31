@@ -1,15 +1,16 @@
 /** What the closed trades came to, on the phone: how often they won, what one brings, and which setup or coin earns money. */
-import { useMemo, useState, type JSX } from 'react';
+import { Fragment, useMemo, useState, type JSX } from 'react';
 import { round } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { factorSaid, resultsNotes } from '../../base/results-said.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import { withSetups } from '../../base/trade-notes.ts';
 import { closedIn, groupsOf, periodStart, tradeResults, type GroupBy, type Period } from '../../base/trade-results.ts';
 import { useLive } from '../../base/use-live.ts';
 import { useNoted } from '../../base/use-note.ts';
-import type { Dec } from '../../plug.ts';
+import type { Dec, Trade } from '../../plug.ts';
 import { groupedCents } from '../columns/cents.ts';
-import { Face, Sign, cash, everyTrade, pct, tone, useKnown, usePlug } from '../columns/kit.tsx';
+import { Face, Sign, cash, day, everyTrade, pct, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
 import { Fact } from './forms.tsx';
@@ -26,9 +27,40 @@ const BY = [
   ['Setup', 'Setup'],
   ['Market', 'Coin'],
 ] as const satisfies readonly (readonly [GroupBy, string])[];
+/** "Long, by its auto-sell": which way, and what ended it where the exchange says so. */
+const endedBy = ({ ended, side }: Trade): string =>
+  (side === 'long' ? 'Long' : 'Short') +
+  (ended === 'stop'
+    ? `, by its ${stopNoun(side)}`
+    : { 'by hand': ', by hand', target: ', at its target', liquidation: ', liquidated', unknown: '' }[ended]);
 /** So many rows at once. The rest comes with one press. */
 const ROWS = 4;
 const Sum = ({ of }: { of: Dec | null }): JSX.Element => <span className={tone(of)}>{of === null ? '–' : cash(of, true)}</span>;
+
+/** The trades one of the lines above stands for, the newest first. */
+function Ended({ of }: { of: readonly Trade[] }): JSX.Element {
+  const plug = usePlug(),
+    [most, more] = useState(ROWS);
+  return (
+    <div className="ended">
+      {of.slice(0, most).map((t) => (
+        <Line
+          key={t.id}
+          to={plug.deal ? { k: 'deal', market: t.market, id: t.id } : null}
+          name={baseOf(plug, t.market)}
+          sub={endedBy(t)}
+          b={<Sum of={t.result} />}
+          d={<span className="dim">{day(t.closedAt)}</span>}
+        />
+      ))}
+      {of.length > most ? (
+        <button type="button" className="further" onClick={() => more(most + 20)}>
+          Show older
+        </button>
+      ) : null}
+    </div>
+  );
+}
 
 export function Results(): JSX.Element | null {
   const plug = usePlug(),
@@ -39,6 +71,7 @@ export function Results(): JSX.Element | null {
     [period, during] = useState<Period>('30d'),
     [picked, by] = useState<GroupBy | null>(null),
     [every, more] = useState(false),
+    [open, show] = useState<string | null>(null),
     all = useMemo(() => (listed && noted ? withSetups(listed, noted) : listed), [listed, noted]),
     // Every fresh list of trades asks what time it is, which is often enough for where "7 days" begins.
     from = useMemo(() => periodStart(period, all ? Date.now() : 0), [all, period]),
@@ -98,14 +131,18 @@ export function Results(): JSX.Element | null {
         </div>
       ) : null}
       {groups.slice(0, every ? undefined : ROWS).map(({ name, market, results: one }, i) => (
-        <Line
-          key={name}
-          face={market ? <Face of={baseOf(plug, market)} share={isShare(plug, market)} /> : <Sign of="chart" />}
-          name={market ? baseOf(plug, market) : name}
-          sub={`${one.won} of ${one.count} won`}
-          b={<Sum of={lines[i]!} />}
-          d={<span className="dim">{one.average === null ? '' : `${cash(one.average, true)} each`}</span>}
-        />
+        <Fragment key={name}>
+          <Line
+            face={market ? <Face of={baseOf(plug, market)} share={isShare(plug, market)} /> : <Sign of="chart" />}
+            name={market ? baseOf(plug, market) : name}
+            sub={`${one.won} of ${one.count} won`}
+            b={<Sum of={lines[i]!} />}
+            d={<span className="dim">{one.average === null ? '' : `${cash(one.average, true)} each`}</span>}
+            press={() => show(open === name ? null : name)}
+            chosen={open === name}
+          />
+          {open === name ? <Ended key={`${group} ${period}`} of={closedIn(shown, { only: { by: group, name } })} /> : null}
+        </Fragment>
       ))}
       {!every && groups.length > ROWS ? (
         <button type="button" className="further" onClick={() => more(true)}>

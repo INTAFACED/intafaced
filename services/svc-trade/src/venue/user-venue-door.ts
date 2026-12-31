@@ -52,6 +52,7 @@ import {
   entryWithExitsProblem,
   exitProtectsNow,
   takesExitsWithEntry,
+  takesSeveralTargets,
   takesTriggerEntry,
   trailProblem,
   trailsStops,
@@ -144,6 +145,7 @@ import type { TradeLimitRecord } from './trade-limit-store.js';
 import {
   TradingRestrictionUnavailable,
   addsExposure,
+  heldInFreeze,
   movesMoneyAway,
   type IdentityOrderGates,
   type TradingRestrictionRead,
@@ -508,6 +510,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_request_invalid'
   | 'trade.venue_together_owner_only'
   | 'trade.venue_exit_price_changed'
+  | 'trade.venue_several_targets_not_offered'
   | 'trade.venue_exits_protect_nothing'
   | 'trade.venue_entry_fires_now'
   | 'trade.venue_order_holds_exits'
@@ -1136,7 +1139,8 @@ function assertTogetherIntent(intent: PlaceUserOrdersIntent, signer: { role?: un
   }
   if (keys.size !== orders.length) invalid('each order signed together has its own key');
   const group = entryWithExitsOf(checked);
-  const problem = group && entryWithExitsProblem(group);
+  // Whether this venue takes several targets is asked once the venue is known (`assertExitsOfEntry`).
+  const problem = group && entryWithExitsProblem(group, { severalTargets: true });
   if (problem) invalid(problem);
   const personSigns = group ? !caller.agentAccount : personPresses(caller) && isReversal(checked);
   if (signer.role !== 'owner' && !personSigns) {
@@ -1546,6 +1550,7 @@ export class UserVenueDoor {
       replacedOrdersPostOnly: venue.venue.replacedOrdersPostOnly === true,
       cancelsPerAction: cancelsTakenTogether(venue.venue),
       exitsWithEntry: takesExitsWithEntry(venue.venue) && this.deps.closeSlippageBps != null,
+      severalTargets: takesSeveralTargets(venue.venue) && this.deps.closeSlippageBps != null,
       entersOnTrigger: takesTriggerEntry(venue.venue),
       tradesSignedBy: tradesSignedByOf(venue.venue),
       withdrawalChainId: withdrawalChainOf(venue.venue),
@@ -2955,6 +2960,8 @@ export class UserVenueDoor {
   private async assertExitsOfEntry(venue: UserVenue, account: UserVenueAccount, group: EntryWithExits | null): Promise<void> {
     if (!group) return;
     const { entry, exits } = group;
+    const problem = entryWithExitsProblem(group, { severalTargets: takesSeveralTargets(venue.venue) });
+    if (problem) throw new UserVenueDoorError(`${problem}. Nothing was sent`, 'trade.venue_several_targets_not_offered', 409);
     const market = (await venue.markets(null)).value.find((m) => m.symbol === entry.symbol);
     if (!market || market.kind !== 'perpetual') invalid(`${entry.symbol} is not a perpetual on ${venue.venue.displayName}`);
     const held = (await venue.positions(account)).value.find((p) => p.symbol === entry.symbol && p.size !== ZERO);
@@ -3277,23 +3284,37 @@ export class UserVenueDoor {
     }
   }
 
-  private async assertIdentityAdmits(userId: string, intent: VenueIntent): Promise<IdentityOrderGates | null> {
+  /** A stop or a target of what is open: changing one opens nothing. An order nobody finds is no such one. */
+  private async changesWhatCloses(account: UserVenueAccount | null, intent: VenueIntent): Promise<boolean> {
+    if (intent.kind !== 'move_trigger' || account === null) return false;
+    const order = (await (await this.venue()).orderByClientId(account, intent.venueClientOrderId)).value;
+    return order?.reduceOnly === true;
+  }
+
+  private async assertIdentityAdmits(
+    userId: string,
+    { account, intent }: { readonly account: UserVenueAccount | null; readonly intent: VenueIntent },
+  ): Promise<IdentityOrderGates | null> {
     const read = this.deps.tradingRestriction;
     const kycGates = this.deps.kycGates;
     const isOrder = addsExposure(intent);
     const isAgentGrant = intent.kind === 'approve_agent';
-    const isMoney = movesMoneyAway(intent);
-    if (!isOrder && !isAgentGrant && !isMoney) return null;
+    const held = heldInFreeze(intent);
+    const isMoney = held === 'money';
+    if (!isOrder && !isAgentGrant && held === null) return null;
     if (!read && (!isOrder || !kycGates)) return null;
     const gates = read
-      ? await read.read(userId).catch((err: unknown) => {
+      ? await read.read(userId).catch(async (err: unknown) => {
           if (!(err instanceof TradingRestrictionUnavailable)) throw err;
+          if (held === 'entry' && (await this.changesWhatCloses(account, intent))) return null;
           throw new UserVenueDoorError(
             isAgentGrant
               ? 'your account freeze status could not be read just now, so no agent permission is given; nothing was signed or sent'
               : isMoney
                 ? 'whether your account is frozen could not be read just now, so no money moves. Nothing was sent. Try again in a minute'
-                : 'your account restriction could not be read just now, so no new order is placed; nothing was signed or sent',
+                : held !== null
+                  ? 'whether your account is frozen could not be read just now, so nothing changes that could open a trade or weaken one. Nothing was sent. Try again in a minute'
+                  : 'your account restriction could not be read just now, so no new order is placed; nothing was signed or sent',
             'trade.account_restriction_unavailable',
             503,
           );
@@ -3307,13 +3328,15 @@ export class UserVenueDoor {
           403,
         );
       }
-      if (gates.selfFrozen) {
+      if (gates.selfFrozen && !(held === 'entry' && (await this.changesWhatCloses(account, intent)))) {
         throw new UserVenueDoorError(
           isAgentGrant
             ? 'you froze this account, so no agent permission can be given; your funds stay in your own wallet and venue account, which only your wallet controls'
             : isMoney
               ? 'your account is frozen, so no money moves, to any address. Nothing was sent. It goes again once you open your account'
-              : 'you froze this account, so no new order is placed; your funds stay in your own wallet and venue account, which only your wallet controls',
+              : held !== null
+                ? 'your account is frozen, so nothing changes that could open a trade or weaken one. Nothing was sent. You can still take orders back and close what is open'
+                : 'you froze this account, so no new order is placed; your funds stay in your own wallet and venue account, which only your wallet controls',
           'trade.account_frozen_self',
           423,
         );
@@ -3345,10 +3368,10 @@ export class UserVenueDoor {
     return gates;
   }
 
-  /** Asked right before money is handed in: the freeze can have come while it was checked and signed. Why it waits, or null. */
+  /** Asked right before it is handed in: the freeze can have come while it was checked and signed. Why it waits, or null. */
   private async heldByFreeze({ userId, prepared }: StoredVenueAction): Promise<unknown> {
-    if (!movesMoneyAway(prepared.intent)) return null;
-    return this.assertIdentityAdmits(userId, prepared.intent).then(
+    if (heldInFreeze(prepared.intent) === null) return null;
+    return this.assertIdentityAdmits(userId, prepared).then(
       () => null,
       (error: unknown) => error,
     );
@@ -3502,7 +3525,7 @@ export class UserVenueDoor {
       if (intent.kind === 'usd_send') intent = { ...intent, destination: await this.ownPqAccount(ownerAddress, intent.destination) };
       // Before their confirmation is used up. What was signed before may be on its way, and only its own answer says what became of it.
       if (movesMoneyAway(intent) && !(await this.deps.store.find(principal.userId, key))?.signature)
-        await this.assertIdentityAdmits(principal.userId, intent);
+        await this.assertIdentityAdmits(principal.userId, { account: null, intent });
       if (intent.kind === 'withdraw') {
         const requestId = `venue.withdraw:${key}`;
         if (requestId.length > STEP_UP_REQUEST_ID_MAX) {
@@ -3529,7 +3552,7 @@ export class UserVenueDoor {
       sessionCheck = req.signer.role === 'agent' ? this.assertSessionKeyOfThisSignIn(principal, req.signer.address) : null;
       walletCheck = this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, caller });
       existingRead = this.deps.store.find(principal.userId, key);
-      identityCheck = addsExposure(intent) ? this.assertIdentityAdmits(principal.userId, intent) : null;
+      identityCheck = addsExposure(intent) ? this.assertIdentityAdmits(principal.userId, { account: null, intent }) : null;
       sessionCheck?.catch(() => undefined);
       walletCheck.catch(() => undefined);
       existingRead.catch(() => undefined);
@@ -3618,8 +3641,8 @@ export class UserVenueDoor {
     if (finalIntent.kind === 'schedule_cancel')
       finalIntent = this.scheduleCancelIntent(venue, finalIntent, existing?.prepared.intent ?? null);
     if (existing) {
-      if (existing.signature === null && (finalIntent.kind === 'approve_agent' || movesMoneyAway(finalIntent))) {
-        await this.assertIdentityAdmits(principal.userId, finalIntent);
+      if (existing.signature === null && (finalIntent.kind === 'approve_agent' || heldInFreeze(finalIntent) !== null)) {
+        await this.assertIdentityAdmits(principal.userId, { account, intent: finalIntent });
       }
       finalIntent = await this.storedFees(principal, existing, finalIntent);
       const again = this.reuse(existing, account, signer, finalIntent);
@@ -3654,7 +3677,7 @@ export class UserVenueDoor {
     let identityGates: Awaited<ReturnType<UserVenueDoor['assertIdentityAdmits']>> = null;
     await checkAll([
       triggerCheck ?? eachOrder(finalIntent, (order) => this.assertTriggerEntry(venue, order, req.slippageBps)),
-      (identityCheck ?? this.assertIdentityAdmits(principal.userId, finalIntent)).then((gates) => {
+      (identityCheck ?? this.assertIdentityAdmits(principal.userId, { account, intent: finalIntent })).then((gates) => {
         identityGates = gates;
       }),
       admitPlaceCheck ?? eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order)),
@@ -4686,7 +4709,7 @@ export class UserVenueDoor {
             intent: row.prepared.intent,
             caller,
           }),
-          this.assertIdentityAdmits(principal.userId, row.prepared.intent),
+          this.assertIdentityAdmits(principal.userId, row.prepared),
           eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order)),
           Promise.resolve().then(() => assertSignatureMatches(row.prepared, signature)),
           assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread),
