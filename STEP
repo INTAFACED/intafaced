@@ -1,7 +1,3 @@
 const h = H(print);
-// A new phone: signed in as the owner, no main key on it, and the wallet they brought isn't in it.
-globalThis.o2 = await kit.sameAt('phone', o, o.who, { shotName: (x) => `newphone-${x}.webp` });
-globalThis.r = await o2.page.context().newPage(); r.setDefaultTimeout(15000); await h.auth(r);
-await r.addInitScript(() => { window.__links = []; navigator.share = async (x) => { window.__links.push(x.url); }; });
-await h.open(r, 'lost');
-print('0', r.url(), (await r.locator('.k-set').count()) ? await h.say(r, 700) : (await r.locator('body').innerText()).slice(-500));
+await r.locator('button:visible',{hasText:'I lost my main key'}).last().click(); await r.waitForTimeout(6000);
+print('1', r.url(), await h.say(r, 1100)); print(await h.k(r).locator('button').allInnerTexts());
