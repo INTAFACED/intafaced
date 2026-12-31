@@ -1,8 +1,10 @@
-t = await home('phone'); page = t.page;
-const room = async () => { await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(8000);
-  const send = page.getByRole('button',{name:'Send in',exact:true});
-  if (!(await send.count())) { await page.locator('button:not([inert] *):not([inert])').filter({hasText:/Nothing is protected yet|Protect your money|Protected money/}).filter({visible:true}).last().click(); await page.waitForTimeout(7000); } };
-await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(8000);
-await page.getByRole('button',{name:/^Freeze everything/}).filter({visible:true}).last().click(); await page.waitForTimeout(3000);
-await t.snap('freeze-ask');
-return (await kit.pressable(page)).slice(0,900);
+const L = await home('laptop'); const pg = L.page;
+const cdp = await pg.context().newCDPSession(pg); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.disable'); await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,hasPrf:true,automaticPresenceSimulation:true}});
+globalThis.lcdp = cdp;
+await pg.goto('https://app.local-test.invalid/uc/account'); await pg.waitForTimeout(9000);
+const lost = pg.getByRole('button',{name:'I lost my main key'});
+if (!(await pg.getByRole('button',{name:'Send in',exact:true}).count())) { await pg.locator('button:not([inert] *):not([inert])').filter({hasText:/Nothing is protected yet|Protect your money|Protected money|wait/i}).filter({visible:true}).last().click(); await pg.waitForTimeout(8000); }
+await lost.filter({visible:true}).last().click(); await pg.waitForTimeout(5000);
+await L.snap('lost');
+return (await kit.pressable(pg)).slice(0,900) + ' || ' + (await pg.locator('.k-set:visible').allInnerTexts()).join(' | ').slice(0,1200);
