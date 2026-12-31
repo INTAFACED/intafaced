@@ -65,6 +65,23 @@ impl Way {
     }
 }
 
+/// The refusal of an amount that no day has room for. Whoever writes a plan down asks this first, or it would wait for good.
+pub(crate) fn fits_a_day(asset_id: &str, amount: Amount) -> Result<(), Refusal> {
+    let daily = fixed(DAILY_SEND);
+    if amount <= daily {
+        return Ok(());
+    }
+    Err(refuse(
+        OVER_THE_DAY,
+        format!(
+            "Up to {} {asset_id} a day can leave Spending, so this can't be set aside. Nothing was saved. Choose a smaller amount.",
+            format_amount(daily)
+        ),
+    ))
+}
+
+pub(crate) const OVER_THE_DAY: &str = "bank.personal_transfer_daily_limit_exceeded";
+
 /// How much of what is asked for today's allowance has room for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Allowance {
@@ -150,7 +167,7 @@ impl State {
             return Ok(());
         }
         Err(refuse(
-            "bank.personal_transfer_daily_limit_exceeded",
+            OVER_THE_DAY,
             format!(
                 "Up to {} {} a day can leave Spending, and {} left today. Nothing was sent.",
                 format_amount(daily),

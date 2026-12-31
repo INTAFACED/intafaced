@@ -222,6 +222,18 @@ impl Held<'_> {
         self.partner.lock().move_out(req, allowance, now)
     }
 
+    /// The money is there, and only today's allowance keeps it from being set aside. Tomorrow it goes.
+    pub(crate) fn waits_for_tomorrow(
+        &self,
+        from: &AccountRef,
+        amount: service_kit::money::Amount,
+        now: Instant,
+    ) -> bool {
+        let mut bank = self.partner.lock();
+        bank.free_now(from, now).is_ok_and(|free| free >= amount)
+            && bank.within_today(from, amount, now).is_err()
+    }
+
     /// What a card may take this moment, or `None` when nobody knows.
     pub fn card_free(
         &self,

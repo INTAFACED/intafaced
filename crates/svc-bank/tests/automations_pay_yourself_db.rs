@@ -1024,6 +1024,48 @@ fn tick_bills(b: &Bank) {
 }
 
 #[test]
+fn a_bill_no_day_has_room_for_is_refused_and_one_that_waits_for_tomorrow_says_so() {
+    let Some(db) = db() else { return };
+    set_now("2026-11-17T10:00:00Z");
+    let b = bill_bank(&db);
+    let p = b.door.partner().partner.as_ref().unwrap();
+    p.lock()
+        .book
+        .add(&AccountRef::main(ADA, "USDC"), amt("3000"))
+        .unwrap();
+    let bill = |id: &str, amount: &str| {
+        RENT.replace("11000000", id)
+            .replace("\"50\"", &format!("\"{amount}\""))
+    };
+    // Nobody is left with a bill that can never be set aside.
+    assert_eq!(
+        call(&b, ADA, "payYourself.bill", &bill("12000000", "1000.01")).code(),
+        "bank.personal_transfer_daily_limit_exceeded"
+    );
+    assert_eq!(field(&summary(&b, ADA), "bills"), Json::Array(Vec::new()));
+
+    let first = call(&b, ADA, "payYourself.bill", &bill("13000000", "600")).ok();
+    assert_eq!(field(&first, "stage"), Json::str("reserved"));
+    let second = call(&b, ADA, "payYourself.bill", &bill("14000000", "600")).ok();
+    assert_eq!(field(&second, "stage"), Json::str("waiting"));
+    assert_eq!(field(&second, "why"), Json::str("day"));
+
+    set_now("2026-11-18T00:00:30Z");
+    tick_bills(&b);
+    let Json::Array(rows) = field(&summary(&b, ADA), "bills") else {
+        panic!("bills")
+    };
+    assert_eq!(rows.len(), 2);
+    for row in &rows {
+        assert_eq!(field(row, "stage"), Json::str("reserved"), "{row:?}");
+    }
+    assert_eq!(
+        p.lock().card_available(ADA, "USDC", clock()),
+        Some(amt("1800"))
+    );
+}
+
+#[test]
 fn rent_survives_a_losing_week_a_new_phone_a_bank_outage_a_restart_and_a_lost_receipt() {
     let Some(db) = db() else { return };
     set_now("2026-11-17T10:00:00Z");
