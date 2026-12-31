@@ -1,0 +1,14 @@
+{ const fs = await import('node:fs'); const path = await import('node:path'); const zero = Date.now();
+  const top = path.join(process.env.RUNNER_TEMP, 'rooms'); const file = path.join(top, 'rooms/money/service.log'); let size = 0; let last = '';
+  globalThis.__w = []; const rpc = async (b) => (await (await fetch('http://127.0.0.1:17530', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getBlockByNumber', params: [b, false] }), signal: AbortSignal.timeout(4000) })).json()).result;
+  const seen = new Map();
+  const tick = async () => { const at = Date.now(); const r = await fetch('http://127.0.0.1:4062/ready', { signal: AbortSignal.timeout(4000) }).then((x) => x.status, () => 'no answer'); const [n, f] = await Promise.all(['latest', 'finalized'].map(rpc)).catch(() => [null, null]);
+    __w.push(`[${Math.round((at - zero) / 1000)} s] ready ${r}, newest ${Number(n?.number)} final ${Number(f?.number)}, chain ${Number(n?.timestamp) - Math.round(at / 1000)} s, asked ${Date.now() - at} ms`);
+    try { const text = fs.readFileSync(file, 'utf8'); for (const l of text.slice(size).split('\n')) { if (!l) continue; let j; try { j = JSON.parse(l); } catch { continue; } if (j.level < 40 || j.reqId) continue; const w = `${j.msg} <- ${String(j.err?.message).split('\n').slice(0, 2).join(' ').slice(0, 220)}`; if (!seen.has(w)) seen.set(w, { n: 0, first: j.time }); const i = seen.get(w); i.n++; i.last = j.time; } size = text.length; } catch {} };
+  globalThis.__t = setInterval(() => tick().catch(() => {}), 5000);
+  globalThis.__end = () => { clearInterval(__t); for (const l of __w) print(l); for (const [w, i] of seen) print(`${i.n}x ${Math.round((i.first - zero) / 1000)}..${Math.round((i.last - zero) / 1000)} s: ${w}`); }; }
+try {
+const { savings } = await import(`${process.cwd()}/tooling/life/life.mjs`);
+var { faults } = await savings({ t, kit, print, ...{} });
+if (faults.length) throw new Error(`${faults.length} things don't hold`);
+} finally { __end(); }
