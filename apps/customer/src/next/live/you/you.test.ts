@@ -7,7 +7,8 @@ import { messageOf } from './inbox';
 import { createOrders } from './orders';
 import { safeOf } from '../../ui/you/words';
 import { createReads, type Reads } from './reads';
-import { alertWaysOf, tellingOf, type Told } from './telling';
+import { alertWaysOf, type Told } from './telling';
+import { tellingOf } from './telling-words';
 
 type Some<T> = T extends readonly (infer U)[] ? readonly Some<U>[] : T extends object ? { [K in keyof T]?: Some<T[K]> } : T;
 /** As much of an answer as the code under test reads, and each field of it checked. */

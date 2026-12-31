@@ -25,6 +25,7 @@ import {
 import type { Overview as SavingsNow } from '@intafaced/savings-contract';
 import { fills, overviews as savingsNow } from '@intafaced/savings-contract/examples';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pageSession } from '../../../features/session/page-session';
 import { createApiClient, type ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';
 import { STOPPED } from '../../base/stopped.ts';
@@ -32,6 +33,7 @@ import type { Known } from '../../plug';
 import type { PayDraft, PayItem, PayReviewed } from '../../plug/pay';
 import { cell } from '../cell';
 import { keeper } from '../kept';
+import { joinsSavings } from '../money/savings';
 import { read, type Reading } from '../services';
 import { derive, type Store } from '../store';
 import { createPay, idOf, type PayDeps, type Waiting } from './index';
@@ -281,6 +283,22 @@ describe('a payment that savings help with', () => {
       refused: 'next.savings_unread',
     });
   });
+  // Catches: a yes to $400 of $500 while $300 of them are just coming out for another payment. The service would say no to it after the yes.
+  it('never takes what is just coming out for another payment of theirs', async () => {
+    const savings = { ...savingsNow.on.savings!, worth: '500', canLeaveNow: '200' },
+      leaving = (because: 'payment' | 'level'): SavingsNow['moves'] => [
+        { ...savingsNow.on.moves[0]!, way: 'out', because, state: 'sending', final: false, amount: '300' },
+      ],
+      says = (because: 'payment' | 'level', amount: string) =>
+        withSavings(there, {
+          wallet: { free: '0' },
+          fresh: on('0', { savings, moves: leaving(because), coming: '300', spokenFor: '300' }),
+        }).pay.review(draft({ amount }));
+    expect(await says('payment', '400')).toMatchObject({ refused: 'next.pay_short' });
+    expect(await says('payment', '200')).toMatchObject({ have: { before: '200', after: '0' } });
+    // It comes out for their level, and who was told that their money is there gives way.
+    expect(await says('level', '400')).toMatchObject({ have: { before: '500', after: '100' } });
+  });
   it('never counts a payment’s own need against it when it is reviewed again', async () => {
     const savings = { ...savingsNow.on.savings!, worth: '300', canLeaveNow: '300' },
       s = withSavings(there, { wallet: { free: '220' }, fresh: on('220', { savings, spokenFor: '20' }) }),
@@ -297,6 +315,40 @@ describe('a payment that savings help with', () => {
     const savings = savingsNow.on.savings!,
       less = on('5', { savings: { ...savings, worth: '10', canLeaveNow: '10' } });
     expect(await withSavings(there, { fresh: less }).pay.review(draft())).toMatchObject({ refused: 'next.pay_short' });
+  });
+  // Catches: "Your wallet has $5.00" and not a word about $800 in savings, because their service is down and so isn't among those that run.
+  it('says that nobody knows what the savings can add while their service is away, and nothing to somebody who has none', () => {
+    const s = withSavings(there),
+      [runs, away] = [box<boolean | null>(true), box<boolean | null>(false)],
+      now = () => known(s.pay.now.read()),
+      said = { read: () => ({ is: 'unknown', why: 'away' }) as const, watch: () => () => undefined };
+    s.saves.set(false);
+    pageSession.commit({
+      userId: '11111111-1111-4111-8111-111111111111',
+      accessToken: 't',
+      expiresAt: new Date(NOW + 3_600_000).toISOString(),
+    });
+    joinsSavings({ runs, away, said });
+    try {
+      runs.set(false);
+      expect(now()).not.toHaveProperty('saved');
+      away.set(true);
+      expect(now()).toMatchObject({ most: '5', saved: null });
+      away.set(null);
+      expect(now()).toMatchObject({ most: '5', saved: null });
+      // The first answer is still on its way.
+      runs.set(null);
+      expect(now()).not.toHaveProperty('saved');
+    } finally {
+      joinsSavings(null);
+      pageSession.clear();
+    }
+  });
+  // Catches: savings that nobody can pay with because the network had no block for a while, and ones still counted on long after they last answered.
+  it('counts on the savings by when they answered, not by when the network last had a block', () => {
+    const s = withSavings(there);
+    s.saved.set({ ...on('5'), asOf: { block: '1', at: new Date(NOW - 600_000).toISOString() } });
+    expect(known(s.pay.now.read()).saved).toBe(savingsNow.on.savings!.canLeaveNow);
   });
   // Catches: "$528.00 to pay with" down to $458.00 for some seconds, while $70 had left savings and the wallet was still told as before (#21534).
   it('says all of it while only the savings know that some came back', () => {

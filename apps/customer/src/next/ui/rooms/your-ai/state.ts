@@ -44,10 +44,16 @@ export function backOf(idea: Pick<TestIdea, 'days'>, first: LabResult, last: Lab
         ? 'traded nothing'
         : `${way < 0 ? `lost ${sum(abs(net))}` : way > 0 ? `made ${sum(net)}` : 'made nothing'} in ${r.trades} ${r.trades === 1 ? 'trade' : 'trades'}`;
     },
-    start = (last ?? first).trades === 0 ? 'It' : begins;
+    start = (last ?? first).trades === 0 ? 'It' : begins,
+    // The average above counts only what a rule closed (`testedOf`), the sum here all of it. Said, because whoever multiplies the two finds the gap.
+    cut = [last, first].filter((r) => r?.list.some((t) => t.ended === 'end')).length,
+    without =
+      cut === 0
+        ? ''
+        : ` Counted here, but not in the average above: the ${cut === 1 ? 'trade that was' : 'two trades that were'} still open at the end.`;
   return last
-    ? `Its test. ${start} ${made(last)} on the last ${dayWords(closed)}, and ${made(first)} on the first ${dayWords(open)}.`
-    : `Its test. ${start} ${made(first)} on the first ${dayWords(open)}.`;
+    ? `Its test. ${start} ${made(last)} on the last ${dayWords(closed)}, and ${made(first)} on the first ${dayWords(open)}.${without}`
+    : `Its test. ${start} ${made(first)} on the first ${dayWords(open)}.${without}`;
 }
 
 /** The rule in its parts, each a thing that happens. */

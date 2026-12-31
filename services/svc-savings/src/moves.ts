@@ -4,7 +4,7 @@ import { MoneyUnanswered, toAmount, toInstant, type Terms } from '@intafaced/mon
 import { keccak256, toHex, type Address, type Hex } from 'viem';
 import type { App } from './app.js';
 import { onePersonAtATime, transact, type Db, type MoveRow, type PersonRow, type PlanRow } from './db.js';
-import { heldFor } from './held.js';
+import { pauseOf } from './held.js';
 import type { Head } from './network.js';
 import { canLeave, canPut, isSame, openMoves, pictureOf, purseOf, type Picture } from './holding.js';
 
@@ -119,7 +119,26 @@ export async function hold(app: App, move: MoveRow, held: Held): Promise<void> {
   if (row?.over != null) await letGo(app, move);
 }
 /** Held just now: whatever lies above their level waits as if it had come after that. */
-export const waitsAnew = (db: Db, userId: string) => db`UPDATE people SET over_since = NULL, held_at = now() WHERE user_id = ${userId}`;
+const waitsAnew = (db: Db, userId: string) => db`UPDATE people SET over_since = NULL, held_at = now() WHERE user_id = ${userId}`;
+/**
+ * Why nothing of theirs moves by itself now. Null: it may. Asked right before each move, neither in nor back: whoever froze their account may have done it
+ * because somebody else empties that wallet. So the wait begins with the end of the freeze, also of one that came and went between two of our looks, and
+ * what was decided before it (`since`) never goes.
+ *
+ * What a person asks for themselves is never asked about: to switch it off, or to have something in the wallet to pay with. It only goes to them.
+ */
+export async function stillFor(app: App, userId: string, since?: Date): Promise<Held | null> {
+  const { sql, settings } = app;
+  const { held, ended } = await pauseOf(app, userId);
+  if (held !== null) await waitsAnew(sql, userId);
+  if (held !== null || ended === null) return held;
+  const isNews =
+    secondsSince(ended) < settings.env.SAVINGS_SETTLE_SECONDS &&
+    (
+      await sql`UPDATE people SET over_since = NULL, held_at = ${ended} WHERE user_id = ${userId} AND (held_at IS NULL OR held_at < ${ended}) RETURNING 1`
+    ).length > 0;
+  return isNews || (since !== undefined && ended > since) ? 'frozen' : null;
+}
 /** At our start: nobody gets a yes for a dollar before what we had promised is known there too. */
 export async function carry(app: App): Promise<void> {
   if (app.carried) return;
@@ -237,6 +256,7 @@ async function wish(app: App, picture: Picture, last: Last): Promise<Wish> {
   const pays = canLeave(app, picture);
   // A pool that has just refused isn't asked again at once.
   const rested = secondsSince(last.out) >= settings.env.SAVINGS_RETRY_SECONDS;
+  const isAwake = secondsSince(person.held_at) >= settings.env.SAVINGS_SETTLE_SECONDS;
   if (plan.off_at !== null)
     return pays > 0n && rested && (pays >= settings.least || pays === position.worth)
       ? { move: { way: 'out', because: 'off', units: pays, least: 0n, everything: true } }
@@ -246,7 +266,7 @@ async function wish(app: App, picture: Picture, last: Last): Promise<Wish> {
   const { has, free } = purse;
   const [keep, most] = [BigInt(plan.keep), BigInt(plan.most)];
   // Only once it is well below, so that no small payment brings a move of its own.
-  if (free * 2n < keep && rested) {
+  if (free * 2n < keep && rested && isAwake) {
     const units = pays < keep - free ? pays : keep - free;
     if (units >= settings.least) return { move: { way: 'out', because: 'level', units } };
   }
@@ -269,8 +289,7 @@ export async function level(app: App, person: PersonRow): Promise<void> {
   const what = await wish(app, picture, await lastOf(sql, picture.person, picture.plan));
   // Asked in each round while something waits, so that no freeze passes unseen and the wait goes on over it.
   const isByItself = what === null ? picture.person.over_since !== null : 'over' in what || what.move.because === 'level';
-  if (isByItself && picture.plan.off_at === null && (await heldFor(app, person.user_id)) !== null)
-    return void (await waitsAnew(sql, person.user_id));
+  if (isByItself && picture.plan.off_at === null && (await stillFor(app, person.user_id)) !== null) return;
   if (what === null) return;
   await transact(sql, async (tx) => {
     await onePersonAtATime(tx, person.user_id);
