@@ -1466,7 +1466,7 @@ function exitFor(
   }
   if (whole) return { ok: true, changes: [{ kind: 'move', order: whole, role, at }, ...others] };
   // The new one stands before an old one goes, so the position is never without.
-  return { ok: true, changes: [{ kind: 'place', role, at }, ...others] };
+  return { ok: true, changes: [{ kind: 'place', role, at, ...(trail ? { trail } : {}) }, ...others] };
 }
 
 /** From the price of now to there, of what makes this much from its entry. It needs nothing of how the trade began, so a copied one has it too. */
