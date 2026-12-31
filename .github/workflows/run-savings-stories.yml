@@ -2,7 +2,7 @@
 name: Savings stories
 on:
   push:
-    branches: [run/savings-stories, run/savings-stories-2]
+    branches: ['run/savings-stories*']
 permissions:
   contents: read
 concurrency:
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [tests, clean-1, clean-2, clean-3]
+        what: [tests, clean-1, clean-2, clean-3, clean-4, clean-5, clean-6, number, newest, freeze, shares, least, twice]
     env:
       TURBO_TELEMETRY_DISABLED: 1
       WHAT: ${{ matrix.what }}
