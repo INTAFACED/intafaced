@@ -355,8 +355,15 @@ const SCANS: readonly (readonly [RegExp, string, ScannerChosen])[] = [
     line(
       '(?:oi|open interest)(?: (?:increase|increasing|rising|up|change|changes|growing|gainers|jump|spikes?))|(?:rising|increasing|growing) (?:oi|open interest)',
     ),
-    'Open interest that grew since this desk opened',
+    'Open interest that grew most',
     { sort: 'interest' },
+  ],
+  [
+    line(
+      '(?:oi|open interest) (?:decrease|decreasing|falling|down|shrinking|dropping|drop|losers)|(?:falling|decreasing|shrinking|dropping) (?:oi|open interest)',
+    ),
+    'Open interest that fell most',
+    { sort: 'interest', up: true },
   ],
   [line('(?:highest|most|top|biggest|largest) (?:oi|open interest)'), 'Most open interest', { sort: 'open' }],
   [

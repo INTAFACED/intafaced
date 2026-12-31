@@ -124,6 +124,8 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
   const { head, pool } = picture;
   const state = stateOf(app, picture);
   const isOn = state === 'on' || state === 'starting';
+  // Their moves were read a moment before or after the rest. One of them that is on its way here is never told as still to come too.
+  const isMoving = shown.moves.some((move) => move.state === 'sending');
   const [keep, last] = await Promise.all([isOn ? null : keepFor(app, person, head), lastOf(sql, picture.person, picture.plan)]);
   return {
     ...shown,
@@ -140,7 +142,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
       pool === null
         ? null
         : { percent: percent(pool.rate), paidBy: 'practice', poolHas: toAmount(pool.has), poolLent: toAmount(pool.lent) },
-    next: state === 'on' && purse !== null && held === null ? nextOf(app, picture, { purse, last }) : null,
+    next: state === 'on' && purse !== null && held === null && !isMoving ? nextOf(app, picture, { purse, last }) : null,
   };
 }
 /** What goes in by itself next, if nothing changes, and from when on. */

@@ -2126,6 +2126,8 @@ fn holds_not_reported_read_not_reported_never_nothing_held_and_what_can_be_withd
         &holds,
         &obj(&[
             ("held", Json::Bool(true)),
+            // Another coin alone: the limit for dollars says nothing about it, and no zero either.
+            ("day", Json::Null),
             ("reported", Json::Bool(false)),
             ("asOf", Json::Null),
             ("holds", Json::Array(vec![])),
