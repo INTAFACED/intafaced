@@ -1,17 +1,7 @@
-await page.keyboard.press('Escape');
-const openMenu = async () => { await page.getByRole('button',{name:/Movers/}).filter({hasText:'Movers'}).last().click(); await page.waitForTimeout(1500); };
-await openMenu();
-const bell = page.getByRole('button',{name:'Tell me when a market newly matches Movers'});
-const out = { afterRemove: await bell.getAttribute('aria-pressed') };
-await bell.click(); await page.waitForTimeout(3000); out.on = await bell.getAttribute('aria-pressed');
-await bell.click(); await page.waitForTimeout(3000); out.off = await bell.getAttribute('aria-pressed');
-out.words = (await page.locator('body').innerText()).split('\n').filter(l=>/watching/i.test(l));
-await t.snap('bell-off');
-await bell.click(); await page.waitForTimeout(3000); out.onAgain = await bell.getAttribute('aria-pressed');
-const del = await page.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.getAttribute('aria-label')).filter(x=>x&&/Movers/.test(x)));
-out.labels = del;
-const x = page.getByRole('button',{name:/(Delete|Remove|Forget) .*Movers/i});
-if (await x.count()) { await x.first().click(); await page.waitForTimeout(3000); }
-await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
-out.watchRows = await page.locator('li').filter({has: page.locator('.alertCoin')}).filter({hasText:'Movers'}).count();
-return out;
+const p = await home('phone');
+const pg = p.page || page;
+await pg.goto(new URL('/coin/ETH-PERP', pg.url()).href); await pg.waitForTimeout(8000);
+const bells = await pg.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.getAttribute('aria-label')||b.innerText.replace(/\n/g,' ')).filter(x=>/alert|tell|bell/i.test(x)));
+const rows = (await pg.locator('body').innerText()).split('\n').filter(l=>/3,000|above|Tells you/i.test(l));
+await p.snap('eth');
+return { bells, rows };
