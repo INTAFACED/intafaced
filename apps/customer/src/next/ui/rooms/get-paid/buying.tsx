@@ -1,7 +1,7 @@
 /** What somebody buys with their account: the page of a link, and what became of it. */
 import { useState, type JSX } from 'react';
 import { ChatWindow } from '../../../get-paid/chat.tsx';
-import { CHAT, counted, most, NEXT, paymentSays, PER, seatSays, SHUT, standing, sum, when, who } from '../../../get-paid/words.ts';
+import { askStop, CHAT, counted, most, NEXT, paymentSays, PER, seatSays, SHUT, standing, sum, when, who } from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Page, Purchase } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
@@ -185,11 +185,7 @@ export function Mine({ purchase: p }: { purchase: Purchase }): JSX.Element {
           ) : null}
           {!stops ? null : sure ? (
             <>
-              <p className="rk-note">
-                {p.paidUntil === null
-                  ? 'Nothing is charged, and your place is gone.'
-                  : `Nothing more is charged. You stay in until ${when(p.paidUntil, p.every)}.`}
-              </p>
+              <p className="rk-note">{askStop(p)}</p>
               <div className="gr-does">
                 {button('Stay', () => ask(false), false)}
                 {button('Stop it', () => void run(() => engine.stop(p)).then(() => ask(false)))}
