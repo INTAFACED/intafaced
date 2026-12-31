@@ -27,6 +27,7 @@ import { askedNext, createAccess, partsOf, type Allow, type Offered } from './ac
 import { earlierAlerts } from './alert-refresh';
 import type { AlertsDeps } from './alerts';
 import { daily } from './around-later';
+import { createScanAlerts, readScans } from './scan-alerts';
 import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
@@ -726,6 +727,7 @@ const notifyChannels = own(
   SLOW_MS,
   'How alerts reach you can’t be read right now.',
 );
+const scansWatched = own('watched-scans', (signal) => readScans(api.read(), signal), SLOW_MS, 'What you watch can’t be read right now.');
 const alerts: AlertsDeps = {
   api: () => api.read(),
   userId,
@@ -1293,6 +1295,7 @@ const plug: Plug = {
   },
   waits: waiting.waits,
   daily: theDay,
+  scanAlerts: createScanAlerts({ api: () => api.read(), userId, kept: scansWatched }),
   person: you,
   replay: replayLater(
     later(() => import('./replay').then(({ createReplay }) => createReplay(() => api.read(), owner))),

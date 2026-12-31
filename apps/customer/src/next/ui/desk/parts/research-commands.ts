@@ -16,7 +16,16 @@ const request =
 
 export function watchAction(scan: Scan, alerts: Watch) {
   const on = alerts.watching(scan);
-  return { on, title: on ? 'Stop watching for new matches' : 'Notify me of new matches on this desk', run: () => alerts.toggle(scan) };
+  return {
+    on,
+    away: alerts.away(),
+    title: on
+      ? 'Stop watching for new matches'
+      : alerts.away()
+        ? 'Tell me of new matches, also with the app closed'
+        : 'Notify me of new matches on this desk',
+    run: () => alerts.toggle(scan),
+  };
 }
 
 /** Named destinations so a short word always rebuilds the preview against current prices. */
@@ -75,7 +84,10 @@ export function researchPlaces(
       kind: 'setting',
       whole: active ? ['stop watching btc leaders'] : ['notify btc leaders', 'watch btc leaders'],
       off,
-      now: () => [previous ? '' : 'Save scan', rules, 'While this desk stays open'].filter(Boolean).join(' · '),
+      now: () =>
+        [previous ? '' : 'Save scan', rules, alerts.away() ? 'Also with the app closed' : 'While this desk stays open']
+          .filter(Boolean)
+          .join(' · '),
       go: () => (active && previous ? alerts.toggle(previous) : start()),
     },
     {
@@ -97,9 +109,15 @@ export function researchPlaces(
       ...(!off && !active ? { notify: { title: 'Watch BTC leaders without changing charts', run: start } } : {}),
       now: () =>
         [
-          active ? 'Watching on this desk' : previous ? '' : 'Save scan',
+          active ? (alerts.away() ? 'Watched, also with the app closed' : 'Watching on this desk') : previous ? '' : 'Save scan',
           off ? rules : (plan.now?.() ?? rules),
-          active || off ? '' : plan.off ? 'Type “watch btc leaders” to watch without charts' : 'Watch new matches on this desk',
+          active || off
+            ? ''
+            : plan.off
+              ? 'Type “watch btc leaders” to watch without charts'
+              : alerts.away()
+                ? 'Tells you of new matches, also with the app closed'
+                : 'Watch new matches on this desk',
         ]
           .filter(Boolean)
           .join(' · '),
