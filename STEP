@@ -1,7 +1,0 @@
-const s = globalThis.__third;
-const h = await kit.sameAt('phone', s, s.who, { shotName: (x)=>`third-phone-${x}.webp` }); const p = h.page;
-await h.go('/money'); await p.waitForTimeout(5000);
-await p.getByRole('button',{name:/Not paid/}).filter({hasText:'$1.00'}).first().click(); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:/^Pay (now|\$1)/}).first().click(); await p.waitForTimeout(3500);
-await h.snap('last-missed-review');
-print(await p.locator('.sh').last().innerText());
