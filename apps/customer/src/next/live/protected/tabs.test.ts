@@ -363,7 +363,7 @@ it.each([
 });
 // Catches: "It can’t be read right now", from which nobody learns what, nor whether to stay (31 Dec 2026).
 it('says that our own service gave no answer, and not that it is switched off', () => {
-  const failure = { ok: false, reason: 'offline' } as unknown as NonNullable<Reading<unknown>['failure']>,
+  const failure = { ok: false, reason: 'unreachable', message: 'Network down' } as const,
     lost = tab({ read: <T>() => still<Reading<T>>({ data: null, failure, at: 1 }) });
   for (const one of [lost.here, lost.shut!]) expect(one.read()).toEqual({ is: 'unknown', why: NOT_SAID });
 });
