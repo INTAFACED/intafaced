@@ -1178,6 +1178,7 @@ const plug: Plug = {
     return practice() ? 'practice' : 'test';
   },
   who,
+  trails: derive((get): Known<boolean> => ({ is: 'known', value: get(venueStatus).up?.trailsStops === true, at: 0 })),
   markets: reader.tells(market.markets),
   quotes: market.quotes,
   quote: market.quote,
@@ -1235,6 +1236,7 @@ const plug: Plug = {
     read: tradeNotes.live((now) => now.read),
     write: (note, was, whose) => asks(tradeNotes, UNSENT)((now) => now.write(note, was, whose)),
   },
+  measured: lazyLive(() => import('./measured').then(({ measured }) => measured)),
   past: account.past,
   events: account.events,
   dangers: liveDangers,

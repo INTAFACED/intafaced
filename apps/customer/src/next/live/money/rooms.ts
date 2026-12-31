@@ -28,6 +28,7 @@ import {
   rowsOf,
   statementFile,
   uncounted,
+  tradesFile,
   yearFile,
   yearsOf,
   type Row,
@@ -366,8 +367,8 @@ const statements = part((get): Answer<readonly Statement[]> => {
   if (!has(lists) || !has(seen) || seen.value.copied || (bank === null && !usesSpending(lists.value.moved))) return told;
   // what lies there now is in no total while it can't be read, and zero isn't what lies there
   if (bank !== null && !has(bank)) return bank.missing === 'loading' ? LOADING : told;
-  // without one of the lists, a move out of the person's own trading would read as money from somebody else
-  if (lists.value.gaps.length > 0 || seen.value.gaps.some(({ id }) => id === 'between')) return told;
+  // without one of the lists, a move out of the person's own trading would read as money from somebody else. The picture can be of the moment before
+  if (lists.value.gaps.length > 0 || seen.value.gaps.some(({ id }) => id === 'between' || id === 'spending')) return told;
   const { now, at } = spendingThen(get, told.value);
   if (!has(now)) return now.missing === 'loading' ? LOADING : told;
   return { ...told, value: whole({ months: told.value, said: now.value, at, moved: lists.value.moved, holdings: seen.value.holdings }) };
@@ -527,6 +528,7 @@ function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
     const one = ready(years)?.find((row) => row.id === of.year);
     return Promise.resolve(one && has(now) ? paper(one.id, yearFile(one, now.value.trades, now.value.unshared)) : NOT_YET);
   }
+  if ('trades' in of) return Promise.resolve(paper('trades', tradesFile(of.trades, of.gaps)));
   if (!has(now)) return Promise.resolve(NOT_YET);
   const { rows, gaps: left } = now.value;
   const coming = isJustNow((one) => one.read(), now.value) ? [...now.value.coming, JUST_NOW] : now.value.coming;

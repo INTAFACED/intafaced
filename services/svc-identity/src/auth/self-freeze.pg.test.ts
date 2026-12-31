@@ -6,6 +6,7 @@ import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db'
 import { MemoryEventBus } from '@intafaced/events';
 import { SESSION_SCOPES } from '@intafaced/auth';
 import { createTestDb } from '../fixture-truncate.testkit.js';
+import { bankFreezes } from './bank-freezes.js';
 import { AuthService } from './auth-service.js';
 import type { FactorActor } from './factor-gate.js';
 import { RankService } from '../rank/rank-service.js';
@@ -68,6 +69,24 @@ if (!available) {
 
   const PASSWORD = 'correct horse battery staple';
   const me: FactorActor = { delegated: false, privileged: false, mfa: false };
+  it('keeps separate completed and active pauses, even a pause shorter than a millisecond', async () => {
+    const u = await person(),
+      other = await person();
+    expect((await bankFreezes(db.sql, u.userId))?.intervals).toEqual([]);
+    const freeze = () => auth.selfFreeze({ userId: u.userId, actor: me, reason: 'compromise', password: PASSWORD });
+    await freeze();
+    await db.sql`UPDATE account_self_freezes SET state='lifted', since=timestamp with time zone '2026-01-01 00:00:00.0001Z',
+      lifted_at=timestamp with time zone '2026-01-01 00:00:00.0004Z' WHERE user_id=${u.userId}`;
+    await freeze();
+    const result = await bankFreezes(db.sql, u.userId);
+    expect(result?.intervals).toEqual([
+      { sinceMs: '1767225600000', untilMs: '1767225600001' },
+      { sinceMs: expect.any(String), untilMs: null },
+    ]);
+    expect(Number(result?.observedMs)).toBeGreaterThanOrEqual(Number(result?.intervals[1]?.sinceMs));
+    expect((await bankFreezes(db.sql, other.userId))?.intervals).toEqual([]);
+    expect(await auth.selfFreezeState(other.userId)).toEqual({ userId: other.userId, frozen: false, since: null });
+  });
   const countLive = async (userId: string) => {
     const s = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM sessions WHERE user_id = ${userId} AND revoked = false`;
     const k = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM api_keys WHERE user_id = ${userId} AND revoked = false`;

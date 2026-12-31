@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { storySeeds } from '../../../tooling/vitest/seeds.mjs';
 import { keyHash, ownId } from '../src/ids.js';
 import { toUnits } from '../src/money.js';
+import { newKey } from './practice-town/people.js';
 import { until, usd, World, type Human, type Stranger } from './support/world.js';
 
 /**
@@ -45,11 +46,20 @@ afterAll(() => w.stop());
 
 /** Somebody who buys a place, and may do anything with it afterwards. */
 interface Buyer {
-  readonly who: Stranger;
+  readonly who: Human | Stranger;
+  /** Who they are in the chat. */
+  readonly account: string;
   id: string | null;
   out: boolean;
   door: string;
 }
+const buyer = (who: Human | Stranger, id: string | null = null): Buyer => ({
+  who,
+  account: 'browser' in who ? who.browser : newKey(),
+  id,
+  out: false,
+  door: '',
+});
 const spoken = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 /** The service answered, and said no. Anything else is a service that died on the way. */
 const refused = (err: unknown): boolean => / answered [1-5]\d\d: /.test(spoken(err));
@@ -84,15 +94,16 @@ describe('a storm', () => {
       const maya: Human = await w.person('maya');
       const { offer, leaderIn } = await w.club(maya, { every: 'week', amount: '19.990001' });
       const buyers: Buyer[] = [];
-      for (let i = 0; i < 5; i++) buyers.push({ who: await w.stranger(400), id: null, out: false, door: '' });
+      for (let i = 0; i < 5; i++)
+        buyers.push(buyer(i > 2 && !FAILED.includes(seed) ? await w.person(`b_${i}`, 400) : await w.stranger(400)));
       const purchase = (b: Buyer) => surely(() => w.read(b.who, b.id ?? ''));
       const comes = async (b: Buyer) => {
         const seat = (await purchase(b))?.seat;
         if (seat?.door == null) return;
         b.door = seat.door;
         const { door } = seat;
-        await surely(() => w.chat(b.who.browser, door, 'open'));
-        await surely(() => w.chat(b.who.browser, door, 'join'));
+        await surely(() => w.chat(b.account, door, 'open'));
+        await surely(() => w.chat(b.account, door, 'join'));
         b.out = false;
       };
       const kinds: Record<string, (b: Buyer) => Promise<unknown>> = {
@@ -107,7 +118,7 @@ describe('a storm', () => {
         comes,
         leaves: async (b) => {
           if (b.door === '') return;
-          await surely(() => w.chat(b.who.browser, b.door, 'leave'));
+          await surely(() => w.chat(b.account, b.door, 'leave'));
           b.out = true;
         },
         'a week goes by': () => w.chain.wait(WEEK),
@@ -140,6 +151,32 @@ describe('a storm', () => {
           await surely(() => w.ok(maya, call.BACK_SIGN, { params: { id }, body }));
         },
       };
+      /** Who has frozen everything, and the block after which nothing may leave them. */
+      const since = new Map<Human, { block: bigint; way: number }>();
+      const holds = async (what: string) => {
+        for (const [who, { block, way }] of since)
+          expect(
+            await w.chain.leftSince(who.wallet.address, block, who === maya ? undefined : maya.wallet.address),
+            `${what}: ${told.join(', ')}`,
+          ).toBeLessThanOrEqual(way);
+      };
+      const freezing: typeof kinds = {
+        'freezes everything': async ({ who }) => {
+          const one = 'browser' in who ? maya : who;
+          if (since.has(one)) return;
+          w.frozen.add(one.id);
+          // It sends one after the other, so at most one that it asked about just before can still be on its way.
+          const way = Date.now() - (w.cleared.get(one.id) ?? 0) < 15_000 ? 1 : 0;
+          since.set(one, { block: await w.chain.read.getBlockNumber({ cacheTime: 0 }), way });
+        },
+        'they thaw it': async () => {
+          await holds('something left somebody who had frozen everything');
+          since.clear();
+          w.frozen.clear();
+        },
+        'nobody says who has': async () => void (w.silent = !w.silent),
+      };
+      if (!FAILED.includes(seed)) Object.assign(kinds, freezing);
       const names = Object.keys(kinds);
       let away = false;
       for (const b of buyers) await kinds.buys?.(b).then(() => comes(b));
@@ -158,6 +195,8 @@ describe('a storm', () => {
       }
 
       // It is over. Everything runs again, and has the time to come to rest.
+      await freezing['they thaw it']?.(buyer(maya));
+      w.silent = false;
       if (away) await w.startTown();
       await w.killApart();
       await w.startApart();
@@ -182,9 +221,9 @@ describe('a storm', () => {
       await quiet('the storm to calm down');
       // Those of before may all be out by now, if the network took back what they paid and the service was dead for as long as their first payment held.
       // But whoever comes now is let in and charged as if nothing had been: a service that sends nothing any more would look just as calm.
-      const late: Buyer = { who: await w.stranger(400), id: null, out: false, door: '' };
+      const late: Buyer = buyer(await w.stranger(400));
       buyers.push(late);
-      const slow: Buyer = { who: await w.stranger(400), id: randomUUID(), out: false, door: '' };
+      const slow: Buyer = buyer(await w.stranger(400), randomUUID());
       buyers.push(slow);
       // Somebody reads what to sign, and signs it when it is certain that the first of it never came. That buys nothing, and least of all a place for free.
       const signed = await surely(() =>
@@ -223,7 +262,7 @@ describe('a storm', () => {
         seconds: 60,
         told: () => story,
       });
-      for (const b of buyers) if (b.id !== null && b.door !== '') await w.chat(b.who.browser, b.door, 'leave');
+      for (const b of buyers) if (b.id !== null && b.door !== '') await w.chat(b.account, b.door, 'leave');
       await until('all to be out', members, {
         good: (all) => all.every((m) => m.seat !== 'in'),
         told: () => story,
@@ -238,7 +277,8 @@ describe('a storm', () => {
       let [came, went] = [0n, 0n];
       const list = await members();
       /** The leader knows them by another number than they do. */
-      const seenAs = (b: Buyer) => list.find((m) => b.id !== null && m.id === ownId(keyHash(b.who.browser), b.id));
+      const seenAs = (b: Buyer) =>
+        list.find((m) => b.id !== null && m.id === ownId('browser' in b.who ? keyHash(b.who.browser) : `user:${b.who.id}`, b.id));
       const said = (b: Buyer) => {
         const pays = seenAs(b)?.payments.map((p) => `${p.n} ${p.state} ${p.back}`);
         return `${story}\nbuyer ${buyers.indexOf(b)}: ${pays?.join(', ') ?? 'bought nothing'}`;
