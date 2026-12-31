@@ -1,15 +1,9 @@
 page.setDefaultTimeout(10000);
-const fs=page.getByRole('form',{name:'Order for BTC-PERP'});
-const d=page.getByRole('dialog').last(); print((await d.innerText()).slice(0,900));
-let held=false; const log=[];
-const onRes=async(res)=>{ if(res.url().includes('/api/v1/venue/submit')) log.push(res.status()+' '+(await res.text().catch(()=>'?')).replace(/"actionKey":"[^"]*",/,'').slice(0,600)); };
-page.on('response',onRes);
-await page.route('**/api/v1/venue/submit', async (route)=>{
-  if(!held){ held=true; log.push('held; price to 60100'); await kit.price('BTC',60100); await page.waitForTimeout(1500); log.push('released'); }
-  await route.continue(); });
-await d.getByRole('button',{name:/Confirm/}).click();
-await page.waitForTimeout(12000);
-await page.unroute('**/api/v1/venue/submit'); page.off('response',onRes);
-print(log);
-for (const x of await page.getByRole('dialog').all()) if(await x.isVisible()) print('DIALOG: '+(await x.innerText()).slice(0,900));
-print(await t.snap('refused2'));
+await page.getByRole('button',{name:'Go back'}).click(); await page.waitForTimeout(2500);
+const fs=page.getByRole('form',{name:/^Order for /});
+const read=async(i)=>{const f=fs.nth(i); const v=async(n)=>await f.getByRole('textbox',{name:n}).count()?await f.getByRole('textbox',{name:n}).inputValue():'-'; const b=async(n)=>await f.getByRole('button',{name:n,exact:true}).getAttribute('aria-pressed'); const po=f.getByRole('checkbox',{name:'Post only'}); return (await f.getAttribute('aria-label'))+': '+(await b('Sell / Short')==='true'?'sell':'buy')+' '+(await b('limit')==='true'?'limit':'market')+' price '+await v('Limit price')+' size "'+await v('Size')+'" post '+(await po.count()?await po.isChecked():'-');};
+print('a) after refusal: t1',await read(0),'| t2',await read(1)); print(await t.snap('after-refusal'));
+await page.getByRole('button',{name:/^ETH [\d,.]+ /}).first().click(); await page.waitForTimeout(3000);
+print('at ETH: t1',await read(0),'| t2',await read(1));
+await page.getByRole('button',{name:/^BTC [\d,.]+ /}).first().click(); await page.waitForTimeout(3000);
+print('b) back at BTC: t1',await read(0),'| t2',await read(1)); print(await t.snap('back-btc'));
