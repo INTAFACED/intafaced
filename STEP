@@ -1,5 +1,2 @@
-const fs = await import('node:fs'); const cp = await import('node:child_process');
-const s = fs.readFileSync('/tmp/assistant.mjs','utf8');
-const urls = [...new Set(s.match(/(?:https?|wss?):\/\/[A-Za-z0-9._:-]+/g)||[])];
-const res = cp.execSync('getent hosts app.local-test.invalid || true; cat /etc/hosts | tail -8').toString();
-return JSON.stringify(urls)+'\n'+res+'\n'+s.length+' fetch:'+(s.match(/fetch\(/g)||[]).length + ' NODE_EXTRA:'+(process.env.NODE_EXTRA_CA_CERTS||'')
+const cp = await import('node:child_process');
+return cp.execSync("ss -ltnp 2>/dev/null | grep -E ':(443|80|8443|3000|4[0-9]{3}) ' | head -20; ps -eo args | grep -oE 'host-resolver-rules=[^ ]+( [^ ]+){0,3}' | head -3; env | grep -E 'PROXY|proxy' | head").toString()
