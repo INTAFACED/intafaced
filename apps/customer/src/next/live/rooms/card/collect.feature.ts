@@ -11,6 +11,7 @@ export default {
     'apps/customer/src/next/ui/rooms/card/collect.tsx',
     'apps/customer/src/next/live/rooms/card/index.ts',
     'packages/pretend-rails/src/maker.mjs',
+    'tooling/scripts/collect-card.mjs',
     'crates/svc-bank/src/cards/network/bill.rs#collection',
   ],
   proof: [

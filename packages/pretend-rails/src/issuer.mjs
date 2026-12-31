@@ -29,7 +29,7 @@ db.exec(`PRAGMA journal_mode=WAL;
   CREATE TABLE IF NOT EXISTS clock (id INTEGER PRIMARY KEY, offset INTEGER NOT NULL);
   INSERT OR IGNORE INTO clock VALUES(1,0);`);
 const now = () => Date.now() + db.prepare('SELECT offset FROM clock WHERE id=1').get().offset;
-const metal = collection(db, env.RAIL_MAKER, now, secret);
+const metal = collection(db, env.RAIL_MAKER, { now, key: secret });
 const sample = maker(db, env.RAIL_MAKER, now);
 const sign = (stamp, raw) =>
   createHmac('sha256', secret)
