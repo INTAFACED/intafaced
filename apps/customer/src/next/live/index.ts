@@ -30,7 +30,7 @@ import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
-import { createRuns } from './copy/runs';
+import { runsLater } from './copy/runs-later';
 import { later } from './later';
 import { followLater } from './follow-later';
 import type { AloneAsk, AlonePart } from '../plug/alone';
@@ -822,17 +822,23 @@ function accountIsAnother(): void {
     () => undefined,
   );
 }
-const runs = createRuns({
-  api: () => api.read(),
-  owner,
-  changed: accountIsAnother,
-  came() {
-    const { address } = owner.read();
-    if (address) reloadAccountReads(address);
-  },
-  alone: (address, work) => alone(navigator.locks, address, work, true),
-  unanswered: depositUnanswered,
-});
+const runs = runsLater(
+  later(() =>
+    import('./copy/runs').then(({ createRuns }) =>
+      createRuns({
+        api: () => api.read(),
+        owner,
+        changed: accountIsAnother,
+        came() {
+          const { address } = owner.read();
+          if (address) reloadAccountReads(address);
+        },
+        alone: (address, work) => alone(navigator.locks, address, work, true),
+        unanswered: depositUnanswered,
+      }),
+    ),
+  ),
+);
 const { which, ...ownCopy } = createCopy({
   pendingElsewhere,
   api: () => api.read(),
