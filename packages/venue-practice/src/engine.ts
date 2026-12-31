@@ -5,11 +5,15 @@ import {
   isTriggerEntry,
   marketFeeRate,
   splitBuilderFee,
+  trailFrom,
+  trailOn,
+  trailProblem,
   triggerEntryProblem,
   VenueRefusalError,
   venueClientOrderId,
   type OrderBuilderFee,
   type PlaceUserOrderIntent,
+  type Trailed,
   type UserVenueFill,
   type UserVenueOrder,
   type VenueBookFigures,
@@ -238,6 +242,7 @@ const FARTHEST_TIMES = 5n;
 const LARGE_POSITION = parseAmount('100000');
 const LARGE_FIRST_SHARE = parseAmount('0.2');
 const LARGE_REST_AFTER_MS = 30_000;
+const MINUTE_MS = 60_000;
 
 export const crossesTrigger = (side: 'buy' | 'sell', trigger: VenueTrigger, price: Amount): boolean =>
   (trigger.role === 'take_profit') === (side === 'sell') ? compare(price, trigger.price) >= 0 : compare(price, trigger.price) <= 0;
@@ -808,7 +813,7 @@ export class PracticeEngine {
   }
 
   private markAll(m: Market): void {
-    this.eachOn(m.symbol, 'a stop', (state) => this.fireStops(m, state));
+    this.eachOn(m.symbol, 'a stop', (state) => this.meetStops(m, state));
     this.eachOn(m.symbol, 'the margin check', (state) => this.checkMargin(state));
   }
 
@@ -849,7 +854,7 @@ export class PracticeEngine {
     for (const symbol of new Set([...orders.values()].map((o) => tradedAs(o.order.symbol)))) {
       const other = this.traded.get(symbol);
       if (!other?.book || other === m || other.away) continue;
-      for (const meet of [this.meetBook, this.fireStops]) {
+      for (const meet of [this.meetBook, this.meetStops]) {
         const state = this.accounts.get(no);
         if (state) meet.call(this, other, state);
       }
@@ -1062,7 +1067,7 @@ export class PracticeEngine {
         if (!o.order.waitsForEntry) tx.update(o, { waitsForEntry: true });
         continue;
       }
-      if (attached && o.order.waitsForEntry) tx.update(o, { waitsForEntry: false });
+      if (attached && o.order.waitsForEntry) this.standUp(tx, o);
       const keeps = attached ? left : min(o.order.remaining, left);
       room.set(role, sub(left, keeps));
       if (keeps === ZERO) this.cancel(tx, o, 'linked');
@@ -1319,7 +1324,8 @@ export class PracticeEngine {
     for (const exit of tx.state.orders.values()) {
       if (exit.parent?.cloid !== key) continue;
       exit.parent.live = false;
-      tx.update(exit, { waitsForEntry: false });
+      if (exit.order.waitsForEntry) this.standUp(tx, exit);
+      else tx.update(exit, { waitsForEntry: false });
       if (o.order.remaining !== ZERO && (!o.protectEachFill || o.order.filled === ZERO)) this.cancel(tx, exit, 'entry_ended');
     }
     // A part of it that was closed before it had filled whole is not closed again by the exits that stand from here on.
@@ -1370,7 +1376,7 @@ export class PracticeEngine {
     if (trigger.source !== 'mark') this.refuse('not_offered', 'a stop or a target here watches the mark price');
     if (trigger.role !== 'take_profit' && trigger.role !== 'stop_loss')
       this.refuse('venue_rejected', 'a trigger order is a stop or a target');
-    const problem = isTriggerEntry(intent) ? triggerEntryProblem(intent) : null;
+    const problem = isTriggerEntry(intent) ? triggerEntryProblem(intent) : trailProblem(intent);
     if (problem) this.refuse('not_offered', problem);
     if (intent.type === 'limit' && intent.timeInForce !== 'GTC')
       this.refuse('not_offered', 'a limit that waits for its trigger rests until it fills');
@@ -1606,11 +1612,24 @@ export class PracticeEngine {
     const closes = trigger.role === 'take_profit' ? 'take_profit' : 'stop';
     const o = this.place(tx, intent, { cloid, origin: intent.reduceOnly ? closes : 'user', amount: intent.amount });
     if (parent) o.parent = { cloid: orderKey(parent), live: waits };
+    const { trail } = trigger;
+    const from = waits && parent ? parent.order.price : m.prices?.mark;
+    if (trail && (!from || !trailFrom({ side: intent.side, trail, trigger: trigger.price, worst: intent.price, mark: from, tick: m.tick })))
+      this.refuse('venue_rejected', 'that far behind the price there is no price left for the stop');
     tx.update(o, {
-      trigger: { price: trigger.price, source: trigger.source, role: trigger.role, state: 'waiting', triggeredAt: null, failure: null },
+      trigger: {
+        price: trigger.price,
+        source: trigger.source,
+        role: trigger.role,
+        ...(trail ? { trail: { by: trail.by, retracement: trail.retracement, watermark: null } } : {}),
+        state: 'waiting',
+        triggeredAt: null,
+        failure: null,
+      },
       parentClientOrderId: parent?.order.venueClientOrderId ?? null,
       ...(waits ? { waitsForEntry: true } : {}),
     });
+    if (!waits && trail) this.beginTrail(tx, o);
     if (parent?.protectEachFill) this.fitExits(tx, orderKey(parent));
     if (o.closes) this.fitExits(tx, o.closes);
     return o.order;
@@ -1753,6 +1772,67 @@ export class PracticeEngine {
   }
 
   // Stops and targets
+
+  /**
+   * An exit stands from now on. One that follows the price begins here: what the price did before its entry filled is not its own. A book can
+   * come a moment before the mark price that goes with it, so of the mark and the price of the entry the less good one counts. From the old
+   * mark alone the stop could stand past the price of now, and close a trade that has only just begun.
+   */
+  private standUp(tx: AccountChange, o: PlacedOrder): void {
+    tx.update(o, { waitsForEntry: false });
+    const entry = o.parent ? this.known(tx, o.parent.cloid)?.order : undefined;
+    if (o.order.trigger?.trail) this.beginTrail(tx, o, entry?.averagePrice ?? entry?.price);
+  }
+
+  private beginTrail(tx: AccountChange, o: PlacedOrder, entered?: Amount): void {
+    const { trigger, side, price } = o.order;
+    const m = this.market(o.order.symbol);
+    const now = m.prices?.mark;
+    if (!trigger?.trail || trigger.state !== 'waiting' || now === undefined) return;
+    const mark = entered === undefined ? now : side === 'sell' ? min(now, entered) : max(now, entered);
+    const begun = trailFrom({ side, trail: trigger.trail, trigger: trigger.price, worst: price, mark, tick: m.tick });
+    // Placing it checked that there is such a price. A fill never fails over it: until there is one again, the stop stands where it was set.
+    if (begun) this.moveStop(tx, o, begun);
+  }
+
+  /** Replay reads where a stop stood minute by minute, so one entry of each minute is kept. */
+  private moveStop(tx: AccountChange, o: PlacedOrder, { trail, trigger, worst }: Trailed): void {
+    if (!o.order.trigger) return;
+    const atMs = tx.now.getTime();
+    const before = o.triggerHistory ?? [{ atMs: o.placedAt.getTime(), triggerPrice: o.order.trigger.price, price: o.order.price }];
+    const last = before.length > 1 ? before.at(-1) : undefined;
+    const sameMinute = last !== undefined && Math.floor(last.atMs / MINUTE_MS) === Math.floor(atMs / MINUTE_MS);
+    o.triggerHistory = [...(sameMinute ? before.slice(0, -1) : before), { atMs, triggerPrice: trigger, price: worst }];
+    tx.update(o, { price: worst, trigger: { ...o.order.trigger, price: trigger, trail } });
+  }
+
+  /**
+   * External: a trailing stop follows the best mark price since it began and never goes back (Hyperliquid's "Trailing stops" page, read
+   * 31 Dec 2026). A stop that hasn't begun, because no price was there when its entry filled, begins with this one.
+   */
+  private followPrice(m: Market, state: AccountState): void {
+    const mark = m.prices?.mark;
+    if (mark === undefined) return;
+    const next = ({ order: o }: PlacedOrder): Trailed | null => {
+      if (o.symbol !== m.symbol || o.waitsForEntry || o.trigger?.state !== 'waiting' || !o.trigger.trail) return null;
+      const { trail, price: trigger } = o.trigger;
+      const standing = { side: o.side, trail, trigger, worst: o.price, mark, tick: m.tick };
+      return trail.watermark == null ? trailFrom(standing) : trailOn(standing);
+    };
+    if (![...state.orders.values()].some((o) => next(o) !== null)) return;
+    this.change(state.no, (tx) => {
+      for (const o of tx.state.orders.values()) {
+        const moved = next(o);
+        if (moved) this.moveStop(tx, o, moved);
+      }
+    });
+  }
+
+  private readonly meetStops = (m: Market, state: AccountState): void => {
+    this.followPrice(m, state);
+    const now = this.accounts.get(state.no);
+    if (now) this.fireStops(m, now);
+  };
 
   private fireStops(m: Market, state: AccountState): void {
     const mark = m.prices?.mark;
