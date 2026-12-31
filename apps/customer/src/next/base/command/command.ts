@@ -374,10 +374,18 @@ export class Command {
     const groups = closeBy(this.seen, text),
       rows = groups.flatMap((g) => g.rows);
     if (!rows.length) return;
-    this.show({ groups, rows, at: 0 });
-    for (const r of rows) this.changed.set(r.id, this.now());
-    this.lacks(text);
+    // The same rows as a moment ago stay as they stood: where somebody is among them, and what they have seen.
+    const was = this.stoodBy?.text === text ? this.stoodBy : null,
+      same = !!was && was.rows.map((r) => r.id).join() === rows.map((r) => r.id).join();
+    this.show({ groups, rows, at: same ? was.at : 0 });
+    if (!same) for (const r of rows) this.changed.set(r.id, this.now());
+    this.nearTo = text;
+    if (!was) this.lacks(text);
   }
+  /** The words whose rows are only what stands nearest. Null: the rows answer them. */
+  private nearTo: string | null = null;
+  /** What stood there before the box asked once more whether something answers. */
+  private stoodBy: { text: string; rows: readonly Row[]; at: number } | null = null;
   private lacks(text: string): void {
     if (val(this.plug.who.read())?.as === 'person') unanswered(text, this.names());
   }
@@ -426,6 +434,7 @@ export class Command {
     let groups: readonly Group[] = [],
       hint: string | null = null;
     wasAnswered();
+    this.nearTo = null;
     try {
       groups = find(this.seen, text);
     } catch (e) {
@@ -532,7 +541,9 @@ export class Command {
     const { text, groups, rows, at } = this.s,
       now = this.now(),
       names = new Map(rows.map((r) => [r.id, r]));
-    if (!rows.length) {
+    if (!rows.length || this.nearTo === text) {
+      // The answer may be here by now. If it isn't, the screen asks for the nearest again before anything is painted.
+      this.stoodBy = this.nearTo === text ? { text, rows, at } : null;
       this.list(text, null);
       for (const r of this.s.rows) this.changed.set(r.id, now);
       return;

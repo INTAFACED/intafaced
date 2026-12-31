@@ -20,7 +20,11 @@ export function withoutPrivate(typed: string, names: readonly string[] = []): st
   let text = typed.normalize('NFC').slice(0, 400);
   for (const name of names)
     for (const part of [name, ...name.split(/\s+/)])
-      if (part.length > 1) text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${part.replace(/[^\p{L}\p{N} ]/gu, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu'), '(name)');
+      if (part.length > 1)
+        text = text.replace(
+          new RegExp(`(?<![\\p{L}\\p{N}])${part.replace(/[^\p{L}\p{N} ]/gu, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu'),
+          '(name)',
+        );
   text = text
     .replace(/https?:\S+|\S+@\S*|@\S+|\S+\.\S*[a-z]{2,}\S*/giu, '(address)')
     .replace(/\b0x[0-9a-f]+\b/gi, '(address)')

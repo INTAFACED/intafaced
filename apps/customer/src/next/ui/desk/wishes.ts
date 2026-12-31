@@ -63,14 +63,23 @@ const NAMES: ReadonlyMap<string, Study> = new Map([
   }),
 ]);
 const LONG = [...NAMES.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[^\w ]/g, '\\$&')),
-  STUDY = new RegExp(`^(?:(\\d+(?:[ ,/]+(?:and )?\\d+)*)[ -]*(?:day |period |bar )?)?(${LONG.join('|')})s?((?:[ ,/(]+(?:and )?\\d+(?:\\.\\d+)?\\)?)*)$`),
+  STUDY = new RegExp(
+    `^(?:(\\d+(?:[ ,/]+(?:and )?\\d+)*)[ -]*(?:day |period |bar )?)?(${LONG.join('|')})s?((?:[ ,/(]+(?:and )?\\d+(?:\\.\\d+)?\\)?)*)$`,
+  ),
   ADDS = /^(?:(?:please|can you) )?(?:add|show|put|plot|draw|turn on|enable|insert|use|give me)(?: me)?(?: an?| the| my)? /,
-  DROPS = /^(?:(?:please|can you) )?(?:remove|delete|hide|take off|take away|turn off|disable|drop|get rid of|clear)(?: all)?(?: an?| the| my)? /,
+  DROPS =
+    /^(?:(?:please|can you) )?(?:remove|delete|hide|take off|take away|turn off|disable|drop|get rid of|clear)(?: all)?(?: an?| the| my)? /,
   TAIL = / (?:indicators?|study|studies|line|overlay|(?:on|to|from|off)(?: (?:the|my|this))? charts?|on|off)$/;
 function study(w: Wishes, text: string): Place | null {
   const drops = DROPS.test(text) || / off$/.test(text),
     said = text.replace(DROPS, '').replace(ADDS, '').replace(TAIL, '').replace(TAIL, '').trim(),
-    at = w.chart();
+    all =
+      drops &&
+      /^(?:(?:all|my|the|every) )*(?:indicators?|studies|overlays|everything (?:on|from) (?:the )?chart|(?:the )?chart)$/.test(said),
+    hit = all ? null : STUDY.exec(said),
+    one = hit && NAMES.get(hit[2]!);
+  if (!all && !one) return null;
+  const at = w.chart();
   const change = (title: string, next: (now: readonly Used[]) => readonly Used[], off?: string): Place =>
     place(
       'wish-study',
@@ -83,10 +92,8 @@ function study(w: Wishes, text: string): Place | null {
       },
       at ? off : 'No chart stands on this desk.',
     );
-  if (drops && /^(?:(?:all|my|the|every) )*(?:indicators?|studies|overlays|everything (?:on|from) (?:the )?chart|(?:the )?chart)$/.test(said))
+  if (all)
     return change('Take all indicators off', () => [], at && !at.set.studies.length ? 'No indicator stands on this chart.' : undefined);
-  const hit = STUDY.exec(said),
-    one = hit && NAMES.get(hit[2]!);
   if (!hit || !one) return null;
   const numbers = `${hit[1] ?? ''} ${hit[3] ?? ''}`.match(/\d+(?:\.\d+)?/g) ?? [],
     /** "ema 20 50 200" are three lines, "macd 12 26 9" is one. */
@@ -99,7 +106,11 @@ function study(w: Wishes, text: string): Place | null {
   if (drops) {
     const gone = (u: Used): boolean => (numbers.length ? made.some((p) => same(u, p)) : u.id === one.id),
       title = numbers.length ? names.join(', ') : one.short;
-    return change(`Take off ${title}`, (now) => now.filter((u) => !gone(u)), at && !on.some(gone) ? `${title} isn’t on this chart.` : undefined);
+    return change(
+      `Take off ${title}`,
+      (now) => now.filter((u) => !gone(u)),
+      at && !on.some(gone) ? `${title} isn’t on this chart.` : undefined,
+    );
   }
   // Without a number of its own the place "Add RSI" already does it, and takes it off again.
   if (!numbers.length && !(hit[2]! in CALLED)) return null;
@@ -141,9 +152,9 @@ function drawn(w: Wishes, text: string): Place | null {
   const said = text.replace(/^(?:(?:switch|change|set) (?:the )?(?:chart )?to|show|use|turn on|make (?:the |my )?chart) /, '').trim(),
     scale = /^(?:(?:the )?(?:chart|scale) )?(\w+)(?: (?:scale|chart|axis|mode))+$|^(?:scale|axis) (?:to )?(\w+)$/.exec(said),
     one = SCALE[scale?.[1] ?? scale?.[2] ?? ''] ?? (said === 'log' ? SCALE['log'] : undefined),
-    style = STYLE[said.replace(/ (?:charts?|style)$/, '')],
-    at = w.chart();
+    style = STYLE[said.replace(/ (?:charts?|style)$/, '')];
   if (!one && !(style && (/chart|candle|heikin|style/.test(text) || text !== said))) return null;
+  const at = w.chart();
   const title = one ? one[1] : `Chart as ${style![1].toLowerCase()}`,
     now = at && (one ? at.set.scale === one[0] : at.set.style === style![0]);
   return place(
@@ -159,21 +170,21 @@ function drawn(w: Wishes, text: string): Place | null {
   );
 }
 /** The chart's own menu, where the lines to draw are picked. */
-const DRAWS = /^(?:draw|add|put)(?: (?:an?|the|some))? ?(?:trend ?lines?|lines?|fib\w*|rays?|channels?|rectangles?|horizontal lines?|support|resistance|levels?)?(?: on (?:the )?chart)?$|^(?:trend ?lines?|fib\w*|drawing tools?|drawings?)$/;
+const DRAWS =
+  /^(?:draw|add|put)(?: (?:an?|the|some))? ?(?:trend ?lines?|lines?|fib\w*|rays?|channels?|rectangles?|horizontal lines?|support|resistance|levels?)?(?: on (?:the )?chart)?$|^(?:trend ?lines?|fib\w*|drawing tools?|drawings?)$/;
 function draws(w: Wishes, text: string): Place | null {
+  if (!DRAWS.test(text) || /^(?:add|put)$/.test(text)) return null;
   const at = w.chart();
-  return !DRAWS.test(text) || /^(?:add|put)$/.test(text)
-    ? null
-    : place(
-        'wish-draw',
-        'Draw on the chart',
-        `Opens the lines and shapes · ${at?.name ?? ''}`,
-        () => {
-          w.done();
-          setTimeout(() => document.querySelector<HTMLElement>(`[data-box="${at!.id}"] button[aria-label="Draw"]`)?.click());
-        },
-        at ? undefined : 'No chart stands on this desk.',
-      );
+  return place(
+    'wish-draw',
+    'Draw on the chart',
+    `Opens the lines and shapes · ${at?.name ?? ''}`,
+    () => {
+      w.done();
+      setTimeout(() => document.querySelector<HTMLElement>(`[data-box="${at!.id}"] button[aria-label="Draw"]`)?.click());
+    },
+    at ? undefined : 'No chart stands on this desk.',
+  );
 }
 
 // ---------------------------------------------------------------- panels
@@ -211,7 +222,9 @@ const SLANG: Readonly<Record<string, Kind>> = {
   'whale trades': 'blocks',
 };
 const PANEL: Readonly<Record<string, Kind>> = {
-  ...Object.fromEntries(Object.entries(KINDS).flatMap(([kind, { name }]) => (kind === 'chart' ? [] : [[name.toLowerCase(), kind as Kind]]))),
+  ...Object.fromEntries(
+    Object.entries(KINDS).flatMap(([kind, { name }]) => (kind === 'chart' ? [] : [[name.toLowerCase(), kind as Kind]])),
+  ),
   ...SLANG,
   book: 'book',
   orderbook: 'book',
@@ -219,7 +232,8 @@ const PANEL: Readonly<Record<string, Kind>> = {
   list: 'watchlist',
   fills: 'history',
 };
-const LET_GO = /^(?:(?:please|can you) )?(?:hide|remove|take away|get rid of|turn off|minimi[sz]e)(?: the| my)? (.+?)(?: (?:panel|widget|box|window))?$/,
+const LET_GO =
+    /^(?:(?:please|can you) )?(?:hide|remove|take away|get rid of|turn off|minimi[sz]e)(?: the| my)? (.+?)(?: (?:panel|widget|box|window))?$/,
   /** "Close positions" is about trades, so a panel is only closed where it can be nothing else. */
   SHUT = /^close(?: the| my)? (.+?)(?: (panel|widget|box|window))?$/,
   BRING = /^(?:show|open|bring back|where is|where's|find)(?: me)?(?: the| my| an?)? (.+?)(?: (?:panel|widget|box|window))?$/;
@@ -231,6 +245,7 @@ function panel(w: Wishes, said: string): Place | null {
     bring = hide || shut ? null : BRING.exec(text),
     kind = PANEL[(hide ?? shut ?? bring)?.[1] ?? text];
   if (!kind || (!hide && TRADED.has(kind) && !shut?.[2] && !(text in SLANG))) return null;
+  if (!hide && !shut && !bring && !(text in SLANG)) return null;
   const { name } = KINDS[kind],
     { desk } = w.store.read(),
     here = ids(desk.tree).filter((id) => desk.boxes[id]?.kind === kind);
@@ -249,15 +264,19 @@ function panel(w: Wishes, said: string): Place | null {
       },
       here.length ? undefined : `${name} isn’t on this desk.`,
     );
-  if (!bring && !(text in SLANG)) return null;
   const front = new Set(groups(desk.tree).map((g) => g.on));
-  return place('wish-panel', here.length ? `Show ${name}` : `Add ${name}`, here.some((id) => front.has(id)) ? 'It stands on this desk' : here.length ? 'It waits behind a tab' : 'A new panel on this desk', () => {
-    w.done();
-    const now = w.store.read().desk,
-      id = ids(now.tree).find((x) => now.boxes[x]?.kind === kind);
-    if (id) w.store.show(id);
-    w.to(id ?? w.store.add(kind));
-  });
+  return place(
+    'wish-panel',
+    here.length ? `Show ${name}` : `Add ${name}`,
+    here.some((id) => front.has(id)) ? 'It stands on this desk' : here.length ? 'It waits behind a tab' : 'A new panel on this desk',
+    () => {
+      w.done();
+      const now = w.store.read().desk,
+        id = ids(now.tree).find((x) => now.boxes[x]?.kind === kind);
+      if (id) w.store.show(id);
+      w.to(id ?? w.store.add(kind));
+    },
+  );
 }
 
 // ---------------------------------------------------------------- the scanner
@@ -265,30 +284,100 @@ function panel(w: Wishes, said: string): Place | null {
 const BUSY = 1e6 as const;
 const TIME = String.raw`(?: (?:right )?now| today| (?:in |over )?(?:the )?(?:last |past )?(?:24 ?h(?:ours)?|day))?`,
   THINGS = String.raw`(?: (?:coins?|markets?|tokens?|pairs?|perps?|movers?))?`;
-const line = (words: string): RegExp => new RegExp(`^(?:(?:show|find|list|see|give)(?: me)? )?(?:the |coins? (?:with|by) (?:the )?|which coins? (?:have|has) (?:the )?)?(?:${words})${THINGS}${TIME}$`);
+const line = (words: string): RegExp =>
+  new RegExp(
+    `^(?:(?:show|find|list|see|give)(?: me)? )?(?:the |coins? (?:with|by) (?:the )?|which coins? (?:have|has) (?:the )?)?(?:${words})${THINGS}${TIME}$`,
+  );
 /** What is asked for, in the scanner's own columns: the title, and what the panel holds then. */
 const SCANS: readonly (readonly [RegExp, string, ScannerChosen])[] = [
   [
-    line(String.raw`(?:what(?:'s| is| has)? )?(?:moved|moving|moves)(?: the)?(?: most)?|(?:biggest |top |big )?movers|what is moving|most volatile|volatil\w*`),
+    line(
+      String.raw`(?:what(?:'s| is| has)? )?(?:moved|moving|moves)(?: the)?(?: most)?|(?:biggest |top |big )?movers|what is moving|most volatile|volatil\w*`,
+    ),
     'What moved most',
     { sort: 'out' },
   ],
-  [line('(?:top |biggest |best )*(?:gainers?|winners|up most|pumping|pumps|performers)|strongest|what is pumping'), 'Biggest gains in 24 hours', { sort: 'day' }],
-  [line('(?:top |biggest |worst )*(?:losers?|down most|dumping|dumps)|weakest|what is dumping'), 'Biggest losses in 24 hours', { sort: 'day', up: true }],
-  [line('(?:highest|high|most|top|biggest|best|positive|crowded) funding(?: rates?)?|funding (?:rates|scanner|screener|high|highest)|crowded longs'), 'Highest funding', { sort: 'funding' }],
-  [line('(?:lowest|low|negative|most negative) funding(?: rates?)?|crowded shorts|shorts pay'), 'Lowest funding', { sort: 'funding', up: true }],
-  [line('(?:most|highest|top|biggest)(?: traded| volume| by volume)|volume leaders|(?:highest |top )?24h volume|most active|busiest'), 'Most traded in 24 hours', { sort: 'volume' }],
-  [line('(?:unusual|rising|relative|spiking|sudden) volume|volume (?:spikes?|spiking|rising|up|increase)|rvol'), 'Busier than usual this hour', { sort: 'turnover' }],
   [
-    line('(?:oi|open interest)(?: (?:increase|increasing|rising|up|change|changes|growing|gainers|jump|spikes?))|(?:rising|increasing|growing) (?:oi|open interest)'),
+    line('(?:top |biggest |best )*(?:gainers?|winners|up most|pumping|pumps|performers)|strongest|what is pumping'),
+    'Biggest gains in 24 hours',
+    { sort: 'day' },
+  ],
+  [
+    line('(?:top |biggest |worst )*(?:losers?|down most|dumping|dumps)|weakest|what is dumping'),
+    'Biggest losses in 24 hours',
+    { sort: 'day', up: true },
+  ],
+  [
+    line(
+      '(?:highest|high|most|top|biggest|best|positive|crowded) funding(?: rates?)?|funding (?:rates|scanner|screener|high|highest)|crowded longs',
+    ),
+    'Highest funding',
+    { sort: 'funding' },
+  ],
+  [
+    line('(?:lowest|low|negative|most negative) funding(?: rates?)?|crowded shorts|shorts pay'),
+    'Lowest funding',
+    { sort: 'funding', up: true },
+  ],
+  [
+    line('(?:most|highest|top|biggest)(?: traded| volume| by volume)|volume leaders|(?:highest |top )?24h volume|most active|busiest'),
+    'Most traded in 24 hours',
+    { sort: 'volume' },
+  ],
+  [
+    line('(?:unusual|rising|relative|spiking|sudden) volume|volume (?:spikes?|spiking|rising|up|increase)|rvol'),
+    'Busier than usual this hour',
+    { sort: 'turnover' },
+  ],
+  [
+    line(
+      '(?:oi|open interest)(?: (?:increase|increasing|rising|up|change|changes|growing|gainers|jump|spikes?))|(?:rising|increasing|growing) (?:oi|open interest)',
+    ),
     'Open interest that grew since this desk opened',
     { sort: 'interest' },
   ],
   [line('(?:highest|most|top|biggest|largest) (?:oi|open interest)'), 'Most open interest', { sort: 'open' }],
-  [line('(?:out ?performing|beating|stronger than|leading|leaders? (?:vs|against)|strong against) (?:btc|bitcoin)|relative strength|(?:btc )?leaders'), 'Stronger than Bitcoin', { span: 4, sort: 'strength' }],
-  [line('(?:under ?performing|weaker than|losing to|lagging) (?:btc|bitcoin)|laggards'), 'Weaker than Bitcoin', { span: 4, sort: 'strength', up: true }],
-  [line('break ?outs?|breaking out|(?:near|at|close to) (?:the )?(?:daily |24h |day )?highs?|new highs?'), 'Breakouts', { span: 4, sort: 'strength', floor: 1e7, when: [{ of: 'strength', way: 'least', than: 2 }, { of: 'turnover', way: 'least', than: 1.5 }, { of: 'range', way: 'least', than: 90 }] }],
-  [line('break ?downs?|breaking down|(?:near|at|close to) (?:the )?(?:daily |24h |day )?lows?|new lows?'), 'Breakdowns', { span: 4, sort: 'strength', up: true, floor: 1e7, when: [{ of: 'strength', way: 'most', than: -2 }, { of: 'turnover', way: 'least', than: 1.5 }, { of: 'range', way: 'most', than: 10 }] }],
+  [
+    line(
+      '(?:out ?performing|beating|stronger than|leading|leaders? (?:vs|against)|strong against) (?:btc|bitcoin)|relative strength|(?:btc )?leaders',
+    ),
+    'Stronger than Bitcoin',
+    { span: 4, sort: 'strength' },
+  ],
+  [
+    line('(?:under ?performing|weaker than|losing to|lagging) (?:btc|bitcoin)|laggards'),
+    'Weaker than Bitcoin',
+    { span: 4, sort: 'strength', up: true },
+  ],
+  [
+    line('break ?outs?|breaking out|(?:near|at|close to) (?:the )?(?:daily |24h |day )?highs?|new highs?'),
+    'Breakouts',
+    {
+      span: 4,
+      sort: 'strength',
+      floor: 1e7,
+      when: [
+        { of: 'strength', way: 'least', than: 2 },
+        { of: 'turnover', way: 'least', than: 1.5 },
+        { of: 'range', way: 'least', than: 90 },
+      ],
+    },
+  ],
+  [
+    line('break ?downs?|breaking down|(?:near|at|close to) (?:the )?(?:daily |24h |day )?lows?|new lows?'),
+    'Breakdowns',
+    {
+      span: 4,
+      sort: 'strength',
+      up: true,
+      floor: 1e7,
+      when: [
+        { of: 'strength', way: 'most', than: -2 },
+        { of: 'turnover', way: 'least', than: 1.5 },
+        { of: 'range', way: 'most', than: 10 },
+      ],
+    },
+  ],
   [line('over ?sold|dips?|dip buys?'), 'Oversold', { sort: 'rsi', up: true, when: [{ of: 'rsi', way: 'below', than: 30 }] }],
   [line('over ?bought'), 'Overbought', { sort: 'rsi', when: [{ of: 'rsi', way: 'above', than: 70 }] }],
 ];
@@ -305,7 +394,8 @@ const COLUMN: Readonly<Record<string, Metric>> = {
   gain: 'day',
   volume: 'turnover',
 };
-const RULE = /^(?:(?:coins?|markets?|everything|all|show(?: me)?|find|scan(?: for)?|with|where|that have|which have|have) )*([a-z0-9]+(?: [a-z0-9]+)?) ?(below|under|less than|above|over|more than|greater than|at least|at most|<=?|>=?) ?(-?\d+(?:\.\d+)?) ?(%|x|×|m)?$/;
+const RULE =
+  /^(?:(?:coins?|markets?|everything|all|show(?: me)?|find|scan(?: for)?|with|where|that have|which have|have) )*([a-z0-9]+(?: [a-z0-9]+)?) ?(below|under|less than|above|over|more than|greater than|at least|at most|<=?|>=?) ?(-?\d+(?:\.\d+)?) ?(%|x|×|m)?$/;
 function rules(text: string): readonly Condition[] | null {
   const out: Condition[] = [];
   for (const part of text.split(/ (?:and|with|&) |, /)) {
@@ -316,7 +406,13 @@ function rules(text: string): readonly Condition[] | null {
     if (of === 'turnover' && !/x|×/.test(hit[4] ?? '')) return null;
     out.push({
       of,
-      way: /^(?:below|under|less than|<)$/.test(hit[2]!) ? 'below' : /^(?:at most|<=)$/.test(hit[2]!) ? 'most' : /^(?:at least|>=)$/.test(hit[2]!) ? 'least' : 'above',
+      way: /^(?:below|under|less than|<)$/.test(hit[2]!)
+        ? 'below'
+        : /^(?:at most|<=)$/.test(hit[2]!)
+          ? 'most'
+          : /^(?:at least|>=)$/.test(hit[2]!)
+            ? 'least'
+            : 'above',
       than: Number(hit[3]),
     });
   }
@@ -327,21 +423,30 @@ function scans(w: Wishes, text: string): Place | null {
   const hit = SCANS.find(([re]) => re.test(text)),
     when = hit ? null : rules(text);
   if (!hit && !when) return null;
-  const set: ScannerChosen = hit ? { floor: BUSY, ...hit[2] } : { floor: BUSY, sort: sortable(when![0]!.of), up: /below|most/.test(when![0]!.way), when: when! },
+  const set: ScannerChosen = hit
+      ? { floor: BUSY, ...hit[2] }
+      : { floor: BUSY, sort: sortable(when![0]!.of), up: /below|most/.test(when![0]!.way), when: when! },
     all = settled(set),
     title = hit ? hit[1] : when!.map((x) => conditionWords(x, all.span)).join(', ');
-  return place('wish-scan', title, ['Scanner', ...(hit ? all.when.map((x) => conditionWords(x, all.span)) : []), 'Volume $1M+'].slice(0, all.floor === BUSY ? undefined : -1).join(' · '), () => {
-    w.done();
-    const { desk } = w.store.read(),
-      there = ids(desk.tree).filter((id) => desk.boxes[id]?.kind === 'scanner'),
-      front = new Set(groups(desk.tree).map((g) => g.on)),
-      id = there.find((x) => front.has(x)) ?? there[0];
-    if (id) {
-      w.store.set1(id, { chosen: set }, title);
-      w.store.show(id);
-    }
-    w.to(id ?? w.store.add('scanner', { chosen: set }));
-  });
+  return place(
+    'wish-scan',
+    title,
+    ['Scanner', ...(hit ? all.when.map((x) => conditionWords(x, all.span)) : []), 'Volume $1M+']
+      .slice(0, all.floor === BUSY ? undefined : -1)
+      .join(' · '),
+    () => {
+      w.done();
+      const { desk } = w.store.read(),
+        there = ids(desk.tree).filter((id) => desk.boxes[id]?.kind === 'scanner'),
+        front = new Set(groups(desk.tree).map((g) => g.on)),
+        id = there.find((x) => front.has(x)) ?? there[0];
+      if (id) {
+        w.store.set1(id, { chosen: set }, title);
+        w.store.show(id);
+      }
+      w.to(id ?? w.store.add('scanner', { chosen: set }));
+    },
+  );
 }
 
 // ---------------------------------------------------------------- several charts, and the desk as a whole
@@ -356,8 +461,10 @@ function split(w: Wishes, text: string): Place | null {
     .trim();
   return w.says(left ? `${left} charts` : '2 charts');
 }
-const KEEP = /^save (?:my |the |this |these )?(?:indicators?|studies|chart|template|setup|set-up|layout|desk|workspace)(?: (?:template|setup|set-up|layout))?(?: (?:as|called|named) (.+))?$/,
-  RESET = /^(?:reset|restore|default)(?: (?:my|the|this))? ?(?:layout|desk|workspace|panels?|widgets?)$|^(?:layout|desk) reset$|^default layout$/;
+const KEEP =
+    /^save (?:my |the |this |these )?(?:indicators?|studies|chart|template|setup|set-up|layout|desk|workspace)(?: (?:template|setup|set-up|layout))?(?: (?:as|called|named) (.+))?$/,
+  RESET =
+    /^(?:reset|restore|default)(?: (?:my|the|this))? ?(?:layout|desk|workspace|panels?|widgets?)$|^(?:layout|desk) reset$|^default layout$/;
 export interface DeskWays {
   /** Opens the field for a new desk's name. */
   saveAs(name?: string): void;
@@ -368,10 +475,15 @@ function whole(w: Wishes, ways: DeskWays, text: string): Place | null {
   const keep = KEEP.exec(text);
   if (keep) {
     const at = /indicator|stud|chart|template/.test(text);
-    return place('wish-save', keep[1] ? `Save this desk as “${keep[1]}”` : 'Save this desk', at ? 'With its charts and their indicators' : 'Every panel where it stands', () => {
-      w.done();
-      ways.saveAs(keep[1]);
-    });
+    return place(
+      'wish-save',
+      keep[1] ? `Save this desk as “${keep[1]}”` : 'Save this desk',
+      at ? 'With its charts and their indicators' : 'Every panel where it stands',
+      () => {
+        w.done();
+        ways.saveAs(keep[1]);
+      },
+    );
   }
   return RESET.test(text) ? place('wish-reset', 'Desks', 'Bring this one back as it came', () => (w.done(), ways.desks())) : null;
 }
@@ -387,7 +499,13 @@ export function deskWish(typed: string, w: Wishes, ways: DeskWays): Place | null
   return study(w, text) ?? scans(w, text) ?? split(w, text) ?? panel(w, text) ?? drawn(w, text) ?? draws(w, text) ?? whole(w, ways, text);
 }
 /** The chart Search was opened over, as it stands now. Null: it shows another market since, or there is none. */
-export function chartOf(store: Store, first: ChartChoice, over: { id: string; market: MarketId } | null | undefined, marketOf: (id: Id) => MarketId, market: MarketId): ReturnType<Wishes['chart']> {
+export function chartOf(
+  store: Store,
+  first: ChartChoice,
+  over: { id: string; market: MarketId } | null | undefined,
+  marketOf: (id: Id) => MarketId,
+  market: MarketId,
+): ReturnType<Wishes['chart']> {
   const { desk } = store.read(),
     all = charts(desk),
     id = over ? over.id : all[0],
@@ -395,5 +513,9 @@ export function chartOf(store: Store, first: ChartChoice, over: { id: string; ma
   if (!id || !box) return null;
   const listing = marketOf(id);
   if (over && listing !== over.market) return null;
-  return { id, set: { ...first, ...(box.chosen as Partial<ChartChoice> | undefined) }, name: `${listing || market} · Chart ${all.indexOf(id) + 1}` };
+  return {
+    id,
+    set: { ...first, ...(box.chosen as Partial<ChartChoice> | undefined) },
+    name: `${listing || market} · Chart ${all.indexOf(id) + 1}`,
+  };
 }

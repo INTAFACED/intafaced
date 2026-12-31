@@ -150,20 +150,41 @@ const plug = partial<Plug>({
     }) as never,
     before: () => ({ takes: [], refused: null }) as never,
     do: async () => ({ done: true }) as never,
-    told: (t: string) => (/withdraw/.test(t) ? { title: '$8,000.00 can leave now', lines: [{ words: 'From trading', amount: '8000' }] } : null) as never, paid: live([]), uncounted: () => null, find: () => [],
+    told: (t: string) =>
+      (/withdraw/.test(t) ? { title: '$8,000.00 can leave now', lines: [{ words: 'From trading', amount: '8000' }] } : null) as never,
+    paid: live([]),
+    uncounted: () => null,
+    find: () => [],
     asks: live([]),
   }),
-  person: { settings: live({ hideAmounts: false, sounds: true }), me: UNREAD, standing: UNREAD, devices: UNREAD, security: UNREAD } as never,
+  person: {
+    settings: live({ hideAmounts: false, sounds: true }),
+    me: UNREAD,
+    standing: UNREAD,
+    devices: UNREAD,
+    security: UNREAD,
+  } as never,
   replay: (() => null) as never,
   since: (() => live('12')) as never,
   money: partial<Money>({
     trades,
     gaps: live([]),
-    days: () => live([partial({ at: Date.now() - 3_600_000, closed: '40', funding: '0', fees: '0', booked: '40', won: 2, lost: 1 })]) as never,
+    days: () =>
+      live([partial({ at: Date.now() - 3_600_000, closed: '40', funding: '0', fees: '0', booked: '40', won: 2, lost: 1 })]) as never,
     activity: () => live(partial({})) as never,
     moves: live([]),
     places: live([
-      partial({ where: 'trading', name: 'Trading account', keptBy: '', address: null, value: '10000', mayLeave: '8000', stuck: [], read: 'known', at: 0 }),
+      partial({
+        where: 'trading',
+        name: 'Trading account',
+        keptBy: '',
+        address: null,
+        value: '10000',
+        mayLeave: '8000',
+        stuck: [],
+        read: 'known',
+        at: 0,
+      }),
     ]) as never,
     ways: live([]),
     people: live([]),
@@ -265,16 +286,22 @@ async function first(text: string): Promise<string> {
   const row = document.querySelector('.inkbody [role=option]'),
     group = document.querySelector('.inkbody [role=group]')?.getAttribute('aria-label');
   const words = (el: Element | null): string => [...(el?.children ?? [])].map((x) => x.textContent).join(' · ') || (el?.textContent ?? '');
-  return (row ? `${group ?? 'Answer'}: ${words(row).replace(/^ · /, '')}` : words(document.querySelector('.inkbody'))).replace(/\s+/g, ' ').trim();
+  return (row ? `${group ?? 'Answer'}: ${words(row).replace(/^ · /, '')}` : words(document.querySelector('.inkbody')))
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 it('holds a hundred of them', () => expect(Object.values(HUNDRED).flat()).toHaveLength(100));
-it.each(Object.entries(HUNDRED))('answers what is asked to %s, and names every miss', async (_, asked) => {
-  const missed: string[] = [];
-  for (const [typed, want] of asked) {
-    const said = await first(typed);
-    if (!want.test(said)) missed.push(`“${typed}” → ${said.slice(0, 170)}`);
-  }
-  expect(missed).toEqual([]);
-  // A busy machine needs longer, and one part must never run on into the next.
-}, 60_000);
+it.each(Object.entries(HUNDRED))(
+  'answers what is asked to %s, and names every miss',
+  async (_, asked) => {
+    const missed: string[] = [];
+    for (const [typed, want] of asked) {
+      const said = await first(typed);
+      if (!want.test(said)) missed.push(`“${typed}” → ${said.slice(0, 170)}`);
+    }
+    expect(missed).toEqual([]);
+    // A busy machine needs longer, and one part must never run on into the next.
+  },
+  60_000,
+);

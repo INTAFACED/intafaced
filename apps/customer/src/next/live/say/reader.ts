@@ -1654,7 +1654,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     const ends = verb === 'close' || verb === 'flip' || margin !== null || (verb === null && exits && !risk && !size && limit === null);
     if (ends && !how0.pasted && !everything && !s.unread && !s.old && !(m && owned(m)) && s.pos.length) {
       if (s.pos.length > 1) {
-        stop('market', 'Which trade?');
+        stop('market', 'Which market?');
         next = s.pos.slice(0, 5).map((x) => `${shortName(x.market).toLowerCase()} ${base.trim()}`);
         return done(null);
       }

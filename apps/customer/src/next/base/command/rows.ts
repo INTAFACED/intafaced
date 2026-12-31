@@ -776,7 +776,14 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     }
   // "Buy me some bitcoin" on the desk: how much is all that is missing, so it asks. Elsewhere the form asks.
   const asksMuch = !s.host.owns && said.problems.some((p) => p.field === 'size');
-  if (!said.draft && !said.parts.some((p) => p.means) && !said.next.length && !(spoken && said.problems.length) && !asksMuch && !said.problems.some((p) => p.words.startsWith('You have no ')))
+  if (
+    !said.draft &&
+    !said.parts.some((p) => p.means) &&
+    !said.next.length &&
+    !(spoken && said.problems.length) &&
+    !asksMuch &&
+    !said.problems.some((p) => p.words.startsWith('You have no '))
+  )
     return null;
   const d = said.draft,
     id = d && 'market' in d ? d.market : undefined,
@@ -1696,7 +1703,10 @@ function saidRow(s: Seen, text: string): Row | null {
   // One word that is a coin's own name is that coin.
   const p = marketsOf(s.plug).calls.has(plain(text)) ? null : s.host.says?.(text);
   return p
-    ? { ...row(s, 'said', p.title, p.now?.() ?? '', { is: 'place', place: p }, `said|${text.trim().toLowerCase()}`, p.off ?? null), word: null }
+    ? {
+        ...row(s, 'said', p.title, p.now?.() ?? '', { is: 'place', place: p }, `said|${text.trim().toLowerCase()}`, p.off ?? null),
+        word: null,
+      }
     : null;
 }
 function besideRow(s: Seen, p: Place, markets: readonly Market[]): Row {

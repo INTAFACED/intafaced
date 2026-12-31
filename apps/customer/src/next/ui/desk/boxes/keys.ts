@@ -19,8 +19,7 @@ export function saveAs(document: Document, name?: string) {
         Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value')?.set?.call(input, name);
         input.dispatchEvent(new win.Event('input', { bubbles: true }));
       }
-    }
-    else if (++tries < 8) win.requestAnimationFrame(focus);
+    } else if (++tries < 8) win.requestAnimationFrame(focus);
   };
   win.requestAnimationFrame(focus);
 }

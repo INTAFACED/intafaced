@@ -1,5 +1,15 @@
 /** What the search says where no row fits the words: a question about the person's own account gets its answer, everything else "No matches". */
-import { createContext, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useState, type ReactNode, type Ref } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { asksAhead, asksLeverage, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
@@ -320,8 +330,7 @@ function Compare({ asked, clear, takes }: { asked: string; clear: () => void; ta
 /** Puts what stands nearest in the place of an answer there isn't. */
 export const Near = createContext<() => void>(() => undefined);
 /** Results that are asked for in two words, without "my": of the person's own account there is nobody else they could be about. */
-const RESULTS =
-  /\bwin ?-?rate\b|\b(?:best|worst|biggest|largest) (?:trades?|win|wins|winners?|loss|losses|losers?|mistakes?)\b/;
+const RESULTS = /\bwin ?-?rate\b|\b(?:best|worst|biggest|largest) (?:trades?|win|wins|winners?|loss|losses|losers?|mistakes?)\b/;
 function NoMatches({ asked, clear }: { asked: string; clear: () => void }) {
   const p = usePlug(),
     near = useContext(Near);

@@ -6,6 +6,7 @@ import { deeds } from './deeds.ts';
 import { marketsOf, placeRow, steps, type Group, type Row, type Seen } from './rows.ts';
 import { plain } from './match.ts';
 import { notYet } from './not-yet.ts';
+import { soundsLikeQuestion } from './shared-words.ts';
 
 /** Words traders use for the same thing. A word finds everything its line finds. */
 const SAME = `
@@ -70,7 +71,9 @@ const TOGETHER: readonly (readonly [RegExp, string])[] = [
   [/\brent\b/g, 'pay bill send'],
 ];
 function wordsIn(text: string): string[] {
-  const said = plain(TOGETHER.reduce((t, [is, means]) => t.replace(is, means), text.toLowerCase())).split(' ').filter(Boolean),
+  const said = plain(TOGETHER.reduce((t, [is, means]) => t.replace(is, means), text.toLowerCase()))
+      .split(' ')
+      .filter(Boolean),
     meant = said.filter((w) => !EMPTY.has(w) && !/^\d/.test(w));
   return meant.length ? meant : said.filter((w) => !/^\d/.test(w));
 }
@@ -80,7 +83,10 @@ function near(asked: readonly string[], title: string, also: string): number {
     other = plain(also).split(' ');
   let sum = 0;
   for (const w of asked) {
-    const like = w.length > 3 ? SAME.filter((line) => line.has(w) || (w.endsWith('s') && line.has(w.slice(0, -1)))) : SAME.filter((line) => line.has(w)),
+    const like =
+        w.length > 3
+          ? SAME.filter((line) => line.has(w) || (w.endsWith('s') && line.has(w.slice(0, -1))))
+          : SAME.filter((line) => line.has(w)),
       is = (x: string): boolean => x === w || (w.length > 3 && x.length > 3 && (x.startsWith(w) || w.startsWith(x)));
     if (own.some(is)) sum += 6;
     else if (other.some(is)) sum += 4;
@@ -95,6 +101,8 @@ export function closeBy(s: Seen, typed: string): Group[] {
   const names = marketsOf(s.plug),
     here = s.here ? names.by.get(s.here) : undefined,
     missing = notYet(typed),
+    /** Who asks something wants to know it. No trade is offered as an answer. */
+    question = !missing && soundsLikeQuestion(typed.trim().toLowerCase()),
     /** A coin that was named stays the coin of the lines below. */
     named = plain(typed)
       .split(' ')
@@ -113,7 +121,7 @@ export function closeBy(s: Seen, typed: string): Group[] {
       off: null,
     }),
     /** While they look at somebody else's account no order can be written there. */
-    may = (text: string): boolean => trades || !/^(?:long|short|stop|alert|scale)\b/.test(text),
+    may = (text: string): boolean => (trades && !question) || !/^(?:long|short|stop|alert|scale)\b/.test(text),
     found: { row: Row; score: number }[] = [];
   const add = (row: Row, score: number): void => {
     if (score > 0 && !row.off && !TAKES.test(row.id) && !found.some((x) => x.row.id === row.id)) found.push({ row, score });
@@ -125,12 +133,27 @@ export function closeBy(s: Seen, typed: string): Group[] {
   const first = (missing?.lines ?? []).filter(may).map((text) => line(text.replace('{coin}', coin), 'Closest to it')),
     best = found.sort((a, b) => b.score - a.score || a.row.title.length - b.row.title.length).map((x) => x.row),
     /** Nothing of it is known at all: where most things begin. */
-    start = (['long {coin} ', 'alert {coin} '] as const).filter(may).map((text) => line(text.replace('{coin}', coin), LINES.find(([l]) => l === text)![1]));
+    start = (['long {coin} ', 'alert {coin} '] as const)
+      .filter(may)
+      .map((text) => line(text.replace('{coin}', coin), LINES.find(([l]) => l === text)![1]));
   const room = ['place:scanner', 'place:add-scanner', 'place:markets', 'place:keys'].flatMap((id) => {
     const p = s.places().find((x) => `place:${x.id}` === id);
     return p ? [placeRow(s, p)] : [];
   });
   const rows = [...first, ...best.filter((r) => !first.some((x) => x.id === r.id))].slice(0, MOST),
     all = rows.length ? rows : [...start, ...room].slice(0, MOST);
-  return all.length ? [{ title: missing ? missing.title : rows.length ? 'Closest to that' : 'I don’t know that yet. You can', rows: all }] : [];
+  return all.length
+    ? [
+        {
+          title: missing
+            ? missing.title
+            : question
+              ? 'I can’t answer that yet. Closest to it'
+              : rows.length
+                ? 'Closest to that'
+                : 'I don’t know that yet. You can',
+          rows: all,
+        },
+      ]
+    : [];
 }

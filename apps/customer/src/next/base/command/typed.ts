@@ -709,7 +709,15 @@ function slip(s: Seen, names: Shelf, t: string): Said | null {
   const which = whichDollars(typed!);
   if (which) return { title: 'Check the number', note: '', off: which };
   const cost = (side: 'long' | 'short'): Dec | null => {
-    const v = s.plug.preview({ do: 'open', market: m.id, side, size: { in: 'quote', amount }, kind: 'market', stop: 'none', target: 'none' });
+    const v = s.plug.preview({
+      do: 'open',
+      market: m.id,
+      side,
+      size: { in: 'quote', amount },
+      kind: 'market',
+      stop: 'none',
+      target: 'none',
+    });
     if (!v.price || !v.value || v.slippage == null || isZero(v.value)) return null;
     // Only a part of it could be filled from the prices in sight, and that part's figure would look far too good.
     return cmp(add(v.value, mul(v.price, m.sizeStep, 'ceil')), amount) < 0 ? null : v.slippage;
@@ -719,7 +727,12 @@ function slip(s: Seen, names: Shelf, t: string): Said | null {
     of = [m.id],
     more = [go(s, m)];
   if (buy === null)
-    return { title: `${m.base}’s order book can’t answer that right now`, note: `${usd(amount)} is more than the prices in sight fill, or they aren’t here yet`, of, more };
+    return {
+      title: `${m.base}’s order book can’t answer that right now`,
+      note: `${usd(amount)} is more than the prices in sight fill, or they aren’t here yet`,
+      of,
+      more,
+    };
   return {
     title: usd(buy),
     note: `${share(div(buy, amount, 'half-up'))} over the best price to buy ${usd(amount)} of ${m.base} at once${sell === null ? '' : ` · ${usd(sell)} to sell`}`,
@@ -756,7 +769,8 @@ function howBig(s: Seen, names: Shelf, t: string): Said | null {
       stop,
       target: 'none',
     });
-  if (!v.size || !v.value || isZero(v.size)) return { title: 'No size right now', note: v.problems[0]?.words ?? `${m.base} has no live price`, of };
+  if (!v.size || !v.value || isZero(v.size))
+    return { title: 'No size right now', note: v.problems[0]?.words ?? `${m.base} has no live price`, of };
   const go2 = (side: 'long' | 'short', title: string): Act => ({
     id: side,
     title,

@@ -11,9 +11,13 @@ import { div, mul, num, ONE, parse, text, toStep, type Look } from './seen';
 const ORDERS = String.raw`(?:limit\s+)?(?:orders?|buys?|sells?|bids?|asks?|entries|steps?|parts?|rungs?|limits)`,
   N = String.raw`\$?\d[\d.,]*k?`;
 /** The spread of a market and the scale of a chart are other things. */
-export const LADDER = new RegExp(String.raw`^(?:please\s+)?(?:ladder\b|(?:scale|layer)\s+in(?:to)?\b|(?:scale|layer|dca|average|spread)\b.*\d\s+${ORDERS}\b)`, 'i');
+export const LADDER = new RegExp(
+  String.raw`^(?:please\s+)?(?:ladder\b|(?:scale|layer)\s+in(?:to)?\b|(?:scale|layer|dca|average|spread)\b.*\d\s+${ORDERS}\b)`,
+  'i',
+);
 const WORDS: Readonly<Record<string, number>> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
-const FILLER = /^(?:please|scale|ladder|layer|dca|average|spread|in|into|out|up|down|a|an|the|my|me|of|with|using|over|across|on|long|short|buy|sell|worth|usdc?|dollars?|bucks|and|for|it|at|orders?|limit)$/i;
+const FILLER =
+  /^(?:please|scale|ladder|layer|dca|average|spread|in|into|out|up|down|a|an|the|my|me|of|with|using|over|across|on|long|short|buy|sell|worth|usdc?|dollars?|bucks|and|for|it|at|orders?|limit)$/i;
 
 /** Null: these are other words. */
 export function ladderLine(look: Look, coin: (word: string) => readonly Market[], line: string, here: MarketId | null): Said | null {
@@ -24,9 +28,12 @@ export function ladderLine(look: Look, coin: (word: string) => readonly Market[]
     if (hit) left = left.replace(hit[0], ' ');
     return hit;
   };
-  const many = take(new RegExp(String.raw`\s(?:(?:in|with|using|over)\s+)?(\d{1,2}|${Object.keys(WORDS).join('|')})\s+${ORDERS}(?=\s)`, 'i')),
+  const many = take(
+      new RegExp(String.raw`\s(?:(?:in|with|using|over)\s+)?(\d{1,2}|${Object.keys(WORDS).join('|')})\s+${ORDERS}(?=\s)`, 'i'),
+    ),
     stop = take(new RegExp(String.raw`\s(?:with\s+)?(?:a\s+)?(?:(no)\s+stop|(?:stop|sl)(?:\s+(?:at|loss))*\s+(${N}))(?=\s)`, 'i')),
-    band = take(new RegExp(String.raw`\s(?:from|between)\s+(${N})\s+(?:to|and|down to|up to)\s+(${N})(?=\s)`, 'i')) ??
+    band =
+      take(new RegExp(String.raw`\s(?:from|between)\s+(${N})\s+(?:to|and|down to|up to)\s+(${N})(?=\s)`, 'i')) ??
       take(new RegExp(String.raw`\s(${N})\s*(?:to|-|–)\s*(${N})(?=\s)`, 'i')),
     side = /\b(?:short|sell)\b/i.test(left) ? 'short' : 'long',
     size = take(new RegExp(String.raw`\s(${N})(?:\s*(?:usdc?|dollars?|bucks|worth))?(?=\s)`, 'i')),

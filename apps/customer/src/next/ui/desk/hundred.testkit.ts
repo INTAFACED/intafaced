@@ -3,17 +3,7 @@
  * named by `hundred.test.tsx`. Add one whenever a person types something Search can't answer.
  */
 export type Part =
-  | 'find'
-  | 'study'
-  | 'size'
-  | 'enter'
-  | 'protect'
-  | 'manage many'
-  | 'large orders'
-  | 'step away'
-  | 'results'
-  | 'arrange'
-  | 'money';
+  'find' | 'study' | 'size' | 'enter' | 'protect' | 'manage many' | 'large orders' | 'step away' | 'results' | 'arrange' | 'money';
 /** What is typed, and what the first thing on the screen has to say. */
 export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, first: RegExp])[]>> = {
   find: [
