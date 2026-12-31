@@ -260,7 +260,20 @@ describe('what the exchange or a partner keeps back', () => {
     const place = (value: Dec, leaves: Dec) => {
       const aside = [{ id: 'b', for: 'bills' as const, bill: { name: 'Rent', due: 1_000 }, coin: coin('USDC', '800') }];
       const spending = { value: { label: 'Card', coins: [coin('USDC', value)], leaves: [coin('USDC', leaves)], aside }, at: 1_000 };
-      const seen = { ...seenOf(1), copied: false, wallet: [], between: { value: [], at: 1_000 }, spending };
+      // nothing else is there, so the cent that all places share can't end up here
+      const none = { coins: [], leaves: '0', stays: false, apart: [], positions: [], orders: [] };
+      const seen = {
+        ...seenOf(1),
+        copied: false,
+        wallet: [],
+        protected: null,
+        ideas: null,
+        savings: null,
+        orders: null,
+        between: { value: [], at: 1_000 },
+        trading: { value: none, at: 1_000 },
+        spending,
+      };
       return written(haveOf(seen, 1_000)).places.find((one) => one.where === 'spending')!;
     };
     for (const [value, leaves, all, may] of [
