@@ -2,7 +2,14 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { hexOf, sure } from '@intafaced/feature-kit';
-import { freePort, pretendFrontDoor, startPostgres, type LocalPostgres } from '@intafaced/feature-test-kit';
+import {
+  freePort,
+  pretendFrontDoor,
+  pretendIdentity,
+  startPostgres,
+  type LocalPostgres,
+  type PretendIdentity,
+} from '@intafaced/feature-test-kit';
 import { callHttpRecord } from '@intafaced/contracts/procedure-http';
 import {
   dayDoor,
@@ -88,6 +95,7 @@ export class Service implements MoneyWorld {
     private readonly server: LocalPostgres,
     readonly env: Record<string, string>,
     private readonly front: ReturnType<typeof pretendFrontDoor>,
+    readonly whoFroze: PretendIdentity,
   ) {}
 
   static async start({ shaky, mix, copies = 1, notCarried = false, env = {} }: Options = {}): Promise<Service> {
@@ -106,7 +114,8 @@ export class Service implements MoneyWorld {
       env: { ...process.env, DATABASE_URL: database },
     });
     if (done.status !== 0) throw new Error(`the tables could not be made:\n${done.stdout}${done.stderr}`);
-    const front = pretendFrontDoor();
+    const [front, secret] = [pretendFrontDoor(), randomBytes(32).toString('hex')];
+    const whoFroze = await pretendIdentity(secret);
     const own = {
       APP_ENV: 'test',
       NODE_ENV: 'test',
@@ -117,12 +126,13 @@ export class Service implements MoneyWorld {
       MONEY_TOKEN: USD,
       MONEY_ROOMS: ROOMS.join(','),
       MONEY_POLL_MS: '60000',
-      INTERNAL_SERVICE_SECRET: randomBytes(32).toString('hex'),
+      INTERNAL_SERVICE_SECRET: secret,
+      IDENTITY_URL: whoFroze.url,
       INTERNAL_SERVICE_BODY_BIND: 'require',
       ...front.settings,
       ...env,
     };
-    const service = new Service(network, usdc, savings, provider, database, server, own, front);
+    const service = new Service(network, usdc, savings, provider, database, server, own, front, whoFroze);
     service.running = await service.serve(port);
     for (let left = copies - 1; left > 0; left--) {
       const its = await freePort();
@@ -154,7 +164,7 @@ export class Service implements MoneyWorld {
   }
   async stop(): Promise<void> {
     await Promise.all([this.running, ...this.others.map(({ running }) => running)].map((one) => one.close()));
-    await this.provider.close();
+    await Promise.all([this.provider.close(), this.whoFroze.close()]);
     await this.server.stop();
   }
 
@@ -276,6 +286,8 @@ export class Service implements MoneyWorld {
     this.seen = sees;
     this.provider.aim = sees ? null : () => ({ fault: 'error' });
   }
+  freeze = (userId: string, frozen: boolean): void => this.whoFroze[frozen ? 'freeze' : 'thaw'](userId);
+  identity = (says: boolean): void => this.whoFroze.is(says ? 'fine' : 'broken');
   /** Two rounds: what is seen in one is certain in the next. */
   async look(): Promise<void> {
     if (!this.seen) return;

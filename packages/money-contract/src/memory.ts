@@ -70,6 +70,8 @@ export class MemoryMoney {
   private sent = 0;
   private made = 0;
   private sees = true;
+  private readonly ice = new Set<string>();
+  private identitySays = true;
   /** The next answers that get lost after the work was done. */
   losesAnswers = 0;
 
@@ -87,6 +89,14 @@ export class MemoryMoney {
   /** Whether the network can be seen. */
   see(sees: boolean): void {
     this.sees = sees;
+  }
+  /** Somebody freezes everything of theirs, or thaws it. */
+  freeze(userId: string, frozen: boolean): void {
+    this.ice[frozen ? 'add' : 'delete'](userId);
+  }
+  /** Whether anybody can say who has frozen everything. */
+  identity(says: boolean): void {
+    this.identitySays = says;
   }
   get now(): string {
     return toInstant(this.time);
@@ -282,6 +292,8 @@ export class MemoryMoney {
       take: async (given: Take): Promise<TakeAnswer> => {
         const { userId, wallet, takes } = takeSchema.parse(given);
         const all = this.all();
+        if (!this.identitySays) throw new MoneyUnanswered('nobody can say whether everything is frozen');
+        const frozen = this.ice.has(userId);
         const refunded = new Map(
           takes.flatMap(({ refunds }) => {
             const paid = refunds === null ? undefined : this.at(room, refunds);
@@ -296,6 +308,7 @@ export class MemoryMoney {
           wallet,
           owner: this.owners.get(wallet) ?? null,
           held: [...this.held.values()].some((one) => one.wallet === wallet),
+          frozen,
           refused: takes.flatMap(({ key }) => {
             const code = this.refused.get(`${room} ${key}`);
             return code === undefined ? [] : [{ key, code }];
@@ -313,6 +326,7 @@ export class MemoryMoney {
           return this.answered({ ok: false, code });
         };
         if ('no' in said) return no(said.no);
+        if (frozen) throw new MoneyUnanswered('they have frozen everything, so what was agreed to before waits');
         // The token took this number for something that was never promised here. It takes it for nothing else.
         if (said.fresh.some(({ nonce }) => this.used.has(`${wallet} ${nonce}`))) return no('money.number_used');
         for (const terms of said.lower) this.add(room, terms);

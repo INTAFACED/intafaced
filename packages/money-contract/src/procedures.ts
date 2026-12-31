@@ -77,6 +77,7 @@ export const MONEY_TAKE = defineProcedure({
     'money.refund_too_much': 'CONFLICT',
     /** The payer turned payments off, or wants no more than so much to leave in a day. */
     'money.off': 'CONFLICT',
+    'money.frozen': 'CONFLICT',
     'money.over_day': 'CONFLICT',
     /** Savings go only into the one contract that brings them back. */
     'money.not_there': 'CONFLICT',

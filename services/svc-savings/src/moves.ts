@@ -53,7 +53,7 @@ export async function promise(app: App, move: MoveRow): Promise<boolean> {
       return true;
     }
     // They have paid somebody meanwhile, or let nothing leave their wallet. The next look decides anew, after the same wait.
-    const isOff = said.code === 'money.off';
+    const isOff = said.code === 'money.off' || said.code === 'money.frozen';
     await sql`UPDATE moves SET over = ${isOff ? 'wallet_off' : 'ran_out'} WHERE id = ${move.id} AND promised_at IS NULL`;
     if (!isOff && said.code !== 'money.not_enough') app.log.warn({ code: said.code, move: move.id }, 'a promise was refused');
   } catch (err) {

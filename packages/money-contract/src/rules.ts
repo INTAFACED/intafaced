@@ -214,6 +214,8 @@ export interface Asked {
   readonly owner: string | null;
   /** Something that was signed for this wallet contradicts what stands here. */
   readonly held: boolean;
+  /** They have frozen everything of theirs. */
+  readonly frozen: boolean;
   readonly refused: readonly Refused[];
   readonly takes: readonly Terms[];
   /** Every promise of this wallet that isn't certain, or whose transfer is newer than the block of `seen`. */
@@ -269,6 +271,7 @@ export function decide(asked: Asked): { readonly fresh: readonly Terms[]; readon
     fresh.push(terms);
   }
   if (fresh.length > 0 && asked.held) return { no: 'money.wallet_held' };
+  if (fresh.length > 0 && asked.frozen) return { no: 'money.frozen' };
   if (fresh.length > 0 && ward.off) return { no: 'money.off' };
   // What gives money back goes only to whoever paid it, and never more than that, so no limit stands in its way.
   const paying = room === 'save' ? [] : fresh.filter((terms) => terms.refunds === null);

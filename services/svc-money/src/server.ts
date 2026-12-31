@@ -1,4 +1,6 @@
+import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { overSafeLine } from '@intafaced/db';
+import { freezeReader } from '@intafaced/feature-kit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { App } from './app.js';
 import { openDatabase } from './db.js';
@@ -14,16 +16,18 @@ export interface Running {
   close(): Promise<void>;
 }
 
-export async function build({ env, trust, rooms, most, network: at }: Settings): Promise<Running> {
+export async function build({ env, identity, trust, rooms, most, network: at }: Settings): Promise<Running> {
   const server = Fastify({
     bodyLimit: 256 * 1024,
     logger: { level: env.LOG_LEVEL, serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) } },
   });
+  const { signer, s2sMode } = s2sFromEnv(env, 'svc-money');
   const app: App = {
     sql: overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX)),
     network: await Network.open(at),
     rooms,
     most,
+    frozen: freezeReader({ ...identity, service: 'svc-money', s2s: signer && s2sMode ? { signer, mode: s2sMode } : undefined }),
     log: server.log,
     head: null,
     sawAt: 0,

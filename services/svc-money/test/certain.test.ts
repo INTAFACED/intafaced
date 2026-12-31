@@ -1,3 +1,4 @@
+// oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- it only spreads eight questions over a moment, and nothing is expected of how long that takes
 import { setTimeout as sleep } from 'node:timers/promises';
 import { hexOf, sure } from '@intafaced/feature-kit';
 import { MoneyUnanswered, toUnits, type MoneyPromise, type TakeAnswer, type Terms } from '@intafaced/money-contract';

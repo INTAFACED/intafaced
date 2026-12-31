@@ -18,6 +18,10 @@ export interface MoneyWorld {
   pass(seconds: number): unknown;
   takeBack(blocks: number): unknown;
   see(sees: boolean): unknown;
+  /** Somebody freezes everything of theirs, or thaws it. */
+  freeze(userId: string, frozen: boolean): unknown;
+  /** Whether anybody can say who has frozen everything. */
+  identity(says: boolean): unknown;
   /** Somebody new, who can sign in. */
   someone(): string;
   /** What they ask about their own wallet. */
@@ -449,6 +453,47 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       assert.ok((await people.take({ userId: them, wallet: theirs, takes: [terms(world, '1')] })).ok);
       assert.equal((await payer.on()).off, false);
       assert.ok((await ask(shop, terms(world, '1'))).ok);
+    },
+  ],
+  [
+    'whoever has frozen everything pays nobody, and nothing of it goes by itself after the thaw',
+    async (world) => {
+      const [mine, me, payer] = ((id: string) => [world.wallet(), id, world.payer(id)] as const)(world.someone());
+      await world.give(mine, '20');
+      const [people, shop] = [world.door('people-pay'), world.door('get-paid')];
+      const ask = (door: MoneyDoor, one: Terms) => door.take({ userId: me, wallet: mine, takes: [one] });
+      const [agreed, asked, unheard] = [terms(world, '2'), terms(world, '3'), terms(world, '4')];
+      assert.ok((await ask(people, agreed)).ok);
+      await world.freeze(me, true);
+      for (const door of [people, shop]) assert.deepEqual(await ask(door, terms(world, '1')), { ok: false, code: 'money.frozen' });
+      assert.deepEqual(await ask(people, asked), { ok: false, code: 'money.frozen' });
+      // What had its yes before doesn't get another one while it is frozen, and it isn't free either.
+      await assert.rejects(ask(people, agreed), MoneyUnanswered);
+      assert.equal((await people.purse({ userId: me, wallet: mine })).promised, '2');
+      // It is beside their own "off", and neither of the two ends the other.
+      await payer.off();
+      await payer.on();
+      assert.deepEqual(await ask(shop, terms(world, '1')), { ok: false, code: 'money.frozen' });
+      const [theirs, them] = [world.wallet(), world.someone()];
+      await world.give(theirs, '1');
+      assert.ok((await people.take({ userId: them, wallet: theirs, takes: [terms(world, '1')] })).ok);
+      await world.identity(false);
+      await assert.rejects(ask(people, unheard), MoneyUnanswered);
+      await world.freeze(me, false);
+      await assert.rejects(ask(people, agreed), MoneyUnanswered);
+      await world.identity(true);
+      // Nothing was agreed to in the meantime, and only what nobody said no to can still go.
+      assert.equal((await people.purse({ userId: me, wallet: mine })).promised, '2');
+      assert.deepEqual(await ask(people, asked), { ok: false, code: 'money.frozen' });
+      assert.ok((await ask(people, agreed)).ok);
+      assert.ok((await ask(people, unheard)).ok);
+      // One whose time went by while everything was frozen is over.
+      const late = terms(world, '1', { diesAt: later(world, 60) });
+      assert.ok((await ask(people, late)).ok);
+      await world.freeze(me, true);
+      await world.pass(LONG);
+      await world.freeze(me, false);
+      assert.deepEqual(await ask(people, late), { ok: false, code: 'money.over' });
     },
   ],
   [

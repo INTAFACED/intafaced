@@ -28,6 +28,7 @@ const WHY: Record<TakeNo, string> = {
   'money.refund_early': 'What this gives back has only just arrived. It can be given back once the network can’t take it back any more.',
   'money.refund_too_much': 'That is more than was paid.',
   'money.off': 'Payments from this wallet are turned off by its owner.',
+  'money.frozen': 'They have frozen everything of theirs, so nothing leaves.',
   'money.over_day': 'That is more than may leave in a day.',
   'money.not_there': 'Savings go only into the contract that brings them back.',
   'money.other_owner': 'This wallet belongs to somebody else here.',
@@ -94,6 +95,17 @@ const itIsTheirs = (tx: Db, { userId, wallet }: Whose) => tx`
 const waiting = (app: App, rows: readonly PromiseRow[], { gone }: Look): Kept[] =>
   rows.filter((row) => !gone.has(nameOf(row))).map((row) => ({ ...keptOf(row, app.network.chainId), end: null, fact: null }));
 
+const ANSWER_LASTS_MS = 3_000;
+/** Whether they have frozen everything, by whoever alone knows it, and since when we know. Without an answer nothing new leaves. */
+async function frozenNow(app: App, userId: string): Promise<{ frozen: boolean; asked: number }> {
+  const asked = performance.now();
+  try {
+    return { frozen: await app.frozen(userId), asked };
+  } catch (err) {
+    app.log.warn({ err }, 'nobody could say whether everything of somebody is frozen');
+    throw unseen('it isn’t known whether everything is frozen');
+  }
+}
 async function everybodyHasCarried(app: App): Promise<void> {
   const said = new Set((await app.sql<{ room: string }[]>`SELECT room FROM carried`).map((row) => row.room));
   const missing = app.rooms.filter((room) => !said.has(room));
@@ -117,6 +129,7 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
       wallet,
       nonces.map((nonce) => ({ room, nonce })),
     );
+    const { frozen, asked } = await frozenNow(app, userId);
     const said = await sql.begin(async (tx) => {
       await onePerson(tx, userId);
       await oneAtATime(tx, wallet);
@@ -149,6 +162,7 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
         wallet,
         owner: whose.owner,
         held: whose.held,
+        frozen,
         refused,
         takes,
         open: waiting(app, open, seen),
@@ -169,6 +183,9 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
         const sure = said.no !== 'money.not_enough' || left === 0 || open.every((row) => seen.looked.has(nameOf(row)));
         return sure ? refuse(said.no) : null;
       }
+      // Whoever waited here for long may have frozen everything in the meantime.
+      if (performance.now() - asked > ANSWER_LASTS_MS) return null;
+      if (frozen) throw unseen('everything of theirs is frozen, and what was agreed to before waits until they thaw it');
       // The token has taken the number of something that was never promised here. It will take it for nothing else.
       if (said.fresh.some((terms) => seen.gone.has(nameOf({ room, wallet, nonce: lowerHex(terms.nonce) }))))
         return refuse('money.number_used');
@@ -179,7 +196,10 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
           throw new Error('a promise was written by somebody who doesn’t have the lock');
       return { rows: await underKeys(tx) } as const;
     });
-    if (said === null) continue;
+    if (said === null) {
+      if (left === 0) throw unseen('too many ask for this wallet at once');
+      continue;
+    }
     if ('no' in said) throw no(said.no, said.no === 'money.over_day' ? ` ${leftOf(said.ward)} dollars are left of it.` : '');
     const promises = kept(said.rows).map((one) => promiseOf(one, seen.now));
     return { promises: keys.flatMap((key) => promises.find((one) => one.key === key) ?? []) };
