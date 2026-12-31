@@ -1,5 +1,6 @@
-for (const n of ['money','people-pay']) { try { const port = await kit.room(n); for (const p of ['/health','/ready']) { const r = await fetch(`http://127.0.0.1:${port}${p}`); print(n, port, p, r.status, (await r.text()).slice(0,300)); } } catch (e) { print(n, 'NO', String(e.message).slice(0,1500)); } }
-const ask = (p) => page.evaluate(async (p) => { const r = await fetch(p, { headers: { accept: 'application/json' } }); return [r.status, (await r.text()).slice(0, 900)]; }, p);
-print(await ask('/api/people-pay/v1/overview'));
-await t.go('/money'); await t.snap('money');
-print((await page.evaluate(() => document.body.innerText)).slice(0, 1800));
+const btn = (re) => page.getByRole('button', { name: re }).or(page.getByRole('link', { name: re })).filter({ visible: true }).first();
+const f = btn(/fill my wallet/i); print('fill button', await f.count());
+if (await f.count()) { await f.click(); await kit.wait(9000); }
+await btn(/pay somebody/i).click(); await kit.wait(2500); await t.snap('pay');
+print((await page.evaluate(() => (document.querySelector('[role=dialog]') ?? document.body).innerText)).slice(0, 1500));
+print(await page.evaluate(() => [...document.querySelectorAll('button,a,input')].filter((e) => e.offsetParent).map((e) => e.tagName[0] + ':' + (e.getAttribute('aria-label') ?? e.placeholder ?? e.innerText ?? '').slice(0, 40)).join(' | ').slice(0, 2500)));
