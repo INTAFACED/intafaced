@@ -583,7 +583,7 @@ export class RunsJudge {
         );
     }
     const [all, orders] = [await this.open(place), (await this.of.exchange.openOrders(this.at(place))).value];
-    for (const id of [...this.guards.keys()])
+    for (const id of this.guards.keys())
       if (id.startsWith(`${place} `) && !all.some(({ symbol }) => id === `${place} ${symbol}`)) this.guards.delete(id);
     for (const held of all) {
       const isLong = held.side === 'long';
