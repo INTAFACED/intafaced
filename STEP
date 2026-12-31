@@ -1,3 +1,3 @@
-await t.go('/my/get-paid'); await kit.wait(2000);
-await give(/@mika_16/,null); await give(/@juno_94/,'12.34');
-print('HEAD2',await page.locator('.gr-sum').first().innerText()); print(await page.locator('.gr-list').first().innerText());
+await page.setViewportSize({width:1440,height:900}); await kit.wait(500); await t.snap('kept-laptop');
+await page.getByRole('button',{name:/@juno_94/}).first().click(); await kit.wait(1500); print(await page.locator('.gr-main').first().innerText()); await t.snap('kept-part');
+globalThis.ph=await home('phone'); await ph.go('/my/get-paid'); await kit.wait(3000); print('PHONE',(await ph.page.locator('body').innerText()).slice(0,700)); await ph.snap('kept-phone');
