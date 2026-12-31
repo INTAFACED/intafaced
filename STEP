@@ -1,6 +1,5 @@
-await page.getByLabel('Email, phone or handle').fill('trader_1e2aa2f1ff05');
-await page.getByRole('button', { name: 'Passkey', exact: true }).click();
-await page.waitForTimeout(8000);
-const s = await page.locator('body').innerText();
-await t.snap('signed-in-frozen');
-return page.url() + '\n' + s.slice(0,2000) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0,800);
+await t.go('/lab').catch(e=>console.log(e.message));
+await page.waitForTimeout(3000);
+let s = await page.locator('body').innerText();
+await t.snap('lab-frozen');
+return page.url()+'\n'+s.slice(0,2500) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0,900);
