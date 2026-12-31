@@ -51,7 +51,7 @@ export async function membershipCheck(more: Pick<More, 'part'> | undefined, p: P
       const room = (await more.part('get-paid')) as Reader;
       const answer = await room.freshPage(code);
       if (!('done' in answer)) return unread;
-      return sameMembership(p, answer.done) ? { is: 'ready', page: 'get-paid/buy-' + code } : { is: 'changed' };
+      return sameMembership(p, answer.done) ? { is: 'ready', page: 'get-paid/buy-' + code + '..1' } : { is: 'changed' };
     };
     const timeout = new Promise<MembershipCheck>((resolve) => {
       timer = setTimeout(() => resolve(unread), 6000);

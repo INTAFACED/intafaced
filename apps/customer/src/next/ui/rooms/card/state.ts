@@ -1,11 +1,11 @@
 /** What the Card room knows: their cards, what the one that is open can pay with now, and what was bought with it. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { cmp, isZero, round } from '../../../base/dec.ts';
+import { cmp, isZero } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
 import type { CardNotice, CardPart, CardReport, CardSettings, PocketCard } from '../../../plug/rooms/card.ts';
 import { dayIn } from '../../../../shared/time.ts';
 import { cash } from '../../columns/kit.tsx';
-import { brief, canUse, fromMinor, useAsked, useOne } from '../family.tsx';
+import { canUse, fromMinor, useAsked, useOne } from '../family.tsx';
 
 export const nameOf = (card: PocketCard): string => card.purpose?.trim() || 'Everyday';
 export const isOpen = (card: PocketCard): boolean => card.status !== 'closed';
@@ -132,7 +132,7 @@ export interface CardSaid {
   readonly figure: string;
   readonly under: string;
 }
-/** The first figure of the room: what Spending has, and how much of it goes at once. */
+/** The first figure of the room: what can really go now, why it is no more, and which bills still wait for the same money. */
 export function saidOf(card: PocketCard, report: CardReport | undefined, lost: boolean): CardSaid {
   if (!report)
     return {
@@ -147,16 +147,10 @@ export function saidOf(card: PocketCard, report: CardReport | undefined, lost: b
   // Money is there, and none of it can go: then none of it can be spent.
   if (report.available !== null && isZero(report.available))
     return { figure: canUse('0'), under: `${report.why ? `${report.why} ` : ''}Spending has ${canUse(report.spending)}.` };
-  const most = report.available === null ? null : canUse(report.available);
-  return {
-    figure: canUse(report.spending),
-    under:
-      most === null
-        ? 'How much goes at once can’t be read right now.'
-        : most === canUse(report.spending)
-          ? 'All of it can go in one purchase.'
-          : `Up to ${brief(round(report.available!, 2, 'floor'))} in one purchase.`,
-  };
+  if (report.available === null)
+    return { figure: '–', under: `How much can go now can’t be read right now. Spending has ${canUse(report.spending)}.` };
+  const [now, all] = [canUse(report.available), canUse(report.spending)];
+  return { figure: now, under: now === all ? report.why : `${report.why} Spending has ${all}.` };
 }
 
 const LIST_MS = 15_000,

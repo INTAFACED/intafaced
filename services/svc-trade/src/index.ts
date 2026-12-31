@@ -363,6 +363,7 @@ const venueAlgo =
     ? new VenueAlgoOrders({
         door: userVenue,
         store: new SqlVenueAlgoStore(sql),
+        closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
         agent: venueSpotConditionals,
         pauses: platformPauses,
         now: () => new Date(),

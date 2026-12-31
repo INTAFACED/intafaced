@@ -525,3 +525,62 @@ fn every_way_out_of_spending_stands_in_the_crowd() {
     found.sort();
     assert_eq!(found, WAYS.map(|(file, _)| file.to_owned()));
 }
+
+#[test]
+fn a_freeze_during_the_last_purchase_check_answers_now_and_returns_the_hold() {
+    use std::sync::{Mutex, atomic::AtomicUsize};
+    use svc_bank::transfers::ports::{LockState, SecurityLock};
+    struct Pause {
+        reads: AtomicUsize,
+        entered: mpsc::Sender<()>,
+        resume: Mutex<mpsc::Receiver<()>>,
+    }
+    impl SecurityLock for Pause {
+        fn read(&self, user: &str) -> Result<LockState, Refusal> {
+            if user == HOLDER && self.reads.fetch_add(1, Ordering::SeqCst) == 1 {
+                self.entered.send(()).unwrap();
+                self.resume
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap();
+            }
+            Ok(LockState::default())
+        }
+    }
+    let Some(mut c) = crowd() else { return };
+    let (entered, waiting) = mpsc::channel();
+    let (continue_now, resume) = mpsc::channel();
+    c.k.door = c.k.door.with_transfers(Transfers {
+        lock: Box::new(Pause {
+            reads: AtomicUsize::new(0),
+            entered,
+            resume: Mutex::new(resume),
+        }),
+        ..Transfers::none()
+    });
+    let amount = || c.k.money().holds(HOLDER, None, "USDC");
+    let before = amount();
+    std::thread::scope(|scope| {
+        let purchase = scope.spawn(|| c.ask_the_card(HOLDER, "before-freeze", "300"));
+        waiting.recv_timeout(Duration::from_secs(4)).unwrap();
+        assert_ne!(amount(), before);
+        let start = Instant::now();
+        for person in [OTHER, HOLDER] {
+            c.k.door
+                .cards_deps(system_now(), |d| {
+                    svc_bank::cards::core::set_status(d, &c.cards[person], "frozen", Some(person))
+                })
+                .unwrap();
+        }
+        let elapsed = start.elapsed();
+        continue_now.send(()).unwrap();
+        assert!(
+            elapsed < Duration::from_millis(300),
+            "freeze took {elapsed:?}"
+        );
+        assert_eq!(purchase.join().unwrap(), r#"{"approved":false}"#);
+    });
+    assert_eq!(amount(), before);
+    assert_eq!(c.k.db.count("SELECT count(*) FROM bank.card_notices WHERE event_id='before-freeze' AND done AND hold=0 AND release=300"),1);
+}

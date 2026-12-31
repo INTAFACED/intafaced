@@ -287,37 +287,42 @@ fn sample(
     if !card.simulated || card.issuer != "card-sim" || card.asset_id != "USDC" || card.id != id {
         return Err(unavailable());
     }
-    crate::locks::with_lock(d.store(), "card-notice", &card.id, || {
-        let current = own(d, user, id)?;
-        if action != "read" && current.shown_status() != "active" {
-            return Err(unavailable());
-        }
-        let reply = issuer
-            .send(Json::obj([
-                ("is", Json::str("sample")),
-                ("card", Json::str(id)),
-                ("action", Json::str(action)),
-            ]))
-            .ok_or_else(unavailable)?;
-        if reply.get("card") != Some(&Json::str(id))
-            || reply.get("simulated") != Some(&Json::Bool(true))
-        {
-            return Err(unavailable());
-        }
-        let Some(Json::String(state)) = reply.get("state") else {
-            return Err(unavailable());
-        };
-        if !matches!(
-            state.as_str(),
-            "none" | "ordered" | "sent" | "delivered" | "activated"
-        ) {
-            return Err(unavailable());
-        }
-        Ok(Json::obj([
-            ("simulated", Json::Bool(true)),
-            ("state", Json::str(state)),
+    let check = || {
+        crate::locks::with_lock(d.store(), "card-notice", &card.id, || {
+            let current = own(d, user, id)?;
+            if current != card || (action != "read" && current.shown_status() != "active") {
+                return Err(unavailable());
+            }
+            Ok(())
+        })
+    };
+    check()?;
+    let reply = issuer
+        .send(Json::obj([
+            ("is", Json::str("sample")),
+            ("card", Json::str(id)),
+            ("action", Json::str(action)),
         ]))
-    })
+        .ok_or_else(unavailable)?;
+    check()?;
+    if reply.get("card") != Some(&Json::str(id))
+        || reply.get("simulated") != Some(&Json::Bool(true))
+    {
+        return Err(unavailable());
+    }
+    let Some(Json::String(state)) = reply.get("state") else {
+        return Err(unavailable());
+    };
+    if !matches!(
+        state.as_str(),
+        "none" | "ordered" | "sent" | "delivered" | "activated"
+    ) {
+        return Err(unavailable());
+    }
+    Ok(Json::obj([
+        ("simulated", Json::Bool(true)),
+        ("state", Json::str(state)),
+    ]))
 }
 
 fn collection(
@@ -344,48 +349,53 @@ fn collection(
     if !card.simulated || card.issuer != "card-sim" || card.asset_id != "USDC" || card.id != id {
         return Err(unavailable());
     }
-    crate::locks::with_lock(d.store(), "card-notice", &card.id, || {
-        let current = own(d, user, id)?;
-        if current.shown_status() != "active" {
-            return Err(unavailable());
-        }
-        if action != "metalRead" {
-            crate::transfers::ports::assert_security_lock_open(
-                d.t.w.lock.as_ref(),
-                user,
-                "the metal card",
-            )?;
-        }
-        let mut fields = vec![
-            ("is".into(), Json::str("metal")),
-            ("card".into(), Json::str(id)),
-            ("action".into(), Json::str(action)),
-        ];
-        if !proof.is_empty() {
-            fields.push(("proof".into(), Json::str(proof)));
-        }
-        let reply = issuer.send(Json::Object(fields)).ok_or_else(unavailable)?;
-        if reply.get("card") != Some(&Json::str(id))
-            || reply.get("simulated") != Some(&Json::Bool(true))
-        {
-            return Err(unavailable());
-        }
-        let (Some(Json::String(state)), Some(Json::Number(left))) =
-            (reply.get("state"), reply.get("left"))
-        else {
-            return Err(unavailable());
-        };
-        if !matches!(
-            state.as_str(),
-            "none" | "making" | "sent" | "delivered" | "active" | "locked"
-        ) || ![0., 1., 2., 3.].contains(left)
-        {
-            return Err(unavailable());
-        }
-        Ok(Json::obj([
-            ("simulated", Json::Bool(true)),
-            ("state", Json::str(state)),
-            ("left", Json::Number(*left)),
-        ]))
-    })
+    if action != "metalRead" {
+        crate::transfers::ports::assert_security_lock_open(
+            d.t.w.lock.as_ref(),
+            user,
+            "the metal card",
+        )?;
+    }
+    let check = || {
+        crate::locks::with_lock(d.store(), "card-notice", &card.id, || {
+            let current = own(d, user, id)?;
+            if current != card || current.shown_status() != "active" {
+                return Err(unavailable());
+            }
+            Ok(())
+        })
+    };
+    check()?;
+    let mut fields = vec![
+        ("is".into(), Json::str("metal")),
+        ("card".into(), Json::str(id)),
+        ("action".into(), Json::str(action)),
+    ];
+    if !proof.is_empty() {
+        fields.push(("proof".into(), Json::str(proof)));
+    }
+    let reply = issuer.send(Json::Object(fields)).ok_or_else(unavailable)?;
+    check()?;
+    if reply.get("card") != Some(&Json::str(id))
+        || reply.get("simulated") != Some(&Json::Bool(true))
+    {
+        return Err(unavailable());
+    }
+    let (Some(Json::String(state)), Some(Json::Number(left))) =
+        (reply.get("state"), reply.get("left"))
+    else {
+        return Err(unavailable());
+    };
+    if !matches!(
+        state.as_str(),
+        "none" | "making" | "sent" | "delivered" | "active" | "locked"
+    ) || ![0., 1., 2., 3.].contains(left)
+    {
+        return Err(unavailable());
+    }
+    Ok(Json::obj([
+        ("simulated", Json::Bool(true)),
+        ("state", Json::str(state)),
+        ("left", Json::Number(*left)),
+    ]))
 }

@@ -11,6 +11,7 @@ import { Accounts, AccountGlance } from './parts/public-accounts';
 import { ActivityNotice } from './parts/ActivityNotice';
 import { useNoticeAccount } from '../columns/left';
 import { LateNews } from './LateNews';
+import { OneClick } from './one-click';
 import { toldOf } from './told';
 import { heldOf, TicketLink, useLink } from './Link';
 import { useAcceptedMargins } from './margins';
@@ -73,6 +74,7 @@ import { useWatchSession, type WatchSession } from './parts/watch-session';
 import { searchChart, chartInFocus } from './chart-focus';
 import { DeskKeys } from './DeskKeys';
 import { Bench, Bolder, Desk } from './boxes/Boxes';
+import { Inside as BoxMenus } from './boxes/BoxMenu';
 import { ChartPreview } from './ChartPreview';
 import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
@@ -143,6 +145,7 @@ const RiskModal = modalLater<Record<string, never>>(() => import('./Review').the
 const SettingsModal = modalLater<Record<string, never>>(() => import('./Settings').then((m) => m.Settings));
 const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace').then((m) => m.Shortcuts));
 const NO_PROPS = {};
+const OneClickModal = modalLater(() => import('./one-click-go').then((m) => m.OneClickAsk));
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
 /** The search is a field from the key press on. Until its files are here it only takes the letters, and hands them over. */
 function DeskSearch({ opened, ...props }: Omit<ComponentProps<typeof SearchModal>, 'alerts'> & { opened: boolean }) {
@@ -1280,12 +1283,13 @@ function WorkspaceApp({
     else if (what) popup(what);
   }, [seat, popup]);
   useEffect(() => {
-    // Once the desk is open and settled, warm Review, Search and the settings so Enter, ⌘K and the gear open with 0 ms wait (never fetched on Home).
+    // Once the desk is open and settled, warm Review, Search, the settings and the menus of the boxes so Enter, ⌘K and the gear open with 0 ms wait (never fetched on Home).
     const t = setTimeout(() => {
       ReviewModal.near();
       PriceFromModal.near();
       CommandsModal.near();
       SettingsModal.near();
+      BoxMenus.near();
     }, 400);
     return () => clearTimeout(t);
   }, []);
@@ -1318,6 +1322,7 @@ function WorkspaceApp({
                 </div>
               )}
               <LateNews quiet={reviewing} />
+              <OneClick part="said" />
             </div>
             {modal === 'signIn' && (
               <Card title="Sign in">
@@ -1332,6 +1337,7 @@ function WorkspaceApp({
             {modal === 'lists' && p.daily && <ListsModal shut={shutModal} props={{ daily: p.daily }} />}
             {(modal === 'keys' || modal === 'keyGuide') && <ShortcutsModal shut={shutModal} props={{ guide: modal === 'keyGuide' }} />}
             {modal === 'account' && <AccountBox />}
+            {modal === 'oneClick' && <OneClickModal shut={shutModal} props={NO_PROPS} />}
             {modal === 'watch' && (
               <Card title="Markets">
                 <div style={{ height: 'calc(52*var(--vh,1vh))', display: 'grid' }}>
