@@ -1,10 +1,6 @@
 t = await home('phone'); page = t.page;
 await page.getByText('Protect your money',{exact:true}).first().click(); await page.waitForTimeout(7000);
-const box = page.getByRole('textbox',{name:/^A friend/});
-for (const [n,a] of [['Friend 2',globalThis.f2.user],['Friend 3','0x'+'5a'.repeat(20)]]) {
-  await box.fill(a); await page.getByRole('textbox',{name:'What you call them'}).fill(n); await box.press('Enter'); await page.waitForTimeout(4000);
-  const yes = page.getByRole('button',{name:/anyway|Yes/}); if (await yes.count()) { console.log('asked'); await yes.first().click(); await page.waitForTimeout(2000); }
-}
-await page.getByRole('button',{name:'Look at it once more'}).click(); await page.waitForTimeout(5000);
-await t.snap('review');
-return (await kit.pressable(page)).slice(0,900) + ' || ' + (await page.locator('h3:visible,p:visible,li:visible,[role=alert]:visible').allInnerTexts()).join(' | ').replace(/0x[0-9a-fA-F.…]{4,}/g,'[addr]').slice(-1500);
+if (await page.getByRole('button',{name:'Look at it once more'}).count()) { await page.getByRole('button',{name:'Look at it once more'}).click(); await page.waitForTimeout(3000); }
+const hold = page.getByRole('button',{name:'Hold to protect'}); await hold.scrollIntoViewIfNeeded(); await hold.click({delay:2500}); await page.waitForTimeout(25000);
+await t.snap('protected');
+return (await kit.pressable(page)).slice(0,1200) + ' || ' + (await page.locator('h1:visible,h2:visible,h3:visible,p:visible,li:visible,[role=alert]:visible').allInnerTexts()).join(' | ').replace(/0x[0-9a-fA-F.…]{4,}/g,'[addr]').slice(-1500);
