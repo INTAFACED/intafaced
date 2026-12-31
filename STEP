@@ -1,6 +1,15 @@
-await page.getByRole('button',{name:'Change it'}).click();
-await page.waitForTimeout(2000);
-await t.snap('idea-1-change');
-const body = await page.locator('body').innerText(); const a = body.indexOf('Your idea, in');
-print(body.slice(a, a+900));
-print(await page.locator('textarea, input[type=text], input:not([type])').evaluateAll(n=>n.filter(x=>x.offsetParent && !/Search|address|Filter/.test(x.getAttribute('aria-label')||'')).map(x=>({tag:x.tagName,label:x.getAttribute('aria-label'),ph:x.placeholder,val:x.value}))));
+const phrases = ['smart money is buying the dip','open interest is rising fast','the order book looks thick','whales buy SOL like mad'];
+const idea = () => page.getByRole('textbox',{name:'Your idea, in your own words or as Pine code'});
+for (let i=0;i<phrases.length;i++) {
+  const ph = phrases[i];
+  if (i>0) { await idea().fill(`Buy SOL when the RSI is below 30 and ${ph}, stop 4%`); await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(5000); }
+  const ans = page.getByRole('button',{name:'Change it'}).locator('xpath=ancestor::form[1]').getByRole('textbox');
+  const body = await page.locator('body').innerText(); const a = body.indexOf('Part of this');
+  print(`== ${ph}\n${body.slice(a, a+420)}`);
+  await t.snap(`idea-${i+1}-asked`);
+  await ans.fill('the volume is above 1000'); await page.getByRole('button',{name:'Change it'}).click(); await page.waitForTimeout(6000);
+  print('FIELD: ' + await idea().inputValue());
+  const b2 = await page.locator('body').innerText(); const c = b2.indexOf('Test an idea\nYour idea');
+  print('AFTER: ' + b2.slice(c, c+600));
+  await t.snap(`idea-${i+1}-after`);
+}
