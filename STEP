@@ -1,8 +1,8 @@
 const ph = await home('phone'); const p = ph.page;
 await p.getByRole('button',{name:/^Bitcoin/}).first().click(); await p.waitForTimeout(2000);
 await p.getByRole('button',{name:'Long',exact:true}).last().click(); await p.waitForTimeout(2000);
-const tail = async () => { const b = await p.locator('body').innerText(); return b.slice(b.lastIndexOf('Long Bitcoin')); };
-await p.getByRole('textbox',{name:'Worth'}).fill('2000'); await p.waitForTimeout(800);
+await p.getByRole('button',{name:'Worth'}).click(); await p.waitForTimeout(500);
+await p.locator('input[aria-label="Worth"]:visible').fill('2000'); await p.waitForTimeout(800);
 await p.getByText('Spread over time',{exact:true}).click(); await p.waitForTimeout(1500);
 await p.getByLabel('Minutes').fill('10'); await p.waitForTimeout(800);
 await p.getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(2500);
