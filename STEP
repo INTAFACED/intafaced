@@ -1,7 +1,5 @@
 const L = t.page;
-await L.getByRole('button',{name:'Close', exact:true}).last().click(); await L.waitForTimeout(500);
-await L.getByRole('button',{name:/^Get paid/}).first().click(); await L.waitForTimeout(4000);
-await t.snap('getpaid-start');
-print((await L.locator('body').innerText()).slice(0,2000));
-print(await L.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).join(' | ').slice(0,1200)));
-print('inputs', JSON.stringify(await L.locator('input,textarea').evaluateAll(a=>a.map(e=>[e.getAttribute('aria-label'),e.placeholder]))));
+await L.getByRole('button',{name:/See it with an example/}).click(); await L.waitForTimeout(9000);
+await t.snap('example');
+print((await L.locator('body').innerText()).slice(0,3000));
+print('BUTTONS', await L.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).join(' | ').slice(0,1500)));
