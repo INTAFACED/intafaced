@@ -1,3 +1,4 @@
-const P = t.page; await t.draws(60);
-await t.snap('a-phone');
-return {keys:Object.keys(t), v: P.viewportSize(), p: (await kit.pressable(P)).slice(0,900), tv: typeof t.page};
+const ph = await home('phone'); const P = ph.page;
+await ph.draws(60); await P.waitForTimeout(2000); await ph.draws(30);
+await ph.snap('a-phone');
+return {v: P.viewportSize(), url: P.url(), p: (await kit.pressable(P)).slice(0,900)};
