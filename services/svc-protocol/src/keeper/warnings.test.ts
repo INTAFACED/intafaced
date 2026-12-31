@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { encodeFunctionData, hashTypedData, zeroAddress, type Address } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact } from '../chain/artifacts.js';
@@ -68,6 +68,7 @@ function setup() {
       lastSeen: T0,
       silence: 0,
       heirFrom: 0,
+      claims: '0',
     },
   });
   const store = new MemoryFollowStore();
@@ -600,8 +601,8 @@ describe('who may hear of an account', () => {
     const [one, two] = [privateKeyToAccount(generatePrivateKey()), privateKeyToAccount(generatePrivateKey())];
     world.own = true;
     const w = warnings();
-    for (const key of [one, two, one, two]) {
-      world.state = { ...world.state, owner: key.address };
+    for (const [i, key] of [one, two, one, two].entries()) {
+      world.state = { ...world.state, owner: key.address, claims: String(i) };
       const signature = await key.signTypedData(keyIsTyped({ chainId: CHAIN, keeper: KEEPER, person: ALICE }));
       await w.follow(ALICE, { chainId: CHAIN, account: MINE, shown: { key: key.address, signature } });
     }
@@ -611,7 +612,7 @@ describe('who may hear of an account', () => {
 
   // Catches: an account that counts as theirs again without a word, because they took it off their list just when nobody could be told.
   it('tells them again when they show the key after taking the account off failed halfway', async () => {
-    const { world, warnings } = setup();
+    const { world, store, warnings } = setup();
     const main = privateKeyToAccount(generatePrivateKey());
     world.own = true;
     world.state = { ...world.state, owner: main.address };
@@ -619,14 +620,20 @@ describe('who may hear of an account', () => {
     const w = warnings(),
       shows = () => w.follow(ALICE, { chainId: CHAIN, account: MINE, shown: { key: main.address, signature } }),
       own = async () => (await w.followed(ALICE)).accounts.map((one) => one.own);
+    // Told, and then it couldn't be noted: the same word once more, and nobody hears it twice.
+    vi.spyOn(store, 'note').mockRejectedValueOnce(new Error('the store is away'));
     await shows();
+    expect(await own()).toEqual([null]);
+    await shows();
+    expect(await own()).toEqual([main.address]);
+    expect(new Set(world.said.map((said) => said.warningKey)).size).toBe(1);
     world.refuse = true;
     await expect(w.unfollow(ALICE, CHAIN, MINE)).rejects.toThrow('the bus is down');
     expect(await own()).toEqual([null]);
     world.refuse = false;
     await shows();
     expect(await own()).toEqual([main.address]);
-    expect(world.said.map((said) => said.warning)).toEqual(['own_account', 'own_account']);
+    expect(world.said.map((said) => said.warning)).toEqual(Array(3).fill('own_account'));
     expect(new Set(world.said.map((said) => said.warningKey)).size).toBe(2);
   });
 
@@ -637,15 +644,15 @@ describe('who may hear of an account', () => {
       typed = keyIsTyped({ chainId: CHAIN, keeper: KEEPER, person: ALICE }),
       own = async () => (await store.of(ALICE))[0]?.own;
     world.own = true;
-    world.state = { ...world.state, owner: main.address, guardians: [] };
+    world.state = { ...world.state, owner: main.address, guardians: [], claims: '1' };
     const w = warnings();
     await w.follow(ALICE, { chainId: CHAIN, account: MINE, shown: { key: main.address, signature: await main.signTypedData(typed) } });
     await w.tick();
     expect([world.said.length, await own()]).toEqual([1, main.address]);
     // It names that key still, for every day, so it stays on the list. No round about a silence is due.
     for (const [state, block] of [
-      [{ owner: at(66), daily: main.address }, 101n],
-      [{ owner: main.address, daily: zeroAddress }, 102n],
+      [{ owner: at(66), daily: main.address, claims: '2' }, 101n],
+      [{ owner: main.address, daily: zeroAddress, claims: '3' }, 102n],
     ] as const) {
       world.state = { ...world.state, ...state };
       world.logs.push({ name: 'Cleared', args: { safe: MINE }, block, key: `0x${block}:0` });
