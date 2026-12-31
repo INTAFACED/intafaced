@@ -34,6 +34,27 @@ const usdc = (a: Dec): string => `${cash(a).replace(/\.00$/, '')} USDC`;
 
 // ---------------------------------------------------------------- no new trades
 
+/**
+ * "Until 9", "before 9:30am", "till noon": the next time their own clock says so. Null: it isn't a time. A time without am or pm is read on 24 hours, and the
+ * line says which day it means.
+ */
+export function clockAt(text: string, now: number): number | null {
+  const a =
+    /^(?:until|till|til|before)\s+(?:(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|o['’]?clock)?|(noon|midday|midnight))(?:\s+(?:today|tomorrow))?$/i.exec(
+      text,
+    );
+  if (!a) return null;
+  const half = a[3]?.toLowerCase(),
+    said = a[4] ? (/midnight/i.test(a[4]) ? 0 : 12) : Number(a[1]),
+    hour = half === 'pm' && said < 12 ? said + 12 : half === 'am' && said === 12 ? 0 : said,
+    minute = Number(a[2] ?? 0);
+  if (hour > 23 || minute > 59 || ((half === 'am' || half === 'pm') && (said > 12 || said < 1))) return null;
+  const at = new Date(now);
+  at.setHours(hour, minute, 0, 0);
+  if (at.getTime() <= now) at.setDate(at.getDate() + 1);
+  return at.getTime();
+}
+
 const HOURS = /^(?:for\s+)?(?:(\d+(?:[.,]\d+)?)\s*(?:h|hrs?|hours?))?\s*(?:(\d+)\s*(?:m|mins?|minutes?))?$/i;
 /** "done", "done 1h", "done for today", "i'm done", "no more trades": nothing new opens until then. */
 export function doneLine(s: Seen, names: Shelf, text: string): Row | null {
@@ -49,7 +70,9 @@ export function doneLine(s: Seen, names: Shelf, text: string): Row | null {
   const open = entries(val(s.plug.orders.read()) ?? [], val(s.plug.positions.read()) ?? [], named).length,
     next = ['done', 'done 1h', 'done 4h'];
   let until: number;
-  if (!tail || /^(?:for )?(?:today|the day|now)$|^(?:un)?till? tomorrow$/i.test(tail)) until = morning(now);
+  const clock = clockAt(tail, now);
+  if (clock !== null) until = clock;
+  else if (!tail || /^(?:for )?(?:today|the day|now)$|^(?:un)?till? tomorrow$/i.test(tail)) until = morning(now);
   else {
     const h = HOURS.exec(tail);
     if (!h || (!h[1] && !h[2]))
@@ -67,7 +90,10 @@ export function doneLine(s: Seen, names: Shelf, text: string): Row | null {
     until = now + long;
   }
   // The review says the moment of the press, not of the last letter.
-  const order = (): RestOrder => ({ do: 'done', until: tail && until !== morning(now) ? s.now() + (until - now) : morning(s.now()) });
+  const order = (): RestOrder => ({
+    do: 'done',
+    until: clock !== null ? clock : tail && until !== morning(now) ? s.now() + (until - now) : morning(s.now()),
+  });
   return row(
     'done',
     `No new trades until ${moment(until, now)}`,

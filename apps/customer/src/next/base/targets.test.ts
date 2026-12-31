@@ -55,6 +55,14 @@ describe('several targets, as a screen begins and reads them', () => {
       ]).map((one) => one.percent),
     ).toEqual(['50', '20', '30']);
     expect(fields.map(aimOf)).toEqual(aims);
+    // Catches: 49.99 and 50.01 for somebody who asked for halves (seen on the beta, 31 December). The exact part stays with the field.
+    const halves = standingAims('0.4875', [
+      { ...guards[0]!, covers: '0.2437' },
+      { ...guards[1]!, covers: '0.2438' },
+    ])!;
+    expect(fieldsOf(halves).map((one) => one.percent)).toEqual(['50', '50']);
+    expect(fieldsOf(halves).map(aimOf)).toEqual(halves);
+    expect(fieldsOf([{ at: '104', share: '0.0002' }]).map((one) => one.percent)).toEqual(['0.02']);
     expect(standingAims('3', [{ ...guards[0]!, covers: '3' }])).toBeUndefined();
   });
 });
