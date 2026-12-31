@@ -1,4 +1,4 @@
-import type { DayAnswer, TakeNo } from './door.js';
+import type { DayAnswer, DayLeft, TakeNo } from './door.js';
 import type { MoneyPromise, Purse, Receipt, Room, Terms, Ward } from './schemas.js';
 import { toAmount, toInstant, toSeconds, toUnits } from './units.js';
 
@@ -154,6 +154,20 @@ export function takeElsewhere(asking: Asking): DayAnswer {
   const ok = happened || used + units <= limit;
   const after = limit - used - (ok ? units : 0n);
   return { ok, limited: true, left: toAmount(after > 0n ? after : 0n), again: ok ? null : fitsFrom(limit, asking) };
+}
+/** What fits now, and how much more later. Whoever used more than their limit, because they lowered it since, waits until enough of it is a day old. */
+export function leftIn(limit: bigint | null, counted: readonly Counted[]): DayLeft {
+  if (limit === null) return { limited: false, left: null, frees: [] };
+  const fits = (used: bigint): bigint => (used < limit ? limit - used : 0n);
+  let used = usedOf(counted);
+  const left = fits(used);
+  const frees: { from: string; amount: string }[] = [];
+  for (const { at, units } of counted) {
+    const more = fits(used - units) - fits(used);
+    used -= units;
+    if (more > 0n) frees.push({ from: new Date(at + DAY_MS).toISOString(), amount: toAmount(more) });
+  }
+  return { limited: true, left: toAmount(left), frees };
 }
 export const wardOf = (said: Said, counted: readonly Counted[], when: When): Ward => {
   const { now, most } = when;

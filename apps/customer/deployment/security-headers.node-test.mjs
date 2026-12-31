@@ -64,6 +64,16 @@ test('/walk-away has its own headers, and no other name leads to the page', () =
   assert.ok(read('Dockerfile').includes(`COPY apps/customer/security-headers-look.conf ${LOOK}`), 'the image holds the snippet');
 });
 
+test('a link to pay by opens one page of its own, with the headers of the app and never the app', () => {
+  const all = locations(conf);
+  const page = all.find(({ match }) => match === '^~ /pay/');
+  assert.match(page?.body ?? '', /try_files \/pay\.html =404;/);
+  assert.match(page.body, /include \/etc\/nginx\/snippets\/security-headers\.conf;/);
+  assert.match(page.body, /Cache-Control "no-store"/, 'its address opens what somebody is asked to pay');
+  assert.doesNotMatch(page.body, /proxy_pass|index\.html/);
+  assert.equal(all.find(({ match }) => match === '= /pay.html')?.body.trim(), 'return 404;');
+});
+
 test('/walk-away may reach the exchange at one address and nothing of ours, and no other policy names the exchange', () => {
   // the address itself is written in one file only (tooling/ci/boundary-scan.mjs, rule R-host)
   const [, host] = /const HOST = '([^']+)';/.exec(read('../../packages/account-reader/src/door.ts'));

@@ -163,6 +163,15 @@ function serveWalkAwayPage(dist, rel, req, res) {
   res.end(req.method === 'HEAD' ? undefined : html);
 }
 
+/** /pay/<code> as nginx.conf serves it: one page for whoever opens a link, and never the app. */
+function servePayPage(dist, security, req, res) {
+  const file = path.join(dist, 'pay.html');
+  const found = fs.existsSync(file) ? fs.readFileSync(file) : null;
+  const headers = { ...security, 'cache-control': 'no-store', 'content-type': MIME['.html'] };
+  res.writeHead(found ? 200 : 404, found ? { ...headers, 'content-length': found.length } : headers);
+  res.end(found && req.method !== 'HEAD' ? found : undefined);
+}
+
 const API_SECURITY = apiSecurityHeaders();
 const VOICE_SECURITY = voiceSecurityHeaders();
 
@@ -420,6 +429,7 @@ export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     const file = path.join(dist, rel);
     if (rel.split(path.sep).some((seg) => seg.startsWith('.'))) return send(res, 404, 'text/plain; charset=utf-8', 'not found');
     if (site === SITES.customer && /^walk-away(?:\.html)?(?:\/|$)/.test(rel)) return serveWalkAwayPage(dist, rel, req, res);
+    if (site === SITES.customer && rel.startsWith('pay/')) return servePayPage(dist, security, req, res);
     if (site.label === 'Customer' && (rel === 'voice' || rel.startsWith('voice/'))) return serveVoiceAsset(dist, rel, req, res);
     let target = null;
     if (insideDir(dist, file) && rel !== '' && rel !== 'index.html') {
