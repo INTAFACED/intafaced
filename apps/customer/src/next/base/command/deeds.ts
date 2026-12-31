@@ -32,7 +32,7 @@ export interface Deed {
    */
   about?: readonly string[];
 }
-type More = Partial<Row> & Pick<Deed, 'first' | 'about'>;
+type More = Partial<Row> & Pick<Deed, 'first' | 'about'> & { /** What else it is called, as its button. */ called?: readonly string[] };
 type Told = Extract<Do, { to: 'told' }>;
 const told = (words: string, good = true): Told => ({ to: 'told', words, good });
 const work = (run: () => Promise<Do>, words?: string): Do => ({ to: 'work', run, ...(words ? { words } : {}) });
@@ -283,10 +283,10 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     visitor = val(plug.who.read())?.as === 'visitor';
   /** A row of its own, with what Enter does first. */
   const row = (id: string, title: string, also: string, note: string, acts: readonly Act[], more: More = {}): void => {
-    const { first, about, ...x } = more;
+    const { first, about, called, ...x } = more;
     out.push({
       row: { id, title, note, word: s.mine.wordFor(id), thing: { is: 'step' }, off: null, means: `${id}|${note}`, acts, ...x },
-      names: namedOnce(title, also),
+      names: namedOnce(title, also, called),
       ...(first ? { first } : {}),
       ...(about ? { about } : {}),
     });
@@ -924,8 +924,9 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       o('ask unfreeze', 'Ask to open my account again', 'unfreeze', { do: 'ask to unfreeze' }, '', false, { first: true });
       o('unfreeze', 'Open my account again', 'unfreeze', { do: 'unfreeze' });
     } else {
-      o('freeze', 'Freeze my account', 'lock stop emergency', { do: 'freeze', why: 'my own reasons' }, '', true, {
+      o('freeze', 'Freeze my account', 'lock stop emergency all now', { do: 'freeze', why: 'my own reasons' }, '', true, {
         about: ['freeze', 'lock', 'emergency', 'stop account'],
+        called: ['Freeze everything'],
       });
       o('break', 'Take a break from trading', 'pause freeze stop gambling', { do: 'freeze', why: 'a break' }, '', true, {
         about: ['break', 'pause', 'freeze', 'gambling', 'stop trading'],
