@@ -7,10 +7,13 @@ const book = async (i = 3) => { const r = rows.nth(i); const p = await r.getAttr
 const reviews = () => page.getByRole('dialog').filter({ visible: true }).count();
 for (const [i, v] of [[0, '40000'], [1, '41000']]) { const f = forms.nth(i); await f.getByRole('button', { name: 'Limit', exact: false }).filter({ hasText: /^limit$/i }).click(); await f.getByRole('textbox', { name: 'Limit price' }).fill(v); }
 print('start', await vals());
-const state = async () => JSON.stringify(await page.locator('.ticket:visible').evaluateAll(ts => ts.map(t => { const f = t.querySelector('form.orderForm'); const i = [...f.querySelectorAll('label')].find(l => /Limit price/.test(l.textContent))?.querySelector('input'); return [[...f.querySelectorAll('[aria-pressed=true],[aria-selected=true]')].map(b => b.innerText.trim()).join('/'), i ? i.value : null]; })));
-print('before', await state());
 let p = await book(5); print('pressed', p, await said());
 await page.locator('.ticket:visible').getByRole('button', { name: 'Reverse' }).first().click(); await page.waitForTimeout(2000);
-print('dialog', (await page.getByRole('dialog').filter({ visible: true }).allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 260));
 await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-print('after Reverse', await state(), await said());
+print('after Reverse', await vals(), await said());
+print('close', await page.locator('button:visible').filter({ hasText: /^Close$/ }).count());
+await page.locator('button:visible').filter({ hasText: /^Close$/ }).first().click(); await page.waitForTimeout(1500);
+const d = page.getByRole('dialog').filter({ visible: true });
+print((await d.allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 200));
+await d.getByRole('button', { name: /^Confirm|^Close/ }).last().click(); await page.waitForTimeout(8000); await page.keyboard.press('Escape');
+print(await kit.venueBook(user));
