@@ -3,7 +3,7 @@ const read = async () => { const s = (await page.locator('body').innerText()).re
 await t.go('/home'); await page.waitForTimeout(5000);
 const box = pg.getByRole('textbox',{name:'How much to send in'});
 if (!await box.count()) await pg.getByRole('button',{name:'Send in',exact:true}).last().click({timeout:5000});
-await box.fill('50',{timeout:8000}); await pg.getByRole('button',{name:'Look at it once more'}).click({timeout:8000}); await pg.waitForTimeout(4000);
+await box.fill('30',{timeout:8000}); await pg.getByRole('button',{name:'Look at it once more'}).click({timeout:8000}); await pg.waitForTimeout(4000);
 const c = pg.getByRole('checkbox',{name:/I am not located/}); if (await c.count()) await c.check({timeout:5000}); await pg.waitForTimeout(500);
 const seen = [['before', await read()]];
 const b = pg.getByRole('button',{name:'Hold to send it in'}); await b.scrollIntoViewIfNeeded(); await pg.waitForTimeout(300);
