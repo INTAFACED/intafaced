@@ -1,0 +1,450 @@
+import { defineProcedure } from '@intafaced/contracts/procedure';
+import { z } from 'zod';
+import {
+  addressSchema,
+  amountSchema,
+  backSchema,
+  backToSignSchema,
+  chatSchema,
+  everySchema,
+  groupSchema,
+  idSchema,
+  instantSchema,
+  lineSchema,
+  memberSchema,
+  morningSchema,
+  MOST_BROUGHT,
+  MOST_LINES,
+  offerSchema,
+  pageSchema,
+  purchaseSchema,
+  purchaseToSignSchema,
+  signaturesSchema,
+  titleSchema,
+  wordsSchema,
+} from './schemas.js';
+
+/**
+ * Behind the front door's `/api/get-paid`. What a leader does is one signed-in person's, and what isn't theirs answers `not_found`.
+ *
+ * What a buyer does comes twice: once for whoever is signed in, and once under `/v1/open/` for anybody at all. There a purchase belongs to whoever has
+ * the key that their browser made for it (`x-get-paid-key`), and to nobody else. The code of a page opens the page and never a purchase.
+ */
+const base = { service: 'svc-get-paid', transport: 'http' } as const;
+const signedIn = { caller: 'signedIn' } as const;
+const open = { caller: 'public' } as const;
+const byId = z.object({ id: z.string() });
+const byCode = z.object({ code: z.string() });
+
+const INPUT = { 'get_paid.input_invalid': 'BAD_REQUEST' } as const;
+const WHO = { 'get_paid.sign_in': 'UNAUTHORIZED' } as const;
+const NOT_FOUND = { 'get_paid.not_found': 'NOT_FOUND' } as const;
+const NAMES = { 'get_paid.names_unavailable': 'SERVICE_UNAVAILABLE', 'get_paid.no_wallet': 'PRECONDITION_FAILED' } as const;
+const NETWORK = { 'get_paid.network_unseen': 'SERVICE_UNAVAILABLE' } as const;
+const MAKE = { 'get_paid.id_used': 'CONFLICT', 'get_paid.amount_zero': 'BAD_REQUEST', 'get_paid.too_many': 'TOO_MANY_REQUESTS' } as const;
+const SIGNATURE = { 'get_paid.signature_wrong': 'BAD_REQUEST', 'get_paid.signatures_missing': 'BAD_REQUEST' } as const;
+const OVER = { 'get_paid.over': 'CONFLICT' } as const;
+const BUY = {
+  ...INPUT,
+  ...NOT_FOUND,
+  ...NETWORK,
+  ...MAKE,
+  /** Its leader takes nobody new, it is paid already, or its doorman can't let anybody in. */
+  'get_paid.shut': 'CONFLICT',
+  'get_paid.yourself': 'BAD_REQUEST',
+  'get_paid.not_enough': 'CONFLICT',
+  /** They have this already. `id` of it is in their list. */
+  'get_paid.have_it': 'CONFLICT',
+} as const;
+const SIGN = {
+  ...INPUT,
+  ...NOT_FOUND,
+  ...NETWORK,
+  ...SIGNATURE,
+  ...OVER,
+  'get_paid.not_enough': 'CONFLICT',
+  /** The same wallet signed another one of these a moment ago. */
+  'get_paid.have_it': 'CONFLICT',
+} as const;
+const STOP = { ...INPUT, ...NOT_FOUND, ...SIGNATURE, ...OVER } as const;
+const CHAT = { 'get_paid.chat_unset': 'SERVICE_UNAVAILABLE', 'get_paid.chat_unseen': 'SERVICE_UNAVAILABLE' } as const;
+
+const ID = '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11';
+const SIGNED = `0x${'11'.repeat(65)}`;
+const WALLET = '0x68219a50A2Afac8384FA746D9Cc8baE08E25eADD';
+const signatures = z.object({ signatures: signaturesSchema }).strict();
+const signaturesSamples = [
+  { verdict: 'accept', input: { signatures: [{ id: ID, signature: SIGNED }] } },
+  { verdict: 'refuse', input: { signatures: [] } },
+] as const;
+const nothing = z.object({}).strict().optional();
+const nothingSamples = [
+  { verdict: 'accept', input: {} },
+  { verdict: 'refuse', input: { more: 1 } },
+] as const;
+
+// What a leader does.
+
+export const MORNING_READ = defineProcedure({
+  ...base,
+  name: 'get_paid.morning.read',
+  method: 'GET',
+  /** `?since=` an instant. Without it: the last 24 hours. */
+  path: '/v1/morning',
+  access: signedIn,
+  refusals: WHO,
+  output: morningSchema,
+});
+
+const offerInput = z
+  .object({
+    id: idSchema,
+    title: titleSchema,
+    amount: amountSchema,
+    kind: z.enum(['once', 'invoice', 'member']),
+    every: everySchema.optional(),
+    freeDays: z.number().int().min(0).max(90).default(0),
+    group: idSchema.optional(),
+    /** For an invoice. Its lines have to come to `amount`, to the last cent. */
+    to: titleSchema.optional(),
+    lines: z.array(lineSchema).min(1).max(MOST_LINES).optional(),
+    dueAt: instantSchema.optional(),
+  })
+  .strict()
+  .refine((o) => (o.kind === 'member') === (o.every !== undefined), 'a membership says how often it is paid, and nothing else does')
+  .refine((o) => o.kind === 'member' || (o.group === undefined && o.freeDays === 0), 'only a membership has a group or free days')
+  .refine(
+    (o) => (o.kind === 'invoice') === (o.to !== undefined && o.lines !== undefined && o.dueAt !== undefined),
+    'an invoice says whom, for what and until when',
+  );
+/** Something to sell, and its link. The same call again gives the same one. */
+export const OFFERS_CREATE = defineProcedure({
+  ...base,
+  name: 'get_paid.offers.create',
+  method: 'POST',
+  path: '/v1/offers',
+  access: signedIn,
+  refusals: {
+    ...WHO,
+    ...INPUT,
+    ...NAMES,
+    ...MAKE,
+    ...NOT_FOUND,
+    'get_paid.lines_do_not_add_up': 'BAD_REQUEST',
+    'get_paid.practice_only': 'BAD_REQUEST',
+  },
+  checks: {
+    fits_its_kind: {
+      at: 'input',
+      says: 'a membership says how often it is paid and may have a group and free days, an invoice says whom, for what and until when, and one payment has none of these',
+    },
+  },
+  input: offerInput,
+  output: offerSchema,
+  samples: [
+    { verdict: 'accept', input: { id: ID, title: 'Alpha group', amount: '50', kind: 'member', every: 'month' } },
+    { verdict: 'accept', input: { id: ID, title: 'One hour', amount: '120', kind: 'once' } },
+    { verdict: 'refuse', input: { id: ID, title: 'Alpha group', amount: 50, kind: 'member', every: 'month' } },
+    { verdict: 'refuse', by: 'fits_its_kind', input: { id: ID, title: 'Alpha group', amount: '50', kind: 'member' } },
+    { verdict: 'refuse', by: 'fits_its_kind', input: { id: ID, title: 'A bill', amount: '50', kind: 'invoice' } },
+  ],
+});
+/** A new price holds for everybody who signs from now on. Whoever signed a lower one keeps it; a higher one isn't charged any more. */
+export const OFFER_CHANGE = defineProcedure({
+  ...base,
+  name: 'get_paid.offers.change',
+  method: 'POST',
+  path: '/v1/offers/:id',
+  params: byId,
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER, 'get_paid.amount_zero': 'BAD_REQUEST' },
+  input: z.union([
+    z.object({ amount: amountSchema }).strict(),
+    z.object({ state: z.enum(['open', 'closed', 'ended']) }).strict(),
+    z.object({ group: idSchema }).strict(),
+  ]),
+  output: offerSchema,
+  samples: [
+    { verdict: 'accept', input: { amount: '40' } },
+    { verdict: 'accept', input: { state: 'closed' } },
+    { verdict: 'refuse', input: { amount: '40', state: 'closed' } },
+  ],
+});
+export const MEMBERS_READ = defineProcedure({
+  ...base,
+  name: 'get_paid.offers.members',
+  method: 'GET',
+  path: '/v1/offers/:id/members',
+  params: byId,
+  access: signedIn,
+  refusals: { ...WHO, ...NOT_FOUND },
+  output: z.object({ members: z.array(memberSchema) }),
+});
+/** Members a leader has already, with the day until which each has paid. Each gets a link of their own; the same name again is the same member. */
+export const MEMBERS_BRING = defineProcedure({
+  ...base,
+  name: 'get_paid.offers.bring',
+  method: 'POST',
+  path: '/v1/offers/:id/members',
+  params: byId,
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER },
+  input: z
+    .object({
+      people: z
+        .array(z.object({ name: titleSchema, paidUntil: instantSchema }).strict())
+        .min(1)
+        .max(MOST_BROUGHT),
+    })
+    .strict(),
+  output: z.object({ members: z.array(memberSchema) }),
+  samples: [
+    { verdict: 'accept', input: { people: [{ name: '@tom', paidUntil: '2027-01-20T00:00:00.000Z' }] } },
+    { verdict: 'refuse', input: { people: [] } },
+    { verdict: 'refuse', input: { people: [{ name: '@tom', paidUntil: 'next week' }] } },
+  ],
+});
+/** Gives money back, all of a payment or a part. What goes back can never be more than came. */
+export const BACKS_CREATE = defineProcedure({
+  ...base,
+  name: 'get_paid.backs.create',
+  method: 'POST',
+  path: '/v1/payments/:id/back',
+  params: byId,
+  access: signedIn,
+  refusals: {
+    ...WHO,
+    ...INPUT,
+    ...NAMES,
+    ...MAKE,
+    ...NOT_FOUND,
+    ...NETWORK,
+    ...OVER,
+    'get_paid.more_than_came': 'CONFLICT',
+    'get_paid.not_enough': 'CONFLICT',
+  },
+  input: z.object({ id: idSchema, amount: amountSchema }).strict(),
+  output: backToSignSchema,
+  samples: [
+    { verdict: 'accept', input: { id: ID, amount: '50' } },
+    { verdict: 'refuse', input: { id: ID } },
+  ],
+});
+export const BACK_SIGN = defineProcedure({
+  ...base,
+  name: 'get_paid.backs.sign',
+  method: 'POST',
+  path: '/v1/backs/:id/sign',
+  params: byId,
+  access: signedIn,
+  refusals: { ...WHO, ...SIGN, 'get_paid.more_than_came': 'CONFLICT' },
+  input: signatures,
+  output: backSchema,
+  samples: signaturesSamples,
+});
+export const GROUPS_CREATE = defineProcedure({
+  ...base,
+  name: 'get_paid.groups.create',
+  method: 'POST',
+  path: '/v1/groups',
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...MAKE, ...CHAT },
+  input: z.object({ id: idSchema, chat: chatSchema }).strict(),
+  output: groupSchema,
+  samples: [
+    { verdict: 'accept', input: { id: ID, chat: 'telegram' } },
+    { verdict: 'refuse', input: { id: ID, chat: 'whatsapp' } },
+  ],
+});
+export const GROUP_READ = defineProcedure({
+  ...base,
+  name: 'get_paid.groups.read',
+  method: 'GET',
+  path: '/v1/groups/:id',
+  params: byId,
+  access: signedIn,
+  refusals: { ...WHO, ...NOT_FOUND },
+  output: groupSchema,
+});
+
+// What a buyer does: signed in, and once more for anybody.
+
+const readPage = { ...base, method: 'GET', params: byCode, output: pageSchema } as const;
+/** The page of a link. The one call that needs nothing: a leader puts it on the wall. */
+export const PAGE_READ = defineProcedure({
+  ...readPage,
+  name: 'get_paid.pages.read',
+  path: '/v1/open/pages/:code',
+  access: open,
+  refusals: NOT_FOUND,
+});
+
+const invite = z.string().max(40).optional();
+const buySamples = [
+  { verdict: 'accept', input: { id: ID } },
+  { verdict: 'refuse', input: { id: 1 } },
+] as const;
+/** Makes a purchase and says what to sign. Nothing leaves before that. The same call again gives the same one. */
+export const BUYS_CREATE = defineProcedure({
+  ...base,
+  name: 'get_paid.buys.create',
+  method: 'POST',
+  path: '/v1/pages/:code/buys',
+  params: byCode,
+  access: signedIn,
+  refusals: { ...WHO, ...NAMES, ...BUY },
+  input: z.object({ id: idSchema, invite }).strict(),
+  output: purchaseToSignSchema,
+  samples: buySamples,
+});
+export const OPEN_BUYS_CREATE = defineProcedure({
+  ...base,
+  name: 'get_paid.open.buys.create',
+  method: 'POST',
+  path: '/v1/open/pages/:code/buys',
+  params: byCode,
+  access: open,
+  refusals: { ...BUY, 'get_paid.key_missing': 'UNAUTHORIZED' },
+  input: z.object({ id: idSchema, wallet: addressSchema, name: titleSchema.optional(), invite }).strict(),
+  output: purchaseToSignSchema,
+  samples: [
+    { verdict: 'accept', input: { id: ID, wallet: WALLET } },
+    { verdict: 'refuse', input: { id: ID } },
+  ],
+});
+
+type Part = { readonly name: string; readonly path: string };
+const both = <M extends object, O extends object>(part: Part, mine: M, theirs: O) =>
+  [
+    { ...base, ...mine, name: `get_paid.buys.${part.name}`, path: `/v1/buys/:id${part.path}`, params: byId },
+    { ...base, ...theirs, name: `get_paid.open.buys.${part.name}`, path: `/v1/open/buys/:id${part.path}`, params: byId },
+  ] as const;
+const KEY = { 'get_paid.key_missing': 'UNAUTHORIZED' } as const;
+
+const READ = { method: 'GET', output: purchaseSchema } as const;
+const [readMine, readTheirs] = both(
+  { name: 'read', path: '' },
+  { ...READ, access: signedIn, refusals: { ...WHO, ...NOT_FOUND } },
+  { ...READ, access: open, refusals: { ...KEY, ...NOT_FOUND } },
+);
+export const BUY_READ = defineProcedure(readMine);
+export const OPEN_BUY_READ = defineProcedure(readTheirs);
+
+const SIGNING = { method: 'POST', input: signatures, output: purchaseSchema, samples: signaturesSamples } as const;
+const [signMine, signTheirs] = both(
+  { name: 'sign', path: '/sign' },
+  { ...SIGNING, access: signedIn, refusals: { ...WHO, ...SIGN } },
+  { ...SIGNING, access: open, refusals: { ...KEY, ...SIGN } },
+);
+export const BUY_SIGN = defineProcedure(signMine);
+export const OPEN_BUY_SIGN = defineProcedure(signTheirs);
+
+/**
+ * What is still to sign: a purchase that nobody has signed, a lower price for the months that are signed, or the next months. A lower price has the same
+ * number as the one before it, so only one of the two can ever be paid.
+ */
+const WORDS = { method: 'POST', input: nothing, output: purchaseToSignSchema, samples: nothingSamples } as const;
+const [wordsMine, wordsTheirs] = both(
+  { name: 'words', path: '/words' },
+  { ...WORDS, access: signedIn, refusals: { ...WHO, ...SIGN } },
+  { ...WORDS, access: open, refusals: { ...KEY, ...SIGN } },
+);
+export const BUY_WORDS = defineProcedure(wordsMine);
+export const OPEN_BUY_WORDS = defineProcedure(wordsTheirs);
+
+/** From the first call on we send nothing more of it. What is signed with the answer makes sure that nobody else can either. */
+const STOPPING = { method: 'POST', input: nothing, output: wordsSchema, samples: nothingSamples } as const;
+const [stopMine, stopTheirs] = both(
+  { name: 'stop', path: '/stop' },
+  { ...STOPPING, access: signedIn, refusals: { ...WHO, ...STOP } },
+  { ...STOPPING, access: open, refusals: { ...KEY, ...STOP } },
+);
+export const BUY_STOP = defineProcedure(stopMine);
+export const OPEN_BUY_STOP = defineProcedure(stopTheirs);
+
+const STOPPED = { method: 'POST', input: signatures, output: purchaseSchema, samples: signaturesSamples } as const;
+const [stoppedMine, stoppedTheirs] = both(
+  { name: 'stopped', path: '/stop/sign' },
+  { ...STOPPED, access: signedIn, refusals: { ...WHO, ...STOP } },
+  { ...STOPPED, access: open, refusals: { ...KEY, ...STOP } },
+);
+export const BUY_STOP_SIGN = defineProcedure(stoppedMine);
+export const OPEN_BUY_STOP_SIGN = defineProcedure(stoppedTheirs);
+
+/** They left the group and want to stay a member after all: payments go on once they are back in. */
+const STAYING = { method: 'POST', input: nothing, output: purchaseSchema, samples: nothingSamples } as const;
+const [stayMine, stayTheirs] = both(
+  { name: 'stay', path: '/stay' },
+  { ...STAYING, access: signedIn, refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER } },
+  { ...STAYING, access: open, refusals: { ...KEY, ...INPUT, ...NOT_FOUND, ...OVER } },
+);
+export const BUY_STAY = defineProcedure(stayMine);
+export const OPEN_BUY_STAY = defineProcedure(stayTheirs);
+
+// Only on a practice network, where nothing is worth anything.
+
+const PRACTICE = { 'get_paid.practice_only': 'NOT_FOUND' } as const;
+/** Practice dollars for a wallet that a page made. */
+export const PRACTICE_DOLLARS = defineProcedure({
+  ...base,
+  name: 'get_paid.practice.dollars',
+  method: 'POST',
+  path: '/v1/open/practice/dollars',
+  access: open,
+  refusals: { ...INPUT, ...PRACTICE, ...NETWORK, 'get_paid.too_many': 'TOO_MANY_REQUESTS' },
+  /** `amount`: up to so much. Without it: enough to look around. */
+  input: z.object({ wallet: addressSchema, amount: amountSchema.optional() }).strict(),
+  output: z.object({ has: amountSchema }),
+  samples: [
+    { verdict: 'accept', input: { wallet: WALLET } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
+/** Made-up people who buy this offer: one pays, one runs short, one leaves. Their wallets and accounts are practice's own. */
+export const PRACTICE_PEOPLE = defineProcedure({
+  ...base,
+  name: 'get_paid.practice.people',
+  method: 'POST',
+  path: '/v1/offers/:id/practice',
+  params: byId,
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...PRACTICE, ...NOT_FOUND, ...CHAT, 'get_paid.too_many': 'TOO_MANY_REQUESTS' },
+  input: nothing,
+  output: z.object({ coming: z.number().int() }),
+  samples: nothingSamples,
+});
+/** The practice chat, as the person whose purchase or group this is sees it. */
+export const practiceChatSchema = z.object({
+  chat: chatSchema,
+  title: z.string(),
+  people: z.array(z.object({ name: z.string(), is: z.enum(['owner', 'doorman', 'member', 'asking', 'out']), me: z.boolean() })),
+  said: z.array(z.object({ from: z.string(), words: z.string() })),
+  faults: z.object({ slow: z.boolean(), wait: z.boolean(), lost: z.boolean(), noRights: z.boolean() }),
+});
+export type PracticeChat = z.infer<typeof practiceChatSchema>;
+/** Opens a door of the practice chat, as an app on a phone would: whoever has the link is whoever they are there. */
+export const PRACTICE_CHAT = defineProcedure({
+  ...base,
+  name: 'get_paid.practice.chat',
+  method: 'POST',
+  path: '/v1/open/practice/chat',
+  access: open,
+  refusals: { ...INPUT, ...PRACTICE, ...CHAT, ...NOT_FOUND },
+  input: z
+    .object({
+      /** The door that the group or the purchase gave. */
+      door: z.string().max(300),
+      /** Which practice account. The browser makes it, so two people are never the same one. */
+      account: buyerAccount(),
+      do: z.enum(['look', 'open', 'open_channel', 'join', 'leave', 'remove_doorman', 'let_doorman_back', 'slow', 'wait', 'lost', 'well']),
+    })
+    .strict(),
+  output: practiceChatSchema,
+  samples: [
+    { verdict: 'accept', input: { door: 'https://t.me/x?start=abc', account: 'a'.repeat(43), do: 'open' } },
+    { verdict: 'refuse', input: { door: 'https://t.me/x?start=abc', account: 'a', do: 'open' } },
+  ],
+});
+function buyerAccount() {
+  return z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'not an account');
+}

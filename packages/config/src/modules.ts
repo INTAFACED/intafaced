@@ -43,6 +43,7 @@ export const MODULE_IDS = [
   'lab',
   'follow',
   'personal-pay',
+  'get-paid',
   'onchain-desk',
 ] as const;
 
@@ -85,6 +86,7 @@ export const MODULES: Readonly<Record<ModuleId, ModuleDef>> = {
   lab: { id: 'lab', service: 'svc-strategy-lab', planes: ['protocol'], phase: '5', custodial: false },
   follow: { id: 'follow', service: 'svc-follow', planes: ['protocol'], phase: '5', custodial: false },
   'personal-pay': { id: 'personal-pay', service: 'svc-personal-pay', planes: ['protocol'], phase: '5', custodial: false },
+  'get-paid': { id: 'get-paid', service: 'svc-get-paid', planes: ['protocol'], phase: '5', custodial: false },
   'onchain-desk': { id: 'onchain-desk', service: 'svc-onchain-desk', planes: ['protocol'], phase: '5', custodial: false },
 };
 
