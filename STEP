@@ -1,0 +1,9 @@
+const out=[]; const p=(...a)=>out.push(a.join(' '));
+t = await home(); page=t.page;
+p('api', Object.keys(t).join(','), '| kit', typeof kit==='object'?Object.keys(kit).join(','):'');
+await t.go('/home'); await page.waitForTimeout(1500);
+p('HOME', (await page.evaluate(()=>document.body.innerText.replace(/\s*\n\s*/g,' | '))).slice(0,900));
+await t.ask('buy $200 of ethereum'); await page.waitForTimeout(2000);
+const dlg=()=>page.evaluate(()=>[...document.querySelectorAll('dialog[open], .found, .palette, [role=dialog]')].map(x=>x.innerText.replace(/\s*\n\s*/g,' | ')).join(' || ').slice(0,500));
+p('BUY', await dlg());
+return out.join('\n');
