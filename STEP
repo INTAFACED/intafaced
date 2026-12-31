@@ -1,1 +1,1 @@
-const u=t.user; return JSON.stringify({proto: Object.getPrototypeOf(u)?.constructor?.name, names: Object.getOwnPropertyNames(u), pu: Object.keys(globalThis.p||{}).includes('user'), g: Object.keys(globalThis).filter(k=>!['fres','log','res','cut','n','p'].includes(k)).slice(0,40)});
+return JSON.stringify({isMail: /@/.test(p.user), len: p.user.length, ft: (()=>{try{const w=kit.freshTester(); return Object.keys(w).join(',')}catch(e){return 'ERR '+e.message.slice(0,100)}})()});
