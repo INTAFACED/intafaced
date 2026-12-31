@@ -251,7 +251,7 @@ function Buy({
   if (payer === null)
     return (
       <>
-        <h2>{invited ? 'Your place is kept' : was !== null ? 'Come back' : 'Pay from your own wallet'}</h2>
+        <h2>{invited ? 'Your place is kept' : was !== null ? 'Come back' : 'Choose how you pay'}</h2>
         <p>
           {invited
             ? `${who(page.leader.handle)} has brought you along. Open your wallet, and you see the day of your first payment before you sign anything.`
@@ -623,13 +623,18 @@ function stepsOf(page: Sold, { bought, months, place, invited, sends }: StepsPro
     arrived = first !== undefined && (first.state === 'arrived' || first.state === 'paid'),
     isIn = bought?.seat?.state === 'in' || (bought !== null && bought.seat === null),
     waits = bought?.state === 'to_fund',
+    // Free days need no money yet, so nothing has come by then.
+    sent =
+      bought !== null &&
+      !waits &&
+      (bought.payments.some((x) => ['arrived', 'paid', 'sending'].includes(x.state)) || bought.address?.misses === '0'),
     at = (done: boolean, ready: boolean): Step['is'] => (done ? 'done' : bought !== null && !waits && ready ? 'now' : 'later'),
     free = page.freeDays > 0;
   const signed: Step = sends
       ? {
           name: 'You send it from your exchange',
-          says: waits || bought === null ? 'To an address made for you. It can pay for this and nothing else.' : 'It has arrived.',
-          is: waits || bought === null ? 'now' : 'done',
+          says: sent ? 'It has arrived.' : 'To an address made for you. It can pay for this and nothing else.',
+          is: sent ? 'done' : 'now',
         }
       : {
           name: 'You sign',

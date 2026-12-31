@@ -594,3 +594,19 @@ test('what is left goes where they say, and nothing else is signed', async () =>
   const key = addressKeys(CODE)[0]?.key ?? '';
   for (const c of calls) expect(`${c.path} ${c.body}`).not.toContain(key.slice(2));
 });
+
+// Catches: "it has arrived" to somebody in their free days, who then never sends it and is put out.
+test('in free days nothing has arrived yet, and the address stands there with the sum and the day', async () => {
+  const { address } = await openAddress(CODE);
+  rememberBought(CODE, { id: ID, key: KEY });
+  const free = purchase({
+    every: 'month',
+    next: { at: '2027-01-07T05:00:00.000Z', amount: '50', soon: false },
+    payments: [payment({ state: 'planned' })],
+    address: there(address, { until: null }),
+  });
+  const at = await open(`/pay/${CODE}`, { page: page({ every: 'month', freeDays: 7 }), purchase: free });
+  await sees(() => expect(at.textContent).toContain('Send $50 by 7 Jan'));
+  expect(at.textContent).toContain(address.toLowerCase());
+  expect(at.textContent).not.toContain('has arrived');
+});

@@ -30,6 +30,7 @@ import {
   isIn,
   isNearEnd,
   isOnlyOnce,
+  isProven,
   isSaid,
   isSold,
   isStray,
@@ -212,7 +213,8 @@ async function seatOf(app: App, { member, group }: Whole, verdict: Verdict): Pro
 /** The address that their page made for it: what lies there, what has still to come, and what is left. */
 async function addressOf(app: App, w: Whole, { state, next }: { state: Purchase['state']; next: bigint }): Promise<OwnAddress | null> {
   const { member, payments, rests } = w;
-  if (!member.by_address || member.wallet === null) return null;
+  // What a wallet has is nobody's to read here who merely names it.
+  if (!member.by_address || member.wallet === null || !isProven(w)) return null;
   const at = await lies(app, member.wallet);
   const first = state === 'to_fund' ? payments[0] : undefined;
   const wants = first ? BigInt(first.units) : next;
@@ -256,9 +258,8 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
       const cheaper = running && toSignOf(w).some((p) => p.signature !== null);
       const again = running && now !== null && isNearEnd(w, now);
       const soon = next !== null && now !== null && next.validAfter - now <= LASTS[offer.every ?? 'month'].soon;
-      // What a payment lacks that is due, or goes soon.
       const due = payments.find((p) => verdict.send.has(p.id) && !isIn(p));
-      const wants = due ? BigInt(due.units) : next !== null && soon ? next.units : 0n;
+      const wants = due ? BigInt(due.units) : (next?.units ?? 0n);
       const can: Purchase['can'] = [];
       if (state === 'to_sign') can.push('sign');
       if (running && !isByCard(w)) can.push('stop');

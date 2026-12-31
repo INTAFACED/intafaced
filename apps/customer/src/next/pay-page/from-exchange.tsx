@@ -121,15 +121,34 @@ export function Fund({ p, page, bought, address }: { p: PayPage; page: Sold; bou
 
 /** They are a member, and the next payment comes out of the address too. */
 export function TopUp({ p, page, bought, address }: { p: PayPage; page: Sold; bought: Purchase; address: OwnAddress }): JSX.Element | null {
+  const [shows, show] = useState(false);
   if (bought.state === 'over' || bought.state === 'ends' || !isSome(address.misses)) return null;
+  const isHere = p.now.payer?.made?.here === true,
+    { next } = bought,
+    // Once something has been paid, the next one is asked for when it is near.
+    calm = next !== null && !next.soon && bought.payments.some((x) => ['arrived', 'paid'].includes(x.state)) && !shows;
+  if (calm)
+    return (
+      <div className="gp-top">
+        <p>
+          For the next payment, <b>{sum(address.misses)}</b> has to be at your address by {when(next.at, bought.every)}.
+        </p>
+        {isHere ? (
+          <button type="button" className="press quiet" onClick={() => show(true)}>
+            Show the address
+          </button>
+        ) : null}
+      </div>
+    );
   return (
     <div className="gp-top">
       <p>
-        <b>{sum(address.misses)} is missing for the next payment.</b> Send {page.network.coin} on {page.network.name}
-        {p.now.payer?.made?.here ? ' to the address that you paid from.' : ', from the browser where you began.'}
+        <b>{next === null ? `${sum(address.misses)} is missing.` : `Send ${sum(address.misses)} by ${when(next.at, bought.every)}.`}</b>{' '}
+        {page.network.coin} on {page.network.name},{' '}
+        {isHere ? 'to this address. Anything else is lost.' : 'from the browser where you began.'}
       </p>
-      {p.now.payer?.made?.here ? <Address wallet={address.wallet} /> : null}
-      {page.practice && p.now.payer?.made?.here ? <Pretend p={p} amount={address.misses} /> : null}
+      {isHere ? <Address wallet={address.wallet} /> : null}
+      {page.practice && isHere ? <Pretend p={p} amount={address.misses} /> : null}
     </div>
   );
 }
