@@ -4029,6 +4029,60 @@
     {
       "t": "object",
       "shape": [
+        ["action", 486],
+        ["id", 487],
+        ["name", 488],
+        ["amount", 27],
+        ["dueAt", 489]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "enum",
+      "values": ["reserve", "cancel"]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 36
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 60
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 40
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
         ["perAuthorizationLimit", 27],
         ["purpose", 473],
         ["onlyMerchant", 475],
@@ -4043,7 +4097,7 @@
         ["purpose", 472],
         ["onlyMerchant", 475],
         ["onlyCategory", 477],
-        ["previous", 485]
+        ["previous", 490]
       ]
     }
   ],
@@ -4098,6 +4152,7 @@
     "ownMoves.message": 235,
     "ownMoves.recordDeposit": 238,
     "ownMoves.toWallet": 240,
+    "payYourself.bill": 485,
     "payYourself.record": 242,
     "payYourself.setRule": 246,
     "ramps.destinations.approval.confirmLink": 248,
@@ -4150,6 +4205,6 @@
     "cards.bill": 482,
     "cards.openBill": 483,
     "cards.payBill": 484,
-    "cards.changeLimits": 486
+    "cards.changeLimits": 491
   }
 }
