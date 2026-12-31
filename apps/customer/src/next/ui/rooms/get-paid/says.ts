@@ -20,13 +20,16 @@ export function arrives({ amount, count, certainIn }: NonNullable<Morning['comin
 }
 /** What came, what of it was given back, and where the rest lies: a card pays into Spending, everything else into the wallet. */
 export function partsSay({ got, back, wallet, spending }: NonNullable<Morning['parts']>): string {
-  const places = [wallet === '0' ? null : `${sum(wallet)} in your wallet`, spending === '0' ? null : `${sum(spending)} in Spending`].filter(
-    Boolean,
-  );
-  return [
-    back === '0' ? null : `${sum(got)} came in, and ${got === back ? 'all of it' : sum(back)} was given back.`,
-    places.length > 0 ? `${places.join(', ')}.` : null,
-  ]
+  // The sum itself stands above it, so it is taken apart only when it lies in two places.
+  const lies =
+    wallet !== '0' && spending !== '0'
+      ? `${sum(wallet)} is in your wallet, ${sum(spending)} in Spending.`
+      : wallet !== '0'
+        ? 'It is in your wallet.'
+        : spending !== '0'
+          ? 'It is in Spending.'
+          : null;
+  return [back === '0' ? null : `${sum(got)} came in, and ${got === back ? 'all of it' : sum(back)} was given back.`, lies]
     .filter(Boolean)
     .join(' ');
 }

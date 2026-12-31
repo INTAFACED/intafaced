@@ -174,7 +174,7 @@ it('the sum on top is what they kept, and says what was given back and where the
     const { host, close } = draw('', 'maya', {
       arrived,
       parts,
-      came: [partial<Came>({ id: 'c1', code: CODE, from: 'Paid by card', amount: '1' })],
+      came: [partial<Came>({ id: 'c1', code: CODE, from: 'Paid by card', amount: '1', back: '0' })],
     });
     const said = host.querySelector('.gr-sum')?.textContent;
     close();
@@ -184,9 +184,9 @@ it('the sum on top is what they kept, and says what was given back and where the
     'Kept since yesterday$0$12.35 came in, and all of it was given back.',
   );
   expect(head({ got: '42.5', back: '22.5', wallet: '15', spending: '5' }, '20')).toBe(
-    'Kept since yesterday$20$42.50 came in, and $22.50 was given back. $15 in your wallet, $5 in Spending.',
+    'Kept since yesterday$20$42.50 came in, and $22.50 was given back. $15 is in your wallet, $5 in Spending.',
   );
-  expect(head({ got: '8', back: '0', wallet: '0', spending: '8' }, '8')).toBe('Arrived since yesterday$8$8 in Spending.');
+  expect(head({ got: '8', back: '0', wallet: '0', spending: '8' }, '8')).toBe('Arrived since yesterday$8It is in Spending.');
 });
 // Catches: a day that a leader typed, told back to them and to their member as the day after it.
 it('whoever is brought along has paid until the day that was typed', async () => {
@@ -276,7 +276,7 @@ it('the days ahead are put together by day, and whoever goes stands under them',
   const goes = [{ member: 'm1', offer: 'o1', name: '@ana', at: at(9, 9), why: 'stopped' as const }];
   const ahead = { until: at(30, 9), amount: '149.99', count: 3, days, goes, more: 0 };
   const { host, close } = draw('', 'maya', {
-    came: [partial<Came>({ id: 'c', from: '@ana', amount: '50', left: '50', backComing: '0' })],
+    came: [partial<Came>({ id: 'c', from: '@ana', amount: '50', left: '50', back: '0', backComing: '0' })],
     ahead,
   });
   expect(host.textContent).toContain('$149.99');
