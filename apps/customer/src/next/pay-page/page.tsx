@@ -117,8 +117,8 @@ function ByLink(): JSX.Element {
     waited.current = waits;
   }, [waits]);
   useEffect(() => {
-    if (page) document.title = `${page.title}, ${sum(page.amount)}${page.every ? ` ${PER[page.every]}` : ''}`;
-  }, [page]);
+    if (its) document.title = `${its.title}, ${sum(its.amount)}${its.every ? ` ${PER[its.every]}` : ''}`;
+  }, [its]);
   return (
     <Pool calm={0.8}>
       <div ref={top} className="glass surfaceControls gp-page" data-rolls="">
