@@ -1,4 +1,4 @@
-await page.getByLabel('To',{exact:true}).first().fill(globalThis.into ?? '');
+await page.getByRole('textbox',{name:'To',exact:true}).fill(globalThis.into).catch(e=>{throw Error('to field failed')});
 await page.getByRole('textbox',{name:/Amount/}).last().fill('900'); await page.waitForTimeout(3000);
-const bs=(await page.locator('button:visible').allInnerTexts()).slice(-10);
-return {has:!!globalThis.into, bs, a:(await page.locator('body').innerText()).split('Add money\nPay').pop().slice(-700)};
+const bs=(await page.locator('button:visible').allInnerTexts()).slice(-6);
+return {bs, a:(await page.locator('body').innerText()).split('Add money\nPay').pop().slice(-700).replace(/0x[0-9a-fA-F]{6,}/g,'0x…')};
