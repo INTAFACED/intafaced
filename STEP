@@ -1,5 +1,20 @@
 await page.goto('https://app.local-test.invalid/trade/futures'); await page.waitForTimeout(7000);
-await page.getByRole('button',{name:'Half'}).first().click(); await page.waitForTimeout(3000);
-await t.snap('review-half');
+const size = async () => (await page.locator('tr, [role=row]').filter({hasText:'ETH'}).filter({hasText:'Half'}).first().innerText()).replace(/\s+/g,' ');
+const out = ['before: '+await size()];
+await page.getByRole('button',{name:'Half'}).first().click(); await page.waitForTimeout(2500);
+const h1 = await t.holdBack('positions', {fail:503});
+const h2 = await t.holdBack('orders/open', {fail:503});
+const go = page.getByRole('button',{name:/Confirm close half/});
+await page.waitForTimeout(36000);
+await t.snap('review-half-36s-account-silent');
 const d = page.locator('[role=dialog], [popover]:popover-open, .review').filter({hasText:/ETH/}).last();
-return (await d.innerText()).slice(0,1200) + '\nBUTTONS: ' + (await d.getByRole('button').allInnerTexts()).join(' | ');
+out.push('at 36s: '+(await d.innerText()).replace(/\n+/g,' | ').slice(0,700));
+out.push('button disabled: '+await go.isDisabled());
+if (!await go.isDisabled()) { await go.click(); }
+await page.waitForTimeout(5000);
+await t.snap('review-half-pressed-late');
+out.push('after press: '+(await page.locator('body').innerText()).match(/.{0,80}(Closed|Sent|Not sent|too old|Done|sold|filled).{0,100}/gi)?.slice(0,6).join(' // '));
+await h1.letGo(); await h2.letGo(); await page.waitForTimeout(5000);
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+out.push('after: '+await size());
+return out.join('\n');
