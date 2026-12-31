@@ -55,6 +55,7 @@ import {
   LATE,
   nobodyOf,
   MOVED_ON,
+  NOT_SAID,
   NOT_SHOWN,
   elsewhereOf,
   ONLY_SIGNS,
@@ -269,7 +270,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   const places = derive((get): Answer<readonly ProtectedAccountPlace[]> => {
     const user = get(userId);
     if (user === null) return FIRST;
-    return map(answer(get(deps.read(whereKey(user), (signal) => api().where(signal), WHERE_MS))), (now) => now.places);
+    const now = answer(get(deps.read(whereKey(user), (signal) => api().where(signal), WHERE_MS)));
+    return 'missing' in now && now.missing === 'unread' ? { ...now, why: NOT_SAID } : map(now, (all) => all.places);
   });
   const place = derive((get): Answer<Ready | null> => map(get(places), (all) => all.find(open) ?? null));
   /** The dollars of that network as the service names them, its own coin, and what else the app knows there by its contract. Each once. */

@@ -68,6 +68,9 @@ export const NO_ANSWER =
   'The network protected money lives on gives no answer right now, so nothing can begin here. Nothing of yours has changed. We ask again every few minutes, and this page opens by itself.';
 export const OTHER_CONTRACT =
   'What stands on the network isn’t the contract this app knows, so it signs nothing there and no main key can be made here. That is for us to repair. Nothing was sent.';
+/** Our own service didn't say whether there is any here. */
+export const NOT_SAID =
+  'Whether protected money is on here can’t be read right now. Nothing of yours has changed. We ask again by ourselves, so leave this page open or come back in a few minutes.';
 export const whyShut = (places: readonly ProtectedAccountPlace[], open: (place: ProtectedAccountPlace) => boolean): string | null =>
   places.some(open) ? null : !places.length ? SWITCHED_OFF : places.some((one) => one.state === 'unread') ? NO_ANSWER : OTHER_CONTRACT;
 export const NOT_HERE = no('next.not_here', 'The main key isn’t on this device. Open INTAFACED on the one that holds it.');

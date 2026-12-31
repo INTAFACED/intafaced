@@ -18,7 +18,7 @@ import type { Store } from '../store';
 import { createProtected, type ProtectedDeps } from '.';
 import { protectedLater } from './later';
 import { later } from '../later';
-import { NO_ANSWER, OTHER_CONTRACT, SWITCHED_OFF } from './words';
+import { NO_ANSWER, NOT_SAID, OTHER_CONTRACT, SWITCHED_OFF } from './words';
 
 const [CHAIN, CONTRACT, SAFE, WALLET, SHOP] = [
   84_532,
@@ -360,4 +360,10 @@ it.each([
   await vi.waitFor(() => expect(page.shut!.read()).toMatchObject({ is: 'known', value: words }));
   expect(page.here.read()).toMatchObject({ value: words === null });
   expect(SWITCHED_OFF).not.toMatch(/network/);
+});
+// Catches: "It can’t be read right now", from which nobody learns what, nor whether to stay (31 Dec 2026).
+it('says that our own service gave no answer, and not that it is switched off', () => {
+  const failure = { ok: false, reason: 'offline' } as unknown as NonNullable<Reading<unknown>['failure']>,
+    lost = tab({ read: <T>() => still<Reading<T>>({ data: null, failure, at: 1 }) });
+  for (const one of [lost.here, lost.shut!]) expect(one.read()).toEqual({ is: 'unknown', why: NOT_SAID });
 });
