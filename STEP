@@ -1,7 +1,4 @@
 const q = globalThis.buyer;
-print(!!q);
-if (q) {
-  await q.getByRole('button',{name:'Pay from an exchange'}).click(); await q.waitForTimeout(3000);
-  print((await q.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').slice(0,1600));
-  print(JSON.stringify(await q.locator('button:visible, a:visible, input:visible').evaluateAll(e=>e.map(b=>b.getAttribute('aria-label')||b.textContent||b.type))));
-}
+await q.getByRole('button',{name:'Pay from an exchange'}).dispatchEvent('click'); await q.waitForTimeout(5000);
+print((await q.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').slice(0,1600));
+print(JSON.stringify(await q.locator('button:visible, a:visible, input:visible').evaluateAll(e=>e.map(b=>(b.getAttribute('aria-label')||b.textContent||b.type).replace(/0x[0-9a-fA-F]{6,}/g,'0x…')))));
