@@ -80,7 +80,7 @@ const WRITERS: Readonly<Record<string, string>> = {
   'live/lists-kept.ts': 'nobody’s',
   'live/markets/away.ts': 'seen',
   'live/markets/day.ts': 'seen',
-  'live/money/place-memory.ts': 'goes',
+  'live/money/place-memory.ts': 'goes, and of two places a yes stays: something lay there',
   'live/money/reads.ts': 'stays: a time, for ten minutes, so that money in Spending isn’t taken for gone',
   'live/moves/sending/book.ts': 'stays with its wallet until it is over: what was sent and has no answer can’t be sent twice',
   'live/orders/pressed.ts': 'stays with its wallet: what was pressed and never left',
@@ -127,6 +127,20 @@ it('takes away everything of theirs that nobody named as staying', () => {
   expect(Object.keys(localStorage).sort()).toEqual([...theirs('sam'), ...others].sort());
   sweep(null);
   expect(Object.keys(localStorage).sort()).toEqual([...others].sort());
+});
+
+// Catches: the addresses of somebody's savings left in the browser after they signed out, because a list of places had no line for it (#21341).
+it('takes away where their money lies, for every place, and leaves a yes only where a silent total needs it', () => {
+  const places = files.flatMap(({ text }) => [...text.matchAll(/createPlaceMemory\('([^']+)'\)/g)].map(([, name]) => name!));
+  expect(places.length).toBeGreaterThan(3);
+  const key = (name: string, who = 'sam') => `if.next.${name}.${who}`;
+  for (const name of places) {
+    localStorage.setItem(key(name), '["0x12ab"]');
+    localStorage.setItem(key(name, 'kim'), '[]');
+    localStorage.setItem(key(name, 'lee'), '["0x12');
+  }
+  for (const who of ['sam', null, 'kim', null]) sweep(who);
+  expect({ ...localStorage }).toEqual({ [key('orders-at')]: 'true', [key('savings-at')]: 'true' });
 });
 
 // Catches: typed order lines with their amounts staying behind under a name that stays (#20763), also those an older version kept; to types and to the

@@ -26,6 +26,8 @@ import { checkVenueWalletLive, venueConnectionTtlFromSetting, walletSanctionsFro
 import { createProtocolHotDoorsHttpInterceptor } from './venue-wallet/hot-doors-http.js';
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting, noPasskeyProvider } from './embedded-wallet/provider.js';
+import { registerSigningDoor } from './embedded-wallet/signing-door.js';
+import { whilePaused } from './embedded-wallet/while-paused.js';
 import { gasSponsorFromSetting } from './embedded-wallet/gas-sponsor.js';
 import { walletNodesFromSetting } from './embedded-wallet/node-read.js';
 import { PostgresEmbeddedWalletStore, postgresSecondWallets } from './embedded-wallet/embedded.pg.js';
@@ -42,7 +44,6 @@ import { postgresFollowStore } from './keeper/warnings.pg.js';
 import { keeperClient } from './keeper/look.js';
 import { protectedAccountUse } from './keeper/use.js';
 import { registerWalletOwners } from './keeper/wallet-owners.js';
-import { registerKeptBackDoor } from './keeper/kept-back-door.js';
 import { freezeFromSetting, whileFrozen } from './keeper/while-frozen.js';
 import { postgresPeopleOf } from './keeper/while-frozen.pg.js';
 import { postgresSendNotes } from './keeper/sends.js';
@@ -153,18 +154,20 @@ const keeperNode = (chainId: number): string => {
   return url;
 };
 const followStore = postgresFollowStore(db.sql);
+const pauses = freezeFromSetting({
+  needed: keepers.size > 0 || embeddedWalletSetting.kind === 'ready',
+  url: env.IDENTITY_URL,
+  secret: env.INTERNAL_SERVICE_SECRET,
+  s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
+});
 const protectedAccountUses = protectedAccountUse({
   places: protectedAccountPlaces,
   open: (chainId) => keeperClient(keeperNode(chainId)),
   since: (chainId, account) => followStore.since(chainId, account),
   vouches: postgresVouchStore(db.sql),
   whileFrozen: whileFrozen({
-    freeze: freezeFromSetting({
-      needed: keepers.size > 0,
-      url: env.IDENTITY_URL,
-      secret: env.INTERNAL_SERVICE_SECRET,
-      s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
-    }),
+    // Also the security lock, and an account that we froze.
+    freeze: { frozen: async (userId) => (await pauses.paused(userId)).now },
     peopleOf: postgresPeopleOf(db.sql),
   }),
   whichWallet: whichWallet({ made: (userId) => testWallets(userId), all: (userId) => heldWallets(userId) }),
@@ -372,11 +375,10 @@ registerWalletOwners(app, {
   s2s: doorS2s,
   peopleOf: postgresPeopleOf(db.sql),
 });
-registerKeptBackDoor(app, {
-  open: keepers.size > 0,
+registerSigningDoor(app, {
   secret: env.INTERNAL_SERVICE_SECRET,
   ...(doorS2s ? { s2s: doorS2s } : {}),
-  keptBack: protectedAccountUses.keptBack,
+  staysHere: whilePaused({ pauses, keeperOn: (chainId) => keepers.get(chainId), keptBack: protectedAccountUses.keptBack }),
 });
 
 await app.register(fastifyTRPCPlugin, {

@@ -54,6 +54,18 @@
       "reason": "only tests load it, and it isn't named *.test.ts because its tests share it: the test dollars have to be the very code that the local stack puts on its chain, and a copy could differ from it"
     },
     {
+      "rule": "B-sql",
+      "file": "packages/money-judge/src/bank/day.ts",
+      "detail": "queries bank.*",
+      "reason": "a test tool that no service loads: it plays random days against a bank it started itself, on an empty database of its own, and turns that bank's clock a day on"
+    },
+    {
+      "rule": "B-reads",
+      "file": "packages/money-judge/src/bank/town.ts",
+      "detail": "reads svc-bank from disk",
+      "reason": "a test tool that no service loads: it looks at which steps the bank it is about to start knows, so that one judge can play older and newer builds"
+    },
+    {
       "rule": "R-host",
       "file": "packages/config/src/beta-posture.ts",
       "reason": "names it to refuse it: a beta that points at a mainnet host does not start"

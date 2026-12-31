@@ -5,7 +5,22 @@ import { buysWith } from '../../base/free-in';
 import { boughtGain, dayGainOf, gainOf, madeBy } from '../../base/made';
 import { dec } from '../../../data/decimal';
 import { sidesOf } from '../moves/coin-figures';
+import { sweep } from '../left-behind';
 import { moneyPages, type Page } from './pages.testkit';
+
+/** A browser that keeps what it is given, and that a sign-out goes through as through the real one. */
+function browserKeeps(): Record<string, string> {
+  const all: Record<string, string> = {};
+  const hidden = (value: unknown) => ({ value, enumerable: false });
+  Object.defineProperties(all, {
+    getItem: hidden((key: string) => (Object.hasOwn(all, key) ? all[key] : null)),
+    setItem: hidden((key: string, text: string) => void (all[key] = text)),
+    removeItem: hidden((key: string) => void delete all[key]),
+  });
+  vi.stubGlobal('localStorage', all);
+  onTestFinished(() => void vi.unstubAllGlobals());
+  return all;
+}
 
 /** The services as two people see them. Each answer is under the key it was asked with, as in the real one. */
 const w = (() => {
@@ -3265,6 +3280,17 @@ describe('dollars in savings', () => {
       }
     },
   );
+  // Catches: $500 counted twice for as long as the wallet is read as before, because the network took more than two minutes for the move.
+  it('counts a move once that lands minutes after it was decided', async () => {
+    const { said, all, wallet } = await opens(says('0'), '1000');
+    const slow = (state: string): Row => ({ ...move('in', state), at: new Date(Date.now() - 125_000).toISOString() });
+    said.set(says('0', slow('sending')));
+    expect(all()).toBe('2000');
+    said.set(says('800', slow('arrived')));
+    expect(all()).toBe('2000');
+    wallet.set(lies('200'));
+    expect(all()).toBe('2000');
+  });
   // Catches: savings that nobody can read for a minute, shown as money that is gone.
   it('keeps them in the total while they can’t be read, and says so on a page that opens then', async () => {
     const { said, all, money } = await opens(says('800'), '200');
@@ -3309,6 +3335,21 @@ describe('dollars in savings', () => {
     }
     said.set(says('800'));
     expect(all()).toBe('2000');
+  });
+  // Catches: $800 less than they have and not a word about it, after a sign-out while the savings are away: their service isn't in the list of rooms then.
+  it.each([
+    ['who has some', says('800'), ['savings']],
+    ['who had none', { ...says('0'), value: overviews.off }, []],
+  ])('after a sign-out and while their service is away, tells it only to somebody %s', async (_who, first, gaps) => {
+    const browser = browserKeeps();
+    await opens(first, '200');
+    sweep('ann');
+    sweep(null);
+    expect(JSON.stringify(browser)).not.toMatch(/0x/);
+    reload();
+    account('0xann', 'ann', '1000');
+    (await load('./savings')).joinsSavings({ runs: w.store(false), said: w.store({ is: 'unknown', why: 'away' }) } as never);
+    expect(value<Row[]>((await load('./index')).gaps).map((one) => one.id)).toEqual(gaps);
   });
   // Catches: "Your savings couldn't be read" at every visit of somebody who trades from a wallet of another app, and so can't have any.
   it.each([
@@ -3963,5 +4004,47 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     again.is.set(desk());
     expect(said()).toEqual([]);
     expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1300' } });
+  });
+  // Catches: a total without the wallet for orders and not a word about it, to somebody who signed out and in again while its service was away (#21341).
+  it.each([
+    ['had money there', [desk()], true],
+    ['never had any', [desk({ chainId: 84532 })], false],
+    ['took all of it out', [desk(), desk({ have: { USDC: '0' } })], false],
+  ])('after a sign-out too, says that it can’t be read to somebody who %s, and to nobody else', async (_who, reads, tells) => {
+    const browser = browserKeeps();
+    account('0xann', 'ann', '1000');
+    const before = await orders(reads[0]);
+    const { ownAccount } = await load('./index');
+    for (const one of reads) {
+      before.is.set(one);
+      ownAccount.read();
+    }
+    sweep('ann');
+    sweep(null);
+    // what stays is a yes at most: no address, no amount, no name of a network
+    expect(Object.entries(browser)).toEqual(tells ? [['if.next.orders-at.ann', 'true']] : []);
+    // the sign-in page is opened anew too, and somebody else was here in between
+    for (const who of [null, 'ben', null, 'ann']) sweep(who);
+    reload();
+    const again = await orders({ missing: 'unread', why: '' }, { value: false, at: 1 });
+    const money = await load('./index');
+    const { gapLine } = await load('../../base/total');
+    const said = () => value<Parameters<typeof gapLine>[0][]>(money.gaps).map(gapLine);
+    const line =
+      'Your wallet for orders couldn’t be read. Our service for it doesn’t answer right now. Its money is still in your wallet, and shows here again by itself.';
+    expect(said()).toEqual(tells ? [line] : []);
+    // and the list of rooms itself can be what doesn't answer
+    again.on.set({ missing: 'unread', why: '' });
+    expect(said()).toEqual(tells ? [line] : []);
+    if (!tells) return;
+    again.on.set({ value: true, at: 2 });
+    again.is.set(desk());
+    expect(said()).toEqual([]);
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1300' } });
+    // once it is empty, the yes goes too
+    again.is.set(desk({ have: { USDC: '0' } }));
+    money.ownAccount.read();
+    again.on.set({ value: false, at: 3 });
+    expect(said()).toEqual([]);
   });
 });
