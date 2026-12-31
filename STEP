@@ -1,7 +1,4 @@
-await page.getByRole('button', { name: /^Follow the trend/ }).click();
-await page.waitForTimeout(2000);
-const rb = page.getByRole('button', { name: /Read it back/ });
-if (await rb.isEnabled().catch(()=>false)) await rb.click();
-await page.waitForTimeout(8000);
-await t.snap('readback');
-return (await page.locator('main.lab').innerText()).slice(0,2500) + '\n---\n' + await page.locator('main.lab').getByRole('button').allInnerTexts();
+await page.getByRole('button', { name: /^Yes, test this/ }).click();
+await page.waitForTimeout(45000);
+await t.snap('result');
+return (await page.locator('main.lab').innerText()).slice(0,5000) + '\n---\n' + (await page.locator('main.lab').getByRole('button').allInnerTexts()).join(' | ');
