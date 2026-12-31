@@ -1,5 +1,7 @@
 page.setDefaultTimeout(8000);
 const read = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.locator('.lab-next button', { hasText: 'TAO' }).click(); await page.waitForTimeout(15000);
-await t.snap('l-loses'); const y = await read(); const i = y.indexOf('If you test this one'); print('LOSES:', i < 0 ? 'no question ' + y.slice(y.indexOf('New idea')).slice(0,300) : y.slice(Math.max(0, i - 500), i + 250));
-print('offer shown:', await page.getByRole('button', { name: /^Let it trade/ }).count());
+await page.getByRole('button', { name: 'New idea' }).click(); await page.waitForTimeout(2500);
+await page.locator('textarea').first().fill("Buy BTC on the 1 hour chart when the 14 RSI falls below 25, sell when it rises above 60, stop at 7%"); await page.waitForTimeout(1000);
+await page.getByRole('button', { name: 'Read it back to me' }).click(); await page.waitForTimeout(4000);
+await t.snap('l-days'); let y = await read(); print(y.slice(y.indexOf('With what')).slice(0,400));
+print((await page.locator('button:visible, [role=tab]:visible, input:visible, select:visible').evaluateAll((a) => a.map((e) => (e.innerText || e.getAttribute('aria-label') || e.type || '').replace(/\n/g,' ').slice(0,40)))).join(' ; '));
