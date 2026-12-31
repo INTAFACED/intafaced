@@ -388,15 +388,15 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   const asWalk = (rooms, options) => rooms.map((one) => keep(one, options()));
   const rooms = all.filter(edge);
   const beta = await begins(rooms, asBeta);
-  assert.deepEqual(beta.started.sort(), [4037, 4038, 4061]);
+  assert.deepEqual(beta.started.sort(), [4037, 4038, 4061, 4064]);
   assert.deepEqual(
     beta.prepared.sort(),
-    ['svc_follow', 'svc_personal_pay', 'svc_strategy_lab'],
+    ['svc_follow', 'svc_get_paid', 'svc_personal_pay', 'svc_strategy_lab'],
     'no build, no role and no tables for one that waits',
   );
   assert.deepEqual((await begins(rooms, asWalk)).started.sort(), [4037, 4038, 4039, 4061, 4062, 4064, 4067]);
-  assert.deepEqual(Object.keys(edgeRooms('on', rooms)).sort(), ['FOLLOW_URL', 'LAB_URL', 'PERSONAL_PAY_URL']);
-  assert.deepEqual(Object.keys(edgeRooms('on')).sort(), ['FOLLOW_URL', 'LAB_URL', 'ONCHAIN_DESK_URL', 'PERSONAL_PAY_URL']);
+  assert.deepEqual(Object.keys(edgeRooms('on', rooms)).sort(), ['FOLLOW_URL', 'GET_PAID_URL', 'LAB_URL', 'PERSONAL_PAY_URL']);
+  assert.deepEqual(Object.keys(edgeRooms('on')).sort(), ['FOLLOW_URL', 'GET_PAID_URL', 'LAB_URL', 'ONCHAIN_DESK_URL', 'PERSONAL_PAY_URL']);
   assert.equal(Object.keys(edgeRooms('all')).length, 7);
   assert.deepEqual(edgeRooms(undefined), {}, 'an ordinary stack has none');
   // The word is all there is to it.
