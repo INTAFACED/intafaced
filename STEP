@@ -1,27 +1,24 @@
-const charts = async () => page.evaluate(() => [...document.querySelectorAll('.desk.boxes [data-menu^="chart"]')].map((m) => m.dataset.menu).sort()
-  .map((id) => id + '=' + (document.querySelector('.desk.boxes [data-pick="' + id + '"] b')?.textContent ?? '?')).join(' '));
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
-await t.settle();
-await page.locator('[data-menu="chart3"]').waitFor({ timeout: 30000 });
-await page.waitForTimeout(4000);
-const first = await charts();
-print('before: ' + first);
-await t.snap('1-before');
-let wrong = 0;
-for (const id of ['chart2', 'chart3']) {
-  const was = await charts();
-  await page.locator('.desk.boxes [data-menu="' + id + '"]').click();
-  const [win] = await Promise.all([page.waitForEvent('popup', { timeout: 15000 }), page.getByRole('button', { name: /^Own window/ }).filter({ visible: true }).last().click()]);
-  await page.waitForFunction((x) => !document.querySelector('.desk.boxes [data-menu="' + x + '"]'), id, { timeout: 15000, polling: 100 });
-  await page.waitForTimeout(1500);
-  print(id + ' out, on the desk: ' + (await charts()) + ' | in its window: ' + (await win.title()));
-  await t.snap('2-' + id + '-out');
-  await win.evaluate(() => window.close()).catch(() => {});
-  await page.waitForFunction((x) => !!document.querySelector('.desk.boxes [data-menu="' + x + '"]'), id, { timeout: 15000, polling: 100 });
-  await page.waitForTimeout(1500);
-  const now = await charts();
-  print(id + ' home: ' + now + (now === was ? '  SAME AS BEFORE' : '  CHANGED'));
-  if (now !== was) wrong++;
-  await t.snap('3-' + id + '-home');
-}
-print(wrong ? 'RESULT: markets changed ' + wrong + ' of 2 times' : 'RESULT: both small charts kept their markets, 2 of 2');
+const cdp = await page.context().newCDPSession(page); await cdp.send('Network.enable');
+const last = new Map(); let bad = 0, seqGap = 0; const seq = new Map(); let snaps = 0;
+cdp.on('Network.webSocketFrameReceived', (e) => { let m; try { m = JSON.parse(e.response.payloadData); } catch { return; }
+  if (m.ch === 'marks' && m.data?.marks) for (const [s, v] of Object.entries(m.data.marks)) last.set(s, v);
+  if (m.ch === 'book' && m.data) { if (m.data.type === 'snapshot') { snaps++; seq.set(m.market, m.data.sequence); } else if (m.data.type === 'delta') { if (seq.get(m.market) !== m.data.fromSequence) seqGap++; seq.set(m.market, m.data.sequence); } } });
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page);
+await page.evaluate(() => { let hid = false; Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hid ? 'hidden' : 'visible') }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => hid }); window.__h = (h) => { hid = h; document.dispatchEvent(new Event('visibilitychange')); }; });
+const same = async (when) => {
+  // A row may be one message behind for a moment, so it has to agree within 1.5 s.
+  let off = [], rows = 0;
+  for (let i = 0; i < 15; i++) { const shown = await page.evaluate(() => [...document.querySelectorAll('button.watchrow')].map((r) => [r.dataset.goes.slice(5), r.children[2]?.innerText.replace(/,/g, ''), !!r.querySelector('.past')]));
+    rows = shown.filter(([s]) => last.has(s)).length; off = shown.filter(([s, p]) => last.has(s) && Math.abs(+p - +last.get(s)) > +last.get(s) * 6e-5); if (!off.length && rows) break; await page.waitForTimeout(100); }
+  if (off.length || !rows) bad++; print(when, `${rows} prices compared, ${off.length} differ`, JSON.stringify(off.slice(0, 4).map(([s, p]) => [s, p, last.get(s)])));
+};
+const past = () => page.locator('button.watchrow .past').count();
+await page.waitForTimeout(4000); await same('at rest');
+for (const s of [3, 8]) { await page.evaluate(() => __h(true)); await page.waitForTimeout(s * 1000); await page.evaluate(() => __h(false)); await page.locator('button.watchrow', { hasText: s === 3 ? /^ETH/ : /^BTC/ }).first().click(); await same(`back after ${s} s, with a press`); }
+await page.context().setOffline(true); await page.waitForTimeout(3000); const o1 = await past(); let o2 = o1; for (let i = 0; i < 45 && !(o2 = await past()); i++) await page.waitForTimeout(1000); await t.snap('offline');
+await page.context().setOffline(false); for (let i = 0; i < 100 && (await past()); i++) await page.waitForTimeout(100);
+print('offline: rows marked old', o1, 'then', o2, 'after the line came back', await past()); await page.waitForTimeout(1500); await same('after the line came back');
+print('book: snapshots', snaps, 'gaps in the sequence', seqGap);
+const fits = page.locator('.fits tbody tr').filter({ has: page.locator('button:enabled') }); const n = await fits.count(); print('What fits rows ready', n);
+if (n) { const row = fits.nth(1); print(await row.innerText().then((x) => x.replace(/\s+/g, ' '))); await row.locator('button').last().click(); await page.waitForTimeout(1500); const f = page.getByRole('form', { name: /^Order for / }).first(); print('ticket', (await f.innerText()).replace(/\s+/g, ' ').slice(0, 900)); await t.snap('fits'); }
+print('bad', bad); if (bad) throw new Error('a price on the screen was not the newest');
