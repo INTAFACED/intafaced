@@ -1,7 +1,7 @@
 const desk = await open();
 const p = desk.page;
-await p.goto(new URL('/desk', p.url()).href);
-await t.ask('Add Scanner');
+await p.goto(new URL('/trade/futures?symbol=BTC-PERP', p.url()).href);
+await p.waitForTimeout(3000); await t.ask('Add Scanner'); await desk.snap('asked');
 await p.keyboard.press('Enter');
 const box = p.locator('.scanner').first();
 await box.waitFor({ timeout: 20000 });
