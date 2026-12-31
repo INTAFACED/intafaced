@@ -1469,6 +1469,34 @@ fn a_larger_bill_to_somebody_new_leaves_a_day_after_it_was_set_up() {
 }
 
 #[test]
+fn a_bill_set_up_right_before_midnight_still_leaves_when_it_was_said_to() {
+    let Some(db) = db() else { return };
+    let b = bill_bank(&db);
+    let p = b.door.partner().partner.as_ref().unwrap();
+    p.lock()
+        .book
+        .add(&AccountRef::main(ADA, "USDC"), amt("9000"))
+        .unwrap();
+    set_now("2026-11-17T23:59:50Z");
+    let body = RENT
+        .replace("\"50\"", "\"1200\"")
+        .replace("2026-11-20", "2026-11-18");
+    let saved = call(&b, ADA, "payYourself.bill", &body).ok();
+    assert_eq!(
+        field(&saved, "leavesAt"),
+        Json::str("2026-11-18T23:59:50.000Z")
+    );
+    let paid = |at: &str| {
+        set_now(at);
+        tick_bills(&b);
+        p.lock().book.amount(&payouts_account("USDC"))
+    };
+    assert_eq!(paid("2026-11-18T23:59:45Z"), amt("0"));
+    // Its day has just closed. It goes all the same, as the person was told.
+    assert_eq!(paid("2026-11-19T00:00:05Z"), amt("1200"));
+}
+
+#[test]
 fn rent_survives_a_losing_week_a_new_phone_a_bank_outage_a_restart_and_a_lost_receipt() {
     let Some(db) = db() else { return };
     set_now("2026-11-17T10:00:00Z");

@@ -3,7 +3,9 @@
 use super::{Deps, Refusal, amount_of, at, in_tx, pg, text, validation, with};
 use crate::automations::new_payee;
 use crate::door::Ctx;
-use crate::partner::{AccountRef, MoveRequest, custody::Held, door::fits_a_day, payouts_account};
+use crate::partner::{
+    AccountRef, MoveRequest, NEW_PAYEE_WAIT_MS, custody::Held, door::fits_a_day, payouts_account,
+};
 use crate::transfers::ports::assert_security_lock_open;
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount};
@@ -227,21 +229,25 @@ fn step(d: &Deps<'_>, id: &str, user: &str, cancel: bool) -> Result<Bill, Refusa
         // Never collect a later deposit or pay a reserve after that. A release
         // only returns this owner's own money and still reconciles a prior payment.
         let now = d.now();
-        let release =
-            cancel || bill.stage == "cancelling" || now.0 >= bill.due.0.saturating_add(DAY);
+        // A bill set up right before midnight may only leave as its day closes. It gets an hour from then.
+        let closes = (bill.due.0.saturating_add(DAY))
+            .max(bill.set_up.0.saturating_add(NEW_PAYEE_WAIT_MS + 3_600_000));
+        let release = cancel || bill.stage == "cancelling" || now.0 >= closes;
         // Somebody never paid before gets a larger bill a day after it was set up, at the earliest.
-        let held_back = !release
-            && bill.stage == "reserved"
-            && bill.due.0 <= now.0
-            && new_payee::let_go(tx, id, now)?.is_some();
-        if !held_back {
+        let held_back = if !release && bill.stage == "reserved" && bill.due.0 <= now.0 {
+            new_payee::let_go(tx, id, now)?
+        } else {
+            None
+        };
+        if held_back.is_none() {
             let _pending = bill.advance(d, &bank, now, release);
         }
         // A lost reply is recovered by the same partner key. Back off to give the next bill its turn.
         let next = if bill.stage == "reserved" && bill.due.0 > now.0 {
             bill.due.0
         } else {
-            now.0.saturating_add(30_000)
+            let soon = now.0.saturating_add(30_000);
+            held_back.map_or(soon, |free| soon.min(free.0))
         };
         tx.execute(&format!("UPDATE bank.dated_bills SET stage=$2,receipt=$3,retry_at={} WHERE id=$1::text::uuid",at("$4")),&[&id,&bill.stage,&bill.receipt,&next]).map_err(|e|pg(&e))?;
         Ok(bill)

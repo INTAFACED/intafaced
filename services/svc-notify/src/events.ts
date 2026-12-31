@@ -644,7 +644,7 @@ export async function subscribeNotificationEvents(
             assetId: payload.assetId,
             leavesAt: payload.leavesAt.slice(0, 16).replace('T', ' '),
           },
-          href: '/money/activity?tab=transfers',
+          href: '/money',
           severity: 'action',
           sourceSubject: billToNewPayee.subject,
           sourceIdempotencyKey: `${payload.billId}:${payload.leavesAt}`,

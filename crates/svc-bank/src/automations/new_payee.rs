@@ -148,7 +148,7 @@ pub(crate) fn tell(d: &Deps<'_>, only: Option<&str>) -> Result<(), Refusal> {
     let rows = with(d.store(), |c| {
         c.query(
             "SELECT id::text,label,floor(extract(epoch from due_at)*1000)::int8 FROM bank.dated_bills \
-             WHERE NOT told AND ($1::text IS NULL OR id=$1::text::uuid) ORDER BY set_up_at LIMIT 50",
+             WHERE NOT told AND ($1::text IS NULL OR id=$1::text::uuid) ORDER BY set_up_at,due_at LIMIT 50",
             &[&only],
         )
         .map_err(|e| pg(&e))
@@ -159,6 +159,15 @@ pub(crate) fn tell(d: &Deps<'_>, only: Option<&str>) -> Result<(), Refusal> {
             let Some(bill) = read(c, &id)? else {
                 return Ok(());
             };
+            let told = c
+                .query_one(
+                    "SELECT told FROM bank.dated_bills WHERE id=$1::text::uuid",
+                    &[&id],
+                )
+                .map_err(|e| pg(&e))?;
+            if told.get(0) {
+                return Ok(());
+            }
             if beyond_free(c, &id)? {
                 let day = Instant(due.max(bill.free_at.saturating_sub(NEW_PAYEE_WAIT_MS)));
                 let leaves = verdict(c, &id, &bill, day)?.0.unwrap_or(day);
@@ -173,8 +182,10 @@ pub(crate) fn tell(d: &Deps<'_>, only: Option<&str>) -> Result<(), Refusal> {
                     })
                     .map_err(Refusal::Other)?;
             }
+            // Every date of one plan was set up in the same moment. One notice, for the first of them, is enough.
             c.execute(
-                "UPDATE bank.dated_bills SET told=true WHERE id=$1::text::uuid",
+                "UPDATE bank.dated_bills b SET told=true FROM bank.dated_bills a WHERE a.id=$1::text::uuid AND (b.id=a.id \
+                 OR (b.bank_routed AND a.bank_routed AND b.user_id=a.user_id AND b.payee=a.payee AND b.set_up_at=a.set_up_at))",
                 &[&id],
             )
             .map(|_| ())

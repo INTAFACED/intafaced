@@ -334,4 +334,25 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     };
     assert!(sent(&moved_id));
     assert!(!sent(&text(&second, "id")));
+
+    // A monthly payment to somebody new is one notice, not one for every date.
+    let before = k.bus.sent().len();
+    let month = Json::obj([
+        ("id", Json::str(uuid())),
+        ("payee", Json::str(&payee)),
+        ("minor", Json::str("64000")),
+        ("currency", Json::str("GBP")),
+        ("fee", Json::str("0")),
+        ("debit", Json::str(quote("64000"))),
+        ("cadence", Json::str("monthly")),
+        ("times", Json::str("3")),
+        ("source", Json::str("new")),
+        (
+            "firstMs",
+            Json::str((k.door.now().0 + 20 * 86_400_000).to_string()),
+        ),
+    ]);
+    call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &month).ok();
+    k.door.run_bank_orders().unwrap();
+    assert_eq!(k.bus.sent().len(), before + 1);
 }
