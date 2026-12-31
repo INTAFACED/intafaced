@@ -1322,10 +1322,41 @@
     align-items: flex-start;
   }
 }
+/* While a payment waits for a yes or a no, it has the place beside the headline to itself, as it has during a freeze. */
+.you.room .y-hero:has(> .y-left-over) > .y-far {
+  display: none;
+}
+.you .y-left-over .y-row-acts {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  max-width: 60%;
+  & small {
+    white-space: normal;
+    text-wrap: pretty;
+  }
+}
 .you.phone .y-left-over {
   overflow: visible;
   & .y-row .name small {
     margin-left: 0;
+  }
+  /* Two answers stand under what they answer, each as wide as a thumb. */
+  & .y-row:has(.press + .press) {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    padding-bottom: 8px;
+    & .y-row-acts {
+      flex: 1 0 100%;
+      max-width: none;
+      padding-left: 32px;
+    }
+    & .press {
+      flex: 1;
+      justify-content: center;
+    }
+    & small[role='alert'] {
+      flex: 1 0 100%;
+    }
   }
 }
 .sh-body.you > .y-left-over {

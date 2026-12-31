@@ -162,6 +162,15 @@ export function Refused({ now, goes }: { now: CardsNow; goes(page: Page): void }
     refill = useRefill(one?.amount ?? '0', now.reportLost ? null : (now.report?.spending ?? null));
   if (!one || one.state !== 'refused' || one.id === seen || Date.now() - one.at > 30 * 60_000) return null;
   const card = now.card!,
+    available = now.report?.available,
+    funded =
+      card.status === 'frozen'
+        ? 'The money is in Spending. This card is still frozen.'
+        : card.status !== 'active'
+          ? 'The money is in Spending. This card can’t pay.'
+          : available != null && cmp(available, one.amount) >= 0
+            ? 'There is enough in Spending now. Try again at the shop.'
+            : 'The money is in Spending. Check what this card can spend before trying again.',
     done =
       one.repair === 'limit'
         ? cmp(card.perAuthorizationLimit, one.amount) >= 0
@@ -180,7 +189,7 @@ export function Refused({ now, goes }: { now: CardsNow; goes(page: Page): void }
             ? one.repair === 'limit'
               ? 'The limit changed. Check what this card can spend before trying again.'
               : one.repair === 'fund'
-                ? 'There is enough in Spending now. Try again at the shop.'
+                ? funded
                 : 'The card is unfrozen. Check what it can spend before trying again.'
             : one.repair === 'fund' && refill?.is === 'coming'
               ? refill.words

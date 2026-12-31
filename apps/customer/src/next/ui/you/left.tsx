@@ -65,6 +65,8 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { bankAway: boolea
     moves = useLive((all && plug.money?.moves) || NOT_YET),
     bills = useLive(plug.payPlan ?? NOT_YET),
     trades = useLive((all && plug.positions) || NOT_YET),
+    places = useLive((all && plug.money?.places) || NOT_YET),
+    owes = 'value' in places ? places.value.flatMap((p) => p.stuck).find((s) => s.why === 'loan') : undefined,
     here = useLive((all && plug.protected?.here) || NOT_YET),
     kept = useLive((all && plug.protected?.accounts) || NOT_YET),
     alone = useLive((frozen && plug.alone?.now) || NOT_YET),
@@ -101,6 +103,7 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { bankAway: boolea
       // Only where it is offered: nobody hears of protected money who can't have any.
       kept: all && 'value' in here && here.value ? kept : undefined,
       savings: frozen && savings.offered !== false ? saved : undefined,
+      loan: owes && { is: 'known', value: owes.amount.replace(/^-/, ''), at: 0 },
     },
     frozen,
   );

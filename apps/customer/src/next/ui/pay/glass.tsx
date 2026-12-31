@@ -1,9 +1,9 @@
 /** Paying people on the Mac: the same form, review and pages as on the phone, in the hand of the Money room and in the sheet over any other room. */
-import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayDraft } from '../../plug/pay.ts';
-import { Sign, useOpen, usePlug, useStep, type Step } from '../columns/kit.tsx';
+import { HouseIs, Sign, useOpen, usePlug, useStep, type Step } from '../columns/kit.tsx';
 import { useOn } from '../columns/kept.ts';
 import { pressedEnter, useMeant } from '../columns/meant.ts';
 import { plainly, useNumber } from '../columns/number.ts';
@@ -31,6 +31,7 @@ import {
 } from './acts.ts';
 import { LINK_DAYS, MOST_TIMES, usePayForm, type PayAsked, type PayForm as Form } from './form.ts';
 import type { PayWay } from '../../base/pay-said.ts';
+import { letThemGo } from '../../base/stopped.ts';
 import {
   answerOf,
   at as nameOf,
@@ -91,6 +92,7 @@ export function GlassPay({
 }): JSX.Element {
   const f = usePayForm(asked),
     plug = usePlug(),
+    { leave } = useContext(HouseIs),
     open = useOpen(),
     wallet = useStep('wallet'),
     lack = useLack(f.short),
@@ -128,7 +130,7 @@ export function GlassPay({
   };
   const stops = f.bad?.weight === 'stops',
     off = asking || (f.way === 'pay' ? !f.draft : !f.request),
-    step = f.way === 'pay' && !f.missing ? (wallet ?? bring) : undefined,
+    step = f.byThem ? letThemGo(leave) : f.way === 'pay' && !f.missing ? (wallet ?? bring) : undefined,
     enter = (e: React.KeyboardEvent): void => {
       if (pressedEnter(e) && !off && !step) press();
     };
@@ -144,6 +146,7 @@ export function GlassPay({
           To an address
         </button>
       </div>
+      {f.stopped ? <p className="m-warn">{f.bad?.words}</p> : null}
       <div className={`m-amount${stops && f.bad?.field === 'amount' ? ' wrong' : ''}`}>
         <label>
           <span>{f.way === 'split' ? 'The whole bill' : f.way === 'ask' ? 'You ask for' : f.link ? 'In the link' : 'They get'}</span>
@@ -179,7 +182,7 @@ export function GlassPay({
         />
       </label>
       {f.way === 'pay' && !f.link ? <Often f={f} /> : null}
-      {f.bad && !(f.who[0]?.noWallet && f.bad.field === 'to') ? (
+      {f.bad && !f.stopped && !(f.who[0]?.noWallet && f.bad.field === 'to') ? (
         // Where the way to bring it stands right under this, a room that shows what the wallet has over the form needn't say it again (`has`).
         <p className={`${stops && !onItsWay ? 'm-warn' : 'm-note'}${lack !== null && bring && !onItsWay ? ' has' : ''}`}>
           {onItsWay ?? f.bad.words}

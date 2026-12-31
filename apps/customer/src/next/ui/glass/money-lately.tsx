@@ -1,6 +1,6 @@
 /** Under the picture: what moved lately, line by line, what every month did, and what trading costs. */
 import { add, isZero, neg } from '../../base/dec.ts';
-import { coinFill, fillPrice } from '../../base/activity-amounts.ts';
+import { coinFill, fillPrice, isUnderway } from '../../base/activity-amounts.ts';
 import { short } from '../../base/format.ts';
 import { useMemo, useState, type JSX, type ReactNode } from 'react';
 import type { Dec } from '../../plug.ts';
@@ -119,7 +119,7 @@ export function Lately(): JSX.Element {
                 ) : (
                   <>
                     {brief(l.words)}
-                    {l.state === 'on its way' && !/on its way/i.test(l.words) ? <small>on its way</small> : null}
+                    {isUnderway(l) ? <small>on its way</small> : null}
                     {w / cols > 520 && l.more ? <small>{plain(l.more)}</small> : null}
                   </>
                 )}

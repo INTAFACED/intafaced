@@ -1,6 +1,16 @@
 import { z } from 'zod';
 import { defineProcedure } from '@intafaced/contracts/procedure';
-import { amountSchema, fillSchema, idSchema, overviewSchema, planSchema, signatureSchema, signedSchema, toSignSchema } from './schemas.js';
+import {
+  amountSchema,
+  daySchema,
+  fillSchema,
+  idSchema,
+  overviewSchema,
+  planSchema,
+  signatureSchema,
+  signedSchema,
+  toSignSchema,
+} from './schemas.js';
 
 /** Behind the front door's `/api/savings`. Every call is one signed-in person's; what isn't theirs answers `not_found`. */
 const base = { service: 'svc-savings', transport: 'http', access: { caller: 'signedIn' } } as const;
@@ -20,6 +30,17 @@ export const SAVINGS_READ = defineProcedure({
   path: '/v1/overview',
   refusals: WHO,
   output: overviewSchema,
+});
+
+/** What lay in the wallet and in savings as a day began and as it ended. `day`: `2026-12-31`, by the clock of UTC. */
+export const SAVINGS_DAY = defineProcedure({
+  ...base,
+  name: 'savings.days.read',
+  method: 'GET',
+  path: '/v1/days/:day',
+  params: z.object({ day: z.string() }),
+  refusals: { ...WHO, 'savings.input_invalid': 'BAD_REQUEST' },
+  output: daySchema,
 });
 
 /** What there is to sign for it to be switched on, or for another level. Nothing changes before it is signed. */

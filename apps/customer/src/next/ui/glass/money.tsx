@@ -306,6 +306,7 @@ const SHORT: Readonly<Record<string, string>> = {
   'Free in trading': 'Free',
   'Dollars in trading': 'Dollars',
   'Coins in trading': 'Coins',
+  'Coins less your loan': 'Coins less loan',
   'Behind your trades': 'Trades',
   'Behind your orders': 'Orders',
 };
@@ -356,12 +357,18 @@ function useSlices(): readonly Slice[] {
         to: { k: 'pay' },
       });
   }
-  for (const p of places)
-    for (const x of byName && p.where === 'wallet' ? byName.stuck : p.stuck)
+  for (const p of places) {
+    // What is owed is no part of a whole, so in the bar it is taken off the coins that stand behind it.
+    const loan = p.stuck.find((x) => x.why === 'loan');
+    for (const x of byName && p.where === 'wallet' ? byName.stuck : p.stuck) {
+      if (x === loan) continue;
+      const less = loan && x.why === 'coins';
       all.push({
         id: `${p.where}-${x.why}-${x.words}`,
-        name: heldName(byName && p.where === 'wallet' ? { mayLeave: byName.amount } : p, x) ?? ALL[p.where],
-        amount: x.amount,
+        name: less
+          ? 'Coins less your loan'
+          : (heldName(byName && p.where === 'wallet' ? { mayLeave: byName.amount } : p, x) ?? ALL[p.where]),
+        amount: less ? add(x.amount, loan.amount) : x.amount,
         is: 'held',
         ...(p.where === 'orders' ? { stays: true as const } : {}),
         ...(p.where === 'savings' ? { earns: true as const } : {}),
@@ -369,6 +376,8 @@ function useSlices(): readonly Slice[] {
         words: x.words,
         to: placePage(p.where),
       });
+    }
+  }
   holdings
     .filter((h) => h.onItsWay && h.value)
     .forEach((h, i) => {
@@ -386,12 +395,13 @@ function useSlices(): readonly Slice[] {
   return all.filter((x) => toPixel(x.amount) >= CENT);
 }
 const SAYS = { held: 'held', earns: 'earns', way: 'coming', stays: 'stays there' } as const,
-  says = ({ is, was, leaves, byName, stays, earns }: Slice, brief: boolean): string =>
+  /** `kept`: their limit or a stop holds it back from others, and between their own places it moves. */
+  says = ({ is, was, leaves, byName, stays, earns }: Slice, brief: boolean, kept: boolean): string =>
     is !== 'free'
       ? SAYS[stays ? 'stays' : earns ? 'earns' : is]
       : byName
-        ? `${leaves ? `${cash(leaves)} ` : ''}${brief ? 'by name' : 'can be paid by name'}`
-        : `${leaves ? `${cash(leaves)} ` : ''}${was ? 'could' : 'can'} ${brief ? 'go' : 'leave'}`;
+        ? `${leaves ? `${cash(leaves)} ` : ''}${brief || kept ? 'by name' : 'can be paid by name'}`
+        : `${leaves ? `${cash(leaves)} ` : ''}${was ? 'could' : 'can'} ${kept && !was ? 'move' : brief ? 'go' : 'leave'}`;
 /** The sum, and one bar of all of it: first what can leave now, then what is held and by what. */
 function Total(): JSX.Element {
   const plug = usePlug(),
@@ -441,16 +451,23 @@ function Total(): JSX.Element {
               ? ' '
               : may
                 ? may.now
-                  ? byName
+                  ? may.kept
                     ? cmp(may.amount, '0') > 0
-                      ? `${cash(may.amount)} can leave now, ${cash(byName.amount)} more by name`
-                      : `${cash(byName.amount)} of it can be paid by name now`
-                    : `${cash(may.amount)} of it can leave now`
+                      ? `${cash(may.amount)} of it can move between your own places now`
+                      : byName && cmp(may.kept.left, '0') > 0
+                        ? `${cash(may.kept.left)} of it can be paid by name now`
+                        : ' '
+                    : byName
+                      ? cmp(may.amount, '0') > 0
+                        ? `${cash(may.amount)} can leave now, ${cash(byName.amount)} more by name`
+                        : `${cash(byName.amount)} of it can be paid by name now`
+                      : `${cash(may.amount)} of it can leave now`
                   : `${may.label}: ${cash(may.amount)}`
                 : a && !a.everything
                   ? 'The sum can’t be shown here yet.'
                   : ' ')}
         </p>
+        {may?.kept && !had && !why ? <p className="m-kept">{may.kept.words}</p> : null}
         {beside ? <p>{beside}</p> : null}
         {unread.length > 1 ? (
           <p>
@@ -483,9 +500,9 @@ function Total(): JSX.Element {
                   {x.aside ? 'not counted' : <em className="share">{share(x)}</em>}
                   <em className="whole">
                     {x.aside ? ', ' : ''}
-                    {says(x, false)}
+                    {says(x, false, !!may?.kept)}
                   </em>
-                  <em className="brief">{x.aside ? '' : says(x, true)}</em>
+                  <em className="brief">{x.aside ? '' : says(x, true, !!may?.kept)}</em>
                 </small>
               </button>
             ))}

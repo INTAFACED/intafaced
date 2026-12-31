@@ -122,45 +122,52 @@ export interface Elsewhere {
   readonly units: bigint;
   readonly back: bigint;
   readonly at: string;
+  /** The last moment at which it can still go. Left out: it went at `at`. */
+  readonly until?: string;
 }
-/** It counts from `at` on, for a day. There is no midnight: around one, twice the limit could leave in a minute. */
+/** It goes once, at any moment from `at` to `last`, and nobody but the network knows at which. Both are the same for what has gone. */
 export interface Counted {
   readonly at: number;
+  readonly last: number;
   readonly units: bigint;
 }
-/** Also what is agreed to and only begins later. */
+/** Until when it counts: a day after the last moment at which it can have gone. There is no midnight: around one, twice the limit could leave in a minute. */
+const overAt = ({ last }: Counted): number => last + DAY_MS;
+/** Also what is agreed to and only begins later. The first to be over comes first. */
 const notOver = (all: readonly Counted[], now: number): Counted[] =>
-  all.filter(({ at, units }) => at > now - DAY_MS && units > 0n).sort((a, b) => a.at - b.at);
+  all.filter((one) => overAt(one) > now && one.units > 0n).sort((a, b) => a.last - b.last);
 const beside = (elsewhere: readonly Elsewhere[], which: Elsewhere['counts']): Counted[] =>
-  elsewhere.filter(({ counts }) => counts === which).map(({ at, units, back }) => ({ at: Date.parse(at), units: units - back }));
-const HOUR_MS = 3_600_000;
-/** When a payment that is agreed to at `from` begins. The first of one a day begins when it was made, and signing takes a while: the next is a day after that. */
-const startsAt = (validFrom: string | null, from: number): number => {
-  const says = validFrom === null ? 0 : Date.parse(validFrom);
-  return says > from - HOUR_MS ? says : from;
-};
-/** What left, or can, from the wallet and from Spending. A payment for a later day counts from that day on. What gives money back
- * doesn't count, and what goes into their own savings doesn't either: it is still theirs. */
+  elsewhere
+    .filter(({ counts }) => counts === which)
+    .map(({ at, until, units, back }) => ({ at: Date.parse(at), last: Date.parse(until ?? at), units: units - back }));
+/** When a signed payment can go: the token takes it only after its first second and before its last. */
+export const canGo = ({ validFrom, diesAt }: Pick<Terms, 'validFrom' | 'diesAt'>, now: number): Omit<Counted, 'units'> => ({
+  at: validFrom === null ? now : Math.max(now, Date.parse(validFrom) + 1_000),
+  last: Date.parse(diesAt) - 1_000,
+});
+/** What left, or can, from the wallet and from Spending. What is final counts when it went, and everything else for as long as it can still go. What gives
+ * money back doesn't count, and what goes into their own savings doesn't either: it is still theirs. */
 export function countedOf(kept: readonly Kept[], elsewhere: readonly Elsewhere[], now: number): Counted[] {
   const wallet = kept
     .filter((one) => !released(one) && one.terms.refunds === null && one.room !== 'save')
-    .map((one) => ({
-      at: startsAt(one.terms.validFrom, Date.parse(one.takenAt)),
-      units: one.fact?.units ?? most(one),
-    }));
+    .map((one): Counted => {
+      if (one.end !== 'final' || one.fact === null) return { ...canGo(one.terms, now), units: most(one) };
+      const went = Math.min(now, Number(one.fact.at) * 1000);
+      return { at: went, last: went, units: one.fact.units };
+    });
   return notOver([...wallet, ...beside(elsewhere, 'day')], now);
 }
 export const billsOf = (elsewhere: readonly Elsewhere[], now: number): Counted[] => notOver(beside(elsewhere, 'bill'), now);
-/** In the 24 hours that end at `at`. */
+/** The most that can go in the 24 hours that end at `at`. */
 export const usedBy = (counted: readonly Counted[], at: number): bigint =>
-  sum(counted.filter((one) => one.at <= at && one.at > at - DAY_MS).map(({ units }) => units));
+  sum(counted.filter((one) => one.at <= at && overAt(one) > at).map(({ units }) => units));
 /**
- * The most in any 24 hours that `at` lies in. So nobody gets around their limit with payments that all begin later, and what is agreed to for tonight is
- * kept free until then.
+ * The most in any 24 hours that a payment lies in which can go from `at` to `last`. So nobody gets around their limit with payments that all begin later or
+ * that wait for each other, and what is agreed to for tonight is kept free until then.
  */
-export const usedAround = (counted: readonly Counted[], at: number): bigint =>
+export const usedAround = (counted: readonly Counted[], at: number, last = at): bigint =>
   counted
-    .filter((one) => one.at > at && one.at < at + DAY_MS)
+    .filter((one) => one.at > at && one.at < last + DAY_MS)
     .map((one) => usedBy(counted, one.at))
     .reduce((a, b) => (a > b ? a : b), usedBy(counted, at));
 /** Something that is about to count. `limit` null: there is none. */
@@ -171,20 +178,22 @@ export interface Asking {
   /** It has left already. */
   readonly happened: boolean;
   readonly now: number;
+  /** When it can go. Left out: now, or never. */
+  readonly goes?: Omit<Counted, 'units'>;
 }
 /** From when on so much more fits, if nothing else leaves until then. Null: never, it is more than a whole day. */
 function fitsFrom(limit: bigint, { counted, units, now }: Asking): string | null {
   if (units > limit) return null;
   const fits = (at: number): boolean => usedAround(counted, at) + units <= limit;
-  // Each stops counting a day after it began, and once the last of them has, all of it fits.
-  return new Date([now, ...counted.map((one) => one.at + DAY_MS)].find(fits) ?? now).toISOString();
+  // Once the last of them is over, all of it fits.
+  return new Date([now, ...counted.map(overAt)].find(fits) ?? now).toISOString();
 }
 
 /** Whether so much more may leave Spending. */
 export function takeElsewhere(asking: Asking): DayAnswer {
   const { limit, counted, units, happened } = asking;
   if (limit === null) return { ok: true, limited: false, left: null, again: null };
-  const used = usedAround(counted, asking.now);
+  const used = usedAround(counted, asking.goes?.at ?? asking.now, asking.goes?.last);
   const ok = happened || used + units <= limit;
   const after = limit - used - (ok ? units : 0n);
   return { ok, limited: true, left: toAmount(after > 0n ? after : 0n), again: ok ? null : fitsFrom(limit, asking) };
@@ -199,10 +208,10 @@ export function leftIn(limit: bigint | null, counted: readonly Counted[], now: n
   const left = fits(now);
   const frees: { from: string; amount: string }[] = [];
   let most = left;
-  for (const { at } of counted) {
-    const then = fits(at + DAY_MS);
+  for (const from of counted.map(overAt)) {
+    const then = fits(from);
     if (then <= most) continue;
-    frees.push({ from: new Date(at + DAY_MS).toISOString(), amount: toAmount(then - most) });
+    frees.push({ from: new Date(from).toISOString(), amount: toAmount(then - most) });
     most = then;
   }
   return { limited: true, left: toAmount(left), frees };
@@ -217,7 +226,7 @@ export const wardOf = (said: Said, counted: readonly Counted[], when: When): War
     offSince: said.offSince,
     day: day === null ? null : toAmount(day),
     most: most.day === null ? null : toAmount(most.day),
-    used: toAmount(usedBy(counted, now)),
+    used: toAmount(usedAround(counted, now)),
     left,
     frees,
     next: waits && { day: next === null ? null : toAmount(next), from: waits.from },
@@ -305,9 +314,9 @@ export function decide(asked: Asked): { readonly fresh: readonly Terms[]; readon
   const paying = room === 'save' ? [] : fresh.filter((terms) => terms.refunds === null);
   if (ward.day !== null) {
     const { day, counted } = ward;
-    const more = paying.map(({ validFrom, amount }) => ({ at: startsAt(validFrom, ward.now), units: toUnits(amount) }));
+    const more = paying.map((terms) => ({ ...canGo(terms, ward.now), units: toUnits(terms.amount) }));
     const all = [...counted, ...more];
-    if (more.some(({ at }) => usedAround(all, at) > day)) return { no: 'money.over_day' };
+    if (more.some(({ at, last }) => usedAround(all, at, last) > day)) return { no: 'money.over_day' };
   }
   const now = sum(fresh.filter((terms) => counts(terms, seen.now)).map((terms) => toUnits(terms.amount)));
   // What only goes on a later day is agreed to whatever the wallet has today.

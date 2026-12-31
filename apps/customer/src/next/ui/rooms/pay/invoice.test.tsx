@@ -2,6 +2,7 @@
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import { still } from '../../../base/still.ts';
 import type { BankHome, BankPart, BankPlan } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
@@ -16,6 +17,9 @@ vi.mock('../../glass/hold.tsx', () => ({
   ),
 }));
 
+const partial = <T,>(some: Partial<T>): T => some as T;
+/** A house where nothing is known of the account yet. */
+const bare = partial<House['plug']>({ account: still({ is: 'loading' }), positions: still({ is: 'loading' }) });
 const directory: BankHome['directory'] = [
   { name: 'Test Apartment', account: '0000000001', country: 'US', bank: '000000000', currency: 'USD' },
 ];
@@ -53,7 +57,7 @@ it.each(['directory', 'history', 'unavailable'])(
     const show = async (id: string) =>
       act(async () =>
         root.render(
-          <HouseIs.Provider value={{ plug: {} } as House}>
+          <HouseIs.Provider value={{ plug: bare } as House}>
             <Invoice id={id} engine={{ bank } as PayPart} back={() => undefined} />
           </HouseIs.Provider>,
         ),
@@ -118,7 +122,7 @@ it.each(['now', 'later'])('keeps the review after a refused invoice for %s witho
   try {
     await act(async () =>
       root.render(
-        <HouseIs.Provider value={{ plug: {} } as House}>
+        <HouseIs.Provider value={{ plug: bare } as House}>
           <Invoice id="new" engine={{ bank } as PayPart} back={() => undefined} />
         </HouseIs.Provider>,
       ),
@@ -131,8 +135,12 @@ it.each(['now', 'later'])('keeps the review after a refused invoice for %s witho
     await press('Check account with bank');
     if (when === 'later') await press('Set aside until due day');
     const button = when === 'now' ? 'Hold to pay' : 'Hold to set aside';
-    const before = Date.now();
-    await press(button);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2000);
+    try {
+      await press(button);
+    } finally {
+      clock.mockRestore();
+    }
     expect(host.querySelector('[role="alert"]')?.textContent).toBe(words);
     expect(host.textContent).toContain('Check the transfer');
     expect(host.querySelector('textarea')?.value).toBe(original);
@@ -144,11 +152,54 @@ it.each(['now', 'later'])('keeps the review after a refused invoice for %s witho
     const [plan] = schedule.mock.calls[0]!;
     expect(plan.invoiceDueDay).toBe('2099-01-15');
     if (when === 'later') expect(plan.firstMs).toBe(String(new Date('2099-01-15T00:00:00').getTime()));
-    else {
-      expect(Number(plan.firstMs)).toBeGreaterThanOrEqual(before);
-      expect(Number(plan.firstMs)).toBeLessThanOrEqual(Date.now());
-    }
+    else expect(plan.firstMs).toBe('now');
   } finally {
+    act(() => root.unmount());
+    host.remove();
+  }
+});
+// Catches: "Leaves tomorrow. This is a new recipient." under a payment that a freeze held back and that only they can send now.
+it('names no day for a payment that was missed in a freeze', async () => {
+  const at = Date.now(),
+    order: BankHome['orders'][number] = {
+      id: 'o',
+      plan: 'one',
+      payee: 'p',
+      minor: '300000',
+      debit: '300000',
+      currency: 'USD',
+      fee: '0',
+      cadence: 'once',
+      times: '1',
+      number: '1',
+      reference: 'INV-1',
+      stage: 'reserved',
+      dueMs: String(at - 60_000),
+      leavesMs: String(at + 86_400_000),
+    };
+  for (const [pause, says] of [
+    [undefined, true],
+    [String(at), false],
+  ] as const) {
+    const host = document.body.appendChild(document.createElement('div')),
+      root = createRoot(host),
+      home: BankHome = {
+        directory,
+        invoices: [],
+        payees: [{ id: 'p', name: 'Test Apartment', country: 'US', tail: '0001', currency: 'USD' }],
+        receiving: null,
+        orders: [{ ...order, pause }],
+      },
+      bank: Partial<BankPart> = { home: async () => home };
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={{ plug: bare } as House}>
+          <Invoice engine={{ bank } as PayPart} id="one" back={() => {}} />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(host.textContent.includes('New recipient, so it can leave')).toBe(says);
+    expect(host.textContent.includes('Not paid: your account was frozen.')).toBe(!says);
     act(() => root.unmount());
     host.remove();
   }

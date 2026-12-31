@@ -96,6 +96,7 @@ function guardFor(
         ...(access.tier === undefined ? {} : { tier: access.tier }),
         ...(access.person === undefined ? {} : { person: access.person }),
         ...(access.ownSession === undefined ? {} : { ownSession: access.ownSession }),
+        ...(access.keys === undefined ? {} : { keys: access.keys }),
         ...(access.check === undefined ? {} : { check: checkFor(name, access.check, checks) }),
       });
     case 'anyScope':

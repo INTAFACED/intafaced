@@ -207,9 +207,20 @@ export const links: readonly Link[] = [
 export const linkForMe: Link = linkOf(97, 'open', { from: nina, claimKey: null, can: ['collect'] });
 
 /** Every answer to "what happened with this id?". */
-export const outcomes: Record<'never_came' | 'unsigned' | 'on_its_way' | 'arrived' | 'paid' | 'stopped' | 'link_open', Outcome> = {
+export const outcomes: Record<
+  'never_came' | 'unsigned' | 'refused' | 'on_its_way' | 'arrived' | 'paid' | 'stopped' | 'link_open',
+  Outcome
+> = {
   never_came: { id: id(90), what: null, answer: 'not_paid', final: false, code: null },
   unsigned: { id: id(1), what: 'payment', answer: 'not_paid', final: false, code: null },
+  refused: {
+    id: id(1),
+    what: 'payment',
+    answer: 'not_paid',
+    final: false,
+    code: null,
+    refused: { code: 'personal_pay.over_day', words: 'That is more than can leave in 24 hours. Nothing was sent.' },
+  },
   on_its_way: { id: id(2), what: 'payment', answer: 'not_certain_yet', final: false, code: null },
   arrived: { id: id(3), what: 'payment', answer: 'paid', final: false, code: null },
   paid: { id: id(4), what: 'payment', answer: 'paid', final: true, code: null },

@@ -311,7 +311,7 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     let invoice_with_repeat = |plan: &str,
                                reference: &str,
                                previous: &str,
-                               due_at: i64,
+                               due_at: &str,
                                repeat: Option<&str>,
                                invoice_day: Option<&str>| {
         let mut draft = Json::obj([
@@ -324,7 +324,7 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
             ("cadence", Json::str("once")),
             ("times", Json::str("1")),
             ("source", Json::str("new")),
-            ("firstMs", Json::str(due_at.to_string())),
+            ("firstMs", Json::str(due_at)),
             ("reference", Json::str(reference)),
             ("previousInvoice", Json::str(previous)),
         ]);
@@ -337,7 +337,7 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
         call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &draft)
     };
     let invoice = |plan: &str, reference: &str, previous: &str, due_at: i64| {
-        invoice_with_repeat(plan, reference, previous, due_at, None, None)
+        invoice_with_repeat(plan, reference, previous, &due_at.to_string(), None, None)
     };
     let first_invoice = uuid();
     let received = invoice(&first_invoice, "C-42", "first", now + 86400000).ok();
@@ -370,7 +370,7 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
                 &second_invoice,
                 "C-43",
                 &first_invoice,
-                now + 86400000,
+                &(now + 86400000).to_string(),
                 Some(&first_invoice),
                 None
             )
@@ -384,7 +384,7 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
             &uuid(),
             "C-44",
             &second_invoice,
-            now + 86400001,
+            &(now + 86400001).to_string(),
             Some(&first_invoice),
             None
         )
@@ -406,12 +406,15 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     // One immediate invoice goes through the real service and the test bank's independent book.
     let plan = uuid();
     let reviewed =
-        |day: &str| invoice_with_repeat(&plan, "C-44", &second_invoice, now, None, Some(day));
+        |day: &str| invoice_with_repeat(&plan, "C-44", &second_invoice, "now", None, Some(day));
     assert_ne!(reviewed("2027-02-29").0, 200);
     let paid = || reviewed("2028-02-29").ok();
-    assert_eq!(text(&paid(), "stage"), "accepted");
+    let accepted = paid();
+    assert_eq!(text(&accepted, "stage"), "accepted");
+    let bank_time = text(&accepted, "dueMs").parse::<i64>().unwrap();
+    assert!((now..=k.door.now().0).contains(&bank_time));
     assert_eq!(text(&paid(), "invoiceDueDay"), "2028-02-29");
-    assert_eq!(text(&paid(), "dueMs"), now.to_string());
+    assert_eq!(text(&paid(), "dueMs"), bank_time.to_string());
     assert_ne!(reviewed("2028-03-01").0, 200);
     assert_ne!(invoice(&plan, "C-44", &second_invoice, now).0, 200);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
@@ -964,7 +967,7 @@ fn pay_now_refuses_the_shortfall_without_leaving_an_instruction_while_a_later_in
 
     let now = k.door.now().0;
     let id = uuid();
-    let ask = |when: i64| {
+    let ask = |when: &str| {
         call(
             &k,
             HOLDER,
@@ -980,19 +983,20 @@ fn pay_now_refuses_the_shortfall_without_leaving_an_instruction_while_a_later_in
                 ("cadence", Json::str("once")),
                 ("times", Json::str("1")),
                 ("source", Json::str("new")),
-                ("firstMs", Json::str(when.to_string())),
+                ("firstMs", Json::str(when)),
                 ("reference", Json::str("WATER-9")),
                 ("previousInvoice", Json::str("first")),
             ]),
         )
     };
-    let fast_clock = ask(k.door.now().0 + 500);
+    assert_eq!(ask("now").code(), "bank.partner_insufficient_funds");
+    let fast_clock = ask(&(k.door.now().0 + 500).to_string());
     assert_eq!(fast_clock.code(), "bank.partner_insufficient_funds");
     assert_eq!(
         fast_clock.message(),
         "You have $151.00 free. Nothing was sent."
     );
-    let refused = ask(now);
+    let refused = ask(&now.to_string());
     assert_eq!(refused.code(), "bank.partner_insufficient_funds");
     assert_eq!(
         refused.message(),
@@ -1011,8 +1015,9 @@ fn pay_now_refuses_the_shortfall_without_leaving_an_instruction_while_a_later_in
                 .get(0);
         assert_eq!(n, 0, "{table}");
     }
-    let later = ask(now + 2 * 86_400_000).ok();
+    let later = ask(&(now + 2 * 86_400_000).to_string()).ok();
     assert_eq!(text(&later, "stage"), "waiting");
+    assert_eq!(ask("now").code(), "bank.validation_failed");
     assert_eq!(text(&later, "missing"), "900");
     call(
         &k,

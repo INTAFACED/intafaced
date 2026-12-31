@@ -75,7 +75,10 @@ const standing = {
   name: z.string(),
   /** It may still open something. */
   trades: z.boolean(),
-  /** It is stopped, and an order that had left before that has no answer yet. So it still counts as trading: ask again until this is false. */
+  /**
+   * It is stopped, and something that had left before that has no answer yet: an order, or what they signed for its start (`left.arrives`). So it still
+   * counts as trading: ask again until this is false.
+   */
   isOnItsWay: z.boolean(),
   /** What it holds is being closed, and that goes on until nothing is left. */
   isClosing: z.boolean(),
@@ -83,6 +86,14 @@ const standing = {
   open: z.array(held).nullable(),
   /** It is over and holds something that it can't close any more, because its permission is gone. They close it themselves: `bringBack` with `closes`. */
   needsThem: z.boolean().optional(),
+  /**
+   * It ended before it traded, and something they had signed for it is there or can still come. `arrives`: signed, and the exchange hasn't said what
+   * became of it. `money`: what lies in its account since, and `bringBack` brings it home. `permission`: the exchange still lists the permission they
+   * gave. We never sign with it, and `bringBack` asks for the signature that takes it back. Null for one of these: it couldn't be read. Left out: nothing.
+   */
+  left: z
+    .object({ arrives: z.enum(['money', 'permission']).nullable(), money: amount.nullable(), permission: z.boolean().nullable() })
+    .optional(),
 };
 
 export const STRATEGY_RUN_ENDS = [
@@ -558,7 +569,18 @@ export const STRATEGY_RUNS_BRING_BACK = defineProcedure({
   access: WRITE,
   refusals,
   input: z.object({ runId, signed: strategyRunSignedSchema.nullable().default(null), closes: z.boolean().default(false) }),
-  output: z.object({ amount: amount.nullable(), sign: toSign.omit({ step: true }).nullable(), closing: held.optional() }),
+  output: z.object({
+    amount: amount.nullable(),
+    sign: toSign.omit({ step: true }).nullable(),
+    closing: held.optional(),
+    /** Set with `sign`: nothing is there any more, and this takes the permission back that they gave for a start that never traded. */
+    takesBack: z.object({ agent: owner }).optional(),
+    /**
+     * Nothing lies there any more, and of that permission there is still something to say. `arrives`: the exchange hasn't said yet whether it took it.
+     * `stays`: this exchange takes none back there, so it stands until it ends by itself. `unread`: it couldn't be read. We never sign with it.
+     */
+    permission: z.enum(['arrives', 'stays', 'unread']).optional(),
+  }),
   samples: [
     { verdict: 'accept', input: { runId: RUN } },
     { verdict: 'refuse', input: { signed: null } },

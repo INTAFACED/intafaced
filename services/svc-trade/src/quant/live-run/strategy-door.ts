@@ -54,6 +54,7 @@ import { holdsPermission, isPermissionEnding } from './run-permission.js';
 import { runLimitsSchema } from './signal-start.js';
 import { ENDED_BECAUSE, type Held, type SignalRuns } from './signal-runs.js';
 import { startOf, type SignalStore } from './signal-store.js';
+import { neverBegan, startLeftOut, type StartLeft } from './start-left.js';
 import { liveApproveKey, liveFundKey, type LiveRunRecord, type LiveRunStore } from './store.js';
 
 type StartInput = z.output<(typeof STRATEGY_RUNS_START)['input']>;
@@ -66,6 +67,8 @@ type ToSign = NonNullable<Started['sign']>;
 const STRATEGY = 'signals';
 const OPEN_ACCOUNT = 'own:sub-account:run:';
 const AGREE_FEE = 'run-fee:';
+/** Takes the permission back that somebody gave for a start that never traded. */
+const PERMISSION_BACK = 'run-permission-back:';
 /** The exchange moves whole millionths of a dollar. */
 const [MILLION, ONE] = [parseAmount('1000000'), parseAmount('1')];
 /** A move that is offered for a signature can be sent for this long at least. */
@@ -816,14 +819,24 @@ export class StrategyDoor {
     const asOf = this.deps.now().toISOString();
     if (!signals) return { runs: [], asOf };
     const all = await this.standing(principal);
-    return { runs: (await Promise.all(all.map((r) => this.view(signals, r, all)))).filter((one) => one !== null), asOf };
+    const left = await this.deps.live.leftOf(principal, all);
+    return {
+      runs: (await Promise.all(all.map((r) => this.view(signals, r, { all, left: left.get(r.runId) ?? null })))).filter(
+        (one) => one !== null,
+      ),
+      asOf,
+    };
   }
 
   async get(principal: Principal, runId: string): Promise<RunOut> {
     const { signals } = this.deps;
     const all = await this.standing(principal);
     const r = all.find((one) => one.runId === runId.toLowerCase());
-    return (signals && r && (await this.view(signals, r, all))) || refuse('quant.run_not_found', 'you have no such run', 404);
+    const left = r && (await this.deps.live.leftOf(principal, all)).get(r.runId);
+    return (
+      (signals && r && (await this.view(signals, r, { all, left: left ?? null }))) ||
+      refuse('quant.run_not_found', 'you have no such run', 404)
+    );
   }
 
   private async standing({ userId }: Principal): Promise<readonly LiveRunRecord[]> {
@@ -831,7 +844,11 @@ export class StrategyDoor {
     return all.filter((one) => stand?.has(one.runId));
   }
 
-  private async view(signals: SignalRuns, r: LiveRunRecord, all: readonly LiveRunRecord[]): Promise<RunOut | null> {
+  private async view(
+    signals: SignalRuns,
+    r: LiveRunRecord,
+    { all, left }: { readonly all: readonly LiveRunRecord[]; readonly left: StartLeft | null },
+  ): Promise<RunOut | null> {
     const [terms, limits] = [await signals.store.terms(r), await signals.store.limits(r, this.deps.now())];
     if (!terms || !limits) return null;
     // Whatever stands on an account now belongs to the newest run on it. One that never began can have got its money before it ended, so the newest of
@@ -848,7 +865,7 @@ export class StrategyDoor {
       );
       return null;
     };
-    const isOnItsWay = state === 'over' && (await this.deps.live.isOnItsWay(r));
+    const isOnItsWay = state === 'over' && (left?.arrives != null || (await this.deps.live.isOnItsWay(r)));
     const now = this.deps.now();
     const later = here.filter((one) => one.createdAt > r.createdAt);
     const [venue, open, figures, worth, madeInAll, asked, events, alertKeySince] = await Promise.all([
@@ -870,6 +887,7 @@ export class StrategyDoor {
       isClosing: state === 'over' && terms.wantsFlat && holdsPermission(r, now),
       open: heldOut(open),
       needsThem: state === 'over' && !holdsPermission(r, now) && (open?.length ?? 0) > 0,
+      ...(left && { left: startLeftOut(left) }),
       permission: state === 'running' ? permissionOut(r, now) : null,
       ended: r.endReason && { why: r.endReason, words: ENDED_BECAUSE[r.endReason] },
       symbol: terms.symbol,
@@ -1069,7 +1087,7 @@ export class StrategyDoor {
       isOff,
       tradesNothing,
       ...(hasAssistantAccess && { hasAssistantAccess }),
-      runs: runs.map(({ runId, name, trades, isOnItsWay, isClosing, isCertain, open, needsThem }) => ({
+      runs: runs.map(({ runId, name, trades, isOnItsWay, isClosing, isCertain, open, needsThem, left }) => ({
         runId,
         name,
         trades,
@@ -1078,6 +1096,7 @@ export class StrategyDoor {
         isCertain,
         open: heldOut(open),
         needsThem,
+        ...(left && { left: startLeftOut(left) }),
       })),
       others: others.map((one) => ({ ...one })),
       unread: [...unread],
@@ -1119,7 +1138,7 @@ export class StrategyDoor {
     const lastSent = lastSentOf(asked);
     // What is still owed there, an hour's funding for one, stays behind: the exchange takes no move that is larger than what may leave.
     const amount = movable(min(value.equity, value.withdrawable ?? value.equity));
-    if (compare(amount, ZERO) <= 0) return { amount: null, sign: null };
+    if (compare(amount, ZERO) <= 0) return this.permissionBack(principal, r, account);
     // The same question gets the same move, for as long as it fits and can still be sent, and nothing went out after it was made ready.
     const same = moves.find(
       ({ signature, lastOutcome, prepared, createdAt }) =>
@@ -1147,6 +1166,55 @@ export class StrategyDoor {
       },
     });
     return { amount: formatAmount(amount), sign: this.unnamed(key, prepared) };
+  }
+
+  /**
+   * Nothing lies there any more. The permission of a start that never traded goes as well, also one that arrived after the start was over. We never sign
+   * with it. Whoever gave it still finds it at the exchange, so they can take it back, where the exchange offers that.
+   */
+  private async permissionBack(
+    principal: Principal,
+    r: LiveRunRecord,
+    account: UserVenueAccount & AccountBeside,
+  ): Promise<z.input<(typeof STRATEGY_RUNS_BRING_BACK)['output']>> {
+    const { door, live, runs } = this.deps;
+    const nothing = { amount: null, sign: null };
+    if (!neverBegan(r)) return nothing;
+    const read = async () => (await live.leftOf(principal, await runs.listForUser(principal.userId))).get(r.runId);
+    let left = await read();
+    const prefix = `${PERMISSION_BACK}${r.runId}:`;
+    const asked = await door.storedByPrefix(principal, prefix);
+    const sent = left?.permission ? asked.find(({ signature, lastOutcome }) => signature && !lastOutcome?.definite) : undefined;
+    if (sent?.signature) {
+      await door.submit(principal, sent.businessKey, sent.signature).catch(unlessOnItsWay);
+      if ((await door.answerOfMove(principal, sent.businessKey)) === 'open') return refuse(...NOT_ANSWERED);
+      left = await read();
+    }
+    if (!left) return nothing;
+    // No reason to turn this down: the money is home, and the run stays listed with this.
+    if (left.arrives !== null) return { ...nothing, permission: 'arrives' };
+    if (left.permission === null) return { ...nothing, permission: 'unread' };
+    if (!left.permission) return nothing;
+    const same = asked.find(
+      ({ signature, lastOutcome, prepared }) =>
+        !signature && lastOutcome === null && endOf(prepared) > this.deps.now().getTime() + OFFERED_FOR_MS,
+    );
+    const takesBack = { agent: r.agentAddress };
+    if (same) return { ...nothing, sign: this.unnamed(same.businessKey, same.prepared), takesBack };
+    const actionKey = `${prefix}${asked.length + 1}`;
+    try {
+      const { prepared } = await door.prepare(principal, {
+        owner: account.owner,
+        subAccount: account.subAccount,
+        signer: { role: 'owner', address: account.owner },
+        intent: { kind: 'revoke_agent', agentAddress: r.agentAddress },
+        actionKey,
+      });
+      return { ...nothing, sign: this.unnamed(actionKey, prepared), takesBack };
+    } catch (error) {
+      if (error instanceof VenueRefusalError && error.refusal.code === 'not_offered') return { ...nothing, permission: 'stays' };
+      throw error;
+    }
   }
 
   private async closing(
@@ -1184,14 +1252,15 @@ export class StrategyDoor {
     return { amount: null, sign: this.unnamed(key, prepared), closing };
   }
 
-  /** What a signature for this account can be for: a move home, or an order that closes. */
+  /** What a signature for this account can be for: a move home, an order that closes, or the end of a permission. */
   private async askedOf(principal: Principal, account: UserVenueAccount & AccountBeside): Promise<readonly StoredVenueAction[]> {
-    const closes = await this.deps.door.storedByPrefix(principal, CLOSE_PREFIX);
+    const { door } = this.deps;
+    const [closes, ends] = await Promise.all([CLOSE_PREFIX, PERMISSION_BACK].map((one) => door.storedByPrefix(principal, one)));
     const isHere = ({ prepared: { venueId, account: of } }: StoredVenueAction) =>
       venueId === account.venueId &&
       of.owner.toLowerCase() === account.owner.toLowerCase() &&
       of.subAccount?.toLowerCase() === account.subAccount.toLowerCase();
-    return [...(await this.movesHome(principal, account)), ...closes.filter(isHere)];
+    return [...(await this.movesHome(principal, account)), ...[...(closes ?? []), ...(ends ?? [])].filter(isHere)];
   }
 
   /** Every move home from this account, whichever of its runs it was asked for. The money there is one sum. */

@@ -97,6 +97,14 @@ describe('what a freeze leaves', () => {
     const unread = { is: 'unknown', why: '' } as const;
     expect(names(leftOf({ moves, card: unread, bills: unread }, true)).runs).toHaveLength(3);
   });
+  // Catches: somebody who freezes everything and believes that nothing costs them anything any more.
+  it('says that a loan goes on, and where it is paid back', () => {
+    for (const frozen of [true, false])
+      expect(leftOf({ loan: known('149.5') }, frozen).runs).toMatchObject([
+        { name: '$149.50 you borrowed on your coins', more: expect.stringMatching(/interest.*pay it back/), at: { part: 'borrow' } },
+      ]);
+    expect(leftOf({}, true).runs).toEqual([]);
+  });
   // Catches: "frozen" over money that is still on its way out, and a payment that waits standing among those that left.
   it('keeps apart what goes on, what waits and what is over', () => {
     const left = leftOf(
@@ -138,6 +146,22 @@ describe('what a freeze leaves', () => {
       decide: [],
       waits: [],
     });
+  });
+  // Catches: "it may have been paid already" about next month's rent, and a missed one that nobody is asked about while the bank is slow to answer.
+  it('keeps asking, and keeps a later one waiting, while the bank looks for the money of it', () => {
+    const now = Date.parse('2027-01-02T10:00:00Z'),
+      later = bill({ id: 'later', stage: 'checking', dueAt: '2027-02-01T00:00:00Z' }),
+      missed = bill({ id: 'missed', stage: 'checking', pause: '1798848000000' });
+    for (const one of [later, { ...later, pause: 'paused' }]) {
+      const left = leftOf({ bills: bills(one) }, true, now);
+      expect(left).toMatchObject({ runs: [], decide: [] });
+      expect(left.waits[0]!.more).toBe('Set for Mon 1 Feb. It isn’t paid while your account is frozen.');
+    }
+    for (const frozen of [true, false]) expect(names(leftOf({ bills: bills(missed) }, frozen, now)).decide).toEqual(['$800 for Rent']);
+    expect(leftOf({ bills: bills(missed) }, false, now).decide[0]!.missed!.to).toBe('Rent');
+    // Its day came while the account is frozen, and the bank says no more yet.
+    expect(leftOf({ bills: bills(bill({ pause: 'paused' })) }, true, now).waits[0]!.more).toMatch(/^It was due on .*frozen\.$/);
+    expect(leftOf({ bills: bills(bill({ stage: 'checking' })) }, true, now).runs[0]!.more).toMatch(/may have been paid already/);
   });
   // Catches: a payment that somebody else left behind for a later day, opened together with the account because nobody showed it.
   it('shows everything that is set for a later day, to whom, when, and how it is stopped', () => {
