@@ -36,7 +36,8 @@ it('two at once: each has its own, and both can be paid', async () => {
   const ids = [await asks(ada, '250')];
   await stop.here;
   // Whoever looks at a third one reads how much of the wallet and of what is coming isn't for them.
-  expect(await w.see(ada)).toMatchObject({ free: '0', spokenFor: '250' });
+  // What is coming out for the first one can't come back a second time.
+  expect(await w.see(ada)).toMatchObject({ free: '0', spokenFor: '250', savings: { canLeaveNow: '250', why: 'on_its_way' } });
   ids.push(await asks(ada, '250'));
   expect(await w.see(ada)).toMatchObject({ spokenFor: '500' });
   stop.goOn();

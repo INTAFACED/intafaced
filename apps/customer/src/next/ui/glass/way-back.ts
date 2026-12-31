@@ -1,7 +1,7 @@
 /** The browser's own Back and Forward walk through the rooms and the sheets, and never out of the app while something stands open. */
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Visit } from '../../base/house.ts';
-import { pageAt, type Compared, type Page } from '../columns/trail.ts';
+import { keyOf, pageAt, type Compared, type Page } from '../columns/trail.ts';
 import { dealOfPage, pressedIn } from '../columns/landed.ts';
 import type { Room } from './palette.tsx';
 import { useOn } from '../columns/kept.ts';
@@ -118,6 +118,12 @@ export function useWayBack(
     // The same trade under its own address, where it was opened by another one.
     const [last, next] = [cur.s.trail.at(-1), now.trail.at(-1)];
     if (last?.k === 'deal' && next?.k === 'deal' && last.market === next.market && cur.s.trail.length === now.trail.length) {
+      w.all[w.at] = { key, s: now };
+      history.replaceState({ glass: w.at, s: now }, '', url.current?.(now));
+      return;
+    }
+    // The page of a move leads on to its payment once the money is here. Back would lead there again, and at once here again.
+    if (next && last?.k === 'move' && last.pays && keyOf(last.pays) === keyOf(next)) {
       w.all[w.at] = { key, s: now };
       history.replaceState({ glass: w.at, s: now }, '', url.current?.(now));
       return;

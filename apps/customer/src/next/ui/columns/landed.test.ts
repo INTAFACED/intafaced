@@ -68,3 +68,29 @@ it('uses the sign-in step for its destination and the review step for its receip
     vi.unstubAllGlobals();
   }
 });
+
+// Catches: Back from a payment that leads to the move its money came with, which leads to the payment again at once: nobody gets out of that (#21516).
+it('lets a payment take the step of the move that brought its money, and of no other move', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const root = createRoot(document.createElement('div')),
+    pays = { k: 'pay', link: true, amount: '40', opened: 1 } as const;
+  function Browser({ trail }: { trail: Page[] }) {
+    useWayBack({ room: 'money', trail }, () => undefined);
+    return null;
+  }
+  const visit = (...trail: Page[]) => act(() => root.render(createElement(Browser, { trail })));
+  try {
+    visit();
+    visit({ k: 'move', id: 'm1', pays });
+    const depth = history.length;
+    visit(pays);
+    expect(history.length).toBe(depth);
+    expect(history.state).toMatchObject({ s: { trail: [pays] } });
+    visit({ k: 'move', id: 'other' });
+    visit(pays);
+    expect(history.length).toBe(depth + 2);
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});

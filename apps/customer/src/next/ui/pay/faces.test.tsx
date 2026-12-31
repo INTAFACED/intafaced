@@ -549,13 +549,35 @@ test.each([
         state: 'runs',
         every: 'week',
         each: [
-          { at: now - week, state: 'arrived' },
-          { at: now - 1000, state },
-          { at: now + week, state: 'planned' },
+          { id: 'a', at: now - week, state: 'arrived' },
+          { id: 'b', at: now - 1000, state },
+          { id: 'c', at: now + week, state: 'planned' },
         ],
       }),
     ),
   ).toBe(words);
+});
+
+// Catches: "may still go out" about a payment that is there, because the repeat it belongs to was stopped right after it.
+test.each(['stopping', 'stopped', 'ended'] as const)('what went a moment ago by a repeat that is %s is told as there', (state) => {
+  const now = Date.now(),
+    rest = state === 'ended' ? 'arrived' : state;
+  expect(
+    openSays(
+      item({
+        kind: 'repeat',
+        way: 'out',
+        amount: '20',
+        note: null,
+        state,
+        every: 'week',
+        each: [
+          { id: 'a', at: now - 1000, state: 'arrived' },
+          { id: 'b', at: now - 500, state: rest },
+        ],
+      }),
+    ),
+  ).toBe('$20.00 reached @test_ana just now. It was part of what you paid them every week.');
 });
 
 // Catches: 20 more to somebody who gets the same 20 every week by itself, and no word about it. And a press more for what is only good to know.
@@ -585,8 +607,8 @@ test.each([
             state: 'runs',
             every: 'week',
             each: [
-              { at: Date.now() - 4 * 86_400_000, state: 'arrived' },
-              { at: next, state: 'planned' },
+              { id: 'a', at: Date.now() - 4 * 86_400_000, state: 'arrived' },
+              { id: 'b', at: next, state: 'planned' },
             ],
           }),
         ],
@@ -603,6 +625,49 @@ test.each([
     expect([...box.querySelectorAll('button')].map((b) => b.textContent ?? '')).toEqual([expect.stringMatching(/^Hold to pay/)]);
   },
 );
+
+// Catches: the missed time of a repeat, paid by hand, called a payment on top of that repeat.
+test.each([
+  ['the phone', PhoneSurePay, true],
+  ['the phone', PhoneSurePay, false],
+  ['the Mac', GlassSurePay, true],
+  ['the Mac', GlassSurePay, false],
+] as const)('a time of a repeat that was kept back is named as that one, and as no payment beside it, on %s', async (_face, Sure, more) => {
+  const [missed, next] = [Date.now() - 86_400_000, Date.now() + 6 * 86_400_000],
+    draft = { do: 'answer', item: 'p1' } as const,
+    r = partial<PayReviewed>({
+      id: 'p1',
+      draft,
+      to: ana,
+      amount: '20',
+      note: null,
+      fee: '0',
+      have: null,
+      must: [],
+      open: [],
+      runs: [
+        item({
+          id: 'r1',
+          kind: 'repeat',
+          way: 'out',
+          amount: '20',
+          state: 'runs',
+          every: 'week',
+          each: [
+            { id: 'p1', at: missed, state: 'not paid', heldBack: true },
+            ...(more ? [{ id: 'p2', at: next, state: 'planned' as const }] : []),
+          ],
+        }),
+      ],
+      ends: Date.now() + 1e6,
+      asks: 0,
+      until: Date.now() + 60_000,
+    });
+  await show(plugOf(payOf({ review: async () => r })), <Sure draft={draft} at={0} />);
+  const after = more ? `The next one goes by itself on ${fullDay(next)}.` : 'No other one follows.';
+  await vi.waitFor(() => expect(box.textContent).toContain(`This is the payment of ${fullDay(missed)} that wasn’t made. ${after}`));
+  expect(box.textContent).not.toContain('on top of that');
+});
 
 // Catches: "you opened it on another device" to somebody who only signed out and in, and "try it again" where nothing can be tried again.
 test.each([
@@ -824,7 +889,7 @@ test.each([
   };
   await show(plug, form({ who: [ana], amount: '900' }));
   await press('Bring $70 from Spending first');
-  expect(opened).toEqual([{ k: 'shift', from: 'spending', to: 'wallet', amount: '70' }]);
+  expect(opened).toMatchObject([{ k: 'shift', from: 'spending', to: 'wallet', amount: '70' }]);
 });
 
 // Catches: somebody with all their dollars in trading, as everybody begins, who is asked for money and finds a dead button.
@@ -863,7 +928,7 @@ test.each([
   await show(plug(false), <Sure draft={draft} at={0} />);
   await vi.waitFor(() => expect(box.textContent).toContain('Your wallet has $12.50, and this needs $40.00.'));
   await press('Bring $28.50 from trading first');
-  expect(opened).toEqual([{ k: 'shift', from: 'trading', to: 'wallet', amount: '28.5' }]);
+  expect(opened).toMatchObject([{ k: 'shift', from: 'trading', to: 'wallet', amount: '28.5' }]);
   expect(send).not.toHaveBeenCalled();
   // Trading hasn't got it either: it says what is missing and offers nothing that can't be done.
   await show(plug(true), <Sure draft={draft} at={0} />);
@@ -900,7 +965,7 @@ test.each([
   // A button that has just changed takes no press for a moment.
   await vi.waitFor(async () => {
     await press('See it on its way');
-    expect(opened.at(-1)).toEqual({ k: 'move', id: 'w1' });
+    expect(opened.at(-1)).toMatchObject({ k: 'move', id: 'w1' });
   });
   has = { ...has, value: { ...has.value, most: '41' } };
   await act(async () => hears.forEach((f) => f()));

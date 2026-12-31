@@ -2,7 +2,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { freePort, pretendIdentity, until, type PretendFrontDoor } from '@intafaced/feature-test-kit';
-import { MONEY_OFF, MONEY_ON, moneyDoor, type MoneyDoor } from '@intafaced/money-contract';
+import { MONEY_OFF, MONEY_ON, MONEY_OPEN, moneyDoor, type MoneyDoor } from '@intafaced/money-contract';
 import postgres from 'postgres';
 
 const THERE = fileURLToPath(new URL('../../../svc-money', import.meta.url));
@@ -70,6 +70,12 @@ export class Money {
       body: '{}',
     });
     if (!answer.ok) throw new Error(`${path} answered ${answer.status}: ${await answer.text()}`);
+  }
+  /** When each amount was laid aside that can still go into this person's savings. */
+  async forSavings(name: string): Promise<number[]> {
+    const answer = await fetch(this.url + MONEY_OPEN.path, { headers: this.door.says(name), signal: AbortSignal.timeout(20_000) });
+    if (!answer.ok) throw new Error(`${MONEY_OPEN.path} answered ${answer.status}: ${await answer.text()}`);
+    return MONEY_OPEN.output.parse(await answer.json()).open.flatMap((one) => (one.room === 'save' ? [Date.parse(one.takenAt)] : []));
   }
   async start(): Promise<void> {
     let last = '';

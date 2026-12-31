@@ -489,7 +489,7 @@ function Sure({ draft, at }: { draft: PayDraft; at: number }): JSX.Element {
       {r && tooLittle(r) ? <p className="note warn">{tooLittle(r)}</p> : null}
       {r?.runs?.map((x) => (
         <p key={x.id} className="note warn">
-          {runsSay(x)}
+          {runsSay(x, r.id)}
         </p>
       ))}
       {r && r.asks > 1 ? <p className="note">Your wallet asks {r.asks} times, once for each payment.</p> : null}

@@ -14,6 +14,7 @@ import {
 } from 'viem';
 import { z } from 'zod';
 import { loadArtifact } from '../chain/artifacts.js';
+import { OWN_AFTER_HOURS, type OwnAccounts } from './own-account.js';
 
 export type Warning = Payload<'protocolProtectedAccountWarned'>;
 type Ready = Extract<ProtectedAccountPlace, { state: 'ready' }>;
@@ -213,6 +214,8 @@ export interface WarningDeps {
   /** Has to throw when the word wasn't taken: then it is said again. */
   readonly publish: (warning: Warning) => Promise<void>;
   readonly onError: (err: unknown, chainId: number) => void;
+  /** Null: no account is taken for anybody's own, so nobody is told of one. */
+  readonly own: Pick<OwnAccounts, 'isNoted' | 'note'> | null;
   /** Stays this many blocks behind, so that a block the network takes back is not told. */
   readonly behind?: bigint;
   /** Reads this many blocks again each round, and says what wasn't said yet: a node that lags gives no events and no error. */
@@ -331,6 +334,8 @@ export class ProtectedAccountWarnings {
       if (out.has(row) || !(due || again?.has(one))) continue;
       try {
         const now = await chain.account(keeper, row.account);
+        // Also one from before we told anybody, and one whose word wasn't taken when they followed it.
+        await this.tellOwn(row, now.owner);
         const word = isIn(now, await this.held(row)) ? silenceWord(now, head.at) : null;
         if (!word || word.said === row.silenceSaid) continue;
         await this.say(row, word.said, { warning: 'silence', from: word.from });
@@ -448,6 +453,22 @@ export class ProtectedAccountWarnings {
     const row = { userId, chainId, account, seenBlock, sinceBlock: made ?? head.block, key };
     if (!(await this.deps.store.add(row, PROTECTED_ACCOUNTS_FOLLOWED)))
       throw refusal('PRECONDITION_FAILED', 'protocol.protected_accounts_full', 'you follow as many accounts as one person can.');
+    if (key !== null)
+      // Following stands without it. Until they could be told, what they send there counts as a payment, and a later round tells them.
+      await this.tellOwn({ ...row, keys: [key] }, state.owner).catch((err: unknown) => {
+        this.deps.onError(err, chainId);
+      });
+  }
+
+  /** Its owner is a key they showed, so it is their own. Said first and noted after: nothing counts as theirs that they never heard of. */
+  private async tellOwn(at: Pick<Followed, 'userId' | 'chainId' | 'account' | 'keys'>, owner: Address): Promise<void> {
+    const key = at.keys.find((one) => one.toLowerCase() === owner.toLowerCase());
+    if (key === undefined || this.deps.own === null || (await this.deps.own.isNoted(at, key))) return;
+    const followed = (await this.deps.store.of(at.userId)).find((one) => one.chainId === at.chainId && one.account === at.account);
+    if (!followed) return;
+    const from = new Date(Date.now() + OWN_AFTER_HOURS * HOUR * 1000).toISOString();
+    await this.say(at, `own:${key.toLowerCase()}:${followed.createdAt.getTime()}`, { warning: 'own_account', from });
+    await this.deps.own.note(at, key);
   }
 
   async unfollow(userId: string, chainId: number, account: Address): Promise<void> {

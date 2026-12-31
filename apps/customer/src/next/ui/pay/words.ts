@@ -90,10 +90,11 @@ const untilOf = (x: PayItem): string =>
 /** Before somebody is paid a second time: what is still open towards them. */
 export function openSays(x: PayItem): string {
   const what = `${sum(x.amount)} to ${withOf(x)}`;
-  if (x.kind === 'repeat' && x.state === 'runs') {
-    // Of a repeat it is the time that has come last. One that a freeze kept back never left, and is an item of its own.
-    const last = x.each?.filter((e) => e.state !== 'planned' && e.state !== 'not paid').at(-1);
-    return `${openSays({ ...x, kind: 'payment', state: last?.state ?? 'unsure', waits: last?.waits ?? null, note: null })} It is what you pay them ${x.every ? EVERY[x.every] : 'again and again'}.`;
+  if (x.kind === 'repeat' && ['runs', 'stopping', 'stopped', 'ended'].includes(x.state)) {
+    // Of a repeat it is the time that went last. One that a freeze kept back or that was stopped never left.
+    const last = x.each?.filter((e) => ['on its way', 'unsure', 'arrived'].includes(e.state)).at(-1),
+      often = x.every ? EVERY[x.every] : 'again and again';
+    return `${openSays({ ...x, kind: 'payment', state: last?.state ?? 'unsure', waits: last?.waits ?? null, note: null })} It ${x.state === 'runs' ? 'is what you pay' : 'was part of what you paid'} them ${often}.`;
   }
   return x.state === 'on its way'
     ? `${what} is on its way already.`
@@ -105,9 +106,12 @@ export function openSays(x: PayItem): string {
           ? `${what} may still go out${untilOf(x)}.`
           : `${what} didn’t get through. You can try that one again.`;
 }
-/** Under the review: what comes to them anyway. Nothing has to be agreed to. */
-export function runsSay(x: PayItem): string {
-  const next = x.each?.find((e) => e.state === 'planned');
+/** Under the review of `id`: what comes to them anyway. Nothing has to be agreed to. A time of that very repeat that wasn't paid is no payment beside it. */
+export function runsSay(x: PayItem, id: string): string {
+  const next = x.each?.find((e) => e.state === 'planned'),
+    missed = x.each?.find((e) => e.id === id);
+  if (missed)
+    return `This is the payment of ${fullDay(missed.at)} that wasn’t made. ${next ? `The next one goes by itself on ${fullDay(next.at)}.` : 'No other one follows.'}`;
   return `You pay ${withOf(x)} ${sum(x.amount)} ${x.every ? EVERY[x.every] : 'again and again'} already${next ? `, next on ${fullDay(next.at)}` : ''}. This one goes on top of that.`;
 }
 /** Under the state on its own page: what it means for the person who reads it. */

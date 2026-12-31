@@ -33,10 +33,18 @@ interface Payment {
   /** `usd`: what the exchange counts in. */
   readonly coin: { readonly chainId: number; readonly token: string | null } | 'usd' | null;
   readonly amount: string | bigint;
+  /** Another limit holds it, so only “off” does here. */
+  readonly uncounted?: true;
 }
 /** Somebody else can fetch money with it, now or later. How much and when is theirs to choose, so only "off" holds it. */
 type Pays = Payment | 'lets fetch';
 
+/** All by which protected money goes to an address. Without a limit there, or past it, each waits first. */
+const OUT_OF_PROTECTED = parseAbi([
+  'function pay(address account, address token, address to, uint256 units)',
+  'function paySlowly(address account, address token, address to, uint256 units)',
+  'function leave(address account, address to)',
+]);
 const RIGHTS = parseAbi([
   'function approve(address spender, uint256 units)',
   'function increaseAllowance(address spender, uint256 units)',
@@ -57,6 +65,13 @@ function paidByTransaction({ chainId, from, to, value, data, nonce }: Transactio
   const pays = { from: 'wallet', wallet: from.toLowerCase(), nonce } as const;
   const own = value === '0x' ? 0n : BigInt(value);
   if (own > 0n) return { ...pays, to: to.toLowerCase(), coin: { chainId, token: null }, amount: own };
+  if (to.toLowerCase() === keeper?.toLowerCase()) {
+    const out = decoded(OUT_OF_PROTECTED, data);
+    // Whatever protects it, and all else that is set there, pays nobody, so for that nobody is asked and nothing waits.
+    if (out === null) return null;
+    const [token, who] = out.functionName === 'leave' ? [null, out.args[1]] : [out.args[1].toLowerCase(), out.args[2]];
+    return { ...pays, to: who.toLowerCase(), coin: token === null ? null : { chainId, token }, amount: 0n, uncounted: true };
+  }
   const right = decoded(RIGHTS, data);
   // The contract for protected accounts takes money in for the person themselves.
   if (right !== null)
@@ -131,16 +146,25 @@ export function whatLeaves(deps: {
   readonly own: OwnPlaces;
   /** The contract for protected accounts on that network. */
   readonly keeperOn?: (chainId: number) => string | undefined;
+  /** Whether a protected account is this person's own. Left out, and also when nobody can say: it isn't. */
+  readonly ownAccount?: (userId: string, at: { readonly chainId: number; readonly to: string }) => Promise<boolean>;
 }) {
-  const { door, dollars, own, keeperOn } = deps;
+  const { door, dollars, own, keeperOn, ownAccount } = deps;
   const isDollars = (coin: Payment['coin']) =>
     coin === 'usd' || (coin !== null && dollars !== null && coin.chainId === dollars.chainId && coin.token === dollars.token);
-  const staysTheirs = (userId: string, { from, wallet, to, coin }: Payment): boolean =>
-    (from === 'trading' && to === wallet) ||
+  const staysTheirs = (userId: string, { from, wallet, to, coin, uncounted }: Payment): boolean =>
+    ((from === 'trading' || uncounted === true) && to === wallet) ||
     (isDollars(coin) && to === own.spending?.(userId)) ||
     (coin !== null &&
       coin !== 'usd' &&
       own.trading.some((one) => one.chainId === coin.chainId && one.token === coin.token && one.to === to));
+  /** Out of the wallet alone: only there it is certain on which network it arrives. */
+  const protects = async (userId: string, { from, to, coin }: Payment): Promise<boolean> =>
+    from === 'wallet' &&
+    coin !== null &&
+    coin !== 'usd' &&
+    coin.token !== null &&
+    !!(await ownAccount?.(userId, { chainId: coin.chainId, to }));
   return async (userId: string, act: Act): Promise<Stopped | null> => {
     if (door === null) return null;
     const pays =
@@ -148,7 +172,8 @@ export function whatLeaves(deps: {
     if (pays === null || (pays !== 'lets fetch' && staysTheirs(userId, pays))) return null;
     try {
       const send =
-        pays === 'lets fetch'
+        // What goes into their own protected account counts for nothing, and waits while payments are stopped.
+        pays === 'lets fetch' || pays.uncounted || (await protects(userId, pays))
           ? null
           : {
               from: pays.from,
@@ -164,6 +189,19 @@ export function whatLeaves(deps: {
     }
   };
 }
+
+/**
+ * Whether a wallet that we made pays nobody for this person now, so not even the network's fee for their own main key. It counts nothing. When nobody can
+ * say it, that holds too.
+ */
+export const paysNobody =
+  ({ door }: { readonly door: LeavesDoor | null }) =>
+  async (userId: string): Promise<boolean> =>
+    door !== null &&
+    door.ask({ userId: userId.toLowerCase(), send: null }).then(
+      ({ no }) => no === 'off',
+      () => true,
+    );
 
 const addressSchema = z
   .string()

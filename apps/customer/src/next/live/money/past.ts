@@ -87,6 +87,8 @@ export interface Past {
   readonly unpriced?: true;
   /** What a coin cost at a moment, as it was counted here, and which coins there are. */
   readonly costs?: { readonly coins: readonly string[]; readonly price: PastIn['price'] };
+  /** What lies there now, while the moments are still those of before something moved that no list explains yet. Left out: the last moment. */
+  readonly lies?: Scaled;
 }
 const SMALL = dec('1')!;
 export const NOTHING: Parts = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };

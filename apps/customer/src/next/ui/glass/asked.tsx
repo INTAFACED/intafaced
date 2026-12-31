@@ -10,6 +10,8 @@ import { lacking, overTime } from '../../base/command/over-time.ts';
 import { lostThing } from '../../base/command/room-names.ts';
 import { ordinary } from '../../base/command/ordinary.ts';
 import { asksRealTrades } from '../../base/command/desk-things.ts';
+import { severalTargets } from '../../base/command/several-targets.ts';
+import { changesOrder, growsTrade } from '../../base/command/what-is-there.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
 import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { JSX } from 'react';
@@ -415,6 +417,8 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
   if (plug.real && asksRealTrades(text)) return null;
   // The rows say that it isn't here. An answer to half of the words would be one to another question.
   if (lacking({ plug }, text) || lostThing(text) || overTime(inOurWords(text)) || asksWatch(text) || trails(text)) return null;
+  // An order that waits, a trade that shall grow, and a target for each part: the row does it, asks which one, or says what stands in the way.
+  if (row && (changesOrder(text) || growsTrade(text) || severalTargets(text))) return null;
   // One line says what this money is, on every screen the same.
   if (row && (asksHow(text) || /^(?:close|exit) (?:my |the )?(?:trade|position)[.!]?$/i.test(text.trim()))) return null;
   if (row?.id === 'answer' && (asksRealMoney(text) || asksRealPrices(text))) return null;

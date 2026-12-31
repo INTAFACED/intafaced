@@ -476,6 +476,12 @@ async function outside(
         110_000,
       );
     }
+  // Its day can have come just now, and then it is on its way over there while this looks.
+  for (const who of story.people)
+    await until(
+      `a transfer of ${who.name} is being sent and never gets an answer`,
+      async () => (await story.listsWires(who), who.wires.every((one) => one.stage !== 'submitting')),
+    );
   const rows = await story.at.statement();
   if (rows === null) return story.wrong('6 settles', 'the other bank shows no statement');
   const all = story.people.flatMap((one) => one.wires);
@@ -510,6 +516,7 @@ async function settles(
     for (const one of who.spends) if (one.took === null) await story.spends(who, 0n, one);
     for (const one of who.pays)
       if (one.took === null) await until(`${one.key} is unclear`, async () => (await story.pays(who, 0n, one), one.took !== null), 8_000);
+    await story.counted(who);
     for (const one of who.sends)
       if (one.took === null)
         await until(
@@ -571,11 +578,19 @@ async function settles(
   // What no shop ever took comes back after its week.
   await town.issuer.tell({ advance: 8 * DAY_MS });
   await until('money stays set aside for shops that never took it', async () => {
-    if (story.people.every((who) => [...story.held(who)].every((one) => one === 0n))) return true;
+    if ((await Promise.all(story.people.map((who) => look.holdsNothing(who)))).every(Boolean)) return true;
     await town.issuer.tell({ recover: true });
     return false;
   });
   await look.all();
+  // Whoever never got a card gets one now, or nobody could have bought anything and the day would say nothing about cards.
+  for (const who of story.people)
+    if (who.cards.every((one) => one.took !== true))
+      await until(
+        `${who.name} gets no card, and nothing stands in the way`,
+        async () => (await story.issues(who), who.cards.some((one) => one.took === true)),
+        4_000,
+      );
   // Whoever has a card and money can still buy something with it.
   const left = story.people.flatMap((one) => one.cards);
   let isAgain = false;

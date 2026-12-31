@@ -215,6 +215,11 @@ const RULES: readonly [Intent, RegExp][] = [
   ],
 ];
 
+/** "Is the market up today" says "up today", and is about nobody's own money. */
+export const asksMarkets = (text: string): boolean =>
+  /^(?:how|what|why|is|are|did)\b.*\b(?:markets?|crypto|stocks|indices|metals)\b/i.test(text.trim()) &&
+  !/\b(?:i|my|me|mine|we|our)\b/i.test(text);
+
 /** The trading account by name. Every other question about what there is means all of it. */
 const TRADING = /\b(trad(?:e|es|ing)|futures|perps?|equity|handel\w*)\b/;
 
@@ -281,6 +286,8 @@ export function questionOf(text: string): Question | null {
   if (/^(?:can|could|will|would) you (?:buy|sell|send|close|transfer|move|set|cancel)\b/.test(t) && !text.includes('?')) return null;
   // Keep existing shortcuts, explanations, market scenarios and time ranges with their own readers.
   if (
+    // The one that lost most of those that are over, beside "best trade".
+    /^(?:my |the )?worst trade(?: ever)?$/.test(t) ||
     /^(what if|was wenn|how (?:do|can) i|what (?:is|are) (?:a |an |the )?(?:stop|funding|liquidation|margin|fees?)\b|why|warum|how (?:is|are) \w+ doing)|\b(?:break even|next funding|funding rate|per day|a day|best (?:trade|day)|worst day|refused|rejected|failed|declined|alert\w*)\b/.test(
       t,
     )
