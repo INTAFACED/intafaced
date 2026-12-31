@@ -1,13 +1,5 @@
-const m = kit.phone().filter((x) => x.kind === 'notify.channel.verify').at(-1);
-const code = m.body.match(/\b\d{6}\b/)[0];
-const box = page.locator('input[inputmode="numeric"], input[autocomplete="one-time-code"], input[maxlength="6"]').last();
-await box.fill(code);
-const go = page.getByRole('button', { name: /Confirm this device/ });
-if (await go.count()) await go.first().click();
-await page.waitForTimeout(4000);
-const all = await page.evaluate(() => document.body.innerText);
-const told = all.slice(all.lastIndexOf('What we tell you'));
-const before = kit.phone().length;
-print(await t.long('ETH', 1000).catch((e) => String(e).slice(0, 900)));
-for (let i = 0; i < 40 && kit.phone().length === before; i++) await page.waitForTimeout(500);
-return { told, phone: kit.phone().slice(before) };
+const kitUrl = page.url();
+await page.goto(new URL('/trade/ETH-PERP', kitUrl).href, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch((e) => print(String(e).slice(0, 200)));
+await page.waitForTimeout(6000);
+await t.snap('desk');
+return { url: page.url(), text: (await page.evaluate(() => document.body.innerText)).slice(0, 1500) };
