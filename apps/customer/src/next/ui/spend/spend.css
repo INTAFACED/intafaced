@@ -22,6 +22,9 @@
     margin-inline-start: 8px;
   }
 }
+.money .m-total.spends {
+  align-items: flex-start;
+}
 .money .m-total.spends .m-all {
   min-width: 150px;
   max-width: 230px;

@@ -9943,7 +9943,7 @@ ui/phone/room-money.tsx
   =waits → needs
   =whole → round·0·floor | round#0:amount ×2 | round·0·ceil
   Can leave now → worth | amount
-  MoneyRoom() cash#0 → amount
+  MoneyRoom() cash#0 → amount | all
   Move → moveOffer.amount
   PhoneBillAmount() cash#0 → amount
   amount=<PhoneBillAmount → amount

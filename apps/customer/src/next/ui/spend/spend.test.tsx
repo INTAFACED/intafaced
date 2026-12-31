@@ -17,7 +17,8 @@ const partial = <T,>(some: Partial<T>): T => some as T,
   known = <T,>(value: T): Known<T> => ({ is: 'known', value, at: Date.now() });
 const NOW: SpendNow = {
     now: '1516.4',
-    card: '312.4',
+    atShop: '312.4',
+    coming: '0',
     parts: [
       { pocket: 'spending', amount: '312.4' },
       { pocket: 'wallet', amount: '1204' },
@@ -80,7 +81,8 @@ it('names a pocket that can’t be read, and offers no move of an unknown amount
   const text = draw(
     known({
       now: '100',
-      card: null,
+      atShop: null,
+      coming: '0',
       parts: [
         { pocket: 'spending', amount: null },
         { pocket: 'wallet', amount: '100' },
@@ -100,10 +102,10 @@ it('says what is missing where a trade has no stop', () => {
   expect(text).toContain('Trading can add nothing yet. BTC has no auto-sell.');
 });
 it('says where the money is when nothing of it can be spent, and says so while trading is still read', () => {
-  const none = known<SpendNow>({ now: '0', card: null, parts: [{ pocket: 'wallet', amount: '0' }] });
+  const none = known<SpendNow>({ now: '0', atShop: null, coming: '0', parts: [{ pocket: 'wallet', amount: '0' }] });
   const text = draw(none, { is: 'loading' });
   expect(text).toContain('You can spend$0.00');
-  expect(text).toContain('All your money is in trading');
+  expect(text).toContain('Nothing to pay with outside trading yet');
   expect(text).toContain('Reading what trading can add…');
   expect(host.querySelector('button')).toBeNull();
 });
@@ -113,6 +115,11 @@ it('never writes a sum that isn’t known, or an old one as if it were of now', 
   expect(draw({ is: 'old', value: NOW, at: Date.now() - 3_600_000, since: Date.now() - 3_600_000 } as Known<SpendNow>)).toMatch(
     /^You could spend /,
   );
+});
+it('names what is on its way, and leaves it out of the sum', () => {
+  const text = draw(known({ ...NOW, coming: '499' }));
+  expect(text).toContain('You can spend$1,516.40');
+  expect(text).toContain('$499.00 is on its way');
 });
 it('leaves the room as it is for whoever has no account here', () => {
   expect(draw(known(null))).toBe('none');

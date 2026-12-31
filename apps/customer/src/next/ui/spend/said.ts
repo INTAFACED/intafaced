@@ -30,12 +30,13 @@ export interface FromSaid {
   /** The one stop that would let more come, and its review. */
   readonly free: { readonly words: string; readonly page: Page } | null;
 }
-function partsOf({ parts }: SpendNow): readonly string[] {
+function partsOf({ parts, coming }: SpendNow): readonly string[] {
   const there = parts.filter(({ amount }) => amount !== null && cmp(amount, '0') > 0),
     unread = parts.flatMap(({ pocket, amount }) => (amount === null ? [`${IN[pocket][1]} can’t be read right now`] : []));
   const only = there.length === 1 && !unread.length ? there[0]! : null;
-  if (only) return [`All of it ${IN[only.pocket][0]}`];
-  return [...there.map(({ pocket, amount }) => `${cash(amount)} ${IN[pocket][0]}`), ...unread];
+  const soon = cmp(coming, '0') > 0 ? [`${cash(coming)} is on its way`] : [];
+  if (only) return [`All of it ${IN[only.pocket][0]}`, ...soon];
+  return [...there.map(({ pocket, amount }) => `${cash(amount)} ${IN[pocket][0]}`), ...unread, ...soon];
 }
 const LABEL = 'You can spend';
 function nowSaid(now: Known<SpendNow | null>): Omit<Said, 'trading'> | null {
@@ -59,7 +60,7 @@ export function useSpend(): Said | null {
   if (!plug.spend || !now) return null;
   // Whoever has nothing in trading hears nothing about it.
   if (!lies || cmp(lies.value, '0') <= 0) return { ...now, trading: null };
-  const parts = now.parts.length ? now.parts : now.figure === cash('0') ? ['All your money is in trading'] : now.parts;
+  const parts = now.parts.length ? now.parts : now.figure === cash('0') ? ['Nothing to pay with outside trading yet'] : now.parts;
   if (told.is === 'loading') return { ...now, parts, trading: { words: 'Reading what trading can add…', bring: null, free: null } };
   if (!from) return { ...now, parts, trading: null };
   const stop =

@@ -2872,7 +2872,8 @@ Ethereum, future → 3,127.4 | +2.00%
 Everything you have @ glass home → $14,168.73 | +$73.49 | +0.52%
 Everything you have @ glass money → $14,168.73
 Everything you have @ glass own → $14,168.73 | +$73.49 | +0.52%
-Everything you have @ phone home → $14,168 | 73 | +$73.49 | +0.52%
+Everything you have @ phone home → $14,168.73 | $14,168 | 73 | +$73.49 | +0.52% | $7,360.76
+Everything you have @ phone money → $14,168.73 | $7,360.76
 Everything you have @ phone own → $14,168 | 73 | +$73.49 | +0.52%
 Everything you’d have → $14,466.23 | +$297.50 | $13,633.23 | −$535.50 | $14,023.63 | −$145.10 | $14,151.80 | −$16.93 | $14,549.25 | +$380.53
 Everything, before fees → −$373 | +$637
@@ -4858,7 +4859,8 @@ Everything you have @ glass home → $13,894.30
 Everything you have @ glass if → $13,894.30
 Everything you have @ glass money → $13,894.30
 Everything you have @ glass own → $13,894.30
-Everything you have @ phone home → $13,894 | 30
+Everything you have @ phone home → $13,894.30 | $13,894 | 30 | $7,818.10
+Everything you have @ phone money → $13,894.30 | $7,818.10
 Everything you have @ phone own → $13,894 | 30
 Everything you’d have → $13,849.30 | −$45.00 | $14,210.30 | +$316.00 | $13,424.16 | −$470.14 | $13,288.83 | −$605.47
 Everything, before fees → −$1,234 | +$1,125
@@ -5405,6 +5407,7 @@ worth @ phone trade → $4,590.00
 // No ETH position remains in calm(). What fits uses its own 1× again. The 3,127.5 ask plus 50 bps, rounded down
 // to the tick, gives 3,143.1. At the $500 cap that buys 0.1590 ETH, so margin is $499.75. The previous 8× gave $62.47.
 const TRUE_CALM = `
+You can spend → $0.00
  @ glass alert → 45,225 | 1.2
  @ glass exit → 49,748 | 148.18
  @ glass order → 49,050
@@ -6605,7 +6608,7 @@ Valid for → 18 | 17 | 13
 Waiting for history → 50,250 | 3,127.4 | 151.30 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Wednesday ~, #, checking… → $0.00
 What # could do @ glass trade → $900
-What could be read → $13,793.91 | $13,793 | $945.00 | 6.25 | $100.39 | 0.0321 | −$28.75 | −2.95% | +$1.97 | +2.00% | 91
+What could be read → $13,793.91 | $13,793 | $945.00 | 6.25 | $100.39 | 0.0321 | −$28.75 | −2.95% | +$1.97 | +2.00% | 91 | $1,202.34
 What could be read: # → $13,793.91
 What it changed in all you have → −$1.89 | −$49.87 | −$2.82 | −$0.22 | −$0.23
 What you sold, fees inside → +$5.62

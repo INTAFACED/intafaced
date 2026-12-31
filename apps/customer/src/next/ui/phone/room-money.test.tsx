@@ -334,7 +334,7 @@ test('beside "You can spend", all they have has the same name and figure on both
   const spends = (more: Partial<Has>): Plug => ({
       ...plugOf({ places: [TRADING, WALLET], mayLeave: '9305.64', everything: '10001.64', ...more }),
       spend: {
-        now: live({ now: '1236.56', card: null, parts: [{ pocket: 'wallet' as const, amount: '1236.56' }] }),
+        now: live({ now: '1236.56', atShop: null, coming: '0', parts: [{ pocket: 'wallet' as const, amount: '1236.56' }] }),
         trading: loading,
         mayLeave: () => false,
       },

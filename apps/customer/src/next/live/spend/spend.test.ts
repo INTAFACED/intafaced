@@ -41,7 +41,8 @@ describe('what can be paid with now', () => {
     );
     expect(said).toEqual({
       now: '1516.4',
-      card: '312.4',
+      atShop: '312.4',
+      coming: '0',
       parts: [
         { pocket: 'spending', amount: '312.4' },
         { pocket: 'wallet', amount: '1204' },
@@ -57,6 +58,7 @@ describe('what can be paid with now', () => {
       NO_PAY,
     );
     expect(said?.now).toBe('100');
+    expect(said?.coming).toBe('40');
   });
   it('counts dollars without the network’s coin only as far as a payment by name goes', () => {
     const at = (pay: Known<PayNow>) =>
@@ -70,7 +72,7 @@ describe('what can be paid with now', () => {
     const places = [place('spending', '0', { read: 'unknown' }), place('wallet', '100')];
     const said = pocketsOf({ places, holdings: [coin('USDC', '100')] }, NO_PAY);
     expect(said?.now).toBe('100');
-    expect(said?.card).toBeNull();
+    expect(said?.atShop).toBeNull();
     expect(said?.parts[0]).toEqual({ pocket: 'spending', amount: null });
     // Its money is there, and what may leave of it wasn't said.
     const check: Place['stuck'] = [partial<Place['stuck'][number]>({ why: 'check', amount: '80' })];

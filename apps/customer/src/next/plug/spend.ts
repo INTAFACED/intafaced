@@ -9,7 +9,9 @@ export interface SpendNow {
   /** All that can be paid with now, in whole cents. */
   readonly now: Dec;
   /** What of it a card can take. Null: nobody can tell. */
-  readonly card: Dec | null;
+  readonly atShop: Dec | null;
+  /** Dollars on their way into one of them. They are no part of `now` until they have arrived. */
+  readonly coming: Dec;
   /** Null: that one couldn't be read. It is no zero, and `now` is without it. */
   readonly parts: readonly { readonly pocket: Pocket; readonly amount: Dec | null }[];
 }

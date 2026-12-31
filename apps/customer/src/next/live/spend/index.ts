@@ -60,6 +60,9 @@ export function pocketsOf({ places, holdings }: Pick<Have, 'places' | 'holdings'
     one.read === 'unknown' || (one.read === 'old' && Date.now() - one.at >= LATE_MS) || one.stuck.some(({ why }) => why === 'check');
   const at = (where: 'spending' | 'wallet') => places.find((one) => one.where === where && !one.aside);
   const [spending, wallet] = [at('spending'), at('wallet')];
+  const coming = holdings
+    .filter((one) => (one.where === 'wallet' || one.where === 'spending') && one.onItsWay && isDollar(one.asset))
+    .reduce((sum, { amount }) => sum + (dec(amount) ?? ZERO), ZERO);
   const { now, card, parts } = spendable({
     // What waits for a shop or a check already stands apart from what may leave.
     spending: !spending || silent(spending) ? null : { balance: dec(spending.mayLeave) ?? ZERO, held: ZERO, bills: ZERO },
@@ -71,7 +74,8 @@ export function pocketsOf({ places, holdings }: Pick<Have, 'places' | 'holdings'
     ? null
     : {
         now: written(now),
-        card: spending && card !== null ? written(card) : null,
+        atShop: spending && card !== null ? written(card) : null,
+        coming: written(coming),
         parts: theirs.map(({ pocket, amount }) => ({ pocket, amount: amount === null ? null : written(amount) })),
       };
 }
