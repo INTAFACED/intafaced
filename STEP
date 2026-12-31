@@ -1,6 +1,7 @@
-const r = await t.out(500); print('out', r);
-await t.go('/money'); await kit.wait(4000);
-await page.getByRole('button', { name: /pay somebody/i }).filter({ visible: true }).first().click(); await kit.wait(1500);
-print(await page.evaluate(() => (document.body.innerText.match(/Your wallet[\s\S]{0,300}/) ?? [''])[0]));
-await t.snap('pay2');
-print(await page.evaluate(() => [...document.querySelectorAll('input')].filter((e) => e.offsetParent).map((e) => `${e.type}|${e.getAttribute('aria-label')}|${e.placeholder}`).join('; ')));
+print(await page.evaluate(() => (document.body.innerText.match(/Your wallet[\s\S]{0,160}/) ?? [''])[0]));
+const vis = (l) => l.filter({ visible: true }).first();
+await vis(page.getByRole('button', { name: /by link/i })).click(); await kit.wait(600);
+const amount = vis(page.locator('input[placeholder="0"]')); await amount.click(); await amount.fill('25');
+await vis(page.getByPlaceholder('Say what it is for')).fill('Dinner on Friday');
+await kit.wait(1500); await t.snap('link-form');
+print(await page.evaluate(() => [...document.querySelectorAll('button')].filter((e) => e.offsetParent).slice(-14).map((e) => e.innerText.slice(0, 60)).join(' | ')));
