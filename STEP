@@ -1,7 +1,5 @@
 page.setDefaultTimeout(6000);
-await page.getByRole('button', { name: 'Close', exact: true }).first().click(); await page.waitForTimeout(1200);
-await page.getByRole('button', { name: /^Wallet orders/ }).click(); await page.waitForTimeout(6000);
+await page.waitForTimeout(15000);
 let y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); await t.snap('l-mixed'); print('LAPTOP:', y.slice(y.lastIndexOf('On our own network') - 60).slice(0,700));
-const p = await open('phone'); p.page.setDefaultTimeout(6000); await p.page.waitForTimeout(8000);
-const w = p.page.getByRole('button', { name: /^Wallet orders/ }); await w.scrollIntoViewIfNeeded(); await w.click(); await p.page.waitForTimeout(5000);
-y = (await p.page.locator('body').innerText()).replace(/\n+/g,' | '); await p.snap('p-mixed'); print('PHONE:', y.slice(y.lastIndexOf('From your wallet')).slice(0,600));
+const p = await open('phone'); p.page.setDefaultTimeout(5000); await p.page.waitForTimeout(4000); await p.snap('p-now');
+print('PHONE:', p.page.url().replace(/^https?:\/\/[^/]+/,''), (await p.page.getByRole('button').allInnerTexts()).join(';').replace(/\n/g,' ').slice(0,900));
