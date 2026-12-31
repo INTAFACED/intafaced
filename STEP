@@ -11,6 +11,5 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='d6746713'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 if(globalThis.me) globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-const page=me.t.page; const look=async()=>{const x=await S.text(page.locator('body')); return [(x.match(/You can spend \$[\d.,]+/)??[])[0], /Nothing bought yet/.test(x), (x.match(/Purchases.{0,160}/)??[])[0]]}; lap('now',await look());
-lap(await W.terminal({is:'cleared',id:'c'+U.p,ask:U.p,card:U.c,minor:'2000',currency:'USD',last:true}).then(r=>r.body)); await add('took 20 of 48.57'); for(let i=0;i<5;i++){await kit.wait(4000); lap(i,await look());}
-await page.reload(); await kit.wait(5000); lap('loaded anew',await look()); await t.snap('card-bought');
+const page=me.t.page; await S.toMoney(me); await kit.wait(2500); const x=await S.text(page.locator('body')); lap((x.match(/You can spend.{0,200}/)??[])[0]); lap((x.match(/What moved lately.{0,900}/)??[])[0]); await t.snap('money-after');
+await page.getByRole('tab',{name:'Activity'}).click(); await kit.wait(3000); const y=await S.text(page.locator('body')); lap(y.slice(0,1800)); await t.snap('activity');
