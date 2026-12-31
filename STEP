@@ -1,4 +1,5 @@
-print('PASSKEY',await passkey().catch(no));
-await run('LONG ETH',async()=>JSON.stringify(await t.long('ETH',200,{stop:false})));
-await run('MOVE 300',()=>mv('Trading','Your wallet',300)); await kit.wait(2500);
-print('T',Object.keys(t).join(' ').slice(0,500));
+const run=async(n,f)=>{const s=Date.now(); print(n,String(await f().catch(no)).slice(0,430),((Date.now()-s)/1000).toFixed(0)+" s");};
+print(kit.bookLine(await kit.venueBook(user)));
+if(!/ETH/.test(kit.bookLine(await kit.venueBook(user)))) await run('LONG ETH',async()=>JSON.stringify(await t.long('ETH',200,{stop:false})));
+await run('BTC WAITING',async()=>JSON.stringify(await t.long('BTC',100,{limit:40000,stop:false})));
+print(kit.bookLine(await kit.venueBook(user))); await toMoney(); print((await body()).match(/Your wallet .{0,60}/)?.[0]); print('PHONE',q.url());
