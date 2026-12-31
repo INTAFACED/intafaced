@@ -35,7 +35,9 @@ export async function startsLeft(
   runs: readonly LiveRunRecord[],
   unread: (runId: string, error: unknown) => void,
 ): Promise<ReadonlyMap<string, StartLeft>> {
-  const newestFirst = runs.toSorted((x, y) => +y.createdAt - +x.createdAt);
+  // What an idea brought its person brings home by its name. So a run of saved orders tells of it only where no idea can.
+  const isOfOrders = (r: LiveRunRecord) => Number(r.plan.length > 0);
+  const newestFirst = runs.toSorted((x, y) => isOfOrders(x) - isOfOrders(y) || +y.createdAt - +x.createdAt);
   const came = await Promise.all(
     newestFirst.filter(neverBegan).map(async (r) => {
       const [money, permission] = await Promise.all([

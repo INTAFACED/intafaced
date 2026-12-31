@@ -158,6 +158,23 @@ if (!available) {
       expect(rows).toHaveLength(1);
     });
 
+    // Catches: a device that a freeze signed out and that only says "not known", so its owner looks for the fault in the wrong place.
+    it('tells a device that the freeze signed it out, and one that was out before it no more than that', async () => {
+      for (const freeze of [
+        (userId: string) => auth.selfFreeze({ userId, actor: me, reason: 'personal', password: PASSWORD }),
+        (userId: string) => auth.startCompromise({ userId, actor: me, password: PASSWORD }),
+      ]) {
+        const u = await person();
+        const signIn = () => auth.login({ identifier: u.handle, password: PASSWORD, device: 'Phone' });
+        const [out, open] = [await signIn(), await signIn()];
+        await auth.logout(out.refreshToken);
+        await freeze(u.userId);
+        for (let asked = 0; asked < 2; asked += 1)
+          await expect(auth.refresh(open.refreshToken)).rejects.toMatchObject({ code: 'auth.session_ended_by_freeze' });
+        await expect(auth.refresh(out.refreshToken)).rejects.toMatchObject({ code: 'auth.session_invalid' });
+      }
+    });
+
     // Catches: somebody whose account is broken into a second time, and who reads that every step is done already: those were the steps after the first.
     it('gives a second break-in a list of its own, and the same one to a repeat', async () => {
       const u = await person();

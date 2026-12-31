@@ -7,7 +7,7 @@ import { useCovered } from '../../../base/veil.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import type { MoneyReviewed } from '../../../plug/money.ts';
 import { paydayLimit, payable } from '../../../base/payday-bills.ts';
-import type { DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
+import type { BillEstimate, DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
 import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
 import { BankLine, BillAccount, useBankDesk, type BillForm } from './bill-account.tsx';
 import { ReceiptNo } from '../family.tsx';
@@ -65,6 +65,8 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
   const [amount, setAmount] = useState('');
   const [day, date] = useState('');
   const [ask, review] = useState<Exclude<PaydayEdit, { kind: 'skip' }> | null>(null);
+  const [estimate, setEstimate] = useState<BillEstimate | null | undefined>();
+  const estimating = useRef('');
   const [busy, wait] = useState(false);
   const [status, tell] = useState('');
   const [stopping, stop] = useState<string | null>(null);
@@ -149,7 +151,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
       return;
     }
     if (saved === 'controls') {
-      tell('This bill is above your extra-checks allowance. Review your limits before trying again.');
+      tell(REFUSED.controls);
       return;
     }
     if (saved === 'releasing') {
@@ -172,7 +174,19 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
     tell('');
     stand(change.kind === 'wallet' ? 'wallet' : change.kind === 'rule' ? 'friday' : change.action === 'cancel' ? change.id : 'bill');
     review(change);
+    if (change.kind === 'bill' && change.action === 'reserve' && plug.previewBill) {
+      setEstimate(undefined);
+      estimating.current = change.id;
+      void plug
+        .previewBill(change)
+        .catch(() => null)
+        .then((result) => {
+          if (estimating.current === change.id) setEstimate(result);
+        });
+    }
   };
+  const checkingDay = ask?.kind === 'bill' && ask.action === 'reserve' && !!plug.previewBill;
+  const awaitingDay = checkingDay && (estimate?.id !== ask.id || !!estimate.refused);
   const open = plan.bills ?? [];
   const said = updated ? '' : status;
   /** The question and its answer, beside what was pressed. */
@@ -183,15 +197,28 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
     const mine = spot === here || (here === 'end' && gone);
     if (!mine || (!ask && !said)) return null;
     return (
-      <div className="pd-check">
+      <div className="pd-check" ref={checkingDay ? showBillReview : undefined}>
         {ask ? (
           <>
             <p>{question(ask)}</p>
+            {checkingDay ? (
+              awaitingDay ? (
+                <p role="status">
+                  {estimate?.refused
+                    ? REFUSED[estimate.refused]
+                    : estimate === null
+                      ? 'The bank couldn’t check this date. Go back and review the bill again.'
+                      : 'Checking when the bill can leave…'}
+                </p>
+              ) : estimate?.wait ? (
+                <p role="status">{billSays({ ...estimate, stage: 'draft' })}</p>
+              ) : null
+            ) : null}
             <div className="pd-do">
               <button type="button" className="press quiet" disabled={busy} onClick={() => review(null)}>
                 Back
               </button>
-              <button type="button" className="press" disabled={busy || asking} onClick={() => void save(ask)}>
+              <button type="button" className="press" disabled={busy || asking || awaitingDay} onClick={() => void save(ask)}>
                 {busy || asking ? 'Checking…' : 'Confirm'}
               </button>
             </div>
@@ -441,7 +468,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
             Asking the bank again. Nothing can be changed until it answers.
           </p>
         ) : null}
-        <Opens box={bill} mark={<Plus />} name="Set aside a bill" under="It leaves Spending on its day. You can cancel until then.">
+        <Opens box={bill} mark={<Plus />} name="Set aside a bill" under="Check when it can leave. You can cancel before it goes.">
           {desk.is?.open ? (
             <BillAccount
               key={generation}
@@ -487,8 +514,12 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
                   Review bill
                 </button>
               </div>
-              <Delay amount={amount} date={day} />
-              <p>It goes to the simulated biller.</p>
+              {!checkingDay ? (
+                <>
+                  <Delay amount={amount} date={day} />
+                  <p>It goes to the simulated biller.</p>
+                </>
+              ) : null}
             </>
           )}
           {asked('bill')}
@@ -520,6 +551,17 @@ function Friday({ rule }: { rule: NonNullable<PaydayPlan['rule']> }): JSX.Elemen
     </>
   );
 }
+const REFUSED = {
+  controls: 'This bill is above your extra-checks allowance. Review your limits before trying again.',
+  day: 'That’s more than can be set aside for bills in one day. Choose a smaller amount.',
+  locked: 'The bank’s security lock is on. Try again when it lifts.',
+  frozen: 'Your account is frozen. Try again after you unfreeze it.',
+  date: 'Check the bill name and amount. Choose a future date within the next 366 days.',
+};
+// Keep the question and both buttons above the phone’s bottom bar.
+function showBillReview(el: HTMLDivElement | null) {
+  el?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+}
 function question(ask: Exclude<PaydayEdit, { kind: 'skip' }>): JSX.Element {
   if (ask.kind === 'wallet')
     return (
@@ -543,10 +585,15 @@ function question(ask: Exclude<PaydayEdit, { kind: 'skip' }>): JSX.Element {
         every Friday for review?
       </>
     );
+  if (ask.action === 'reserve')
+    return (
+      <>
+        Set aside <Money n={ask.amount} /> for {ask.name} and pay the simulated biller automatically? Due {billTime(Date.parse(ask.dueAt))}.
+      </>
+    );
   return (
     <>
-      {ask.action === 'cancel' ? 'Cancel' : 'Set aside and pay'} {ask.name}, <Money n={ask.amount} />, on {billTime(Date.parse(ask.dueAt))}
-      {ask.action === 'reserve' ? ' to the simulated biller' : ''}?
+      Cancel {ask.name}, <Money n={ask.amount} />, due {billTime(Date.parse(ask.dueAt))}?
     </>
   );
 }
