@@ -1,12 +1,6 @@
-const see = async (what) => { await page.waitForTimeout(400); print(what, JSON.stringify(await page.evaluate(() => ({ open: document.querySelectorAll('dialog[open]').length, path: location.pathname, focus: document.activeElement?.className + '|' + (document.activeElement?.textContent ?? '').slice(0, 24), ring: document.activeElement?.matches(':focus-visible') })))); };
-const start = page.locator('button.pd-start'), sheet = page.locator('dialog.pd-sheet[open]');
-if (await sheet.count()) await page.locator('dialog.pd-sheet .x').click();
-await start.focus(); await page.keyboard.press('Enter'); await sheet.waitFor();
-await page.locator('dialog.pd-sheet button', { hasText: 'Try an example' }).click();
-await page.locator('dialog.pd-sheet summary').first().click(); await page.keyboard.press('Escape'); await see('from inside a disclosure');
-await page.keyboard.press('Enter'); await sheet.waitFor();
-await page.locator('dialog.pd-sheet button', { hasText: 'Public address' }).click();
-await page.locator('dialog.pd-sheet input:visible').first().fill('0x12'); await page.keyboard.press('Escape'); await see('from inside a field');
-for (let n = 0; n < 3; n++) { await page.keyboard.press('Enter'); await sheet.waitFor(); await page.keyboard.press('Escape'); await see('keyboard only, round ' + n); }
-await t.snap('closed');
-await page.keyboard.press('Enter'); await sheet.waitFor(); await page.keyboard.press('/'); await page.waitForTimeout(400); await page.keyboard.press('Escape'); await see('after a slash, first Escape'); await page.keyboard.press('Escape'); await see('second Escape');
+await page.goto(new URL('/account', page.url()).href); await page.waitForTimeout(3000);
+print(page.url(), JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => /wallet/i.test(b.textContent) && b.offsetParent).map((b) => b.textContent.slice(0, 60)))));
+const b = page.locator('button:visible', { hasText: /wallet/i }).last();
+if (await b.count()) { await b.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(1000);
+  const s = () => page.evaluate(() => ({ open: [...document.querySelectorAll('dialog[open]')].map((d) => d.className), path: location.pathname, focus: (document.activeElement?.textContent ?? '').slice(0, 40) }));
+  print('card', JSON.stringify(await s())); await page.keyboard.press('Escape'); await page.waitForTimeout(500); print('after Escape', JSON.stringify(await s())); }
