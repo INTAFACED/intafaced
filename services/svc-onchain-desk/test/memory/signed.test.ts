@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import type { Address, Hex } from 'viem';
 import { COW } from '../../src/chain/network.js';
 import { readOrder } from '../../src/domain/orders.js';
+import { readWallet } from '../../src/domain/plans.js';
 import { outcomeOf } from '../../src/domain/outcomes.js';
 import type { Sql } from '../../src/store/db.js';
 import { eth, MemoryDesk, migrated, PERSON, USDC, usdc, WETH } from './desk.js';
@@ -312,4 +314,30 @@ describe('an order that trades after it was called back or turned down', () => {
     expect((await desk.view(WALLET)).orders.find((o) => o.uid === uid)).toMatchObject({ state: 'expired' });
     expect(await dollars()).toMatchObject({ neededForOrders: '100', orderApproval: 'high' });
   });
+});
+
+// Catches: an order that somebody has just paid for, and no list of orders at all, because the network was slow and we waited for it longer than the app waits
+// for us. The same after a restart, when we don't remember which order account belongs to the wallet.
+it('stays in the list while the network doesn’t answer, and also after a restart', async () => {
+  await sql`
+    INSERT INTO wallet_owners (wallet, person, signed_at) VALUES (${WALLET}, ${randomUUID()}, 1)
+    ON CONFLICT (wallet) DO UPDATE SET account = NULL`;
+  const { uid } = await buys();
+  await desk.settle();
+  await desk.view(WALLET);
+
+  let [answers, asks] = [() => {}, 0];
+  const nothing = new Promise<void>((resolve) => (answers = resolve));
+  Object.defineProperty(chain, 'silence', { configurable: true, get: () => ((asks += 1), nothing) });
+  desk = new MemoryDesk(chain, sql);
+  const hurried = { ...desk.app, settings: { ...desk.app.settings, answersWithinMs: 100 } };
+  for (let i = 0; i < 3; i++)
+    // What only the network knows isn't said, and is no zero.
+    expect(await readWallet(hurried, WALLET)).toMatchObject({ late: true, balances: [], orders: [{ uid, state: 'open' }] });
+  expect(await readOrder(hurried, uid)).toMatchObject({ uid, state: 'open' });
+  // A slow network isn't asked for everything again on top of what it hasn't answered: once for all of it, and each time whether there is a newer block.
+  expect(asks).toBe(5);
+  Object.defineProperty(chain, 'silence', { value: null });
+  answers();
+  expect(await desk.view(WALLET)).toMatchObject({ late: false, orders: [{ uid }] });
 });
