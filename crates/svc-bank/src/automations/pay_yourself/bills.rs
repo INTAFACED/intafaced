@@ -1,0 +1,365 @@
+//! The test biller has one destination. The caller supplies neither an account nor a recipient.
+//! A bill's private partner space is not a customer-created space. Only this bill can debit it.
+use super::{Deps, Refusal, amount_of, at, in_tx, pg, text, validation, with};
+use crate::automations::new_payee;
+use crate::door::Ctx;
+use crate::partner::{
+    AccountRef, MoveRequest, NEW_PAYEE_WAIT_MS, custody::Held, door::fits_a_day, payouts_account,
+};
+use crate::transfers::ports::assert_security_lock_open;
+use service_kit::json::Json;
+use service_kit::money::{Amount, format_amount};
+use service_kit::time::{Instant, zod_datetime};
+
+const ASSET: &str = "USDC";
+const FIELDS: &str = "id::text,user_id,label,amount::text,floor(extract(epoch from due_at)*1000)::int8,stage,receipt,bank_routed,floor(extract(epoch from set_up_at)*1000)::int8,sent_at IS NOT NULL";
+const DAY: i64 = 86_400_000;
+
+fn enabled(d: &Deps<'_>) -> bool {
+    d.w.pay_yourself
+        .realised
+        .as_ref()
+        .is_some_and(|s| s.weekly_enabled())
+}
+struct Bill {
+    id: String,
+    user: String,
+    label: String,
+    amount: Amount,
+    due: Instant,
+    stage: String,
+    receipt: Option<String>,
+    routed: bool,
+    set_up: Instant,
+    sent: bool,
+}
+impl Bill {
+    fn row(r: &postgres::Row) -> Result<Self, Refusal> {
+        Ok(Self {
+            id: r.try_get(0).map_err(|e| pg(&e))?,
+            user: r.try_get(1).map_err(|e| pg(&e))?,
+            label: r.try_get(2).map_err(|e| pg(&e))?,
+            amount: amount_of(r.try_get(3).map_err(|e| pg(&e))?)?,
+            due: Instant(r.try_get(4).map_err(|e| pg(&e))?),
+            stage: r.try_get(5).map_err(|e| pg(&e))?,
+            receipt: r.try_get(6).map_err(|e| pg(&e))?,
+            routed: r.try_get(7).map_err(|e| pg(&e))?,
+            set_up: Instant(r.try_get(8).map_err(|e| pg(&e))?),
+            sent: r.try_get(9).map_err(|e| pg(&e))?,
+        })
+    }
+    fn pot(&self) -> AccountRef {
+        AccountRef {
+            space_id: Some(format!("bill:{}", self.id)),
+            ..AccountRef::main(&self.user, ASSET)
+        }
+    }
+    fn key(&self, leg: &str) -> String {
+        format!("dated-bill:{}:{leg}", self.id)
+    }
+    fn held(&self, bank: &Held<'_>, now: Instant) -> bool {
+        let read = bank.balance(&self.pot(), now);
+        !read.unavailable && read.as_of == Some(now) && read.amount == Some(self.amount)
+    }
+    fn view(&self, d: &Deps<'_>) -> Result<Json, Refusal> {
+        let stage = if self.stage == "reserved"
+            && !d
+                .t
+                .custody
+                .bank_for(&self.user)
+                .is_some_and(|bank| self.held(&bank, d.now()))
+        {
+            "checking"
+        } else {
+            &self.stage
+        };
+        let mut view = Json::obj([
+            ("id", Json::str(self.id.clone())),
+            ("name", Json::str(self.label.clone())),
+            ("amount", Json::str(format_amount(self.amount))),
+            ("dueAt", Json::str(self.due.iso())),
+            ("stage", Json::str(stage)),
+            (
+                "releaseFrozen",
+                Json::Bool(
+                    stage == "cancelling"
+                        && d.t
+                            .w
+                            .lock
+                            .read(&self.user)
+                            .is_ok_and(|state| state.self_frozen && !state.locked),
+                ),
+            ),
+            ("receipt", super::opt_str(self.receipt.as_ref())),
+        ]);
+        let main = AccountRef::main(&self.user, ASSET);
+        // A bill that goes by bank transfer tells its own reason there.
+        if self.stage == "waiting"
+            && !self.routed
+            && (d.t.custody.bank_for(&self.user))
+                .is_some_and(|bank| bank.waits_for_tomorrow(&main, self.amount, d.now()))
+            && let Json::Object(fields) = &mut view
+        {
+            fields.push(("why".to_owned(), Json::str("day")));
+        }
+        if !self.routed
+            && !self.sent
+            && matches!(self.stage.as_str(), "waiting" | "reserved")
+            && let Some(at) = new_payee::later(d.store(), &self.id, self.set_up, self.due, d.now())?
+            && let Json::Object(fields) = &mut view
+        {
+            fields.push(("leavesAt".to_owned(), Json::str(at.iso())));
+        }
+        Ok(view)
+    }
+    fn request(&self, leg: &str, from: AccountRef, to: AccountRef) -> MoveRequest {
+        MoveRequest {
+            key: self.key(leg),
+            from,
+            to,
+            amount: self.amount,
+            payees: None,
+        }
+    }
+    fn move_once(bank: &Held<'_>, req: &MoveRequest, now: Instant) -> Result<String, Refusal> {
+        let receipt = bank
+            .move_(req, now)
+            .or_else(|e| bank.move_by_key(&req.key).ok_or(e))?;
+        if receipt.from != req.from || receipt.to != req.to || receipt.amount != req.amount {
+            return Err(validation("The bank cannot confirm this bill."));
+        }
+        Ok(receipt.id)
+    }
+    fn advance(
+        &mut self,
+        d: &Deps<'_>,
+        bank: &Held<'_>,
+        now: Instant,
+        cancel: bool,
+    ) -> Result<(), Refusal> {
+        if matches!(self.stage.as_str(), "paid" | "cancelled") {
+            return Ok(());
+        }
+        let main = AccountRef::main(&self.user, ASSET);
+        let payment = self.request("pay", self.pot(), payouts_account(ASSET));
+        if let Some(prior) = bank.move_by_key(&payment.key) {
+            if prior.from != payment.from
+                || prior.to != payment.to
+                || prior.amount != payment.amount
+            {
+                return Err(validation("The bank cannot confirm this bill."));
+            }
+            self.receipt = Some(prior.id);
+            self.stage = "paid".into();
+            return Ok(());
+        }
+        if cancel || self.stage == "cancelling" {
+            let key = self.key("cancel");
+            if bank.move_by_key(&key).is_none()
+                && (matches!(self.stage.as_str(), "reserved" | "cancelling")
+                    || bank.move_by_key(&self.key("reserve")).is_some()
+                    || self.held(bank, now))
+            {
+                // Queue the stop even during a self-freeze. The reserve stays
+                // protected from cards until both locks can be read and are open.
+                self.stage = "cancelling".into();
+                assert_security_lock_open(d.t.w.lock.as_ref(), &self.user, "releasing a bill")?;
+                Self::move_once(bank, &self.request("cancel", self.pot(), main), now)?;
+            }
+            self.stage = "cancelled".into();
+            return Ok(());
+        }
+        may_send(d, &self.user, self.amount)?;
+        if self.stage == "waiting" {
+            if !self.held(bank, now) {
+                Self::move_once(bank, &self.request("reserve", main, self.pot()), now)?;
+            }
+            self.stage = "reserved".into();
+            return Ok(());
+        }
+        if self.due.0 <= now.0 && self.held(bank, now) {
+            self.receipt = Some(Self::move_once(bank, &payment, now)?);
+            self.stage = "paid".into();
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
+    if !enabled(d) {
+        return Ok(Json::Array(Vec::new()));
+    }
+    let rows = with(d.store(), |c| {
+        c.query(&format!("SELECT {FIELDS} FROM bank.dated_bills WHERE user_id=$1 ORDER BY (stage IN ('waiting','reserved','cancelling')) DESC,due_at,id LIMIT 100"),&[&user]).map_err(|e|pg(&e))
+    })?;
+    Ok(Json::Array(
+        rows.iter()
+            .map(|r| Bill::row(r)?.view(d))
+            .collect::<Result<Vec<_>, _>>()?,
+    ))
+}
+
+fn may_send(d: &Deps<'_>, user: &str, amount: Amount) -> Result<(), Refusal> {
+    assert_security_lock_open(d.t.w.lock.as_ref(), user, "a bill payment")?;
+    crate::transfers::moves::assert_can_send(d.t, user)?;
+    crate::kyc_gates::assert_capability_active(
+        d.t.w.kyc_gates.as_deref(),
+        user,
+        crate::kyc_gates::transfer_capability_for_asset(ASSET),
+        "a bill payment",
+    )?;
+    crate::transfers::safety::assert_extras_allow(
+        d.t.w.extras.as_ref(),
+        user,
+        crate::partner::PAYOUTS_OWNER,
+        ASSET,
+        amount,
+    )
+}
+
+fn step(d: &Deps<'_>, id: &str, user: &str, cancel: bool) -> Result<Bill, Refusal> {
+    let bank = d.t.custody.bank_for(user).ok_or_else(super::unset)?;
+    in_tx(d.store(), |tx| {
+        let row=tx.query_opt(&format!("SELECT {FIELDS} FROM bank.dated_bills WHERE id=$1::text::uuid AND user_id=$2 AND NOT bank_routed FOR UPDATE"),&[&id,&user]).map_err(|e|pg(&e))?.ok_or_else(||validation("Check the bill and try again."))?;
+        let mut bill = Bill::row(&row)?;
+        if matches!(bill.stage.as_str(), "paid" | "cancelled") {
+            return Ok(bill);
+        }
+        // The person's permission ends at the close of the due day (UTC).
+        // Never collect a later deposit or pay a reserve after that. A release
+        // only returns this owner's own money and still reconciles a prior payment.
+        let now = d.now();
+        // A bill set up right before midnight may only leave as its day closes. It gets an hour from then.
+        let closes = (bill.due.0.saturating_add(DAY))
+            .max(bill.set_up.0.saturating_add(NEW_PAYEE_WAIT_MS + 3_600_000));
+        let release = cancel || bill.stage == "cancelling" || now.0 >= closes;
+        // Somebody never paid before gets a larger bill a day after it was set up, at the earliest.
+        let held_back = if !release && bill.stage == "reserved" && bill.due.0 <= now.0 {
+            new_payee::let_go(tx, id, now)?
+        } else {
+            None
+        };
+        if held_back.is_none() {
+            let _pending = bill.advance(d, &bank, now, release);
+        }
+        // A lost reply is recovered by the same partner key. Back off to give the next bill its turn.
+        let next = if bill.stage == "reserved" && bill.due.0 > now.0 {
+            bill.due.0
+        } else {
+            let soon = now.0.saturating_add(30_000);
+            held_back.map_or(soon, |free| soon.min(free.0))
+        };
+        tx.execute(&format!("UPDATE bank.dated_bills SET stage=$2,receipt=$3,retry_at={} WHERE id=$1::text::uuid",at("$4")),&[&id,&bill.stage,&bill.receipt,&next]).map_err(|e|pg(&e))?;
+        Ok(bill)
+    })
+}
+
+pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+    let p = ctx
+        .principal
+        .filter(|p| p.kid.is_none() && p.sub_account.is_none() && !p.sid.is_empty())
+        .ok_or_else(super::unset)?;
+    if !enabled(d) || d.t.custody.bank_for(&p.user_id).is_none() {
+        return Err(super::unset());
+    }
+    let user = &p.user_id;
+    let input = &ctx.input;
+    let id = text(input, "id");
+    let name = text(input, "name").trim();
+    let due =
+        zod_datetime(text(input, "dueAt"), true).ok_or_else(|| validation("Choose a due date."))?;
+    let amount = amount_of(text(input, "amount"))?;
+    let cancel = text(input, "action") == "cancel";
+    if cancel {
+        // A self-freeze can stop a future payment, never move funds. A
+        // separate security lock or a missing lock reading still blocks edits.
+        let state = d.t.w.lock.read(user)?;
+        if state.locked || !state.self_frozen {
+            crate::transfers::ports::assert_holds_open(&state, "cancelling a bill")?;
+        }
+    } else {
+        may_send(d, user, amount)?;
+        fits_a_day(ASSET, amount)?;
+    }
+    if id.len() != 36
+        || !id.bytes().enumerate().all(|(i, c)| {
+            if matches!(i, 8 | 13 | 18 | 23) {
+                c == b'-'
+            } else {
+                c.is_ascii_hexdigit()
+            }
+        })
+        || name.is_empty()
+        || name.chars().count() > 60
+        || name.chars().any(char::is_control)
+        || amount <= Amount::ZERO
+        || amount.scaled() % 10_000_000_000_000_000 != 0
+        || due.0 % DAY != 0
+    {
+        return Err(validation(
+            "Name a bill and enter dollars and cents with a due date.",
+        ));
+    }
+    let now = d.now();
+    let existing = in_tx(d.store(), |c| {
+        if !cancel && due.0 > now.0 && due.0 <= now.0.saturating_add(366 * DAY) {
+            // A second review on another device has a different request ID.
+            // Serialize the check and insert across bank processes. The same ID
+            // still replays the original response. A cancelled bill may be replaced.
+            let scope = format!("dated-bill:{user}:{}", due.0);
+            c.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&scope])
+                .map_err(|e| pg(&e))?;
+            let duplicate = c.query_opt(&format!(
+                "SELECT 1 FROM bank.dated_bills WHERE user_id=$1 AND due_at={} AND lower(label)=lower($3) AND id<>$4::text::uuid AND stage<>'cancelled' LIMIT 1",at("$2")
+            ), &[&user,&due.0,&name,&id]).map_err(|e|pg(&e))?;
+            if duplicate.is_some() {
+                return Err(crate::partner::refuse(
+                    "bank.partner_move_conflict",
+                    "A bill with this name and date already exists. Check it before setting money aside.",
+                ));
+            }
+            c.execute(&format!("INSERT INTO bank.dated_bills (id,user_id,label,amount,due_at,stage,retry_at,set_up_at) VALUES ($1::text::uuid,$2,$3,$4::text::numeric,{},'waiting',{},{}) ON CONFLICT(id) DO NOTHING",at("$5"),at("$6"),at("$6")),&[&id,&user,&name,&format_amount(amount),&due.0,&now.0]).map_err(|e|pg(&e))?;
+        }
+        c.query_opt(
+            &format!(
+                "SELECT {FIELDS} FROM bank.dated_bills WHERE id=$1::text::uuid AND user_id=$2"
+            ),
+            &[&id, &user],
+        )
+        .map_err(|e| pg(&e))?
+        .as_ref()
+        .map(Bill::row)
+        .transpose()
+    })?;
+    if !existing.is_some_and(|r| r.label == name && r.due == due && r.amount == amount) {
+        return Err(validation(
+            "Check the bill and choose a future date within a year.",
+        ));
+    }
+    let bill = step(d, id, user, cancel)?;
+    if !cancel {
+        // Nothing hangs on it: what isn't told now is told the next time around.
+        let _told = new_payee::tell(d, Some(id));
+    }
+    bill.view(d)
+}
+pub fn run(d: &Deps<'_>) -> Result<(), Refusal> {
+    if !enabled(d) {
+        return Ok(());
+    }
+    let rows = with(d.store(), |c| {
+        c.query(&format!("SELECT id::text,user_id FROM bank.dated_bills WHERE NOT bank_routed AND stage IN ('waiting','reserved','cancelling') AND retry_at <= {} ORDER BY retry_at,id LIMIT 50",at("$1")),&[&d.now().0]).map_err(|e|pg(&e))
+    })?;
+    let mut ok = new_payee::tell(d, None).is_ok();
+    for r in rows {
+        let id: &str = r.try_get(0).map_err(|e| pg(&e))?;
+        let user: &str = r.try_get(1).map_err(|e| pg(&e))?;
+        if step(d, id, user, false).is_err() {
+            ok = false;
+        }
+    }
+    if !ok {
+        return Err(super::unset());
+    }
+    Ok(())
+}

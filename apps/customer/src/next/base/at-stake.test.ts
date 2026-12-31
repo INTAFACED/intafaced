@@ -26,6 +26,17 @@ describe('what is at stake', () => {
       'Wenn dein Auto-Ausstieg greift, sinkt dein Kontowert von jetzt an um etwa 50,00 USD',
     );
   });
+  // Catches: "your account drops by" for somebody whose coin gains what the short loses.
+  it('speaks of the trades alone where they own the coin too, or nobody knows whether they do', () => {
+    const two = [stop('151.919'), stop('60.0001')];
+    expect(atStake(two, 2, false, null, ['BTC', 'ETH'])).toBe(
+      'If both auto-sells are hit, your trades lose about $212 from here, not counting the BTC and ETH you own',
+    );
+    expect(atStake(two, 2, false, null, null)).toBe('If both auto-sells are hit, your trades lose about $212 from here');
+    expect(atStake(two, 2, true, null, ['BTC'])).toBe(
+      'Wenn beide Auto-Verkäufe greifen, verlieren deine Trades von jetzt an etwa 212 USD, deine eigenen BTC nicht mitgezählt',
+    );
+  });
   it('says nothing where one trade has no figure, or isn’t in the list', () => {
     expect(atStake([stop('10'), stop(null)], 2)).toBeNull();
     expect(atStake([stop('10')], 2)).toBeNull();

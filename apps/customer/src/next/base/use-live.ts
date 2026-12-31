@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { startTransition, useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import type { Known, Live } from '../plug.ts';
 import { away, onAway, unseen } from './windows.ts';
 
@@ -68,6 +68,21 @@ export function usePart<T, P extends string | number | boolean | null>(live: Liv
     return same ? was : (kept.current = next);
   }, [live]);
   return useSyncExternalStore(whileSeen(live.watch), read, read);
+}
+
+/** Listens to several at once, however many there are: another number whenever one of them changed. `key` says which they are. */
+export function useAll(lives: readonly Live<unknown>[], key: string): number {
+  const [n, tell] = useReducer((x: number) => x + 1, 0),
+    now = useRef(lives);
+  now.current = lives;
+  useEffect(() => {
+    if (!now.current.length) return;
+    const offs = now.current.map((live) => whileSeen(live.watch)(tell));
+    // One of them can have changed between the draw and here.
+    tell();
+    return () => offs.forEach((off) => off());
+  }, [key]);
+  return n;
 }
 
 /** The time, every `ms`: for an age or a countdown. Use it in the small component that shows it. */

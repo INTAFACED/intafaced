@@ -4,9 +4,13 @@ import './no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Account, Change, Danger, Event, Known, Live, Market, Plug, Quote, Who } from '../../plug';
+import type { Account, Change, Danger, Event, Known, Live, Market, Order, Plug, Position, Quote, Trade, Who } from '../../plug';
 import type { Asset, MarketsPart } from '../../plug/markets';
+import type { Activity, Day, Line, Sums } from '../../plug/money';
 import type { Paid, Rest, Told } from '../../plug/rest';
+import { told as answered } from '../../live/rest/told';
+import { asked } from '../glass/asked';
+import { pageAt } from '../columns/trail';
 import { Commands, useDeskReader } from './Commands';
 import { Engine, Shell } from './core';
 
@@ -46,6 +50,7 @@ const asset = partial<Asset>({
 });
 let paid: Known<readonly Paid[]>;
 let dangers: Known<readonly Danger[]>;
+let orders: Known<readonly Order[]>;
 /** Whether the empty line offers a question. */
 let asksItself = false;
 const watching = new Set<() => void>();
@@ -83,7 +88,7 @@ const plug = partial<Plug>({
   markets: live([eth]),
   positions: live([]),
   holds: live([]),
-  orders: live([]),
+  orders: { read: () => orders, watch: () => () => {} },
   dangers: { read: () => dangers, watch: () => () => {} },
   holdings: live([]),
   money: partial<import('../../plug/money').Money>({
@@ -104,13 +109,14 @@ const plug = partial<Plug>({
     assets: live([asset]),
     asset: () => live(asset),
     find: () => [],
-    alerts: { ...live([]), ways: live([]) } as never,
+    alerts: { ...live({ list: [] }), ways: live([]) } as never,
     lists: live([]) as never,
     inbox: live([]) as never,
   }),
   say: () => ({ draft: null, parts: [], problems: [], next: [] }),
 });
-const shell = { market: 'ETH-PERP', connected: true, popup: () => {}, go: () => {}, review: () => {}, tell: () => {} } as never;
+const go = vi.fn();
+const shell = { market: 'ETH-PERP', connected: true, popup: () => {}, go, review: () => {}, tell: () => {} } as never;
 function Desk({ text }: { text: string }) {
   return <Commands initial={text} {...useDeskReader()} />;
 }
@@ -133,6 +139,7 @@ beforeEach(() => {
   });
   paid = { is: 'known', value: [], at: 0 };
   dangers = { is: 'known', value: [], at: 0 };
+  orders = { is: 'known', value: [], at: 0 };
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
@@ -249,4 +256,450 @@ test('"What happened while I was away?" tells what became of it, and what closed
   } finally {
     Object.assign(own, { mode: 'test', daily, money, fills: undefined, changeSince: undefined, trades: undefined });
   }
+});
+
+// Catches: "No matches" on the desk for what Home's card says, an answer without a way to its page (#19821), or "New trade" in its place once the apostrophe is a keyboard's (#19919).
+test('"what comes next" is answered on the desk with Home’s own list, and leads to its page', async () => {
+  await import('../glass/stage-told');
+  orders = {
+    is: 'known',
+    value: [
+      partial<Order>({ id: 'a', market: 'ETH-PERP', side: 'buy', role: 'entry', size: '2', filled: '0', price: '1500', trigger: null }),
+    ],
+    at: 0,
+  };
+  for (const words of ['what comes next', 'what’s next?', "what's next", 'whats next', 'what happens next', 'was kommt als Nächstes']) {
+    await type(words);
+    await vi.waitFor(() => expect(says(), words).toContain('One thing comes by itself'), { interval: 1 });
+    expect(says(), words).toContain('Buy 2 ETHat 1,500.0');
+  }
+  await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'What comes next')!.click());
+  expect(go.mock.calls).toEqual([['activity', undefined, 'next']]);
+  expect(pageAt({ room: 'activity', part: 'next' })).toEqual({ k: 'next' });
+  orders = { is: 'loading' };
+  await type('what comes next');
+  await vi.waitFor(() => expect(says()).toContain('Reading what waits…'), { interval: 1 });
+  expect(says()).not.toContain('Nothing');
+  orders = { is: 'known', value: [], at: 0 };
+  await type('what’s next');
+  await vi.waitFor(() => expect(says()).toContain('Nothing waits for a time or a price.'), { interval: 1 });
+});
+
+// Catches: "No matches" on the desk for the last trade in one coin, or an answer that stays as it was when that trade has been read (#19840).
+test('"my last ETH trade" is answered on the desk with Home’s own answer, and leads to Activity', async () => {
+  await import('../glass/stage-told');
+  go.mockClear();
+  const own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    { money, trades } = plug,
+    heard = new Set<() => void>(),
+    closedAt = Date.now() - 3_600_000;
+  let list: Known<readonly Trade[]> = { is: 'loading' };
+  const feed: Live<readonly Trade[]> = { read: () => list, watch: (tell) => (heard.add(tell), () => heard.delete(tell)) };
+  const tell = (value: readonly Trade[]) =>
+    act(async () => {
+      list = { is: 'known', value, at: 0 };
+      for (const run of heard) run();
+    });
+  Object.assign(own, { trades: live([]), money: { ...money, trades: feed, untold: live([]), cut: live(false) } });
+  try {
+    await type('my last ETH trade');
+    await vi.waitFor(() => expect(says()).toContain('Your ended trades are still being read'), { interval: 1 });
+    await tell([]);
+    expect(says()).toContain('You have no closed ETH trade');
+    await tell([partial<Trade>({ id: 't', market: 'ETH-PERP', side: 'long', result: '-12.4', openedAt: closedAt - 3_600_000, closedAt })]);
+    for (const words of ['my last ETH trade', 'how did my ETH trade go', 'mein letzter ETH-Trade', 'how did my last trade go']) {
+      await type(words);
+      await vi.waitFor(() => expect(says(), words).toContain('Your last trade: ETH long, −$12.40'), { interval: 1 });
+    }
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Open Activity')!.click());
+    expect(go.mock.calls).toEqual([['activity', undefined, undefined]]);
+  } finally {
+    Object.assign(own, { money, trades });
+  }
+});
+
+// Catches: "I don’t understand that question" on the desk for a purchase that Activity lists, or an answer that stays as it was when it has been read (#19850).
+test('"when did I buy ETH" is answered on the desk with Activity’s own line, and leads there', async () => {
+  await import('../glass/stage-told');
+  go.mockClear();
+  asksItself = true;
+  const own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    { money } = plug,
+    heard = new Set<() => void>(),
+    at = new Date().setHours(5, 32, 0, 0);
+  let list: Known<Activity> = { is: 'loading' };
+  const feed = {
+    read: () => list,
+    watch: (tell: () => void) => (heard.add(tell), () => void heard.delete(tell)),
+    older: () => Promise.resolve(false),
+  };
+  const tell = (lines: readonly Line[]) =>
+    act(async () => {
+      list = { is: 'known', value: partial<Activity>({ lines, sums: partial<Sums>({}), gaps: [], more: false }), at: 0 };
+      for (const run of heard) run();
+    });
+  Object.assign(own, { money: { ...money, cut: live(false), activity: () => feed } });
+  try {
+    await type('when did I buy ETH');
+    await vi.waitFor(() => expect(says()).toContain('Your trades are still being read'), { interval: 1 });
+    await tell([]);
+    expect(says()).toContain('You haven’t bought ETH here');
+    await tell([partial<Line>({ id: 'l', at, what: 'trade', words: 'ETH-PERP bought', more: '5.96 at 1500.1', market: 'ETH-PERP' })]);
+    expect(says()).toContain('ETH bought 5.96 at 1,500.1, 05:32');
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Open Activity')!.click());
+    expect(go.mock.calls).toEqual([['activity', undefined, undefined]]);
+  } finally {
+    Object.assign(own, { money });
+  }
+});
+
+// Catches: "I don’t understand that question" on the desk for how all trades in one coin went, or an answer that waits for good for what was booked (#19927).
+test('"how did my ETH trades go" is answered on the desk with Home’s own sum, and leads to the coin', async () => {
+  await import('../glass/stage-told');
+  go.mockClear();
+  asksItself = true;
+  const own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    { money } = plug,
+    heard = new Set<() => void>();
+  let list: Known<readonly Day[]> = { is: 'loading' };
+  const feed: Live<readonly Day[]> = { read: () => list, watch: (tell) => (heard.add(tell), () => heard.delete(tell)) };
+  Object.assign(own, { money: { ...money, days: () => feed } });
+  try {
+    await type('how did my ETH trades go');
+    await vi.waitFor(() => expect(says()).toContain('Your past trades are still being read'), { interval: 1 });
+    await act(async () => {
+      list = { is: 'known', value: [partial<Day>({ at: 0, booked: '-1.01', markets: [{ market: 'ETH-PERP', booked: '-1.01' }] })], at: 0 };
+      for (const run of heard) run();
+    });
+    for (const words of ['how did my ETH trades go', 'How did my Ethereum trades go?', 'how much did I lose on ETH']) {
+      await type(words);
+      await vi.waitFor(() => expect(says(), words).toContain('Your ETH trades lost $1.01 in all'), { interval: 1 });
+    }
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Open Ethereum')!.click());
+    expect(go.mock.calls).toEqual([['coin', undefined, 'ETH']]);
+    expect(pageAt({ room: 'coin', part: 'ETH' })).toEqual({ k: 'coin', id: 'ETH' });
+  } finally {
+    Object.assign(own, { money });
+  }
+});
+
+// Catches: "Your 72 trades lost $569.97 in the last 7 days" for "what did I lose on SOL", because one line below that sum names SOL (#20069).
+test('what one coin lost is never answered with the sum of all of them, also where a line of it names that coin', async () => {
+  await import('../glass/stage-told');
+  const now = Date.now(),
+    day = new Date(now).setHours(0, 0, 0, 0),
+    ended = (id: string, market: string, result: string) =>
+      partial<Trade>({ id, market, side: 'long', result, openedAt: now - 7_200_000, closedAt: now - 60_000 }),
+    trades = live([ended('one', 'ETH-PERP', '-1.01'), ended('two', 'BTC-PERP', '-40')]),
+    reads = partial<Parameters<typeof answered>[0]>({
+      now: () => now,
+      reach: 0,
+      who: live(partial<Who>({ as: 'person', name: null, blocked: null })),
+      trades,
+      untold: live([]),
+      positions: live([]),
+    });
+  const own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    { money } = plug,
+    before = told.getMockImplementation()!,
+    markets = [
+      { market: 'ETH-PERP', booked: '-1.01' },
+      { market: 'BTC-PERP', booked: '-40' },
+    ];
+  told.mockImplementation((words) => answered(reads, words));
+  Object.assign(own, { money: { ...money, days: () => live([partial<Day>({ at: day, booked: '-41.01', cents: '-41.01', markets })]) } });
+  try {
+    for (const [words, says_] of [
+      ['what did I lose on ETH', 'Your ETH trades lost $1.01 in all'],
+      ['how much did I lose on Ethereum?', 'Your ETH trades lost $1.01 in all'],
+      ['how am I doing on ETH', 'Your ETH trades lost $1.01 in all'],
+      ['what did I lose on ETH this week', 'Your ETH trades lost $1.01 this week'],
+    ] as const) {
+      await type(words);
+      await vi.waitFor(() => expect(says(), words).toContain(says_), { interval: 1 });
+      expect(says(), words).not.toContain('41.01');
+    }
+    await type('what did I lose');
+    expect(says()).toContain('Your 2 trades lost $41.01 in the last 7 days');
+  } finally {
+    told.mockImplementation(before);
+    Object.assign(own, { money });
+  }
+});
+
+// Catches: "Your trades lost $363.84 this week" on the desk and $366.29 on Home, which counts what open trades have cost as well (#20078).
+test('"How was my week?" gives Home’s own sum on the desk, and a sum of only the trades that ended says so', async () => {
+  const { toldOf } = await import('../glass/stage-told');
+  const now = Date.now(),
+    day = new Date(now).setHours(0, 0, 0, 0),
+    reads = partial<Parameters<typeof answered>[0]>({
+      now: () => now,
+      reach: 0,
+      who: live(partial<Who>({ as: 'person', name: null, blocked: null })),
+      trades: live([partial<Trade>({ id: 'one', market: 'ETH-PERP', side: 'long', result: '-1.01', openedAt: day, closedAt: day + 1 })]),
+      untold: live([]),
+      positions: live([]),
+    }),
+    booked = partial<Day>({ at: day, closed: '-0.75', funding: '0', fees: '-0.51', booked: '-1.26', cents: '-1.26', won: 0, lost: 1 });
+  const own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    { money } = plug,
+    before = told.getMockImplementation()!;
+  let days: Known<readonly Day[]> = { is: 'loading' };
+  const tell = new Set<() => void>(),
+    feed: Live<readonly Day[]> = { read: () => days, watch: (one) => (tell.add(one), () => tell.delete(one)) };
+  told.mockImplementation((words) => answered(reads, words));
+  Object.assign(own, { money: { ...money, days: () => feed } });
+  try {
+    await type('How was my week?');
+    // while Home's sum is being read, no other one stands in for it
+    expect(says()).toContain('Reading your account…');
+    expect(says()).not.toContain('1.01');
+    await act(async () => {
+      days = { is: 'known', value: [booked], at: now };
+      for (const one of tell) one();
+    });
+    await vi.waitFor(() => expect(says()).toContain('Your trades lost $1.26 this week, costs inside'), { interval: 1 });
+    expect(says()).toContain(toldOf(plug, 'How was my week?')!.title);
+    expect(says()).not.toContain('1.01');
+    await type('How did my trades do in the last 3 days?');
+    expect(says()).toContain('Your trades lost $1.26 in 3 days, costs inside');
+    // Home answers this one with the calendar week, which is another time
+    await type('How did my trades do in the last 7 days?');
+    expect(says()).toContain('Your trade lost $1.01 in the last 7 days');
+    // Home has no sum to these words, so both tell of the trades that ended, and say what isn't in it
+    await type('my trades this week');
+    expect(says()).toContain('Your trade lost $1.01 this week');
+    expect(says()).toContain('What trades still open have cost is left out');
+  } finally {
+    told.mockImplementation(before);
+    Object.assign(own, { money });
+  }
+});
+
+const PAST = [
+  'What did I earn this week?',
+  'How much did I make this week?',
+  'Could you tell me what I made this week?',
+  'Will you tell me how much I made this week?',
+  'Can I see what I made this week?',
+  'Can you show me my profit this week?',
+  'I want to see my profit this week',
+  'Let me know if I made money this week',
+  'Did I do better than expected this week?',
+  'Did I end up profitable this week?',
+  'Am I profitable this week?',
+  'How much am I making this week?',
+  'How was my week?',
+  'my trades this week',
+];
+const NOT_PAST = [
+  'How much am I likely to earn this week?',
+  'How much could I potentially earn this week?',
+  'How much might I realistically make this week?',
+  'Can I end up profitable this week?',
+  'How much could I, realistically, make this week?',
+  'What is my likely profit this week?',
+  'How much do I stand to make this week?',
+  'What are my chances of making money this week?',
+  'Is it possible for me to make a profit this week?',
+  'What might my PnL be this week?',
+  'How much do I hope to earn this week?',
+  'How much could I’ve made this week?',
+  'Could you tell me what I might make this week?',
+  'How are my trades likely to do this week?',
+  'What’s my target profit this week?',
+  'What do I earn this week if ETH rises 10%?',
+  'Could this be a winning week for me?',
+  'How well could I do this week?',
+  'How much might I realistically pay in fees this week?',
+  'How much am I likely to pay in funding this week?',
+  'What are my likely fees this week?',
+  'Can I trade today?',
+  'What should I buy this week?',
+  'Is my card working today?',
+];
+// Catches: "Your trade lost $0.53 this week" for "How much will I earn this week?": the past told for what nobody knows yet (#19961).
+test('a question about the future is never answered with what was, and one about the past still is', async () => {
+  const NOW = new Date(2026, 11, 30, 12).getTime(),
+    lost = partial<Trade>({
+      id: 'one',
+      market: 'ETH-PERP',
+      side: 'long',
+      closedAt: NOW - 3_600_000,
+      openedAt: NOW - 7_200_000,
+      result: '-0.53',
+    });
+  const reads = partial<Parameters<typeof answered>[0]>({
+    now: () => NOW,
+    reach: 0,
+    who: live(partial<Who>({ as: 'person', name: null, blocked: null })),
+    trades: live([lost]),
+    untold: live([]),
+    positions: live([]),
+    paid: live([{ at: NOW - 3_600_000, fee: '0.05', why: null, for: 'trading' }]),
+    events: live([]),
+  });
+  const before = told.getMockImplementation()!;
+  told.mockImplementation((words) => answered(reads, words));
+  try {
+    for (const words of [
+      'How much will I earn this week?',
+      'how much will I make this week',
+      'What am I going to earn this week?',
+      'How much can I earn this week?',
+      'What could I make this week?',
+      'How much will I lose next week?',
+      'Will I be up this week?',
+      'How much will my trades make this week?',
+      'How much will I make on ETH this week?',
+      'How much can I make on ETH this week?',
+      'What will I pay in fees this week?',
+    ]) {
+      await type(words);
+      await vi.waitFor(() => expect(says(), words).toMatch(/Nobody (can tell you that|knows what Ethereum will do)|No matches/), {
+        interval: 1,
+      });
+      expect(says(), words).not.toMatch(/0\.53|lost|made|in fees/);
+    }
+    await type('How much will I earn this week?');
+    await vi.waitFor(() => expect(says()).toContain('Nobody can tell you that'), { interval: 1 });
+    for (const words of PAST) {
+      await type(words);
+      expect(says(), words).toContain('Your trade lost $0.53 this week');
+    }
+    for (const words of ['How much did I pay in fees this week?', 'Can I see how much I paid in fees this week?', 'my fees this week']) {
+      await type(words);
+      expect(says(), words).toContain('−$0.05 in fees this week');
+    }
+    // a time that is named is no question about what was: neither a sum of trades nor one of fees answers these, whoever draws the answer (#20017)
+    expect(answered(reads, 'my week')?.title).toBe('Your trade lost $0.53 this week');
+    for (const words of NOT_PAST) expect(answered(reads, words), words).toBeNull();
+  } finally {
+    told.mockImplementation(before);
+  }
+});
+
+/** The account behind the search, which can fall silent and come back while an answer stands there. */
+async function withAccount(
+  run: (put: (is: 'known' | 'old' | 'loading') => Promise<void>, own: { -readonly [K in keyof Plug]: Plug[K] }) => Promise<void>,
+) {
+  const at = new Date(2026, 11, 24, 14, 30).getTime(),
+    heard = new Set<() => void>(),
+    own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    before = { ...plug };
+  let state: 'known' | 'old' | 'loading' = 'known';
+  const nothing: Known<never> = { is: 'unknown', why: 'TEST' },
+    unread: Live<never> = { read: () => nothing, watch: () => () => {} };
+  const feed = <T,>(value: T): Live<T> => {
+    const all = { known: { is: 'known', value, at }, old: { is: 'old', value, at }, loading: { is: 'loading' } } as const;
+    return { read: () => all[state], watch: (f) => (heard.add(f), () => void heard.delete(f)) };
+  };
+  const reads = partial<Parameters<typeof answered>[0]>({
+    who: before.who,
+    account: feed(partial<Account>({ equity: '1000', withdrawable: '600.5', marginUsed: '399.5' })),
+    positions: feed([
+      partial<Position>({
+        market: 'ETH-PERP',
+        side: 'long',
+        size: '1',
+        leverage: '1',
+        value: '2000',
+        profit: '-3',
+        stop: null,
+        guardsRead: 'known',
+      }),
+    ]),
+    orders: before.orders,
+    markets: before.markets,
+    places: unread,
+    mayLeave: unread,
+    now: () => at,
+  });
+  Object.assign(own, {
+    account: reads.account,
+    positions: reads.positions,
+    money: { ...before.money, mayLeave: reads.mayLeave, places: reads.places },
+    rest: { ...before.rest, told: (words: string) => answered(reads, words) },
+  });
+  try {
+    await run(
+      (is) =>
+        act(async () => {
+          state = is;
+          for (const tell of new Set(heard)) tell();
+        }),
+      own,
+    );
+  } finally {
+    Object.assign(own, before);
+  }
+}
+
+// Catches: “I don’t understand that question” on the desk for what Home and Help answer (seen on the beta on 30 Dec 2026), and an amount of before told as of now.
+test.each([
+  [
+    "Why can't I withdraw?",
+    /\$600\.50 can leave your trading account.*Behind positions and orders/,
+    /What can leave now is being checked.*As it was .*at 14:30/,
+  ],
+  ['Why can’t I withdraw?', /\$600\.50 can leave your trading account/, /What can leave now is being checked/],
+  ['How much can I withdraw?', /\$600\.50 can leave your trading account/, /What can leave now is being checked/],
+  ['Why cant I withdraw my money?', /\$600\.50 can leave your trading account/, /What can leave now is being checked/],
+  ['How much leverage do I use?', /Your trades are worth 2\.0 times what lies in trading/, /Your current risk can’t be confirmed/],
+  ['What is my leverage?', /Your trades are worth 2\.0 times what lies in trading/, /Your current risk can’t be confirmed/],
+])('%s is answered in the desk’s search, as of now or not at all', async (text, fresh, old) => {
+  await import('../glass/stage-told');
+  for (const on of [false, true]) {
+    asksItself = on;
+    await withAccount(async (put, own) => {
+      await type(text);
+      await vi.waitFor(() => expect(says()).toMatch(fresh), { interval: 1 });
+      expect(says()).not.toMatch(/don’t understand|No matches/);
+      // and Home says the same
+      expect(says()).toContain(asked(own, text, false)!.title);
+      // nothing in the sentence can become an order or a withdrawal
+      expect(document.querySelectorAll('.inkbody [role=option]')).toHaveLength(0);
+      await put('old');
+      expect(says()).toMatch(old);
+      expect(says()).not.toMatch(fresh);
+      await put('known');
+      expect(says()).toMatch(fresh);
+      await put('loading');
+      expect(says()).not.toMatch(fresh);
+      expect(says()).not.toMatch(/don’t understand|\$|\d×/);
+    });
+    await act(async () => root.unmount());
+    root = createRoot(document.getElementById('root')!);
+  }
+});
+
+// Catches: today's available cash presented as the amount withdrawn earlier.
+test('past withdrawals lead to Activity on Home and the desk, never to an available amount or an order', async () => {
+  await import('../glass/stage-told');
+  await withAccount(async (_, own) => {
+    for (const text of ['How much did I withdraw?', 'What have I withdrawn this week?', 'Show my last withdrawal']) {
+      await type(text);
+      await vi.waitFor(() => expect(says()).toMatch(/Past withdrawals.*Open Activity.*Money/));
+      expect(says()).not.toMatch(/600|can leave/);
+      expect(asked(own, text, false)).toMatchObject({ title: 'Past withdrawals', go: { to: 'journal' } });
+      expect(document.querySelectorAll('.inkbody [role=option]')).toHaveLength(0);
+    }
+  });
+});
+
+// Catches: "Your trades are worth 2.0 times what lies in trading" told of somebody else's account, on the desk that shows it.
+test('neither question is answered on the desk of an account that is only looked at', async () => {
+  await import('../glass/stage-told');
+  await withAccount(async (_, own) => {
+    // that desk has their trades and their balance, and no answers of its own
+    Object.assign(own, { mode: 'watching', rest: undefined, money: undefined });
+    for (const on of [false, true]) {
+      asksItself = on;
+      for (const text of ['Why can’t I withdraw?', 'What is my leverage?']) {
+        await type(text);
+        expect(says(), text).toMatch(/No matches|don’t understand|needs your|only/);
+        expect(says(), text).not.toMatch(/600|2\.0 times/);
+      }
+    }
+  });
 });

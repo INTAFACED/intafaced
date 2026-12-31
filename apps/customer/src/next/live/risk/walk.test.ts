@@ -73,14 +73,20 @@ describe('can I walk away', () => {
     const x = long();
     x.closes = [{ id: 'BTC', kind: 'limit', at: 110, size: 1, worst: 110, opens: true }];
     const first = walkOf(ownOf(x));
-    expect(first).toMatchObject({ line: 'BTC has no auto-sell. One more thing is missing.', fix: { do: 'protect' } });
+    expect(first).toMatchObject({
+      line: 'Your BTC trade has no auto-sell; a 10% drop would cost $10. One more thing is missing.',
+      fix: { do: 'protect' },
+    });
     const next = walkOf(ownOf(pressed(x, first.fix!)));
-    expect(next).toEqual({
+    const waits = {
       is: 'not yet',
       words: 'Not yet',
       line: 'An order for BTC waits and can open something while you’re away.',
       fix: { do: 'cancel', market: 'BTC-PERP', orders: ['5000'] },
-    });
+    };
+    expect(next).toEqual(waits);
+    // Whoever has spoken of the trade already finds the rest beside it.
+    expect([first.bare, first.other]).toEqual([['BTC-PERP'], waits]);
     expect(walkOf(ownOf(pressed(pressed(x, first.fix!), next.fix!)))).toMatchObject({ is: 'go' });
   });
 
@@ -104,7 +110,12 @@ describe('can I walk away', () => {
     x.cash[''] = 50_000_000;
     x.held = [held({ size: 700_000, book: Array.from({ length: 20 }, (_, i) => [99.99 - i * 0.01, 100_000] as const) })];
     const walk = walkOf(ownOf(x));
-    expect(walk).toMatchObject({ is: 'not yet', line: 'BTC has no auto-sell.', fix: null, split: { market: 'BTC-PERP' } });
+    expect(walk).toMatchObject({
+      is: 'not yet',
+      line: expect.stringMatching(/^Your BTC trade has no auto-sell; /),
+      fix: null,
+      split: { market: 'BTC-PERP' },
+    });
     const { parts, each } = walk.split!;
     expect(parts).toBe(3);
     expect(Number(each) * 100).toBeLessThanOrEqual(30_000_000);
@@ -487,12 +498,21 @@ describe('can I walk away', () => {
     x.stops = [stop(95, { id: 'xyz:NVDA' })];
     expect(x.ask().is).toBe('go');
     expect(walkOf(ownOf(x))).toMatchObject({ is: 'cant tell', line: 'I couldn’t read the money behind your NVDA position.' });
+    // Without its stop that is a no, whatever stands behind it, and what it would cost is not known.
+    x.stops = [];
+    expect(walkOf(ownOf(x))).toEqual({
+      is: 'not yet',
+      words: 'Not yet',
+      line: 'Your NVDA trade has no auto-sell on drops. What a bad move would cost can’t be read right now.',
+      fix: null,
+      bare: ['xyz:NVDA-PERP'],
+    });
   });
 
   it('a stop that belongs to an entry which hasn’t filled protects nothing', () => {
     const own = ownOf(long([stop(95)]));
     const waits = { ...own, orders: own.orders.map((one) => ({ ...one, waitsForEntry: true })) };
-    expect(walkOf(waits)).toMatchObject({ is: 'not yet', line: 'BTC has no auto-sell.' });
+    expect(walkOf(waits)).toMatchObject({ is: 'not yet', line: 'Your BTC trade has no auto-sell; a 10% drop would cost $10.' });
   });
 
   // Catches: "BTC has no stop" with an offer to set another one, while the exchange still sells the rest of the one that fired.
@@ -514,7 +534,10 @@ describe('can I walk away', () => {
       fix: null,
     });
     const gone = half.map((one) => ({ ...one, status: 'cancelled' }) as const);
-    expect(walkOf({ ...own, orders: gone })).toMatchObject({ is: 'not yet', line: 'BTC has no auto-sell.' });
+    expect(walkOf({ ...own, orders: gone })).toMatchObject({
+      is: 'not yet',
+      line: 'Your BTC trade has no auto-sell; a 10% drop would cost $10.',
+    });
   });
 
   it('a stop without a time counts as hanging on the smaller target beside it', () => {
@@ -611,7 +634,7 @@ describe('our own reading of it', () => {
     put('next-placed', good([]));
     put('next-programs', good([]));
     put('next-our-programs', good([]));
-    put('next-sub-accounts-in-use', good(0));
+    put('next-sub-accounts-used', good([]));
     put('perps-account-summary', good({ crossAvailable: { known: true, value: '19' }, maintenanceMargin: '1' }));
     const get = (<T>(one: Store<T>) => (says.has(one) ? says.get(one) : one.read())) as Parameters<typeof reading>[0];
     const about = { closed: () => null, silent: () => false, now: NOW };
@@ -646,7 +669,7 @@ describe('our own reading of it', () => {
     const put = (key: string, answer: unknown) => says.set(read(key, none, 1e9), answer);
     for (const one of ['b', 'o', 'next-placed', 'next-programs', 'next-our-programs']) put(`${one}:${ME}`, good([]));
     put(`risk-mode:${ME}`, good({ mode: 'standard' }));
-    put(`next-sub-accounts-in-use:${ME}`, good(0));
+    put(`next-sub-accounts-used:${ME}`, good([]));
     put(`perps-account-summary:${ME}`, good({ crossAvailable: { known: true, value: '19' }, maintenanceMargin: '1' }));
     const near = { bids: [line(['48877', '20']), line(['48858', '10'])], asks: [line(['48878', '5'])] };
     put('next-held-book:BTC-PERP', good(near));

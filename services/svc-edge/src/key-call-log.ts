@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { loggedPath } from './request-logging.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { API_CALL_ERROR_CODE, type ApiKeyCallRecordInput } from '@intafaced/contracts/api-keys';
@@ -77,7 +78,7 @@ export function keyCallReport(input: {
     keyHash: input.keyHash,
     requestId: input.requestId.slice(0, 128),
     method: input.method.toUpperCase().slice(0, 16),
-    path: (input.url.split('?')[0] || '/').slice(0, 512),
+    path: (loggedPath(input.url).split('?')[0] || '/').slice(0, 512),
     status: input.status,
     errorCode: input.errorCode ?? null,
     clientIp: input.clientIp ? input.clientIp.slice(0, 64) : null,

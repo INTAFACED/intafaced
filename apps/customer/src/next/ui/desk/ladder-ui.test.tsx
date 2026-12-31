@@ -254,7 +254,19 @@ describe('the ticket', () => {
     const leaves: [string, () => unknown][] = [
       ['− Ladder', () => press('− Ladder')],
       ['market', async () => (await press('market'), expect(labels()).toEqual(['Size', 'Auto-sell price']), press('limit'))],
-      ['a book price', () => act(async () => shown({ limit: { market: BTC, price: '49000' } }))],
+      [
+        'a book price after leaving the ladder',
+        async () => {
+          await type('To', '48000');
+          const before = last();
+          await act(async () => shown({ limit: { market: BTC, price: '49100', side: 'short' } }));
+          expect(last()).toEqual(before);
+          expect(document.activeElement).not.toBe(input('Size'));
+          await press('− Ladder');
+          await act(async () => shown({ limit: { market: BTC, price: '49000' } }));
+          expect(last()).toMatchObject({ do: 'open', kind: 'limit', price: '49000' });
+        },
+      ],
       ['a limit asked for in ⌘K', () => act(async () => shown({ instruction: { market: BTC, action: 'Buy limit' } }))],
     ];
     for (const [name, leave] of leaves) {
@@ -591,7 +603,7 @@ describe('the review and its receipt', () => {
   test('ignores held Enter and sends each order once even on a double click and another Enter', async () => {
     // The exchange is already at 5×, so every submission is a rung.
     await reviewed('5');
-    expect(text('dialog .statement')).toBe(summary);
+    expect(text('dialog .statement')).toBe(summary + ' Your leverage in BTC stays 5×, cross margin.');
     const button = all('Confirm')[0]!;
     const sendOrder = vi.spyOn(tab, 'send');
     const submit = vi.spyOn(x.asked.venue as VenueApi, 'submit');

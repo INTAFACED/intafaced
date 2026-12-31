@@ -11,14 +11,6 @@ import {
 } from './market-lifecycle.js';
 import { createTradeDatabase } from './trade-database.testkit.js';
 
-function adminUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL?.trim();
-  if (!raw) throw new Error('TEST_DATABASE_URL is unset. The lifecycle publication Postgres test does not start Docker.');
-  const url = new URL(raw);
-  if (!url.pathname.replace(/^\//, '').endsWith('_test')) url.pathname = '/intafaced_test';
-  return url.toString();
-}
-
 const ready = (ref: string) => ({ status: 'READY' as const, evidenceRefs: [ref] });
 
 function dossier(marketId: string): MarketAdmissionDossier {
@@ -93,7 +85,7 @@ describe('lifecycle publications on Postgres', () => {
   let store: SqlMarketLifecycleEvidenceStore;
 
   beforeAll(async () => {
-    db = await createTradeDatabase(adminUrl());
+    db = await createTradeDatabase();
     store = new SqlMarketLifecycleEvidenceStore(db.sql);
   }, 120_000);
   beforeEach(async () => {

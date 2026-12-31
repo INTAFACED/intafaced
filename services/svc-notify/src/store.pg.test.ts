@@ -21,7 +21,7 @@ const BOB = '22222222-2222-4222-8222-222222222222';
 const SUBJECT = 'intafaced.bank.margin_call.created';
 
 const available = await postgresAvailable(URL);
-const sql = available ? postgres(URL, { max: 2, onnotice: () => undefined }) : null;
+const sql = available ? postgres(URL, { infer: true, max: 2, onnotice: () => undefined }) : null;
 
 if (available && sql) {
   await assertTestDatabase(sql, 'svc-notify store.pg.test');
@@ -75,6 +75,46 @@ describe.skipIf(!available)('PostgresNotifyStore — the inbox, executed', () =>
       const theirs = await store().list({ userId: BOB, limit: 5, cursor: mine.items[0]!.id, unreadOnly: false });
       expect(theirs.items).toEqual([]);
       expect(theirs.nextCursor).toBeNull();
+    });
+
+    // Catches: a notice that a page leaves out or shows twice, because a person's own and everybody's are cut one by one; types see only SQL text.
+    it('goes through own notices and everybody’s in one order, also when many came at the same moment', async () => {
+      const [mine, everybodys] = [`${SUBJECT}.paging`, `${SUBJECT}.paging-all`];
+      try {
+        await sql!`
+          INSERT INTO notify.notifications (user_id, kind, title_key, body_key, source_subject, source_idempotency_key, created_at, read_at, inbox_hidden)
+          SELECT ${ALICE}, 'bank.margin_call', 't', 'b', ${mine}, g::text, date_trunc('second', now()) - (g / 4) * interval '1 minute',
+                 CASE WHEN g % 3 = 0 THEN now() END, g % 5 = 0
+            FROM generate_series(1, 40) AS g`;
+        await sql!`
+          INSERT INTO notify.system_notices (kind, title_key, body_key, source_subject, source_idempotency_key, created_at)
+          SELECT 'platform.notice', 't', 'b', ${everybodys}, g::text, date_trunc('second', now()) - (g / 3) * interval '1 minute'
+            FROM generate_series(1, 30) AS g`;
+        await sql!`
+          INSERT INTO notify.system_notice_reads (notice_id, user_id)
+          SELECT id, ${ALICE} FROM notify.system_notices WHERE source_subject = ${everybodys} AND source_idempotency_key::int % 4 = 0`;
+        const all = await sql!<Array<{ id: string; unread: boolean }>>`
+          SELECT id, read_at IS NULL AS unread FROM (
+            SELECT id, created_at, read_at FROM notify.notifications WHERE user_id = ${ALICE} AND NOT inbox_hidden
+            UNION ALL
+            SELECT s.id, s.created_at, r.read_at FROM notify.system_notices s
+              LEFT JOIN notify.system_notice_reads r ON r.notice_id = s.id AND r.user_id = ${ALICE}
+          ) inbox ORDER BY created_at DESC, id DESC`;
+        for (const unreadOnly of [false, true])
+          for (const limit of [1, 7, 100]) {
+            const seen: string[] = [];
+            let cursor: string | null = null;
+            do {
+              const page = await store().list({ userId: ALICE, limit, unreadOnly, cursor });
+              seen.push(...page.items.map((one) => one.id));
+              cursor = page.nextCursor;
+            } while (cursor);
+            expect(seen).toEqual(all.filter((one) => !unreadOnly || one.unread).map((one) => one.id));
+          }
+        expect(await store().unreadCount(ALICE)).toBe(all.filter((one) => one.unread).length);
+      } finally {
+        await sql!`DELETE FROM notify.system_notices WHERE source_subject = ${everybodys}`;
+      }
     });
   });
 
@@ -219,7 +259,7 @@ describe.skipIf(!available)('PostgresTargetStore — verified and unverified are
 });
 
 describe.skipIf(!available)('telegram store on the shared test database', () => {
-  const client = available ? postgres(URL, { max: 6, onnotice: () => undefined }) : null;
+  const client = available ? postgres(URL, { infer: true, max: 6, onnotice: () => undefined }) : null;
   const digest = (code: string) => createHash('sha256').update(code).digest('hex');
   afterAll(async () => {
     await client?.end({ timeout: 1 }).catch(() => undefined);

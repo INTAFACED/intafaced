@@ -1,6 +1,6 @@
 /** What this is, for somebody who has never seen it: our name and one quiet line. It goes once they are in. */
 import type { JSX } from 'react';
-import { NAME } from '../../base/card/mark.ts';
+import { NAME } from '../../base/card/name.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import './what.css';
 

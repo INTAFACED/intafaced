@@ -75,6 +75,9 @@ describe('hidden amounts', () => {
         '5 USDe',
         '0.4 wstETH',
         'fee 0.0239. 10,090,160 is still open.',
+        // German answers: from a thousand on they stood open.
+        'um 3.500,00 USD niedriger für deine 1.200,5 HYPE',
+        '1.234.567 USD',
       ].map(cover),
     ).toEqual([
       '•••• at 1,567.3',
@@ -85,6 +88,8 @@ describe('hidden amounts', () => {
       '•••• USDe',
       '•••• wstETH',
       'fee ••••. •••• is still open.',
+      'um •••• USD niedriger für deine •••• HYPE',
+      '•••• USD',
     ]);
   });
 

@@ -7,9 +7,10 @@
  * What stands below answers in the page's pixels, so nothing drawn at the pointer is off by the size. Where no size is set, as in a page
  * that somebody else zooms, it is exactly what the browser says.
  */
+import { pageZoom, zoomPage } from './page-zoom.ts';
 import { beside } from './windows.ts';
 
-const sizeOf = (doc: Document | undefined): number => Number(doc?.documentElement.style.zoom) || 1;
+const sizeOf = pageZoom;
 
 /** Where the pointer is. */
 export function pointOf(e: { clientX: number; clientY: number; view?: unknown }): { x: number; y: number } {
@@ -79,9 +80,9 @@ function choose(name: string, size: number | null): void {
 /** `vw` and `vh` don't follow the size, so the styles take the window's width and height from here. */
 function dress(doc: Document, size = now): void {
   const { style } = doc.documentElement;
-  if (size === null) for (const name of ['zoom', '--vw', '--vh']) style.removeProperty(name);
+  zoomPage(doc, size);
+  if (size === null) for (const name of ['--vw', '--vh']) style.removeProperty(name);
   else {
-    style.zoom = String(size);
     style.setProperty('--vw', `calc(1vw / ${size})`);
     style.setProperty('--vh', `calc(1vh / ${size})`);
   }
@@ -138,6 +139,7 @@ export function openSize(name: string, first: First, busy?: () => boolean): () =
       e.altKey ||
       e.isComposing ||
       at?.closest('input:not([type=checkbox]),textarea,select,[contenteditable=true]') ||
+      ((e.key === '=' || e.key === '+' || e.key === '-') && at?.matches('canvas[aria-roledescription="chart"]')) ||
       busy?.()
     )
       return;

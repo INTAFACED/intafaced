@@ -10,8 +10,23 @@ import * as account from '../account';
 import { answered, api, owner, read, userId, venueSays } from '../services';
 import { all, derive, has, kept, LOADING, perKey, type Answer, type Get, type Store } from '../store';
 import { paidElsewhere } from './copied';
-import { movedOf, namedIn, type Apart, type Cost, type Departed, type Left, type Moved, type Passed } from './moved';
+import { between } from '../pay/whose-payment';
+import {
+  betweenIn,
+  movedOf,
+  namedIn,
+  type Apart,
+  type Between,
+  type Cost,
+  type Departed,
+  type Left,
+  type Moved,
+  type Passed,
+} from './moved';
 import { names } from './named';
+import { ideaMoves, readsIdeas } from './ideas';
+import { withPlace } from './place-dollars';
+import { asksWhere, protectedMoves } from './protected';
 import type { Names } from './names';
 import { credits, depositRoute, intoSpending, mine, spending, takenName } from './reads';
 
@@ -38,12 +53,12 @@ const allFunding = account.own<VenueFundingPayment[]>(
 export const departed = account.own<Departed[]>(
   (one) => `next-departures:${one}`,
   (from, one, signal) => account.orNone(from.departures(one, signal)),
-  15_000,
+  account.MOVES_MS,
 );
 export const apart = account.own<Apart[]>(
   (one) => `next-own-moves:${one}`,
   (from, one, signal) => account.orNone(from.ownMoves(one, signal)),
-  15_000,
+  account.MOVES_MS,
 );
 
 // ---------------------------------------------------------------- the wallet
@@ -64,9 +79,9 @@ type Row = ExplorerAddressTxsPage['rows'][number];
 
 const low = (value: string | null | undefined) => (value ?? '').toLowerCase();
 const unitsOf = (amount: string, decimals: number) => exactUnits(BigInt(amount), decimals);
-/** What it cost the wallet. Nothing where somebody else sent it, or where the list doesn't know. */
-export const costOf = (row: Row, network: string, native: { symbol: string; decimals: number } | null): Cost[] =>
-  !native || !row.fee || row.fee === '0'
+/** What it cost the wallet. A missing fee matters only when the wallet sent the transaction. */
+export const costOf = (row: Row, network: string, native: { symbol: string; decimals: number } | null, owner: string): Cost[] =>
+  !native || row.fee === '0' || (row.from ? low(row.from) !== low(owner) : !row.fee)
     ? []
     : [
         {
@@ -74,7 +89,7 @@ export const costOf = (row: Row, network: string, native: { symbol: string; deci
           at: row.timestamp * 1000,
           network,
           asset: native.symbol,
-          amount: unitsOf(row.fee, native.decimals),
+          amount: row.fee ? unitsOf(row.fee, native.decimals) : null,
           failed: row.status !== 'success',
         },
       ];
@@ -85,7 +100,14 @@ export function passedOf(
   native: { symbol: string; decimals: number } | null,
   sure: { readonly has: ReadonlySet<string>; readonly name: string },
 ): Passed[] {
-  const base = { hash: low(row.hash), at: row.timestamp * 1000, network, failed: row.status !== 'success', link: null };
+  const base = {
+    block: row.blockHeight,
+    hash: low(row.hash),
+    at: row.timestamp * 1000,
+    network,
+    failed: row.status !== 'success',
+    link: null,
+  };
   const known = (token: string) => sure.has.has(low(token));
   return [
     ...row.transfers.flatMap((one, k): Passed[] =>
@@ -94,6 +116,7 @@ export function passedOf(
         : [
             {
               ...base,
+              token: low(one.token.address),
               id: `wallet:${base.hash}:${k}`,
               asset: known(one.token.address)
                 ? sure.name
@@ -153,7 +176,7 @@ const passageOn = perKey((key) => {
             from: last === null || last.asOfHeight === null ? null : reach,
             coins: last?.coverage?.tokens ?? null,
             rows: rows.flatMap((row) => passedOf(row, name, coin, sure)),
-            costs: rows.flatMap((row) => costOf(row, name, coin)),
+            costs: rows.flatMap((row) => costOf(row, name, coin, address)),
           },
           asOf: last?.asOf ?? new Date().toISOString(),
         },
@@ -166,7 +189,7 @@ const passageOn = perKey((key) => {
 function passageKeys(get: Get): { chainId: number; key: string }[] {
   const [{ address }, says] = [get(owner), get(venueSays)];
   if (address === null || !has(says)) return [];
-  const up = says.value;
+  const up = says.value && withPlace(get, says.value);
   return [...new Set([up?.chainId ?? APP_CHAIN_ID, APP_CHAIN_ID])].map((chainId) => {
     const sure = [
       ...(up?.deposit?.chainId === chainId ? [up.deposit.token] : []),
@@ -242,6 +265,7 @@ export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
           door: null,
           till: into?.address ?? null,
           credits: seen ?? [],
+          protected: get(protectedMoves),
         }),
         called,
       ),
@@ -278,11 +302,20 @@ const newestFunding = newest<VenueFundingPayment>((one) => one.paymentId);
 const inWallet = kept((all: readonly (readonly Passed[])[]) => all.flat(), SIDES);
 const paidThere = kept((all: readonly (readonly Cost[])[]) => all.flat(), SIDES);
 const everyMove = kept(movedOf, SIDES);
-const named = kept(({ moved, called }: { moved: readonly Moved[]; called: Names }) => namedIn(moved, called), SIDES);
+const named = kept(
+  ({ moved, called, paid }: { moved: readonly Moved[]; called: Names; paid: Between }) => betweenIn(namedIn(moved, called), paid),
+  SIDES,
+);
 
 /** The exchange's own lists, each as it was read last. */
 export const tradingReads = (get: Get): readonly Answer<unknown>[] =>
   [allFills, allFunding, account.arrivals, departed, apart].map((one) => one(get));
+
+/** When the lists that tell how a coin came into the trading account, or left it, were read: the one that was read longest ago. */
+export function coinsReadAt(get: Get): Time {
+  const reads: Answer<unknown>[] = [account.arrivals(get), departed(get), apart(get), account.readFills(get)];
+  return Math.min(...reads.flatMap((one) => (has(one) ? [one.at] : [])));
+}
 
 /** May give a list that doesn't answer what it said before. `words`: the name of the list. */
 export type Recall = <T>(one: Answer<T>, words: string) => Answer<T>;
@@ -318,7 +351,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const coming = take(account.deposits(get), 'trading', `Deposits on their way ${trading}`, { came: true });
   const went = take(account.withdrawals(get), 'trading', `Your withdrawals ${trading}`);
   const sent = take(departed(get), 'trading', `What you sent ${trading}`);
-  const beside = take(apart(get), 'trading', `What you moved to and from sub-accounts and vaults ${trading}`);
+  const beside = take(apart(get), 'trading', `Rewards, and what you moved to and from sub-accounts and vaults ${trading}`);
   const wallets = passages(get);
   const passed = wallets.flatMap(
     ({ name, chainId, now }) => take(now, 'wallet', `What moved in your wallet on ${name} couldn’t be read`, { chainId }) ?? [],
@@ -328,7 +361,8 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const into = bank ? take(intoSpending(get), 'spending', 'Where Spending takes money in couldn’t be read') : null;
   const filled = bank ? credits(get) : null;
   const own = !bank ? NONE : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
-  if (waits) return LOADING;
+  // without it money that only went to a protected account would read as sent to a stranger
+  if (waits || asksWhere(get) || readsIdeas(get)) return LOADING;
   const says = get(venueSays);
   const elsewhere = paidElsewhere(get);
   const [week, weekPaid] = [account.readFills(get), account.funding(get)];
@@ -354,12 +388,14 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
     door: has(says) ? (says.value?.deposit?.address ?? null) : null,
     till: into?.address ?? null,
     credits: filled && has(filled) ? filled.value : NONE,
+    protected: get(protectedMoves),
+    ideas: get(ideaMoves),
     ...(elsewhere ? { elsewhere } : {}),
     ...(came && coming && elsewhere ? {} : { unread: true as const }),
     ...(newer && walletTo !== null ? { walletTo } : {}),
   });
   return {
-    value: { moved: named({ moved, called: names(get) }), fills: traded, funding, passages: passed, gaps },
+    value: { moved: named({ moved, called: names(get), paid: get(between) }), fills: traded, funding, passages: passed, gaps },
     at: Number.isFinite(at) ? at : Date.now(),
     ...(late ? { late } : {}),
   };

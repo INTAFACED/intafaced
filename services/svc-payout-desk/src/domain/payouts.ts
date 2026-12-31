@@ -10,7 +10,7 @@ import { chainUnavailable, Refusal } from '../errors.js';
 import { chainPayoutId, newCode, newId, sha256 } from '../ids.js';
 import { stopPoint } from '../stop-point.js';
 import { iso, jsonOf, one, transact, type Db } from '../store/db.js';
-import { firmById, type FirmRow, type KeyHolder } from './firms.js';
+import { firmById, type FirmRow, type KeyHolder, stillHolds } from './firms.js';
 import { sameRequest, type Keyed } from './idempotency.js';
 import {
   checkList,
@@ -388,6 +388,7 @@ async function store(app: App, holder: KeyHolder, input: NewPayout): Promise<str
   const firm = await firmById(app.sql, holder.firmId);
   const chain = await askChain(app, firm, input.lines);
   return transact(app.sql, async (tx) => {
+    await stillHolds(tx, holder);
     const id = newId();
     const [made] = await tx`
       INSERT INTO payouts (id, firm_id, made_with, title, chain_payout_id, approval_code, retry_of, idempotency_key, request_hash)
@@ -641,6 +642,7 @@ export async function takeUp(app: App, holder: KeyHolder, id: string): Promise<v
   const firm = await firmById(app.sql, holder.firmId);
   const chain = await askChain(app, firm, lines);
   await transact(app.sql, async (tx) => {
+    await stillHolds(tx, holder);
     const payout = await own(tx, { holder, id, lock: true });
     // Pressed twice, or in two tabs.
     if (payout.state === 'draft' && payout.version > 1) return;

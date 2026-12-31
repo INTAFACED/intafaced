@@ -5,6 +5,7 @@
 import { settle, pull, move, add, freeId, groupOf, type Id, type Node, type Rect, type Side, type Spot, stand } from './layout.ts';
 import { knows } from './desks.ts';
 import type { Store } from './store.ts';
+import { Glide } from './glide.ts';
 import { place } from './place.ts';
 import { boxOf, pointOf } from '../../../base/size.ts';
 
@@ -16,6 +17,7 @@ export class Hand {
   root: HTMLElement | null = null;
   layer: HTMLElement | null = null;
   slots = new Map<string, HTMLElement>();
+  readonly glide = new Glide();
   /** The keys mean this box from now on. `ring` shows it, for whoever works without a pointer. */
   go: (id: string | null, ring?: boolean) => void = () => {};
   /** The tab an arrow has just opened. Its row takes the keyboard when it comes up. */
@@ -94,6 +96,7 @@ export class Hand {
       win = doc.defaultView!;
     const start = (): void => {
       on = true;
+      this.glide.finish();
       // A new box comes from the list above, and that list would lie over the desk.
       if (e.pointerType === 'mouse') (e.target as Element).closest<HTMLElement>('[popover]')?.hidePopover();
       root.dataset['drag'] = '';
@@ -189,7 +192,11 @@ export class Hand {
       win.setTimeout(() => doc.removeEventListener('click', eat, true), 60);
       if (to) {
         if ('kind' in what) this.store.add(what.kind, {}, to.spot);
-        else this.store.move(what.ids, to.spot);
+        else {
+          // The desk is drawn a moment later, and only if it changed.
+          this.glide.dropped = what.ids;
+          if (!this.store.move(what.ids, to.spot)) this.glide.dropped = [];
+        }
       }
       done?.();
     };
@@ -213,6 +220,7 @@ export class Hand {
     if (!root || e.button !== 0) return;
     e.preventDefault();
     this.stop?.();
+    this.glide.finish();
     const { desk } = this.store.read(),
       r = this.store.rect,
       know = this.store.know,
@@ -281,18 +289,4 @@ export class Hand {
     doc.addEventListener('pointercancel', cancel, true);
     doc.addEventListener('keydown', key, true);
   }
-}
-/** Boxes glide to a new place in 160 ms. The desk already stands; only the picture catches up. */
-export function glide(el: HTMLElement, was: Rect, now: Rect): void {
-  if (el.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion:reduce)').matches) return;
-  const sx = was.w / now.w,
-    sy = was.h / now.h,
-    scale = sx > 0.45 && sx < 2.2 && sy > 0.45 && sy < 2.2;
-  el.animate(
-    [
-      { transformOrigin: '0 0', transform: `translate(${was.x - now.x}px, ${was.y - now.y}px)${scale ? ` scale(${sx}, ${sy})` : ''}` },
-      { transformOrigin: '0 0', transform: 'none' },
-    ],
-    { duration: 160, easing: 'cubic-bezier(.2,.75,.23,1)' },
-  );
 }

@@ -2,6 +2,7 @@
  * A place that had answered and doesn't any more keeps what it said, with its time, and the total stays the last whole one: a smaller one would look
  * like money that is gone. Only while the page is open. A place that never answered is left out by name (`have.ts`).
  */
+import { isPlaceGap } from '../../base/total';
 import type { Dec, Time } from '../../plug';
 import { has, type Answer } from '../store';
 import { haveOf, type Have, type Network, type Seen } from './have';
@@ -30,15 +31,30 @@ function filled(now: Seen, was: Seen): Seen {
   wallet.push(...before.filter((last) => !now.wallet.some((one) => one.chainId === last.chainId)));
   const trading = kept(now.trading, was.trading, Infinity);
   const spending = now.spending && kept(now.spending, was.spending);
+  const behind = now.protected && kept(now.protected, was.protected ?? null);
+  const ideas = now.ideas && kept(now.ideas, was.ideas ?? null);
+  const orders = now.orders && kept(now.orders, was.orders ?? null);
   const same =
     trading === now.trading &&
     spending === now.spending &&
+    behind === now.protected &&
+    ideas === now.ideas &&
+    orders === now.orders &&
     wallet.length === now.wallet.length &&
     wallet.every((one, i) => one === now.wallet[i]);
-  return same ? now : { ...now, trading, spending, wallet };
+  return same
+    ? now
+    : {
+        ...now,
+        trading,
+        spending,
+        wallet,
+        ...(behind ? { protected: behind } : {}),
+        ...(ideas ? { ideas } : {}),
+        ...(orders ? { orders } : {}),
+      };
 }
 
-const PLACE = /^(trading|spending)$|^wallet-/;
 interface Last {
   readonly whose: string;
   readonly seen: Seen;
@@ -68,7 +84,7 @@ export function createStands(): (whose: string, now: Answer<Seen>) => Answer<Hav
     }
     const { whole } = last;
     last = { whose, seen, whole, way };
-    const lost = haveOf(now.value, now.at).gaps.filter((one) => PLACE.test(one.id) && !have.gaps.some((other) => other.id === one.id));
+    const lost = haveOf(now.value, now.at).gaps.filter((one) => isPlaceGap(one.id) && !have.gaps.some((other) => other.id === one.id));
     const value: Have = {
       ...have,
       gaps: [...have.gaps, ...lost],

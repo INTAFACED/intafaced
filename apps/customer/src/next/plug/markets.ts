@@ -85,7 +85,7 @@ export interface Figures {
   quarter: Dec | null; // 90 days
   /** Half of its last 90 days moved less than this, up or down. */
   usual: Dec | null;
-  /** Today against a usual day: "3.2" is three times as far. */
+  /** The move that `dayIn` gives (`base/day.ts`) against a usual day: "3.2" is three times as far. */
   times: Dec | null;
   volume: Dec | null; // 24 hours, in dollars
   interest: Dec | null;
@@ -275,6 +275,10 @@ export interface Message {
   market: MarketId | null;
   /** The letter to Support that it is about, one of `person.letters`. */
   letter?: string;
+  /** The answer about a trader that it is about, for the room "Follow a trader". */
+  look?: string;
+  /** The idea at work that it is about, by its number: its page in the lab. */
+  idea?: string;
   /** What closed, and what the whole trade earned, fees and funding included: "BTC stopped −$78.63". The result is `Trade.result`. Absent while it isn't known. */
   closed?: { by: 'stop' | 'target' | 'liquidation'; result: Dec };
   /**

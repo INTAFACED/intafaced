@@ -467,35 +467,41 @@ jobs:
         uses: ./.github/actions/browser
         with:
           shell: 'false'
-      # Each of the build's two as soon as it is there. A build that ended without one ends this walk red.
-      - name: Wait for the run's build
+      # Each of the build's two as soon as it is there. A build that ended without one ends this walk red, and so does a file that isn't what was
+      # uploaded. One step waits and takes: GitHub's list named a new file and 0.3 seconds later knew nothing of it (#20442, #20485), so what
+      # it says is asked again, and only the file itself counts.
+      - name: Take the run's build
         timeout-minutes: 14
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ARTIFACT: real-app-journeys-build
-        run: &wait |
+          INTO: ${{ runner.temp }}/stack-build
+        run: &take |
           run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          zip="$RUNNER_TEMP/$ARTIFACT.zip" left=20
           while :; do
             ended=$(gh api "$run/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '.jobs[] | select(.name == "Build the stack once") | .conclusion // empty') || ended=
-            there=$(gh api "$run/artifacts?name=$ARTIFACT" --jq .total_count) || there=0
-            [ "$there" = 0 ] || break
-            [ -z "$ended" ] || { echo "::error::the build ended ($ended) without $ARTIFACT"; exit 1; }
+            named=$(gh api "$run/artifacts?name=$ARTIFACT" --jq '.artifacts | max_by(.id) // empty | "\(.id) \(.digest)"') || named=
+            if [ -n "$named" ] && gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/${named% *}/zip" > "$zip"; then
+              if echo "${named#* sha256:}  $zip" | sha256sum --check --status; then break; fi
+              echo "$ARTIFACT (${named% *}) did not arrive as it was uploaded"
+            fi
+            if [ -n "$named$ended" ]; then
+              left=$((left - 1))
+              [ "$left" -gt 0 ] || { echo "::error::$ARTIFACT can't be taken (list: ${named:-nothing}, build: ${ended:-running})"; exit 1; }
+            fi
             sleep 1
           done
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: real-app-journeys-build
-          path: ${{ runner.temp }}/stack-build
-      - name: Wait for the beta's pages
+          mkdir -p "$INTO"
+          unzip -q "$zip" -d "$INTO"
+          rm "$zip"
+      - name: Take the beta's pages
         timeout-minutes: 14
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ARTIFACT: beta-fronts
-        run: *wait
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: beta-fronts
-          path: ${{ runner.temp }}/beta-fronts
+          INTO: ${{ runner.temp }}/beta-fronts
+        run: *take
       - name: Serve the beta's Customer files on this TEST stack
         run: |
           dir="$RUNNER_TEMP/beta-fronts"

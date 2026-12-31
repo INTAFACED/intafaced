@@ -23,7 +23,7 @@
     "@intafaced/partner-desk-contract": "workspace:*",
     "@intafaced/venue-hyperliquid": "workspace:*",
     "fastify": "^5.12.10",
-    "postgres": "^3.4.5",
+    "postgres": "^4.4.0",
     "viem": "^2.58.14",
     "zod": "^4.6.7"
   },

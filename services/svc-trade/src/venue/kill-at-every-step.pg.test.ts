@@ -13,7 +13,8 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import { createTestDatabase, resolveTestDatabaseUrl, type TestDatabase } from '@intafaced/db';
+import { tradeAdminUrl } from '../trade-admin.testkit.js';
+import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import {
   decodeVenueWire,
@@ -157,7 +158,7 @@ async function runSvcTradeChild(): Promise<void> {
   const userId = process.env.KILL_TEST_USER_ID ?? USER_ID;
   if (!pgUrl || !venueUrl) throw new Error('KILL_TEST_PG_URL and KILL_TEST_VENUE_URL are required');
   const now = clockOf(process.env.KILL_TEST_CLOCK_FILE);
-  const sql = postgres(pgUrl, { max: 4, onnotice: () => undefined });
+  const sql = postgres(pgUrl, { infer: true, max: 4, onnotice: () => undefined });
   const store = new SqlPreparedActionStore(sql);
   const door = new UserVenueDoor({
     connect: () => HttpUserVenue.connect({ baseUrl: venueUrl, timeoutMs: 5000, submitTimeoutMs: 5000 }),
@@ -765,8 +766,7 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
         .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
         .sort()
         .map((f) => readFileSync(join(DRIZZLE_DIR, f), 'utf8'));
-      const url = resolveTestDatabaseUrl(undefined, 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test');
-      db = await createTestDatabase({ service: 'trade', url, migrations });
+      db = await createTestDatabase({ url: await tradeAdminUrl(), service: 'trade', migrations });
       const parsedDb = new URL(db.url);
       pgProxy = await startPgProxy(parsedDb.hostname, Number(parsedDb.port || 5432));
 
@@ -1097,7 +1097,7 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
       const clock = clockOf(clockFile);
       const [leases] = await db.sql<{ end: Date }[]>`
         SELECT max(sending_until) AS end FROM trade.user_venue_actions
-        WHERE user_id = ${USER_ID} AND business_key = ANY(${db.sql.array([step3Key, step4bActionKey])})`;
+        WHERE user_id = ${USER_ID} AND business_key = ANY(${[step3Key, step4bActionKey]})`;
       writeFileSync(clockFile, String(Math.max(0, leases!.end.getTime() - Date.now())));
       await expect
         .poll(
@@ -1105,7 +1105,7 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
             const [row] = await db.sql<{ expired: boolean }[]>`
               SELECT bool_and(sending_until <= ${clock()}) AS expired
               FROM trade.user_venue_actions
-              WHERE user_id = ${USER_ID} AND business_key = ANY(${db.sql.array([step3Key, step4bActionKey])})`;
+              WHERE user_id = ${USER_ID} AND business_key = ANY(${[step3Key, step4bActionKey]})`;
             return row?.expired === true;
           },
           { timeout: 45_000, interval: 250 },

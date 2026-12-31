@@ -15,9 +15,7 @@ const NOTHING: VenueLeft = { positions: 0, orders: 0, walletNotKept: false, bala
 
 let db: TestDatabase;
 beforeAll(async () => {
-  const url = new URL(process.env.TEST_DATABASE_URL!);
-  if (url.pathname === '/test') url.pathname = '/intafaced_test';
-  db = await createTradeDatabase(url.toString());
+  db = await createTradeDatabase();
 }, 120_000);
 afterAll(() => db?.drop());
 

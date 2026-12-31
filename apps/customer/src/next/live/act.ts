@@ -1,26 +1,39 @@
 import { add, compare, dec, decOrNull, ratio, str, sub, sumOf, times, ZERO } from '../../data/decimal';
+import { wholeOnTheWay } from '../../features/trade/screen/futures/pointed-path';
 import { exitsOf } from '../../features/trade/risk/hurt';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import type { Known, MarketId, Short, WhatIf } from '../plug';
 import { account, heldPositions, leaveBps, openOrders, orNull, positions, risked, soFars, summary } from './account';
 import { opensWith, standsAt, standsWith, type Standing } from './figures';
-import { setAside } from './orders/aside';
+import { behindMarket, liesApart, setAside } from './orders/aside';
 import { wholeAt, type SoFar } from './orders/so-far';
 import { marginOnTheWay, opensIn, type MarginThen, type Risked } from './risk/margin';
 import { venueStatus } from './services';
 import { derive, perObject, type Get } from './store';
 
+const read: Get = (one) => one.read();
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
-/** What orders that wait keep is set aside too, and it stands in none of the account's own figures. */
-function shortOf(get: Get): Short {
-  const [now, orders, open, { up }] = [valueOf(get(account)), orNull(openOrders(get)), orNull(heldPositions(get)), get(venueStatus)];
+const NOTHING: Short = { equity: null, free: null, marginUsed: null };
+/** The account in front of this market, or of several: where money lies apart those have no one figure. What orders that wait keep is set aside too, and it stands in none of the account's own figures. */
+export function standing(market: MarketId | null): Short {
+  const [now, orders, open, { up }] = [valueOf(account.read()), orNull(openOrders(read)), orNull(heldPositions(read)), venueStatus.read()];
+  const all = orNull(summary(read));
+  if (all && market === null && liesApart(all)) return NOTHING;
+  const own = all && behindMarket(all, market ?? '');
+  const apart = own?.part !== undefined;
   return {
-    equity: now?.equity ?? null,
-    free: now?.free ?? null,
-    marginUsed: orders && open && up ? setAside({ summary: orNull(summary(get)), orders, positions: open, status: up }) : null,
+    equity: (apart ? own.equity : now?.equity) ?? null,
+    free: (apart ? own.free : now?.free) ?? null,
+    marginUsed: orders && open && up ? setAside({ summary: own, orders, positions: open, status: up }) : null,
+    ...(apart ? { apart } : {}),
   };
 }
-export const standing = (): Short => shortOf((one) => one.read());
+type Sums = Pick<Short, 'equity' | 'free'>;
+/** The whole account. Where each list of markets has money of its own, a price that moves changes one of them, and nobody says how much is free then in all. */
+function sumsOf(get: Get): Sums {
+  const now = valueOf(get(account));
+  return now?.together ? { equity: now.together.equity, free: null } : { equity: now?.equity ?? null, free: now?.free ?? null };
+}
 
 type Row = Standing & { readonly market: MarketId; readonly mark: string; readonly profit: string };
 
@@ -53,17 +66,16 @@ const positionsBySymbol = perObject<readonly VenuePosition[], ReadonlyMap<Market
   return by;
 });
 
-const read: Get = (one) => one.read();
 /** What an account is made of, in one piece. A class, so that nobody looks through it for what changed: each part was looked through already. */
 class Ground {
   readonly ownByMarket: ReadonlyMap<MarketId, VenuePosition> | null;
   constructor(
     readonly held: readonly Row[],
-    readonly sums: Short,
+    readonly sums: Sums,
     readonly soFars: ReadonlyMap<MarketId, SoFar> | null,
     readonly own: { readonly positions: readonly VenuePosition[] | null; readonly orders: readonly VenueOrder[] | null },
     readonly risk: Risked | null,
-    readonly bps: ReadonlyMap<MarketId, bigint | null>,
+    readonly bps: ReadonlyMap<MarketId, { close: bigint | null; resting: bigint | null }>,
   ) {
     this.ownByMarket = own.positions ? positionsBySymbol(own.positions) : null;
   }
@@ -73,11 +85,11 @@ const ground = derive((get) => {
   const held = valueOf(get(positions)) ?? [];
   return new Ground(
     held,
-    shortOf(get),
+    sumsOf(get),
     valueOf(get(soFars)),
     { positions: orNull(heldPositions(get)), orders: orNull(openOrders(get)) },
     orNull(get(risked)),
-    new Map(held.map((one) => [one.market, leaveBps(get, one.market)])),
+    new Map(held.map((one) => [one.market, { close: leaveBps(get, one.market), resting: leaveBps(get, one.market, true) }])),
   );
 });
 /** The same once a draft has gone through. */
@@ -89,7 +101,7 @@ function groundAfter(after: After): Ground {
     valueOf(soFars.read()),
     after.account,
     after.account,
-    new Map(held.map((one) => [one.market, leaveBps(read, one.market)])),
+    new Map(held.map((one) => [one.market, { close: leaveBps(read, one.market), resting: leaveBps(read, one.market, true) }])),
   );
 }
 
@@ -125,13 +137,28 @@ export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After 
       : { price: one.mark, profit: dec(one.profit) ?? ZERO, ends: null, parted: false };
     const there = gone && stood.ends === null ? { ...stood, ends: 'liquidation' as const } : stood;
     const sum = sums?.get(one.market);
-    const bps = rates.get(one.market) ?? null;
+    const bps = rates.get(one.market)?.close ?? null;
     // A sum that was counted for another size or entry is another trade's, and one that leaves at several prices has no one price.
     const same = sum && compare(dec(sum.size)!, dec(one.size)!) === 0 && compare(dec(sum.entry)!, dec(one.entry)!) === 0;
-    const whole =
-      same && bps !== null && !there.parted
-        ? wholeAt({ side: one.side, size: one.size, entryPrice: one.entry }, sum, there.price, bps)
-        : null;
+    let whole: bigint | null = null;
+    if (same && bps !== null) {
+      if (!there.parted) whole = wholeAt({ side: one.side, size: one.size, entryPrice: one.entry }, sum, there.price, bps);
+      else if (position && own.orders) {
+        // Keep the price-only projection above. The whole trade also pays for each execution on the way.
+        const maker = rates.get(one.market)?.resting ?? null;
+        if (maker !== null || !met) {
+          const path = wholeOnTheWay({
+            position,
+            mark: position.markPrice,
+            to: there.price,
+            orders: own.orders,
+            basis: { ok: true, openingFees: ZERO, closeFeeBps: bps, restingFeeBps: maker ?? bps, trade: null },
+          });
+          const net = dec(path.net);
+          if (net !== null && path.met.length) whole = add(dec(sum.net)!, net);
+        }
+      }
+    }
     const stop = there.ends === null ? nearestStop(one) : null;
     const gap = stop === null ? null : ratio(distance(there.price, stop), dec(there.price) ?? ZERO);
     return { market: one.market, there, whole, toStop: decOrNull(gap), met };

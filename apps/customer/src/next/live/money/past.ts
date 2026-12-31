@@ -115,20 +115,26 @@ export function madeOf(records: readonly Line[], whole: Line = records[0] ?? [],
   if (end === null) return [];
   const laid = new Map<Time, Scaled>();
   const lay = (line: Line, by: Scaled) => {
+    const times: Time[] = [];
     for (const { at, value } of line) {
       const then = dec(value);
-      if (then !== null) laid.set(Date.parse(at), add(then, by));
+      if (then === null) continue;
+      const time = Date.parse(at);
+      laid.set(time, add(then, by));
+      times.push(time);
     }
+    return times;
   };
-  lay(whole, ZERO);
+  const reference = lay(whole, ZERO);
   const by = new Map<Time, Scaled>();
   records.forEach((line, i) => {
     const last = dec(line.at(-1)?.value);
     if (last === null) return;
     const both = line === whole ? undefined : line.findLast((one) => laid.has(Date.parse(one.at)) && dec(one.value) !== null);
-    if (both) lay(line, sub(laid.get(Date.parse(both.at))!, dec(both.value)!));
-    else if (line !== whole) lay(line, sub(sub(end, ahead(i)), last));
-    for (const { at, value } of line) if (dec(value) !== null) by.set(Date.parse(at), sub(end, laid.get(Date.parse(at))!));
+    // Read the final value at each recorded time after the whole line is laid, including any repeated time.
+    const times =
+      line === whole ? reference : lay(line, both ? sub(laid.get(Date.parse(both.at))!, dec(both.value)!) : sub(sub(end, ahead(i)), last));
+    for (const at of times) by.set(at, sub(end, laid.get(at)!));
   });
   return [...by].map(([at, until]) => ({ at, until })).sort((a, b) => a.at - b.at);
 }
@@ -140,18 +146,21 @@ const worthIn =
   (leg) =>
     worthAt(leg, one.at, (asset, at) => (asset === one.each?.asset ? one.each.price : price(asset, at)));
 /** What a move cost in dollars. */
-const feeOf = (one: Moved, price: PastIn['price'], only?: PastIn['only']): Scaled | null =>
-  one.fee && (!only || only.includes(one.fee.where)) ? worthIn(one, price)(one.fee) : ZERO;
+function feeOf(one: Moved, price: PastIn['price'], only?: PastIn['only']): Scaled | null {
+  if (one.networkFeeUnknown && (!only || only.includes('wallet'))) return null;
+  if (!one.fee || (only && !only.includes(one.fee.where))) return ZERO;
+  return isDollar(one.fee.asset) ? one.fee.amount : worthIn(one, price)(one.fee);
+}
 /** What one move was worth in dollars, by what it was. Null where a price of that moment isn't known. */
 export function partsOf(one: Moved, price: PastIn['price'], only?: PastIn['only']): Parts | null {
-  const worth = worthIn(one, price);
-  const here = only ? one.legs.filter((leg) => only.includes(leg.where)) : one.legs;
   const fee = feeOf(one, price, only);
   if (fee === null) return null;
-  const parts = { ...NOTHING, trading: one.closed, funding: one.funding, fees: -fee };
+  const parts: Parts = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: one.closed, funding: one.funding, fees: -fee };
   if (one.kind === 'spot' || one.kind === 'perp' || one.kind === 'funding' || one.kind === 'swap' || one.kind === 'gas') return parts;
+  const worth = worthIn(one, price);
   let put = fee;
-  for (const leg of here) {
+  for (const leg of one.legs) {
+    if (only && !only.includes(leg.where)) continue;
     const value = worth(leg);
     if (value === null) return null;
     put = add(put, value);
@@ -282,7 +291,11 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid,
     for (; next < rows.length && rows[next]!.at > at; next++) {
       const one = rows[next]!;
       const parts = partsOf(one, paid, only);
-      if (parts === null) return { steps, stopped: `What ${one.asset} was worth when it moved isn’t known.` };
+      if (parts === null)
+        return {
+          steps,
+          stopped: one.networkFeeUnknown ? 'The network fee isn’t known.' : `What ${one.asset} was worth when it moved isn’t known.`,
+        };
       for (const leg of one.legs) if (!only || only.includes(leg.where)) put(leg, -1n);
       if (moves && one.kind !== 'perp' && one.kind !== 'funding') {
         const own = putInto(one, parts, paid, only);
@@ -301,7 +314,11 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid,
         }
         if (own === null) moves = null;
       }
-      if (one.kind === 'perp') futures = sub(futures, parts.fees);
+      if (one.kind === 'perp') {
+        futures = sub(futures, parts.fees);
+        // what an idea made is in no record of the exchange that this is counted with, so it stands in its own place
+        for (const leg of one.legs) if (!only || only.includes(leg.where)) futures = add(futures, leg.amount);
+      }
       since = {
         deposits: add(since.deposits, parts.deposits),
         withdrawals: add(since.withdrawals, parts.withdrawals),
@@ -430,7 +447,7 @@ export function feesBefore(
   if (!first || all.drift === null || all.known.some((one) => one.from > first.at)) return null;
   let fees = ZERO;
   for (const one of all.moved) {
-    if (one.at <= first.at || !one.fee) continue;
+    if (one.at <= first.at || (!one.fee && !one.networkFeeUnknown)) continue;
     const cost = one.at <= from ? null : feeOf(one, all.paid, all.only);
     if (cost === null) return null;
     fees = sub(fees, cost);
@@ -546,8 +563,15 @@ export const touches = (one: Moved, only: readonly Leg['where'][]): boolean =>
 /** What every move since then put into the dollars of the trading account. */
 export const listedSince = perObject((moved: readonly Moved[]) =>
   perKey((from) => {
-    const own = moved.flatMap((one) => (one.at > Number(from) ? one.legs : []));
-    return sumOf(own.filter((leg) => leg.where === 'trading' && isDollar(leg.asset)).map((leg) => leg.amount));
+    const after = Number(from);
+    let sum = ZERO;
+    for (const one of moved) {
+      if (!(one.at > after)) continue;
+      for (const leg of one.legs) {
+        if (leg.where === 'trading' && isDollar(leg.asset)) sum = add(sum, leg.amount);
+      }
+    }
+    return sum;
   }),
 );
 

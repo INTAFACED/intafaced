@@ -10,7 +10,7 @@
 import { NO_STOP_FALLBACK_MOVE, wouldWorstDayForceClose } from '@intafaced/contracts/no-stop-gate';
 import type { Dec, Position, Time } from '../plug.ts';
 import type { WorstDayMove } from '../plug/lines.ts';
-import { add, cmp, div, inUnits, isDec, min, mul, round, sign, sub, toStep } from './dec.ts';
+import { add, cmp, div, inUnits, isDec, max, min, mul, round, sign, sub, toStep } from './dec.ts';
 import { money } from './format.ts';
 import { stopNoun } from './stop-words.ts';
 
@@ -219,47 +219,48 @@ export const worstDayFromPastPrices = (past: PastDailyPrices, now: Time): WorstD
 export const worstDayFromVenueCandles = (candles: readonly VenueDailyCandle[], now: Time): WorstDayMove =>
   worstDayFromBars(dailyBars(candles), now);
 
+/** What an isolated trade has behind it: its margin and what it made since, or its margin where that isn't read. */
+export function ownBehind({ margin, profit }: Pick<Position, 'margin' | 'profit'>): Dec | null {
+  if (!isDec(margin)) return null;
+  const now = isDec(profit) ? add(margin, profit) : margin;
+  return sign(now) > 0 ? now : margin;
+}
 /**
- * Maximum dollar amount the person can really lose from right now on `bareSize` of `pos`.
- * - Isolated margin: at most current isolated backing (`margin + profit`, or `margin` if profit unread).
- * - Cross margin: at most current trading account `equity`.
- * - Longs: price cannot drop below 0, so also never above `bareSize * mark`.
- * - Liquidation cap: when the exchange risk model already computed a tighter liquidation ceiling (`liqCap`), respect it.
+ * What the cross trades among `open` share: the worth of the account without what lies behind its isolated trades. That is in the worth too, and only its own
+ * trade can lose it. Null: nobody knows.
+ */
+export function sharedOf(worth: Dec | null, open: readonly Pick<Position, 'marginMode' | 'margin' | 'profit'>[]): Dec | null {
+  if (worth === null || !isDec(worth)) return null;
+  const own = open.filter((one) => one.marginMode === 'isolated').map(ownBehind);
+  return own.includes(null) ? null : max('0', sub(worth, add('0', ...(own as Dec[]))));
+}
+
+/**
+ * Maximum dollar amount the person can really lose from right now on `bareSize` of `pos`: what stands behind it, and for a long never more than
+ * `bareSize` is worth, because no price falls below 0. Null: nobody knows what stands behind it. The size of the trade is no answer then, because it can
+ * be many times what there is. The notice while the app is closed counts by the same rule (`maxRealLoss` in svc-trade's `urgent-notice-math.ts`).
+ * - `behind`: what the money is worth that a cross trade in this market shares with the others (`sharedOf`). An isolated trade has its own.
+ *   '0' or less: the figures don't fit together, and nobody knows either.
+ * - `liqCap`: what the exchange can keep at the liquidation price, where that could be worked out. It comes from the exchange's own price, which counts
+ *   the money behind the trade already, so it is an answer by itself too.
  */
 export function maxRealLossForPosition(
-  pos: Pick<Position, 'market' | 'side' | 'mark' | 'marginMode' | 'margin' | 'profit'>,
+  pos: Pick<Position, 'side' | 'mark' | 'marginMode' | 'margin' | 'profit'>,
   bareSize: Dec,
-  equity: Dec | null,
+  behind: Dec | null,
   liqCap: Dec | null = null,
-  equityCoversMarket = !pos.market.includes(':'),
 ): Dec | null {
   if (!posDec(bareSize) || !posDec(pos.mark)) return null;
-  const bareValue = mul(bareSize, pos.mark, 'ceil');
-  let cap: Dec | null = pos.side === 'long' ? bareValue : null;
-  const tighten = (limit: Dec | null | undefined) => {
-    if (!posDec(limit)) return;
-    cap = cap === null ? limit : min(cap, limit);
-  };
-
-  if (pos.marginMode === 'isolated') {
-    if (isDec(pos.margin)) {
-      const isoBacking = isDec(pos.profit) ? add(pos.margin, pos.profit) : pos.margin;
-      if (sign(isoBacking) > 0) tighten(isoBacking);
-      else if (sign(pos.margin) > 0) tighten(pos.margin);
-    }
-  } else if (equityCoversMarket) {
-    tighten(equity);
-  }
-
-  tighten(liqCap);
-  return cap;
+  const [one, ...more] = [pos.marginMode === 'isolated' ? ownBehind(pos) : behind, liqCap].filter(posDec);
+  if (one === undefined) return null;
+  return [...more, ...(pos.side === 'long' ? [mul(bareSize, pos.mark, 'ceil')] : [])].reduce(min, one);
 }
 
 /**
  * Format an exact positive dollar cost for plain sentences without ever rounding UP past `cap`.
  * Amounts >= $100 display as whole dollars ("$2,050") unless exact capping requires cents ("$4,189.41").
  */
-function formatCappedUsd(raw: Dec, cap: Dec | null): { readonly shown: string; readonly cost: Dec } {
+export function cappedUsd(raw: Dec, cap: Dec | null): { readonly shown: string; readonly cost: Dec } {
   const capped = cap !== null && cmp(raw, cap) > 0;
   if (capped) {
     // Strictly never exceed what the person can really lose.
@@ -294,7 +295,7 @@ export interface UnprotectedLineInput {
   readonly kind: 'no-stop' | 'late-stop' | 'part-stop';
   /** For `part-stop`, human-readable covered share (e.g. "half" or "40%"). */
   readonly coveredShare?: string;
-  /** Maximum dollar loss the person can really suffer on this position (`maxRealLossForPosition`). */
+  /** Maximum dollar loss the person can really suffer on this position (`maxRealLossForPosition`). Null: not known, and then no sum is said. */
   readonly maxLoss: Dec | null;
   /** Coin's worst 24-hour adverse move over the past year, when daily history could be read. */
   readonly worstDay?: WorstDayMove | null;
@@ -325,7 +326,7 @@ export function unprotectedLine(input: UnprotectedLineInput): UnprotectedLineRes
         ? `${coin} ${guard} only covers ${coveredShare ?? 'part of it'}.`
         : `Your ${coin} trade has no ${guard}${side === 'long' ? ' on drops' : ` if ${coin} rises`}.`;
 
-  if (!posDec(bareSize) || !posDec(mark) || (maxLoss !== null && (!isDec(maxLoss) || sign(maxLoss) <= 0))) {
+  if (!posDec(bareSize) || !posDec(mark) || !posDec(maxLoss)) {
     const unreadTail =
       kind === 'part-stop' ? 'What the rest would cost can’t be read right now.' : 'What a bad move would cost can’t be read right now.';
     return { words: `${lead} ${unreadTail}`, cost: null, move: null, source: 'unread' };
@@ -338,16 +339,9 @@ export function unprotectedLine(input: UnprotectedLineInput): UnprotectedLineRes
   const move = hasHistory ? historyMove : TEN_SHARE;
   const source: 'worst-day' | 'fallback-10pct' = hasHistory ? 'worst-day' : 'fallback-10pct';
 
-  const cap =
-    maxLoss !== null && posDec(maxLoss)
-      ? side === 'long' && cmp(bareValue, maxLoss) < 0
-        ? bareValue
-        : maxLoss
-      : side === 'long'
-        ? bareValue
-        : null;
+  const cap = side === 'long' ? min(bareValue, maxLoss) : maxLoss;
 
-  const { cost, shown } = formatCappedUsd(raw, cap);
+  const { cost, shown } = cappedUsd(raw, cap);
   if (kind === 'no-stop' && input.wouldClose) {
     const words =
       source === 'worst-day'

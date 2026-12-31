@@ -1,7 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { visitAt } from '../../places';
 import type { Plug } from '../../plug';
 import { mostTraded, usePlug, useShell } from './core';
+import { asTicket } from '../../base/ticket-terms';
+import { useTicketOptions } from './parts/Preferences';
 
 export function useLook() {
   const p = usePlug(),
@@ -39,10 +41,14 @@ export const AGAIN = '\u0000again';
  * the complete command until it is cleared, including on reopening. */
 export function useDeskReader() {
   const p = usePlug(),
-    pasted = useRef(false);
+    pasted = useRef(false),
+    [{ leverage }] = useTicketOptions(),
+    usual = useRef(leverage);
+  useLayoutEffect(() => void (usual.current = leverage), [leverage]);
   return useMemo(() => {
     const reader: Plug = Object.create(p);
-    reader.say = (line, here, how) => (pasted.current ? p.say(line, null, { pasted: true }) : p.say(line, here, how));
+    reader.say = (line, here, how) =>
+      asTicket(p, pasted.current ? p.say(line, null, { pasted: true }) : p.say(line, here, how), usual.current);
     return { reader, pasted };
   }, [p]);
 }

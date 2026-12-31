@@ -3,7 +3,8 @@ import { expect, it, vi } from 'vitest';
 import { Command } from '../../base/command/index.ts';
 import { cell } from '../../live/cell.ts';
 import { answersFrom } from '../../live/rest/index.ts';
-import type { ToldReads } from '../../live/rest/told.ts';
+import type { ToldReads } from '../../live/rest/reads.ts';
+import * as whole from '../../live/say/whole.ts';
 import type { Account, Change, Event, Known, Live, Market, Plug, Quote, Who } from '../../plug.ts';
 import type { Money, Results } from '../../plug/money.ts';
 import { asked, understood } from './asked.tsx';
@@ -47,6 +48,7 @@ it('gives a question about the last days one answer, the same as the findings, a
         reach: NOW - 7 * DAY,
         now: () => NOW,
       }),
+      () => whole,
     ),
     plug = partial<Plug>({
       mode: 'test',

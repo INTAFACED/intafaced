@@ -10,3 +10,4 @@ export * from './wallet-reads.js';
 export * from './budget.js';
 export * from './refuses.js';
 export { homeTermsAt } from './home-hours.js';
+export { deployedMarketTerms } from './fee-rates.js';

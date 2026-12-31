@@ -163,3 +163,79 @@ test('beside a long price sizes and sums are said as short as the narrow box nee
   await shown(236, 'book');
   expect(document.querySelector('.balance [data-open]')?.textContent).toBe('4.94M / 12.7M kPEPE');
 });
+
+// Catches: a last price and a list of trades that stand still after a cut and look like those of now; and rows that jump when that is said.
+test('trades that stopped are grey and say how old they are, and no row is added or moved for it', async () => {
+  width = 320;
+  const listeners = new Set<() => void>();
+  const row = { id: 'a', price: '0.003815', size: '10523', side: 'buy', at: Date.now() };
+  const live = { is: 'known', value: [row], at: 0 } as const,
+    fresh = { is: 'known', value: partial<Quote>({ mark: '0.003815', last: '0.003815' }), at: 0 } as const;
+  let [prints, quote]: [unknown, unknown] = [live, fresh];
+  const following = (read: () => unknown) => ({ read, watch: (f: () => void) => (listeners.add(f), () => void listeners.delete(f)) });
+  const plug = partial<Plug>({ ...cheap, prints: () => following(() => prints) as never, quote: () => following(() => quote) as never });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ market: pepe.id, at: () => {}, go: () => {} } as never}>
+          <Book m={pepe} />
+          <Tape m={pepe} large={false} />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const list = () => document.querySelector('.printsList')!,
+    mid = () => document.querySelector('.mid')!,
+    turn = async (to: [unknown, unknown]) => {
+      [prints, quote] = to;
+      await act(async () => listeners.forEach((f) => f()));
+    };
+  const rowsThen = list().innerHTML;
+  const at = Date.now() - 4_000;
+  await turn([
+    { ...live, is: 'old', at },
+    { ...fresh, value: { ...fresh.value, tradesOf: at } },
+  ]);
+  expect(list().classList.contains('before')).toBe(true);
+  expect(list().innerHTML).toBe(rowsThen);
+  expect(document.querySelector('.tape.labels')!.textContent).toMatch(/\d s old$/);
+  expect(mid().querySelector('b')!.className).toBe('before');
+  expect(mid().textContent).toMatch(/\d s old$/);
+  await turn([live, fresh]);
+  expect(list().classList.contains('before')).toBe(false);
+  expect(document.querySelector('.tape.labels')!.textContent).toMatch(/Time$/);
+  expect(mid().textContent).not.toContain('old');
+});
+
+// Catches: a price card inside its box, whose corner its place then counts from, so that beside the chart it stood outside the window (#19880);
+// and one that is an open popover, which switches off the desk's keys, the closing ones too. Types and lint see no layers.
+test('the card of a price is drawn on the desk itself, beside its row, and is no popover', async () => {
+  vi.stubGlobal('innerWidth', 1600);
+  width = 320;
+  const plug = partial<Plug>({
+    ...cheap,
+    account: known({}) as never,
+    positions: known([{ market: pepe.id }]) as never,
+    whatIf: () => ({ positions: [], equity: '1', free: '1', openProfit: '0' }) as never,
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ market: pepe.id, at: () => {}, go: () => {} } as never}>
+          <div className="summit">
+            <div className="box">
+              <Book m={pepe} />
+            </div>
+          </div>
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const row = document.querySelector<HTMLElement>('[data-price="0.003814"]')!;
+  row.getBoundingClientRect = () => new DOMRect(1100, 300, 200, 20);
+  await act(async () => row.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })));
+  const card = document.querySelector<HTMLElement>('[role="tooltip"]')!;
+  expect(card.parentElement?.className).toBe('summit');
+  expect(card.hasAttribute('popover')).toBe(false);
+  expect([card.style.left, card.style.top]).toEqual(['860px', '245px']);
+});

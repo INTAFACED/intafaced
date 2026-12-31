@@ -11,7 +11,8 @@
  *    isolated `process.env` object (both boot-time and post-startup reads).
  *  - Per-service ESM cache-busting (`?svc=<name>&gen=<N>`) reloads only
  *    `services/svc-<name>/dist/*` on restart while keeping `packages/*` and
- *    `node_modules/*` shared.
+ *    `node_modules/*` shared. In a one-file version (one-file.mjs) the files
+ *    that hold a service's own code are the ones that load again.
  *  - Per-service `SIGTERM`/`SIGINT`/`beforeExit`, `process.exit`, timers,
  *    `net.Server` instances, and stdout/stderr logs (`STATE/logs/<name>.log`)
  *    are tracked and cleaned up independently per hosted unit.
@@ -34,6 +35,7 @@ import v8 from 'node:v8';
 import vm from 'node:vm';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readKernelStart } from './local-test-state.mjs';
+import { ownAddresses } from './one-file.mjs';
 
 export const HOST_SCRIPT = fileURLToPath(import.meta.url);
 const REPO = path.resolve(path.dirname(HOST_SCRIPT), '..', '..');
@@ -403,7 +405,8 @@ function runHost(stateDir) {
     return realListen.apply(this, args);
   };
 
-  // 6. Per-service ESM cache-busting for `<repo>/services/svc-<name>/dist/*` only.
+  // 6. Per-service ESM cache-busting for `<repo>/services/svc-<name>/dist/*` only, or what holds it in a one-file version.
+  const ownInOneFile = new Map();
   const servicePrefixes = new Map();
   const prefixFor = (name) => {
     if (!servicePrefixes.has(name)) {
@@ -435,7 +438,7 @@ function runHost(stateDir) {
       const match = /^\?svc=([^&]+)&gen=\d+$/.exec(query);
       if (!match) return res;
       const svc = decodeURIComponent(match[1]);
-      if (res.url.startsWith(prefixFor(svc))) {
+      if (res.url.startsWith(prefixFor(svc)) || ownInOneFile.get(svc)?.has(res.url)) {
         return { ...res, url: `${res.url}${query}` };
       }
       return res;
@@ -588,7 +591,10 @@ function runHost(stateDir) {
       failStart,
     };
   }
-  const entryUrl = (ctx, entry) => `${pathToFileURL(entry).href}?svc=${encodeURIComponent(ctx.name)}&gen=${ctx.gen}`;
+  const entryUrl = (ctx, entry) => {
+    ownInOneFile.set(ctx.name, ownAddresses(entry));
+    return `${pathToFileURL(entry).href}?svc=${encodeURIComponent(ctx.name)}&gen=${ctx.gen}`;
+  };
 
   /** Loaded and not running: what `loadUnit` made ready for `startUnit`. */
   const waiting = new Map();

@@ -130,9 +130,22 @@ afterEach(async () => {
   box.remove();
   vi.useRealTimers();
 });
-/** In small steps, because the page only draws between them. */
+/** How far the test's clock is from the next thing that waits on it. 0 when it can't tell. */
+const untilNext = (): number => {
+  const { clock } = setTimeout as {
+    clock?: { now: number; timers?: Record<string, { callAt: number }> | Map<number, { callAt: number }> };
+  };
+  if (!clock) return 0;
+  const waiting = clock.timers instanceof Map ? [...clock.timers.values()] : Object.values(clock.timers ?? {});
+  return Math.min(...waiting.map((one) => one.callAt)) - clock.now;
+};
+/** In small steps, because the page only draws between them. The steps before the next one in which something is due are taken with it. */
 const pass = async (ms: number) => {
-  for (let gone = 0; gone < ms; gone += 50) await act(async () => vi.advanceTimersByTimeAsync(50));
+  for (let left = Math.ceil(ms / 50); left > 0;) {
+    const steps = Math.min(left, Math.max(1, Math.ceil(untilNext() / 50)));
+    await act(async () => vi.advanceTimersByTimeAsync(steps * 50));
+    left -= steps;
+  }
 };
 const hand = (on: Element, type: string) =>
   act(
@@ -629,6 +642,30 @@ test.each(PAGES)('%s: a coin purchase rounds the fee up and shows only the balan
   expect(box.textContent).toContain('$0.33');
   expect(box.textContent).toContain('Free to use');
   expect(box.textContent).not.toMatch(/Trading account|All of it/);
+});
+
+// Catches: "Allow trading in this tab first" twice on the phone's review, once as the refusal and once as the problem of its figures (#19913).
+test.each(PAGES)('%s: a review that waits for a permission says so once, beside what else is wrong', async (where, page) => {
+  const words = 'Allow trading in this tab first.',
+    other = 'TEST: something else to know.',
+    next = { words: 'Allow trading', start: async () => undefined },
+    source: Plug = {
+      ...plug,
+      preview: () =>
+        ({
+          ...order,
+          problems: [
+            { field: 'account', words, weight: 'stops', next },
+            { field: 'size', words: other, weight: 'warns' },
+          ],
+        }) as never,
+      review: async () => ({ refused: 'trade.venue_session_needed', words: `${words} Nothing was sent.`, next }) as never,
+    };
+  await act(async () => root.render(page(close, source)));
+  await pass(700);
+  expect(box.textContent!.split(words)).toHaveLength(2);
+  expect(box.querySelector('button.go, button.press')?.textContent).toContain(next.words);
+  if (where === 'the phone') expect(box.textContent).toContain(other);
 });
 
 // Catches: confirming a new recipient twice, or no explanation of what still needs confirming (#18114).

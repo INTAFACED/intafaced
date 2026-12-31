@@ -293,3 +293,24 @@ impl Money<'_> {
         switch(self.0, user, |s| "lost".clone_into(&mut s.next_reply));
     }
 }
+
+/// The owner's freeze and security lock, as a test turns them.
+#[derive(Clone, Default)]
+pub struct OwnersLock(pub std::sync::Arc<svc_bank::transfers::ports::MemoryIdentity>);
+
+impl svc_bank::transfers::ports::SecurityLock for OwnersLock {
+    fn read(
+        &self,
+        user_id: &str,
+    ) -> Result<svc_bank::transfers::ports::LockState, svc_bank::errors::Refusal> {
+        svc_bank::transfers::ports::SecurityLock::read(&*self.0, user_id)
+    }
+}
+
+/// Everything of a transfer unset, with accounts that nobody has shut.
+pub fn open_accounts() -> svc_bank::transfers::Wiring {
+    svc_bank::transfers::Wiring {
+        lock: Box::<OwnersLock>::default(),
+        ..svc_bank::transfers::Wiring::none()
+    }
+}

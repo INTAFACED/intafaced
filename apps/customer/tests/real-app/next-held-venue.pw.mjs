@@ -18,6 +18,7 @@ import {
   theTrade,
   windowsAway,
   ticketLeverage,
+  wholeCents,
 } from './next-front.mjs';
 
 const run = nextVenue('held');
@@ -83,13 +84,13 @@ test('J-portfolio-01 #3 and #5 only the confirmed price changes what can leave, 
     await expectFront(money, 'next');
     await expect(headline.locator('..').locator('strong')).toHaveText(total, wait);
     await money.getByRole('tab', { name: 'Money', exact: true }).click();
-    const all = money.getByRole('region', { name: 'All your money', exact: true });
+    const all = money.getByRole('region', { name: 'Everything you have', exact: true });
     await expect(all.locator('strong')).toHaveText(total, wait);
     await expect(all.getByRole('button', { name: /^Free in trading/ })).toHaveCount(1, wait);
     expect(toUnits(pool.locked)).toBe(kept);
     expect(toUnits(pool.free) + kept).toBe(toUnits(value.amount));
     const free = all.getByRole('button', { name: /^Free in trading/ }).getByText(/^\$/);
-    await expect(free).toHaveText(dollars(toUnits(account.withdrawable)), wait);
+    await expect(free).toHaveText(dollars(wholeCents(toUnits(account.withdrawable))), wait);
     if (order) {
       expect(kept).toBeGreaterThan(0n);
       await expect(line.locator('..')).toContainText(dollars(kept), wait);
@@ -101,7 +102,7 @@ test('J-portfolio-01 #3 and #5 only the confirmed price changes what can leave, 
       await expect(protectedSale).toHaveCount(1, wait);
       await expect(protectedSale).toContainText(dollars(toUnits(fee.locked)));
       await expect(protectedSale).toContainText(size);
-      await expect(money.getByRole('button', { name: /^Can leave now/ })).toContainText(dollars(toUnits(account.withdrawable)));
+      await expect(money.getByRole('button', { name: /^Can leave now/ })).toContainText(dollars(wholeCents(toUnits(account.withdrawable))));
     } else {
       await expect(line).toHaveCount(0);
       await expect(listed).toHaveCount(0);

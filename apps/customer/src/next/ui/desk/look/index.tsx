@@ -127,16 +127,20 @@ export function Window({
   const ref = useRef<HTMLDialogElement>(null),
     /** A press counts only where it began beside the window, and when it could already be put away. */ began = useRef(false);
   useEffect(() => {
-    const dialog = ref.current!;
+    const dialog = ref.current!,
+      line = dialog.querySelector<HTMLInputElement>('input[role=combobox]'),
+      at = line && ([line.selectionStart, line.selectionEnd, line.selectionDirection ?? undefined] as const);
+    // Let the native Search dialog land on the field directly instead of focusing the panel first.
+    if (kind === 'ink' && line) line.setAttribute('autofocus', '');
     dialog.showModal();
     // A picture takes the place of the window it was opened in.
     const under = kind === 'picture' ? dialog.parentElement!.closest('.window') : null;
     under?.classList.add('beneath');
     // What speaks about the order stands exactly on the order box, never half over its neighbour.
     const stand = () => {
-      const ticket = document.querySelector('.boxes .ticket'),
+      const ticket = kind === 'review' || kind === 'drawer' ? document.querySelector('.boxes .ticket') : null,
         box = ticket && boxOf(ticket),
-        beside = (kind === 'review' || kind === 'drawer') && box && box.width >= 250 && box.height >= 420;
+        beside = box && box.width >= 250 && box.height >= 420;
       dialog.classList.toggle('onOrder', !!beside);
       // A draft above the ticket uses the ticket's compact or spacious row settings.
       const order = ticket?.querySelector('.orderForm'),
@@ -159,7 +163,9 @@ export function Window({
     };
     window.addEventListener('resize', resized);
     const el = dialog.querySelector<HTMLElement>('[data-start], [data-command-focus], input[role=combobox]');
-    el?.focus();
+    if (document.activeElement !== el) el?.focus();
+    // Safari forgets where somebody writes when that was said before the window opened, and puts the rest of an amount in front of its beginning.
+    if (el === line) line?.setSelectionRange(...at!);
     return () => {
       under?.classList.remove('beneath');
       window.removeEventListener('resize', resized);

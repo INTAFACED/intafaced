@@ -5,14 +5,6 @@ import { SqlLiveRunStore } from './sql-store.js';
 import { type LiveRunRecord } from './store.js';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 
-function adminUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL?.trim();
-  if (!raw) throw new Error('TEST_DATABASE_URL is unset. The live run Postgres test does not start Docker.');
-  const url = new URL(raw);
-  if (!url.pathname.replace(/^\//, '').endsWith('_test')) url.pathname = '/intafaced_test';
-  return url.toString();
-}
-
 const USER = '11111111-1111-4111-8111-1111111111b7';
 const RUN = 'a7000000-0000-4000-8000-0000000000b7';
 
@@ -36,6 +28,8 @@ const run = (): LiveRunRecord => ({
   state: 'running',
   endReason: null,
   permission: 'active',
+  permissionUntil: new Date('2026-08-30T00:00:00.000Z'),
+  permissionNo: 0,
   restarts: 0,
   nextSeq: 1,
   strategyState: { ticks: 0 },
@@ -51,7 +45,7 @@ describe('the live run store on Postgres', () => {
   let store: SqlLiveRunStore;
 
   beforeAll(async () => {
-    db = await createTradeDatabase(adminUrl());
+    db = await createTradeDatabase();
     store = new SqlLiveRunStore(db.sql);
   }, 120_000);
   afterAll(async () => {

@@ -1,43 +1,21 @@
-import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { DeskEntry } from '../../base/desk-entry';
+import { useState, useSyncExternalStore } from 'react';
 import { pageSize } from '../../base/size';
-import { base, Icon, Pair, useFeed, usePlug, useShell, useStored, val } from './core';
+import { Icon, Pair, useShell, useStored } from './core';
 import { Card, Window } from './card';
 import { HELD, keys as sign, listed, saved as asSaved } from '../../base/keys';
+import { defaults, keysOf, shortcut } from './shortcuts';
+import './shortcuts.css';
 
-const defaults: Record<string, string> = {
-  'Buy at market': 'B',
-  'Sell at market': 'S',
-  'Buy at limit': 'Shift+B',
-  'Sell at limit': 'Shift+S',
-  'Focus size': 'Shift+Q',
-  'Close market': 'F',
-  'Close half': 'Shift+H',
-  'Reverse position': 'Shift+R',
-  'Close all': 'Shift+F',
-  Settings: ',',
-  Shortcuts: HELD + '/',
-  ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => ['Size ' + (i + 1) * 10 + '%', String(i + 1)])),
-};
-function shortcut(e: KeyboardEvent) {
-  if (e.isComposing || ['Shift', 'Alt', 'Meta', 'Control'].includes(e.key)) return '';
-  return (e.metaKey || e.ctrlKey ? HELD : '') + (e.shiftKey ? 'Shift+' : '') + (e.altKey ? 'Alt+' : '') + e.key.toUpperCase();
+export { DeskKeys } from './DeskKeys';
+
+export function Shortcuts({ guide }: { guide: boolean }) {
+  return guide ? <KeyGuide /> : <Keys />;
 }
-/** Something lies over the desk, also while its files are still on their way: then no key belongs to the desk. */
-const OVER = '.summit dialog[open], .summit .workArea[inert], .summit :popover-open, .summit [role=menu]';
-function editing(e: KeyboardEvent) {
-  return (
-    e.repeat ||
-    e.defaultPrevented ||
-    e.isComposing ||
-    !!document.querySelector(OVER) ||
-    (e.target instanceof Element && !!e.target.closest('input,textarea,select,[contenteditable=true],[role=listbox]'))
-  );
-}
+
 export function Keys() {
   const [enabled, on] = useStored('keys-enabled', true);
   const [saved, set] = useStored('keys', defaults),
-    keys = { ...defaults, ...saved };
+    keys = keysOf(saved);
   const [rebind, listen] = useState(''),
     [problem, tell] = useState('');
   return (
@@ -84,7 +62,7 @@ export function Keys() {
                 tell('');
               }}
             >
-              <kbd>{rebind === action ? 'Press a key' : asSaved(key)}</kbd>
+              <kbd>{rebind === action ? 'Press a key' : key ? asSaved(key) : 'None'}</kbd>
             </button>
           </Pair>
         ))}
@@ -95,117 +73,13 @@ export function Keys() {
     </Card>
   );
 }
-export function DeskKeys() {
-  const { market, review, popup, prepare } = useShell(),
-    p = usePlug(),
-    positions = useFeed(p.positions);
-  const [enabled] = useStored('keys-enabled', true),
-    [saved] = useStored('keys', defaults),
-    keys = { ...defaults, ...saved };
-  const timer = useRef<number | null>(null),
-    [holding, set] = useState<string | null>(null);
-  const stop = useCallback(() => {
-    if (timer.current != null) window.clearTimeout(timer.current);
-    timer.current = null;
-    set(null);
-  }, []);
-  const start = useCallback(
-    (id: string) => {
-      const has = val(p.positions.read())?.some((r) => r.market === id);
-      if (p.mode === 'watching' || !has || timer.current != null || document.querySelector(OVER)) return;
-      set(id);
-      timer.current = window.setTimeout(() => {
-        stop();
-        if (!document.hidden && !document.querySelector(OVER))
-          review({ do: 'close', market: id, share: '1', kind: 'market', orders: 'cancel' });
-      }, 650);
-    },
-    [p, review, stop],
-  );
-  // The keys, the market and the positions are read when a key is pressed.
-  const down = useEffectEvent((e: KeyboardEvent) => {
-    if (editing(e) || !enabled) return;
-    const chord = shortcut(e),
-      action = Object.keys(keys).find((k) => keys[k] === chord);
-    if (!action || (action !== 'Shortcuts' && (e.ctrlKey || e.altKey || e.metaKey))) return;
-    const id =
-      document.querySelector<HTMLElement>('.summit .chart:hover')?.dataset.market ??
-      document.querySelector<HTMLElement>('.summit .chart:focus-within')?.dataset.market ??
-      market;
-    e.preventDefault();
-    if (action === 'Close market') {
-      start(id);
-      return;
-    }
-    if (action === 'Settings' || action === 'Shortcuts') {
-      popup(action === 'Settings' ? 'settings' : 'keys');
-      return;
-    }
-    if (timer.current != null || p.mode === 'watching') return;
-    if (action === 'Close all') {
-      review({ do: 'close all' });
-      return;
-    }
-    if (action === 'Close half' || action === 'Reverse position') {
-      if (!val(p.positions.read())?.some((r) => r.market === id)) return;
-      review(action === 'Close half' ? { do: 'close', share: '0.5', kind: 'market', market: id } : { do: 'flip', market: id });
-      return;
-    }
-    prepare({ action, market: id });
-  });
-  const keyMap = JSON.stringify(keys);
-  const entry = useContext(DeskEntry);
-  const arrive = useEffectEvent(() => {
-    const action = entry?.take(keys);
-    if (action && enabled && p.mode !== 'watching' && !document.querySelector('.summit .workArea[inert]')) {
-      prepare({ action, market });
-    }
-  });
-  useLayoutEffect(() => arrive(), [entry]);
-  useEffect(() => {
-    const press = (e: KeyboardEvent) => down(e);
-    function release(e: KeyboardEvent) {
-      if (!e.repeat) stop();
-    }
-    window.addEventListener('keydown', press);
-    window.addEventListener('keyup', release);
-    window.addEventListener('blur', stop);
-    document.addEventListener('visibilitychange', stop);
-    return () => {
-      window.removeEventListener('keydown', press);
-      window.removeEventListener('keyup', release);
-      window.removeEventListener('blur', stop);
-      document.removeEventListener('visibilitychange', stop);
-      stop();
-    };
-    // Another market, other keys or a switch lets go of a key that is held.
-  }, [market, keyMap, enabled, start, stop, popup, prepare]);
-  if (p.mode === 'watching' || (!holding && !val(positions)?.some((r) => r.market === market))) return null;
-  return (
-    <button
-      className={'dangerAction ' + (holding ? 'holding warn' : '')}
-      onPointerDown={(e) => {
-        if (e.button === 0) start(market);
-      }}
-      onPointerCancel={stop}
-      onPointerUp={stop}
-      onPointerLeave={stop}
-      onClick={(e) => {
-        if (!e.detail) review({ do: 'close', market, share: '1', kind: 'market', orders: 'cancel' });
-      }}
-    >
-      {holding
-        ? 'Release to cancel'
-        : (enabled ? 'Hold ' + keys['Close market'] : 'Hold') + ' to review closing ' + base(holding ?? market)}
-    </button>
-  );
-}
+
 export function KeyGuide() {
   const { popup } = useShell(),
     sized = useSyncExternalStore(pageSize.watch, pageSize.read) !== null;
   const [enabled] = useStored('keys-enabled', true),
     [saved] = useStored('keys', defaults);
-  const keys = { ...defaults, ...saved };
+  const keys = keysOf(saved);
   const row = (label: string, chord: string) => (
     <Pair name={label} key={label}>
       <kbd>{listed(chord)}</kbd>
@@ -240,17 +114,16 @@ export function KeyGuide() {
         <section>
           <b>Trading {enabled ? '' : '· Off'}</b>
           {Object.entries(keys)
-            .filter(([name]) => !name.startsWith('Size '))
+            .filter(([name, k]) => k && !name.startsWith('Size '))
             .map(([name, k]) => row(name, name === 'Close market' ? 'Hold ' + k : k))}
           {row('Move stop on focused position', 'S')}
-          {row('Stop to break-even', 'E')}
           {row('Review order', 'Enter')}
           <small>Each order opens for review.</small>
         </section>
         <section>
           <b>Size {enabled ? '' : '· Off'}</b>
           {Object.entries(keys)
-            .filter(([name]) => name.startsWith('Size '))
+            .filter(([name, k]) => k && name.startsWith('Size '))
             .map(([name, k]) => row(name, k))}
           <button className="minor" onClick={() => popup('keys')}>
             Change keys <Icon name="right" size={12} />

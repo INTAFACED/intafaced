@@ -37,7 +37,7 @@ export class World {
     private readonly keyFile: string,
     private readonly ready: ReadyServers,
   ) {
-    this.sql = postgres(databaseUrl, { max: 2, connection: { search_path: 'trader_record' } });
+    this.sql = postgres(databaseUrl, { infer: true, max: 2, connection: { search_path: 'trader_record' } });
   }
 
   static async create(databaseUrl: string): Promise<World> {

@@ -1,0 +1,114 @@
+/** What the room says about following somebody with practice money: what a yes is about, what the copy does, and how it went. */
+import { abs, cmp, mul, round, sign, sub } from '../../base/dec.ts';
+import type { Dec, Time } from '../../plug.ts';
+import type { AloneHeld } from '../../plug/alone.ts';
+import type { FollowAnswer, FollowLook, FollowTerms } from '../../plug/follow.ts';
+import type { FollowCopy } from '../../plug/follow-copy.ts';
+import { when } from '../columns/kit.tsx';
+import { day, dollars, late, many, percent, rangeWords } from './words.ts';
+
+export const COPY_TITLE = 'Follow them';
+/** Once nobody read the trader for so long, the copy opens nothing: whoever looks at it should know. */
+const BEHIND_MS = 3 * 60_000;
+/** An answer is about days that are over. After this long it says little about the trader of today. */
+const OLD_MS = 7 * 86_400_000;
+
+/** One press that takes away what stands in the way: other terms, or their trades read anew. */
+export interface Try {
+  readonly says: string;
+  readonly set: Partial<FollowTerms> | 'again';
+}
+/** What stands in the way of following by this answer. Null: nothing. */
+export function notYet(look: FollowLook, now: Time): { readonly words: string; readonly tries: readonly Try[] } | null {
+  const readAt = look.readAt ?? look.askedAt;
+  if (look.never) return { words: look.never, tries: [] };
+  if (look.terms.atStart === 'join')
+    return {
+      words: 'A copy never joins trades they are in already, so look at them without that first.',
+      tries: [{ says: 'Without their open trades', set: { atStart: 'leave' } }],
+    };
+  if (look.terms.stop === null)
+    return {
+      words: 'A copy has a stop on every order. How far away? You see what it would have done before you say yes.',
+      tries: ['0.1', '0.25'].map((stop) => ({ says: `Stop ${percent(stop)} away`, set: { stop } })),
+    };
+  if (now - readAt > OLD_MS)
+    return {
+      words: `They were read on ${day(readAt)}. Read them again before you follow them.`,
+      tries: [{ says: 'Read again', set: 'again' }],
+    };
+  return null;
+}
+
+/** What the answer holds against them, and the yes it needs by name. Null: it was a sure gain, and the press itself is the yes. */
+export function askFirst(a: FollowAnswer): { readonly says: string; readonly yes: string } | null {
+  if (a.elsewhere.length > 0)
+    return { says: 'They made no trade from this address in this time.', yes: 'I know that they trade from another account' };
+  if (a.verdict === 'cannot' || !a.between)
+    return { says: 'Nobody can say what following them would have left you.', yes: 'I know that nobody can say' };
+  const end = `${dollars(a.money)} would have become ${rangeWords(a.between)}`;
+  if (a.verdict === 'less') return { says: `You would have lost money: ${end}.`, yes: 'I know that it lost money' };
+  if (a.few)
+    return {
+      says: `${a.orders ? `Only ${many(a.orders.closed, 'finished trade')}` : 'Too few trades'}, so what they made may just as well be luck.`,
+      yes: 'I know that it may be luck',
+    };
+  if (a.verdict === 'unclear')
+    return { says: `Nobody can say whether it was a gain or a loss: ${end}.`, yes: 'I know that it may be a loss' };
+  return null;
+}
+/** All that the yes is about, in sentences. A piece between two stars is lit. */
+export function doesWords(t: FollowTerms, mostLoss: Dec): readonly string[] {
+  return [
+    `It copies their *next* trades, *${t.delaySeconds ? `about ${late(t.delaySeconds)} later` : 'as soon as they are known'}*. What they hold already is left alone.`,
+    t.size === 'theirs'
+      ? 'Its trades are *as large beside your money as theirs are beside theirs*.'
+      : `At most *${dollars(t.money)} in one market* and ${dollars(mul(t.money, '3', 'floor'))} in all, at any time.`,
+    ...(t.stop === null ? [] : [`Every order has a stop *${percent(t.stop)} away*.`]),
+    `Once *${dollars(mul(t.money, mostLoss, 'floor'))}* is lost it closes everything and ends for good.`,
+    `If a price jumps past a stop it can lose more than that, but never more than the *${dollars(t.money)}* it got.`,
+    'If it may have missed how they got out of a trade, it closes its own.',
+  ];
+}
+
+/** The first line about a copy: what it made, or that nobody can say right now. */
+export function copyHead(c: FollowCopy): {
+  readonly begins: string;
+  readonly lit: string;
+  readonly tone: '' | 'up' | 'down';
+  readonly ends: string;
+} {
+  if (c.state === 'waiting') return { begins: 'It waits for', lit: 'your wallet', tone: '', ends: '.' };
+  if (c.began === null) return { begins: '', lit: 'It never traded', tone: '', ends: '.' };
+  if (!c.made) return { begins: 'What it made', lit: 'can’t be read right now', tone: '', ends: '.' };
+  // Cut toward less, as the money it brings back is: a loss never reads smaller than it is, and the two add up to what it got.
+  const total = round(c.made.total, 2, 'floor'),
+    is = sign(total);
+  if (is === 0)
+    return { begins: 'It made', lit: c.state === 'over' ? 'nothing' : 'nothing yet', tone: '', ends: ` on ${dollars(c.terms.money)}.` };
+  return {
+    begins: c.state === 'over' ? 'It' : 'So far it',
+    lit: `${is > 0 ? 'made' : 'lost'} ${dollars(abs(total))}`,
+    tone: is > 0 ? 'up' : 'down',
+    ends: ` on ${dollars(c.terms.money)}.`,
+  };
+}
+/** What it is doing now. */
+export function copyNow(c: FollowCopy, now: Time): string {
+  if (c.state === 'waiting') return 'It trades nothing before your last signature.';
+  if (c.state === 'over')
+    return `It is over${c.ended ? ` since ${when(c.ended)}` : ''}.${c.why ? ` ${c.why}` : ''}${c.closing ? ' What it held is still being closed.' : ''}`;
+  if (c.asOf === null || now - c.asOf > BEHIND_MS)
+    return `${c.asOf ? `What they do can’t be read since ${when(c.asOf)}` : 'What they do can’t be read right now'}. Until it can, it opens nothing, and every trade it holds has its stop.`;
+  return `It follows them${c.began ? ` since ${when(c.began)}` : ''}.`;
+}
+export const heldRow = (h: AloneHeld): { readonly name: string; readonly more: string } => ({
+  name: `${h.side === 'long' ? 'Long' : 'Short'} ${h.size} ${h.coin}`,
+  more: h.stop ? `stop at ${h.stop.at}` : 'no stop stands',
+});
+/** The difference in a sentence, in the same words whichever way it went. */
+export function apartBy(byPage: Dec, byCopy: Dec): string {
+  const by = sub(byCopy, byPage);
+  if (cmp(abs(by), '0.01') < 0) return 'Your copy did what the page would have said.';
+  return `Your copy has ${dollars(abs(by))} ${sign(by) > 0 ? 'more' : 'less'} than the page would have said. Why:`;
+}

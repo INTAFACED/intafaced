@@ -53,7 +53,7 @@ export default function dress(frame: Frame): void {
       all: Known = { desks, desk, who: frame.said ? who : undefined, market: market(), times: timesOf(who), search };
     stands = all;
     if (dressed) {
-      summit.querySelector('.topbar')!.replaceWith(bar(all, film));
+      summit.querySelector('.topbar')!.replaceWith(bar(all, film, area.w >= 3000));
       summit.querySelector('.foot')!.replaceWith(foot(all));
     }
     if (who === undefined) return;
@@ -95,7 +95,8 @@ export default function dress(frame: Frame): void {
     if ((same && !dressed) || frame.shown) return;
     const { who } = frame;
     // The desk of somebody who was expected already stands as it will. Only their bar may say more now.
-    if (same && who !== null && stands) shade.querySelector('.topbar')!.replaceWith(bar({ ...stands, who }, frame.film()));
+    if (same && who !== null && stands)
+      shade.querySelector('.topbar')!.replaceWith(bar({ ...stands, who }, frame.film(), frame.area.w >= 3000));
     else draw();
   };
   void frame.come

@@ -1,4 +1,4 @@
-import type { Queryable } from '@intafaced/db';
+import { isPool, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
 import {
@@ -137,7 +137,7 @@ export function invalidateChartScalarsCache(sql: Queryable): void {
 }
 
 export async function readChartScalars(sql: Queryable): Promise<ChartScalarsView> {
-  const cacheable = 'begin' in sql && typeof sql.begin === 'function';
+  const cacheable = isPool(sql);
   if (cacheable) {
     const hit = chartScalarsCache.get(sql);
     if (hit && Date.now() < hit.expiresAt) return hit.view;

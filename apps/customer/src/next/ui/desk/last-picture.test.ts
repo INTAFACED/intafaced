@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest';
 import * as shown from '../../frame/last';
-import { asOld, OPEN, stands, waits, wordsOf } from './last-picture';
+import { asOld, nameOf, OPEN, pressesOf, stands, waits, wordsOf } from './last-picture';
 
 const AT = Date.UTC(2026, 11, 27, 6, 2);
 const desk = (inside = '', foot = 'foot') => {
@@ -70,7 +70,7 @@ it.each([
 
 // Catches: a picture that goes by another rule than the one it was taken by, so it covers a question or leaves before the figures are there.
 it('goes by the rules it was taken by', () => {
-  expect([OPEN, String(waits)]).toEqual([shown.OPEN, String(shown.waits)]);
+  expect([OPEN, String(waits), String(nameOf)]).toEqual([shown.OPEN, String(shown.waits), String(shown.nameOf)]);
 });
 
 // Catches: an old list that stays over the live one until rows have come that nobody sees.
@@ -81,5 +81,29 @@ it('counts what is written where somebody sees it', () => {
     return this === box ? new DOMRect(0, 0, 100, 100) : new DOMRect(0, Number(this.getAttribute('data-y')), 100, 20);
   });
   expect(wordsOf(box)).toBe('BTC 49,312ETH 1,580'.length);
+  vi.restoreAllMocks();
+});
+
+// Catches: a button that sends, noted as one that only opens the row it stands in, and a press on a row that somebody had pushed out of sight.
+it('notes what only opens something by its name, and every other button without one', () => {
+  const room = document.createElement('div');
+  room.innerHTML = `<section aria-label="Prices" data-y="0"><button data-goes="coin SOL" data-y="10">SOL</button></section>
+    <section aria-label="Your trades" data-y="100"><div style="overflow:auto" data-y="100">
+      <button data-goes="line one" data-y="60">pushed out</button>
+      <div role="button" data-goes="line two" data-y="110"><button data-y="112">Close</button></div></div></section>
+    <section class="needs warm" data-y="200"><button data-goes="next" data-y="210">Look</button></section>
+    <label data-goes="search" data-y="300"><input data-y="301"></label>
+    <button data-y="5000">Buy</button>`;
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return new DOMRect(0, Number(this.getAttribute('data-y')), innerWidth, this.matches('button') ? 20 : 60);
+  });
+  document.body.replaceChildren(room);
+  expect(pressesOf(room).map(([, y, , , name]) => [Math.round(y * innerHeight), name])).toEqual([
+    [10, 'coin SOL Prices'],
+    [110, 'line two Your trades'],
+    [112, undefined],
+    [210, undefined],
+    [300, 'search '],
+  ]);
   vi.restoreAllMocks();
 });

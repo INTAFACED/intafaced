@@ -4,6 +4,7 @@
  */
 import {
   useCallback,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -14,22 +15,27 @@ import {
   type JSX,
   type MouseEvent,
 } from 'react';
+import type { Visit } from '../../base/house.ts';
+import { DeskEntry } from '../../base/desk-entry.ts';
 import { useVoice } from '../../base/command/use-voice.ts';
-import { freeMoments } from '../../base/free.ts';
+import { freeMoments, thinLine } from '../../base/free.ts';
 import { composing, keys } from '../../base/keys.ts';
 import { NOTHING } from '../../base/nowhere.ts';
 import { FIRST as RECORDED } from '../../base/recorded.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { MarketId, Plug } from '../../plug.ts';
 import { Sign } from '../columns/kit.tsx';
+import { useOnLayout } from '../columns/kept.ts';
 import { later, type Way } from '../columns/later.tsx';
 import { coinOf, known, nowherePage, pageAt, type Page } from '../columns/trail.ts';
 import { useExample, useFirstLine } from '../first/entry.ts';
+import { labLeads } from '../../base/lab-of.ts';
 import { toOwnTrades } from '../replay/own-trades.ts';
 import type { FoundProps, Hands, Shown } from './found.tsx';
 import { HeldLine } from './held-line.ts';
 import { Pane, useLens } from './pool.tsx';
 import { turn } from './tuner-state.ts';
+import type { Again } from './way-back.ts';
 import './palette.css';
 // The look of an answer comes with the page, in the place among the other sheets that it always had.
 import '../safe/picture.css';
@@ -38,11 +44,11 @@ import '../../base/again.ts';
 import '../../base/aside.ts';
 import '../../base/warm-review.ts';
 
-export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account' | 'replay';
+export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account' | 'replay' | 'lab' | 'follow' | 'more';
 interface Props {
   plug: Plug;
   go(p: Page): void;
-  room(r: Room | 'desk' | 'door', part?: string): void;
+  room(r: Room | 'desk' | 'door', part?: string, deskSearch?: Visit['deskSearch']): void;
   here(): MarketId | null;
 }
 
@@ -62,10 +68,14 @@ export function useCommand({ plug, go, room, here }: Props): { c: HeldLine } {
         own: () => toOwnTrades(plug, () => now.current.room('home'), false),
         visit: (v, to, looking) => {
           if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
-          else if (v.market) to(coinOf(plug, v.market));
+          else if (v.room === 'lab') {
+            if (looking) return;
+            labLeads(v);
+            now.current.room('lab');
+          } else if (v.market) to(coinOf(plug, v.market));
           else if (looking) return;
-          else if (v.room === 'desk') now.current.room('desk', v.part === RECORDED ? v.part : undefined);
-          else if (v.room === 'replay') now.current.room('replay');
+          else if (v.room === 'desk') now.current.room('desk', v.part === RECORDED ? v.part : undefined, v.deskSearch);
+          else if (v.room === 'replay' || v.room === 'follow' || v.room === 'more') now.current.room(v.room, v.part);
           else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
           else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
           else if (v.room === 'door') now.current.room('door', v.part);
@@ -84,12 +94,14 @@ export function Palette({
   go,
   cmd,
   home,
+  again = null,
   reviewing,
 }: {
   plug: Plug;
   go(p: Page): void;
   cmd: ReturnType<typeof useCommand>;
   home: boolean;
+  /** What it opens with again, where somebody comes back from what they chose in it. */ again?: Again | null;
   reviewing: boolean;
 }): JSX.Element {
   const field = useRef<HTMLInputElement>(null),
@@ -101,14 +113,18 @@ export function Palette({
     [own, pick] = useState<{ text: string; i: number } | null>(null);
   const found = Found.useWay(s.open),
     /** The keys that need something to choose from. */ hands = useRef<Hands | null>(null);
-  // Nobody waits for it on a page that rests, and then the first letter finds it here.
+  // Home's header mounts before the wide dock. Ask for Search first so its files don't queue behind the chart and trade sheet.
+  // Elsewhere, or on a thin line, leave the first requests to the page itself.
   useEffect(() => {
+    if (home && !thinLine()) return Found.near();
     const over = new AbortController();
     void freeMoments(over.signal)().then(() => {
-      if (!over.signal.aborted) Found.near();
+      if (over.signal.aborted) return;
+      over.abort();
+      Found.near();
     });
     return () => over.abort();
-  }, []);
+  }, [home]);
   const { suggestion, placeholder } = useExample(plug);
   const markets = known(useLive(plug.markets)) ?? [];
   const voice = useVoice({
@@ -144,6 +160,20 @@ export function Palette({
     cmd.c.type(text);
     field.current?.focus();
   });
+  // Whoever asked for the line before the page stood has it now, with every letter since and the place they write at.
+  const entry = useContext(DeskEntry);
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!entry?.searching() || !el) return entry?.cancel();
+    const at = entry.selection(),
+      words = entry.words();
+    el.focus();
+    if (!words) return;
+    cmd.c.type(words);
+    // In the field at once: the next letter may come before React has drawn these.
+    el.value = words;
+    el.setSelectionRange(...at);
+  }, [entry, cmd]);
   // What was found says this to the field and the veil itself, in the same picture. Through React each letter would be drawn twice. Nothing else writes these.
   const show = useCallback(({ lists, on, clear, keeps }: Shown): void => {
     const el = field.current;
@@ -165,6 +195,26 @@ export function Palette({
     pick(null);
     field.current?.blur();
   };
+  const came = useRef(again);
+  useOnLayout([again], () => {
+    // Once for each time they come back, and not when the page is only shown again.
+    if (came.current === again) return;
+    came.current = again;
+    if (!again) return;
+    if (again.words === null) {
+      if (cmd.c.read().open) shut();
+      return;
+    }
+    const el = field.current;
+    pick(null);
+    cmd.c.open();
+    cmd.c.type(again.words);
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    // In the field at once, with the place they write at behind it.
+    el.value = again.words;
+    el.setSelectionRange(el.value.length, el.value.length);
+  });
   const toggleVoice = (e: MouseEvent): void => {
     e.preventDefault();
     e.stopPropagation();
@@ -255,7 +305,7 @@ export function Palette({
       ) : null}
       <div className={`palette${s.open ? ' open' : ''}`} ref={line} onPointerEnter={() => Found.near()}>
         <Pane as="div" className="say" r={8} edge={15}>
-          <label>
+          <label data-goes="search">
             <Sign of="find" />
             <span className="typed">
               <input

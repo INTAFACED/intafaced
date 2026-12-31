@@ -1,0 +1,527 @@
+import { randomUUID } from 'node:crypto';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import type { Principal } from '@intafaced/auth';
+import type { Sql } from 'postgres';
+import { add, formatAmount, mul, parseAmount as a, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import {
+  subAccountTransferAssetOf,
+  type PlaceUserOrderIntent,
+  type PreparedVenueAction,
+  type UserVenue,
+  type VenueIntent,
+  type VenueSubmitOutcome,
+} from '@intafaced/venue-contracts';
+import { partial } from '@intafaced/service-kit/testing';
+import { PracticeStore, PracticeVenue } from '@intafaced/venue-practice';
+import type { SentBy } from '../../venue/by-itself.js';
+import { engineActor } from '../../venue/protections.js';
+import { parseAgentAccountValues } from '../../venue/agent-account.js';
+import { SqlDailyLossLimitStore } from '../../venue/daily-loss-limit-store.js';
+import { DailyLossGuard } from '../../venue/daily-loss-limit.js';
+import { SqlPreparedActionStore } from '../../venue/prepared-action-store.js';
+import { UserVenueDoor } from '../../venue/user-venue-door.js';
+import { listedTestStore } from '../../venue/venue-listing-store.js';
+import { StoreVenueRoutingGate } from '../../venue/venue-listing.js';
+import { PersonDayCounter } from '../../venue/person-day.js';
+import { SignedHere } from '../../venue/venue-without-wait.testkit.js';
+import type { AskLab } from './lab-wants.js';
+import { LiveRuns, parseLiveRunValues } from './live-runs.js';
+import { MemoryFreezeRead } from './ports.js';
+import { SignalRuns } from './signal-runs.js';
+import { SignalStore, type RunKey, type Target } from './signal-store.js';
+import { SqlLiveRunStore } from './sql-store.js';
+
+export const BUILDER = '0x00000000000000000000000000000000000000b1';
+const MINUTE = 60_000;
+
+const HALT = {
+  id: 'TEST halt',
+  scope: 'one' as const,
+  reason: 'TEST',
+  haltedBy: 'TEST',
+  haltApprover: null,
+  haltedAt: '2026-12-30T12:00:00.000Z',
+};
+
+type Submit = (prepared: PreparedVenueAction, forward: () => Promise<VenueSubmitOutcome>) => Promise<VenueSubmitOutcome>;
+
+const isWrite = (text: unknown): boolean => /^\s*(insert|update|delete|with)\b/i.test(String(text));
+/** Only a part of a question: nobody waits for it, so nobody hears that it failed. */
+const isPart = (text: string): boolean => !isWrite(text) && !/^\s*select\b/i.test(text);
+
+/** Something a test waits for. */
+export function moment(): { readonly is: Promise<void>; readonly now: () => void } {
+  let now: () => void = () => undefined;
+  const is = new Promise<void>((resolve) => (now = resolve));
+  return { is, now: () => now() };
+}
+
+/** Everything a process writes to the database and every action it sends goes through here, one step at a time. */
+export interface Steps {
+  readonly isDead: boolean;
+  readonly step: <T>(name: string, does: () => PromiseLike<T>) => Promise<T>;
+}
+
+/** The end of a process, at one exact step. */
+export class Death implements Steps {
+  steps: string[] = [];
+  isDead = false;
+  /** `at`: which step it is, or the first one that begins like this. */
+  constructor(
+    private readonly at: number | string,
+    private readonly when: 'before' | 'after',
+  ) {}
+
+  async step<T>(name: string, does: () => PromiseLike<T>): Promise<T> {
+    if (this.isDead) throw new Error('TEST: this process is dead');
+    this.steps.push(name);
+    const isHere = typeof this.at === 'string' ? name.startsWith(this.at) : this.steps.length === this.at;
+    if (isHere && this.when === 'before') this.die();
+    const done = await does();
+    if (isHere) this.die();
+    // Another step of the same process can have been the last one while this one was under way.
+    if (this.isDead) this.die();
+    return done;
+  }
+
+  private die(): never {
+    this.isDead = true;
+    throw new Error('TEST: the process ended here');
+  }
+}
+
+/** A process that is held up right before one exact step, and goes on from there once it is let: a slow machine, a long wait for the database. */
+export class Pause implements Steps {
+  readonly isDead = false;
+  private readonly came = moment();
+  private readonly goes = moment();
+  private count = 0;
+  /** What it was about to do. Null: it never came that far. */
+  stoodAt: string | null = null;
+  /** `at`: which step it is, or the first one of this name. */
+  constructor(private readonly at: number | string) {}
+
+  async step<T>(name: string, does: () => PromiseLike<T>): Promise<T> {
+    this.count += 1;
+    if (this.stoodAt === null && (this.count === this.at || name === this.at)) {
+      this.stoodAt = name;
+      this.came.now();
+      await this.goes.is;
+    }
+    return does();
+  }
+
+  /** Until it stands still, or is done without. */
+  async stands(work: Promise<unknown>): Promise<boolean> {
+    await Promise.race([this.came.is, work.catch(() => undefined)]);
+    return this.stoodAt !== null;
+  }
+
+  goOn(): void {
+    this.goes.now();
+  }
+}
+
+/** The same database, seen by a process that ends or is held up at one step. */
+const mortal = (sql: Sql, death: Steps): Sql =>
+  new Proxy(sql, {
+    apply: (target, self, args: unknown[]) => {
+      const text = Array.isArray(args[0]) ? args[0].join('?') : '';
+      const ask = (): PromiseLike<unknown> => Reflect.apply(target, self, args);
+      // A list of columns or values is no question of its own either: the statement it is a part of comes to its end by itself.
+      const isStatement = Array.isArray(args[0]) && 'raw' in args[0];
+      if (!isStatement || isPart(text)) return ask();
+      if (isWrite(text)) return death.step(text.trim().replace(/\s+/g, ' ').slice(0, 60), ask);
+      return death.isDead ? Promise.reject(new Error('TEST: this process is dead')) : ask();
+    },
+    get: (target, name) => {
+      const value: unknown = Reflect.get(target, name, target);
+      if (name === 'begin')
+        return (...work: Parameters<Sql['begin']>) => death.step('transaction', async (): Promise<unknown> => target.begin(...work));
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+
+/** One practice exchange and one database, and as many processes of the service beside them as a test asks for. */
+export function signalWorld(
+  database: Sql,
+  {
+    at = '2026-12-30T12:00:00.000Z',
+    strategyRuns = true,
+    asks = null,
+    market = {},
+  }: {
+    readonly at?: string;
+    readonly strategyRuns?: boolean;
+    readonly asks?: AskLab | null;
+    /** `onlyIsolated`: each position there has only the money that was set aside for it. */
+    readonly market?: { readonly maxLeverage?: number; readonly onlyIsolated?: boolean };
+  } = {},
+) {
+  let clock = Date.parse(at);
+  const now = () => new Date(clock);
+  const file = new PracticeStore(':memory:');
+  const venue = new PracticeVenue({
+    id: 'practice',
+    displayName: 'Practice',
+    appEnv: 'test',
+    chainId: 421614,
+    deposit: null,
+    clock: now,
+    store: file,
+    markets: [
+      {
+        coin: 'BTC',
+        dex: null,
+        szDecimals: 5,
+        maxLeverage: market.maxLeverage ?? 40,
+        onlyIsolated: market.onlyIsolated ?? false,
+        marginTiers: [
+          {
+            from: '0',
+            maxLeverage: market.maxLeverage ?? 40,
+          },
+        ],
+      },
+    ],
+    start: a('10000'),
+    addresses: null,
+    history: {
+      candles: async () => [],
+      candlesSoFar: async ({ endMs }) => ({
+        rows: [],
+        wholeToMs: endMs,
+      }),
+      fundingHistory: async () => [],
+      wideBook: async ({ coin }) => ({
+        coin,
+        timeMs: clock,
+        bids: [],
+        asks: [],
+      }),
+    },
+  });
+  let mark = 60_000;
+  const price = (px: number) => {
+    mark = px;
+    venue.onBook({ coin: 'BTC', timeMs: clock, bids: [{ px: String(px - 5), sz: '100' }], asks: [{ px: String(px + 5), sz: '100' }] });
+    const none = { dayOpen: null, funding: null, openInterest: null, dayBaseVolume: null, dayVolume: null };
+    venue.onPrices({ coin: 'BTC', mark: String(px), oracle: String(px), ...none });
+  };
+  price(mark);
+
+  const wallet = privateKeyToAccount(generatePrivateKey());
+  const owner = wallet.address.toLowerCase();
+  const userId = randomUUID();
+  const person = partial<Principal>({
+    sub: userId,
+    userId,
+    sid: randomUUID(),
+    scopes: ['trade:read', 'trade:write'],
+    tier: 'basic',
+    mfa: false,
+    expiresAt: new Date(clock + 30 * 24 * 60 * MINUTE),
+  });
+  const freeze = new MemoryFreezeRead();
+  const personLimits = new SqlDailyLossLimitStore(database);
+
+  /** Every action that reached the exchange, and what a test does to an answer on its way back. */
+  const sent: PreparedVenueAction[] = [];
+  const wire: { submit: Submit | null } = { submit: null };
+
+  /** `only`: it comes to this run alone, as when two processes share the runs between them. */
+  const process = (
+    over: { readonly signals?: boolean; readonly halted?: boolean; readonly only?: () => RunKey; readonly death?: Steps } = {},
+  ) => {
+    const { death, only } = over;
+    const sql = death ? mortal(database, death) : database;
+    const through = new Proxy(venue, {
+      get(target, name) {
+        const value: unknown = Reflect.get(target, name, target);
+        if (name === 'submit')
+          return (prepared: PreparedVenueAction, signature: Parameters<UserVenue['submit']>[1]) => {
+            const forward = () => {
+              sent.push(prepared);
+              return target.submit(prepared, signature);
+            };
+            const send = () => (wire.submit ? wire.submit(prepared, forward) : forward());
+            return death ? death.step(`send ${prepared.intent.kind}`, send) : send();
+          };
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    const door = new UserVenueDoor({
+      connect: async () => through,
+      appEnv: 'test',
+      slippageCapBps: 50,
+      closeSlippageBps: 1000,
+      store: new SqlPreparedActionStore(sql),
+      stepUp: { require: async () => ({ stepUpEventId: 'unused', consumedAt: null, replayed: false }) },
+      builder: { address: BUILDER, feeBps: a('1') },
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP'], 'practice')),
+      now,
+      dailyLoss: new DailyLossGuard({ store: personLimits, now, days: strategyRuns ? new PersonDayCounter() : undefined }),
+      strategyRuns,
+      wait: async (ms) => void (clock += ms),
+    });
+    const values = parseAgentAccountValues({
+      TRADE_AGENT_ACCOUNT_CEILING: '500',
+      TRADE_AGENT_ACCOUNT_ASSET: 'USDC',
+      TRADE_AGENT_KEY_SEED: 'intafaced unit TEST signal runs seed',
+      TRADE_AGENT_MAX_ORDER_NOTIONAL: '100',
+      TRADE_AGENT_WORST_PRICE_BPS: '200',
+      TRADE_AGENT_MARKETS: 'ETH-PERP',
+    });
+    const store = new SignalStore(sql);
+    const live = new SqlLiveRunStore(sql);
+    // Other people of the same database trade on an exchange of their own.
+    const [listActive, unfinished] = [live.listActive.bind(live), store.unfinished.bind(store)];
+    const isMine = (run: RunKey) => run.userId === userId && (!only || run.runId === only().runId);
+    live.listActive = async () => (await listActive()).filter(isMine);
+    store.unfinished = async () => (await unfinished()).filter(isMine);
+    const isOn = over.signals !== false;
+    const signals = new SignalRuns({
+      door,
+      runs: live,
+      store,
+      personLimits,
+      asset: 'USDC',
+      worstPriceBps: values.bounds.worstPriceBps,
+      closeSlippageBps: 1e3,
+      largestOrder: isOn ? a('5000') : null,
+      asks,
+      isOn,
+      now,
+    });
+    const runs = new LiveRuns({
+      door,
+      store: live,
+      values: parseLiveRunValues(
+        { TRADE_QUANT_LIVE: 'on', TRADE_QUANT_LIVE_HEARTBEAT_MS: '3000', APP_ENV: 'test' },
+        { asset: values.asset, keySeed: values.keySeed, bounds: values.bounds },
+      ),
+      strategies: null,
+      freeze,
+      liveTier: async () => 'basic',
+      signals,
+      halts: over.halted ? { haltOf: async (whose, strategyId) => ({ ...HALT, userId: whose, strategyId }) } : null,
+      now,
+    });
+    return { door, runs, signals, store, live };
+  };
+  const first = process();
+
+  const hand = new SignedHere();
+  const sign = (prepared: PreparedVenueAction) => hand.sign(wallet, prepared);
+  let pressed = 0;
+  /** The person's own hand, on their main account or on one beside it. */
+  const press = async (intent: VenueIntent, subAccount: string | null = null, on = first) => {
+    const isNamed = 'subAccountKey' in intent || 'moveKey' in intent || 'clientOrderKey' in intent;
+    const { actionKey, prepared } = await on.door.prepare(person, {
+      owner,
+      subAccount,
+      signer: {
+        role: 'owner',
+        address: owner,
+      },
+      intent,
+      actionKey: isNamed ? undefined : `test:press:${userId}:${++pressed}`,
+    });
+    const { outcome } = await on.door.submit(person, actionKey, await sign(prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`the exchange did not take ${intent.kind}: ${JSON.stringify(outcome)}`);
+    return outcome;
+  };
+  const byHand = (side: 'buy' | 'sell', size: string, over: Partial<PlaceUserOrderIntent> = {}): PlaceUserOrderIntent => ({
+    kind: 'place_order',
+    symbol: 'BTC-PERP',
+    side,
+    type: 'market',
+    amount: a(size),
+    timeInForce: 'IOC',
+    reduceOnly: false,
+    price: a(String(side === 'buy' ? mark + 100 : mark - 100)),
+    clientOrderKey: `test:order:${randomUUID()}`,
+    builderFee: null,
+    ...over,
+  });
+
+  const main = { venueId: 'practice', owner, subAccount: null };
+  let isFeeAgreed = false;
+  const agree = async () => {
+    if (!isFeeAgreed) await press({ kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') });
+    isFeeAgreed = true;
+  };
+  /** An account beside the main one, with money on it. */
+  const account = async (amount: string) => {
+    await agree();
+    const known = new Set((await venue.subAccounts(main)).value.map((one) => one.subAccount));
+    await press({ kind: 'create_sub_account', name: `run ${known.size + 1}`, subAccountKey: `own:sub-account:${randomUUID()}` });
+    const made = (await venue.subAccounts(main)).value.find((one) => !known.has(one.subAccount));
+    if (!made) throw new Error('no account was made');
+    await press({
+      kind: 'sub_account_transfer',
+      subAccount: made.subAccount,
+      direction: 'into_sub_account',
+      asset: subAccountTransferAssetOf({}, 'USDC'),
+      amount: a(amount),
+      moveKey: `own:move:${randomUUID()}`,
+    });
+    return made.subAccount.toLowerCase();
+  };
+
+  const asked = (subAccount: string, over: { readonly limits?: object; readonly signal?: object } = {}) => ({
+    runId: randomUUID(),
+    strategyId: 'trend',
+    strategyVersion: 1,
+    restartAttempts: 0,
+    statePolicy: 'keep',
+    owner,
+    subAccount,
+    signal: {
+      name: 'TEST trend',
+      symbol: 'BTC-PERP',
+      intervalMs: MINUTE,
+      orderValue: '1000',
+      stopPercent: '1',
+      source: 'strategy',
+      ...over.signal,
+      limits: {
+        maxOrder: '1100',
+        maxOpen: '2000',
+        maxLeverage: '5',
+        dailyLoss: '500',
+        totalLoss: '500',
+        ordersPerMinute: 60,
+        markets: ['BTC-PERP'],
+        ...over.limits,
+      },
+    },
+  });
+  const begin = async (request: ReturnType<typeof asked>, on = first): Promise<RunKey & { readonly subAccount: string }> => {
+    const { next } = await on.runs.start(person, {}, request, 'DE');
+    if (!next?.prepared) throw new Error('nothing to sign');
+    await on.runs.submit(person, request.runId, next.actionKey, await sign(next.prepared));
+    return { userId, runId: request.runId, subAccount: request.subAccount };
+  };
+  const start = async (over: Parameters<typeof asked>[1] & { readonly money?: string } = {}) =>
+    begin(asked(await account(over.money ?? '1000'), over));
+
+  /** A closed candle and what the strategy wants after it. */
+  const signal = async (run: RunKey, target: Target, candle = new Date(Math.floor(clock / MINUTE) * MINUTE)) => {
+    await first.store.putSignal(run, { candle, target }, now());
+    return candle;
+  };
+
+  const at_ = (subAccount: string | null) => ({ ...main, subAccount });
+  const look = async (subAccount: string | null) => {
+    const [positions, orders, fills, summary] = await Promise.all([
+      venue.positions(at_(subAccount)),
+      venue.openOrders(at_(subAccount)),
+      venue.fills(at_(subAccount), new Date(0)),
+      venue.accountSummary(at_(subAccount)),
+    ]);
+    return {
+      positions: positions.value.filter((p) => p.size > ZERO).map((p) => ({ side: p.side, size: formatAmount(p.size) })),
+      stops: orders.value.map((o) => ({ side: o.side, size: formatAmount(o.remaining), at: o.trigger && formatAmount(o.trigger.price) })),
+      fills: fills.value,
+      equity: summary.value.equity,
+    };
+  };
+  /** What an account is worth, once more, from every single trade: what it was given, what it made, and every fee. */
+  const fromTheTrades = async (subAccount: string, given: Amount): Promise<Amount> => {
+    const { fills } = await look(subAccount);
+    return fills.reduce((sum, f) => {
+      const flow = mul(f.price, f.amount);
+      const paid = f.side === 'buy' ? sub(ZERO, flow) : flow;
+      return sub(add(sum, paid), add(f.venueFee, f.builderFee));
+    }, given);
+  };
+  const setPersonLimit = (limit: string, mode: 'blocking' | 'advisory' = 'blocking') =>
+    personLimits.update({ userId, venueId: 'practice', owner }, () => ({
+      userId,
+      venueId: 'practice',
+      owner,
+      asset: 'USDC',
+      createdAt: now(),
+      updatedAt: now(),
+      active: {
+        limit: a(limit),
+        mode,
+      },
+      pending: null,
+      reachedAt: null,
+    }));
+
+  /** A key of ours that may trade on this account, as every engine that trades by itself has one. */
+  const ourKey = async (subAccount: string | null = null) => {
+    await agree();
+    const key = privateKeyToAccount(generatePrivateKey());
+    const agent = key.address.toLowerCase();
+    const validUntil = new Date(clock + 24 * 60 * MINUTE);
+    await press({ kind: 'approve_agent', agentAddress: agent, agentName: 'TEST', validUntil }, subAccount);
+    const actor = engineActor(userId, 'basic');
+    return async (intent: PlaceUserOrderIntent, on = first) => {
+      const { actionKey, prepared } = await on.door.prepare(actor, {
+        owner,
+        subAccount,
+        signer: { role: 'agent', address: agent },
+        intent,
+      });
+      const signature = { ...(await hand.sign(key, prepared)), signedBy: agent };
+      const send = async (sentBy?: SentBy | null) => (await on.door.submit(actor, actionKey, signature, sentBy ? { sentBy } : {})).outcome;
+      return { actionKey, prepared, send };
+    };
+  };
+
+  /** What a run sent to the exchange, each action once however often it left. */
+  const orders = (of: 'place_orders' | 'place_order') => {
+    const all = sent.filter(({ intent, signer }) => intent.kind === of && signer.role === 'agent');
+    return { left: all.length, different: new Set(all.map((one) => one.digest)).size };
+  };
+
+  return {
+    orders,
+    ourKey,
+    first,
+    process,
+    person,
+    userId,
+    owner,
+    venue,
+    main,
+    freeze,
+    personLimits,
+    sent,
+    wire,
+    now,
+    price,
+    sign,
+    press,
+    byHand,
+    agree,
+    account,
+    asked,
+    begin,
+    start,
+    signal,
+    look,
+    fromTheTrades,
+    setPersonLimit,
+    wait: (ms: number) => {
+      clock += ms;
+      price(mark);
+    },
+    state: async (run: RunKey) => {
+      const r = await first.live.find(run.userId, run.runId);
+      return (
+        r && {
+          state: r.state,
+          endReason: r.endReason,
+        }
+      );
+    },
+    said: async (run: RunKey) => (await first.live.events(run.userId, run.runId)).map((e) => `${e.kind}: ${e.detail}`),
+    close: () => file.close(),
+  };
+}
+export type SignalWorld = ReturnType<typeof signalWorld>;

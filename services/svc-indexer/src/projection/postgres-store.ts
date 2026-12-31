@@ -70,6 +70,7 @@ export class PostgresProjectionStore implements ProjectionStore {
       )
       SELECT t.hash, b.height, b.hash AS block_hash, t.tx_index, t.from_address, t.to_address,
              t.value_wei::text AS value_wei, t.created_contract, t.fee_wei::text AS fee_wei,
+             (t.fee_wei IS NULL OR t.fee_wei = t.gas_consumed * t.gas_price_wei) AS check_fee,
              t.receipt_status, t.revert_reason, b.block_time
       FROM mine m
       JOIN explorer_txs t ON t.chain_id = ${this.chainId} AND t.hash = m.hash
@@ -88,7 +89,7 @@ export class PostgresProjectionStore implements ProjectionStore {
         FROM explorer_transfers tr
         LEFT JOIN explorer_tokens tok ON tok.chain_id = tr.chain_id AND tok.address = tr.token
         WHERE tr.chain_id = ${this.chainId}
-          AND tr.tx_hash = ANY(${this.sql.array(hashes)}::text[])
+          AND tr.tx_hash = ANY(${hashes}::text[])
           AND (tr.from_address = ${address} OR tr.to_address = ${address})
         ORDER BY tr.tx_hash, tr.log_index ASC
       `,
@@ -139,6 +140,7 @@ export class PostgresProjectionStore implements ProjectionStore {
           ...txCalls.map((c) => ({ from: c.from_address, to: c.to_address, amount: BigInt(c.value_wei) })),
         ],
         feeWei: weiColumn(r.fee_wei),
+        ...(r.check_fee ? { checkFee: { value: BigInt(r.value_wei) } } : {}),
       };
     });
   }
@@ -148,7 +150,7 @@ export class PostgresProjectionStore implements ProjectionStore {
       SELECT tx_hash, path, kind, from_address, to_address, value_wei::text AS value_wei
       FROM explorer_internal_txs
       WHERE chain_id = ${this.chainId}
-        AND tx_hash = ANY(${this.sql.array([...hashes])}::text[])
+        AND tx_hash = ANY(${[...hashes]}::text[])
         AND (from_address = ${address} OR to_address = ${address})
       ORDER BY tx_hash, string_to_array(path, '.')::int[] ASC
     `;
@@ -575,6 +577,7 @@ interface AddressTxRow {
   to_address: string | null;
   value_wei: string;
   fee_wei: string | null;
+  check_fee: boolean | null;
   created_contract: string | null;
   receipt_status: string;
   revert_reason: string | null;
@@ -622,7 +625,7 @@ async function writeExplorerTxs(sql: TransactionSql, chainId: number, block: Cha
     WHERE chain_id = ${chainId}
       AND (
         block_hash = ${block.hash}
-        ${hashes.length > 0 ? sql`OR hash = ANY(${sql.array(hashes)}::text[])` : sql``}
+        ${hashes.length > 0 ? sql`OR hash = ANY(${hashes}::text[])` : sql``}
       )
   `;
   for (const row of block.transactions) {

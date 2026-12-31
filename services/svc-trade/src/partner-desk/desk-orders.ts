@@ -51,7 +51,7 @@ export class SqlLeaderPartOrders implements LeaderPartOrders {
     >`
       SELECT user_id, business_key, signed_at, prepared, last_outcome, leader_part, leader_part_state FROM trade.user_venue_actions
       WHERE leader_part_state IN ('to_report', 'to_check') AND signature IS NOT NULL
-        AND venue_id = ANY(${this.sql.array([...venueIds])})
+        AND venue_id = ANY(${[...venueIds]})
         AND (last_outcome->>'definite' = 'true' OR signed_at <= ${unansweredSince})
       ORDER BY signed_at LIMIT ${limit}`;
     return rows.map((row) => ({

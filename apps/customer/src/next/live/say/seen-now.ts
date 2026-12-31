@@ -85,6 +85,7 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
   const tradesKnown = deps.trades?.read();
   const pastTrades = tradesKnown ? valueOf(tradesKnown) : null;
   const tradesWhy = tradesKnown?.is === 'unknown' ? tradesKnown.why : undefined;
+  const equity = dec(account?.equity ?? null);
   const guard = (one: { trigger: string } | null) => {
     const price = dec(one?.trigger ?? null);
     return price === null ? null : { price };
@@ -124,20 +125,30 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
       return one && { lev: (BigInt(one.leverageBps) * ONE) / 10_000n, mode: one.marginMode };
     },
     lastRisk: dec(deps.lastRisk()),
-    money: account && {
-      equity: dec(account.equity) ?? ZERO,
-      free: (market, leverage, side) => {
-        if (market.kind === 'spot') return dec(buysWith(account));
-        const open = positions?.find((one) => one.market === market.id)?.marginMode;
-        const set = deps.setting(market.id);
-        const free = freeIn(account, market.id, modeIn(market, open, set?.marginMode));
-        if (open || leverage === null) return dec(free);
-        const from = set && str((BigInt(set.leverageBps) * ONE) / 10_000n);
-        return dec(
-          freeAt(free, market.id, { orders: read(deps.orders), set: from, picked: str(leverage), side, adds: deps.practice?.() === true }),
-        );
-      },
-    },
+    // A part of an account can only be worked out where the exchange says what all of it is worth.
+    money:
+      account && equity !== null
+        ? {
+            equity,
+            free: (market, leverage, side) => {
+              if (market.kind === 'spot') return dec(buysWith(account));
+              const open = positions?.find((one) => one.market === market.id)?.marginMode;
+              const set = deps.setting(market.id);
+              const free = freeIn(account, market.id, modeIn(market, open, set?.marginMode));
+              if (open || leverage === null) return dec(free);
+              const from = set && str((BigInt(set.leverageBps) * ONE) / 10_000n);
+              return dec(
+                freeAt(free, market.id, {
+                  orders: read(deps.orders),
+                  set: from,
+                  picked: str(leverage),
+                  side,
+                  adds: deps.practice?.() === true,
+                }),
+              );
+            },
+          }
+        : null,
     ...(tradesWhy ? { tradesWhy } : {}),
     ...(pastTrades
       ? {

@@ -229,6 +229,26 @@ describe('out of Spending', () => {
     },
   );
 
+  // Catches: the same after they confirmed it once more: that try was turned away, and the money that had left Spending was called "over".
+  it('goes on with one that Spending has begun when the try after the confirmation is turned away', async () => {
+    const w = start();
+    const tab = w.tab();
+    w.state.bank = 'cut halfway';
+    await tab.send(await reviewed(tab, go('spending', 'wallet')));
+    w.state.bank = 'asks who';
+    await tab.look();
+    const { id } = w.row().move;
+    expect(w.row().move).toMatchObject({ state: 'needs you' });
+    w.state.bank = 'locked';
+    await tab.reply(id, 'go on');
+    expect(w.row().move).toMatchObject({ state: 'asking' });
+    w.state.bank = 'open';
+    await tab.look();
+    await tab.look();
+    expect(w.row().move.state).toBe('arrived');
+    expect([w.bank.paid.size, lies(w)]).toEqual([1, ['1000', '500', '2200']]);
+  });
+
   it('lets no other move take the place of one that Spending has begun', async () => {
     const w = start();
     w.state.bank = 'cut halfway';
@@ -347,5 +367,57 @@ describe('whatever goes wrong', () => {
     expect(w.kept().filter((one) => one.is === 'asking' && one.kind === 'payout')).toEqual([]);
     expect(str(w.state.trading + w.state.wallet + w.state.spending)).toBe('3700');
     expect(w.bank.paid.size).toBeGreaterThan(10);
+  });
+});
+
+describe('a reviewed payday', () => {
+  const key = 'pay-yourself:rule:11000000-0000-4000-8000-000000000000:1788787200000';
+  const bill: MoneyDraft = { do: 'move', from: 'trading', to: 'spending', asset: 'USDC', amount: '200', payday: key };
+  it('uses one key for the venue and the weekly proposal and records the actual nonce after acceptance', async () => {
+    const w = start();
+    w.state.outOn = 84_532;
+    const recorded = vi.fn(async () => {});
+    const tab = w.paydayTab({ allowed: () => true, recorded });
+    const made = await reviewed(tab, bill);
+    await Promise.all([tab.send(made), tab.send(made)]);
+    expect(w.paid).toMatchObject([{ amount: '200', destination: TILL }]);
+    expect(w.prepared.has(key)).toBe(true);
+    expect(recorded).toHaveBeenCalledWith(key, OWNER, '200', w.prepared.get(key)!.nonce);
+    expect(recorded).toHaveBeenCalledTimes(1);
+  });
+  it('does not send when trades need more after the review, or without a current limit', async () => {
+    const w = start();
+    w.state.outOn = 84_532;
+    let fresh = true;
+    const recorded = vi.fn(async () => {});
+    const tab = w.paydayTab({ allowed: () => fresh, recorded });
+    const made = await reviewed(tab, bill);
+    fresh = false;
+    expect((await tab.send(made)).result).toBe('refused');
+    expect(w.paid).toHaveLength(0);
+    expect(recorded).not.toHaveBeenCalled();
+    expect(await w.tab().review(bill)).toMatchObject({ refused: 'next.payday' });
+  });
+  it.each([true, false])('if the stop goes while signing, checks the venue before reporting a refusal (answer %s)', async (settle) => {
+    const w = start();
+    w.state.outOn = 84_532;
+    w.state.settle = settle;
+    let allowed = true;
+    w.state.onWallet = () => {
+      allowed = false;
+    };
+    const recorded = vi.fn(async () => {});
+    const tab = w.paydayTab({ allowed: () => allowed, recorded });
+    const answer = await tab.send(await reviewed(tab, bill));
+    expect(w.state.prompts).toBe(1);
+    expect(w.paid).toHaveLength(0);
+    expect(recorded).not.toHaveBeenCalled();
+    if (settle) {
+      expect(answer).toMatchObject({ result: 'refused', code: 'next.payday' });
+      expect(answer).toMatchObject({ words: expect.stringContaining('Review payday again') });
+      expect(w.prepared.get(key)?.withdrawn).toBe(true);
+    } else {
+      expect(answer.result).toBe('unanswered');
+    }
   });
 });

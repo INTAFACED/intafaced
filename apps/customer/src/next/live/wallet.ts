@@ -1,3 +1,4 @@
+import { announcedWallet } from '../../features/protocol/embedded-wallet/announced-wallet';
 import { announce, FIRST_WALLET_RDNS } from '../../features/protocol/embedded-wallet/embedded-provider';
 import { createEmbeddedWalletApi, runSignRequest, type NodeRead, type SignRequest, type SignResult } from '../../features/protocol/plain';
 import { onForgetDeviceSessionKeys } from '../../shared/device-session-key';
@@ -41,7 +42,8 @@ async function offer(): Promise<void> {
   const own = made.read(),
     user = userId.read();
   if (!own?.provider || !own.wallet) return;
-  const { announcedWallet } = await import('../../features/protocol/embedded-wallet/announced-wallet');
+  // Whoever tells of the wallet goes on telling others first, and by then somebody else may sit here.
+  await Promise.resolve();
   if (userId.read() !== user) return;
   const one = announcedWallet(own.provider, own.wallet, OWN, undefined, undefined, onChain);
   shut = !one;

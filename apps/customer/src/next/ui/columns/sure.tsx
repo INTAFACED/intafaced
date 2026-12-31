@@ -14,10 +14,12 @@ import {
   type JSX,
   type ReactNode,
 } from 'react';
+import { answerTo } from '../../base/answer-to.ts';
 import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
-import { missingSays } from '../../base/aside.ts';
+import { missingSays, worthName } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
+import { moveTitle } from '../../base/command/words.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { COMES_ALONG } from '../../base/command/rows.ts';
 import { cmp } from '../../base/dec.ts';
@@ -26,7 +28,7 @@ import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import type { Dec, Draft, MarketId, Outcome, Plug, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
 import type { SaleOutcome } from '../../plug/money.ts';
 import { filteredAnswers } from '../../base/known.ts';
-import { shownOpenSums } from '../../base/dollars.ts';
+import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
 import {
   Face,
   Fact,
@@ -58,9 +60,10 @@ import { Others, Soonest, Stops } from './below.tsx';
 import { MadeOf } from './home.tsx';
 import { marginDone, marginRows } from './margin.ts';
 import { baseOf, coinOf, needs, type Page } from './trail.ts';
+import { useSafeNote } from './alone.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
 import { takeReview } from '../../base/warm-review.ts';
-import { leave, useHeard } from './left.ts';
+import { leftFor, useHeard } from './left.ts';
 import { keepTyped } from './typed.ts';
 import { askReview, useOn, useSlow, waitsWords } from './kept.ts';
 import { AGAIN, useAgainAfter } from './again.ts';
@@ -127,6 +130,7 @@ export function useReview<D, R extends { until: number; id: string }>(
   step: Step | undefined;
   awake: boolean;
   again(): void;
+  /** After a refusal: the page opened anew, so that what is held next was read next. */ afresh: Step | undefined;
 } {
   const plug = usePlug(),
     retired = useReviewChanged(plug, still) && !still,
@@ -227,6 +231,7 @@ export function useReview<D, R extends { until: number; id: string }>(
     step: retired ? (anew ? { words: 'Open a new review', start: async () => anew() } : undefined) : said ? (door ?? step) : undefined,
     awake: awake && good,
     again: () => next((n) => n + 1),
+    afresh: anew ? { words: 'Look at it again', start: async () => anew() } : undefined,
   };
 }
 /**
@@ -298,6 +303,8 @@ export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: Ma
       return d.orders === 'all' || d.orders.length > 1 ? 'Cancel the orders' : 'Cancel the order';
     case 'change order':
       return 'Change the order';
+    case 'move orders':
+      return moveTitle(d, spot ? `${b} coin` : b);
     case 'flip':
       return `Turn ${b} around`;
     case 'close all':
@@ -312,7 +319,7 @@ export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: Ma
       return 'Send it';
   }
 }
-const TITLE = (d: Draft, b: string, name: (market: MarketId) => string): string =>
+const TITLE = (d: Draft, b: string, spot: boolean, name: (market: MarketId) => string): string =>
   d.do === 'open' || d.do === 'ladder'
     ? `${d.side === 'long' ? 'Buy' : 'Short'} ${b}${d.do === 'ladder' ? ` with ${d.count} orders` : ''}`
     : d.do === 'close'
@@ -321,7 +328,7 @@ const TITLE = (d: Draft, b: string, name: (market: MarketId) => string): string 
         : d.share === '0.5'
           ? `Close half of ${b}`
           : `Sell ${b}`
-      : draftTitle(d, b, false, name);
+      : draftTitle(d, b, spot, name);
 
 /** Between the press and the answer: it is checked once more, then it leaves. Until it leaves nothing is said to be sent. */
 export type Going = 'read' | 'checking' | 'sending' | 'sent';
@@ -353,7 +360,8 @@ export function sendReviewed(
   onDone: (out: Outcome, rWords: string, d: Draft, times: { since: number; heard: number }) => void,
 ): void {
   tellPressed(r.draft);
-  const undo = undoOf(plug, r.draft),
+  const { leave } = leftFor(plug),
+    undo = undoOf(plug, r.draft),
     since = Date.now(),
     finish = (out: Outcome): void => {
       tellPressed(null);
@@ -464,6 +472,7 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
   };
   const v = r?.preview,
     sums = shownOpenSums(v),
+    was = shownShort(v?.before ?? NO_SHORT),
     own = v ? marginRows(m, v) : null,
     stop = reviewStop(draft, v),
     target = targetOf(v),
@@ -473,7 +482,7 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
     openPos = useKnown(plug.positions)?.find((p) => p.market === market),
     stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot'),
     ends = endsAt(v, (x) => priced(m, x)),
-    title = TITLE(whatGoes(draft, v), b, (one) => baseOf(plug, one)),
+    title = TITLE(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none');
   return (
     <>
@@ -572,9 +581,9 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
                 <BeforeAfter
                   rows={(
                     [
-                      ['Trading account', v.before.equity, sums.equityAfter],
-                      ['Free to use', v.before.free, sums.freeAfter],
-                      ['Set aside', v.before.marginUsed, sums.marginUsedAfter],
+                      [worthName(v, 'Trading account'), was.equity, sums.equityAfter],
+                      ['Free to use', was.free, sums.freeAfter],
+                      ['Set aside', was.marginUsed, sums.marginUsedAfter],
                     ] as const
                   ).filter(
                     // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
@@ -639,22 +648,33 @@ function BeforeAfter({
  * the heading says whether an answer is there, and never that something went through.
  * `only`: the page of one answer that is there already, which came at `since`. Others in that market are not its business, and what comes in
  * for them meanwhile must not count as heard: so it reads the list that says nothing about who read it.
+ * `presses`: the names of what was sent. Then nothing else in that market is an answer to it, and without a single name it stays unknown.
  */
 export function useLost(
   market: MarketId | null,
   since: number,
   only = false,
-): { all: boolean; told: readonly Told[]; name: string; sub: string } {
+  presses?: readonly string[],
+  pending?: string,
+  atOnce?: string,
+): { all: boolean; words: string | undefined; told: readonly Told[]; name: string; sub: string } {
   const plug = usePlug(),
     holds = useKnown(plug.holds),
-    told = (useKnown(only ? plug.became : filteredAnswers(plug)) ?? []).filter(
-      (x) => (only ? x.at === since : x.at >= since) && (!market || x.market === market),
-    ),
-    waits = only ? false : !holds || holds.some((x) => (market ? x.market === market : x.since >= since)),
+    answers = useKnown(only ? plug.became : filteredAnswers(plug)) ?? [],
+    told = presses
+      ? presses.flatMap((press) => answerTo(press, answers) ?? [])
+      : answers.filter((x) => (only ? x.at === since : x.at >= since) && (!market || x.market === market)),
+    waits = presses
+      ? told.length < presses.length
+      : only
+        ? false
+        : !holds || holds.some((x) => (market ? x.market === market : x.since >= since)),
     all = !waits && told.length > 0;
-  useHeard(told);
+  useHeard(plug, told);
   return {
     all,
+    // Replace only the unanswered part. A refusal received alongside it still stands.
+    words: all ? atOnce : pending,
     told,
     name: all ? 'There is an answer now' : told.length && !market ? 'Not every answer is here yet' : 'No answer yet',
     sub: all ? timeWords(Math.max(...told.map((x) => x.at)), { hour: '2-digit', minute: '2-digit' }) : 'We are finding out',
@@ -664,20 +684,19 @@ export function useLost(
  * One press that was several orders. A part without an answer gets it here later, from the engine, which says it once: so it is watched only then.
  * `title`: what the heading says about all of them. Null: nothing but what the press itself did.
  */
-export function useParts(draft: Draft, out: Outcome, since: number | undefined) {
+export function useParts(draft: Draft, out: Outcome) {
   const plug = usePlug(),
     open = useKnown(plug.positions),
     parts = (out.result === 'accepted' && out.parts) || [],
     lost = parts.filter((x) => x.state === 'unanswered'),
-    told = (useKnown(lost.length ? filteredAnswers(plug) : undefined) ?? []).filter(
-      (x) => x.at >= (since ?? Infinity) && lost.some((part) => part.market === x.market),
-    ),
-    waits = lost.filter((x) => !told.some((y) => y.market === x.market)),
+    answers = useKnown(lost.length ? filteredAnswers(plug) : undefined),
+    told = lost.flatMap((part) => answerTo(part.press, answers) ?? []),
+    waits = lost.filter((part) => !answerTo(part.press, answers)),
     clear = parts.every((x) => x.state === 'done'),
     // A market that its review left out is in no part, only in the words of the press. So "every" is said of the trades that are open, not of the parts.
     every = clear && draft.do === 'close all' && !(draft.share && cmp(draft.share, '1') < 0) && open?.length === 0,
     several = !('market' in draft && draft.market);
-  useHeard(told);
+  useHeard(plug, told);
   return {
     told,
     clear,
@@ -705,28 +724,34 @@ function CloseRest({ rest }: { rest: ReturnType<typeof useLeftOpen> }): JSX.Elem
 }
 export function Lost({
   market,
-  words,
+  words: pending,
   since,
   only,
+  review,
+  presses,
+  atOnce,
   children,
 }: {
   market: MarketId | null;
   words: string;
   since: number;
   only?: boolean;
+  review?: string;
+  presses?: readonly string[];
+  atOnce?: string | undefined;
   children?: ReactNode;
 }): JSX.Element {
   const plug = usePlug(),
     b = market ? baseOf(plug, market) : '',
-    { all, told, name, sub } = useLost(market, since, only);
+    { all, told, name, sub, words } = useLost(market, since, only, review ? [review] : presses, pending, atOnce);
   return (
     <>
       <Head face={all && b ? <Face of={b} /> : <Sign of={all ? 'clock' : 'warn'} />} name={name} sub={sub} />
       <div className="body">
         <div role="status">
-          {all || !words ? null : <Words warn>{plain(words)}</Words>}
+          {words ? <Words warn>{plain(words)}</Words> : null}
           {told.map((x) => (
-            <Words key={`${x.market}:${x.at}`} warn={!x.reached}>
+            <Words key={`${x.market}:${x.at}:${x.review ?? ''}`} warn={!x.reached}>
               {plain(x.words)}
             </Words>
           ))}
@@ -752,18 +777,19 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
     safeLine = useKnown(safeEnabled ? plug.safeMoney?.line : undefined);
   useKnown(plug.dangers);
   useKnown(plug.money?.moves);
-  const { told, left, clear, every, title: ofAll } = useParts(draft, out, since),
+  const { told, left, clear, every, title: ofAll } = useParts(draft, out),
     made = useMade(draft, out),
-    rest = useLeftOpen(draft, out, since),
+    rest = useLeftOpen(draft, out),
     r = made.record;
   const deal = dealAfter(draft, out),
     turned = useTurned(draft, since),
     now = useStands(draft, out, since ?? at, made, heard),
     waiting = useWaiting(draft, out),
+    safe = useSafeNote(plug),
     again = useAgainAfter(market, r?.did === 'closed' ? r.at : null);
   if (out.result === 'unanswered')
     return (
-      <Lost market={market} words={out.words} since={since ?? Infinity}>
+      <Lost market={market} words={out.words} since={since ?? Infinity} presses={out.presses ?? []} atOnce={out.atOnce}>
         <CloseRest rest={rest} />
       </Lost>
     );
@@ -831,7 +857,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
         ) : null}
         <div role="status">
           {told.map((x) => (
-            <Words key={`${x.market}:${x.at}`} warn={!x.reached}>
+            <Words key={`${x.market}:${x.at}:${x.review ?? ''}`} warn={!x.reached}>
               {plain(x.words)}
             </Words>
           ))}
@@ -886,7 +912,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
           ? next('alert', 'bell', 'Tell me at a price', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
           : null}
         {next('next', 'clock', 'What comes next', { k: 'next' })}
-        {!need && now.stands && waiting.none && (market ? clear : every) ? (
+        {!need && now.stands && waiting.none && safe.clear && (market ? clear : every) ? (
           <Words>Nothing else needs you. You can leave it alone.</Words>
         ) : null}
         <Soonest most={rows - 14} ended={became === 'closed' ? market : null} />

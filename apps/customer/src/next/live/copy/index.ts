@@ -43,6 +43,8 @@ import {
 } from './words';
 
 export interface CopyDeps {
+  /** A deposit made by this browser can arrive on an account after it was set aside. */
+  pendingElsewhere?(address: string, stands: string, paid: readonly string[]): boolean;
   api(): ApiClient;
   /** Whose play-money account it is. */
   readonly owner: Store<{ readonly address: string | null; readonly unknown: boolean }>;
@@ -78,7 +80,7 @@ const AGAIN_MS = 5_000;
 const UNAVAILABLE_MS = 5 * 60_000;
 
 /** Sleeps `ms`, pausing while the tab is hidden and waking immediately once visible again. */
-async function waitVisible(ms: number): Promise<void> {
+export async function waitVisible(ms: number): Promise<void> {
   await new Promise((go) => setTimeout(go, ms));
   if (typeof document === 'undefined' || document.visibilityState !== 'hidden' || typeof document.addEventListener !== 'function') return;
   await new Promise<void>((go) => {
@@ -152,7 +154,7 @@ const lacksLine = (view: View | null): boolean => {
 type Press = 'read' | 'copy' | 'clear' | 'forget';
 
 /** Nobody knows whether it arrived, or it never reached our service. A refusal is an answer. */
-const lost = (answer: ApiResult<View>): boolean =>
+export const lost = (answer: ApiResult<unknown>): boolean =>
   noAnswer(answer) || (!answer.ok && answer.reason === 'error' && (answer.status ?? 0) >= 500);
 
 function madeOf({ reading, copy, chart }: View): Copied | null {
@@ -191,7 +193,15 @@ function nowOf(view: View, pressed: Press | null): CopyNow {
 }
 
 /** `which`: the account our service last said stands there. It is asked for as long as somebody watches this or `now`. */
-export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDeps): CopyPart & { readonly which: Store<Known<Which>> } {
+export function createCopy({
+  api,
+  owner,
+  changed,
+  coming,
+  grew,
+  whole,
+  pendingElsewhere,
+}: CopyDeps): CopyPart & { readonly which: Store<Known<Which>> } {
   const now = cell<CopyNow>();
   const which = cell<Which>();
   let whose: string | null = null;
@@ -266,7 +276,8 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
   async function awaitPast(mine: number, of: string): Promise<void> {
     const looked = (asked: number) =>
       comes(view) || (asked < LINE_ASKED_MOST && (last.at === 'read' || last.at === 'copied') && lacksLine(view));
-    for (let asked = 0; looked(asked) || older(view); asked++) {
+    const waitingForDeposit = () => view?.paidElsewhere && pendingElsewhere?.(of, view.stands, view.paidElsewhere);
+    for (let asked = 0; looked(asked) || older(view) || (asked < PAST_ASKED && waitingForDeposit()); asked++) {
       const everyMs = asked < SOON_ASKED && looked(asked) ? EVERY_MS : asked < PAST_ASKED ? PAST_EVERY_MS : PAST_LATE_MS;
       await waitVisible(everyMs);
       if (mine !== turn) return;
@@ -275,7 +286,9 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
       if (!answer.ok) continue;
       // the newest comes first, so a week is whole long before a year is
       const came = [comes, older, lacksLine].some((misses) => misses(view) && !misses(answer.data));
-      if (came || whole(hereFrom(answer.data)) > whole(hereFrom(view))) show(answer.data, true);
+      const deposited =
+        answer.data.stands === view?.stands && answer.data.paidElsewhere?.some((ref, i) => view?.paidElsewhere?.[i] !== ref);
+      if (deposited || came || whole(hereFrom(answer.data)) > whole(hereFrom(view))) show(answer.data, true);
     }
   }
 

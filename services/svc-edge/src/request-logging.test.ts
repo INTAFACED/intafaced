@@ -2,7 +2,7 @@ import { Writable } from 'node:stream';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { registerAccountCallLog, rememberCaller } from './account-call-log.js';
-import { DEFAULT_EDGE_REQUEST_LOGGING, EdgeLogController, isQuietProbePath } from './request-logging.js';
+import { DEFAULT_EDGE_REQUEST_LOGGING, EDGE_LOG_SERIALIZERS, EdgeLogController, isQuietProbePath, loggedPath } from './request-logging.js';
 
 function makeApp(options: { readonly requestLogging?: boolean; readonly dedupeGetMs?: number; readonly clock?: () => number } = {}) {
   const lines: Record<string, unknown>[] = [];
@@ -15,7 +15,7 @@ function makeApp(options: { readonly requestLogging?: boolean; readonly dedupeGe
     },
   });
   const app = Fastify({
-    logger: { level: 'info', stream },
+    logger: { level: 'info', stream, serializers: EDGE_LOG_SERIALIZERS },
     logController:
       options.requestLogging === undefined ? new EdgeLogController() : new EdgeLogController({ requestLogging: options.requestLogging }),
   });
@@ -37,6 +37,11 @@ function makeApp(options: { readonly requestLogging?: boolean; readonly dedupeGe
   app.post('/api/v1/venue/submit', async (req) => {
     rememberCaller(req, { userId: 'user-1', kid: null });
     return { ok: true };
+  });
+  app.get('/api/people-pay/v1/*', async (req, reply) => {
+    rememberCaller(req, { userId: 'user-1', kid: null });
+    req.log.warn({ path: req.url, rawUrl: req.url }, 'a line of our own');
+    return reply.code(503).send({ code: 'personal_pay.names_unavailable' });
   });
   app.get('/boom', async () => {
     throw new Error('boom');
@@ -117,5 +122,26 @@ describe('svc-edge request logging', () => {
     expect(lines.some((l) => l.msg === 'boom')).toBe(true);
 
     await app.close();
+  });
+
+  // Catches: who somebody looked up, or the code of their payment link, readable by whoever can read our logs.
+  it('never writes down whom somebody pays or which link they opened', async () => {
+    const { app, lines } = makeApp({ requestLogging: true });
+    for (const url of ['/api/people-pay/v1/people/secret_name', '/api/people-pay/v1/links/SecretCode_0123456789?note=secret_note'])
+      await app.inject({ method: 'GET', url });
+    await app.inject({ method: 'GET', url: '/api/v1/venue/orders/open?coin=BTC' });
+    expect(lines.length).toBeGreaterThan(6);
+    expect(JSON.stringify(lines)).not.toMatch(/secret/i);
+    expect(lines.filter((l) => l['msg'] === 'edge.account_call').map((l) => l['path'])).toEqual([
+      '/api/people-pay/v1/people/…',
+      '/api/people-pay/v1/links/…',
+      '/api/v1/venue/orders/open',
+    ]);
+    expect(JSON.stringify(lines)).toContain('/api/v1/venue/orders/open?coin=BTC');
+    // Only words that this door knows are shown, whatever somebody puts there.
+    expect(loggedPath('/api/people-pay/v1/links/abc/take-back')).toBe('/api/people-pay/v1/links/…/take-back');
+    expect(loggedPath('/api/people-pay/v1/links/sign/abc/def')).toBe('/api/people-pay/v1/links/…/…/…');
+    expect(loggedPath('/api/people-pay/nina')).toBe('/api/people-pay/…');
+    expect(loggedPath('/api/%70eople-pay/v1/people/nina')).not.toContain('nina');
   });
 });

@@ -187,13 +187,18 @@ export type CopyClosed = Payload<'venueCopyClosed'>;
  * Says once that a copy is gone, whichever way it went: taken back, replaced by another, or changed on another device. It goes by what stands there at
  * every look. What it saw is kept here only: after a restart the copy is looked up before a press takes it away.
  */
-class CopiesSeen {
+export class CopiesSeen {
   private readonly copies = new Map<string, { readonly stands: string; readonly copiedAt: Date }>();
 
   constructor(private readonly left: ((copy: CopyClosed) => Promise<void>) | null) {}
 
   has(account: UserVenueAccount): boolean {
     return this.left === null || this.copies.has(accountTag(account));
+  }
+
+  async look(userId: string, account: UserVenueAccount, venue: ConnectedUserVenue): Promise<void> {
+    const there = await venue.accountCopy?.(account);
+    if (there) await this.saw(userId, account, there.value);
   }
 
   async saw(userId: string, account: UserVenueAccount, { stands, copy }: UserVenueAccountCopy): Promise<void> {
@@ -226,17 +231,13 @@ class CopiesSeen {
  * A public account of the real exchange as play money. The practice exchange does all of it and keeps the address: this service only hands
  * the wish on and never writes the address down. Whose account it is, the guard on every `owner` has already asked.
  */
-export function accountCopyRouter(door: AccountCopyDoor | null | undefined, left: ((copy: CopyClosed) => Promise<void>) | null = null) {
+export function accountCopyRouter(door: AccountCopyDoor | null | undefined, seen: CopiesSeen = new CopiesSeen(null)) {
   const guards = { refusalOf, checks: venueChecks };
-  const seen = new CopiesSeen(left);
   type Ask = (venue: ConnectedUserVenue, account: UserVenueAccount) => Promise<AsOf<UserVenueAccountCopy>> | undefined;
   const told = async ({ userId, owner }: { userId: string; owner: string }, ask: Ask, mayLeave = false) => {
     const venue = await connected(door);
     const account = await (door ?? unavailable(venue)).account(owner);
-    if (mayLeave && !seen.has(account)) {
-      const before = await venue.accountCopy?.(account);
-      if (before) await seen.saw(userId, account, before.value);
-    }
+    if (mayLeave && !seen.has(account)) await seen.look(userId, account, venue);
     const now = (await ask(venue, account)) ?? unavailable(venue);
     await seen.saw(userId, account, now.value);
     return viewOf(now);

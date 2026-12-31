@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -34,7 +35,7 @@ process.env.TMPDIR = ownTemp();
 const OLD = 'a'.repeat(40);
 const CEILING = 400;
 const settingsFor = (ceiling) =>
-  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_VENUE_LISTINGS=traded LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_HOSTS=off LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS=off LOCAL_STACK_SUPPORT_MULE_POLICY=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400 LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS=600 LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS=test BETA_PUSH_GATEWAY=on`;
+  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_VENUE_LISTINGS=traded LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_HOSTS=off LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS=off LOCAL_STACK_SUPPORT_MULE_POLICY=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400 LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS=600 LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS=test BETA_PUSH_GATEWAY=on LOCAL_STACK_ROOMS=on LOCAL_STACK_STRATEGY_RUNS=on`;
 const SETTINGS = settingsFor(CEILING);
 const NEW = 'b'.repeat(40);
 const THIRD = 'c'.repeat(40);
@@ -712,19 +713,15 @@ test('the jobs the beta waits for exist, and the short walk runs on main on the 
   assert.match(step.run, /journey-shard\.sh journeys "\$SELECT" "\$TESTS"$/);
   assert.equal(short.if, "github.ref == 'refs/heads/main'");
   assert.ok([short, ...short.steps].every((s) => s['continue-on-error'] === undefined));
-  const takes = (job) => job.steps.find((s) => s.uses?.startsWith('actions/download-artifact@')).with.name;
-  assert.equal(takes(short), takes(journeys));
+  const shared = journeys.steps.find((s) => s.uses?.startsWith('actions/download-artifact@')).with.name;
   // Beta pages are built and uploaded directly inside `build`, with no separate serial `fronts` job blocking `short`.
   assert.equal(fronts, undefined, 'beta-fronts should be built inline in build, not in a separate serial fronts job');
   // Its machines get ready beside the build, wait for it, and end red when it ends without one.
   assert.deepEqual([short.needs, tryShort.needs], [undefined, undefined]);
-  for (const artifact of [takes(short), 'beta-fronts']) {
-    const waits = short.steps.findIndex((s) => s.env?.ARTIFACT === artifact);
-    const taken = short.steps.findIndex((s) => s.uses?.startsWith('actions/download-artifact@') && s.with.name === artifact);
-    assert.ok(waits >= 0 && waits < taken, `${artifact} is waited for before it is taken`);
-    const { run } = short.steps[waits];
+  for (const artifact of [shared, 'beta-fronts']) {
+    const { run, env } = short.steps.find((s) => s.env?.ARTIFACT === artifact);
+    assert.ok(short.steps.some((s) => String(s.run).includes(env.INTO.replace('${{ runner.temp }}', '$RUNNER_TEMP'))));
     assert.ok(run.includes(`select(.name == "${build.name}")`) && run.includes('artifacts?name=$ARTIFACT'));
-    assert.match(run, /exit 1/);
   }
   assert.ok(
     build.steps.some((s) => s.uses?.startsWith('actions/upload-artifact@') && s.with?.name === 'beta-fronts'),
@@ -740,6 +737,60 @@ test('the jobs the beta waits for exist, and the short walk runs on main on the 
   assert.deepEqual([named(host.CI_BUILD).needs].flat(), [first]);
   const later = ci.filter((job) => [job.needs ?? []].flat().some((need) => need !== first)).map((job) => job.name);
   assert.deepEqual(later, []);
+});
+
+// Catches: a walk that never started, because GitHub's list named the build's file and a moment later knew nothing of it (#20442, #20485),
+// and one that starts on a build that is missing or isn't what was uploaded.
+test('a short walk takes the build although GitHub contradicts itself, and never a missing or a wrong one', () => {
+  const { short } = parse(fs.readFileSync(new URL('../../.github/workflows/real-app-journeys.yml', import.meta.url), 'utf8')).jobs;
+  const { run } = short.steps.find((s) => s.env?.ARTIFACT === 'beta-fronts');
+  const temp = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-take-')));
+  const file = path.join(temp, 'real.zip');
+  fs.writeFileSync(path.join(temp, 'page.txt'), 'the page');
+  assert.equal(spawnSync('python3', ['-m', 'zipfile', '-c', file, path.join(temp, 'page.txt')]).status, 0);
+  const digest = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  const bin = path.join(temp, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'sleep'), '#!/bin/sh\n', { mode: 0o755 });
+  // What GitHub answers, one line for each time it is asked. The last line stays.
+  fs.writeFileSync(
+    path.join(bin, 'gh'),
+    `#!/bin/bash
+case "$2" in */zip) of=zip ;; */jobs*) of=jobs ;; *) of=list ;; esac
+echo >> "$SAID/$of.asked"
+n=$(wc -l < "$SAID/$of.asked"); all=$(wc -l < "$SAID/$of")
+line=$(sed -n "$((n < all ? n : all))p" "$SAID/$of")
+case "$line" in '404') echo '{"message":"Not Found"}'; exit 1 ;; 'file') cat "$REAL" ;; 'half') head -c 40 "$REAL" ;; *) echo "$line" ;; esac
+`,
+    { mode: 0o755 },
+  );
+  let n = 0;
+  const take = (said) => {
+    const at = path.join(temp, String(++n));
+    fs.mkdirSync(at);
+    for (const [of, lines] of Object.entries(said)) fs.writeFileSync(path.join(at, of), `${lines.join('\n')}\n`);
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, SAID: at, REAL: file, RUNNER_TEMP: at, INTO: path.join(at, 'into') };
+    Object.assign(env, { ARTIFACT: 'beta-fronts', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '1', GITHUB_RUN_ATTEMPT: '1' });
+    const { status, stdout } = spawnSync('bash', ['-e', '-c', run], { env, encoding: 'utf8', timeout: 20_000 });
+    const page = path.join(at, 'into', 'page.txt');
+    return { status, stdout, page: fs.existsSync(page) ? fs.readFileSync(page, 'utf8') : null };
+  };
+  const there = `7 sha256:${digest}`;
+  const good = { status: 0, stdout: '', page: 'the page' };
+  assert.deepEqual(take({ jobs: [''], list: ['', '', there], zip: ['file'] }), good, 'as soon as it is there');
+  assert.deepEqual(take({ jobs: [''], list: [there, '', there], zip: ['404', 'file'] }), good, 'named, then unknown, then there');
+  assert.deepEqual(take({ jobs: ['success'], list: ['', '404', there], zip: ['file'] }), good, 'the build ended before the list knew');
+  assert.equal(take({ jobs: [''], list: [there], zip: ['half', 'file'] }).page, 'the page', 'cut off on its way');
+  for (const [why, said] of Object.entries({
+    'the build ended without it': { jobs: ['', 'failure'], list: [''], zip: ['404'] },
+    'it can never be taken': { jobs: ['success'], list: [there], zip: ['404'] },
+    "it isn't what was uploaded": { jobs: ['success'], list: [`7 sha256:${'0'.repeat(64)}`], zip: ['file'] },
+    'nobody says what was uploaded': { jobs: ['success'], list: ['7 null'], zip: ['file'] },
+  })) {
+    const { status, stdout, page } = take(said);
+    assert.deepEqual([status, page], [1, null], why);
+    assert.match(stdout, /::error::beta-fronts can't be taken/, why);
+  }
 });
 
 // Catches: a version counting as proven while one of its machines never sent its report: `provenHead` reads only how the
@@ -896,9 +947,9 @@ test('asking about several versions at once still finds the try that failed, and
   );
 });
 
-// Catches: a beta that restarts its services under whoever is clicking after every merge, one that holds back a change of the
+// Catches: a beta that restarts its services under whoever is trading there after every merge, one that holds back a change of the
 // screens alone with them, and an ask for a move that waits all the same.
-test('services restart at most once in 5 minutes, a change of the screens alone goes at once, and an ask takes the rest', async () => {
+test('services restart at four hours of the day, a change of the screens alone goes at once, and an ask takes the rest', async () => {
   const paths = home();
   const at = Date.parse('2026-11-23T09:00:00Z');
   const minutes = (n) => at + n * 60_000;
@@ -926,9 +977,9 @@ test('services restart at most once in 5 minutes, a change of the screens alone 
     'tooling/scripts/a.mjs',
   ]) {
     changed[THIRD] = [...changed[NEW], file];
-    assert.deepEqual(await takes(minutes(4)), [NEW, THIRD], file);
+    assert.deepEqual(await takes(minutes(299)), [NEW, THIRD], file);
   }
-  assert.deepEqual(await takes(minutes(5)), [THIRD, null], 'the services have run long enough');
+  assert.deepEqual(await takes(minutes(300)), [THIRD, null], 'the next hour of an update');
   assert.deepEqual(await takes(minutes(1), { asked: true }), [THIRD, null], '`move`');
   askMove(paths, { sha: NEW });
   fs.rmSync(paths.moveNow);
@@ -945,14 +996,19 @@ test('services restart at most once in 5 minutes, a change of the screens alone 
     return { end, served: JSON.parse(fs.readFileSync(paths.served, 'utf8')) };
   };
   const shut = await recorded(true);
-  const until = Date.parse(shut.served.restartedAt) + host.SERVICES_REST_MS;
+  const until = host.nextUpdate(shut.served.restartedAt);
   assert.deepEqual(shut.end.rests, { sha: THIRD, until: new Date(until).toISOString() });
   assert.equal(host.nextRoundIn(shut.end, 30, until - 60_000), 60_000, 'the round that takes it starts when the rest ends');
   assert.equal((await recorded(false)).served.restartedAt, undefined, 'files swapped under the services are no restart');
+  const next = (time) => new Date(host.nextUpdate(time)).toISOString();
+  assert.equal(next('2026-11-23T09:02:00Z'), '2026-11-23T14:00:00.000Z');
+  assert.equal(next('2026-11-23T08:30:00Z'), '2026-11-23T14:00:00.000Z', 'no second restart within the hour after somebody asked');
+  assert.equal(next('2026-11-30T23:05:00Z'), '2026-12-01T04:00:00.000Z', 'over midnight');
+  assert.equal(host.nextUpdate(undefined), null, 'a beta that never restarted takes what is there');
 });
 
 // Catches: the rest of the services taken for main moving on, which ends a hold or a refusal, so the beta goes back to the
-// version that broke testers or never came up, every 5 minutes.
+// version that broke testers or never came up, after every rest.
 test('a version testers were taken off, or that never came up, stays away through the rest and after it', async () => {
   for (const broke of ['held', 'refused']) {
     const paths = home();
@@ -980,9 +1036,9 @@ test('a version testers were taken off, or that never came up, stays away throug
     const away = ['up', OLD, NEW, null];
     assert.deepEqual(await at(0, start, broke === 'held' ? {} : { checkFor: (sha) => (sha === NEW ? fails : PASS) }), away, broke);
     assert.deepEqual(await at(5, OLD), away, `${broke}, while the services rest`);
-    assert.deepEqual(await at(30, OLD), away, `${broke}, after it`);
+    assert.deepEqual(await at(301, OLD), away, `${broke}, after it`);
     passed.unshift([30, THIRD, 'success']);
-    assert.deepEqual(await at(60, OLD), ['up', THIRD, null, null], 'main moved past it');
+    assert.deepEqual(await at(302, OLD), ['up', THIRD, null, null], 'main moved past it');
   }
 });
 

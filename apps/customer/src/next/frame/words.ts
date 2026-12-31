@@ -2,8 +2,9 @@
  * What is written on the desk before anything is known: its bar, the names of its boxes, its foot. Each word stands in the element that the desk itself
  * writes it in, so that the desk's own sheet puts both on the same pixels; `words.test.tsx` holds them together. No figure is among them.
  */
-import { type Desk, type Desks, desksOn, type SetUp, TOLD } from '../ui/desk/boxes/desks';
-import { type Kind, KINDS } from '../ui/desk/boxes/kinds';
+import { type Desk, type Desks, desksOn, type SetUp, pinned, TOLD } from '../ui/desk/boxes/desks';
+import { guestTitle } from '../ui/desk/parts/guest-title';
+import { type Kind, KINDS, marks, sends } from '../ui/desk/boxes/kinds';
 import type { Group, Rect } from '../ui/desk/boxes/layout';
 import { paths } from '../ui/desk/look/icons';
 import mark from '../ui/desk/mark.svg';
@@ -31,9 +32,9 @@ const more = (): HTMLElement => h('button', 'tool boxMore');
 /** Up to here a name is ours. One that a person gave is theirs, and is written only once the answer said that it is them. */
 const nameOf = (desk: SetUp, who: Who): string => (who !== undefined ? desk.name : desk.made ? TOLD[desk.made].name : '');
 
-export function bar({ desks, who, search }: Known, film: string | null): HTMLElement {
+export function bar({ desks, who, search }: Known, film: string | null, ultra = false): HTMLElement {
   const on = desksOn(desks).id,
-    shown = desks.all.filter((one) => one.id === on || one.made === 'trading' || one.made === 'focus' || one.id === film);
+    shown = pinned(desks, film, ultra);
   return h(
     'header',
     'topbar',
@@ -97,12 +98,23 @@ export function inBox(g: Group, { desk, who, market, times: all }: Known, { w }:
   const own = desk.boxes[g.on]!,
     kind = own.kind as Kind,
     is = KINDS[kind],
+    // The guest labels are plain words. Replay settings come with the app, outside this first paint.
+    guest = who === null,
+    panelName = (k: Kind) => (guest ? guestTitle(k) : undefined) ?? KINDS[k].name,
     coin = market.split(':').pop()!.split('-')[0]!,
-    shows = Object.values(desk.boxes).filter((one) => KINDS[one.kind as Kind].market),
-    many = shows.some((one) => one.link !== shows[0]!.link || one.link === 0),
     ring = h('i', { class: 'ring', 'data-link': String(own.link) }, own.link ? String(own.link) : ''),
     // Which market the others stand on is known only later.
-    said = is.market && many ? h('button', 'boxMark', ring, h('b', '', own.link === 1 ? coin : '')) : null,
+    said = marks(Object.values(desk.boxes))(own)
+      ? sends(kind)
+        ? h(
+            'button',
+            'boxMark sends',
+            own.link ? icon(paths.arrow, 10) : null,
+            ring,
+            h('b', '', own.link === 1 ? coin : own.link ? '' : 'Alone'),
+          )
+        : h('button', 'boxMark', ring, h('b', '', own.link === 1 ? coin : ''))
+      : null,
     tabs =
       g.tabs.length > 1
         ? h(
@@ -113,7 +125,7 @@ export function inBox(g: Group, { desk, who, market, times: all }: Known, { w }:
               'tabList',
               ...g.tabs.map((id) => {
                 const kind = desk.boxes[id]!.kind as Kind;
-                return h('button', id === g.on ? 'active' : '', h('span', '', kind === 'chart' ? '' : KINDS[kind].name));
+                return h('button', id === g.on ? 'active' : '', h('span', '', kind === 'chart' ? '' : panelName(kind)));
               }),
             ),
           )
@@ -158,6 +170,7 @@ export function inBox(g: Group, { desk, who, market, times: all }: Known, { w }:
         h(
           'div',
           'head',
+          said,
           ...(tabs ? [tabs] : choose),
           more(),
           ...(tabs ? choose : []),
@@ -201,6 +214,6 @@ export function inBox(g: Group, { desk, who, market, times: all }: Known, { w }:
     case 'ticket':
       return h('section', 'panel ticket', head(is.name, grow()));
     default:
-      return h('section', 'panel ledger', head(is.name, grow()));
+      return h('section', 'panel ledger', head(panelName(kind), grow()));
   }
 }

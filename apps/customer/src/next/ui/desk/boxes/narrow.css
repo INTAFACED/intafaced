@@ -159,6 +159,12 @@
     display: none;
   }
 }
+/* Over a narrow list the number says where a press goes; what stands there is on the list, lit. */
+@container room (max-width:360px) {
+  .summit .boxHost .boxMark.sends:not(:has(.ring[data-link='0'])) b {
+    display: none;
+  }
+}
 /* Over the narrowest book the price step stands beside "Price", so that the name of the tab and the way to the others stay whole. */
 @container room (max-width:200px) {
   .summit .boxHost .book {
@@ -178,6 +184,15 @@
 /* A little wider, with letters wider than ours. */
 @container room (min-width:200.01px) and (max-width:270px) {
   .summit .boxHost .book .head:has(> .boxTabs) {
-    gap: 7px;
+    gap: 5px;
+  }
+}
+/* Over a narrow order the tabs take all that its leverage leaves, so that its name and the way to the others stay whole. */
+@container room (max-width:240px) {
+  .summit .boxHost .ticket > .head:has(> .boxTabs) {
+    gap: 6px;
+    & > .boxTabs {
+      max-width: none;
+    }
   }
 }

@@ -7,7 +7,7 @@ let database: Awaited<ReturnType<typeof opsDatabase>>;
 let sql: Sql;
 beforeAll(async () => {
   database = await opsDatabase();
-  sql = postgres(database.url, { max: 2, onnotice: () => undefined });
+  sql = postgres(database.url, { infer: true, max: 2, onnotice: () => undefined });
 });
 afterAll(async () => {
   await sql?.end({ timeout: 2 });

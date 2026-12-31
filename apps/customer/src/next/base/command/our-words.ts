@@ -1,0 +1,134 @@
+/**
+ * Questions that are said in other words than the ones the answers listen to. "What would a 10% drop cost me" asks what they would lose and not what
+ * things cost, "what changed since yesterday" is the last 24 hours, and "what would a $1,000 trade cost me" is what a trade costs. Each goes on as the
+ * question that has its answer already, a trade's cost with the size that was typed, so nothing is worked out here. Only where the whole line says that
+ * and nothing else: one word more and it stays as it is.
+ */
+import type { Dec } from '../../plug.ts';
+import { cmp, isDec, mul, places } from '../dec.ts';
+import { dottedThousands, plainly } from './numbers.ts';
+
+const PERCENT = /%|percent|per cent|prozent(?:ige[rnms]?)?/,
+  N = String.raw`(\d+(?:[.,]\d{1,2})?)\s*-?(?:${PERCENT.source})`,
+  DOWN = 'drop|fall|dip|crash|decline|decrease|slide|slump|plunge|correction|sell-?off',
+  UP = 'rise|gain|increase|jump|rally|climb|pump',
+  MOVE = `(?:(${DOWN})|(${UP}))`,
+  /** Up to three words: a coin, a company, or everything. */ NAME = String.raw`([\p{L}\p{N}][\p{L}\p{N}.&'-]*(?: [\p{L}\p{N}][\p{L}\p{N}.&'-]*){0,2}?)`,
+  ASK = '(?:what|how much) (?:would|will|could|might|does|do|can)',
+  HIT = '(?:cost(?: me)?|(?:do|mean) (?:to|for) (?:me|my (?:account|money|trades|portfolio)))(?: (?:right )?now| today)?',
+  FALLING = 'falling|dropping|crashing',
+  RISING = 'rising|jumping|climbing',
+  AB = 'fall|kursfall|rückgang|kursrutsch|absturz|einbruch|kurssturz',
+  AUF = 'anstieg|kursanstieg|kursgewinn',
+  EIN = 'eine?[nrms]?',
+  VON = `(?: (?:bei|von|in|im) ${NAME})?`;
+const line = (...parts: string[]): RegExp => new RegExp(`^${parts.join('')}$`, 'u');
+
+/** What is said, and where its number, its way down, its way up and its names stand. */
+const SAID: readonly (readonly [RegExp, n: number, down: number, up: number, names: readonly number[]])[] = [
+  // "what would a 10% drop (in btc) cost me", "what would a 10% btc drop cost me"
+  [line(`${ASK} an? ${N} (?:${NAME} )?${MOVE}(?: (?:in|of|on) ${NAME})? ${HIT}`), 1, 3, 4, [2, 5]],
+  // "what would a drop of 10% (in btc) cost me", "what would a drop in btc of 10% cost me"
+  [line(`${ASK} an? ${MOVE} (?:of|by) ${N}(?: (?:in|of|on) ${NAME})? ${HIT}`), 3, 1, 2, [4]],
+  [line(`${ASK} an? ${MOVE} (?:in|of|on) ${NAME} (?:of|by) ${N} ${HIT}`), 4, 1, 2, [3]],
+  // "what would btc falling 10% cost me"
+  [line(`${ASK} ${NAME} (?:(${FALLING})|(${RISING})) (?:by )?${N} ${HIT}`), 4, 2, 3, [1]],
+  // "what do i lose if everything drops 10%"
+  [
+    line(
+      `${ASK} i (?:lose|make|gain|win|earn) (?:if|when) ${NAME} (?:(falls?|drops?|crash(?:es)?|goes down|go down)|(rises?|jumps?|climbs?|goes up|go up)) (?:by )?${N}`,
+    ),
+    4,
+    2,
+    3,
+    [1],
+  ],
+  // "what do i lose in a 10% drop (in btc)"
+  [line(`${ASK} i (?:lose|make|gain|win|earn) (?:in|on|with|from|after) an? ${N} ${MOVE}(?: (?:in|of|on) ${NAME})?`), 1, 2, 3, [4]],
+  // "was kostet mich ein Fall (bei btc) um 10 %", "… um 10 % bei btc", "was kostet mich ein 10%iger Fall"
+  [line(`was (?:kostet|würde) (?:mich )?${EIN} (?:(${AB})|(${AUF}))${VON} (?:um|von) ${N}${VON}(?: kosten)?`), 4, 1, 2, [3, 5]],
+  [line(`was (?:kostet|würde) (?:mich )?${EIN} ${N}(?:ige[rnms]?)? (?:(${AB})|(${AUF}))${VON}(?: kosten)?`), 1, 2, 3, [4]],
+  // "was verliere ich, wenn alles um 10 % fällt"
+  [
+    line(
+      `(?:was|wie ?viel) (?:verliere|gewinne) ich,? wenn ${NAME} (?:um )?${N} (?:(fällt|sinkt|abstürzt|verliert)|(steigt|zulegt|gewinnt))`,
+    ),
+    2,
+    3,
+    4,
+    [1],
+  ],
+];
+const EVERYTHING =
+  /^(?:everything|all|(?:all |the )?prices?|(?:the |whole |the whole )?markets?|alles|alle[nm]?|(?:alle |den )?kursen?|(?:der |dem )?markt)$/;
+/** What costs something by itself, or is a part of a trade: a move of that is no move of a price. */
+const OTHER = /\b(?:fees?|commissions?|costs?|funding|spreads?|rates?|leverage|margin|size|gebühr\p{L}*|kosten|hebel)(?!\p{L})/u;
+
+const SINCE =
+  /^(?:(?:what(?: has|'s| is|s)?|has anything|did anything) changed? (?:today|since yesterday|in (?:the )?(?:last|past) 24 hours)|what(?:'s| is|s) (?:different|new) since yesterday|was hat sich (?:heute|seit gestern) (?:ge|ver)ändert)$/;
+
+/** What a trade costs, as the answers know that question. */
+const TRADE_COST = 'what does a trade cost';
+/** What a trade costs, asked with a size or without one. Its answer reads Bitcoin's fee, so a trade in anything else stays as it was typed. */
+const SUM = String.raw`(?:\$ ?)?\d[\d.,]*k?(?: ?(?:\$|usdc?|dollars?|bucks))?`,
+  BTC = '(?:btc|bitcoins?)',
+  ONE_TRADE = `(?:an? (?:${SUM} )?(?:${BTC} )?trade|(?:${BTC} )?trades)(?: (?:of|for|worth|over) ${SUM})?(?: (?:in|on|of|with) ${BTC})?`,
+  EIN_TRADE = `(?:${EIN} )?(?:${SUM} )?(?:${BTC}[ -])?trade(?: (?:über|von|für|mit|um) ${SUM})?(?: (?:in|mit|auf|bei|von) ${BTC})?`;
+const TRADE: readonly RegExp[] = [
+  line(`${ASK} ${ONE_TRADE} cost(?: me)?(?: here)?(?: (?:right )?now| today)?`),
+  line(`(?:what|how much)(?: (?:is|are)|'s) the (?:costs?|fees?) (?:of|for|on) ${ONE_TRADE}`),
+  line(`(?:was|wie ?viel) kostet (?:mich )?${EIN_TRADE}(?: hier)?`),
+  line(`(?:was|wie ?viel) würde (?:mich )?${EIN_TRADE} (?:mich )?kosten`),
+];
+const lowered = (typed: string): string =>
+  typed
+    .normalize('NFC')
+    .trim()
+    .toLowerCase()
+    .replace(/[’‘`]/g, "'")
+    .replace(/\s+/g, ' ')
+    .replace(/[\s?!.]+$/, '');
+/**
+ * The one size in it, in dollars. Null: there is none, or it is no clear amount in dollars and cents. A dollar sum has no three decimals, so "5.000 USD"
+ * is five thousand.
+ */
+function sizeIn(text: string): Dec | null {
+  const [one, second] = [...text.matchAll(/(\d[\d.,]*)(k?)/g)];
+  if (!one || second) return null;
+  const [, typed = '', k] = one,
+    n = (k ? null : dottedThousands(typed)) ?? plainly(typed);
+  if (!isDec(n)) return null;
+  const size = k ? mul(n, '1000', 'half-up') : n;
+  return cmp(size, '0') > 0 && places(size) <= 2 ? size : null;
+}
+/** Asks what a trade costs, in whichever of these words. */
+export const asksTradeCost = (typed: string): boolean => {
+  const text = lowered(typed);
+  return text.includes('trade') && TRADE.some((one) => one.test(text));
+};
+/** The size in dollars whose cost is asked for. Null: none was typed that can be read. */
+export const tradeCostSize = (typed: string): Dec | null => (asksTradeCost(typed) ? sizeIn(lowered(typed)) : null);
+
+/** The question as the answers know it, or the line as it was typed. */
+export function inOurWords(typed: string): string {
+  const text = lowered(typed);
+  // Home's own answer to what became of everything in 24 hours, whichever way it went. It says itself which time that is.
+  if (SINCE.test(text)) return 'why am i up today';
+  if (asksTradeCost(text)) {
+    const size = sizeIn(text);
+    return size ? `what does a $${size} trade cost` : TRADE_COST;
+  }
+  // Every move requires a percentage. Keep the full name patterns off the first keystroke of unrelated commands.
+  if (!PERCENT.test(text)) return typed;
+  for (const [said, n, down, , names] of SAID) {
+    const m = said.exec(text);
+    if (!m) continue;
+    const name = names
+      .flatMap((i) => m[i] ?? [])
+      .join(' ')
+      .replace(/^(?:my|the|meine[mnr]?|de[mnr]) /, '');
+    if (OTHER.test(name)) return typed;
+    return `what if ${!name || EVERYTHING.test(name) ? 'everything' : name} ${m[down] ? 'falls' : 'rises'} ${m[n]!.replace(',', '.')}%`;
+  }
+  return typed;
+}

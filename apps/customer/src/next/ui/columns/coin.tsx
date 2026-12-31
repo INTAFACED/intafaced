@@ -1,7 +1,11 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and how it moves. */
+import { useWalletHas } from '../from-wallet/form.ts';
+import { waitsWell, walletSays } from '../from-wallet/words.ts';
 import { makes } from './cents.ts';
+import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
 import { coverOf, several, shareCovered } from '../../base/cover.ts';
+import { boughtGain } from '../../base/made.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
 import { coinsWithStops, currentStop, positionsWithExits } from '../../base/held.ts';
 import { stillGoes } from '../../base/fired.ts';
@@ -42,7 +46,7 @@ import {
   when,
   rough,
 } from './kit.tsx';
-import { known } from './trail.ts';
+import { known, placePage } from './trail.ts';
 import { useKept } from './kept.ts';
 import { useNearest } from './nearest.ts';
 import { SOME, Why, notKnownOf, useCoinUnread } from './state.tsx';
@@ -54,6 +58,8 @@ const SPANS = [
   ['1Y', 'Year'],
 ] as const;
 export const spans = SPANS;
+/** Before what a long makes of the funding: which way that money goes, so that no figure stands beside the opposite word. `carry` is what it pays. */
+export const longOf = (carry: Dec): string => `A long of $1,000 ${cmp(carry, '0') < 0 ? 'gets' : 'pays'}`;
 /** Everything of yours that has a price, for the chart. */
 const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /** What the line of its stop is called: "Stop, 6% of it" where that is all it closes. */
@@ -108,7 +114,9 @@ export function useMarks(a: Asset | null): readonly Mark[] {
       .join(),
     held = (positions ?? []).map(marks).join(),
     coins = (owned ?? []).map(coinMark).join();
-  return useKept([waiting, held, coins, a?.id, a?.symbol, a?.markets.join(), watching], () => {
+  const wallet = useKnown(plug.fromWallet?.items)?.filter((x) => a?.symbol === x.coin && x.price && waitsWell(x)) ?? [],
+    fromWallet = wallet.map((x) => [x.id, x.price, x.side].join('|')).join();
+  return useKept([waiting, held, coins, a?.id, a?.symbol, a?.markets.join(), watching, fromWallet], () => {
     if (!a) return [];
     const p = positions?.find((x) => a.markets.includes(x.market)),
       out: Mark[] = [];
@@ -124,18 +132,27 @@ export function useMarks(a: Asset | null): readonly Mark[] {
     for (const o of orders ?? [])
       if (a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target' && o.price)
         out.push({ price: o.price, word: waitingOrder(o), kind: o.side });
+    for (const x of wallet) out.push({ price: x.price!, word: `${x.side === 'buy' ? 'Buy' : 'Sell'}, your wallet`, kind: x.side });
     for (const x of alerts?.list ?? [])
       if (a.markets.includes(x.market) && hasPlace(x) && !x.on)
         out.push({ price: x.price, word: isOpen(x) ? `Alert, ${alertStateShort(x)}` : 'Alert', kind: 'alert' });
     return out;
   });
 }
-const PLACE = { wallet: 'your wallet', trading: 'trading', spending: 'spending' } as const;
+const PLACE = {
+  wallet: 'your wallet',
+  trading: 'trading',
+  spending: 'spending',
+  protected: 'protected money',
+  ideas: 'your ideas',
+  orders: 'your wallet for orders',
+} as const;
 export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
   const plug = usePlug(),
     // Somebody nobody knows yet has nothing here, and no line is needed to say so.
     stranger = useKnown(plug.who)?.as === 'visitor',
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === a.symbol),
+    inOwn = walletSays(useWalletHas(a.symbol), a.symbol, !!a.own),
     p = positionsWithExits(useLive(plug.positions))?.find((x) => a.markets.includes(x.market)),
     m = useMarket(p?.market ?? a.main),
     own = useMarket(a.main),
@@ -171,7 +188,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             <Row
               key={h.where}
               id={`own:${h.where}`}
-              to={{ k: 'place', where: h.where }}
+              to={placePage(h.where)}
               name={`In ${PLACE[h.where]}`}
               a={<span data-own>{many(h.amount)}</span>}
               b={cash(inCents(h))}
@@ -183,7 +200,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               <Fact
                 key={h.where}
                 name={`Bought at ${priced(m, h.bought.price)}`}
-                b={<span className={tone(h.bought.gain)}>{cash(h.bought.gain, true)}</span>}
+                b={<span className={tone(boughtGain(h))}>{cash(boughtGain(h), true)}</span>}
                 c=""
               />
             ) : h.day ? (
@@ -425,7 +442,8 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             none={
               unread
                 ? notKnownOf(unread)
-                : `You have no ${a.name ?? a.symbol}.${a.own ? ` Buy some${a.future ? ', or trade its price' : ''}.` : a.future ? ' You can trade its price.' : ''}`
+                : (inOwn ??
+                  `You have no ${a.name ?? a.symbol}.${a.own ? ` Buy some${a.future ? ', or trade its price' : ''}.` : a.future ? ' You can trade its price.' : ''}`)
             }
           />
         </>
@@ -485,7 +503,11 @@ export function Moves({
           {one('Past 90 days', r?.quarter)}
           {r?.usual ? (
             <Fact
-              name={r.times && Number(r.times) >= 1.5 ? `A usual day. The last 24h: ${Number(r.times).toFixed(1)}×` : 'A usual day'}
+              name={
+                r.times && Number(r.times) >= 1.5
+                  ? `A usual day. ${dayIn(r).closed === null ? 'The last 24h' : NY_CLOSE.replace('s', 'S')}: ${Number(r.times).toFixed(1)}×`
+                  : 'A usual day'
+              }
               b=""
               c={`±${pct(r.usual, 1, false)}`}
             />
@@ -499,12 +521,7 @@ export function Moves({
           ) : null}
           {r?.volume ? <Fact name="Traded in a day" b={<span data-open>${short(r.volume)}</span>} c="" /> : null}
           {r?.carry ? (
-            <Fact
-              open
-              name="A long of $1,000 costs a day"
-              b={<span className={tone(neg(r.carry))}>{cash(neg(r.carry), true)}</span>}
-              c=""
-            />
+            <Fact open name={`${longOf(r.carry)} a day`} b={<span className={tone(neg(r.carry))}>{cash(neg(r.carry), true)}</span>} c="" />
           ) : null}
         </>
       )}

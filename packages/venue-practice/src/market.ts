@@ -1,5 +1,11 @@
 import { add, div, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type { DeductedMarginTier, UserVenueMarginTier } from '@intafaced/venue-contracts';
+import {
+  ACCOUNT_RATE_TERMS,
+  type DeductedMarginTier,
+  type MaybeKnown,
+  type UserVenueFeeTerms,
+  type UserVenueMarginTier,
+} from '@intafaced/venue-contracts';
 
 export const BPS_PER_X = 10_000;
 const PRICE_DECIMALS = 6;
@@ -20,6 +26,8 @@ export interface PracticeMarket {
   readonly tiers: readonly PracticeTier[];
   readonly tick: Amount;
   readonly lot: Amount;
+  /** What it charges of the account's rate. While that isn't known, it has no live prices here and nothing is filled. */
+  readonly feeTerms: MaybeKnown<UserVenueFeeTerms>;
 }
 
 export interface ListedCoin {
@@ -29,6 +37,8 @@ export interface ListedCoin {
   readonly maxLeverage: number;
   readonly onlyIsolated: boolean;
   readonly marginTiers: readonly { readonly from: string; readonly maxLeverage: number }[];
+  /** Left out of the exchange's own list, which charges the account's rate as it is. Any other market without it isn't known to charge that. */
+  readonly feeTerms?: UserVenueFeeTerms;
 }
 
 export const symbolOf = (coin: string): string => `${coin}-PERP`;
@@ -50,6 +60,11 @@ function tiersOf(steps: ListedCoin['marginTiers'], maxLeverage: number): readonl
   });
 }
 
+export function feeTermsOf({ coin, feeTerms }: ListedCoin): MaybeKnown<UserVenueFeeTerms> {
+  if (feeTerms) return { known: true, value: feeTerms };
+  return coin.includes(':') ? { known: false } : { known: true, value: ACCOUNT_RATE_TERMS };
+}
+
 export function practiceMarket(listed: ListedCoin): PracticeMarket {
   return {
     coin: listed.coin,
@@ -61,6 +76,7 @@ export function practiceMarket(listed: ListedCoin): PracticeMarket {
     tiers: tiersOf(listed.marginTiers, listed.maxLeverage),
     tick: unit(PRICE_DECIMALS - listed.szDecimals),
     lot: unit(listed.szDecimals),
+    feeTerms: feeTermsOf(listed),
   };
 }
 

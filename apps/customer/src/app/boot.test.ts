@@ -2,19 +2,83 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Rolldown } from 'vite';
 import { appChunks, bootScript } from './boot';
+
+/** Something this browser keeps from an earlier visit. Without it whoever opens `/` is new here, and is shown around over the desk. */
+const BEEN_HERE = 'intafaced.next.candles';
+beforeEach(() => localStorage.setItem(BEEN_HERE, '{}'));
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** What each page of the app starts with. */
 const both = (name: string) => [`/${name}.js`, `/${name}.css`, `/${name}.woff2`];
 const FILES = { desk: both('desk'), home: both('home'), phone: both('phone'), door: both('door') };
 
+const FRAME = 'var deskFrame = function (is) { return drawFrame(is); };';
+
 afterEach(() => {
   vi.unstubAllGlobals();
-  document.head.querySelectorAll('link').forEach((one) => one.remove());
+  localStorage.clear();
+  sessionStorage.clear();
+  Reflect.deleteProperty(globalThis, '__ifcAround');
+  document.head.querySelectorAll('link, script').forEach((one) => one.remove());
 });
+
+// Catches: somebody who has been here, or comes for one certain market, met by the welcome for new people; somebody new who gets another page's
+// files, the computer's welcome on a phone, or an empty desk before it; and a reload in the middle of it that throws them out.
+it.each([
+  ['somebody new', '/', '', 1440, {}, true, 'desk'],
+  ['somebody new', '/home', '', 1440, {}, true, 'desk'],
+  ['somebody new', '/trade/futures', '?utm_source=x', 1440, {}, true, 'desk'],
+  ['somebody new on a phone', '/', '', 393, {}, true, 'phone'],
+  ['somebody new on a phone, from the film', '/', '?from=film', 393, {}, false, 'phone'],
+  ['somebody new on a phone with a link to a market', '/trade', '?symbol=ETH-PERP', 393, {}, false, 'phone'],
+  ['somebody who has seen it on a phone', '/', '', 393, { kept: 'intafaced.next.around' }, false, 'phone'],
+  ['somebody in the middle of it on a phone', '/trade', '', 393, { kept: 'intafaced.next.around', at: '2' }, true, 'phone'],
+  ['somebody new with a link to a market', '/trade/futures', '?symbol=ETH-PERP', 1440, {}, false, 'desk'],
+  ['somebody new at a coin', '/coin/BTC', '', 1440, {}, false, 'home'],
+  ['somebody who was here', '/', '', 1440, { kept: BEEN_HERE }, false, 'home'],
+  ['somebody who has seen it', '/', '', 1440, { kept: 'intafaced.next.around' }, false, 'home'],
+  ['somebody whose link asks for it', '/', '?around', 1440, { kept: BEEN_HERE, at: '2' }, true, 'desk'],
+  [
+    'a returning ultrawide visitor opening the tour over Pro',
+    '/trade/futures',
+    '?try=desk&from=film&layout=pro&around',
+    5120,
+    { kept: BEEN_HERE },
+    true,
+    'desk',
+  ],
+  ['somebody whose link asks for it on a phone', '/', '?around', 393, { kept: BEEN_HERE, at: '2' }, true, 'phone'],
+  ['somebody in the middle of it', '/trade/futures', '', 1440, { kept: 'intafaced.next.around', at: '2' }, true, 'desk'],
+] as [string, string, string, number, { kept?: string; at?: string }, boolean, keyof typeof FILES][])(
+  'the welcome, before any file is here: %s at %s%s in a window of %i',
+  (_who, pathname, search, width, is, welcomed, own) => {
+    localStorage.clear();
+    document.documentElement.className = '';
+    if (is.kept) localStorage.setItem(is.kept, 'seen');
+    if (is.at) sessionStorage.setItem('intafaced.next.around.at', is.at);
+    const draw = vi.fn(() => true);
+    vi.stubGlobal('drawFrame', draw);
+    vi.stubGlobal('navigator', { locks: { request: () => Promise.resolve() } });
+    vi.stubGlobal('location', { pathname, search, hash: '' });
+    vi.stubGlobal('screen', { width: 1440, height: 900 });
+    vi.stubGlobal('innerWidth', width);
+    new Function(bootScript(FILES, FRAME, [], undefined, undefined, ['/welcome.js'], '/welcome-phone.js'))();
+    const comes = [...document.head.querySelectorAll('script')].map((one) => one.getAttribute('src'));
+    // Only the desktop desk asks for the markets' lists ahead of its code, and never during the welcome.
+    expect('begins' in Reflect.get(globalThis, '__ifcAsked')).toBe(!welcomed && own === 'desk');
+    if (welcomed) expect(document.getElementById('film-held')).toBeNull();
+    expect(comes).toEqual(welcomed ? [own === 'phone' ? '/welcome-phone.js' : '/welcome.js'] : []);
+    // The film's link has its own first picture.
+    expect(draw).toHaveBeenCalledTimes(welcomed || search.includes('from=film') ? 0 : 1);
+    // The first thing somebody new reads is the welcome, not that something is opening.
+    expect(document.documentElement.classList.contains('comes-new')).toBe(welcomed);
+    const asked = [...document.head.querySelectorAll('link')].map((one) => one.getAttribute('href'));
+    expect(asked).toEqual(expect.arrayContaining(both(own).slice(0, 2)));
+  },
+);
 
 it('keeps the no-eval setting ahead of the app module', () => {
   expect(readFileSync(join(here, '../../index.html'), 'utf8')).toMatch(
@@ -40,6 +104,8 @@ it.each([
   vi.stubGlobal('innerWidth', width);
   new Function(bootScript(FILES))();
   expect(turns).toHaveBeenCalledOnce();
+  // only the desk's own questions go out ahead of its code (`shared/ahead.ts`)
+  expect('begins' in Reflect.get(globalThis, '__ifcAsked')).toBe(own === 'desk');
   const hints = [...document.head.querySelectorAll('link')].map((one) => [one.rel, one.getAttribute('href'), one.getAttribute('as')]);
   expect(hints).toEqual([
     ['modulepreload', `/${own}.js`, null],
@@ -50,7 +116,6 @@ it.each([
 
 // Catches: the desk's frame over another page, any frame over the door or over the film's last picture; a page without letters, or with letters that wait behind the
 // app's scripts; and a frame that breaks and takes the page's files with it.
-const FRAME = 'var deskFrame = function (is) { return drawFrame(is); };';
 it.each([
   ['/trade/futures', '', 1440, 'desk', true],
   ['/trade/futures', '', 1440, 'desk', 'as somebody who has its files'],
@@ -81,6 +146,34 @@ it.each([
   expect(hints).toHaveLength(drawn === true ? 2 : 3);
   expect(hints).not.toContain('/rest.js');
   expect(hints.some((one) => one.endsWith('.woff2'))).toBe(drawn !== true);
+});
+
+// Catches: Ctrl K on the first picture that the browser takes, letters after "Search" on the front page that nobody holds, and keys kept on a page
+// without that search, or from the welcome, which has its own.
+it.each([
+  ['/trade/futures', '', 1440, [[false]]],
+  ['/trade/perps', '?symbol=ETH-PERP', 1440, [[false]]],
+  ['/trade/perps', '?from=film&place=search', 1440, [[true]]],
+  ['/', '?from=film&place=search', 1440, [[true]]],
+  ['/', '?from=film&place=order', 1440, [[false]]],
+  ['/trade/futures', '?place=search', 1440, [[false]]],
+  ['/', '?from=film&place=markets', 1440, []],
+  ['/', '', 1440, [[false]]],
+  ['/market', '', 1440, [[false]]],
+  ['/login', '', 1440, []],
+  ['/', '', 393, []],
+  ['/trade/futures', '', 393, []],
+  ['/trade/futures', '?around', 1440, []],
+])('holds the keys for the search before the files of its page are here: %s%s in a window of %i', (pathname, search, width, calls) => {
+  const holds = vi.fn();
+  vi.stubGlobal('holdKeys', holds);
+  vi.stubGlobal('navigator', {});
+  vi.stubGlobal('location', { pathname, search, hash: '' });
+  vi.stubGlobal('screen', { width: 1440, height: 900 });
+  vi.stubGlobal('innerWidth', width);
+  const keys = 'var deskKeys = function (asks) { holdKeys(asks); };';
+  new Function(bootScript(FILES, '', [], undefined, undefined, ['/welcome.js'], '/welcome-phone.js', keys))();
+  expect(holds.mock.calls).toEqual(calls);
 });
 
 // Catches: a frame of Home that is seen a tenth of a second late, because the letters of its figures are asked for ahead of it; and figures without any.
@@ -288,6 +381,47 @@ it('keeps what two pages start with in one file for both, whichever parts of the
   expect(file('next/ui/glass/tuner.tsx')).toBeNull();
 });
 
+// Catches: each new room of `/my` cut what everybody downloads first into one more file, so the first page grew with every one of them.
+it('cuts nothing out of the first files for a later room that needs what Home and the phone start with', () => {
+  const later = (names: readonly string[]) =>
+    filesOf({
+      'next/boot.tsx': { ...APP['next/boot.tsx'], now: ['next/live/index.ts'] },
+      'next/live/index.ts': { later: ['next/live/rooms/index.ts'] },
+      'next/live/rooms/index.ts': { later: names.map((name) => `next/live/rooms/${name}.ts`) },
+      'next/ui/desk/index.tsx': { now: ['next/chart.ts', 'next/dec.ts'] },
+      'next/ui/glass/index.tsx': { now: ['next/kit.ts', 'next/dec.ts', 'next/glass.ts'], later: ['next/ui/rooms/laptop.tsx'] },
+      'next/ui/phone/index.tsx': { now: ['next/kit.ts', 'next/dec.ts', 'next/finger.ts'], later: ['next/ui/rooms/phone.tsx'] },
+      'next/ui/rooms/laptop.tsx': { later: names.map((name) => `next/ui/rooms/${name}/laptop.tsx`) },
+      'next/ui/rooms/phone.tsx': { later: names.map((name) => `next/ui/rooms/${name}/phone.tsx`) },
+      ...Object.fromEntries(
+        names.flatMap((name) => [
+          [`next/live/rooms/${name}.ts`, { now: ['next/dec.ts', 'next/kit.ts'] }],
+          [`next/ui/rooms/${name}/laptop.tsx`, { now: ['next/kit.ts', 'next/dec.ts', 'next/glass.ts'] }],
+          [`next/ui/rooms/${name}/phone.tsx`, { now: ['next/kit.ts', 'next/dec.ts', 'next/finger.ts'] }],
+        ]),
+      ),
+    });
+  const first = ['next/kit.ts', 'next/dec.ts', 'next/glass.ts', 'next/finger.ts', 'next/chart.ts'],
+    [none, eight] = [later([]), later(Array.from({ length: 8 }, (_, i) => `room${i}`))];
+  expect(first.map(eight)).toEqual(first.map(none));
+  expect(first.map(eight)).toEqual(['page-home-phone', 'page-desk-home-phone', 'page-home', 'page-phone', 'page-desk']);
+  expect(
+    ['next/live/rooms/index.ts', 'next/live/rooms/room0.ts', 'next/ui/rooms/laptop.tsx', 'next/ui/rooms/room0/phone.tsx'].map(eight),
+  ).toEqual([null, null, null, null]);
+});
+// Catches: a later room that needs a part of the desk, and so brings all of the desk along.
+it('gives what a later room needs of the desk alone one file for all of them', () => {
+  const file = filesOf({
+    'next/boot.tsx': { ...APP['next/boot.tsx'], now: ['next/live/index.ts'] },
+    'next/live/index.ts': { later: ['next/live/rooms/index.ts'] },
+    'next/live/rooms/index.ts': { later: ['next/live/rooms/card.ts', 'next/live/rooms/shop.ts'] },
+    'next/live/rooms/card.ts': { now: ['next/chart.ts'] },
+    'next/live/rooms/shop.ts': { now: ['next/chart.ts', 'next/ticket.ts'] },
+    'next/ui/desk/index.tsx': { now: ['next/chart.ts', 'next/ticket.ts', 'next/order.ts'] },
+  });
+  expect(['next/chart.ts', 'next/ticket.ts', 'next/order.ts'].map(file)).toEqual(['page-desk-rooms', 'page-desk-rooms', 'page-desk']);
+});
+
 // Catches: words of the desk's frame that wait for the whole app, because what they share with the desk lies in one file with it.
 it('gives a file of its own to what the frame shares with the desk', () => {
   const file = filesOf({
@@ -309,4 +443,28 @@ it('keeps the name of a file short, however many parts share what is in it', () 
     ...Object.fromEntries(rooms.map((room) => [room, { now: ['next/kit.ts'] }])),
   });
   expect(file('next/kit.ts')).toBe('page-home-phone_later');
+});
+
+// Catches: a new version of the app that makes a browser load and compile React again, and a package that only a later part needs in everybody's first download.
+it('gives the packages that every page starts with a file of their own, and leaves the later ones where they are used', () => {
+  const react = 'node_modules/.pnpm/react@19/node_modules/react/index.js';
+  const zod = 'node_modules/.pnpm/zod@4/node_modules/zod/index.js';
+  const qr = 'node_modules/.pnpm/jsqr@1/node_modules/jsqr/dist/jsQR.js';
+  const chart = 'node_modules/.pnpm/chart@1/node_modules/chart/index.js';
+  const file = filesOf({
+    'app/next-door.ts': { now: [zod, 'app/session.ts'], later: ['next/boot.tsx'] },
+    'next/boot.tsx': { ...APP['next/boot.tsx'], now: [react, zod, 'next/front.tsx'] },
+    'next/ui/desk/index.tsx': { now: [react, chart] },
+    'next/ui/phone/index.tsx': { later: ['next/ui/phone/scan.tsx'] },
+    'next/ui/phone/scan.tsx': { now: [react, qr] },
+  });
+  expect(file(react)).toBe('vendor');
+  // The door and the app both use it: in the door's file it would come again with every change there.
+  expect(file(zod)).toBe('vendor');
+  expect(file('next/boot.tsx')).toBe('start');
+  expect(file('next/front.tsx')).toBe('start');
+  expect(file('app/next-door.ts')).toBe('door');
+  expect(file('app/session.ts')).toBe('door');
+  expect(file(chart)).toBe('page-desk');
+  expect(file(qr)).toBeNull();
 });

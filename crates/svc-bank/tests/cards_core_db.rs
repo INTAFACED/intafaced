@@ -23,7 +23,7 @@ use svc_bank::cards::terms::PartnerTerms;
 use svc_bank::cards::{Settings as CardSettings, Wiring as CardsWiring};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::transfers::step_up::payload_hash;
-use svc_bank::transfers::{Approvals, Settings as TransfersSettings, Wiring as TransfersWiring};
+use svc_bank::transfers::{Approvals, Settings as TransfersSettings};
 
 use support::TestDb;
 
@@ -135,7 +135,7 @@ fn bank(db: &TestDb, s: Setup) -> BankDoor {
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
-    let mut transfers = TransfersWiring::none();
+    let mut transfers = support::open_accounts();
     if let Some(identity) = s.step_up {
         transfers.approvals = Box::new(identity);
         transfers.settings = TransfersSettings {
@@ -586,4 +586,36 @@ fn never_shows_or_changes_another_persons_card() {
         "FORBIDDEN"
     );
     assert!(list(&b, OTHER).is_empty());
+}
+
+#[test]
+fn a_card_for_one_shop_is_private_and_a_closed_card_can_only_be_replaced_once() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, sim());
+    let id = uuid();
+    let order = |user: &str, new: &str, extra: &str| {
+        call(
+            &b,
+            user,
+            "cards.issue",
+            &format!(
+                r#"{{"cardId":"{new}","assetId":"USDC","perAuthorizationLimit":"25","purpose":"Lunch","onlyMerchant":"Cafe","onlyCategory":"5812","designId":"dragon"{extra}}}"#
+            ),
+        )
+    };
+    let first = order(HOLDER, &id, "").ok();
+    assert_eq!(text(&first, "onlyMerchant"), "Cafe");
+    assert_eq!(text(&first, "onlyCategory"), "5812");
+    assert_eq!(text(&first, "purpose"), "Lunch");
+    assert_eq!(text(&first, "designId"), "dragon");
+    assert!(list(&b, OTHER).is_empty());
+    let replacement = format!(r#","replacesCardId":"{id}""#);
+    let next = uuid();
+    set_status(&b, &id, "closed", "").ok();
+    assert_ne!(order(OTHER, &uuid(), &replacement).0, 200);
+    let new = order(HOLDER, &next, &replacement).ok();
+    assert_ne!(order(HOLDER, &uuid(), &replacement).0, 200);
+    assert_eq!(text(&new, "replacesCardId"), id);
+    assert_eq!(new, order(HOLDER, &next, &replacement).ok());
+    assert_eq!(list(&b, HOLDER).len(), 2);
 }

@@ -1,9 +1,12 @@
 /**
  * A picture of a part of the page, exactly as it stands. The browser draws it from a copy of the elements with the page's own sheets and letters inside, in the
- * screen's own dots, so later it lies on the same place to the pixel. `change` may take things out of the copy first. The page itself is never touched.
+ * screen's own dots, so later it lies on the same place to the pixel. `change` may take things out of the copy first, and `more` is a sheet that only the
+ * picture has. The page itself stays as it is.
  *
  * It takes a moment of the page's time, so it belongs in one that nobody uses. A browser that can't do it throws, and then there is no picture.
  */
+import { pageZoom } from './page-zoom';
+
 const inBase64 = (blob: Blob): Promise<string> =>
   new Promise((done, fail) => {
     const reader = new FileReader();
@@ -96,7 +99,8 @@ function copied(room: HTMLElement): { copy: HTMLElement; come: Promise<unknown>[
   room.querySelectorAll('*').forEach((a, i) => {
     const b = to[i]!;
     if (a instanceof HTMLCanvasElement) {
-      if (!a.width || !a.height || !a.offsetWidth) return b.remove();
+      // What the graphics chip drew for the page's ground is gone by now, and nobody can ask for it.
+      if (!a.width || !a.height || !a.offsetWidth || a.classList.contains('pool')) return b.remove();
       const drawn = document.createElement('img'),
         is = getComputedStyle(a);
       for (const { name, value } of a.attributes) if (name !== 'width' && name !== 'height') drawn.setAttribute(name, value);
@@ -127,11 +131,34 @@ function copied(room: HTMLElement): { copy: HTMLElement; come: Promise<unknown>[
   return { copy, come };
 }
 
+/** Safari before 27 lays an enlarged page out otherwise: a letter's distance is enlarged twice there, and rules for narrow boxes go by the wrong width. */
+export function enlarges(): boolean {
+  const one = document.createElement('i'),
+    wide = (apart: string): number => {
+      one.style.letterSpacing = apart;
+      return one.getBoundingClientRect().width;
+    };
+  one.textContent = 'a';
+  one.style.cssText = 'position:absolute;visibility:hidden;zoom:2;font-size:10px';
+  document.body.append(one);
+  const right = Math.abs(wide('1em') - wide('10px')) < 1;
+  one.remove();
+  return right;
+}
+
 /** `innerHeight` is a round number. The window needn't be one: 730.4 is 913 dots at 1.25. */
 const dots = (side: number): number => Math.ceil(side * devicePixelRatio - 0.01);
 /** Without loss as long as it is no larger than this, because it holds letters and lines. A large screen's is a little rougher then. */
 const MOST = 1_100_000;
-export async function photo(room: HTMLElement, change: (copy: HTMLElement) => void): Promise<Blob> {
+const LATER_MS = 500;
+/** Every browser does but Safari. */
+async function writesWebp(): Promise<boolean> {
+  const one = new OffscreenCanvas(1, 1);
+  one.getContext('2d');
+  return (await one.convertToBlob({ type: 'image/webp' })).type === 'image/webp';
+}
+export async function photo(room: HTMLElement, change: (copy: HTMLElement) => void, more = ''): Promise<Blob> {
+  if (!enlarges()) throw new Error('not exact');
   const sharp = devicePixelRatio,
     { width, height } = document.documentElement.getBoundingClientRect(),
     [w, h] = [dots(width), dots(height)],
@@ -141,26 +168,39 @@ export async function photo(room: HTMLElement, change: (copy: HTMLElement) => vo
   let page = copy;
   for (let up = room.parentElement; up; up = up.parentElement) {
     const one = up.cloneNode(false) as HTMLElement;
+    // The whole picture is drawn at the page's size, so the body doesn't say it once more.
+    if (up === document.body) one.style.removeProperty('zoom');
     one.append(page);
     page = one;
   }
   // Drawn large rather than enlarged: a page rounds its lines to the screen's dots.
   page.style.cssText = shared(page.style.cssText, sharp);
-  page.style.setProperty('zoom', String((Number(document.documentElement.style.zoom) || 1) * sharp));
+  page.style.setProperty('zoom', String(pageZoom() * sharp));
   const style = document.createElement('style'),
     [css] = await Promise.all([look(), ...come]);
-  style.textContent = css;
+  style.textContent = css + shared(more, sharp);
   page.prepend(style);
   const image = new Image(),
     size = `width="${w}" height="${h}"`,
     text = new XMLSerializer().serializeToString(page);
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${size}><foreignObject ${size}>${text}</foreignObject></svg>`)}`;
   await image.decode();
-  const canvas = new OffscreenCanvas(w, h);
-  canvas.getContext('2d', { alpha: false })!.drawImage(image, 0, 0);
-  for (const quality of [1, 0.9, 0.75]) {
-    const blob = await canvas.convertToBlob({ type: 'image/webp', quality });
-    if (blob.type !== 'image/webp') throw new Error('not packed');
+  const canvas = new OffscreenCanvas(w, h),
+    paper = canvas.getContext('2d', { alpha: false })!;
+  paper.drawImage(image, 0, 0);
+  // Safari looks for the pictures inside only once it draws them, and has them a moment later. Nothing says when.
+  if (!(await writesWebp())) {
+    await new Promise((go) => setTimeout(go, LATER_MS));
+    paper.clearRect(0, 0, w, h);
+    paper.drawImage(image, 0, 0);
+  }
+  // What Safari gives instead of WebP is without loss too, and larger.
+  for (const [type, quality] of [
+    ['image/webp', 1],
+    ['image/webp', 0.9],
+    ['image/jpeg', 0.85],
+  ] as const) {
+    const blob = await canvas.convertToBlob({ type, quality });
     if (blob.size <= MOST) return blob;
   }
   throw new Error('too large');

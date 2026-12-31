@@ -5,6 +5,7 @@
  * Reuses the app's existing risk calculations (`dangers`, `leaving`, `walk`, `coverOf`, `stopAway`, `usualStop`).
  * Pure function `(facts: Facts) => Line | null`: exact decimals, zero floats, honest "can't be read" instead of a guess.
  */
+import { behindEach, worthBehind } from '../../base/aside.ts';
 import { shrinkButton, tightenButton } from '../../base/command/shared-words.ts';
 import { coverAll, coverOf, shareCovered, type Cover } from '../../base/cover.ts';
 import { abs, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
@@ -45,12 +46,12 @@ function stopIsSafe(pos: Position, stop: Dec): boolean {
 }
 
 /** Propose a protective stop reusing `base/offer.ts` (`stopAway`) and `base/usual-stop.ts` (`usualStop`). */
-function proposeStop(pos: Position, market: Market | undefined, equity: Dec | null, usual: Dec | null): Draft | null {
+function proposeStop(pos: Position, market: Market | undefined, behind: Dec | null, usual: Dec | null): Draft | null {
   if (market && !market.open) return null;
   if (!isDec(pos.mark) || sign(pos.mark) <= 0) return null;
   const away = stopAway(usual && isDec(usual) && sign(usual) > 0 ? usual : USUAL_FALLBACK, {
     value: pos.value,
-    equity,
+    equity: behind,
     room: pos.room,
   });
   const tick = market ? market.priceStep(pos.mark) : '0.01';
@@ -80,7 +81,7 @@ function fixForPosition(
   danger: Danger | null,
   facts: Facts,
   market: Market | undefined,
-  equity: Dec | null,
+  behind: Dec | null,
   usual: Dec | null,
   worstDay: import('../../plug/lines.ts').WorstDayMove | null,
 ): LinePress {
@@ -114,7 +115,7 @@ function fixForPosition(
     const rest = coverAll(pos);
     if (rest) return rest;
   }
-  return proposeStop(pos, market, equity, usual) ?? { open: 'stop', market: pos.market };
+  return proposeStop(pos, market, behind, usual) ?? { open: 'stop', market: pos.market };
 }
 
 /**
@@ -129,7 +130,8 @@ function positionCandidate(
   facts: Facts,
   dangers: readonly Danger[] | null,
   markets: readonly Market[] | null,
-  equity: Dec | null,
+  behind: Dec | null,
+  shared: Dec | null,
   usual: Dec | null,
   quietBareMarkets: Set<MarketId>,
   stillRead: Set<MarketId>,
@@ -246,16 +248,14 @@ function positionCandidate(
     }
   }
 
-  const press = fixForPosition(pos, cover, kindTag, danger, facts, market, equity, usual, worstDay);
+  const press = fixForPosition(pos, cover, kindTag, danger, facts, market, behind, usual, worstDay);
 
   // Cap at the true liquidation ceiling when `dangers` computed one, and at account equity / isolated margin.
   const liqCap =
     danger && danger.when?.startsWith('at worst') && danger.cost !== null && isDec(danger.cost) && sign(danger.cost) > 0
       ? danger.cost
       : null;
-  // It hangs on shared money that nobody can read: without that end the sum could be more than there is, so none is said.
-  const endless = pos.marginMode === 'cross' && !pos.market.includes(':') && equity === null && liqCap === null;
-  const maxLoss = endless ? '0' : maxRealLossForPosition(pos, bareSize, equity, liqCap);
+  const maxLoss = maxRealLossForPosition(pos, bareSize, shared, liqCap);
   const estimate = unprotectedLine({
     coin,
     side: pos.side,
@@ -340,9 +340,8 @@ export function leave(facts: Facts): Line | null {
   const dangers = val(facts.dangers);
   const markets = val(facts.markets);
   const account = val(facts.account);
-  const equity =
-    account && !account.unread?.includes('equity') && isDec(account.equity) && sign(account.equity) > 0 ? account.equity : null;
   const usual = val(facts.usualStop);
+  const shared = behindEach(account, positions ?? []);
 
   // If positions failed to load while the person is explicitly leaving, say so honestly instead of staying falsely quiet.
   if (positions === null) {
@@ -367,7 +366,18 @@ export function leave(facts: Facts): Line | null {
   const quietBareMarkets = new Set<MarketId>();
   const stillRead = new Set<MarketId>();
   for (const pos of positions) {
-    const candidate = positionCandidate(pos, facts, dangers, markets, equity, usual, quietBareMarkets, stillRead);
+    const behind = account && worthBehind(account, pos.market);
+    const candidate = positionCandidate(
+      pos,
+      facts,
+      dangers,
+      markets,
+      behind,
+      shared[pos.market] ?? null,
+      usual,
+      quietBareMarkets,
+      stillRead,
+    );
     if (candidate) candidates.push(candidate);
   }
 
@@ -379,7 +389,9 @@ export function leave(facts: Facts): Line | null {
 
   // All open positions either have whole stops or were intentionally kept quiet by `no_stop_prod_wd_liq`.
   // Check the night's walk-away judge (`live/risk/walk.ts`), without re-emitting a silenced bare-stop trade.
-  const walk = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
+  const judged = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
+  // A trade that is kept quiet here never hides what else is missing.
+  const walk = judged?.bare?.some((id) => quietBareMarkets.has(id)) ? (judged.other ?? null) : judged;
   if (!walk) return null;
 
   if (walk.is === 'not yet') {

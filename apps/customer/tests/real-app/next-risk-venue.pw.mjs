@@ -1,6 +1,6 @@
 // World: book, restart
 import { test, expect } from './journey.mjs';
-import { nextVenue, wallet } from './next-venue.mjs';
+import { START, nextVenue, wallet } from './next-venue.mjs';
 import { fromUnits, toUnits } from './stack.mjs';
 import { venueRecord } from './venue.mjs';
 import { venueStatus } from './venue-reads.mjs';
@@ -42,7 +42,9 @@ function affordable(m, builderBps) {
   const budget = toUnits(risk) * divisor;
   const lots = budget / perLot;
   expect(lots * perLot <= budget && (lots + 1n) * perLot > budget).toBe(true);
-  return { size: fromUnits(lots * lot), loss: round(lots * perLot, cent * divisor) / divisor };
+  // The review rounds a loss up to the cent: it is never shown smaller than it is.
+  const step = cent * divisor;
+  return { size: fromUnits(lots * lot), loss: (((lots * perLot + step - 1n) / step) * step) / divisor };
 }
 
 // Catches sizing from the displayed mark instead of the signed limit, or forgetting either fee when rounding to the next lot.
@@ -110,11 +112,23 @@ test('J-derivatives-34 #1 and #3 the reviewed loss buys the right number of lots
   });
   const { liquidationPrice, initialMargin } = preview.perpetual;
   expect(initialMargin.known && liquidationPrice.known).toBe(true);
-  // Like the real exchange, the review counts the margin at the mark price. What the fill costs above that is laid in, and the fees come out.
+  // At 5×, the free balance supplies both the mark margin and the loss on buying above the mark.
+  // The loss has already reduced equity. It cannot also remain in the isolated position's value.
   const [mark, paid, many] = [listing.mark.value, preview.fill.value.averagePrice, size].map(toUnits);
   const fees = toUnits(preview.venueFee.value.amount) + toUnits(preview.builderFee.value.amount);
-  const aside = (many * mark) / 5n / unit + (many * (paid - mark)) / unit - fees;
-  await expect.poll(async () => (await details('Set aside')).at(-1), wait).toBe(round(aside, cent));
+  const lossAtMark = (many * (paid - mark)) / unit;
+  expect(lossAtMark).toBeGreaterThan(cent);
+  const taken = (many * mark) / 5n / unit + lossAtMark;
+  const free = toUnits(START) - taken;
+  const equity = toUnits(START) - lossAtMark - fees;
+  const after = async (name) => (await details(name)).at(-1);
+  // Show only whole cents that can be used. The displayed total is the sum of those cents and the rounded position.
+  const available = (free / cent) * cent;
+  const aside = round(equity - free, cent);
+  await expect.poll(() => after('Available'), wait).toBe(available);
+  await expect.poll(() => after('Set aside'), wait).toBe(aside);
+  await expect.poll(() => after('Equity'), wait).toBe(available + aside);
+  expect((await after('Available')) + (await after('Set aside'))).toBe(await after('Equity'));
   // An ETH liquidation in the thousands is displayed to five significant digits.
   expect(toUnits(liquidationPrice.value)).toBeGreaterThanOrEqual(toUnits('1000'));
   await expect.poll(() => details('Liquidation'), wait).toEqual([round(toUnits(liquidationPrice.value), toUnits('0.1'))]);

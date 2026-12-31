@@ -288,7 +288,9 @@ export function TradeForm({
     trouble = worst(v?.problems),
     asks = useStepOf(trouble),
     ready = !!draft && trouble?.weight !== 'stops',
-    hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
+    // What is open in this market already can go with it: a new order adds to that.
+    besides = positions?.filter((p) => p.market !== market),
+    hasContext = !!besides?.length || hasBills || hasSafeTarget || safeOrBillsUnread,
     sizingPx = limit ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
     impactNotice =
       !less && !blocked && !unread && trouble?.weight !== 'stops'
@@ -566,7 +568,7 @@ export function TradeForm({
       <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={asks}>
         {draft || unread || blocked ? <Fresh market={market}>Review</Fresh> : 'Type how much'}
       </Press>
-      {a && good(text) && !against ? <Could a={a} worth={good(text)!} short={!up} least={mostLost(account)} /> : null}
+      {a && good(text) && !against ? <Could a={a} worth={good(text)!} short={!up} least={mostLost(account, market, besides)} /> : null}
       <TradeCard market={market} a={a} quiet />
       {a ? <Usual a={a} /> : null}
     </Form>
@@ -580,11 +582,15 @@ export function SwapForm({
   way: first,
   amount,
   at,
+  pick,
+  turned,
 }: {
   id: string;
   way: 'buy' | 'sell';
   amount?: string;
   /** The price it waits for, when a sentence said one. */ at?: Dec;
+  /** Where the money comes from, when their own wallet can trade this coin too: then this form is about trading alone. */ pick?: ReactNode;
+  turned?: (way: 'buy' | 'sell') => void;
 }): JSX.Element {
   const plug = usePlug(),
     a = useAsset(id),
@@ -599,7 +605,7 @@ export function SwapForm({
     was = useRef(wallet);
   if (wallet) was.current = true;
   const [asked, ask, back] = useAsk<Draft | SaleAsk>(),
-    sale = way === 'sell' && !!plug.money?.sale && was.current && from === 'wallet',
+    sale = !pick && way === 'sell' && !!plug.money?.sale && was.current && from === 'wallet',
     typed = first === way && amount ? { amount } : {};
   const head = (
     <Head
@@ -627,7 +633,10 @@ export function SwapForm({
             ['sell', 'Sell'],
           ]}
           on={way}
-          set={turn}
+          set={(to) => {
+            turn(to);
+            turned?.(to);
+          }}
         />
       ) : (
         <b>Buy {sym}</b>
@@ -640,6 +649,7 @@ export function SwapForm({
       review={!asked ? null : 'do' in asked ? <Review draft={asked} back={back} /> : <ReviewSale ask={asked} back={back} />}
     >
       {head}
+      {pick}
       {sale ? (
         <Sell key="wallet" id={id} ask={ask} {...typed} />
       ) : (
@@ -1082,7 +1092,7 @@ function One({
     none = useNoneInTrading(a?.symbol ?? id),
     it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade',
     dangers = useKnown(plug.dangers),
-    held = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
+    positions = useKnown(plug.positions),
     usual = useKnown(plug.daily?.board)?.rows[id]?.usual,
     days = share && usual && Number(usual) ? Number(share) / Number(usual) : null;
   useShown({
@@ -1212,7 +1222,7 @@ function One({
       <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={stepOf(trouble)}>
         <Fresh market={market}>{action}</Fresh>
       </Press>
-      {a && p.value ? <Could a={a} worth={p.value} short={!up} least={p.coin ? null : mostLost(account, held)} /> : null}
+      {a && p.value ? <Could a={a} worth={p.value} short={!up} least={p.coin ? null : mostLost(account, market, positions)} /> : null}
       {p.coin ? null : <TradeCard market={market} a={a} quiet />}
       {a ? <Usual a={a} /> : null}
     </>
@@ -1318,14 +1328,19 @@ function Behind({
         wrong={trouble?.weight === 'stops'}
         under={
           <>
-            <span>{own ? `${cash(own.most)} ${adds ? 'free' : 'can come out'}` : ' '}</span>
+            <span>{own ? `${gets(own.most)} ${adds ? 'free' : 'can come out'}` : ' '}</span>
             <span>{ends.after ? `Liquidation then ${farOf(ends.after)}` : ''}</span>
           </>
         }
       />
       {f.picks.length ? (
         <>
-          <Picks label="How far away its liquidation then is" near on={f.text} of={f.picks} set={f.set} />
+          <Picks
+            label="How far away its liquidation then is"
+            on={f.picked ?? ''}
+            of={f.picks.map(([word]) => [word, word] as const)}
+            set={f.pick}
+          />
           <p className="big-under">
             <span>How far away its liquidation then is</span>
           </p>
@@ -1350,8 +1365,8 @@ function Behind({
           <Tell name="In this trade" was={cash(own.before.margin)}>
             {cash((own.after ?? own.before).margin)}
           </Tell>
-          <Tell name="Free to use" was={cash(own.before.free)}>
-            {cash((own.after ?? own.before).free)}
+          <Tell name="Free to use" was={gets(own.before.free)}>
+            {gets((own.after ?? own.before).free)}
           </Tell>
           {adds ? null : <Tell name="The exchange wants kept">{cash(own.keeps)}</Tell>}
         </div>

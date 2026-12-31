@@ -38,6 +38,10 @@ export interface Frame {
   readonly links: readonly HTMLLinkElement[];
   /** The desk's sheets and letters are here. */
   readonly come: Promise<unknown>;
+  /** Finds the real desk, Home or phone. */
+  readonly real: string;
+  /** The note beside the last picture of this page, if this person has one (`live/last-picture.ts`). */
+  note(who: Who): string | null;
   /** What this person kept here under that name, as it stands there. */
   own(who: Who, name: string): string | null;
   /** The desk the film leads to, for whoever sits there. */
@@ -65,8 +69,8 @@ export interface Frame {
   known?: () => void;
   /** The real desk is whole, or something else stands there. True when their last picture goes on lying there for a moment and leaves by itself. */
   stays?: (desk?: Element | null) => boolean;
-  /** Takes their last picture out of sight at once, for whatever reason (`last.ts`). */
-  away?: () => void;
+  /** Takes their last picture out of sight at once, for whatever reason (`last.ts`). `moved`: it is still theirs, and what they pressed on it to open still opens. */
+  away?: (moved?: true) => void;
   /** Hears of every key before anything else on the page. */
   key?: (e: KeyboardEvent) => void;
 }

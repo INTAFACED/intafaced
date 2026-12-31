@@ -23,7 +23,7 @@ const alone = (on: boolean): void => void ((globalThis as { IS_REACT_ACT_ENVIRON
 
 /** Home as the page builds it behind the desk: all of it there, and hidden. */
 function built(): { ink: HTMLCanvasElement; home: HTMLElement; asked: Record<string, number> } {
-  document.documentElement.style.zoom = '0.8';
+  document.body.style.zoom = '0.8';
   document.body.innerHTML = `
     <main class="summit"></main>
     <canvas class="pool" data-calm="0.8" style="display: none !important"></canvas>

@@ -1,4 +1,3 @@
-@import '../glass/primary.css';
 @import './look/tokens.css';
 @import './look/controls.css';
 .summit {
@@ -7,11 +6,17 @@
     box-sizing: border-box;
     scrollbar-width: var(--bar-width, thin);
     scrollbar-color: var(--bar-color, var(--edge) transparent);
-  }
-  & * {
     margin: 0;
     padding: 0;
     min-width: 0;
+  }
+  /* A modal makes the whole desk inert. Use boot.css's resolved values here so opening it
+     doesn't resolve both variables on every element. Keep the same weight for hidden scrollbars. */
+  @supports selector(::-webkit-scrollbar) {
+    :where(html[data-bars]:not([data-phone])) & * {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
   }
   & button,
   & input,
@@ -147,9 +152,10 @@
   }
   & td {
     height: var(--tr);
+    background-color: var(--row-hover, transparent);
   }
-  & tr:hover td {
-    background-color: var(--quiet);
+  & tr:hover {
+    --row-hover: var(--quiet);
   }
   & tbody tr:has(td:first-child button) {
     cursor: pointer;
@@ -439,7 +445,7 @@
   & :is(.ladder, .printsList) {
     transition: opacity 0.18s;
   }
-  & .before:is(.ladder, .printsList) {
+  & .before:is(.ladder, .printsList, strong, b) {
     opacity: 0.46;
   }
   & .before .level i {
@@ -480,6 +486,25 @@
     color: var(--text);
     font-weight: 600;
   }
+  /* the same sign as at the name in every other room */
+  & .status .frozenHere {
+    flex: none;
+    gap: 5px;
+    height: 20px;
+    padding: 0 7px 0 5px;
+    border-radius: 5px;
+    box-shadow: inset 0 0 0 1px var(--dim);
+    color: var(--text);
+    & svg {
+      display: block;
+      width: 13px;
+      height: 13px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.3;
+      stroke-linecap: round;
+    }
+  }
   & .newHere {
     position: absolute;
     top: -1px;
@@ -509,6 +534,19 @@
   & .foot > [role='status'],
   & .foot > button {
     flex: none;
+  }
+  & .inRoom {
+    position: relative;
+    & > :first-child {
+      visibility: hidden;
+    }
+    & > :last-child {
+      position: absolute;
+      inset-inline-start: 0;
+    }
+  }
+  & .foot > [data-goes='comparison'] {
+    color: var(--text);
   }
   & .foot > .warn {
     overflow: hidden;
@@ -1152,13 +1190,26 @@
     width: 100%;
     border-radius: var(--corner);
   }
-  & .cta:enabled .direction {
+  & :is(.orderAction .cta, button.primary:is(.long, .short)) {
+    font-weight: 600;
+    border-radius: var(--r);
     color: var(--act);
+    background: color-mix(in srgb, var(--act) 12%, var(--panel));
+    box-shadow: var(--action-edge);
   }
-  & .cta:enabled:is(:hover, :active) .direction {
-    text-shadow:
-      0 0 1px #0009,
-      0 1px 2px #000a;
+  & :is(.orderAction .cta, button.primary:is(.long, .short)):enabled:hover {
+    background: color-mix(in srgb, var(--act) 18%, var(--panel));
+  }
+  & :is(.orderAction .cta, button.primary:is(.long, .short)):enabled:active {
+    background: color-mix(in srgb, var(--act) 24%, var(--panel));
+  }
+  & :is(.orderAction .cta, button.primary:is(.long, .short)):disabled {
+    color: var(--dim);
+    background: var(--quiet);
+    box-shadow: none;
+    & kbd {
+      visibility: hidden;
+    }
   }
   & .cta kbd {
     margin-left: 6px;
@@ -1329,19 +1380,6 @@
       flex: none;
     }
   }
-  /* The last press before an order goes out: which way it goes is read in its word, and seen all along its edge. */
-  & .window .primary:is(.long, .short):enabled {
-    --main-rim: linear-gradient(
-      100deg,
-      color-mix(in srgb, var(--act) 95%, transparent),
-      color-mix(in srgb, var(--act) 58%, transparent) 26%,
-      color-mix(in srgb, var(--act) 48%, transparent) 62%,
-      color-mix(in srgb, var(--act) 85%, transparent)
-    );
-    & .direction {
-      color: var(--act);
-    }
-  }
   /* As in glass.css. */
   & input::selection,
   & textarea::selection,
@@ -1408,9 +1446,6 @@
     padding: 8px 14px;
     border-radius: var(--corner);
     font-weight: 610;
-  }
-  & .primary,
-  & .orderAction .cta {
     position: relative;
     --lip: 0px;
   }
@@ -1436,14 +1471,6 @@
     padding: 5px 10px;
     background: var(--lift);
   }
-  & .deskSize {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    & button {
-      padding: 4px 6px;
-    }
-  }
   & .confirmFoot {
     display: flex;
     align-items: center;
@@ -1468,6 +1495,11 @@
   }
   & .counts > .primary {
     margin-left: auto;
+  }
+  & .counts > .primary[data-opening] {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   & .review {
     margin-right: 20px;
@@ -1505,54 +1537,6 @@
   }
   & .inkbody {
     padding-bottom: 6px;
-  }
-  & .inkline {
-    font-size: var(--body);
-    color: var(--soft);
-    height: 31px;
-    line-height: 31px;
-    padding: 0 8px;
-  }
-  & .inkbody p {
-    padding: 4px 9px;
-  }
-  & .command small,
-  & .pricecard small {
-    font-size: var(--body);
-  }
-  & .pricecard {
-    background: var(--lift);
-    width: 100%;
-    padding: 12px;
-    text-align: left;
-    border-radius: var(--float);
-    justify-content: space-between;
-    height: 122px;
-    margin-bottom: 7px;
-  }
-  & .pricecard > div {
-    display: grid;
-    gap: 7px;
-  }
-  & .pricecard strong {
-    font-size: var(--last);
-  }
-  & .pricecard .spark {
-    width: 63%;
-    height: 85%;
-    margin-right: 12px;
-  }
-  & .inkmenu {
-    position: absolute;
-    right: 9px;
-    bottom: 52px;
-    width: 236px;
-    display: grid;
-    padding: 6px;
-    isolation: isolate;
-    overflow: hidden;
-    border-radius: var(--float);
-    box-shadow: var(--shadow);
   }
   @media (prefers-reduced-motion: reduce) {
     & * {
@@ -1773,11 +1757,6 @@
   }
 }
 .summit {
-  & .shortcut {
-    height: 26px;
-    min-width: 70px;
-    justify-content: flex-end;
-  }
   & .holding {
     background: linear-gradient(to right, var(--hold), var(--hold)) no-repeat left/0% 100%;
     animation: one-hold 0.65s linear forwards;
@@ -1840,35 +1819,6 @@
   & .study td button {
     color: var(--accent);
   }
-  & .study .plotCell {
-    width: 42%;
-    padding: 0 18px;
-  }
-  & .lossbar,
-  & .priceRange {
-    height: 4px;
-    background: var(--lift);
-    position: relative;
-  }
-  & .lossbar i {
-    display: block;
-    height: 100%;
-    background: linear-gradient(90deg, var(--loss), var(--warning));
-  }
-  & .priceRange {
-    background: linear-gradient(90deg, var(--warning), var(--edge) 50%, var(--gain));
-    height: 2px;
-  }
-  & .priceRange i {
-    position: absolute;
-    width: 2px;
-    top: -3px;
-    height: 8px;
-    background: var(--fg);
-  }
-  & .rangeSpark {
-    height: 18px;
-  }
   @container desk (min-height:1100px) {
     & .study td {
       height: 27px;
@@ -1893,6 +1843,10 @@
   }
   & .method > button.active {
     color: var(--accent);
+  }
+  & .keptDraft .minor {
+    margin: 0;
+    padding: 3px 8px;
   }
   & .expires {
     font-size: var(--sm);
@@ -2063,11 +2017,6 @@
   }
   & .ledger .study td {
     height: var(--tr);
-  }
-  & .ledger .study .fitReason {
-    text-align: left;
-    color: var(--soft);
-    white-space: normal;
   }
   & .watchrow {
     white-space: nowrap;
@@ -2336,33 +2285,6 @@
   }
 }
 .summit {
-  & .historyNav {
-    height: 32px;
-    padding: 0 12px;
-    flex: none;
-    overflow: auto;
-    display: flex;
-    align-items: center;
-  }
-  & .historyNav > .tabs {
-    flex: 1 0 auto;
-  }
-  & .historyNav > small {
-    flex: none;
-    line-height: 27px;
-    padding-left: 12px;
-    box-shadow: var(--underline);
-  }
-  & .ledger .historyTable {
-    max-height: none;
-  }
-  & .historyTable td::first-letter {
-    text-transform: uppercase;
-  }
-  & .historyEmpty > small {
-    display: block;
-    padding: 8px 12px;
-  }
   & .rowActions {
     display: flex;
     align-items: center;
@@ -2387,29 +2309,6 @@
   }
 }
 .summit {
-  & .listEdit {
-    max-height: calc(46 * var(--vh, 1vh));
-  }
-  & .listEdit .spread {
-    min-height: 28px;
-  }
-  & .listEdit .spread:hover {
-    background: var(--lift);
-  }
-  & .importList {
-    cursor: pointer;
-    position: relative;
-  }
-  & .importList input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    opacity: 0;
-    cursor: pointer;
-  }
-  & .importList:focus-within {
-    outline: 2px solid var(--accent);
-  }
   & .drawer a {
     color: var(--text);
   }
@@ -2473,31 +2372,20 @@
   }
 }
 .summit {
-  & .ticketPreferences .spread {
-    min-height: 32px;
-  }
-  & .ticketPreferences .spread select {
-    flex: none;
-    font-size: var(--sm);
-    padding-right: 12px;
-  }
-  & .ticketPreferences .spread {
-    gap: 4px;
-  }
-  /* Where the four sizes don't fit beside their name, they stand under it. */
-  & .ticketPreferences .sizeButtons {
-    flex-wrap: wrap;
-    & > span {
-      display: flex;
-      gap: 4px;
-    }
-  }
-  & .notice {
+  & .notices {
     position: absolute;
     bottom: 35px;
     left: 50%;
     transform: translateX(-50%);
     z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  & .notices > .notice {
+    position: static;
+    transform: none;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -2645,32 +2533,6 @@
   }
 }
 .summit {
-  & .window.keyGuide {
-    width: min(1040px, calc(95 * var(--vw, 1vw)));
-    padding: 19px 22px;
-  }
-  & .keyColumns {
-    display: grid;
-    grid-template-columns: 1.15fr 1fr 0.8fr 1fr;
-    gap: 24px;
-  }
-  & .keyColumns section > b {
-    display: block;
-    padding-bottom: 6px;
-    margin-bottom: 7px;
-    border-bottom: 1px solid var(--line);
-  }
-  & .keyColumns .pair + b {
-    margin-top: 18px;
-  }
-  & .keyColumns .pair {
-    font-size: var(--body);
-    min-height: 27px;
-  }
-  & .keyColumns small {
-    display: block;
-    margin-top: 12px;
-  }
   & .publicAccounts b {
     display: block;
     margin-bottom: 10px;
@@ -2684,24 +2546,8 @@
     padding: 8px 0;
     font-size: var(--body);
   }
-  @container desk (max-width:980px) {
-    & .keyColumns {
-      grid-template-columns: 1fr 1fr;
-    }
-  }
-  @container desk (max-width:560px) {
-    & .keyColumns {
-      grid-template-columns: 1fr;
-    }
-  }
 }
 .summit {
-  & .ledger .studySwitch {
-    margin-left: auto;
-    flex: none;
-    color: var(--soft);
-    font-size: var(--sm);
-  }
   & .ledger .studyHead {
     white-space: nowrap;
     & small {
@@ -2711,21 +2557,6 @@
     }
     & :is(b, button) {
       flex: none;
-    }
-    /* In a narrow column it says how the sizes were made up whole, or not at all. */
-    & .fitHow {
-      flex: 1;
-      container: fit-how / inline-size;
-    }
-  }
-  @container fit-how (max-width: 150px) {
-    & .fitHow span {
-      display: none;
-    }
-  }
-  @container (max-width:930px) {
-    & .ledger .fitRoom {
-      display: none;
     }
   }
 }
@@ -2740,16 +2571,6 @@
   touch-action: none;
   user-select: none;
   text-transform: capitalize;
-}
-.summit .ticketPreferences .leveragePicker {
-  display: flex;
-  justify-content: space-between;
-  min-height: 32px;
-}
-.summit .ticketPreferences .leveragePicker small {
-  font-size: inherit;
-  color: inherit;
-  text-transform: none;
 }
 /* Keep Close visible when the left rail and the entire ledger share a half-screen. */
 .summit {
@@ -2768,53 +2589,6 @@
     }
   }
 }
-.summit {
-  & .accountGlance {
-    display: grid;
-    gap: 8px;
-    padding-block: 6px 12px;
-    border-bottom: 1px solid var(--line);
-  }
-  & .accountGlance :is(p, button) {
-    display: flex;
-    text-align: left;
-    align-items: center;
-    justify-content: space-between;
-    line-height: 1.45;
-    white-space: normal;
-    color: var(--text);
-    margin: 0;
-  }
-  & .accountGlance button {
-    padding: 3px 0;
-    gap: 6px;
-  }
-  & .accountGlance button:hover {
-    color: var(--fg);
-  }
-}
-.summit {
-  & .fits tr:has(button:enabled) {
-    cursor: pointer;
-  }
-  & .fits button:disabled {
-    color: var(--soft);
-  }
-  & .fits td small {
-    margin-left: 3px;
-  }
-  @container (max-width:1100px) {
-    & .fits .fitExtra {
-      display: none;
-    }
-  }
-  @container (max-width:750px) {
-    & .fits td small {
-      display: none;
-    }
-  }
-}
-
 .summit {
   & .ledger > .scroll:has(+ .remainder) {
     flex: 0 0 auto;
@@ -2992,6 +2766,11 @@
   & .openPositions tr[tabindex]:focus-visible {
     outline: none;
   }
+  /* What the move does needs the room of three columns: over two of them its first words ran into the margin. */
+  & .openPositions tr[data-moving] td:nth-last-child(3) {
+    color: transparent;
+  }
+  & .openPositions tr[data-moving] td:nth-last-child(3) > button,
   & .openPositions tr[data-moving] td:nth-last-child(2) > button,
   & .openPositions tr[data-moving] .rowActions {
     visibility: hidden;
@@ -3058,8 +2837,30 @@
   padding-block-end: 8px;
 }
 
+/* "Auto-sell on chart" takes a line of its own where the percentages leave it too little: it ran over the edge of the box. */
+@container order (max-width: 340px) {
+  .summit .ticket .orderForm .chips[data-size-chips] {
+    flex-wrap: wrap;
+    & button {
+      min-width: max-content;
+    }
+  }
+}
+
 /* Keep the ordinary ticket mounted so its stop and keyboard controls are the ones used in Details. */
 .summit .ticket .orderForm[data-loss] {
+  /* The question has a line of its own: beside it the "$" lay over its last word, and the amount was cut off or had no room at all. */
+  @container order (max-width: 340px) {
+    & .field:has(.unitNow) {
+      flex-wrap: wrap;
+      height: auto;
+      padding-block: 5px;
+      gap: 3px 8px;
+      & label {
+        flex: 1 0 100%;
+      }
+    }
+  }
   & .lossDetails {
     align-self: flex-start;
     color: var(--dim);
@@ -3087,7 +2888,7 @@
     padding: 0;
   }
   /* Details only folds order fields above Review. The studies and position actions stay visible. */
-  &[data-loss='simple'] > :is(.chips, .toggles, .exitFields, .estimate):has(~ .orderAction) {
+  &[data-loss='simple'] > :is(small:has(+ .chips), .chips, .toggles, .exitFields, .estimate):has(~ .orderAction) {
     display: none;
   }
 }
@@ -3109,11 +2910,13 @@
     display: none;
   }
 }
-/* The desk stands still while it leaves (enter/stays.ts). */
+/* The desk stands still while it leaves (enter/stays.ts). Nothing here may speak of what lies in it: the browser would look at all of that again. */
 .leaving:is(.summit, .rp-desk-screen) {
   will-change: opacity;
   z-index: 99;
-  pointer-events: none;
+}
+/* What was gone for a moment would come in anew. */
+.anew:is(.summit, .rp-desk-screen) {
   &,
   & * {
     animation: none !important;

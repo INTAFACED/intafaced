@@ -597,6 +597,11 @@ body {
 .ph :is(.markets, .money, .activity) {
   padding-top: 22px;
 }
+/* Where the money is and what is held: no part of it may be cut off, so what has no room goes on a line of its own. */
+.ph .money .lead-in p {
+  height: auto;
+  min-height: 17px;
+}
 
 /* ---- the small pieces */
 .ph .lens {
@@ -1160,6 +1165,52 @@ body {
     min-height: 176px;
   }
 }
+/* Nothing needs them: one line on the liquid, without a card, and as high while it is still being read. */
+.ph .quiet-line {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  position: relative;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 540;
+  line-height: 18px;
+  text-align: start;
+  color: var(--w2);
+  /* A thumb needs more than the line is high. */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+  }
+  & svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.45;
+  }
+}
+/* What a part does is read whole before somebody goes there. */
+.ph .home .also-can {
+  padding-block: 6px;
+  & .ln small {
+    white-space: normal;
+    text-wrap: pretty;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--w2);
+  }
+  &.goes .ln small {
+    color: var(--w1);
+  }
+}
 /* what needs you */
 .ph .need {
   min-height: 48px;
@@ -1190,6 +1241,9 @@ body {
   & .face:not(:has(.coin)) {
     color: rgb(var(--s));
   }
+}
+/* The sentence and its button stand alike in every card that holds them, warm or not. */
+.ph .one-line-pane {
   & .one-line-body {
     display: flex;
     flex-direction: column;
@@ -1829,6 +1883,15 @@ body {
   & .words {
     padding: 10px 18px 12px;
   }
+  & .c-aged {
+    padding: 4px 18px 6px;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--w3);
+  }
+  & .c-aged.warn {
+    color: var(--warn);
+  }
 }
 .ph .found-in {
   flex: none;
@@ -2161,10 +2224,10 @@ body {
   }
 }
 /* what would change stands in light, and the rest steps back for that moment */
-.ph .home :is(.ln-row, .presses, .tiles, .needs, .coming, .while) {
+.ph .home :is(.ln-row, .presses, .tiles, .needs, .quiet-line, .coming, .while) {
   transition: opacity 0.28s;
 }
-.ph.asks .home :is(.presses, .tiles, .needs, .coming, .while) {
+.ph.asks .home :is(.presses, .tiles, .needs, .quiet-line, .coming, .while) {
   opacity: 0.34;
 }
 .ph.asks .home :is(.trades, .coins) .ln-row:not(.would) {
@@ -2408,6 +2471,24 @@ body {
   }
   & .coin.letters {
     line-height: 22px;
+  }
+  /* What says that the price is old stands under it, so that both stay whole beside a long name. */
+  &:has(.c-aged) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 0 9px;
+    & > :first-child {
+      grid-row: 1 / 3;
+    }
+    & > b {
+      grid-row: 1 / 3;
+    }
+    & > span:not(:first-child),
+    & > .c-aged {
+      grid-column: 3;
+      text-align: end;
+    }
   }
 }
 .ph .sh-x {
@@ -2949,6 +3030,16 @@ body {
     line-height: 15px;
     color: var(--w3);
   }
+  & .c-price small.warn {
+    color: var(--warn);
+  }
+}
+/* Under the price: when it was. */
+.ph .sh-body > .c-aged {
+  display: block;
+  padding: 1px var(--pad) 0;
+  font-size: 12px;
+  line-height: 16px;
 }
 .ph .c-now {
   display: flex;
@@ -3154,7 +3245,7 @@ body {
   height: 56px;
   padding: 6px;
   border-radius: calc(11px * var(--k));
-  & button {
+  & :is(button, .reads) {
     flex: 1;
     --bh: 44px;
     --bf: 13.5px;

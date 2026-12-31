@@ -843,10 +843,10 @@ function triesOf(dir, headers, wanted) {
   return { files, tried: wanted || from ? readTry(dir, wanted || from) : says ? null : files };
 }
 
-function tryPage({ name, site }) {
+function tryPage({ name, site }, pathname = '/') {
   try {
     return fs
-      .readFileSync(path.join(site, 'index.html'), 'utf8')
+      .readFileSync(path.join(site, pathname.startsWith('/pay/') ? 'pay.html' : 'index.html'), 'utf8')
       .replace(/<html/i, (html) => `${html} data-try="${name}"`)
       .replace(/<head[^>]*>/i, (head) => `${head}<script src="${TRY_SCRIPT_PATH}?try=${name}"></script>`);
   } catch {
@@ -1605,7 +1605,7 @@ export function frontApp({
         ur.on('error', () => res.destroy());
         ur.on('end', () => {
           // /walk-away reads the real exchange, so it stays the beta's own.
-          const shown = tried && !pathname.startsWith('/walk-away') ? tryPage(tried) : null;
+          const shown = tried && !pathname.startsWith('/walk-away') ? tryPage(tried, pathname) : null;
           const text = shown ?? Buffer.concat(chunks).toString('utf8');
           const withProbe =
             !tried && rewindActiveFor(who, { tried, tour, html: text }) && text.includes('data-money-mode="test"')
@@ -1839,7 +1839,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   mail.listen(MAIL.listen, '127.0.0.1', () => console.error(`front: mailbox on 127.0.0.1:${MAIL.listen} -> ${MAIL.upstream}`));
   join.listen(JOIN.listen, '127.0.0.1', () => console.error(`front: join on 127.0.0.1:${JOIN.listen} -> ${JOIN.upstream}`));
   // Whatever goes wrong with one of these ends here: the app's own front stays up.
-  for (const room of ROOMS) {
+  for (const room of ROOMS.filter(({ host }) => host)) {
     const page = frontRoom(room);
     page.on('error', (err) => console.error(`front ${room.name}: ${err.message}`));
     page.listen(room.listen, '127.0.0.1', () => console.error(`front: ${room.name} on 127.0.0.1:${room.listen} -> ${room.port}`));

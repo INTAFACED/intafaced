@@ -9,14 +9,15 @@ import type { Row, Seen } from '../base/command/rows.ts';
 import { answer } from '../base/command/typed.ts';
 import { cell } from '../live/cell.ts';
 import { movedOf } from '../live/markets/moved.ts';
-import type { Account, Market, Plug, Preview, Quote, Said } from '../plug.ts';
-import type { Asset, Figures, Found, MarketsPart } from '../plug/markets.ts';
+import type { Account, Hold, Market, Plug, Preview, Quote, Said, Told } from '../plug.ts';
+import type { Asset, Facts, Figures, Found, MarketsPart } from '../plug/markets.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
 import { RowView } from './desk/CommandRow.tsx';
 import { Engine, Shell } from './desk/core.tsx';
 import { Strip, Watch } from './desk/parts/Markets.tsx';
 import { asked } from './glass/asked.tsx';
 import { MarketsRoom } from './glass/markets.tsx';
+import { Own, Usual } from './glass/stage-own.tsx';
 import { CoinIs } from './glass/stage.tsx';
 import { PhoneCoin } from './phone/coin.tsx';
 import { Opens } from './phone/opens.ts';
@@ -108,7 +109,7 @@ function world(kinds: readonly Kind[]) {
     // The day by the hour of every market, which our service reads once for all: a list takes its small lines from it.
     lately: known(Object.fromEntries(markets.map((m) => [m.id, HOURS]))),
     preview: () => partial<Preview>({ problems: [] }),
-    say: () => partial<Said>({ draft: null }),
+    say: () => partial<Said>({ draft: null, problems: [] }),
     account: known(partial<Account>({ equity: '100', free: '100' })),
     positions: known([]),
     orders: known([]),
@@ -207,6 +208,23 @@ describe('a day’s change', () => {
     },
   );
 
+  // Catches: "Last 24h" over a × that was measured since the close, or the other way round (#19892).
+  it.each([
+    [NVDA, 'Since NY close1.0× usual', 'since NY close like any day', '+1.2%'],
+    [DARK, 'Last 24h1.0× usual', 'the last 24h like any day', '−0.7%'],
+  ])('of %s stands under the name of its time where it is compared with a usual day', async (kind, onPhone, beside, day) => {
+    const w = world([kind]),
+      asset = w.plug.daily!.asset(kind[0]).read();
+    w.plug.daily!.facts = () =>
+      known(partial<Facts>({ usual: [{ days: 1, count: 90, low: '-0.02', high: '0.02' }], alike: [], against: [] }));
+    await act(async () => root.render(outside(w, <PhoneCoin id={kind[0]} at={0} />)));
+    expect([...box.querySelectorAll('.cells div')].map((x) => x.textContent)).toContain(onPhone);
+    if (asset.is !== 'known') throw new Error('not known');
+    await act(async () => root.render(outside(w, <Usual a={asset.value} />)));
+    expect(box.textContent).toContain(beside);
+    expect(box.textContent).toContain(day);
+  });
+
   // Catches: the sentence in the search and the answer in "Ask" saying another figure than the lists.
   it('is the same in words', () => {
     const line = (kind: Kind, text: string) => {
@@ -239,5 +257,87 @@ describe('a day’s change', () => {
     await part(w, room);
     expect(box.querySelectorAll(`[aria-label="${SINCE}"]`).length).toBeGreaterThanOrEqual(8);
     expect(w.asks).not.toHaveBeenCalled();
+  });
+});
+
+describe('a coin’s own page', () => {
+  // Catches: "−2.04% in 24h" beside $0.48 of a coin that fell 1.21%, worked out from −$0.01, and "0.00%" where its day is less than half a cent (#19893).
+  it.each([
+    ['-0.01', '-0.005887', '−$0.01−1.21%in 24h'],
+    ['0', '-0.003145', '$0.00−0.65%in 24h'],
+  ])('says how far a holding under a dollar moved, not how far its cents did (%s)', async (day, dayExact, says) => {
+    const w = world([OTHERS[0]!]);
+    const hype = {
+      asset: 'BTC',
+      name: 'Bitcoin',
+      amount: '0.006976',
+      price: '68.9',
+      value: '0.4806464',
+      cents: '0.48',
+      change24h: '-0.0121',
+    };
+    Object.assign(w.plug, { holdings: known([{ ...hype, where: 'trading', day, dayExact }]) });
+    await part(w, ['the column', (x: World) => outside(x, <Own id="BTC" />), '.own']);
+    expect(box.querySelector('.has .g-lead span')!.textContent).toBe(says);
+  });
+
+  // Catches: "−$49.98 since you bought" over "bought at 150.01, −$49.99": one gain, once in the cents of the day's sum and once rounded by itself.
+  it.each([
+    ['144', '1177.095456', '-49.98', '-49.986344', '−$49.98'],
+    ['150', '1226.1411', '-0.94', '-0.9407', '−$0.94'],
+    ['156.4', '1278.4564536', '51.38', '51.3746536', '+$51.38'],
+    // Its day isn't that gain: the exchange's record of a new account began after they bought. Both lines say what was gained since then.
+    ['144', '1177.095456', '-12.3', '-49.986344', '−$49.99'],
+  ])('says one gain of a coin bought today, at a price of %s', async (price, value, day, gain, says) => {
+    const w = world([OTHERS[0]!]),
+      own = { asset: 'BTC', name: 'Bitcoin', amount: '8.174274', price, value, cents: value, change24h: '0.01', where: 'trading' },
+      bought = { at: Date.now() - 600_000, price: '150.01', cost: '1227.0818', gain };
+    Object.assign(w.plug, { holdings: known([{ ...own, day, dayExact: gain, bought }]) });
+    await part(w, ['the column', (x: World) => outside(x, <Own id="BTC" />), '.own']);
+    expect(box.querySelector('.has .g-lead span b')!.textContent).toBe(says);
+    expect(box.querySelector('.has .g-lead span')!.textContent).toContain('since you bought');
+    expect(box.querySelector('.has-where b:last-child')!.textContent).toBe(says);
+  });
+  // Catches: the gain since three days ago written as what the coin did today, where the two happen to lie near each other.
+  it('leaves the gain of a coin bought earlier as it is', async () => {
+    const w = world([OTHERS[0]!]),
+      own = { asset: 'BTC', name: 'Bitcoin', amount: '1', price: '100', value: '100', cents: '100', change24h: '0.01', where: 'trading' },
+      bought = { at: Date.now() - 3 * 86_400_000, price: '99', cost: '99.006', gain: '0.994' };
+    Object.assign(w.plug, { holdings: known([{ ...own, day: '1', dayExact: '0.9901', bought }]) });
+    await part(w, ['the column', (x: World) => outside(x, <Own id="BTC" />), '.own']);
+    expect(box.querySelector('.has .g-lead span')!.textContent).toBe('+$1.00+1.00%in 24h');
+    expect(box.querySelector('.has-where b:last-child')!.textContent).toBe('+$0.99');
+  });
+
+  // Catches: "Long" there to press again beside an order in the same coin that nobody has an answer to, or that was lost, and not a word of it.
+  it.each([
+    ['the column with its buttons', (w: World) => outside(w, <Own id="NVDA" />), '.own', 1],
+    ['its page on the phone', (w: World) => outside(w, <PhoneCoin id="NVDA" at={0} />), '.c-now', 2],
+  ] as const)('says in %s what became of an order in this coin, until somebody has read it', async (name, draw, where, later) => {
+    const w = world([NVDA, OTHERS[0]!]),
+      holds = cell<readonly Hold[]>({ is: 'known', value: [], at: 1 }),
+      became = cell<readonly Told[]>({ is: 'known', value: [], at: 1 }),
+      // Read on one page is read on the other: so each of them has an answer of its own.
+      lost = (market: string, words: string): Told => ({ market, at: Date.now() + later, words, reached: false }),
+      sent = (ago: number): Hold[] => [{ market: 'NVDA-PERP', since: Date.now() - ago, words: 'TEST no answer yet' }],
+      says = () => [...box.querySelectorAll('.risk')].map((one) => one.textContent);
+    const noticeScope = known('coin');
+    Object.assign(w.plug, { holds, became, noticeScope });
+    await part(w, [name, draw, where]);
+    await act(async () => holds.set({ is: 'known', value: sent(1_000), at: 2 }));
+    expect(says()).toEqual([]);
+    await act(async () => holds.set({ is: 'known', value: sent(6_000), at: 3 }));
+    expect(says()).toEqual(['TEST no answer yet']);
+    await act(async () => {
+      holds.set({ is: 'known', value: [], at: 4 });
+      became.set({ is: 'known', value: [lost('BTC-PERP', 'TEST another coin'), lost('NVDA-PERP', 'TEST never arrived')], at: 4 });
+    });
+    expect(says()).toEqual(['TEST never arrivedGot it']);
+    await act(async () => box.querySelector<HTMLButtonElement>('.risk button')!.click());
+    expect(says()).toEqual([]);
+    await act(async () => noticeScope.set({ is: 'known', value: 'another', at: 5 }));
+    expect(says()).toEqual(['TEST never arrivedGot it']);
+    await act(async () => noticeScope.set({ is: 'known', value: 'coin', at: 6 }));
+    expect(says()).toEqual([]);
   });
 });

@@ -1268,7 +1268,8 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       this.subAccountMoves.set(prepared.nonce, { subAccount: subAccount.toLowerCase(), direction, asset, amount });
     }
 
-    const accounts = [prepared.account.owner, prepared.account.subAccount, built.vaultAddress].filter(
+    const other = prepared.intent.kind === 'sub_account_transfer' ? prepared.intent.subAccount : null;
+    const accounts = [prepared.account.owner, prepared.account.subAccount, built.vaultAddress, other].filter(
       (a): a is string => typeof a === 'string' && a !== '',
     );
     const batch = [built.action.orders, built.action.cancels].reduce<number>((n, l) => n + (Array.isArray(l) ? l.length : 0), 0);

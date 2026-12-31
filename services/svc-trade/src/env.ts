@@ -93,6 +93,15 @@ const schema = serviceEnvSchema
       TRADE_QUANT_LIVE: z.string().default(''),
       /** Owner value: the heartbeat interval a live run's process is watched by, in milliseconds (at least 200). A run with no heartbeat for this long reads unknown and goes to the reconciler. Blank refuses every start quant.heartbeat_interval_unset. */
       TRADE_QUANT_LIVE_HEARTBEAT_MS: z.string().default(''),
+      /** `on`: a tested strategy may trade by itself on practice money, on an account of its own. Blank: none starts, and nobody gets such an account. */
+      TRADE_STRATEGY_RUNS: z.enum(['', 'on']).default(''),
+      /** Owner value: the largest order such a strategy may send, whatever its person allows. Blank refuses every start quant.signal_order_bound. */
+      TRADE_STRATEGY_MAX_ORDER_NOTIONAL: z.string().default(''),
+      /** Where our strategy lab answers. Blank: no run takes over a test, because nobody could say whether it stood real costs. */
+      TRADE_LAB_URL: z.union([z.literal(''), z.string().url()]).default(''),
+      /** Where orders in a person's own wallet and payments between people are asked about when they stop everything. Blank: that service doesn't run beside this one. */
+      TRADE_ONCHAIN_DESK_URL: z.union([z.literal(''), z.string().url()]).default(''),
+      TRADE_PERSONAL_PAY_URL: z.union([z.literal(''), z.string().url()]).default(''),
       IDENTITY_ADMISSION_SECRET: z.string().default(''),
 
       NOTIFY_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),

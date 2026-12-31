@@ -6,14 +6,6 @@ import { SqlPreparedActionStore } from '../venue/prepared-action-store.js';
 import { BUILDER_FEE_READ_OVERLAP_MS, SqlBuilderFeeStore } from './builder-fee-store.js';
 import { createTradeDatabase } from '../trade-database.testkit.js';
 
-function adminUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL?.trim();
-  if (!raw) throw new Error('TEST_DATABASE_URL is unset. The builder-fee store test does not start Docker.');
-  const url = new URL(raw);
-  if (!url.pathname.replace(/^\//, '').endsWith('_test')) url.pathname = '/intafaced_test';
-  return url.toString();
-}
-
 const USER = '11111111-1111-4111-8111-1111111111b1';
 const OWNER = '0x00000000000000000000000000000000000000a1';
 
@@ -44,7 +36,7 @@ const prepared = (nonce: string, price: string): PreparedVenueAction => ({
 describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTradeDatabase(adminUrl());
+    db = await createTradeDatabase();
   }, 120_000);
   afterAll(async () => {
     await db?.drop();
@@ -219,7 +211,7 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
 describe('SqlPreparedActionStore.sentBuilderFeeOrders on Postgres', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTradeDatabase(adminUrl());
+    db = await createTradeDatabase();
   }, 120_000);
   afterAll(async () => {
     await db?.drop();
@@ -248,7 +240,7 @@ describe('SqlPreparedActionStore.sentBuilderFeeOrders on Postgres', () => {
 describe('SqlPreparedActionStore: orders signed together are ours order by order (J-derivatives-03 #9)', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTradeDatabase(adminUrl());
+    db = await createTradeDatabase();
   }, 120_000);
   afterAll(async () => {
     await db?.drop();

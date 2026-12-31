@@ -2,7 +2,7 @@ import type { Account, Dec, Market, MarketId, Order, Position, Setting } from '.
 import { add, div, max, mul, sign, sub } from './dec';
 
 type Free = Pick<Account, 'free' | 'freeIsolated' | 'freeOn' | 'heldAt'>;
-export type Spendable = Free & Partial<Pick<Account, 'forCoins' | 'withdrawable' | 'unread'>>;
+export type Spendable = Free & Partial<Pick<Account, 'forCoins' | 'buysCoins' | 'withdrawable' | 'unread'>>;
 type Mode = Setting['marginMode'];
 type Side = Position['side'];
 
@@ -90,11 +90,13 @@ export const modeIn = (market: Pick<Market, 'isolatedOnly'> | null | undefined, 
   open ?? (market?.isolatedOnly ? 'isolated' : set);
 
 /**
- * What can buy a coin. Where the exchange keeps the dollars for coins apart from those behind futures, only they can. On one balance it is what
- * may leave: what is kept back for open trades buys no coin.
+ * What can buy a coin: `buysCoins`, which a purchase is judged by too, so that no form offers dollars that it then refuses. Until the balances are
+ * read, or where they never are: where the exchange keeps the dollars for coins apart from those behind futures, only they can, and on one balance
+ * it is what may leave, because what is kept back for open trades buys no coin.
  */
 export function buysWith(a: Spendable | null | undefined): Dec | null {
   if (!a) return null;
+  if (a.buysCoins !== undefined) return a.buysCoins;
   if (a.forCoins) return a.forCoins.free;
   if (!a.freeOn) return a.free;
   return a.unread?.includes('withdrawable') ? null : (a.withdrawable ?? null);

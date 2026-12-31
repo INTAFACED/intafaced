@@ -13,17 +13,24 @@ import { useDeskEvents, useShell } from './core.tsx';
 const files = vi.hoisted(() => {
   let come = () => {};
   const here = new Promise<void>((ok) => (come = ok));
-  return { here, come: () => come(), opened: [] as string[] };
+  return { here, come: () => come(), opened: [] as string[], pasted: [] as boolean[] };
 });
 vi.mock('./Commands', async () => {
   await files.here;
+  const { useLayoutEffect, useRef } = await import('react');
   const { Window } = await import('./card.tsx');
   return {
-    Commands: ({ initial }: { initial: string }) => {
+    Commands: ({ initial, pasted, dismiss }: { initial: string; pasted: { current: boolean }; dismiss?: unknown }) => {
       files.opened.push(initial);
-      return (
+      files.pasted.push(pasted.current);
+      const input = useRef<HTMLInputElement>(null);
+      useLayoutEffect(() => input.current?.focus(), []);
+      const field = <input ref={input} role="combobox" defaultValue={initial} />;
+      return dismiss ? (
+        field
+      ) : (
         <Window title="Search" kind="ink" close={() => {}}>
-          <input role="combobox" defaultValue={initial} />
+          {field}
         </Window>
       );
     },
@@ -111,11 +118,11 @@ const plug = partial<Plug>({
 });
 
 let root: Root;
-const show = (entry: ReturnType<typeof listenForSearch> | null = null) =>
+const show = (entry: ReturnType<typeof listenForSearch> | null = null, under = false) =>
   act(async () =>
     root.render(
       <DeskEntry.Provider value={entry}>
-        <Desktop plug={plug} version={1} at={{ room: 'desk', market: 'BTC-PERP' }} />
+        <Desktop plug={plug} version={1} at={{ room: 'desk', market: 'BTC-PERP' }} under={under} />
       </DeskEntry.Provider>,
     ),
   );
@@ -138,6 +145,7 @@ beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
   files.opened.length = 0;
+  files.pasted.length = 0;
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
@@ -205,13 +213,74 @@ test('what was asked before the desk stood waits for its search', async () => {
   quiet();
 });
 
-// Catches: the letters getting lost when the search's own window takes the place of the first one.
-test('its own window takes over what was typed', async () => {
+// Catches: select all between the landing button and the opening field, then replacing appends instead.
+test('the first field keeps a selection made before the desk stands', async () => {
+  const entry = listenForSearch('$100');
+  press('a', { ctrlKey: true });
+  await show(entry);
+  const el = field()!;
+  expect([el.value, el.selectionStart, el.selectionEnd]).toEqual(['$100', 0, 4]);
+  quiet();
+});
+
+// Catches: Shift+Left after the field appears shrinking a selection started with Shift+Left before it appeared.
+test('the moving end stays on the left through the first field', async () => {
+  const entry = listenForSearch('$100');
+  press('ArrowLeft', { shiftKey: true });
+  await show(entry);
+  const el = field()!;
+  expect([el.selectionStart, el.selectionEnd, el.selectionDirection]).toEqual([3, 4, 'backward']);
+  quiet();
+});
+
+// Catches: "$100.05" that becomes ".05$100" in Safari, which forgets where somebody writes when the window opens after that was said.
+test.each([
+  ['at the end', '', [4, 4]],
+  ['with two of it marked', 'ArrowLeft', [2, 4]],
+])('they go on writing where they were when the window opens, %s', async (_where, key, at) => {
+  const opens = vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(function (this: HTMLDialogElement) {
+    // The native dialog should go straight to the field, even before the explicit Safari fallback.
+    expect(this.querySelector('[autofocus]')).toBe(this.querySelector('input[role=combobox]'));
+    this.setAttribute('open', '');
+    this.querySelector<HTMLInputElement>('input[role=combobox]')?.setSelectionRange(0, 0);
+  });
+  const entry = listenForSearch('$100');
+  if (key) for (let i = 0; i < 2; i += 1) press(key, { shiftKey: true });
+  await show(entry);
+  const el = field()!;
+  expect(opens).toHaveBeenCalled();
+  expect([el.value, el.selectionStart, el.selectionEnd]).toEqual(['$100', ...at]);
+  opens.mockRestore();
+  quiet();
+});
+
+// Catches: a search that opens behind the way around, which has its own line for what was typed.
+test('leaves what was typed to the way around while that stands over it, and takes it if that is gone', async () => {
+  const entry = listenForSearch();
+  press('k', { ctrlKey: true });
+  for (const c of '$100') press(c);
+  await show(entry, true);
+  expect(field()).toBeNull();
+  press('0');
+  await show(entry);
+  expect(field()?.value).toBe('$1000');
+  quiet();
+});
+
+// Catches: a second native dialog taking focus and laying out the desk again when Search loads.
+test('the same window keeps the typed text and focus while Search loads', async () => {
   await show();
   await act(async () => void press('k', { ctrlKey: true }));
   await type('sol');
+  // Some of it came out of a chat, and is read as one idea there too.
+  await act(async () => void field()!.dispatchEvent(new Event('paste', { bubbles: true })));
+  const waiting = field()!.closest('dialog');
   files.come();
   await vi.waitFor(() => act(async () => expect(files.opened).toContain('sol')));
+  expect(files.pasted).not.toContain(false);
+  expect(field()!.closest('dialog')).toBe(waiting);
+  expect(document.activeElement).toBe(field());
+  expect(document.querySelector('.workArea')?.hasAttribute('inert')).toBe(true);
   await type(' s');
   expect(field()?.value).toBe('sol s');
   quiet();

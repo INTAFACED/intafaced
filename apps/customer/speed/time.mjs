@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Says where a first visit's time goes, on the build in `dist` with the recorded answers: how long until the screen stands, and what the page did or waited
- * for meanwhile. A report and never a check: times differ from machine to machine, so only two builds measured in turns on one machine say anything.
+ * for meanwhile. "All there" is the moment from which nothing on it says that it still loads, such as a chart. A report and never a check: times differ from
+ * machine to machine, so only two builds measured in turns on one machine say anything.
  *
  *   node apps/customer/speed/time.mjs --only 'laptop desk' --runs 5
  *     --dist <folder>    another build        --line <Mbit/s>,<ms>   the way to the server (default 50,20)
@@ -11,13 +12,14 @@
  *     --again            the second visit of the same browser, with all it kept from the first; with --updated, after a new version of every file
  *     --unlit            without painting the light behind the glass: a machine without a graphics card paints it with the processor, which no phone does
  *     --files            also each file and answer until it stands: when it was asked for, when it was there, and its bytes
- *     --presses          how long each press takes instead: until the next picture answers it, and until what it opened stands still
+ *     --presses          until each action answers and its destination is usable. --case settled (default), first-visible or live
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { livePrices, openBrowser, readRecording, replay } from './replay.mjs';
-import { press, SCREENS, SIZES } from './screens.mjs';
+import { believes, livePrices, openBrowser, readRecording, replay } from './replay.mjs';
+import { observePress, presses } from './presses.mjs';
+import { SCREENS, SIZES } from './screens.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const given = (name, usual) => {
@@ -50,11 +52,13 @@ function watch(words) {
   window.__seen = [];
   const look = () => {
     const text = changed ? (document.body?.innerText ?? '') : '';
-    changed = false;
-    if (all.every((one) => one.test(text))) {
+    if (changed && !window.__stands && all.every((one) => one.test(text))) {
       performance.mark('ruler-stands');
       window.__stands = performance.now();
-    } else requestAnimationFrame(look);
+    }
+    if (changed && window.__stands && !/Loading|Opening/.test(text)) window.__there = performance.now();
+    else requestAnimationFrame(look);
+    changed = false;
   };
   requestAnimationFrame(look);
   new PerformanceObserver((list) =>
@@ -68,50 +72,6 @@ function watch(words) {
           ),
       ),
   ).observe({ type: 'largest-contentful-paint', buffered: true });
-  // For --presses: when a hand pressed, the picture that answered it, and every moment in which a word or a part of the page changed.
-  const hand = (window.__hand = { from: 0, at: null, answered: 0, changed: [] });
-  for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, (event) => (hand.at ??= event.timeStamp), true);
-  new PerformanceObserver((list) => {
-    for (const one of list.getEntries())
-      if (hand.at !== null && one.startTime >= hand.at) hand.answered = Math.max(hand.answered, one.duration);
-  }).observe({ type: 'event', durationThreshold: 16 });
-  new MutationObserver(() => hand.changed.push(performance.now())).observe(document, {
-    childList: true,
-    characterData: true,
-    subtree: true,
-  });
-}
-
-/** So long nothing changes before a page counts as standing still, and so long it is watched after a press. */
-const STILL = 400,
-  WATCHED = 2_000;
-/** Each press of a screen, one after the other. A press may open files that aren't there yet: then the wait for them is part of it, as for a person. */
-async function presses(page, prices, screen, size) {
-  const all = [];
-  // A person looks before they press, and what the page fetches at rest is there by then.
-  await page.waitForFunction((ms) => performance.now() - window.__stands >= ms, 3_000, { polling: 100 });
-  for (const step of screen.presses ?? []) {
-    // An order is only reviewed at a fresh price. After it nothing moves by itself, so every change belongs to the press.
-    for (const kind of ['marks', 'book', 'trades']) prices.next(kind);
-    // The prices are drawn, and then the press begins on a quiet page. One that never rests is pressed after three seconds.
-    await page.evaluate(() => Object.assign(window.__hand, { from: performance.now(), changed: [] }));
-    await page.waitForFunction(
-      (ms) => {
-        const { from, changed } = window.__hand;
-        return performance.now() - (changed.at(-1) ?? from) >= ms || performance.now() - from >= 3_000;
-      },
-      STILL,
-      { polling: 100 },
-    );
-    await page.evaluate(() => Object.assign(window.__hand, { from: performance.now(), at: null, answered: 0, changed: [] }));
-    const there = await press(page, step, size);
-    await page.waitForFunction((ms) => performance.now() - (window.__hand.at ?? window.__hand.from) >= ms, WATCHED, { polling: 100 });
-    const { at, answered, changed } = await page.evaluate(() => window.__hand);
-    let still = at;
-    for (const one of changed) if (one >= at && one - still <= STILL) still = one;
-    all.push({ name: step[0], there: there && at !== null, answered, stands: Math.max(answered, still - at) });
-  }
-  return all;
 }
 
 /** Runs in the page before anything of the app: the light behind the glass is asked for as always, and no point of it is painted. */
@@ -123,9 +83,14 @@ function unlit() {
 
 async function visit({ chromium, dist, recording, size, screen, line, wait, slow, query, profile, pressing, dark, again, updated }) {
   const server = await replay({ dist, recording, now: Date.now, wait });
-  const browser = await openBrowser(chromium);
+  const browser = await openBrowser(chromium, { args: believes() });
   try {
-    const context = await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
+    // They have seen the way around, so what is measured is the page itself.
+    const storageState = {
+      cookies: [],
+      origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }],
+    };
+    const context = await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
     const page = await context.newPage();
     server.asVisitor(screen.visitor === true);
     const prices = livePrices(page, recording, Date.now);
@@ -146,6 +111,7 @@ async function visit({ chromium, dist, recording, size, screen, line, wait, slow
       cdp.on(end, ({ requestId, timestamp, encodedDataLength = 0 }) =>
         Object.assign(asked.get(requestId) ?? {}, { to: timestamp, bytes: encodedDataLength }),
       );
+    if (pressing) await page.addInitScript(observePress);
     if (dark) await page.addInitScript(unlit);
     await page.addInitScript(
       watch,
@@ -161,6 +127,20 @@ async function visit({ chromium, dist, recording, size, screen, line, wait, slow
       asked.clear();
     }
     const events = [];
+    if (pressing) {
+      await page.goto(screen.path + (query ? `?${query}` : ''), { waitUntil: 'commit' });
+      if (
+        pressing !== 'first-visible' &&
+        !(await page
+          .waitForFunction(() => window.__stands, undefined, { timeout: 45000 })
+          .then(
+            () => true,
+            () => false,
+          ))
+      )
+        return { presses: screen.presses.map(() => ({ error: 'screen fixture unavailable' })) };
+      return { presses: await presses(page, prices, screen, size, recording, pressing) };
+    }
     if (profile) {
       await cdp.send('Profiler.enable');
       await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
@@ -174,8 +154,10 @@ async function visit({ chromium, dist, recording, size, screen, line, wait, slow
     }
     await page.goto(screen.path + (query ? `?${query}` : ''), { waitUntil: 'commit' });
     await page.waitForFunction(() => window.__stands, undefined, { timeout: 60_000 });
-    const [stands, first, largest] = await page.evaluate(() => [
+    if (!profile) await page.waitForFunction(() => window.__there, undefined, { timeout: 10_000 }).catch(() => {});
+    const [stands, there, first, largest] = await page.evaluate(() => [
       window.__stands,
+      window.__there ?? Infinity,
       performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0,
       window.__largest ?? 0,
     ]);
@@ -187,8 +169,7 @@ async function visit({ chromium, dist, recording, size, screen, line, wait, slow
     const over = new Promise((done) => cdp.once('Tracing.tracingComplete', done));
     await cdp.send('Tracing.end');
     await over;
-    if (pressing) return { presses: await presses(page, prices, screen, size) };
-    return { stands, first, largest, ...split(events, [...asked.values()], stands) };
+    return { stands, there, first, largest, ...split(events, [...asked.values()], stands) };
   } finally {
     await browser.close();
     await server.close();
@@ -264,11 +245,13 @@ const how = {
   slow: Number(given('slow', 1)),
   query: given('query', ''),
   profile,
-  pressing: process.argv.includes('--presses'),
+  pressing: process.argv.includes('--presses') && given('case', 'settled'),
   dark: process.argv.includes('--unlit'),
   again: process.argv.includes('--again'),
   updated: process.argv.includes('--updated'),
 };
+if (how.pressing && (!['settled', 'first-visible', 'live'].includes(how.pressing) || profile))
+  throw Error('Use --presses --case settled|first-visible|live without --profile');
 const NAMES = [
   'waits for files',
   'reading code',
@@ -279,24 +262,32 @@ const NAMES = [
   'waits for nothing',
   'other',
 ];
-if (how.pressing) console.log(`${''.padEnd(34)}${'answers'.padStart(9)}${'stands'.padStart(9)}   each run`);
+if (how.pressing) console.log(`${how.pressing.padEnd(34)}${'answers'.padStart(9)}${'stands'.padStart(9)}   each run`);
 else
   console.log(
-    ['', 'stands', 'first paint', 'largest', ...NAMES]
+    ['', 'stands', 'all there', 'first paint', 'largest', ...NAMES]
       .map((one, i) => (i ? one.padStart(Math.max(9, one.length + 2)) : one.padEnd(18)))
       .join(''),
   );
 for (const [size, screens] of Object.entries(SCREENS))
   for (const screen of screens) {
     if (!`${size} ${screen.name}`.includes(given('only', ''))) continue;
+    if (how.pressing && !screen.presses) continue;
     const all = [];
     for (let run = 0; run < Number(given('runs', profile ? 1 : 5)); run++) all.push(await visit({ ...how, size, screen }));
     if (profile) continue;
     if (how.pressing) {
       (screen.presses ?? []).forEach(([name], i) => {
         const took = all.map((one) => one.presses[i]);
-        const told = took.some((one) => !one.there)
-          ? '  nothing to press'
+        const told = took.some((one) => one.error)
+          ? '  FAIL   ' +
+            took
+              .map((one) =>
+                one.error
+                  ? (one.answered != null ? Math.round(one.answered) + '/' : '') + one.error
+                  : Math.round(one.answered) + '/' + Math.round(one.stands),
+              )
+              .join(' | ')
           : [middle(took.map((one) => one.answered)), middle(took.map((one) => one.stands))]
               .map((n) => `${Math.round(n)}`.padStart(9))
               .join('') + `   ${took.map((one) => `${Math.round(one.answered)}/${Math.round(one.stands)}`).join(' ')}`;
@@ -306,11 +297,12 @@ for (const [size, screens] of Object.entries(SCREENS))
     }
     const cells = [
       middle(all.map((one) => one.stands)),
+      middle(all.map((one) => one.there)),
       middle(all.map((one) => one.first)),
       middle(all.map((one) => one.largest)),
       ...NAMES.map((name) => middle(all.map((one) => one.took[name] ?? 0))),
     ];
-    const names = ['stands', 'first paint', 'largest', ...NAMES];
+    const names = ['stands', 'all there', 'first paint', 'largest', ...NAMES];
     console.log(
       `${`${size} ${screen.name}`.padEnd(18)}${cells.map((n, i) => `${Math.round(n)}`.padStart(Math.max(9, names[i].length + 2))).join('')}`,
     );

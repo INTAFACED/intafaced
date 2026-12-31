@@ -1,0 +1,492 @@
+/** Setting it up. On the Mac somebody tries it out and takes it along to their phone. There the main key is made, and there it stays. */
+import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
+import type { Dec, Refused } from '../../../plug.ts';
+import { BY_ITSELF, CANT_SEND, ONLY_OPEN } from '../../../base/protected-said.ts';
+import type { Account, Found, MainKey, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
+import { Mark, Press } from '../bits.tsx';
+import { squareCode } from '../qr.ts';
+import { Ends } from './ends.tsx';
+import { FindKey } from './main-key.tsx';
+import { DAY, long, proposed, type Choice } from './ends.ts';
+import { Heard, Order } from './order.tsx';
+import { short } from './said.ts';
+
+export const DAILY: readonly Dec[] = ['200', '500', '2000'],
+  MANY: readonly number[] = [3, 4, 5, 7];
+export const first = (friends = 5, dollarsADay: Dec = '500'): Choice => ({ dollarsADay, friends, ...proposed(friends) });
+
+export function Square({ of, label }: { of: string; label: string }): JSX.Element | null {
+  const rows = useMemo(() => squareCode(of), [of]);
+  if (!rows) return null;
+  const d = rows.flatMap((row, y) => row.flatMap((on, x) => (on ? [`M${x} ${y}h1v1h-1z`] : []))).join('');
+  return (
+    <svg
+      className="k-square"
+      viewBox={`-2 -2 ${rows.length + 4} ${rows.length + 4}`}
+      role="img"
+      aria-label={label}
+      shapeRendering="crispEdges"
+    >
+      <path d={d} />
+    </svg>
+  );
+}
+function Chips<T extends string | number>({
+  all,
+  on,
+  set,
+  say,
+  label,
+}: {
+  all: readonly T[];
+  on: T;
+  set(one: T): void;
+  say(one: T): string;
+  label: string;
+}) {
+  return (
+    <span className="lens k-chips" role="group" aria-label={label}>
+      {all.map((one) => (
+        <button key={one} type="button" aria-pressed={one === on} className={one === on ? 'on' : ''} onClick={() => set(one)}>
+          {say(one)}
+        </button>
+      ))}
+    </span>
+  );
+}
+/** Before the first step of anything that begins: `offer.notYet`, as the engine says it. */
+export const NotYet = ({ why }: { why: Refused }): JSX.Element => (
+  <p className="y-wrong" role="status">
+    {why.words}
+  </p>
+);
+/** The same on the way back into an account that stands: it goes on, and this says with what. */
+export const ByItself = ({ offer }: { offer: Offer | null }): JSX.Element | null =>
+  offer?.notYet ? (
+    <p className="y-say" role="status">
+      {BY_ITSELF}
+    </p>
+  ) : null;
+/** At an account that is there. */
+export const CantSend = (): JSX.Element => (
+  <p className="y-wrong" role="status">
+    {CANT_SEND}
+  </p>
+);
+/** What it doesn't cover stands beside what it does, always, and that the waits are short where they are. */
+export const NotCovered = ({ waits }: { waits: Offer['waits'] | undefined }): JSX.Element => (
+  <ul className="k-not">
+    {waits && waits.slow < DAY ? (
+      <li>
+        <b>Shorter than for real:</b> every wait here is minutes. With real money it will be days.
+      </li>
+    ) : null}
+    <li>
+      <b>Not while it is closed:</b> {ONLY_OPEN}
+    </li>
+    <li>
+      <b>Not covered:</b> money in trading, and what lies in your everyday wallet itself.
+    </li>
+    <li>
+      <b>Not checked:</b> no expert from outside has looked at the contract yet.
+    </li>
+  </ul>
+);
+
+/** The Mac's left side: the sentence, the choice, and what it means for every bad day. */
+export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; set(to: Choice): void }): JSX.Element {
+  return (
+    <div className="k-try">
+      <div className="k-say">
+        <h1>A stolen everyday wallet gets {cash(choice.dollarsADay, false, 0)} a day, not everything</h1>
+        <p>
+          Your money moves to an address of its own. Your everyday wallet pays out of it, up to your limit. The main key stays on your
+          phone. If you lose it, your friends bring you back.
+        </p>
+      </div>
+      <div className="k-choose">
+        <label>
+          <small>A day out of it</small>
+          <Chips
+            all={DAILY}
+            on={choice.dollarsADay ?? ''}
+            set={(dollarsADay) => set({ ...choice, dollarsADay })}
+            say={(x) => cash(x, false, 0)}
+            label="Dollars a day"
+          />
+        </label>
+        <label>
+          <small>Friends who bring you back</small>
+          <Chips
+            all={MANY}
+            on={choice.friends}
+            set={(friends) => set({ ...choice, friends, ...proposed(friends) })}
+            say={String}
+            label="Friends"
+          />
+        </label>
+      </div>
+      <Ends of={choice} waits={offer.waits} />
+      <NotCovered waits={offer.waits} />
+    </div>
+  );
+}
+/** Theirs stands already, and this browser doesn't know its key: after a sign-out, or when its page was closed before it said so. */
+const There = ({ small }: { small?: boolean }): JSX.Element => (
+  <>
+    <p className="y-say">Is your protected account there already? Then its main key brings it back here.</p>
+    <FindKey account={null} {...(small ? { small } : {})} />
+  </>
+);
+/** The Mac's right side: it goes on on the phone. */
+export function OnPhone({ link, offer }: { link: string; offer: Offer | null }): JSX.Element {
+  if (offer?.notYet)
+    return (
+      <div className="k-set">
+        <NotYet why={offer.notYet} />
+        <There />
+      </div>
+    );
+  return (
+    <div className="y-form k-phone">
+      <p className="y-lead">Go on with your phone. Your main key is made there and never touches this computer.</p>
+      <Square of={link} label="A code that opens this on your phone" />
+      <ol className="k-steps">
+        <li>
+          <b>Point your phone’s camera here</b>
+          <small>and sign in as you</small>
+        </li>
+        <li>
+          <b>Your face or finger makes the main key</b>
+          <small>asked twice, so that it is sure to come back</small>
+        </li>
+        <li>
+          <b>Say who your friends are, and hold to protect</b>
+          <small>what you chose here comes along</small>
+        </li>
+      </ol>
+      <p className="y-say k-wait">
+        <i aria-hidden /> Waiting for your phone
+      </p>
+      <There />
+    </div>
+  );
+}
+
+/** Where the form begins: what they chose on the Mac, or what the account had before it was brought back. */
+export interface Begins {
+  readonly dollarsADay: Dec;
+  readonly friends: number;
+  readonly people: readonly Someone[];
+}
+export const startFrom = (account: Account, { dollar }: Offer): Begins => ({
+  dollarsADay: account.coins.find((one) => one.asset === dollar)?.aDay ?? '500',
+  friends: account.guardians.length || 5,
+  people: account.guardians,
+});
+/** The key, who brings you back, and the one press. `take`: the same after a claim, when all is set anew. */
+export function Setting({
+  offer,
+  start,
+  take,
+  phone,
+  done,
+}: {
+  offer: Offer;
+  start: Begins;
+  /**
+   * Null: a new account. Else the one that becomes theirs. For an heir the wallet that is open here owns it from then on, so there is no main key to make
+   * and no everyday wallet yet.
+   */
+  take: { readonly account: string; readonly as: 'new key' | 'heir' } | null;
+  phone: boolean;
+  /** It is there, or theirs again: now they see it. */ done(): void;
+}): JSX.Element {
+  const part = usePlug().protected,
+    key = useKnown(part?.key) ?? null,
+    draft = useKnown(part?.draft) ?? null,
+    typed = take ? null : draft,
+    heirOf = take?.as === 'heir',
+    [people, setPeople] = useState(typed?.guardians ?? start.people),
+    [dollarsADay, setDollars] = useState(typed?.aDay ?? start.dollarsADay),
+    [heir, setHeir] = useState<readonly Someone[]>(typed?.heir ? [typed.heir] : []),
+    many = people.length || start.friends,
+    choice: Choice = { dollarsADay, friends: many, ...proposed(many) },
+    /** The limit is said in dollars, so it stands on the coin that is one. Without one nothing is guessed. */
+    dollar = offer.dollar;
+  const typing = (next: { people?: readonly Someone[]; dollarsADay?: Dec; heir?: readonly Someone[] }): void => {
+    const all = { people, dollarsADay, heir, ...next };
+    setPeople(all.people);
+    setDollars(all.dollarsADay);
+    setHeir(all.heir);
+    if (!take) part?.keep({ aDay: all.dollarsADay, guardians: all.people, heir: all.heir[0] ?? null });
+  };
+  if (!part) return <p className="y-say">It isn’t offered here.</p>;
+  if (offer.notYet && (!take || heirOf))
+    return (
+      <div className="k-set">
+        <NotYet why={offer.notYet} />
+        {heirOf ? null : <There />}
+        <NotCovered waits={offer.waits} />
+      </div>
+    );
+  if (!key && !heirOf) return <KeyFirst />;
+  const order: ProtectedOrder = {
+    ...(take ? { do: 'take' as const, ...take } : { do: 'protect' as const }),
+    // One that can't send is never named, or it would stand there and pay nothing.
+    everyday: heirOf || offer.notYet ? null : (offer.everyday ?? ''),
+    limits: dollar ? [{ asset: dollar, aDay: dollarsADay, perPayee: dollarsADay }] : [],
+    guardians: people,
+    need: choice.need,
+    overrule: choice.overrule,
+    heir: heir[0] ?? null,
+    silence: heir[0] ? offer.waits.silence : 0,
+  };
+  return (
+    <div className="k-set">
+      {heirOf ? (
+        <p className="y-lead">
+          The wallet that is open here owns it from now on. Nothing from before counts any more, so say all of it again.
+        </p>
+      ) : key ? (
+        <KeyLine of={key} both={offer.everydayHere} />
+      ) : null}
+      <div className="k-part">
+        <h3>A day out of it</h3>
+        <Chips<Dec>
+          all={DAILY.includes(dollarsADay) ? DAILY : [dollarsADay, ...DAILY]}
+          on={dollarsADay}
+          set={(to) => typing({ dollarsADay: to })}
+          say={(x) => cash(x, false, 0)}
+          label="Dollars a day"
+        />
+      </div>
+      <div className="k-part">
+        <h3>
+          Friends who bring you back <small>{people.length ? `${people.length} so far` : 'three or more'}</small>
+        </h3>
+        <Friends all={people} set={(to) => typing({ people: to })} />
+        <p className="y-say">Two friends mustn’t be one person, and none of them you.</p>
+      </div>
+      <div className="k-part">
+        <h3>
+          Who gets it when you are gone <small>you can leave this open</small>
+        </h3>
+        <Friends all={heir} set={(to) => typing({ heir: to })} most={1} />
+        {heir[0] ? (
+          <p className="y-say">
+            {heir[0].name ?? 'They'} can ask for it once your main key was silent for {long(offer.waits.silence)}, and get it{' '}
+            {long(offer.waits.notice)} later. One press from you ends that.
+          </p>
+        ) : null}
+      </div>
+      {people.length >= 3 ? <Ends of={choice} waits={offer.waits} /> : null}
+      {heirOf ? (
+        offer.everydayHere ? null : (
+          <p className="y-say">Open the wallet they named you with first.</p>
+        )
+      ) : offer.notYet ? (
+        <>
+          <ByItself offer={offer} />
+          <p className="y-say">No everyday wallet is named now. You name it here once it can send.</p>
+        </>
+      ) : offer.everyday ? null : (
+        <p className="y-say">Open the wallet you pay with first. It becomes the everyday one.</p>
+      )}
+      {dollar ? null : <p className="y-say">This network has no dollar coin we know, so no limit can be set in dollars.</p>}
+      <NotCovered waits={offer.waits} />
+      <Order
+        order={order}
+        hold={take ? 'Hold to take it back' : 'Hold to protect'}
+        phone={phone}
+        done={done}
+        off={people.length < 3 || (heirOf ? !offer.everydayHere : !offer.everyday && !offer.notYet) || !dollar}
+      />
+      {/* Whoever made a second key by mistake: the first one has the account. */}
+      {take ? null : <There small />}
+    </div>
+  );
+}
+export const KeyLine = ({ of, both }: { of: MainKey; both?: boolean }): JSX.Element => (
+  <p className={`k-key${of.copied ? ' copied' : ''}`}>
+    <Mark of={of.copied ? 'alarm' : 'finger'} />
+    <span>
+      <b>{of.copied ? 'Your main key is on this phone, and it travels' : 'Your main key is on this phone'}</b>
+      <small>
+        {of.copied
+          ? 'Your Apple or Google account copies it to your other devices. Whoever gets into one of those, or into that account, has it too.'
+          : 'It is on no other device. That is why your friends matter.'}
+        {both ? ' Your everyday wallet is open on this phone too, so whoever unlocks it has both.' : ''}
+      </small>
+    </span>
+  </p>
+);
+function KeyFirst(): JSX.Element {
+  const part = usePlug().protected,
+    [busy, setBusy] = useState(false),
+    [said, say] = useState<Refused | null>(null);
+  if (!part) return <p className="y-say">It isn’t offered here.</p>;
+  const make = async (): Promise<void> => {
+    setBusy(true);
+    say(null);
+    const out = await part.makeKey();
+    setBusy(false);
+    if ('refused' in out) say(out);
+  };
+  return (
+    <div className="k-set">
+      <p className="y-lead">
+        Your main key is made out of your face or finger on this phone. We never see it, and nobody can give it back to you but your
+        friends.
+      </p>
+      {said ? <Heard of={said} /> : null}
+      <Press off={busy} press={() => void make()}>
+        {busy ? 'Your phone asks you twice…' : 'Make my main key'}
+      </Press>
+      <There />
+    </div>
+  );
+}
+/**
+ * Who they are: found by the @name everybody pays them by, or by an address typed by hand. The address stands beside the name, because the account goes by
+ * it. A name of one's own for an address is kept with the person's account, and nobody else sees it.
+ */
+export function Friends({
+  all,
+  set,
+  most = 10,
+}: {
+  all: readonly Someone[];
+  set(to: readonly Someone[]): void;
+  most?: number;
+}): JSX.Element {
+  const plug = usePlug(),
+    part = plug.protected,
+    byName = useKnown(part?.offer)?.byName === true,
+    isByHand = (text: string): boolean => !byName || /^0x/i.test(text.trim()),
+    known = useKnown(byName ? plug.pay?.people : undefined) ?? [],
+    [typed, setTyped] = useState(''),
+    [name, setName] = useState(''),
+    [busy, setBusy] = useState(false),
+    [said, say] = useState<Refused | null>(null),
+    /** With what they called them when they asked. */
+    [odd, ask] = useState<{ found: Found; called: string } | null>(null),
+    list = useRef(all),
+    byHand = isByHand(typed),
+    bare = typed.trim().replace(/^@/, '').toLowerCase(),
+    near =
+      byHand || !bare
+        ? []
+        : known
+            .filter(
+              ({ handle, noWallet }) => !noWallet && handle.toLowerCase().startsWith(bare) && !all.some((one) => one.name === `@${handle}`),
+            )
+            .slice(0, 3);
+  useEffect(() => void (list.current = all));
+  const type = (text: string): void => {
+    setTyped(text);
+    // What nobody sees any more names nobody.
+    if (!isByHand(text)) setName('');
+    say(null);
+    ask(null);
+  };
+  const put = ({ who }: Found, called: string): void => {
+    // Whatever was taken off or added while the name was looked up stays so.
+    const now = list.current;
+    if (now.some((one) => one.address.toLowerCase() === who.address.toLowerCase()))
+      return say({ refused: 'next.twice', words: `${who.name ?? short(who.address)} stands here already.` });
+    if (now.length >= most) return;
+    set([...now, { address: who.address, name: called || who.name }]);
+    type('');
+    setName('');
+  };
+  const add = async (text = typed): Promise<void> => {
+    if (!part || busy || !text.trim()) return;
+    // Their own word for somebody belongs to the address it stands beside, and to nothing that is looked up.
+    const called = isByHand(text) ? name.trim() : '';
+    setBusy(true);
+    say(null);
+    const out = await part.find(text);
+    setBusy(false);
+    if ('refused' in out) say(out);
+    else if (out.odd) ask({ found: out, called });
+    else put(out, called);
+  };
+  return (
+    <div className="y-rows k-friends">
+      {all.map((one) => (
+        <div className="y-row" key={one.address}>
+          <Mark of="person" />
+          <span className="name">
+            {one.name ?? 'No name'}
+            <small title={one.address}>{short(one.address)}</small>
+          </span>
+          <button
+            type="button"
+            className="k-off"
+            aria-label={`Take ${one.name ?? one.address} off`}
+            onClick={() => set(all.filter((x) => x !== one))}
+          >
+            <Mark of="cross" />
+          </button>
+        </div>
+      ))}
+      {all.length >= most ? null : (
+        <>
+          <form
+            className="k-add"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void add();
+            }}
+          >
+            <input
+              value={typed}
+              onChange={(e) => type(e.target.value)}
+              placeholder={byName ? '@name, or 0x…' : 'Their wallet, 0x…'}
+              aria-label={`${most === 1 ? 'Your heir' : 'A friend'}: ${byName ? 'their @name or ' : ''}the address of their wallet`}
+              autoCapitalize="none"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            {byHand ? (
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="What you call them"
+                aria-label={most === 1 ? 'What you call your heir' : 'What you call them'}
+                maxLength={40}
+              />
+            ) : null}
+            <Press quiet small off={busy} press={() => void add()}>
+              {busy ? 'Looking…' : 'Add'}
+            </Press>
+            {/* Without one the phone's own Go key does nothing. */}
+            <input type="submit" hidden />
+          </form>
+          {near.length ? (
+            <div className="k-near">
+              {near.map(({ handle }) => (
+                <Press key={handle} quiet small off={busy} press={() => void add(`@${handle}`)}>
+                  @{handle}
+                </Press>
+              ))}
+            </div>
+          ) : null}
+          {said ? <Heard of={said} /> : null}
+          {odd ? (
+            <>
+              <p className="y-wrong" role="alert">
+                {odd.found.odd} Their wallet is {short(odd.found.who.address)}.
+              </p>
+              <Press quiet small press={() => put(odd.found, odd.called)}>
+                Add {odd.found.who.name}
+              </Press>
+            </>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}

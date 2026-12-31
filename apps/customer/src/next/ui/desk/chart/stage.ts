@@ -13,7 +13,20 @@ import { boxOf, pointOf, rollOf, sharpOf } from '../../../base/size.ts';
 import type { Candle, Dec, Draft, Fill, Known, Level, Market, MarketId, Order, Plug, Position, Quote, Time } from '../../../plug.ts';
 import type { Hands, Held } from '../parts.ts';
 import { corner, face, plotInk as ink, thin } from '../look/chart.ts';
-import { type Drawing, type Grip, type Shape, type Spot, Steps, grips, moved, planned, spotsOf } from './drawings.ts';
+import {
+  type Drawing,
+  type Grip,
+  type Shape,
+  type Drawings,
+  type Spot,
+  did,
+  grips,
+  moved,
+  newId,
+  planned,
+  spotsOf,
+  stepFrom,
+} from './drawings.ts';
 import { Feed } from './feed.ts';
 import { type Drawn, Slot, rest, wake } from './loop.ts';
 import type { Wait, WaitLook } from '../../../plug/waits.ts';
@@ -70,7 +83,9 @@ export interface Ears {
   hands: Hands;
   say(words: string): void;
   menu(x: number, y: number, price: Dec, mark: Mark | null, drawing: Drawing | null): void;
-  drawn(next: readonly Drawing[]): void;
+  drawn(next: Drawings): void;
+  /** What stands by now, with what another tab drew on this market. */
+  latest?(): Drawings;
   /** A shape was finished, or the person gave up. */
   tool(next: Shape | null): void;
   write(drawing: Drawing): void;
@@ -93,22 +108,26 @@ const GAP = 23;
 const LANDS = 950;
 const wordWidth = new Map<string, number>();
 const val = <T>(k: { is: string; value?: T }): T | undefined => (k.is === 'known' || k.is === 'old' ? k.value : undefined);
-/** Index immutable fills arrays once by market so mounting 3–4 charts never scans 10,000 fills per chart. */
-const fillsIndex = new WeakMap<readonly Fill[], Map<MarketId, Fill[]>>();
-function fillsForMarket(all: readonly Fill[] | undefined, market: MarketId): readonly Fill[] {
-  if (!all || all.length === 0) return [];
-  let byMarket = fillsIndex.get(all);
-  if (!byMarket) {
-    byMarket = new Map();
-    for (const f of all) {
-      const list = byMarket.get(f.market);
-      if (list) list.push(f);
-      else byMarket.set(f.market, [f]);
+/** Reads an immutable list once and keeps it by market, so that 3–4 charts never scan 10,000 fills or 1,000 orders each. */
+function indexByMarket<T extends { market: MarketId }>(): (all: readonly T[] | undefined, market: MarketId) => readonly T[] {
+  const index = new WeakMap<readonly T[], Map<MarketId, T[]>>();
+  return (all, market) => {
+    if (!all || all.length === 0) return [];
+    let byMarket = index.get(all);
+    if (!byMarket) {
+      byMarket = new Map();
+      for (const one of all) {
+        const list = byMarket.get(one.market);
+        if (list) list.push(one);
+        else byMarket.set(one.market, [one]);
+      }
+      index.set(all, byMarket);
     }
-    fillsIndex.set(all, byMarket);
-  }
-  return byMarket.get(market) ?? [];
+    return byMarket.get(market) ?? [];
+  };
 }
+const fillsForMarket = indexByMarket<Fill>(),
+  ordersForMarket = indexByMarket<Order>();
 const feedState = (is: Feed['state'], at: Time, why: string): Known<null> =>
   is === 'known' || is === 'old' ? { is, value: null, at } : is === 'unknown' ? { is, why } : { is: 'loading' };
 interface Shown extends Mark {
@@ -222,7 +241,6 @@ export class Stage implements Drawn {
   private drag: { mark: Mark; from: Dec; to: Dec; y: number; moved: boolean; move: Held['move'] | undefined } | null = null;
 
   drawings: readonly Drawing[] = [];
-  private readonly steps = new Steps<readonly Drawing[]>();
   private tool: Shape | null = null;
   private making: Drawing | null = null;
   private pencil: { grip: Grip; from: Spot; first: Drawing; now: Drawing } | null = null;
@@ -266,9 +284,23 @@ export class Stage implements Drawn {
     };
     const quote = plug.quote(market.id);
     follow(quote, () => {
-      const q = quote.read();
+      const q = quote.read(),
+        previous = this.fresh ? this.quote : undefined;
       this.quote = val(q);
       this.fresh = q.is === 'known';
+      // The chart follows the last trade. Keep every new mark for the next drag, but a mark or bid
+      // changing alone draws nothing on a current candle. The candle feed and the countdown wake it separately.
+      if (
+        this.quote?.last &&
+        previous?.last === this.quote.last &&
+        previous.high24h === this.quote.high24h &&
+        previous.low24h === this.quote.low24h &&
+        this.feed.state === 'known' &&
+        this.current &&
+        this.reading.read().candle?.c === this.lastPrice() &&
+        !this.drag
+      )
+        return;
       const now = this.stands?.at;
       if (this.fresh && now && this.feed.ahead(Number(now), Date.now())) this.takeFeed();
       this.remark();
@@ -286,7 +318,7 @@ export class Stage implements Drawn {
     follow(plug.positions, mine);
     this.ends.push(onAwake(mine));
     follow(plug.orders, () => {
-      this.mine = { ...this.mine, orders: (val(plug.orders.read()) ?? []).filter((o) => o.market === market.id) };
+      this.mine = { ...this.mine, orders: ordersForMarket(val(plug.orders.read()), market.id) };
       this.remark();
     });
     follow(plug.fills, () => {
@@ -415,6 +447,19 @@ export class Stage implements Drawn {
   change(next: Setup): void {
     const was = this.setup;
     this.setup = next;
+    if (next.iv !== was.iv) {
+      // The next feed may stay empty. Even a full one can have the same time, close, volume and revision as the last.
+      if (this.shown.length) for (let i = 0; i < this.ink.length; i++) this.begin(i);
+      this.shown = [];
+      this.hover = null;
+      this.kept = null;
+      this.labels = [];
+      this.card.set(null);
+      this.lanes.set([]);
+      this.reading.set({ place: 0, candle: null, chosen: false });
+      this.lengthBefore = 0;
+      this.firstBefore = 0;
+    }
     this.seen = -1;
     this.worked.clear();
     if (!this.attached) {
@@ -424,8 +469,6 @@ export class Stage implements Drawn {
         this.bar = this.barTo = FIRST;
         this.anchor = null;
         this.follow = true;
-        this.lengthBefore = 0;
-        this.firstBefore = 0;
       }
       if (next.scale !== was.scale) {
         this.manual = null;
@@ -492,6 +535,10 @@ export class Stage implements Drawn {
     if (this.quote && !this.quote.last) this.remark();
     if (whole) this.redraw();
     else this.lay('live');
+  }
+  /** A chart whose feed already has bars can draw alongside its controls. An outstanding request still uses the normal frame loop. */
+  showReady(): void {
+    if (this.attached && !this.shown.length && this.feed.list.length && !this.ears.beside?.()) this.frame(this.win.performance.now());
   }
   private lengthBefore = 0;
   private firstBefore: Time = 0;
@@ -717,10 +764,11 @@ export class Stage implements Drawn {
     this.last = now;
     const dpr = sharpOf(this.host.ownerDocument.defaultView ?? window);
     if (this.needMeasure || dpr !== this.dpr) {
-      // Measured until its box stands: a glide ends without a word from the ResizeObserver.
+      // Its box stands nowhere yet: a glide ends without a word from the ResizeObserver, so it is measured once now and again when the box stands.
       const glides = !!this.host.closest('.box')?.getAnimations?.().length;
-      this.needMeasure = glides;
-      this.measure(glides);
+      if (!glides || !this.glides || this.host.clientWidth !== this.w || this.host.clientHeight !== this.h || dpr !== this.dpr)
+        this.measure(glides);
+      this.needMeasure = this.glides = glides;
     } else {
       this.updateGutter();
     }
@@ -735,8 +783,9 @@ export class Stage implements Drawn {
       else more = true;
       this.back = this.live = this.over = true;
     }
-    // Before somebody sees the page nothing walks to its place: it stands there.
-    const still = this.ears.still || opensAhead();
+    // Before somebody sees the page nothing walks to its place: it stands there. Nor while its box is on the way: one thing moves, and is drawn once.
+    // Keep the latest prices visible while typing in Search. Skip the in-between frames on the desk behind it.
+    const still = this.ears.still || this.glides || opensAhead() || !!this.host.ownerDocument.activeElement?.closest('dialog.ink[open]');
     const near = (ms: number) => (still ? 1 : 1 - Math.exp(-passed / ms));
     if (this.bar !== this.barTo) {
       const next = this.bar * (this.barTo / this.bar) ** near(45);
@@ -828,6 +877,8 @@ export class Stage implements Drawn {
   private dx = 0;
   private dy = 0;
   private needMeasure = true;
+  /** Its box was on the way at the last picture. */
+  private glides = false;
   private gutterKey = '';
   private updateGutter(): void {
     const last = this.stands?.at ?? (this.feed.list.length ? this.exact(this.feed.list.at(-1)?.c ?? 1) : '1');
@@ -842,7 +893,17 @@ export class Stage implements Drawn {
     );
   }
   /** `glides`: its box is on the way to its place (`glide`), and the browser shows it moved and stretched. Only its own pixels say its size. */
-  private measure(glides: boolean): void {
+  private measure(moves: boolean): void {
+    // The same where the whole desk is shown smaller, or grows out of that (`ui/around/grow.ts`). Nobody says when it stands, so the next picture asks again.
+    const desk = this.host.closest('.summit'),
+      small = !!desk && (desk.classList.contains('in-around') || !!desk.getAnimations?.().length),
+      glides = moves || small;
+    if (small)
+      this.win.requestAnimationFrame(() => {
+        if (!this.attached) return;
+        this.needMeasure = true;
+        wake(this, this.win);
+      });
     const w = this.host.clientWidth,
       h = this.host.clientHeight,
       d = sharpOf(this.host.ownerDocument.defaultView ?? window);
@@ -2148,7 +2209,17 @@ export class Stage implements Drawn {
     const was = this.reading.read(),
       last = place === this.shown.length - 1;
     const c = last && this.setup.style !== 'heikin' ? this.lastTrue() : (this.shown[place] ?? null);
-    if (was.place !== place || was.chosen !== chosen || was.candle?.c !== c?.c || was.candle?.v !== c?.v || was.candle?.t !== c?.t)
+    const prev = was.candle;
+    if (
+      was.place !== place ||
+      was.chosen !== chosen ||
+      prev?.t !== c?.t ||
+      !Object.is(prev?.c, c?.c) ||
+      !Object.is(prev?.v, c?.v) ||
+      !Object.is(prev?.o, c?.o) ||
+      !Object.is(prev?.h, c?.h) ||
+      !Object.is(prev?.l, c?.l)
+    )
       this.reading.set({ place, candle: c, chosen });
   }
   private lastTrue(): Candle | null {
@@ -2512,7 +2583,7 @@ export class Stage implements Drawn {
     else if (h.what === 'pencil') {
       const k = this.pencil;
       this.pencil = null;
-      if (k && h.moved) this.keep(this.drawings.map((d) => (d.id === k.now.id ? k.now : d)));
+      if (k && h.moved) this.keep((all) => all.map((d) => (d.id === k.now.id ? { ...d, at: k.now.at } : d)));
       else if (k?.first.shape === 'text') this.ears.write(k.first);
     } else if (h.what === 'draw') {
       // Pulled in one go, or set point by point: both work.
@@ -2698,17 +2769,22 @@ export class Stage implements Drawn {
               : 'crosshair';
   }
 
+  /** Give the keyboard back to this chart when a drawing control goes away. */
+  focus(): void {
+    this.sheets[2]?.focus({ preventScroll: true });
+  }
+
   /** Walks the candles and the prices by keyboard. True when the key was ours. */
   key(e: { key: string; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }): boolean {
-    const n = this.shown.length;
-    if (!n) return false;
     const command = e.metaKey || e.ctrlKey;
     if (command && e.key.toLowerCase() === 'z') {
-      const next = e.shiftKey ? this.steps.redo(this.drawings) : this.steps.undo(this.drawings);
+      this.catchUp();
+      const next = stepFrom(this.drawings, e.shiftKey ? 'ahead' : 'back');
       if (next) this.ears.drawn(next);
       return !!next; // nothing drawn: the key belongs to the desk
     }
-    if (command) return false;
+    const n = this.shown.length;
+    if (command || !n) return false;
     const many = e.shiftKey ? 10 : 1,
       now = this.reading.read(),
       at = this.keys || now.chosen ? now.place : n - 1;
@@ -2780,12 +2856,12 @@ export class Stage implements Drawn {
       else this.making = { ...this.grown(this.making, at), at: [...this.grown(this.making, at).at, at] };
       return;
     }
-    const id = `${Date.now().toString(36)}${Math.floor((performance.now() * 1000) % 46656).toString(36)}`;
+    const id = newId();
     if (shape === 'long' || shape === 'short') {
       const r = this.range as Range;
       this.keep(
-        [
-          ...this.drawings,
+        (all) => [
+          ...all,
           {
             id,
             shape,
@@ -2797,7 +2873,7 @@ export class Stage implements Drawn {
       this.ears.tool(null);
     } else if (spotsOf(shape) === 1) {
       const d = { id, shape, at: [at] };
-      this.keep([...this.drawings, d], id);
+      this.keep((all) => [...all, d], id);
       this.ears.tool(null);
       if (shape === 'text') this.ears.write(d);
     } else this.making = { id, shape, at: [at, at] };
@@ -2810,28 +2886,43 @@ export class Stage implements Drawn {
       return;
     }
     this.making = null;
-    this.keep([...this.drawings, d], d.id);
+    this.keep((all) => [...all, d], d.id);
     this.ears.tool(null);
   }
-  private keep(next: readonly Drawing[], picked?: string): void {
-    this.steps.did(this.drawings);
+  /** Every change is made to what stands by now, never to what this page read first: another tab may have drawn since. */
+  private catchUp(): void {
+    const now = this.ears.latest?.();
+    if (now && now !== this.drawings) this.draw(now);
+  }
+  private keep(change: (all: Drawings) => Drawings, picked?: string): void {
+    this.catchUp();
+    const next = change(this.drawings);
+    // Nothing changed: no step that Undo would have to go back over.
+    if (sameKnown({ is: 'known', value: next, at: 0 }, { is: 'known', value: this.drawings, at: 0 })) return this.draw(this.drawings);
+    did(this.drawings, next);
     if (picked) this.picked.set(picked);
     this.draw(next);
     this.ears.drawn(next);
   }
   alter(id: string, what: Partial<Drawing>): void {
-    this.keep(this.drawings.map((d) => (d.id === id ? { ...d, ...what } : d)));
+    this.keep((all) => all.map((d) => (d.id === id ? { ...d, ...what } : d)));
   }
   drop(id = this.picked.read()): boolean {
     if (!id) return false;
     this.picked.set(null);
-    this.keep(this.drawings.filter((d) => d.id !== id));
+    this.keep((all) => all.filter((d) => d.id !== id));
     return true;
+  }
+  dropAll(): void {
+    const seen = new Set(this.drawings.map((d) => d.id));
+    if (!seen.size) return;
+    this.picked.set(null);
+    this.keep((all) => all.filter((d) => !seen.has(d.id)));
   }
   /** A level at an exact price. */
   level(price: Dec): void {
-    const id = `${Date.now().toString(36)}l`;
-    this.keep([...this.drawings, { id, shape: 'level', at: [{ t: this.feed.list.at(-1)?.t ?? Date.now(), p: toPixel(price) }] }], id);
+    const id = newId();
+    this.keep((all) => [...all, { id, shape: 'level', at: [{ t: this.feed.list.at(-1)?.t ?? Date.now(), p: toPixel(price) }] }], id);
   }
   /** The prices on the screen, from the lowest to the highest. */
   shows(): [number, number] {
@@ -2843,10 +2934,10 @@ export class Stage implements Drawn {
     if (!d || !r) return;
     const again = {
       ...d,
-      id: `${id}+${this.drawings.length}`,
+      id: newId(),
       at: d.at.map((a) => ({ t: a.t, p: Number(this.exact(a.p + (r.hi - r.lo) * 0.05)) })),
     };
-    this.keep([...this.drawings, again], again.id);
+    this.keep((all) => [...all, again], again.id);
   }
   undo = (): void => void this.key({ key: 'z', metaKey: true, ctrlKey: false, shiftKey: false });
   /** The candles that are on the screen now, for a chart that is read and not seen. */

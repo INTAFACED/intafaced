@@ -1,14 +1,17 @@
 /**
  * "On a bad day" (`day`): reuses the person's own limits (`live/rest/rules.ts` / `plug/rest.ts`).
  *
- * - Says calmly when the person's own daily loss limit is reached (with `[OK]`, quiet until tomorrow).
+ * - Says calmly when the person's own daily loss limit is reached (with `[OK]`, quiet until that day is over).
  * - Offers a daily loss limit ONCE on a losing day, with a sensible exact figure already filled in.
+ * - Once a day has lost more than that limit, says what it lost and offers the limit from the next day on, on each such day.
  * - Closing always works: never speaks against a closing, protective, or cancelling draft.
  * - Completely silent for calm accounts.
  */
+import { wholeOf } from '../../base/aside.ts';
 import { suggestDayLimit } from '../../base/day-limit.ts';
 import { abs, add, cmp, div, isDec, round, sign } from '../../base/dec.ts';
 import { clock, money } from '../../base/format.ts';
+import { opensAt } from '../../base/reviews.ts';
 import type { Dec, Draft, Known, Time } from '../../plug.ts';
 import type { Facts, Line } from '../../plug/lines.ts';
 import type { Rules } from '../../plug/rest.ts';
@@ -40,6 +43,9 @@ function usd(amount: Dec): string {
   const whole = round(up, 0, 'floor') === round(up, 0, 'ceil');
   return `$${money(up, { places: whole ? 0 : 2 })}`;
 }
+
+/** What was lost has happened, so it is rounded the ordinary way (`base/dollars.ts`), as "in 24h" beside it is. Only a limit is rounded up. */
+const cents = (lost: Dec): Dec => round(abs(lost), 2, 'half-up');
 
 /** Closing, protecting, or cancelling always works and is never slowed or scolded by a daily limit line. */
 const isWayOut = (draft: Draft | null | undefined): boolean =>
@@ -83,7 +89,7 @@ function isBadDay(lost: Dec, equity: Dec): boolean {
 /**
  * Pure speaker for "On a bad day" (`day`).
  * - Calmly tells the person when their own daily loss limit is reached (with `[OK]`).
- * - Offers a daily loss limit once on a losing day when none is set yet.
+ * - Offers a daily loss limit once on a losing day when none is set yet, and from the next day on once today lost more than that.
  * - Completely silent when calm, watching, or closing.
  */
 export function day(facts: Facts): Line | null {
@@ -130,17 +136,18 @@ export function day(facts: Facts): Line | null {
 
     const shownLoss = reachedByLoss ? lost : limit.most;
     const when = sinceOf(rules.today, facts.now);
+    const again = opensAt(until, facts.now);
     if (sign(shownLoss) <= 0) return null;
 
     const words = reachedByLoss
-      ? cmp(lost, limit.most) === 0
+      ? cmp(cents(lost), limit.most) <= 0
         ? limit.hard
-          ? `Lost ${usd(lost)} ${when}, the limit you set. No new trades until tomorrow.`
-          : `Lost ${usd(lost)} ${when}, the limit you set. Closing still works.`
+          ? `Lost ${usd(cents(lost))} ${when}, the limit you set. No new trades until ${again}.`
+          : `Lost ${usd(cents(lost))} ${when}, the limit you set. Closing still works.`
         : limit.hard
-          ? `Lost ${usd(lost)} ${when}, past the ${usd(limit.most)} limit you set. No new trades until tomorrow.`
-          : `Lost ${usd(lost)} ${when}, past the ${usd(limit.most)} limit you set. Closing still works.`
-      : `Reached the ${usd(limit.most)} limit you set today. No new trades until tomorrow.`;
+          ? `Lost ${usd(cents(lost))} ${when}, past the ${usd(limit.most)} limit you set. No new trades until ${again}.`
+          : `Lost ${usd(cents(lost))} ${when}, past the ${usd(limit.most)} limit you set. Closing still works.`
+      : `Reached the ${usd(limit.most)} limit you set today. No new trades until ${again}.`;
 
     return {
       id: `day:reached:${dayKey}`,
@@ -159,31 +166,38 @@ export function day(facts: Facts): Line | null {
   }
 
   // 2. No daily limit is set yet (and none is pending): offer one ONCE on a genuinely losing day.
-  if (rules.dayLoss.coming !== null || facts.dayLimitOffered) return null;
+  if (rules.dayLoss.coming !== null) return null;
 
   const account = val(facts.account);
-  if (!account || account.unread?.includes('equity') || !isDec(account.equity) || sign(account.equity) <= 0) return null;
+  // Of all that is there. Where each list of markets has money of its own and one of them can't be read, nobody knows it, and nothing is offered.
+  const worth = account && wholeOf(account).equity;
+  if (worth === null || !isDec(worth)) return null;
 
   // Only the sum that the limit itself goes by. What is open in all, or the last 24 hours, are other sums, and neither is what today cost.
   const lostToday = rules.today.lost;
-  if (lostToday === null || !isDec(lostToday) || !isBadDay(lostToday, account.equity)) return null;
+  if (lostToday === null || !isDec(lostToday)) return null;
+  // The worst day of all leaves nothing: then a limit is measured by what there was before it.
+  const had = sign(worth) > 0 ? worth : add(worth, lostToday);
+  if (sign(had) <= 0 || !isBadDay(lostToday, had)) return null;
 
   const safeReserved = safeMoneyOf(facts);
   if (safeReserved === null) return null;
 
-  const suggested = suggestDayLimit(account.equity, safeReserved);
-  // One that is passed already would stop every new trade the moment it is set, and the button doesn't say that.
-  if (suggested === null || cmp(lostToday, suggested) >= 0) return null;
+  const suggested = suggestDayLimit(had, safeReserved);
+  if (suggested === null) return null;
+  // One that is passed already would stop every new trade the moment it is set. So it counts from the next day, and today is only told.
+  const passed = cmp(lostToday, suggested) >= 0;
+  if (!passed && facts.dayLimitOffered) return null;
 
   const until = Number.isFinite(rules.today.until) && rules.today.until > facts.now ? rules.today.until : nextUtcDay(facts.now);
 
   return {
-    id: 'day:offer',
+    id: passed ? `day:lost:${dayKey}` : 'day:offer',
     moment: 'day',
     urgency: 'day-limit',
-    words: `You’ve lost ${usd(lostToday)} ${sinceOf(rules.today, facts.now)} with no daily limit.`,
-    button: `Set ${usd(suggested)} limit`,
-    press: { open: 'day-limit', most: suggested },
+    words: `You’ve lost ${usd(cents(lostToday))} ${sinceOf(rules.today, facts.now)} with no daily limit.`,
+    button: `Set ${usd(suggested)} limit${passed ? ` from ${opensAt(until, facts.now)}` : ''}`,
+    press: { open: 'day-limit', most: suggested, ...(passed ? { from: 'tomorrow' as const } : {}) },
     stake: lostToday,
     until,
     figures: [

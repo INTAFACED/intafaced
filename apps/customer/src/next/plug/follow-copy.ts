@@ -1,0 +1,62 @@
+/**
+ * A trader followed with practice money: `plug.follow.copies`. Our service for traders says what they did, and one of our strategies' own runs trades
+ * it, on an account of the person's own and inside the limits of the answer they said yes to. Absent: nobody can be followed here.
+ */
+import type { Dec, Live, Time } from '../plug.ts';
+import type { AloneAnswer, AloneHeld, AloneStarted, AloneStep } from './alone.ts';
+import type { FollowAnswer, FollowLook, FollowTerms } from './follow.ts';
+
+/** What they were shown and said yes to. It counts for this one answer, with its money, its limits and its delay. */
+export interface CopyAsk {
+  /** Its own number, made when the form was opened: the same press again goes on and begins nothing twice. */
+  readonly id: string;
+  readonly look: FollowLook;
+  readonly yes: { readonly verdict: FollowAnswer['verdict']; readonly few: boolean };
+}
+export interface FollowCopy {
+  readonly id: string;
+  /** Whom it follows. */
+  readonly address: string;
+  /** What they said yes to. */
+  readonly terms: FollowTerms;
+  /** `waiting`: for their wallet. `over`: it never trades again. */
+  readonly state: 'waiting' | 'running' | 'over';
+  /** It is over and what it held is still being closed. */
+  readonly closing: boolean;
+  /** Null: it can't be read right now, which doesn't mean that nothing is open. */
+  readonly holds: readonly AloneHeld[] | null;
+  /** With what is open at the price of now, its fees and its funding. Null: not known right now. */
+  readonly made: { readonly total: Dec; readonly worth: Dec } | null;
+  readonly began: Time | null;
+  readonly ended: Time | null;
+  /** Why it is over, in a sentence. */
+  readonly why: string | null;
+  /** Up to when the trader's trades are known. When that is old, it opens nothing. Null: they weren't read yet. */
+  readonly asOf: Time | null;
+}
+/** What the page would have said about the same days, and what the copy really did. The reasons add up to `byCopy - byPage`, the largest first. */
+export type CopyBeside =
+  | { readonly is: 'reading' }
+  | { readonly is: 'cannot'; readonly why: string }
+  | {
+      readonly is: 'ready';
+      readonly from: Time;
+      readonly until: Time;
+      readonly byPage: Dec;
+      readonly byCopy: Dec;
+      readonly reasons: readonly { readonly words: string; readonly amount: Dec }[];
+    };
+
+export interface FollowCopies {
+  /** Whether one can begin here now. What runs already can be watched and stopped in any case. */
+  readonly may: Live<boolean>;
+  /** This person's own, the newest first. */
+  readonly all: Live<readonly FollowCopy[]>;
+  beside(id: string): Live<CopyBeside>;
+  /** The number of one that was begun with this answer and doesn't trade yet. Null: there is none. */
+  begun(look: string): string | null;
+  /** One signature after the other. `step`: which one the wallet is asked for now. */
+  start(ask: CopyAsk, step: (now: AloneStep) => void): Promise<AloneStarted>;
+  /** Ends it for good and closes what it holds. */
+  stop(id: string): Promise<AloneAnswer>;
+}

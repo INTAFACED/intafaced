@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Danger, Market, Position } from '../../plug.ts';
 import type { Facts } from '../../plug/lines.ts';
+import type { Walk } from '../../plug/waits.ts';
 import { isValidLine } from '../../base/one-line.ts';
+import { behindEach } from '../../base/aside.ts';
+import { unprotected } from '../../base/command/questions.ts';
 import { leave, leaveComes } from './leave.ts';
 
 const MORNING = Date.UTC(2026, 11, 26, 9, 15, 0);
@@ -125,7 +128,59 @@ describe('leave ("Before you go")', () => {
     });
     const unread = 'Your BTC trade has no auto-sell on drops. What a bad move would cost can’t be read right now.';
     expect(said({ account: { is: 'unknown', why: 'TEST' } })).toMatchObject({ words: unread, stake: '0', unread: true });
-    expect(said(holds({ unread: ['equity'] }))).toMatchObject({ words: unread, stake: '0', unread: true });
+    expect(said(holds({ equity: null }))).toMatchObject({ words: unread, stake: '0', unread: true });
+  });
+
+  describe('a trade in a list of markets that has money of its own', () => {
+    const market = 'xyz:TSLA-PERP';
+    const pos = makePosition({ market, size: '0.0652', mark: '50000', value: '3260', liquidation: '42000', room: '0.16' });
+    const worstDay = { [market]: { down: '0.2107', up: '0.2' } };
+    const list = (name: string, equity: string | null) => ({ list: name, equity, free: null, marginUsed: null, rate: '1' });
+    const holding = (own: string | null) => ({
+      equity: '10000',
+      free: null,
+      withdrawable: '0',
+      marginUsed: '0',
+      openProfit: '0',
+      together: { equity: null, free: null, marginUsed: null, lists: [list('', '10000'), list('xyz', own)] },
+    });
+
+    // Catches: a loss of $687 for a trade whose list holds $120, because only the exchange's own list was looked at.
+    it('is counted with the money of that list, and named without a loss where that is not known', () => {
+      const said = (own: string | null) => {
+        const account = { is: 'known', at: MORNING, value: holding(own) } as const;
+        const line = leave(baseFacts({ account, positions: { is: 'known', at: MORNING, value: [pos] }, worstDay }))!;
+        return [line.words, line.stake];
+      };
+      expect(said('120')).toEqual(['TSLA’s worst day this year would close your trade, costing up to $120.', '120']);
+      expect(said('900')).toEqual(['TSLA’s worst day this year would close your trade, costing $687.', '687']);
+      expect(said(null)).toEqual(['Your TSLA trade has no auto-sell on drops. What a bad move would cost can’t be read right now.', '0']);
+    });
+    it('costs the same in the search', () => {
+      const cost = (own: string | null) => {
+        const backingEquity = behindEach(holding(own), [pos]);
+        return unprotected(market, { now: MORNING, equity: '10000', positions: [pos], worstDay, backingEquity })!.cost;
+      };
+      expect(['120', '900', null].map(cost)).toEqual(['120', '687', null]);
+    });
+  });
+
+  // Catches: "costing up to $3,402" beside a trade that has $402 of them set aside for itself.
+  it('ends the loss of a trade on shared money at what the isolated ones leave: 3,402 − 402 = 3,000', () => {
+    const pos = makePosition({ value: '29857.96', size: '0.3317551' });
+    const alone = makePosition({ market: 'ETH-PERP', marginMode: 'isolated', margin: '402', liquidation: null, room: null });
+    const line = leave(
+      baseFacts({
+        account: {
+          is: 'known',
+          at: MORNING,
+          value: { equity: '3402', free: '0', withdrawable: '0', marginUsed: '402', openProfit: '0' },
+        },
+        positions: { is: 'known', at: MORNING, value: [pos, alone] },
+        worstDay: { 'BTC-PERP': { down: '0.2443', up: '0.2' } },
+      }),
+    );
+    expect(line).toMatchObject({ words: 'BTC’s worst day this year would close your trade, costing up to $3,000.', stake: '3000' });
   });
 
   it('speaks at any hour (morning, noon, night) using the coin worst day this year, capped at max real loss', () => {
@@ -344,6 +399,26 @@ describe('leave ("Before you go")', () => {
       }),
     );
     expect(quiet).toBeNull();
+
+    // Catches: a waiting order that nobody hears of any more, because the trade beside it is named first and kept quiet here.
+    const cancel = { do: 'cancel', market: 'ETH-PERP', orders: ['7'] } as const;
+    const other = {
+      is: 'not yet',
+      words: 'Not yet',
+      line: 'An order for ETH waits and can open something while you’re away.',
+      fix: cancel,
+    } as const;
+    const bare = { is: 'not yet', words: 'Not yet', line: 'Your BTC trade has no auto-sell.', fix: null, bare: ['BTC-PERP'] } as const;
+    const beside = (walk: Walk) =>
+      leave(
+        baseFacts({
+          positions: { is: 'known', at: MORNING, value: [safeBare] },
+          walk: { is: 'known', at: MORNING, value: walk },
+          worstDay: { 'BTC-PERP': { down: '0.2107', up: '0.18' } },
+        }),
+      );
+    expect(beside(bare)).toBeNull();
+    expect(beside({ ...bare, other })).toMatchObject({ words: other.line, press: cancel });
 
     // Also stays silent when walk has no fix (e.g. closed market) for that silenced bare trade.
     expect(

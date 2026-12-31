@@ -390,15 +390,13 @@ export class OutreachCrm {
       const items = rows.slice(0, input.limit).map((r) => crmOpportunitySchema.parse(r.record));
       const last = items.at(-1);
       const contactIds = [...new Set(items.map((item) => item.contactId))];
-      const contactRows = contactIds.length
-        ? await tx`SELECT record FROM ops.crm_contacts WHERE id = ANY(${tx.array(contactIds)}::uuid[])`
-        : [];
+      const contactRows = contactIds.length ? await tx`SELECT record FROM ops.crm_contacts WHERE id = ANY(${contactIds}::uuid[])` : [];
       const aliasRows =
         input.query && items.length
           ? await tx`SELECT DISTINCT ON (o.id) o.id AS opportunity_id,ac.record->>'name' AS name
             FROM ops.crm_opportunities o JOIN ops.crm_contacts c ON c.id=o.contact_id
             JOIN ops.crm_contact_aliases al ON al.canonical_contact_id=o.contact_id JOIN ops.crm_contacts ac ON ac.id=al.contact_id
-            WHERE o.id = ANY(${tx.array(items.map((item) => item.id))}::uuid[])
+            WHERE o.id = ANY(${items.map((item) => item.id)}::uuid[])
             AND NOT (strpos(lower(c.record->>'name'),lower(${input.query}))>0 OR strpos(lower(c.record->>'email'),lower(${input.query}))>0)
             AND NOT EXISTS(SELECT 1 FROM ops.crm_erasure_intents e WHERE ac.id = ANY(e.contact_ids))
             AND (strpos(lower(ac.record->>'name'),lower(${input.query}))>0 OR strpos(lower(ac.record->>'email'),lower(${input.query}))>0)

@@ -4,7 +4,7 @@ The exchange behind the beta's play-money trading: it takes orders signed by a p
 at the real market's live public prices (project-state decision PR #5418). It stands behind the same adapter as Hyperliquid's
 test network, so the app and `svc-trade` work with it as with any outside exchange.
 
-- **Play money only** (project-state decision PR #5418). Every person starts once with the amount its caller sets. Nothing here
+- **Play money only** (project-state decision PR #5418). Every account starts once, with the amount its caller sets or a larger one the person chose. Nothing here
   ever reaches our ledger, and the server listens on this machine only.
 - **Dollars go to a wallet and back, on a TEST chain only.** `src/moves.ts` takes them off the account the moment a withdrawal is
   signed, and gives them back if they can't be paid. `@intafaced/venue-sim` watches the chain and pays, and it accepts only an
@@ -47,8 +47,29 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
     sides, so one exact fill would tell whose account it is. For the same reason its orders carry only the day they were placed.
 - **It is no order book.** A person meets only the real book and the real trades, which `@intafaced/market-reader` reads.
   They never meet another person, and nothing they do shows in the prices anybody sees.
+- **Somebody who lost it all begins again** (`src/runs.ts`). A fresh start opens another account behind the same address,
+  with a `start:practice` entry of its own in whole dollars. The one before is kept whole and can be brought back. No dollar goes from one to the other.
+  - The turn is the key: which account stands there, and since when. A second press, another tab or a call sent again finds another turn and does nothing.
+  - Nothing is left behind: with an open position, a waiting order, money on its way or an unpaid hour of funding, the account stays where it is.
+  - What was signed for the account before never reaches the next one.
+  - **A deposit names the account it was confirmed for** (`withDepositAccount` in `@intafaced/venue-contracts`): 32 bytes behind the transfer, signed
+    with it. It is credited to that one wherever it is by then, once, also after a stop in between. One that is set aside gets it as it lies there,
+    and can be brought back from then on even if nobody had used it. A number that isn't the payer's own is credited nowhere, and their list says so.
+    Only the wallet we made is asked for it, and only here (`namesAccount` in the route).
+  - A payment that names none belongs to the account that stood there when it was sent. So right before another account takes a place, the chain is read
+    up to that moment: what is in a block is credited first, what is sent holds the change back, and a chain that can't be read refuses it.
+- **Accounts beside the main one** (`create_sub_account`, `sub_account_transfer`), so that a strategy trades on dollars of its own. One begins with nothing.
+  What moves between the two is one write of both accounts (`changeBoth`), an `own_move:` entry on each and a profit on neither.
+  - Orders, positions, limits and trading keys of the two never mix, and only the owner's wallet moves dollars. They leave for a wallet from the main account alone.
+  - Each belongs to the account it was opened from. A fresh start or a copy waits until nothing is open beside it, and whoever goes back finds them there.
+- **More dollars while it goes on.** An account that runs can be given whole dollars on top, with positions and orders left as they are.
+  They are a `grant:n` entry: money that came in, never profit, so no result, fee or daily loss changes with them. How many it had is part of the key, so
+  two windows that saw the same account give it once.
 - **Money adds up.** An account is a chain of entries in one SQLite file. A change is worked out on a copy, written whole, and
   only then true, so a stop at any moment loses nothing. `src/adds-up.property.test.ts` replays random days and restarts.
+  `src/second-books.property.test.ts` lets many people trade through a day and compares each account with books kept by hand, which take
+  nothing from the exchange. Some of them trade at their limit or with next to nothing left, so orders are refused, debts are covered and
+  positions are closed by the exchange itself. `BOOKS_DAYS` and `BOOKS_FIRST_DAY` choose how many days of forty people, and from which on.
 - **A full hour's funding is owed from the hour on, and comes to the same whenever it is paid** (`src/owed.ts`). What it rests on is written
   down as the hour strikes: the size, the price, and on isolated margin what the position has. Until the published rate is read, every figure
   and every decision counts it with the rate the exchange expected. What closed a part of the position meanwhile is worked out again with the
@@ -56,10 +77,15 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
 - **The rates of nearly all markets come in one read** (`src/rates.ts`), out of the public statement of the exchange's own liquidity vault, which
   holds nearly every market. The few that aren't in it are read one by one, with a small share of each minute, behind everybody who waits.
 - **The real market's closed candles** lie in a file of their own beside it. It may be deleted at any time.
+- **What closes an entry closes what that entry filled** (`leftToClose` in `src/engine.ts`): its stop, its target and the exits our service
+  places for its parts (`closesEntryKey`) count together, over restarts too. One with nothing left to close leaves.
 - **No price, no fill.** When a market's live prices are away, only cancelling works there. A resting order that the price
   passed meanwhile is worked out from the real trades of that time, or stays open.
 - **The exchange's own rules** come from its public pages: tick and lot sizes, margin steps, liquidation, hourly funding, fee
-  tiers, reduce-only orders, and an entry that leaves together with its stop and target. Those two stand once the entry has
-  filled whole, and leave with it when it ends before that. Each rule says where it was read.
+  tiers and what each market charges of them, reduce-only orders, and an entry that leaves together with its stop and target. Each rule says where it was read.
+- **Practice can protect each fill itself.** For a group signed with `protectEachFill`, the stop and target stand for the open part
+  in the same write as the fill. Cancelling the unfilled remainder keeps both on what filled. A crossing closes only the part open
+  at that mark. Further fills get their own protection. Groups signed without this term still wait for the full entry while the
+  trading service covers the parts.
 - **Its signatures are its own.** They carry the name `INTAFACED Practice` and a test chain, so none of them means anything
   on the real exchange.

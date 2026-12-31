@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import { add } from '../../base/dec';
+import { shownOpenSums } from '../../base/dollars';
 import type { Draft } from '../../plug';
 import { withMoreFree, type Facts } from './facts';
 import { judgeOpen, leveragePreview } from './rules';
@@ -158,6 +160,39 @@ it.each([
   expect(order?.size).toBe(figures.size);
   // The margin is a third, rounded up. It is asked for at the worst price, and set aside as the exchange counts it.
   expect(preview).toMatchObject({ ...figures, margin, after });
+});
+
+// Catches: "All of it $6,139.67" over $6,066.54 free and $73.79 set aside, sixty-six cents apart: what a trade with its own margin pays above the mark
+// was gone from the one and still in the other (the beta, 29 December 2026).
+describe('an order with margin of its own', () => {
+  const at = { marginMode: 'isolated' } as const;
+  it.each([
+    ['long', '100.05'],
+    ['short', '99.95'],
+    // The price it gets is better than the mark.
+    ['long', '99.9'],
+    ['short', '100.1'],
+  ] as const)('a %s at %s leaves what is free and what is set aside to come to all of it', (side, price) => {
+    for (const practice of [true, false])
+      for (const x of [3, 5, 40]) {
+        const f = facts(x, { marginModes: ['isolated'], feed: { known: false } });
+        const status = { ...f.status, venue: { ...f.status.venue, practice } };
+        const { preview } = judgeOpen(open(side, '1', { ...at, size: { in: 'quote', amount: '500' } }), {
+          ...f,
+          status,
+          leverage: { ...f.leverage!, ...at },
+          best: { symbol: 'X-PERP', bid: price, ask: price },
+        } as Facts);
+        const { equity, free, marginUsed } = preview.after;
+        expect(add(free!, marginUsed!)).toBe(equity);
+        const shown = shownOpenSums(preview);
+        expect(add(shown.freeAfter!, shown.marginUsedAfter!)).toBe(shown.equityAfter);
+        // What the exchange takes from the account: the margin at the mark and what was paid above it. The fee comes out of that margin.
+        const [size, off] = [Number(preview.size), side === 'long' ? Number(price) - 100 : 100 - Number(price)];
+        expect(Number(free)).toBeCloseTo(1000 - (size * 100) / x - size * off, 9);
+        expect(Number(marginUsed)).toBeCloseTo((size * 100) / x - size * Number(price) * 0.00055, 9);
+      }
+  });
 });
 
 // Catches: a share or a warning worked out from what a cross order may use, for one with margin of its own or in another list of markets.

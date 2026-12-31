@@ -7,6 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readKernelStart } from './local-test-state.mjs';
+import { olderFiles } from './older-files.mjs';
 import { removedAtExit } from './temp-dir.test-util.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -37,6 +38,7 @@ function box() {
   put('repo/packages/db/src/index.ts', 'two');
   git('commit', '-qam', 'the next version');
   put('repo/apps/customer/dist/index.html', 'served');
+  put('repo/apps/customer/dist/assets/room-1a2b3c4d.js', 'a room of the served page');
   put('state/build-stamp.json', JSON.stringify({ head: served, repo: at('repo') }));
   try {
     fs.mkdirSync(at('bin'));
@@ -108,6 +110,8 @@ test('a build beside a running stack leaves it alone, builds the Customer app la
       `not built, from its first step to its last: ${whole.asked.join(' | ')}`,
     );
     assert.deepEqual([note().head, page()], [next, 'next']);
+    const room = olderFiles(at('state/older-files/customer')).file('room-1a2b3c4d.js');
+    assert.equal(room && fs.readFileSync(room, 'utf8'), 'a room of the served page', 'a page that is still open finds its rooms');
     assert.equal(edge.exitCode, null, 'what serves was never touched');
   } finally {
     edge.kill('SIGKILL');

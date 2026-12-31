@@ -1,0 +1,318 @@
+/* Orders from somebody's own wallet. The forms, reviews and lists are the phone's and the Mac's own; here stands only what they didn't have. */
+:is(.ph, .glass):is(.ph, .glass) :is(.fw-state, .fw-each b, .fw-each span, .fw-line span span, .fw-list small) {
+  &.good,
+  & .good {
+    color: var(--up);
+  }
+  &.doubt,
+  & .doubt {
+    color: var(--warn);
+  }
+}
+
+/* ---- what the wallet is about to ask, in the order it asks */
+:is(.ph, .glass) .fw-asks {
+  counter-reset: asks;
+  & h3 {
+    font-size: 12px;
+    line-height: 17px;
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  & li {
+    counter-increment: asks;
+    position: relative;
+    padding: 7px 0 7px 28px;
+    display: flex;
+    flex-direction: column;
+  }
+  & li + li {
+    border-top: 1px solid var(--hair);
+  }
+  & li::before {
+    content: counter(asks);
+    position: absolute;
+    inset-inline-start: 0;
+    top: 8px;
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--w1);
+    background: rgba(var(--t3), 0.13);
+  }
+  & b {
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & span {
+    font-size: 12px;
+    line-height: 17px;
+    color: var(--w3);
+    text-wrap: pretty;
+  }
+}
+:is(.ph, .glass) .fw-open {
+  padding: 11px 14px;
+  border-inline-start: 2px solid var(--warn);
+  background: rgba(var(--t3), 0.06);
+  & p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 19px;
+    color: var(--w1);
+    text-wrap: pretty;
+  }
+  & p + p {
+    margin-top: 6px;
+  }
+}
+
+/* ---- the phone */
+.ph .fw-price {
+  margin: 8px 12px 0;
+}
+.ph .fw-ways {
+  margin-top: 10px;
+}
+.ph .fw-times {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 12px 2px var(--pad);
+  & span {
+    flex: 1;
+    font-size: 12px;
+    color: var(--w3);
+  }
+  & b {
+    min-width: 62px;
+    text-align: center;
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & .press {
+    --bh: 32px;
+    min-width: 40px;
+  }
+}
+.ph .fw-gift .press {
+  display: block;
+  margin-top: 8px;
+  --bh: 36px;
+}
+.ph .fw-sure {
+  & .fw-asks {
+    margin: 12px var(--pad) 4px;
+  }
+  & .fw-open {
+    margin: 12px var(--pad) 14px;
+  }
+}
+.ph .fw-before {
+  display: grid;
+  gap: 8px;
+}
+.ph .fw-sum {
+  padding: 4px var(--pad) 6px;
+  & b {
+    font-size: 24px;
+    line-height: 30px;
+    font-weight: 570;
+    letter-spacing: -0.02em;
+  }
+  & b:not(.good, .doubt) {
+    color: var(--w1);
+  }
+}
+.ph .fw-each {
+  list-style: none;
+  margin: 0;
+  padding: 8px var(--pad) 4px;
+  & li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 28px;
+    color: var(--w3);
+  }
+  & b {
+    font-weight: 500;
+    color: var(--w2);
+  }
+}
+.ph .fw-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  & .press {
+    --bh: 44px;
+    --bp: 18px;
+    text-decoration: none;
+  }
+}
+.ph :is(.fw-place, .fw-coin) > h3 {
+  padding: 16px var(--pad) 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--w1);
+}
+/* a long answer takes a second line: it never runs off the edge */
+.ph :is(.fw-sure, .fw-item) .fct > b {
+  padding: 6px 0;
+  line-height: 16px;
+  white-space: normal;
+  text-align: end;
+  text-wrap: balance;
+}
+.ph .fw-place .fct {
+  min-height: 48px;
+  & > span {
+    display: flex;
+    flex-direction: column;
+    color: var(--w1);
+  }
+  & small {
+    font-size: 11.5px;
+    line-height: 15px;
+    color: var(--w3);
+    white-space: normal;
+  }
+}
+
+/* ---- the Mac */
+.glass .big .big-row em {
+  font-style: normal;
+  font-size: 15px;
+  color: var(--w3);
+}
+.glass .fw-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  & > span {
+    flex: none;
+    width: 58px;
+    font-size: 12px;
+    color: var(--w3);
+  }
+  & .picks {
+    flex: 1;
+  }
+}
+.glass .fw-link {
+  color: var(--w1);
+  font-weight: 560;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.glass .fw-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  & > :is(button, a) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 30px;
+    padding: 0 12px;
+    border-radius: calc(4px * var(--k, 1));
+    font-size: 12px;
+    font-weight: 560;
+    color: var(--w1);
+    text-decoration: none;
+    background: rgba(var(--t3), 0.05);
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.26);
+  }
+  & > :is(button, a):hover {
+    background: rgba(var(--t3), 0.13);
+  }
+  & > :disabled {
+    color: var(--w3);
+  }
+}
+.glass .fw-item .r-lead .fw-state {
+  font-size: 22px;
+  line-height: 28px;
+}
+.glass .fw-between {
+  flex: none;
+  padding: 14px 8px 8px;
+  & h2 {
+    padding: 0 10px 6px;
+    font-size: 13px;
+    font-weight: 560;
+    color: var(--w1);
+  }
+}
+.glass .fw-list {
+  & > * {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 42px;
+    padding: 4px 10px;
+    text-align: start;
+    border-radius: 6px;
+  }
+  .group > & > * {
+    width: calc(100% + 20px);
+    margin-inline: -10px;
+  }
+  & > button:hover {
+    background: rgba(var(--t3), 0.06);
+  }
+  & span:not(.face, .coin) {
+    flex: 1;
+    min-width: 0;
+  }
+  & b {
+    display: block;
+    font-size: 12.5px;
+    line-height: 17px;
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & small {
+    display: block;
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--w3);
+    text-wrap: pretty;
+  }
+  & em {
+    font-style: normal;
+    font-size: 12.5px;
+    font-weight: 560;
+    white-space: nowrap;
+    color: var(--w1);
+  }
+}
+.glass .fw-place .group .fw-acts {
+  margin-top: 10px;
+}
+/* what lies in it, under the name of the place */
+.fw-holds {
+  margin: 0;
+  color: var(--w2);
+  font-variant-numeric: tabular-nums;
+}
+.ph .fw-holds {
+  padding: 0 var(--pad) 6px;
+  font-size: 13px;
+}
+.glass .fw-holds {
+  padding: 0 10px 6px;
+  font-size: 12px;
+}

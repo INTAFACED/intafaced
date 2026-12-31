@@ -85,6 +85,12 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'Inbox row when a sign-in factor is turned on, off, replaced, added or removed, or the password is changed',
   },
   {
+    event: 'protocolProtectedAccountWarned',
+    durable: 'notify-protected-account-warned',
+    subject: 'intafaced.protocol.protected_account.triggered',
+    effect: 'Inbox row, and every channel switched on, when something is under way on a protected account the person follows',
+  },
+  {
     event: 'rankUpdated',
     durable: 'notify-rank-updated',
     subject: 'intafaced.identity.rank.updated',
@@ -95,6 +101,12 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     durable: 'notify-personal-transfer-posted',
     subject: 'intafaced.bank.personal_transfer.posted',
     effect: 'Inbox rows pay.transfer_received for the recipient and pay.transfer_sent for the sender of one posted personal send',
+  },
+  {
+    event: 'billToNewPayee',
+    durable: 'notify-bill-new-payee',
+    subject: 'intafaced.bank.new_payee_bill.created',
+    effect: 'Inbox row bank.bill.new_payee for the owner of a larger bill to somebody they never paid before, at once when it is set up',
   },
   {
     event: 'payDepositCreditPosted',
@@ -135,6 +147,12 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     subject: 'intafaced.agents.run.completed',
     effect:
       'Inbox row agents.run.completed for the person whose background agent run finished, linking to the agent, once per run; the email, SMS or push they asked for gets its delivery row even when no vendor is set',
+  },
+  {
+    event: 'followLookCompleted',
+    durable: 'notify-follow-look-completed',
+    subject: 'intafaced.follow.look.completed',
+    effect: 'Inbox row for the person who asked what following a trader would have left, once per look, and a push where they allowed one',
   },
   {
     event: 'supportTicketResolved',
@@ -223,6 +241,19 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     durable: 'notify-venue-auto-top-up-ended',
     subject: 'intafaced.trade.venue_auto_top_up.closed',
     effect: 'One inbox row for the person when an automatic top-up they had switched on has ended, once per end key (in the app only)',
+  },
+  {
+    event: 'strategyRunEnded',
+    durable: 'notify-strategy-run-ended',
+    subject: 'intafaced.trade.strategy_run.closed',
+    effect: 'One inbox row for the person when a strategy of theirs stopped without them, once per run, sent out of app',
+  },
+  {
+    event: 'strategyPermissionEnds',
+    durable: 'notify-strategy-permission-ends',
+    subject: 'intafaced.trade.strategy_permission.triggered',
+    effect:
+      'One inbox row for the person two weeks before a strategy of theirs may trade no more, on the last day and once it is over, sent out of app',
   },
   {
     event: 'venueUrgentNotice',

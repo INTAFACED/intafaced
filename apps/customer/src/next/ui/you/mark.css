@@ -1,0 +1,74 @@
+/* The small drawings of the account and the quiet sign at the name. Every page has them at its top, so they stand apart from the account room's own sheet. */
+:is(.you, .me) .y-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--w3);
+  & svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.15;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+/* ---- the quiet sign at the name */
+/* the head sets the margins of what stands in it */
+.y-frozen.y-frozen {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: 9px;
+  padding: 1px 7px 1px 5px;
+  border-radius: calc(5px * var(--k));
+  box-shadow: inset 0 0 0 1px rgba(var(--t3), 0.3);
+  color: var(--w1);
+  vertical-align: middle;
+  & > .y-mark.y-mark {
+    display: grid;
+    width: 13px;
+    height: 13px;
+    margin: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    animation: none;
+  }
+  & svg {
+    width: 13px;
+    height: 13px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.3;
+    stroke-linecap: round;
+  }
+}
+.y-new {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-inline-start: 7px;
+  vertical-align: 2px;
+  border-radius: 50%;
+  background: rgb(var(--u));
+  box-shadow: 0 0 8px rgba(var(--u), 0.7);
+  &.urgent {
+    width: 4px;
+    height: 11px;
+    vertical-align: -1px;
+    border-radius: 1.5px;
+    background: rgb(var(--d));
+    box-shadow: none;
+  }
+}
+.ph .rooms button > .y-new {
+  position: absolute;
+  top: 8px;
+  inset-inline-start: calc(50% + 11px);
+  margin: 0;
+}

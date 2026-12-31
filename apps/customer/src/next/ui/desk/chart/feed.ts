@@ -2,6 +2,13 @@
 import type { Candle, Known, MarketId, Plug, Time } from '../../../plug.ts';
 import { type Interval, closes, isOwn, join, madeOf, opens, places } from './steps.ts';
 
+// A refreshed history can correct one older candle while leaving its neighbours untouched.
+// Only reuse the prefix when every bar before the live one is still the same object.
+function sameHistory(old: readonly Candle[], next: readonly Candle[]): boolean {
+  for (let i = old.length - 2; i >= 0; i--) if (old[i] !== next[i]) return false;
+  return true;
+}
+
 export class Feed {
   readonly iv: Interval;
   list: Candle[] = [];
@@ -22,7 +29,7 @@ export class Feed {
   constructor(plug: Plug, market: MarketId, iv: Interval, tell: (whole: boolean) => void) {
     this.iv = iv;
     this.tell = tell;
-    this.source = plug.candles(market, madeOf(iv));
+    this.source = plug.candles(market, madeOf(iv), 'chart');
     this.stop = this.source.watch(() => this.take());
     this.take(false);
   }
@@ -79,7 +86,7 @@ export class Feed {
     if (next === old) return false;
     const n = old.length;
     const grown = next.length - n;
-    if (n > 1 && (grown === 0 || grown === 1) && next[0]?.t === old[0]?.t && next[n - 2] === old[n - 2] && this.list.length > 1) {
+    if (n > 1 && (grown === 0 || grown === 1) && this.list.length > 1 && sameHistory(old, next)) {
       const from = opens((old[n - 1] as Candle).t, this.iv);
       let cut = n - 1;
       while (cut > 0 && (next[cut - 1] as Candle).t >= from) cut--;

@@ -45,7 +45,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     over = !!last && !OWN.has(last.k);
   // Only a complete, current reading can say there has never been a trade, even when every day nets to zero.
   const history = tradeHistory(now),
-    fresh = history === 'none' && !!days && days.every((d) => isZero(d.booked));
+    fresh = history === 'none' && !!days && days.every((d) => !d.missingFees && isZero(d.booked));
   const s = useKept<Shown & { list: readonly Trade[]; more: boolean; to: number }>([days, byWeek, trades, page, today, fresh], () => {
     const mon = monday(Date.now()),
       began = beganAt(days, trades),
@@ -106,12 +106,12 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     /** One day is no stretch of time: it goes by its own name. */
     one = shown.length === 1 ? longDay(shown[0]!.at) : null,
     name = one
-      ? `Trading ${/^(Today|Yesterday)$/.test(one) ? one.toLowerCase() : `on ${one}`}${from ? `, until ${from}` : ''}`
+      ? `Trades and fees ${/^(Today|Yesterday)$/.test(one) ? one.toLowerCase() : `on ${one}`}${from ? `, until ${from}` : ''}`
       : shown.length
-        ? `Trading made, ${day(shown[0]!.at)} to ${page ? day(shown.at(-1)!.at) : (from ?? 'today')}`
+        ? `Trades and fees, ${day(shown[0]!.at)} to ${page ? day(shown.at(-1)!.at) : (from ?? 'today')}`
         : s.more
-          ? `Trading made, ${day(s.from)} to today`
-          : 'What trading made';
+          ? `Trades and fees, ${day(s.from)} to today`
+          : 'Your trades and fees';
   return (
     <RoomIs.Provider value={room}>
       <ColIs.Provider value={HOME}>

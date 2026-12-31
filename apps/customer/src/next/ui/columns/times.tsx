@@ -289,7 +289,7 @@ export class Times {
   since(): { made: number; added: number } | null {
     const u = this.until(),
       c = known(this.plug.change(rangeOf(this.line.span), 'everything').read());
-    if (!u || !c) return null;
+    if (!u || !c || c.misses) return null;
     return {
       made: toPixel(sub(exactGain(c), exactGain(u))),
       added: toPixel(sub(add(c.deposits, c.withdrawals), add(u.deposits, u.withdrawals))),

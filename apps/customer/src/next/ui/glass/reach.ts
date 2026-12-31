@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import type { Point } from '../../plug.ts';
 import { seenOf, useKnown, usePlug } from '../columns/kit.tsx';
-import { exactGain, madeBy, madeUntil, shareOf } from '../../base/made.ts';
+import { exactGain, madeBy, madeSince, madeUntil, missedIn, shareOf, sinceWords } from '../../base/made.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Change, Counted, Dec, Live } from '../../plug.ts';
 import { forPeople } from '../columns/state.tsx';
@@ -34,12 +34,22 @@ export function useMadeInADay(of: Counted | null, sum: Dec | null | undefined): 
 }
 /** What the span on the line brought. "Today" is the calendar day, as in Activity, so the last 24 hours never carry that name. Money that was added or taken out is no gain and no loss, so it is never in it; the share counts it as money that was there. */
 const SAYS: Record<Span, string> = { day: 'in 24h', week: 'in a week', month: 'in a month', quarter: 'in 3 months', year: 'in a year' };
-/** `why`: it can't be known now, and this is the reason, in words. */
-export function useGain(span: Span): { did: Dec | null; share: Dec | null; word: string; why: string | null } {
+/** `why`: it can't be known now, and this is the reason, in words. `checking`: a trade of theirs isn't in it yet. `late`: one never will be, so `word` says since when it is counted. */
+export function useGain(span: Span): {
+  did: Dec | null;
+  share: Dec | null;
+  word: string;
+  why: string | null;
+  checking: boolean;
+  late: boolean;
+} {
   const plug = usePlug(),
     k = useLive(plug.change(rangeOf(span), 'everything')),
     total = useKnown(seenOf(plug).account)?.everything,
-    c = madeUntil(k, total),
+    // Whoever began in the last 24 hours has read it there already. Counted in the longer steps of this span the same time comes out a cent or two off.
+    began = useKnown(plug.began),
+    again = span !== 'day' && !!began && Date.now() - began < spanOf('day').ms,
+    c = again ? null : madeSince(k, total),
     points = useKnown(plug.worth(rangeOf(span), 'everything')),
     ms = spanOf(span).ms,
     young = span !== 'day' && fits(points, ms) < ms,
@@ -48,7 +58,9 @@ export function useGain(span: Span): { did: Dec | null; share: Dec | null; word:
     did: c && exactGain(c),
     share: c ? shareOf(c) : null,
     // what they had before a gap isn't known, so that isn't their beginning
-    word: !young ? SAYS[span] : first?.gap ? `since ${dayWord(first.t)}` : 'since you began',
-    why: k.is === 'unknown' ? k.why : null,
+    word: sinceWords(c) ?? (!young ? SAYS[span] : first?.gap ? `since ${dayWord(first.t)}` : 'since you began'),
+    why: k.is === 'unknown' && !again ? k.why : null,
+    checking: !again && 'value' in k && !!k.value.misses && !c && missedIn(k.value)?.from !== null,
+    late: 'value' in k && missedIn(k.value) !== null,
   };
 }

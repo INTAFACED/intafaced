@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { Coin } from './coin.tsx';
 import { FILES, logo } from './logos.ts';
+import { LISTED } from './listed.test-util.ts';
 
 type Row = { file: string; source: string; licence: string; kind: string; commit?: string; retrieved?: string; contract?: string };
 const at = new URL('../../../../../../packages/ui/assets/coins/', import.meta.url),
@@ -21,7 +22,7 @@ it('has a row with the same file for every name, and a name for every picture', 
 });
 
 it('says where each picture came from, and under which licence', () => {
-  const licences = ['MIT', 'CC0-1.0', 'project-published', 'INTAFACED-original'];
+  const licences = ['MIT', 'CC0-1.0', 'Unlicense', 'public-domain', 'project-published', 'INTAFACED-original'];
   expect(Object.entries(assets).filter(([, row]) => !row.source || !row.kind || !licences.includes(row.licence))).toEqual([]);
   // No licence stands behind these, so the row says which day it was fetched, and for a coin which contract it is.
   const own = Object.entries(assets).filter(([, row]) => row.licence === 'project-published');
@@ -37,4 +38,15 @@ it('draws a logo where there is one, and two letters where there is none', () =>
   const letters = renderToStaticMarkup(createElement(Coin, { symbol: 'NOLOGO' }));
   expect(letters).toContain('>NO<');
   expect(letters).not.toContain('<img');
+});
+
+/**
+ * Their own marks could not be had from an open source or from a page of theirs that lets a reader in, so they keep their letters. OPENAI keeps them
+ * because the brand scan lets no customer file hold that name.
+ */
+const LETTERS = ['xyz:MSTR', 'xyz:OPENAI', 'xyz:STRC', 'xyz:TWST', 'xyz:UMC'];
+
+it('has a logo for every market the exchange lists, but for the few named here', () => {
+  expect(LISTED.length).toBeGreaterThan(300);
+  expect(LISTED.filter((id) => logo(id.replace(/^.*:/, ''), id.includes(':')) === null)).toEqual(LETTERS);
 });

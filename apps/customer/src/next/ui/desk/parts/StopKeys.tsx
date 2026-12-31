@@ -1,30 +1,64 @@
-import { createContext, useContext, useLayoutEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { cmp, toStep } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { aheadAt, atExit, atStop } from '../../../base/exits';
 import { noStopStatus } from '../../../base/stop-words.ts';
 import type { Draft, Market, Position } from '../../../plug';
-import { base, cash, makes, price, tone, usePlug, useShell, useStored } from '../core';
+import { base, cash, makes, price, tone, usePlug, useShell, useStored, val } from '../core';
 import { nudge } from '../look/number';
 import { coverage, lessAtStop, movable } from '../protection';
 import { stopPrice } from './plan';
 import { cap, ENTER } from '../../../base/keys';
+import { defaults, keysOf, shortcut } from '../shortcuts';
 
-type Move = { row: Position; price: string; order: string[] };
-const StopContext = createContext<{ move: Move | null; set: (m: Move | null) => void }>({ move: null, set: () => {} });
+type Move = {
+  row: Position;
+  price: string;
+  order: string[];
+  /** Picked up from anywhere on the desk: where the keyboard was, to give it back. */ back?: Element | null;
+};
+/** Takes the stop of this market in hand, where it stands or at the entry with fees. False: this list doesn't show it. */
+type Taker = (market: string, to: 'stop' | 'entry') => boolean;
+const StopContext = createContext<{ move: Move | null; set: (m: Move | null) => void; takers: Set<Taker> }>({
+  move: null,
+  set: () => {},
+  takers: new Set(),
+});
 export function MovingStop({ children }: { children: ReactNode }) {
-  const [move, set] = useState<Move | null>(null);
-  return <StopContext.Provider value={{ move, set }}>{children}</StopContext.Provider>;
+  const [move, set] = useState<Move | null>(null),
+    [takers] = useState(() => new Set<Taker>());
+  return <StopContext.Provider value={{ move, set, takers }}>{children}</StopContext.Provider>;
 }
 export const useStopMove = () => useContext(StopContext);
 const edit = (move: Move): Draft => ({ do: 'protect', market: move.row.market, stop: move.price, target: 'keep' });
 const onSide = (r: Position, v: string) => cmp(v, '0') > 0 && cmp(v, r.mark) === (r.side === 'long' ? -1 : 1);
 
-export function useStopKeys(rows: Position[] | undefined, fresh: boolean) {
-  const { move, set } = useStopMove(),
+const NOT_EVEN = 'The price isn’t past your entry with fees yet, so a stop there would fire at once.';
+const FEES_UNREAD = 'What this trade has cost isn’t read yet, so its entry with fees isn’t known.';
+/** The entry with every fee of the trade in it, on a step of the market. Null: not known, or a stop there would fire at once. */
+function entryOf(r: Position, m: Market): string | null {
+  if (!r.breakEven || !onSide(r, r.breakEven)) return null;
+  const at = toStep(r.breakEven, m.priceStep(r.breakEven), r.side === 'long' ? 'ceil' : 'floor');
+  return onSide(r, at) ? at : null;
+}
+
+export function useStopKeys(rows: Position[] | undefined, fresh: boolean, panel: RefObject<HTMLElement | null>) {
+  const { move, set, takers } = useStopMove(),
     p = usePlug(),
     { review, tell } = useShell(),
-    [enabled] = useStored('keys-enabled', true);
+    [enabled] = useStored('keys-enabled', true),
+    [saved] = useStored('keys', defaults),
+    mine = keysOf(saved);
   const row = rows?.find((r) => r.market === move?.row.market);
   const ready = enabled && fresh && p.mode !== 'watching';
   const current =
@@ -44,6 +78,46 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean) {
   const problem = check?.problems.find((i) => i.weight === 'stops')?.words;
   const after = atStop(check);
   const more = move && row && check && lessAtStop(row, move.price, check.ifStop);
+  /** `el`: its row, which has the keyboard from here on. */
+  function pickUp(el: HTMLElement | null, r: Position, m: Market, to: 'stop' | 'entry', back?: Element | null) {
+    const at = movable(r);
+    if (!at && !coverage(r).none) {
+      tell('Check ' + base(r.market) + ' exits before moving the stop.', true);
+      return;
+    }
+    const from = to === 'entry' ? entryOf(r, m) : (at ?? stopPrice(m, r.mark, r.side));
+    if (!from) {
+      tell(r.breakEven ? NOT_EVEN : FEES_UNREAD, true);
+      return;
+    }
+    el?.focus({ preventScroll: true });
+    set({ row: r, price: from, order: rows!.map((row) => row.market), ...(back === undefined ? {} : { back }) });
+  }
+  const take = useEffectEvent<Taker>((market, to) => {
+    const r = rows?.find((one) => one.market === market),
+      m = val(p.markets.read())?.find((one) => one.id === market),
+      el = panel.current?.querySelector<HTMLElement>(`tr[data-market="${CSS.escape(market)}"]`);
+    // A list in a window of its own, or behind another tab, has no keyboard to take.
+    if (!r || !m || !el || el.ownerDocument !== document || !el.getClientRects().length) return false;
+    if (panel.current!.querySelector('.keepHead')) return true;
+    if (!ready) tell('Your positions aren’t read right now, so the stop stays where it is.', true);
+    else {
+      el.scrollIntoView({ block: 'nearest' });
+      pickUp(el, r, m, to, document.activeElement);
+    }
+    return true;
+  });
+  useEffect(() => {
+    const one: Taker = (market, to) => take(market, to);
+    takers.add(one);
+    return () => void takers.delete(one);
+  }, [takers]);
+  /** The row lets go of the keyboard, so that S buys and sells again. */
+  const letGo = (row: HTMLElement | null) => {
+    if (move?.back === undefined) return;
+    if (move.back instanceof HTMLElement && move.back.isConnected && move.back !== document.body) move.back.focus({ preventScroll: true });
+    else row?.blur();
+  };
   function keys(e: KeyboardEvent, r: Position, m?: Market) {
     const el = e.target as HTMLElement,
       doc = el.ownerDocument;
@@ -59,8 +133,10 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean) {
       [...doc.querySelectorAll('dialog[open],:popover-open,[role=menu],[role=listbox]')].some((over) => over.checkVisibility())
     )
       return;
-    const key = e.key.toLowerCase();
-    if (!move && (key !== 's' || e.shiftKey)) return;
+    const key = e.key.toLowerCase(),
+      chord = shortcut(e.nativeEvent),
+      to = chord === 'S' || chord === mine['Move stop'] ? 'stop' : chord === mine['Stop to entry with fees'] ? 'entry' : null;
+    if (!move && (!to || !chord)) return;
     if (move && key === 'tab') {
       set(null);
       return;
@@ -69,17 +145,12 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean) {
     e.stopPropagation();
     if (key === 'escape') {
       set(null);
+      letGo(el.closest('tr'));
       return;
     }
     if (!m || !ready || !rows || el.closest('.ledger')?.querySelector('.keepHead')) return;
     if (!move) {
-      const at = movable(r);
-      if (!at && !coverage(r).none) {
-        tell('Check ' + base(r.market) + ' exits before moving the stop.', true);
-        return;
-      }
-      el.closest('tr')?.focus({ preventScroll: true });
-      set({ row: r, price: at ?? stopPrice(m, r.mark, r.side), order: rows.map((row) => row.market) });
+      if (!e.repeat) pickUp(el.closest('tr'), r, m, to!);
       return;
     }
     if (!current || row !== r) return;
@@ -92,12 +163,14 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean) {
     }
     const by = key === 'arrowup' || key === 'arrowright' ? 1 : key === 'arrowdown' || key === 'arrowleft' ? -1 : 0;
     if (!by && key !== 'e') return;
-    const raw = by ? nudge(move.price, m.priceStep(move.price), by * (e.shiftKey ? 10 : 1)) : r.breakEven;
-    if (!raw || !onSide(r, raw)) {
-      if (!by) tell('Break-even is unavailable on the stop side of the mark.', true);
+    if (!by) {
+      const even = entryOf(r, m);
+      if (even) set({ ...move, price: even });
+      else tell(r.breakEven ? NOT_EVEN : FEES_UNREAD, true);
       return;
     }
-    const next = toStep(raw, m.priceStep(raw), 'half-up');
+    const raw = nudge(move.price, m.priceStep(move.price), by * (e.shiftKey ? 10 : 1)),
+      next = toStep(raw, m.priceStep(raw), 'half-up');
     if (onSide(r, next)) set({ ...move, price: next });
   }
   const status = move && row && (
@@ -109,7 +182,7 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean) {
           <small>↑ ↓ Step {cap('shift')} ×10</small>
           {row.breakEven && onSide(row, row.breakEven) && (
             <small>
-              <kbd>E</kbd> Break-even
+              <kbd>E</kbd> Entry with fees
             </small>
           )}
           {more && <small className="warn">{more.less ? cash(more.less) + ' more at risk' : 'Wider stop'}</small>}
@@ -134,5 +207,5 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean) {
       </div>
     );
   }
-  return { move, keys, result, status, ready, clear: () => set(null) };
+  return { move, keys, result, status, ready, /** What moves it from anywhere. */ key: mine['Move stop'] || 'S', clear: () => set(null) };
 }

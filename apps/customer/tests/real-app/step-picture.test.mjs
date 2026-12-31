@@ -12,6 +12,9 @@ let why = '';
 let reader = null;
 beforeAll(async () => {
   ({ browser, why } = await launchTestBrowser());
+}, BROWSER_HOOK_TIMEOUT);
+// A hook of its own, so that a red run says whether the launch or the first page got stuck.
+beforeAll(async () => {
   reader = await browser?.newPage();
 }, BROWSER_HOOK_TIMEOUT);
 afterAll(() => browser?.close());

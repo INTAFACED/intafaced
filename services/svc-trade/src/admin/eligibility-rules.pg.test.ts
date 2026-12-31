@@ -5,16 +5,6 @@ import { MemoryApprovalBook, payloadHash } from './common.js';
 import { TradeOpsAdmin } from './service.js';
 import { createTradeDatabase } from '../trade-database.testkit.js';
 
-const rawUrl = process.env.TEST_DATABASE_URL?.trim();
-if (!rawUrl) throw new Error('TEST_DATABASE_URL is unset; this suite does not start Docker');
-const url = (() => {
-  const parsed = new URL(rawUrl);
-  const name = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
-  if (name.endsWith('_test')) return rawUrl;
-  parsed.pathname = '/intafaced_test';
-  return parsed.toString();
-})();
-
 const OP = '33333333-3333-4333-8333-333333333333';
 const APPROVER = '44444444-4444-4444-8444-444444444444';
 const operator = () => principalFor(OP, ['admin:read']);
@@ -48,7 +38,7 @@ describe('who may trade derivatives: the published identity level (D-account-07)
   let admin: TradeOpsAdmin;
 
   beforeAll(async () => {
-    db = await createTradeDatabase(url);
+    db = await createTradeDatabase();
   }, 120_000);
 
   afterAll(async () => {

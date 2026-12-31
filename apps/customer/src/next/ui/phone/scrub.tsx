@@ -4,7 +4,7 @@
  * straight on the liquid, from one edge of the phone to the other, with no pane around it: it is what this page is about. Everything under it
  * follows the thumb: each trade slides to where it stood, or to where it would end.
  */
-import { useCopiedAt } from '../first/book.tsx';
+import { useCopiedAt } from '../first/reading.tsx';
 import { isWithout } from '../../base/fired.ts';
 import { useBlank } from '../../base/blank.ts';
 import { SOME, Unread, useCounted, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useUnread, useWhy } from '../columns/state.tsx';
@@ -21,7 +21,7 @@ import { Lens } from '../glass/parts.tsx';
 import { dollars, gained } from '../sheet/figures.ts';
 import { REACH, moveWord, rangeOf, spanOf, stamp, type Moment, type Span } from '../sheet/moment.ts';
 import { ifAll, ifEach, readNow, useAhead, type If } from '../sheet/rows.ts';
-import { gainsIn } from '../glass/hero-ink.ts';
+import { gainsIn } from '../glass/gains.ts';
 import { useLean } from '../glass/lean.ts';
 import { fits, useGain, useSpans } from '../glass/reach.ts';
 import { DOWN, UP, tint, useLook } from '../glass/tone.ts';
@@ -224,9 +224,7 @@ export function Scrub(): JSX.Element {
       // Money that came in is not a win: it is written where it happened.
       if (!away) {
         const marks = came.flatMap((e) =>
-          e.what === 'deposit' && e.amount && e.at >= Date.now() - ms
-            ? [{ x: here - ((Date.now() - e.at) / ms) * here, amount: e.amount }]
-            : [],
+          !e.out && e.at >= Date.now() - ms ? [{ x: here - ((Date.now() - e.at) / ms) * here, amount: e.amount }] : [],
         );
         g.save();
         g.setLineDash([2, 3]);
@@ -637,9 +635,11 @@ function Gains({ span }: { span: Span }): JSX.Element {
   const today = useGain('day'),
     of = useGain(span),
     long = span === 'day' ? null : of;
-  const more = long?.did && Number(long.did) !== 0 && long.did !== today.did ? long.did : null,
+  const more = !today.late && long?.did && Number(long.did) !== 0 && long.did !== today.did ? long.did : null,
     t = today.did;
-  if (!t || (!Number(t) && !more)) return <> </>;
+  if (today.checking) return <span className="t-gain">Checking… –</span>;
+  if (today.late && !t) return <span className="t-gain">– {today.word}</span>;
+  if (!t || (!Number(t) && !more && !today.late)) return <> </>;
   return (
     <>
       <span className="t-gain">

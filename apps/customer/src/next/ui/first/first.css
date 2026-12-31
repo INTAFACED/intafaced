@@ -465,6 +465,19 @@
   gap: 9px;
   border-block-start: 1px solid var(--hair);
 }
+/* What shows a read account didn't come: the way out stands under the way to ask again. */
+.ft-opening > .ft-link {
+  display: block;
+  margin-inline: auto;
+}
+/* Until its files are here its place is as high as it will be, so nothing under it moves. */
+.ph .ft-first.ft-start .ft-coming {
+  min-height: 389px;
+}
+.ft-coming > :is(.ft-loading, .later) {
+  flex: 1;
+  grid-column: 1/-1;
+}
 .ph .ft-first.ft-start .ft-risk > .ft-row {
   gap: 5px;
   flex-wrap: wrap;

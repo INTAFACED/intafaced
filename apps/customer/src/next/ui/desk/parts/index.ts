@@ -16,5 +16,14 @@ export const parts: Part[] = [
   panel('orders'),
   panel('history'),
   panel('funding'),
+  panel('exposure'),
+  panel('scanner'),
+  panel('depth'),
+  panel('flow'),
+  panel('blocks'),
+  panel('profile'),
+  panel('pulse'),
+  panel('turnover'),
+  panel('relative'),
 ];
 export default parts;

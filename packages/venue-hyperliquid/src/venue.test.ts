@@ -4038,8 +4038,8 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
       dexEquity: {
         known: true,
         value: [
-          { dex: 'one', asset: 'USDC', equity: '3.1' },
-          { dex: 'two', asset: 'PURR', equity: '-0.000000000000000001' },
+          { dex: 'one', asset: 'USDC', equity: '3.1', usedMargin: '2' },
+          { dex: 'two', asset: 'PURR', equity: '-0.000000000000000001', usedMargin: '2' },
         ],
       },
       freeOn: [
@@ -5852,6 +5852,37 @@ describe("sub-accounts: the venue's own createSubAccount, subAccountTransfer and
       nonce: NOW,
       vaultAddress: null,
     });
+  });
+
+  // Catches: figures of a sub-account from before money moved there, told once more right after the move.
+  it('a move forgets what was read of the sub-account too', async () => {
+    const fake = fakeVenue();
+    const none = { accountValue: '0', totalMarginUsed: '0' };
+    fake.info.clearinghouseState = () => ({
+      marginSummary: none,
+      crossMarginSummary: none,
+      crossMaintenanceMarginUsed: '0',
+      withdrawable: '0',
+      assetPositions: [],
+      time: NOW,
+    });
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(NOW),
+      timeoutMs: 50,
+      shareReads: true,
+    });
+    const reads = () => fake.infoTypes.filter((type) => type === 'clearinghouseState').length;
+    const sub = { ...account, subAccount: SUB };
+    await venue.accountSummary(sub);
+    await venue.accountSummary(sub);
+    expect(reads()).toBe(1);
+    fake.exchange.push(ok({ type: 'default' }));
+    const prepared = await venue.prepare(account, ownerSigner, into);
+    await venue.submit(prepared, await sign(ownerKey, prepared));
+    await venue.accountSummary(sub);
+    expect(reads()).toBe(2);
   });
 
   it('refuses a name the venue would refuse, a session key, and a sub-account opening another, before anything is signed', async () => {

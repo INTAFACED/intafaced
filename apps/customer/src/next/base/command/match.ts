@@ -86,6 +86,11 @@ export function fits(t: Typed, n: Names): Tier | null {
     for (const w of n.whole) if (w[0] === q[0] && w.length <= q.length * 4 && inOrder(q, w)) return GAPPED;
   return null;
 }
+/** Whether somebody speaks of one of these: every word of it was typed, whole, as its plural or nearly. Four letters of it can still become another word: "free", "freeze". */
+export const speaksOf = (t: Typed, things: readonly string[]): boolean =>
+  things.some((thing) =>
+    thing.split(' ').every((w) => t.parts.some((p) => p === w || p === `${w}s` || (p.length >= 5 && (w.startsWith(p) || near(p, w))))),
+  );
 function inOrder(q: string, w: string): boolean {
   let at = 0;
   for (const c of q) {

@@ -37,6 +37,11 @@ export interface ReplayMarketInfo {
   readonly markPrice: Dec;
   readonly bid: Dec;
   readonly ask: Dec;
+  /** What this market charges the account at that minute. Without them it is the account's own rate. */
+  readonly makerFeeBps?: Dec;
+  readonly takerFeeBps?: Dec;
+  /** Our own part on top of that, rounded by itself. Absent: this account pays none. */
+  readonly platformFeeBps?: Dec;
 }
 
 export interface ReplayPosition {
@@ -64,6 +69,8 @@ export interface ReplayOrder {
   readonly triggerPrice: Dec | null;
   readonly size: Dec;
   readonly reduceOnly: boolean;
+  /** Our own part that this order was placed with. Absent: its market's. */
+  readonly platformFeeBps?: Dec;
 }
 
 export interface ReplayScenarioSummary {
@@ -99,6 +106,8 @@ export interface ReplayScenarioPublic {
   readonly takerFeeBps: Dec;
   readonly positions: readonly ReplayPosition[];
   readonly orders: readonly ReplayOrder[];
+  /** Whether `orders` holds every one that stood then. Absent: the service doesn't say. */
+  readonly ordersWhole?: boolean;
   readonly gaps: readonly string[];
 }
 
@@ -214,14 +223,7 @@ export interface ReplayRunResult {
 }
 
 export type ReplayAddressFailure =
-  | 'not_an_address'
-  | 'nothing_there'
-  | 'no_window'
-  | 'too_old'
-  | 'no_answer'
-  | 'unreadable'
-  | 'too_many_waiting'
-  | 'too_often';
+  'not_an_address' | 'nothing_there' | 'no_window' | 'too_old' | 'no_answer' | 'unreadable' | 'too_many_waiting' | 'too_often';
 
 export type ReplayAddressResult =
   | { readonly ok: true; readonly scenario: ReplayScenarioPublic }

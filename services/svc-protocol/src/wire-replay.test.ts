@@ -328,8 +328,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = 'a61cdc0552fcb5b5e49b535f76ed544ec62d6591e2a9d99ca2f4cc2f2ba7abfd';
-const EXPECTED_INPUTS_SHA256 = '8ddbc568161772dc227ffb95f9896f18cec2c133a3a529c3e56aee50bff6e520';
+const EXPECTED_CALLERS_SHA256 = '67e68d02fc52af611963887ad9ac5df976054c0101e231a6e816c8b4b338507d';
+const EXPECTED_INPUTS_SHA256 = 'f377a6f09356dcc7159b17fd6723d50f7f18b3fbb7f28eb17168d9e44a5c64dc';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'amm.pairs': '7c31eb100f7966230e736fc8e284ccbbb402d142b7629a3e8bd4988269c65e60',
   buildSessionGrant: '0b1641097fea5ffe5cb64daae37d83320053f57b1eef4fb195c464b781e8f36b',
@@ -363,6 +363,19 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'pqAccount.withdrawalAddressSend': 'c658fcb7880aaae8ce08e50daa1b1932d8602955f6922abf4e81760f0a58d18b',
   'pqAccount.withdrawalAddresses': 'b9c9006563ab50fb77c2cc1ad6590e7c377ee41e1ce69663cc232611013ec43c',
   predictAddress: 'c9390fd3921731e34b1294ec53840125b9dbcdc62cee0ec0bfeb11324458b899',
+  'protectedAccount.asking': '99beae147efc4e11f806b7af291623880a4a222768961e22692cfdfead2e25a7',
+  'protectedAccount.check': '8b73ddeabba6096ab3963b08c810121a01f2204a1fed4c0eb6a1d5dc775b4209',
+  'protectedAccount.fill': '1b6c517154df8934dd11295127c94fc1d39a4cb49d3482e9aed8e4e0b16bba2e',
+  'protectedAccount.follow': 'c3030e5bed39d588bbf88c22c610cad92426231dc60ee1fd54e849ec78650d3a',
+  'protectedAccount.followed': 'c349287d8c3dd2eda0cae551c928ec62dcf5fc93fd4df75f6f364724e41475ba',
+  'protectedAccount.held': '4d0dc5c67bff1fdb934de09d11f00077c401932b0a65d277d1df55cae91c3c5d',
+  'protectedAccount.landed': '6f72c880fbf6d9de5f9fc980e16756695d252dbd8b541e055b246bd2ea9d2b28',
+  'protectedAccount.look': '41796b493685b41a03e6112a0250729a4471c362e0c59215c2ad1a5e3dcdc2dd',
+  'protectedAccount.send': 'd488a4ad75c05a2b7c181565c3c4555bf585bc03a28d178357b558fe880d089f',
+  'protectedAccount.unfollow': 'c149c53dc7212698e6693204913dc56bd839b05918f0e5107450f517bdb49eb7',
+  'protectedAccount.vouch': '0af7c9adba49256aa71280233c1c32d2feb4626423fd3e876b96d3ccec51cb88',
+  'protectedAccount.vouched': '83fd02dc5274a9f1700abbf169fbc7dcd3880af61ade6c0c9fecf0e35cfd867c',
+  'protectedAccount.where': '2e8d0b6579c0d72bca94494d2739f5cba956e7b7e8cdff63137c084bad894dd6',
   'representation.accept': '87fd15739ee19fc96c2889ce588acfaa22c2ec8a9ba6fa580a2453f20b679bde',
   'representation.status': 'e3b60bdc8baaf188aae1c8414808e0d05a8c7b3ce0e211d74c48834366315b7e',
   'sessions.list': '51dedae678d3db3100fe0f09fc08efdb73a5fb9af037811bdc787bc138e464fa',

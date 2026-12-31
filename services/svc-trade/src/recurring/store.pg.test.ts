@@ -4,14 +4,6 @@ import { parseAmount } from '@intafaced/ledger-client';
 import { SqlRecurringStore, type RecurringRule } from './store.js';
 import { createTradeDatabase } from '../trade-database.testkit.js';
 
-function testDatabaseUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL?.trim();
-  if (!raw) throw new Error('TEST_DATABASE_URL is required (runs/test-db.env). This suite does not start Docker.');
-  const url = new URL(raw);
-  if (url.pathname === '/test') url.pathname = '/intafaced_test';
-  return url.toString();
-}
-
 const A = (v: string) => parseAmount(v);
 const RULE = '7b1e4c2a-9d3f-5a6b-8c7d-1e2f3a4b5c6d';
 const AT = new Date('2026-11-29T06:00:00Z');
@@ -42,7 +34,7 @@ describe('SqlRecurringStore top-ups (shared test postgres)', () => {
   let store: SqlRecurringStore;
 
   beforeAll(async () => {
-    db = await createTradeDatabase(testDatabaseUrl());
+    db = await createTradeDatabase();
     store = new SqlRecurringStore(db.sql);
   }, 180_000);
 

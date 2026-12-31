@@ -9,14 +9,6 @@ import { SqlPreparedActionStore } from './prepared-action-store.js';
 import { SameOrderSent } from './same-order.js';
 import { createTradeDatabase } from '../trade-database.testkit.js';
 
-function adminUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL?.trim();
-  if (!raw) throw new Error('TEST_DATABASE_URL is unset. The user-venue store test does not start Docker.');
-  const url = new URL(raw);
-  if (!url.pathname.replace(/^\//, '').endsWith('_test')) url.pathname = '/intafaced_test';
-  return url.toString();
-}
-
 const USER = '11111111-1111-4111-8111-1111111111b1';
 const OWNER = '0x00000000000000000000000000000000000000a1';
 
@@ -47,7 +39,7 @@ const prepared = (nonce: string, price: string): PreparedVenueAction => ({
 describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTradeDatabase(adminUrl());
+    db = await createTradeDatabase();
   }, 120_000);
   afterAll(async () => {
     await db?.drop();

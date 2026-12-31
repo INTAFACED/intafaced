@@ -6,6 +6,7 @@
  */
 import { useEffect, useId, useSyncExternalStore } from 'react';
 import { coversRest } from '../../base/cover.ts';
+import { limitAsked } from '../../base/day-limit.ts';
 import { deskSlotOf, isDraft, isMoneyMove, isOpen, urgencyOf } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { cover, veil } from '../../base/veil.ts';
@@ -194,7 +195,7 @@ export function runDeskLinePress(
         shell.popup('risk');
         return;
       case 'day-limit':
-        shell.popup('search', press.most ? `day limit ${press.most}` : 'day limit ');
+        shell.popup('search', limitAsked(press));
         return;
       case 'money':
         shell.go('money', undefined, press.part);

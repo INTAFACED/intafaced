@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { movedWords } from './came.ts';
+import { cameSaid, movedWords } from './came.ts';
 
 const wide = (said: string): number => said.length * 6;
 const said = (moved: readonly (readonly [x: number, amount: string])[], low?: readonly [number, number]) => {
@@ -60,4 +60,22 @@ it('never takes money that went out from money that came in, and keeps off the l
     );
   expect(now(548)).toEqual(['+$12.75 added']);
   expect(now(590)).toEqual(['+$12.75 added']);
+});
+
+// Catches: "$0 added" for a deposit of $0.40, and "$2 added" for one of $1.50 (#20606).
+it('writes one amount to the cent, and never calls money that moved zero', () => {
+  const one = (amount: string | null, out = false) => cameSaid([{ amount, out }]);
+  expect(['0.4', '1.5', '1.572349', '-0.5', '1234', '0.004', '-0.004'].map((amount) => one(amount))).toEqual([
+    '+$0.40 added',
+    '+$1.50 added',
+    '+$1.57 added',
+    '−$0.50 taken out',
+    '+$1,234 added',
+    'less than a cent added',
+    'less than a cent taken out',
+  ]);
+  expect(one(null)).toBe('a coin of unknown worth added');
+  expect(cameSaid([{ amount: '5' }, { amount: null, out: true }, { amount: null, out: true }])).toBe(
+    '+$5 added, 2 coins of unknown worth taken out',
+  );
 });

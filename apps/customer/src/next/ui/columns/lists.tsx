@@ -1,5 +1,6 @@
 /** The lists: what happened, what comes next, and one order. */
 import { Rest } from './rest.tsx';
+import { byForce } from '../../base/activity-amounts.ts';
 import { isZero, mul, toStep } from '../../base/dec.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { Why, Did } from './state.tsx';
@@ -82,8 +83,10 @@ export function Activity(): JSX.Element {
         face={<Sign of="clock" />}
         name="Activity"
         sub={a ? 'What happened, newest first' : 'Reading…'}
-        figure={a?.sums ? <span className={tone(a.sums.earned)}>{cash(a.sums.earned, true)}</span> : ''}
-        more={a?.sums ? 'made by trading' : ''}
+        figure={
+          a?.sums?.missingFees ? 'Not known' : a?.sums ? <span className={tone(a.sums.earned)}>{cash(a.sums.earned, true)}</span> : ''
+        }
+        more={a?.sums?.missingFees ? 'Missing network fees' : a?.sums ? 'made by trading' : ''}
       />
       <Tabs<NonNullable<ActivityAsk['what']>>
         of={[
@@ -109,7 +112,7 @@ export function Activity(): JSX.Element {
                 id={`line:${l.id}`}
                 to={{ k: 'line', id: l.id }}
                 face={b ? <Face of={b} share={l.market!.includes(':')} /> : <Sign of={KIND[l.what] ?? 'line'} />}
-                name={x ?? plain(brief(l.words))}
+                name={x ?? plain(brief(l.words)) + byForce(l)}
                 b={x ? '' : <Made what={l.what} words={l.words} amount={brought(l)} coin={inCoin(l)} />}
                 c={<span className="old">{hour(l.at)}</span>}
               />
@@ -171,7 +174,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
     <>
       <Head
         face={b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of={KIND[x.what] ?? 'line'} />}
-        name={plain(x.words)}
+        name={plain(x.words) + byForce(l)}
         sub={made ? underOf(made, `${day(made.record!.at)}, ${hour(made.record!.at)}`) : `${day(x.at)}, ${hour(x.at)}`}
         figure={
           made ? (

@@ -2,6 +2,7 @@ import type { ProtocolEmbeddedWalletProvider, ProtocolEmbeddedWalletRecord } fro
 import { embeddedProvider, EMBEDDED_WALLET_ICON, EMBEDDED_WALLET_RDNS, type Announced } from './embedded-provider';
 import { embeddedWalletClient, type NodeRead } from './provider-client';
 import { letSignByItself } from '../wallet/signs-by-itself';
+import { markSignsOnly } from '../wallet/signs-only';
 
 const providers = new Map<string, Announced>();
 const connectedKey = (walletId: string) => `if.embedded-wallet.connected.${walletId}`;
@@ -63,6 +64,7 @@ export function announcedWallet(
     }),
   };
   if (provider.noPasskey && signerTicket) letSignByItself(made.provider);
+  if (client.signsOnly) markSignsOnly(made.provider);
   providers.set(key, made);
   return made;
 }

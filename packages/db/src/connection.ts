@@ -1,9 +1,12 @@
-import type { Sql, TransactionSql } from 'postgres';
+import type { ReservedSql, Sql, TransactionSql } from 'postgres';
 
-export type Queryable = Sql | TransactionSql;
+export type Queryable = Sql | TransactionSql | ReservedSql;
+
+/** A transaction has a `begin` too, which makes a savepoint. Only a pool has no `savepoint`. A reserved connection has neither. */
+export const isPool = (db: Queryable): db is Sql => 'begin' in db && !('savepoint' in db);
 
 export function requireConnection(db: Queryable): Sql {
-  if ('begin' in db) return db;
+  if (isPool(db)) return db;
   throw new Error('requireConnection: a transaction cannot begin another; use savepoint');
 }
 

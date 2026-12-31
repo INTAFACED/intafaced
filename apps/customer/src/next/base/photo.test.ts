@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest';
-import { packed, written } from './photo';
+// @vitest-environment happy-dom
+import { expect, it, vi } from 'vitest';
+import { enlarges, packed, written } from './photo';
 
 // Catches: letters of another size in the picture (a `font` with a variable, which the browser's own text of a rule leaves out), and letters that are spoiled
 // because their packed file holds something that reads like a unit.
@@ -23,4 +24,18 @@ it('writes in what the browser tells the page', () => {
   expect(written(css, (query) => query !== 'print', 1.25)).toBe(
     '@media all{.a{height:80dvh}}@media not all{.b{color:red}}:is(:root, html){--x:1}',
   );
+});
+
+// Catches: a picture from a browser that lays an enlarged page out otherwise, with letters and rows in places where the live page doesn't have them.
+it.each([
+  ['as it should', 2, true],
+  ['twice', 4, false],
+])('knows whether a browser enlarges what stands between two letters %s', (_, by, right) => {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const apart = this.style.letterSpacing;
+    return new DOMRect(0, 0, 10 + (apart === '1em' ? 10 * by : 20), 20);
+  });
+  expect(enlarges()).toBe(right);
+  expect(document.body.childElementCount).toBe(0);
+  vi.restoreAllMocks();
 });

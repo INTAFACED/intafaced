@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ADDRESS_WATCHES_NAMESPACE, type AddressWatchesValue } from '@intafaced/contracts/protocol-watch-preferences';
 import type { Answer, Store } from '../store';
-import { ago, iso, month, none, NOW } from './month.testkit';
-import { movedOf, namedIn, type Left } from './moved';
+import { ago, hash, iso, month, none, NOW, passed } from './month.testkit';
+import { YOUR_LINK } from '../../base/pay-link-names';
+import { betweenIn, movedOf, namedIn, type Left } from './moved';
 import { movesOf, peopleOf } from './moves';
 import { createNames, type NamesRecord } from './names';
 
@@ -97,5 +98,40 @@ describe('what a person calls somebody', () => {
       { name: 'Anna', address: ANNA, times: 1 },
       { name: 'Ben', address: BEN, times: 0, lastSent: null },
     ]);
+  });
+
+  // Catches: a payment by name told as "To 0x79c7…", and the address that holds every link's money offered as somebody to send to: what goes there is lost.
+  it('says who a payment by name was with, and offers nobody the address behind a link', () => {
+    const LINKS = `0x${'cc'.repeat(20)}`,
+      moved = betweenIn(
+        movedOf({
+          ...none,
+          passed: [
+            passed('out', 'USDC', '30', 4, hash('a'), { with: BEN }),
+            passed('out', 'USDC', '20', 3, hash('b'), { with: LINKS }),
+            passed('in', 'USDC', '20', 2, hash('c'), { with: LINKS }),
+            passed('out', 'USDC', '5', 1, hash('d'), { with: ANNA }),
+          ],
+        }),
+        { [hash('a')]: '@bee', [hash('c')]: YOUR_LINK },
+      );
+    expect(moved.map((one) => `${one.words}|${one.more}`).sort()).toEqual([
+      'USDC received from your link|From your link',
+      'USDC sent to @bee|To @bee',
+      'USDC sent to your link|To your link',
+      `USDC sent|To ${ANNA.slice(0, 6)}…${ANNA.slice(-4)}`,
+    ]);
+    expect(movesOf(moved, NOW).find((one) => one.kind === 'receive')).toMatchObject({ from: { where: 'outside', name: YOUR_LINK } });
+    expect(peopleOf(moved).map((one) => one.address)).toEqual([ANNA]);
+    // After a reload the transaction that filled a link is known no more, only the address that holds the money of all of them.
+    const later = betweenIn(
+      movedOf({
+        ...none,
+        passed: [passed('out', 'USDC', '20', 3, hash('b'), { with: LINKS }), passed('in', 'USDC', '20', 2, hash('c'), { with: LINKS })],
+      }),
+      { [LINKS]: YOUR_LINK },
+    );
+    expect(later.map((one) => one.words).sort()).toEqual(['USDC received from a link', 'USDC sent to your link']);
+    expect(peopleOf(later)).toEqual([]);
   });
 });

@@ -133,18 +133,20 @@ it.each(['market', 'limit'] as const)('tells and asks our fee in the review alon
   expect(await tab.review(draft)).toMatchObject({ draft });
 });
 
-// Catches: a stop, a target or a close of somebody who agreed to nothing yet that the exchange turns down after it was held to send, three
-// times in a row. Whatever comes first asks for the fee in its review, with its number, and goes on as it was typed.
+// Catches: an order of somebody who agreed to nothing yet that the exchange turns down after it was held to send, three times in a row. What opens a
+// trade or sells a coin asks for the fee in its review, with its number, and goes on as it was typed. A way out asks for nothing: our service sends it
+// at what they agreed to, or without a fee of ours.
 describe('an account that agreed to nothing yet', () => {
   const FEE = '0.01%';
-  const stop: Draft = { do: 'protect', market: 'BTC-PERP', stop: '48000', target: 'keep' };
-  const FIRST: readonly (readonly [string, Draft])[] = [
-    ['a stop', stop],
+  const OUT: readonly (readonly [string, Draft])[] = [
+    ['a stop', { do: 'protect', market: 'BTC-PERP', stop: '48000', target: 'keep' }],
     ['a target', { do: 'protect', market: 'BTC-PERP', stop: 'keep', target: '56000' }],
     ['a close', { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' }],
     ['half of it', { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market' }],
     ['a close at a price', { do: 'close', market: 'BTC-PERP', share: '1', kind: 'limit', price: '56000' }],
     ['everything', { do: 'close all' }],
+  ];
+  const FIRST: readonly (readonly [string, Draft])[] = [
     ['a turn around', { do: 'flip', market: 'BTC-PERP' }],
     [
       'a new trade',
@@ -205,6 +207,48 @@ describe('an account that agreed to nothing yet', () => {
     });
   });
 
+  // Catches: a trade nobody can close, or a stop nobody can set, before a yes to our fee: also for whoever said yes before it rose.
+  describe.each(['0', '0.5'])('agreed to %s of a fee of 1', (agreed) => {
+    it.each(OUT)('%s goes without a question', async (_, draft) => {
+      const { x, tab, asked, sent } = await newcomer(true);
+      x.state.feeAgreed = agreed;
+      const review = await tab.review(draft);
+      if ('refused' in review) throw new Error(review.words);
+      expect(await tab.send(review)).toMatchObject({ result: 'accepted' });
+      expect(asked).toEqual([]);
+      expect(x.state.submits).toBeGreaterThan(sent);
+    });
+
+    it.each(OUT)('%s asks to let this browser trade, and for nothing else', async (_, draft) => {
+      const { x, tab } = await newcomer(false);
+      x.state.feeAgreed = agreed;
+      expect(await tab.review(draft)).toMatchObject({ next: { words: 'trading' } });
+    });
+  });
+
+  // Catches: a close or a sale that names the fee we ask now, while their order goes at the lower one they agreed to.
+  it('names the fee they agreed to on a way out, and asks once before the next trade', async () => {
+    const { x, tab, asked } = await newcomer(true);
+    const close: Draft = { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' };
+    const costs = async (agreed: string) => {
+      x.state.feeAgreed = agreed;
+      const review = await tab.review(close);
+      if ('refused' in review) throw new Error(review.words);
+      return Number(review.preview.fee);
+    };
+    const [full, half, none] = [await costs('1'), await costs('0.5'), await costs('0')];
+    expect(full).toBeGreaterThan(half);
+    expect(full - half).toBeCloseTo(half - none, 6);
+    x.state.feeAgreed = '0.5';
+    const coin: Draft = { do: 'close', market: 'SOL-USDC', share: '0.5', kind: 'limit', price: '101' };
+    expect(await tab.review(coin)).toMatchObject({ draft: coin });
+    const more = await tab.review(FIRST[1]![1]);
+    if (!('refused' in more)) throw new Error('it was reviewed although the exchange turns it down');
+    await more.next!.start();
+    expect(asked).toEqual(['fee']);
+    expect(await tab.review(FIRST[1]![1])).toMatchObject({ draft: FIRST[1]![1] });
+  });
+
   it('asks for no fee where there is none: a coin that is bought, a stop that is taken away, another leverage', async () => {
     const { x, tab } = await newcomer(false);
     const none: Draft[] = [
@@ -231,16 +275,26 @@ describe('an account that agreed to nothing yet', () => {
     expect(await tab.review({ do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' })).toMatchObject({ draft: { do: 'close' } });
   });
 
-  // Catches: a fee revoked after review. A missing answer still permits a close, so the two answers must stay distinct until send.
-  it.each(['0', 'unread'])('checks the fee again before closing when the last answer is %s', async (answer) => {
+  // Catches: a reviewed close that stays behind because the yes to our fee was taken back, or can't be read, before it was held to send.
+  it.each(['0', 'unread'])('still closes when the last answer about the fee is %s', async (answer) => {
     const { x, tab, sent } = await newcomer(true);
     x.state.feeAgreed = '1';
     const review = await tab.review({ do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
     if ('refused' in review) throw new Error(review.words);
     x.state.feeAgreed = answer;
-    const result = await tab.send(review);
-    expect(result).toMatchObject(answer === '0' ? { result: 'refused', code: 'next.fee_not_allowed' } : { result: 'accepted' });
-    expect(x.state.submits).toBe(sent + (answer === '0' ? 0 : 1));
+    expect(await tab.send(review)).toMatchObject({ result: 'accepted' });
+    expect(x.state.submits).toBe(sent + 1);
+  });
+
+  // Catches: a trade that goes out after its yes to our fee was taken back, for the exchange to turn down.
+  it('checks the fee again before a trade opens', async () => {
+    const { x, tab, sent } = await newcomer(true);
+    x.state.feeAgreed = '1';
+    const review = await tab.review(FIRST[1]![1]);
+    if ('refused' in review) throw new Error(review.words);
+    x.state.feeAgreed = '0';
+    expect(await tab.send(review)).toMatchObject({ result: 'refused', code: 'next.fee_not_allowed' });
+    expect(x.state.submits).toBe(sent);
   });
 
   it('says why it didn’t come, and still what it is', async () => {

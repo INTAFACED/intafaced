@@ -1,4 +1,11 @@
-import { MemoryEventBus, type PayloadOf, type Payload, payDepositCreditPosted } from '@intafaced/events';
+import {
+  MemoryEventBus,
+  type PayloadOf,
+  type Payload,
+  payDepositCreditPosted,
+  strategyPermissionEnds,
+  strategyRunEnded,
+} from '@intafaced/events';
 import { describe, expect, it, vi } from 'vitest';
 import { en } from '@intafaced/i18n';
 import { MemoryDeliveryStore, MemoryTargetStore } from './channel-store.js';
@@ -181,7 +188,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
 
     expect(push.sent).toHaveLength(4);
     expect(push.sent[0]?.title).toBe('BTC is near liquidation');
-    expect(push.sent[0]?.body).toBe('BTC is 4.2% from liquidation. That would cost you $4,189.41.');
+    expect(push.sent[0]?.body).toBe('BTC is 4.2% from liquidation. Getting there would cost you $4,189.41.');
     expect(push.sent[1]?.title).toBe('BTC has no auto-close');
     expect(push.sent[1]?.body).toBe('A 10% rise would close your BTC trade, costing $500.');
     expect(push.sent[2]?.title).toBe('BTC auto-sell is partial');
@@ -198,11 +205,13 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     const { push, targets, bus } = await setup();
     await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice-device-token' });
 
-    type Case = readonly [Partial<PayloadOf<'venueUrgentNotice'>>, string];
+    type Case = readonly [Partial<PayloadOf<'venueUrgentNotice'>>, certain: string, most?: string];
     const cases: readonly Case[] = [
       [
         { danger: 'forced_close', basis: 'liquidation', distancePct: '4.2' },
-        'SOL is 4.2% from liquidation. That would cost you $9,878.88.',
+        // A sure figure is what the way to that price costs. The most is what the liquidation itself can take.
+        'SOL is 4.2% from liquidation. Getting there would cost you $9,878.88.',
+        'SOL is 4.2% from liquidation. That would cost you up to $9,878.88.',
       ],
       [{ danger: 'no_stop' }, 'SOL’s worst day this year would close your trade, costing $9,878.88.'],
       [{ danger: 'no_stop', basis: 'ten_pct' }, 'A 10% fall would close your SOL trade, costing $9,878.88.'],
@@ -232,12 +241,25 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       ],
     ];
 
-    for (const [i, [over, certain]] of cases.entries()) {
+    for (const [i, [over, certain, most = certain.replace('$', 'up to $')]] of cases.entries()) {
       const notice = { symbol: 'SOL-PERP', coin: 'SOL', cost: '9,878.88', ...over };
       await bus.publish('venueUrgentNotice', makeUrgent({ ...notice, alertKey: `urgent:exact:${i}`, costIsMost: false }));
       await bus.publish('venueUrgentNotice', makeUrgent({ ...notice, alertKey: `urgent:most:${i}`, costIsMost: true }));
-      expect(push.sent.slice(-2).map((m) => m.body)).toEqual([certain, certain.replace('$', 'up to $')]);
+      expect(push.sent.slice(-2).map((m) => m.body)).toEqual([certain, most]);
     }
+  });
+
+  // Catches: "SOL is 0.1% from liquidation" for a trade that is at its liquidation price.
+  it('says that a trade is at its liquidation price, and what that can take where that is known', async () => {
+    const { push, targets, bus } = await setup();
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice-device-token' });
+    const at = { danger: 'forced_close', distancePct: '0' } as const;
+    await bus.publish('venueUrgentNotice', makeUrgent({ ...at, alertKey: 'a', basis: 'liquidation', cost: '300', costIsMost: true }));
+    await bus.publish('venueUrgentNotice', makeUrgent({ ...at, alertKey: 'b', basis: 'unread', cost: null }));
+    expect(push.sent.map((m) => m.body)).toEqual([
+      'BTC is at its liquidation price. That would cost you up to $300.',
+      'BTC is at its liquidation price.',
+    ]);
   });
 
   it('removes dead push subscriptions on upstream 404 or 410 so future notices do not retry them', async () => {
@@ -744,6 +766,72 @@ it.each([
   });
   expect(en[body]).toContain('Nothing goes into your {coin} trade by itself any more.');
 });
+
+// Catches: a strategy that stops opening and closing after three months, and nobody told its person that one signature lets it go on.
+it.each(strategyPermissionEnds.schema.shape.when.options)('tells them once that the permission of a strategy ends (%s)', async (when) => {
+  const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
+  const create = vi.spyOn(notify, 'create');
+  const bus = new MemoryEventBus('svc-trade');
+  await subscribeNotificationEvents(bus, notify);
+  const runId = '0d8d6c1e-1111-4111-8111-111111111111';
+  const ends = { userId: PERSON, runId, name: 'TEST trend', symbol: 'BTC-PERP', endsAt: '2027-03-30T12:00:00.000Z' };
+  for (let twice = 0; twice < 2; twice += 1)
+    await bus.publish('strategyPermissionEnds', { ...ends, when, noticeKey: `strategy-permission:${runId}:0:${when}` });
+  expect(create.mock.calls.map(([input]) => input.outOfApp)).toEqual([true, true]);
+  const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false });
+  expect(items).toMatchObject([
+    { titleKey: `notify.trade.strategy_run.permission.title_${when}`, params: { name: 'TEST trend' }, href: `/lab?run=${runId}` },
+  ]);
+  for (const key of [items[0]!.titleKey, items[0]!.bodyKey]) expect(Object.keys(en)).toContain(key);
+});
+
+// Catches: a strategy that stopped in the night, and a person who only finds out by looking, is told twice, or reads a key instead of a sentence.
+it.each(strategyRunEnded.schema.shape.reason.options)(
+  'says once, also out of the app, that a strategy stopped by itself (%s)',
+  async (reason) => {
+    const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
+    const create = vi.spyOn(notify, 'create');
+    const bus = new MemoryEventBus('svc-trade');
+    await subscribeNotificationEvents(bus, notify);
+    const runId = '0d8d6c1e-1111-4111-8111-111111111111';
+    const ended = { endKey: `strategy-run-ended:${runId}`, userId: PERSON, runId, name: 'TEST trend', symbol: 'BTC-PERP', reason };
+    await bus.publish('strategyRunEnded', { ...ended, endedAt: '2026-12-30T03:00:00.000Z' });
+    await bus.publish('strategyRunEnded', { ...ended, endedAt: '2026-12-30T03:00:01.000Z' });
+    expect(create.mock.calls.map(([input]) => input.outOfApp)).toEqual([true, true]);
+    const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      titleKey: 'notify.trade.strategy_run.ended.title',
+      params: { name: 'TEST trend' },
+      href: `/lab?run=${runId}`,
+    });
+    expect(Object.keys(en)).toContain(items[0]?.bodyKey);
+    expect(en['notify.trade.strategy_run.ended.title']).toContain('{name}');
+  },
+);
+
+// Catches: "What it held is being closed" about one that held nothing, and "run" or "strategy" to somebody who tested an idea or copies a trader.
+it.each(strategyRunEnded.schema.shape.reason.options)(
+  'says that something is being closed only while something is (%s)',
+  async (reason) => {
+    const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
+    const bus = new MemoryEventBus('svc-trade');
+    await subscribeNotificationEvents(bus, notify);
+    const runId = '0d8d6c1e-1111-4111-8111-111111111111',
+      at = '2026-12-30T03:00:00.000Z',
+      ended = { userId: PERSON, runId, name: 'TEST trend', symbol: 'BTC-PERP', reason, endedAt: at };
+    for (const state of ['closing', 'closed', 'unknown', null] as const) {
+      const endKey = `strategy-run-ended:${state}`;
+      await bus.publish('strategyRunEnded', { ...ended, endKey, ...(state ? { exposure: { at, state } } : {}) });
+      const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false }),
+        { bodyKey } = items.find((one) => one.sourceIdempotencyKey === endKey)!,
+        said = JSON.stringify(Object.entries(en).find(([key]) => key === bodyKey)?.[1]);
+      expect(/is being closed/.test(said), said).toBe(state === 'closing');
+      expect(/Look at (it|this one) to see whether/.test(said), said).toBe(state === 'unknown' || state === null);
+      expect(said).not.toMatch(/\b(run|runs|strategy|strategies)\b(?! it)/i);
+    }
+  },
+);
 
 describe('deposit credited notices (W-deposit-09, J-wallet-02 #7)', () => {
   const ALICE = '11111111-1111-4111-8111-111111111111';

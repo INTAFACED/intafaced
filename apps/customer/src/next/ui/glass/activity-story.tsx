@@ -232,7 +232,7 @@ function Steps({
           {
             id: o.id,
             at: o.at,
-            word: o.side === 'buy' ? 'Bought' : 'Sold',
+            word: o.by === 'liquidation' ? 'Liquidated' : o.side === 'buy' ? 'Bought' : 'Sold',
             more: `${many(o.size, 8)} at ${priced(m, o.price)}`,
             effect: entry ? neg(o.fee) : o.brings,
             end: o.did === 'closed',

@@ -64,6 +64,7 @@ export interface TripPart {
   readonly venueFee: Amount;
   readonly builderFee: Amount;
   readonly realisedPnl: Amount | null;
+  readonly settlementAdjustment?: Amount;
   readonly feeAsset: string;
   readonly filledAt: Date;
   readonly opening: boolean;
@@ -206,6 +207,7 @@ function walkRoundTrips(
       venueFee,
       builderFee,
       realisedPnl: opening ? null : f.realisedPnl,
+      ...(!opening && f.settlementAdjustment !== undefined ? { settlementAdjustment: f.settlementAdjustment } : {}),
       feeAsset: f.feeAsset,
       filledAt: f.filledAt,
       opening,
@@ -489,6 +491,26 @@ function pricesIn(
   return { lowPrice: seen.reduce(min), highPrice: seen.reduce(max) };
 }
 
+function fundingFor(
+  trip: RoundTrip,
+  funding: readonly UserVenueFundingPayment[] | null,
+  otherTrades: readonly Pick<TradeWindow, 'symbol' | 'side' | 'openedAt' | 'closedAt'>[] = [],
+) {
+  const { openedAt, closedAt } = trip;
+  const tripWindow = { side: trip.side, openedAt: openedAt.getTime(), closedAt: closedAt.getTime() };
+  const otherSameSide = otherTrades.filter((t) => t.symbol === trip.symbol && t.side === trip.side);
+  const rows = (funding ?? []).filter((f) => f.symbol === trip.symbol);
+  const windowOf = (f: UserVenueFundingPayment) => ({ periodAtMs: f.periodAt.getTime(), side: f.side, samples: f.samples });
+  const paid = rows.filter((f) => fundingMatchesTrade(windowOf(f), tripWindow, otherSameSide));
+  // A day's sum that is another trade's too can't be shared out, so nobody knows what this one paid.
+  const unclear = rows.some((f) => !isZero(f.amount) && fundingUnclear(windowOf(f), tripWindow, otherSameSide));
+  const fundingPriced = funding !== null && !unclear && paid.every((f) => isZero(f.amount) || isUsdSettlementAsset(f.asset));
+  return {
+    amount: fundingPriced ? sum(paid.map((f) => f.amount)) : null,
+    count: funding === null ? null : paid.length,
+  };
+}
+
 export function journalTrade(
   trip: RoundTrip,
   levels: { stop: Amount | null; target: Amount | null; laterStops?: readonly Amount[] },
@@ -517,17 +539,10 @@ export function journalTrade(
   // Perp realisedPnl is in USD; never subtract non-USD fees (such as HYPE) or add non-USD funding into USD totals.
   const feesPriced = isUsdSettlementAsset(feeAsset) || trip.parts.every((p) => isZero(add(p.venueFee, p.builderFee)));
   const { openedAt, closedAt } = trip;
-  const tripWindow = { side: trip.side, openedAt: openedAt.getTime(), closedAt: closedAt.getTime() };
-  const otherSameSide = (read.otherTrades ?? []).filter((t) => t.symbol === trip.symbol && t.side === trip.side);
-  const rows = (funding ?? []).filter((f) => f.symbol === trip.symbol);
-  const windowOf = (f: UserVenueFundingPayment) => ({ periodAtMs: f.periodAt.getTime(), side: f.side, samples: f.samples });
-  const paid = rows.filter((f) => fundingMatchesTrade(windowOf(f), tripWindow, otherSameSide));
-  // A day's sum that is another trade's too can't be shared out, so nobody knows what this one paid.
-  const unclear = rows.some((f) => !isZero(f.amount) && fundingUnclear(windowOf(f), tripWindow, otherSameSide));
-  const fundingPriced = funding !== null && !unclear && paid.every((f) => isZero(f.amount) || isUsdSettlementAsset(f.asset));
-  const fundingTotal = fundingPriced ? sum(paid.map((f) => f.amount)) : ZERO;
+  const paid = fundingFor(trip, funding, read.otherTrades);
   const realised = closes.some((p) => p.realisedPnl === null) ? null : sum(closes.map((p) => p.realisedPnl ?? ZERO));
-  const net = realised === null || !fundingPriced || !feesPriced ? null : add(sub(realised, fees), fundingTotal);
+  const adjustment = sum(closes.map((p) => p.settlementAdjustment ?? ZERO));
+  const net = realised === null || paid.amount === null || !feesPriced ? null : add(sub(add(realised, adjustment), fees), paid.amount);
 
   const fromEntry = candles.filter((c) => c.openAt.getTime() >= bucketOf(openedAt)).sort((a, b) => a.openAt.getTime() - b.openAt.getTime());
   const shared = new Set(read.boundary?.shared ?? []);
@@ -619,10 +634,11 @@ export function journalTrade(
     })),
     feeAsset,
     realisedPnl: realised === null ? null : formatAmount(realised),
+    ...(isZero(adjustment) ? {} : { settlementAdjustment: formatAmount(adjustment) }),
     venueFees: formatAmount(venueFees),
     builderFees: formatAmount(builderFees),
-    funding: fundingPriced ? formatAmount(fundingTotal) : null,
-    fundingPayments: funding === null ? null : paid.length,
+    funding: paid.amount === null ? null : formatAmount(paid.amount),
+    fundingPayments: paid.count,
     netPnl: net === null ? null : formatAmount(net),
     plannedStop: levels.stop === null ? null : formatAmount(levels.stop),
     plannedTarget: levels.target === null ? null : formatAmount(levels.target),
@@ -691,6 +707,41 @@ function replayBarsOf(trip: Pick<RoundTrip, 'openedAt' | 'closedAt'>, candles: r
     }));
 }
 
+/** Older records can outlive their candles and orders. Keep their evidence and hypothetical exits intact. */
+function settleRecord(
+  trade: JournalTradeFigures,
+  byId: ReadonlyMap<string, UserVenueFill>,
+  paid?: ReturnType<typeof fundingFor>,
+): JournalTradeFigures {
+  const closes = trade.fills.filter((f) => !f.opening);
+  const adjustment =
+    trade.settlementAdjustment === undefined && closes.every((f) => byId.has(f.fillId))
+      ? sum(closes.map((f) => byId.get(f.fillId)?.settlementAdjustment ?? ZERO))
+      : ZERO;
+  // A period can be published after the last fill. Reuse the chart even when its candles have aged out.
+  const more =
+    paid && paid.amount !== null && paid.count !== null && trade.funding !== null && paid.count > (trade.fundingPayments ?? 0)
+      ? { funding: formatAmount(paid.amount), fundingPayments: paid.count, change: sub(paid.amount, parseAmount(trade.funding)) }
+      : null;
+  if (!more && isZero(adjustment)) return trade;
+  const settled = { ...trade };
+  if (!isZero(adjustment)) settled.settlementAdjustment = formatAmount(adjustment);
+  if (more) {
+    settled.funding = more.funding;
+    settled.fundingPayments = more.fundingPayments;
+  }
+  if (trade.netPnl === null) return settled;
+  const net = add(add(parseAmount(trade.netPnl), adjustment), more?.change ?? ZERO);
+  settled.netPnl = formatAmount(net);
+  if (trade.rMultiple !== null && trade.risk !== null) settled.rMultiple = formatAmount(roundTo(div(net, parseAmount(trade.risk)), 4));
+  const { rules } = trade;
+  if (rules.verdict === 'kept' || rules.verdict === 'no_stop' || rules.verdict === 'widened_unreached')
+    settled.rules = { ...rules, netPnl: settled.netPnl };
+  if ((rules.verdict === 'capped' || rules.verdict === 'stopped') && rules.netPnl !== null)
+    settled.rules = { ...rules, verdict: compare(parseAmount(rules.netPnl), net) >= 0 ? 'capped' : 'stopped' };
+  return settled;
+}
+
 export async function workTradeJournal(
   deps: TradeJournalDeps,
   input: TradeJournalInput,
@@ -744,6 +795,7 @@ export async function workTradeJournal(
   const trips = allTrips.sort((a, b) => b.closedAt.getTime() - a.closedAt.getTime()).slice(0, input.limit);
 
   const book = { venueId: account.venueId, owner: account.owner, subAccount: account.subAccount };
+  const byId = new Map(perpFills.map((f) => [f.fillId, f]));
   const keptComplete = new Map(
     (await deps.store.list(book, since, TRADE_JOURNAL_MAX_TRADES))
       .filter((r) => journalTradeComplete(r.trade))
@@ -764,7 +816,9 @@ export async function workTradeJournal(
   const worked = await Promise.all(
     trips.map(async (trip) => {
       const kept = keptComplete.get(trip.tradeId);
-      if (kept && sameFills(kept.fillIds, [...new Set(trip.parts.map((p) => p.fillId))])) return kept;
+      const otherTrades = windows.filter((w) => w.symbol === trip.symbol && w.id !== trip.tradeId);
+      if (kept && sameFills(kept.fillIds, [...new Set(trip.parts.map((p) => p.fillId))]))
+        return settleRecord(kept, byId, fundingFor(trip, funding?.value ?? null, otherTrades));
       const from = new Date(bucketOf(trip.openedAt) - REPLAY_BARS_BEFORE_ENTRY * MINUTE_MS);
       const key = `${trip.symbol}|${from.getTime()}`;
       let read = candleReads.get(key);
@@ -781,7 +835,7 @@ export async function workTradeJournal(
         candles,
         boundary: { shared, prints },
         funding: funding?.value ?? null,
-        otherTrades: windows.filter((w) => w.symbol === trip.symbol && w.id !== trip.tradeId),
+        otherTrades,
         warned,
         cooledDown,
       });
@@ -799,7 +853,7 @@ export async function workTradeJournal(
   await deps.store.keepReplays(book, replays, now);
   const onVenue = new Set(worked.map((t) => t.tradeId));
   const trades = (await deps.store.list(book, since, input.limit)).map(({ trade, storedAt }) => ({
-    ...trade,
+    ...settleRecord(trade, byId),
     storedAt: storedAt.toISOString(),
     source: onVenue.has(trade.tradeId) ? ('venue' as const) : ('record' as const),
   }));

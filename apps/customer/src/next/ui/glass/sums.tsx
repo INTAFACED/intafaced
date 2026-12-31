@@ -1,11 +1,13 @@
 /** What a sentence would do, in a few figures: the strip on the Mac and the panel on the phone say the same. */
 import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
+import { inOurWords } from '../../base/command/our-words.ts';
 import { add, neg, round, sub } from '../../base/dec.ts';
 import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { draftExitSide } from '../../base/stop-words.ts';
+import { useAge } from '../../base/prices.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
+import type { Dec, Draft, MarketId, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
 import { cash, many, marketsBy, plain, priced, tone, useMarket, usePlug } from '../columns/kit.tsx';
@@ -25,7 +27,14 @@ function useProjection(plug: Plug, page: Page, inputs: readonly unknown[], previ
   useOnLayout([would, plug, JSON.stringify(page), ...inputs], () => would.say(wouldOf(plug, page, preview)));
 }
 
-const AT: Record<Where, string> = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' };
+const AT: Record<Where, string> = {
+  wallet: 'in your wallet',
+  trading: 'in trading',
+  spending: 'to spend',
+  protected: 'in protected money',
+  ideas: 'with your ideas',
+  orders: 'in your wallet for orders',
+};
 /**
  * What lies in one place before and after: only the thing that moves, so that nobody reads the coins beside it as dollars. Null while that place is
  * still being read, or where it couldn't be: a sum of what nobody read is no zero.
@@ -40,9 +49,25 @@ export function lies(plug: Plug, asset: string, where: Where, by: Dec): { name: 
   return { name: `${asset === 'USDC' ? 'Dollars' : asset} ${AT[where]}`, before, after: after.startsWith('-') ? '0' : after };
 }
 
-export const Pair = ({ name, children, t }: { name: string; children: ReactNode; t?: string }): JSX.Element => (
+/** The label of a price, until that isn't of now: then it says of when it is, in the words of the room's top line (#20800). `id`: its market, or null for the whole list. */
+export function Dated({ id, children }: { id: MarketId | null; children: string }): JSX.Element {
+  const plug = usePlug();
+  return <>{useAge(id ? plug.quote(id) : plug.quotes)?.say ?? children}</>;
+}
+/** `dated`: the figure is the price of this market, so its label goes by `Dated`. */
+export const Pair = ({
+  name,
+  children,
+  t,
+  dated,
+}: {
+  name: string;
+  children: ReactNode;
+  t?: string;
+  dated?: MarketId | null | undefined;
+}): JSX.Element => (
   <div>
-    <dt>{name}</dt>
+    <dt>{dated === undefined ? name : <Dated id={dated}>{name}</Dated>}</dt>
     <dd className={t}>{children}</dd>
   </div>
 );
@@ -68,6 +93,8 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
     openPos = (known(positions) ?? []).find((p) => p.market === market),
+    leverage = draft.do === 'open' && m?.kind === 'perp' ? (draft.leverage ?? openPos?.leverage) : null,
+    mode = draft.do === 'open' ? (draft.marginMode ?? openPos?.marginMode) : null,
     stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot');
   useProjection(plug, { k: 'sure', draft }, [m, quote, account, positions, holdings], v);
   return (
@@ -79,9 +106,19 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
             {many(v.size, 5)} {b}
           </Pair>
         ) : null}
+        {leverage ? (
+          <Pair name="Leverage">
+            {leverage}× {mode}
+          </Pair>
+        ) : null}
         {v.value && what !== 'protect' ? <Pair name="Worth">{cash(v.value)}</Pair> : null}
         {v.price && what !== 'protect' ? (
-          <Pair name={'kind' in draft && draft.kind === 'limit' ? 'Your price' : 'Price now'}>{priced(m, v.price)}</Pair>
+          <Pair
+            name={'kind' in draft && draft.kind === 'limit' ? 'Your price' : 'Price now'}
+            dated={'kind' in draft && draft.kind === 'limit' ? undefined : market}
+          >
+            {priced(m, v.price)}
+          </Pair>
         ) : null}
         {v.earns ? (
           <Pair name="It brings" t={tone(v.earns.amount)}>
@@ -154,7 +191,9 @@ export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'sur
           <Pair name="You sell">
             {many(x.amount ?? '0', 5)} {x.asset}
           </Pair>
-          <Pair name="Price now">{x.price ? many(x.price, 6) : '–'}</Pair>
+          <Pair name="Price now" dated={null}>
+            {x.price ? many(x.price, 6) : '–'}
+          </Pair>
           <Pair name="You get" t="up">
             {gets(x.gets)}
           </Pair>
@@ -294,7 +333,7 @@ const EVERY = new RegExp(
 );
 /** "what if everything falls 10%": the big line goes there by itself. Null for any other sentence, and beyond what it can show. */
 export function whatIf(text: string): number | null {
-  const m = EVERY.exec(text.replace(/−/g, '-')),
+  const m = EVERY.exec(inOurWords(text).replace(/−/g, '-')),
     n = m && moveOf(!!m[1], !!m[2], m[3]!);
   return n && Math.abs(n) <= 0.2 ? n : null;
 }

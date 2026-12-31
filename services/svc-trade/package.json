@@ -28,11 +28,14 @@
     "@intafaced/venue-contracts": "workspace:*",
     "@trpc/server": "^11.37.1",
     "fastify": "^5.12.10",
-    "postgres": "^3.4.11",
+    "postgres": "^4.4.0",
     "viem": "^2.58.14",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@intafaced/follow-contract": "workspace:*",
+    "@intafaced/onchain-desk-contract": "workspace:*",
+    "@intafaced/personal-pay-contract": "workspace:*",
     "@intafaced/venue-hyperliquid": "workspace:*",
     "@intafaced/venue-practice": "workspace:*",
     "@intafaced/venue-sim": "workspace:*",

@@ -1,8 +1,21 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
+import type { Frame } from '../frame/frame';
 import { TOO_OLD_MS as shownFor } from '../frame/last';
-import { createLastPicture, DRAWN_MS, TOO_OLD_MS, type Draw } from './last-picture';
+import type { Known, Plug } from '../plug';
+import {
+  createLastPicture,
+  DRAWN_MS,
+  liesOf,
+  ofNow,
+  SETTLED_MS,
+  TOO_OLD_MS,
+  tradesOf,
+  type Draw,
+  type Of,
+  type Stands,
+} from './last-picture';
 import { EVERY_MS, QUIET_MS } from './last-picture-take';
 import type { Store } from './store';
 
@@ -26,13 +39,23 @@ const ANN = 'intafaced.next.ann.last-picture',
   NOBODY = 'intafaced.next.visitor.last-picture';
 const stops: (() => void)[] = [];
 const visit = (user: string | null, account: string | null = user && `${user}:one`, visits = user === null) => {
-  const whose = { userId: here(user), account: here(account), visits: here(visits), hidden: here(false) },
-    { keep, start } = createLastPicture(whose);
-  stops.push(start());
+  const whose = {
+      userId: here(user),
+      account: here(account),
+      visits: here(visits),
+      hidden: here(false),
+      fresh: here(true),
+      trades: here<Stands>({}),
+      lies: here<Stands>({}),
+    },
+    { keep, start, follow, sends, moved } = createLastPicture(whose);
+  stops.push(start(), follow());
   return {
     ...whose,
-    keep: async (draw: Draw) => {
-      stops.push(keep(draw));
+    sends,
+    moved,
+    keep: async (draw: Draw, of: Of = 'last') => {
+      stops.push(keep(of, draw));
       // The file that takes it comes once the room has settled.
       await vi.advanceTimersByTimeAsync(4_000);
       await vi.dynamicImportSettled();
@@ -65,7 +88,7 @@ const leaves = async () => {
   see('hidden');
   await vi.advanceTimersByTimeAsync(5);
 };
-const kept = () => Object.keys(localStorage).filter((name) => name.endsWith('.last-picture'));
+const kept = () => Object.keys(localStorage).filter((name) => name.endsWith('-picture'));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -96,6 +119,7 @@ it('is taken when nobody looks, and in a quiet moment for a page that is only cl
     account: 'ann:one',
     at: expect.any(Number),
     market: 'BTC-PERP',
+    stands: {},
     in: ['intafaced.last-picture', file],
   });
   expect(store!.get(file!)).toBe('hers');
@@ -205,6 +229,20 @@ it.each<[string, (now: ReturnType<typeof visit>) => void]>([
     localStorage.clear();
   }
 });
+// Catches: the screen of whom the page was told first, over that of whom the app then finds here.
+it('leaves the page when the app finds somebody else here than it was shown to', () => {
+  for (const [user, goes] of [
+    ['ann', false],
+    ['ben', true],
+    [null, true],
+  ] as const) {
+    const away = vi.fn();
+    window.__ifcFrame = { who: 'ann', away } as never;
+    visit(user);
+    expect(away.mock.calls.length > 0).toBe(goes);
+    for (const stop of stops.splice(0)) stop();
+  }
+});
 it('clears a file without a note away at the next visit, whoever that is', async () => {
   for (const user of ['ann', 'ben', null]) {
     store = new Map([['/last-picture/ann', 'hers']]);
@@ -225,7 +263,7 @@ it('is left only by a tab that stands on the account they chose last', async () 
   // The first tab has heard nothing of it. It may lose its wallet for a moment and have it back.
   first.account.set(null);
   first.account.set('ann:one');
-  stops.splice(1).forEach((stop) => stop());
+  stops.splice(2).forEach((stop) => stop());
   await leaves();
   expect(kept()).toEqual([]);
   expect(files()).toEqual([]);
@@ -254,6 +292,53 @@ it('is left only by a tab that stands on the account they chose last', async () 
   await vi.advanceTimersByTimeAsync(20_000);
   await leaves();
   expect(kept()).toEqual([ANN]);
+});
+
+// Catches: one room's picture that takes the other's away, and Home's left behind where the desk's is deleted.
+it("keeps the desk's and Home's beside each other, and takes both away together", async () => {
+  const HOME = ANN.replace('last-', 'home-');
+  const both = async () => {
+    const ann = visit('ann');
+    // One room after the other.
+    for (const of of ['last', 'home'] as const) {
+      await ann.keep(picture, of);
+      await leaves();
+      see('visible');
+      stops.pop()!();
+    }
+    expect(kept().sort()).toEqual([HOME, ANN]);
+    expect(files()).toHaveLength(2);
+    return ann;
+  };
+  for (const end of [
+    (ann: ReturnType<typeof visit>) => ann.account.set('ann:copy'),
+    (ann: ReturnType<typeof visit>) => ann.hidden.set(true),
+    (ann: ReturnType<typeof visit>) => (ann.userId.set('ben'), ann.account.set('ben:one')),
+    () => forgetDeviceSessionKeys(),
+  ]) {
+    end(await both());
+    expect(kept()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(5);
+    expect(files()).toEqual([]);
+    for (const stop of stops.splice(0)) stop();
+  }
+  // On the desk every box says itself what isn't of now, and Home doesn't.
+  const later = visit('ann'),
+    draw = vi.fn(picture);
+  later.fresh.set(false);
+  await later.keep(draw, 'home');
+  await leaves();
+  expect(draw).not.toHaveBeenCalled();
+  later.fresh.set(true);
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(kept()).toEqual([HOME]);
+  // One that is too old, or of another account, takes the other along.
+  for (const is of [note('ann:one', 'ann', Date.now() - TOO_OLD_MS), note('ann:copy', 'ann')]) {
+    localStorage.setItem(ANN, note('ann:one', 'ann'));
+    localStorage.setItem(HOME, is);
+    visit('ann');
+    expect(kept()).toEqual([]);
+  }
 });
 
 // Catches: somebody's screen that stays on a device for good because they never came back: only its own person would have taken it away.
@@ -355,10 +440,10 @@ it.each([
 ])('is taken only once the page was drawn again after %s', async (_, change, name) => {
   const waiting: FrameRequestCallback[] = [],
     frame = (f: FrameRequestCallback) => (document.visibilityState === 'visible' ? Number(setTimeout(() => f(0), 16)) : waiting.push(f)),
-    looks = async () => {
+    looks = async (ms: number) => {
       see('visible');
       waiting.splice(0).forEach(frame);
-      await vi.advanceTimersByTimeAsync(DRAWN_MS / 2);
+      await vi.advanceTimersByTimeAsync(ms);
     };
   vi.stubGlobal('requestAnimationFrame', frame);
   const draw = vi.fn<Draw>(() => Promise.resolve(null)),
@@ -370,7 +455,11 @@ it.each([
   await change(ann);
   await vi.advanceTimersByTimeAsync(60_000);
   expect([draw.mock.calls.length, kept()]).toEqual([1, []]);
-  await looks();
+  // The page was only just drawn again, and its small charts come one after the other.
+  await looks(DRAWN_MS / 2);
+  await leaves();
+  expect([draw.mock.calls.length, kept()]).toEqual([1, []]);
+  await looks(DRAWN_MS + 100);
   await leaves();
   expect([draw.mock.calls.length, kept()]).toEqual([2, [name]]);
 });
@@ -386,4 +475,136 @@ it('keeps nothing as long as nobody can say whose account it is, and a visitor�
   await nobody.keep(draw);
   await leaves();
   expect(kept()).toEqual([NOBODY]);
+});
+
+// Catches: Home as it stood on their last visit kept as if it were of now, and the curve of another account that is still drawn while nobody can say what this
+// one has in all.
+it.each<[string, Record<string, Known<unknown>>, boolean]>([
+  ['everything is read', {}, true],
+  ['the sum is of the last visit', { account: { is: 'old', value: { equity: '5', everything: '9' }, at: 1 } }, false],
+  ['the sum isn’t known in all', { account: { is: 'known', value: { equity: '5', forCoins: '4', inTrading: null }, at: 1 } }, false],
+  ['the coins are still being read', { holdings: { is: 'loading' } }, false],
+  ['the trades can’t be read', { positions: { is: 'unknown', why: 'No answer.' } }, false],
+  ['the last 24 hours are of the last visit', { day: { is: 'old', value: {}, at: 1 } }, false],
+  ['nobody can say the last 24 hours', { day: { is: 'unknown', why: 'Their line begins today.' } }, true],
+])('knows whether Home is of now: %s', (_, is, may) => {
+  const now = (value: unknown = []) => here<Known<unknown>>({ is: 'known', value, at: 1 }),
+    seen = { account: now({ equity: '5', everything: '9' }), holdings: now(), positions: now(), day: now() };
+  for (const [name, one] of Object.entries(is)) seen[name as keyof typeof seen].set(one);
+  expect(ofNow((one) => one.read(), seen as NonNullable<Plug['seen']>)).toBe(may);
+});
+
+/** One that was taken while this was open and lay there. */
+const taken = async (of: Of, trades: Stands, lies: Stands = {}) => {
+  const ann = visit('ann');
+  ann.trades.set(trades);
+  ann.lies.set(lies);
+  await vi.advanceTimersByTimeAsync(SETTLED_MS + 100);
+  await ann.keep(picture, of);
+  await leaves();
+  expect(kept()).toHaveLength(1);
+  return ann;
+};
+// Catches: a trade that was closed, on the picture of a page that was closed or loaded again right after the press.
+it('is gone the moment an order or a payment leaves, and none is taken until what it changed is read', async () => {
+  const ann = await taken('last', { positions: 1 });
+  see('visible');
+  let answer!: (said: string) => void;
+  const said = ann.sends(() => new Promise<string>((tell) => (answer = tell)));
+  // Not a moment later: the page may be gone by then.
+  expect(kept()).toEqual([]);
+  // However long the answer takes.
+  await vi.advanceTimersByTimeAsync(60_000);
+  await leaves();
+  expect(kept()).toEqual([]);
+  see('visible');
+  answer('closed');
+  expect(await said).toBe('closed');
+  await vi.advanceTimersByTimeAsync(SETTLED_MS - 100);
+  await leaves();
+  expect(kept()).toEqual([]);
+  see('visible');
+  await vi.advanceTimersByTimeAsync(200);
+  await leaves();
+  expect(kept()).toEqual([ANN]);
+});
+it('goes on when sending failed, and says so to whoever sent it', async () => {
+  const ann = await taken('last', {});
+  see('visible');
+  await expect(ann.sends(() => Promise.reject(new Error('no line')))).rejects.toThrow('no line');
+  await vi.advanceTimersByTimeAsync(SETTLED_MS + 100);
+  await leaves();
+  expect(kept()).toEqual([ANN]);
+});
+// Catches: a stop that was hit, a fill or a payment that came by itself or from another device, still open or still missing on the picture.
+it.each<[string, Of, 'trades' | 'lies', Stands]>([
+  ['a trade', 'last', 'trades', { positions: 2, orders: 1, fills: 1 }],
+  ['a stop', 'last', 'trades', { positions: 1, orders: 2, fills: 1 }],
+  ['one that was in and out again', 'last', 'trades', { positions: 1, orders: 1, fills: 2 }],
+  ['a payment', 'home', 'lies', { holdings: 2 }],
+])('is gone with %s, wherever that came from', async (_, of, which, next) => {
+  const ann = await taken(of, { positions: 1, orders: 1, fills: 1 }, { holdings: 1 });
+  see('visible');
+  // An answer that can't be read for a moment is no change.
+  ann[which].set({});
+  expect(kept()).toHaveLength(1);
+  ann[which].set(next);
+  expect(kept()).toEqual([]);
+  await leaves();
+  expect(kept()).toEqual([]);
+});
+// Catches: a closed trade that stands on the picture over the real screen, because it was closed while this browser was shut.
+it('is gone with the first answer that says otherwise at the next visit, and stays with one that agrees', async () => {
+  const away = vi.fn();
+  (await taken('last', { positions: 1, orders: 1 })).trades.set({ positions: 1, orders: 1 });
+  for (const stop of stops.splice(0)) stop();
+  window.__ifcFrame = { away, who: 'ann' } as Partial<Frame> as Frame;
+  try {
+    const ann = visit('ann');
+    ann.trades.set({ orders: 1 });
+    ann.trades.set({ positions: 1, orders: 1 });
+    expect([kept(), away.mock.calls]).toEqual([[ANN], []]);
+    for (const stop of stops.splice(0)) stop();
+    const later = visit('ann');
+    later.trades.set({ orders: 1 });
+    later.trades.set({ positions: 2, orders: 1 });
+    expect(kept()).toEqual([]);
+    // It is still theirs, so what they pressed on it to open still opens.
+    expect(away.mock.calls).toEqual([[true]]);
+  } finally {
+    delete window.__ifcFrame;
+  }
+});
+it('goes when the page is closed after a payment that nothing watched', async () => {
+  const ann = await taken('home', {}, { holdings: 1 });
+  for (const stop of stops.splice(2)) stop();
+  see('visible');
+  ann.lies.set({ holdings: 2 });
+  dispatchEvent(new Event('pagehide'));
+  expect(kept()).toEqual([]);
+});
+// Catches: a picture that goes with every price, or one that stays although something was traded.
+it('knows a trade, an order and a payment from a price', () => {
+  const known = <T>(value: T) => here<Known<T>>({ is: 'known', value, at: 0 }) as never;
+  const get = <T>(one: Store<T>): T => one.read();
+  const trades = (at: { size?: string; pnl?: string; stop?: string; fill?: string } = {}) =>
+    tradesOf(get, {
+      positions: known([{ market: 'BTC-PERP', side: 'long', size: at.size ?? '1', entry: '64000', pnl: at.pnl ?? '5' }]),
+      orders: known([{ id: 'a', size: '1', filled: '0', price: null, trigger: at.stop ?? '60000' }]),
+      fills: known([{ id: at.fill ?? 'x' }, { id: 'before' }]),
+    });
+  expect(trades({ pnl: '9' })).toEqual(trades());
+  for (const other of [{ size: '0.5' }, { stop: '61000' }, { fill: 'y' }]) expect(trades(other)).not.toEqual(trades());
+  const lies = (trading: string, wallet: string) =>
+    liesOf(
+      get,
+      known([
+        { asset: 'USDC', where: 'trading', amount: trading },
+        { asset: 'USDC', where: 'wallet', amount: wallet },
+      ]),
+    );
+  expect(lies('101', '7')).toEqual(lies('100', '7'));
+  expect(lies('100', '8')).not.toEqual(lies('100', '7'));
+  const waits = here<Known<never>>({ is: 'loading' } as never) as never;
+  expect([tradesOf(get, { positions: waits, orders: waits, fills: waits }), liesOf(get, waits)]).toEqual([{}, {}]);
 });

@@ -1,10 +1,11 @@
 import { dayOf } from '../../../base/day';
 import { NyMark } from '../../../base/day-words';
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { Dec, Market, Level, Print } from '../../../plug';
+import type { Dec, Market, MarketId, Level, Order, Print } from '../../../plug';
 import { add, cmp, sub, mul, toPixel } from '../../../base/dec';
 import { short } from '../../../base/format';
 import {
+  Age,
   useNow,
   Buffered,
   day,
@@ -30,7 +31,6 @@ import { Head } from '../look';
 import { fit, useFinish, whole } from '../look/finish';
 import { useFrame } from '../parts';
 import { Spark, useBox, useBars } from '../chart';
-import { Rungs } from '../recorded/Rungs';
 import { useRecorded } from '../recorded/now';
 
 /** Every size of a market with the same number of decimals: the points stand under each other. */
@@ -76,6 +76,24 @@ function sizeIn(room: number, size: Dec, most: number): string {
   }
   return short(size);
 }
+const NO_PRICES: ReadonlySet<Dec> = new Set();
+/** The prices of one's own limit orders by market, read once for each list of orders: both sides of the book ask for them on every tick. */
+const limitIndex = new WeakMap<readonly Order[], Map<MarketId, Set<Dec>>>();
+function limitPrices(all: readonly Order[] | undefined, market: MarketId): ReadonlySet<Dec> {
+  if (!all?.length) return NO_PRICES;
+  let byMarket = limitIndex.get(all);
+  if (!byMarket) {
+    byMarket = new Map();
+    for (const o of all) {
+      if (o.kind !== 'limit' || !o.price) continue;
+      const prices = byMarket.get(o.market);
+      if (prices) prices.add(o.price);
+      else byMarket.set(o.market, new Set([o.price]));
+    }
+    limitIndex.set(all, byMarket);
+  }
+  return byMarket.get(market) ?? NO_PRICES;
+}
 const Ladder = memo(function Ladder({
   rows,
   max,
@@ -101,11 +119,7 @@ const Ladder = memo(function Ladder({
       narrow
         ? sizeIn(tight ? (tight - LADDER_REST) / FIGURE - figures(price(l.price, m)) : 7.5, l.size, decimals(l.size, 7, fine))
         : number(l.size, fine);
-  const own = new Set(
-    val(orders)
-      ?.filter((o) => o.market === m.id && o.kind === 'limit' && o.price)
-      .map((o) => o.price),
-  );
+  const own = limitPrices(val(orders), m.id);
   return (
     <div className={'depth ' + (ask ? 'asks' : 'bids')} aria-label={ask ? 'Asks' : 'Bids'}>
       {rows.map((l) => (
@@ -289,7 +303,7 @@ export function Book({ m }: { m: Market }) {
             >
               <Ladder rows={asks} max={max} narrow={narrow} tight={tight} ask m={m} />
               <div className="mid">
-                <b className={way}>
+                <b className={q?.last && q.tradesOf !== undefined ? 'before' : way}>
                   {shownQuote.is === 'loading' ? '…' : q?.last ? price(q.last, m) : q ? 'Mark ' + price(q.mark, m) : m.base}
                 </b>
                 <small>
@@ -301,6 +315,8 @@ export function Book({ m }: { m: Market }) {
                     'Paused'
                   ) : book.is !== 'known' ? (
                     <State of={book} />
+                  ) : q?.last && q.tradesOf !== undefined ? (
+                    <Age at={q.tradesOf} />
                   ) : !asks.length ? (
                     'No asks'
                   ) : !bids.length ? (
@@ -423,6 +439,12 @@ export function Tape({ m, large }: { m: Market; large: boolean }) {
   }, [source]);
   const s = useDisplay(useFeed(source));
   const prints = val(s);
+  // Once they came in, their age stands where a word stood: a line above them would push every row down and up again.
+  const came = useRef<typeof source | null>(null);
+  useLayoutEffect(() => {
+    if (s.is === 'known') came.current = source;
+  }, [s.is, source]);
+  const stopped = s.is === 'old' && came.current === source ? s.at : null;
   // From here on they are from before: the live ones push them out, and until then they fill the box, quietly and with their day.
   // A tape mounted after the first tick finds both already in one list, so a hole in time tells them apart there.
   const before = useMemo(() => {
@@ -456,7 +478,7 @@ export function Tape({ m, large }: { m: Market; large: boolean }) {
     <>
       <div className={'level tape labels' + (tight ? ' tight' : '')}>
         Price<span>Size</span>
-        <span>Time</span>
+        <span>{stopped === null ? 'Time' : <Age at={stopped} say />}</span>
       </div>
       {study.point && s.is === 'known' && <PriceStudy point={study.point} m={m} />}
       <div
@@ -475,7 +497,7 @@ export function Tape({ m, large }: { m: Market; large: boolean }) {
         }}
         style={h ? ({ '--level': row + 'px', clipPath: `inset(0 0 ${Math.max(0, h - row * rows)}px)` } as CSSProperties) : undefined}
       >
-        <Buffered of={s}>
+        <Buffered of={stopped === null || s.is !== 'old' ? s : { ...s, is: 'known' }}>
           {shown?.slice(0, cap).map((t) => (
             <Trade
               t={t}
@@ -531,7 +553,8 @@ function LiveBook({ m }: { m: Market }) {
 }
 export function BookBox({ m }: { m: Market }) {
   // Nobody recorded a book: in the recorded hour its place says what the position is worth at each price.
-  return useRecorded() ? <Rungs m={m} /> : <LiveBook m={m} />;
+  const recorded = useRecorded();
+  return recorded ? <recorded.Rungs m={m} /> : <LiveBook m={m} />;
 }
 export function Flow({ m, wide }: { m: Market; wide: boolean }) {
   const [tab, setTab] = useState('Order book');

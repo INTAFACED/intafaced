@@ -3,7 +3,7 @@ import { waitingSize } from '../../base/distance.ts';
 import { many, priced, useKnown, usePlug } from './kit.tsx';
 import { trades } from './landed.ts';
 import { baseOf } from './trail.ts';
-import type { Draft, Order, Outcome, Preview } from '../../plug.ts';
+import type { Draft, Market, Order, Outcome, Plug, Position, Preview } from '../../plug.ts';
 
 /** An order to buy or sell a coin opens no trade, and neither does a stop or a target. */
 const opens = (o: Order): boolean => trades(o.market) && !o.closesOnly && o.role !== 'stop' && o.role !== 'target' && !o.waitsFor;
@@ -11,14 +11,22 @@ const opens = (o: Order): boolean => trades(o.market) && !o.closesOnly && o.role
 export interface Waiting {
   /** Nothing but what this press itself sent can open a trade. False too while the orders aren't read: nobody may promise it then. */
   none: boolean;
-  /** The press closed the last trade, and these still wait. Null: there is nothing to say. */
+  /** The press closed the last trade, or the one in their market, and these still wait. Null: there is nothing to say. */
   left: { words: string; name: string; cancel: Extract<Draft, { do: 'cancel' }> } | null;
 }
 export function useWaiting(draft: Draft, out: Outcome): Waiting {
-  const plug = usePlug(),
-    orders = useKnown(plug.orders),
-    open = useKnown(plug.positions),
-    markets = useKnown(plug.markets);
+  const plug = usePlug();
+  return waitingAfter(plug, draft, out, useKnown(plug.orders), useKnown(plug.positions), useKnown(plug.markets));
+}
+/** The same for the desk, which reads the account by itself. Null: that list isn't read. */
+export function waitingAfter(
+  plug: Plug,
+  draft: Draft,
+  out: Outcome,
+  orders: readonly Order[] | null,
+  open: readonly Position[] | null,
+  markets: readonly Market[] | null,
+): Waiting {
   if (!orders || out.result !== 'accepted') return { none: false, left: null };
   const mine = new Set(out.orders.map((x) => x.toLowerCase())),
     others = orders.filter((o) => opens(o) && !mine.has(o.id.toLowerCase())),
@@ -28,7 +36,11 @@ export function useWaiting(draft: Draft, out: Outcome): Waiting {
       draft.do === 'close all'
         ? !!out.parts?.some((x) => x.market === o.market && x.state === 'done')
         : draft.do === 'close' && draft.orders === 'cancel' && draft.market === o.market,
-    stay = closes && open?.length === 0 ? others.filter((o) => !taken(o)) : [],
+    // Closing several can leave one open. What waits where another one closed is still said: a close whose answer was lost cancels nothing after it.
+    over = (o: Order): boolean =>
+      open?.length === 0 ||
+      (draft.do === 'close all' && !!open && !!out.parts?.some((x) => x.market === o.market) && !open.some((x) => x.market === o.market)),
+    stay = closes ? others.filter((o) => over(o) && !taken(o)) : [],
     [first] = stay;
   if (!first) return { none: others.length === 0, left: null };
   const at = first.price ?? first.trigger,

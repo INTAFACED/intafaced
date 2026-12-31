@@ -4,20 +4,7 @@ import { toPixel } from '../../../base/dec.ts';
 import { useMemo } from 'react';
 import { cash, inTrading, pct, price, tone, useFeed, useMarket, usePlug, useQuote, useShell, val } from '../core';
 import { Spark, useBars } from '../chart';
-
-export const WHY: Record<string, string> = {
-  chart: 'Candles, indicators',
-  book: 'Bids and asks',
-  trades: 'Latest trades',
-  ticket: 'Buy, sell',
-  watchlist: 'Your markets',
-  account: 'Your money',
-  positions: 'Open now',
-  orders: 'Not filled yet',
-  history: 'Fills, closed trades',
-  funding: 'Holding cost',
-  strip: 'Price, 24h, volume',
-};
+import { WHY } from './why';
 
 /** Small bars from the middle: right and green for up, left and red for down. */
 const Bars = ({ of }: { of: readonly number[] }) => {
@@ -116,11 +103,11 @@ export function Glimpse({ kind }: { kind: string }) {
         <Tape market={market} />
       ) : kind === 'ticket' ? (
         <Sides />
-      ) : kind === 'watchlist' ? (
+      ) : kind === 'watchlist' || kind === 'scanner' ? (
         <Watched />
       ) : kind === 'account' ? (
         <Money />
-      ) : kind === 'positions' ? (
+      ) : kind === 'positions' || kind === 'exposure' ? (
         <Open />
       ) : kind === 'orders' ? (
         <Waiting />
@@ -134,3 +121,6 @@ export function Glimpse({ kind }: { kind: string }) {
     </i>
   );
 }
+
+/** One kind of box: what it is for, or what it would show. */
+export const About = ({ kind, words }: { kind: string; words?: boolean }) => (words ? WHY[kind] : <Glimpse kind={kind} />);

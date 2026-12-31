@@ -4,7 +4,7 @@ import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import type { Dec, Market } from '../../plug.ts';
 import type { Deal, DealAsk, DealExit, DealOrder, DealStep } from '../../plug/deal.ts';
 import { booked, cut, digitsOf } from './cents.ts';
-import { cash, day, hour, long, many, priced } from './kit.tsx';
+import { cash, day, hour, long, many, plain, priced } from './kit.tsx';
 
 export interface Said {
   /** The step's own id, for the list. */
@@ -52,9 +52,14 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
       case 'waits':
         return { ...none, words: `${what} waits`, more: asked ?? '' };
       case 'refused':
-        return { ...none, sign: 'warn', warn: true, words: `${what} turned down`, more: join(asked, s.why && sentence(s.why)) };
+        return { ...none, sign: 'warn', warn: true, words: `${what} sent, then rejected`, more: join(asked, s.why && sentence(s.why)) };
       case 'cancelled':
-        return { ...none, sign: 'shut', words: `${what} taken away`, more: join(asked, 'nothing filled', s.why && sentence(s.why)) };
+        return {
+          ...none,
+          sign: 'shut',
+          words: `${what} sent, later cancelled`,
+          more: join(asked, 'nothing filled', s.why && sentence(s.why)),
+        };
       case 'unknown':
         return {
           ...none,
@@ -159,7 +164,14 @@ export function saidOf(s: DealStep, d: Deal, b: string, m: Market | null): Said 
       };
     }
     case 'words':
-      return { ...own, sign: s.state === 'unanswered' ? 'clock' : 'warn', words: sentence(s.words), more: '', figure: null, warn: true };
+      return {
+        ...own,
+        sign: s.state === 'unanswered' ? 'clock' : 'warn',
+        words: sentence(plain(s.words)),
+        more: '',
+        figure: null,
+        warn: true,
+      };
   }
 }
 
@@ -181,14 +193,16 @@ export function standsOf(d: Deal): string {
     }
   }
 }
-/** What it made by its price less its fees, with what is still open where that is known. */
-export const beforeFunding = (d: Pick<Deal, 'made' | 'fees'>, open: Dec | null): Dec => add(sub(d.made, d.fees), open ?? '0');
+/** What settled less its fees, with what is still open where that is known. */
+export const beforeFunding = (d: Pick<Deal, 'made' | 'fees' | 'settlementAdjustment'>, open: Dec | null): Dec =>
+  add(sub(d.made, d.fees), d.settlementAdjustment ?? '0', open ?? '0');
 /** What it made, line by line, so that the last is the sum of the others, also as they are written. `open`: what the exchange says is still open, at the price of now. */
 export function sumOf(d: Deal, open: Dec | null): readonly { name: string; value: Dec | null; says: string; whole?: true }[] {
   if (d.is !== 'open' && d.is !== 'closed') return [];
   const parts = [
     ...(d.is === 'closed' || !isZero(d.made) ? [{ name: d.is === 'closed' ? 'By its price' : 'Closed so far', value: d.made }] : []),
     ...(d.is === 'open' && open ? [{ name: 'Still open, at the price of now', value: open }] : []),
+    ...(d.settlementAdjustment === undefined ? [] : [{ name: 'Collateral adjustment', value: d.settlementAdjustment }]),
     { name: 'Fees', value: neg(d.fees) },
     ...(d.funding === null ? [] : [{ name: 'Funding', value: d.funding }]),
   ];

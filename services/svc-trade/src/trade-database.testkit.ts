@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import postgres from 'postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import { tradeAdminUrl } from './trade-admin.testkit.js';
 
 const drizzle = join(import.meta.dirname, '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -18,7 +19,7 @@ const isMissing = (err: unknown): boolean => err instanceof Error && 'code' in e
 
 /** Migrates one database and gives it the template's name only when it is whole, so that nobody copies half of one. */
 async function makeTemplate(url: string): Promise<void> {
-  const admin = postgres(url, { max: 1, onnotice: () => undefined });
+  const admin = postgres(url, { infer: true, max: 1, onnotice: () => undefined });
   try {
     await admin`SELECT pg_advisory_lock(hashtext(${TEMPLATE}))`;
     if ((await admin`SELECT 1 FROM pg_database WHERE datname = ${TEMPLATE}`).length > 0) return;
@@ -35,7 +36,8 @@ async function makeTemplate(url: string): Promise<void> {
 }
 
 /** A database of its own with every migration of the service in it. They run once, in the first file that asks; every other one gets a copy. */
-export async function createTradeDatabase(url: string): Promise<TestDatabase> {
+export async function createTradeDatabase(): Promise<TestDatabase> {
+  const url = await tradeAdminUrl();
   for (let attempt = 1; ; attempt++) {
     try {
       return await createTestDatabase({ service: 'trade', url, template: TEMPLATE });

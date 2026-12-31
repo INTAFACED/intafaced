@@ -36,7 +36,7 @@ if (!available) {
     migrations: migrations.map((body) => (schema: string) => rewriteSchemaSql(body, 'identity', schema)),
   });
   // Every connection the service has: as many binds at once as this would hang sign-in too, if one bind needed two.
-  const only = postgres(db.url, { max: 1, connection: { search_path: `${db.schema},public` }, onnotice: () => undefined });
+  const only = postgres(db.url, { infer: true, max: 1, connection: { search_path: `${db.schema},public` }, onnotice: () => undefined });
   afterAll(async () => {
     await only.end({ timeout: 0 });
     await db.drop();

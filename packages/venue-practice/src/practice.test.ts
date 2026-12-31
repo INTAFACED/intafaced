@@ -1,9 +1,11 @@
 import { DatabaseSync } from 'node:sqlite';
+import { MarketReader } from '@intafaced/market-reader';
 import { describe, expect, it, vi } from 'vitest';
 import { add, div, mul, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
   decodeVenueWire,
   encodeVenueWire,
+  fillResultOf,
   readFillPages,
   withdrawalAssetOf,
   type AsOf,
@@ -39,8 +41,10 @@ import {
 } from './practice.testkit.js';
 import type { RealHistory } from './engine.js';
 import { freshFiles } from './fresh-file.testkit.js';
+import { recordedOnce } from './recorded-once.testkit.js';
 import { PracticeStore } from './store.js';
 
+recordedOnce();
 const freshFile = freshFiles();
 /** A world on a file of its own. */
 const world = (over: Parameters<typeof worldIn>[0] = {}): World => worldIn({ path: freshFile(), ...over });
@@ -67,6 +71,25 @@ const leverage = (w: World, who: Person, x: number, marginMode: 'cross' | 'isola
   send(w, who, { kind: 'update_leverage', symbol, leverageBps: x * 10_000, marginMode });
 
 describe('an account', () => {
+  // Catches: two empty position lists hiding a trade from the daily limit between reads.
+  it('reports a changed practice revision after an entire round trip, including across a restart', async () => {
+    const w = btc();
+    const read = () => w.venue.positions(ann.account, { fresh: true });
+    const before = await read();
+    expect(before.value).toEqual([]);
+    expect(before.practiceRevision).toBeDefined();
+    expect((await read()).practiceRevision).toBe(before.practiceRevision);
+    expect(taken(await send(w, ann, market('buy', { amount: '0.05', price: '101000' })))).toBe(true);
+    expect(taken(await send(w, ann, market('sell', { amount: '0.05', price: '99000', reduceOnly: true })))).toBe(true);
+    const after = await read();
+    expect(after.value).toEqual([]);
+    expect(after.practiceRevision).toBeGreaterThan(before.practiceRevision!);
+    w.restart();
+    expect((await read()).practiceRevision).toBe(after.practiceRevision);
+    expect(await w.venue.positions(ann.account)).not.toHaveProperty('practiceRevision');
+    w.close();
+  });
+
   // Catches: a second start of 10,000 after a restart, or a second account for the same wallet written in capitals.
   it('gets its practice money once, and is the same account after a restart', async () => {
     const w = btc();
@@ -805,6 +828,81 @@ describe('an entry with its stop and target', () => {
     expect(await openOf(w, ann)).toHaveLength(0);
   });
 
+  // Catches: waiting for another price or a service pass between fills, or closing a previous position on a second crossing.
+  it('protects each fill in the same write and keeps the remaining entry after a crossing', async () => {
+    const w = btc();
+    await send(w, ann, market('buy', { amount: '0.02', price: '101000' }));
+    w.book('BTC', { bid: '99990', ask: '100000', size: '0.04' });
+    const sent = { ...together(order('buy', { amount: '0.1', price: '100000' })), protectEachFill: true as const };
+    const exits = async () => (await openOf(w, ann)).filter((o) => o.reduceOnly && !o.waitsForEntry).map((o) => f(o.remaining));
+    expect(
+      legs(await send(w, ann, sent))
+        .slice(1)
+        .map((l) => l.accepted && l.order && f(l.order.remaining)),
+    ).toEqual(['0.04', '0.04']);
+    expect(await exits()).toEqual(['0.04', '0.04']);
+    w.restart();
+    w.live('BTC', { bid: '99990', ask: '100010', mark: '99000' });
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.02');
+    expect(await exits()).toEqual([]);
+    w.trade('BTC', { px: '99990', sz: '0.01', takerSide: 'sell' });
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.02');
+    w.prices('BTC', '100000');
+    w.trade('BTC', { px: '99990', sz: '0.02', takerSide: 'sell' });
+    expect(await exits()).toEqual(['0.02', '0.02']);
+    w.trade('BTC', { px: '99990', sz: '0.03', takerSide: 'sell' });
+    expect(await exits()).toEqual(['0.05', '0.05']);
+    w.prices('BTC', '101500');
+    w.prices('BTC', '99000');
+    expect((await fillsOf(w, ann)).filter((o) => o.side === 'sell').map((o) => f(o.amount))).toEqual(['0.04', '0.01', '0.05']);
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.02');
+    expect(await openOf(w, ann)).toEqual([]);
+  });
+
+  // Catches: a partially executed stop absorbing fills that arrived after a rebound, or a manual close leaving its exits active.
+  it('keeps the amount already triggered separate from the next fill, even over a restart', async () => {
+    const w = btc();
+    const sent = { ...together(order('buy', { amount: '0.1', price: '99500' })), protectEachFill: true as const };
+    await send(w, ann, sent);
+    const part = (sz: string) => w.trade('BTC', { px: '99490', sz, takerSide: 'sell' });
+    const active = async () =>
+      (await openOf(w, ann)).filter((o) => o.trigger?.state === 'waiting' && !o.waitsForEntry).map((o) => f(o.remaining));
+    part('0.04');
+    w.book('BTC', { bid: '98990', ask: '100010', size: '0.01' });
+    w.prices('BTC', '99000');
+    expect(await active()).toEqual(['0.03']);
+    w.prices('BTC', '100000');
+    part('0.02');
+    expect(await active()).toEqual(['0.02', '0.05']);
+    w.restart();
+    w.live('BTC', { bid: '99990', ask: '100010' });
+    expect(await active()).toEqual(['0.02', '0.02']);
+    expect((await positionOf(w, ann))?.size).toBe(a('0.02'));
+    await send(w, ann, market('sell', { amount: '0.02', price: '99000', reduceOnly: true }));
+    expect(await active()).toEqual([]);
+    part('0.04');
+    expect(await active()).toEqual(['0.04', '0.04']);
+    w.prices('BTC', '99000');
+    expect(await openOf(w, ann)).toEqual([]);
+    expect(await positionOf(w, ann)).toBeNull();
+  });
+
+  // Catches: another order of the same person taking away a stop that has gone off and is still closing over a thin book.
+  it('goes on closing after its stop went off, whatever else the person places meanwhile', async () => {
+    const w = btc();
+    const sent = { ...together(order('buy', { amount: '0.1', price: '99500' })), protectEachFill: true as const };
+    await send(w, ann, sent);
+    w.trade('BTC', { px: '99490', sz: '0.04', takerSide: 'sell' });
+    w.book('BTC', { bid: '98990', ask: '100010', size: '0.01' });
+    w.prices('BTC', '99000');
+    const closing = async () => (await openOf(w, ann)).filter((o) => o.trigger?.state === 'triggered').map((o) => f(o.remaining));
+    expect([f((await positionOf(w, ann))!.size), await closing()]).toEqual(['0.03', ['0.03']]);
+    expect(taken(await send(w, ann, order('buy', { amount: '0.01', price: '99400' })))).toBe(true);
+    expect([f((await positionOf(w, ann))!.size), await closing()]).toEqual(['0.03', ['0.03']]);
+    w.book('BTC', { bid: '98980', ask: '100010' });
+    expect(await positionOf(w, ann)).toBeNull();
+  });
+
   // Catches: a stop that works before its entry is whole, or stays behind when the rest of the entry is cancelled: Hyperliquid does neither.
   it('waits until the entry has filled whole, and leaves with an entry cancelled before that', async () => {
     const w = btc();
@@ -832,6 +930,45 @@ describe('an entry with its stop and target', () => {
     expect((await exits()).map((o) => o.waitsForEntry === true)).toEqual([false, false]);
     w.live('BTC', { bid: '98990', ask: '99505' });
     expect(f((await positionOf(w, ann))!.size)).toBe('0.04');
+  });
+
+  // Catches: what was closed of an entry forgotten over a restart, before or after it has filled whole, so that its exits add up to another size.
+  it('counts what was closed of an entry over a restart, and its exits close no more than it filled', async () => {
+    const w = btc();
+    await send(w, ann, market('buy', { amount: '0.02', price: '101000' }));
+    w.book('BTC', { bid: '99500', ask: '100010', size: '0' });
+    w.prices('BTC', '100000');
+    const sent = together(order('buy', { amount: '0.1', price: '99500' }));
+    const entry = sent.orders[0]!.clientOrderKey;
+    await send(w, ann, sent);
+    w.trade('BTC', { px: '99500', sz: '0.04', takerSide: 'sell' });
+    for (const [role, at] of [
+      ['stop_loss', '99000'],
+      ['take_profit', '101500'],
+    ] as const)
+      await send(w, ann, { ...exit(role, 'sell', { amount: '0.04', at }), closesEntryKey: entry });
+    const held = async () => f((await positionOf(w, ann))!.size);
+    const exits = async () => (await openOf(w, ann)).filter((o) => o.reduceOnly && !o.waitsForEntry).map((o) => f(o.remaining));
+    w.book('BTC', { bid: '98990', ask: '100010', size: '0.01' });
+    w.prices('BTC', '99000');
+    expect([await held(), await exits()]).toEqual(['0.05', ['0.03', '0.03']]);
+    w.restart();
+    w.live('BTC', { bid: '98990', ask: '100010', mark: '99600' });
+    expect([await held(), await exits()]).toEqual(['0.02', []]);
+    w.trade('BTC', { px: '99500', sz: '0.06', takerSide: 'sell' });
+    expect([await held(), await exits()]).toEqual(['0.08', ['0.06', '0.06']]);
+    w.restart();
+    w.book('BTC', { bid: '98990', ask: '100010', size: '0.05' });
+    w.prices('BTC', '99000');
+    w.restart();
+    w.live('BTC', { bid: '98980', ask: '100010', mark: '99000' });
+    expect([await held(), await openOf(w, ann)]).toEqual(['0.02', []]);
+    // One that comes late finds nothing left to close.
+    await send(w, ann, { ...exit('stop_loss', 'sell', { amount: '0.04', at: '98000' }), closesEntryKey: entry });
+    expect(
+      taken(await send(w, ann, { ...market('sell', { amount: '0.04', price: '90000', reduceOnly: true }), closesEntryKey: entry })),
+    ).toBe(true);
+    expect([await held(), await openOf(w, ann)]).toEqual(['0.02', []]);
   });
 
   // Catches: a stop for the whole position that, after half was closed by hand, sells the other half twice and leaves a short.
@@ -1296,6 +1433,12 @@ describe('a position', () => {
     expect(Number(await money(w, ann))).toBeGreaterThan(0);
   });
 
+  // Catches: an ordinary market in the list of those where only a close stop holds, or a missing one where it does.
+  it('names the widest stop that holds only where a trade has nothing but its own money behind it', () => {
+    const w = world();
+    expect(w.venue.widestStops()).toEqual({ 'xyz:TSLA': '2.7' });
+  });
+
   // Catches: a crash that takes more than an isolated position's own margin, or leaves a balance below zero.
   it('costs at most its own margin when isolated, and never leaves a debt on cross', async () => {
     const w = btc();
@@ -1308,6 +1451,113 @@ describe('a position', () => {
     // Its margin was a twentieth of its value at the mark price, and the dollar it was bought above that: 501.
     expect(await money(w, ann)).toBe('9499');
     expect(await money(w, ben)).toBe('0');
+  });
+
+  // Catches: losing more or less on the fill list than the account actually paid, or losing the forced exit on restart.
+  it.each([
+    ['94000', '-600', '104.5', '0', '9500'],
+    ['95759', '-424.1', '-71.4', '0', '9500'],
+    ['95883', '-411.7', null, '4.314735', '9579.485265'],
+  ] as const)(
+    'reports the booked isolated settlement at %s before and after reopening the file',
+    async (price, gross, adjustment, fee, left) => {
+      const w = world();
+      w.live('BTC', { bid: '100000', ask: '100000' });
+      await leverage(w, ann, 20, 'isolated');
+      await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+      const [entry] = await fillsOf(w, ann); // warm the list before the close
+      expect(entry?.origin).toBeUndefined();
+      expect(entry?.settlementAdjustment).toBeUndefined();
+      w.live('BTC', { bid: price, ask: price });
+      const since = new Date(0);
+      const read = async () => {
+        const raw = await w.venue.fills(ann.account, since);
+        const page = await readFillPages(raw.venueId, async () => decodeVenueWire<typeof raw>(encodeVenueWire(raw)), since);
+        const [event] = (await w.venue.liquidations(ann.account, since)).value;
+        const exit = page.value.at(-1)!;
+        expect(exit).toMatchObject({ fillId: event!.parts[0]!.partId, origin: 'liquidation', realisedPnl: a(gross), venueFee: a(fee) });
+        expect(exit.settlementAdjustment).toBe(adjustment === null ? undefined : a(adjustment));
+        expect(exit.settledPnl).toBeUndefined();
+        expect(page.value.reduce((balance, fill) => add(balance, fillResultOf(fill, 'USDC')!), a('10000'))).toBe(a(left));
+        expect(await money(w, ann)).toBe(left);
+        return page.value;
+      };
+      const before = await read();
+      w.restart();
+      expect(await read()).toEqual(before);
+    },
+  );
+
+  it('keeps the exact entry cost separate from the takeover and assigns the remainder to the last part only', async () => {
+    const w = world();
+    w.live('BTC', { bid: '50000', ask: '50000' });
+    await leverage(w, ann, 20, 'isolated');
+    await send(w, ann, market('buy', { amount: '0.2', price: '50100' }));
+    w.live('BTC', { bid: '50000', ask: '50001' });
+    await send(w, ann, market('buy', { amount: '0.1', price: '50100' }));
+    w.book('BTC', { bid: '47942', ask: '47943', size: '0.05' });
+    w.prices('BTC', '47942');
+    const first = (await fillsOf(w, ann)).at(-1)!;
+    expect(first).toMatchObject({ origin: 'liquidation', amount: a('0.05') });
+    expect(first.settlementAdjustment).toBeUndefined();
+    w.live('BTC', { bid: '47880', ask: '47881' });
+    const since = new Date(0);
+    const raw = await w.venue.fills(ann.account, since);
+    const last = raw.value.at(-1)!;
+    expect(last).toMatchObject({ origin: 'liquidation', amount: a('0.25') });
+    expect(last.settledPnl).toBeDefined();
+    expect(last.settledPnl).not.toBe(last.realisedPnl);
+    expect(last.settlementAdjustment!).toBeLessThan(ZERO);
+    const [event] = (await w.venue.liquidations(ann.account, since)).value;
+    expect(event!.parts.map((part) => part.partId)).toEqual([first.fillId, last.fillId]);
+    const page = await readFillPages(raw.venueId, async () => decodeVenueWire<typeof raw>(encodeVenueWire(raw)), since);
+    expect(page.value.at(-1)?.realisedPnl).toBe(last.settledPnl);
+    expect(fillResultOf(last, 'USDC')).toBe(fillResultOf(page.value.at(-1)!, 'USDC'));
+    expect(page.value.reduce((balance, fill) => add(balance, fillResultOf(fill, 'USDC')!), a('10000'))).toBe(a(await money(w, ann)));
+    w.restart();
+    expect(await fillsOf(w, ann)).toEqual(raw.value);
+  });
+
+  // Catches: a trade taken over with all its margin while two thirds of what keeps it open are still there, or sold with a fee when they are not.
+  // Isolated, 495.5 dollars stand behind 0.1 BTC after the fee. On cross 9,964 stand behind 0.8.
+  it.each([
+    // 83.8 left where 79.9025 are two thirds: sold for a fee of 4.314735, and the rest comes back to the other 9,500.
+    ['isolated', '0.1', '95883', '4.314735', '9579.485265'],
+    // 71.4 left where 79.799166 are two thirds.
+    ['isolated', '0.1', '95759', '0', '9500'],
+    // 604 left where 588.666666 are two thirds, less a fee of 31.788.
+    ['cross', '0.8', '88300', '31.788', '572.212'],
+    // 524 left where 588 are two thirds.
+    ['cross', '0.8', '88200', '0', '0'],
+  ] as const)('is taken over below two thirds of what keeps it open: %s, %s BTC at %s', async (mode, amount, price, fee, left) => {
+    const w = world();
+    w.live('BTC', { bid: '100000', ask: '100000' });
+    await leverage(w, ann, mode === 'cross' ? 40 : 20, mode);
+    await send(w, ann, market('buy', { amount, price: '101000' }));
+    w.live('BTC', { bid: price, ask: price });
+    const last = (await fillsOf(w, ann)).at(-1)!;
+    expect([f(last.price), f(last.amount), f(last.venueFee)]).toEqual([price, amount, fee]);
+    expect([await money(w, ann), await positionOf(w, ann)]).toEqual([left, null]);
+  });
+
+  // Catches: a large position sold whole at once, by another part than a fifth, or its rest before or after the half minute.
+  it('above 100,000 dollars is sold by a fifth first, and whole half a minute later', async () => {
+    const w = world({ start: '20000' });
+    w.live('BTC', { bid: '100000', ask: '100000' });
+    await leverage(w, ann, 40);
+    await send(w, ann, market('buy', { amount: '2', price: '101000' }));
+    // 19,910 less 18,200: 1,710 where 2,272.5 have to be. After the fifth 1,693.638 where 1,818 have to be.
+    const falls = () => w.live('BTC', { bid: '90900', ask: '90900' });
+    falls();
+    const began = w.now;
+    const held = async () => f((await positionOf(w, ann))?.size ?? ZERO);
+    expect([await held(), await money(w, ann)]).toEqual(['1.6', '16253.638']);
+    // A new book comes a thousandth of a second after the time set here.
+    w.now = began + 29_998;
+    falls();
+    expect(await held()).toBe('1.6');
+    falls();
+    expect([await held(), await money(w, ann)]).toEqual(['0', '1628.19']);
   });
 
   // Catches: funding paid twice, never, at our own rate, or lost over a restart (OPERATOR's point 4).
@@ -1382,6 +1632,88 @@ describe('a position', () => {
     w.live('BTC', { bid: '100000', ask: '100000' });
     w.venue.tick();
     expect(await at('2027-02-01T00:00Z'), 'nothing ran at that midnight').toBeNull();
+  });
+
+  // Catches a scan that waits another whole round for the close, though the scheduled read finished in time.
+  it.each([150, 850])('collects the same background half-hour read when it finishes in time (%i ms)', async (delay) => {
+    const now = Date.parse('2026-12-22T10:10:00Z'),
+      half = 1_800_000,
+      hour = now - 600_000;
+    const bar = (openMs: number) => ({ openMs, open: '1', high: '1', low: '1', close: '1', volume: '1' });
+    const rows = [bar(hour - 2 * half), bar(hour - half), bar(hour)];
+    let finish!: () => void;
+    const response = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const fetch = vi.fn(async () => {
+      await response;
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        text: async () => JSON.stringify(rows.map(({ openMs: t }) => ({ t, T: t + half - 1, o: '1', h: '1', l: '1', c: '1', v: '1' }))),
+      };
+    });
+    const reader = new MarketReader({
+      events: { onBook() {}, onTrades() {}, onPrices() {}, onAway() {} },
+      clock: () => now,
+      fetch,
+      kept: {
+        load: () => [{ coin: 'BTC', interval: '30m', fromMs: hour - 2 * half, wholeToMs: hour - half, rows: rows.slice(0, 1) }],
+        save() {},
+      },
+    });
+    const read = vi.spyOn(reader, 'candlesSoFar');
+    const w = world({ history: { candlesSoFar: (want) => reader.candlesSoFar(want) } });
+    w.live('BTC', { bid: '100000', ask: '100010' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const answer = w.venue.candles(BTC, '30m', { limit: 3, soFar: true });
+      await vi.advanceTimersByTimeAsync(delay);
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      const result = await answer;
+      expect(result.reportedAt).toEqual(new Date(delay < 700 ? now : hour - half));
+      expect(result.value.at(-1)?.openAt).toEqual(new Date(delay < 700 ? hour : hour - 2 * half));
+      expect(read).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ turn: 'lines' }));
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      finish();
+      reader.close();
+      vi.useRealTimers();
+    }
+  });
+
+  // Catches: stale candles or timestamps after a history repair, a changed query or an edit to a returned Date.
+  it('reuses only identical candles and reports the current coverage on every read', async () => {
+    const w = btc();
+    const start = Date.parse('2026-12-22T07:00:00Z');
+    const hour = 3_600_000;
+    for (let i = 0; i < 4; i++) {
+      w.opens.push({ openMs: start + i * hour, open: '100', high: '103', low: '99', close: '101', volume: '3' });
+    }
+    const read = (limit = 4) => w.venue.candles(BTC, '1h', { limit, soFar: true });
+    w.heldToMs.set('BTC', start);
+    const first = await read();
+    expect(first.value).toHaveLength(4);
+    expect(first.reportedAt).toEqual(new Date(start));
+    first.value[0]!.openAt.setTime(0);
+    w.now += 1_000;
+    w.heldToMs.set('BTC', start + hour);
+    const again = await read();
+    expect(again.value).toBe(first.value);
+    expect(again.value[0]!.openAt.getTime()).toBe(start);
+    expect(again.asOf.getTime()).toBe(w.now);
+    expect(again.reportedAt).toEqual(new Date(start + hour));
+    w.opens[1]!.volume = '4.00000001';
+    w.opens[3] = { ...w.opens[3]!, close: '102' };
+    const fixed = await read();
+    expect(fixed.value[0]).toBe(first.value[0]);
+    expect(f(fixed.value[1]!.baseVolume)).toBe('4.00000001');
+    expect(f(first.value[1]!.baseVolume)).toBe('3');
+    expect(f(fixed.value[3]!.closePrice)).toBe('102');
+    expect((await read(2)).value).toEqual(fixed.value.slice(-2));
+    expect((await read()).value).toEqual(fixed.value);
   });
 
   // Catches: a past price that differs from the market's own candle, and a market that can't be read, or whose answer never comes, taking all others with it.

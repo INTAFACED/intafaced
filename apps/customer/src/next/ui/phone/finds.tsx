@@ -16,25 +16,29 @@ import {
 import { createPortal, flushSync } from 'react-dom';
 import { borrowedNow } from '../../base/borrowed.ts';
 import type { Command, Row as Found } from '../../base/command/index.ts';
+import { leadsThere } from '../../base/command/rows.ts';
 import { isZero } from '../../base/dec.ts';
 import { afterNextPicture, freeMoments } from '../../base/free.ts';
 import { NOTHING } from '../../base/nowhere.ts';
 import { FIRST as RECORDED } from '../../base/recorded.ts';
 import type { MarketId, Plug } from '../../plug.ts';
-import { useKept } from '../columns/kept.ts';
+import { useKept, useOnLayout } from '../columns/kept.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
+import { nowhere } from '../columns/later.tsx';
 import { baseOf, coinOf, idOf, known, nowherePage, pageAt, type Page } from '../columns/trail.ts';
 import { question, usePriceCommand } from '../first/scenario.tsx';
 import { Drawn, ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from '../glass/asked.tsx';
 import { useAskedMove } from '../glass/if-asked.ts';
 import { Track } from '../glass/parts.tsx';
 import { GoIs } from '../glass/read-told.tsx';
-import { formsOf } from '../glass/stage-ask.ts';
+import { asksNext, formsOf } from '../glass/stage-ask.ts';
 import { DraftSum, MoneySum, WhatSum } from '../glass/sums.tsx';
 import { turn } from '../glass/tuner-state.ts';
 import { useWould } from '../glass/would.ts';
 import { toOwnTrades } from '../replay/own-trades.ts';
 import { createRoomCommand } from '../room-command.ts';
+import { Aged } from './aged.tsx';
+import type { Again } from './compared.ts';
 import { Answer, Ideas } from './dock-first.tsx';
 import type { Line, Search } from './dock-line.ts';
 import type { Room } from './dock-rooms.ts';
@@ -49,6 +53,7 @@ export interface FindsProps {
   covered: boolean;
   here: MarketId | null;
   room: Room;
+  again: Again | null;
   visit(r: Room): void;
   line: Line;
   field: RefObject<HTMLInputElement | null>;
@@ -64,6 +69,7 @@ export function Finds({
   covered,
   here,
   room,
+  again,
   visit,
   line,
   field,
@@ -107,14 +113,19 @@ export function Finds({
       },
       visit: (v, to, looking) => {
         if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
-        else if (v.market) to(coinOf(plug, v.market));
+        else if (v.room === 'lab') {
+          if (looking) return;
+          field.current?.blur();
+          clear();
+          house.current.leave?.(v);
+        } else if (v.market) to(coinOf(plug, v.market));
         else if (looking && v.room !== 'money' && v.room !== 'activity' && v.room !== 'markets') return;
         else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
         else if (v.room === 'money') to(v.part === 'safe' ? { k: 'money' } : { k: 'worth' });
         else if (v.room === 'activity' || v.room === 'markets') to({ k: v.room });
         else if (v.room === 'desk' && v.part !== RECORDED)
           to({ k: 'told', words: 'The desk needs a big screen. Here you trade from each coin’s own page.', good: false });
-        else if (v.room === 'door' || v.room === 'replay' || v.room === 'desk') {
+        else if (v.room === 'door' || v.room === 'replay' || v.room === 'follow' || v.room === 'more' || v.room === 'desk') {
           field.current?.blur();
           clear();
           house.current.leave?.(v);
@@ -145,7 +156,7 @@ export function Finds({
   const query = typed.open && on?.id !== 'question' ? typed.text : '',
     time = useAskedTime(plug, query),
     words = useKept([typed.open, typed.text, typed.rows, time], () =>
-      exact >= 0 || !typed.open ? null : asked(plug, typed.text, understood(typed.rows), typed.rows[0]),
+      (exact >= 0 && !asksNext(said)) || !typed.open ? null : asked(plug, typed.text, understood(typed.rows), typed.rows[0]),
     ),
     home = room === 'home' && !under && !covered,
     asks = useAskedMove(times.line.shows ?? plug, query),
@@ -156,7 +167,7 @@ export function Finds({
     page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null;
   /** The margin of a trade, and a coin bought or sold in words the line alone can't make an order of ("sell all my sol at 70"): the form opens with what was said in it. */
   const form = useKept([typed.open, typed.text, typed.rows, told, move, page], () =>
-    typed.open && !told && move === null && !page && !understood(typed.rows)
+    typed.open && !told && move === null && !page && !understood(typed.rows) && !leadsThere(typed.rows[0])
       ? (formsOf(plug, typed.text).find((f) => !f.which && (f.deed === 'margin' || fills(f.page) || asksMuch(f, typed.text))) ?? null)
       : null,
   );
@@ -178,7 +189,8 @@ export function Finds({
     field.current?.blur();
   };
   const goes = (to: Page): void => {
-    open(to, 99);
+    // Whoever chooses one of two goes back to the two of them.
+    open(to, 99, undefined, told?.also && to.k === 'coin' ? typed.text : undefined);
     leave();
   };
   const take = (r: Found | undefined): void => {
@@ -205,23 +217,46 @@ export function Finds({
     }
     // What isn't offered here is never done by an Enter either.
     if (!r || endsHere(r)) return;
+    if (r.thing.is === 'line' && r.thing.said.draft?.do === 'open' && cmd.c.turned(r)) return cmd.c.wait();
     const p = cmd.lead(r);
     if (p) {
       open(p, 99);
       leave();
     } else cmd.c.run(r);
   };
+  const other = told?.also?.[1];
+  const takeOther = (): void => {
+    if (cmd.late.waits()) {
+      cmd.late.now();
+      return cmd.c.wait();
+    }
+    if (other) goes(other);
+  };
+  // Back from one of the two they stand on its button again, and never in the field: that would bring the keyboard up.
+  const stood = useRef(again);
+  useOnLayout([again, told, list], () => {
+    if (!again || stood.current === again || !told || !list) return;
+    stood.current = again;
+    if (nowhere())
+      list
+        .querySelector<HTMLElement>(other?.k === 'coin' && other.id === again.coin ? '[data-other]' : '.ans-go')
+        ?.focus({ preventScroll: true });
+  });
   const one = !!asking || !!told || move !== null || !!page || !!form,
     rows =
       !typed.open || !typed.text || asking
         ? []
         : one
-          ? typed.rows.filter((r, i) => i !== at && r.thing.is === 'line' && !r.off).slice(0, 2)
+          ? typed.rows
+              // A move in one market also offers the line for the orders that it leaves in the other.
+              .filter((r, i) => i !== at && !r.off && (r.thing.is === 'line' || (on?.id === 'moves' && r.thing.is === 'more')))
+              .slice(0, 2)
           : onePage(
               typed.rows.filter((r) => !endsHere(r)),
               plug,
             ).slice(0, 8),
     /** Only lines stand there: with an answer above them it is no list to choose from. */ lists = !one && rows.length > 0,
+    /** One of the lines has its price beside it. */ priced = rows.map((r) => r.thing).find((t) => t.is === 'market')?.market.id,
     active = lists && on ? `${LIST}-${rows.indexOf(on)}` : null;
   const press = (e: KeyboardEvent): void => {
     if (e.key === 'Enter') {
@@ -285,6 +320,8 @@ export function Finds({
       : null;
   return createPortal(
     <>
+      {/* The list covers the room's own line. It grows upwards from the field, so what that line says of the prices stands right over the field, always in view. */}
+      {priced ? <Aged id={priced} told /> : null}
       {asking ? (
         <Answer
           title={plain(asking.title)}
@@ -343,6 +380,7 @@ export function Finds({
           {page.k === 'sure' ? (
             <>
               <After />
+              {on.id === 'moves' && on.note ? <p className="words">{plain(on.note)}</p> : null}
               <DraftSum draft={page.draft} />
             </>
           ) : (
@@ -360,6 +398,7 @@ export function Finds({
           <p className="words">{form.note}</p>
         </Answer>
       ) : null}
+      {told?.also && other?.k === 'coin' ? <OtherRow word={told.also[0]} id={other.id} plug={plug} press={takeOther} /> : null}
       {rows.length ? (
         rows.map((r, i) => (
           <FoundRow
@@ -522,6 +561,28 @@ function RowFace({ r }: { r: Found }): JSX.Element {
                 : 'line'
       }
     />
+  );
+}
+/** The other one of two that were compared, with its price. */
+function OtherRow({ word, id, plug, press }: { word: string; id: string; plug: Plug; press(): void }): JSX.Element {
+  const a = known(plug.daily?.asset(id).read());
+  return (
+    <button type="button" className="fr" data-other onPointerDown={(e) => e.preventDefault()} onClick={press}>
+      <Face of={a?.symbol ?? id} share={a?.group === 'stock'} />
+      <span className="fn">
+        <b>{word}</b>
+      </span>
+      {a ? (
+        <span className="fp">
+          <b>
+            <Price id={a.main} />
+          </b>
+          <small>
+            <Moved id={a.main} />
+          </small>
+        </span>
+      ) : null}
+    </button>
   );
 }
 function FoundRow({

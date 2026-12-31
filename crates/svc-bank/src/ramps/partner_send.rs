@@ -72,7 +72,7 @@ fn places(text: &str) -> usize {
 }
 
 pub fn quote(d: &Deps<'_>, ask: &Ask<'_>) -> Result<Quote, Refusal> {
-    let custody = d.partner.custody(d.store);
+    let custody = d.partner.custody(d.store, d.transfers.lock.as_ref());
     let Some(bank) = custody.bank_for(ask.user_id) else {
         return Err(not_held());
     };
@@ -236,7 +236,7 @@ pub fn start(
     request_id: &str,
     fee_read: &str,
 ) -> Result<Json, Refusal> {
-    let custody = d.partner.custody(d.store);
+    let custody = d.partner.custody(d.store, d.transfers.lock.as_ref());
     let Some(bank) = custody.bank_for(ask.user_id) else {
         return Err(not_held());
     };

@@ -20,7 +20,7 @@ export default async function setup(project: TestProject): Promise<(() => Promis
   }
   try {
     // A plain connection, as the service's own: a migration that needs a search path has to fail here too.
-    const sql = postgres(template.url, { max: 1, onnotice: () => undefined });
+    const sql = postgres(template.url, { infer: true, max: 1, onnotice: () => undefined });
     try {
       await migrateOutreach(sql);
     } finally {

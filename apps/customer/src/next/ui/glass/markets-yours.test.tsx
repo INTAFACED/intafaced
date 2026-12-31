@@ -107,5 +107,6 @@ it('opens the first of them at the right once the list is there', async () => {
   await p.yours();
   expect(p.open).not.toHaveBeenCalled();
   await p.list(is(['SOL-PERP']));
-  expect(p.open).toHaveBeenCalledWith('home', 0, '', { k: 'coin', id: 'SOL' });
+  // right after the picture in which the list itself is drawn (#19979)
+  await vi.waitFor(() => expect(p.open).toHaveBeenCalledWith('home', 0, '', { k: 'coin', id: 'SOL' }));
 });

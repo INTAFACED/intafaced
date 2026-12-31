@@ -527,6 +527,28 @@ it('Pool asks in the first second only the panes that can have moved, and finds 
   expect(asked()).toBe(10 + 24 + 10);
 });
 
+// Catches: every style of the page worked out only to hear what moves, in a frame that asks all the panes anyway; types, lint and the tests above miss which of the two comes first.
+it('Pool hears what moves only after it has asked, where it asks every pane', async () => {
+  const { frames, box, panes, asked } = room(3),
+    page = box.querySelector<HTMLElement>('.page')!,
+    moving = page.getAnimations.bind(page),
+    before: number[] = [];
+  page.getAnimations = (how) => {
+    before.push(asked());
+    return moving(how);
+  };
+  frames.runNext(16);
+  expect(before).toEqual([panes.length]);
+  // Then only the one on its way is asked, so what moves has to be known first.
+  frames.runNext(16);
+  expect(before).toEqual([panes.length, panes.length]);
+  expect(asked()).toBe(panes.length + 1);
+  box.querySelector('p')!.textContent = 'a longer word';
+  await Promise.resolve();
+  frames.runNext(16);
+  expect(before.at(-1)).toBe(2 * panes.length + 1);
+});
+
 // Catches: the liquid and the dock's edge waking the whole page in every frame while only the liquid flows, which draws fifteen times a second; types, lint and the tests above miss what a phone in the hand is woken for.
 it('Liquid sleeps between two pictures, the floating glass goes along with it, and whatever happens wakes both at once', () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

@@ -511,6 +511,52 @@ body {
   white-space: normal;
   color: var(--w3);
 }
+.glass .doors {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  /* one hairline over both of them, not one each */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 20px auto;
+    height: 1px;
+    background: var(--hair);
+  }
+  & button.beside::before {
+    display: none;
+  }
+  & svg {
+    width: 12px;
+    height: 12px;
+    margin-left: 2px;
+    vertical-align: -2px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    opacity: 0.45;
+  }
+}
+/* The name stays whole, and what it does gives way at its end. */
+.home .doors-card {
+  flex: none;
+  & .name {
+    flex: none;
+  }
+  & .does {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: right;
+    font-size: 11px;
+    color: var(--w3);
+  }
+  & .goes .does {
+    color: var(--w1);
+  }
+}
 .glass button.beside:hover {
   color: var(--w1);
 }

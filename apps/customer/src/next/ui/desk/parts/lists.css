@@ -1,0 +1,25 @@
+.summit {
+  & .listEdit {
+    max-height: calc(46 * var(--vh, 1vh));
+  }
+  & .listEdit .spread {
+    min-height: 28px;
+  }
+  & .listEdit .spread:hover {
+    background: var(--lift);
+  }
+  & .importList {
+    cursor: pointer;
+    position: relative;
+  }
+  & .importList input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  & .importList:focus-within {
+    outline: 2px solid var(--accent);
+  }
+}

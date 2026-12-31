@@ -27,22 +27,41 @@ export const NO_SERVICES = new Set([
   '@intafaced/exchange-contract',
   '@intafaced/feature-kit',
   '@intafaced/feature-test-kit',
+  '@intafaced/follow-contract',
+  '@intafaced/follow-sum',
   '@intafaced/i18n',
   '@intafaced/invitation',
   '@intafaced/ledger-client',
   '@intafaced/market-data',
   '@intafaced/market-reader',
+  '@intafaced/money-contract',
   '@intafaced/money-math',
+  '@intafaced/onchain-desk-contract',
+  '@intafaced/onchain-desk-solidity',
   '@intafaced/partner-desk-contract',
   '@intafaced/payout-desk-contract',
+  '@intafaced/get-paid-contract',
+  '@intafaced/personal-pay-contract',
+  '@intafaced/personal-pay-vault',
   '@intafaced/pretend-chain',
   '@intafaced/pretend-venue',
   '@intafaced/safe-regex',
+  '@intafaced/savings-contract',
+  '@intafaced/savings-pool',
   '@intafaced/service-kit',
+  '@intafaced/spendable',
   '@intafaced/svc-edge',
-  // The three desks start a Postgres of their own (packages/feature-test-kit).
+  '@intafaced/strategy-lab-contract',
+  // These start a Postgres of their own (packages/feature-test-kit), and svc-get-paid, svc-personal-pay, svc-savings and svc-onchain-desk an Anvil as well.
+  '@intafaced/svc-follow',
+  '@intafaced/svc-get-paid',
+  '@intafaced/svc-money',
+  '@intafaced/svc-onchain-desk',
   '@intafaced/svc-partner-desk',
   '@intafaced/svc-payout-desk',
+  '@intafaced/svc-personal-pay',
+  '@intafaced/svc-savings',
+  '@intafaced/svc-strategy-lab',
   '@intafaced/svc-trader-record',
   '@intafaced/svc-ws',
   '@intafaced/telemetry',
@@ -88,10 +107,10 @@ export function testPackages(root = process.cwd(), seconds = readSeconds(root)) 
       if (!existsSync(file)) continue;
       const pkg = JSON.parse(readFileSync(file, 'utf8'));
       if (!pkg.scripts?.test) continue;
-      found.push({ name: pkg.name, files: 1 + countTestFiles(join(root, g, d)) });
+      found.push({ name: pkg.name, weight: seconds[pkg.name] ?? (1 + countTestFiles(join(root, g, d))) * UNMEASURED_FILE_SECONDS });
     }
   }
-  return found.map((p) => ({ name: p.name, weight: seconds[p.name] ?? p.files * UNMEASURED_FILE_SECONDS }));
+  return found;
 }
 
 export const SPLIT = splitOf(Object.fromEntries(testPackages(ROOT).map((p) => [p.name, p.weight])));

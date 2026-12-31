@@ -1,5 +1,97 @@
 /** A question only reads. Never send its words through the order parser, even as a speech alternative. */
-import { START } from './shared-words.ts';
+import { START, soundsLikeQuestion } from './shared-words.ts';
+
+/** "What happened while I was away?", "What did I miss?": what became of everything since they left. */
+export const asksMissed = (text: string): boolean =>
+  /\b(while|since|when) i (was|left|am|'?m)\b|\bdid i miss\b|^what(?: is|['’]?s) new\W*$/i.test(text.trim());
+/** "What comes next?", "Was kommt als Nächstes?": what will happen by itself, as Home lists it. Never what a price or a coin will do. */
+export const asksNext = (text: string): boolean =>
+  /^(?:what(?: (?:comes|happens|is(?: coming| happening)?)|['’`]?s(?: coming| happening)?)(?: up)? next|was (?:kommt|passiert|geschieht|ist)(?: jetzt)? als (?:n(?:ä|a\u0308|ae|a)chstes))[\s?!.]*$/i.test(
+    text.trim(),
+  );
+
+/** What a week can bring or cost, as a verb or by its name. A stop loss is an order, and no result. */
+const SUM = String.raw`(?:earn|make|lose|win|gain|pay|owe|cost|net|pocket|be (?:up|down|ahead|charged)|(?:end up|come out|finish) ahead|(?:end|finish|come out) (?:up|down)|break even|bring in|take home)`;
+const RESULT = String.raw`(?:profits?|profitable|pnl|p&l|gains?|(?<!stop[ -])loss(?:es)?|losing|earnings?|income|winnings|results?|returns?|fees?|funding|in the (?:green|red|black))\b`;
+const MAY = String.raw`(?:would|could|might|can|may|should|must)(?:n['’]t| not)?`;
+/** Asking to be shown a sum is no question about what it will be. */
+const SHOWN = String.raw`(?:see|check|know|view|show|look|find|read|ask|hear|tell|review|compare|download|export|(?:get|have) (?:my|the|an? (?:list|look|summary|overview|report|review|recap)))\b`;
+/** Between the two may stand who and how: "might [I realistically] make". "Can I see what I made?" only asks to be shown it, and "in May did I" names a month. */
+const BETWEEN = String.raw`(?:(?!(?:you|did)\b|${SHOWN}|(?<!\b(?:able|afford|expect|get|hope|likely|manage|stand|start) )to\b)[\w'’-]+ ){0,5}?`;
+/** "Can I end up profitable", "might my profit be": how it turns out. "Can I set a take profit?" only names one. */
+const TURNS = String.raw`(?:(?:be|become|book|end|end up|expect|finish|hit|reach|stay|turn) (?:[\w'’-]+ ){0,3}?${RESULT}|(?:i|we) (?:\w+ly |still |even )?profit\b|${RESULT} (?:still |even |possibly )?(?:be|become|come|cost|end|grow|look|reach|rise)\b)`;
+/** "How much will I earn this week?": what isn't there yet, whatever else the sentence says. */
+const AHEAD = new RegExp(
+  [
+    String.raw`\b(?:will|shall)\b(?! you\b)|\b(?:i|we|it|that)['’]ll\b|\bwon['’]t\b|\b(?:gonna|going to|about to|expect(?:ed)? to)\b`,
+    String.raw`\b${MAY} ${BETWEEN}(?:${SUM}\b|${TURNS})`,
+    String.raw`\b${MAY} (?!you\b)${BETWEEN}have (?:\w+ )?(?:earned|made|lost|won|paid)\b`,
+    String.raw`\b${MAY} (?:i|we)['’]ve\b`,
+    String.raw`\b(?:tomorrow|next (?:week|month|year)|predict\w*|forecast\w*)\b`,
+    String.raw`\b(?:werden?|wirst|wird|würden?|nächste\w* (?:woche|monat|jahr))\b`,
+    String.raw`\b(?:kann|könnten?|dürften?|sollten?) (?:ich|wir|mein\w*|es)\b.* (?:verdienen|gewinnen|machen|einnehmen|zahlen|bezahlen)\b`,
+    String.raw`\b(?:ich|wir)\b.* (?:verdienen|gewinnen|machen|einnehmen|zahlen|bezahlen) (?:kann|könnten?|dürften?|sollten?)\b`,
+  ].join('|'),
+  'i',
+);
+/** "What is my likely profit?", "How much do I stand to make?": a guess at a sum. With "did I" or "I made" beside it, it asks for the past after all. */
+const GUESS = new RegExp(
+  String.raw`\b(?:likely|likelihood|probabl[ey]|probability|potential(?:ly)?|possibl[ey]|realistic(?:ally)?|(?<!\b(?:than|as) (?:\w+ )?)expect(?:ed|ing|ation)?|projected|projection|estimated?|anticipate\w*|chances?|odds|hop(?:e|ing) to|stand to|on (?:track|course|pace)|(?:able|aim(?:ing)?|need|plan(?:ning)?|trying|want|set|bound|supposed) to (?!${SHOWN})|wahrscheinlich|voraussichtlich|vermutlich)\b`,
+  'i',
+);
+const OF_SUM = new RegExp(String.raw`\b(?:(?:${SUM}|making|earning|winning|paying|verdien\w*|gewinn\w*)\b|${RESULT})`, 'i');
+const WAS =
+  /\b(?:did|was|were|have i|have we|i['’]ve|(?:i|we|my [\w-]+) (?:\w+ )?(?:made|earned|lost|won|gained|paid|spent)|habe? ich|ich .*\b(?:verdient|gewonnen|verloren|gemacht|gezahlt|bezahlt))\b/i;
+const evenly = (text: string): string =>
+  text
+    .normalize('NFC')
+    .replace(/[,;:()–—]/g, ' ')
+    .replace(/\s+/g, ' ');
+/** A question about what is still to come. No sum of what was made or paid answers it. "Could you tell me what I made?" asks for the past. */
+export const asksAhead = (text: string): boolean => {
+  const t = evenly(text);
+  return AHEAD.test(t) || (GUESS.test(t) && OF_SUM.test(t) && !WAS.test(t));
+};
+const LEAVE = new RegExp(String.raw`\b${MAY} (?!(?:you|did)\b)`, 'i');
+const TO_SEE = new RegExp(String.raw`\b${MAY} (?:\w+ ){1,3}?${SHOWN}`, 'i');
+const SUPPOSED =
+  /(?<!\b(?:know|me|see|say|check|ask|wonder|wondering) )\bif\b|\b(?:targets?|goals?|outlook|prospects?|(?:best|worst)[ -]case|you think)\b/i;
+/** No sum of what was made or paid answers it: it asks for what comes, for what somebody may do ("Can I trade today?"), or for a case they suppose. */
+export const asksNoPast = (text: string): boolean => {
+  const t = evenly(text);
+  return asksAhead(text) || (!WAS.test(t) && ((LEAVE.test(t) && !TO_SEE.test(t)) || SUPPOSED.test(t) || GUESS.test(t)));
+};
+
+/** A past withdrawal is a transfer record, never today's available balance. */
+export const asksPastWithdrawal = (text: string): boolean =>
+  /^(?:(?:how much|what|when) (?:did (?:i|we) (?:withdraw|cash out|take out)|have (?:i|we) (?:withdrawn|cashed out|taken out))|(?:show(?: me)? )?my (?:last |past |previous )?withdrawals?)(?: (?:today|yesterday|(?:this|last) (?:week|month|year)))?[?!. ]*$/i.test(
+    evenly(text).trim(),
+  );
+
+/** About what may leave now, and what is held back. */
+export const asksToLeave = (text: string): boolean => /\b(withdraw\w*|take .*out|cash ?out|pay ?out|held|locked in)\b/i.test(text);
+const HELD =
+  /^why (?:can(?:['’]?t|not| not)|am i (?:not able|unable) to|won['’]?t it let me|is it not letting me)\b.*\b(?:withdraw|take .*out|cash ?out)\b/i;
+const MAY_LEAVE =
+  /^(?:(?:how much|what)(?: money| cash)? can i|can i) (?:withdraw|take out|cash ?out)(?: (?:my|any|the|all my) (?:money|cash|dollars))?(?: (?:right )?now| today)?[?!. ]*$/i;
+/** "Why can’t I withdraw?", "How much can I withdraw?": the account's own answer says what may leave and what is held back, so no order is read from it. */
+export const asksWhatLeaves = (text: string): boolean => {
+  const t = evenly(text).trim();
+  return HELD.test(t) || MAY_LEAVE.test(t);
+};
+/** "What is my leverage?": what is used now. How to change it, or the most there is, are other questions. */
+export const asksLeverage = (text: string): boolean =>
+  /^(?:(?:what(?:['’]?s| is)|how (?:high|much) is|show(?: me)?) my (?:current |total |overall |real )?leverage|(?:what|how much) leverage (?:do i (?:have|use)|am i (?:using|on|at)))(?: (?:right )?now| today)?[?!. ]*$/i.test(
+    evenly(text).trim(),
+  );
+
+/** "Taxes", "tax report for 2026", "download my tax file". Money that is sent or set aside for them is another wish. */
+export const asksTaxes = (t: string): boolean =>
+  /\btax(?:es|able)?\b/i.test(t) &&
+  !/^(?:please )?(?:send|pay|move|transfer|withdraw|put|keep|set|add|buy|sell|remind|split|ask|protect)\b/i.test(t) &&
+  !/\$|\b(?!20\d\d\b)\d/.test(t) &&
+  // "Should I sell before the tax year ends?" asks what to do, and last year's figures are no answer to it.
+  !(soundsLikeQuestion(t) && /\b(?:should i|buy|sell|short|long|close|trade|swap|convert|send|transfer|move|withdraw)\b/i.test(t));
 
 export type Intent =
   | 'safety'
@@ -10,6 +102,7 @@ export type Intent =
   | 'runway'
   | 'bills'
   | 'stops'
+  | 'sold'
   | 'liquidation'
   | 'withdrawable'
   | 'transfers'
@@ -24,6 +117,8 @@ export interface Question {
   direct?: boolean;
   currency?: boolean;
   limits?: boolean;
+  /** Only what lies in the trading account was asked for, and not everything they have. */
+  trading?: true;
   move?: 'deposit' | 'withdraw';
   when: 'today' | 'yesterday' | 'week' | 'this week' | 'last week';
 }
@@ -34,7 +129,21 @@ const ACTION =
   /^(?:(?:can|could|will|would) you |please |pls |bitte |kannst du )*(?:geh(?:e)? (?:mal )?(?:long|short)|buy|sell|long|short|close|exit|reduce|cut|send|transfer|pay|withdraw|move|deposit|cancel|change|set|add|remove|open|go|swap|convert|take|kauf\w*|verkauf\w*|schliess\w*|sende?|uberweis\w*|stornier\w*|setz\w*)\b/;
 const UNSUPPORTED =
   /\b(tax\w*|steuer\w*|odds|chance\w*|probab\w*|wahrschein\w*|predict\w*|forecast\w*|prognos\w*|tomorrow|next (?:month|year|week)|price target|will i (?:win|make|lose)|should i (?:buy|sell)|hack\w*|password|passwort|2fa|login|exchange rate|weather|wetter|einsteigen|finanzamt|gewinnchance)\b/;
+const STOP = String.raw`(?:last |letzter? )?(?:stop\w*(?: loss\w*)?|sl|auto ?(?:sell|close|verkauf|ausstieg)\w*)`;
+/** What a stop did that went off. Whether the open trades have one is another question. */
+const SOLD = new RegExp(
+  [
+    String.raw`\b(?:did|has|have) (?:my|the|that|this) ${STOP} (?:(?:just|even|really|actually|ever) )*(?:saved?|safe|help(?:ed)?|pa(?:y|id) off)\b`,
+    String.raw`\b(?:my|the|that) ${STOP} (?:saved|helped) me\b`,
+    String.raw`\b(?:was|were) (?:my|the|that) ${STOP} (?:(?:a|the|really|actually) )*(?:right|worth|good|correct)\b`,
+    String.raw`\bhat (?:mir |mich )?(?:mein|der|dieser) ${STOP} (?:(?:mir|mich|denn|eigentlich|wirklich|was|etwas|viel) )*(?:gespart|erspart|geholfen|gerettet|gebracht)\b`,
+    String.raw`\bwar (?:mein|der) ${STOP} (?:(?:denn|eigentlich|wirklich) )*(?:richtig|gut|sinnvoll)\b`,
+  ].join('|'),
+);
+/** "What did I earn today", "What was my result last week": only the whole line. "Earn" and "result" alone also ask about savings, a coin or a test. */
+const EARNED = /^(?:(?:how much|what) did i earn|what(?: (?:is|was)|s) my result) (?:today|yesterday|this week|last week)$/;
 const RULES: readonly [Intent, RegExp][] = [
+  ['sold', SOLD],
   [
     'funding',
     /\b(paying|payments?|charge\w*|credits?|gutschrift|zahlung|abgebucht|gekriegt|gezahlt|bekommen)\b.*\b(holding|staying|halten|offen\w*|long und short|finanzierung)\b|\b(uber nacht|offen\w*|halten|long und short)\b.*\b(abgebucht|gezahlt|bekommen|zahlung|gekriegt)\b/,
@@ -99,11 +208,15 @@ const RULES: readonly [Intent, RegExp][] = [
     'result',
     /\b(pnl|p l|trading result|ahead|how did i do|profit\w*|loss\w*|losing|lose|lost|made|make|earning\w*|earned|won|gain\w*|(?<!added )up|down|red|green|doing|gewinn\w*|verlust\w*|verlor\w*|verdien\w*|gemacht|plus|minus|rot|grun|gelaufen|bilanz|kam.*trades|vorne|hinten|liefs|ergebnis\w*)\b/,
   ],
+  ['result', EARNED],
   [
     'balance',
-    /\b(balance|equity|trading (?:account|wallet)|how much (?:money |cash )?(?:do i have|have i got|is (?:in|on|left)|am i worth)|account.*worth|account value|portfolio.*worth|gesamtwert|\w*konto|kontostand|guthaben|kapital|konto\w*|wie ?viel.*(?:geld|habe?|wert|drauf))\b/,
+    /\b(balance|equity|trading (?:account|wallet)|how much (?:money |cash )?(?:do i have|have i got|is (?:in|on|left)|am i worth)|what am i worth|account.*worth|account value|portfolio.*worth|gesamtwert|\w*konto|kontostand|guthaben|kapital|konto\w*|wie ?viel.*(?:geld|habe?|wert|drauf))\b/,
   ],
 ];
+
+/** The trading account by name. Every other question about what there is means all of it. */
+const TRADING = /\b(trad(?:e|es|ing)|futures|perps?|equity|handel\w*)\b/;
 
 export function questionOf(text: string): Question | null {
   if (!text.trim() || text.length > 512) return null;
@@ -135,6 +248,7 @@ export function questionOf(text: string): Question | null {
       ? { direct: true }
       : {}),
     ...(intent === 'orders' && /\blimits?\b/.test(t) ? { limits: true } : {}),
+    ...(intent === 'balance' && TRADING.test(t) ? { trading: true as const } : {}),
     ...(intent === 'transfers' && deposit !== withdrawal ? { move: deposit ? 'deposit' : ('withdraw' as const) } : {}),
     when: /\b(yesterday|gestern)\b/.test(t)
       ? 'yesterday'
@@ -187,6 +301,8 @@ export function questionOf(text: string): Question | null {
     return null;
   const intent = RULES.find(([, re]) => re.test(t))?.[0];
   if (!intent) return de && asking ? q('unknown') : null;
+  // The screens say themselves that nobody knows it, and they say it in English.
+  if ((intent === 'result' || intent === 'fees' || intent === 'funding') && asksNoPast(text)) return de ? q('unknown') : null;
   if (
     /\b(?:buy|sell|long|short|withdraw|send|close|cancel|kaufen|verkaufen|schliessen)\b/.test(t) &&
     /\b(?:should we|recommend|if i|wenn ich|soll ich|sollte ich)\b/.test(t)

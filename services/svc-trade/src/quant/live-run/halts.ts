@@ -11,6 +11,8 @@ import {
   writeOperatorAudit,
   type ApprovalBook,
 } from '../../admin/common.js';
+import type { ByItself } from '../../venue/by-itself.js';
+import { turnAway } from './run-ends.js';
 import type { LiveRunState } from './store.js';
 
 const QUANT_HALT_ALL_ACTION = 'trade.quant_live_halt_all' as const;
@@ -84,6 +86,8 @@ export interface HaltDeskView {
 export interface HaltDeskDeps {
   readonly sql: Sql;
   readonly approvals: ApprovalBook;
+  /** Null: there is no exchange here, so nothing is ever sent. */
+  readonly byItself: Pick<ByItself, 'off'> | null;
   readonly now: () => Date;
 }
 
@@ -283,7 +287,7 @@ export class StrategyHaltDesk implements StrategyHaltRead {
     const userId = input.userId.trim();
     const strategyId = input.strategyId.trim();
     const id = idFor(`quant-live-halt:${requestId}`);
-    return this.deps.sql.begin(async (tx) => {
+    const halted = await this.deps.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`;
       const [done] = await tx<HaltRow[]>`SELECT * FROM trade.quant_live_halts WHERE id = ${id}`;
       if (done) {
@@ -319,6 +323,21 @@ export class StrategyHaltDesk implements StrategyHaltRead {
       );
       return haltView(row!);
     });
+    await this.turnsAway({ userId, strategyId });
+    return halted;
+  }
+
+  /**
+   * An order that a halted run decided before is not signed any more, and after this it decides none (`LiveRuns.place`, `SignalStore.mayLeave`). Done
+   * again with the same request too: the process can have died in between.
+   */
+  private async turnsAway(of: { readonly userId: string; readonly strategyId: string } | null): Promise<void> {
+    const { sql, byItself } = this.deps;
+    if (!byItself) return;
+    const runs = await sql<{ user_id: string; run_id: string }[]>`
+      SELECT user_id, run_id FROM trade.quant_live_runs
+      WHERE state IN ('signing', 'running', 'unknown') ${of ? sql`AND user_id = ${of.userId} AND strategy_id = ${of.strategyId}` : sql``}`;
+    await Promise.all(runs.map((r) => turnAway(byItself, { userId: r.user_id, runId: r.run_id })));
   }
 
   async propose(
@@ -357,7 +376,7 @@ export class StrategyHaltDesk implements StrategyHaltRead {
   async confirm(principal: Principal, input: { requestId: string; operationId: string }): Promise<HaltRequestView> {
     requireOperatorWrite(principal);
     const requestId = uuid(input.requestId, 'requestId');
-    return this.deps.sql.begin(async (tx) => {
+    const applied = await this.deps.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${LOCK}))`;
       const row = await this.requestRow(tx, requestId, true);
       if (row.status === 'applied') {
@@ -432,6 +451,8 @@ export class StrategyHaltDesk implements StrategyHaltRead {
       );
       return requestView(next!);
     });
+    if (applied.op === 'halt_all') await this.turnsAway(null);
+    return applied;
   }
 
   private async liveRuns(tx: Sql | TransactionSql, userId: string, strategyId: string): Promise<number> {

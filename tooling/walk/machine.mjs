@@ -24,11 +24,16 @@ const sh = (cmd, args, opts = {}) => {
 /** The beta's own settings, read from the version being walked, with a name that leads nowhere and wallets at the TEST provider. */
 async function settings() {
   const { stackEnv } = await app('tooling/beta/beta-host.mjs');
+  const { partSettings } = await app('tooling/beta/beta-rooms-list.mjs');
+  const { ownPrices } = JSON.parse(readFileSync('.walk/START', 'utf8'));
   const env = {
     ...stackEnv({ state: process.env.LOCAL_STACK_STATE }, {}, false, null),
     LOCAL_STACK_PUBLIC_ORIGIN: kit.PUBLIC,
-    LOCAL_STACK_USER_VENUE: 'practice',
+    LOCAL_STACK_USER_VENUE: ownPrices ? 'practice-test' : 'practice',
     LOCAL_STACK_PG_DURABLE: '0',
+    // Also those that wait before the beta may have them: here is where they pass.
+    LOCAL_STACK_ROOMS: 'all',
+    ...partSettings('all'),
     BETA_PUSH_GATEWAY: 'off',
   };
   delete env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS;
@@ -37,7 +42,8 @@ async function settings() {
 
 /**
  * The pages beside the app, kept by the beta's own keeper (beta-rooms.mjs) on their practice networks, under names that lead nowhere. They start
- * beside the first tester. `page` says where one stands once it answers, and why not when it doesn't.
+ * beside the first tester. `page` says where one stands once it answers, and why not when it doesn't. Each stands under its public name, or
+ * under its own when only the app's front door asks it.
  */
 async function rooms(state, sha) {
   const { ROOMS } = await app('tooling/beta/beta-rooms-list.mjs');
@@ -72,7 +78,7 @@ async function rooms(state, sha) {
         }
         return { port: room.port };
       };
-      return [kit.nameHere(room.host), page];
+      return [room.host ? kit.nameHere(room.host) : room.name, page];
     }),
   );
 }
@@ -153,7 +159,7 @@ function sender(env) {
       for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (said += d));
       const code = await new Promise((end) => child.on('close', end));
       if (code === 0) return;
-      if (go === 3) throw new Error(`the answer could not be sent: ${said.replace(/%0A/g, ' ').slice(0, 1500)}`);
+      if (go === 3) throw new Error(`the answer could not be sent: ${kit.unspoken(said).replace(/%0A/g, ' ').slice(0, 1500)}`);
       await kit.wait(1000);
     }
   };
@@ -183,21 +189,19 @@ async function stand() {
   const root = path.join(env.RUNNER_TEMP, 'answers');
   const start = JSON.parse(readFileSync(path.join(walk, 'START'), 'utf8'));
   Object.assign(kit.here, { sha: start.app, state: env.LOCAL_STACK_STATE, exchange: `http://127.0.0.1:${STACK_PORTS['test-venue']}` });
-  Object.assign(
-    kit.here,
-    await door(STACK_PORTS, await rooms(env.LOCAL_STACK_STATE, start.app).catch((e) => (console.log(kit.why(e)), {}))),
-  );
+  kit.here.rooms = await rooms(env.LOCAL_STACK_STATE, start.app).catch((e) => (console.log(kit.why(e)), {}));
+  Object.assign(kit.here, await door(STACK_PORTS, kit.here.rooms));
+  const wallets = new Set();
   const answer = async (name, work) => {
     const dir = path.join(root, name);
     mkdirSync(dir, { recursive: true });
     kit.here.out = dir;
     const began = Date.now();
     const ran = performance.now();
-    let said = '';
-    const print = (...all) => (said += `${all.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}\n`);
+    const { print, said } = kit.teller(wallets);
     const ok = await work(print);
     strays(began, dir);
-    writeFileSync(path.join(dir, 'answer.json'), JSON.stringify({ ok, seconds: (performance.now() - ran) / 1000, said }));
+    writeFileSync(path.join(dir, 'answer.json'), JSON.stringify({ ok, seconds: (performance.now() - ran) / 1000, said: said() }));
     console.log(`${name}: ${ok ? 'done' : 'failed'} in ${Math.round((performance.now() - ran) / 1000)} s`);
     await send(name, dir);
     rmSync(dir, { recursive: true, force: true });
@@ -224,6 +228,7 @@ async function stand() {
     const t = await open();
     await kit.signUp(t, who);
     user = (await kit.getFunded(t)).address.toLowerCase();
+    wallets.add(user);
     if (!start.untouched) {
       await kit.allowTrading(t);
       await home();

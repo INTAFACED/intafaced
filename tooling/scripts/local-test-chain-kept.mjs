@@ -16,7 +16,9 @@ export const chainKeptPath = (state = localStackState()) => path.join(state, 'te
 
 /** `ask` calls the chain. Written beside the last one and then put in its place, so a crash meanwhile leaves the last one whole. */
 export async function keepChain({ ask, file, now = Date.now }) {
-  const [state, block] = [await ask('anvil_dumpState', []), Number(await ask('eth_blockNumber', []))];
+  // The height first: a block that comes while the chain writes itself out is then one more than was promised, never one that is missing.
+  const block = Number(await ask('eth_blockNumber', []));
+  const state = await ask('anvil_dumpState', []);
   if (typeof state !== 'string' || state.length <= 2) throw new Error('the TEST chain gave no state');
   const next = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(next, JSON.stringify({ savedAt: now(), block, state }), { mode: 0o600 });

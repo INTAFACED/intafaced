@@ -312,6 +312,7 @@
       "src/next/ui/columns/with-kept.test.ts": 405,
       "src/next/ui/day-change.test.tsx": 1206,
       "src/next/ui/desk/Guards.test.tsx": 442,
+      "src/next/ui/desk/LateNews.test.tsx": 600,
       "src/next/ui/desk/account-menu.test.tsx": 672,
       "src/next/ui/desk/activity-isolation.test.tsx": 620,
       "src/next/ui/desk/after/receipt.test.tsx": 438,

@@ -4,7 +4,9 @@ import { Profiler, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi, type Mock } from 'vitest';
 import { cell } from '../../live/cell.ts';
-import type { Known, Market, Plug } from '../../plug.ts';
+import type { Entry } from '../../base/desk-entry.ts';
+import type { Exit, Known, Market, Plug, Position } from '../../plug.ts';
+import type { Money, MoneyPreview, Somebody } from '../../plug/money.ts';
 import type { House } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
 
@@ -30,9 +32,11 @@ const known = <T,>(value: T): Known<T> => ({ is: 'known', value, at: 1 });
 const market = (base: string): Market =>
   partial<Market>({ id: `${base}-PERP`, base, name: null, kind: 'perp', group: 'crypto', priceStep: () => '0.1', sizeStep: '0.001' });
 
+/** What the page's first picture held for the line. */
+let asks: Entry | null = null;
 let box: HTMLDivElement, root: Root, open: Mock<(p: Page) => void>, plug: Plug, draws: number;
 let line: typeof import('./palette.tsx'), first: typeof import('../first/entry.ts');
-beforeEach(async () => {
+const stands = async (): Promise<void> => {
   vi.useFakeTimers();
   vi.stubGlobal('reportError', vi.fn());
   // each test meets a page whose files haven't come yet
@@ -42,6 +46,7 @@ beforeEach(async () => {
   line = await import('./palette.tsx');
   first = await import('../first/entry.ts');
   const { HouseIs } = await import('../columns/kit.tsx');
+  const { DeskEntry } = await import('../../base/desk-entry.ts');
   const { Line } = await import('../sheet/moment.ts');
   // so that only the network decides when it is here, and not this machine
   await import('./found.tsx');
@@ -74,15 +79,22 @@ beforeEach(async () => {
     root.render(
       <Profiler id="line" onRender={() => void (draws += 1)}>
         <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({ line: new Line() }) })}>
-          <Desktop />
+          <DeskEntry.Provider value={asks}>
+            <Desktop />
+          </DeskEntry.Provider>
         </HouseIs.Provider>
       </Profiler>,
     ),
   );
-});
-afterEach(() => {
+};
+beforeEach(stands);
+const leaves = (): void => {
   act(() => root.unmount());
   box.remove();
+  asks = null;
+};
+afterEach(() => {
+  leaves();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -129,6 +141,33 @@ test('letters typed before the answers are here stay in the field, in their orde
   type('cx');
   expect(el.value).toBe('btcx');
   expect(lines()).toEqual(['BTCX']);
+});
+
+// Catches: "$100 ETH" that arrives as "ETH" because it was typed on Home's first picture, a change in the middle of it that is forgotten, and words kept twice.
+test('what was typed before the page stood is in the line, with the place they write at', async () => {
+  leaves();
+  const cancel = vi.fn();
+  let held: string | null = 'btx';
+  asks = {
+    cancel,
+    hasSide: () => false,
+    take: () => null,
+    searching: () => held !== null,
+    selection: () => [1, 2],
+    pasted: () => false,
+    words: () => [held ?? '', (held = null)][0]!,
+  };
+  await stands();
+  const el = field();
+  expect([el.value, el.selectionStart, el.selectionEnd, document.activeElement === el]).toEqual(['btx', 1, 2, true]);
+  await comes();
+  expect([el.value, box.querySelector('.veil') !== null, open.mock.calls]).toEqual(['btx', true, []]);
+  // Nobody asked, or they have left it with Escape: the page hears its own keys from here on, and the line stays shut.
+  leaves();
+  asks = { ...partial<Entry>({ searching: () => false }), cancel } as Entry;
+  await stands();
+  expect(cancel).toHaveBeenCalledOnce();
+  expect([field().value, box.querySelector('.veil'), document.activeElement === field()]).toEqual(['', null, false]);
 });
 
 // Catches: an Enter that was on its way opening a line that nobody had seen when it was pressed.
@@ -204,6 +243,30 @@ test('offline the line says that the search didn’t load, keeps the words and a
 });
 
 const said = (): string => box.querySelector('.found')?.textContent ?? '';
+// Catches: Enter opening a second form instead of leaving the reason visible.
+test('a payment waiting for the account keeps its source and stays in search', async () => {
+  const empty = cell(known([])),
+    words = 'Reading your account.';
+  plug.money = partial<Money>({
+    places: empty,
+    ways: empty,
+    moves: empty,
+    gaps: empty,
+    statements: empty,
+    mayLeave: cell(known('0')),
+    people: cell(known([partial<Somebody>({ name: 'Mira', address: '0x' + '12'.repeat(20) })])),
+    preview: () => partial<MoneyPreview>({ problems: [{ weight: 'stops', field: 'account', words }] }),
+  });
+  type('send 5 from trading to Mira');
+  await comes();
+  await passes(1000);
+  expect(said()).toContain('from trading');
+  expect(said()).toContain(words);
+  expect(box.querySelector('[role=option][aria-disabled=true]')).toBeTruthy();
+  key('Enter');
+  expect(open).not.toHaveBeenCalled();
+  expect(said()).toContain(words);
+});
 // Catches: a question asked before the file that answers questions is here being dropped, or read as an instruction. The cases above type names of coins.
 test('a question typed before its answers are here waits for them, and Enter does nothing with it meanwhile', async () => {
   type('am i safe?');
@@ -232,8 +295,20 @@ test('a question whose answers didn’t load says so, and is answered by the sec
   expect(said()).toContain('From your own account');
 });
 
+// Catches: on wide Home, a first search waited behind the dock's files even after the last letter.
+test('Home asks for answers on mount, before the hand moves, and shares that request with the first search', () => {
+  expect(file.asked).toBe(1);
+  expect(box.querySelector('.found')).toBeNull();
+  type('withdraw 5');
+  expect(file.asked).toBe(1);
+  expect(field().value).toBe('withdraw 5');
+});
+
 // Catches: the first ⌘K of the day waiting for a file, because nobody asked for it while the page rested.
-test('a page that rests asks for the answers by itself, and a mouse on the line at once', async () => {
+test('on a thin line a page that rests asks for the answers by itself, and a mouse on the line at once', async () => {
+  leaves();
+  vi.stubGlobal('navigator', { platform: navigator.platform, userAgent: navigator.userAgent, connection: { saveData: true } });
+  await stands();
   expect(file.asked).toBe(0);
   act(() => void box.querySelector('.palette')!.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })));
   expect(file.asked).toBe(1);
@@ -256,6 +331,7 @@ test('a page that rests asks for the answers by itself, and a mouse on the line 
     );
   }
   act(() => root.render(<Rests />));
+  expect(file.asked).toBe(0);
   await passes(1_000);
   expect(file.asked).toBe(1);
   expect(box.querySelector('.found')).toBeNull();
@@ -270,4 +346,50 @@ test('a letter is drawn once', async () => {
   type('t');
   expect(lines()).toEqual(['BTC', 'BTCX']);
   expect(draws - was).toBe(1);
+});
+
+// Catches: the form for one trade's stop standing above the page that stops everything, so that Enter moved that stop while the rest traded on.
+test('"stop everything" and Enter lead to what stops everything, also beside a trade with a stop', async () => {
+  const { aloneAsked } = await import('../../base/alone-of.ts'),
+    btc = { id: 'BTC', symbol: 'BTC', name: 'Bitcoin', group: 'crypto', main: 'BTC-PERP', future: 'BTC-PERP', markets: ['BTC-PERP'] };
+  Object.assign(plug, {
+    lab: {},
+    alone: {},
+    nextDoor: cell(known([{ name: 'lab' }])),
+    positions: cell(
+      known([
+        partial<Position>({
+          market: 'BTC-PERP',
+          side: 'long',
+          size: '0.01',
+          entry: '50000',
+          mark: '50000',
+          value: '500',
+          profit: '0',
+          leverage: '1',
+          stop: partial<Exit>({ orderId: 's', trigger: '47600', result: null, open: null }),
+          target: null,
+          guardsRead: 'known',
+          guards: [],
+        }),
+      ]),
+    ),
+    daily: {
+      assets: cell(known([btc])),
+      alerts: { ...cell(known({ list: [] })), ways: cell() },
+      lists: cell(),
+      inbox: cell(),
+      board: cell(),
+      find: () => [],
+      asset: () => cell(known(btc)),
+    },
+  });
+  type('stop everything');
+  await comes();
+  await passes(1000);
+  expect(lines()[0]).toContain('Stop what trades by itself');
+  expect(lines().filter((x) => x.includes('Stop what trades by itself'))).toHaveLength(1);
+  const before = aloneAsked.read();
+  key('Enter');
+  expect(aloneAsked.read()).toBe(before + 1);
 });

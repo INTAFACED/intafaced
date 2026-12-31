@@ -1,0 +1,78 @@
+import Fastify, { type FastifyInstance } from 'fastify';
+import { overSafeLine } from '@intafaced/db';
+import { moneyDoor } from '@intafaced/money-contract';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import type { App } from './app.js';
+import { sees } from './app.js';
+import { openDatabase } from './db.js';
+import type { Settings } from './env.js';
+import { Network } from './network.js';
+import { Directory, People, whoReader } from './people.js';
+import { Promises } from './promises.js';
+import { registerRoutes } from './routes.js';
+import { Watch, type StopPoint } from './watch.js';
+
+export interface Running {
+  readonly app: App;
+  readonly server: FastifyInstance;
+  readonly watch: Watch;
+  close(): Promise<void>;
+}
+
+export async function build(settings: Settings, stopAt?: (point: StopPoint) => void): Promise<Running> {
+  const { env } = settings;
+  const server = Fastify({
+    bodyLimit: 64 * 1024,
+    // Ids and codes are in the address, and a log doesn't need them.
+    logger: { level: env.LOG_LEVEL, serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) } },
+  });
+  const network = await Network.open(settings.network);
+  const practice = env.PERSONAL_PAY_PRACTICE === 'on';
+  // In practice nobody has to keep a key: a new one gets its coins from the network at each start.
+  const key = settings.relayerKey ?? (practice ? generatePrivateKey() : null);
+  const relayer = key === null ? null : privateKeyToAccount(key);
+  if (practice && relayer !== null) await network.practise(relayer.address);
+  const sql = overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX));
+  const { money } = settings;
+  const parts = {
+    sql,
+    promises:
+      money === null
+        ? null
+        : new Promises({ sql, door: moneyDoor({ ...money, service: 'svc-personal-pay' }), vault: network.vault, log: server.log }),
+    network,
+    directory: new Directory(settings),
+    who: whoReader(settings.trust, env.SERVICE_NAME),
+    settings: env,
+    log: server.log,
+    head: null,
+    sawAt: 0,
+    sends: relayer === null ? null : ('on' as const),
+    links: await network.hasVault(),
+  };
+  const app: App = Object.assign(parts, { people: new People(parts) });
+  registerRoutes(server, app);
+  const alive = { status: 'ok', service: env.SERVICE_NAME };
+  server.get('/health', () => alive);
+  // The front door asks this one, and offers payments only while it says yes.
+  server.get('/ready', async (_req, reply) => {
+    await app.sql`SELECT 1 FROM people LIMIT 1`;
+    const waits = !sees(app)
+      ? 'the network can’t be seen'
+      : app.promises?.begun === false
+        ? 'svc-money hasn’t heard yet what is promised'
+        : null;
+    return waits === null ? alive : reply.status(503).send({ status: 'waiting', service: env.SERVICE_NAME, why: waits });
+  });
+  const watch = new Watch(app, relayer, { stopAt });
+  return {
+    app,
+    server,
+    watch,
+    close: async () => {
+      await watch.stop();
+      await server.close();
+      await app.sql.end({ timeout: 5 });
+    },
+  };
+}

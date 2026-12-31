@@ -197,6 +197,54 @@ function makeDevice(
 }
 
 describe('cross-device safe money, bills, and dismissals sync (remote.ts)', () => {
+  // Catches: "Later" on today's loss coming straight back when Home is opened again.
+  it('keeps the worst-day offer quiet after a reload only for this person and this trading day', async () => {
+    const server = makeFakeIdentityServer();
+    const reset = Date.UTC(2026, 11, 27);
+    const visit = async (user: string, now: number) => {
+      const device = makeDevice(server, user, makeMemoryStorage(), { now });
+      await device.refresh();
+      const known = <T>(value: T) => makeStore({ is: 'known' as const, value, at: now });
+      const { lines } = createLines({
+        mode: () => 'test',
+        account: known({ equity: '6000', free: '6000', withdrawable: '6000', marginUsed: '0', openProfit: '0' }),
+        positions: known([]),
+        orders: known([]),
+        markets: known([]),
+        quotes: known({}),
+        dangers: known([]),
+        rules: known({
+          dayLoss: { now: null, coming: null },
+          pause: { now: null, coming: null },
+          count: { now: null, coming: null },
+          done: null,
+          today: { lost: '485.78', trades: null, until: now < reset ? reset : reset + DAY_MS },
+          met: null,
+        }),
+        silence: device.remote.store.silence,
+        dayOffered: device.remote.store.dayOffered,
+        on: true,
+        now: () => now,
+      });
+      const shown = lines.now.read();
+      expect(shown.is).toBe('known');
+      return { lines, device, line: shown.is === 'known' ? shown.value : undefined };
+    };
+    const first = await visit(ALICE, NOW);
+    const id = 'day:lost:2026-12-26';
+    expect(first.line?.id).toBe(id);
+    first.lines.ignore(first.line!);
+    expect(first.lines.now.read()).toMatchObject({ is: 'known', value: null });
+    await first.device.remote.flush();
+    first.device.userId.set(BOB);
+    await first.device.refresh();
+    expect(first.lines.now.read()).toMatchObject({ is: 'known', value: { id } });
+    expect((await visit(ALICE, NOW + 1000)).line).toBeNull();
+    expect((await visit(ALICE, reset - 1)).line).toBeNull();
+    expect((await visit(ALICE, reset)).line?.id).toBe('day:lost:2026-12-27');
+    expect(server.getRow(ALICE).value).toMatchObject({ dayOffered: false, silence: { ignored: { [id]: 1 }, until: { [id]: reset } } });
+  });
+
   it('syncs Desk -> Phone -> Desk for safe money, bills, and dismissals', async () => {
     const server = makeFakeIdentityServer();
     const clock = { now: NOW };
@@ -916,5 +964,20 @@ describe('cross-device safe money, bills, and dismissals sync (remote.ts)', () =
     }
     stopPush();
     expect(delivered).toHaveLength(1);
+  });
+
+  // Catches: a full memory in which a new trade can never be put away, because the store keeps the highest counts and drops its first.
+  it('counts a new trade as put away though 200 keys are stored, and the oldest trade leaves for it', async () => {
+    const server = makeFakeIdentityServer();
+    const old = (at: number) => `leave:SOL-PERP:no-stop@${at}`;
+    const ignored = Object.fromEntries([['win:2026-12-01', 1], ...Array.from({ length: 199 }, (_, i) => [old(i + 1), 3] as const)]);
+    server.rows.set(ALICE, { version: 5, value: { ...EMPTY_SAFE_MONEY_PREFERENCE, silence: { ignored } } });
+    const device = makeDevice(server, ALICE);
+    await device.refresh();
+    device.remote.store.silence.set({ ignored: { ...ignored, [old(NOW)]: 1 } });
+    await device.remote.flush();
+    const { [old(1)]: gone, ...rest } = ignored;
+    expect(gone).toBe(3);
+    expect(server.getRow(ALICE).value?.silence.ignored).toEqual({ ...rest, [old(NOW)]: 1 });
   });
 });

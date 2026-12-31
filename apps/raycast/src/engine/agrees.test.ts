@@ -249,6 +249,27 @@ describe('am I safe', () => {
     expect(result.safe.why).toBe('Your NVDA trade has no auto-sell; a 10% drop would cost $1,800. Want one?');
   });
 
+  // Catches: "up to $1,000" for a trade that can lose 850, because the 150 behind the isolated one were counted behind it as well.
+  it('caps a cross trade on one balance by what the isolated ones leave: 1,000 − 150 = 850', () => {
+    const held = { leverage: 10, funding: 0, mark: 100, size: 200, book: [[99.99, 5000]] as [number, number][] };
+    const cost = (cash: number, isolated: string | null) => {
+      const x = new Exchange('one for all');
+      x.cash['USDC'] = cash;
+      x.held = [{ ...held, id: 'BTC', entry: 100, shared: true, own: 0 }];
+      // 200 put in and 50 of that lost: 150 can still go
+      if (isolated) x.held.push({ ...held, id: isolated, entry: 100.25, shared: false, own: 200 });
+      return tell(x.reading(), [], null, 'BTC-PERP').safe.why;
+    };
+    const says = (sum: string) => `Your BTC trade has no auto-sell; a 10% drop would cost ${sum}. Want one?`;
+    // the worth of all of it is what is shared and 150 beside it: 1,000, then 5,000
+    expect(cost(850, 'ETH')).toBe(says('up to $850'));
+    expect(cost(850, 'xyz:NVDA')).toBe(says('up to $850'));
+    expect(cost(4850, 'ETH')).toBe(says('$2,000'));
+    expect(cost(5000, null)).toBe(says('$2,000'));
+    // it stands on USDT, so nothing of it lies in these dollars
+    expect(cost(1000, 'cash:TSLA')).toBe(says('up to $1,000'));
+  });
+
   // Catches: a yes that stands on something nobody read.
   it('is never a yes while a part of the account wasn’t read', () => {
     const x = new Exchange('person');

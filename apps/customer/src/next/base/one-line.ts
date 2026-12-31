@@ -192,6 +192,35 @@ export function recordDismiss(silence: Silence, line: Pick<Line, 'id' | 'moment'
   };
 }
 
+/** The name of one trade in what is remembered: the line's `id` and when that trade was opened. */
+export const tradeKey = (id: string, openedAt: Time): string => `${id}@${openedAt}`;
+
+/** When the trade behind a remembered key was opened. Null: the key isn't one trade's. */
+export const tradeKeyOpenedAt = (key: string): Time | null => {
+  const at = /^leave:.+@(\d+)$/.exec(key)?.[1];
+  return at === undefined ? null : Number(at);
+};
+
+/**
+ * What is remembered has room for `max` keys. Every trade that was put away takes one, so the trades opened longest ago leave first,
+ * and never one of `keep` (what is being put away now) or a key that isn't one trade's.
+ */
+export function withoutOldTrades(
+  ignored: Readonly<Record<string, number>>,
+  max: number,
+  keep: Readonly<Record<string, unknown>>,
+): Record<string, number> {
+  const next = { ...ignored };
+  const over = Object.keys(next).length - max;
+  if (over <= 0) return next;
+  const trades = Object.keys(next)
+    .map((key) => [key, tradeKeyOpenedAt(key)] as const)
+    .filter((one): one is readonly [string, Time] => one[1] !== null && !Object.hasOwn(keep, one[0]))
+    .sort((a, b) => a[1] - b[1]);
+  for (const [key] of trades.slice(0, over)) delete next[key];
+  return next;
+}
+
 /** Remove silence memory for one `id` (for example after the person resolves it). */
 export function clearSilence(silence: Silence, id: string): Silence {
   if (!(id in silence.ignored) && !(silence.until && id in silence.until)) return silence;

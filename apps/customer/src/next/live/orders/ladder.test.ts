@@ -474,17 +474,18 @@ describe('the plan of a ladder', () => {
 
   it('says in the review what the one press does, and what becomes of the rest when one of them does not go', () => {
     const end = 'They are sent one after another; if one is refused or has no answer, the rest are not sent.';
+    const stays = ' Your leverage in BTC stays 5×, cross margin.';
     const { words } = planned(ladder({ stop: '48000', target: '52000' }));
     expect(words).toBe(
-      `Buy 0.03 BTC with 3 orders between 49,000 and 49,500. Each has its own auto-sell at 48,000 and target at 52,000. ${end}`,
+      `Buy 0.03 BTC with 3 orders between 49,000 and 49,500. Each has its own auto-sell at 48,000 and target at 52,000. ${end}${stays}`,
     );
-    expect(words).not.toMatch(/average|margin|lose|loss|fees|leaps|USDC/);
+    expect(words.replace(stays, '')).not.toMatch(/average|margin|lose|loss|fees|leaps|USDC/);
     expect(planned(ladder({ size: { in: 'base', amount: '0.004' }, leverage: '3' })).words).toBe(
       `Set your leverage in BTC to 3×, cross margin. Buy 0.004 BTC with 3 orders between 49,000 and 49,500. They have no auto-sell. ${end}`,
     );
     const sell = ladder({ side: 'short', from: '51000', to: '50500', target: '48000', lasts: 'maker only' });
     expect(planned(sell).words).toBe(
-      `Sell 0.03 BTC with 3 orders between 50,500 and 51,000. Each is post only. Each has its own target at 48,000, with no auto-close. ${end}`,
+      `Sell 0.03 BTC with 3 orders between 50,500 and 51,000. Each is post only. Each has its own target at 48,000, with no auto-close. ${end}${stays}`,
     );
   });
 

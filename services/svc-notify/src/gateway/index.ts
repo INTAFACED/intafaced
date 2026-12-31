@@ -17,6 +17,7 @@ try {
 try {
   const config = readRelayEnvironment(process.env);
   sql = postgres(config.databaseUrl, {
+    infer: true,
     max: 4,
     backoff: databaseRetrySeconds,
     connect_timeout: 5,

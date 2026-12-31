@@ -1,6 +1,8 @@
 /** Money: everything together, one place, people, and where a move is on its way. */
 import { everywhere } from './locale.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
+import { cmp } from '../../base/dec.ts';
+import { toIdeaPage } from '../../base/lab-of.ts';
 import type { Change, Dec, Range } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { inCents } from '../../base/total.ts';
@@ -13,7 +15,7 @@ import { Why, useMove } from './state.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
 import { useMadeInADay } from '../glass/reach.ts';
-import { NOT_SAID, useLeaves } from './leaves.ts';
+import { NOT_SAID, useByName, useLeaves } from './leaves.ts';
 import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
 import {
   Face,
@@ -40,12 +42,27 @@ import {
   usePlug,
   when,
 } from './kit.tsx';
+import { gets } from './cents.ts';
 import { dueWords, moveAmounts, outcomeOf } from './outcome.ts';
-import { baseOf, coinOf } from './trail.ts';
+import { baseOf, coinOf, placePage } from './trail.ts';
 import { sign } from '../glass/signs.ts';
 
-export const NAME: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending' };
-const SIGN: Record<Where, string> = { trading: 'chart', wallet: 'wallet', spending: 'card' };
+export const NAME: Record<Where, string> = {
+  trading: 'Trading',
+  wallet: 'Your wallet',
+  spending: 'Spending',
+  protected: 'Protected money',
+  ideas: 'Your ideas',
+  orders: 'Wallet for orders',
+};
+const SIGN: Record<Where, string> = {
+  trading: 'chart',
+  wallet: 'wallet',
+  spending: 'card',
+  protected: 'shield',
+  ideas: 'find',
+  orders: 'clock',
+};
 const RANGES = [
   ['1D', 'Day'],
   ['1W', 'Week'],
@@ -133,7 +150,7 @@ export function Everything(): JSX.Element {
         <Row
           key={p.where}
           id={`place:${p.where}`}
-          to={{ k: 'place', where: p.where }}
+          to={placePage(p.where)}
           face={<Sign of={SIGN[p.where]} />}
           name={PLACE[p.where]}
           more={p.aside ? 'not counted' : p.where === 'wallet' ? '' : p.keptBy}
@@ -209,6 +226,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
   const plug = usePlug(),
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
     may = useLeaves(p),
+    byName = useByName(p),
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.where === where && !h.onItsWay),
     ways = useKnown(plug.money?.ways) ?? [],
     /** The span Home opens with: its prices are there already, and a month reads those of every coin first. */ [range, set] =
@@ -217,6 +235,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     points = useKnown(trades ? plug.worth(range, 'place') : undefined),
     today = useMadeInADay(trades ? 'place' : null, p?.value),
     done = useKnown(plug.trades) ?? [],
+    { leave } = useContext(HouseIs),
     { rows } = useCol();
   if (!p || !may)
     return (
@@ -250,8 +269,17 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
             <Worth points={points} height={Math.min(14, Math.max(8, Math.floor(rows * 0.2))) * 25} days={range !== '1D'} />
           </>
         ) : null}
-        <Fact name={may.label} b={may.amount === null ? NOT_SAID : cash(may.amount)} />
-        {p.stuck.map((s) => (
+        {/* "Can leave now $0.00" over money that can be paid this moment would read as a no */}
+        {byName && may.amount !== null && cmp(may.amount, '0') <= 0 ? null : (
+          <Fact name={may.label} b={may.amount === null ? NOT_SAID : cash(may.amount)} />
+        )}
+        {byName ? (
+          <>
+            <Fact name="Can be paid by name now, free" b={cash(byName.amount)} />
+            <Words>{byName.needs}.</Words>
+          </>
+        ) : null}
+        {(byName?.stuck ?? p.stuck).map((s) => (
           <div key={s.why}>
             <Part name={s.words} b={cash(s.amount)} />
             {s.parts?.map((x) => (
@@ -279,8 +307,12 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               name={`Move to ${o === 'wallet' ? 'your wallet' : o}`}
             />
           ))}
+        {byName ? <Row id="pay" to={{ k: 'pay' }} face={<Sign of="person" />} name="Pay somebody by name" /> : null}
         {ways.some((w) => w.from === where && w.to === 'somebody') ? (
-          <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name="Send to somebody" />
+          <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name={byName ? 'Send to an address' : 'Send to somebody'} />
+        ) : null}
+        {where === 'ideas' && leave ? (
+          <Row id="ideas" press={() => toIdeaPage(leave)} face={<Sign of="find" />} name="Open your ideas" />
         ) : null}
         <Part name="What lies here" a="amount" b="worth" c="24h" />
         {mine
@@ -343,7 +375,7 @@ function NothingToSend(): JSX.Element {
   const money = usePlug().money,
     unread = useKnown(money?.gaps)?.find((g) => g.id.startsWith('wallet-')),
     trading = useKnown(money?.ways)?.find((w) => w.from === 'trading' && w.to === 'somebody');
-  if (trading) return <Words>{trading.off?.words ?? `You can send up to ${cash(trading.most)} from your trading account.`}</Words>;
+  if (trading) return <Words>{trading.off?.words ?? `You can send up to ${gets(trading.most)} from your trading account.`}</Words>;
   return unread ? (
     <Words warn>{`${unread.words}. What lies there can’t be sent until it answers.`}</Words>
   ) : (
@@ -404,7 +436,7 @@ export function People({ asset, amount }: { asset?: string; amount?: string }): 
             id={`can:${w.id}`}
             face={<Face of={w.asset} />}
             name={w.asset === 'USDC' ? 'Dollars' : w.asset}
-            b={!w.most ? '–' : w.asset === 'USDC' ? cash(w.most) : many(w.most)}
+            b={!w.most ? '–' : w.asset === 'USDC' ? gets(w.most) : many(w.most)}
           />
         ))}
         {stays ? <Words>{stays}</Words> : null}

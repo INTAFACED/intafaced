@@ -37,7 +37,7 @@ const EXIT = { stop_loss: 'stop', take_profit: 'target', liquidation: 'liquidati
 const HIT = { stop: 'Stop hit', target: 'Target hit', liquidation: 'Closed by the exchange' } as const;
 
 function about(kind: string): Message['about'] {
-  if (kind.startsWith('identity.')) return 'security';
+  if (/^(identity|protocol\.protected_account)\./.test(kind)) return 'security';
   if (/^(wallet|pay|p2p)\.|deposit|profit_lock/.test(kind)) return 'money';
   if (/alert/.test(kind)) return 'alert';
   if (/^(trade|quant)\./.test(kind)) return 'order';
@@ -173,8 +173,13 @@ function warning({ kind, params }: Notification): Own | null {
     };
   return null;
 }
+/** Several can be read one after the other, so each says when it was asked for. */
+function traderRead({ title, body, params }: Notification): Own | null {
+  const at = Date.parse(text(params.askedAt) ?? '');
+  return Number.isNaN(at) ? null : { title, words: `You asked at ${new Date(at).toTimeString().slice(0, 5)}. ${body.trim()}` };
+}
 export function messageOf(one: Notification): Message {
-  const own = one.kind === 'trade.fill' ? fill(one) : warning(one),
+  const own = one.kind === 'trade.fill' ? fill(one) : one.kind.startsWith('follow.look.') ? traderRead(one) : warning(one),
     market = text(one.params.symbol) ?? text(one.params.marketId);
   return {
     id: one.id,
@@ -184,6 +189,8 @@ export function messageOf(one: Notification): Message {
     words: own?.words ?? advice(cap(one.body.trim())),
     ...(own?.closes ? { closes: own.closes } : {}),
     ...(own?.fills ? { fills: own.fills } : {}),
+    ...(one.kind.startsWith('follow.look.') && text(one.params.lookId) ? { look: text(one.params.lookId)! } : {}),
+    ...(one.kind.startsWith('trade.strategy_run.') && text(one.params.runId) ? { idea: text(one.params.runId)! } : {}),
     market,
     weight: weight(one),
     read: one.readAt !== null,

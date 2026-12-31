@@ -11,12 +11,19 @@
 
 [package]
 edition = "2018"
+rust-version = "1.60"
 name = "tiny_http"
-version = "0.12.0"
+version = "0.12.2"
 authors = [
     "pierre.krieger1708@gmail.com",
     "Corey Farwell <coreyf@rwell.org>",
 ]
+build = false
+autolib = false
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
 description = "Low level HTTP server library"
 documentation = "https://tiny-http.github.io/tiny-http/tiny_http/index.html"
 readme = "README.md"
@@ -31,6 +38,28 @@ repository = "https://github.com/tiny-http/tiny-http"
 [package.metadata.docs.rs]
 features = ["ssl-openssl"]
 
+[features]
+default = ["log"]
+ssl = ["ssl-openssl"]
+ssl-native-tls = [
+    "native-tls",
+    "zeroize",
+]
+ssl-openssl = [
+    "openssl",
+    "zeroize",
+]
+ssl-rustls = [
+    "rustls",
+    "rustls-pemfile",
+    "rustls-pki-types",
+    "zeroize",
+]
+
+[lib]
+name = "tiny_http"
+path = "src/lib.rs"
+
 [dependencies.ascii]
 version = "1.0"
 
@@ -42,17 +71,33 @@ version = "1.0.2"
 
 [dependencies.log]
 version = "0.4.4"
+optional = true
+
+[dependencies.native-tls]
+version = "0.2"
+optional = true
 
 [dependencies.openssl]
 version = "0.10"
 optional = true
 
 [dependencies.rustls]
-version = "0.20"
+version = "0.23"
+features = [
+    "ring",
+    "logging",
+    "std",
+    "tls12",
+]
 optional = true
+default-features = false
 
 [dependencies.rustls-pemfile]
-version = "0.2.1"
+version = "2.2"
+optional = true
+
+[dependencies.rustls-pki-types]
+version = "1.9"
 optional = true
 
 [dependencies.zeroize]
@@ -67,16 +112,3 @@ version = "0.3"
 
 [dev-dependencies.sha1]
 version = "0.6.0"
-
-[features]
-default = []
-ssl = ["ssl-openssl"]
-ssl-openssl = [
-    "openssl",
-    "zeroize",
-]
-ssl-rustls = [
-    "rustls",
-    "rustls-pemfile",
-    "zeroize",
-]

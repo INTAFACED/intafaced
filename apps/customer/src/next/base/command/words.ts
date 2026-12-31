@@ -34,6 +34,11 @@ function sizeWords(s: Size, m: Market | undefined): string {
   }
 }
 
+export function moveTitle(d: Extract<Draft, { do: 'move orders' }>, name: string): string {
+  const which = d.side === 'buy' ? 'bids' : d.side === 'sell' ? 'asks' : 'orders';
+  return `Move the ${name} ${which} ${sign(d.by.amount) > 0 ? 'up' : 'down'}`;
+}
+
 export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m: Market) => string): { title: string; note: string } {
   const m = 'market' in d && d.market ? by.get(d.market) : undefined,
     name = m ? label(m) : 'market' in d ? (d.market ?? '') : '';
@@ -47,7 +52,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
           d.kind === 'limit' && d.price ? `at ${at(d.price)}` : 'at market',
           d.stop === 'none' ? (m?.kind === 'spot' ? '' : 'no stop') : `stop ${at(d.stop)}`,
           d.target !== 'none' && `target ${at(d.target)}`,
-          d.leverage && `${short(d.leverage)}×`,
+          d.leverage && `${short(d.leverage)}× ${d.marginMode ?? ''}`.trim(),
         ]
           .filter(Boolean)
           .join(' · '),
@@ -60,7 +65,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
           `${d.count} orders from ${at(d.from)} to ${at(d.to)}`,
           d.stop === 'none' ? 'no stop' : `stop ${at(d.stop)}`,
           d.target !== 'none' && `target ${at(d.target)}`,
-          d.leverage && `${short(d.leverage)}×`,
+          d.leverage && `${short(d.leverage)}× ${d.marginMode ?? ''}`.trim(),
         ]
           .filter(Boolean)
           .join(' · '),
@@ -132,8 +137,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
       };
     case 'move orders': {
       const by = d.by.in === 'share' ? percent(abs(d.by.amount), { plus: false, places: 2 }) : at(abs(d.by.amount));
-      const which = d.side === 'buy' ? 'bids' : d.side === 'sell' ? 'asks' : 'orders';
-      return { title: `Move the ${name} ${which} ${sign(d.by.amount) > 0 ? 'up' : 'down'}`, note: `by ${by}` };
+      return { title: moveTitle(d, name), note: `by ${by}` };
     }
     case 'cancel':
       return { title: name ? `Cancel the ${name} orders` : d.orders === 'all' ? 'Cancel all orders' : 'Cancel the order', note: '' };
@@ -220,7 +224,18 @@ export function meaning(d: Draft | null): string {
   if (!d) return '';
   const m = 'market' in d ? (d.market ?? '') : '';
   if (d.do === 'open')
-    return ['open', m, d.side, d.size.in, d.size.amount, d.kind, d.price ?? '', d.stop === 'none', d.leverage ?? ''].join('|');
+    return [
+      'open',
+      m,
+      d.side,
+      d.size.in,
+      d.size.amount,
+      d.kind,
+      d.price ?? '',
+      d.stop === 'none',
+      d.leverage ?? '',
+      d.marginMode ?? '',
+    ].join('|');
   if (d.do === 'protect') return ['protect', m, d.stop === 'none', d.target === 'none'].join('|');
   if (d.do === 'protect all') return ['protect all', ...d.stops.map((one) => one.market)].join('|');
   return JSON.stringify(d);

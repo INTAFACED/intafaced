@@ -17,10 +17,12 @@ import {
 import { freeMoments } from '../../base/free.ts';
 import { composing } from '../../base/keys.ts';
 import type { MarketId, Plug } from '../../plug.ts';
+import { useOnLayout } from '../columns/kept.ts';
 import { Sign } from '../columns/kit.tsx';
 import { later } from '../columns/later.tsx';
 import { useExample, useFirstLine } from '../first/entry.ts';
 import { NewDot } from '../you/new-mark.tsx';
+import type { Again } from './compared.ts';
 import { Answer, Ideas } from './dock-first.tsx';
 import { createLine } from './dock-line.ts';
 import { ROOMS, type Room } from './dock-rooms.ts';
@@ -62,6 +64,7 @@ export function Dock({
   covered,
   here,
   room,
+  again = null,
   visit,
   near,
   box,
@@ -72,6 +75,7 @@ export function Dock({
   covered: boolean;
   here: MarketId | null;
   room: Room;
+  /** The comparison they come back to. */ again?: Again | null;
   visit(r: Room): void;
   near?(r: Room): void;
   box: RefObject<HTMLDivElement | null>;
@@ -89,6 +93,17 @@ export function Dock({
   useFirstLine(plug, (text) => {
     line.say(text);
     wake();
+  });
+  const came = useRef(again);
+  useOnLayout([again], () => {
+    const was = came.current;
+    came.current = again;
+    if (was === again) return;
+    // The field stays as it is: they read here, and the keyboard would cover it.
+    if (again) {
+      line.say(again.words);
+      wake();
+    } else if (was && line.text() === was.words) line.clear();
   });
   useAhead(plug);
   const leave = (): void => {
@@ -176,8 +191,10 @@ export function Dock({
             </div>
           </div>
         ) : null}
-        {way.is ? createElement(way.is, { plug, open, under, covered, here, room, visit, line, field, veil, list, up, suggestion }) : null}
-        <label className="say" onPointerDown={Finds.near}>
+        {way.is
+          ? createElement(way.is, { plug, open, under, covered, here, room, again, visit, line, field, veil, list, up, suggestion })
+          : null}
+        <label className="say" data-goes="search" onPointerDown={Finds.near}>
           <Sign of="find" />
           <span className="type">
             <input
@@ -233,6 +250,7 @@ export function Dock({
               key={r}
               type="button"
               aria-current={r === room ? 'page' : undefined}
+              data-goes={r === room ? undefined : r}
               style={{ '--i': i } as CSSProperties}
               onPointerEnter={near ? () => near(r) : undefined}
               onPointerDown={near ? () => near(r) : undefined}

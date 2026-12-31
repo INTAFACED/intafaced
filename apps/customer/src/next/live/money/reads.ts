@@ -19,9 +19,11 @@ import {
   networkLabel,
   type VenueDepositRoute,
 } from '../../../features/protocol/plain';
+import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { ANY_COINS } from '../../base/total';
 import type { Coin, Network, Spending } from './have';
+import { withPlace } from './place-dollars';
 import { answered, api, madeWallet, owner, probably, read, userId, venueSays, walletNow } from '../services';
 import { has, LOADING, perKey, type Answer, type Get } from '../store';
 
@@ -179,6 +181,12 @@ function balancesOn(user: string, address: string, chainId: number, via: string,
   return made;
 }
 
+/** Reads the wallet now and not at its next turn: something in it has just moved. */
+export const askWallet = (): void => {
+  const user = userId.read();
+  if (user !== null) reloadVenueReads(...[...kept.keys()].filter((key) => key.startsWith(`next-wallet:${user}:`)));
+};
+
 const same = (a: string | null, b: string | null | undefined) => a !== null && a.toLowerCase() === b?.toLowerCase();
 
 /** The coin that the exchange takes in, by the exchange's own name for it. */
@@ -202,7 +210,7 @@ export function walletReads(
     if (get(probably)) pools(get);
     return null;
   }
-  const up = has(says) ? says.value : null;
+  const up = has(says) && says.value ? withPlace(get, says.value) : null;
   const here = up?.chainId ?? APP_CHAIN_ID;
   const route = up?.deposit ?? null;
   // Asked for beside what the exchange says of itself, and not after it: neither needs the other.
@@ -255,9 +263,11 @@ export function wallet(get: Get): Network[] {
     const coins = state.value.rows.map(({ symbol, token, amount }): Coin => ({ asset: symbol, amount, sure: sure(token) }));
     const unlisted = listed !== null && !has(listed) ? [ANY_COINS] : [];
     const late = state.late || state.value.kept === true;
+    const block = Number(state.value.block);
     return {
       ...none({ value: coins, at: state.value.keptAt ?? state.at, ...(late ? { late } : {}) }),
       unread: [...state.value.unread, ...unlisted],
+      ...(!late && Number.isSafeInteger(block) && block > 0 ? { block } : {}),
     };
   });
 }
@@ -344,7 +354,7 @@ export function spending(get: Get): Answer<Spending> | null {
 }
 
 /** Read as often as the balances beside it: what is on its way into Spending is in the total only as long as it isn't in the balance yet. */
-const summary = mine('money-pay-yourself', (signal) => api.read().call(BANK_PAY_YOURSELF_SUMMARY, undefined, { signal }), WALLET_MS);
+export const summary = mine('money-pay-yourself', (signal) => api.read().call(BANK_PAY_YOURSELF_SUMMARY, undefined, { signal }), WALLET_MS);
 type Summary = Extract<Awaited<ReturnType<typeof tillNow>>, { ok: true }>['data'][0];
 export interface Into {
   readonly address: string;

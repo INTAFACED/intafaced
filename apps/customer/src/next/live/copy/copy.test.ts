@@ -44,7 +44,11 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 /** `says`: what our service answers one after the other, the last one again and again. Null: the answer is lost. 'no': it isn't allowed. */
-function page(says: (View | null | 'no' | 'venue_down')[], address: string | null = ME) {
+function page(
+  says: (View | null | 'no' | 'venue_down')[],
+  address: string | null = ME,
+  pendingElsewhere = (_address: string, _stands: string, _paid: readonly string[]) => false,
+) {
   const sent: { path: string; input: Record<string, unknown> }[] = [];
   const [changed, grew] = [vi.fn(), vi.fn()];
   const waits: number[] = [];
@@ -57,6 +61,7 @@ function page(says: (View | null | 'no' | 'venue_down')[], address: string | nul
     return data ? { ok: true, data } : { ok: false, reason: 'unreachable', message: '' };
   };
   const part = createCopy({
+    pendingElsewhere,
     api: () => ({ call }) as never,
     owner: { read: () => ({ address, unknown: false }), watch: () => () => undefined },
     changed,
@@ -689,4 +694,19 @@ it('keeps the same Clear question when only the chart arrives', async () => {
   if (!('to' in yes) || yes.to !== 'work') throw new Error('missing answer');
   await yes.run();
   expect(sent.at(-1)?.input).toMatchObject({ stands: '2', evenTraded: true });
+});
+
+it('refreshes a payment into a saved account until it is listed, without another action or reload', async () => {
+  const next = { ...none, stands: '2', paidElsewhere: [] };
+  const receipt = '7:0xab:0';
+  const { part, sent } = page(
+    [next, next, { ...next, paidElsewhere: [receipt] }],
+    ME,
+    (address, stands, paid) => address === ME && stands === '2' && !paid.includes(receipt),
+  );
+  await pass(4100);
+  expect(part.which.read()).toMatchObject({ is: 'known', value: { account: '2', paidElsewhere: [receipt] } });
+  await pass(12000);
+  expect(sent).toHaveLength(3);
+  expect(new Set(sent.map((x) => x.path)).size).toBe(1);
 });

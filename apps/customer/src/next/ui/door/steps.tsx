@@ -60,7 +60,11 @@ function Name({
   enter,
   turn,
   gotIn,
-}: AtName & { /** Somebody else is in their account: that is what they sign in for. */ gotIn: boolean }): JSX.Element {
+  link,
+}: AtName & {
+  /** Somebody else is in their account: that is what they sign in for. */ gotIn: boolean;
+  /** A payment link brought them. */ link: boolean;
+}): JSX.Element {
   const [name, setName] = useState(() => typed.name),
     [password, setPassword] = useState(''),
     [by, choose] = useState<'code' | 'password'>('code'),
@@ -82,7 +86,9 @@ function Name({
           ? 'Sign in first. Then you throw everybody out and freeze your account in one go.'
           : secret
             ? 'With the password of your account.'
-            : 'We send you a code. No password needed.'}
+            : link
+              ? 'Your payment link stays here. Sign in, and it opens.'
+              : 'We send you a code. No password needed.'}
       </Head>
       <NameField
         value={name}
@@ -155,7 +161,7 @@ function Name({
 }
 
 /** Making an account begins like signing in, with an address and a code: only the right code says whether the address is new. */
-function Fresh({ at, enter, turn, brings }: AtName & { brings: boolean }): JSX.Element {
+function Fresh({ at, enter, turn, brings, link }: AtName & { brings: boolean; link: boolean }): JSX.Element {
   const [email, setEmail] = useState(
       // Typed under "Sign in" a moment ago, it doesn't have to be typed again. A handle or a number makes no account.
       () => new URLSearchParams(location.search).get('email')?.slice(0, 320) ?? (typed.name.includes('@') ? typed.name : ''),
@@ -165,7 +171,13 @@ function Fresh({ at, enter, turn, brings }: AtName & { brings: boolean }): JSX.E
   return (
     <form onSubmit={submit(() => void (busy || give({ do: 'send a code', to: email, fresh: true })))}>
       <Head title="Create your account">
-        {at.invite ? at.invite.words : brings ? 'What you just read becomes yours to trade.' : 'A minute, and you are in.'}
+        {at.invite
+          ? at.invite.words
+          : link
+            ? 'Your payment link stays here until you are in.'
+            : brings
+              ? 'What you just read becomes yours to trade.'
+              : 'A minute, and you are in.'}
       </Head>
       <NameField
         label="Email"
@@ -435,6 +447,7 @@ export function Step({
   gotIn,
   goOn,
   brings,
+  link,
 }: {
   at: Door;
   door: AtDoor;
@@ -443,6 +456,7 @@ export function Step({
   gotIn: boolean;
   goOn(at: In): void;
   brings: boolean;
+  link: boolean;
 }): JSX.Element | null {
   const { enter } = door,
     back = backIn(at, part, door, turn);
@@ -455,9 +469,9 @@ export function Step({
   switch (at.at) {
     case 'name':
       return part === 'new' ? (
-        <Fresh at={at} enter={enter} turn={turn} brings={brings} />
+        <Fresh at={at} enter={enter} turn={turn} brings={brings} link={link} />
       ) : (
-        <Name at={at} enter={enter} turn={turn} gotIn={gotIn} />
+        <Name at={at} enter={enter} turn={turn} gotIn={gotIn} link={link} />
       );
     case 'code':
       return <Code key={at.sentTo} at={at} enter={enter} fresh={part === 'new'} />;

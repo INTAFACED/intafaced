@@ -1,3 +1,4 @@
+export { overSafeLine, sslFor } from './line.js';
 export * from './claim.js';
 export * from './connection.js';
 export * from './infra-journal.js';

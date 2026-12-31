@@ -1,7 +1,19 @@
 // tooling-tests: alone. It takes the checkout's index.lock, and finds a free port that a child then binds, which a file
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import fs, { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, {
+  closeSync,
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { enableCompileCache, flushCompileCache, syncBuiltinESMExports } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -201,6 +213,17 @@ async function servesOnlyTheBuild() {
     const r = await customerDist(distHome, good);
     assert.equal(r.status, 0, r.stderr);
     assert.equal(statSync(savedDist(distHome)).mode & 0o777, 0o600);
+    // Catches: the setting written in place, so that a page asked for in that moment read an empty file and got a 503 (#20115).
+    const before = readFileSync(savedDist(distHome), 'utf8');
+    const reader = openSync(savedDist(distHome), 'r');
+    try {
+      const again = await customerDist(distHome, good);
+      assert.equal(again.status, 0, again.stderr);
+      assert.notEqual(readFileSync(savedDist(distHome), 'utf8'), before, 'it was written again');
+      assert.equal(readFileSync(reader, 'utf8'), before, 'who was reading it still gets all of the last one');
+    } finally {
+      closeSync(reader);
+    }
     writeFileSync(join(good, 'app.js'), 'console.log(1)');
     mkdirSync(join(good, '.git'));
     writeFileSync(join(good, '.git', 'config'), 'secret');
@@ -253,6 +276,10 @@ async function servesOnlyTheBuild() {
         assert.deepEqual(await get(name), { status: 200, text: '<html>walk away</html>', policy: ownPolicy }, name);
       for (const name of ['/walk-away.html', '/walk-away/', '/walk-away/more'])
         assert.deepEqual(await get(name), { status: 404, text: '', policy: ownPolicy }, name);
+      const pay = async () => (({ status, text }) => ({ status, text }))(await get('/pay/abcdefghijkl'));
+      assert.deepEqual(await pay(), { status: 404, text: '' }, 'a build without the page of a link never shows the app there');
+      writeFileSync(join(good, 'pay.html'), '<html>pay</html>');
+      assert.deepEqual(await pay(), { status: 200, text: '<html>pay</html>' });
     } finally {
       server.kill('SIGTERM');
     }
@@ -367,7 +394,7 @@ console.log('local-test-stack: 6 refusal checks passed');
         assert.equal(trade.TRADE_BUILDER_MODE_CHECK_INTERVAL_MS, '60000', venue);
         assert.equal(trade.TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS, '60000', venue);
       }
-      if (venue === 'practice') assert.equal(trade.TRADE_VENUE_DAY_LINES_PACE_MS, '5000', 'practice paces day lines');
+      if (venue === 'practice') assert.equal(trade.TRADE_VENUE_DAY_LINES_PACE_MS, '1000', 'practice paces day lines');
       if (venue === 'on') {
         assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, undefined, 'simulator keeps fast balance watch');
       }

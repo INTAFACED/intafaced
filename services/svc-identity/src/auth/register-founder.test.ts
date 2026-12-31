@@ -71,7 +71,7 @@ if (!available) {
 
   const pinFounders = async () => {
     const [a, b] = await Promise.all([enrol(invites.codes[0]!), enrol(invites.codes[1]!)]);
-    await db.sql`INSERT INTO founder_control_configuration (founder_ids) VALUES (${db.sql.array([a.userId, b.userId])}::uuid[])`;
+    await db.sql`INSERT INTO founder_control_configuration (founder_ids) VALUES (${[a.userId, b.userId]}::uuid[])`;
     return [a.userId, b.userId] as const;
   };
 

@@ -8,6 +8,7 @@ import type { Gap, Place } from '../../plug/money';
 import type { Have } from '../money/have';
 import { billDangersOf, dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
 import { assessLiveDraft, buildImpactAccount, openOrdersMarginHoldOf, safeOutsideCashFromHave, safeOutsideCashOf } from './impact-adapter';
+import { assessDraftImpact, type ImpactAccount, type ImpactDraft } from './draft-impact';
 import { supposed } from './suppose';
 
 const partial = <T>(some: Partial<T>): T => some as T;
@@ -118,6 +119,20 @@ describe('what can hurt', () => {
     expect(said(own([position()]), { equity: null })[0]?.words).toBe(
       'BTC has no auto-sell. 9% lower · Liquidation: ≈−$9.00 by its price, at worst ≈−$10.00.',
     );
+  });
+
+  // Catches: the only line that says a liquidation can’t be ruled out going away because nobody could read what the account is worth.
+  it('says what a fall of everything does, also where the account’s worth isn’t known', () => {
+    const crash = (account: HurtAccount) => said(account, { equity: null }).filter((one) => ['crash', 'one way'].includes(one.kind));
+    const both = (more: Partial<VenuePosition>) => [position(more), position({ ...more, symbol: 'ETH-PERP' })];
+    const blind = own(both({ marginMode: 'cross' }), { mode: null, markets: null });
+    expect(crash(blind)).toMatchObject([
+      { cost: null, words: 'Everything 20% lower: what that costs can’t be worked out right now, and a liquidation can’t be ruled out.' },
+    ]);
+    // each has $10 of its own behind it: that much is known, and it is no share of anything
+    expect(crash(own(both({})))).toMatchObject([{ cost: '20', words: 'Everything 20% lower: at worst ≈−$20.00. That liquidates you.' }]);
+    // nothing is closed there: whether it is much for this account, nobody knows
+    expect(crash(own(both({ liquidationPrice: { known: false, none: true }, margin: '100', leverageBps: 10_000 })))).toEqual([]);
   });
 
   // Catches: "up to $4,094" under a trade that loses twice that when the price goes to nothing, and "no stop" for one that a stop covers in part.
@@ -765,7 +780,7 @@ describe('with the trade that is being drafted', () => {
       worst: '1581.4',
       fee: '0.74997895',
       before: { equity: '2188.09', free: '2188.09', marginUsed: '0' },
-      after: { equity: '2187.2488702', free: '695.5304', marginUsed: '1491.8133202' },
+      after: { equity: '2187.2488702', free: '695.5304', marginUsed: '1491.7184702' },
     };
     const ethIsoImpact = assessLiveDraft(
       {
@@ -906,6 +921,142 @@ describe('the smaller order an impact warning offers', () => {
     expect(impact).toMatchObject({ reserve: '1000', billsInDanger: [{ name: 'Rent', amount: '1500', cumulativeNeeded: '2500' }] });
     expect(billDangersOf(impact)[0]!.title).toMatch(/^Rent and safe money: /);
     expect(billDangersOf(impact)[0]!.words).toMatch(/^With this trade: Rent and safe money are \S+ short together \(due in 3d\)/);
+  });
+});
+
+// Catches: 1,000 orders read again for every market that is tried, which held the screen for 150 ms (intafaced#19954), and a kept answer that
+// is another than a fresh one.
+describe('an account with 1,000 orders that wait', () => {
+  const symbols = Array.from({ length: 10 }, (_, i) => `C${i}-PERP`);
+  const markets = symbols.map((symbol, i) => ({
+    symbol,
+    kind: 'perpetual' as const,
+    quoteAsset: 'USDC',
+    mark: { known: true as const, value: String(100 + i) },
+    funding: { known: true as const, value: { rate: '0.0000125', intervalSeconds: 3600, nextFundingAt: '2026-12-25T13:00:00Z' } },
+    tickSize: '0.01',
+    lotSize: '0.001',
+    minOrderNotional: '10',
+    maxLeverageBps: 200_000,
+    takerFeeBps: { known: true as const, value: '4.5' },
+    makerFeeBps: { known: true as const, value: '1.5' },
+    listedBy: { known: true as const, value: { kind: 'venue' as const, name: 'Hyperliquid' } },
+    marginAccount: { known: true as const, value: { name: 'main', collateralAsset: 'USDC', marginMode: 'cross' as const } },
+    marginTiers: {
+      known: true as const,
+      value: [{ fromNotional: '0', maxLeverageBps: 200_000, maintenanceRate: '0.025', maintenanceDeduction: '0' }],
+    },
+  }));
+  const bills = [{ id: 'rent', name: 'Rent', amount: '1500', dueDays: 3 }];
+  const orders = Array.from({ length: 1_000 }, (_, k): VenueOrder => {
+    const id = { venueOrderId: String(k), venueClientOrderId: `c${k}` };
+    const symbol = symbols[k % 10]!;
+    // One in ten is a stop on the whole position, which takes its size from there.
+    if (k % 100 < 10) return { ...stopOrder(symbol, 'sell', String(80 + (k % 7)), '0'), ...id };
+    return waitingOrder({
+      ...id,
+      symbol,
+      side: k % 3 ? 'buy' : 'sell',
+      price: `${90 + (k % 17)}.37`,
+      remaining: '0.123',
+      locked: '1.2345',
+    });
+  });
+  /** The same thing, with each look at the field `remaining` counted. */
+  const counted = <T extends { readonly remaining: string }>(all: readonly T[], look: () => void): T[] =>
+    all.map((one) =>
+      Object.defineProperty({ ...one }, 'remaining', {
+        enumerable: true,
+        get: () => {
+          look();
+          return one.remaining;
+        },
+      }),
+    );
+  const account = (rests: VenueOrder[], size = '10') =>
+    own(
+      symbols
+        .slice(0, 4)
+        .map((symbol, i) =>
+          position({ symbol, size, markPrice: String(100 + i), marginMode: 'cross', liquidationPrice: { known: false } }),
+        ),
+      { orders: rests, markets: markets as never, crossAvailable: '3000' },
+    );
+  const trial = (from: HurtAccount, i: number, { waits, leverage = '5' }: { waits?: string; leverage?: string } = {}) => {
+    const price = String(100 + i);
+    return assessLiveDraft(
+      {
+        account: from,
+        venueMarkets: markets as never,
+        tradingWithdrawable: '2500',
+        openOrdersMarginHold: '1300',
+        safeOutsideCash: '0',
+        bills,
+        draftBook: i % 2 ? null : { bids: [{ price, size: '1000' }], asks: [{ price, size: '1000' }] },
+        draftMarketId: symbols[i]!,
+        now: Date.parse('2026-12-25T12:00:00Z'),
+      },
+      {
+        do: 'open',
+        market: symbols[i]!,
+        side: 'long',
+        size: { in: 'base', amount: '60' },
+        kind: 'market',
+        stop: 'none',
+        target: 'none',
+        leverage,
+      },
+      partial<Preview>({ problems: [], size: '60', price, worst: price, fee: '3', ...(waits ? { waits } : {}) }),
+      { leverageBps: 50_000, marginMode: 'cross' },
+    )!;
+  };
+  const asked = [{}, { waits: '40' }, { waits: '90', leverage: '3' }];
+
+  it('answers in every market what an account that was never read before answers', () => {
+    const now = account(orders);
+    const round = (of: () => HurtAccount) => asked.flatMap((more) => symbols.map((_, i) => trial(of(), i, more)));
+    const kept = [round(() => now), round(() => now)];
+    const fresh = round(() => structuredClone(now));
+    expect(kept).toEqual([fresh, fresh]);
+    expect(new Set(fresh.map((one) => one.status))).toEqual(new Set(['safe', 'danger']));
+    // The size of a stop on the whole position is the size of now, around the very same orders.
+    expect(buildOf(account(orders, '20')).orders.find((one) => one.kind === 'stop')?.remaining).toBe('20');
+    expect(buildOf(now).orders.find((one) => one.kind === 'stop')?.remaining).toBe('10');
+  });
+  const buildOf = (from: HurtAccount) =>
+    buildImpactAccount({
+      account: from,
+      venueMarkets: markets as never,
+      tradingWithdrawable: '2500',
+      safeOutsideCash: '0',
+      bills,
+      draftBook: null,
+      draftMarketId: symbols[0]!,
+      now: 0,
+    });
+
+  // Counted and not timed: a busy machine is slow without a fault.
+  it('reads each order once, however many markets are tried and prices move', () => {
+    let looks = 0;
+    const rests = counted(orders, () => (looks += 1));
+    trial(account(rests), 0);
+    const once = looks;
+    expect(once).toBeGreaterThanOrEqual(orders.length);
+    for (const more of asked) for (const i of symbols.keys()) trial(account(rests), i, more);
+    expect(looks).toBe(once);
+  });
+
+  it('reads the figures of an order once for every account that holds it', () => {
+    let looks = 0;
+    const base = buildOf(account(orders));
+    const rests = counted(base.orders, () => (looks += 1));
+    const draft = (symbol: string): ImpactDraft => ({ symbol, side: 'long', size: '60', kind: 'market', leverage: 5, marginMode: 'cross' });
+    const holding = (more: Partial<ImpactAccount>): ImpactAccount => ({ ...base, orders: rests, ...more });
+    const answers = symbols.map((symbol) => assessDraftImpact(holding({}), draft(symbol)));
+    // Another list of the same orders, as after one of them was changed.
+    assessDraftImpact(holding({ orders: [...rests] }), draft(symbols[0]!));
+    expect(looks).toBe(orders.length);
+    expect(answers).toEqual(symbols.map((symbol) => assessDraftImpact(structuredClone(base), draft(symbol))));
   });
 });
 

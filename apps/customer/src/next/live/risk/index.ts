@@ -1,5 +1,5 @@
 /** "What can hurt me?" and what stays when the last page closes, for the person's own account. Nothing here sends anything. */
-import { dec, str, type Scaled } from '../../../data/decimal';
+import { add, dec, str, sub, type Scaled } from '../../../data/decimal';
 import type { Bill, Danger, Dec, Draft, DraftImpact, Known, Live, MarketId, Preview } from '../../plug';
 import type { WorstDayMove } from '../../plug/lines';
 import type { Gap, Place } from '../../plug/money';
@@ -218,13 +218,19 @@ export function createRisk({
   const loader = createWalkLoader();
   const walkAway = walkCheck(leaving, around, loader, worstDay);
   const sharedStops = stopsCheck(leaving, around, loader, holds, worstDay);
+  /** Where the market has money of its own behind it, the review counts that alone. What else there is stays as it is. */
+  const sumsOnce = ({ before, after }: Preview): After['sums'] => {
+    if (!after.apart) return after;
+    const [all, was, is] = [dec(valueOf(account.read())?.together?.equity), dec(before.equity), dec(after.equity)];
+    return { ...after, equity: all === null || was === null || is === null ? null : str(sub(add(all, is), was)), free: null };
+  };
   /** The account once this trade is through. Null: it isn't one, or what it does isn't all known. */
   const after = (draft: Draft | null | undefined): After | null => {
     const own = risked.read();
     if (!has(own) || draft?.do !== 'open') return null;
     const then = preview(draft);
     const made = supposed(own.value, draft, then, setting(draft.market, draft));
-    return made && { account: made, sums: then.after };
+    return made && { account: made, sums: sumsOnce(then) };
   };
   const impactFor = (draft: Draft, then: Preview): DraftImpact | undefined => {
     if (draft.do !== 'open') return undefined;
@@ -269,6 +275,12 @@ export function createRisk({
     return impact ? { ...then, impact } : then;
   };
   return {
+    /** What a question about the whole account rests on beside its own reading. Null: the account isn't read yet. */
+    around: (get: Get): Around | null => {
+      const own = get(risked);
+      return has(own) ? around(get, own.value) : null;
+    },
+    pace,
     dangers,
     leaving,
     walkAway,

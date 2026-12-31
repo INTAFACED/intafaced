@@ -1,6 +1,11 @@
 /** What a day may sensibly lose: the amount Home offers on a losing day, and the ones the search offers to somebody who asks for a limit. */
 import type { Dec } from '../plug.ts';
+import type { Open } from '../plug/lines.ts';
 import { add, cmp, div, isDec, sign, sub, toStep } from './dec.ts';
+
+/** The line of the search that a button opens: "day limit 300 from tomorrow". */
+export const limitAsked = ({ most, from }: Extract<Open, { open: 'day-limit' }>): string =>
+  `day limit ${most ?? ''}${most && from ? ' from tomorrow' : ''}`;
 
 /** Down to a clean amount, so that it never promises more risk than was meant. */
 function cleanStep(raw: Dec): Dec {

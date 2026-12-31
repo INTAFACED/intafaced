@@ -5,8 +5,9 @@ import { act, Activity, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../../../live/cell';
-import type { Account, Candle, Known, Live, Market, Order, Plug, Position, Quote } from '../../../plug';
-import { DeskEntrance, Engine, Shell } from '../core';
+import type { Account, Candle, Known, Live, Market, Order, Plug, Position, Preview, Quote } from '../../../plug';
+import type { Rules } from '../../../plug/rest';
+import { DeskEntrance, Engine, Shell, useDisplay } from '../core';
 import { FirstSteps } from '../FirstTrade';
 import { TicketLink } from '../Link';
 import { Ledger } from './Ledger';
@@ -189,6 +190,36 @@ test('a visit waits for a fresh balance once and labels a late one, even on a re
   }
 });
 
+// Catches: every way back into the desk drew each box a second time in the press, and once more two seconds later, though nothing in them had changed.
+test('a box with its answer is not drawn again because a visit begins or ends', async () => {
+  vi.useFakeTimers();
+  let drawn = 0;
+  const Box = () => {
+    drawn++;
+    return <>{useDisplay({ is: 'known', value: '9000', at: AT } as const).is}</>;
+  };
+  const box = <Box />,
+    show = (mode: 'visible' | 'hidden') =>
+      act(async () =>
+        root.render(
+          <Activity mode={mode}>
+            <DeskEntrance>{box}</DeskEntrance>
+          </Activity>,
+        ),
+      ),
+    late = () => act(async () => void vi.advanceTimersByTime(2000));
+  try {
+    await show('visible');
+    await late();
+    await show('hidden');
+    await show('visible');
+    await late();
+    expect(drawn).toBe(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 // Catches: whoever has nothing open saw "Opening…" in the table each time the desk came, for up to a third of a second (27 Dec 2026).
 test('an empty table has its first steps in hand before anybody sees the desk', async () => {
   const at = Date.now(),
@@ -343,4 +374,61 @@ test('the busiest markets fill the watchlist as soon as the prices are there', a
     quotes.set({ is: 'known', at: 1, value: { 'BTC-PERP': traded('9'), 'HYPE-PERP': traded('2'), 'ZEC-PERP': traded('5') } }),
   );
   expect(names()).toEqual(['BTC', 'ZEC', 'HYPE']);
+});
+
+// Catches: a change to a personal limit leaving Try enabled until the ticket or the market moves.
+test('What fits reacts to a pause and recovery with a quiet ticket and quote', async () => {
+  const market = partial<Market>({
+      id: 'BTC-PERP',
+      base: 'BTC',
+      kind: 'perp',
+      open: true,
+      minValue: '1',
+      sizeStep: '0.01',
+      priceStep: () => '1',
+    }),
+    quote = known(partial<Quote>({ mark: '100' })),
+    previewChanges = cell<number>(),
+    rules = cell<Rules>();
+  let paused = false;
+  const plug = partial<Plug>({
+    mode: 'test',
+    account: known(account('1000')),
+    watchlist: Object.assign(known([market.id]), { set: vi.fn() }),
+    markets: known([market]),
+    quotes: known({}),
+    quote: () => quote,
+    previewChanges,
+    rest: partial<NonNullable<Plug['rest']>>({ rules }),
+    preview: () =>
+      partial<Preview>({
+        size: '1',
+        value: '100',
+        margin: '42',
+        liquidation: { before: null, after: '50' },
+        ifStop: '-2',
+        problems: paused ? [{ weight: 'stops', field: 'account', words: 'On pause' }] : [],
+      }),
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ market: market.id } as never}>
+          <TicketLink>
+            <FirstSteps orders={false} />
+          </TicketLink>
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const disabled = () => document.querySelector<HTMLButtonElement>('.fits tbody button')!.disabled;
+  expect(disabled()).toBe(false);
+  for (const at of [1, 2]) {
+    paused = true;
+    await act(async () => previewChanges.set({ is: 'known', at, value: at }));
+    expect(disabled()).toBe(true);
+    paused = false;
+    await act(async () => rules.set({ is: 'known', at, value: partial<Rules>({}) }));
+    expect(disabled()).toBe(false);
+  }
 });

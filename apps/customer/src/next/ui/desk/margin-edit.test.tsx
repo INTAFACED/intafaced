@@ -3,6 +3,7 @@ import './no-owner-stacks.testkit.ts';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { cmp } from '../../base/dec';
 import { still } from '../../base/known';
 import type { Account, Known, Market, Plug, Position, Preview, Who } from '../../plug';
 import { Engine, Shell, type Popup } from './core';
@@ -137,7 +138,7 @@ test('the pencil previews the typed transfer before the form opens Review', asyn
   const draft = { do: 'margin', market, change: 'add', amount: '2' };
   expect(preview).toHaveBeenCalledWith(draft);
   expect(dialog()).toContain('Margin$100.00 → $102.00');
-  expect(dialog()).toContain('Available$80.04 → $78.04');
+  expect(dialog()).toContain('Available$80.03 → $78.03');
   expect(dialog()).toContain('Liquidation1,910.00 → 1,908.00');
   expect(review).not.toHaveBeenCalled();
   await submit();
@@ -190,6 +191,56 @@ test('Max shows whole cents and fills the exact exchange limit', async () => {
   await press('Max');
   expect(field().value).toBe(most);
   expect(preview).toHaveBeenLastCalledWith({ do: 'margin', market, change: 'add', amount: most });
+});
+
+// Catches: Max becoming too large on a tick (#20696). A single preview cannot distinguish Max from typing the same digits.
+test.each(['add', 'take'] as const)('Max follows the exact %s limit only while selected', async (change) => {
+  let most = own.most;
+  preview.mockImplementation((d) => {
+    const above = d.do === 'margin' && cmp(d.amount, most) > 0;
+    return {
+      ...answer,
+      ownMargin: { ...own, most, after: above ? null : own.after },
+      problems: above ? [{ field: 'size', weight: 'stops', words: 'Too much' }] : [],
+    };
+  });
+  await show();
+  await open();
+  if (change === 'take') await press('Remove');
+  await press('Max');
+  most = '80.038751';
+  await show();
+  expect(button('Review margin').disabled).toBe(false);
+  expect(field().value).toBe(most);
+  const draft = { do: 'margin', market, change, amount: most };
+  expect(preview).toHaveBeenLastCalledWith(draft);
+  await submit();
+  expect(review.mock.calls).toEqual([[draft]]);
+  await act(async () => {
+    field().blur();
+    field().focus();
+  });
+  most = '81.234567';
+  await show();
+  expect(field().value).toBe(most);
+  await type('4');
+  await type(most);
+  most = '82';
+  await show();
+  expect(field().value).toBe('81.234567');
+  await press('Max');
+  await type('82.');
+  most = '83';
+  await show();
+  expect(field().value).toBe('82.');
+  await press('Max');
+  await press('25%');
+  most = '84';
+  await show();
+  expect(field().value).toBe('20.75');
+  await press('Max');
+  await press(change === 'take' ? 'Add' : 'Remove');
+  expect(field().value).toBe('');
 });
 
 // Catches: rounding up past the removable amount, carrying Add across tabs, or treating an unknown price as safe.

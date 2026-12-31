@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { compare, formatAmount, mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
 import type { PlaceUserOrderIntent, UserVenueAccount, UserVenueMarket } from '@intafaced/venue-contracts';
+import type { Switch } from './by-itself.js';
 import { planTwapSlices } from '../algo/schedule.js';
 import { botOrdersHalted, newBotPausedReason, type PlatformPauseDesk } from '../controls/platform-pauses.js';
 import { TradeError, type TradeErrorCode } from '../spot/types.js';
@@ -117,6 +118,8 @@ function wholeMs(v: unknown, field: string): number {
     return bad(`${field} must be a whole number of milliseconds above zero`, 'trade.algo_invalid_schedule');
   return v;
 }
+
+const switchOf = ({ id }: Pick<VenueAlgoOrder, 'id'>): Switch => ({ sender: 'order_in_parts', id });
 
 export const venueAlgoKey = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'>, slice: number) =>
   `venue-algo:${row.owner}:${row.clientKey}:${slice}`;
@@ -359,15 +362,27 @@ export class VenueAlgoOrders {
     return this.view(updated);
   }
 
+  /** What of theirs may still send a part. Called off while one was leaving, that part is on its way until it is answered. */
+  async acting(userId: string): Promise<readonly { readonly id: string; readonly isOnItsWay: boolean }[]> {
+    return (await this.deps.store.listForUser(userId))
+      .filter(({ status }) => LIVE_VENUE_ALGO_STATUSES.includes(status))
+      .map(({ id, status }) => ({ id, isOnItsWay: status === 'cancelling' }));
+  }
+
   async cancel(principal: Principal, id: string): Promise<VenueAlgoView> {
     const row = await this.require(principal, id);
-    if (row.status === 'cancelled' || row.status === 'cancelling') return this.view(row);
+    if (row.status === 'cancelled' || row.status === 'cancelling') {
+      // An earlier press may have ended before this was written.
+      await this.turnedOff(row);
+      return this.view(row);
+    }
     if (row.status !== 'active' && row.status !== 'sending')
       throw new TradeError(`cannot cancel algo in status ${row.status}`, 'trade.algo_bad_state');
     const nextStatus: VenueAlgoStatus = row.status === 'sending' ? 'cancelling' : 'cancelled';
     const updated = await this.deps.store.update(row, { status: nextStatus }, this.deps.now());
-    if (updated) return this.view(updated);
-    return this.cancel(principal, id);
+    if (!updated) return this.cancel(principal, id);
+    await this.turnedOff(updated);
+    return this.view(updated);
   }
 
   async activeCountForOwner(userId: string, owner: string): Promise<number> {
@@ -404,9 +419,13 @@ export class VenueAlgoOrders {
     for (let attempt = 0; attempt < 5 && row && (row.status === 'active' || row.status === 'sending'); attempt += 1) {
       const nextStatus: VenueAlgoStatus = row.status === 'sending' ? 'cancelling' : 'cancelled';
       const updated = await this.deps.store.update(row, { status: nextStatus, failure: reason }, this.deps.now());
-      if (updated) return;
+      if (updated) return this.turnedOff(updated);
       row = await this.deps.store.get(initial.userId, initial.id);
     }
+  }
+
+  private async turnedOff(row: VenueAlgoOrder): Promise<void> {
+    await this.deps.door.byItself.off(row.userId, switchOf(row));
   }
 
   private async halted(row: VenueAlgoOrder): Promise<boolean> {
@@ -417,6 +436,7 @@ export class VenueAlgoOrders {
   private async claimedSliceMayGoOn(row: VenueAlgoOrder): Promise<boolean> {
     const key = venueAlgoKey(row, row.nextSlice);
     if (row.status === 'cancelling') {
+      await this.turnedOff(row);
       const unsent = await this.deps.door.withdrawUnsent(engineActor(row.userId, 'none'), key);
       if (unsent === 'signed') return true;
       if (unsent !== 'busy') await this.deps.store.update(row, { status: 'cancelled' }, this.deps.now());
@@ -482,7 +502,9 @@ export class VenueAlgoOrders {
       clientOrderKey: venueAlgoKey(claimed, index),
       builderFee: null,
     };
-    const result = await this.deps.agent.sendAsAgent(claimed, intent);
+    const isOn = async () => (await this.deps.store.get(claimed.userId, claimed.id))?.status === 'sending';
+    const decide = () => this.deps.door.byItself.decide(claimed.userId, switchOf(claimed), isOn);
+    const result = await this.deps.agent.sendAsAgent(claimed, intent, { decide });
     if (result.kind === 'pending') return false;
     const at = this.deps.now();
     if (claimed.status === 'cancelling') {

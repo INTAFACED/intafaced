@@ -5,7 +5,7 @@
  */
 import { keptHere } from '../../shared/kept-here';
 import type { Time } from '../plug';
-import { derive, has, type Answer, type Store } from './store';
+import { derive, has, reached, type Answer, type Store } from './store';
 
 const nameOf = (name: string): string => `intafaced.next.list.${name}`;
 /** What is older says too little about the market of now. */
@@ -18,8 +18,17 @@ interface Kept<T> {
 }
 const writers = new Set<() => void>();
 
-/** `fits`: whether what this device kept still has the form of now. An older version of the app may have written it. */
-export function keptList<T>(name: string, now: Store<Answer<T>>, fits: (value: unknown) => T | null): Store<Answer<T>> {
+/**
+ * `fits`: whether what this device kept still has the form of now. An older version of the app may have written it. `goodMs`: how long it says enough.
+ * `packs`: what is written of it, for a list too large to keep whole. It is asked only when something is written.
+ */
+export function keptList<T>(
+  name: string,
+  now: Store<Answer<T>>,
+  fits: (value: unknown) => T | null,
+  goodMs = GOOD_MS,
+  packs: (value: T) => unknown = (value) => value,
+): Store<Answer<T>> {
   let last: Kept<T> | null | undefined;
   let changed = false;
   const read = (): Kept<T> | null => {
@@ -37,7 +46,7 @@ export function keptList<T>(name: string, now: Store<Answer<T>>, fits: (value: u
   writers.add(() => {
     if (!changed || !last) return;
     changed = false;
-    keptHere.set(nameOf(name), JSON.stringify(last));
+    keptHere.set(nameOf(name), JSON.stringify({ value: packs(last.value), at: last.at }));
   });
   return derive((get) => {
     const one = get(now);
@@ -49,7 +58,8 @@ export function keptList<T>(name: string, now: Store<Answer<T>>, fits: (value: u
       return one;
     }
     const was = read();
-    return was && Date.now() - was.at < GOOD_MS ? { value: was.value, at: was.at, late: true } : one;
+    // its time can be over while nothing else changes: then it goes by itself
+    return was && !get(reached(was.at + goodMs)) ? { value: was.value, at: was.at, late: true } : one;
   });
 }
 

@@ -36,12 +36,12 @@ import {
 } from '../../../features/trade/plain';
 import type { Draft, Preview, Problem, Short } from '../../plug';
 import type { Offered } from '../access';
-import { bareMargin, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
+import { bareMargin, behindTrade, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
 import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
 import { atLeverage, changed, freeAfter, freeFor, freesIn, keepMore, positionIn, type Facts, type Frees } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
-import { carriedBy, evenAt, leaves, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
+import { carriedBy, evenAt, leaves, ourWayOut, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
 import { cents, coinOf, feeFirst, feeWords, passedWords, shown, waitsForPrices } from './words';
 
 /** A problem with the stable code it is reported under. */
@@ -140,6 +140,7 @@ const short = (f: Facts, mode?: Mode): Short => ({
   equity: f.summary?.equity ?? null,
   free: freeFor(f, mode),
   marginUsed: setAside(f),
+  ...(f.summary?.part === undefined ? {} : { apart: true }),
 });
 
 /** An account that isn't known stays unknown, and so does one that a cost nobody knows comes off. */
@@ -799,7 +800,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     ...(held || rests ? { ownAt: { stop: exitAt('stop_loss'), target: exitAt('take_profit') } } : {}),
     ...(held && atStop ? { ownIfStop: own(atStop) } : {}),
     ...(held && atTarget ? { ownIfTarget: own(atTarget) } : {}),
-    ...(targets?.rest ? { restIfTarget: str(targets.rest) } : {}),
+    ...(targets?.rest != null ? { restIfTarget: str(targets.rest), carriedByRest: targets.carriedByRest } : {}),
     after: afterOpen(set, {
       side,
       size,
@@ -839,7 +840,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
           ? { stop: stops?.first ?? null, target: targets?.first ?? null }
           : { stop: exitAt('stop_loss'), target: exitAt('take_profit') },
       ifStop: held ? decOrNull(makes) : own(atStop),
-      ...(stops?.rest ? { restIfStop: str(stops.rest) } : {}),
+      ...(stops?.rest != null ? { restIfStop: str(stops.rest), carriedByRest: stops.carriedByRest } : {}),
       ...(stops ? { stops: { covers: str(stops.closes), of: str(stops.of) } } : {}),
     };
   };
@@ -975,7 +976,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   const bps = wayOutBps(f);
   const book = best && { bestBid: best.bid, bestAsk: best.ask };
   /** What this order itself pays: less when it waits in the book. */
-  const own = rests ? dec(openingFeeBps(market, 'limit', side, price, book, status.builder?.feeBps ?? null)) : bps;
+  const own = rests ? dec(openingFeeBps(market, 'limit', side, price, book, ourWayOut(f))) : bps;
   const sum = stillOf(f.soFar, position);
   const brings = own === null ? null : leaves(position, size, at, own);
   const earns = brings === null ? null : { amount: str(whole && sum ? add(dec(sum.net)!, brings) : brings), whole: whole && sum !== null };
@@ -1055,7 +1056,9 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
       ifTarget: wholeTrade(atTarget),
       ...(earns ? { earns } : {}),
       ...(rest && sum && brings !== null ? { fromEntry: str(sub(brings, carriedBy(sum, size))) } : {}),
-      ...(rest && !rests ? { restIfStop: decOrNull(atStop), restIfTarget: decOrNull(atTarget) } : {}),
+      ...(rest && !rests
+        ? { restIfStop: decOrNull(atStop), restIfTarget: decOrNull(atTarget), carriedByRest: sum ? str(carriedBy(sum, rest.size)) : null }
+        : {}),
       ...(stays ? { aheadIfStop: ahead(atStop), aheadIfTarget: ahead(atTarget) } : {}),
     },
   };
@@ -1064,7 +1067,8 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
 /**
  * The account once an order for a future is in. One that waits keeps its margin and pays nothing until it fills. One that trades at once is
  * counted as the exchange does it: its margin from the mark price, and what it pays above that price is lost at once. With margin of its own
- * that loss is laid in beside it, and the fee comes out of it (Hyperliquid's test network, 25 Dec 2026).
+ * that loss is laid in beside it, and the fee comes out of it (Hyperliquid's test network, 25 Dec 2026). What was laid in for the loss is lost
+ * already, so it is no longer set aside: what is free and what is set aside come to what the account is worth.
  */
 export function afterOpen(
   f: Facts,
@@ -1113,7 +1117,7 @@ export function afterOpen(
   return {
     equity,
     free: less(now.free, str(add(behind, alone ? above : lost))),
-    marginUsed: more(now.marginUsed, str(alone ? sub(add(behind, above), paid) : behind)),
+    marginUsed: more(now.marginUsed, str(alone ? sub(behind, paid) : behind)),
   };
 }
 
@@ -1151,7 +1155,7 @@ function afterClose(
     return { after: { equity: now.equity, free: freeAfter([frees]), marginUsed: less(now.marginUsed, swept) }, frees };
   }
   const [all, part] = [dec(position.size)!, dec(size)!];
-  const [margin, paid, open] = [dec(position.margin), dec(fee), dec(position.unrealisedPnl)];
+  const [margin, paid, open] = [behindTrade(position, f), dec(fee), dec(position.unrealisedPnl)];
   const change = brings === null || open === null ? null : sub(brings, (open * part) / all);
   const alone = position.marginMode === 'isolated';
   // With margin of its own the fee comes out of that first, and what stays open keeps its share of what is left.
@@ -1286,6 +1290,7 @@ interface Grown {
   readonly whole: Scaled | null;
   /** What is open then by itself, once a part was closed before. */
   readonly rest: Scaled | null;
+  readonly carriedByRest?: string;
   /** Only what they close, with its share of what the trade paid. */
   readonly part: Scaled | null;
 }
@@ -1304,7 +1309,8 @@ export function onceAdded(
   const { parts, bare } = metFirst({ side: held.side, size: str(of) }, exits, role === 'stop_loss' ? 'stop' : 'target', end);
   const closes = sub(of, bare);
   const first = parts[0]?.at ?? null;
-  const [sum, bps, inBps] = [stillOf(f.soFar, held), wayOutBps(f), dec(added.inBps)];
+  // Whoever adds to a trade has agreed to our fee of now by then, so all of it leaves at that.
+  const [sum, bps, inBps] = [stillOf(f.soFar, held), wayOutBps({ market: f.market, status: f.status }), dec(added.inBps)];
   if (!sum || bps === null || inBps === null || closes <= ZERO) return { closes, of, first, whole: null, rest: null, part: null };
   const long = held.side === 'long';
   const worth = had * from + sumOf(more.map((one) => one.size * one.price));
@@ -1314,7 +1320,15 @@ export function onceAdded(
   const alone = long ? sub(got, paid) : add(got, paid);
   const fee = sumOf(more.map((one) => up(up(one.size * one.price, SCALE) * inBps, dec('10000')!)));
   if (bare > ZERO) return { closes, of, first, whole: null, rest: null, part: sub(alone, up(add(dec(sum.carried)!, fee) * closes, of)) };
-  return { closes, of, first, whole: sub(add(alone, dec(sum.net)!), fee), rest: sum.parted ? alone : null, part: null };
+  return {
+    closes,
+    of,
+    first,
+    whole: sub(add(alone, dec(sum.net)!), fee),
+    rest: sum.parted ? alone : null,
+    ...(sum.parted ? { carriedByRest: str(add(dec(sum.carried)!, fee)) } : {}),
+    part: null,
+  };
 }
 
 /** What the stops of a position cover once this order is in. */
@@ -1510,7 +1524,7 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
       aheadIfTarget: ahead(target.makes),
       ...reaches(position.side === 'long' ? 'buy' : 'sell', reach, makesThere, endOf(position)),
       ...(asked !== null && sum ? { fromEntry: str(sub(asked, dec(sum.carried)!)) } : {}),
-      ...(sum?.parted ? { restIfStop: decOrNull(stop.makes), restIfTarget: decOrNull(target.makes) } : {}),
+      ...(sum?.parted ? { restIfStop: decOrNull(stop.makes), restIfTarget: decOrNull(target.makes), carriedByRest: sum.carried } : {}),
     },
   };
 }

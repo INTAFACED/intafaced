@@ -48,7 +48,14 @@ export const dangersThere = (coin: string, network: string | null): string[] => 
     ? []
     : [`It arrives on ${network}${unreal(network) ? ' and isn’t real money' : ''}. Be sure that they take ${coin} there.`]),
 ];
-export const PLACE: Readonly<Record<Where, string>> = { trading: 'trading', wallet: 'your wallet', spending: 'Spending' };
+export const PLACE: Readonly<Record<Where, string>> = {
+  trading: 'trading',
+  wallet: 'your wallet',
+  spending: 'Spending',
+  protected: 'protected money',
+  ideas: 'your ideas',
+  orders: 'your wallet for orders',
+};
 
 /** What a way out costs: what comes off on its way, and what the exchange takes from the account beside it. Null: it doesn't say. */
 export function costOf({ fees }: Pick<WithdrawWay, 'fees'>): { readonly networkFee: Scaled; readonly beside: Scaled } | null {

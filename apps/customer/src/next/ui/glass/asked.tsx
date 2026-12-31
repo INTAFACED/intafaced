@@ -9,26 +9,29 @@ import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { JSX } from 'react';
 import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
+import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
+import { asksLeverage, asksNoPast, asksPastWithdrawal, asksTaxes, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
-import { useLive, usePart } from '../../base/use-live.ts';
-import type { Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
+import { ageNow, useAge } from '../../base/prices.ts';
+import { useAll, useLive, usePart } from '../../base/use-live.ts';
+import type { Account, Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
 import type { Gap } from '../../plug/money.ts';
 import type { Told } from '../../plug/rest.ts';
 import { inCents } from '../../base/total.ts';
 import { unreadHere } from '../columns/can.ts';
 import { SOME } from '../columns/state.tsx';
-import { Face, Moved, Price, cash, many, marketsBy, pct, plain, priced, tone, useKnown, usePlug } from '../columns/kit.tsx';
+import { Face, Moved, Price, cash, many, marketsBy, pct, plain, priced, seenOf, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { Picture } from '../safe/picture.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
-import { became, told } from './since.ts';
-import { formsOf, namedIn } from './stage-ask.ts';
+import { became, countedSince, isBefore, told } from './since.ts';
+import { asksNext, asksSafe, dealNamed, formsOf, lastNamed, namedIn } from './stage-ask.ts';
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
-import { notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
+import { notHere, notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
 import { asksRisk, asksToWalk, notKnown, toldOf } from './stage-told.ts';
-import { whatIf } from './sums.tsx';
+import { Dated, whatIf } from './sums.tsx';
 
 const ASKS =
   /^(why|what|whats|how|hows|where|which|when|who|whos|did|do|does|am|are|is|can|could|should|will|would|have|has|was|were|explain|my (worst|best)|(worst|best) (day|trade))\b|\?\s*$/i;
@@ -41,11 +44,18 @@ export type Asked = Told & {
   market?: MarketId;
   symbol?: string;
   /** Where its one press leads. */ page?: readonly [string, Page];
+  /** Where two were compared: the other one. */ also?: readonly [string, Page];
   /** The same for everybody. */ common?: boolean;
   /** What stands small under it, when it isn't the usual words. */ foot?: string;
   /** Its lines come by themselves while the account is being read. */ reads?: true;
   /** The account behind the sentence, drawn. */ picture?: AccountPicture;
+  /** Its title is written to the last digit already. */ exact?: true;
 };
+/** What answers it isn't here yet: that it is being read, or that it didn't come and is asked for again. */
+function comes(plug: Plug): Asked | null {
+  const x = notHere(plug);
+  return x && { ...NOTHING, title: x.title, lines: [], go: null, topic: { id: 'said', title: x.title, text: x.words, go: null }, foot: '' };
+}
 /** "What is btc": what the coin or the company is, and its own page. */
 function whatIs(plug: Plug, t: string): Asked | null {
   const w =
@@ -59,6 +69,7 @@ function whatIs(plug: Plug, t: string): Asked | null {
       all.find((f) => same(f.asset.symbol) || same(f.asset.name ?? '')) ??
       (bare(w).length > 2 ? all.find((f) => bare(f.asset.name ?? '').startsWith(bare(w))) : undefined)
     )?.asset;
+  if (a && !a.about) return comes(plug);
   if (a?.about) {
     const name = a.name ?? a.symbol;
     return {
@@ -84,7 +95,7 @@ const LATER =
   /\b(trad\w+|funding|stops?|liquidat\w+|yesterday|last|ever|total|overall|all[- ]time|since|\d|(sun|mon|tues|wednes|thurs|fri|satur)day|weekend|ago|between|quarter|year|january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
 /** The time that a question is about when the answer is what changed in it: what was paid, or what they made. Null: it is another question. */
 const feesIn = (plug: Plug, t: string): keyof typeof SPANS | null =>
-  !/\b(fees?|commissions?)\b/i.test(t) || !/\b(did|have|paid|spent)\b/i.test(t) || LATER.test(t) || namedIn(plug, t).length
+  asksNoPast(t) || !/\b(fees?|commissions?)\b/i.test(t) || !/\b(did|have|paid|spent)\b/i.test(t) || LATER.test(t) || namedIn(plug, t).length
     ? null
     : /\b(today|24 hours)\b/i.test(t) || /\bweek\b/i.test(t)
       ? spanIn(t)
@@ -94,19 +105,24 @@ const madeIn = (plug: Plug, t: string): keyof typeof SPANS | null =>
     t,
   ) ||
   /\bfees?\b/i.test(t) ||
+  asksNoPast(t) ||
   LATER.test(t) ||
   namedIn(plug, t).length
     ? null
     : spanIn(t);
 /** What is told from the trades that ended, also when nobody says "my". */
 const PAST = /\b(trades?|traded|win ?rate|won|lost|(?:best|worst|biggest|greatest) (?:\w+ )?(?:day|week|month)|what happened)\b/i;
+/** A forced close, what stands between them and it, or what a move would cost. */
+const EXPOSED = /\b(if|leverage|liquidat\w*|liq|margin call|wiped|stops?|stopped|protect\w*|auto[- ]?(?:sells?|closes?))\b/i;
+/** An open trade by what it makes, which changes with every reading of it. */
+const OPEN = /\b(trades?|positions?|pnl|p&l)\b/i;
 const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
 /**
  * Listens to that time for as long as the question stands there, and says how far its reading is. What nobody listens to is never read: asked for the
  * month while the page shows a day, the answer stayed "Reading your account…" for good.
  */
 export function useAskedTime(plug: Plug, text: string): object {
-  const t = text.trim(),
+  const t = inOurWords(text).trim(),
     made = t ? madeIn(plug, t) : null,
     paid = t && !made ? feesIn(plug, t) : null;
   // A summary and its eventual verdict are both 'known'. The command list needs the snapshot to notice the change.
@@ -118,23 +134,53 @@ export function useAskedTime(plug: Plug, text: string): object {
         ? (plug.walkAway ?? plug.leaving)
         : /\bif\b/i.test(t)
           ? plug.money?.gaps
-          : /\balerts?\b/i.test(t)
-            ? plug.daily?.alerts
-            : /\borders?\b/i.test(t)
-              ? plug.orders
-              : undefined;
+          : asksTaxes(t)
+            ? plug.money?.years
+            : /\balerts?\b/i.test(t)
+              ? plug.daily?.alerts
+              : /\borders?\b/i.test(t)
+                ? plug.orders
+                : undefined;
   // A stop, a missing wallet or a fresh position can arrive without changing the search results.
   const time = useLive<unknown>(source ?? NEVER),
-    risk = asksRisk(t),
-    trade = useLive<unknown>(risk ? plug.positions : NEVER),
+    comes = asksNext(t),
+    // An answer about what can hurt them that stays open hears at once that its sources can't be read any more.
+    risk = asksRisk(t) || asksSafe(t) || asksToWalk(t) || EXPOSED.test(t) || comes,
+    last = lastNamed(plug, t) !== null,
+    deal = dealNamed(plug, t),
+    deals = useAll(deal?.lists ?? [], deal?.key ?? ''),
+    cut = useLive<unknown>((deal && plug.money?.cut) || NEVER),
+    trade = useLive<unknown>(risk || last || OPEN.test(t) ? plug.positions : NEVER),
     stops = useLive<unknown>(risk ? (plug.owned ?? NEVER) : NEVER),
     holdings = useLive<unknown>(risk ? plug.holdings : NEVER),
     risks = useLive<unknown>(risk ? (plug.dangers ?? NEVER) : NEVER),
+    needsMe = asksSafe(t),
+    safe = useLive<unknown>((needsMe && plug.safeMoney?.status) || NEVER),
     gaps = useLive<unknown>(risk ? (plug.money?.gaps ?? NEVER) : NEVER),
     markets = useLive<unknown>(risk ? plug.markets : NEVER),
     /** What somebody has is told with the places that weren't read, so the answer changes as soon as one of them answers or falls silent. */ mine =
       /\b(i|my|mine)\b/i.test(t),
     unread = usePart<readonly Gap[], string>(mine ? (plug.money?.gaps ?? NEVER) : NEVER, (all) => all.map((g) => g.id).join());
+  // What may leave is told from these, and an amount of before may not stand there as if it were of now.
+  const leaves = asksToLeave(t),
+    may = useLive<unknown>((leaves && plug.money?.mayLeave) || NEVER),
+    lies = useLive<unknown>((leaves && plug.money?.places) || NEVER),
+    held = useLive<unknown>(leaves || asksLeverage(t) ? plug.account : NEVER);
+  // What comes next can also be an order, an alert or a transfer, and how near each is follows its price.
+  const orders = useLive<unknown>(comes || risk ? plug.orders : NEVER),
+    quotes = useLive<unknown>(comes ? plug.quotes : NEVER),
+    alerts = useLive<unknown>((comes && plug.daily?.alerts) || NEVER),
+    moves = useLive<unknown>((comes && plug.money?.moves) || NEVER);
+  // What a trade costs is told from the exchange's own rates, which are read only once somebody asks.
+  const costs = asksTradeCost(t) || /\b(fees?|costs?|charge)\b/i.test(t),
+    rates = useLive<unknown>((costs && plug.previewChanges) || NEVER),
+    traded = useLive<unknown>((costs && plug.daily?.asset('BTC')) || NEVER),
+    ways = useLive<unknown>((costs && plug.money?.ways) || NEVER);
+  // Its own reading can stand still while the sum it has to end at moves on.
+  const before = usePart(
+    made ? seenOf(plug).account : NEVER,
+    (a: Account) => !!made && isBefore(plug.change(made, 'everything').read(), a.everything),
+  );
   // What was paid is told from these two, and nothing here reads them otherwise: "fees this week" would wait for good.
   const pays = !!plug.rest && (paidAsk(t) !== null || (/\b(fees?|funding)\b/i.test(t) && /\b(i|my|we|our)\b/i.test(t))),
     paidFor = useLive<unknown>((pays && plug.rest?.paid) || NEVER),
@@ -144,8 +190,14 @@ export function useAskedTime(plug: Plug, text: string): object {
     by = past ? /\b(?:best|worst|biggest|greatest)\b.*\b(week|month)\b/i.exec(t)?.[1]?.toLowerCase() : undefined,
     booked = useLive<unknown>((past && plug.money?.days?.('ALL')) || NEVER),
     whole = useLive<unknown>((by && plug.money?.days?.('ALL', by as 'week' | 'month')) || NEVER);
-  return useKept([time, trade, stops, holdings, risks, gaps, markets, unread, paidFor, events, booked, whole], () =>
-    risk || mine || pays || past ? {} : time,
+  // What the account answers with comes after the page: whoever asked before that hears when it is here.
+  const here = useLive<unknown>((t && plug.rest?.answers) || NEVER),
+    waits = !!plug.rest?.answers && here.is !== 'known';
+  // An answer with a price in it says of when that is, and has to hear of it although nothing arrives any more.
+  const aged = useAge((t && plug.quotes) || NEVER)?.say;
+  const all = [here, time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole, before, deals, cut];
+  return useKept([...all, orders, quotes, alerts, moves, rates, traded, ways, may, lies, held, aged], () =>
+    aged || waits || leaves || costs || risk || last || deal || needsMe || mine || pays || past ? {} : time,
   );
 }
 /** "Fees this week", without a word of asking: the account's own answer, or why there is none now. */
@@ -167,9 +219,14 @@ const unpaid = ({ title, words }: { title: string; words: readonly string[] }): 
 /** What everything cost in that time. Where an engine doesn't tell it alone, it comes with what changed. */
 const feesOver = (plug: Plug, span: keyof typeof SPANS): Live<Dec | Change> => plug.fees?.(span) ?? plug.change(span, 'everything');
 /** What changed can't be said, and why. */
-function unsaid(span: keyof typeof SPANS, now: Known<unknown>): Asked {
-  const title = now.is === 'loading' ? 'Reading your account…' : `What changed ${SPANS[span]} isn’t known`,
-    text = now.is === 'unknown' ? [now.why] : [];
+function unsaid(span: keyof typeof SPANS, now: Known<unknown>, without: string | null = null): Asked {
+  const title =
+      now.is === 'loading'
+        ? 'Reading your account…'
+        : now.is !== 'unknown' && !without
+          ? `Checking what changed ${SPANS[span]}…`
+          : `What changed ${SPANS[span]} isn’t known`,
+    text = now.is === 'unknown' ? [now.why] : without ? [without] : [];
   return {
     ...NOTHING,
     title,
@@ -206,18 +263,20 @@ function paidFees(plug: Plug, t: string): Asked | null {
 function whyMoved(plug: Plug, t: string): Asked | null {
   const span = madeIn(plug, t);
   if (!span) return null;
-  const b = became(plug, span, null);
-  if (!b) return unsaid(span, plug.change(span, 'everything').read());
+  const b = became(plug, span, null),
+    { since, without } = countedSince(plug, span, null);
+  if (!b) return unsaid(span, plug.change(span, 'everything').read(), without);
   const x = told(b, 4),
+    when = since ?? SPANS[span],
     line = (words: string, v: Dec) => ({ words, text: cash(v, true), good: Number(v) >= 0 });
   return {
     ...NOTHING,
     title:
       Number(b.made) === 0
-        ? `You made and lost ${b.still ? 'nothing' : 'less than a cent'} ${SPANS[span]}`
-        : `You are ${b.made.startsWith('-') ? 'down' : 'up'} ${cash(b.made.replace('-', ''))} ${SPANS[span]}`,
+        ? `You made and lost ${b.still ? 'nothing' : 'less than a cent'} ${when}`
+        : `You are ${b.made.startsWith('-') ? 'down' : 'up'} ${cash(b.made.replace('-', ''))} ${when}`,
     go: null,
-    foot: OWN,
+    foot: without ? `${without} ${OWN}` : OWN,
     page: ['Open what you own', { k: 'worth' }],
     lines: [
       ...x.each.map((c) => line(c.name, c.made)),
@@ -283,6 +342,8 @@ function whichMoved(plug: Plug, t: string): Asked | null {
     list = (none ? pool : right).slice(0, 6),
     first = list[0];
   if (!first) return null;
+  /** These moves are of the same prices, so they are as old as those. */
+  const old = ageNow(plug.quotes);
   const name = (a: { name: string | null; symbol: string }): string => a.name ?? a.symbol,
     // Shares count from New York's close and all else 24 hours, so a list with both says neither above them.
     when = span !== 'day' ? `in a ${span}` : list.every((x) => x.closed === first.closed) ? spanWords(first.closed) : 'today';
@@ -294,6 +355,7 @@ function whichMoved(plug: Plug, t: string): Asked | null {
     go: null,
     page: [`Open ${name(first.a)}`, { k: 'coin', id: first.a.id }],
     common: !mine,
+    ...(old === null ? {} : { foot: old }),
     lines: list.map((x) => ({
       words: name(x.a),
       text: `${pct(String(x.v), 2)}${x.closed === null || when !== 'today' ? '' : ` ${NY_CLOSE}`}`,
@@ -305,16 +367,29 @@ function whichMoved(plug: Plug, t: string): Asked | null {
 const BRINGS = /^(?:use|copy|import|bring)\b.*\b(?:trades?|positions?|account|0x[0-9a-f]*)\b/i;
 export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Asked | null {
   if (row?.id === 'question')
-    return { ...NOTHING, title: row.title, lines: [], go: null, foot: '', ...(row.picture && { picture: row.picture }) };
+    return {
+      ...NOTHING,
+      title: row.title,
+      ...(row.exact && { exact: row.exact }),
+      lines: [],
+      go: null,
+      foot: '',
+      ...(row.picture && { picture: row.picture }),
+    };
   // "Nvidia and gold" is the list of the two, and not which of them did better.
   if (row?.named) return null;
-  const t = text.trim();
+  const t = inOurWords(text).trim();
+  // "Eth orders down" moves them, and the line asks what it still needs. Ethereum's price would stand in place of that question.
+  if (row?.id === 'moves' && row.off && !ASKS.test(t)) return null;
   // While another account is on screen, a move is asked of that one: its picture and its line answer, never a sum of the person's own coins.
   if (WHAT_IF.test(t) && borrowedNow(plug)) return null;
   // With a trade open the big line and its card answer that one. Who only owns coins is answered here.
   if ((whatIf(t) !== null && known(plug.positions.read())?.length) || (plug.copy && BRINGS.test(t))) return null;
   const paid = known_ ? null : shortly(plug, t);
   if (paid) return paid;
+  // "Why can’t I withdraw my money" is no question about what that money made.
+  const leaves = !known_ && (asksWhatLeaves(t) || asksPastWithdrawal(t)) && !namedIn(plug, t).length ? plug.rest?.told(t) : null;
+  if (leaves) return { ...leaves, foot: leaves.before ?? OWN };
   if (plug.reading && readsTrading(t))
     return { ...NOTHING, title: 'Your trading', lines: [], go: null, page: ['Open Activity', { k: 'activity' }], foot: '', reads: true };
   const does = DOES.test(t) || (known_ && !ASKS.test(t)) || (!ASKS.test(t) && formsOf(plug, t).length > 0);
@@ -327,7 +402,7 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
       : null);
   if (is) return is;
   if (!known_ && questionsOn(plug) && soundsLikeQuestion(t) && !ASKS.test(t) && !formsOf(plug, t).length)
-    return { ...NOTHING, title: 'I don’t understand that question', lines: [], go: null, foot: '' };
+    return comes(plug) ?? { ...NOTHING, title: 'I don’t understand that question', lines: [], go: null, foot: '' };
   if (does || known_ || t.length < 6 || !ASKS.test(t) || formsOf(plug, t).length) return null;
   // The engine answers from this person's account. Asked about everybody, or about one coin its answer doesn't name, it would answer another question.
   const own = /\b(i|my|me|mine|we|our)\b/i.test(t) || /\b(stops?|liquidat\w*|deposits?|withdraw\w*|transfer\w*|orders?|keys?)\b/i.test(t),
@@ -341,17 +416,23 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
   // one fee whose worth nobody knows: another sum would leave it out and not say so
   const missing = own && !x && !about && plug.rest?.uncounted?.(t) ? notPaid(plug, t) : null;
   if (missing) return unpaid(missing);
-  return says ? { ...x, foot: OWN } : ((own ? paidFees(plug, t) : null) ?? (/\s/.test(t) ? notKnown(plug, t) : null));
+  const late = !says && /\s/.test(t) ? comes(plug) : null;
+  if (late) return late;
+  return says
+    ? { ...x, foot: x.ended?.counts ?? x.before ?? OWN }
+    : ((own ? paidFees(plug, t) : null) ?? (/\s/.test(t) ? notKnown(plug, t) : null));
 }
-/** The line says a whole trade, or all that it misses is being read. Then its own row stands, and no form that would ask for it again. */
+/** A payment keeps its route even when blocked. A trade also keeps its row while the only missing figures are being read. */
 export const understood = (rows: readonly Row[]): boolean =>
-  rows.some((r) =>
-    r.off
-      ? r.thing.is === 'line' &&
-        r.thing.said.problems.some((p) => p.reading) &&
-        !r.thing.said.problems.some((p) => p.weight === 'stops' && !p.reading)
-      : r.typed || r.thing.is === 'line',
-  );
+  rows.some((r) => {
+    if (r.moneyRoute) return true;
+    if (!r.off) return r.typed || r.thing.is === 'line';
+    return (
+      r.thing.is === 'line' &&
+      r.thing.said.problems.some((p) => p.reading) &&
+      !r.thing.said.problems.some((p) => p.weight === 'stops' && !p.reading)
+    );
+  });
 /** A line of the finder that would ask one more thing in a window of its own. There is no such window here, so it isn't offered. */
 export const endsHere = (r: Row): boolean => (r.do ?? r.acts?.[0]?.do)?.to === 'ask' || r.id === 'topic:person';
 /** Where the answer leads: only to rooms that are here. */
@@ -440,7 +521,9 @@ function Lines({ x }: { x: Asked }): JSX.Element {
       <div className="a-told read">
         {x.market ? (
           <p>
-            <span>Price now</span>
+            <span>
+              <Dated id={x.market}>Price now</Dated>
+            </span>
             <i />
             <strong>
               <Price id={x.market} live />
@@ -494,7 +577,7 @@ function Lines({ x }: { x: Asked }): JSX.Element {
     </div>
   );
 }
-export const titleOf = (x: Told): string => easy(x.title);
+export const titleOf = (x: Asked): string => (x.exact ? x.title : easy(x.title));
 export const footOf = (x: Asked): string =>
   x.foot ??
   (x.common ? 'Of everything that trades enough here.' : x.lines.length || x.days?.length ? OWN : x.coin ? '' : 'The same for everybody.');

@@ -2,17 +2,17 @@
  * Everything you have, and the line that runs through it. Left of now it is a time, right of now a move of every price at once. The other panes
  * follow it: they say what was then, or what would be.
  */
-import { useCopiedAt } from '../first/book.tsx';
+import { useCopiedAt } from '../first/reading.tsx';
 import { useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { isWithout } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { ifClosed } from '../../base/at-price.ts';
 import { useBlank } from '../../base/blank.ts';
-import { abs, add, neg, sign, toPixel } from '../../base/dec.ts';
+import { add, sign, toPixel } from '../../base/dec.ts';
 import { exactGain, shareOf } from '../../base/made.ts';
 import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
-import type { Dec, Event, Plug, Point } from '../../plug.ts';
+import type { Dec, Plug, Point } from '../../plug.ts';
 import { HouseIs, cash, everyTrade, marketsBy, pct, priced, seenOf, tone, usePlug, useSize } from '../columns/kit.tsx';
 import { SOME, Unread, Why, useCounted, useGap, useHad, useLeftOut, useNoLine, useUnread, usePartOnly, useWhy } from '../columns/state.tsx';
 import { useAt, useHead, type Times } from '../columns/times.tsx';
@@ -28,14 +28,15 @@ import {
   drawLeft,
   drawRight,
   even,
+  exposureOf,
   gutOf,
   pen,
   scaleOf,
   wrapped,
-  type Bend,
   type Mark,
   type Scale,
 } from './hero-ink.ts';
+import type { Bend } from './gains.ts';
 import { useLean } from './lean.ts';
 import { Lens } from './parts.tsx';
 import { fits, useGain, useSpans } from './reach.ts';
@@ -43,7 +44,7 @@ import { tint, useLook } from './tone.ts';
 import { useWould } from './would.ts';
 import { useKept, useOn, useOnLayout } from '../columns/kept.ts';
 import { useScenario, PriceTotal } from '../first/scenario.tsx';
-import { useOutside } from '../columns/outside.ts';
+import { useOutside, type Crossed } from '../columns/outside.ts';
 
 export const SPANS: readonly (readonly [Span, string])[] = [
   ['day', 'Day'],
@@ -144,13 +145,23 @@ function Total({ span }: { span: Span }): JSX.Element {
 }
 /** The last 24 hours always stand beside the sum. What the line shows comes after it. Where prices of that time are missing it says so: a figure without them would be a guess. */
 function Gain({ span }: { span: Span }): JSX.Element {
-  const { did, share, word, why } = useGain(span);
+  const { did, share, word, why, checking, late } = useGain(span);
+  // the longer span is counted from the same moment then, and says nothing more
+  if (late && span !== 'day') return <> </>;
   return did ? (
     <>
       <span className={tone(did)}>{cash(did, true)}</span>
       {share ? <span className={tone(did)}>{pct(share)}</span> : null}
       <span>{word}</span>
     </>
+  ) : checking ? (
+    span === 'day' ? (
+      <span>Checking… –</span>
+    ) : (
+      <> </>
+    )
+  ) : late ? (
+    <span>– {word}</span>
   ) : why ? (
     // the reason is a whole sentence: it stands in "In the last 24 hours" beside this, and in the line's own place where there is none
     <span>{`What it made ${word} isn’t known`}</span>
@@ -258,19 +269,19 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       { plug, only, on: sure, now: m.is === 'if' },
       [base.current, 'value' in own && own.value, 'value' in lie && lie.value, points],
       (n) => {
-        const stops = [...n.positions.values()]
-            .filter((p) => !only || only.markets.includes(p.market))
-            .flatMap((p) =>
-              (
-                [
-                  [p.stop, false],
-                  [p.target, true],
-                ] as const
-              ).flatMap(([e, good]) => {
-                const v = e ? toPixel(e.trigger) / toPixel(p.mark) - 1 : 9;
-                return Math.abs(v) <= REACH ? [{ move: v, good }] : [];
-              }),
-            ),
+        const positions = [...n.positions.values()].filter((p) => !only || only.markets.includes(p.market)),
+          coins = [...n.coins.values()].some((c) => (!only || c.asset === only.symbol) && sign(c.amount) !== 0),
+          stops = positions.flatMap((p) =>
+            (
+              [
+                [p.stop, false],
+                [p.target, true],
+              ] as const
+            ).flatMap(([e, good]) => {
+              const v = e ? toPixel(e.trigger) / toPixel(p.mark) - 1 : 9;
+              return Math.abs(v) <= REACH ? [{ move: v, good }] : [];
+            }),
+          ),
           // A coin that is owned bends it where its stop or its order waits.
           waits = n.lying
             .filter((c) => !only || c.asset === only.symbol)
@@ -287,7 +298,11 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
           ]
             .filter((v) => Math.abs(v) <= REACH + 1e-9)
             .sort((a, b) => a - b);
-        return { stops: met, flat: ifEach(plug, n, at, only).map(({ move, change }): Bend => ({ move, change })) };
+        return {
+          exposure: only && !positions.length && !coins ? 'small' : exposureOf(positions, coins),
+          stops: met,
+          flat: ifEach(plug, n, at, only).map(({ move, change }): Bend => ({ move, change })),
+        } as const;
       },
     );
   const l = useLook(),
@@ -329,7 +344,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       now = Date.now();
     step.current = Math.max(0.01, ((s.hi - s.lo) / Math.max(1, bottom - TOP - 8)) * 0.5);
     drawLeft(p, { pts: past, from: now - ms, now, gut, nowX: then, marks }, s, total);
-    if (right) drawRight(p, { flat, bent: leaning ? bent : null, stops: right.stops, x0, x1, edge: w }, s);
+    if (right) drawRight(p, { exposure: right.exposure, flat, bent: leaning ? bent : null, stops: right.stops, x0, x1, edge: w }, s);
     else if (!sure) {
       g.font = '500 11px Glass, sans-serif';
       g.textAlign = 'left';
@@ -437,9 +452,9 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
 }
 const NONE = { read: () => ({ is: 'loading' as const }), watch: () => () => {} };
 /** Money that came in or went out, and what each trade that ended had made. */
-function marksOf(plug: Plug, came: readonly Event[]): readonly Mark[] {
+function marksOf(plug: Plug, came: readonly Crossed[]): readonly Mark[] {
   const out: Mark[] = [];
-  for (const e of came) out.push({ t: e.at, amount: e.what === 'withdrawal' ? neg(abs(e.amount!)) : e.amount!, is: 'money' });
+  for (const { at, amount, out: went } of came) out.push({ t: at, amount, out: went, is: 'money' });
   for (const t of known(everyTrade(plug)?.read()) ?? []) out.push({ t: t.closedAt, v: Number(t.result), is: 'trade' });
   return out;
 }

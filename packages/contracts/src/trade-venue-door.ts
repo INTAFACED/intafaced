@@ -352,7 +352,11 @@ export const venueCandleSchema = z.object({
   baseVolume: decimalSchema,
 });
 export type VenueCandle = z.infer<typeof venueCandleSchema>;
-export const venueCandlesReadSchema = asOf(z.array(venueCandleSchema)).extend({ test: z.boolean() });
+export const venueCandlesReadSchema = asOf(z.array(venueCandleSchema)).extend({
+  test: z.boolean(),
+  /** The saved window is complete only through asOf. Keep asking for the rest. */
+  catchingUp: z.literal(true).optional(),
+});
 
 export const venueChartMarketSchema = z.object({
   symbol: z.string(),
@@ -537,6 +541,7 @@ export const venueFillSchema = z.object({
   builderFee: decimalSchema,
   feeAsset: z.string(),
   realisedPnl: signedDecimalSchema.nullable(),
+  settlementAdjustment: signedDecimalSchema.optional(),
   filledAt: isoTime,
   positionBefore: signedDecimalSchema.optional(),
   /**
@@ -632,7 +637,15 @@ export const venueAccountSummarySchema = z.object({
   whole: maybeKnown(signedDecimalSchema).optional(),
   dexEquity: maybeKnown(
     z
-      .array(z.object({ dex: z.string().min(1), asset: z.string().min(1), equity: signedDecimalSchema }))
+      .array(
+        z.object({
+          dex: z.string().min(1),
+          asset: z.string().min(1),
+          equity: signedDecimalSchema,
+          /** Not there: a service from before this field answered, so it isn't known. */
+          usedMargin: decimalSchema.optional(),
+        }),
+      )
       .refine((rows) => new Set(rows.map((row) => row.dex)).size === rows.length),
   ).optional(),
   cross: z
@@ -953,6 +966,8 @@ export const venueTickerRowSchema = z.object({
   spread: decimalSchema.nullable(),
   mark: decimalSchema.nullable().optional(),
   index: decimalSchema.nullable().optional(),
+  /** Its live prices are away: when `mark` came, the last one. Left out while they come in. */
+  pricesOf: isoTime.optional(),
   open: decimalSchema.nullable().optional(),
   change: signedDecimalSchema.nullable().optional(),
   changePct: signedDecimalSchema.nullable().optional(),

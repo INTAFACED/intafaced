@@ -59,8 +59,8 @@ describe('an order must land by the deadline signed into it', () => {
     { path: 'one leg of a split order', intent: (owner, t) => ethPerp(`order:${owner}:eth-perp:split:${t}`) },
     { path: 'a ladder signed at once', intent: (owner, t) => ladder(`order:${owner}:eth-perp:ladder:${t}`), byWallet: true },
     { path: 'an attached stop loss', intent: (owner, t) => stopLoss(`order:${owner}:eth-perp:${t}:sl`) },
-    { path: "an agent's order", intent: (_, t) => ethPerp(`agent:order:test:${t}`), caller: { agentAccount: true } },
-    { path: "a live run's order", intent: (_, t) => ethPerp(`algo:order:test:${t}`), caller: { liveRun: true } },
+    { path: "an agent's order", intent: (_, t) => ethPerp(`agent:order:test:${t}`), caller: { agentAccount: true, sentBy: 'hand' } },
+    { path: "a live run's order", intent: (_, t) => ethPerp(`algo:order:test:${t}`), caller: { liveRun: true, sentBy: 'hand' } },
   ];
 
   // Catches: an order on an older path that can land two days after its answer was lost, or one taken off the book because the deadline to land had passed. Only the venue's own answer shows either.

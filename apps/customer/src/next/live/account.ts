@@ -16,25 +16,28 @@ import type {
   VenueMarket,
   VenueOrder,
   VenuePosition,
-  VenueUp,
 } from '../../features/trade/venue-api';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import { createVenueAccountApi, type VenueListedWithdrawal } from '../../features/protocol/venue-wallet/venue-account-api';
 import { accountStanding, accountTurn, watchAccountTurns } from '../../shared/account-stands';
 import type { ApiResult } from '../../shared/api';
-import type { Account, Event, Fill, Guard, Live, Order, Past, Point, Position, Range, Who } from '../plug';
+import type { Account, Event, Fill, Guard, Live, Order, Past, Known, Point, Position, Quote, Range, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
+import { settledOf } from './fill-result';
+import { quote } from './market';
 import { tradesInCents } from './money/cents';
 import { HOLE, holed, isDollar } from './money/past';
+import { liesApart } from './orders/aside';
 import { firedOf, orderFill } from './orders/guards';
 import { isVenueOrderStatus, type VenueOrderStatus } from './orders/order-status';
+import { endedBy } from './orders/words';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Standing } from './orders/engine';
 import type { Risked } from './risk/margin';
 import { byOrder } from './orders/record';
 import { feeOfFill } from './rest/fees';
 import { answered, api, asking, firstStep, listing, me, owner, probably, read, signIn, userId, venue, venueStatus } from './services';
-import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
+import { all, derive, has, live, LOADING, map, perKey, perObject, type Answer, type Get } from './store';
 import { dollarFee } from './trades-of';
 
 // ---------------------------------------------------------------- whose
@@ -83,6 +86,9 @@ export const tier = own(
   (from, one, signal) => from.feeTier(one, signal),
   300_000,
 );
+export const feeMostKey = (address: string): string => `next-builder-fee:${address}`;
+/** The most of our own fee this wallet agreed to, in hundredths of a percent: "0" when it never did. */
+export const feeMost = own(feeMostKey, (from, one, signal) => from.builderFeeApproval(one, signal), 60_000);
 export const ownListing = derive((get): Answer<VenueMarket[]> => {
   const mine = tier(get);
   return map(answered(get(listing)), (rows) => withOwnRates(rows, has(mine) ? (mine.value.account?.perpetual ?? null) : null));
@@ -109,6 +115,11 @@ export const summary = own(
   (from, one, signal) => from.accountSummary(one, signal),
 );
 const SLOW_MS = 15_000;
+/**
+ * What came, went and moved at the exchange. Its answer is kept for fifteen seconds for whoever asks again (`READ_FRESH_MS.heavy`), so asked every fifteen
+ * a list could be the same one twice and half a minute behind. Asked this often, it never says something older than 28 seconds.
+ */
+export const MOVES_MS = 13_000;
 const TERMS_MS = 60_000;
 /** The exchange answers each of these with the whole record and counts it dear. What an account is worth now comes from other reads. */
 const HISTORY_MS = 60_000;
@@ -144,7 +155,9 @@ export const orNone = async <T>(
   return now.ok ? { ok: true, data: { value: [...now.data.value], asOf: now.data.asOf } } : now;
 };
 
-export const arrivals = own<VenueArrival[]>(
+/** Some exchanges only list deposits. Their first sighting can place a move in history but cannot time its credit. */
+export type Arrival = VenueArrival & { readonly seenOnly?: true };
+export const arrivals = own<Arrival[]>(
   (one) => `next-arrivals:${one}`,
   async (from, one, signal) => {
     const now = await from.arrivals(one, signal);
@@ -152,14 +165,14 @@ export const arrivals = own<VenueArrival[]>(
     // an exchange without that list still says which deposits it credited
     const landed = await orNone(createVenueAccountApi(api.read()).deposits(one, signal));
     if (!landed.ok) return landed;
-    const value = landed.data.value.flatMap((d): VenueArrival[] =>
+    const value = landed.data.value.flatMap((d): Arrival[] =>
       d.status === 'credited'
-        ? [{ arrivalId: `deposit:${d.txHash}`, kind: 'deposit', asset: d.asset, amount: d.amount, arrivedAt: d.seenAt }]
+        ? [{ arrivalId: `deposit:${d.txHash}`, kind: 'deposit', asset: d.asset, amount: d.amount, arrivedAt: d.seenAt, seenOnly: true }]
         : [],
     );
     return { ok: true, data: { value, asOf: landed.data.asOf } };
   },
-  SLOW_MS,
+  MOVES_MS,
 );
 /** What the venue takes for a withdrawal, for each of the two dollars an account can hold. */
 export const terms = perKey((asset) =>
@@ -235,6 +248,9 @@ export const worthNow = ({ equity, whole }: Pick<VenueAccountSummary, 'equity' |
 /** What may leave today, by the rule Money itself uses: what the venue says, or what lies free less what a withdrawal costs. */
 export function withdrawable(get: Get, now: VenueAccountSummary): string | null {
   if (now.withdrawable !== undefined) return now.withdrawable;
+  // In practice the balance free to buy a coin cannot answer whether the stops would hold after a withdrawal.
+  const status = get(venueStatus).up;
+  if (!status || status.venue?.practice === true) return null;
   // Where the account's worth isn't known, coins stand behind the futures too, and what lies free as dollars isn't what may leave.
   if (worthNow(now) === null) return null;
   const [rows, cost] = [balances(get), terms(now.asset)(get)];
@@ -242,14 +258,40 @@ export function withdrawable(get: Get, now: VenueAccountSummary): string | null 
   return askable(venueFigures(rows.value, now.asset), cost.value.fee.value);
 }
 
+const markIn = (one: Known<Quote>) => ('value' in one ? one.value.mark : null);
+/**
+ * The same three figures of every list of markets that has money of its own, and of all of them together, in dollars. Undefined: one balance is behind all of them.
+ * A list that lies in another dollar coin counts at what that coin trades for here.
+ */
+export function listsOf(get: Get, now: VenueAccountSummary): Account['together'] {
+  if (!liesApart(now) || !now.dexEquity) return undefined;
+  const main = { list: '', equity: now.equity, free: now.free, marginUsed: now.usedMargin, rate: '1' };
+  if (!now.dexEquity.known) return { equity: null, free: null, marginUsed: null, lists: [main] };
+  const lists = [
+    main,
+    ...now.dexEquity.value.map(({ dex, asset, equity, usedMargin }) => {
+      const own = [equity, now.freeOn?.find((one) => one.dex === dex)?.free, usedMargin].map((one) => dec(one));
+      const nothing = own.every((one) => one === ZERO);
+      const price = asset === 'USDC' || nothing ? '1' : markIn(get(quote(`${asset}-USDC`)));
+      const [is, free, used] = own.map((one) => (one === null || dec(price) === null ? null : str(times(one, dec(price)!))));
+      return { list: dex, equity: is!, free: free!, marginUsed: used!, rate: nothing && asset !== 'USDC' ? null : price };
+    }),
+  ];
+  const all = (of: 'equity' | 'free' | 'marginUsed'): string | null => {
+    const each = lists.map((one) => dec(one[of]));
+    return each.some((one) => one === null) ? null : str(sumOf(each as Scaled[]));
+  };
+  return { equity: all('equity'), free: all('free'), marginUsed: all('marginUsed'), lists };
+}
+
 /** The trading account, as the venue counts it. Open profit is the sum of the positions' own figures. */
 export const account: Live<Account> = live(whose, (get) =>
   all([summary(get), heldPositions(get)], (now, positions) => {
     const [leaves, worth] = [withdrawable(get, now), worthNow(now)];
-    const unread = [...(worth === null ? (['equity'] as const) : []), ...(leaves === null ? (['withdrawable'] as const) : [])];
+    const together = listsOf(get, now);
     return {
       ...(now.hasPlacedOrder === undefined ? {} : { hasPlacedOrder: now.hasPlacedOrder }),
-      equity: worth ?? now.equity,
+      equity: worth,
       free: now.free,
       ...(now.freeIsolated === undefined ? {} : { freeIsolated: now.freeIsolated }),
       ...(now.freeOn ? { freeOn: now.freeOn } : {}),
@@ -257,7 +299,8 @@ export const account: Live<Account> = live(whose, (get) =>
       withdrawable: leaves ?? '0',
       marginUsed: now.usedMargin,
       openProfit: str(sumOf(positions.map((one) => dec(one.unrealisedPnl) ?? ZERO))),
-      ...(unread.length > 0 ? { unread } : {}),
+      ...(together ? { together } : {}),
+      ...(leaves === null ? { unread: ['withdrawable'] as const } : {}),
     };
   }),
 );
@@ -331,15 +374,21 @@ const comesSoon = (market: string): boolean => performance.now() - (sentAfter.ge
 
 const BPS = dec('10000')!;
 
+/** Only where a trade counts in another coin than USDC. The practice exchange names none, because everything there lies in the one balance. */
+function dollarOf(symbol: string, market: VenueMarket | undefined): Pick<Position, 'dollar'> {
+  if (!market) return symbol.includes(':') ? { dollar: null } : {};
+  const coin = market.marginAccount?.known ? market.marginAccount.value.collateralAsset : 'USDC';
+  return coin === 'USDC' ? {} : { dollar: coin };
+}
 export function positionOf(
   one: VenuePosition,
   open: Answer<VenueOrder[]>,
   sum: SoFar | null,
   market: VenueMarket | undefined,
-  up: VenueUp | null,
+  leaving: Scaled | null,
 ): Position {
   const orders = has(open) ? open.value : null;
-  const trade: Trade = { sum, bps: market && up ? wayOutBps({ market, status: up }) : null };
+  const trade: Trade = { sum, bps: leaving };
   const mark = dec(one.markPrice) ?? ZERO;
   const size = dec(one.size) ?? ZERO;
   const entry = dec(one.entryPrice) ?? ZERO;
@@ -371,6 +420,7 @@ export function positionOf(
     profit: one.unrealisedPnl,
     share,
     margin: one.margin,
+    ...dollarOf(one.symbol, market),
     leverage: str(lev),
     marginMode: one.marginMode,
     liquidation,
@@ -418,7 +468,6 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
   const open = openOrders(get);
   const sums = get(soFars);
   const rules = orNull(get(ownListing)) ?? [];
-  const { up } = get(venueStatus);
   return map(held, (rows) =>
     tradesInCents(
       rows.map((one) =>
@@ -427,7 +476,7 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
           open,
           'value' in sums ? (sums.value.get(one.symbol) ?? null) : null,
           rules.find((market) => market.symbol === one.symbol),
-          up,
+          leaveBps(get, one.symbol),
         ),
       ),
     ),
@@ -497,18 +546,28 @@ const everywhere = derive((get): Standing | null => {
 });
 /** What is open and what rests in every market, for a press that is about all of them. */
 export const whole = (): Standing | null => everywhere.read();
-/** What leaving a position at the market costs, in hundredths of a percent. Null: not known. */
-export const leaveBps = (get: Get, market: string): Scaled | null => {
+/**
+ * What leaving a position at the market costs this person, in hundredths of a percent: our part of it is never more than they agreed to, because a
+ * way out asks for no other fee. An agreement that can't be read counts as today's, as in the review. Null: not known.
+ */
+export const leaveBps = (get: Get, market: string, resting = false): Scaled | null => {
   const rules = orNull(get(ownListing))?.find((one) => one.symbol === market);
   const { up } = get(venueStatus);
-  return rules && up ? wayOutBps({ market: rules, status: up }) : null;
+  if (!rules || !up) return null;
+  const most = up.builder ? feeMost(get) : null;
+  if (most && 'missing' in most && most.missing === 'loading') return null;
+  const feeAgreed = (most && orNull(most)) ?? undefined;
+  return wayOutBps({ market: resting ? { takerFeeBps: rules.makerFeeBps } : rules, status: up, feeAgreed });
 };
 
 export function orderOf(one: VenueOrder, at: number): Order {
   const market = one.type === 'market';
   const role = one.trigger && one.trigger.role in KINDS ? KINDS[one.trigger.role as keyof typeof KINDS] : null;
+  const id = orderId(one);
   return {
-    id: orderId(one),
+    id,
+    ...(one.venueOrderId && one.venueOrderId !== id ? { venueId: one.venueOrderId } : {}),
+    ...(one.origin === 'liquidation' ? { liquidation: one.venueClientOrderId === null ? 'venue' : 'client' } : {}),
     market: one.symbol,
     side: one.side,
     kind: one.trigger ? (role ?? 'stop') : market ? 'market' : 'limit',
@@ -526,16 +585,32 @@ export function orderOf(one: VenueOrder, at: number): Order {
   };
 }
 
+interface Placed {
+  readonly order: VenueOrder;
+  readonly placedAt: string;
+}
+const timesOf = perObject((rows: readonly Placed[]) => new Map(rows.map((one) => [orderId(one.order), Date.parse(one.placedAt)])));
+/** Each open order as it came out last. It is made again only once the exchange says something else about it, or its time is another one. */
+const madeOrders = new WeakMap<VenueOrder, Order>();
+/** What waits, each with the time it was placed. One whose time isn't among the last placed carries the time of this read, and says so. */
+export function ordersOf(rows: readonly VenueOrder[], readAt: number, last: readonly Placed[] | null): Order[] {
+  const times = last ? timesOf(last) : null;
+  return rows.map((one) => {
+    const placedAt = times?.get(orderId(one));
+    const at = placedAt ?? readAt;
+    const undated = placedAt === undefined;
+    const made = madeOrders.get(one);
+    if (made && Object.is(made.at, at) && (made.undated === true) === undated) return made;
+    const now: Order = undated ? { ...orderOf(one, at), undated } : orderOf(one, at);
+    madeOrders.set(one, now);
+    return now;
+  });
+}
+
 export const orders: Live<readonly Order[]> = live(whose, (get) => {
   const open = openOrders(get);
-  const times = new Map((orNull(placed(get)) ?? []).map((one) => [orderId(one.order), Date.parse(one.placedAt)]));
-  if (!has(open)) return open;
-  return map(open, (rows) =>
-    rows.map((one): Order => {
-      const at = times.get(orderId(one));
-      return at === undefined ? { ...orderOf(one, open.at), undated: true } : orderOf(one, at);
-    }),
-  );
+  const last = orNull(placed(get));
+  return has(open) ? map(open, (rows) => ordersOf(rows, open.at, last)) : open;
 });
 
 const ENDED: Readonly<Record<VenueOrderStatus, Past['ended'] | null>> = {
@@ -547,43 +622,50 @@ const ENDED: Readonly<Record<VenueOrderStatus, Past['ended'] | null>> = {
   rejected: 'refused',
   expired: 'expired',
 };
+export function endedOrder(order: VenueOrder, at: number): Past[] {
+  const ended = isVenueOrderStatus(order.status) ? ENDED[order.status] : null;
+  if (!ended) return [];
+  const words = order.cancelReason ?? '';
+  const why = endedBy(words);
+  return [{ order: orderOf(order, at), ended, words, at, ...(why ? { why } : {}) }];
+}
 /** The last hundred orders that are over. The venue says when each was placed and not when it ended: `at` is the former. */
 export const past: Live<readonly Past[]> = live(whose, (get) =>
-  map(placed(get), (rows) =>
-    rows.flatMap(({ order, placedAt }): Past[] => {
-      const ended = isVenueOrderStatus(order.status) ? ENDED[order.status] : null;
-      const at = Date.parse(placedAt);
-      return ended ? [{ order: orderOf(order, at), ended, words: order.cancelReason ?? '', at }] : [];
-    }),
-  ),
+  map(placed(get), (rows) => rows.flatMap(({ order, placedAt }) => endedOrder(order, Date.parse(placedAt)))),
 );
 
 // ---------------------------------------------------------------- what happened
 
 const newestFirst = <T extends { at: number }>(rows: T[]): T[] => rows.sort((a, b) => b.at - a.at);
 
-export const fills: Live<readonly Fill[]> = live(whose, (get) =>
-  map(readFills(get), (rows) =>
-    newestFirst(
-      rows.map((one) => ({
-        id: one.fillId,
-        market: one.symbol,
-        side: one.side,
-        size: one.amount,
-        price: one.price,
-        fee: feeOfFill(one),
-        profit: one.realisedPnl,
-        at: Date.parse(one.filledAt),
-      })),
-    ),
-  ),
-);
+const fillOf = perObject((one: VenueFill): Fill => {
+  const adjustment = one.settlementAdjustment;
+  const fee = feeOfFill(one);
+  const settled = one.origin === 'liquidation' || adjustment !== undefined ? settledOf(one) : null;
+  return {
+    id: one.fillId,
+    market: one.symbol,
+    side: one.side,
+    size: one.amount,
+    price: one.price,
+    fee,
+    profit: one.realisedPnl,
+    ...(one.origin === 'liquidation' ? { liquidation: true } : {}),
+    ...(adjustment === undefined ? {} : { settlementAdjustment: adjustment }),
+    ...(settled !== null && fee !== null ? { brings: str(sub(settled, dec(fee)!)) } : {}),
+    at: Date.parse(one.filledAt),
+  };
+});
+/** The list is read every two seconds and is nearly always the same one. A new fill makes only its own row. */
+export const fillsOf = perObject((rows: readonly VenueFill[]): readonly Fill[] => newestFirst(rows.map(fillOf)));
+
+export const fills: Live<readonly Fill[]> = live(whose, (get) => map(readFills(get), fillsOf));
 
 const WITHDRAWAL = { pending: 'on its way', failed: 'failed' } as const;
 const dollarAsset = (asset: string): boolean => isDollar(coinName(asset.trim().toUpperCase()));
 
 export function tradeEventOf(parts: readonly [VenueFill, ...VenueFill[]]): Event {
-  const made = parts.map((one) => dec(one.realisedPnl));
+  const made = parts.map(settledOf);
   const amount = made.every((one) => one !== null) ? sumOf(made) : null;
   // The exchange names no result for a part that only opens: its fee is all it did to the money. One that can't be read stays unknown.
   const did = parts.map((one, i) => (one.realisedPnl === null ? ZERO : made[i]!));
@@ -598,7 +680,7 @@ export function tradeEventOf(parts: readonly [VenueFill, ...VenueFill[]]): Event
     id: parts[0].fillId,
     at: Date.parse(parts.at(-1)!.filledAt),
     what: 'trade',
-    words: `${parts[0].symbol} ${parts[0].side === 'buy' ? 'bought' : 'sold'}`,
+    words: `${parts[0].symbol} ${parts[0].origin === 'liquidation' ? 'liquidated' : parts[0].side === 'buy' ? 'bought' : 'sold'}`,
     market: parts[0].symbol,
     amount: amount === null ? null : str(amount),
     ...(result !== null && fees !== null && parts[0].symbol.endsWith('-PERP') ? { effect: str(sub(result, fees)) } : {}),
@@ -606,8 +688,63 @@ export function tradeEventOf(parts: readonly [VenueFill, ...VenueFill[]]): Event
   };
 }
 
+const arrivalEvents = perObject((came: readonly VenueArrival[]) =>
+  came.map((one): Event => {
+    const asset = coinName(one.asset);
+    const dollar = dollarAsset(one.asset);
+    const verb = one.kind === 'deposit' ? 'deposited' : 'received';
+    return {
+      id: one.arrivalId,
+      at: Date.parse(one.arrivedAt),
+      what: one.kind === 'deposit' ? 'deposit' : 'transfer',
+      words: dollar ? `${asset} ${verb}` : `${one.amount} ${asset} ${verb}`,
+      market: null,
+      amount: dollar ? one.amount : null,
+      state: 'done',
+    };
+  }),
+);
+const withdrawalEvents = perObject((left: readonly VenueListedWithdrawal[]) =>
+  left.map((one): Event => {
+    const asset = coinName(one.asset);
+    const dollar = dollarAsset(one.asset);
+    return {
+      id: `withdrawal:${one.nonce}`,
+      at: Date.parse(one.askedAt),
+      what: 'withdrawal',
+      words: dollar ? `${asset} withdrawn` : `${one.amount} ${asset} withdrawn`,
+      market: null,
+      amount: dollar ? `-${one.amount}` : null,
+      state: WITHDRAWAL[one.status as keyof typeof WITHDRAWAL] ?? 'done',
+    };
+  }),
+);
+const fundingEvents = perObject((paid: readonly VenueFundingPayment[]) =>
+  paid.map((one): Event => ({
+    id: one.paymentId,
+    at: Date.parse(one.periodAt),
+    what: 'funding',
+    words: `${one.symbol} funding`,
+    market: one.symbol,
+    amount: one.amount,
+    state: 'done',
+  })),
+);
+/** Each trade as it came out last, by its first fill: a new fill makes only its own order again, not the ten thousand before it. */
+const madeTrades = new WeakMap<VenueFill, { readonly parts: readonly VenueFill[]; readonly is: Event }>();
+const tradeEvents = perObject((traded: readonly VenueFill[]) =>
+  byOrder(traded).map((parts): Event => {
+    const made = madeTrades.get(parts[0]);
+    if (made && made.parts.length === parts.length && made.parts.every((one, i) => one === parts[i])) return made.is;
+    const is = tradeEventOf(parts);
+    madeTrades.set(parts[0], { parts, is });
+    return is;
+  }),
+);
+
 /**
- * Deposits, withdrawals, trades and funding of the last seven days, newest first. Each says only what its own read says.
+ * Deposits, withdrawals, trades and funding of the last seven days, newest first. Each says only what its own read says, and is worked out again only
+ * when that read says something else.
  * `Event.amount` is in quote currency (USD): non-dollar coin moves keep their exact quantity in `words` and emit `null` here.
  */
 export function eventsOf(
@@ -616,45 +753,7 @@ export function eventsOf(
   traded: readonly VenueFill[],
   paid: readonly VenueFundingPayment[],
 ): Event[] {
-  return newestFirst<Event>([
-    ...came.map((one) => {
-      const asset = coinName(one.asset);
-      const dollar = dollarAsset(one.asset);
-      const verb = one.kind === 'deposit' ? 'deposited' : 'received';
-      return {
-        id: one.arrivalId,
-        at: Date.parse(one.arrivedAt),
-        what: one.kind === 'deposit' ? ('deposit' as const) : ('transfer' as const),
-        words: dollar ? `${asset} ${verb}` : `${one.amount} ${asset} ${verb}`,
-        market: null,
-        amount: dollar ? one.amount : null,
-        state: 'done' as const,
-      };
-    }),
-    ...left.map((one) => {
-      const asset = coinName(one.asset);
-      const dollar = dollarAsset(one.asset);
-      return {
-        id: `withdrawal:${one.nonce}`,
-        at: Date.parse(one.askedAt),
-        what: 'withdrawal' as const,
-        words: dollar ? `${asset} withdrawn` : `${one.amount} ${asset} withdrawn`,
-        market: null,
-        amount: dollar ? `-${one.amount}` : null,
-        state: WITHDRAWAL[one.status as keyof typeof WITHDRAWAL] ?? ('done' as const),
-      };
-    }),
-    ...byOrder(traded).map(tradeEventOf),
-    ...paid.map((one) => ({
-      id: one.paymentId,
-      at: Date.parse(one.periodAt),
-      what: 'funding' as const,
-      words: `${one.symbol} funding`,
-      market: one.symbol,
-      amount: one.amount,
-      state: 'done' as const,
-    })),
-  ]);
+  return newestFirst([...arrivalEvents(came), ...withdrawalEvents(left), ...tradeEvents(traded), ...fundingEvents(paid)]);
 }
 
 export const events: Live<readonly Event[]> = live(whose, (get) =>

@@ -82,7 +82,12 @@ const kB = (n) => Math.round(n / 100) / 10;
 
 async function openScreen({ browser, server, recording, size, screen, pictures, liquid, clock: moment }) {
   const from = recording.at;
-  const context = await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
+  // They have seen the way around, so what is measured is the page itself.
+  const storageState = {
+    cookies: [],
+    origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }],
+  };
+  const context = await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState });
   const page = await context.newPage();
   page.setDefaultTimeout(20_000);
   const failed = [];

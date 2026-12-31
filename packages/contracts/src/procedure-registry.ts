@@ -17,6 +17,7 @@ import * as m_bank_ops_procedures from './bank-ops-procedures.js';
 import * as m_bank_own_moves_2_procedures from './bank-own-moves-2-procedures.js';
 import * as m_bank_own_moves_procedures from './bank-own-moves-procedures.js';
 import * as m_bank_partner_holds_procedures from './bank-partner-holds-procedures.js';
+import * as m_bank_pay_procedures from './bank-pay-procedures.js';
 import * as m_bank_pay_yourself_procedures from './bank-pay-yourself-procedures.js';
 import * as m_bank_ramps_destinations_procedures from './bank-ramps-destinations-procedures.js';
 import * as m_bank_ramps_procedures from './bank-ramps-procedures.js';
@@ -44,6 +45,7 @@ import * as m_identity_api_limit_requests_procedures from './identity-api-limit-
 import * as m_identity_api_rate_tiers_procedures from './identity-api-rate-tiers-procedures.js';
 import * as m_identity_api_version_procedures from './identity-api-version-procedures.js';
 import * as m_identity_approval_policy_procedures from './identity-approval-policy-procedures.js';
+import * as m_identity_assistant_procedures from './identity-assistant-procedures.js';
 import * as m_identity_auth_keys_procedures from './identity-auth-keys-procedures.js';
 import * as m_identity_auth_procedures from './identity-auth-procedures.js';
 import * as m_identity_compliance_procedures from './identity-compliance-procedures.js';
@@ -114,6 +116,8 @@ import * as m_protocol_amm_procedures from './protocol-amm-procedures.js';
 import * as m_protocol_chain_procedures from './protocol-chain-procedures.js';
 import * as m_protocol_pq_account_procedures from './protocol-pq-account-procedures.js';
 import * as m_protocol_procedures from './protocol-procedures.js';
+import * as m_protocol_protected_account_procedures from './protocol-protected-account-procedures.js';
+import * as m_protocol_protected_account_use_procedures from './protocol-protected-account-use-procedures.js';
 import * as m_protocol_wallet_procedures from './protocol-wallet-procedures.js';
 import * as m_support_account_freeze from './support-account-freeze.js';
 import * as m_support_customer_procedures from './support-customer-procedures.js';
@@ -149,6 +153,7 @@ import * as m_trade_market_days_procedures from './trade-market-days-procedures.
 import * as m_trade_otc_procedures from './trade-otc-procedures.js';
 import * as m_trade_own_agents_procedures from './trade-own-agents-procedures.js';
 import * as m_trade_past_prices_procedures from './trade-past-prices-procedures.js';
+import * as m_trade_practice_runs_procedures from './trade-practice-runs-procedures.js';
 import * as m_trade_profit_lock_procedures from './trade-profit-lock-procedures.js';
 import * as m_trade_recurring_procedures from './trade-recurring-procedures.js';
 import * as m_trade_replay_procedures from './trade-replay-procedures.js';
@@ -156,6 +161,7 @@ import * as m_trade_rfq_procedures from './trade-rfq-procedures.js';
 import * as m_trade_risk_alerts_procedures from './trade-risk-alerts-procedures.js';
 import * as m_trade_shared_trades_procedures from './trade-shared-trades-procedures.js';
 import * as m_trade_staff_access_procedures from './trade-staff-access-procedures.js';
+import * as m_trade_strategy_runs_procedures from './trade-strategy-runs-procedures.js';
 import * as m_trade_venue_action_procedures from './trade-venue-action-procedures.js';
 import * as m_trade_venue_convert_procedures from './trade-venue-convert-procedures.js';
 import * as m_trade_venue_demo_procedures from './trade-venue-demo-procedures.js';
@@ -182,7 +188,15 @@ const part_bank_auto_invest_procedures: readonly ProcedureRecord[] = [
   m_bank_auto_invest_procedures.BANK_AUTO_INVEST_POLICY,
 ];
 
-const part_bank_cards_2_procedures: readonly ProcedureRecord[] = [m_bank_cards_2_procedures.BANK_CARDS_ISSUE];
+const part_bank_cards_2_procedures: readonly ProcedureRecord[] = [
+  m_bank_cards_2_procedures.BANK_CARDS_ISSUE,
+  m_bank_cards_2_procedures.BANK_CARDS_OPEN_BILL,
+  m_bank_cards_2_procedures.BANK_CARDS_BILL,
+  m_bank_cards_2_procedures.BANK_CARDS_PAY_BILL,
+  m_bank_cards_2_procedures.BANK_CARDS_CHANGE_LIMITS,
+  m_bank_cards_2_procedures.BANK_CARDS_TILL_READY,
+  m_bank_cards_2_procedures.BANK_CARDS_SAMPLE,
+];
 
 const part_bank_cards_procedures: readonly ProcedureRecord[] = [
   m_bank_cards_procedures.BANK_CARDS_PROGRAMME,
@@ -239,10 +253,21 @@ const part_bank_own_moves_procedures: readonly ProcedureRecord[] = [
 
 const part_bank_partner_holds_procedures: readonly ProcedureRecord[] = [m_bank_partner_holds_procedures.BANK_PARTNER_HOLDS];
 
+const part_bank_pay_procedures: readonly ProcedureRecord[] = [
+  m_bank_pay_procedures.BANK_PAY_RECEIVE,
+  m_bank_pay_procedures.BANK_PAY_HOME,
+  m_bank_pay_procedures.BANK_PAY_ORDERS,
+  m_bank_pay_procedures.BANK_PAY_SAVE,
+  m_bank_pay_procedures.BANK_PAY_QUOTE,
+  m_bank_pay_procedures.BANK_PAY_SCHEDULE,
+  m_bank_pay_procedures.BANK_PAY_CANCEL,
+];
+
 const part_bank_pay_yourself_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_SUMMARY,
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_RECORD,
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_SET_RULE,
+  m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_BILL,
 ];
 
 const part_bank_ramps_destinations_procedures: readonly ProcedureRecord[] = [
@@ -422,6 +447,12 @@ const part_identity_api_version_procedures: readonly ProcedureRecord[] = [
 const part_identity_approval_policy_procedures: readonly ProcedureRecord[] = [
   m_identity_approval_policy_procedures.IDENTITY_APPROVAL_POLICY_ROWS,
   m_identity_approval_policy_procedures.IDENTITY_APPROVAL_POLICY_SET,
+];
+
+const part_identity_assistant_procedures: readonly ProcedureRecord[] = [
+  m_identity_assistant_procedures.IDENTITY_ASSISTANT_LIST,
+  m_identity_assistant_procedures.IDENTITY_ASSISTANT_DECIDE,
+  m_identity_assistant_procedures.IDENTITY_ASSISTANT_ASK,
 ];
 
 const part_identity_auth_keys_procedures: readonly ProcedureRecord[] = [
@@ -922,6 +953,25 @@ const part_protocol_procedures: readonly ProcedureRecord[] = [
   m_protocol_procedures.PROTOCOL_SESSIONS_LIST,
 ];
 
+const part_protocol_protected_account_procedures: readonly ProcedureRecord[] = [
+  m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_WHERE,
+  m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_FILL,
+  m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED,
+  m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_FOLLOW,
+  m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_UNFOLLOW,
+];
+
+const part_protocol_protected_account_use_procedures: readonly ProcedureRecord[] = [
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_LOOK,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_HELD,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_CHECK,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_SEND,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_LANDED,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_VOUCHED,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_ASKING,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_VOUCH,
+];
+
 const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_CHALLENGE,
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_OPEN,
@@ -1152,6 +1202,7 @@ const part_trade_cool_down_procedures: readonly ProcedureRecord[] = [
 const part_trade_daily_loss_procedures: readonly ProcedureRecord[] = [
   m_trade_daily_loss_procedures.DAILY_LOSS_GET,
   m_trade_daily_loss_procedures.DAILY_LOSS_SET,
+  m_trade_daily_loss_procedures.DAILY_LOSS_SET_FOR_TOMORROW,
   m_trade_daily_loss_procedures.DAILY_LOSS_OFF,
 ];
 
@@ -1195,6 +1246,13 @@ const part_trade_own_agents_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_trade_past_prices_procedures: readonly ProcedureRecord[] = [m_trade_past_prices_procedures.TRADE_PAST_PRICES];
+
+const part_trade_practice_runs_procedures: readonly ProcedureRecord[] = [
+  m_trade_practice_runs_procedures.PRACTICE_RUNS_GET,
+  m_trade_practice_runs_procedures.PRACTICE_RUNS_START,
+  m_trade_practice_runs_procedures.PRACTICE_RUNS_ADD,
+  m_trade_practice_runs_procedures.PRACTICE_RUNS_BACK,
+];
 
 const part_trade_profit_lock_procedures: readonly ProcedureRecord[] = [
   m_trade_profit_lock_procedures.PROFIT_LOCK_GET,
@@ -1241,6 +1299,21 @@ const part_trade_shared_trades_procedures: readonly ProcedureRecord[] = [
 
 const part_trade_staff_access_procedures: readonly ProcedureRecord[] = [m_trade_staff_access_procedures.TRADE_STAFF_ACCESS_MINE];
 
+const part_trade_strategy_runs_procedures: readonly ProcedureRecord[] = [
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_START,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_LIST,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_GET,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_RESULT,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_STOP,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_LIMITS,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_NEW_ALERT_KEY,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_END_ALERT_KEY,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_NOW,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_STOP_ALL,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_BRING_BACK,
+  m_trade_strategy_runs_procedures.STRATEGY_RUNS_RENEW,
+];
+
 const part_trade_venue_action_procedures: readonly ProcedureRecord[] = [
   m_trade_venue_action_procedures.VENUE_ACTION_SETTLE,
   m_trade_venue_action_procedures.VENUE_ACTION_RELEASE,
@@ -1276,6 +1349,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_own_moves_2_procedures,
   ...part_bank_own_moves_procedures,
   ...part_bank_partner_holds_procedures,
+  ...part_bank_pay_procedures,
   ...part_bank_pay_yourself_procedures,
   ...part_bank_ramps_destinations_procedures,
   ...part_bank_ramps_procedures,
@@ -1303,6 +1377,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_api_rate_tiers_procedures,
   ...part_identity_api_version_procedures,
   ...part_identity_approval_policy_procedures,
+  ...part_identity_assistant_procedures,
   ...part_identity_auth_keys_procedures,
   ...part_identity_auth_procedures,
   ...part_identity_compliance_procedures,
@@ -1373,6 +1448,8 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_protocol_chain_procedures,
   ...part_protocol_pq_account_procedures,
   ...part_protocol_procedures,
+  ...part_protocol_protected_account_procedures,
+  ...part_protocol_protected_account_use_procedures,
   ...part_protocol_wallet_procedures,
   ...part_support_account_freeze,
   ...part_support_customer_procedures,
@@ -1408,6 +1485,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_otc_procedures,
   ...part_trade_own_agents_procedures,
   ...part_trade_past_prices_procedures,
+  ...part_trade_practice_runs_procedures,
   ...part_trade_profit_lock_procedures,
   ...part_trade_recurring_procedures,
   ...part_trade_replay_procedures,
@@ -1415,6 +1493,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_risk_alerts_procedures,
   ...part_trade_shared_trades_procedures,
   ...part_trade_staff_access_procedures,
+  ...part_trade_strategy_runs_procedures,
   ...part_trade_venue_action_procedures,
   ...part_trade_venue_convert_procedures,
   ...part_trade_venue_demo_procedures,

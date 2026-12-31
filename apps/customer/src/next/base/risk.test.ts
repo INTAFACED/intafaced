@@ -18,8 +18,8 @@ describe('what a trade may lose, as a share of what somebody trades with', () =>
   });
   // Catches: an account the exchange didn't read whole, sized as if the part it gave was all of it.
   it('says nothing about an account that was only read in part', () => {
-    expect(riskOf(account({ unread: ['equity'] }), FIRST_RISK)).toBeNull();
-    expect(riskOf(account({ unread: ['equity'], everything: '5000' }), FIRST_RISK)).toBe('50');
+    expect(riskOf(account({ equity: null }), FIRST_RISK)).toBeNull();
+    expect(riskOf(account({ equity: null, everything: '5000' }), FIRST_RISK)).toBe('50');
   });
   it('is unknown where nothing is known, and nothing where there is less than a cent to lose', () => {
     expect(riskOf(null, FIRST_RISK)).toBeNull();

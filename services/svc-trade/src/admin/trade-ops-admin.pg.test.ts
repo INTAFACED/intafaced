@@ -12,16 +12,6 @@ import { tradeOpsAdminRouter } from './router.js';
 import { bindTradingRestrictApprovals } from './trading-restrict.js';
 import { createTradeDatabase } from '../trade-database.testkit.js';
 
-const rawUrl = process.env.TEST_DATABASE_URL?.trim();
-if (!rawUrl) throw new Error('TEST_DATABASE_URL is unset; this suite does not start Docker');
-const url = (() => {
-  const parsed = new URL(rawUrl);
-  const name = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
-  if (name.endsWith('_test')) return rawUrl;
-  parsed.pathname = '/intafaced_test';
-  return parsed.toString();
-})();
-
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 const OP = '33333333-3333-4333-8333-333333333333';
@@ -38,7 +28,7 @@ describe('trade operator procedures', () => {
   let marketId = '';
 
   beforeAll(async () => {
-    db = await createTradeDatabase(url);
+    db = await createTradeDatabase();
   }, 120_000);
 
   afterAll(async () => {

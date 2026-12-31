@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import type { Context } from '@intafaced/contracts/trpc';
 import { partial } from '@intafaced/service-kit/testing';
 import type { AccountCopyMade, UserVenueAccountCopy } from '@intafaced/venue-contracts';
-import { accountCopyRouter, type AccountCopyDoor, type CopyClosed } from './account-copy.js';
+import { accountCopyRouter, CopiesSeen, type AccountCopyDoor, type CopyClosed } from './account-copy.js';
 
 type Venue = Awaited<ReturnType<AccountCopyDoor['venue']>>;
 
@@ -57,7 +57,12 @@ function desk() {
       account: async (owner: string) => ({ venueId: 'practice', owner, subAccount: null }),
     });
     const principal = partial<NonNullable<Context['principal']>>({ userId: PERSON, scopes: ['trade:read', 'trade:write'], tier: 'basic' });
-    return accountCopyRouter(door, closed).createCaller({ principal, service: null, region: 'XX', requestId: 'r' } as Context);
+    return accountCopyRouter(door, new CopiesSeen(closed)).createCaller({
+      principal,
+      service: null,
+      region: 'XX',
+      requestId: 'r',
+    } as Context);
   };
   return { start, stand, closed };
 }

@@ -25,14 +25,16 @@ const ABOUT_ACCOUNT = {
   slicesWindow: 'userTwapSliceFillsByTime',
   funding: 'userFunding',
   moves: 'userNonFundingLedgerUpdates',
+  open: 'frontendOpenOrders',
+  past: 'historicalOrders',
 } as const;
 /** A list that is asked from a moment on. */
 export type Since = 'funding' | 'moves' | 'fillsWindow' | 'slicesWindow';
 const ABOUT_ALL = { coins: 'spotMetaAndAssetCtxs', lists: 'allPerpMetas' } as const;
 
 export type Question =
-  | { readonly of: Exclude<keyof typeof ABOUT_ACCOUNT, Since | 'state'>; readonly address: string }
-  | { readonly of: 'state'; readonly address: string; readonly dex?: string }
+  | { readonly of: Exclude<keyof typeof ABOUT_ACCOUNT, Since | 'state' | 'open'>; readonly address: string }
+  | { readonly of: 'state' | 'open'; readonly address: string; readonly dex?: string }
   | { readonly of: Since; readonly address: string; readonly sinceMs: number; readonly untilMs?: number }
   | { readonly of: keyof typeof ABOUT_ALL };
 
@@ -103,7 +105,7 @@ export function questionBody(question: Question): string {
         ? { aggregateByTime: true }
         : question.of === 'fillsWindow'
           ? { ...spanOf(question), aggregateByTime: true }
-          : question.of === 'state'
+          : question.of === 'state' || question.of === 'open'
             ? question.dex !== undefined && question.dex !== ''
               ? { dex: dexOf(question.dex) }
               : {}
@@ -126,9 +128,12 @@ export const LINES_MOST = {
   slicesWindow: 2_000,
   funding: 500,
   moves: 500,
+  past: 2_000,
 } as const;
 /** External: such an answer costs one more for every twenty lines, which is known only once it is there. */
 export const LINES_FOR_ONE = 20;
+/** The most the lines of an answer can cost on top of the question. */
+export const linesWeight = ({ of }: Question): number => (new Map<string, number>(Object.entries(LINES_MOST)).get(of) ?? 0) / LINES_FOR_ONE;
 
 export function streamMessage(method: 'subscribe' | 'unsubscribe', stream: Stream): string {
   if (method !== 'subscribe' && method !== 'unsubscribe') throw refused('the reader does not send this');

@@ -16,16 +16,6 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { builderFeesAt } from './builder-fee-versions.js';
 import { createTradeDatabase } from '../trade-database.testkit.js';
 
-const rawUrl = process.env.TEST_DATABASE_URL?.trim();
-if (!rawUrl) throw new Error('TEST_DATABASE_URL is unset; this suite does not start Docker');
-const url = (() => {
-  const parsed = new URL(rawUrl);
-  const name = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
-  if (name.endsWith('_test')) return rawUrl;
-  parsed.pathname = '/intafaced_test';
-  return parsed.toString();
-})();
-
 const a = parseAmount;
 const OP = '33333333-3333-4333-8333-333333333333';
 const writer = () => principalFor(OP, ['admin:read', 'admin:write']);
@@ -48,7 +38,7 @@ describe('builder-fee versions (PG-hard, TEST venue over loopback)', () => {
   let door: UserVenueDoor;
 
   beforeAll(async () => {
-    db = await createTradeDatabase(url);
+    db = await createTradeDatabase();
     ({ server, url: venueUrl } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
   }, 120_000);
   afterAll(async () => {

@@ -37,7 +37,13 @@ const PLACES: ReadonlyMap<string, Press> = new Map<string, Press>([
   ['history', { box: 'history' }],
 ]);
 /** Of the film's three desks this one is ours too. Whoever sat at another one gets the desk that everybody begins on. */
-const DESKS: ReadonlyMap<string, string> = new Map([['2', 'flow']]);
+const DESKS: ReadonlyMap<string, string> = new Map([
+  ['2', 'flow'],
+  ['execution', 'execution'],
+  ['pro', 'pro'],
+  ['scan', 'scan'],
+  ['portfolio', 'portfolio'],
+]);
 /** The film's charts: Bitcoin, two below it, four beside the order. */
 const CHARTS: Seat['charts'] = [
   { coin: 'BTC', step: '1m' },
@@ -47,6 +53,13 @@ const CHARTS: Seat['charts'] = [
   { coin: 'ZEC', step: '1h' },
   { coin: 'XRP', step: '5m' },
   { coin: 'GOLD', step: '4h' },
+];
+// The execution workspace keeps two more clocks on the active market. Compare the others over the same interval.
+const EXECUTION: Seat['charts'] = [
+  { coin: 'BTC', step: '1m' },
+  { coin: 'BTC', step: '15m' },
+  { coin: 'BTC', step: '4h' },
+  ...CHARTS.slice(1).map(({ coin }) => ({ coin, step: '15m' as const })),
 ];
 /** The film is about Bitcoin. On a phone its page is where they arrive, with Home behind it. */
 const COIN: Visit = { room: 'coin', part: 'BTC' };
@@ -75,7 +88,7 @@ function seatAt(desk: string | null, box: string | null, take: Seat['take'], sit
   return {
     desk,
     box,
-    charts: desk === 'flow' ? CHARTS : [],
+    charts: desk === 'flow' ? CHARTS : desk === 'execution' || desk === 'pro' ? EXECUTION : [],
     take,
     sits: () => sits,
     gotUp() {
@@ -96,6 +109,8 @@ export interface FromFilm {
   readonly signedIn: string | null;
   /** They asked for the search, which takes every letter from then on. */
   readonly searches: boolean;
+  /** A bookmark uses the same address format, but nobody has just pressed or scrolled through the film. */
+  readonly bookmark: boolean;
   readonly seat: Seat;
 }
 
@@ -104,6 +119,7 @@ export function takeFromFilm(
   { pathname, search }: Pick<Location, 'pathname' | 'search'>,
   leave: (to: string) => void,
   phone: boolean,
+  source?: { referrer: string; ahead: boolean },
 ): FromFilm | null {
   const path = pathname.replace(/(.)\/+$/, '$1');
   if (path !== '/' && !DESK_PATHS.has(path)) return null;
@@ -125,6 +141,16 @@ export function takeFromFilm(
   return {
     signedIn: press.to === 'me' ? hrefOf({ room: 'account' }) : null,
     searches: press.searches === true,
+    // Only named desktop workspaces have direct links. Keep every numbered film layout, even with a missing referrer.
+    bookmark:
+      !phone &&
+      source?.referrer === '' &&
+      !source.ahead &&
+      desk !== null &&
+      DESKS.get(desk) === desk &&
+      !press.to &&
+      !press.pops &&
+      !press.searches,
     seat: seatAt(desk, press.box ?? null, take, desk !== null),
   };
 }

@@ -221,8 +221,8 @@ describe("the Portfolio planner's rebalance of a person's own agent's sub-accoun
     expect((await planner.reject(person, AGENT, buy.proposalId)).status).toBe('rejected');
     expect(await venueState()).toEqual(before);
     expect(await agentKeys()).toEqual([]);
-    expect((await refusedAs(planner.approve(person, AGENT, buy.proposalId))).code).toBe('agents.rebalance_rejected');
-    const done = await planner.approve(person, AGENT, sell.proposalId);
+    expect((await refusedAs(planner.approve(person, AGENT, { proposalId: buy.proposalId }))).code).toBe('agents.rebalance_rejected');
+    const done = await planner.approve(person, AGENT, { proposalId: sell.proposalId });
     expect(done.proposal.status).toBe('approved');
     expect(done.orders.map((o) => [o.orderId, o.state, o.side, o.size, o.subAccount, o.signedBy])).toEqual([
       [sell.orders[0]!.orderId, 'accepted', 'sell', a('0.0003'), subA.subAccount, allowance.agentAddress],
@@ -232,7 +232,7 @@ describe("the Portfolio planner's rebalance of a person's own agent's sub-accoun
     expect(after.balances.find(([x]) => x === 'BTC')![1]).toBe(a('0.0007'));
     expect(after.mainOpen).toBe(before.mainOpen);
     expect((await agentKeys()).map((r) => r.businessKey)).toEqual([ownAgentOrderKey(AGENT, sell.orders[0]!.orderId)]);
-    const again = await planner.approve(person, AGENT, sell.proposalId);
+    const again = await planner.approve(person, AGENT, { proposalId: sell.proposalId });
     expect(again.orders.map((o) => [o.orderId, o.state, o.replayed])).toEqual([[sell.orders[0]!.orderId, 'accepted', true]]);
     expect((await venueState()).fills).toBe(after.fills);
     expect(await store.draws(USER, allowance.allowanceId)).toHaveLength(1);
@@ -244,7 +244,7 @@ describe("the Portfolio planner's rebalance of a person's own agent's sub-accoun
     const p = await propose('0');
     expect(p.orders[0]).toMatchObject({ side: 'sell', size: a('0.001') });
     const before = await venueState();
-    const e = await refusedAs(planner.approve(person, AGENT, p.proposalId));
+    const e = await refusedAs(planner.approve(person, AGENT, { proposalId: p.proposalId }));
     expect(e.code).toBe('agents.rebalance_exceeds_allowance');
     expect(e.detail).toMatchObject({ left: '10', asset: 'USDC' });
     expect(await venueState()).toEqual(before);

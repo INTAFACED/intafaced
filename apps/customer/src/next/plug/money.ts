@@ -11,7 +11,7 @@
  * | Where does it lie? | `money.places`, one for each `Holding.where` |
  * | What can a new trade use? | `account.free` |
  * | What may leave? | `Place.mayLeave`, and all together `money.mayLeave` |
- * | Why not all of it? | `Place.stuck`. `value` is `mayLeave` plus everything in `stuck` |
+ * | Why not all of it? | `Place.stuck`. `value` is `mayLeave` plus everything in `stuck`, to the cent (see `Place`) |
  * | How much can I type here? | `Way.most`. `Place.mayLeave` is worked out from the same ways, so a headline can't promise what a form refuses |
  * | Where is my money now? | `money.moves`: every move from the first second to the last, and where the money is |
  * | What does it cost, what arrives? | Before: `MoneyPreview`. After: `Move`. Both say what lands, not only what leaves |
@@ -48,10 +48,13 @@ export interface StuckPart {
   amount: Dec;
   /** What would free it, one step before its own review: "Close it", "Cancel it". */
   free: { words: string; draft: Draft } | null;
+  /** Of a wallet: only the network's own coin is missing there. `dollars`: what of it is dollars, which can be paid by name without that coin (`base/by-name.ts`). */
+  lacks?: { coin: string; network: string; chainId: number; dollars: Dec };
 }
 /**
- * One place, in dollars and whole cents as they are written. `value` = `mayLeave` + the sum of `stuck`, always, and the places come to
- * `account.everything` to the cent, together with what is on its way.
+ * One place, in dollars and whole cents as they are written. `value` = `mayLeave` + the sum of `stuck`, and the places come to `account.everything`
+ * to the cent, together with what is on its way. `mayLeave` is rounded down, as in the form. The part of a cent that this leaves stands with what
+ * is held. Where nothing is held that could take it, `value` alone has it, and is mostly a cent more than its parts, never more than three.
  */
 export interface Place {
   where: Where;
@@ -60,6 +63,8 @@ export interface Place {
   keptBy: string;
   /** The person's own address there, when there is one. */
   address: string | null;
+  /** Of a wallet: the networks whose coins are counted here, by name. What it holds on another one isn't in `value`. */
+  on?: readonly string[];
   /** The sum of the `holdings` that lie here and have arrived, as they are written (`Holding.cents`). */
   value: Dec;
   mayLeave: Dec;
@@ -157,9 +162,9 @@ export interface Somebody {
 /** What a person is about to do. `amount` is what leaves, fee included. `all` is the way's `most`, worked out again at the review. */
 export type MoneyDraft =
   /** Between two of their own places. A deposit from the wallet is wallet to trading; a withdrawal is trading to wallet. */
-  | { do: 'move'; asset: string; amount: Dec | 'all'; from: Where; to: Where }
-  /** To another person. It can't be undone. */
-  | { do: 'send'; asset: string; amount: Dec | 'all'; from: Where; to: string; note?: string };
+  | { do: 'move'; asset: string; amount: Dec | 'all'; from: Where; to: Where; payday?: string }
+  /** To another person. It can't be undone. `network`: by its name, where the address takes it on that one only. */
+  | { do: 'send'; asset: string; amount: Dec | 'all'; from: Where; to: string; note?: string; network?: string };
 
 export interface MoneyProblem {
   field: 'amount' | 'asset' | 'from' | 'to' | 'account';
@@ -228,7 +233,10 @@ export type MoneyOutcome =
 
 /** One end of a move. */
 export type End =
-  { where: Where } | { where: 'outside'; address: string | null } | { where: 'somebody'; address: string; name: string | null };
+  | { where: Where }
+  /** `name`: what the person calls whoever it came from, or their handle where it was paid by name. */
+  | { where: 'outside'; address: string | null; name?: string }
+  | { where: 'somebody'; address: string; name: string | null };
 
 export interface MoveStep {
   words: string; // "Left your trading account"
@@ -320,6 +328,8 @@ export interface ResultRow {
 
 /** One day (or week, or month) of what was booked: closed trades, coins sold, funding and fees. Open profit and coins still held have no day of their own. */
 export interface Day {
+  /** When present, fees and results count only known amounts. Trades and funding are independent. */
+  missingFees?: number;
   /** Midnight where the person is. */
   at: Time;
   closed: Dec;
@@ -339,8 +349,11 @@ export interface Day {
   soFar: Dec;
   won: number;
   lost: number;
-  /** Which market it came from: the part of `booked` that has one. `sold`: coins themselves were sold there that day. */
-  markets?: readonly { market: MarketId; booked: Dec; sold?: true }[];
+  /**
+   * Which market it came from: the part of `booked` that has one. `sold`: coins themselves were sold there that day. `bought`: when coins were last
+   * bought there that day for a fee. That fee is in `booked`, and in what a coin still held has gained as well.
+   */
+  markets?: readonly { market: MarketId; booked: Dec; sold?: true; bought?: Time }[];
 }
 
 // ---------------------------------------------------------------- what happened
@@ -375,6 +388,8 @@ export interface Line extends Event {
   where: Where | null;
   /** They did it beside a copied account (`Holding.aside`): it isn't in `effect`, which is "0", and so in no sum. `fee` is still what it cost. */
   aside?: true;
+  /** The exchange closed it by force. The same as `Fill.liquidation`: also of a part of a trade, and of one whose trade isn’t read. */
+  liquidation?: true;
   move?: string;
   trade?: string;
   /** An order that the exchange filled in parts is one line: their ids, the first of them its own. */
@@ -383,6 +398,8 @@ export interface Line extends Event {
 }
 /** The sums of all lines that answer the ask, also of those not read yet. `net` = the sum of every line's `effect`. */
 export interface Sums {
+  /** Number of missing network fees in these lines. Affected figures are subtotals. */
+  missingFees?: number;
   /** Deposits, whole: what was sent is never taken off it. The same figure as `Change.deposits`. */
   in: Dec;
   /** What was sent to somebody or to another address, below zero. The same as `Change.withdrawals`. */
@@ -412,6 +429,11 @@ export interface Activity {
   lines: readonly Line[]; // newest first
   /** Null while a list they are made of is missing: then nobody knows what the lines come to. */
   sums: Sums | null;
+  /**
+   * For an ask with `text`: what the lines come to as each of them reads, which is what stands above them. The line that ends a trade says what all of
+   * it made, so it counts for that, and what is listed of the same trade beside it doesn't count twice. Null: the only line says no such figure.
+   */
+  comesTo?: Dec | null;
   /** What these lines will never tell, in words: a network nobody reads, a coin whose cost isn't known. */
   gaps: readonly string[];
   /** What is still being asked for, by name. Every line here is right, and some may still come. Left out: nothing. */
@@ -433,8 +455,8 @@ export interface Drawn {
   gaps: readonly string[];
 }
 /**
- * One month on paper, in whole cents: `start` + `in` + `out` + `apart` + `trading` + `coins` + `funding` + `fees` + `corrected` = `end`. It begins at
- * midnight UTC on the 1st and ends where the next one begins. Where nobody knows what was there then, `from` and `to` say which moment it is instead.
+ * One month on paper, in whole cents: `start` + `in` + `out` + `apart` + `trading` + `coins` + `funding` + `fees` + `rounding` + `corrected` = `end`.
+ * What came in, went out or was paid is always what it was: the cents that rounding leaves over are never put on it. It begins at midnight UTC on the 1st and ends where the next one begins. Where nobody knows what was there then, `from` and `to` say which moment it is instead.
  * One that is over never changes.
  */
 export interface Statement {
@@ -453,6 +475,8 @@ export interface Statement {
   coins: Dec;
   funding: Dec;
   fees: Dec;
+  /** What the rounding of the other lines leaves over, where no price has a part in it that could take it. Left out: nothing. */
+  rounding?: Dec;
   /** What a later count found of the time before `from`. Left out: nothing. */
   corrected?: Dec;
   end: Dec;
@@ -568,6 +592,8 @@ export interface Money {
   trades?: Live<readonly Trade[]>;
   /** Trades that ended in the same time and aren't in `trades`: the exchange no longer lists all of them, so nobody knows what they came to. The sums hold the part that is listed. */
   untold?: Live<readonly { market: MarketId; at: Time }[]>;
+  /** There were trades older than all of these: the exchange lists only so many fills of an account. Left out: nobody says so. */
+  cut?: Live<boolean>;
   /** The same ask gives the same live value, so call it as often as you draw. */
   activity(ask?: ActivityAsk): Live<Activity> & { older(): Promise<boolean> };
   statements: Live<readonly Statement[]>; // newest first

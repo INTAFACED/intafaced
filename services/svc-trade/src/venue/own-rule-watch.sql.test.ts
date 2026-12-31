@@ -5,14 +5,6 @@ import { SqlCoolDownStore } from './cool-down-store.js';
 import { SqlDailyLossLimitStore, type DailyLossRecord } from './daily-loss-limit-store.js';
 import { createTradeDatabase } from '../trade-database.testkit.js';
 
-function adminUrl(): string {
-  const raw = process.env.TEST_DATABASE_URL?.trim();
-  if (!raw) throw new Error('TEST_DATABASE_URL is unset. The own rule watch store test does not start Docker.');
-  const url = new URL(raw);
-  if (!url.pathname.replace(/^\//, '').endsWith('_test')) url.pathname = '/intafaced_test';
-  return url.toString();
-}
-
 const NOW = new Date('2026-12-24T12:00:00Z');
 const later = (ms: number) => new Date(NOW.getTime() + ms);
 const VENUE = 'test-venue-sim';
@@ -26,7 +18,7 @@ const who = (n: number) => ({
 describe('whose own rules are watched, on Postgres', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTradeDatabase(adminUrl());
+    db = await createTradeDatabase();
   });
   afterAll(() => db?.drop());
 

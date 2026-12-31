@@ -8,7 +8,7 @@ const ADMIN_URL = resolveTestDatabaseUrl(undefined, 'postgres://intafaced_ops:in
 const NO_SUCH_DATABASE = '3D000';
 
 /** One for all files of a worker. It closes by itself soon after the last use. */
-const admin = postgres(ADMIN_URL, { max: 3, idle_timeout: 1, onnotice: () => undefined });
+const admin = postgres(ADMIN_URL, { infer: true, max: 3, idle_timeout: 1, onnotice: () => undefined });
 
 /** A database of its own with the service's migrations in it, as a copy of the one that `global-setup.ts` migrated. */
 export async function opsDatabase(): Promise<Pick<TestDatabase, 'url' | 'sql' | 'drop'>> {
@@ -29,6 +29,7 @@ export async function opsDatabase(): Promise<Pick<TestDatabase, 'url' | 'sql' | 
   const url = new URL(ADMIN_URL);
   url.pathname = `/${database}`;
   const sql = postgres(url.href, {
+    infer: true,
     max: 8,
     connection: { search_path: 'ops,public', application_name: database },
     onnotice: () => undefined,

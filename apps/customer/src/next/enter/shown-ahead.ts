@@ -11,6 +11,8 @@
  *
  * If anything is missing or goes wrong, there is no picture. The film then ends on its own desk, and this one opens as ever.
  */
+import { pageZoom } from '../base/page-zoom';
+import { seen } from '../base/rest';
 import { opensAhead } from '../../data/page-away.ts';
 import { pageSession } from '../../features/session/page-session';
 import { onceSomebodyElse, pictureGone, SHOWS } from '../base/film-picture';
@@ -37,7 +39,7 @@ export function fromFilm(referrer: string, origin: string): boolean {
 }
 
 const boxes = (): HTMLElement[] =>
-  [...document.querySelectorAll<HTMLElement>('.summit .box:not([hidden])')].filter((one) => one.offsetWidth > 0);
+  [...document.querySelectorAll<HTMLElement>('.summit .box:not([hidden])')].filter((one) => one.offsetWidth > 0 && seen(one));
 const canvases = (within: ParentNode): Drawn[] => [...within.querySelectorAll<Drawn>('canvas')];
 /** Everything somebody sees first is there: no box waits for its first answer, and every chart has drawn its candles. */
 export function whole(): boolean {
@@ -175,7 +177,6 @@ function plain(dots: Uint8ClampedArray<ArrayBuffer>, w: number, h: number): Blob
 }
 const dots = (side: number): number => Math.ceil(side * devicePixelRatio - 0.01);
 /** How large the page is drawn. */
-const zoom = (): number => Number(document.documentElement.style.zoom) || 1;
 async function picture(css: string): Promise<Blob> {
   const copy = copied(),
     style = document.createElement('style');
@@ -183,7 +184,9 @@ async function picture(css: string): Promise<Blob> {
   copy.querySelector('head')?.replaceChildren(style);
   // Drawn in the screen's own dots. A page rounds its lines to them, so one drawn small and then enlarged stands a hair beside the real one.
   copy.style.cssText = shared(copy.style.cssText, devicePixelRatio);
-  copy.style.setProperty('zoom', String(zoom() * devicePixelRatio));
+  copy.style.setProperty('zoom', String(pageZoom() * devicePixelRatio));
+  // The whole picture is drawn at the page's size, so the body doesn't say it once more.
+  copy.querySelector<HTMLElement>('body')?.style.removeProperty('zoom');
   const inside = new XMLSerializer().serializeToString(copy),
     canvas = Object.assign(document.createElement('canvas'), { width: dots(innerWidth), height: dots(innerHeight) }),
     size = `width="${canvas.width}" height="${canvas.height}"`,
@@ -233,7 +236,7 @@ function places(): Omit<Shows, 'id' | 'n' | 'at'> {
   return {
     w: innerWidth,
     h: innerHeight,
-    zoom: zoom(),
+    zoom: pageZoom(),
     price,
     boxes: boxes().map((one) => {
       const r = (one.querySelector('.panel') ?? one).getBoundingClientRect();

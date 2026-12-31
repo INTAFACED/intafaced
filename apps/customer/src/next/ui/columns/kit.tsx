@@ -14,11 +14,12 @@ import {
   type JSX,
   type ReactNode,
 } from 'react';
-import { abs, cmp, isDec, round, sign, toPixel } from '../../base/dec.ts';
+import { abs, cmp, isDec, places, round, sign, toPixel } from '../../base/dec.ts';
 import { useBoxAhead, type Box } from '../../base/boxes-ahead.tsx';
 import { farTold, waitingSize } from '../../base/distance.ts';
 import { freeAt, freeIn, modeIn } from '../../base/free-in.ts';
 import { dollars } from '../../base/dollars.ts';
+import { LOOK_FROM_HOME, LOOK_ON_DESK } from '../../base/where-orders.ts';
 import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
 import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
@@ -62,6 +63,7 @@ export const ACTS: ReadonlySet<string> = new Set([
   'sure',
   'suremoney',
   'suresell',
+  'surewallet',
   'order',
 ]);
 export interface Col {
@@ -102,7 +104,7 @@ export function useOpen(): (id: string, page: Page | null, walk?: boolean) => vo
     c = useContext(ColIs);
   return (id, page, walk) => h.open(c.lane, c.at, id, page, walk);
 }
-const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+export const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /**
  * What a new trade in this market may use, at the leverage it is about to set. Only where one of the two decides that is the setting there asked for.
  * Undefined: still being read.
@@ -113,9 +115,10 @@ export function useFreeIn(
   open: Pick<Setting, 'marginMode'> | null | undefined,
   leverage: Dec,
   side: Position['side'],
+  chosen?: Setting['marginMode'] | null,
 ): Dec | null | undefined {
   const plug = usePlug(),
-    sure = modeIn(market, open?.marginMode, undefined),
+    sure = modeIn(market, open?.marginMode, chosen),
     orders = useLive(plug.orders),
     // An open trade keeps the leverage it has.
     waits = !open && !!market && (known(orders) ?? []).some((one) => one.market === market.id),
@@ -233,6 +236,18 @@ export const priced = (m: Market | null, of: Dec | null | undefined): string => 
   const p = seen(of);
   return p === null || !m ? '–' : f.price(p, m.priceStep(p));
 };
+/** The same writing for a price that something waits at. One with more digits than the market's step keeps them all, so it is never another price. */
+export const waitsAt = (m: Market, of: Dec): string => {
+  const p = seen(of);
+  if (p === null) return '–';
+  const step = m.priceStep(p);
+  return f.price(p, places(p) > places(step) ? p : step);
+};
+/** `unread`: what stands there until the market is read. */
+export function WaitsAt({ market, at, unread = at }: { market: MarketId; at: Dec; unread?: string }): JSX.Element {
+  const m = useMarket(market);
+  return <>{m ? waitsAt(m, at) : unread}</>;
+}
 const two = (n: number): string => String(n).padStart(2, '0');
 export const hour = (at: number): string => {
   const d = new Date(at);
@@ -313,20 +328,10 @@ export const Since = memo(function Since({ id, from }: { id: MarketId; from: Dec
   return <span className={c ? (c > 0 ? 'up' : 'down') : ''}>{c === null || c === undefined ? '–' : pct(String(c))}</span>;
 });
 /** How long until then, never like a time on the clock: "in 3 min". */
+export const leftWords = (ms: number): string =>
+  ms <= 0 ? 'now' : ms < 60_000 ? `in ${Math.ceil(ms / 1000)} s` : ms < 3_600_000 ? `in ${Math.ceil(ms / 60_000)} min` : `in ${long(ms)}`;
 export function Left({ to }: { to: number }): JSX.Element {
-  const now = useNow(1000),
-    ms = to - now;
-  return (
-    <span>
-      {ms <= 0
-        ? 'now'
-        : ms < 60_000
-          ? `in ${Math.ceil(ms / 1000)} s`
-          : ms < 3_600_000
-            ? `in ${Math.ceil(ms / 60_000)} min`
-            : `in ${long(ms)}`}
-    </span>
-  );
+  return <span>{leftWords(to - useNow(1000))}</span>;
 }
 
 // ---- the pieces
@@ -350,12 +355,16 @@ const PATHS: Record<string, string> = {
   warn: 'M8 2.800l5.800 10.200H2.200zM8 6.600v3M8 11.200v.2',
   go: 'M6 3.500L10.500 8 6 12.500',
   person: 'M8 2.800a2.600 2.600 0 1 0 0 5.200 2.600 2.600 0 0 0 0-5.200zM3 13.500c.4-2.600 2.300-4 5-4s4.600 1.400 5 4',
+  people:
+    'M6 3.200a2.300 2.300 0 1 0 0 4.600 2.300 2.300 0 0 0 0-4.600zM1.800 13c.3-2.300 1.900-3.500 4.200-3.500s3.900 1.200 4.200 3.500M10.300 3.500a2.200 2.200 0 0 1 0 4.100M11.800 9.800c1.400.4 2.200 1.500 2.400 3.200',
+  link: 'M6.700 9.300a2.600 2.600 0 0 0 3.700 0l2.200-2.200a2.600 2.600 0 0 0-3.700-3.700l-.9.900M9.300 6.700a2.600 2.600 0 0 0-3.700 0L3.400 8.900a2.600 2.600 0 0 0 3.700 3.700l.9-.9',
   pin: 'M5.500 2.500h5l-.7 4 2.200 2.200H4l2.200-2.200zM8 8.700v5',
   shut: 'M4 4l8 8M12 4l-8 8',
   wallet: 'M2.500 4.500h9.500v2M2.500 4.500v8h11v-6h-11M11 9.500h.2',
   chart: 'M2.500 11.500l3.500-4 2.500 2 5-6',
   line: 'M2.500 8h11',
   card: 'M2.500 4h11v8h-11zM2.500 7h11',
+  shield: 'M8 2l5 1.800v3.700c0 3-2 5.200-5 6.500-3-1.300-5-3.500-5-6.500V3.800zM5.800 8l1.600 1.600 2.900-3',
   mic: 'M8 2.2a2.2 2.2 0 0 0-2.2 2.2v3.4a2.2 2.2 0 0 0 4.4 0V4.4A2.2 2.2 0 0 0 8 2.2zM4 7.8a4 4 0 0 0 8 0M8 11.8v2.2M6 14h4',
 };
 export function Sign({ of }: { of: keyof typeof PATHS | string }): JSX.Element {
@@ -789,13 +798,14 @@ export function Rest({ least = 4, children }: { least?: number; children: (rows:
 
 /**
  * The engine counts in USDC; a person reads dollars. "200 USDC" becomes "$200"; where the coin itself matters, it is named on its own line. "≈" is said as
- * a word, and no line ends between a minus and its figure.
+ * a word, and no line ends between a minus and its figure. A place that only the desk has gets the name it has here.
  */
 export const plain = (w: string): string =>
   dollars(w.replace(/^(?:\w+:)?(\w+)-(?:PERP|USDC) /, '$1 '))
     .replace(/≈ ?(?=[−$\d])/g, 'about ')
     .replace(/−(?=[$\d])/g, '−\u2060')
-    .replace(/, Reduce only\b/, '. It can only make your trade smaller');
+    .replace(/, Reduce only\b/, '. It can only make your trade smaller')
+    .replace(LOOK_ON_DESK, LOOK_FROM_HOME);
 
 /** The coins most people know, the largest first. The rest follow by what is traded in a day. */
 const BIG = [

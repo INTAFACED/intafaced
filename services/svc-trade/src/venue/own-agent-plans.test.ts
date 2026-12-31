@@ -70,6 +70,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
   let store: InMemoryPlanStore;
   let allowances: InMemoryAllowanceStore;
   let actions: InMemoryPreparedActionStore;
+  let tradingDoor: UserVenueDoor;
   let venue: () => Promise<UserVenue>;
   let paused: () => boolean;
   let clock: Date;
@@ -120,7 +121,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     });
     own(subA, { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') });
     actions = new InMemoryPreparedActionStore();
-    const door = new UserVenueDoor({
+    const door = (tradingDoor = new UserVenueDoor({
       connect: async () =>
         new Proxy(await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000, fetch: askDirectly(server) }), {
           get(target, prop, receiver) {
@@ -146,7 +147,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
       now: () => clock,
       recoverSigner: signedHere.recover,
-    });
+    }));
     venue = () => door.venue();
     store = new InMemoryPlanStore();
     allowances = new InMemoryAllowanceStore();
@@ -173,6 +174,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
       v = await trading.submit(person, AGENT, v.allowanceId, v.next.actionKey, await sign(v.next.prepared));
     expect(v.status).toBe('active');
     plans = new OwnAgentPlans({
+      door: tradingDoor,
       store,
       events: store,
       trading,
@@ -365,7 +367,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
 describe('SqlPlanStore (shared test postgres)', () => {
   // Catches: two passes both writing one plan, so one order goes out twice: only the real table holds the revision check.
   it('keeps one plan an agent, lets one writer win, holds a running plan, and keeps an event once', async () => {
-    const db = await createTradeDatabase(process.env.TEST_DATABASE_URL!);
+    const db = await createTradeDatabase();
     try {
       const store = new SqlPlanStore(db.sql);
       const at = new Date('2026-12-13T02:00:00Z');
@@ -393,6 +395,8 @@ describe('SqlPlanStore (shared test postgres)', () => {
       ]);
       expect([one, two].filter(Boolean)).toHaveLength(1);
       expect(await store.due(at)).toHaveLength(1);
+      expect((await store.runningFor(USER)).map((plan) => plan.agentId)).toEqual([AGENT]);
+      expect(await store.runningFor(uuid('97b'))).toEqual([]);
       expect(await store.due(new Date(at.getTime() - 1))).toEqual([]);
       expect(await store.put({ ...made, planId: uuid('97a') })).toBeNull();
       const event = { userId: USER, agentId: AGENT, key: 'refused:x', kind: 'refused', detail: { code: 'c' }, at } as const;

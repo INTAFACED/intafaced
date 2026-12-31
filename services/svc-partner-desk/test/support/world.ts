@@ -122,7 +122,7 @@ export class World {
     const steps = [performance.now()];
     const databaseUrl = inject('postgresUrl').replace(/\/postgres$/, `/${name}`);
     const database = async (): Promise<number> => {
-      const admin = postgres(inject('postgresUrl'), { max: 1 });
+      const admin = postgres(inject('postgresUrl'), { infer: true, max: 1 });
       await admin.unsafe(`CREATE DATABASE ${name} TEMPLATE ${inject('migratedDatabase')}`);
       await admin.end();
       return performance.now();
@@ -135,7 +135,7 @@ export class World {
     });
     // Both at once: what the venue took is what it took longer.
     steps.push(migrated, Math.max(migrated, performance.now()));
-    const sql = postgres(databaseUrl, { max: 4, onnotice: () => undefined });
+    const sql = postgres(databaseUrl, { infer: true, max: 4, onnotice: () => undefined });
     const world = new World(venue.process, venue.url, databaseUrl, sql, settings, realDefaults);
     await world.give(world.builder, '1000');
     // A service that refuses its settings leaves no venue and no database behind.
@@ -247,7 +247,7 @@ export class World {
     await until('the service to ask for the time', async () => over() || (await asked()), { good: (is) => is, everyMs: 10 });
   }
   /** One more connection to the same database. Whoever opens it ends it. */
-  connection = (): postgres.Sql => postgres(this.databaseUrl, { max: 1, onnotice: () => undefined });
+  connection = (): postgres.Sql => postgres(this.databaseUrl, { infer: true, max: 1, onnotice: () => undefined });
   give = (address: string, value: string) => call(this.venueUrl, 'POST', '/_fake/user', { address, value });
   addRewards = (address: string, addRewards: string) => call(this.venueUrl, 'POST', '/_fake/user', { address, addRewards });
   fill = (oid: string | null, size: string) => call(this.venueUrl, 'POST', '/_fake/fill', { oid: Number(oid), size });
@@ -346,7 +346,7 @@ export class World {
     await this.venue.kill();
     await this.sql.end();
     // One database per world, and none of them stays: hundreds of runs would fill the disk.
-    const admin = postgres(inject('postgresUrl'), { max: 1, onnotice: () => undefined });
+    const admin = postgres(inject('postgresUrl'), { infer: true, max: 1, onnotice: () => undefined });
     await admin.unsafe(`DROP DATABASE IF EXISTS ${new URL(this.databaseUrl).pathname.slice(1)} WITH (FORCE)`);
     await admin.end();
     if (lies.length > 0) throw new Error(`"NOTHING WAS SENT" WAS SAID, AND IT IS THERE: ${lies.join(', ')}`);

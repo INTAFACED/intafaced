@@ -2,9 +2,24 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RealFunding } from '@intafaced/address-reader';
 import { ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
+import { venueClientOrderId, withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
 import type { RealHistory } from './engine.js';
-import { a, BTC, f, market, money, person, positionOf, send, world, type Person, type World } from './practice.testkit.js';
+import {
+  a,
+  BTC,
+  f,
+  fillsOf,
+  market,
+  money,
+  openOf,
+  order,
+  person,
+  positionOf,
+  send,
+  world,
+  type Person,
+  type World,
+} from './practice.testkit.js';
 import { ratesOfMany, type RatesByMarket } from './rates.js';
 
 const HOUR = Date.parse('2026-12-22T11:00:00Z');
@@ -77,6 +92,14 @@ function forgetsTerms(w: World): void {
 }
 
 describe('an owed hour counts as owed from the hour on', () => {
+  it('dates funding history at the earliest unpaid hour until the rate arrives', async () => {
+    const w = await owing('cross');
+    w.now = HOUR + 100;
+    const read = () => w.venue.fundingPayments(ann.account, new Date(0));
+    expect((await read()).reportedAt?.getTime()).toBe(HOUR);
+    await publish(w, '0.0001');
+    expect((await read()).reportedAt?.getTime()).toBeGreaterThan(HOUR);
+  });
   // Catches: somebody who trades with, or takes out, what they already owe, because its published rate isn't read yet.
   it('is in what the account is worth and in what may leave it, before it is paid and by the same amount after', async () => {
     const w = await owing('cross');
@@ -180,6 +203,55 @@ describe('an owed hour counts as owed from the hour on', () => {
     ]);
     expect(await entriesOf(w, 'covered:after:%')).toEqual([`covered:after:funding:${BTC}:${HOUR} 0.003`]);
     expect(await money(w, ann), 'the margin of the open position is all there is').toBe(f((await positionOf(w, ann, 'HYPE-PERP'))!.margin));
+  });
+
+  /**
+   * 0.1 BTC bought and sold at 100,000 leaves 9,991 dollars. The hour between is expected to bring 50, and then brings less. All 9,991 are taken
+   * out, so what is done next stands on those 50 dollars alone.
+   */
+  async function leavesOnlyAnHour(): Promise<World> {
+    const w = world();
+    open.push(w);
+    live(w, '100000', '-0.005');
+    expect(await send(w, ann, market('buy', { amount: '0.1', price: '101000' }))).toMatchObject({ accepted: true });
+    w.now = HOUR - 60;
+    live(w, '100000', '-0.005');
+    w.now = HOUR;
+    w.venue.tick();
+    expect(await send(w, ann, closes('0.1', '99000'))).toMatchObject({ accepted: true });
+    expect(await send(w, ann, takesOut('9991'))).toMatchObject({ accepted: true });
+    expect([await money(w, ann), f((await summary(w)).free!)]).toEqual(['0', '50']);
+    return w;
+  }
+
+  // Catches: an order that fills although the hour it stood on brought less than its margin. The hour brings 5 dollars, and 0.005 BTC need 25.
+  it('cancels an order that waits when the hour behind it brings too little, and nothing else happens', async () => {
+    const w = await leavesOnlyAnHour();
+    const waits = order('buy', { amount: '0.005', price: '99000' });
+    expect(await send(w, ann, waits)).toMatchObject({ accepted: true });
+    // 495 dollars at 20 times.
+    expect(f((await summary(w)).free!)).toBe('25.25');
+    await publish(w, '-0.0005');
+    expect([await money(w, ann), await openOf(w, ann)]).toMatchObject(['5', [{ status: 'open' }]]);
+    live(w, '99000');
+    expect(await openOf(w, ann)).toEqual([]);
+    expect([await money(w, ann), await positionOf(w, ann), (await fillsOf(w, ann)).length]).toEqual(['5', null, 2]);
+    const { value } = await w.venue.orderByClientId(ann.account, venueClientOrderId('practice', waits.clientOrderKey));
+    expect(value).toMatchObject({ status: 'canceled', cancelReason: 'margin', filled: ZERO });
+  });
+
+  // Catches: a trade that goes on without any money behind it, or a debt that stays. 0.005 BTC cost a fee of 0.225, the hour brings 0.5, and a fall
+  // by 100 takes another 0.5: 0.225 below zero, where 6.24375 would have to be.
+  it('closes a trade the hour behind it can’t carry, and covers what is below zero', async () => {
+    const w = await leavesOnlyAnHour();
+    expect(await send(w, ann, market('buy', { amount: '0.005', price: '101000' }))).toMatchObject({ accepted: true });
+    await publish(w, '-0.00005');
+    expect(await money(w, ann)).toBe('0.275');
+    live(w, '99900');
+    expect([await money(w, ann), await positionOf(w, ann)]).toEqual(['0', null]);
+    const [last] = (await fillsOf(w, ann)).slice(-1);
+    expect(last && [f(last.price), f(last.amount), f(last.venueFee)]).toEqual(['99900', '0.005', '0']);
+    expect((await entriesOf(w, 'covered:%')).map((entry) => entry.split(' ')[1])).toEqual(['0.225']);
   });
 
   // Catches: a part of an isolated position that is closed meanwhile, and an hour that then empties what is left of its margin.

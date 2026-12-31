@@ -1,6 +1,6 @@
 /** One look at a public account, and the three answers it gives. The same look in, the same answers out. */
 import { dangersOf } from '../../../customer/src/next/live/risk/dangers';
-import type { WorstDayMove } from '../../../customer/src/next/base/worst-day';
+import { sharedOf, type WorstDayMove } from '../../../customer/src/next/base/worst-day';
 import type { Reading } from '../../../customer/src/next/night';
 import { RUN_BY_OTHERS, SUB_ACCOUNTS, factsOf } from '../../../customer/src/next/night/facts';
 import { judge } from '../../../customer/src/next/night/judge';
@@ -56,6 +56,7 @@ export function tell(
     const row = rowsByCoin.get(shortName(p.coin));
     const mark = reading.look.mark(p.coin) ?? (p.size > 0n ? div(p.value, p.size) : 0n);
     const size = text(p.size);
+    const money = reading.look.market(p.coin)?.money ?? 'USDC';
     const covers = row?.covers ?? '0';
     const hasStop = row?.stop !== null && row?.stop !== undefined;
     const stop =
@@ -84,6 +85,7 @@ export function tell(
       profit: p.marginOwn ? '0' : text(p.profit),
       share: '0',
       margin: text(p.margin),
+      ...(money === 'USDC' ? {} : { dollar: money }),
       leverage: String(p.leverage),
       marginMode: p.marginOwn ? 'isolated' : 'cross',
       liquidation: p.forcedClose === null ? null : text(p.forcedClose),
@@ -98,11 +100,16 @@ export function tell(
   const equityRaw = equityOf(reading.account);
   const { marginMode } = reading.account.terms;
   const listOf = (coin: string): string => (coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '');
+  // One balance: what a trade with money of its own set aside from it is no other trade's to lose. One that counts in another dollar took nothing from it.
+  const shared = sharedOf(
+    equityRaw === null ? null : text(equityRaw),
+    positions.filter(({ dollar }) => dollar === undefined),
+  );
   const backingEquity: Record<MarketId, string | null> = {};
   for (const p of openIn(reading.account)) {
     const market = symbolOf(p.coin);
     if (marginMode === 'one for all') {
-      backingEquity[market] = equityRaw === null ? null : text(equityRaw);
+      backingEquity[market] = shared;
     } else if (marginMode === 'by list') {
       const place = reading.account.places.find((x) => x.list === listOf(p.coin));
       backingEquity[market] = place ? text(place.equity) : null;

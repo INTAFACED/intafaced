@@ -1,0 +1,145 @@
+/** TEST figures. What goes on beside the account, and the verdict with it. */
+import { expect, it } from 'vitest';
+import { walkBeside } from '../live/also';
+import type { Known } from '../plug';
+import type { AloneRun } from '../plug/alone';
+import type { WalletOrder } from '../plug/from-wallet';
+import type { PayItem } from '../plug/pay';
+import type { Walk } from '../plug/waits';
+import { alsoOf, alsoWords, bareIdea, ideasMost } from './also';
+import { answerQuestion, sentence, type Question } from './command/questions';
+
+const read = <T>(value: T): Known<T> => ({ is: 'known', value, at: 1 });
+const run = (some: Partial<AloneRun> = {}): AloneRun =>
+  ({
+    id: 'r1',
+    state: 'running',
+    closing: false,
+    leaving: false,
+    holds: [],
+    limits: { open: '500', times: '1', day: '10', total: '20' },
+    made: { today: '0', total: '0', worth: '500', at: 1 },
+    ...some,
+  }) as AloneRun;
+const most = (some: Partial<AloneRun>) => ideasMost(alsoOf({ runs: read([run(some)]) }));
+const GO: Walk = { is: 'go', words: 'You can go', line: 'Your auto-sell is hit first.', fix: null };
+
+// Catches: "your trades can lose about $31" while an idea beside them may lose $10 more today (30 Dec 2026).
+it('says what an idea can still lose before it stops itself, and never less than it can', () => {
+  expect(most({})).toBe('10');
+  expect(most({ made: { today: '-4', total: '-4', worth: '496', at: 1 } })).toBe('6');
+  // a gain of today is no room for a larger loss, and the limit for all of it can be the nearer one
+  expect(most({ made: { today: '7', total: '7', worth: '507', at: 1 } })).toBe('10');
+  expect(most({ made: { today: '0', total: '-17', worth: '483', at: 1 } })).toBe('3');
+  expect(most({ made: { today: '-12', total: '-12', worth: '488', at: 1 } })).toBe('0');
+  expect(most({ made: null })).toBe('10');
+});
+it('counts one that is over by its stop, and says nothing where nothing protects what it holds', () => {
+  const held = { side: 'long', size: '1', coin: 'TEST', stop: { at: '9', loss: '2.5' } } as const;
+  expect(most({ state: 'over', holds: [held] })).toBe('2.5');
+  expect(most({ state: 'over', holds: [held, { ...held, stop: null }] })).toBe(null);
+  expect(most({ state: 'over', closing: true, holds: null })).toBe(null);
+  expect(alsoOf({ runs: read([run({ state: 'over' }), run({ state: 'waiting' })]) }).ideas).toEqual([]);
+});
+it('names what goes on by itself, and what could not be read', () => {
+  const all = alsoOf({
+    runs: read([run()]),
+    orders: read([
+      { id: 'o', state: 'waits' },
+      { id: 'p', state: 'traded' },
+    ] as WalletOrder[]),
+    pays: read([
+      { id: 'a', kind: 'repeat', way: 'out', state: 'runs', final: false },
+      { id: 'b', kind: 'repeat', way: 'in', state: 'runs', final: false },
+    ] as PayItem[]),
+  });
+  expect(alsoWords(all)).toBe('Your idea, an order from your wallet and a repeated payment go on by themselves.');
+  expect(alsoWords(alsoOf({ runs: read([run()]) }))).toBe('Your idea goes on by itself.');
+  expect(alsoWords(alsoOf({ runs: read([]), orders: { is: 'unknown', why: '' } }))).toBe(
+    'Your orders from your wallet can’t be read right now.',
+  );
+  expect(alsoWords(alsoOf({}))).toBe('');
+});
+// Catches: "Your idea goes on by itself." after Freeze everything, while its trade waited for the wallet (beta, 31 Dec 2026).
+it('says of a stopped idea what is still open, and never that it goes on', () => {
+  const held = { side: 'long', size: '1', coin: 'TEST', stop: { at: '9', loss: '2.5' } } as const;
+  const over = { state: 'over', holds: [held] } as const;
+  const words = (...some: Partial<AloneRun>[]) => alsoWords(alsoOf({ runs: read(some.map(run)) }));
+  const ended = { until: 1, over: true, renews: true };
+  expect(words({ ...over, needsThem: true })).toBe('Your idea is stopped, and only your wallet can close its open trade.');
+  expect(words(over)).toBe('Your idea is stopped, and its trade is still open.');
+  expect(words({ ...over, closing: true })).toBe('Your idea is stopped, and still closes what it holds.');
+  // An order that has no answer may still open something, so that comes before what it holds.
+  expect(words({ ...over, leaving: true, needsThem: true })).toBe('Your idea is stopped, and its last order has no answer yet.');
+  expect(words({ holds: [held], permission: ended })).toBe('Your idea opens nothing until you let it go on.');
+  expect(words({ permission: { ...ended, over: false } })).toBe('Your idea goes on by itself.');
+  expect(words({}, { ...over, needsThem: true })).toBe(
+    'One of your ideas goes on by itself. One of your ideas is stopped, and only your wallet can close its open trade.',
+  );
+  expect(words({ ...over, needsThem: true }, { ...over, needsThem: true })).toBe(
+    '2 of your ideas are stopped, and only your wallet can close their open trades.',
+  );
+  expect(words({ state: 'over' })).toBe('');
+});
+it('counts one whose permission ended by its stop, because it can’t stop itself', () => {
+  const permission = { until: 1, over: true, renews: true };
+  const held = { side: 'long', size: '1', coin: 'TEST', stop: { at: '9', loss: '12.5' } } as const;
+  expect(most({ permission, holds: [held] })).toBe('12.5');
+  expect(most({ permission, holds: [{ ...held, stop: null }] })).toBe(null);
+  expect(most({ permission: { ...permission, over: false }, holds: [held] })).toBe('10');
+});
+// Catches: "You can go" beside an idea whose trade nothing protects, or that nobody could read.
+it('gives no all-clear past an idea that is bare, unread or still on its way', () => {
+  const held = { side: 'long', size: '1', coin: 'TEST', stop: null } as const;
+  const bare = alsoOf({ runs: read([run({ holds: [held] })]) });
+  expect(bareIdea(bare)?.coin).toBe('TEST');
+  expect(walkBeside(GO, bare)).toMatchObject({ is: 'not yet', line: 'Your idea holds TEST, and nothing protects it.' });
+  expect(walkBeside(GO, alsoOf({ runs: { is: 'unknown', why: '' } }))).toMatchObject({ is: 'cant tell' });
+  expect(walkBeside(GO, alsoOf({ runs: { is: 'loading' } }))).toBeUndefined();
+  expect(walkBeside(GO, alsoOf({ runs: read([run()]) }))).toBe(GO);
+  const first: Walk = { ...GO, is: 'not yet', line: 'BTC has no auto-sell.' };
+  expect(walkBeside(first, bare)).toBe(first);
+});
+// Catches: "You can go" and "Yes" past an idea whose trade didn't answer just now. Its account is counted here and nowhere else.
+it('takes what an idea holds for unread and never for nothing, while it runs and after it is over', () => {
+  for (const some of [{ holds: null }, { state: 'over', holds: null }, { state: 'over', closing: true, holds: null }] as const) {
+    const also = alsoOf({ runs: read([run(some)]) });
+    expect(also.unread).toEqual(['What your idea holds']);
+    expect(walkBeside(GO, also)).toMatchObject({ is: 'cant tell', line: 'What your idea holds can’t be read right now.' });
+    const said = answerQuestion({ intent: 'safety', de: false, direct: true } as Question, {
+      now: 1,
+      positions: [],
+      orders: [],
+      clearBook: true,
+      also,
+    });
+    expect(said.is).toBe('cant tell');
+  }
+  // One that never began has nothing to read.
+  expect(alsoOf({ runs: read([run({ state: 'waiting', holds: null })]) }).unread).toEqual([]);
+});
+// Catches: "am i safe" answered "I can’t tell. 1 sub-account holds money" for somebody whose idea has $500 (main, 30 Dec 2026).
+it('says beside an all-clear what an idea can still lose, and takes it back where nobody knows', () => {
+  const ask = (runs: Known<readonly AloneRun[]>, de = false) => {
+    const said = answerQuestion({ intent: 'safety', de, direct: true } as Question, {
+      now: 1,
+      positions: [],
+      orders: [],
+      clearBook: true,
+      also: alsoOf({ runs }),
+    });
+    return [said.is, sentence(said)];
+  };
+  expect(ask(read([run()]))).toEqual([
+    'yes',
+    'Yes. Your idea can lose about $10.00 more today. You have no open trades or orders right now.',
+  ]);
+  expect(ask(read([run()]), true)[1]).toContain('deine Idee kann heute noch etwa 10,00 USD verlieren'.slice(1));
+  expect(ask(read([]))).toEqual(['yes', 'Yes. You have no open trades or orders right now.']);
+  expect(ask({ is: 'unknown', why: '' })).toEqual([
+    'cant tell',
+    'I can’t tell from the current account data. What your ideas trade can’t be read right now.',
+  ]);
+  const held = { side: 'long', size: '1', coin: 'TEST', stop: null } as const;
+  expect(ask(read([run({ holds: [held] })]))[0]).toBe('no');
+});

@@ -14,6 +14,7 @@ import { sure } from '@intafaced/feature-kit';
 
 const env = readEnv();
 const sql = postgres(env.DATABASE_URL, {
+  infer: true,
   max: env.DATABASE_POOL_MAX,
   ssl: env.DATABASE_SSL ? 'require' : false,
   connection: { application_name: env.SERVICE_NAME, statement_timeout: 15_000, idle_in_transaction_session_timeout: 60_000 },

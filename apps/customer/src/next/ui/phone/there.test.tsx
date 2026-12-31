@@ -5,6 +5,7 @@ import { expect, it } from 'vitest';
 import { still } from '../../base/known.ts';
 import type { Account, Holding, Live, Market, Order, Plug, Position, Quote } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
+import type { Gap } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { makeSpot, There, ThereActs, ThereSays } from './there.tsx';
 
@@ -151,4 +152,45 @@ it('counts an order that opens a trade before that price, and only once it fills
   expect(at('0.69')).toContain('fills on the way, and the exchange closes it by force at 0.7405.');
   expect(at('0.78')).not.toContain('Everything you’d have');
   act(() => root.unmount());
+});
+
+// Catches: while the wallet or Spending couldn't be read, "Everything you’d have" counted the trading account alone and didn't say so (#19365).
+it('tells everything they’d have only while all of it is read', () => {
+  const a = partial<Asset>({ id: 'ETH', symbol: 'ETH', main: 'ETH/USDC' }),
+    spot = makeSpot();
+  spot.set('99');
+  const says = (account: Partial<Account>, gaps: readonly Gap[] = []) => {
+    const box = document.createElement('div'),
+      root = createRoot(box),
+      quote = live(partial<Quote>({ mark: '100' }));
+    const plug = partial<Plug>({
+      markets: live([]),
+      quote: () => quote,
+      positions: live([]),
+      orders: live([]),
+      account: live(partial<Account>(account)),
+      holdings: live([partial<Holding>({ asset: 'ETH', where: 'trading', amount: '1', value: '100', price: '100' })]),
+      money: partial<NonNullable<Plug['money']>>({ gaps: live(gaps) }),
+      candles: () => ({ ...still<never>({ is: 'loading' }), older: async () => false }),
+    });
+    try {
+      act(() =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug })}>
+            <There a={a} market={null} spot={spot} />
+            <i>
+              <ThereSays a={a} market={null} spot={spot} />
+            </i>
+          </HouseIs.Provider>,
+        ),
+      );
+      return [box.querySelector('.t-big')!.textContent, box.querySelector(':scope > i')!.textContent];
+    } finally {
+      act(() => root.unmount());
+    }
+  };
+  expect(says({ equity: '400', everything: '600' })).toEqual(['Everything you’d have$599.00−$1.00', '−$1.00 · $599.00']);
+  expect(says({ equity: '400' })).toEqual(['Everything you’d have–−$1.00', '−$1.00']);
+  const wallet = partial<Gap>({ id: 'wallet-base', words: 'Your wallet on Base couldn’t be read' });
+  expect(says({ equity: '400', everything: '600' }, [wallet])).toEqual(['Everything you’d have–−$1.00', '−$1.00']);
 });

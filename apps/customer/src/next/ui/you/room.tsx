@@ -10,14 +10,17 @@ import type { Act } from '../columns/trail.ts';
 import { Title } from '../glass/parts.tsx';
 import { Pane } from '../glass/pool.tsx';
 import { Stage, type RoomProps } from '../glass/stage.tsx';
+import { Begin } from './begin.tsx';
 import { Mark } from './bits.tsx';
 import { Closing } from './closing.tsx';
 import { AccountForm } from './form.tsx';
+import { Friend, HandOver, Helping, IfOpen, isKept, KeptRoom, State } from './kept/index.tsx';
 import { Letter, Letters } from './letters.tsx';
 import { News } from './news.tsx';
 import { Acting, In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
 import { Telling } from './telling.tsx';
 import { midway, titleOfAct } from './words.ts';
+import './mark.css';
 import './you.css';
 
 export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
@@ -30,7 +33,16 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
     act = last?.k === 'account' ? last.act : undefined,
     security = useKnown(act?.do === 'remove way in' ? person?.security : undefined),
     title = act ? titleOfAct(act, security) : 'What happened',
-    go = (to: Act): void => house.open('home', 0, '', { k: 'account', act: to });
+    go = (to: Act): void => house.open('home', 0, '', { k: 'account', act: to }),
+    kept = useKnown(usePlug().protected?.here) === true && !outside && isKept(act);
+  if (kept && act)
+    return (
+      <div className="you room kept">
+        <Guard>
+          <KeptRoom act={act} shut={shut} go={go} />
+        </Guard>
+      </div>
+    );
   return (
     <>
       <div className={outside ? 'you room out' : 'you room'}>
@@ -41,7 +53,9 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
               <Outside />
             ) : (
               <>
-                <Safe go={go} />
+                <Safe go={go}>
+                  <State go={go} />
+                </Safe>
                 <Stranger />
               </>
             )}
@@ -78,6 +92,9 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
                 <Pane className="y-acting" label="Who may act for you">
                   <Title more={<span className="dim">can’t take money out</span>}>Who may act for you</Title>
                   <div className="list">
+                    <button type="button" className="press quiet small" onClick={() => go({ do: 'keys' })}>
+                      Keys and your AI
+                    </button>
                     <Acting go={go} />
                   </div>
                 </Pane>
@@ -112,6 +129,23 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
                     <Letters go={go} />
                   ) : act.do === 'letter' ? (
                     <Letter id={act.id ?? ''} go={go} />
+                  ) : act.do === 'dollars' ? (
+                    <Begin />
+                  ) : isKept(act) ? (
+                    // Once it is open the whole room is its own.
+                    <IfOpen>{null}</IfOpen>
+                  ) : act.do === 'help friend' ? (
+                    <IfOpen>
+                      <Friend id={act.id} phone={false} />
+                    </IfOpen>
+                  ) : act.do === 'hand over' ? (
+                    <IfOpen>
+                      <HandOver id={act.id} phone={false} go={go} />
+                    </IfOpen>
+                  ) : act.do === 'helped' ? (
+                    <IfOpen>
+                      <Helping id={act.id} phone={false} go={go} />
+                    </IfOpen>
                   ) : act.do === 'close account' ? (
                     <Closing back={shut} go={go} />
                   ) : (

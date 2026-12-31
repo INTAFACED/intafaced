@@ -76,7 +76,7 @@ describe('what another process wrote is told at the next look, on Postgres', () 
   beforeAll(async () => {
     const url = resolveTestDatabaseUrl(undefined, 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test');
     db = await createTestDatabase({ service: 'identity', url, migrations });
-    other = postgres(db.url, { max: 1, onnotice: () => undefined });
+    other = postgres(db.url, { infer: true, max: 1, onnotice: () => undefined });
     await other`INSERT INTO identity.users (id, handle, email, password_hash) VALUES (${USER}, 'mara', 'mara@example.com', 'x')`;
   });
   afterAll(async () => {

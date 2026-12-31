@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AlertList } from '../../features/notifications/screen/notify-api';
 import type { Known, Market, Quote } from '../plug';
+import { earlierAlerts } from './alert-refresh';
 import { createAlerts, type AlertsDeps } from './alerts';
 import { cell } from './cell';
 import type { Answer, Store } from './store';
@@ -124,6 +125,22 @@ function world(rows: PriceAlert[] = [row()]) {
 beforeEach(() => void vi.useFakeTimers({ now: Date.parse(T0) }));
 
 describe('an alert while our service has not answered', () => {
+  // Catches: a crossing between the press and the answer showing a false pause with an undo.
+  it.each(['fired', 'expired', 'cancelled', 'active', 'stopped'] as const)(
+    'reports a pause only for a stopped alert, including after a lost response (%s)',
+    async (status) => {
+      for (const lost of [false, true]) {
+        const page = world();
+        const result = page.alerts.pause(ID, true);
+        const alert = row({ status });
+        page.state.rows = [alert];
+        await page.asked[0]!.answer(lost ? SILENT : { ok: true, data: { alert } });
+        const answer = await result;
+        if (status === 'stopped') expect(answer).toEqual({ done: true });
+        else expect(answer).toHaveProperty('refused');
+      }
+    },
+  );
   // Catches: a dragged alert that jumps back to its old price until the list was read again, or one that says it watches at a price nobody has saved
   // yet, on which a person relies (#19375). No type knows when an answer comes.
   it('stands where it was let go, says that it is being saved, and stays there once it is', async () => {
@@ -248,5 +265,68 @@ describe('an alert while our service has not answered', () => {
     await kept.asked[0]!.answer(FULL);
     expect(await stays).toHaveProperty('refused');
     expect(kept.shows()).toEqual(['95000 watching']);
+  });
+});
+
+describe('an earlier server read for price alerts', () => {
+  function watching(rows = [row()]) {
+    const user = plain<string | null>('ann');
+    const kept = plain<Answer<AlertList>>({ value: listOf(rows), at: 1 });
+    const prices = cell<Record<string, Pick<Quote, 'mark'>>>();
+    const mark = (value: string) => prices.set({ is: 'known', at: Date.now(), value: { 'BTC-PERP': { mark: value } } });
+    const refresh = vi.fn();
+    const hints = earlierAlerts(kept, user, prices, refresh);
+    const change = vi.fn();
+    const leave = hints.watch(change);
+    return { kept, user, prices, mark, refresh, hints, leave, change };
+  }
+
+  it('one shared read after the sweep, even on a choppy crossing, and no client-side change to what rang', () => {
+    const { mark, change, hints, leave, refresh, kept } = watching();
+    const last = hints.watch(change);
+    mark('94000');
+    mark('95000');
+    mark('94999');
+    mark('96000');
+    leave();
+    vi.advanceTimersByTime(3000);
+    expect(refresh).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1000);
+    expect(refresh).toHaveBeenCalledExactlyOnceWith('ann');
+    expect(change).not.toHaveBeenCalled();
+    expect(hints.read()).toBe(kept.read());
+    mark('97000');
+    vi.advanceTimersByTime(10000);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    last();
+  });
+
+  it('a downward crossing counts from equality, with no hint from a stale or first price', () => {
+    const { prices, mark, leave, refresh } = watching([row({ direction: 'below', condition: 'crossing_down' })]);
+    mark('95100');
+    prices.set({ is: 'old', at: 1, value: { 'BTC-PERP': { mark: '94000' } } });
+    mark('94000');
+    mark('95000');
+    vi.advanceTimersByTime(5000);
+    expect(refresh).not.toHaveBeenCalled();
+    mark('94999.99');
+    vi.advanceTimersByTime(5000);
+    expect(refresh).toHaveBeenCalledExactlyOnceWith('ann');
+    leave();
+  });
+
+  it.each(['pause', 'switch', 'leave'])('drops the request on %s', (why) => {
+    const { kept, user, mark, refresh, leave } = watching();
+    mark('90000');
+    mark('95000');
+    if (why === 'switch') {
+      user.set('ben');
+      user.set('ann');
+    }
+    if (why === 'pause') kept.set({ value: listOf([row({ status: 'stopped' })]), at: 2 });
+    if (why === 'leave') leave();
+    vi.advanceTimersByTime(5000);
+    expect(refresh).not.toHaveBeenCalled();
+    if (why !== 'leave') leave();
   });
 });

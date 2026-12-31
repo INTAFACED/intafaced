@@ -289,18 +289,22 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     const row = [...store.rows.values()][0]!;
     expect(
       (
-        await spot.sendAsAgent(row, {
-          kind: 'place_order',
-          symbol: SYM,
-          side: 'buy',
-          type: 'limit',
-          amount: a('1'),
-          price: a('110'),
-          timeInForce: 'IOC',
-          reduceOnly: false,
-          clientOrderKey: venueAlgoKey(row, 0),
-          builderFee: null,
-        })
+        await spot.sendAsAgent(
+          row,
+          {
+            kind: 'place_order',
+            symbol: SYM,
+            side: 'buy',
+            type: 'limit',
+            amount: a('1'),
+            price: a('110'),
+            timeInForce: 'IOC',
+            reduceOnly: false,
+            clientOrderKey: venueAlgoKey(row, 0),
+            builderFee: null,
+          },
+          { decide: () => door.byItself.decide(USER, { sender: 'order_in_parts', id: row.id }, async () => true) },
+        )
       ).kind,
     ).toBe('done');
     expect(await algo.get(person, made.id)).toMatchObject({ nextSliceIndex: 0, childrenEmitted: 1, filledQty: '1' });
@@ -330,13 +334,13 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     const made = await algo.create(person, twap(), 'DE');
     const send = spot.sendAsAgent.bind(spot);
     let crashed = false;
-    spot.sendAsAgent = async (row, intent) => {
+    spot.sendAsAgent = async (row, intent, opts) => {
       if (!crashed) {
         crashed = true;
         expect((await store.get(USER, made.id))?.status).toBe('sending');
         throw new Error('simulated worker crash after claim, before signing');
       }
-      return send(row, intent);
+      return send(row, intent, opts);
     };
     expect(await algo.tick()).toEqual({ sent: 0 });
     expect(await algo.get(person, made.id)).toMatchObject({ status: 'sending', state: 'live', childrenEmitted: 0, filledQty: '0' });
@@ -347,25 +351,44 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     expect(await algo.tick()).toEqual({ sent: 0 });
   });
 
-  it('a cancel while a slice is sending holds in cancelling until that slice settles, then sends no further slices', async () => {
+  // Catches: a part that is sent although its order was called off before that part was signed.
+  it('a cancel while a slice is made ready holds in cancelling, and neither that slice nor a later one is sent', async () => {
     await approveAgent();
     await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('5'), price: a('104'), timeInForce: 'GTC' });
     const made = await algo.create(person, twap(), 'DE');
     const send = spot.sendAsAgent.bind(spot);
-    spot.sendAsAgent = async (row, intent) => {
+    spot.sendAsAgent = async (row, intent, opts) => {
       expect(await refusedWith(algo.amend(person, made.id, { totalQty: a('2') }))).toEqual({ code: 'trade.algo_bad_state' });
       expect(await algo.cancel(person, made.id)).toMatchObject({ status: 'cancelling', state: 'canceled' });
       expect(await algo.cancel(person, made.id)).toMatchObject({ status: 'cancelling', state: 'canceled' });
-      return send(row, intent);
+      return send(row, intent, opts);
     };
     expect(await algo.tick()).toEqual({ sent: 1 });
     expect(await algo.get(person, made.id)).toMatchObject({
       status: 'cancelled',
       state: 'canceled',
       nextSliceIndex: 1,
-      childrenEmitted: 1,
-      filledQty: '1',
+      childrenEmitted: 0,
+      filledQty: '0',
     });
+    clock += 5 * MINUTE;
+    expect(await algo.tick()).toEqual({ sent: 0 });
+    expect(await algo.get(person, made.id)).toMatchObject({ status: 'cancelled', childrenEmitted: 0, filledQty: '0' });
+  });
+
+  // Catches: a slice that had left before the cancel, forgotten in what the order bought.
+  it('a cancel right after a slice was signed holds in cancelling until that slice settles, then sends no further slices', async () => {
+    await approveAgent();
+    await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('5'), price: a('104'), timeInForce: 'GTC' });
+    const made = await algo.create(person, twap(), 'DE');
+    const send = spot.sendAsAgent.bind(spot);
+    spot.sendAsAgent = async (row, intent, opts) => {
+      const answer = await send(row, intent, opts);
+      expect(await algo.cancel(person, made.id)).toMatchObject({ status: 'cancelling', state: 'canceled' });
+      return answer;
+    };
+    expect(await algo.tick()).toEqual({ sent: 1 });
+    expect(await algo.get(person, made.id)).toMatchObject({ status: 'cancelled', nextSliceIndex: 1, childrenEmitted: 1, filledQty: '1' });
     clock += 5 * MINUTE;
     expect(await algo.tick()).toEqual({ sent: 0 });
     expect(await algo.get(person, made.id)).toMatchObject({ status: 'cancelled', childrenEmitted: 1, filledQty: '1' });
@@ -376,9 +399,9 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('5'), price: a('104'), timeInForce: 'GTC' });
     const made = await algo.create(person, twap(), 'DE');
     const send = spot.sendAsAgent.bind(spot);
-    spot.sendAsAgent = async (row, intent) => {
+    spot.sendAsAgent = async (row, intent, opts) => {
       await algo.applySelfFreeze(USER);
-      return send(row, intent);
+      return send(row, intent, opts);
     };
     expect(await algo.tick()).toEqual({ sent: 1 });
     expect(await algo.get(person, made.id)).toMatchObject({ status: 'cancelled', failure: 'account_frozen' });

@@ -213,6 +213,42 @@ export const en = {
   'notify.wallet.received.title': 'Money received',
   'notify.wallet.received.title_test': 'Money received',
   'notify.wallet.received.body': '{amount} {asset} to your wallet.',
+  'notify.protocol.protected_account.payment_asked.title': 'A payment above an account’s limits is waiting',
+  'notify.protocol.protected_account.payment_asked.body':
+    'Somebody holding the main key of protected account {account} asked for a payment above its limits. It can go out from {from}. If it wasn’t the owner, the main key can stop it before then. If somebody else has that key too, its friends have to claim the account before then: from that moment nothing leaves.',
+  'notify.protocol.protected_account.leave_asked.title': 'Somebody asked to end the protection of an account',
+  'notify.protocol.protected_account.leave_asked.body':
+    'Somebody holding the main key of protected account {account} asked to hand everything in it to another address, without limits, friends or an heir. It can happen from {from}. If it wasn’t the owner, the main key can stop it before then. If somebody else has that key too, its friends have to claim the account before then: from that moment nothing leaves.',
+  'notify.protocol.protected_account.change_asked.title': 'A change to a protected account is waiting',
+  'notify.protocol.protected_account.change_asked.body':
+    'Somebody holding the main key of protected account {account} asked to change its limits, friends, heir or main key. It can happen from {from}. If it wasn’t the owner, the main key can stop it before then. If somebody else has that key too, its friends have to claim the account before then: from that moment nothing changes.',
+  'notify.protocol.protected_account.daily_changed.title': 'The everyday wallet of an account was changed',
+  'notify.protocol.protected_account.daily_changed.body':
+    'Protected account {account} has another everyday wallet now, or none. An everyday wallet can pay within the account’s limits. If it wasn’t the owner, the main key can take it away and lower the limits, and both count at once.',
+  'notify.protocol.protected_account.owner_named.title': 'Somebody asked to take over an account',
+  'notify.protocol.protected_account.owner_named.body':
+    'A new main key was named for protected account {account}. It can take the account from {from}. If it is a mistake or a theft, the main key it has now can stop it before then.',
+  'notify.protocol.protected_account.owner_overruled.title': 'Friends are taking an account over',
+  'notify.protocol.protected_account.owner_overruled.body':
+    'So many friends of protected account {account} named a new main key that the one it has now can’t stop them alone. The new key can take the account from {from}. Until then nothing leaves it. If this is wrong, the main key can stop it before then, but only together with so many friends that the others are too few: open the account to see how many.',
+  'notify.protocol.protected_account.claim_stopped.title': 'The friends were stopped',
+  'notify.protocol.protected_account.claim_stopped.body':
+    'The main key of protected account {account} stopped its friends. Until {from} nothing leaves the account. If the main key is stolen, more friends have to sign for the new key before then: only enough of them together can overrule it. If all is well, there is nothing to do.',
+  'notify.protocol.protected_account.owner_changed.title': 'An account has a new main key',
+  'notify.protocol.protected_account.owner_changed.body':
+    'Protected account {account} has a new main key. The old keys can’t do anything there any more, and all that was asked for before is void. If friends or an heir took it over, its limits, friends, heir and everyday wallet from before are gone, and only what the new owner sets counts.',
+  'notify.protocol.protected_account.heir_waits.title': 'The heir has come forward',
+  'notify.protocol.protected_account.heir_waits.body':
+    'The heir of protected account {account} asked for it after a long silence. They can take it from {from}. Any use of the main key before then stops this.',
+  'notify.protocol.protected_account.silence.title': 'An account hasn’t heard from its owner for a long time',
+  'notify.protocol.protected_account.silence.body':
+    'The main key of protected account {account} has been silent for a long time. From {from} its heir may come forward. If the owner uses the main key once, the silence starts anew.',
+  'notify.protocol.protected_account.unfollowed.title': 'Warnings about an account are off',
+  'notify.protocol.protected_account.unfollowed.body':
+    'You no longer get warnings about protected account {account}. If you didn’t switch them off, somebody else is in your INTAFACED account: change your password and switch the warnings on again.',
+  'notify.protocol.protected_account.left_out.title': 'An account doesn’t name you any more',
+  'notify.protocol.protected_account.left_out.body':
+    'The protected account {address} names no key and no wallet of yours that we know, so you get no more warnings about it. If it isn’t yours, there is nothing to do. If it is, open “Protect your money” in your account on the device with its main key and press “My main key is on this device”. Without that key, give this address under “I lost my main key”.',
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':
     'This week’s realised profit on your venue account is {profit} {asset}, as the venue reports it, past your target of {target} {asset}. Your {share}% share, {amount} {asset}, is ready to withdraw to your cold wallet {address}. Open it to sign, or close it and nothing moves.',
@@ -227,10 +263,77 @@ export const en = {
     'Nothing goes into your {coin} trade by itself any more. What was added stays in it, and you can still add margin yourself.',
   'notify.trade.auto_top_up.ended.body_unanswered':
     'Nothing goes into your {coin} trade by itself any more. The exchange never confirmed the last top-up, so look at the margin of that trade. You can still add margin yourself.',
+  'notify.trade.strategy_run.ended.title': '“{name}” has stopped trading',
+  // Without an ending nobody could say what is still open, and so it stands in every message from before. `closing`: a trade of it is. `closed`: nothing is.
+  'notify.trade.strategy_run.ended.body_daily_loss':
+    'What you let it lose in one day is used up, or its next trade could have lost more than was left. Look at it to see whether anything is still open.',
+  'notify.trade.strategy_run.ended.body_daily_loss_closing':
+    'What you let it lose in one day is used up, or its next trade could have lost more than was left. What it held is being closed.',
+  'notify.trade.strategy_run.ended.body_daily_loss_closed':
+    'What you let it lose in one day is used up, or its next trade could have lost more than was left. Nothing of it is open.',
+  'notify.trade.strategy_run.ended.body_total_loss':
+    'What you let it lose in total is used up, or its next trade could have lost more than was left. Look at it to see whether anything is still open.',
+  'notify.trade.strategy_run.ended.body_total_loss_closing':
+    'What you let it lose in total is used up, or its next trade could have lost more than was left. What it held is being closed.',
+  'notify.trade.strategy_run.ended.body_total_loss_closed':
+    'What you let it lose in total is used up, or its next trade could have lost more than was left. Nothing of it is open.',
+  'notify.trade.strategy_run.ended.body_person_daily_loss':
+    'You reached your own loss limit for the day, so everything that trades for you by itself stopped. Look at this one to see whether anything of it is still open. You can start it again once the new day begins.',
+  'notify.trade.strategy_run.ended.body_person_daily_loss_closing':
+    'You reached your own loss limit for the day, so everything that trades for you by itself stopped. What this one held is being closed. You can start it again once the new day begins.',
+  'notify.trade.strategy_run.ended.body_person_daily_loss_closed':
+    'You reached your own loss limit for the day, so everything that trades for you by itself stopped. Nothing of this one is open. You can start it again once the new day begins.',
+  'notify.trade.strategy_run.ended.body_unprotected':
+    'Its trade stood without a stop, so it has to be closed. Look at it to see whether anything is still open.',
+  'notify.trade.strategy_run.ended.body_unprotected_closing':
+    'Its trade stood without a stop, so it is being closed. Look at it to see what it made.',
+  'notify.trade.strategy_run.ended.body_unprotected_closed':
+    'Its trade stood without a stop, so it was closed. Look at it to see what it made.',
+  'notify.trade.strategy_run.ended.body_strategy_failed':
+    'It gave no answer for several candles in a row. Look at it to see whether anything is still open. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_strategy_failed_closing':
+    'It gave no answer for several candles in a row. What it held is being closed. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_strategy_failed_closed':
+    'It gave no answer for several candles in a row. Nothing of it is open. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_day_unread':
+    'For some minutes nobody could say what it made today, so nobody knew whether a daily limit was reached. Look at it to see whether anything is still open. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_day_unread_closing':
+    'For some minutes nobody could say what it made today, so nobody knew whether a daily limit was reached. What it held is being closed. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_day_unread_closed':
+    'For some minutes nobody could say what it made today, so nobody knew whether a daily limit was reached. Nothing of it is open. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_end_time':
+    'The time you chose has arrived, so it opens nothing more. Look at it to see whether anything is still open.',
+  'notify.trade.strategy_run.ended.body_end_time_closing':
+    'The time you chose has arrived, so it opens nothing more. What it held is being closed.',
+  'notify.trade.strategy_run.ended.body_end_time_closed':
+    'The time you chose has arrived, so it opens nothing more. Nothing of it is open.',
+  'notify.trade.strategy_run.ended.body_service_away':
+    'We couldn’t run it for a day, so it doesn’t go on by itself. Look at it to see whether anything is still open. We’re sorry. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_service_away_closing':
+    'We couldn’t run it for a day, so it doesn’t go on by itself. What it held is being closed. We’re sorry. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_service_away_closed':
+    'We couldn’t run it for a day, so it doesn’t go on by itself. Nothing of it is open. We’re sorry. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_attempts_exhausted':
+    'It had to be started again too often. Look at it to see whether anything is still open. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_attempts_exhausted_closing':
+    'It had to be started again too often. What it held is being closed. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_attempts_exhausted_closed':
+    'It had to be started again too often. Nothing of it is open. You can start it again when you like.',
+  'notify.trade.strategy_run.permission.title_soon': '“{name}” needs your yes to go on',
+  'notify.trade.strategy_run.permission.body_soon':
+    'It may trade for you for two more weeks at most. One signature and it goes on. Without it, it opens nothing after that, and an open trade keeps its stop.',
+  'notify.trade.strategy_run.permission.title_last_day': '“{name}” may trade for one more day',
+  'notify.trade.strategy_run.permission.body_last_day':
+    'One signature and it goes on. Without it, it opens nothing after that, and an open trade keeps its stop.',
+  'notify.trade.strategy_run.permission.title_over': '“{name}” waits for you',
+  'notify.trade.strategy_run.permission.body_over':
+    'Its permission to trade has run out, so it opens and closes nothing now. An open trade keeps its stop. One signature and it goes on.',
   'notify.trade.urgent.forced_close.title': '{coin} is near liquidation',
-  'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. That would cost you ${cost}.',
+  'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. Getting there would cost you ${cost}.',
   'notify.trade.urgent.forced_close.body_liquidation_most': '{coin} is {distancePct}% from liquidation. That would cost you up to ${cost}.',
   'notify.trade.urgent.forced_close.body_unread': '{coin} is {distancePct}% from liquidation.',
+  'notify.trade.urgent.forced_close.body_at_most': '{coin} is at its liquidation price. That would cost you up to ${cost}.',
+  'notify.trade.urgent.forced_close.body_at': '{coin} is at its liquidation price.',
   'notify.trade.urgent.no_stop.title': '{coin} has no auto-sell',
   'notify.trade.urgent.no_stop.title_long': '{coin} has no auto-sell',
   'notify.trade.urgent.no_stop.title_short': '{coin} has no auto-close',
@@ -303,6 +406,10 @@ export const en = {
   'notify.agents.approval.requested.body': 'It waits for your approval. Nothing runs until you approve it.',
   'notify.agents.run.completed.title': 'Your agent run finished',
   'notify.agents.run.completed.body': 'Open the agent to see what it did.',
+  'notify.follow.look.answered.title': 'Your answer about a trader is ready',
+  'notify.follow.look.answered.body': 'See what following them would have left you.',
+  'notify.follow.look.failed.title': 'A trader couldn’t be read',
+  'notify.follow.look.failed.body': 'Their past didn’t come through this time. You can ask again.',
   'notify.pay.request_created.title': 'Payment request',
   'notify.pay.request_created.body': '{payeeHandle} asked you for {amount} {assetId}.',
   'notify.pay.request_paid.title': 'Request paid',
@@ -311,6 +418,9 @@ export const en = {
   'notify.pay.transfer_received.body': 'You received {amount} {assetId}.',
   'notify.pay.transfer_sent.title': 'Payment sent',
   'notify.pay.transfer_sent.body': 'You sent {amount} {assetId}.',
+  'notify.bank.bill_new_payee.title': 'New bill of {amount} {assetId}',
+  'notify.bank.bill_new_payee.body':
+    '“{name}” is set up, and you’ve never paid them before. The money leaves on {leavesAt} (UTC) at the earliest. If this wasn’t you, cancel the bill and freeze your account.',
   'notify.trade.recurring_buy_suspended.title': 'Recurring buy paused: not enough {asset}',
   'notify.trade.recurring_buy_suspended.body':
     'Your recurring buy needed {amount} {asset} and your venue account had {free} {asset} free, so nothing was bought. It resumes by itself once the funds arrive.',
@@ -386,6 +496,8 @@ export const en = {
   'error.generic': 'Something went wrong. Try again.',
   'error.custodyLayerOff': 'INTAFACED does not hold customer money, so this money movement is not offered. Nothing was moved.',
   'error.network': 'No connection. Check your network.',
+  'error.unavailable': 'This is not available right now.',
+  'error.unanswered': 'No clear answer came back. It may have gone through: check that before you try again.',
   'error.notFound': 'We could not find that.',
   'error.unauthorized': 'Sign in to continue.',
   'error.forbidden': 'You do not have access to this.',

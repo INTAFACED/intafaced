@@ -1,12 +1,14 @@
+import { dayIn } from '../../base/day';
 import { worstDayFromBars, type DailyPriceBar } from '../../base/worst-day';
 import { describe, expect, it, vi } from 'vitest';
 import { encodeCompactMarketDays, type MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
 import type { Candle, Known, Market, MarketId, Position, Quote, Trade } from '../../plug';
 import { cell } from '../cell';
 import { asKnown } from '../market';
-import { derive, type Answer } from '../store';
+import { derive, type Answer, type Get } from '../store';
 import type { Untold } from '../trades-of';
 import { createMarkets } from './index';
+import * as said from './said';
 import { DAY, decodeMarketDaysAnswer, HOUR, type Pasts } from './pasts';
 
 const TODAY = Date.UTC(2026, 11, 24);
@@ -70,10 +72,13 @@ function shelf(
     slices: { read: (): Answer<Pasts['slices']> => ({ value: lines, at: NOW }), watch: () => () => undefined },
     candles: () => cell<readonly Candle[]>({ is: 'unknown', why: 'No candles.' }),
     year: () => ({ read: (): Answer<readonly DailyPriceBar[]> => ({ value: year, at: NOW }), watch: () => () => undefined }),
+    person: cell<string>(known('first')),
+    whose: (get: Get) => valueOf(get(reads.person)),
     positions: cell<readonly Position[]>(known([])),
     trades: cell<readonly Trade[]>(known([])),
     untold: cell<readonly Untold[]>(known([])),
     sold: cell<Readonly<Record<MarketId, string | null>>>(known({})),
+    words: { read: () => said, watch: () => () => undefined },
     now: () => NOW,
   };
   return { reads, part: () => createMarkets(reads) };
@@ -95,6 +100,28 @@ describe('the whole market at once', () => {
     expect(read(kept)).toMatchObject({ week: '0.1', month: '0.07843' });
     expect(read({ ...kept, weekAgo: week })).toMatchObject({ week: '0.25', month: '0.07843' });
     expect(read({ ...kept, firstDay: new Date(TODAY - 39 * DAY).toISOString() })).toMatchObject({ month: '0.1' });
+  });
+
+  // Catches: a share that shows +8.2% since New York closed with the × of its 24 hours beside it (#19892).
+  it('measures a day against a usual one by the move that is shown beside it', () => {
+    const closes = Array.from({ length: 40 }, (_, i) => (i % 2 ? '102' : '100'));
+    const closed = (at: string) => ({ sinceClose: { at: Date.parse(at), move: '-0.082' } });
+    const { part } = shelf(
+      [market('NVDA-PERP', { group: 'stock' }), market('AMD-PERP', { group: 'stock' }), market('BTC-PERP')],
+      {
+        'NVDA-PERP': quote('110', closed('2026-12-23T21:00:00Z')),
+        // read at a close long ago: every list shows the 24 hours then
+        'AMD-PERP': quote('110', closed('2026-12-18T21:00:00Z')),
+        'BTC-PERP': quote('110'),
+      },
+      { 'NVDA-PERP': days(closes), 'AMD-PERP': days(closes), 'BTC-PERP': days(closes) },
+    );
+    const { rows } = valueOf(part().board.read());
+    expect(['NVDA', 'AMD', 'BTC'].map((id) => [dayIn(rows[id], NOW).move, rows[id]?.usual, rows[id]?.times])).toEqual([
+      ['-0.082', '0.02', '4.1'],
+      ['0.03', '0.02', '1.5'],
+      ['0.03', '0.02', '1.5'],
+    ]);
   });
 
   // Catches: what comes in right after a board was made is never seen, because nothing asks again when its time has passed.
@@ -331,6 +358,24 @@ describe('finding a market', () => {
   });
 });
 
+// Catches: what a thing is, and the words people say for it, missing for good because the list stood before their file came (#19851).
+it('says what a thing is, and finds it by what people call it, as soon as the words are here', () => {
+  const { reads } = shelf([market('BTC-PERP')], { 'BTC-PERP': quote('2') });
+  let [here, tell]: [typeof said | null, () => void] = [null, () => undefined];
+  const words = { read: () => here, watch: (onChange: () => void) => ((tell = onChange), () => undefined) };
+  const part = createMarkets({ ...reads, words });
+  const heard = vi.fn();
+  const stop = part.assets.watch(heard);
+  expect(valueOf(part.assets.read())[0]).toMatchObject({ id: 'BTC', name: 'Bitcoin', about: null });
+  expect([part.find('bitcoin').length, part.find('xbt').length]).toEqual([1, 0]);
+  here = said;
+  tell();
+  expect(heard).toHaveBeenCalled();
+  expect(valueOf(part.assets.read())[0]!.about).toEqual([expect.any(String), expect.any(String)]);
+  expect(part.find('xbt').map((one) => one.asset.id)).toEqual(['BTC']);
+  stop();
+});
+
 // Catches: "Worst day −16.3%" on the page of a coin and 24% for the same coin in the search: one counted to the close, the other to the lowest price.
 it('counts the worst day of a coin’s page where the search counts it, from the close before to the lowest price', () => {
   const year = Array.from({ length: 30 }, (_, i): DailyPriceBar => ({
@@ -412,6 +457,28 @@ describe('what one asset did for a person', () => {
     expect(valueOf(did.read())).not.toHaveProperty('sold');
     reads.positions.set({ is: 'unknown', why: 'Sign in to see it.' });
     expect(part().did('BTC').read()).toEqual({ is: 'unknown', why: 'Sign in to see it.' });
+  });
+
+  // Catches: a market result outlasting the readings it came from.
+  it('the market result follows the portfolio and keeps its value through a refresh', () => {
+    const { reads, part } = shelf(THREE, { 'BTC-PERP': quote('110') });
+    const did = part().did('BTC');
+    const fails = { is: 'unknown', why: 'The exchange isn’t answering right now.' } as const;
+    reads.trades.set(known([trade('724.61')]));
+    expect(valueOf(did.read())?.closed).toBe('724.61');
+    reads.trades.set(fails);
+    expect(did.read()).toMatchObject({ is: 'old', value: { closed: '724.61' } });
+    // The next portfolio has a different sequence of readings.
+    reads.person.set(known('second'));
+    expect(did.read()).toEqual(fails);
+    reads.trades.set({ is: 'loading' });
+    expect(did.read()).toEqual({ is: 'loading' });
+    reads.trades.set(known([trade('1')]));
+    expect(valueOf(did.read())?.closed).toBe('1');
+    // signed out
+    reads.person.set(known(''));
+    reads.trades.set({ is: 'unknown', why: 'Sign in to see it.' });
+    expect(did.read()).toEqual({ is: 'unknown', why: 'Sign in to see it.' });
   });
 
   // Catches: compact marketDays replies losing null days or tiny decimals when decoded on the client.

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import postgres, { type Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { resolveTestDatabaseUrl, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { parseAmount, ZERO } from '@intafaced/ledger-client/money';
 import { SqlRecurringStore } from '../recurring/store.js';
 import { SqlCoolDownStore } from './cool-down-store.js';
@@ -294,9 +294,8 @@ describe('what another process wrote is seen at the next look, on Postgres', () 
   let db: TestDatabase;
   let other: Sql;
   beforeAll(async () => {
-    const url = resolveTestDatabaseUrl(undefined, 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test');
-    db = await createTradeDatabase(url);
-    other = postgres(db.url, { max: 2, onnotice: () => undefined });
+    db = await createTradeDatabase();
+    other = postgres(db.url, { infer: true, max: 2, onnotice: () => undefined });
   });
   afterAll(async () => {
     await other?.end({ timeout: 2 });

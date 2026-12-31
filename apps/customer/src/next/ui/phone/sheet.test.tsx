@@ -2,6 +2,7 @@
 import { act, useInsertionEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi, type Mock, onTestFinished } from 'vitest';
+import { marginStore, pickIn } from '../../base/ticket-terms.ts';
 import { HELD, letSee } from '../../base/first-picture.ts';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
 import { NOT_YET, still } from '../../base/known.ts';
@@ -285,6 +286,63 @@ it('stays open for a tap beside it on its way up, and shuts for one once it stan
   }
 });
 
+// Catches: the second of two quick taps on Buy picking a coin or "25%" that the rising sheet carried past the finger (#19917).
+it('presses nothing for a tap inside it on its way up, and everything once it stands', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const flights: Animation[] = [];
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(() => {
+    const one = partial<Animation>({ currentTime: 0, onfinish: null, cancel() {} });
+    flights.push(one);
+    return one;
+  });
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    close = vi.fn(),
+    land = () => act(() => flights.splice(0).forEach((x) => x.onfinish?.(partial<AnimationPlaybackEvent>({}))));
+  try {
+    act(() =>
+      root.render(
+        <SheetIs
+          sheet={{ id: 1, page: { k: 'add' }, line: null, out: false }}
+          {...{ at: 0, z: 0, top: true, next: null, from: null, close, stay: () => true, gone: () => undefined, under: () => null }}
+        />,
+      ),
+    );
+    const button = box.querySelector<HTMLElement>('.sh-x')!,
+      finger = fingerOn(button),
+      began = vi.fn(),
+      tells = (type: string) => act(() => void button.dispatchEvent(new PointerEvent(type, { bubbles: true })));
+    // A share and a hold already begin as the finger comes down.
+    button.addEventListener('pointerdown', began);
+
+    // The browser sends no click, and gives no field the focus, after a touch that was taken.
+    tells('pointerdown');
+    finger('touchstart', 100);
+    tells('pointerup');
+    expect(finger('touchend', 100)).toBe(true);
+    // A mouse always sends its click. This one came down on the way up and leaves once the sheet stands.
+    tells('pointerdown');
+    land();
+    tells('pointerup');
+    act(() => button.click());
+    expect(began).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+
+    tells('pointerdown');
+    finger('touchstart', 100);
+    tells('pointerup');
+    expect(finger('touchend', 100)).toBe(false);
+    act(() => button.click());
+    expect(began).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
 // Catches: a late sale erasing the review that took its place (#18360). Pure stack tests supply the opener id themselves.
 it.each(['open', 'dismissed'])('keeps the right pages under a sale receipt when the original review is %s', async (state) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -317,7 +375,7 @@ it.each(['open', 'dismissed'])('keeps the right pages under a sale receipt when 
     money = partial<Money>({
       sale: { look: () => sale, review: async () => ({ id: 'TEST', ask, sale, words: 'TEST', until: Date.now() + 60_000 }), send },
     }),
-    plug = partial<Plug>({ markets: NOT_YET, money }),
+    plug = partial<Plug>({ markets: NOT_YET, who: NOT_YET, money }),
     make = (page: Any): StackSheet => ({ id: ++id, page, out: false, line: null }),
     review = make({ k: 'suresell', ask });
   let stack: readonly StackSheet[] = [review];
@@ -865,4 +923,65 @@ it('keeps the leverage and proposed stop when cutting a Loss entry to the safe s
   } finally {
     localStorage.removeItem(ONE_LINE_STORAGE_KEY);
   }
+});
+
+// Catches: starting every phone trade at 5× with a 3% stop, including markets with a different ticket setting.
+it.each([
+  [undefined, '58.8'],
+  ['55', '53.9'],
+] as const)('uses the saved market terms and the ticket stop on the phone at %s', (at, stop) => {
+  let source: Plug;
+  orderSheet(
+    (plug) => {
+      source = plug;
+      const markets = plug.markets.read();
+      if (markets.is !== 'known') throw new Error('No market');
+      pickIn(marginStore(plug), 'SOL-PERP', { leverage: '4', marginMode: 'cross' });
+      Object.assign(plug, {
+        setting: () => live({ leverage: '20', marginMode: 'isolated' }),
+        markets: live([{ ...markets.value[0]!, priceStep: () => '0.1' }]),
+      });
+      return { k: 'trade', market: 'SOL-PERP', id: 'SOL', side: 'long', amount: '600', ...(at ? { at } : {}) };
+    },
+    (box, opened) => {
+      const review = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Review')!;
+      expect(box.querySelector('.f-row [aria-pressed="true"]')?.textContent).toBe('4×');
+      act(() => review.click());
+      act(() => pickIn(marginStore(source), 'SOL-PERP', { leverage: '2', marginMode: 'isolated' }));
+      expect(opened).toMatchObject([
+        {
+          k: 'sure',
+          draft: {
+            kind: at ? 'limit' : 'market',
+            ...(at ? { price: at } : {}),
+            size: { in: 'quote', amount: '600' },
+            leverage: '4',
+            marginMode: 'cross',
+            stop,
+          },
+        },
+      ]);
+    },
+  );
+});
+
+// Catches: a phone that kept saying "checking" after sign-out or a failed account read.
+it.each([
+  ['visitor', 'Sign in to trade.'],
+  ['person', 'Your open trades can’t be read right now.'],
+] as const)('explains why the phone has no open trades to read for a %s', (as, words) => {
+  orderSheet(
+    (plug) => {
+      Object.assign(plug, {
+        who: live<Who>({ as, name: null, blocked: as === 'visitor' ? words : null }),
+        positions: still({ is: 'unknown', why: 'Unavailable' }),
+      });
+      return { k: 'trade', market: 'SOL-PERP', id: 'SOL', side: 'long', amount: '600' };
+    },
+    (box, opened) => {
+      expect(box.textContent).toContain(words);
+      expect(box.textContent).not.toContain('Checking your open trades.');
+      expect(opened).toEqual([]);
+    },
+  );
 });

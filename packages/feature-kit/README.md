@@ -8,5 +8,6 @@ What every feature service does the same way while it runs. A change in here tou
 | `serve.ts`      | `writtenCalls(server, name)`: what comes in and what goes out is checked against its record. A refusal has its name at the top too: `{ "code": "x.y", "error": { "code": "x.y", "message": "..." } }`                                             |
 | `caller.ts`     | Who asks, for a limit per caller. `x-forwarded-for` counts only from the front door, whose address is a setting. Blank: the header is ignored. An IPv6 caller counts by their /64                                                                 |
 | `person-key.ts` | A person's key from `x-<name>-key` or `Authorization`                                                                                                                                                                                             |
+| `signed-in.ts`  | `signedInReader(...)`: which person the front door has signed; a program's key and a part of an account are nobody. `person(...)` gives them or refuses with `<name>.sign_in`                                                                     |
 
 What only tests need is in `feature-test-kit`, so that nothing of it gets into a running image.

@@ -35,6 +35,7 @@ import { snapped } from '../chart/snap';
 import { pressRow } from '../look/walk';
 import { useBusiest } from './busiest';
 import { useGuest } from './TakeOver';
+import './history.css';
 
 const NO_RESULTS: Live<Results> = still({ is: 'unknown', why: '' });
 
@@ -101,7 +102,6 @@ interface TableOf<T> {
 function Table<T>({ source, cols, empty, row }: TableOf<T>) {
   const live = useFeed(source),
     items = val(live),
-    guest = useGuest(),
     [limit, extend] = useState(HISTORY_PAGE);
   useEffect(() => {
     extend(HISTORY_PAGE);
@@ -117,11 +117,8 @@ function Table<T>({ source, cols, empty, row }: TableOf<T>) {
         if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) extend((n) => Math.min(total, n + HISTORY_PAGE));
       }}
     >
-      {/* Nobody is signed in: what anybody may know about these markets stands here, and no word about an account. */}
-      <Buffered of={guest && !items ? EMPTY : live}>
-        {guest && !items ? (
-          <Today />
-        ) : items?.length ? (
+      <Buffered of={live}>
+        {items?.length ? (
           <table>
             <thead>
               <tr>
@@ -152,7 +149,7 @@ function Funding() {
     s = useFeed(p.events),
     items = val(s)?.filter((e) => e.what === 'funding'),
     // What a borrowed account paid isn't read. The rates of the market are anybody's.
-    guest = useGuest() || !!p.borrowed,
+    guest = !!p.borrowed,
     [limit, extend] = useState(HISTORY_PAGE);
   const total = items?.length ?? 0;
   return (
@@ -204,13 +201,13 @@ function Funding() {
   );
 }
 /** The watchlist, then the busiest markets: as many as such a list has room for on a large screen. */
-function useShown() {
+function useShown(rows: number) {
   const own = useFeed(usePlug().watchlist),
     busiest = useBusiest();
-  return { own, ids: [...new Set([...(val(own) ?? []), ...busiest])].slice(0, 12) };
+  return { own, ids: [...new Set([...(val(own) ?? []), ...busiest])].slice(0, rows) };
 }
-function FundingRates() {
-  const { own, ids } = useShown();
+function FundingRates({ rows = 12 }: { rows?: number }) {
+  const { own, ids } = useShown(rows);
   return (
     <Buffered of={own}>
       <table>
@@ -232,8 +229,8 @@ function FundingRates() {
   );
 }
 /** The last day of the watchlist and of the busiest markets, for whoever has no trades here yet. Their funding stands in its own list. */
-function Today() {
-  const { own, ids } = useShown(),
+function Today({ rows = 12 }: { rows?: number }) {
+  const { own, ids } = useShown(rows),
     days = val(useFeed(usePlug().lately ?? NOT_YET));
   return (
     <Buffered of={own}>
@@ -303,11 +300,26 @@ function Fills({ why }: { why?: string }) {
           <td>
             <MarketLink id={r.market} />
           </td>
-          <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
+          <td className={r.side === 'buy' ? 'pos' : 'neg'}>
+            {r.side === 'buy' ? '▲ Buy' : '▼ Sell'}
+            {r.liquidation ? ' · Liquidation' : null}
+          </td>
           <td data-own>{units(r.size)}</td>
           <td>{price(r.price)}</td>
           <td>{r.fee === null ? cash(null) : booked(r.fee)}</td>
-          <td className={tone(r.profit)}>{made(r)}</td>
+          <td className={tone(r.profit)}>
+            {r.liquidation || r.settlementAdjustment !== undefined ? (
+              <>
+                By price {made(r)}
+                {r.settlementAdjustment !== undefined ? (
+                  <span className={tone(r.settlementAdjustment)}> · Collateral adjustment {booked(r.settlementAdjustment, true)}</span>
+                ) : null}
+                <span className={tone(r.brings)}> · Net fill {booked(r.brings, true)}</span>
+              </>
+            ) : (
+              made(r)
+            )}
+          </td>
           <td>
             {day(r.at)} · {clock(r.at)}
           </td>
@@ -359,10 +371,17 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
     </>
   );
 }
-export function Activity({ funding = false, orders = false }: { funding?: boolean; orders?: boolean }) {
+export function Activity({ funding = false, orders = false, rows = 12 }: { funding?: boolean; orders?: boolean; rows?: number }) {
   const p = usePlug(),
     play = usePlayed(),
     [tab, choose] = useState(orders && p.past ? 'Orders' : 'Fills');
+  const guest = useGuest();
+  if (guest && !p.borrowed)
+    return (
+      <div className="scroll historyTable" onClick={pressRow}>
+        {funding ? <FundingRates rows={rows} /> : <Today rows={rows} />}
+      </div>
+    );
   if (funding) return <Funding />;
   if (p.borrowed) return <BorrowedPast of={p.borrowed.before ?? NOT_READ} lent={p.borrowed.address === null} />;
   return (
@@ -380,18 +399,27 @@ export function Activity({ funding = false, orders = false }: { funding?: boolea
           source={p.past}
           empty="No past orders"
           cols={['Market', 'Side', 'Type', 'Price', 'Filled', 'Size', 'Status', 'Time']}
-          row={({ order: r, ended, words, at }) => (
-            <tr key={r.id + at}>
+          row={({ order: r, ended, words: original, why: words = original, at }) => (
+            <tr key={r.id + at} data-order-ref={r.venueId ?? r.id}>
               <td>
                 <MarketLink id={r.market} />
               </td>
               <td>{r.side}</td>
-              <td>{r.kind}</td>
-              <td>{price(r.trigger ?? r.price)}</td>
+              <td>{r.liquidation ? 'liquidation' : r.kind}</td>
+              <td>
+                {r.trigger === null && r.price === null && r.kind === 'market' ? (
+                  <span title="No limit price. See Fills for execution prices.">Market</span>
+                ) : (
+                  price(r.trigger ?? r.price)
+                )}
+              </td>
               <td data-own>{typeof r.filled === 'string' ? units(r.filled) : 'Unknown'}</td>
               <td data-own>{units(r.size)}</td>
-              <td title={words}>{ended}</td>
-              <td>
+              <td title={words || undefined}>
+                {ended}
+                {words && words.toLowerCase() !== ended.toLowerCase() ? <small className="muted"> · {words}</small> : null}
+              </td>
+              <td title={r.venueId ?? r.id}>
                 {day(at)} · {clock(at)}
               </td>
             </tr>

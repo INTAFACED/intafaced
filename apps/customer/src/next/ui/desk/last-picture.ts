@@ -2,6 +2,7 @@
  * The desk as it stands now, for the first moment of the next visit (`frame/last.ts`). It becomes a picture, so nothing in it can be pressed or read by the
  * app. What is about to be decided is never in it: while a review, a window or a question is open there is none, and the ticket has no figure.
  */
+import { seen } from '../../base/rest';
 import { photo } from '../../base/photo';
 import { clockTime, dayDate } from '../../base/shared';
 import { sign } from '../../frame/sign';
@@ -34,6 +35,15 @@ export function stands(desk: HTMLElement): boolean {
   );
 }
 
+/** Takes the words that are like this out of a copy, and leaves room as wide as they were, so that nothing moves up. */
+export function blanked(copy: Element, like: RegExp): void {
+  const words = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+  while (words.nextNode()) {
+    const one = words.currentNode;
+    if (like.test(one.nodeValue ?? '')) one.nodeValue = one.nodeValue!.replace(/\S/g, '\u2007');
+  }
+}
+
 /** How old figures look on the desk, and nothing that could be taken for one of now. */
 export function asOld(copy: HTMLElement, at: number): void {
   for (const one of copy.querySelectorAll(FLOATS)) one.remove();
@@ -43,18 +53,13 @@ export function asOld(copy: HTMLElement, at: number): void {
   for (const one of copy.querySelectorAll('input')) one.removeAttribute('value');
   for (const ticket of copy.querySelectorAll('.box')) {
     if (!takesOrders(ticket)) continue;
-    const words = document.createTreeWalker(ticket, NodeFilter.SHOW_TEXT);
-    // Room as wide as the figure was, so nothing moves up.
-    while (words.nextNode()) {
-      const one = words.currentNode;
-      if (/\d/.test(one.nodeValue ?? '')) one.nodeValue = one.nodeValue!.replace(/\S/g, '\u2007');
-    }
+    blanked(ticket, /\d/);
     for (const one of ticket.querySelectorAll('[placeholder]')) one.removeAttribute('placeholder');
   }
   const foot = copy.querySelector('.foot'),
     said = foot?.querySelector('.sayAll');
   foot?.classList.add('waking');
-  if (said) said.textContent = `As of ${dayDate(at)}, ${clockTime(at)} · opening the desk…`;
+  if (said) said.textContent = `${asOf(at)} · opening the desk…`;
 }
 
 /** How much is written where somebody sees it. A list goes on far below its edge, and those rows come late. */
@@ -68,20 +73,64 @@ export function wordsOf(box: Element): number {
   }
   return n;
 }
+/** In shares of the window. */
+export const share = (x: number, y: number, w: number, h: number): Shown['foot'] => [
+  x / innerWidth,
+  y / innerHeight,
+  w / innerWidth,
+  h / innerHeight,
+];
+export function placeOf(one: Element): Shown['foot'] {
+  const { x, y, width, height } = one.getBoundingClientRect();
+  return share(x, y, width, height);
+}
+/** What only opens something, and in which part of the page it stands. `frame/last.ts` finds the live one by it, and the test holds them alike. */
+export const nameOf = (one: HTMLElement): string =>
+  `${one.dataset['goes']} ${one.closest('[aria-label]:not([data-goes])')?.getAttribute('aria-label') ?? ''}`;
+/** Everything that takes a press, and what lies over the page with room beside its buttons. */
+const PRESSED = '[data-goes],button,a,input,select,textarea,[role=slider],.dock';
+/** Where a press leads that only opens something, and where one begins that does more: that one is never carried over to the live page. */
+export function pressesOf(room: HTMLElement): NonNullable<Shown['presses']> {
+  return [...room.querySelectorAll<HTMLElement>(PRESSED)].flatMap((one) => {
+    let { left, top, right, bottom } = one.getBoundingClientRect();
+    const within = (by: { left: number; top: number; right: number; bottom: number }): void => {
+      left = Math.max(left, by.left);
+      top = Math.max(top, by.top);
+      right = Math.min(right, by.right);
+      bottom = Math.min(bottom, by.bottom);
+    };
+    within({ left: 0, top: 0, right: innerWidth, bottom: innerHeight });
+    // A row of a list that is pushed up lies under its edge.
+    for (let up = one.parentElement; up && up !== room && right > left && bottom > top; up = up.parentElement)
+      if (!/^(visible)?$/.test(getComputedStyle(up).overflow)) within(up.getBoundingClientRect());
+    // The search's own field is the search.
+    if (right - left < 1 || bottom - top < 1 || one.matches('label[data-goes] input')) return [];
+    const [x, y, w, h] = share(left, top, right - left, bottom - top).map((n) => Math.round(n * 1e4) / 1e4) as [
+      number,
+      number,
+      number,
+      number,
+    ];
+    // What asks something of them isn't in the picture.
+    return [one.dataset['goes'] && !one.closest('.needs.warm') ? [x, y, w, h, nameOf(one)] : [x, y, w, h]];
+  });
+}
+export const asOf = (at: number): string => `As of ${dayDate(at)}, ${clockTime(at)}`;
 export async function take(user: string | null, market: string): Promise<(Omit<Shown, 'in'> & { readonly picture: Blob }) | null> {
   const desk = document.querySelector<HTMLElement>('#root .summit');
-  if (!desk?.offsetWidth || !stands(desk)) return null;
+  if (!desk?.offsetWidth || !seen(desk) || !stands(desk)) return null;
   const at = Date.now(),
-    place = (one: Element): Shown['foot'] => {
-      const { x, y, width, height } = one.getBoundingClientRect();
-      return [x / innerWidth, y / innerHeight, width / innerWidth, height / innerHeight];
-    },
     boxes = [...desk.querySelectorAll<HTMLElement>('.box:not([hidden])')]
       .filter((one) => !takesOrders(one))
-      .map((one) => ({ is: one.dataset['box'] ?? '', at: place(one), words: wordsOf(one) })),
-    foot = place(desk.querySelector('.foot')!),
+      .map((one) => ({
+        is: `.box:not([hidden])[data-box="${CSS.escape(one.dataset['box'] ?? '')}"]`,
+        at: placeOf(one),
+        words: wordsOf(one),
+      })),
+    foot = placeOf(desk.querySelector('.foot')!),
+    presses = pressesOf(desk),
     is = sign(user);
   const picture = await photo(desk, (copy) => asOld(copy, at));
   // The desk went on being arranged meanwhile.
-  return is === sign(user) ? { at, sign: is, market, boxes, foot, picture } : null;
+  return is === sign(user) ? { at, sign: is, market, boxes, foot, presses, picture } : null;
 }

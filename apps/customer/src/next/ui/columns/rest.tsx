@@ -20,6 +20,11 @@ export const sinceWhen = (now: Known<unknown>): string | null =>
       : `${day(now.at)}, ${hour(now.at)}`;
 
 const COMES = /still being read$/;
+/** What is still being asked for, in one sentence without its full stop. */
+export const stillComes = (coming: readonly string[]): string =>
+  coming.length === 1 && COMES.test(coming[0]!)
+    ? coming[0]!
+    : `Still reading ${coming.length === 1 ? 'one more list' : `${coming.length} more lists`}`;
 /** `seen`: what stands in the list where it can't answer yet. */
 export function Rest({ of, seen }: { of: Live<Activity>; seen?: Known<{ readonly gaps: readonly string[] }> }): JSX.Element | null {
   const now = useLive(of),
@@ -31,9 +36,7 @@ export function Rest({ of, seen }: { of: Live<Activity>; seen?: Known<{ readonly
     names = [...coming, ...gaps],
     waits = !('value' in now) && here ? 'Reading the newest.' : null,
     words = coming.length
-      ? coming.length === 1 && COMES.test(coming[0]!)
-        ? `${coming[0]}.`
-        : `Still reading ${coming.length === 1 ? 'one more list' : `${coming.length} more lists`}.`
+      ? `${stillComes(coming)}.`
       : (waits ?? (gaps.length === 1 ? `${gaps[0]}.` : gaps.length ? `${gaps.length} things this list can’t tell.` : null));
   if (!from && !words) return null;
   // one that says all of it has nothing to open

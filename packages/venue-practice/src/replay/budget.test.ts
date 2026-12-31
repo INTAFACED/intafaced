@@ -438,6 +438,44 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
     expect(manager.stats().running).toBe(0);
   });
 
+  // Catches: ten minutes that nobody asked for read as if somebody waited, and somebody who then asks for them left waiting behind everybody.
+  it('what nobody waits for is looked up ahead, and is read as theirs once somebody comes for it', async () => {
+    const [bars, turns] = [sampleCandles(), Array<string>()];
+    const goes: (() => void)[] = [];
+    const reads: ReplayAddressReads = {
+      fills: vi.fn(async (_address, turn, opts) => {
+        turns.push(turn ?? 'none');
+        await new Promise<void>((resolve, reject) => {
+          goes.push(resolve);
+          opts?.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+        });
+        return { fromMs: null, lines: sampleFills(['BTC']) };
+      }),
+      account: vi.fn(async () => EMPTY_ACCOUNT),
+      funding: vi.fn(async () => []),
+      marginMoves: vi.fn(async () => []),
+      record: vi.fn(async () => SAMPLE_RECORD),
+      role: vi.fn(async () => ({ is: 'account' as const })),
+      volume: vi.fn(async () => new Map()),
+    };
+    const history = {
+      candles: vi.fn(async () => bars),
+      candlesSoFar: vi.fn(async () => ({ rows: bars, wholeToMs: NOW_MS })),
+      wideBook: () => Promise.reject(new Error('unused')),
+      fundingHistory: async () => [],
+    };
+    const manager = new ReplayManager({ now: () => NOW_MS, listedCoins: () => COINS, reads, history, bookOf: () => null, nobody: 'lent' });
+    const lent = manager.fromAddress('lent', { address: addressOf(1) });
+    await vi.waitFor(() => expect(turns).toEqual(['ahead']));
+    const visitor = manager.fromAddress('visitor:a', { address: addressOf(1) });
+    await vi.waitFor(() => expect(turns).toEqual(['ahead', 'replay']));
+    for (const go of goes) go();
+    // Both have it, by one reading.
+    expect([(await lent).ok, (await visitor).ok]).toEqual([true, true]);
+    expect(turns).toHaveLength(2);
+    expect(manager.stats()).toMatchObject({ running: 0, waiting: 0, cached: 1 });
+  });
+
   // Catches: older drops double-fetching 2,000 fills via fillsByTime+fills, internal aborts falsely saying "Lookup was cancelled.", or 10-position whales scanning unbounded candidate bursts.
   it('avoids double-fetching fills, separates internal aborts from cancels, and bounds multi-market candle bursts', async () => {
     const bars = sampleCandles();

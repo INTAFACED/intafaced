@@ -49,29 +49,39 @@ interface Heard {
   readonly worth: readonly number[];
 }
 
-/** Every sum the page shows, with the second. */
-function sumsOf(heard: Heard, way: Omit<Way, 'there'>, sent: boolean) {
+/** Of every sum the page shows: the highest, the lowest and the last one. */
+interface Shown {
+  readonly most: number;
+  readonly least: number;
+  readonly last: number;
+}
+const LIES = (id: 'trading' | 'wallet', n: number, worth?: number): Lying => ({
+  id,
+  where: id,
+  coins: [{ asset: 'USDC', amount: String(n) }],
+  ...(worth === undefined ? {} : { worth: String(worth) }),
+});
+function sumsOf(heard: Heard, way: Omit<Way, 'there'>, sent: boolean): Shown {
   const once = createOnce();
-  const sums: { t: number; sum: number }[] = [];
+  let [most, least, last] = [-Infinity, Infinity, NaN];
+  const [flies, there, unsaid]: Way[][] = [[{ ...way }], [{ ...way, there: true }], sent ? [{ ...way, unsaid: true }] : []];
+  // what a place says is written down again only when it says something else
+  let [trading, wallet] = [LIES('trading', heard.trading[0]!, heard.worth[0]!), LIES('wallet', heard.wallet[0]!)];
   let clock = 0;
   // `vi.setSystemTime` makes several dates for each of the many thousand moments, and nothing here asks for more than the time
   Date.now = () => clock;
   TICKS.forEach((t, i) => {
     const [inTrading, inWallet, said, worth] = [heard.trading[i]!, heard.wallet[i]!, heard.list[i]!, heard.worth[i]!];
     clock = 1_800_000_000_000 + t * 1000;
-    const lies = (id: 'trading' | 'wallet', n: number): Lying => ({
-      id,
-      where: id,
-      coins: [{ asset: 'USDC', amount: String(n) }],
-      ...(id === 'trading' ? { worth: String(worth) } : {}),
-    });
-    const unsaid: Way[] = sent && t >= -1 ? [{ ...way, unsaid: true }] : [];
-    const ways = said === null ? unsaid : [{ ...way, ...(said === true ? { there: true as const } : {}) }];
-    const between = once('ann', [lies('trading', inTrading), lies('wallet', inWallet)], { value: ways, at: Date.now() });
-    const flies = 'value' in between ? between.value.reduce((sum, one) => sum + Number(one.amount), 0) : 0;
-    sums.push({ t, sum: between.apart ? sums.at(-1)!.sum : worth + inWallet + flies });
+    if (i > 0 && (inTrading !== heard.trading[i - 1] || worth !== heard.worth[i - 1])) trading = LIES('trading', inTrading, worth);
+    if (i > 0 && inWallet !== heard.wallet[i - 1]) wallet = LIES('wallet', inWallet);
+    const ways = said === true ? there! : said === 'flies' ? flies! : t >= -1 ? unsaid! : [];
+    const between = once('ann', [trading, wallet], { value: ways, at: Date.now() });
+    const away = 'value' in between ? between.value.reduce((sum, one) => sum + Number(one.amount), 0) : 0;
+    if (!between.apart) last = worth + inWallet + away;
+    [most, least] = [Math.max(most, last), Math.min(least, last)];
   });
-  return sums;
+  return { most, least, last };
 }
 
 /**
@@ -86,7 +96,7 @@ function showing(truth: Truth, way: Omit<Way, 'there'>) {
     list: remembered((from) => readEvery(truth.list, 15, from)),
     worth: remembered((from) => readEvery(makes, 2, from)),
   };
-  const known = new Map<string, ReturnType<typeof sumsOf>>();
+  const known = new Map<string, Shown>();
   return (phase: { trading: number; wallet: number; list: number; worth?: number }) => {
     const trading = reads.trading(phase.trading);
     const [wallet, list] = [reads.wallet(phase.wallet), reads.list(phase.list)];
@@ -108,6 +118,7 @@ function remembered<T>(of: (from: number) => readonly T[]) {
   };
 }
 
+// Below, `expect` is only asked for a way the reads fall that doesn't hold, and then it says which: asking takes longer than the comparison itself.
 describe('money on its way is counted once', () => {
   const out: Omit<Way, 'there'> = { id: '1', from: 'trading', to: 'wallet', asset: 'USDC', amount: '99', takes: '100' };
   const into: Omit<Way, 'there'> = { id: '2', from: 'wallet', to: 'trading', asset: 'USDC', amount: '100', takes: '100' };
@@ -122,14 +133,18 @@ describe('money on its way is counted once', () => {
   ] as const)('%s, however the reads fall', (_, truth, way, end) => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const shown = showing(truth, way);
+    let ways = 0;
     for (let trading = -20; trading > -22; trading -= 0.5)
       for (let wallet = -20; wallet > -30; wallet--)
         for (let list = -20; list > -35; list--) {
-          const sums = shown({ trading, wallet, list });
+          const { most, last } = shown({ trading, wallet, list });
+          ways += 1;
+          if (most <= 10_000 && last === end) continue;
           const phase = JSON.stringify({ trading, wallet, list });
-          expect(Math.max(...sums.map((one) => one.sum)), phase).toBeLessThanOrEqual(10_000);
-          expect(sums.at(-1)!.sum, phase).toBe(end);
+          expect(most, phase).toBeLessThanOrEqual(10_000);
+          expect(last, phase).toBe(end);
         }
+    expect(ways).toBe(600);
   });
 
   // Catches: a withdrawal of $300 missing from the total for ten seconds, and the month that began $300 lower for as long.
@@ -142,14 +157,18 @@ describe('money on its way is counted once', () => {
   ] as const)('%s is never missing where this browser sent it', (_, truth, way, least) => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const shown = showing({ ...truth, sent: true }, way);
+    let ways = 0;
     for (let trading = -20; trading > -22; trading -= 0.5)
       for (let wallet = -20; wallet > -30; wallet--)
         for (let list = -20; list > -35; list--) {
-          const sums = shown({ trading, wallet, list }).map((one) => one.sum);
+          const { most, least: lowest } = shown({ trading, wallet, list });
+          ways += 1;
+          if (most <= 10_000 && lowest >= least) continue;
           const phase = JSON.stringify({ trading, wallet, list });
-          expect(Math.max(...sums), phase).toBeLessThanOrEqual(10_000);
-          expect(Math.min(...sums), phase).toBeGreaterThanOrEqual(least);
+          expect(most, phase).toBeLessThanOrEqual(10_000);
+          expect(lowest, phase).toBeGreaterThanOrEqual(least);
         }
+    expect(ways).toBe(600);
   });
 
   // Catches: the total $260 lower for half a second, between the read of trading's worth and the read of its cash.
@@ -159,15 +178,19 @@ describe('money on its way is counted once', () => {
   ] as const)('%s, while trading’s two reads come one after the other and trades go on', (_, truth, way, least) => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const shown = showing({ ...truth, sent: true }, way);
+    let ways = 0;
     for (let trading = -20; trading > -22; trading -= 0.5)
       for (let worth = -20; worth > -22; worth -= 0.5)
         for (let wallet = -20; wallet > -30; wallet -= 3) {
-          const sums = shown({ trading, wallet, list: -20, worth });
-          const phase = JSON.stringify({ trading, worth, wallet });
+          const { most, least: lowest } = shown({ trading, wallet, list: -20, worth });
+          ways += 1;
           // its open trades make and lose up to 9 dollars
-          expect(Math.max(...sums.map((one) => one.sum)), phase).toBeLessThanOrEqual(10_009);
-          expect(Math.min(...sums.map((one) => one.sum)), phase).toBeGreaterThanOrEqual(least - 9);
+          if (most <= 10_009 && lowest >= least - 9) continue;
+          const phase = JSON.stringify({ trading, worth, wallet });
+          expect(most, phase).toBeLessThanOrEqual(10_009);
+          expect(lowest, phase).toBeGreaterThanOrEqual(least - 9);
         }
+    expect(ways).toBe(64);
   });
 
   // Catches: "Arrived in your wallet" beside a wallet of $0 and $9 on its way, because the exchange's list was read before the wallet (the beta, 25 Dec 2026).
@@ -226,5 +249,44 @@ describe('money on its way is counted once', () => {
     // what had arrived before is there, however often its list says it again
     for (let i = 0; i < 2; i += 1)
       expect(once('ben', lies, { value: [{ ...out, there: true }], at: 1 })).toMatchObject({ value: [], flying: [] });
+  });
+});
+
+describe('money between the wallet and a protected account is counted once', () => {
+  const HAD = 3000;
+  /** The wallet is read every ten seconds and the account every eight. In between nobody knows, whichever comes first, that the other has changed. */
+  function shown(to: 'wallet' | 'protected', phase: { wallet: number; protected: number }, said: number): number[] {
+    const [once, from] = [createOnce(), to === 'wallet' ? 'protected' : 'wallet'] as const;
+    const way: Way = { id: '0xtx', from, to, asset: 'USDC', amount: String(HAD), takes: String(HAD) };
+    const lastRead = (t: number, every: number, first: number) => first + Math.floor((t - first) / every) * every;
+    let whole = NaN;
+    return TICKS.map((t) => {
+      vi.setSystemTime(1_800_000_000_000 + t * 1000);
+      const places = (
+        [
+          ['wallet', 10],
+          ['protected', 8],
+        ] as const
+      ).map(([where, every]): Lying => {
+        const read = lastRead(t, every, phase[where]);
+        // the network has it two seconds after it was signed
+        const there = read >= 2 === (where === to);
+        return { id: where, where, coins: there ? [{ asset: 'USDC', amount: String(HAD) }] : [], at: 1_800_000_000_000 + read * 1000 };
+      });
+      const ways: Way[] = t < 0 ? [] : [{ ...way, ...(t < said ? { unsaid: true } : { there: true }) }];
+      const now = once('ann', places, { value: ways, at: Date.now() });
+      const on = 'value' in now ? now.value.reduce((sum, one) => sum + Number(one.amount), 0) : NaN;
+      if (!now.apart) whole = places.reduce((sum, one) => sum + Number(one.coins?.[0]?.amount ?? 0), on);
+      return whole;
+    });
+  }
+
+  // Catches: $3,000 told twice, or not at all, for the seconds between the read of the wallet and the read of the account.
+  it.each(['protected', 'wallet'] as const)('on its way into the %s one, however the reads fall', (to) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    for (let wallet = -20; wallet > -30; wallet--)
+      for (let kept = -20; kept > -28; kept--)
+        for (const said of [3, 6, 12])
+          expect(new Set(shown(to, { wallet, protected: kept }, said)), JSON.stringify({ wallet, kept, said })).toEqual(new Set([HAD]));
   });
 });

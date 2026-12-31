@@ -32,8 +32,10 @@ import {
 } from './practice.testkit.js';
 import { freshFiles } from './fresh-file.testkit.js';
 import { pastOf } from './past.js';
+import { recordedOnce } from './recorded-once.testkit.js';
 import type { PublicReads } from './venue.js';
 
+recordedOnce();
 const freshFile = freshFiles();
 /** A world on a file of its own. */
 const world = (over: Parameters<typeof worldIn>[0] = {}): World => worldIn({ path: freshFile(), ...over });
@@ -170,7 +172,7 @@ const view = async (w: World, who: Person): Promise<UserVenueAccountCopy> => {
 };
 /** Who had the trades of an account read, apart from the search for its costliest ten minutes, which our service does by itself for one it lends. */
 const askedFills = (fills: { mock: { calls: unknown[][] } }): unknown[] =>
-  fills.mock.calls.map(([, turn]) => turn).filter((turn) => turn !== 'replay');
+  fills.mock.calls.map(([, turn]) => turn).filter((turn) => turn !== 'replay' && turn !== 'ahead');
 /** Pastes an address and waits until nothing more happens by itself. */
 async function pasted(w: World, who: Person, address = PUBLIC): Promise<UserVenueAccountCopy> {
   await w.venue.readForCopy(who.account, { address });
@@ -578,6 +580,15 @@ describe('nothing is lost and nothing happens twice', () => {
     expect(await allowed(w, who, asked, 'another account')).toMatchObject({ refused: 'has_traded', stands: asked.stands });
     expect(await coinsOf(w, who)).toEqual(mine.coins);
 
+    w.venue.follows({ comingFrom: async () => true });
+    expect(await allowed(w, who, asked)).toMatchObject({ refused: 'money_on_its_way', stands: asked.stands });
+    // Catches: a copy that takes a place by itself, right after its reading, while money is under way or nobody can say.
+    const fresh = person('by itself');
+    expect(await pasted(w, fresh)).toMatchObject({ refused: 'money_on_its_way', copy: null });
+    w.venue.follows({ comingFrom: async () => Promise.reject(new Error('away')) });
+    const other = person('nobody knows');
+    expect(await pasted(w, other)).toMatchObject({ copy: null, reading: { state: 'failed', failure: 'no_answer' } });
+    w.venue.follows({ comingFrom: async () => false });
     const copy = await allowed(w, who, asked);
     expect(copy).toMatchObject({ refused: null, traded: false, copy: { address: PUBLIC } });
     expect((await w.venue.accountSummary(who.account)).value.hasPlacedOrder).toBe(true);
@@ -592,6 +603,11 @@ describe('nothing is lost and nothing happens twice', () => {
 
     // Catches: money that arrived long ago told as still on its way, because the account that stands here never got it.
     expect([(await view(w, neighbour)).paidElsewhere, (await view(w, who)).paidElsewhere]).toEqual([[], [paid.ref]]);
+
+    // Catches: a deposit on its way to one account that lands on the other, because only a fresh start waited for it.
+    w.venue.follows({ comingFrom: async () => true });
+    expect(await cleared(w, who, copy, true)).toMatchObject({ refused: 'money_on_its_way', stands: copy.stands });
+    w.venue.follows({ comingFrom: async () => false });
 
     // What they do on the copy goes with it only when they say so.
     await send(w, who, buys('0.01'));
@@ -1336,6 +1352,7 @@ it('what was there before stands beside the copy: it moves no dollar, and only w
   expect(await fillsOf(w, who)).toEqual([]);
   expect((await w.venue.fundingPayments(who.account, all)).value).toEqual([]);
   const past = (await w.venue.fills(who.account, all, true)).value;
+  expect((await w.venue.practiceEarnings(who.account, { since: all, until: new Date(w.now), asset: 'USDC' })).value).toBe(ZERO);
   expect(past.map(({ fillId, symbol, feeAsset, builderFee, origin }) => [fillId, symbol, feeAsset, builderFee, origin])).toEqual([
     ['copied:2:buy', 'HYPE-USDC', 'HYPE', ZERO, undefined],
     ['copied:3:buy', BTC, 'USDC', ZERO, 'liquidation'],
@@ -1735,4 +1752,44 @@ it('a past from before the moves were told is read again, unless its address is 
   await here(keeps);
   expect(from.fills.mock.calls.map(([address]) => address)).toEqual([PUBLIC]);
   expect((await w.venue.fills(forgets.account, new Date(0), true)).value).toHaveLength(1);
+});
+
+// Catches: a fresh start that loses the account from before a copy, that keeps a pasted address nobody can press "forget" for any more, or that is taken
+// over by a copy which was still being read when it was pressed.
+it('a fresh start keeps a copy and what it took the place of, without the address', async () => {
+  const asks = reads(there({ dollars: '5000' }));
+  const w = start(asks);
+  const who = person('fresh from a copy');
+  await send(w, who, market('buy', { amount: '0.01', price: '101000' }));
+  await send(w, who, market('sell', { amount: '0.01', price: '99000', reduceOnly: true }));
+  const own = await equity(w, who);
+  const first = await view(w, who);
+  await allowed(w, who, await pasted(w, who));
+  expect(w.knows(PUBLIC)).toBe(true);
+
+  const runs = async () => (await w.venue.practiceRuns(who.account)).value;
+  const before = await runs();
+  expect(before).toMatchObject({ kept: [], now: { start: null, worth: a('5000'), made: ZERO } });
+  asks.hold();
+  await w.venue.readForCopy(who.account, { address: OTHER });
+  const next = (await w.venue.startRun(who.account, { turn: before.turn, start: a('10000') })).value;
+  asks.letGo();
+  // somebody who asks after them has been answered, so their own reading is over as well
+  await pasted(w, person('asks later'), `0x${'f3'.repeat(20)}`);
+  expect(await view(w, who)).toMatchObject({ stands: next.stands, copy: null, reading: null });
+  expect([w.knows(PUBLIC), w.knows(OTHER)]).toEqual([false, false]);
+  expect(new Set(next.kept.map(({ run }) => run))).toEqual(new Set([first.stands, before.stands]));
+  expect(next.kept.find(({ run }) => run === first.stands)).toMatchObject({ start: a('10000'), worth: own });
+
+  // the copy is still one, and clearing it brings back what stood before it
+  const turn = (await w.venue.bringRunBack(who.account, { turn: next.turn, run: before.stands })).value;
+  expect(turn.stands).toBe(before.stands);
+  const copy = await view(w, who);
+  expect(copy.copy).toMatchObject({ address: null });
+  expect(await cleared(w, who, copy, true)).toMatchObject({ stands: first.stands, copy: null });
+  expect(await equity(w, who)).toBe(own);
+  // it stands here now, so it is no longer among those that are kept
+  expect((await runs()).kept.map(({ run }) => run)).toEqual([]);
+  w.restart();
+  expect(await equity(w, who)).toBe(own);
 });

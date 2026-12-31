@@ -7,6 +7,7 @@ import { borrowedNow } from '../../base/borrowed.ts';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { UNSEEN } from '../../base/command/command.ts';
+import { leadsThere } from '../../base/command/rows.ts';
 import type { Row, SoundAlike, State, VoiceHook } from '../../base/command/index.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
 import { draftExitSide, stopAction } from '../../base/stop-words.ts';
@@ -255,7 +256,8 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
         (r) => r.thing.is === 'line' && r.off && (cmd.c.isSpoken() || (r.thing.said.parts.length === 0 && r.thing.said.next.length > 0)),
       ),
     told = tradeChoice || (clear && cmd.c.isSpoken()) ? null : asked(plug, text, clear, allRows[0]),
-    forms = told || clear || spokenLine ? [] : formsOf(plug, text),
+    there = leadsThere(allRows[0]),
+    forms = told || clear || spokenLine || there ? [] : formsOf(plug, text),
     opens = new Set(forms.map((f) => JSON.stringify(f.page))),
     /** What the line itself found wrong with a number that was said. */ why =
       forms.length && /\d/.test(text)
@@ -269,7 +271,11 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
                 /\b(least|smallest|most|too|more than|already|same|minimum)\b/i.test(r.off),
             )?.off
         : undefined,
-    to = told ? leadsTo(told) : null;
+    // Whoever chooses one of two goes back to the two of them.
+    chosen = ([word, page]: readonly [string, Page]): readonly [string, Page] =>
+      told?.also && page.k === 'coin' ? [word, { ...page, asked: { words: text, before: [] } }] : [word, page],
+    lead = told ? leadsTo(told) : null,
+    to = lead && chosen(lead);
   if (told)
     out.push({
       key: 'told',
@@ -282,11 +288,11 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
       foot: footOf(told),
       look: null,
       sum: <ToldSum x={told} />,
-      more: [],
+      more: told.also ? [chosen(told.also)] : [],
     });
   if (allRows[0]?.id === 'question') return out;
   // Somebody he knows by that name stands before a company that only sounds like it.
-  if (q.length > 1 && !last)
+  if (q.length > 1 && !last && !there)
     for (const p of (known(plug.money?.people.read()) ?? []).filter((x) => x.name?.toLowerCase().startsWith(q)).slice(0, 4))
       out.push({
         key: `who:${p.id}`,
@@ -658,6 +664,7 @@ function Answers({
     shows = home && !!asks?.only,
     answer = s.open && !blank && (shows || (!!on?.sum && !on.off)),
     others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
+    both = answer && on?.key === 'told' ? on.more : [],
     move = answer && (shows || !asks?.only) ? asks : null,
     lists = s.open && !answer && entries.length > 0;
   const stays = usePriceCommand(times?.line, move, home, () => shut());
@@ -727,8 +734,8 @@ function Answers({
             : entries.length - 1
           : Math.max(0, Math.min(entries.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))),
       );
-    } else if (e.key === 'Tab' && !e.shiftKey && (asking || document.querySelector('.palette .a-read button'))) {
-      // the sentences of an answer and the two buttons of a question are pressed too, so Tab goes on to them
+    } else if (e.key === 'Tab' && !e.shiftKey && (asking || document.querySelector('.palette .a-read button, .palette [data-both]'))) {
+      // the sentences of an answer, the two that were compared and the two buttons of a question are pressed too, so Tab goes on to them
       return;
     } else if (e.key === 'Tab' && !entries.length) {
       // Nothing to choose from: Tab goes on to what stands there, and out of the line.
@@ -853,7 +860,7 @@ function Answers({
                 )}
               </div>
               {move !== null && (reviewing || home) ? null : <GoIs.Provider value={to}>{on!.sum}</GoIs.Provider>}
-              {on!.foot === '' && entries.length < 2 ? null : (
+              {on!.foot === '' && entries.length < 2 && !both.length ? null : (
                 <div className="a-more">
                   <span>
                     {on!.foot !== undefined
@@ -862,6 +869,12 @@ function Answers({
                         ? 'Nothing is sent yet. Behind this you see how things would stand.'
                         : 'Nothing happens to your money. This is only a look.'}
                   </span>
+                  {both.map(([word, page]) => (
+                    <button key={word} type="button" data-both onPointerDown={(x) => x.preventDefault()} onClick={() => to(page)}>
+                      {word}
+                      <kbd>{keys('mod+enter')}</kbd>
+                    </button>
+                  ))}
                   {others.map((e) => (
                     <button key={e.key} type="button" onPointerDown={(x) => x.preventDefault()} onClick={() => choose(entries.indexOf(e))}>
                       {e.title}
@@ -1143,7 +1156,11 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
           </Pair>
         ) : null}
         {v.value ? <Pair name="Worth">{cash(v.value)}</Pair> : null}
-        {v.price ? <Pair name="Price now">{priced(m, v.price)}</Pair> : null}
+        {v.price ? (
+          <Pair name="Price now" dated={market}>
+            {priced(m, v.price)}
+          </Pair>
+        ) : null}
         {v.earns ? (
           <Pair name="It brings" t={tone(v.earns.amount)}>
             {makes(v.earns.amount)}

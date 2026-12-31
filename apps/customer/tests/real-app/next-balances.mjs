@@ -1,7 +1,7 @@
 import { expect } from './journey.mjs';
 import { toUnits } from './stack.mjs';
 import { venueRecord } from './venue.mjs';
-import { expectFront } from './next-front.mjs';
+import { expectFront, wholeCents } from './next-front.mjs';
 
 // Round half up once, after summing the exchange's full-precision amounts. Keep the sign and both cents in the comparison.
 function dollars(units, signed = false) {
@@ -38,23 +38,26 @@ export async function afterClosing(page, owner, deposit, phone = false) {
   if (phone) {
     const trading = region('Where it lies').getByRole('button', { name: /^Trading\b/ });
     await visible(trading.getByText(/^\$/), dollars(equity));
-    await visible(heading('Can leave now').locator('..').locator('strong'), dollars(toUnits(account.withdrawable)));
+    await visible(heading('Can leave now').locator('..').locator('strong'), dollars(wholeCents(toUnits(account.withdrawable))));
   } else {
-    const money = region('All your money');
+    const money = region('Everything you have');
     await visible(money.locator('strong'), dollars(equity));
-    await visible(money.getByRole('button', { name: /^Free in trading/ }).getByText(/^\$/), dollars(toUnits(account.withdrawable)));
+    await visible(
+      money.getByRole('button', { name: /^Free in trading/ }).getByText(/^\$/),
+      dollars(wholeCents(toUnits(account.withdrawable))),
+    );
   }
 
   await visit('/money/activity');
   if (phone) {
     await visible(
-      heading(/^Made by your trades/)
+      heading(/^Your trades and fees/)
         .locator('..')
         .locator('strong'),
       dollars(net, true),
     );
   } else {
-    const activity = region('What trading made');
+    const activity = region('Your trades and fees');
     await visible(activity.locator('strong'), dollars(net, true));
     for (const [name, n] of [
       ['Trades closed', closed],
