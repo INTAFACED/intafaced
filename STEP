@@ -1,6 +1,6 @@
-const open = page.getByRole('button',{name:'Your account'}); await open.click(); await t.draws(80);
 await page.getByRole('button',{name:'Open it again'}).first().click(); await t.draws(80); await t.snap('open-again');
-await page.getByRole('button',{name:/Open it/}).last().click(); await t.draws(100); await page.waitForTimeout(8000); await t.snap('opened');
+const out=[JSON.stringify(await kit.pressable(page)).slice(-500)];
+await page.getByRole('button',{name:/^(Open it|Hold to open|Open it with my passkey)/}).last().click({timeout:8000}).catch(e=>out.push(e.message.slice(0,200))); await t.draws(100); await page.waitForTimeout(10000); await t.snap('opened');
 let s=await page.locator('body').innerText();
-const out=[s.slice(0,900), JSON.stringify(await kit.pressable(page)).slice(-600)];
+out.push(s.slice(0,900));
 return out.join('\n');
