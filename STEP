@@ -1,13 +1,4 @@
-const p = globalThis.p, pg = p.page;
-const txt = async()=> { const s=(await pg.locator('body').innerText()).replace(/\n+/g,' / '); const i=s.indexOf('Uses $250'); return s.slice(i, i+750); };
-const btns = async()=> (await pg.getByRole('button').evaluateAll(b=>b.map(x=>x.textContent+(x.disabled?' [off]':'')))).filter(x=>/Test|Start|Read|Give/.test(x));
-globalThis.posts2=[]; pg.on('request', q=>{ if(q.method()==='POST' && /confirm/.test(q.url())) globalThis.posts2.push(new URL(q.url()).pathname); });
-await pg.getByRole('button', {name: /^Test the first/}).click();
-await pg.waitForTimeout(3500);
-await p.snap('phone-starting');
-const before = {s: await txt(), b: await btns()};
-await pg.reload();
-const seen = [];
-for (const ms of [700, 1500, 3000, 6000, 10000]) { await pg.waitForTimeout(ms); seen.push({ms, s: await txt(), b: await btns()}); if (ms===3000) await p.snap('phone-after-reload'); }
-await p.snap('phone-after-reload-later');
-return {before, seen, confirms: globalThis.posts2.length};
+await page.reload(); await page.waitForTimeout(10000);
+await t.snap('laptop-while-phone-fetches');
+const s=(await page.locator('body').innerText()).replace(/\n+/g,' / '); const i=s.indexOf('Uses $250');
+return {s: s.slice(i, i+700), b: (await page.getByRole('button').evaluateAll(b=>b.map(x=>x.textContent+(x.disabled?' [off]':'')))).filter(x=>/Test|Start|Read|Give/.test(x))};
