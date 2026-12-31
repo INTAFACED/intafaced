@@ -87,7 +87,7 @@ export class AssistantJobs {
     });
   }
   async decide(userId: string, input: AssistantDecision): Promise<AssistantReply> {
-    if (!this.enabled) return unavailable;
+    if (!this.enabled && input.action === 'pair') return unavailable;
     return this.sql.begin(async (tx): Promise<AssistantReply> => {
       const version = await owner(tx, userId);
       if (input.action !== 'pair') {
