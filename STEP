@@ -1,10 +1,13 @@
-const T0=Date.now(); const el=()=>((Date.now()-T0)/1000).toFixed(1)+'s'; page.setDefaultTimeout(20000);
-const book=async()=>{const b=await kit.venueBook(user);return b.positions.map(p=>p.side+' '+p.size+' '+p.symbol).join(', ')+' | '+b.orders.map(o=>(o.trigger?.role??o.type)+' '+o.amount+' @'+(o.trigger?.price??o.price)).join(', ')};
-const hit = async (re,ms=8000) => {const a=Date.now();for(;;){const r=await page.evaluate((s)=>{const b=[...document.querySelectorAll('button')].find(x=>x.offsetParent&&!x.disabled&&new RegExp(s).test((x.textContent||'').trim()));b?.click();return b?.textContent??null;},re);if(r||Date.now()-a>ms)return r;await page.waitForTimeout(200);}};
-await t.go('/trade/futures'); await page.waitForTimeout(3000); print('details',await hit('^Details$')); await page.waitForTimeout(500);
-print('target',await hit('^\\+ Target')); await page.waitForTimeout(500); print('target2',await hit('^\\+ Another target')); await page.waitForTimeout(500);
-await page.locator('input:visible').first().fill('20'); await page.waitForTimeout(900); print('review',await hit('^Review')); await page.waitForTimeout(700); print('confirm',await hit('^Confirm')); await page.waitForTimeout(5000);
-print(el(),'OPENED',await book()); await page.keyboard.press('Escape');
-print(String(await t.close('BTC',{half:true})).replace(/\s*\n\s*/g,' | ').slice(0,300)); await page.waitForTimeout(3000); print(el(),'HALVED',await book()); await t.snap('halved');
-print(String(await t.close('BTC')).slice(0,120)); await page.waitForTimeout(2000); print(el(),'CLOSED',await book());
-print('Q',String(await t.ask("set up my morning: ETH and SOL, risk 1% stop 2%, alert me if BTC breaks yesterday's low")).replace(/\s*\n\s*/g,' | ').slice(0,300)); await t.snap('morning');
+t = await home('phone'); const { page } = t; page.setDefaultTimeout(12000);
+await page.goto(new URL('/coin/ETH', page.url()).href);
+await page.getByRole('button', { name: 'Short', exact: true }).last().tap();
+const sheet = page.getByRole('dialog', { name: /^Short / }).last();
+await sheet.getByRole('button', { name: /Details$/ }).tap();
+await sheet.getByRole('checkbox', { name: 'Spread over time' }).tap();
+await sheet.getByRole('textbox', { name: 'Worth' }).fill('2000');
+await t.snap('short'); const allow = sheet.getByRole('button', { name: /^(Allow|Agree)/ }).last(); for (let n = 0; n < 4; n++) { await page.waitForTimeout(1200); if (await allow.isVisible()) await allow.tap(); else break; }
+await sheet.getByRole('button', { name: 'Review', exact: true }).tap();
+const allow2 = page.getByRole('dialog').last().getByRole('button', { name: /^(Allow|Agree)/ }).last(); const hold = page.getByRole('button', { name: /^Hold to/ }).last(); for (let n = 0; n < 12 && !(await hold.isVisible()); n++) { if (await allow2.isVisible() && await allow2.isEnabled()) await allow2.tap().catch(() => {}); await page.waitForTimeout(800); } await hold.waitFor(); await page.waitForTimeout(1500); print('REVIEW ' + (await page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ')); await t.snap('review');
+await hold.click({ delay: 1300 });
+await page.waitForTimeout(5000);
+for (const to of ['/coin/ETH', '/home']) { await page.goto(new URL(to, page.url()).href); await page.locator('.spreadRows').first().waitFor(); print(to + ' ' + await page.evaluate(() => { const r = document.querySelector('.spreadLine'), s = r.querySelector('strong').getBoundingClientRect(), b = [...r.querySelectorAll('button')].map((x) => x.textContent + ' ' + getComputedStyle(x).borderTopWidth + ' ' + x.getBoundingClientRect().height); return `row text starts ${s.left} of ${innerWidth}; ${b.join(', ')}`; })); await t.snap('row' + to.replaceAll('/', '-')); }
