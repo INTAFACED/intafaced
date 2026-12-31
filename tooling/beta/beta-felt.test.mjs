@@ -33,7 +33,8 @@ test('what may never be written down is taken out, and an ordinary sentence stay
     ['bug my password: correcthorse fails', /correcthorse/],
     ['bug code 482913 refused', /482913/],
     ['bug 0x52908400098527886E0F7030069857D2E4169EE7 not found', /5290/i],
-    ['bug key sk_live_9aF3kQ7Lm2Xp0Zr8', /9aF3/],
+    ['bug key MADEUP0MADEUP1MADEUP2 fails', /MADEUP/],
+    ['weird MADEUP0MADEUP1MADEUP2 stands there', /MADEUP/],
     [`weird ${seed}`, /abandon|accident/],
     [
       `weird: ${seed
