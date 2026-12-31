@@ -98,14 +98,20 @@ export function tradeResults(trades: readonly Closed[]): TradeResults {
 
 export const PERIODS = ['Today', '7d', '30d', 'This month', 'This year', 'All'] as const;
 export type Period = (typeof PERIODS)[number];
-/** The first moment of it, on the person's own clock. "7d" and "30d" run back from this very moment, like the fees beside them. */
-export function periodStart(period: Period, now: Time): Time {
-  const day = new Date(now);
+/**
+ * The first moment of it, on the person's own clock. "7d" and "30d" run back from this very moment, like the fees beside them.
+ * `utcDays`: these trades only say which UTC day they closed on, so every period begins with one.
+ */
+export function periodStart(period: Period, now: Time, utcDays = false): Time {
   if (period === 'All') return -Infinity;
-  if (period === '7d' || period === '30d') return now - (period === '7d' ? 7 : 30) * 86_400_000;
-  if (period === 'This month') day.setDate(1);
-  if (period === 'This year') day.setMonth(0, 1);
-  return day.setHours(0, 0, 0, 0);
+  const back = period === '7d' ? 7 : period === '30d' ? 30 : 0;
+  if (back && !utcDays) return now - back * 86_400_000;
+  const day = new Date(now);
+  const [year, month, date] = utcDays
+    ? [day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()]
+    : [day.getFullYear(), day.getMonth(), day.getDate()];
+  const first = [year, period === 'This year' ? 0 : month, period === 'This year' || period === 'This month' ? 1 : date - back] as const;
+  return utcDays ? Date.UTC(...first) : new Date(...first).getTime();
 }
 /** "in 7 days", "this month": how a sentence names it. */
 export const periodSaid: Readonly<Record<Period, string>> = {

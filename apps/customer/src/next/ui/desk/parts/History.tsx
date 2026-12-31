@@ -359,7 +359,7 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
       {tab === 'Fills' ? (
         <Fills why={`No fills${since}`} />
       ) : tab === 'Results' ? (
-        <TradeResults of={asClosed} note={`After fees, before funding${since}`} />
+        <TradeResults of={asClosed} utcDays={lent} note={`After fees, before funding${since}`} />
       ) : (
         <Table
           source={closed}
