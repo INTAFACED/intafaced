@@ -1,4 +1,10 @@
-await page.getByRole('button',{name:/Confirm sell ETH/}).click(); await page.waitForTimeout(8000);
-await t.snap('k7-after-short');
-const txt = (await page.locator('body').innerText()).replace(/\s+/g,' ');
-return {c: txt.match(/Positions \d+|Open orders \d+/g), pos: txt.match(/Close all .{0,400}/)?.[0]};
+const out = [];
+// change a note from the position row
+await page.getByRole('button',{name:/^Note, BTC long/}).click(); await page.waitForTimeout(1500);
+await t.snap('k8-row-note');
+out.push(await page.getByRole('textbox',{name:'Why this trade'}).inputValue());
+await page.getByRole('textbox',{name:'Why this trade'}).fill('Third test of the high. Volume agreed.');
+await page.getByRole('textbox',{name:'Setup'}).fill('breakout ');
+await page.getByRole('button',{name:'Save',exact:true}).click(); await page.waitForTimeout(3000);
+out.push(await page.getByRole('button',{name:/^Note, BTC long/}).getAttribute('aria-label'));
+return out;
