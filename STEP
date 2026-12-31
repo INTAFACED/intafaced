@@ -1,15 +1,19 @@
-const L = globalThis.laptop, P = globalThis.phonePage, A = globalThis.third;
-globalThis.second = A;
-const id = (await A.call('access'));
-const pay = await globalThis.tool('prepare_payment', {handle:'maya', amount:'12', membership:{code:'nosuchoffer1234', every:'month', freeDays:0, chat:'telegram'}, note:'Group access'});
+const fs = await import('node:fs'), path = await import('node:path');
+const L = globalThis.laptop, P = globalThis.phonePage, dir = globalThis.first.dir;
+await L.goto(new URL('/my/ai', L.url()).href); await L.waitForTimeout(4000);
+const [dl] = await Promise.all([L.waitForEvent('download'), L.getByRole('button',{name:/Connect your assistant|Make a new file/}).click()]);
+const file = path.join(dir, dl.suggestedFilename()); await dl.saveAs(file);
+const a = globalThis.startAssistant(file); globalThis.second = a;
+await L.getByRole('button',{name:'They match. Connect for 1 hour'}).click(); await L.waitForTimeout(6000);
+const pay = await globalThis.tool('prepare_payment', {handle:'maya', amount:'12', membership:{code:'nosuchoffer1234', every:'month', freeDays:0, chat:'telegram'}});
 await L.waitForTimeout(8000);
+const look = L.getByRole('button',{name:'Look at the group'});
+let words = '';
+if (await look.count()) { await look.click(); await L.waitForTimeout(6000); }
 await t.snap('ai-group-laptop');
+words = (await L.locator('.ai-asks').innerText().catch(()=>''));
 await P.goto(new URL('/my/ai', P.url()).href); await P.waitForTimeout(8000);
+const look2 = P.getByRole('button',{name:'Look at the group'});
+if (await look2.count()) { await look2.click(); await P.waitForTimeout(6000); }
 await globalThis.phone.snap('ai-group-phone');
-const r = { pay: JSON.stringify(pay).slice(0,200), lap: (await L.locator('body').innerText()).slice(60,1500), phone: (await P.locator('body').innerText()).slice(0,1500) };
-await L.getByRole('button',{name:'Disconnect',exact:true}).click(); await L.waitForTimeout(8000);
-await t.snap('ai-disconnected-laptop');
-r.afterLap = (await L.locator('body').innerText()).slice(60,900);
-await P.reload(); await P.waitForTimeout(7000); await globalThis.phone.snap('ai-disconnected-phone');
-r.afterPhone = (await P.locator('body').innerText()).slice(0,900);
-return r;
+return { pay: JSON.stringify(pay).slice(0,250), buttons: await look.count(), words, phone: (await P.locator('.ai-asks').innerText().catch(()=>'')) };
