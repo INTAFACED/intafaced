@@ -85,6 +85,7 @@
     "@intafaced/contracts": "workspace:*",
     "@intafaced/i18n": "workspace:*",
     "@intafaced/money-math": "workspace:*",
+    "@intafaced/spendable": "workspace:*",
     "@intafaced/venue-contracts": "workspace:*",
     "@raycast/api": "^2.18.1"
   },
