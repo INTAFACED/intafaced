@@ -1,5 +1,3 @@
-await page.getByText('Something else to sell?').first().click(); await t.draws(60);
-const tb = page.locator('input[type=text]:visible, textarea:visible').last();
-await tb.fill('Invoice Sam 3 for logo'); await t.draws(60);
-await t.snap('invoice');
-print(JSON.stringify(await page.locator('button:visible').allInnerTexts()).replace(/\\n/g,' ').slice(-500));
+await page.getByRole('textbox',{name:'What you sell, and for how much'}).fill('Invoice Sam 3 for logo'); await t.draws(60);
+print((await page.locator('body').innerText()).replace(/\n/g,' ').replace(/https?:\/\/\S{20,}/g,'…').match(/Something else to sell\?.{0,600}/)?.[0]);
+print(JSON.stringify(await page.locator('button:visible').allInnerTexts()).replace(/\\n/g,' ').slice(-600));
