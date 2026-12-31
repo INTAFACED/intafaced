@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RealTrade } from '../plug/real-trades.ts';
 import { add, neg } from './dec.ts';
 import { money } from './format.ts';
-import { besideOf, costsOf, findingsOf, sinceOf } from './real-said.ts';
+import { besideOf, costsOf, findingsOf, sinceOf, unfundedOf } from './real-said.ts';
 import { closedIn, tradeResults } from './trade-results.ts';
 
 let n = 0;
@@ -91,8 +91,11 @@ describe('what is worth knowing first', () => {
     const day = () => '1 May';
     expect([sinceOf(past, day), besideOf(past)]).toEqual(['Since 1 May, the oldest trade the exchange lists', []]);
     expect(sinceOf({ ...past, olderUnread: true }, day)).toContain('couldn’t be read');
-    expect(sinceOf({ ...past, coming: 'older' }, day)).toBe('Since 1 May');
-    expect(besideOf({ ...past, fundingApart: null })).toEqual(['After fees. Funding couldn’t be read, so it is in no figure']);
+    expect(sinceOf({ ...past, coming: 'older' }, day)).toContain('So far only since 1 May');
+    // Catches: a failure told while the funding is still on its way.
+    expect(unfundedOf({ ...past, fundingApart: null })).toContain('couldn’t be read');
+    expect(unfundedOf({ ...past, fundingApart: null, coming: 'older' })).toContain('still being read');
+    expect(unfundedOf(past)).toBeNull();
     expect(besideOf({ ...past, cut: 1, open: 2, apart: '-3', fundingApart: '4', coinFills: 1 })).toEqual([
       '2 trades still open',
       '1 trade began before that list or paid a fee that isn’t in dollars, so it isn’t counted',

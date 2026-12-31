@@ -29,15 +29,22 @@ interface Deps {
 const PAGES = 10;
 const KEPT_MS = 15 * 60_000;
 const KEPT_MOST = 300;
+/** Whoever opens the same address on a second screen in this time gets the same reading. A busy account takes a minute of what the exchange allows. */
+const SHARED_MS = 5 * 60_000;
 const LINE_MOST = 40;
 /** The first answer costs a fifth of what such readings may ask in a minute, and all of a busy account as much as two minutes hold. */
 const [FIRST_AT_ONCE, REST_AT_ONCE] = [3, 1];
 
 type Told = Omit<AccountTrades, 'trades'> & { readonly trades: readonly AccountWholeTrade[] };
+/** One reading of one address. What stands in it is public, so everybody who asks for this address is told the same. */
 interface Job {
-  readonly askedAt: number;
-  readonly typed: string;
+  readonly startedAt: number;
   told: Told;
+}
+interface Asked {
+  readonly at: number;
+  readonly typed: string;
+  readonly job: Job;
 }
 interface Fills {
   readonly lines: readonly RealFill[];
@@ -161,7 +168,7 @@ class Gate {
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export class RealTrades {
-  private readonly jobs = new Map<string, Job>();
+  private readonly asked = new Map<string, Asked>();
   private readonly first = new Gate(FIRST_AT_ONCE);
   private readonly rest = new Gate(REST_AT_ONCE);
 
@@ -171,28 +178,40 @@ export class RealTrades {
   ) {}
 
   /** The same address again within its quarter of an hour is the same wish, unless it failed. Null: nothing was asked for, or it is forgotten. */
-  tell(visitor: string, { address, seen }: AccountTradesAsk): AccountTrades | null {
+  tell(visitor: string, { address: typed, seen }: AccountTradesAsk): AccountTrades | null {
+    const address = typed === null ? null : (AddressReader.address(typed) ?? typed);
     const now = this.deps.now();
-    for (const [name, { askedAt }] of this.jobs) if (now - askedAt > KEPT_MS) this.jobs.delete(name);
-    let job = this.jobs.get(visitor) ?? null;
-    if (address !== null && (job?.typed !== address || job.told.state === 'failed')) job = this.begin(visitor, address);
-    if (!job) return null;
+    for (const [name, { at }] of this.asked) if (now - at > KEPT_MS) this.asked.delete(name);
+    let asked = this.asked.get(visitor) ?? null;
+    if (address !== null && (asked?.typed !== address || asked.job.told.state === 'failed')) asked = this.begin(visitor, address);
+    if (!asked) return null;
+    const { job } = asked;
     return job.told.version === seen ? { ...job.told, trades: null } : job.told;
   }
 
-  private begin(visitor: string, typed: string): Job {
+  private begin(visitor: string, typed: string): Asked {
     const address = AddressReader.address(typed);
-    const job: Job = { askedAt: this.deps.now(), typed, told: { ...NOTHING, address: address ?? '' } };
-    this.jobs.delete(visitor);
-    this.jobs.set(visitor, job);
-    for (const oldest of this.jobs.keys()) {
-      if (this.jobs.size <= KEPT_MOST) break;
-      this.jobs.delete(oldest);
+    const now = this.deps.now();
+    const known = address === null ? undefined : this.shared(address, now);
+    const job: Job = known ?? { startedAt: now, told: { ...NOTHING, address: address ?? '' } };
+    const asked: Asked = { at: now, typed: address ?? typed, job };
+    this.asked.delete(visitor);
+    this.asked.set(visitor, asked);
+    for (const oldest of this.asked.keys()) {
+      if (this.asked.size <= KEPT_MOST) break;
+      this.asked.delete(oldest);
     }
+    if (known) return asked;
     if (address === null) this.fail(job, 'not_an_address');
     else if (this.first.waiting >= LINE_MOST) this.fail(job, 'too_many_waiting');
-    else void this.read(job, address, () => this.jobs.get(visitor) === job);
-    return job;
+    else void this.read(job, address, () => [...this.asked.values()].some((one) => one.job === job));
+    return asked;
+  }
+  /** The reading of this address that somebody still has, unless it is old or a part of it is missing. */
+  private shared(address: string, now: number): Job | undefined {
+    return [...this.asked.values()].find(
+      ({ typed, job }) => typed === address && now - job.startedAt < SHARED_MS && job.told.state !== 'failed' && !job.told.olderUnread,
+    )?.job;
   }
 
   private change(job: Job, more: Partial<Told>): void {

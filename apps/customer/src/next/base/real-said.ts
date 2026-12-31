@@ -199,24 +199,21 @@ export function findingsOf(trades: readonly RealTrade[], funded: boolean): Findi
 /** From when on none is missing, and why not from earlier. `day` writes a day as the screen does. */
 export function sinceOf({ from, coming, olderUnread }: RealPast, day: (at: number) => string): string {
   if (from === null) return '';
-  const why =
-    coming === 'older'
-      ? ''
-      : olderUnread
-        ? '. There are older trades, and they couldn’t be read right now'
-        : ', the oldest trade the exchange lists';
+  if (coming === 'older') return `So far only since ${day(from)}. Older trades are still being read, and they can turn this round`;
+  const why = olderUnread ? '. There are older trades, and they couldn’t be read right now' : ', the oldest trade the exchange lists';
   return `Since ${day(from)}${why}`;
 }
-/** What stands in no sum. What is still on its way stands first. */
-export function besideOf({ coming, cut, open, apart, fundingApart, coinFills }: RealPast): string[] {
+/** Null: the funding is in the sums. */
+export const unfundedOf = ({ coming, fundingApart }: RealPast): string | null =>
+  fundingApart !== null
+    ? null
+    : coming
+      ? 'After fees. Funding is still being read'
+      : 'After fees. Funding couldn’t be read, so it is in no figure';
+/** What stands in no sum. */
+export function besideOf({ cut, open, apart, fundingApart, coinFills }: RealPast): string[] {
   const signed = (v: Dec): string => `${up(v) ? '+' : '−'}${cash(v)}`;
   return [
-    coming === 'older' ? 'Older trades are still being read' : '',
-    fundingApart !== null
-      ? ''
-      : coming
-        ? 'After fees. Funding is still being read'
-        : 'After fees. Funding couldn’t be read, so it is in no figure',
     open ? `${counted(open, 'trade')} still open` : '',
     cut
       ? `${counted(cut, 'trade')} began before that list or paid a fee that isn’t in dollars, so ${cut === 1 ? 'it isn’t' : 'they aren’t'} counted`

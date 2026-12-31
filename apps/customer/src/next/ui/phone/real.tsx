@@ -2,7 +2,7 @@
 import { useMemo, useState, type JSX } from 'react';
 import { cmp, neg } from '../../base/dec.ts';
 import { dateWords } from '../../base/locale.ts';
-import { besideOf, costsOf, findingsOf, sinceOf, type Behind } from '../../base/real-said.ts';
+import { besideOf, costsOf, findingsOf, sinceOf, unfundedOf, type Behind } from '../../base/real-said.ts';
 import { factorSaid } from '../../base/results-said.ts';
 import { closedIn, groupsOf, tradeResults, type GroupBy } from '../../base/trade-results.ts';
 import { REAL_ASKS, shortOf, useReal } from '../../base/use-real.ts';
@@ -104,8 +104,9 @@ function Past({ past }: { past: RealPast }): JSX.Element {
   return (
     <>
       <p className="words">
-        <b>Public account {shortOf(address)}</b> · Look only{byKey ? ' · What you pasted is its trading key' : ''} · {sinceOf(past, dated)}
+        <b>Public account {shortOf(address)}</b> · Look only{byKey ? ' · What you pasted is its trading key' : ''}
       </p>
+      <p className={coming === 'older' || past.olderUnread ? 'words warn' : 'words'}>{sinceOf(past, dated)}</p>
       {trades.length ? null : <p className="words">No trade has closed here yet.</p>}
       {says.map(({ id, parts }, i) => (
         <div key={id}>
@@ -149,7 +150,7 @@ function Past({ past }: { past: RealPast }): JSX.Element {
             </Fact>
             <Fact name="Profit factor">{factorSaid(r)}</Fact>
           </div>
-          <p className="words">{besideOf(past).join('. ')}</p>
+          <p className="words">{[unfundedOf(past), ...besideOf(past)].filter(Boolean).join('. ')}</p>
           <div className="filter">
             <Lens<GroupBy>
               of={BY}

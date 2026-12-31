@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { cmp } from '../../../base/dec';
 import { age } from '../../../base/format';
 import { still } from '../../../base/known';
-import { besideOf, costsOf, findingsOf, sinceOf, type Behind, type Finding } from '../../../base/real-said';
+import { besideOf, costsOf, findingsOf, sinceOf, unfundedOf, type Behind, type Finding } from '../../../base/real-said';
 import { REAL_ASKS, shortOf, useReal } from '../../../base/use-real';
 import { counted } from '../../../base/results-said';
 import { tradeResults } from '../../../base/trade-results';
@@ -135,7 +135,7 @@ function Told({ past }: { past: RealPast }) {
       <p className="realWho" title={address}>
         <b>Public account {shortOf(address)}</b> <span>Look only</span>
         {byKey ? <span className="muted">What you pasted is its trading key</span> : null}
-        <span className="muted">{sinceOf(past, day)}</span>
+        <span className={coming === 'older' || past.olderUnread ? 'warn' : 'muted'}>{sinceOf(past, day)}</span>
       </p>
       {says.length ? (
         <div className="realSays" aria-live="polite">
@@ -163,7 +163,7 @@ function Told({ past }: { past: RealPast }) {
           </div>
           <div className="realList">
             {tab === 'Results' ? (
-              <Results of={all} since={beside.join(' · ')} note={funded ? undefined : ' '} list={() => turn('Trades')} />
+              <Results of={all} since={beside.join(' · ')} note={unfundedOf(past) ?? undefined} list={() => turn('Trades')} />
             ) : (
               <Trades of={trades} sort={sort} order={order} funded={funded} />
             )}
