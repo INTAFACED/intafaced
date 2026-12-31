@@ -1,6 +1,4 @@
-const no=e=>'NO: '+String(e.message).slice(0,500);
-print('TRADE new', JSON.stringify(await t.long('SOL',100,{stop:false}).catch(no)).slice(0,500));
-print('CLOSE ETH', JSON.stringify(await t.close('ETH').catch(no)).slice(0,300));
-print(kit.bookLine(await kit.venueBook(user)));
-await S.toMoney(me); await page.getByRole('button',{name:'Pay yourself'}).first().click(); await kit.wait(1500); print('SHEET',(await kit.squash(page.getByRole('dialog').last())).slice(0,900)); await t.snap('e4-bills-frozen');
-print('ACCOUNT',((await look('/uc/account','e5-account',3500)).match(/Your account is frozen.{0,2600}/)??[''])[0]);
+const no=e=>'NO: '+String(e.message).slice(0,600);
+await page.goto('/my/pay'); await t.settle(); await kit.wait(3000); const l=page.getByText('Lunch').first(); await l.click().catch(e=>print(no(e))); await kit.wait(2000); print('LUNCH',(await body()).slice(60,1300)); await t.snap('e6-lunch');
+print('ALLOW', JSON.stringify(await kit.allowTrading(t).then(()=>'ok',no))); 
+print('CLOSE ETH', JSON.stringify(await t.close('ETH').catch(no)).slice(0,500)); print(kit.bookLine(await kit.venueBook(user))); await t.snap('e7-close');
