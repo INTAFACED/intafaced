@@ -40,7 +40,9 @@ fn approved_spend(
     let now_ms = m.now().0;
     let total: String = with(m.store(), |c| {
         Ok(c.query_one(
-            "SELECT COALESCE(SUM(a.amount), 0)::text \
+            "SELECT (COALESCE(SUM(a.amount), 0) + COALESCE((SELECT sum(n.hold) * 0.01 FROM bank.card_notices n \
+                WHERE n.card_id = $1::text::uuid AND $4::text IS NULL \
+                AND n.recorded_at >= (date_trunc($2, to_timestamp($3::int8 / 1000.0) AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')),0))::text \
                FROM bank.card_authorizations a \
               WHERE card_id = $1::text::uuid AND decision = 'approved' AND status <> 'rejected' \
                 AND decided_at >= (date_trunc($2, to_timestamp($3::int8 / 1000.0) AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') \
@@ -69,7 +71,7 @@ fn has_a_rule_nobody_applies(m: &Moves<'_>, card: &Card) -> Result<bool, Refusal
     })
 }
 
-fn decline_reason(
+pub(crate) fn decline_reason(
     m: &Moves<'_>,
     card: &Card,
     amount: Amount,
@@ -179,6 +181,11 @@ pub(super) fn decline_claimed(
 pub fn authorize(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {
     m.d.assert_module_enabled()?;
     m.d.assert_issuer_may_mutate()?;
+    let id = crate::cards::read_card(m.d, &ask.card_id)?.id;
+    crate::locks::with_lock(m.store(), "card-notice", &id, || decide_locked(m, ask))
+}
+
+fn decide_locked(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {
     let card = crate::cards::read_card(m.d, &ask.card_id)?;
     if let Some(already) = read_by_ref(m, &card.id, &ask.authorization_ref)? {
         let stranded = already.decision == "approved"

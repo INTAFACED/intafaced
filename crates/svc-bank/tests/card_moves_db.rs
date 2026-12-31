@@ -249,3 +249,118 @@ fn every_other_staff_door_for_card_money_wants_a_second_person_and_moves_nothing
     assert_eq!(k.money().posts(), journal);
     assert_eq!(k.held("USDT"), "100");
 }
+
+#[test]
+fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
+    use hmac::{Hmac, Mac};
+    use service_kit::server::Request;
+    use sha2::Sha256;
+    use std::collections::BTreeMap;
+    use svc_bank::door::system_now;
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).unwrap();
+    let path = std::env::temp_dir().join(service_kit::approvals::random_uuid().unwrap());
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut f = std::fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(&path)
+            .unwrap();
+        f.write_all(&key).unwrap();
+    }
+    let settings = BTreeMap::from([
+        ("RAIL_ISSUER".into(), "stand-in".into()),
+        ("RAIL_ISSUER_SECRET_FILE".into(), path.display().to_string()),
+    ]);
+    let built = crate::card_ops_kit::with_settings(Opts::default(), settings);
+    std::fs::remove_file(path).unwrap();
+    let Some(k) = built else { return };
+    let c = issue(
+        &k,
+        CardAsk {
+            asset: Some("USDC"),
+            ..Default::default()
+        },
+    );
+    k.money().fund(HOLDER, None, "USDC", "100");
+    k.db.client()
+        .execute(
+            "UPDATE bank.cards SET daily_limit=20.01, monthly_limit=25 WHERE id=$1::text::uuid",
+            &[&c],
+        )
+        .unwrap();
+    let send = |body: &str, peer: &str| {
+        let t = system_now().0 / 1000;
+        let mut mac = Hmac::<Sha256>::new_from_slice(&key).unwrap();
+        mac.update(format!("{t}.{body}").as_bytes());
+        let signature = format!("t={t},v1={:x}", mac.finalize().into_bytes());
+        k.door.handle_from(
+            &Request {
+                url: "/test-issuer/notice",
+                method: "POST",
+                headers: &[("issuer-signature".into(), signature)],
+                body,
+            },
+            "event",
+            peer,
+        )
+    };
+    let event = |kind: &str, id: &str, amount: &str, last: bool| {
+        let at = system_now().0;
+        format!(
+            r#"{{"is":"{kind}","id":"{id}","card":"{c}","minor":"{amount}","currency":"USD","shop":{{"name":"Cafe","category":"5812","country":"GB","online":true}},"at":{at},"answerBy":{},"ask":"A","last":{last}}}"#,
+            at + 2000
+        )
+    };
+    let local = |body: &str| send(body, "127.0.0.1");
+    let ask = event("ask", "A", "2000", false);
+    assert_eq!(send(&ask, "192.0.2.10").status, 401);
+    assert_eq!(local(&ask).body, r#"{"approved":true}"#);
+    assert_eq!(local(&ask).body, r#"{"approved":true}"#);
+    assert_eq!(local(&event("ask", "A", "2100", false)).status, 409);
+    assert_eq!(k.held("USDC"), "20");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "80");
+    set_status(&k, &c, "frozen");
+    assert_eq!(
+        local(&event("ask", "B", "100", false)).body,
+        r#"{"approved":false}"#
+    );
+    let first = event("cleared", "C", "1250", false);
+    assert_eq!(local(&first).status, 200);
+    k.db.client()
+        .execute(
+            "UPDATE bank.card_notices SET done=false WHERE event_id='C'",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(local(&first).status, 200);
+    assert_eq!(k.held("USDC"), "7.5");
+    assert_eq!(local(&event("cleared", "D", "950", true)).status, 200);
+    assert_eq!(k.held("USDC"), "0");
+    assert_eq!(
+        row(
+            &k,
+            "SELECT review::text FROM bank.card_notices WHERE event_id='D'"
+        )[0]
+        .as_deref(),
+        Some("200")
+    );
+    let credit = event("refund", "E", "500", true);
+    assert_eq!(local(&credit).status, 200);
+    assert_eq!(local(&credit).status, 200);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "85");
+    set_status(&k, &c, "active");
+    assert_eq!(
+        local(&event("ask", "F", "1", false)).body,
+        r#"{"approved":true}"#
+    );
+    assert_eq!(
+        local(&event("ask", "G", "1", false)).body,
+        r#"{"approved":false}"#
+    );
+    assert_eq!(k.held("USDC"), "0.01");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "84.99");
+}
