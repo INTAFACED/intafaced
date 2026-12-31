@@ -1,7 +1,7 @@
 globalThis.pr=[];
 if (!globalThis.logged) { globalThis.logged=1; page.on('request', r => { if (/strategyRuns\.|client\/sign/.test(r.url())) globalThis.pr.push('> '+new Date().toISOString().slice(14,19)+' '+r.method()+' '+new URL(r.url()).pathname.split('/').pop()); });
 page.on('response', async r => { if (/strategyRuns\.(start|cancel)|client\/sign/.test(r.url())) { let b=''; try{b=await r.text()}catch{} const m=b.match(/"message":"[^"]{0,200}"|"code":"[^"]*"|"state":"[^"]*"|"actionKey":"algo:[^:]*/g); globalThis.pr.push('< '+new Date().toISOString().slice(14,19)+' '+new URL(r.url()).pathname.split('/').pop()+' '+r.status()+' '+(m||[]).slice(0,4).join(' ')); } }); }
-await t.out(9700);
+await t.out(9650);
 await t.go('/lab'); await page.waitForTimeout(2000);
 await page.locator('main button', { hasText: /Waits for your wallet/ }).first().click(); await page.waitForTimeout(8000);
 const go = page.getByRole('button',{name:'Go on'}).first();
