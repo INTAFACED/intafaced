@@ -1,10 +1,5 @@
-let w = null;
-page.on('response', async r => { if (/payYourself\.summary/.test(r.url())) { try { const x = await r.json(); w = (Array.isArray(x)? x[0]: x).result.data.realised.owner || w; } catch {} } });
-await page.reload(); await t.draws(40); await t.go('/money'); await t.draws(100); await page.waitForTimeout(5000);
-print('wallet before:', (await page.getByRole('button',{name:/^Dollars \$/}).allInnerTexts()).join(' | ').replace(/\n/g,' '));
-const q = globalThis.buyer;
-await q.locator('input:visible').last().fill(w);
-await q.getByRole('button',{name:'Send me $29'}).dispatchEvent('click'); await q.waitForTimeout(20000);
-print((await q.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').slice(150,700));
-await page.reload(); await t.draws(100); await page.waitForTimeout(8000); await t.draws(30);
-print('wallet after:', (await page.getByRole('button',{name:/^Dollars \$/}).allInnerTexts()).join(' | ').replace(/\n/g,' '));
+await page.getByRole('button',{name:/Get paid$/}).first().click().catch(()=>{}); await t.draws(60);
+await page.getByRole('textbox',{name:'What you sell, and for how much'}).fill('Invoice Sam 3 for logo, due Friday'); await t.draws(40);
+print((await page.locator('body').innerText()).replace(/\n/g,' ').match(/What do you sell.{0,400}|for how much.{0,400}/)?.[0]);
+print(JSON.stringify(await page.locator('button:visible').allInnerTexts()).replace(/\\n/g,' ').slice(-400));
+await t.snap('invoice-typed');
