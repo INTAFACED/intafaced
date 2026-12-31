@@ -33,7 +33,7 @@ it.each([
   ['buy the dip on sol', /How much, and at which price/, []],
   ['can i afford another 1000 on btc', /get out/, ['long btc $1000 stop 2%', 'long btc $1000 stop 5%', 'long btc $1000 no stop']],
   ['can i afford this?', /Which trade/, []],
-  ['can I afford 2 btc?', /get out/, ['long btc 2 stop 2%', 'long btc 2 stop 5%', 'long btc 2 no stop']],
+  ['can I afford 2 btc?', /get out/, ['long 2 btc stop 2%', 'long 2 btc stop 5%', 'long 2 btc no stop']],
   ['close eth and go long btc with 500 dollars stop 95', /two orders/, ['close eth', 'long btc with 500 dollars stop 95']],
 ])('“%s” asks one thing', (typed, words, next) => {
   expect(read(typed)).toMatchObject({ line: null, ask: { next } });

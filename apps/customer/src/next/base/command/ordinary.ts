@@ -193,16 +193,17 @@ export function ordinary(typed: string, isCoin: (word: string) => boolean): Ordi
     return ask('size', 'Which trade? Type it with its stop, and it says what you could lose and what that leaves.', []);
   let hit = AFFORD.exec(text);
   if (hit) {
-    // "Another 1000 on btc" is money. "2 btc" are coins, and the reader asks where it can't tell.
+    // "Another 1000 on btc" is money. In "2 btc" the number stays before the coin, where it counts coins: behind it, it could be read as $2.
     const coin = known(hit[4]),
       sum = dollars(hit[1]!, hit[2] ?? hit[3]),
+      what = sum.startsWith('$') ? `${coin} ${sum}` : `${sum} ${coin}`,
       side = hit[5]?.toLowerCase() ?? 'long';
     // What it can cost depends on where it ends, and only they know that.
     return coin
       ? ask('stop', 'Where would you get out? Then it says what you could lose, and what that leaves.', [
-          `${side} ${coin} ${sum} stop 2%`,
-          `${side} ${coin} ${sum} stop 5%`,
-          `${side} ${coin} ${sum} no stop`,
+          `${side} ${what} stop 2%`,
+          `${side} ${what} stop 5%`,
+          `${side} ${what} no stop`,
         ])
       : null;
   }
