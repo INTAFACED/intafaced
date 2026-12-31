@@ -1617,7 +1617,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
     );
   return (
     <div className="form">
-      <Head more={<small>It only tells you, it trades nothing</small>}>
+      <Head more={<small>{kind === 'more' ? 'Nothing is sent without your yes' : 'It only tells you, it trades nothing'}</small>}>
         <b>Tell me</b>
       </Head>
       {m && plug.daily && !door ? (
@@ -1645,6 +1645,10 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
         <Condition
           plug={plug}
           market={m}
+          waits={(words) => {
+            gone(false);
+            tell({ words, good: true });
+          }}
           done={(x) => {
             gone(false);
             tell({ words: `Set. You hear from us: ${a?.name ?? id}, ${x.on?.says ?? `at ${priced(m, x.price)}`}.`, good: true });

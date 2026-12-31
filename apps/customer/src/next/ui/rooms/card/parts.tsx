@@ -7,9 +7,12 @@ import { HouseIs, Sign, cash } from '../../columns/kit.tsx';
 import { useNumber } from '../../columns/number.ts';
 import { Chips, Letter, Sum, brief, fromMinor } from '../family.tsx';
 import { Collect, useCollection } from './collect.tsx';
+import { MoneyBack, PhoneToo } from './trouble.tsx';
 import { METAL, Plate, Small } from './metal.tsx';
 import { backOf, counts, daysOf, isOpen, nameOf, placesOf, purchaseLine, saidOf, spentIn, whereWords, type CardsNow } from './state.ts';
 
+/** What opens at the foot of a pane comes into view by itself, so nobody opens it and sees nothing. */
+const seen = (at: HTMLElement | null): void => at?.scrollIntoView?.({ block: 'nearest' });
 export const useMoneyRoom = (): (() => void) => {
   const { leave } = useContext(HouseIs);
   return () => leave?.({ room: 'money', part: 'add' });
@@ -267,6 +270,7 @@ export function Purchases({ now, most, to }: { now: CardsNow; most?: number; to(
                   {/[.!?]$/.test(one.says) ? '' : '.'}
                   {one.until ? ` You can ask for it back until ${dayHeading(one.until)}.` : ''}
                 </p>
+                <MoneyBack one={one} now={now} />
                 {now.makes ? (
                   <button type="button" className="m-copy" onClick={() => to(`new/shop/${encodeURIComponent(one.shop)}`)}>
                     A card only for {one.shop}
@@ -441,7 +445,11 @@ export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(a
           <b>{value}</b>
           <Sign of="go" />
         </button>
-        {open === which ? <div className="cd-body">{body}</div> : null}
+        {open === which ? (
+          <div className="cd-body" ref={seen}>
+            {body}
+          </div>
+        ) : null}
       </div>
     );
   return (
@@ -501,6 +509,7 @@ export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(a
           >
             {now.busy === 'close' ? 'Closing' : 'Close it for good'}
           </button>
+          <PhoneToo />
         </>,
       )}
     </div>

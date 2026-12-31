@@ -5,6 +5,7 @@ import {
   type EmbeddedWalletProviderId,
   type ProtocolEmbeddedWalletProvider,
   type ProtocolEmbeddedWalletRefusal,
+  type ProtocolEmbeddedWalletTicketInput,
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import { getAddress, type Address } from 'viem';
 import {
@@ -96,7 +97,6 @@ function keptAt(row: EmbeddedWalletRow, setting: EmbeddedWalletSetting): Protoco
 export interface WalletStatus {
   provider: ProtocolEmbeddedWalletProvider | null;
   wallet: EmbeddedWalletRow | null;
-  signerTicket: string | null;
   second?: 'offered';
   first?: { provider: ProtocolEmbeddedWalletProvider; wallet: EmbeddedWalletRow };
 }
@@ -105,23 +105,31 @@ export async function embeddedWalletStatus(deps: EmbeddedWalletDeps, userId: str
   const setting = deps.setting();
   const wallet = await deps.store.find(userId);
   if (deps.noPasskey && (!wallet || wallet.test)) {
-    return { provider: deps.noPasskey.info, wallet, signerTicket: wallet && (await signerTicketOf(deps, wallet)) };
+    return { provider: deps.noPasskey.info, wallet };
   }
-  const own = { provider: wallet ? keptAt(wallet, setting) : providerInfo(setting), wallet, signerTicket: null };
+  const own = { provider: wallet ? keptAt(wallet, setting) : providerInfo(setting), wallet };
   if (!deps.noPasskey || !deps.seconds || !wallet || !own.provider) return own;
   const second = await deps.seconds.find(userId);
   if (!second) return { ...own, second: 'offered' };
   return {
     provider: deps.noPasskey.info,
     wallet: second,
-    signerTicket: await signerTicketOf(deps, second),
     first: { provider: own.provider, wallet },
   };
 }
 
-export async function signerTicketOf(deps: EmbeddedWalletDeps, wallet: EmbeddedWalletRow): Promise<string | null> {
-  if (!deps.noPasskey || !wallet.test) return null;
-  return deps.noPasskey.signerTicket({ walletId: wallet.providerWalletId, ownerRef: wallet.userId });
+/** Lets the TEST wallet of whoever is signed in do this one thing. What a passkey alone opens needs none, and gets none. */
+export async function ticketOf(
+  deps: EmbeddedWalletDeps,
+  by: { readonly userId: string; readonly sessionId: string },
+  wanted: ProtocolEmbeddedWalletTicketInput,
+): Promise<string | null> {
+  const [own, setting] = [await deps.store.find(by.userId), deps.setting()];
+  const wallet = own?.test ? own : await deps.seconds?.find(by.userId);
+  const at =
+    deps.noPasskey ?? (setting.kind !== 'ready' ? undefined : setting.adapter.info.test ? setting.adapter : setting.testRoute?.adapter);
+  if (!wallet?.test || !at?.ticketFor) return null;
+  return at.ticketFor({ ...wanted, walletId: wallet.providerWalletId, ownerRef: wallet.userId, sessionId: by.sessionId });
 }
 
 export interface EmbeddedProviderOutcomeLine {

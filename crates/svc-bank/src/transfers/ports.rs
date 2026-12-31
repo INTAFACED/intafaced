@@ -417,6 +417,13 @@ fn datetime_or_null(j: &Json, key: &str) -> Option<Option<String>> {
     }
 }
 
+/// Whether anything holds the account up, for whoever signs from its wallet. The bank asks each of the two by itself, and only checks that it is sound.
+fn paused_ok(j: &Json) -> bool {
+    keys_are(j, &["now", "changedAt"])
+        && bool_of(j, "now").is_some()
+        && datetime_or_null(j, "changedAt").is_some()
+}
+
 impl SecurityLock for IdentityHttp {
     fn pauses(&self, user: &str, now: i64) -> Result<Pauses, Refusal> {
         self.get("bank-freezes", user)
@@ -453,9 +460,10 @@ impl SecurityLock for IdentityHttp {
             }
             && datetime_or_null(&lock, "unlockRequestedAt").is_some()
             && datetime_or_null(&lock, "unlocksAt").is_some();
-        let freeze_ok = keys_are(&freeze, &["userId", "frozen", "since"])
+        let freeze_ok = keys_are(&freeze, &["userId", "frozen", "since", "paused"])
             && bool_of(&freeze, "frozen").is_some()
-            && datetime_or_null(&freeze, "since").is_some();
+            && datetime_or_null(&freeze, "since").is_some()
+            && freeze.get("paused").is_none_or(paused_ok);
         for (path, body, ok) in [
             ("security-lock", &lock, lock_ok),
             ("self-freeze", &freeze, freeze_ok),
@@ -758,6 +766,58 @@ impl ExtraControls for MemoryIdentity {
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
+    use service_kit::http::{FetchError, HttpResponse};
+
+    const ADA: &str = "0190c0de-0000-7000-8000-000000000001";
+
+    /// svc-identity, as its two doors answer.
+    struct Says(String);
+    impl Fetch for Says {
+        fn fetch(&self, req: &HttpRequest) -> Result<HttpResponse, FetchError> {
+            let body = if req.url.contains("/internal/security-lock/") {
+                format!(
+                    r#"{{"userId":"{ADA}","locked":false,"lockedAt":null,"setBy":null,"unlockRequestedAt":null,"unlocksAt":null}}"#
+                )
+            } else {
+                self.0.clone()
+            };
+            Ok(HttpResponse { status: 200, body })
+        }
+    }
+    fn frozen(rest: &str) -> Result<bool, Refusal> {
+        let says = Says(format!(r#"{{"userId":"{ADA}",{rest}}}"#));
+        let word = "a word that only a test knows, long enough";
+        let signer = CallSigner::new("svc-bank", "svc-identity", word, None);
+        let identity = IdentityHttp::new("http://identity", signer, Box::new(says));
+        SecurityLock::read(&identity, ADA).map(|state| state.self_frozen)
+    }
+
+    // Catches: every payment refused because svc-identity says one thing more about a freeze than the bank asked for.
+    #[test]
+    fn a_freeze_is_read_as_identity_says_it_today() {
+        for (rest, is) in [
+            (r#""frozen":false,"since":null"#, false),
+            (
+                r#""frozen":false,"since":null,"paused":{"now":false,"changedAt":null}"#,
+                false,
+            ),
+            (
+                r#""frozen":true,"since":"2026-01-01T00:00:00.000Z","paused":{"now":true,"changedAt":"2026-01-01T00:00:00.000Z"}"#,
+                true,
+            ),
+        ] {
+            assert_eq!(frozen(rest).unwrap(), is, "{rest}");
+        }
+        for rest in [
+            r#""frozen":"no","since":null"#,
+            r#""since":null"#,
+            r#""frozen":false,"since":null,"paused":{"now":"no","changedAt":null}"#,
+            r#""frozen":false,"since":null,"paused":true"#,
+            r#""frozen":false,"since":null,"somethingElse":true"#,
+        ] {
+            assert!(frozen(rest).is_err(), "{rest}");
+        }
+    }
 
     #[test]
     fn an_allowance_is_a_positive_decimal_of_at_most_eight_places() {

@@ -49,6 +49,8 @@ function failureError(failure: ClientFailure, nothingSent = false): ProviderRpcE
       return new ProviderRpcError(INTERNAL, 'The chain refused this transaction before it was sent. Nothing was sent.');
     case 'frozen':
       return new ProviderRpcError(UNAUTHORIZED, 'Your account is frozen. Nothing leaves your wallet.');
+    case 'sign_in_again':
+      return new ProviderRpcError(UNAUTHORIZED, 'This needs a fresh sign-in. Nothing was signed or sent.');
     case 'freeze_unread':
       return new ProviderRpcError(
         DISCONNECTED,

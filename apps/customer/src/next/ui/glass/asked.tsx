@@ -9,6 +9,7 @@ import { asksWatch, trails } from '../../base/command/newer-lines.ts';
 import { lacking, overTime } from '../../base/command/over-time.ts';
 import { lostThing } from '../../base/command/room-names.ts';
 import { ordinary } from '../../base/command/ordinary.ts';
+import { asksRealTrades } from '../../base/command/desk-things.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
 import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { JSX } from 'react';
@@ -404,6 +405,8 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
       foot: '',
       ...(row.picture && { picture: row.picture }),
     };
+  // Those are read from an address, and none of them is a trade of this account.
+  if (plug.real && asksRealTrades(text)) return null;
   // The rows say that it isn't here. An answer to half of the words would be one to another question.
   if (lacking({ plug }, text) || lostThing(text) || overTime(inOurWords(text)) || asksWatch(text) || trails(text)) return null;
   // One line says what this money is, on every screen the same.

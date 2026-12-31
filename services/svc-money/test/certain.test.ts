@@ -350,6 +350,41 @@ it('a node that is behind can’t say that there isn’t enough', async () => {
   expect(await door.take({ userId: USER, wallet, takes: [terms(s, '3')] })).toEqual({ ok: false, code: 'money.not_enough' });
 });
 
+// Catches: somebody who reads "paid" of a payment that never went, after the network took back the block that called off the one before it.
+it('a payment that was called off goes after all, and the one that took its money is never called paid', async () => {
+  const s = await world();
+  const wallet = s.wallet();
+  s.give(wallet, '10');
+  const userId = s.someone();
+  const [first, second] = [terms(s, '9'), terms(s, '9', 600)];
+  const door = s.door('people-pay');
+  const states = async (): Promise<string[]> => {
+    const [one, two] = await Promise.all([first, second].map(({ key }) => door.read({ userId, wallet, key })));
+    return [sure(one).state, sure(two).state];
+  };
+  expect((await door.take({ userId, wallet, takes: [first] })).ok).toBe(true);
+  await s.cancel(wallet, first.nonce);
+  await s.look();
+  // Its money is free at once, and not only when nothing can take that back.
+  expect((await door.take({ userId, wallet, takes: [second] })).ok).toBe(true);
+  await s.takeBack(1);
+  await s.look();
+  expect(await states()).toEqual(['taken', 'taken']);
+  // More is promised than is there now, so nothing else gets a yes.
+  expect(await door.take({ userId, wallet, takes: [terms(s, '1')] })).toEqual({ ok: false, code: 'money.not_enough' });
+  await s.pay(wallet, first);
+  await s.pay(wallet, second);
+  await s.look();
+  expect(await states()).toEqual(['arrived', 'taken']);
+  await s.pass(200);
+  expect(await states()).toEqual(['final', 'taken']);
+  const left = await s.payer(userId).receipts();
+  expect(left.filter(({ state }) => state === 'final' || state === 'arrived').map(({ amount }) => amount)).toEqual(['9']);
+  await s.pass(700);
+  expect(await states()).toEqual(['final', 'released']);
+  expect((await s.payer(userId).open()).open).toEqual([]);
+});
+
 // Catches: a no that somebody acted on, and a yes to the same question that was on its way for longer.
 it('the same question at two copies at once, with lines that are cut, has one answer for good', async () => {
   const s = await world({ copies: 2 });

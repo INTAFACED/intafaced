@@ -465,6 +465,7 @@ async function outside(
             since = Date.now();
           }
           await story.listsBills(who);
+          if (story.lacks.delete(wire)) await story.funds(who, wire.cents);
           if (wire.shown) await story.reviews(wire, how);
           else if (wire.stage === 'reserved' || wire.stage === 'waiting') await story.tellsWire(wire);
           // Days go by on the other side, and the bank asks there again.
@@ -557,6 +558,7 @@ async function settles(
           await until(
             `${bill.name} is ${bill.shown ? 'open after they looked at it' : 'not paid on its day'}`,
             async () => {
+              if (story.lacks.delete(bill)) await story.funds(who, bill.cents);
               if (bill.shown) await story.reviews(bill, how);
               else await story.tellsBill(bill, bill.wantsOff ? 'cancel' : 'reserve');
               await story.listsBills(who);

@@ -219,6 +219,44 @@ impl Bill {
         }
         Ok(())
     }
+    fn release(
+        &self,
+        checks: &dated::Checks,
+        bank: &Held<'_>,
+        now: Instant,
+        main: AccountRef,
+    ) -> Result<(), Refusal> {
+        let cancel = self.request("cancel", self.pot(), main);
+        if let Some(prior) = bank.move_by_key(&cancel.key) {
+            if prior.from != cancel.from || prior.to != cancel.to || prior.amount != self.amount {
+                return Err(validation("The bank cannot confirm this release."));
+            }
+            return Ok(());
+        }
+        if let Some(reserve) = bank.move_by_key(&self.key("reserve")) {
+            if reserve.from != cancel.to
+                || reserve.to != cancel.from
+                || reserve.amount != self.amount
+            {
+                return Err(validation("Check the original reservation."));
+            }
+        } else {
+            // Restored bills can have a funded pocket without a reserve receipt.
+            let read = bank.balance(&cancel.from, now);
+            if read.unavailable || read.as_of != Some(now) {
+                return Err(crate::partner::partner_down());
+            }
+            if read.amount == Some(Amount::ZERO) {
+                return Ok(());
+            }
+            if read.amount != Some(self.amount) {
+                return Err(crate::partner::partner_down());
+            }
+        }
+        assert_security_lock_open(&checks.observed, &self.user, "releasing a bill")?;
+        Self::move_once(bank, &cancel, now)?;
+        Ok(())
+    }
     fn advance(
         &mut self,
         checks: &dated::Checks,
@@ -250,18 +288,10 @@ impl Bill {
             checks.status(self.set_up.0, self.due.0, self.reviewed, now.0)
         };
         if cancel || self.stage == "cancelling" || decision == Decision::Expired {
-            let key = self.key("cancel");
-            if bank.move_by_key(&key).is_none()
-                && (matches!(self.stage.as_str(), "reserved" | "cancelling")
-                    || bank.move_by_key(&self.key("reserve")).is_some()
-                    || self.held(bank, now))
-            {
-                // Queue the stop even during a self-freeze. The reserve stays
-                // protected from cards until both locks can be read and are open.
-                self.stage = "cancelling".into();
-                assert_security_lock_open(&checks.observed, &self.user, "releasing a bill")?;
-                Self::move_once(bank, &self.request("cancel", self.pot(), main), now)?;
-            }
+            // A stop survives a freeze or a missing partner answer. It says
+            // nothing about whether money was ever set aside.
+            self.stage = "cancelling".into();
+            self.release(checks, bank, now, main)?;
             self.stage = "cancelled".into();
             return Ok(());
         }
@@ -496,6 +526,11 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
         } else {
             review()?
         };
+        // Commit the decision before touching the partner. A worker can
+        // finish the same release if this request stops after either write.
+        if !bill.routed && bill.stage == "cancelling" {
+            return step(d, id, user, true)?.view(d);
+        }
         return bill.view(d);
     }
     let cancel = text(input, "action") == "cancel";
