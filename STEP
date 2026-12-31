@@ -1,2 +1,2 @@
-await page.getByRole('button',{name:'Passkey',exact:true}).click(); await t.draws(100); await page.waitForTimeout(6000); await t.snap('signed-frozen');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,4000)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,1500);
+await page.getByRole('textbox',{name:'Email, phone or handle'}).fill('trader_475ae1b36332'); await page.getByRole('button',{name:'Passkey',exact:true}).click(); await t.draws(150); await page.waitForTimeout(20000); await t.snap('signed-frozen');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,4500);
