@@ -1,2 +1,1 @@
-const ph=globalThis.ph,p=ph.page; await p.waitForTimeout(60000); print(await ph.snap('phone-answer')); print((await p.locator('main').innerText()).replace(/\s+/g,' ').slice(0,900));
-await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(6000);print(await t.snap('laptop-after'));
+const ph=globalThis.ph,p=ph.page; print(await ph.snap('phone-answer2')); print((await p.locator('main').innerText()).replace(/\s+/g,' ').slice(0,700));
