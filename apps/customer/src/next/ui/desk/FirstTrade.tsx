@@ -524,7 +524,7 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
   const changes = useFeed(p.previewChanges ?? NOT_YET),
     rules = useFeed(p.rest?.rules ?? NOT_YET),
     who = useFeed(p.who ?? NOT_YET);
-  const around = useMemo(() => ({}), [account, markets, watch, changes, rules, who]),
+  const around = useMemo(() => ({ account, markets, watch, changes, rules, who }), [account, markets, watch, changes, rules, who]),
     prepare = usePrepare();
   const money = val(account)?.free ?? null;
   const list = useMemo(() => {
