@@ -164,6 +164,8 @@ class Story {
   private on: SignalWorld['first'];
   /** The money they moved by hand to or from an account of a strategy: from then on its amounts are their own. */
   private readonly byHand = new Set<string>();
+  /** Accounts whose stop couldn't fill: the price jumped past the worst one that it takes. What is open there then has none. */
+  private readonly jumped = new Set<string>();
   /** In some stories months go by, and the permissions of what trades run out. */
   private months: number;
   private readonly midnights = new Map<number, Amount>();
@@ -832,6 +834,10 @@ class Story {
 
   private async price(by = (this.r.next() - 0.5) * this.r.one([0.01, 0.04, 0.12])!) {
     this.mark = Math.max(20_000, Math.min(120_000, Math.round(this.mark * (1 + by))));
+    for (const place of await this.judge.places())
+      for (const one of (await this.exchange.openOrders(this.judge.at(place))).value)
+        if (one.trigger && one.price !== null && compare(a(String(this.mark)), one.price) !== 0)
+          if (compare(a(String(this.mark)), one.price) > 0 === (one.side === 'buy')) this.jumped.add(place);
     this.say(`the price is ${this.mark}`);
     this.w.price(this.mark);
     this.judge.changed();
@@ -1738,9 +1744,10 @@ class Story {
       const after = next
         .filter(({ asked }) => stored.some((one) => one.run_id === asked.runId && one.place === place))
         .toSorted((x, y) => x.began!.at - y.began!.at)[0];
-      const { money, net } = answer.is;
+      const { money, net, unexplained } = answer.is;
       const made = sub(after?.began?.made ?? (await this.judge.made(place)), mine.began.made);
       this.must(near(a(net), made), `${short(runId)} made ${formatAmount(made)}, and its page says ${net}`);
+      this.must(near(a(unexplained ?? '0'), ZERO), `the trades of ${short(runId)} leave ${unexplained} of its result without a word`);
       if (mine.stood !== null && !this.byHand.has(place))
         this.must(near(a(money), mine.stood), `${short(runId)} began with ${formatAmount(mine.stood)}, and its page says ${money}`);
       if (after) this.judge.staysSo(runId, 'what its page says', `${money} and ${net}`);
@@ -1792,7 +1799,8 @@ class Story {
     this.must(holders.length <= 1, `${holders.map(short).join(' and ')} have the same account`);
     const agents = (await this.w.venue.agents({ ...this.w.main, subAccount: place })).value;
     this.must(agents.length <= 1, `${place.slice(0, 6)} has ${agents.length} permissions at the exchange`);
-    for (const one of positions)
+    if (positions.length === 0) this.jumped.delete(place);
+    for (const one of this.jumped.has(place) ? [] : positions)
       this.must(
         stops.some((stop) => stop.side !== (one.side === 'long' ? 'buy' : 'sell') && stop.size === one.size),
         `${one.side} ${one.size} on ${place.slice(0, 6)} has no whole stop`,
