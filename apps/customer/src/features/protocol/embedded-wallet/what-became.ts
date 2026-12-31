@@ -4,7 +4,7 @@
  * has sent, or a receipt (`one-place.test.ts`).
  */
 import { callWords } from '@intafaced/contracts/protocol-embedded-wallet';
-import { blockAt, DEEP, isUnder, landed, quantityOf, type AskNetwork, type Landed } from '@intafaced/contracts/in-a-block';
+import { blockAt, DEEP, isUnder, landed, quantityOf, type AskNetwork, type Block, type Landed } from '@intafaced/contracts/in-a-block';
 import type { Handed } from './last-sent';
 import { lostWords } from './owner-words';
 import type { SendResult } from './provider-client';
@@ -73,9 +73,9 @@ const countOf = async (ask: Asks, address: string, at: string): Promise<bigint |
   quantityOf(await ask('eth_getTransactionCount', [address, at]));
 const heightOf = (height: bigint): string => `0x${height.toString(16)}`;
 
-/** How many of this wallet lie so deep that no block takes them back. Null: nobody could say. */
-async function settledOf(ask: Asks, address: string): Promise<bigint | null> {
-  const top = await blockAt(ask, 'latest');
+/** How many of this wallet lie so deep under that block that no other one takes them back. Null: nobody could say. */
+async function settledOf(ask: Asks, address: string, under?: Block): Promise<bigint | null> {
+  const top = under ?? (await blockAt(ask, 'latest'));
   if (!top) return null;
   if (top.height < DEEP) return 0n;
   const height = top.height - DEEP;
@@ -199,9 +199,11 @@ export async function canStillLand(
   { ask, address, handedIn }: { ask: Asks; address: string; handedIn: ((from: number) => Promise<readonly Handed[] | null>) | null },
   taking: number | null,
 ): Promise<boolean | null> {
-  const used = await countOf(ask, address, 'latest');
+  const top = await blockAt(ask, 'latest');
+  if (!top) return null;
+  const used = await countOf(ask, address, heightOf(top.height));
   if (used === null) return null;
-  const settled = used === 0n ? 0n : await settledOf(ask, address);
+  const settled = used === 0n ? 0n : await settledOf(ask, address, top);
   if (settled === null) return null;
   const counts = (nonce: bigint): boolean => taking === null || nonce !== BigInt(taking);
   const rows = handedIn && (await handedIn(Number(settled < used ? settled : used)).catch(() => null));
@@ -212,21 +214,21 @@ export async function canStillLand(
   if (taking !== null && BigInt(taking) > sent) return true;
   for (let nonce = used; nonce < sent; nonce += 1n) if (counts(nonce)) return true;
   if ((rows ?? []).some((one) => BigInt(one.nonce) >= used && counts(BigInt(one.nonce)))) return true;
-  if (settled >= used) return false;
-  const shallow = rows ?? (await inTheLast(ask, address));
+  const shallow = settled >= used ? [] : (rows ?? (await inTheLast(ask, address, top)));
   if (!shallow) return null;
   const answers: (boolean | null)[] = [];
   for (let nonce = settled; nonce < used; nonce += 1n) {
     const those = shallow.filter((one) => BigInt(one.nonce) === nonce);
-    // Of a wallet we made, one without a row went around us, and nothing is known of it but that it is in.
-    if (counts(nonce) && those.length > 0) answers.push(await isOver(ask, those));
+    // Of a wallet we made, one without a row went around us, and nothing is known of it but that it is in. Of one they brought it has to be found.
+    if (counts(nonce) && (those.length > 0 || !rows)) answers.push(those.length > 0 ? await isOver(ask, those) : null);
   }
-  return answers.includes(false) ? true : answers.includes(null) ? null : false;
+  if (answers.includes(false)) return true;
+  // All of it was read below one block. Where that doesn't stand any more, something that was in may be out again, and none of this holds.
+  const stands = (await blockAt(ask, top.height))?.hash === top.hash;
+  return answers.includes(null) || !stands ? null : false;
 }
 /** Of a wallet that they brought, what is in the blocks that can still be taken back. */
-async function inTheLast(ask: Asks, address: string): Promise<readonly { nonce: number; hash: string; call: string }[] | null> {
-  const top = await blockAt(ask, 'latest');
-  if (!top) return null;
+async function inTheLast(ask: Asks, address: string, top: Block): Promise<readonly { nonce: number; hash: string; call: string }[] | null> {
   const heights = Array.from({ length: Number(DEEP) }, (_, n) => top.height - BigInt(n)).filter((height) => height > 0n);
   const all = await Promise.all(heights.map((height) => sentIn(ask, address, height)));
   if (all.includes(null)) return null;
