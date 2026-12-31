@@ -1,11 +1,5 @@
-const view=async tag=>{
+const one=page.getByRole('button',{name:/Whether it trades|Without an idea/}).first();
+if(await one.isVisible())await one.click();await page.waitForTimeout(5200);
+print('past',await page.locator('.ai button').allTextContents(),(await page.locator('.ai-main').innerText()).slice(0,455));await t.snap('11-history');
 const r=(await t.me.module('trade','read')('strategyRuns.list',{})).runs.find(x=>x.account===t.acc);
-print(tag,new Date().toISOString(),r?.state,r?.ended?.why,r?.trades,r?.open?.length,r?.isOnItsWay,r?.isClosing,r?.needsThem,await globalThis.actual());print('page',(await page.locator('.ai button').allTextContents()).slice(-4));await t.snap(tag);
-};
-await view('07-before-end');
-const remain=Date.parse(t.until)-Date.now();
-if(remain>25000){await page.waitForTimeout(remain-17000);await page.reload();await page.waitForTimeout(5800);await view('07-last-hold');}
-await page.waitForTimeout(Math.max(0,Date.parse(t.until)-Date.now()+3000));
-await view('08-ended');
-await page.waitForTimeout(12000);await view('09-settled');
-await page.reload();await page.waitForTimeout(6000);await view('10-reloaded');
+print(r?.state,r?.ended?.why,r?.made?.total,r?.worth,r?.madeInAll,await globalThis.actual());
