@@ -1,2 +1,1 @@
-const d = page.locator('dialog[open]').last(); await d.getByRole('button', { name: /^Confirm/ }).click(); await page.waitForTimeout(15000);
-await t.snap('sent'); print(JSON.stringify(kit.phone(), null, 1).slice(-1500)); print((await kit.bookLine(await kit.venueBook(user))).slice(0,400));
+print(JSON.stringify((await kit.phone()).slice(-6), null, 1)); print((await kit.bookLine(await kit.venueBook(user))).slice(0, 400));
