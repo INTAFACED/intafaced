@@ -1,14 +1,12 @@
-const b = page.getByRole('button', { name: 'Open the desk' }).first(); if (await b.isVisible().catch(() => false)) { await b.click(); await page.waitForTimeout(6000); }
-await page.keyboard.press('Control+k'); await page.waitForTimeout(900); await page.keyboard.type('add scanner', { delay: 10 }); await page.waitForTimeout(3000); await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
-await page.keyboard.press('Escape');
-await page.getByRole('button', { name: 'Scans and conditions' }).last().click(); await page.waitForTimeout(1500);
-await page.getByLabel('24h volume, at least').selectOption({ index: 0 }).catch((e) => print('floor ' + e.message.slice(0, 100)));
-const g = page.locator('.ask[aria-label="24h range"]').last();
-await g.locator('select').selectOption('least'); await page.waitForTimeout(500);
-await g.locator('input').fill('100'); await page.waitForTimeout(800);
-print((await page.locator('.scanSum').allInnerTexts()).join(' | '));
-await page.getByLabel('Name of this scan').fill('At the top'); await page.locator('.scanSave button').click(); await page.waitForTimeout(1500);
-await page.locator('.scanFace').last().click(); await page.waitForTimeout(1500);
-const bell = page.getByRole('button', { name: /Tell me when a market newly matches/ }); print('bells ' + (await bell.count()));
-await t.snap('menu'); await bell.first().click(); await page.waitForTimeout(3000); await t.snap('bell');
-
+const line = page.locator('.scanList ~ small[role=status], .scanPop > small[role=status]').first();
+print('note ' + JSON.stringify(await line.evaluate((e) => [e.innerText, e.scrollWidth, e.clientWidth, getComputedStyle(e).whiteSpace]).catch((e) => e.message.slice(0, 100)))); await t.snap('bell2');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.keyboard.press('Control+k'); await page.waitForTimeout(900); await page.keyboard.type('add alerts', { delay: 10 }); await page.waitForTimeout(3000); await page.keyboard.press('Enter'); await page.waitForTimeout(4000); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+const row = page.locator('li').filter({ hasText: 'At the top' }).last(), said = async () => (await row.innerText()).replace(/\s+/g, ' ');
+print('list: ' + (await said()));
+await page.waitForTimeout(65000);
+const from = kit.phone().length;
+await kit.price('SOL', 400); const at = Date.now();
+while (Date.now() - at < 100000 && kit.phone().length === from) await page.waitForTimeout(3000);
+print(Math.round((Date.now() - at) / 1000) + ' s ' + JSON.stringify(kit.phone().slice(from)));
+await page.waitForTimeout(15000); print('desk says: ' + (await page.locator('[role=status], .toast, .note').allInnerTexts()).filter((x) => /Scan/.test(x)).join(' | ')); await t.snap('told');
