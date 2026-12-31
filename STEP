@@ -1,10 +1,25 @@
-const q = await open('phone');
-print(await q.close('ETH'));
-await t.page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP');
-const form = t.page.getByRole('form', { name: 'Order for ETH-PERP', exact: true });
-await form.waitFor({ timeout: 20000 });
-await t.page.waitForTimeout(1500);
-await form.getByRole('button', { name: 'Margin mode and leverage' }).click({ timeout: 8000 });
-await t.page.getByRole('button', { name: 'Isolated', exact: true }).click({ timeout: 8000 });
-await t.page.keyboard.press('Escape');
-print(await t.long('ETH', 2000, { leverage: 10, stop: false }));
+const p = await open('phone');
+const { page } = p;
+const see = (one) => one.filter({ visible: true }).last();
+
+const sheetOpen = async () => {
+  await page.waitForTimeout(2500);
+  for (let i = 0; i < 3; i++) if (await page.goto('https://app.local-test.invalid/coin/ETH').then(() => 1, () => 0)) break;
+  const more = see(page.getByRole('button', { name: 'More', exact: true }));
+  await more.waitFor({ timeout: 30000 });
+  await more.tap();
+  const m = see(page.getByRole('button', { name: /^Margin/ }));
+  await m.waitFor({ timeout: 10000 });
+  await m.tap();
+  return page.getByRole('dialog').last();
+};
+let sheet = await sheetOpen();
+print(((await sheet.innerText()).replace(/\s+/g, ' ')).slice(0, 400));
+await sheet.getByRole('textbox', { name: 'Put into this trade' }).fill('150');
+await sheet.getByRole('textbox', { name: 'Put into this trade' }).blur();
+await sheet.getByRole('button', { name: 'Review', exact: true, disabled: false }).tap({ timeout: 20000 });
+const hold = see(page.getByRole('button', { name: /^Hold to/ }));
+await hold.waitFor({ timeout: 20000 });
+await hold.click({ delay: 1500 });
+await page.waitForTimeout(6000);
+print(await p.snap('added'));
