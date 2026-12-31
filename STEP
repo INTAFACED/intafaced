@@ -1,2 +1,10 @@
-await page.goto('https://app.local-test.invalid/my/pay/invoice/new'); await page.waitForTimeout(10000); await t.snap('invoice0');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(90,900);
+const c=globalThis.c, p=globalThis.p;
+await p.page.goto('https://app.local-test.invalid/my/till'); await p.page.waitForTimeout(8000);
+await p.page.getByRole('textbox',{name:'Amount in dollars'}).fill('60');
+await p.page.getByPlaceholder('Coffee and a pastry').fill('Test dinner');
+await p.page.getByRole('button',{name:'Show code'}).click(); await p.page.waitForTimeout(5000);
+const sale=p.page.url();
+await c.page.goto(sale.replace('/sale/','/pay/')); await c.page.waitForTimeout(9000); await c.snap('buyer-short');
+const short=(await c.page.locator('body').innerText()).slice(0,500);
+const off=await c.page.getByRole('button',{name:/Hold to pay/}).first().isDisabled().catch(e=>'?');
+return sale+'\n'+short+'\ndisabled='+off;
