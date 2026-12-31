@@ -1,3 +1,3 @@
 try{
-print('attempts',!!t.gaveBack,!!t.released,!!t.approved);print(await t.cues(page),await t.cues(t.mobile.page),await t.notice(t).count(),await t.notice(t.mobile).count());print('bill', (await t.people.buyer.read('payYourself.summary')).bills.map(b=>[b.name,b.stage,!!b.pause,!!b.receipt]))
+print('laptop now',await t.notice(t).count(),await t.cues(page),await page.locator('.needs:visible').allInnerTexts());await t.snap('still',{scale:'css'});print('after',await t.check(t));
 }catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
