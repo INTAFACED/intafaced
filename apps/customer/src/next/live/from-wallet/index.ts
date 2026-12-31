@@ -1902,7 +1902,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       ask = b && askOf(r.desk, b);
     if (!b || !ask) return GONE;
     const x = await review(ask);
-    if ('refused' in x) return x;
+    if ('refused' in x) return nothingMore(x);
     const s = sealed.get(x);
     if (!s || changed(r)) return OTHER;
     const o = await go(x, s, { agreed: [], instead: b.id, earlier: b.before });

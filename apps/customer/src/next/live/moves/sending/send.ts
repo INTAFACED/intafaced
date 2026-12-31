@@ -1463,7 +1463,8 @@ export function createSending(deps: SendingDeps) {
     kept.change(one.id, { is: 'going', count, sentAt: now(), why: null, call });
     handed.add(one.id);
     const sent = await deps.pay(call, one.owner, count).catch((): Paid => ({ is: 'lost' }));
-    if (sent.is === 'sent') kept.change(one.id, { is: 'left', tx: low(sent.hash) });
+    // A wallet that they brought can have given it another number. Until the network shows which, nothing is said about it from the one it was asked to give.
+    if (sent.is === 'sent') kept.change(one.id, { is: 'left', tx: low(sent.hash), ...(deps.ours(one.owner) ? {} : { count: null }) });
     else if (sent.is === 'lost') kept.change(one.id, { is: 'asking', why: sent.words ?? null });
     else {
       handed.delete(one.id);
@@ -1686,6 +1687,10 @@ export function createSending(deps: SendingDeps) {
     moved();
     return true;
   }
+  /** The number that it really has, and only by that one is found out what becomes of it. */
+  function counted(kept: Book, one: Entry, fate: Fate): void {
+    if (fate.is === 'waits' && fate.nonce !== undefined && fate.nonce !== one.count) kept.change(one.id, { count: fate.nonce }, one.is);
+  }
   /** A payment out of the wallet whose answer was lost. `seen`: those that fit it, as a list of the network tells them. */
   async function found(kept: Book, one: Entry, seen: readonly { readonly hash: string; readonly at: number }[]): Promise<void> {
     const taken = new Set(kept.list().flatMap((each) => each.tx ?? []));
@@ -1701,6 +1706,7 @@ export function createSending(deps: SendingDeps) {
       return;
     }
     const hash = 'hash' in fate && fate.hash !== null ? low(fate.hash) : null;
+    counted(kept, one, fate);
     // the same payment, pressed once more since: both have one number, so it went out once
     if (hash !== null && taken.has(hash)) end(kept, one.id, WENT_ONCE, { tx: hash, ended: 'once' }, 'asking');
     else if (hash !== null) kept.change(one.id, { is: 'left', tx: hash, why: null }, 'asking');
@@ -1717,8 +1723,11 @@ export function createSending(deps: SendingDeps) {
     if (!fate || endsAs(kept, one, fate)) return;
     // Their wallet may have sent it anew by itself, and then it is there under another hash.
     const hash = 'hash' in fate && fate.hash !== null ? low(fate.hash) : one.tx;
+    counted(kept, one, fate);
     if (fate.is === 'done') kept.change(one.id, { tx: hash, endedAt: now() }, 'left');
     else if (hash !== one.tx) kept.change(one.id, { tx: hash }, 'left');
+    else if (one.call !== null && one.count === null && !('nonce' in fate) && now() - (one.sentAt ?? one.at) >= UNSEEN_MS)
+      end(kept, one.id, NOBODY_KNOWS, { ended: 'not known', doubt: true }, 'left');
     else return;
     moved();
   }
