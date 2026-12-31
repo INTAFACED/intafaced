@@ -1,3 +1,0 @@
-try{
-if(t.dueStep||!t.reserved||Date.now()>=Date.parse('2027-01-02T00:02Z'))throw Error('Check clock and rent');t.dueStep=true;await kit.clock('2027-01-02T00:02:00Z');print('day',new Date().toISOString());t.paid=async target=>{const box=target.page.locator('.cash-day:visible').first();await box.hover({timeout:13000});await box.filter({hasText:'Paid from money set aside'}).waitFor({timeout:44000}).catch(()=>{});return t.words(target)};print(await Promise.all([t.paid(t),t.paid(t.mobile)]));await Promise.all([t.picture(t,'paid'),t.picture(t.mobile,'paid')]);
-}catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
