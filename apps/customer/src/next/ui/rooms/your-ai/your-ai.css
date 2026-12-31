@@ -407,6 +407,17 @@
     color: var(--w1);
   }
 }
+.rm .ai-never {
+  gap: 4px;
+  padding-top: 14px;
+  border-top: var(--hl) solid rgba(var(--t3), 0.12);
+  & h3 {
+    margin: 0;
+    font-size: var(--rk-read);
+    font-weight: 540;
+    color: var(--w1);
+  }
+}
 .ai-may {
   display: grid;
   gap: 11px;
@@ -529,7 +540,7 @@
   }
 }
 /* While they connect, only that stands there. */
-.rm .ai-main:has(.ai-words, .ai-how) > :is(.ai-says, .ai-why) {
+.rm .ai-main:has(.ai-words, .ai-how) > :is(.ai-says, .ai-why, .ai-never) {
   display: none;
 }
 .rm .ai-how q {
