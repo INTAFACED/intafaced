@@ -1,7 +1,4 @@
-const boxes = await page.getByRole('checkbox').all();
-await page.mouse.click(1280,133); await page.keyboard.type('1000');
-await page.waitForTimeout(500);
-await page.getByText('Spread over time').first().click({timeout:5000}); await page.waitForTimeout(2000);
-await t.snap('s2');
-const txt = await page.locator('body').innerText(); const i = txt.indexOf('Spread over time');
-return txt.slice(i-200, i+900);
+await page.mouse.click(1336,167, {clickCount:3}); await page.keyboard.type('5'); await page.waitForTimeout(500);
+await page.getByRole('button',{name:'Allow stops'}).click(); await page.waitForTimeout(5000);
+await t.snap('s3');
+return (await kit.pressable(page)).slice(-700);
