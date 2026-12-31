@@ -29,7 +29,10 @@ const stands = (n: Node, sizes: boolean): unknown =>
   isGroup(n) ? { g: n.g, tabs: n.tabs } : { dir: n.dir, sizes: sizes && n.sizes, parts: n.parts.map((p) => stands(p, sizes)) };
 
 /** Whether a hand changed nothing in a box. What the desk itself found to show there is no choice of anybody. */
-const left = (a: Box | undefined, b: Box | undefined): boolean => same(a && { ...a, found: undefined }, b && { ...b, found: undefined });
+const left = (a: Box | undefined, b: Box | undefined): boolean => {
+  const own = (x: Box | undefined): unknown => x && { ...x, found: undefined, passed: undefined };
+  return same(own(a), own(b));
+};
 
 /** A list that both changed, one thing at a time: what either took away goes, what either added stays, and one that both changed is the last hand's. */
 function list(was: unknown, mine: unknown, there: unknown): unknown[] {
@@ -71,6 +74,11 @@ function desk(was: Desk, mine: Desk, there: Desk): Desk {
       if (left(w, m)) boxes[id] = t!;
       else boxes[id] = w && t && !left(w, t) ? box(w, m!, t) : m!;
     }
+  // Charts closed in either tab stay passed over, whichever box won.
+  for (const [id, b] of Object.entries(boxes)) {
+    const passed = [...new Set([...(mine.boxes[id]?.passed ?? []), ...(there.boxes[id]?.passed ?? [])])];
+    if (passed.length && b.kind === 'chart' && b.link === 0 && !b.hand) boxes[id] = { ...b, passed };
+  }
   let tree = frame.tree;
   if (frame === there) {
     for (const g of groups(mine.tree)) if (groupOf(was.tree, g.on)?.on !== g.on) tree = show(tree, g.on);

@@ -12,6 +12,7 @@ import {
   deskAt,
   desksOn,
   filled,
+  passing,
   first,
   itsOwn,
   type Kinds,
@@ -291,7 +292,7 @@ export class Store {
         main: this.main,
         out: this.outside(x.away, setUp, made),
         ...(was && !this.anew ? { was } : {}),
-        ...(this.lent ? { lent: this.picks(setUp.id) } : {}),
+        ...(this.lent ? { lent: this.picks(setUp.id), passed: this.passed(setUp.id) } : {}),
       });
     return {
       ...x,
@@ -330,6 +331,40 @@ export class Store {
       one = all.get(desk) ?? new Map<Id, MarketId>();
     all.set(desk, one);
     return one;
+  }
+  /** On somebody else's account: which markets a hand took away beside each small chart of this desk. It goes with `lent`. */
+  private passed(desk: string): Map<Id, readonly MarketId[]> {
+    const all = (this.lent && this.over.get(this.lent)) ?? new Map<string, Map<Id, readonly MarketId[]>>(),
+      one = all.get(desk) ?? new Map<Id, readonly MarketId[]>();
+    if (this.lent) this.over.set(this.lent, all);
+    all.set(desk, one);
+    return one;
+  }
+  private readonly over = new WeakMap<object, Map<string, Map<Id, readonly MarketId[]>>>();
+  /** `next` as it stands once a hand has made it out of the desk that stands here. */
+  private after(next: Desk): Desk {
+    const { desk, away, setUp } = this.now,
+      // One in a window of its own comes home to this desk, so it remembers too.
+      out = Object.entries(away).filter(([id]) => {
+        const home = this.homes.get(id);
+        return home?.setUp === setUp.id && home.whose === this.others && !desk.boxes[id] && !next.boxes[id];
+      }),
+      also = Object.fromEntries(out),
+      whole = passing(
+        { ...desk, boxes: { ...desk.boxes, ...also } },
+        { ...next, boxes: { ...next.boxes, ...also } },
+        this.lent ? this.passed(setUp.id) : undefined,
+      ),
+      boxes = { ...whole.boxes };
+    for (const [id, b] of out) {
+      const { passed } = boxes[id]!,
+        home = this.homes.get(id)!;
+      delete boxes[id];
+      if (!passed || passed === b.passed) continue;
+      home.box = { ...home.box, passed };
+      this.now = { ...this.now, away: { ...this.now.away, [id]: { ...b, passed } } };
+    }
+    return { ...whole, boxes };
   }
   /** Another market came in front, or the desk has only now come up. `lent`: it shows somebody else's account. */
   face(main: MarketId, lent = false): void {
@@ -488,7 +523,7 @@ export class Store {
   edit(why: string, change: (d: Desk, r: Rect) => Desk | null, more: { key?: string; say?: boolean } = {}): boolean {
     const d = change(this.now.desk, this.rect);
     if (!d || d === this.now.desk) return false;
-    this.commit(save(this.now.desks, this.now.width, d), why, more);
+    this.commit(save(this.now.desks, this.now.width, this.after(d)), why, more);
     return true;
   }
   private step1(from: Step[], to: Step[]): void {
@@ -705,12 +740,12 @@ export class Store {
       if (have.length === n) return;
       this.commit(
         (kept?.came && this.untouched(n, { tree: from.tree, boxes })) ||
-          remember(save(desks, width, { tree: from.tree, boxes }), width, null),
+          remember(save(desks, width, this.after({ tree: from.tree, boxes })), width, null),
         why,
       );
       return;
     }
-    const out = withCharts({ tree: from.tree, boxes }, n, w, h, this.kinds, (i) => have[i] ?? fresh(i - have.length));
+    const out = this.after(withCharts({ tree: from.tree, boxes }, n, w, h, this.kinds, (i) => have[i] ?? fresh(i - have.length)));
     this.commit(
       remember(save(desks, width, out), width, { desk: from, around: around(out), ...(from !== d && kept?.came ? { came: true } : {}) }),
       why,
@@ -816,7 +851,7 @@ export class Store {
       return;
     }
     const own: Box = { ...itsOwn(b), link, market: link === 0 ? shows : null, ...(link === 0 ? { hand: true } : {}) },
-      next = save(desks, width, { ...desk, boxes: { ...desk.boxes, [id]: own } });
+      next = save(desks, width, this.after({ ...desk, boxes: { ...desk.boxes, [id]: own } }));
     if (this.lent && link === 0) this.picks(this.now.setUp.id).set(id, shows);
     this.commit(starts ? { ...next, links: { ...next.links, [link]: shows } } : next, 'Link');
   }
