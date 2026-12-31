@@ -237,9 +237,6 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
           });
       }
   }
-  for (const m of of(from.moves) ?? [])
-    if (LEAVES.includes(m.kind) && !m.canStop && (m.state === 'moving' || m.state === 'asking'))
-      runs.push({ id: `move ${m.id}`, face: 'out', name: m.words, more: m.now.words, at: ACTIVITY });
   const bank = of(from.bank),
     named = (payee: string | undefined): string | null => {
       const one = bank?.payees.find((p) => p.id === payee);
@@ -331,6 +328,16 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
       stop: { of: 'bank', plan: o.plan },
     });
   }
+  // A purchase, a bill and a bank transfer stand among the moves as well. Whichever its own list has told is left out here, by its id, and only that one.
+  const told = new Set([
+      ...[...ofBills, ...(bank?.orders.map((o) => o.id) ?? [])].map((id) => `spent:bill:${id}`),
+      ...(of(from.card)?.map((one) => `spent:card:${one.id}`) ?? []),
+    ]),
+    // Among the moves a purchase is named with its card before it: "spent:card:<card>:<purchase>".
+    plainId = (id: string): string => id.replace(/^(spent:card:)[^:]+:/, '$1');
+  for (const m of of(from.moves) ?? [])
+    if (LEAVES.includes(m.kind) && !m.canStop && (m.state === 'moving' || m.state === 'asking') && !told.has(plainId(m.id)))
+      runs.push({ id: `move ${m.id}`, face: 'out', name: m.words, more: m.now.words, at: ACTIVITY });
   const at = of(from.standing);
   for (const s of at?.stops ?? [])
     decide.push({
