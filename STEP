@@ -1,1 +1,2 @@
-return (await page.locator('body').innerText()).slice(0,500)+'\n'+JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('input,textarea')].map(i=>i.placeholder||i.getAttribute('aria-label'))));
+await page.goto('https://app.local-test.invalid/my/pay/invoice/new'); await page.waitForTimeout(10000); await t.snap('invoice0');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(90,900);
