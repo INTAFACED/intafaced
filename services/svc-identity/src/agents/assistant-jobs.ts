@@ -87,9 +87,9 @@ export class AssistantJobs {
     private readonly enabled: boolean,
     private readonly canStart = false,
   ) {}
-  async stopped({ userId, runId, reason, endedAt }: PayloadOf<'strategyRunEnded'>): Promise<void> {
+  async stopped({ userId, runId, reason, endedAt, exposure }: PayloadOf<'strategyRunEnded'>): Promise<void> {
     if (!this.canStart || runId[14] !== '8') return;
-    const stopped = { at: new Date(endedAt).toISOString(), reason };
+    const stopped = { at: new Date(endedAt).toISOString(), reason, ...(exposure ? { exposure } : {}) };
     await this.sql`UPDATE assistant_jobs SET run_stopped=${this.sql.json(stopped)} WHERE user_id=${userId} AND id=${runId}
       AND reviewed_test IS NOT NULL AND run_stopped IS NULL AND ended_at IS NULL AND ends_at>clock_timestamp()`;
   }
