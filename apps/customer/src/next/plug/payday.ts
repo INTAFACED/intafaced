@@ -9,6 +9,7 @@ export interface PastPay {
 }
 
 export interface DueBill {
+  bankRouted?: boolean | undefined;
   releaseFrozen?: boolean | undefined;
   id: string;
   name: string;
