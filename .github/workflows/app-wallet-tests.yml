@@ -48,4 +48,4 @@ jobs:
         run: |
           git fetch -q --depth=1 origin main
           git diff --name-only --diff-filter=AM FETCH_HEAD HEAD -- '*.ts' '*.tsx' '*.mjs' | xargs npx prettier --check
-          git diff --name-only --diff-filter=AM FETCH_HEAD HEAD -- 'apps/customer/src/features/protocol/**' 'apps/customer/src/next/live/**' 'services/svc-protocol/src/**' | grep -E '\.tsx?$' | xargs npx eslint
+          git diff --name-only --diff-filter=AM FETCH_HEAD HEAD -- '*.ts' '*.tsx' | xargs npx --no-install oxlint

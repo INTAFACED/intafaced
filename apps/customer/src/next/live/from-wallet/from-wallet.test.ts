@@ -1797,7 +1797,10 @@ describe('an order whose owner signs out before its last step', () => {
         gives: r.gives,
         state: 'half way',
         may: ['go on', 'drop'],
-        words: expect.stringContaining('Nothing was ordered'),
+        // A transaction places the first two, so it may be on its way without this page knowing of it.
+        words: expect.stringContaining(
+          ask.do === 'at price' ? 'Nothing was ordered' : 'If something of your wallet is still on its way, wait for that first',
+        ),
       },
     ]);
     if (ask.do === 'repeat') expect(card()[0]!.times).toMatchObject({ all: ask.times, gives: ask.give });
