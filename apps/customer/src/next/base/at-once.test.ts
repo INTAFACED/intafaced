@@ -1,7 +1,8 @@
 import fc from 'fast-check';
 import { expect, it } from 'vitest';
 import type { Draft, Known, Preview, Quote } from '../plug';
-import { AT_ONCE_MOST, reviewedFirst, small, worthAtMost } from './at-once';
+import { AT_ONCE_MOST, small, worthAtMost } from './at-once';
+import { reviewedFirst } from './at-once-asks';
 
 const ONE = 10n ** 18n;
 const text = (units: bigint) => `${units / ONE}.${(units % ONE).toString().padStart(18, '0')}`;

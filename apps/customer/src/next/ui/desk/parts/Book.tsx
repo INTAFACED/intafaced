@@ -122,7 +122,7 @@ const Ladder = memo(function Ladder({
               key={l.price}
               data-price={l.price}
               className={'level' + (here ? ' ownOrder' : '')}
-              {...(once.on && whileItRests(() => once.warm(l.price)))}
+              {...(once.ticket && whileItRests(() => once.warm(l.price)))}
               onClick={(e) => once.take(l.price, e) || at(l.price, m.id)}
               title={
                 (here ? ownSays(here, m) + ' · ' : '') +

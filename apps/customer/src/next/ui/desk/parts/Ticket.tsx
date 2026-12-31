@@ -62,7 +62,7 @@ import { Band, Count, rungColumns, Rungs } from './Ladder';
 import { Field, Head } from '../look';
 import { Margin } from './Margin';
 import { TrailField } from './TrailField';
-import { OneClickLine, useOnePress } from '../one-click';
+import { useOnePress } from '../one-click';
 import { UnitPick, type UnitChoice } from './UnitPick';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { ENTER } from '../../../base/keys.ts';
@@ -1089,7 +1089,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         )}
         <Exposure id={m.id} draft={editing || limit || instruction ? t.draft : null} preview={v} />
         <div className="orderAction">
-          <OneClickLine of={once} />
+          {once.line}
           <small
             role="status"
             className={

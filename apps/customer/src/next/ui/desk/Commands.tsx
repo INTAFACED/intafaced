@@ -582,14 +582,14 @@ export function Commands({
     { newest, refresh } = saved;
   const says = useDeskWords(),
     [sets, keepSets] = useStored<readonly unknown[]>('chart-sets', NO_SETS),
-    click = useOneClick(),
+    { offered: clickOffered, on: clickOn } = useOneClick(),
     beside = useBeside();
   const places: Place[] = useMemo(() => {
     const list: Place[] = [
       { id: 'watchlist', title: 'Watchlist', kind: 'room', go: () => popup('watch') },
       { id: 'keys', title: 'Shortcuts', kind: 'help', also: 'shortcuts keyboard', go: () => popup('keys') },
       { id: 'settings', title: 'Desk settings', kind: 'setting', go: () => popup('settings') },
-      ...(click.offered
+      ...(clickOffered
         ? [
             {
               id: 'one-click',
@@ -606,11 +606,8 @@ export function Commands({
                 'fast orders',
               ],
               also: 'one press instant limit order without review confirm perpetuals',
-              now: () => (click.on ? 'On' : 'Off'),
-              go: () => {
-                popup(null);
-                click.press();
-              },
+              now: () => (clickOn ? 'On' : 'Off'),
+              go: () => popup('oneClick'),
             },
           ]
         : []),
@@ -778,7 +775,7 @@ export function Commands({
       });
     list.push(feesPlace((it) => shell.tell(it.words)));
     return list;
-  }, [shell, popup, go, out, p.person, p.replay, p.borrowed, store, hand, now, countCharts, chart, market, click.on, click.offered]);
+  }, [shell, popup, go, out, p.person, p.replay, p.borrowed, store, hand, now, countCharts, chart, market, clickOn, clickOffered]);
   useLayoutEffect(() => {
     if (alerts && !alerts.handle.current) alerts.mount(<ScanObserver alerts={alerts} />);
   }, [alerts]);

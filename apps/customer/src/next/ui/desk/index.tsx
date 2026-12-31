@@ -11,7 +11,7 @@ import { Accounts, AccountGlance } from './parts/public-accounts';
 import { ActivityNotice } from './parts/ActivityNotice';
 import { useNoticeAccount } from '../columns/left';
 import { LateNews } from './LateNews';
-import { OneClickAsk, OneClickSaid } from './one-click';
+import { OneClickSaid } from './one-click';
 import { toldOf } from './told';
 import { heldOf, TicketLink, useLink } from './Link';
 import { useAcceptedMargins } from './margins';
@@ -144,6 +144,7 @@ const RiskModal = modalLater<Record<string, never>>(() => import('./Review').the
 const SettingsModal = modalLater<Record<string, never>>(() => import('./Settings').then((m) => m.Settings));
 const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace').then((m) => m.Shortcuts));
 const NO_PROPS = {};
+const OneClickModal = modalLater(() => import('./one-click-go').then((m) => m.OneClickAsk));
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
 /** The search is a field from the key press on. Until its files are here it only takes the letters, and hands them over. */
 function DeskSearch({ opened, ...props }: Omit<ComponentProps<typeof SearchModal>, 'alerts'> & { opened: boolean }) {
@@ -1328,7 +1329,7 @@ function WorkspaceApp({
             {modal === 'lists' && p.daily && <ListsModal shut={shutModal} props={{ daily: p.daily }} />}
             {(modal === 'keys' || modal === 'keyGuide') && <ShortcutsModal shut={shutModal} props={{ guide: modal === 'keyGuide' }} />}
             {modal === 'account' && <AccountBox />}
-            {modal === 'oneClick' && <OneClickAsk />}
+            {modal === 'oneClick' && <OneClickModal shut={shutModal} props={NO_PROPS} />}
             {modal === 'watch' && (
               <Card title="Markets">
                 <div style={{ height: 'calc(52*var(--vh,1vh))', display: 'grid' }}>

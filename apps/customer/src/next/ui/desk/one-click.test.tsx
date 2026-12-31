@@ -23,7 +23,8 @@ import type {
 import { keeper } from '../../live/kept';
 import { Engine, Shell, type Popup } from './core';
 import { TicketLink } from './Link';
-import { OneClickAsk, OneClickHere, OneClickSaid, OneClickSwitch } from './one-click';
+import { bringOneClick, OneClickHere, OneClickSaid } from './one-click';
+import { OneClickAsk, OneClickSetting } from './one-click-go';
 import { Book } from './parts/Book';
 import { Ticket } from './parts/Ticket';
 
@@ -137,7 +138,7 @@ function Desk({ tickets = 1 }: { tickets?: number }) {
     <Engine.Provider value={plug}>
       <Shell.Provider value={shell as never}>
         <TicketLink>
-          <OneClickSwitch />
+          <OneClickSetting />
           {Array.from({ length: tickets }, (_, i) => (
             <Ticket key={i} seat={'s' + i} m={market} />
           ))}
@@ -183,7 +184,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
-const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const later = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const button = (words: string) => [...document.querySelectorAll('button')].find((one) => one.textContent === words);
 const click = (on: Element | undefined | null, detail = 1) =>
   act(async () => void on!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail })));
@@ -197,8 +198,9 @@ const key = () => document.querySelector<HTMLButtonElement>('.orderAction .cta')
 const row = (price: string) => document.querySelector<HTMLButtonElement>(`.ladder [data-price="${price}"]`)!;
 const said = () => document.querySelector('.oneClickSaid span')?.textContent ?? '';
 async function turnOn() {
-  await act(async () => document.querySelector<HTMLInputElement>('.ticketPreferences input[role=switch]')!.click());
+  await click(document.querySelector('.ticketPreferences button'));
   await click(button('Turn it on'));
+  await act(bringOneClick);
 }
 /** Size 5, a limit at 97: $485. */
 async function ready() {
@@ -206,7 +208,7 @@ async function ready() {
   await click(button('limit'));
   await type('Limit price', '97');
   await type('Size', '500');
-  await wait(600);
+  await later(600);
 }
 
 describe('one-click trading', () => {
@@ -214,11 +216,11 @@ describe('one-click trading', () => {
   it('is off until it is switched on, and says first what that changes', async () => {
     await click(button('limit'));
     await type('Size', '500');
-    await wait(600);
+    await later(600);
     expect(key().textContent).toContain('Review');
     await click(row('99.94'));
     expect(at).toHaveBeenCalledWith('99.94', 'X-PERP');
-    await act(async () => document.querySelector<HTMLInputElement>('.ticketPreferences input[role=switch]')!.click());
+    await click(document.querySelector('.ticketPreferences button'));
     expect(document.body.textContent).toContain('up to $10,000');
     await click(button('Keep it off'));
     expect(document.querySelector('.oneClick')).toBeNull();
@@ -232,7 +234,7 @@ describe('one-click trading', () => {
     expect(document.querySelector('.orderAction .oneClick')!.textContent).toContain('Buy 5 X at 97.00 · stop 95.06');
     await click(key());
     await click(key(), 2);
-    await wait(100);
+    await later(100);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({
       atOnce: true,
@@ -241,7 +243,7 @@ describe('one-click trading', () => {
     expect(review).not.toHaveBeenCalled();
     expect(said()).toBe('Placed: buy 5 X at 97.00 · stop 95.06');
     await click(button('Take it back'));
-    await wait(10);
+    await later(10);
     expect(sent[1]!.draft).toEqual({ do: 'cancel', orders: ['a'], market: 'X-PERP' });
     expect(said()).toContain('Taken back');
   });
@@ -251,9 +253,9 @@ describe('one-click trading', () => {
     await ready();
     await act(async () => void row('99.94').dispatchEvent(new PointerEvent('pointerover', { bubbles: true })));
     await click(row('99.94'));
-    await wait(600);
+    await later(600);
     await click(document.querySelector('.oneClickHere button'));
-    await wait(100);
+    await later(100);
     expect(sent.map(({ draft }) => draft)).toMatchObject([
       { price: '99.94', stop: '97.94', side: 'long' },
       { price: '98.00', stop: '96.04', side: 'long' },
@@ -264,7 +266,7 @@ describe('one-click trading', () => {
     await ready();
     await type('Auto-sell price', '90');
     await click(row('99.93'));
-    await wait(100);
+    await later(100);
     expect(sent[0]!.draft).toMatchObject({ price: '99.93', stop: '90' });
   });
 
@@ -275,7 +277,7 @@ describe('one-click trading', () => {
     await ready();
     await click(row('99.94'));
     for (let i = 0; i < 4; i++) {
-      await wait(700);
+      await later(700);
       await click(i % 2 ? key() : row('99.93'));
     }
     expect(sent).toHaveLength(1);
@@ -283,7 +285,7 @@ describe('one-click trading', () => {
     await act(async () => answer(rests));
     expect(said()).toContain('Placed');
     await click(row('99.93'));
-    await wait(10);
+    await later(10);
     expect(sent).toHaveLength(2);
   });
 
@@ -292,13 +294,13 @@ describe('one-click trading', () => {
     answers = async (_, underway) => (underway?.left(), { result: 'unanswered', words: 'TEST no answer yet' });
     await ready();
     await click(key());
-    await wait(10);
+    await later(10);
     expect(said()).toBe('TEST no answer yet');
     expect(button('Try again')).toBeUndefined();
     reads = () => new Promise(() => {});
-    await wait(600);
+    await later(600);
     await click(key());
-    await wait(6_100);
+    await later(6_100);
     expect(said()).toContain('Not sent');
     expect(sent).toHaveLength(1);
   });
@@ -308,10 +310,10 @@ describe('one-click trading', () => {
       made.draft.do === 'cancel' ? Promise.resolve(rests) : (underway?.left(), new Promise((done) => (answer = done)));
     await ready();
     await click(key());
-    await wait(10);
+    await later(10);
     await click(button('Take it back'));
     await act(async () => answer(rests));
-    await wait(10);
+    await later(10);
     expect(sent.map(({ draft }) => draft.do)).toEqual(['open', 'cancel']);
   });
 
@@ -350,10 +352,10 @@ describe('one-click trading', () => {
     // It took hold between the press and the last look.
     says = {};
     await type('Size', '500');
-    await wait(600);
+    await later(600);
     reads = async () => ({ refused: 'TEST', words: 'TEST daily loss limit' });
     await click(key());
-    await wait(10);
+    await later(10);
     expect(sent).toEqual([]);
     expect(said()).toContain('TEST daily loss limit');
   });
