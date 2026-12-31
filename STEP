@@ -1,5 +1,5 @@
-console.log(JSON.stringify(await t.out(500)).slice(0,300));
-await page.goto('/money'); await page.waitForTimeout(4000);
-const b=(await page.locator('body').innerText()).replace(/\s+/g,' ');
-console.log('ALL', /Everything you have \$[\d,.]+/.exec(b)?.[0], '| MONTH', /It began with.{0,400}/.exec(b)?.[0]);
-console.log((await page.getByRole('button').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,900));
+globalThis.P=await import(process.cwd()+'/tooling/life/parts.mjs'); globalThis.S=await import(process.cwd()+'/tooling/life/steps.mjs');
+globalThis.W=await P.begin(t,kit);
+globalThis.look=async(n)=>{const b=(await page.locator('body').innerText()).replace(/\s+/g,' '); print(n,new Date().toISOString().slice(11,19),/Everything you have \$[\d,.]+/.exec(b)?.[0],'|',/It began with.*?You have now \$[\d,.]+/.exec(b)?.[0]);};
+await S.toMoney(W.me); await kit.wait(4000); await look('BEFORE');
+print((await page.getByRole('button').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,900));
