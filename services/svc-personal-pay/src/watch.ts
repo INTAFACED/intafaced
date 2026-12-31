@@ -4,7 +4,7 @@ import { claimCall, giveBackCall, openCall, takeBackCall } from '@intafaced/pers
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import type { App } from './app.js';
 import type { Db } from './db.js';
-import type { Head, Network, Trace } from './network.js';
+import type { Head, Network, Terms, Trace } from './network.js';
 import { linkTermsOf, termsOf, type LinkRow, type PaymentRow } from './rows.js';
 
 /** The kill test stops the process here. Only a test sets it. */
@@ -92,14 +92,15 @@ export class Watch {
 
   private async lookAtPayments(head: Head): Promise<void> {
     const { sql, network, log } = this.app;
-    const open = await sql<PaymentRow[]>`SELECT * FROM payments WHERE outcome IS NULL ORDER BY signature IS NULL, created_at LIMIT 5000`;
+    const open = await sql<PaymentRow[]>`SELECT * FROM payments WHERE outcome IS NULL ORDER BY NOT is_signed, created_at LIMIT 5000`;
     // Also what nobody has signed here: whoever pays has the words, and can send the payment without us.
     await sideBySide(open, async (p) => {
       try {
         const now = await network.paymentAt(termsOf(p), head);
         if (now === null) {
           // Unused in the newest block, and too late for any block that could still come.
-          const outcome = p.valid_before <= head.finalTime ? (p.stop_asked_at === null ? 'missed' : 'stopped') : null;
+          const isOver = await this.isOver(termsOf(p), p.valid_before, head);
+          const outcome = isOver ? (p.stop_asked_at === null ? 'missed' : 'stopped') : null;
           if (p.seen !== null || outcome !== null)
             await sql`
               UPDATE payments SET seen = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL, outcome = ${outcome}
@@ -107,7 +108,7 @@ export class Watch {
           return;
         }
         const { is, trace } = now;
-        const outcome = this.forGood(p, trace, { head, same: p.seen === is }) ? is : null;
+        const outcome = (await this.forGood(p, trace, { head, same: p.seen === is })) ? is : null;
         if (p.seen !== is || p.seen_block_hash !== trace.blockHash || outcome !== null)
           await sql`
             UPDATE payments SET seen = ${is}, seen_tx = ${trace.tx}, seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash},
@@ -119,25 +120,35 @@ export class Watch {
     });
   }
   /** Seen the same way in an earlier round too, in a block that nothing can take back. */
-  private forGood(was: { readonly seen_block_hash: Hex | null }, trace: Trace, { head, same }: { head: Head; same: boolean }): boolean {
-    return same && was.seen_block_hash === trace.blockHash && trace.block <= head.finalBlock;
+  private async forGood(
+    was: { readonly seen_block_hash: Hex | null },
+    trace: Trace,
+    { head, same }: { head: Head; same: boolean },
+  ): Promise<boolean> {
+    return same && was.seen_block_hash === trace.blockHash && (await this.app.network.isFinal(trace, head));
+  }
+  /** Too late for any block that could still come, and its number unused in the last one that nothing can take back. */
+  private async isOver(number: Pick<Terms, 'from' | 'nonce'>, before: bigint, head: Head): Promise<boolean> {
+    if (before > head.finalTime) return false;
+    if (await this.app.network.wasUnused(number, head)) return true;
+    throw new Error('its number is used in a block that is final, and the newest block doesn’t show it');
   }
 
   private async lookAtLinks(head: Head): Promise<void> {
     const { sql, network, log } = this.app;
-    const open = await sql<LinkRow[]>`SELECT * FROM links WHERE outcome IS NULL ORDER BY signature IS NULL, created_at LIMIT 5000`;
+    const open = await sql<LinkRow[]>`SELECT * FROM links WHERE outcome IS NULL ORDER BY NOT is_signed, created_at LIMIT 5000`;
     await sideBySide(open, async (l) => {
       if (!this.app.links && l.put_in_before > head.finalTime) return;
       try {
         const { is, to, trace } = await network.linkAt({ sender: l.from_wallet, id: l.link_id }, head);
         if (is === 'none' || trace === null) {
-          const outcome = l.put_in_before <= head.finalTime ? 'missed' : null;
+          const outcome = (await this.isOver({ from: l.from_wallet, nonce: l.link_id }, l.put_in_before, head)) ? 'missed' : null;
           if (l.seen !== null || outcome !== null)
             await sql`UPDATE links SET seen = NULL, seen_to = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL, outcome = ${outcome}
               WHERE id = ${l.id} AND outcome IS NULL`;
           return;
         }
-        const outcome = is !== 'open' && this.forGood(l, trace, { head, same: l.seen === is }) ? is : null;
+        const outcome = is !== 'open' && (await this.forGood(l, trace, { head, same: l.seen === is })) ? is : null;
         if (l.seen !== is || l.seen_block_hash !== trace.blockHash || outcome !== null)
           await sql`
             UPDATE links SET seen = ${is}, seen_to = ${to}, seen_tx = ${trace.tx}, seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash},
@@ -206,7 +217,7 @@ export class Watch {
     const due = sql`(sent_at IS NULL OR sent_at < now() - ${retry} * interval '1 second')`;
     if (!app.links) await this.makeVault(relayer, still);
     const payments = await sql<PaymentRow[]>`
-      SELECT * FROM payments WHERE outcome IS NULL AND seen IS NULL AND signature IS NOT NULL AND valid_before > ${head.time} AND ${due}
+      SELECT * FROM payments WHERE outcome IS NULL AND seen IS NULL AND (signature IS NOT NULL OR stop_signature IS NOT NULL) AND valid_before > ${head.time} AND ${due}
         AND (stop_signature IS NOT NULL OR valid_after < ${head.time}) ORDER BY signed_at LIMIT 50`;
     for (const p of payments) {
       const stops = p.stop_signature;
@@ -236,7 +247,7 @@ export class Watch {
       );
     }
     const links = await sql<LinkRow[]>`
-      SELECT * FROM links WHERE outcome IS NULL AND signature IS NOT NULL AND (seen IS NULL OR seen = 'open') AND ${due} ORDER BY signed_at LIMIT 50`;
+      SELECT * FROM links WHERE outcome IS NULL AND (signature IS NOT NULL OR back_signature IS NOT NULL) AND (seen IS NULL OR seen = 'open') AND ${due} ORDER BY signed_at LIMIT 50`;
     for (const l of links) {
       const what = linkCall(network, l, head);
       if (what === null) continue;

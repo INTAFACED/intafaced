@@ -59,8 +59,8 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     await app.sql`SELECT 1 FROM people LIMIT 1`;
     const waits = !sees(app)
       ? 'the network can’t be seen'
-      : app.promises?.begun === false
-        ? 'svc-money hasn’t heard yet what is promised'
+      : app.promises?.told === false
+        ? 'svc-money doesn’t answer, or hasn’t heard yet what is promised'
         : null;
     return waits === null ? alive : reply.status(503).send({ status: 'waiting', service: env.SERVICE_NAME, why: waits });
   });

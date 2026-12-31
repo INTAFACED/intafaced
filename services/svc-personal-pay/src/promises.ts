@@ -100,11 +100,20 @@ export class Promises {
     const [payments, links] = await Promise.all([
       sql<PaymentRow[]>`
         SELECT * FROM payments WHERE take_no = ${no} AND asked_signature IS NOT NULL AND stop_asked_at IS NULL AND outcome IS NULL ORDER BY place, id`,
-      sql<LinkRow[]>`SELECT * FROM links WHERE take_no = ${no} AND asked_signature IS NOT NULL AND back_signature IS NULL AND outcome IS NULL`,
+      sql<
+        LinkRow[]
+      >`SELECT * FROM links WHERE take_no = ${no} AND asked_signature IS NOT NULL AND back_signature IS NULL AND outcome IS NULL`,
     ]);
     const [payment, link] = [payments[0], links[0]];
-    const who = payment ? { userId: payment.from_user, wallet: payment.from_wallet } : link && { userId: link.owner, wallet: link.from_wallet };
-    if (!who) return;
+    const who = payment
+      ? { userId: payment.from_user, wallet: payment.from_wallet }
+      : link && { userId: link.owner, wallet: link.from_wallet };
+    if (!who) {
+      // Somebody else has heard the answer. A no takes the number away.
+      const [left] = await sql`SELECT 1 FROM payments WHERE take_no = ${no} UNION ALL SELECT 1 FROM links WHERE take_no = ${no}`;
+      if (!left) throw unseen();
+      return;
+    }
     const takes = [...payments.map(termsOfPayment), ...links.map((l) => termsOfLink(l, vault))];
     const said = await this.sure(() => door.take({ ...who, takes })).catch((err: unknown) => {
       if (err instanceof MoneyUnanswered) return null;
