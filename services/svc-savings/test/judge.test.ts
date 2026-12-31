@@ -6,7 +6,7 @@ import { encodeFunctionData } from 'viem';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Judge, toldOf, type Told } from './support/judge.js';
 import { Line } from './support/line.js';
-import { SHOP, until, usd, World } from './support/world.js';
+import { SHOP, until, World } from './support/world.js';
 
 /** The judge of the stories is judged here: something is wrong that the page and the pool agree on, and it has to say so. */
 let w: World, judge: Judge, line: Line;
@@ -55,9 +55,9 @@ it('what goes in after they were told that it is off is no secret', async () => 
   expect(await says(told)).toEqual([]);
 });
 
-// Catches: a judge that calls it twice when what went out by itself, to fill up what stays ready, lands late under the number of a payment. That one was on
-// its way before they asked. Two that were both sent for the payment are still two.
-it('what was on its way before they asked is no answer to it', async () => {
+// Catches: "for your payment" about money that went out by itself before, to fill up what stays ready, and landed late under the number of the payment. Two
+// that were both sent for the payment are two.
+it('what went out by itself before they asked says so, also when it lands late', async () => {
   const cal = await w.saver(500, '100');
   const told = toldOf(cal);
   await w.chain.automine(false);
@@ -72,7 +72,7 @@ it('what was on its way before they asked is no answer to it', async () => {
   await w.look(cal, 'it to be given up', (seen) => seen.moves.some((move) => move.way === 'out' && move.state === 'not_done'));
   line.ahead = 0n;
   const moves = new Set<string>();
-  told.came.push({ moves, alone: true, need: usd(150), keep: usd(100) });
+  told.came.push({ moves, alone: true });
   const first = await w.ok(cal, call.SAVINGS_FILL, { body: { id: randomUUID(), need: '150' } });
   moves.add(first.move?.id ?? '');
   await w.chain.automine(true);
@@ -84,15 +84,12 @@ it('what was on its way before they asked is no answer to it', async () => {
   expect(second.state).toBe('there');
   moves.add(second.move?.id ?? '');
   expect(moves.size).toBe(2);
-  expect(await says(told)).toEqual([]);
-  const twice = ['money came back twice for one payment, which they had been told no about before'];
-  // The same two, had they needed less: then the second brought all of it, and left out nothing of what had come.
-  told.came.splice(0, 1, { moves, alone: true, need: usd(120), keep: usd(100) });
-  expect(await says(told)).toEqual(twice);
-  told.came.splice(0, 1, { moves, alone: true, need: usd(150), keep: usd(100) });
-  // And had the first one been sent after they asked.
-  const [early] = sent();
-  if (early === undefined) throw new Error('nothing was sent');
-  line.handed.splice(line.handed.indexOf(early), 1, { ...early, at: Date.now() });
-  expect(await says(told)).toEqual(twice);
+  const seen = await w.see(cal);
+  const by = (id = '') => seen.moves.find((move) => move.id === id)?.because;
+  expect([by(first.move?.id), by(second.move?.id)]).toEqual(['level', 'payment']);
+  expect(await judge.always(told, seen)).toEqual([]);
+  const both = seen.moves.map((move) => (moves.has(move.id) ? { ...move, because: 'payment' as const } : move));
+  expect(await judge.always(told, { ...seen, moves: both })).toEqual([
+    'money came back twice for one payment, which they had been told no about before',
+  ]);
 });

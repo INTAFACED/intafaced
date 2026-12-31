@@ -45,13 +45,11 @@ export interface Told {
   /** They were told that it is off, from this moment on until they switch it on again. */
   readonly off: { readonly at: number; readonly to: number | null }[];
   /** For each payment that money was to come out for: what was to bring it, one for each time they asked. `alone`: they did nothing else meanwhile. */
-  readonly came: { readonly moves: Set<string>; readonly alone: boolean; readonly need: bigint; readonly keep: bigint }[];
-  /** So much is to stay ready in their wallet. */
-  keep: bigint;
+  readonly came: { readonly moves: Set<string>; readonly alone: boolean }[];
   /** Payments that were promised to somebody, by their number. */
   readonly paid: Map<Hex, { readonly amount: string; readonly diesAt: bigint }>;
 }
-export const toldOf = (who: Human): Told => ({ who, still: [], off: [], came: [], keep: 0n, paid: new Map() });
+export const toldOf = (who: Human): Told => ({ who, still: [], off: [], came: [], paid: new Map() });
 /**
  * Says what became of a person's money. It asks the network, and holds against it what the page said. None of it comes from how the service works: each rule
  * is something a person would say of their own money.
@@ -141,19 +139,9 @@ export class Judge {
     const asked = told.came.reduce((sum, { moves }) => sum + moves.size, 0);
     if (forMe.length > asked) wrong.push(`money came back ${forMe.length} times, and they asked ${asked} times`);
     // "They said that it won't come, so I asked again" is once as well.
-    for (const { moves, alone, need, keep } of told.came) {
-      const its = all.filter(
-        (one) => one.way === 'out' && byTx.get(one.tx)?.because === 'payment' && moves.has(byTx.get(one.tx)?.id ?? ''),
-      );
-      if (!alone || its.length <= 1) continue;
-      const began = Math.min(...seen.moves.filter((move) => moves.has(move.id)).map((move) => Date.parse(move.at)));
-      // One can have gone out by itself before anything was meant for this payment, and have landed late under the number of the first that was. That is only
-      // no second one when what was brought then left it out: both together no more than the payment and what stays ready.
-      const before = its.filter((one) => this.line.handed.some(({ tx, at }) => lowerHex(tx) === one.tx && at < began));
-      const together = its.reduce((sum, one) => sum + one.units, 0n);
-      if (its.length - before.length > 1 || together > need + keep)
+    for (const { moves, alone } of told.came)
+      if (alone && forMe.filter((move) => move !== undefined && moves.has(move.id)).length > 1)
         wrong.push(`money came back twice for one payment, which they had been told no about before`);
-    }
     // "Nothing leaves my wallet but what I pay and what I save."
     for (const { args, transactionHash } of left) {
       const to = lowerHex(args.to);
