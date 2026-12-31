@@ -1,7 +1,5 @@
 const out=await (async()=>{
-const p=t.page;
-await p.setViewportSize({width:390,height:844}); await t.draws(90); await kit.wait(3000); await p.screenshot({path:'/dev/null'});
-await t.snap('left-frozen-narrow');
-return (await p.locator('body').innerText()).slice(0,900)
+await t.draws(60); await t.snap('left-frozen-narrow');
+return (await t.page.locator('body').innerText()).slice(0,900) + '\n' + (await kit.pressable(t.page)).slice(0,600)
 
 })(); throw new Error("SAY "+String(out))
