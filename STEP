@@ -1,7 +1,6 @@
-await t.go('/my/get-paid'); await kit.wait(2500);
-await page.getByRole('button',{name:/See it with an example/}).click(); await page.waitForURL(/link-/,{timeout:20000}); await kit.wait(1500);
-print('A',(await page.locator('body').innerText()).slice(60,1100));
-await page.getByRole('button',{name:/Let them in/}).click(); await kit.wait(14000);
-print('B',(await page.locator('body').innerText()).slice(300,1300));
-await page.setViewportSize({width:1710,height:980}); await t.snap('ex-link'); globalThis.link=await page.getByRole('link',{name:'See what they see'}).getAttribute('href');
-await t.go('/my/get-paid'); await kit.wait(2500); await t.snap('ex-home'); print('C',(await page.locator('body').innerText()).slice(60,1500));
+globalThis.b=await kit.another(); const p2=b.page; const c=link.split('/').pop();
+await b.go('/my/get-paid/buy-'+c+'..1'); await kit.wait(3000);
+print('CHIPS',await p2.locator('.rk-chips [aria-pressed=true]').allInnerTexts());
+const hold=async()=>{const h=p2.getByRole('button',{name:'Hold to join'}); await h.scrollIntoViewIfNeeded(); const x=await h.boundingBox(); await p2.mouse.move(x.x+x.width/2,x.y+x.height/2); await p2.mouse.down(); await kit.wait(2500); await p2.mouse.up(); await kit.wait(6000);}; globalThis.hold=hold;
+await hold(); print('NO',(await p2.locator('body').innerText()).slice(60,1500)); await b.snap('bring');
+print(await kit.pressable(p2));
