@@ -52,7 +52,7 @@ export interface Chain {
   url: string;
   read: PublicClient<HttpTransport, typeof baseSepolia>;
   mine: (blocks: number) => Promise<void>;
-  /** The network's clock goes on by this much. Nothing becomes final by it. Tests ask `World.wait`, so that the service knows it too. */
+  /** The network's clock goes on by this much. Nothing becomes final by it. */
   wait: (seconds: bigint) => Promise<bigint>;
   /** Until everything that is in a block now is final. */
   finish: () => Promise<void>;

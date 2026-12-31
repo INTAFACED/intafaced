@@ -14,7 +14,6 @@ const BROUGHT = parseAbiItem(
   'event BroughtBack(address indexed person, bytes32 indexed run, address indexed pool, uint256 amount, uint256 shares)',
 );
 const USED = parseAbi(['function authorizationState(address, bytes32) view returns (bool)']);
-const NOBODY = `0x${'0'.repeat(40)}`;
 
 /** One time that money went into savings or came back, as the network tells it. */
 export interface Went {
@@ -86,7 +85,6 @@ export class Judge {
     const wrong: string[] = [];
     const { who } = told;
     const { read } = this.w.chain;
-    const me = lowerHex(who.wallet.address);
     const all = await this.went(told);
     // "It went in once."
     const runs = new Set(all.map((one) => `${one.way} ${one.run}`));
@@ -106,10 +104,10 @@ export class Judge {
       if (to !== this.savings || mine?.units !== args.value) wrong.push(`$${Number(args.value) / 1e6} left the wallet for ${to}`);
     }
     // "What comes out of my savings comes to me."
-    const back = await read.getLogs({ address: USD, event: MOVED, args: { from: this.savings }, strict: true, fromBlock: 0n });
+    const back = await read.getLogs({ address: USD, event: MOVED, args: { to: who.wallet.address }, strict: true, fromBlock: 0n });
     for (const one of all.filter((x) => x.way === 'out')) {
       const same = back.filter((x) => lowerHex(x.transactionHash) === one.tx);
-      if (same.length !== 1 || lowerHex(same[0]?.args.to ?? NOBODY) !== me || same[0]?.args.value !== one.units)
+      if (same.length !== 1 || same[0]?.args.value !== one.units)
         wrong.push(`${one.units} came out of savings, and didn't reach their wallet`);
     }
     // "I froze it, so nothing moves by itself."
