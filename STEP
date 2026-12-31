@@ -1,1 +1,7 @@
-return String(kit.another).slice(0,1200) + '\n---\n' + String(kit.comeIn).slice(0,600) + '\n' + String(kit.nameHere).slice(0,300);
+const f = await kit.another('laptop', 'friend');
+globalThis.friend = f;
+await f.go('/my/pay');
+await f.page.waitForTimeout(5000);
+const txt = await f.page.locator('main').last().innerText();
+globalThis.fname = (txt.match(/@(trader_[a-z0-9]+)/) || [])[1];
+return 'friend ready: ' + Boolean(globalThis.fname);
