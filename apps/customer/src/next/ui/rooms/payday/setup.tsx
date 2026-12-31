@@ -1,4 +1,5 @@
 import { useState, type JSX, type RefObject } from 'react';
+import { utcDay } from '../../../../shared/time.ts';
 import { cmp, sub } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
@@ -17,7 +18,7 @@ function nextDate(now: number, day: number) {
   const year = date.getUTCFullYear();
   const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
   const at = Date.UTC(year, month, Math.min(last, day));
-  return new Date(at > now ? at : Date.UTC(year, month + 1, day)).toISOString().slice(0, 10);
+  return utcDay(at > now ? at : Date.UTC(year, month + 1, day));
 }
 
 export function Delay({ amount, date }: { amount: string; date: string }) {
@@ -52,7 +53,7 @@ export function NextBill({ setup, day, ...choice }: Choice & { setup: Setup; day
     tell(setup.current({ ...choice, date }) ?? '');
   }
   return (
-    <div className="pd-next">
+    <div className="pd-step">
       <p>
         <strong>
           {choice.name} · next due {date} UTC
