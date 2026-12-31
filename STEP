@@ -1,8 +1,6 @@
-await kit.price('ETH', 3000); await page.goto(new URL('/trade/futures?symbol=ETH-PERP', page.url()).href); await page.waitForTimeout(6000);
-const b = page.getByRole('button', { name: 'Open the desk' }).first(); if (await b.isVisible().catch(() => false)) { await b.click(); await page.waitForTimeout(5000); }
-await page.keyboard.press('Control+k'); await page.waitForTimeout(900);
-await page.keyboard.type('if eth crosses above the 20 ema on 1m, buy $500 stop 2%', { delay: 10 }); await page.waitForTimeout(3000); await t.snap('f-typed');
-await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-await page.locator('[role=tab]').filter({ hasText: /Open orders/ }).first().click({ timeout: 5000 }).catch(() => print('no tab')); await page.waitForTimeout(1500);
-print((await page.locator('.openOrders tr').allInnerTexts()).join(' ## ').replace(/\s+/g, ' ')); await t.snap('f-list');
-print(page.url());
+const n = kit.phone().length; await page.goto('about:blank'); print('pages: ' + page.context().pages().map((p) => p.url()).join(', '));
+await kit.price('ETH', 2900); await page.waitForTimeout(150000);
+print('low: ' + (await kit.bookLine(await kit.venueBook(user))) + ' · phone ' + kit.phone().slice(n).length);
+await kit.price('ETH', 3200);
+for (let i = 0; i < 110 && kit.phone().length === n; i++) await page.waitForTimeout(2000);
+print(JSON.stringify(kit.phone().slice(n).map((x) => [x.kind, x.title, x.body.replace(/^TEST.*?sent\. /, ''), x.href]))); print('exchange with the pages closed: ' + (await kit.bookLine(await kit.venueBook(user))));
