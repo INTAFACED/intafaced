@@ -1,1 +1,3 @@
-print('g15', page.url())
+const { live } = await import(`${process.cwd()}/tooling/life/life.mjs`);
+const { faults } = await live({ t, kit, print, ...{"goes":"well","bad":"all"} });
+if (faults.length) throw new Error(`${faults.length} things don't hold`);
