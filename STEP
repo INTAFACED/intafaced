@@ -1,23 +1,33 @@
-const S = [
- ["risk", "Risk 2% per trade, target 2R"],
- ["atbelow", "Buy BTC on the 1 hour chart when the RSI is at or below 30, sell when it is above 55, stop 5%"],
- ["below", "Buy BTC on the 1 hour chart when the RSI is below 30, sell when it is above 55, stop 5%"],
- ["above_it", "Buy BTC when price is above the 20 day average, sell when it is below the average, stop half a percent above it"],
- ["another", "Buy ETH each time it drops another 5%, sell when it is up 8%, stop 4%"],
- ["while", "long SOL while it stays above its 20 day average, stop 5%"],
- ["bnb", "Buy BNB 3% below yesterday's close, sell at yesterday's close, stop 4%"],
- ["emarise", "Buy BTC when the 20 EMA has been rising for 5 candles, stop 3%, take profit 6%"],
- ["climb", "Buy BTC when it has been climbing for 4 days, stop 3%, take profit 6%"],
-];
-const out = {};
-for (const [k, s] of S) {
+const read = async (s) => {
   await page.goto(new URL('/lab', page.url()).href);
   await page.getByRole('textbox', { name: /Your idea/ }).fill(s);
   await page.getByRole('button', { name: 'Read it back to me' }).click();
-  await page.waitForTimeout(3500);
+  await page.waitForTimeout(3000);
   const main = await page.locator('body').innerText();
-  const i = main.indexOf('Pine code');
-  out[k] = main.slice(i + 10, i + 900).split('\nWith what')[0].split('\nBitcoin, day by day')[0];
-  await t.snap('gh-' + k);
+  return main.slice(main.indexOf('Pine code') + 10).split('\nWith what')[0].split('\nBitcoin, day by day')[0].split(' day by day')[0].slice(0, 750);
+};
+const S = [
+ ["it", "sell xrp short when it loses the 200 ema on the 1h, stop half a percent above it"],
+ ["vol5", "buy sol when volume is five times its average of the last 20 hours, tp 8% sl 4%"],
+ ["wait", "wait for BNB to drop 3%, then buy, sell when it is up 6%, stop 4%"],
+ ["weekend", "I only trade weekends: buy sol when it falls 3% in 4 hours, sell at plus 2%, stop 3%"],
+ ["month", "buy bitcoin on the first of the month, sell on the tenth, stop 8%"],
+ ["ny", "when the market opens in New York buy bitcoin, sell 4 hours later, stop 2%"],
+ ["disc", "grab litecoin at a 10% discount to its 30 day high and hold until it makes a new 30 day high, stop 15%"],
+ ["ton", "when toncoin's price sinks beneath 2 dollars 50 buy, when it surpasses 3 dollars 20 sell, stop 12 percent"],
+ ["yline", "buy bnb when it opens below yesterday's low, sell at yesterday's high, stop 5%"],
+ ["names", "buy near protocol while it stays above its 20 day average, stop 8 percent"],
+];
+const out = {};
+for (const [k, s] of S) { out[k] = await read(s); await t.snap('gh-' + k); }
+// one tap on each offered bracket
+const q = "buy BTC when RSI is below 30 and volume is above average or price is above the 200 EMA, stop 3%";
+for (const n of [0, 1]) {
+  await read(q);
+  await page.getByRole('button', { name: /Nearly your idea/ }).nth(n).click();
+  await page.waitForTimeout(2500);
+  const main = await page.locator('body').innerText();
+  out['tap' + n] = main.slice(main.indexOf('Pine code') + 10).split('\nEach trade uses all')[0].slice(0, 500);
+  await t.snap('gh-tap' + n);
 }
 return out;
