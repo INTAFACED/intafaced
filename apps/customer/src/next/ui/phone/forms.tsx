@@ -3,7 +3,6 @@
  * what it can cost and bring right under it; and the button to the review always at the bottom, above the keyboard. Underneath they ask the
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
-import { Lens } from '../glass/parts.tsx';
 import { TRAIL_WAYS, trailBehind, trailLabel, TRAILS } from '../../base/trail.ts';
 import { useTrail } from '../../base/use-trail.ts';
 import { alertSubtext, hasPlace, isOpen } from '../../base/alerts.ts';
@@ -1499,12 +1498,20 @@ export function ExitForm({
         />
         {stops ? <div className="f-kind">{stopFormLabel(p.coin ? 'coin' : p.side)}</div> : null}
         {follows.offered ? (
-          <Lens
-            label={`How the ${stopNoun(p.side)} stands`}
-            of={TRAIL_WAYS}
-            on={trail ? 'follows' : 'price'}
-            set={(way) => follows.follow(way === 'follows')}
-          />
+          <div className="f-when">
+            <div className="f-tabs">
+              {TRAIL_WAYS.map(([way, words]) => (
+                <button
+                  key={way}
+                  type="button"
+                  aria-pressed={(way === 'follows') === !!trail}
+                  onClick={() => follows.follow(way === 'follows')}
+                >
+                  {words}
+                </button>
+              ))}
+            </div>
+          </div>
         ) : null}
         <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
           <span>{trail ? trailLabel(p.side) : endLabel(what, up, !p.coin)}</span>
@@ -1557,7 +1564,7 @@ export function ExitForm({
           </Finger>
         </div>
         <div className="facts">
-          {trail && price ? <Fact name="It begins at">{priced(m, price)}</Fact> : null}
+          {trail && changed && price ? <Fact name="It begins at">{priced(m, price)}</Fact> : null}
           {trail ? <Fact name="It follows">{trailBehind(trail, p.side, (x) => priced(m, x))}</Fact> : null}
           {/* One that can't be set makes nothing: why stands below, and at the button. */}
           {brings || trouble?.weight !== 'stops' ? (
@@ -1572,7 +1579,8 @@ export function ExitForm({
           ) : null}
           {p.coin && v?.arrives ? <Fact name="You get about, after fees">{cash(v.arrives.amount)}</Fact> : null}
           <Fact name={`From the ${p.coin ? '' : 'mark '}price now`}>{far(price, mark)}</Fact>
-          {now ? (
+          {now && trail && !changed ? <Fact name="It stands at">{priced(m, now)}</Fact> : null}
+          {now && !(trail && !changed) ? (
             <Fact name={stops ? `Your ${stopNoun(p.coin ? 'coin' : p.side)} until now` : 'Your target until now'}>{priced(m, now)}</Fact>
           ) : null}
           {part ? (

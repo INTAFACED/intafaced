@@ -1188,7 +1188,7 @@ function One({
             {/* The side that was typed, not the one it should be on: a stop on the wrong side of the price says so here too. */}
             <span>
               {trail && price
-                ? `Begins at ${priced(m, price)}, then ${trailBehind(trail, p.side, (x) => priced(m, x))}`
+                ? `${changed ? `Begins at ${priced(m, price)}, then` : `Now ${priced(m, now ?? price)},`} ${trailBehind(trail, p.side, (x) => priced(m, x))}`
                 : share && price && mark
                   ? `${pct(share, 1, false)} ${cmp(price, mark) < 0 ? 'below' : 'above'} the ${p.coin ? '' : 'mark '}price now`
                   : ' '}

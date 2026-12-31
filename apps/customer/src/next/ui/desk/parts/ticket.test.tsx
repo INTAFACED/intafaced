@@ -1803,3 +1803,44 @@ test('a frozen account hears why nothing can be sent before any press, and still
     left = {};
   }
 });
+
+// Catches: a distance sent as a price, a trail offered where the exchange can't hold one, and a trail left behind after its tick is gone.
+describe('a stop that follows the price', () => {
+  const tick = (name: string) => [...document.querySelectorAll('label')].find((one) => one.textContent === name)?.querySelector('input');
+  const trails = (long = true) => {
+    left = { trails: live(true), book: () => NOT_YET };
+    return showTicket().then(() => (long ? undefined : press('Sell / Short')));
+  };
+  const size = async () => {
+    act(() => box().focus());
+    await typeIntoFocus('500');
+  };
+  const reviewed = () => review.mock.lastCall![0] as Draft;
+
+  test('goes along with the order, by a percent or by an amount', async () => {
+    await trails();
+    await size();
+    act(() => tick('Trailing')!.click());
+    expect(document.querySelector<HTMLInputElement>('[data-label="Auto-sell distance"] input')!.value).toBe('2');
+    await send();
+    expect(reviewed()).toMatchObject({ do: 'open', side: 'long', stop: '98', trail: { by: 'percent', away: '2' } });
+    act(() => document.querySelector<HTMLInputElement>('[data-label="Auto-sell distance"] input')!.focus());
+    await typeIntoFocus('3.5');
+    await send();
+    expect(reviewed()).toMatchObject({ stop: '96.5', trail: { by: 'percent', away: '3.5' } });
+  });
+  test('stands above the price of a short, and is a price again once its tick is gone', async () => {
+    await trails(false);
+    await size();
+    act(() => tick('Trailing')!.click());
+    await send();
+    expect(reviewed()).toMatchObject({ side: 'short', stop: '102', trail: { by: 'percent', away: '2' } });
+    act(() => tick('Trailing')!.click());
+    await send();
+    expect(reviewed()).not.toHaveProperty('trail');
+  });
+  test('is no choice where the exchange can’t hold one', async () => {
+    await showTicket();
+    expect(tick('Trailing')).toBeUndefined();
+  });
+});
