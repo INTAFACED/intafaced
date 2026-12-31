@@ -20,13 +20,14 @@ export async function moneySays(p) {
     trading: amount(body, 'Trading Kept by INTAFACED(?:, [−+]\\$[\\d,.]+ in 24h)?'),
     wallet: dollars,
     coins: wallet === null ? null : wallet - dollars,
-    spending: amount(body, 'Spending Money you pay with'),
+    spending: amount(body, 'Spending(?: Money you pay with(?: Can leave now)?)?'),
+    kept: amount(body, 'Kept back') ?? 0n,
     canSpend: amount(body, 'You can spend'),
   };
 }
 
 /** Waits until the app shows what is there, and says what it doesn't: a list of words, empty when all of it is right. */
-export async function appKnows(p, s, { seconds = 25 } = {}) {
+export async function appKnows(p, s, { seconds = 12 } = {}) {
   const { parts } = s;
   const free = parts['Spending, free'];
   const own = parts.trading + parts.wallet + parts['on its way'] + free + parts['Spending, set aside'];
@@ -36,7 +37,8 @@ export async function appKnows(p, s, { seconds = 25 } = {}) {
     const tells = [
       ['trading', a.trading, parts.trading],
       ['the wallet’s dollars', a.wallet, parts.wallet],
-      ['Spending', a.spending, free],
+      ['Spending', a.spending ?? (free ? null : 0n), free],
+      ['what is kept back', a.kept, parts['Spending, set aside']],
       ['everything they have', a.all, own + (a.coins ?? 0n)],
     ];
     if (a.canSpend !== null) tells.push(['what they can spend', a.canSpend, parts.wallet + free]);

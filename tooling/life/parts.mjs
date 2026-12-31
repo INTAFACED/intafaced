@@ -3,9 +3,12 @@
 import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { answered, cents, exchange, person, PORTS, restartBank, startRails, tell, terminal, tool, until } from './world.mjs';
+import { answered, cents, exchange, person, PORTS, restartBank, startRails, tell, terminal, tool, transfersRun, until } from './world.mjs';
 import { move, payFriend, paydayNow, toMoney } from './steps.mjs';
 
+const otherBanks = () => {
+  if (!transfersRun()) throw new Gap('beside the beta’s settings the bank takes no transfers yet');
+};
 const dollars = (n) => BigInt(Math.round(n * 1e6));
 const minor = (n) => String(Math.round(n * 100));
 /** Not a fault of the run: a part that isn't in this version yet. */
@@ -174,6 +177,7 @@ export const LIFE = [
     tells: { what: 'the landlord', dollars: '100.00' },
     seconds: 90,
     async run({ me, ids }) {
+      otherBanks();
       const saved = await me.write('bankPay.save', {
         id: (ids.payee ??= randomUUID()),
         name: 'Test Cottage',
@@ -204,6 +208,7 @@ export const LIFE = [
     tells: { what: 'what the other bank sent back', dollars: '50.00' },
     seconds: 60,
     async run({ me, ids }) {
+      otherBanks();
       const at = () => me.read('bankPay.orders').then((all) => all.find((o) => o.id === ids.back)?.stage);
       if (!ids.back) {
         const saved = await me.write('bankPay.save', {
@@ -239,6 +244,7 @@ export const LIFE = [
     tells: { what: 'the client', dollars: '75.00' },
     seconds: 60,
     async run(w) {
+      otherBanks();
       const { account, reference } = await w.me.write('bankPay.receive', {});
       w.ids.client ??= `client-${randomUUID()}`;
       const { ok } = await tell('bank', { incoming: { kind: 'deposit', ref: w.ids.client, account, cents: '7500', reference } });

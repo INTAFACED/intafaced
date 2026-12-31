@@ -1,4 +1,4 @@
-// This run starts the bank again without the beta's settings, so it may touch only a machine that is thrown away afterwards, and only the bank
+// This run stops the bank and starts it again beside two pretend firms, so it may touch only a machine that is thrown away afterwards, and only the bank
 // that machine started itself. Anywhere else (the beta, somebody's own computer) it stops before its first step.
 import path from 'node:path';
 

@@ -16,6 +16,8 @@ export const said = (n) => {
 };
 const all = (list, one) => list.reduce((n, x) => n + one(x), 0n);
 const some = (list, is, one = (x) => x.amount) => all(list, (x) => (is(x) ? one(x) : 0n));
+/** What another bank sent never was on the network. */
+const byBank = (m) => m.key?.startsWith('incoming:') === true;
 const firmCents = (n) => BigInt(n) * 10_000n;
 
 /**
@@ -33,7 +35,7 @@ export function adds(out, life) {
     all(out.funding, (f) => cents(f.amount));
   // Trading to the network, the network to Spending, and Spending back to the wallet.
   const flying = all(out.departures, money) - some(net, (x) => exchange && x.from === exchange && [me, route].includes(x.to));
-  const landing = some(net, (x) => x.to === route) - some(book, (m) => m.kind === 'pay_in' && m.to_user === id, money);
+  const landing = some(net, (x) => x.to === route) - some(book, (m) => m.kind === 'pay_in' && m.to_user === id && !byBank(m), money);
   const homing =
     some(book, (m) => m.from_user === id && m.to_user === 'partner:chain-out', money) -
     some(net, (x) => payer && x.from === payer && x.to === me);

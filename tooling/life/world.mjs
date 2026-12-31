@@ -97,6 +97,8 @@ export const tell = (name, words) =>
     rails[name].send(words);
   });
 
+/** Does the bank take transfers to and from other banks here? */
+export const transfersRun = () => runs.transfers === true;
 /** The bank stops where it stands and starts again with what it wrote down. */
 let dying = Promise.resolve();
 export const restartBank = (o) => (dying = dying.catch(() => {}).then(() => again(o)));
@@ -111,10 +113,12 @@ async function again({ how = 'SIGKILL' } = {}) {
         .filter(Boolean)
         .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
     );
-    // This machine copies the beta's address, and beside the beta's settings the bank refuses the pretend rails. So it starts here as on any
-    // builder's machine (crates/svc-bank/README.md). `onlyOurs` keeps that off every other bank.
-    delete env.BANK_TEST_PARTNER_WRITES;
-    runs.bank = { pid, env: { ...env, ...railEnv() }, command: readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')[0] };
+    // Beside the beta's settings, which a walk's machine copies, the bank takes no bank transfers yet. Its settings stay as they are, so there the
+    // steps with another bank are named as not there yet.
+    const more = railEnv();
+    runs.transfers = !env.BANK_TEST_PARTNER_WRITES;
+    if (!runs.transfers) for (const k of Object.keys(more)) if (k.startsWith('RAIL_BANK')) delete more[k];
+    runs.bank = { pid, env: { ...env, ...more }, command: readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')[0] };
   }
   const { bank } = runs;
   const began = Date.now();

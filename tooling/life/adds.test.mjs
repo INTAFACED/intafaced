@@ -4,12 +4,12 @@ import { test } from 'node:test';
 import { adds, cents, line, said } from './adds.mjs';
 
 const [me, route, exchange, payer, friend, buyer] = ['0xme', '0xroute', '0xexchange', '0xpayer', '0xfriend', '0xbuyer'];
-const life = { me, id: 'u1', route, exchange, payer, begun: cents('10000'), cards: ['c1'] };
+const life = { me, id: 'u1', route, exchange, payer, begun: cents('10000'), cards: ['c1'], banked: cents('75') };
 let log = 0;
 const net = (from, to, amount) => ({ from, to, amount: cents(amount), tx: `0x${++log}`, log: 0 });
 const move = (kind, from_user, to_user, amount) => ({ kind, from_user, to_user, amount });
 
-/** They won 200 less 10 of fees, took 600 out for 1, moved 500 on, and paid a shop 23.50 less 8.50, a landlord 100, a friend 25. A buyer paid 40, and 50 came home. */
+/** They won 200 less 10 of fees, took 600 out for 1, moved 500 on, and paid a shop 23.50 less 8.50, a landlord 100, a friend 25. A buyer paid 40, a client 75 by bank, and 50 came home. */
 const good = () => {
   const [out, on, home] = [net(exchange, me, '600'), net(me, route, '500'), net(payer, me, '50')];
   return {
@@ -23,7 +23,7 @@ const good = () => {
     wallet: cents('165'),
     mine: [out, on, home, net(me, friend, '25'), net(buyer, me, '40')],
     routed: [on],
-    standing: { free: '216', beside: '120' },
+    standing: { free: '291', beside: '120' },
     firm: [
       { is: 'ask', card: 'c1', minor: '2350' },
       { is: 'cleared', card: 'c1', minor: '2350' },
@@ -37,6 +37,7 @@ const good = () => {
     book: [
       move('fund', 'partner:incoming-payments', 'u1', '1'),
       move('pay_in', 'partner:incoming-payments', 'u1', '500'),
+      { ...move('pay_in', 'partner:incoming-payments', 'u1', '75'), key: 'incoming:client-1:credit' },
       move('move', 'u1', 'partner:chain-out', '50'),
       move('pay_in', 'partner:incoming-payments', 'u2', '700'),
     ],
@@ -49,13 +50,14 @@ test('a whole life adds up', () => {
 });
 
 const spoilt = {
-  'a refund that is booked twice': (x) => (x.standing.free = '224.5'),
-  'a purchase that is taken twice': (x) => (x.standing.free = '192.5'),
+  'a refund that is booked twice': (x) => (x.standing.free = '299.5'),
+  'a purchase that is taken twice': (x) => (x.standing.free = '267.5'),
   'a landlord who is paid twice': (x) => x.landlord.push({ state: 'accepted', debit: '10000', fee: '0' }),
   'a deposit that is credited twice': (x) => {
-    x.standing.free = '716';
+    x.standing.free = '791';
   },
   'a millionth that gets lost in trading': (x) => (x.summary.equity = '9588.999999'),
+  'a client’s transfer that is credited twice': (x) => (x.standing.free = '366'),
   'a hold that vanishes': (x) => (x.standing.beside = '0'),
   'a payment to a friend that leaves twice': (x) => (x.wallet = cents('140')),
   'a buyer’s payment that is shown and never came': (x) => (x.wallet = cents('205')),
@@ -69,8 +71,8 @@ for (const [what, spoil] of Object.entries(spoilt))
 
 test('what left one keeper and isn’t at the next is on its way, and nothing else is', () => {
   const x = good();
-  x.book = x.book.filter((m) => m.kind !== 'pay_in');
-  x.standing.free = '-284';
+  x.book = x.book.filter((m) => m.amount !== '500');
+  x.standing.free = '-209';
   assert.equal(said(adds(x, life).parts['on its way']), '500.00');
   assert.equal(adds(x, life).off, 0n);
   const early = good();
