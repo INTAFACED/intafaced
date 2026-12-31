@@ -1,7 +1,17 @@
-const cls = () => page.evaluate(() => { const a = [...document.querySelectorAll('button.watchrow')]; const c = {}; for (const b of a) { const s = b.querySelectorAll(':scope > span'); const k = s[1] ? s[1].className : '?'; c[k] = (c[k]||0)+1; } return JSON.stringify(c) + ' rows ' + a.length + ' | ' + a.slice(0,2).map(b=>b.innerText.replace(/\s+/g,' ')).join(', '); });
-print('before', await cls());
-await t.page.context().setOffline(true);
-for (const s of [3, 8, 15, 30]) { await page.waitForTimeout(s === 3 ? 3000 : s === 8 ? 5000 : s === 15 ? 7000 : 15000); print(s, 's offline', await cls()); }
-await t.snap('offline-long');
-await t.page.context().setOffline(false);
-for (const s of [3, 10]) { await page.waitForTimeout(s === 3 ? 3000 : 7000); print(s, 's online', await cls()); }
+t = await home('phone');
+const page = t.page;
+await page.waitForTimeout(3000);
+await t.snap('home');
+await page.getByRole('tab',{name:'Markets'}).or(page.getByRole('link',{name:'Markets'})).or(page.getByRole('button',{name:'Markets'})).first().click();
+await page.waitForTimeout(3000);
+print(page.url()); await t.snap('markets');
+const b1 = await page.locator('body').innerText(); print(b1.slice(0,500).replace(/\n/g,' | '));
+const vis = (v) => page.evaluate((v) => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => v === 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); }, v);
+await vis('hidden'); await page.waitForTimeout(3000); await vis('visible');
+let t0 = Date.now();
+await page.getByText(/^Ethereum$|^ETH$/).first().click();
+await page.waitForTimeout(3000); print('after ETH', page.url()); await t.snap('eth');
+print((await page.locator('body').innerText()).slice(0,500).replace(/\n/g,' | '));
+await t.go('/markets').catch(e=>print(e.message.slice(0,200))); await page.waitForTimeout(2000);
+await page.getByText(/^Solana$|^SOL$/).first().click(); await page.waitForTimeout(3000); print('after SOL', page.url()); await t.snap('sol');
+print((await page.locator('body').innerText()).slice(0,500).replace(/\n/g,' | '));
