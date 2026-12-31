@@ -8,14 +8,12 @@ const run = async (pg, shot, tag, phrase, answer) => {
   await shot(tag);
   if (!answer) return;
   print(tag,'BUTTONS:', (await pg.getByRole('button').allInnerTexts()).join(' / ').slice(0,400));
-  await pg.getByRole('textbox',{name:/the lab does not know/}).first().fill(answer);
+  await pg.getByRole('textbox',{name:/the lab (does not know|expected)/}).first().fill(answer);
   await pg.getByRole('button',{name:'Change it'}).first().click(); await pg.waitForTimeout(6000);
   print(tag,'FIELD NOW:', await pg.locator('textarea').first().inputValue());
   const c = await body(); const j = c.indexOf('Your idea, in your own words'); print(tag,'AFTER:', c.slice(j, j+700));
   await shot(tag+'-answered');
 };
-await run(page, t.snap, 'L1', 'Buy SOL when the RSI is below 30 and whales are accumulating, stop 4%', 'volume is above 1000');
-await run(page, t.snap, 'L2', 'Buy SOL when the RSI is below 30 and the vibes on crypto Twitter are really very good today, stop 4%', 'volume is above 1000');
-await run(page, t.snap, 'L3', 'Buy SOL when the RSI is below 30 and Elon’s dog says “go”, $200 per trade, stop 4%');
-await run(page, t.snap, 'L4', "Don't buy BTC when the RSI is above 70, stop 4%");
+await run(page, t.snap, 'L3', 'Buy SOL when the RSI is below 30 and Elon’s dog says “go”, $200 per trade, stop 4%', 'volume is above 1000');
+await run(page, t.snap, 'L4', "Don't buy BTC when the RSI is above 70, stop 4%", 'Buy BTC when the RSI is below 70');
 await run(page, t.snap, 'L5', 'Buy SOL when whales are accumulating and the RSI is below 30, stop 4%', 'volume is above 1000');
