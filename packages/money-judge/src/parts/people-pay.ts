@@ -88,6 +88,7 @@ export class PeoplePay implements Part {
   ) {
     const { book, people, services } = parts;
     if (services.has('svc-money')) book.asksFirst.add(PART);
+    else book.soon = -1n;
     this.front = new Front(parts, {
       prefix: 'personal_pay',
       stations,

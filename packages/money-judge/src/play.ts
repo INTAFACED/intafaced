@@ -19,8 +19,9 @@ const { values: v } = parseArgs({
     network: { type: 'string', default: 'any' },
     /** The parts that this day has, with a comma between them. */
     part: { type: 'string', default: Object.keys(PARTS).join(',') },
-    /** Another built copy of the first part's service. */
+    /** Another built copy of a service, of the first part or of the one that `planted` names. */
     service: { type: 'string' },
+    planted: { type: 'string' },
     out: { type: 'string' },
     live: { type: 'boolean', default: false },
     log: { type: 'boolean', default: false },
@@ -38,7 +39,12 @@ const own = v.part.split(',').map((name, i) => {
   const kind = PARTS[name];
   if (kind === undefined) throw new Error(`no part is called ${name}: ${Object.keys(PARTS).join(', ')}`);
   const home = join(ROOT, 'services', kind.service);
-  return { kind, home, folder: i === 0 && v.service !== undefined ? resolve(v.service) : home, template: `template_${i}` };
+  return {
+    kind,
+    home,
+    folder: v.service !== undefined && (v.planted === undefined ? i === 0 : v.planted === name) ? resolve(v.service) : home,
+    template: `template_${i}`,
+  };
 });
 let some = '';
 for (const { home, template } of own) {
