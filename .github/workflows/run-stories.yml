@@ -3,13 +3,13 @@
 name: Random stories
 on:
   push:
-    branches: [judge/stories-last-2]
+    branches: [judge/stories-last-3]
 
 permissions:
   contents: read
 
 concurrency:
-  group: judge-stories-last-2
+  group: judge-stories-last-3
   cancel-in-progress: true
 
 jobs:
@@ -19,9 +19,9 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 10
+      max-parallel: 12
       matrix:
-        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     env:
       TURBO_TELEMETRY_DISABLED: 1
       MACHINE: ${{ matrix.machine }}
@@ -50,11 +50,16 @@ jobs:
           sed -i 's/^\( *\)() => this.withoutTrouble(() => this.exchangeTakesOver()),/&\n&\n&/' $T
           grep -c "exchangeTakesOver()" $T; grep -n "const aloneIn" $T
           if [ "$MACHINE" = 1 ]; then
-            # The one red seed of the run before, with the test as it was and as it is.
-            set +e; cp $T /tmp/new.ts; mkdir -p "$RUNNER_TEMP/stories"
-            sed "s/if (over.has(one.asked.runId)) one.closes = true/if (answer.is.runs.some((x) => x.runId === one.asked.runId)) one.closes = true/" /tmp/new.ts > /tmp/old.ts; diff /tmp/old.ts /tmp/new.ts
-            for which in old new old new old new old new old new old new old new old new; do cp /tmp/$which.ts $T
-              RUNS=1 SEED=102060003 timeout 300 ../../node_modules/.bin/vitest run --reporter=dot $T > /tmp/said 2>&1; echo "$which $?"
+            # Planted: everything is stopped, and what is open isn't closed though they said so.
+            sed -i "s/everything.stop(principal, { closes: positions === 'close' }, forwarded)/everything.stop(principal, { closes: false }, forwarded)/" src/quant/live-run/strategy-door.ts
+            grep -c 'closes: false }, forwarded' src/quant/live-run/strategy-door.ts
+          fi
+          if [ "$MACHINE" -gt 10 ]; then
+            # The one red seed of the run before, with the test as it was.
+            set +e; mkdir -p "$RUNNER_TEMP/stories"
+            sed -i "s/if (over.has(one.asked.runId)) one.closes = true/if (answer.is.runs.some((x) => x.runId === one.asked.runId)) one.closes = true/" $T; grep -c "answer.is.runs.some((x)" $T
+            for n in $(seq 40); do
+              RUNS=1 SEED=102060003 timeout 300 ../../node_modules/.bin/vitest run --reporter=dot $T > /tmp/said 2>&1; echo "old $?"
               sed 's/\x1b\[[0-9;]*m//g' /tmp/said | grep -aoE "Error[^:]*: seed [0-9]+: .{0,140}" | sort -u | head -2; done; exit 0
           fi
           bash ../../.github/run-stories.sh
