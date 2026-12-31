@@ -1,9 +1,1 @@
-globalThis.txt=async(q,sel='body')=>(await q.locator(sel).first().innerText()).replace(/\s+/g,' ');
-await t.out(2501);globalThis.ann=await kit.another('laptop','ann');
-await ann.page.goto('/money');await ann.page.waitForTimeout(4000);await ann.page.getByRole('button',{name:/^Pay somebody/}).first().click();await ann.page.waitForTimeout(1500);
-globalThis.name=(await txt(ann.page)).match(/You are (@\w+)/)[1];
-globalThis.pay=async(n)=>{await page.goto('/money');await page.waitForTimeout(3500);await page.getByRole('button',{name:/^Pay somebody/}).first().click();await page.waitForTimeout(1000);
-await page.locator('input[data-main]').first().fill(n);await page.getByPlaceholder('Their @handle').first().fill(name);await page.waitForTimeout(1800);
-await page.getByRole('button',{name:/@trader_\w+ (you never|last)/}).last().click({timeout:4000}).catch(()=>{});await page.waitForTimeout(800);
-await page.getByRole('button',{name:/^Review/}).click({timeout:8000});const h=page.getByRole('button',{name:/^Hold/}).last();await h.waitFor({timeout:8000});await page.waitForTimeout(500);await h.click({delay:1800});await page.waitForTimeout(8000);print(n,/It is there/.test(await txt(page)));};
-await pay('600');
+await page.setViewportSize({width:1366,height:768});await page.goto('/money');await page.waitForTimeout(6000);print('PART',(await txt(page)).slice(0,700));print(await t.snap('limit'));
