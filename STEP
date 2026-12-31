@@ -1,0 +1,12 @@
+print(await t.long('BTC', 1000, {stop: 59000})); await kit.price('BTC', 61500); await page.waitForTimeout(2000); await t.close('BTC');
+await t.long('SOL', 600, {stop:false}); await kit.price('SOL', 149); await t.close('SOL');
+await page.setViewportSize({width:1710,height:980});
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'History',exact:true}).or(page.getByRole('tab',{name:'History',exact:true})).first().click();
+await page.getByText('Closed trades',{exact:true}).first().click(); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:/^Add a note, BTC/}).first().click(); await page.waitForTimeout(1500);
+await page.getByPlaceholder('Breakout, fade, news…').fill('Breakout'); await page.locator('dialog textarea, [role=dialog] textarea').first().fill('=SUM(1), over the high\nsecond line');
+await page.getByRole('button',{name:/^Save( note)?$/}).first().click(); await page.waitForTimeout(3000);
+const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button',{name:'Save as a file'}).click()]);
+const s = await d.createReadStream(); let x=''; for await (const c of s) x+=c; print(d.suggestedFilename(), x);
+await page.waitForTimeout(500); await t.snap('saved');
