@@ -3,6 +3,7 @@
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import http from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -28,13 +29,17 @@ const signedIn = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'window-profi
 const own = (from) => {
   const dir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'window-own-'));
   if (from) fs.cpSync(from, dir, { recursive: true });
+  return answered(dir);
+};
+function answered(dir) {
   // Brave's first notice would push the page down under the mouse. Here somebody has answered it before.
   const file = path.join(dir, 'Local State');
   const state = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
   state.brave = { ...state.brave, p3a: { ...state.brave?.p3a, enabled: false, notice_acknowledged: true } };
   fs.writeFileSync(file, JSON.stringify(state));
   return dir;
-};
+}
+answered(signedIn);
 const flags = (profile) => [
   '--user-data-dir=' + profile,
   '--no-first-run',
@@ -444,19 +449,160 @@ serve('candidate');
 report('signed in');
 const spots = await attempt('measure', measure);
 for (const n of [1, 2]) if (spots) await attempt('trader', () => trader(`trader-${MACHINE}-signed-out-${n}`, spots));
-// Each machine takes every second way, starts elsewhere, and half of them go backwards: order can't pass for a cause.
-const names = Object.keys(WAYS),
-  mine = names.filter((_, i) => i % 2 === MACHINE % 2),
-  turned = mine.map((_, i) => mine[(i + MACHINE) % mine.length]);
-for (const way of MACHINE % 4 > 1 ? turned.reverse() : turned) await attempt(way, () => WAYS[way](way));
-// Nobody uses the signed-in profile after this, so a copy may.
-if (spots) await attempt('trader', () => trader(`trader-${MACHINE}-signed-in`, spots, own(signedIn)));
 
-const lines = ['| Way | Dressed | Links loaded |', '|---|---|---|'];
-for (const way of mine) {
-  const of = results.filter((r) => r.way === way);
-  lines.push(`| ${way} | ${of.filter((r) => r.dressed).length}/${of.length} | ${of.map((r) => r.loaded + '/' + r.links).join(' ')} |`);
+// The earlier question, one variable at a time: `brave-window.mjs <machine> ways`.
+if (process.argv[3] === 'ways') {
+  const names = Object.keys(WAYS).filter((_, i) => i % 2 === MACHINE % 2);
+  for (const way of names) await attempt(way, () => WAYS[way](way));
+  console.log(names.map((way) => way + ': ' + results.filter((r) => r.way === way && r.dressed).length).join('\n'));
 }
-console.log(lines.join('\n'));
-if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
+
+// ---------------------------------------------------------------- none of our app: twelve style files and one press
+async function bare(guard) {
+  const server = http.createServer((q, res) => {
+    const css = q.url.endsWith('.css');
+    res.setHeader('content-type', css ? 'text/css' : 'text/html');
+    res.end(
+      css
+        ? 'p{color:red}'
+        : '<!doctype html>' +
+            Array.from({ length: 12 }, (_, i) => `<link rel=stylesheet href=/s${i}.css>`).join('') +
+            '<button>open</button><script>document.querySelector("button").onclick=()=>{const w=window.own=open("","","popup,width=400,height=400"),d=w.document;d.open();d.write("<!doctype html><html><head></head><body></body></html>");d.close();for(const l of document.querySelectorAll("link"))d.head.append(d.importNode(l,true))}</script>',
+    );
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const context = await start(own());
+  try {
+    const page = context.pages()[0],
+      loaded = [];
+    if (guard) await page.route(ORDER, (r) => r.abort());
+    for (let i = 0; i < 3; i++) {
+      await page.goto(`http://127.0.0.1:${server.address().port}/`);
+      const opened = page.waitForEvent('popup');
+      await page.click('button');
+      const list = await opened;
+      await wait(1500);
+      loaded.push(await page.evaluate(() => [...window.own.document.querySelectorAll('link')].filter((l) => l.sheet).length));
+      await list.close();
+    }
+    report('NO APP', { guard, loaded });
+  } finally {
+    await context.close().catch(() => {});
+    server.close();
+  }
+}
+
+// ---------------------------------------------------------------- Brave ends while the watchlist stands in its own window
+/** Brave with a plain line to the desk only, as `line` does it. */
+async function braveAt(profile, url) {
+  const port = 9444;
+  const brave = spawn(process.env.WINDOWS_BRAVE, [...flags(profile), '--remote-debugging-port=' + port, url], { stdio: 'ignore' });
+  let target;
+  for (let i = 0; i < 60 && !target; i++, await wait(500))
+    target = (
+      await fetch(`http://127.0.0.1:${port}/json/list`)
+        .then((r) => r.json())
+        .catch(() => [])
+    ).find((t) => t.type === 'page' && t.url.startsWith(customerUrl));
+  assert.ok(target, 'no desk');
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await once(ws, 'open');
+  let n = 0;
+  const waiting = new Map();
+  ws.addEventListener('message', (m) => {
+    const d = JSON.parse(m.data);
+    waiting.get(d.id)?.(d.result ?? d);
+  });
+  const send = (method, params = {}) =>
+    new Promise((done) => {
+      waiting.set(++n, done);
+      ws.send(JSON.stringify({ id: n, method, params }));
+    });
+  const run = async (fn, userGesture = false) =>
+    (await send('Runtime.evaluate', { expression: `(${fn})()`, userGesture, returnByValue: true })).result?.value;
+  const gone = async () => {
+    for (let i = 0; i < 20 && brave.exitCode === null && brave.signalCode === null; i++) await wait(250);
+    const inTime = brave.exitCode !== null || brave.signalCode !== null;
+    if (!inTime) spawn('taskkill', ['/PID', String(brave.pid), '/T', '/F'], { stdio: 'ignore' });
+    ws.close();
+    await wait(1500);
+    return inTime;
+  };
+  return { brave, send, run, gone };
+}
+const chartUp = () =>
+  !document.querySelector('#desk-frame') && /\d/.test(document.querySelector('[data-box=chart1] .ohlc b')?.textContent ?? '');
+const panels = () => ({
+  signedIn: !!document.querySelector('.topbar [data-goes=account]'),
+  watchlist: !!document.querySelector('[data-menu="watchlist1"]'),
+  boxes: [...document.querySelectorAll('.boxes > .box:not([hidden])')].map((b) => b.dataset.box),
+});
+const until = async (b, fn) => {
+  for (let j = 0; j < 80; j++, await wait(500)) if (await b.run(fn)) return;
+  throw new Error('the desk did not come up');
+};
+const press = async (b) => {
+  await b.run(() => document.querySelector('[data-menu="watchlist1"]').click(), true);
+  await wait(400);
+  await b.run(
+    () => [...document.querySelectorAll('.deskPop:popover-open button')].find((x) => x.innerText.trim().startsWith('Own window')).click(),
+    true,
+  );
+};
+const kill = (b, ...force) => spawn('taskkill', ['/PID', String(b.brave.pid), '/T', ...force], { stdio: 'ignore' });
+const ENDS = {
+  'nothing out, Brave killed': { out: false, end: (b) => kill(b, '/F') },
+  'watchlist out, its window closed, Brave killed': { shut: true, end: (b) => kill(b, '/F') },
+  'watchlist out, desk loaded again': { again: true },
+  'watchlist out, Brave quit': { end: (b) => void b.send('Browser.close') },
+  'watchlist out, Windows closes every window': { end: (b) => kill(b) },
+  'watchlist out, Brave killed': { end: (b) => kill(b, '/F') },
+};
+async function ended(way, { out = true, shut, again, end }, profile = own()) {
+  serve('candidate');
+  let b = await braveAt(profile, DESK),
+    inTime = null;
+  await until(b, ready);
+  await wait(1500);
+  const before = await b.run(panels);
+  if (out) await press(b);
+  // Brave writes what a page keeps to the disk a few seconds later.
+  await wait(8000);
+  const during = await b.run(panels);
+  assert.equal(during.watchlist, !out, 'the watchlist did not go out');
+  if (shut) {
+    // The way a person closes it: the window itself goes.
+    const list = await fetch('http://127.0.0.1:9444/json/list').then((r) => r.json());
+    const it = list.find((t) => t.type === 'page' && !t.url.startsWith(customerUrl));
+    await fetch('http://127.0.0.1:9444/json/close/' + it.id);
+    await wait(8000);
+  }
+  if (again) await b.send('Page.reload');
+  else {
+    end(b);
+    inTime = await b.gone();
+    b = await braveAt(profile, customerUrl + '/trade/futures');
+  }
+  await wait(1500);
+  await until(b, chartUp);
+  await wait(5000);
+  const after = await b.run(panels);
+  const shot = await b.send('Page.captureScreenshot', { format: 'png' });
+  if (shot.data)
+    fs.writeFileSync(path.join(shots, `end ${way}${after.signedIn ? ' signed in' : ''}.png`), Buffer.from(shot.data, 'base64'));
+  report(after.watchlist ? 'KEPT' : 'LOST', { way, endedByItself: inTime, before, after });
+  void b.send('Browser.close');
+  await b.gone();
+}
+
+for (const guard of MACHINE % 2 ? [true, false] : [false, true]) await attempt('no app', () => bare(guard));
+const ends = Object.keys(ENDS);
+for (let i = 0; i < 3; i++) {
+  const way = ends[(MACHINE + i * 2) % ends.length];
+  await attempt(way, () => ended(way, ENDS[way]));
+}
+// Signed in, the desk is kept with the account as well.
+const mine = ['watchlist out, Brave quit', 'watchlist out, Brave killed'][MACHINE % 2];
+await attempt(mine, () => ended(mine, ENDS[mine], signedIn));
 if (stopped) process.exitCode = 1;
