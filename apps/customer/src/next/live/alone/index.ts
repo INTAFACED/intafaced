@@ -174,6 +174,8 @@ export function createAlone(deps: AloneDeps): AlonePart {
     const isBegun = asks().some((one) => one.id === ask.id);
     // Another tab may have begun one for this test since this form was opened. Its number stays the only one, or its money would have no way on.
     deps.asks.look();
+    if (!ask.assistant && (ask.id[14] === '8' || asks().some((one) => one.id === ask.id && one.assistant)))
+      return no('Continue in Your AI to keep the end time and limits you chose.', true);
     const other = asks().find((one) => one.test === ask.test && one.id !== ask.id);
     const beside = besideOf(ask),
       whole: AloneAsk = beside.length > 0 ? { ...ask, beside } : ask;
@@ -215,6 +217,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
         call: (owner, signed) =>
           api().call(STRATEGY_RUNS_START, {
             runId: ask.id,
+            ...(ask.assistant && { assistantJob: ask.id, endsAt: ask.assistant.until }),
             owner,
             name: ask.name,
             symbol: `${ask.coin}-PERP`,
@@ -236,7 +239,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
               maxLeverage: ask.limits.times,
               dailyLoss: ask.limits.day,
               totalLoss: ask.limits.total,
-              ordersPerMinute: PACE,
+              ordersPerMinute: ask.assistant?.ordersPerMinute ?? PACE,
               markets: [`${ask.coin}-PERP`],
             },
             signed,

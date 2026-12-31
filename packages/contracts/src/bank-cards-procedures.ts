@@ -7,6 +7,14 @@ const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals:
 
 export const stepUpApprovalField = z.string().min(1).max(128).optional();
 
+export const cardFinish = z.object({
+  image: z
+    .string()
+    .max(1400000)
+    .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/)
+    .nullable(),
+});
+
 export const cardOutput = z.object({
   id: z.string(),
   assetId: assetIdSchema,
@@ -38,6 +46,9 @@ export const cardOutput = z.object({
     .nullable(),
   usesAllowed: z.number().int().nullable(),
   designId: z.string().nullable(),
+  purpose: z.string().nullable().optional(),
+  onlyMerchant: z.string().nullable().optional(),
+  onlyCategory: z.string().nullable().optional(),
   deliverySpeed: z.string().nullable(),
   replacesCardId: z.string().nullable(),
   replacedByCardId: z.string().nullable(),
@@ -195,6 +206,27 @@ export const BANK_CARDS_PARTNER_HELD = defineProcedure({
   output: z.object({
     heldBy: z.enum(['ledger', 'partner', 'none']),
     figures: partnerFiguresOutput.nullable(),
+    notices: z
+      .array(
+        z.object({
+          id: z.string(),
+          purchase: z.string(),
+          kind: z.string(),
+          at: z.string(),
+          merchant: z.string().nullable(),
+          reason: z.string().nullable(),
+          minor: z.string(),
+          held: z.string(),
+          charged: z.string(),
+          returned: z.string(),
+          review: z.string(),
+          disputed: z.string(),
+          deadline: z.string(),
+          received: z.boolean(),
+          approved: z.boolean().nullable(),
+        }),
+      )
+      .optional(),
     authorizations: z.array(
       z.object({
         authorizationId: z.string(),

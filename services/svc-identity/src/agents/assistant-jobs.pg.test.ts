@@ -74,6 +74,42 @@ if (await postgresAvailable(url)) {
   >`INSERT INTO users(handle,email,password_hash) VALUES('first_ai','one@example.test','none'),('other_ai','two@example.test','none') RETURNING id`;
   if (!a || !b) throw new Error('Expected two owners');
   const pair = (pairing: string) => ({ action: 'pair' as const, pairing, until: new Date(Date.now() + 3600000).toISOString() });
+  it('pins exactly the reviewed version and terms until Stop, scoped to the owner and test machines', async () => {
+    const { pairing, proof } = connector();
+    const local = new AssistantJobs(db.sql, true, true);
+    const granted = await local.decide(a.id, pair(pairing));
+    if (!granted.ok || !granted.job) throw new Error('missing job');
+    const id = granted.job.id;
+    const limits = {
+      tool: 'prepare_run',
+      maxOpen: '150',
+      maxLeverage: '1',
+      dailyLoss: '5',
+      totalLoss: '10',
+      ordersPerMinute: 2,
+      until: new Date(Date.now() + 1800000).toISOString(),
+    } as const;
+    const review = {
+      idea: { ...test, tool: 'test', market: 'BTC', interval: '1h', days: 90, rule: 'ema_cross' } as const,
+      limits,
+      testId: 'version-7',
+    };
+    const yes = { action: 'review_run', id, review } as const;
+    expect(await local.review(a.id, id)).toBeNull();
+    expect((await local.ask(proof(test))).ok).toBe(true);
+    expect((await local.ask(proof(limits))).ok).toBe(true);
+    expect((await local.ask(proof(yes))).ok).toBe(false);
+    expect((await local.decide(b.id, yes)).ok).toBe(false);
+    expect((await jobs.decide(a.id, yes)).ok).toBe(false);
+    expect((await local.decide(a.id, { ...yes, review: { ...review, limits: { ...limits, dailyLoss: '6' } } })).ok).toBe(false);
+    expect((await local.decide(a.id, yes)).ok).toBe(true);
+    expect((await local.decide(a.id, yes)).ok).toBe(true);
+    expect(await local.review(b.id, id)).toBeNull();
+    expect(await local.review(a.id, id)).toEqual(review);
+    expect((await local.decide(a.id, { ...yes, review: { ...review, testId: 'version-8' } })).ok).toBe(false);
+    await local.decide(a.id, { action: 'stop' });
+    expect(await local.review(a.id, id)).toBeNull();
+  });
   it('serializes conflicting drafts, scopes to one owner and fences replays, revocation and control changes', async () => {
     const { pairing, proof } = connector();
     const request = pair(pairing);

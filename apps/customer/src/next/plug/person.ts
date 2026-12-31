@@ -381,7 +381,7 @@ export type { AssistantJob, AssistantProposal } from '@intafaced/contracts/ident
 
 export interface AssistantInbox {
   owner: string;
-  now: Live<{ enabled: boolean; jobs: AssistantJob[] }>;
+  now: Live<{ enabled: boolean; canStart?: boolean | undefined; jobs: AssistantJob[] }>;
   decide(input: AssistantDecision): Promise<AssistantReply>;
 }
 export interface Keys {

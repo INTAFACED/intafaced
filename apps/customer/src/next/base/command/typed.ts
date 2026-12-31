@@ -44,6 +44,8 @@ interface Said {
   /** The same words can give a rate without a position, and money with one. */
   rate?: true;
   more?: readonly Act[];
+  /** What has to be said differently before there is an answer. */
+  off?: string;
 }
 const tone = (a: Dec): Tone | undefined => (sign(a) > 0 ? 'up' : sign(a) < 0 ? 'down' : undefined);
 const usd = (a: Dec, plus = false): string => `${cash(a, plus)} USDC`;
@@ -162,7 +164,7 @@ function convert(s: Seen, names: Shelf, t: string): Said | null {
   if ((left && !isUsd(left) && !from) || (a[3] && !isUsd(a[3]) && !to) || (!from && !to)) return null;
   // "1.000 in btc": of a coin that is the number itself, of dollars it is one or a thousand.
   const which = from ? null : whichDollars(a[1]!);
-  if (which) return { title: 'Check the number', note: which };
+  if (which) return { title: 'Check the number', note: '', off: which };
   let worth = n;
   if (from) {
     const p = markOf(s, from);
@@ -791,7 +793,7 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
     note: a.note.replace(/^ · /, ''),
     word: null,
     thing: { is: 'step' },
-    off: null,
+    off: a.off ?? null,
     means: `answer|${t}|${a.of?.join(',') ?? ''}|${acts[0]!.id}|${a.rate ? 'rate' : 'value'}`,
     typed: true,
     tone: a.tone,

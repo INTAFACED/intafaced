@@ -288,7 +288,7 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
     k.money().fund(HOLDER, None, "USDC", "100");
     k.db.client()
         .execute(
-            "UPDATE bank.cards SET daily_limit=20.01, monthly_limit=25 WHERE id=$1::text::uuid",
+            "UPDATE bank.cards SET only_merchant='Cafe',only_category='5812',daily_limit=20.01, monthly_limit=25 WHERE id=$1::text::uuid",
             &[&c],
         )
         .unwrap();
@@ -316,6 +316,11 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         )
     };
     let local = |body: &str| send(body, "127.0.0.1");
+    for (id, from, to) in [("shop", "Cafe", "Other"), ("category", "5812", "5813")] {
+        let blocked = event("ask", id, "100", false).replace(from, to);
+        assert_eq!(local(&blocked).body, r#"{"approved":false}"#);
+        assert_eq!(k.held("USDC"), "0");
+    }
     let ask = event("ask", "A", "2000", false);
     assert_eq!(send(&ask, "192.0.2.10").status, 401);
     assert_eq!(local(&ask).body, r#"{"approved":true}"#);
@@ -363,4 +368,163 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
     );
     assert_eq!(k.held("USDC"), "0.01");
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "84.99");
+}
+
+#[test]
+fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
+    use crate::card_ops_kit::{CUSTOMER, OTHER, call, uuid, with_settings};
+    use service_kit::server::Request;
+    use std::{
+        collections::BTreeMap,
+        io::Write,
+        net::{TcpListener, TcpStream},
+        os::unix::fs::OpenOptionsExt,
+        process::{Child, Command},
+        time::Duration,
+    };
+    struct Issuer(Child, std::path::PathBuf);
+    impl Drop for Issuer {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+            let _ = std::fs::remove_dir_all(&self.1);
+        }
+    }
+    let local = "127.0.0.1:0";
+    let bank = tiny_http::Server::http(local).unwrap();
+    let addr = TcpListener::bind(local).unwrap().local_addr().unwrap();
+    let origin = format!("http://{addr}");
+    let dir = std::env::temp_dir().join(uuid());
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("signing");
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).unwrap();
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)
+        .unwrap()
+        .write_all(&key)
+        .unwrap();
+    let settings = BTreeMap::from([
+        ("RAIL_ISSUER".into(), "stand-in".into()),
+        ("RAIL_ISSUER_SECRET_FILE".into(), path.display().to_string()),
+        ("RAIL_ISSUER_URL".into(), origin),
+    ]);
+    let Some(k) = with_settings(Opts::default(), settings.clone()) else {
+        std::fs::remove_dir_all(dir).unwrap();
+        return;
+    };
+    let server = Command::new("node")
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .envs(settings)
+        .env("APP_ENV", "test")
+        .env("TEST_ISSUER_FILE", dir.join("events.sqlite"))
+        .env(
+            "TEST_CARD_BANK_URL",
+            format!("http://{}", bank.server_addr()),
+        )
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../packages/pretend-rails/src/issuer.mjs"
+        ))
+        .spawn()
+        .unwrap();
+    let mut issuer = Issuer(server, dir);
+    for _ in 0..200 {
+        if TcpStream::connect(addr).is_ok() {
+            break;
+        }
+        assert!(issuer.0.try_wait().unwrap().is_none());
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let card = issue(
+        &k,
+        CardAsk {
+            asset: Some("USDC"),
+            ..Default::default()
+        },
+    );
+    k.money().fund(HOLDER, None, "USDC", "40");
+    let id = uuid();
+    let request = |minor: &str, include_card: bool| {
+        let mut fields = vec![
+            ("id".into(), Json::str(&id)),
+            ("shop".into(), Json::str("Cafe")),
+            ("category".into(), Json::str("5812")),
+            ("minor".into(), Json::str(minor)),
+        ];
+        if include_card {
+            fields.push(("cardId".into(), Json::str(&card)))
+        }
+        Json::Object(fields)
+    };
+    let check = |user| {
+        call(
+            &k,
+            user,
+            CUSTOMER,
+            "cards.bill",
+            &Json::obj([("id", Json::str(&id))]),
+        )
+        .ok()
+    };
+    let pay = |user, minor| call(&k, user, CUSTOMER, "cards.payBill", &request(minor, true));
+    let opened = call(
+        &k,
+        OTHER,
+        CUSTOMER,
+        "cards.openBill",
+        &request("1299", false),
+    )
+    .ok();
+    assert_eq!(text(&opened, "state"), "open");
+    assert_ne!(pay(OTHER, "1299").0, 200);
+    assert_ne!(pay(HOLDER, "1399").0, 200);
+    assert_eq!(text(&check(HOLDER), "state"), "open");
+    let door = &k.door;
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            for _ in 0..3 {
+                let mut req = bank.recv_timeout(Duration::from_secs(12)).unwrap().unwrap();
+                let mut body = String::new();
+                req.as_reader().read_to_string(&mut body).unwrap();
+                let headers = req
+                    .headers()
+                    .iter()
+                    .map(|h| {
+                        (
+                            h.field.to_string().to_ascii_lowercase(),
+                            h.value.as_str().to_string(),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                let out = door.handle_from(
+                    &Request {
+                        method: "POST",
+                        url: req.url(),
+                        headers: &headers,
+                        body: &body,
+                    },
+                    "issuer",
+                    "127.0.0.1",
+                );
+                req.respond(
+                    tiny_http::Response::from_string(out.body).with_status_code(out.status),
+                )
+                .unwrap();
+            }
+        });
+        let _lost = pay(HOLDER, "1299");
+    });
+    let seller = check(OTHER);
+    let buyer = check(HOLDER);
+    assert_eq!(text(&seller, "state"), "paid");
+    assert_eq!(text(&seller, "id"), text(&buyer, "id"));
+    assert_eq!(seller.get("cardId"), Some(&Json::Null));
+    assert_eq!(pay(HOLDER, "1299").ok(), buyer);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.01");
+    assert_eq!(k.held("USDC"), "0");
 }

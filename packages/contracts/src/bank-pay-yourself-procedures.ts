@@ -40,6 +40,8 @@ export const ruleView = z.object({
   weekday: z.enum(WEEKDAYS),
   assetId: assetIdSchema,
   cap: z.string(),
+  earnings: z.enum(['legacy', 'fixed', 'share', 'paused']).optional(),
+  rewardedHigh: z.string().optional(),
   lastRunAt: z.string().nullable(),
   nextRunAt: z.string(),
 });
@@ -65,6 +67,7 @@ export const payYourselfSummaryView = z.object({
   moves: z.array(moveView),
   credits: z.array(creditView),
   rule: ruleView.nullable(),
+  weekly: z.boolean().optional(),
 });
 
 export const BANK_PAY_YOURSELF_SUMMARY = defineProcedure({
@@ -103,7 +106,7 @@ export const BANK_PAY_YOURSELF_SET_RULE = defineProcedure({
   kind: 'mutation',
   path: 'payYourself.setRule',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  input: z.object({ weekday: z.enum(WEEKDAYS), cap: amountString }).strict(),
+  input: z.object({ weekday: z.enum(WEEKDAYS), cap: amountString, earnings: z.enum(['fixed', 'share', 'paused']).optional() }).strict(),
   output: ruleView,
   samples: [
     { verdict: 'accept', input: { weekday: 'monday', cap: '1' } },

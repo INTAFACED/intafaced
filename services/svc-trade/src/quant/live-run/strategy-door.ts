@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { matchesReview, type ReviewRead } from './assistant-review.js';
 import type { Principal } from '@intafaced/auth';
 import {
   add,
@@ -134,6 +135,7 @@ export interface StrategyDoorDeps {
   readonly lab: LabTests | null;
   /** Null or left out: nobody can be followed here. */
   readonly follows?: AskStands | null;
+  readonly review?: ReviewRead | null;
   /** Whom our fee goes to. Null: there is none. */
   readonly builder: string | null;
   readonly asset: string | null;
@@ -363,6 +365,19 @@ export class StrategyDoor {
     const { signals } = this.deps;
     if (!signals?.isOn || !this.deps.asset)
       return refuse('quant.signal_runs_off', 'strategies that trade by themselves are switched off here; nothing was stored', 409);
+    // Version 8 belongs to jobs, including before the first signature has left the wallet.
+    const job = input.source === 'trader' ? undefined : input.assistantJob;
+    if ((input.runId[14] === '8') !== Boolean(job))
+      return refuse('quant.live_request_invalid', 'open the original proposal in Your AI to continue this run', 409);
+    if (input.source !== 'trader' && job) {
+      const review = await this.deps.review?.(principal.userId, job).catch(() => null);
+      if (!review || !matchesReview(review, input))
+        return refuse(
+          'quant.live_request_invalid',
+          'this job ended or differs from what you reviewed. Open Your AI and check the proposal',
+          409,
+        );
+    }
     if (input.source !== 'trader' && input.endsAt && Date.parse(input.endsAt) <= this.deps.now().getTime())
       return refuse('quant.live_request_invalid', 'the end you chose has passed. Review a new end before starting', 409);
     const runId = input.runId.toLowerCase();

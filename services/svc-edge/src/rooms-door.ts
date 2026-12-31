@@ -98,7 +98,9 @@ export function registerRoomsDoor(app: FastifyInstance, { pages, envLookup, appE
   app.get(ROOMS_PATH, async (_req, reply) => {
     const all: { name: string; page?: string; module?: ModuleId; asks: string }[] = [...pages];
     for (const upstream of UPSTREAMS) {
-      if (!upstream.room) continue;
+      // Bank-backed screens also ask whether their existing service stands.
+      // Keep the bank's usual account and service routes and their guards.
+      if (!upstream.room && !(upstream.prefix === '/api/bank' && envLookup('BANK_URL'))) continue;
       const at = resolveUpstreamBase(upstream, envLookup, appEnv);
       if ('base' in at) all.push({ name: upstream.prefix.slice('/api/'.length), module: upstream.module, asks: at.base });
     }

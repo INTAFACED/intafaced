@@ -4,11 +4,11 @@ use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::schema::Value;
 
-use super::step_up as gate;
 use super::{
     CARD_COLS, Card, Deps, StatusChange, card, card_or_none, note_card_status, note_status_event,
     own, update_status,
 };
+use super::{purpose::Purpose, step_up as gate};
 use crate::door::Ctx;
 use crate::errors::Refusal;
 use crate::partner::refuse;
@@ -107,6 +107,10 @@ fn by_issuer_ref(
 }
 
 pub fn issue(d: &Deps<'_>, ask: &IssueAsk) -> Result<Card, Refusal> {
+    issue_purpose(d, ask, &Purpose::default())
+}
+
+fn issue_purpose(d: &Deps<'_>, ask: &IssueAsk, p: &Purpose<'_>) -> Result<Card, Refusal> {
     d.assert_module_enabled()?;
     d.assert_issuer_may_mutate()?;
     if ask.per_authorization_limit <= Amount::ZERO {
@@ -117,7 +121,7 @@ pub fn issue(d: &Deps<'_>, ask: &IssueAsk) -> Result<Card, Refusal> {
     }
     let limit = d.settings().virtual_card_limit;
     with(d.store(), |c| {
-        if card_or_none(c, &ask.card_id)?.is_none() {
+        if p.replaces.is_none() && card_or_none(c, &ask.card_id)?.is_none() {
             assert_under_count(c, &ask.user_id, limit)?;
         }
         Ok(())
@@ -131,14 +135,22 @@ pub fn issue(d: &Deps<'_>, ask: &IssueAsk) -> Result<Card, Refusal> {
         tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&lock])
             .map_err(|e| pg(&e))?;
         if card_or_none(tx, &ask.card_id)?.is_none() {
+            if let Some(old) = p.replaces {
+                // A replacement always follows a deliberate closure by the owner.
+                // Lock the predecessor before linking it, including simultaneous requests.
+                let ok=tx.query_opt("SELECT 1 FROM bank.cards WHERE id=$1::text::uuid AND user_id=$2 AND status='closed' AND simulated AND card_type='virtual' AND replaced_by_card_id IS NULL AND asset_id=$3 FOR UPDATE",&[&old,&ask.user_id,&ask.asset_id]).map_err(|e|pg(&e))?;
+                if ok.is_none() || !programme.simulated {
+                    return Err(super::card_not_found(old));
+                }
+            }
             assert_under_count(tx, &ask.user_id, limit)?;
         }
-        tx.query(
+        let created=tx.query(
             &format!(
                 "INSERT INTO bank.cards (id, user_id, asset_id, settlement_asset_id, issuer, simulated, issuer_ref, pan_tail, \
-                   per_authorization_limit, card_type, activated_at) \
+                   per_authorization_limit, card_type, activated_at,purpose,only_merchant,only_category,design_id,replaces_card_id) \
                  VALUES ($1::text::uuid, $2, $3, $3, $4, $5, $6, $7, $8::text::numeric, 'virtual', \
-                   to_timestamp($9::int8 / 1000.0)) \
+                   to_timestamp($9::int8 / 1000.0),$10,$11,$12,$13,$14::text::uuid) \
                  ON CONFLICT (issuer, issuer_ref) DO NOTHING RETURNING {CARD_COLS}"
             ),
             &[
@@ -150,20 +162,33 @@ pub fn issue(d: &Deps<'_>, ask: &IssueAsk) -> Result<Card, Refusal> {
                 &handle.issuer_ref,
                 &handle.pan_tail,
                 &per,
-                &now,
+                &now, &p.name,&p.merchant,&p.category,&p.design,&p.replaces,
             ],
         )
         .map_err(|e| pg(&e))?
         .first()
         .map(Card::from_row)
-        .transpose()
+        .transpose()?;
+        if let (Some(old), Some(new)) = (p.replaces, created.as_ref()) {
+            tx.execute("UPDATE bank.cards SET replaced_by_card_id=$2::text::uuid,replace_reason='lost' WHERE id=$1::text::uuid",&[&old,&new.id]).map_err(|e|pg(&e))?;
+        }
+        Ok(created)
     })?;
     match inserted {
         Some(card) => Ok(card),
         None => with(d.store(), |c| {
             by_issuer_ref(c, programme.id, &handle.issuer_ref)
         })?
-        .filter(|card| card.user_id == ask.user_id)
+        .filter(|card| {
+            card.user_id == ask.user_id
+                && card.asset_id == ask.asset_id
+                && card.per_authorization_limit == ask.per_authorization_limit
+                && card.purpose.as_deref() == p.name
+                && card.only_category.as_deref() == p.category
+                && card.only_merchant.as_deref() == p.merchant
+                && card.design_id.as_deref() == p.design
+                && card.replaces_card_id.as_deref() == p.replaces
+        })
         .ok_or_else(|| refuse("bank.card_not_found", "Card could not be issued")),
     }
 }
@@ -277,16 +302,13 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
             let p = principal(ctx)?;
             let asset_id = text(input, "assetId");
             let per_text = text(input, "perAuthorizationLimit");
+            let purpose = Purpose::read(input)?;
+            let mut binding = gate::issue(user, card_id, asset_id, per_text);
+            purpose.bind(&mut binding.fields);
             if gate::enforced(d) {
-                gate::require(
-                    d,
-                    p,
-                    &gate::issue(user, card_id, asset_id, per_text),
-                    opt_text(input, "stepUpApprovalId"),
-                    true,
-                )?;
+                gate::require(d, p, &binding, opt_text(input, "stepUpApprovalId"), true)?;
             }
-            let card = issue(
+            let card = issue_purpose(
                 d,
                 &IssueAsk {
                     card_id: card_id.to_owned(),
@@ -294,6 +316,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
                     asset_id: asset_id.to_owned(),
                     per_authorization_limit: amount_of(per_text)?,
                 },
+                &purpose,
             )?;
             Ok(card.view())
         })(),
