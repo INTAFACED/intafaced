@@ -363,7 +363,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
             take={state === 'read' ? cutTo : undefined}
           />
         ) : null}
-        <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} className="say-so" />
+        <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} className="say-so" />
       </Lead>
       {v && draft.do !== 'cancel' ? (
         <Ends

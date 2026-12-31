@@ -286,16 +286,13 @@ async function play(seed: number, { lends = false } = {}) {
   for (const who of lends ? people : []) {
     const { owed, charged } = (await w.venue.loan(who.account)).value;
     const moves = (await w.venue.ownMoves(who.account)).value;
-    const sum = (which: (m: (typeof moves)[number]) => boolean) => moves.filter(which).reduce((all, m) => all + m.amount, ZERO);
-    const dollars = (direction: 'in' | 'out') => sum((m) => m.asset === 'USDC' && m.direction === direction);
-    const mostOwed = dollars('in') + charged - dollars('out');
     lent += moves.filter((m) => m.direction === 'in').length;
-    const sales = moves.filter((m) => m.asset !== 'USDC').length;
-    sold += sales;
-    // Only a sale of what stood behind it takes something off a debt without dollars.
-    expect([owed <= mostOwed, sales > 0 || owed === mostOwed], `seed ${seed}: what is owed against what was borrowed and paid`).toEqual([
-      true,
-      true,
+    sold += moves.filter((m) => m.asset !== 'USDC').length;
+    // Each line says what it did to the debt, so together they are the debt, and those of the interest are what it cost.
+    const debt = (of: typeof moves) => f(of.reduce((sum, m) => sum + (m.debt ?? ZERO), ZERO));
+    expect([debt(moves), debt(moves.filter((m) => m.with === 'interest'))], `seed ${seed}: what is owed against the list`).toEqual([
+      f(owed),
+      f(charged),
     ]);
   }
   const totals = async () => Promise.all(people.map((who) => byTheVenue(w, who)));
@@ -330,7 +327,7 @@ async function play(seed: number, { lends = false } = {}) {
     const inward = (await w.venue.arrivals(who.account)).value.reduce((sum, one) => sum + one.amount, ZERO);
     const outward = (await w.venue.departures(who.account)).value.reduce((sum, one) => sum + one.amount + (one.accountFee ?? ZERO), ZERO);
     const borrowed = (await w.venue.ownMoves(who.account)).value
-      .filter((one) => one.asset === 'USDC')
+      .filter((one) => one.asset === 'USDC' && one.with === 'loan')
       .reduce((sum, one) => (one.direction === 'in' ? sum + one.amount : sum - one.amount), ZERO);
     expect(f(made), `seed ${seed}: what futures made`).toBe(f(equity - a('10000') - inward + outward - moved - borrowed));
     liquidated += (await w.venue.liquidations(who.account, new Date(0))).value.length;

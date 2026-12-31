@@ -38,6 +38,8 @@ export interface Trading {
   readonly leaves: Dec | null;
   /** Of the dollars: those on the exchange's side for coins, where it keeps two sides apart. They buy coins, and leave only from the other side. */
   readonly forCoins?: Dec | undefined;
+  /** Of the dollars: those borrowed on coins that lie there too. They can be spent, and are no money of theirs. */
+  readonly owed?: Dec | undefined;
   /** Play money that can’t leave (`stays`). */
   readonly stays: boolean;
   /** What the exchange holds beside the account and we don't count. Null: whether there is any couldn't be read. */
@@ -81,6 +83,7 @@ export interface Aside {
 /** Money between two of the person's own places: it left one and hasn't reached the other. */
 export interface Between {
   readonly id: string;
+  readonly from?: Where;
   readonly to: Where;
   readonly asset: string;
   readonly amount: Dec;
@@ -116,6 +119,8 @@ export interface Have {
   readonly gaps: readonly Gap[];
   /** The moves between two places that the new one doesn't show yet, by the id of each. */
   readonly flying: readonly string[];
+  /** Out of the savings and in the wallet, which was last read before that: it is among what is on its way, and can be paid with. Left out: nothing is. */
+  readonly refill?: Dec;
   readonly copied: boolean;
   /**
    * The places behind these gaps had answered and don't now. In the rows, and so in `everything`, stands what they said. The sum to show is the last
@@ -309,12 +314,18 @@ export function haveOf(seen: Seen, now: number): Have {
   if (has(seen.trading)) {
     const { value: own, at, late } = seen.trading;
     const separate = own.separate ?? [];
-    const rows = lies('trading', [...own.coins, ...separate]);
+    const owed = dec(own.owed ?? '0') ?? ZERO;
+    // What is borrowed comes off the dollars it came in as, so no sum here takes it for money of theirs.
+    const rows = lies('trading', [
+      ...own.coins,
+      ...separate,
+      ...(owed === ZERO ? [] : [{ asset: 'USDC', amount: str(sub(ZERO, owed)), sure: true }]),
+    ]);
     if (own.separate === null) gap('dex-equity', 'trading', 'Your separate futures balances couldn’t be valued');
     incomplete = own.separate === null || separate.some((one) => seen.price(one.asset, 'trading') === null);
     // Keep the original withdrawal cap even if another futures account owes more than this one holds.
     const apart = sumOf(separate.filter((one) => seen.price(one.asset, 'trading') === '1').map((one) => dec(one.amount)!));
-    const dollars = sub(total(rows.filter((one) => seen.price(one.asset, 'trading') === '1')), apart);
+    const dollars = add(sub(total(rows.filter((one) => seen.price(one.asset, 'trading') === '1')), apart), owed);
     const coins = rows.filter((one) => seen.price(one.asset, 'trading') !== '1');
     const leaves = dec(own.leaves);
     const stuck: Stuck[] = [
@@ -326,6 +337,7 @@ export function haveOf(seen: Seen, now: number): Have {
         parts: coins.map(({ asset, value }) => ({ id: asset, words: asset, market: null, amount: str(value), free: null })),
       },
     ];
+    if (owed !== ZERO) stuck.push({ why: 'loan', words: 'Borrowed on your coins', amount: str(sub(ZERO, owed)), until: null });
     if (apart !== ZERO) stuck.push({ why: 'other', words: 'In separate futures accounts', amount: str(apart), until: null });
     const may = leaves === null ? ZERO : least(leaves, dollars);
     // dollars below zero are a debt: they count in the value, and nothing can leave
@@ -548,5 +560,16 @@ export function haveOf(seen: Seen, now: number): Have {
   const sum = sumOf(counted.flatMap((one) => dec(one.value) ?? []));
   // "$0.00" beside a place that nobody could read looks like money that is gone
   const nobody = from.every((one) => one.read === 'unknown') || (sum === ZERO && from.some((one) => one.read === 'unknown'));
-  return { holdings, places, gaps, flying: seen.between.flying ?? [], copied, everything: incomplete || nobody ? null : str(sum) };
+  const refill = has(seen.between)
+    ? sumOf(seen.between.value.flatMap(({ from, to, amount }) => (from === 'savings' && to === 'wallet' ? (dec(amount) ?? []) : [])))
+    : ZERO;
+  return {
+    holdings,
+    places,
+    gaps,
+    flying: seen.between.flying ?? [],
+    ...(refill > ZERO ? { refill: str(refill) } : {}),
+    copied,
+    everything: incomplete || nobody ? null : str(sum),
+  };
 }

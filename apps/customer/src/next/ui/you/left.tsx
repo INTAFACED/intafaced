@@ -61,10 +61,12 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
       frozen ? 15_000 : null,
     ),
     approved = useLive(card.part?.approved ?? (card.lost ? LOST : NOT_YET)),
-    paid = useLive((all && plug.pay?.items) || NOT_YET),
+    paid = useLive(plug.pay?.items ?? NOT_YET),
     moves = useLive((all && plug.money?.moves) || NOT_YET),
     bills = useLive(plug.payPlan ?? NOT_YET),
     trades = useLive((all && plug.positions) || NOT_YET),
+    places = useLive((all && plug.money?.places) || NOT_YET),
+    owes = 'value' in places ? places.value.flatMap((p) => p.stuck).find((s) => s.why === 'loan') : undefined,
     here = useLive((all && plug.protected?.here) || NOT_YET),
     kept = useLive((all && plug.protected?.accounts) || NOT_YET),
     alone = useLive((frozen && plug.alone?.now) || NOT_YET),
@@ -90,7 +92,7 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
   const left = leftOf(
     {
       card: card.offered === false || none ? undefined : cards.lost === null ? approved : unsure(approved),
-      paid: all && plug.pay ? paid : undefined,
+      paid: plug.pay ? paid : undefined,
       moves: all && plug.money ? moves : undefined,
       bills: plug.payPlan ? bills : undefined,
       bank: room.offered === false ? undefined : room.lost ? { is: 'unknown', why: '' } : readOf(bank),
@@ -101,6 +103,7 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
       // Only where it is offered: nobody hears of protected money who can't have any.
       kept: all && 'value' in here && here.value ? kept : undefined,
       savings: frozen && savings.offered !== false ? saved : undefined,
+      loan: owes && { is: 'known', value: owes.amount.replace(/^-/, ''), at: 0 },
     },
     frozen,
   );

@@ -36,7 +36,14 @@ const ask = async (app: typeof open, body: unknown, caller: string | null = 'loc
   return res.statusCode === 200 ? res.json<unknown>() : res.statusCode;
 };
 
-const typed = { is: 'typed', from: `0x${'44'.repeat(20)}`, primaryType: 'Permit', types: { Permit: [] }, message: { value: '1' } };
+const typed = {
+  is: 'typed',
+  from: `0x${'44'.repeat(20)}`,
+  primaryType: 'Permit',
+  types: { Permit: [] },
+  domain: { chainId: 1 },
+  message: { value: '1' },
+};
 it('says to the wallet of a test stack whether something stays here', async () => {
   expect(await ask(open, call)).toEqual({ held: null });
   staysHere.mockResolvedValueOnce('frozen');

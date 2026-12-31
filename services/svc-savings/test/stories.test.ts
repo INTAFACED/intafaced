@@ -27,15 +27,18 @@ const ABOUT = [
   'packages/money-contract',
 ];
 /** Every story that once failed, whether the service was wrong or the judge. Whoever repairs one adds its number. */
-const FAILED: readonly number[] = [328373018, 1200009];
+const FAILED: readonly number[] = [328373018, 1200009, 2704000];
 const SEEDS = storySeeds({ count: Number(process.env.RUNS ?? 2), from: process.env.SEED, failed: FAILED, about: ABOUT });
 const [PEOPLE, STEPS] = [3, 11];
 /** So long the longest wait there is can take: a move that never happens is over after 20 seconds, or after 80 where a wrong time was believed. */
 const REST_S = 180;
 
+/** So long what came out for a payment stays in the wallet. */
+const SETTLE_S = 3;
+
 let w: World, judge: Judge, lossy: string, line: Line;
 beforeAll(async () => {
-  w = await World.create({ SAVINGS_MOVE_SECONDS: '20', SAVINGS_PAYING_SECONDS: '20', SAVINGS_SETTLE_SECONDS: '3' }, 2);
+  w = await World.create({ SAVINGS_MOVE_SECONDS: '20', SAVINGS_PAYING_SECONDS: '20', SAVINGS_SETTLE_SECONDS: String(SETTLE_S) }, 2);
   line = await Line.to(w.chain.url);
   w.env.SAVINGS_RPC_URL = line.url;
   await w.start();
@@ -158,21 +161,27 @@ class Story {
     return { free, savings };
   }
 
-  private async switchesOn({ who }: Told, keep: string): Promise<void> {
+  private async switchesOn({ who, off }: Told, keep: string): Promise<void> {
     const isFrozen = w.identity.frozen.has(who.id);
+    const last = off.at(-1);
     const words = await this.asks(who, call.SAVINGS_WORDS, { body: { id: randomUUID(), keep } });
     if ('no' in words) return this.bad(who, [`savings can't be switched on: ${words.no}`]);
     const { id, toSign } = words.is;
-    const signed = await this.asks(who, call.SAVINGS_SIGN, { at: { id }, body: { signatures: await w.signed(who, toSign) } });
+    const signatures = await w.signed(who, toSign);
+    const isOff = last?.to === null;
+    if (isOff) off[off.length - 1] = { ...last, to: Date.now() };
+    const signed = await this.asks(who, call.SAVINGS_SIGN, { at: { id }, body: { signatures } });
+    if (isOff && 'no' in signed) off.push({ at: Date.now(), to: null });
     const said = 'no' in signed ? signed.no : signed.is.state;
     this.say(`${who.key} on, keeps ${keep}: ${said}`);
     if (isFrozen !== (said === 'savings.frozen') || (!isFrozen && 'no' in signed))
       this.bad(who, [`${isFrozen ? 'frozen' : 'not frozen'}, and switching on was answered with ${said}`]);
   }
-  private async switchesOff({ who }: Told): Promise<void> {
+  private async switchesOff({ who, off: offs }: Told): Promise<void> {
     const off = await this.asks(who, call.SAVINGS_OFF);
     this.say(`${who.key} off: ${'no' in off ? off.no : off.is.overview.state}`);
     if ('no' in off) return off.no === 'savings.not_on' ? undefined : this.bad(who, [`savings can't be switched off: ${off.no}`]);
+    if (offs.at(-1)?.to !== null) offs.push({ at: Date.now(), to: null });
     if (off.is.toSign.length === 0 || this.chance(0.3)) return;
     const [stop] = await w.signed(who, off.is.toSign);
     const signed = await this.asks(who, call.SAVINGS_OFF_SIGN, { body: { signature: stop?.signature } });
@@ -237,11 +246,23 @@ class Story {
       this.say(`${who.key} is told no about ${toAmount(need)}, and asks again`);
     }
   }
-  /** Later: whether the network has taken nothing back since, and nothing of theirs has gone into savings. */
+  /**
+   * Later: whether what they were told has to hold still. It doesn't once the network took blocks back, or once money went into savings again after the wait
+   * that everybody has to pay. That is what the network shows, or svc-money, which has laid it aside for that. Here a payment can take longer than the wait
+   * when the network stands still. What goes in any sooner is no excuse.
+   */
   private async stays(told: Told): Promise<() => Promise<boolean>> {
     const ins = async (): Promise<number> => (await judge.went(told)).filter((one) => one.way === 'in').length;
-    const [replaced, before] = [this.replaced, await ins()];
-    return async () => replaced === this.replaced && (await ins()) === before;
+    const said = (): Promise<number[] | null> => w.money.forSavings(told.who.key).catch(() => null);
+    const laid = async () => (await until('svc-money to say what is laid aside', said, { good: (them) => them !== null })) ?? [];
+    const [replaced, before, asked] = [this.replaced, await ins(), Date.now()];
+    return async () => {
+      if (replaced !== this.replaced) return false;
+      const [refused, due] = [Date.now(), asked + SETTLE_S * 1_000];
+      if (refused < due) return true;
+      const isLaid = (await laid()).some((at) => at >= due && at <= refused);
+      return !isLaid && (await ins()) === before;
+    };
   }
   /** As the app pays when the wallet alone has too little. */
   private async paysFromBoth(told: Told): Promise<void> {

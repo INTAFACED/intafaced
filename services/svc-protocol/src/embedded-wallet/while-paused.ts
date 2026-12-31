@@ -20,6 +20,8 @@ export type Act =
       readonly from: string;
       readonly primaryType: string;
       readonly types: Readonly<Record<string, unknown>>;
+      /** Whose contract reads it, and on which network. */
+      readonly domain: Readonly<Record<string, unknown>>;
       readonly message: Readonly<Record<string, unknown>>;
     }
   | { readonly is: 'message' }
@@ -73,7 +75,7 @@ export function whilePaused(deps: {
   /** The contract for protected accounts on that network. It has a rule of its own for what goes there. */
   readonly keeperOn: (chainId: number) => string | undefined;
   readonly keptBack: (userId: string, call: { chainId: number; from: string; data: string }) => Promise<Held | NotWith | null>;
-  /** What its person has said about payments, and their limit for a day. Asked last, because the answer counts it. */
+  /** What its person has said about payments, and their limit for a day. Asked last, because the answer counts it. What pays nobody it tells at once. */
   readonly pays: (userId: string, act: Act) => Promise<Stopped | null>;
 }) {
   const toKeeper = (act: Transaction): boolean =>
@@ -89,7 +91,7 @@ export function whilePaused(deps: {
       if (known !== null && known.changedAt !== null && ticket.at <= known.changedAt) return 'old ticket';
       if (signIn !== 'unanswered' && (!signIn?.isOpen || signIn.userId !== userId)) return 'signed out';
     }
-    if (act.is === 'transaction' && toKeeper(act)) return deps.keptBack(userId, act);
+    if (act.is === 'transaction' && toKeeper(act)) return (await deps.keptBack(userId, act)) ?? deps.pays(userId, act);
     if (takesBack(act)) return null;
     if (known === null || signIn === 'unanswered') return 'unanswered';
     if (known.now) return 'frozen';

@@ -215,12 +215,17 @@ export function May({ inbox, job, room }: { inbox: AssistantInbox; job: Assistan
     </div>
   );
 }
-/** Once disconnected, nothing of an idea is kept. One that traded stays all the same, because it says how that ended. */
+/** Once disconnected, nothing of an idea is kept. One that was started stays all the same, because it says how that ended. */
 export const othersOf = (room: Pick<Room, 'jobs' | 'job' | 'now' | 'runOf'>): readonly AssistantJob[] =>
   room.jobs.filter(
     (one) =>
       one.id !== room.job?.id &&
-      (one.proposals.length || one.stopped || one.ownerSawStart || isOn(one, room.now) || mayTrade(room.runOf(one))),
+      (one.proposals.length ||
+        one.stopped ||
+        one.ownerSawStart ||
+        isOn(one, room.now) ||
+        mayTrade(room.runOf(one)) ||
+        room.runOf(one) === 'never'),
   );
 /** The jobs before this one, each a press. */
 export function Others({ room, to }: { room: Room; to(at: string): void }): JSX.Element | null {
@@ -230,13 +235,13 @@ export function Others({ room, to }: { room: Room; to(at: string): void }): JSX.
     <div className="ai-others">
       {others.slice(0, 12).map((job) => {
         const idea = ideaOf(job),
-          called = known(room.alone.runs)?.find((one) => one.id === job.id)?.name;
+          entry = known(room.alone.runs)?.find((one) => one.id === job.id);
         return (
           <button key={job.id} type="button" className="py-hit" onClick={() => to(job.id)}>
             <Letter of={idea?.market ?? 'A'} dim={!isOn(job, room.now)} />
             <span>
-              <b>{idea ? `${idea.market}, ${idea.fast} and ${idea.slow}` : (called ?? 'Without an idea')}</b>
-              <small>{lineOf(job, room.runOf(job), room.now)}</small>
+              <b>{idea ? `${idea.market}, ${idea.fast} and ${idea.slow}` : (entry?.name ?? 'Without an idea')}</b>
+              <small>{lineOf(job, room.runOf(job), room.now, entry?.worth ?? null)}</small>
             </span>
             <Sign of="go" />
           </button>

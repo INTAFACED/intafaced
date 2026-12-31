@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { judge, landed, type Case, type Paying, type SeatIs } from '../src/judge.js';
+import { judge, landed, stateOfPayment, type Case, type Paying, type SeatIs } from '../src/judge.js';
 import { LASTS, monthsFrom } from '../src/months.js';
 
 /** The same numbers every time, so whatever goes wrong goes wrong again. */
@@ -178,42 +178,62 @@ it('ten thousand histories with empty wallets, lost answers, blocks that are tak
   expect(charged).toBeGreaterThan(5_000);
 });
 
+const [WEEK] = monthsFrom(START, 'week', { count: 1, first: true });
+const PAY: Paying = {
+  id: '1',
+  n: 1,
+  units: PRICE,
+  covers: { from: WEEK!.from, until: WEEK!.until },
+  validAfter: WEEK!.validAfter,
+  validBefore: WEEK!.validBefore,
+  signed: true,
+  asks: false,
+  stopAsked: false,
+  dead: false,
+  shortSince: null,
+  paused: false,
+  willing: true,
+  wasSent: false,
+  excused: false,
+  seen: null,
+  outcome: null,
+};
+const CASE: Case = {
+  kind: 'member',
+  units: PRICE,
+  offer: 'open',
+  door: true,
+  seat: 'in',
+  seatSeen: true,
+  seatAt: null,
+  freeUntil: 0n,
+  waitsUntil: null,
+  stopAsked: false,
+  payments: [PAY],
+  grace: 86_400n,
+  trust: 180n,
+  now: START + 5n,
+};
 it('a payment that is dead is never sent again, however much money comes', () => {
-  const [month] = monthsFrom(START, 'week', { count: 1, first: true });
-  const dead: Paying = {
-    id: '1',
-    n: 1,
-    units: PRICE,
-    covers: { from: month!.from, until: month!.until },
-    validAfter: month!.validAfter,
-    validBefore: month!.validBefore,
-    signed: true,
-    asks: false,
-    stopAsked: false,
-    dead: true,
-    shortSince: null,
-    paused: false,
-    willing: true,
-    wasSent: false,
-    excused: false,
-    seen: null,
-    outcome: null,
-  };
-  const v = judge({
-    kind: 'member',
-    units: PRICE,
-    offer: 'open',
-    door: true,
-    seat: 'in',
-    seatSeen: true,
-    seatAt: null,
-    freeUntil: 0n,
-    waitsUntil: null,
-    stopAsked: false,
-    payments: [dead],
-    grace: 86_400n,
-    trust: 180n,
-    now: START + 5n,
-  });
+  expect([...judge(CASE).send]).toEqual(['1']);
+  const v = judge({ ...CASE, payments: [{ ...PAY, dead: true }] });
   expect([v.send.size, v.mayBeIn, v.state]).toEqual([0, false, 'over']);
 });
+it.each(['once', 'member'] as const)(
+  '%s: what had arrived before they said stop isn’t sent again once the network takes it back',
+  (kind) => {
+    const it: Case = {
+      ...CASE,
+      kind,
+      door: null,
+      seat: 'none',
+      stopAsked: true,
+      payments: [{ ...PAY, wasSent: true, covers: kind === 'once' ? null : PAY.covers }],
+    };
+    const v = judge(it);
+    expect([v.send.size, [...v.dies], v.state]).toEqual([0, ['1'], 'over']);
+    // Its own transaction can still come back, and then it counts.
+    expect(stateOfPayment(it.payments[0]!, { verdict: v, now: it.now, sends: true })).toEqual({ state: 'stopping', why: 'sent' });
+    expect(judge({ ...it, payments: [{ ...it.payments[0]!, seen: 'paid' }] }).state).toBe(kind === 'once' ? 'on' : 'ends');
+  },
+);

@@ -141,7 +141,7 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
       await onePerson(tx, userId);
       await oneAtATime(tx, wallet);
       const [ward, whose, latest, refused] = await Promise.all([
-        allowed(tx, app, userId),
+        allowed(tx, app, { userId, but: { wallet, nonces } }),
         owned(tx, wallet),
         proven(tx),
         tx<Refused[]>`SELECT key, code FROM refused WHERE room = ${room} AND key IN ${tx(keys)}`,

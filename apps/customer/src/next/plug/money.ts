@@ -31,7 +31,8 @@ export type Where = Holding['where'];
 
 /** Why some of the money in a place can't leave now. */
 export interface Stuck {
-  why: 'positions' | 'orders' | 'coins' | 'check' | 'too little' | 'bills' | 'card' | 'other';
+  /** `loan`: what they borrowed on their coins, below zero. It is in what may leave, and no money of theirs. */
+  why: 'positions' | 'orders' | 'coins' | 'check' | 'too little' | 'bills' | 'card' | 'loan' | 'other';
   /** "Behind your open positions". */
   words: string;
   amount: Dec; // in dollars
@@ -492,7 +493,8 @@ export interface Drawn {
   gaps: readonly string[];
 }
 /**
- * One month on paper, in whole cents: `start` + `in` + `out` + `apart` + `trading` + `coins` + `funding` + `fees` + `rounding` + `corrected` = `end`.
+ * One month on paper, in whole cents: `start` + `in` + `out` + `apart` + `trading` + `coins` + `funding` + `fees` + `rounding` + `corrected` + `unlisted` =
+ * `end`.
  * What came in, went out or was paid is always what it was: the cents that rounding leaves over are never put on it. It begins at midnight UTC on the 1st and ends where the next one begins. Where nobody knows what was there then, `from` and `to` say which moment it is instead.
  * One that is over never changes.
  */
@@ -516,6 +518,8 @@ export interface Statement {
   rounding?: Dec;
   /** What a later count found of the time before `from`. Left out: nothing. */
   corrected?: Dec;
+  /** What lies there already, or is gone, and stands in no list yet, as for some seconds after a payment. Only in the month that runs. Left out: nothing. */
+  unlisted?: Dec;
   end: Dec;
   /** What a reader has to know about these sums, such as a place they leave out. */
   note?: string;

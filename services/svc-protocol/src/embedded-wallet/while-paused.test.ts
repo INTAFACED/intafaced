@@ -67,6 +67,7 @@ const withTypes = (primaryType: string, types: Readonly<Record<string, unknown>>
   from: `0x${'44'.repeat(20)}`,
   primaryType,
   types,
+  domain: {},
   message: {},
 });
 const typed = (primaryType: string, fields: string): Act => withTypes(primaryType, { [primaryType]: field(fields) });
@@ -218,6 +219,17 @@ describe('protected money', () => {
       expect(await asks(stop)).toBe('frozen');
     }
     expect(keptBack).toHaveBeenLastCalledWith(ME, stop);
+  });
+  // Catches: protected money that pays a stranger while its person stopped payments.
+  it('is asked about payments as well, after its own rule and only when that lets it go', async () => {
+    keptBack.mockResolvedValueOnce(null);
+    pays.mockResolvedValueOnce('off');
+    expect(await asks(stop)).toBe('off');
+    expect(pays).toHaveBeenLastCalledWith(ME, stop);
+    pays.mockClear();
+    keptBack.mockResolvedValueOnce('frozen');
+    expect(await asks(stop)).toBe('frozen');
+    expect(pays).not.toHaveBeenCalled();
   });
   it('never lets coins along, nor the same address on another network', async () => {
     pause = { now: true, changedAt: BEGAN };

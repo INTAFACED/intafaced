@@ -18,8 +18,21 @@ import { freePart, heldName, leavesOf, useAllLeaves, useByName } from '../column
 import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
 import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
-import { keyOf, known, placePage, type Page } from '../columns/trail.ts';
-import { Form, MoveCard, NAME, Review, Waits, draftOf, isEmpty, paysPeople, planOf, useTill, type Till } from './money-form.tsx';
+import { keyOf, known, paysOf, placePage, type Page } from '../columns/trail.ts';
+import {
+  Form,
+  MoveCard,
+  NAME,
+  Review,
+  Waits,
+  draftOf,
+  isEmpty,
+  paysPeople,
+  planOf,
+  useCameFor,
+  useTill,
+  type Till,
+} from './money-form.tsx';
 import { Payday } from '../rooms/payday/index.tsx';
 import { BillsPane } from './money-bills.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
@@ -30,6 +43,7 @@ import { usePayItem } from '../pay/acts.ts';
 import { BetweenYou } from '../pay/between.tsx';
 import { GlassPaid, GlassSurePay } from '../pay/glass.tsx';
 import { Pane } from './pool.tsx';
+import { TO_PAYMENT } from './stage-money.tsx';
 import { Stage, type RoomProps } from './stage.tsx';
 import { useWould } from './would.ts';
 import './money.css';
@@ -86,11 +100,13 @@ export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element 
     () => ({
       ...house,
       open: (lane, at, id, page, walk) => {
-        house.open(page && !BESIDE.has(page.k) ? 'home' : lane, at, id, page, walk);
+        // The move that stands open already, pressed in the list above it, stays the one for its payment.
+        const same = page?.k === 'move' && side?.k === 'move' && page.id === side.id;
+        house.open(page && !BESIDE.has(page.k) ? 'home' : lane, at, id, same ? side : page, walk);
         if (page && (FILLS.has(page.k) || keyOf(page) === now)) requestAnimationFrame(() => answer(hand.current));
       },
     }),
-    [house, now],
+    [house, now, side],
   );
   const col = useMemo<Col>(() => ({ ...HOME, ...(trail.length ? { lane: 'stage', at: trail.length - 1 } : {}) }), [trail.length]),
     typed = useWould((x) => x.money),
@@ -107,6 +123,9 @@ export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element 
     months = useKnown(ahead ? plug.money?.preparedStatements : plug.money?.statements)?.length ?? 0,
     /** Nothing of theirs has moved yet. */
     quiet = useKnown(plug.money?.activity({ what: 'money' }))?.lines.length === 0;
+  const pays = paysOf(side),
+    leave = (): void => (pays ? inner.open('home', 0, '', pays) : trail.length > 1 ? back(trail.length - 2) : shut());
+  useCameFor(side, leave);
   const form = !side || FILLS.has(side.k),
     pay = usePay(),
     people = form && !!pay && paysPeople(plug, t),
@@ -150,10 +169,10 @@ export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element 
             </Pane>
           ) : null}
           <Pane className="m-hand" edge={20} label="Move, send, add">
-            {side && !form ? (
-              <button type="button" className="m-back" onClick={() => (trail.length > 1 ? back(trail.length - 2) : shut())}>
+            {side && (!form || pays) ? (
+              <button type="button" className="m-back" onClick={leave}>
                 <Sign of="go" />
-                {trail.length > 1 ? titleOf(plug, trail.at(-2)!) : 'Back'}
+                {pays ? TO_PAYMENT : trail.length > 1 ? titleOf(plug, trail.at(-2)!) : 'Back'}
               </button>
             ) : null}
             <div className="m-scroll" ref={hand} key={form || under ? 'form' : keyOf(side!)}>
@@ -164,12 +183,17 @@ export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element 
                       {away ? (
                         <Doors />
                       ) : (
-                        <Form t={t} set={set} unsure={fresh && (empty === true || places.is === 'loading' || gaps.is === 'loading')} />
+                        <Form
+                          t={t}
+                          set={set}
+                          pays={pays}
+                          unsure={fresh && (empty === true || places.is === 'loading' || gaps.is === 'loading')}
+                        />
                       )}
                     </ColIs.Provider>
                   </div>
                 ) : null}
-                {form ? null : <Beside page={side!} col={col} leave={() => (trail.length > 1 ? back(trail.length - 2) : shut())} />}
+                {form ? null : <Beside page={side!} col={col} leave={leave} />}
               </Guard>
             </div>
           </Pane>
@@ -237,7 +261,7 @@ function Beside({ page, col, leave }: { page: Page; col: Col; leave?: () => void
   if (page.k === 'suremoney')
     return (
       <ColIs.Provider value={HOME}>
-        <Review draft={page.draft} leave={leave} />
+        <Review draft={page.draft} leave={leave} pays={page.pays ?? null} />
       </ColIs.Provider>
     );
   if (page.k === 'surepay' || page.k === 'paid')
@@ -282,6 +306,7 @@ const SHORT: Readonly<Record<string, string>> = {
   'Free in trading': 'Free',
   'Dollars in trading': 'Dollars',
   'Coins in trading': 'Coins',
+  'Coins less your loan': 'Coins less loan',
   'Behind your trades': 'Trades',
   'Behind your orders': 'Orders',
 };
@@ -332,12 +357,18 @@ function useSlices(): readonly Slice[] {
         to: { k: 'pay' },
       });
   }
-  for (const p of places)
-    for (const x of byName && p.where === 'wallet' ? byName.stuck : p.stuck)
+  for (const p of places) {
+    // What is owed is no part of a whole, so in the bar it is taken off the coins that stand behind it.
+    const loan = p.stuck.find((x) => x.why === 'loan');
+    for (const x of byName && p.where === 'wallet' ? byName.stuck : p.stuck) {
+      if (x === loan) continue;
+      const less = loan && x.why === 'coins';
       all.push({
         id: `${p.where}-${x.why}-${x.words}`,
-        name: heldName(byName && p.where === 'wallet' ? { mayLeave: byName.amount } : p, x) ?? ALL[p.where],
-        amount: x.amount,
+        name: less
+          ? 'Coins less your loan'
+          : (heldName(byName && p.where === 'wallet' ? { mayLeave: byName.amount } : p, x) ?? ALL[p.where]),
+        amount: less ? add(x.amount, loan.amount) : x.amount,
         is: 'held',
         ...(p.where === 'orders' ? { stays: true as const } : {}),
         ...(p.where === 'savings' ? { earns: true as const } : {}),
@@ -345,6 +376,8 @@ function useSlices(): readonly Slice[] {
         words: x.words,
         to: placePage(p.where),
       });
+    }
+  }
   holdings
     .filter((h) => h.onItsWay && h.value)
     .forEach((h, i) => {

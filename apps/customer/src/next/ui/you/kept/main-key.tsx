@@ -82,7 +82,8 @@ export function TakeOver({ account, phone }: { account: Account; phone: boolean 
   return (
     <div className="k-takes">
       <p className="y-lead">
-        Your account can come to this device now. Its friends, heir and limits stay. Name your everyday wallet again after it.
+        This account names the main key on this device as its next one. Take it over only if you asked for that on your old phone. Its
+        friends, heir and limits stay. Name your everyday wallet again after it.
       </p>
       <ByItself offer={offer} />
       <Order order={{ do: 'accept', account: account.address }} look="Take it over here" hold="Hold to take it over" phone={phone} />
@@ -97,11 +98,11 @@ export function TakeBack({ account, go }: { account: Account; go(act: Act): void
     <div className="k-takes">
       <p className="y-lead">
         {now < next.from
-          ? 'Your friends named your new main key, and it is on this device. Keep the device.'
-          : 'The wait is over. Your new main key is on this device and can take the account over now.'}
+          ? 'The friends of this account named the main key on this device. Did you ask them to? Keep the device.'
+          : 'The wait is over. The main key on this device can take the account over now.'}
       </p>
       <Press quiet={now < next.from} press={() => go({ do: next.overrules ? 'key taken' : 'key lost', id: account.address })}>
-        {now < next.from ? 'See how long it takes' : 'Take my account back'}
+        {now < next.from ? 'See how long it takes' : 'Take the account back'}
       </Press>
     </div>
   );

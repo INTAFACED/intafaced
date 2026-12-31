@@ -691,6 +691,18 @@ function unknownImpact(reason: string, withdrawableBefore: string | null): Draft
   };
 }
 
+const billRow = (b: WhatKillsMeResult['bills'][number]): DraftImpact['billsInDanger'][number] => ({
+  id: b.id,
+  name: b.name,
+  amount: b.amount,
+  dueDays: b.dueDays,
+  cumulativeNeeded: b.cumulativeNeeded,
+  availableAfter: b.availableAfter,
+  shortfallBefore: b.shortfallBefore,
+  shortfallAfter: b.shortfallAfter,
+  beforeLiquidation: b.beforeLiquidation,
+});
+
 function toPlugImpact(res: WhatKillsMeResult, outsideCash: string | null, reserve: string | null): DraftImpact {
   return {
     status: res.status,
@@ -708,17 +720,8 @@ function toPlugImpact(res: WhatKillsMeResult, outsideCash: string | null, reserv
       roomAfter: t.roomAfter,
       reasons: t.reasons,
     })),
-    billsInDanger: res.billsInDanger.map((b) => ({
-      id: b.id,
-      name: b.name,
-      amount: b.amount,
-      dueDays: b.dueDays,
-      cumulativeNeeded: b.cumulativeNeeded,
-      availableAfter: b.availableAfter,
-      shortfallBefore: b.shortfallBefore,
-      shortfallAfter: b.shortfallAfter,
-      beforeLiquidation: b.beforeLiquidation,
-    })),
+    billsInDanger: res.billsInDanger.map(billRow),
+    bills: res.bills.map((b) => ({ ...billRow(b), after: b.statusAfter })),
     smallestCut: res.smallestCut,
   };
 }

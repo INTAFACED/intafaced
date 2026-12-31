@@ -1502,12 +1502,12 @@ live/money/copied.ts
   copyReadAt() → value
 live/money/have.ts
   # keeps it back# .amount → sub#0:value | sub#1:leaves
-  .amount → worth | add#0:amount | amount
+  .amount → add#0:amount | amount | sub#0:ZERO | sub#1:owed | worth ×2
   .value → amount
   =apart → asset | amount
   =aside → forCoins
   =coins → asset | coins.value
-  =dollars → sub#0:asset | sub#1:apart
+  =dollars → sub#0:asset | sub#1:apart | add#1:owed
   =held → amount
   =incomplete → asset
   =keeper → exchange
@@ -1515,12 +1515,14 @@ live/money/have.ts
   =left → sub#0:left ×2 | sub#1:own | sub#0:dollars | sub#1:amount
   =lying → coins.value
   =mayLeave → sub#0:value | sub#1:held
+  =owed → owed
   =price → asset | where
   =shown → amount
   =stays → amount
   =sum → amount | value
   =total → value
   =value → value
+  Borrowed on your coins .amount → sub#0:ZERO | sub#1:owed
   haveOf() filter#0 → to
   haveOf() lies#1 → between.value
   haveOf() → trading | apart
@@ -1613,7 +1615,7 @@ live/money/months.ts
   What happened since # can’t be told right now. → to
 live/money/moved.ts
   # at → amount
-  .amount → amount ×5 | sub#0:came | sub#1:cost | gross | fee.beside | fee | sub#0:amount | sub#1:paid
+  .amount → amount ×5 | sub#0:came | sub#1:cost | gross | fee.beside | fee | add#0:did | add#1:owes | sub#0:amount | sub#1:paid
   .asset → fee ×2
   .beside → fee | sub#0:paid | sub#1:inside
   .cost → add#0:amount | add#1:fee | add#0:lands | add#1:inside
@@ -2610,7 +2612,7 @@ live/orders/keep.ts
   =exits → add#1:back
   =filled → filled
   =filledOf → filled
-  =owedAt → triggerPrice
+  =owedAt → owed | triggerPrice
   =restsAt → trigger.price | trigger | add#0:sum | add#1:remaining
   =several → by
   Cancel # → remaining
@@ -3916,6 +3918,22 @@ live/risk/worst-days.ts
   =move → move
   =raw → value
   =worstDaysOf → value
+live/rooms/borrow/asked.ts
+  =behind → behind
+  isAsked() same#0 → amount | most
+  isAsked() same#1 → amount | behind.most | behind
+  isAsked() → behind ×2
+live/rooms/borrow/index.ts
+  .amount → amount ×2
+  .free → free
+  .now → mayLeave | data.value
+  .price → price
+  .room → room
+  =amount → add#0:owed | amount
+  =intent → data.value
+  =openNow → value.open | value
+  =owed → owed
+  does() → done
 live/say/coming.ts
   .watch → add#0:own ×3
 live/say/numbers-spoken.ts
@@ -10770,6 +10788,48 @@ ui/replay/replay-plug.ts
 ui/room-command.ts
   =reads → ask
   =x → rest
+ui/rooms/borrow/laptop.tsx
+  =owes → owed
+ui/rooms/borrow/parts.tsx
+  # is paid back. → min#0:amount | min#1:owed
+  . That is # of what your → most
+  .most → free
+  .now → value
+  =Bad → done
+  =allNo → owed
+  =behind → behind
+  =open → open ×3
+  Pay back # → min#0:amount | min#1:owed
+  Stands behind it → behind | coin
+  Up to # more. → round·2·floor | round#0:room
+  Up to #. That is → round·2·floor | round#0:room
+  You owe → round·2·ceil | round#0:owed
+  he exchange hasn’t said yet whether your last press worked ( → open.amount | open
+  onChange=<input → currentTarget.value
+  …Borrowing…Borrow ## Borrow → least
+ui/rooms/borrow/phone.tsx
+  =owes → owed
+ui/rooms/borrow/words.ts
+  # stands behind it. It sta → needs | coin
+  , # from here, the exchange → fall
+  =agreed → min#0:free | min#1:round·8·ceil | round#0:mul·ceil | mul#0:needs
+  =costSays → round·2·ceil | round#0:cost
+  =day → div·ceil | div#0:mul·ceil | max#0:owed | mul#1:yearly
+  =lacks → sub#0:div·ceil | add#0:owed | add#1:amount | div#1:most | sub#1:worth
+  =many → round·8·ceil | round#0:amount
+  =only → behind
+  =pays → min#0:amount | min#1:owed
+  =share → mul#0:part | mul#2:way | round#1:places | round#2:way
+  =theirs → free | behind
+  =worth → add#0:worth | add#1:mul·floor | mul#0:behind | mul#1:price
+  At least #. → least
+  If they fall # together, the exchange s → fall
+  Only # is free in your trading → round·2·floor | max#0:mayLeave
+  You can borrow up to # on your → round·2·floor | round#0:room
+  about # → round·2·ceil | round#0:value
+  falls below $#, → round·ceil | round#0:price | round#1:digits | step
+  isn’t enough for #, the least there is. → least
+  takes() → round·8·ceil | round#0:div·ceil | div#0:lacks | div#1:price
 ui/safe/picture.tsx
   .insetInlineStart → from
   .price → market | price
@@ -11304,12 +11364,12 @@ ui/desk/waits/index.tsx → 11 | 7
 ui/desk/wishes.ts → 3 | 0
 ui/door/back-in.tsx → 1 | 1
 ui/door/steps.tsx → 0 | 5
-ui/first/book.tsx → 19 | 29
+ui/first/book.tsx → 19 | 28
 ui/first/entry.ts → 21 | 9
 ui/first/own.ts → 3 | 1
 ui/first/reading.tsx → 0 | 4
 ui/first/risk.tsx → 3 | 8
-ui/first/scenario.tsx → 6 | 3
+ui/first/scenario.tsx → 8 | 8
 ui/first/trade-risks.tsx → 21 | 11
 ui/first/welcome.tsx → 1 | 12
 ui/from-wallet/acts.ts → 0 | 5
