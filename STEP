@@ -1,10 +1,5 @@
-await page.getByRole('button', { name: /Coffee and cake/ }).first().click();
-await t.draws(40); await page.waitForTimeout(4000);
-await t.snap('receipt-full');
-const read = async (pg) => (await pg.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x…').slice(0,1100);
-const lap = await read(page), url = page.url();
-const p = await home('phone');
-await p.page.goto(url);
-await p.draws(60); await p.page.waitForTimeout(5000);
-await p.snap('receipt-full');
-return new URL(url).pathname.split('/').slice(0,3).join('/') + '\n' + lap + '\n=== phone\n' + await read(p.page);
+await page.getByRole('button', { name: 'Give back' }).click();
+await t.draws(30); await page.waitForTimeout(3000);
+await t.snap('give-back-ask');
+const inputs = page.locator('input:visible:not([role=combobox])');
+return (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x…').slice(-600) + '\n--- ' + (await page.locator('button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(-300) + ' inputs=' + (await inputs.count());
