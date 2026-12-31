@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // `pnpm feature "trailing stop"` prints one feature: what it is for, what it must never change, where it stands in the code now, and what shares a state with it.
-// `pnpm feature --check` is the gate. It needs no packages. How to write a record: docs/agents/features.md.
+// `pnpm feature <a file>` prints which features that file belongs to. `pnpm feature --check` is the gate. It needs no packages. How to write a record: docs/agents/features.md.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -111,7 +112,13 @@ export async function load(root = HERE) {
   const { STATES, WAYS_IN } = await import(pathToFileURL(join(root, MAP)).href);
   const features = [];
   for (const path of files.filter((f) => f.endsWith('.feature.ts')).sort()) {
-    const it = (await import(pathToFileURL(join(root, path)).href)).default;
+    // As text, because a package without `"type": "module"` would make Node read the file as CommonJS.
+    const js = stripTypeScriptTypes(readFileSync(join(root, path), 'utf8'));
+    const it = (
+      await import(`data:text/javascript,${encodeURIComponent(js)}`).catch((e) => {
+        throw new Error(`${path} can't be read: ${e.message}`);
+      })
+    ).default;
     features.push({ path, ...(it && typeof it === 'object' ? it : {}) });
   }
   process.emitWarning = warned;
@@ -146,6 +153,7 @@ export async function load(root = HERE) {
   return {
     root,
     exists,
+    isFile: (path) => exists(path) && statSync(join(root, path)).isFile(),
     git,
     grep,
     files,
@@ -280,19 +288,72 @@ export function standsIn({ grep }, marks) {
   return by;
 }
 
+/** Words that say nothing about which feature is meant. */
+const EMPTY = new Set('a an the my of on in to for and or with new add at by it is how do all'.split(' '));
+const stems = (text) =>
+  plain(text)
+    .split(' ')
+    .map((w) => (w.length > 3 ? w.replace(/(?<!s)s$/, '') : w));
+const meant = (text) => stems(text).filter((w) => w && !EMPTY.has(w));
+
+/** Its name or another name of it; else every word in one of its names; else every word somewhere in the record. */
 export function find({ features }, asked) {
-  const q = plain(asked),
-    said = (f) => [f.name, ...(f.called ?? [])].map(plain);
-  const whole = features.filter((f) => said(f).includes(q));
+  const q = stems(asked).join(' '),
+    said = (f) => [f.name, ...(f.called ?? [])].map(stems);
+  const whole = features.filter((f) => said(f).some((name) => name.join(' ') === q));
   if (whole.length) return whole;
-  const words = q
-      .split(' ')
-      .filter(Boolean)
-      .map((w) => w.replace(/s$/, '')),
-    has = (text) => words.every((w) => plain(text).includes(w)),
-    near = features.filter((f) => said(f).some(has));
+  const words = meant(asked),
+    all = (has) => words.length > 0 && words.every((w) => has.some((x) => x === w || (w.length > 3 && x.startsWith(w))));
+  const near = features.filter((f) => said(f).some(all));
   if (near.length) return near;
-  return features.filter((f) => has([...said(f), ...LISTS.flatMap((l) => f[l] ?? []), f.for].join(' ')));
+  return features.filter((f) => all([f.name, ...(f.called ?? []), ...LISTS.flatMap((l) => f[l] ?? []), f.for].flatMap(stems)));
+}
+
+/** When no record holds every word: the ones that hold the rarest of them. */
+function nearest({ features }, asked) {
+  const bags = features.map((f) => new Set([f.name, ...(f.called ?? []), f.for, ...(f.never ?? [])].flatMap(stems)));
+  const worth = (w) => bags.filter((b) => b.has(w)).length;
+  return features
+    .map((f, i) => [f, meant(asked).reduce((sum, w) => sum + (bags[i].has(w) ? 1 / worth(w) : 0), 0)])
+    .filter(([, sum]) => sum >= 0.1)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([f]) => f);
+}
+
+/** For a file: the features that start in it, name it as proof, or hold their own words in it, and the shared states it works out. */
+export function ofFile(world, path) {
+  const at = (ref) => ref.replace(/#.*$/, ''),
+    holds = (ref) => at(ref) === path || path.startsWith(`${at(ref)}/`),
+    text = world.read(path);
+  return {
+    starts: world.features.filter((f) => f.code?.some(holds)),
+    proof: world.features.filter((f) => f.proof?.some(holds)),
+    words: world.features.filter((f) => !f.code?.some(holds) && f.marks?.some((m) => text.includes(m))),
+    states: Object.keys(world.states).filter((s) => world.states[s].places.some(holds)),
+  };
+}
+
+function fileWords(world, path) {
+  const { starts, proof, words, states } = ofFile(world, path),
+    out = [path],
+    list = (title, items) => items.length && out.push(title, ...items.map((x) => `  ${x}`)),
+    full = (f) => [`${f.name}: ${f.for}`, ...f.never.map((n) => `  never: ${n}`)].join('\n  ');
+  list('PART OF', starts.map(full));
+  list('ALSO HOLDS WORDS OF', words.map(full));
+  list(
+    'PROOF FOR',
+    proof.map((f) => f.name),
+  );
+  for (const s of states) {
+    const named = (key) => world.features.filter((f) => f[key]?.includes(s)).map((f) => f.name);
+    out.push(
+      `IT WORKS OUT ${s}: ${world.states[s].is} ${world.states[s].never ?? ''}`.trimEnd(),
+      `  read by: ${named('reads').join(', ')}`,
+    );
+  }
+  if (out.length === 1) out.push('No record names it. Ask for the feature it serves: pnpm feature "<name>"');
+  return out.join('\n');
 }
 
 export function answer(world, f, sha) {
@@ -343,6 +404,7 @@ const wayWords = (name, way) =>
 
 function none(world, asked) {
   const { grep } = world,
+    close = nearest(world, asked),
     words = plain(asked)
       .split(' ')
       .filter((w) => w.length > 2),
@@ -350,6 +412,7 @@ function none(world, asked) {
     hits = near[0] ? [...new Set(grep([...new Set(near)], ['-i']).map(([path]) => path))] : [];
   return [
     `No record is called "${asked}". That does not mean it isn’t built.`,
+    ...(close.length ? ['The nearest records:', ...close.map((f) => `  ${f.name}: ${f.for}`)] : []),
     ...(hits.length
       ? [`These files hold the words:`, ...hits.slice(0, 25).map((x) => `  ${short(x)}`)]
       : ['No file holds the words together. Try another name for it.']),
@@ -429,6 +492,9 @@ async function main(args) {
     );
     return;
   }
+  const path = asked.replace(/^\.\//, '').replace(/#.*$/, '');
+  if (path.includes('/') && [path, `${NEXT}/${path}`].some((x) => world.isFile(x)))
+    return void console.log(fileWords(world, world.isFile(path) ? path : `${NEXT}/${path}`));
   const hits = find(world, asked);
   if (!hits.length) return void console.log(none(world, asked));
   if (hits.length > 3) return void console.log(`${hits.length} features fit:\n${hits.map((f) => `  ${f.name}: ${f.for}`).join('\n')}`);

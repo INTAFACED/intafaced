@@ -1,0 +1,16 @@
+import type { Feature } from '../../feature';
+
+export default {
+  name: 'More dollars or a fresh start',
+  called: ['paper trading', 'demo account', 'demo money', 'reset the demo', 'start over', 'more dollars'],
+  for: 'Adds dollars that aren’t real or starts the account afresh, and brings an earlier one back.',
+  never: [
+    'Added dollars are never profit.',
+    'Money on its way belongs to the account it was sent for.',
+    'Only where the exchange itself says the money isn’t real.',
+  ],
+  reads: ['transfer'],
+  changes: ['balance', 'account'],
+  code: ['apps/customer/src/next/live/copy/runs.ts', 'apps/customer/src/next/plug/runs.ts', 'packages/venue-practice/src'],
+  proof: ['apps/customer/src/next/live/copy/runs.test.ts', 'packages/venue-practice/src/runs.test.ts'],
+} satisfies Feature;

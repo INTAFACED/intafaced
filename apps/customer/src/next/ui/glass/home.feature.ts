@@ -1,0 +1,22 @@
+import type { Feature } from '../../feature';
+
+export default {
+  name: 'Home',
+  called: ['overview', 'dashboard', 'start page', 'everything you have'],
+  for: 'Shows everything somebody has and what needs them now, before anything else.',
+  never: ['One dollar counts once.', 'A place that couldn’t be read makes the total unknown, never smaller.'],
+  reads: ['balance', 'position', 'protection', 'result', 'price', 'idea', 'alert', 'message'],
+  rooms: ['home'],
+  code: [
+    'apps/customer/src/next/ui/glass/home.tsx',
+    'apps/customer/src/next/ui/phone/home.tsx',
+    'apps/customer/src/next/live/money/have.ts#haveOf',
+    'apps/customer/src/next/ui/columns/pages.tsx',
+  ],
+  proof: [
+    'apps/customer/src/next/ui/phone/home.test.tsx',
+    'apps/customer/src/next/live/money/have.test.ts',
+    'apps/customer/src/next/ui/glass/tiles.test.ts',
+    'apps/customer/tests/real-app/next-front-venue.pw.mjs',
+  ],
+} satisfies Feature;

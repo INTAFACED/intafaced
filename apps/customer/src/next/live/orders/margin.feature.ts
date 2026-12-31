@@ -1,0 +1,25 @@
+import type { Feature } from '../../feature';
+
+export default {
+  name: 'Leverage and margin',
+  called: ['isolated margin', 'cross margin', 'change leverage', 'leverage', 'margin mode', 'isolated', 'cross', 'add margin'],
+  for: 'Sets how much of a trade is borrowed and which money stands behind it, and adds or takes margin.',
+  never: [
+    'What fits is the exchange’s own answer.',
+    'A change says what it does to the forced close of every trade that shares the money.',
+  ],
+  reads: ['position', 'balance', 'price'],
+  changes: ['position', 'balance', 'setup'],
+  does: ['plug:leverage', 'plug:margin'],
+  code: [
+    'apps/customer/src/next/live/orders/margin.ts',
+    'apps/customer/src/next/live/orders/plan.ts',
+    'apps/customer/src/next/ui/desk/parts/Margin.tsx',
+    'apps/customer/src/next/base/ticket-terms.ts#marginStore',
+  ],
+  proof: [
+    'apps/customer/src/next/live/orders/margin.test.ts',
+    'apps/customer/src/next/ui/desk/margin-edit.test.tsx',
+    'apps/customer/tests/real-app/next-leverage-venue.pw.mjs',
+  ],
+} satisfies Feature;

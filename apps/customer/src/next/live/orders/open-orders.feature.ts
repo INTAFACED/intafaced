@@ -1,0 +1,28 @@
+import type { Feature } from '../../feature';
+
+export default {
+  name: 'Open orders',
+  called: ['working orders', 'cancel an order', 'change an order', 'move orders', 'pending orders'],
+  for: 'Shows what waits at the exchange, and changes, moves or cancels it, one or many.',
+  never: [
+    'The old order is gone, and nothing more of it filled, before the new one is placed.',
+    'A stop never leaves with its order without a word.',
+    'A cancel after a partial fill leaves the filled part protected.',
+  ],
+  reads: ['order', 'price', 'selection'],
+  changes: ['order', 'protection'],
+  panels: ['orders'],
+  does: ['plug:change order', 'plug:move orders', 'plug:cancel'],
+  code: [
+    'apps/customer/src/next/live/orders/change.ts',
+    'apps/customer/src/next/live/orders/move-orders.ts',
+    'apps/customer/src/next/live/orders/keep.ts',
+    'apps/customer/src/next/ui/desk/parts/Ledger.tsx',
+  ],
+  proof: [
+    'apps/customer/src/next/live/orders/move-orders.test.ts',
+    'apps/customer/src/next/live/orders/keeps-then.test.ts',
+    'apps/customer/src/next/ui/desk/parts/many-orders.test.tsx',
+    'apps/customer/tests/real-app/next-split-venue.pw.mjs',
+  ],
+} satisfies Feature;

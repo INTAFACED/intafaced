@@ -1,0 +1,33 @@
+import type { Feature } from '../../feature';
+
+export default {
+  name: 'Money',
+  called: ['deposit', 'withdraw', 'move money', 'transfer', 'add money', 'cash out', 'top up'],
+  for: 'Shows where the money lies and what may leave, and brings it in, moves it or takes it out.',
+  never: [
+    'A screen shows the plug’s figures and never adds one itself.',
+    'Money between two own places counts once.',
+    'What a stop or margin needs can’t leave unnoticed.',
+    'A lost answer is asked about, never sent again.',
+  ],
+  reads: ['balance', 'transfer', 'position', 'spendable', 'permission'],
+  changes: ['balance', 'transfer'],
+  rooms: ['money'],
+  does: ['money:move', 'plug:withdraw'],
+  code: [
+    'apps/customer/src/next/plug/money.ts',
+    'apps/customer/src/next/live/money/index.ts',
+    'apps/customer/src/next/live/money/ways.ts',
+    'apps/customer/src/next/live/moves/sending/index.ts',
+    'apps/customer/src/next/ui/glass/money.tsx',
+    'apps/customer/src/next/ui/phone/room-money.tsx',
+    'apps/customer/src/next/ui/glass/money-form.tsx',
+  ],
+  proof: [
+    'apps/customer/src/next/live/money/index.test.ts',
+    'apps/customer/src/next/live/money/ways.test.ts',
+    'apps/customer/src/next/live/money/once.test.ts',
+    'apps/customer/src/next/live/moves/sending/sending.test.ts',
+    'apps/customer/tests/real-app/next-transfers-venue.pw.mjs',
+  ],
+} satisfies Feature;

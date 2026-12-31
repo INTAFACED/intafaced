@@ -1,0 +1,22 @@
+import type { Feature } from '../../feature';
+
+export default {
+  name: 'Desk keys',
+  called: ['shortcuts', 'hotkeys', 'keyboard', 'trading keys', 'shortcut list'],
+  for: 'Trades and arranges the desk from the keyboard, with keys the person can change.',
+  never: ['A key only opens a draft or a review.', 'No key works while somebody types, under an open window or in a separate window.'],
+  note: 'The keys to change stand in shortcuts.ts, the fixed layout keys in boxes/keys.ts.',
+  reads: ['selection', 'ticket', 'position'],
+  changes: ['setup', 'ticket'],
+  keys: ['Settings', 'Shortcuts'],
+  code: [
+    'apps/customer/src/next/ui/desk/shortcuts.ts#defaults',
+    'apps/customer/src/next/ui/desk/DeskKeys.tsx',
+    'apps/customer/src/next/ui/desk/boxes/keys.ts',
+  ],
+  proof: [
+    'apps/customer/src/next/ui/desk/search-keys.test.tsx',
+    'apps/customer/src/next/ui/desk/keys-between-tabs.test.tsx',
+    'apps/customer/src/next/ui/desk/stop-keys.test.tsx',
+  ],
+} satisfies Feature;

@@ -1,0 +1,15 @@
+import type { Feature } from '../../feature';
+
+export default {
+  name: 'You can spend',
+  called: ['spendable', 'how much can i spend', 'spending money'],
+  for: 'Says how much can be spent now without touching a trade, a bill or safe money.',
+  never: [
+    'It is asked again when the payment is made, even if the figure looks the same.',
+    'What can’t be read makes it smaller or unknown, never larger.',
+  ],
+  reads: ['balance', 'position', 'protection', 'order', 'price'],
+  changes: ['spendable'],
+  code: ['packages/spendable/src', 'apps/customer/src/next/live/spend/index.ts', 'apps/customer/src/next/live/spend/plug.ts'],
+  proof: ['apps/customer/src/next/live/spend/spend.test.ts', 'apps/customer/tests/real-app/next-spending-venue.pw.mjs'],
+} satisfies Feature;
