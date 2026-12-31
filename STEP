@@ -1,11 +1,5 @@
 t = await home('phone'); const p=t.page;
-await p.getByRole('button',{name:'Money', exact:true}).last().click(); await p.waitForTimeout(4000);
-await p.getByRole('button',{name:/Pay yourself/}).first().click(); await p.waitForTimeout(4000);
-await t.snap('payday');
-const a=(await kit.squash(p.locator('body'))).match(/Pay yourself.{0,300}/g)?.slice(-2);
-await p.getByRole('button',{name:/Close/}).last().click().catch(()=>{}); await p.waitForTimeout(1000);
-await p.getByRole('button',{name:'Home', exact:true}).last().click(); await p.waitForTimeout(3000);
 await p.getByRole('button',{name:/Everything you can do/}).first().click(); await p.waitForTimeout(3000);
 await p.getByRole('button',{name:/^Pay A person, an address/}).first().click(); await p.waitForTimeout(8000);
 await t.snap('payroom');
-return {a, pay:(await kit.pressable(p)).slice(0,700)};
+return {pay:(await kit.pressable(p)).slice(0,900)};
