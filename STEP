@@ -1,5 +1,4 @@
 const c=globalThis.c, p=globalThis.p;
-const hold = async (pg, name) => { const h=pg.getByRole('button',{name}).first(); await h.scrollIntoViewIfNeeded(); const bb=await h.boundingBox(); await pg.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await pg.mouse.down(); await pg.waitForTimeout(3000); await pg.mouse.up(); };
-await hold(c.page, /Hold to pay/); await c.page.waitForTimeout(60000); await c.snap('buyer-phone-paid');
-await p.page.waitForTimeout(5000); await p.snap('seller-phone-paid');
-return (await c.page.locator('body').innerText()).slice(0,900)+'\n---\n'+(await p.page.locator('body').innerText()).slice(0,900);
+const h=p.page.getByRole('button',{name:/Hold to refund/}).first(); await h.scrollIntoViewIfNeeded(); const bb=await h.boundingBox(); await p.page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await p.page.mouse.down(); await p.page.waitForTimeout(3000); await p.page.mouse.up();
+await p.page.waitForTimeout(75000); await p.snap('seller-phone-refunded'); await c.snap('buyer-phone-refunded');
+return (await p.page.locator('body').innerText()).slice(0,900)+'\n---\n'+(await c.page.locator('body').innerText()).slice(0,900);
