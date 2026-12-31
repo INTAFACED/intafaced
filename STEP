@@ -1,24 +1,19 @@
-// Test an idea: each offer beside a sentence the lab doubts says what it trades differently.
-const said = [
-  ['time-and-rule', 'Buy BTC when it falls 5% in a day, hold 3 days, then sell if it is up 2%, stop at 4%', /both have to be so, the time and the rule/],
-  ['the-50', 'Buy BTC on the 1 hour chart when it is below the 50, take profit at 5%, stop at 3%', /average of the last 50 candles/],
-];
-for (const size of ['laptop', 'phone']) {
-  const one = size === 'laptop' ? t : await open('phone');
-  const p = one.page;
-  for (const [name, words, named] of said) {
-    await p.goto(`${kit.PUBLIC}/lab`);
-    await kit.settlePage(p);
-    const box = p.locator('textarea').filter({ visible: true }).first();
-    await box.fill(words);
-    await p.getByRole('button', { name: 'Read it back to me' }).filter({ visible: true }).first().click();
-    const near = p.locator('.lab-near');
-    await near.waitFor({ timeout: 30000 });
-    const text = (await near.innerText()).replace(/\s+/g, ' ');
-    print(`${size} ${name}: ${text}`);
-    await near.scrollIntoViewIfNeeded();
-    await one.snap(`${size}-${name}`);
-    if (!named.test(text)) throw new Error(`${name}: the guess is not named`);
-    if (/own words\. Check/.test(text)) throw new Error(`${name}: it still says only the wording differs`);
-  }
-}
+const ctx = page.context(), url = new URL('/trade/futures', page.url()).href;
+let bad = 0; const say = (what, ok, more = '') => { if (!ok) bad++; print(ok ? 'PASS' : 'FAIL', what, more); };
+const poll = { polling: 100, timeout: 45000 };
+const settle = async (p) => { await p.waitForFunction(() => document.querySelector('.desk.boxes [data-box] .ticket') && document.querySelector('.box:not([hidden]) .chart canvas[tabindex]'), null, poll); await p.waitForTimeout(1500); for (let i = 0; i < 12 && (await p.evaluate(() => !!document.querySelector('.workArea[inert], .ar'))); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(400); } };
+const tab = async () => { const p = await ctx.newPage(); p.on('pageerror', (e) => say('no page error', false, String(e).slice(0, 160))); await p.goto(url, { waitUntil: 'domcontentloaded' }); await settle(p); return p; };
+const box = '.box:not([hidden]) .chart ';
+const C = '.box:not([hidden]) .chart';
+const face = (p) => p.evaluate((s) => { const b = document.querySelector(s).closest('.box'); return { step: b.querySelector('[aria-label="Candle interval"] [aria-pressed="true"]')?.innerText.trim(), studies: [...new Set([...b.querySelectorAll('[aria-label^="Remove "]')].map((x) => x.getAttribute('aria-label')))].sort().join() }; }, C);
+const study = async (p, word) => { await p.bringToFront(); await p.evaluate((s) => document.querySelector(s).closest('.box').querySelector('button[aria-label="Indicators and comparisons"]').click(), C); await p.waitForFunction(() => document.querySelector('.studies:popover-open input'), null, poll); await p.locator('.studies:popover-open input').fill(word); await p.keyboard.press('Enter'); await p.waitForTimeout(300); await p.evaluate(() => document.querySelector('.studies:popover-open')?.hidePopover()); await p.waitForTimeout(300); };
+const step = async (p, to) => { await p.bringToFront(); await p.evaluate((s) => document.querySelector(s).closest('.box').querySelector('button[aria-label="All intervals"]').click(), C); await p.waitForFunction(() => document.querySelector('[popover]:popover-open input[aria-label="Your own interval"]'), null, poll); await p.locator('[popover]:popover-open input[aria-label="Your own interval"]').fill(to); await p.keyboard.press('Enter'); await p.waitForTimeout(400); };
+const A = await tab(), B = await tab(), began = await face(A); print('begins', JSON.stringify(began));
+await study(A, 'RSI'); const a1 = await face(A); print('A', JSON.stringify(a1)); say('A has its RSI', /RSI|Relative/i.test(a1.studies));
+await step(B, '45m'); const b1 = await face(B); say('B turned to 45m, nothing else moved in it', b1.step === '45m' && b1.studies === began.studies, JSON.stringify(b1));
+say('A stands as it stood', (await face(A)).step === began.step);
+const again = () => Promise.all([A, B].map(async (p) => { await p.reload({ waitUntil: 'domcontentloaded' }); await settle(p); }));
+await again(); for (const [n, p] of [['A', A], ['B', B]]) { const f = await face(p); say(n + ' after a reload: RSI and 45m', f.step === '45m' && f.studies === a1.studies, JSON.stringify(f)); }
+await A.bringToFront(); await A.evaluate(([s, l]) => document.querySelector(s).closest('.box').querySelector(`[aria-label="${l}"]`).click(), [C, a1.studies.split(',').find((x) => /RSI|Relative/i.test(x)) ?? '']).catch((e) => say('A removes RSI', false, String(e).slice(0, 120))); await A.waitForTimeout(400);
+await step(B, '2h'); await again(); const f = await face(B); say('A removed RSI, B went to 2h: both hold', f.step.toLowerCase() === '2h' && f.studies === began.studies, JSON.stringify(f));
+print(bad ? bad + ' FAILED' : 'ALL PASS');
