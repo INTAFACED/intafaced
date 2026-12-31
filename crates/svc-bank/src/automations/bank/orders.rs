@@ -24,6 +24,7 @@ fn select() -> String {
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
 const RETRY_MS: i64 = 15_000;
 const ACTIVE: &str = "stage NOT IN ('cancelled','returned','stopped','review')";
+#[derive(PartialEq, Eq)]
 struct Order {
     id: String,
     plan: String,
@@ -188,6 +189,7 @@ impl Order {
             }
             Ok(())
         })?;
+        self.retry = retry;
         self.stage = stage.to_owned();
         Ok(())
     }
@@ -200,13 +202,18 @@ impl Order {
             payees: None,
         }
     }
-    fn settle(&mut self, d: &Deps<'_>, bank: &Bank, held: &Held<'_>) -> Result<(), Refusal> {
+    fn prepare(
+        &mut self,
+        d: &Deps<'_>,
+        checks: &dated::Checks,
+        allowed: Result<(), Refusal>,
+        held: &Held<'_>,
+    ) -> Result<(), Refusal> {
         let main = AccountRef::main(&self.user, "USDC");
         let pot = self.pot();
         let reserve = self.leg("reserve", main.clone(), pot.clone());
         let dispatch = self.leg("pay", pot.clone(), payouts_account("USDC"));
         let cancel = self.leg("cancel", pot, main.clone());
-        let back = self.leg("return", payouts_account("USDC"), main);
         let exists = |req: &MoveRequest| -> Result<bool, Refusal> {
             d.t.partner
                 .partner
@@ -232,7 +239,7 @@ impl Order {
         let decision = if sent || self.stage == "cancelling" {
             Decision::Ready
         } else {
-            dated::status(d, &self.user, self.set_up.0, self.due, self.reviewed)
+            checks.status(self.set_up.0, self.due, self.reviewed, d.now().0)
         };
         if exists(&cancel)? || self.stage == "cancelling" || decision == Decision::Expired {
             if sent {
@@ -254,8 +261,8 @@ impl Order {
             if !matches!(self.stage.as_str(), "waiting" | "reserved" | "submitting") {
                 return self.save(d, "review");
             }
-            may_pay(d, &self.user)?;
-            dated::may_send(d, &self.user, self.amount())?;
+            allowed?;
+            checks.send.clone()?;
             // After a restart that forgot, what was set aside lies there again without its old move.
             let there = held.balance(&reserve.to, d.now()).amount == Some(reserve.amount);
             match if there { Ok(()) } else { post(&reserve) } {
@@ -278,7 +285,15 @@ impl Order {
             // Commit the handoff before the partner can answer. Only a definite non-payment reopens cancellation.
             self.save(d, "submitting")?;
             let posted = super::in_tx(d.store(), |tx| {
-                dated::dispatch(tx, d, held, &self.id, &dispatch, self.due, self.reviewed)
+                dated::dispatch(
+                    tx,
+                    checks,
+                    held,
+                    &self.id,
+                    &dispatch,
+                    self.due,
+                    self.reviewed,
+                )
             });
             match posted {
                 Ok(Some(_)) => {}
@@ -293,21 +308,32 @@ impl Order {
         } else if !self.sent || matches!(self.stage.as_str(), "waiting" | "reserved") {
             // The journal committed and the app restarted before saving the handoff.
             super::in_tx(d.store(), |tx| {
-                dated::dispatch(tx, d, held, &self.id, &dispatch, self.due, self.reviewed)
+                dated::dispatch(
+                    tx,
+                    checks,
+                    held,
+                    &self.id,
+                    &dispatch,
+                    self.due,
+                    self.reviewed,
+                )
             })?;
             self.save(d, "submitting")?;
         }
+        self.sent = true;
+        // The journal has committed. Claim this attempt before releasing the plan lock.
+        self.save(d, &self.stage.clone())
+    }
+
+    fn ask(&self, d: &Deps<'_>, bank: &Bank) -> Result<Json, Refusal> {
         let mut answer = bank.ask(Json::obj([
             ("op", Json::str("lookup")),
             ("ref", Json::str(&self.id)),
         ]))?;
-        if field(&answer, "ref")? != self.id {
-            return self.save(d, "review");
-        }
-        if field(&answer, "state")? == "missing" {
-            if self.stage != "submitting" {
-                return self.save(d, "review");
-            }
+        if field(&answer, "ref")? == self.id
+            && field(&answer, "state")? == "missing"
+            && self.stage == "submitting"
+        {
             may_pay(d, &self.user)?;
             dated::may_send(d, &self.user, self.amount())?;
             let mut request = Json::obj([
@@ -326,6 +352,10 @@ impl Order {
             }
             answer = bank.ask(request)?;
         }
+        Ok(answer)
+    }
+
+    fn finish(&mut self, d: &Deps<'_>, held: &Held<'_>, answer: Json) -> Result<(), Refusal> {
         let next = field(&answer, "state")?;
         if !matches!(
             next,
@@ -357,7 +387,24 @@ impl Order {
             self.arrived = self.arrived.or_else(|| time("arrived"));
         }
         if matches!(next, "returned" | "stopped") {
-            post(&back)?;
+            let back = self.leg(
+                "return",
+                payouts_account("USDC"),
+                AccountRef::main(&self.user, "USDC"),
+            );
+            d.t.partner
+                .partner
+                .as_ref()
+                .ok_or_else(unavailable)?
+                .lock()
+                .sure()?;
+            if let Some(prior) = held.move_by_key(&back.key) {
+                if prior.amount != back.amount || prior.from != back.from || prior.to != back.to {
+                    return Err(invalid());
+                }
+            } else {
+                held.move_(&back, d.now())?;
+            }
         }
         self.save(d, next)
     }
@@ -386,7 +433,7 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
     ))
 }
 fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<Json, Refusal> {
-    with_lock(d.store(), "bank-pay", plan, || {
+    let load = || -> Result<Order, Refusal> {
         let row = with(d.store(), |c| {
             c.query_opt(
                 &format!(
@@ -398,22 +445,72 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
             .map_err(|e| pg(&e))
         })?
         .ok_or_else(invalid)?;
-        let mut order = Order::row(&row);
-        if !matches!(
-            order.stage.as_str(),
+        Ok(Order::row(&row))
+    };
+    // A busy plan can outlive the readings taken before its lock. Reacquire
+    // fresh readings outside the lock. Never repeat an external submission.
+    let mut retries = 2;
+    let (order, ask) = loop {
+        let before = load()?;
+        if matches!(
+            before.stage.as_str(),
             "cancelled" | "returned" | "stopped" | "review"
-        ) {
-            let held = d.t.custody.bank_for(user).ok_or_else(unavailable)?;
-            if let Err(e) = order.settle(d, bank, &held) {
+        ) || (before.sent && before.retry > d.now().0)
+        {
+            return before.view(d);
+        }
+        let sending = !before.sent && before.stage != "cancelling";
+        let allowed = if sending { may_pay(d, user) } else { Ok(()) };
+        let checks = dated::Checks::read(d, user, before.amount(), sending);
+        let custody = d.t.custody.observed(&checks.observed);
+        let (order, ask) = with_lock(d.store(), "bank-pay", plan, || {
+            let mut order = load()?;
+            if order != before || !checks.observed.current() {
+                return Ok((order, false));
+            }
+            let held = custody.bank_for(user).ok_or_else(unavailable)?;
+            if let Err(e) = order.prepare(d, &checks, allowed, &held) {
                 if over_the_day(&e) && order.stage == "cancelled" {
                     return Err(e);
                 }
-                let saved = order.stage.clone();
-                order.save(d, &saved)?;
+                order.save(d, &order.stage.clone())?;
+                return Ok((order, false));
+            }
+            let ask = order.sent
+                && matches!(
+                    order.stage.as_str(),
+                    "submitting" | "accepted" | "on_way" | "arrived"
+                );
+            Ok((order, ask))
+        })?;
+
+        if !ask && !order.sent && retries > 0 && !checks.observed.current() {
+            retries -= 1;
+            continue;
+        }
+        break (order, ask);
+    };
+    if !ask {
+        return order.view(d);
+    }
+    // The rail knows this one immutable reference. A late answer cannot overtake
+    // a later observation. A missing answer leaves the claimed attempt for lookup.
+    let Ok(answer) = order.ask(d, bank) else {
+        return order.view(d);
+    };
+    let observed = d.t.custody.observe(user);
+    let custody = d.t.custody.observed(&observed);
+    let current = with_lock(d.store(), "bank-pay", plan, || {
+        let mut current = load()?;
+        if current == order {
+            let held = custody.bank_for(user).ok_or_else(unavailable)?;
+            if current.finish(d, &held, answer).is_err() {
+                current.save(d, &current.stage.clone())?;
             }
         }
-        order.view(d)
-    })
+        Ok(current)
+    })?;
+    current.view(d)
 }
 pub(super) fn first(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str) -> Result<Json, Refusal> {
     process(bank, d, user, &plan.to_ascii_lowercase(), 0)
