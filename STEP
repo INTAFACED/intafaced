@@ -1,15 +1,7 @@
 const q = globalThis.p2;
-const add = () => q.locator('button:not([inert] *):visible').filter({ hasText: /^Add$/ }).first();
-for (let i = 1; i <= 3; i++) {
-  const called = q.getByRole('textbox', { name: 'What you call them' });
-  if (i > 1 || !(await called.count())) await q.getByRole('textbox', { name: /A friend/ }).fill('0x' + String(i).repeat(40));
-  await q.waitForTimeout(800);
-  if (await called.count()) await called.fill('Friend ' + i);
-  await add().click({ timeout: 8000 }); await q.waitForTimeout(2000);
-}
-await q.screenshot({ path: '/tmp/walk-886/gh/p2-friends.png' });
-const b = q.getByRole('button', { name: 'Look at it once more' });
-print('enabled', await b.isEnabled());
-await b.click({ timeout: 8000 }); await q.waitForTimeout(4000);
-await q.screenshot({ path: '/tmp/walk-886/gh/p2-review.png' });
-print(JSON.stringify(await q.locator('button:not([inert] *):visible').allInnerTexts()));
+const hold = q.locator('button:not([inert] *):visible').filter({ hasText: /^Hold to protect$/ });
+await hold.scrollIntoViewIfNeeded(); await hold.focus();
+await q.keyboard.down('Enter'); await q.waitForTimeout(3500); await q.keyboard.up('Enter');
+await q.waitForTimeout(20000);
+await q.screenshot({ path: '/tmp/walk-886/gh/p2-protected.png' });
+print((await q.locator('body').innerText()).split('\n').filter(x=>/protect|main key|moved|wrong|couldn|can’t/i.test(x)).slice(0,15).join(' | '));
