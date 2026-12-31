@@ -1,10 +1,9 @@
-// three resting buys at one price, one more a few dollars lower
-const mark = Number((await page.locator('.depth.bids .level').last().getAttribute('data-price')));
-const at = Math.floor(mark);
-const out = [];
-for (const usd of [500, 750, 1000]) out.push(JSON.stringify(await t.long('BTC', usd, { limit: at, stop: false })).slice(0, 400));
-await page.waitForTimeout(3000);
-await t.snap('orders-placed');
-const row = page.locator(`.depth.bids .level[data-price="${at}"]`);
-out.push('at ' + at + ' rows=' + await row.count() + ' mark=' + await page.locator('.ownRow .ownHere').allInnerTexts() + ' title=' + await row.first().getAttribute('title').catch(e=>e.message));
-return out.join('\n');
+await t.snap('three-in-book');
+await page.locator('.ownRow .ownHere').first().click();
+await page.waitForTimeout(800);
+await t.snap('three-listed');
+const lines = await page.locator('.ownPop .ownLine').allInnerTexts();
+await page.locator('.ownPop .ownLine').nth(1).locator('button').last().click();
+await page.waitForTimeout(1500);
+await t.snap('cancel-one-review');
+return JSON.stringify(lines) + '\n---\n' + await kit.pressable(page).then(s=>s.slice(0,200)) + '\n' + (await page.locator('[role=dialog]').allInnerTexts()).join(' | ').slice(0,700);
