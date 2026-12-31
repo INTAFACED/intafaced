@@ -1,6 +1,4 @@
-const ph = await home('phone'); await ph.page.waitForTimeout(4000);
-print((await ph.page.locator('body').innerText()).slice(0,900));
-await ph.snap('phone-home-before');
-await page.waitForTimeout(500);
-print((await page.locator('a,button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).slice(0,60).join(' | '));
-print(page.url());
+await page.getByText('Test an idea',{exact:false}).last().click(); await page.waitForTimeout(5000);
+print(page.url()); print((await page.locator('body').innerText()).slice(0,2500));
+print(await page.locator('textarea,input').evaluateAll(a=>a.map(e=>[e.tagName,e.placeholder,e.getAttribute('aria-label')])));
+await t.snap('lab');
