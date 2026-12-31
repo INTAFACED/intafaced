@@ -1,6 +1,8 @@
-const S = kit.wait; const seen = []; let cut = 3; const t0 = Date.now();
-await page.route(/embeddedWallet\.(send|open|close|again|maySign)/, async (r) => { const what = r.request().url().match(/embeddedWallet\.(\w+)/)[1]; let why = ''; const a = await r.fetch({ timeout: 20000 }).catch((e) => { why = String(e.message).slice(0, 120); return null; }); seen.push(`${Math.round((Date.now() - t0) / 1000)}s ${what} ${a ? a.status() : why}`); if (what === 'send' && cut-- > 0) return r.abort(); return a ? r.fulfill({ response: a }) : r.abort(); });
+const S = kit.wait; const seen = []; let cut = 2; const t0 = Date.now(); const at = () => Math.round((Date.now() - t0) / 1000) + 's ';
 const has = async () => (await page.getByRole('button').allInnerTexts()).map(x => x.replace(/\s+/g, ' ')).filter(x => /Dollars \$|Moved|arriv/.test(x)).slice(0, 8).join(' | ');
-print(JSON.stringify(await t.back(10).catch((e) => 'said: ' + String(e.message).slice(0, 300)))); print(await has()); await t.snap('lost'); await S(15000); print(seen.join(' | ')); print(await has()); await t.snap('lost-after');
-print(JSON.stringify(await page.evaluate(() => window.__pk)));
-await page.unrouteAll();
+print('before: ' + await has());
+const c = await page.context().newCDPSession(page);
+c.on('Fetch.requestPaused', async (e) => { const what = e.request.url.match(/embeddedWallet\.(\w+)/)?.[1]; seen.push(at() + what + ' ' + e.responseStatusCode); if (what === 'send' && cut-- > 0) { seen.push('(its answer is lost)'); await c.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionReset' }).catch(() => {}); } else await c.send('Fetch.continueRequest', { requestId: e.requestId }).catch(() => {}); });
+await c.send('Fetch.enable', { patterns: ['send', 'open', 'close', 'again', 'maySign'].map((x) => ({ urlPattern: `*embeddedWallet.${x}*`, requestStage: 'Response' })) });
+print(JSON.stringify(await t.back(15).catch((e) => 'said: ' + String(e.message).slice(0, 300)))); await S(3000); await t.snap('lost2'); print(await has()); await S(12000); print(seen.join(' | ')); print('after: ' + await has()); await t.snap('lost2-after');
+await c.send('Fetch.disable');
