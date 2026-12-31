@@ -114,7 +114,7 @@ it('offers an example without trades and answers a short public history before t
     await act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Try an example')!.click());
     expect(el.textContent).toContain('made-up trades');
     expect(el.querySelector('.pd-verdict')).not.toBeNull();
-    await act(async () => el.querySelectorAll('nav button')[1]!.click());
+    await act(async () => el.querySelectorAll<HTMLButtonElement>('nav button')[1]!.click());
     const address = el.querySelector('form input')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(address, '0x' + 'a'.repeat(40));

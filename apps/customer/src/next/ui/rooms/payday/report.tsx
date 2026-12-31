@@ -16,7 +16,7 @@ export function ReviewMoney({ n }: { n: Dec }): JSX.Element {
 }
 function Money({ n }: { n: Dec }): JSX.Element {
   const tiny = cmp(n, '0') !== 0 && cmp(abs(n), '0.01') < 0;
-  return <strong>{useCovered(tiny ? (cmp(n, '0') < 0 ? '−<$0.01' : '<$0.01') : cash(n))}</strong>;
+  return <strong>{useCovered(tiny ? (cmp(n, '0') < 0 ? 'loss under one cent' : 'under one cent') : cash(n))}</strong>;
 }
 
 function Coin({ market }: { market: string }): JSX.Element {
