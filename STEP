@@ -1,10 +1,5 @@
-await t.go('/my/get-paid').catch(()=>page.goto('https://app.local-test.invalid/my/get-paid')); await page.waitForTimeout(5000);
-await page.locator('.gr-sell input').fill('One hour with me 120'); await page.locator('.gr-sell input').press('Enter'); await page.waitForTimeout(5000);
-await page.getByRole('button', { name: '← Get paid' }).click(); await page.waitForTimeout(3000);
-const cls = await page.locator('.gr').first().getAttribute('class');
-await t.snap('gp-calm');
-const d = (await page.locator('.gr').first().innerText()).slice(0,900);
-const ph = await home('phone'); await ph.go('/my/get-paid'); await ph.page.waitForTimeout(4000);
-await ph.snap('gp-calm');
-const wide = await ph.page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
-return { cls, d, phone: (await ph.page.locator('.gr:visible').first().innerText()).slice(0,600), wide };
+await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(9000);
+const pay = (await page.locator('body').innerText()).slice(0,900);
+await page.goto('https://app.local-test.invalid/my/card'); await page.waitForTimeout(9000);
+const card = (await page.locator('body').innerText()).slice(0,1500);
+return { pay, card, btns: JSON.stringify(await kit.pressable(page)).slice(-900) };
