@@ -114,7 +114,7 @@ describe('the owner’s provider signs after the person’s passkey', () => {
   it('says that it only signs for exactly as long as it turns transactions away', async () => {
     const turnsAway = async (deps: Parameters<typeof ownerProviderClient>[0]) => {
       const client = ownerProviderClient(deps);
-      const answer = await client.sendTransaction('x', { chainId: 1, to: '0x', data: '0x', value: '0x0', nonce: 0 });
+      const answer = await client.sendTransaction('x', { chainId: 84532, to: '0x', data: '0x', value: '0x0', nonce: 0 });
       expect(client.signsOnly === true).toBe(!answer.ok && answer.failure === 'unsupported');
       return client.signsOnly === true;
     };
