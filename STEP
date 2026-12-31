@@ -1,26 +1,18 @@
-const [SIZE, COIN, NAME] = ['phone', 'LINK', 'fixed-phone'];
-const me = SIZE === 'laptop' ? t : await open('phone');
-const p = me.page;
-await me.go('/lab');
-let n = 0;
-const said = [];
-await p.route('**/api/**', async (route) => {
-  if (route.request().method() !== 'POST' || !new URL(route.request().url()).pathname.endsWith('/lab/v1/ideas')) return route.fallback();
-  n++;
-  // The third question for the idea meets a sign-in that just ran out, as the front door says it.
-  if (n === 3) { return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'auth.unauthenticated', message: 'sign in first' }) }); }
-  return route.fallback();
-});
-p.on('response', (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/lab/v1/ideas') && said.push(String(r.status())));
-await p.locator('.lab-say textarea').fill(`buy ${COIN} when it falls 5% in a day, sell when it is up 3%, stop at 4%`);
-await p.getByRole('button', { name: 'Read it back to me', exact: true }).click();
-const yes = p.getByRole('button', { name: 'Yes, test this', exact: true });
-await yes.waitFor({ timeout: 90_000 });
-await yes.click();
-const kept = () => Object.keys(localStorage).some((k) => k.endsWith('.lab-going') && localStorage.getItem(k) !== '[]');
-await p.waitForFunction(kept, null, { timeout: 20_000 });
-await p.reload();
-for (let i = 0; i < 40 && n < 5; i++) await kit.wait(1000);
-await kit.wait(1000);
-print(`${NAME}: answers to the question for the idea: ${said.join(' ')}; still kept: ${await p.evaluate(kept)}; the list: ${(await p.locator('body').innerText()).match(/Not tested yet|(?:Your test|One more) is on its way/)?.[0]}`);
-await me.snap(`${NAME}-expired`);
+const ctx = page.context(), url = new URL('/trade/futures', page.url()).href;
+let bad = 0; const say = (what, ok, more = '') => { if (!ok) bad++; print(ok ? 'PASS' : 'FAIL', what, more); };
+const poll = { polling: 100, timeout: 45000 };
+const settle = async (p) => { await p.waitForFunction(() => document.querySelector('.desk.boxes [data-box] .ticket') && document.querySelector('.box:not([hidden]) .chart canvas[tabindex]'), null, poll); await p.waitForTimeout(1500); for (let i = 0; i < 12 && (await p.evaluate(() => !!document.querySelector('.workArea[inert], .ar'))); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(400); } };
+const tab = async () => { const p = await ctx.newPage(); p.on('pageerror', (e) => say('no page error', false, String(e).slice(0, 160))); await p.goto(url, { waitUntil: 'domcontentloaded' }); await settle(p); return p; };
+const box = '.box:not([hidden]) .chart ';
+const kept = (p) => p.evaluate(() => Object.keys(localStorage).filter((x) => x.includes('desk:drawings:') && !x.includes('.visitor.')).flatMap((x) => JSON.parse(localStorage[x]).filter((d) => !d.told).map((d) => Math.round(d.at[0].p))));
+const menu = async (p) => { await p.evaluate((s) => document.querySelector(s).click(), box + 'button[aria-label="Draw"]'); await p.waitForFunction(() => document.querySelector('[popover]:popover-open button'), null, poll); };
+const shows = async (p) => { await menu(p); const n = await p.evaluate(() => Number([...document.querySelectorAll('[popover]:popover-open button')].map((x) => x.innerText.trim()).find((x) => /^Remove all/.test(x))?.match(/\d+/)?.[0] ?? 0)); await p.evaluate(() => document.querySelector('[popover]:popover-open').hidePopover()); return n; };
+const arm = async (p) => { await menu(p); await p.evaluate(() => [...document.querySelectorAll('[popover]:popover-open button')].find((x) => x.innerText.trim() === 'Level').click()); await p.waitForTimeout(200); };
+const press = async (p, part) => { const r = await p.evaluate((s) => { const b = document.querySelector(s).getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; }, box + 'canvas[tabindex]'); await p.mouse.click(r.x + r.w * 0.45, r.y + r.h * part); };
+const level = async (p, part) => { await p.bringToFront(); await arm(p); await press(p, part); await p.waitForTimeout(400); };
+const key = async (p, x) => { await p.bringToFront(); await p.evaluate((s) => document.querySelector(s).focus(), box + 'canvas[tabindex]'); await p.keyboard.press(x); await p.waitForTimeout(400); };
+const A = await tab(); await level(A, 0.3); await A.waitForTimeout(300);
+await A.evaluate(() => { const x = Object.keys(localStorage).find((k) => k.includes('desk:drawings:') && !k.includes('.visitor.')); const all = JSON.parse(localStorage[x]); localStorage[x] = JSON.stringify([...all, { id: 'told', shape: 'line', at: [{ t: 0, p: 1 }, { t: 0, p: 1 }], told: { seen: { d1: 1 }, by: { [all[0].id]: [['d1', 1], ['d1', 1]] } } }]); });
+await A.reload({ waitUntil: 'domcontentloaded' }); await settle(A); say('the version before opens the new list', (await A.evaluate(() => document.querySelectorAll('.box:not([hidden]) .chart canvas').length)) > 0, `menu says ${await shows(A)}`);
+await level(A, 0.6); const raw = await A.evaluate(() => { const x = Object.keys(localStorage).find((k) => k.includes('desk:drawings:') && !k.includes('.visitor.')); return JSON.parse(localStorage[x]).map((d) => [d.shape, !!d.told]); }); say('it draws on, and keeps the note', raw.length === 3 && raw.some((d) => d[1]), JSON.stringify(raw));
+await A.screenshot({ path: 'old.png' }).catch(() => {}); print(bad ? bad + ' FAILED' : 'ALL PASS');
