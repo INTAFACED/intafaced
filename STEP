@@ -1,4 +1,6 @@
-await page.getByRole('button',{name:'New alert'}).click(); await page.waitForTimeout(2000);
-await t.snap('new-alert');
-const form = page.locator('form, [role=dialog]').last();
-return { text: (await page.locator('body').innerText()).split('\n').filter(l=>/alert|price|goes|above|line|indicator|funding|candle|tell|once|time|RSI|Set/i.test(l)).slice(0,30), inputs: await page.locator('input:visible, select:visible').evaluateAll(els=>els.map(e=>[e.tagName,e.getAttribute('aria-label'),e.placeholder,e.value])), p:(await kit.pressable(page)).split(', ').filter(x=>/Price|line|Indicator|Funding|above|below|cross|Set|Draw|Goes|When/i.test(x)).slice(0,30) };
+await page.getByRole('combobox',{name:'What it follows'}).selectOption({label:'Price'}); await page.waitForTimeout(800);
+await page.getByRole('button',{name:'Goes above'}).or(page.getByRole('tab',{name:'Goes above'})).or(page.getByRole('radio',{name:'Goes above'})).first().click();
+await page.getByRole('textbox',{name:/The number|Price|Level/i}).first().fill('180.4567'); await page.waitForTimeout(1000);
+await t.snap('typed-level-form');
+const s=(await page.locator('body').innerText()); const i=s.indexOf('Alerts\n');
+return { form: s.slice(i, i+600), inputs: await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.type,e.getAttribute('aria-label'),e.value,e.checked])) };
