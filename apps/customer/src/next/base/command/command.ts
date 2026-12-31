@@ -667,9 +667,19 @@ export class Command {
   }
 
   // ---- doing
+  /** The rows of now, right before a press takes one. What only stands nearest has to stay there for it, with the moment it came. */
+  private ahead(): void {
+    const { text } = this.s,
+      nearest = this.nearTo === text,
+      since = new Map(this.changed);
+    this.refresh();
+    if (!nearest || this.s.rows.length) return;
+    this.near(text);
+    for (const r of this.s.rows) if (!this.changed.has(r.id) && since.has(r.id)) this.changed.set(r.id, since.get(r.id)!);
+  }
   /** The row changed a moment ago, or is gone: a press that was already on its way doesn't count. For a screen that goes by itself where a row leads. */
   turned(row: Row): boolean {
-    this.refresh();
+    this.ahead();
     const now = this.s.rows.find((r) => r.id === row.id),
       changed = this.changed.get(row.id);
     return !now || !!now.gone || turnedInto(row, now) || (changed !== undefined && this.now() - changed < UNSEEN);
@@ -682,7 +692,7 @@ export class Command {
   run(row: Row | undefined, id?: string): void {
     if (!row || !this.s.open || this.s.step !== 'list' || this.s.working) return;
     // The plug may know more than what was last drawn.
-    this.refresh();
+    this.ahead();
     const now = this.s.rows.find((r) => r.id === row.id);
     if (!now || now.gone) return this.no('It isn’t there any more.');
     const changed = this.changed.get(row.id);
