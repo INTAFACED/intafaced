@@ -1,16 +1,3 @@
-const {spawn}=await import('node:child_process');const fs=await import('node:fs');
-fs.writeFileSync('/tmp/sizes.sh',`set -x
-cd ${process.cwd()}/apps/customer
-one(){ NODE_ENV=production npx vite build --outDir /tmp/out-$1 --emptyOutDir > /tmp/build-$1.log 2>&1; node -e "import('./deployment/first-files.mjs').then(m=>console.log('$1',JSON.stringify(m.firstFiles('/tmp/out-$1'))))" >> /tmp/sizes.txt 2>&1; }
-rm -f /tmp/sizes.txt
-one mine
-git fetch -q --depth 1 origin febab681a70294760696f7e7cf2ab07b71bda6e7
-git diff --name-only FETCH_HEAD HEAD > /tmp/changed.txt
-git checkout -q FETCH_HEAD -- src ../../packages/savings-contract
-rm -f src/next/live/spend/follows.ts
-one base
-git checkout -q HEAD -- src ../../packages/savings-contract
-echo done >> /tmp/sizes.txt
-`);
-spawn('bash',['/tmp/sizes.sh'],{detached:true,stdio:['ignore',fs.openSync('/tmp/sizes.log','w'),fs.openSync('/tmp/sizes.err','w')],env:{...process.env,VITE_DEV:''}}).unref();
-print(fs.readdirSync(process.cwd()+'/apps/customer').join(' '));print(Object.keys(process.env).filter(k=>/VITE|BUILD|MONEY/.test(k)).join(' '));
+const fs=await import('node:fs');const r=f=>{try{return fs.readFileSync(f,'utf8')}catch{return '-'}};
+for(let i=0;i<50;i++){if(/done/.test(r('/tmp/sizes.txt')))break;await page.waitForTimeout(5000);}
+print(r('/tmp/sizes.txt'),r('/tmp/changed.txt'),r('/tmp/build-mine.log').slice(-400),r('/tmp/sizes.err').slice(-500));
