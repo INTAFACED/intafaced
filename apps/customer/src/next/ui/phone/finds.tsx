@@ -417,6 +417,12 @@ export function Finds({
           <p className="words">{typed.hint ?? (typed.loading ? 'Reading…' : `Try “${suggestion}”.`)}</p>
         </>
       )}
+      {/* A press that didn't count says why, also where rows stand. */}
+      {rows.length && typed.hint ? (
+        <p className="words" role="status">
+          {typed.hint}
+        </p>
+      ) : null}
     </>,
     list,
   );

@@ -110,11 +110,11 @@ test('J-home-ia-02 #4 only rooms in this beta can be selected in Home and desk s
     await field.fill('activity');
     await expect(scope.getByRole('option', { name: /Activity/ }).first()).toBeVisible(wait);
     await field.fill('chain');
-    const none = desk ? scope.getByRole('button', { name: 'No matches · Clear search' }) : page.getByText(/I don’t understand that yet/);
-    await expect(none).toBeVisible(wait);
-    await expect(scope.getByRole('option')).toHaveCount(0);
+    // Nothing here is called that, so what is nearest stands there instead of an empty list. The room this beta doesn't have is never among it.
+    await expect(scope.getByText(/^(?:I don’t know that yet\. You can|Closest to that)$/)).toBeVisible(wait);
+    await expect(scope.getByRole('option').first()).toBeVisible(wait);
+    await expect(scope.getByRole('option', { name: /\bchain\b/i })).toHaveCount(0);
     await field.press('Enter');
-    await expect(field).toHaveValue('chain');
     await expect(page).toHaveURL(where);
     await expect(page.getByText('Not in this beta', { exact: true })).toHaveCount(0);
   }
