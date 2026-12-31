@@ -1,6 +1,7 @@
 import type { Look } from './look.js';
 import { dollars, type Card, type Dated, type Somebody, type Visit } from './people.js';
 import type { Story } from './story.js';
+import { at } from './wires.js';
 
 export interface Stage {
   readonly story: Story;
@@ -186,6 +187,17 @@ export const SCENES: Readonly<Record<string, Scene>> = {
       arrives(cleo, 1_300n);
       await waits(5_000);
       await story.starts();
+      // The bank finds it by itself, before anybody reminds it of these people.
+      for (const who of [ada, ben, cleo])
+        await story.stays(
+          `the first money of ${who.name} isn't found`,
+          async () => {
+            const said = await story.at.app(who.id, 'payYourself.summary', { reads: true });
+            const credits = at(said?.data, 'credits');
+            return Array.isArray(credits) && credits.some((one) => who.arrivals.some(({ tx }) => at(one, 'txHash') === tx));
+          },
+          15_000,
+        );
       await story.keeps();
     }, false);
   },
