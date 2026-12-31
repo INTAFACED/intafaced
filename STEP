@@ -1,7 +1,7 @@
-const out = [], got = [];
-page.on('response', async (r) => { try { const s = await r.text(); if (/withdrawable/i.test(s) && /json/.test(r.headers()['content-type'] ?? '')) got.push(r.url().split('?')[0].slice(-80) + ' ' + [...s.matchAll(/.{160}withdrawable.{260}/gis)].slice(0, 2).map((m) => m[0]).join(' ## ')); } catch {} });
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(9000);
-out.push(got.slice(0, 5).join('\n').replaceAll(user, 'U'));
-await t.go('/money'); await page.waitForTimeout(5000); await t.snap('f6-money');
-out.push('money: ' + (await kit.squash(page.locator('.glass, .rm, main').last())).slice(0, 900));
+const out = [];
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,500)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: /Buy 0\.2 ETH|Buy ETH|ETH.*1,500/ }).first().click().catch((e) => out.push('no order row ' + String(e.message).slice(0, 200)));
+await page.waitForTimeout(2000); await t.snap('f7-order');
+out.push('press: ' + JSON.stringify(await kit.pressable(page)).slice(0, 2600));
 return out.join('\n');
