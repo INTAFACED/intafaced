@@ -1,5 +1,6 @@
 t = await home('phone'); const p = t.page;
-await t.go('/money'); await p.waitForTimeout(12000);
-await p.getByText('1 more',{exact:true}).first().click(); await p.waitForTimeout(2500);
-await t.snap('money-more');
-const b=await p.locator('body').innerText(); print((b.match(/Your[^\n]*stays behind[^\n]*/g)||[]).join('\n'));
+try { print('REVIEW', await t.out(8400, { send: false })); } catch(e) { print('OVER', e.message.slice(0,900)); }
+await t.snap('out-over');
+await p.goto(new URL('/my/pay', p.url()).href); await p.waitForTimeout(15000);
+await t.snap('pay');
+print((await p.locator('body').innerText()).slice(0,500));
