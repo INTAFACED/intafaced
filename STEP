@@ -1,17 +1,1 @@
-const msg=await t.askAssistant({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"prepare_run","arguments":{"maxOpen":"200","maxLeverage":"1","dailyLoss":"5","totalLoss":"15","ordersPerMinute":1,"until":"2026-12-31T04:42:24.554Z"}}});print('ANSWER '+JSON.stringify(msg.result));await page.waitForTimeout(5500);await t.snap('06-review');const card=page.locator('.ai-job');
-const lines=await card.innerText();
-if(!['$200','$50','2%','$5','$15','1×','BTC','20 / 50','1 orders a minute'].every(x=>lines.includes(x)))throw Error('Unexpected terms');
-const hold=async label=>{
- const b=page.getByRole('button',{name:label});
- await b.scrollIntoViewIfNeeded({timeout:6000});
- await b.click({delay:1000,timeout:7000});
- await page.waitForTimeout(2200);
-};
-await page.getByRole('button',{name:/Hold to start this version/}).scrollIntoViewIfNeeded({timeout:7500});
-await t.snap('07-terms');
-await hold(/Hold to start this version/);
-await t.snap('08-warning');
-if(await page.getByRole('button',{name:/Hold to accept and start/}).isVisible())await hold(/Hold to accept and start/);
-await page.waitForTimeout(4800);
-await t.snap('09-start');
-print((await card.innerText()).slice(-660));
+const msg=await t.askAssistant({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"prepare_payment","arguments":{"amount":"8","asset":"USDC","handle":"local_group"}}});print('ANSWER '+JSON.stringify(msg.result));
