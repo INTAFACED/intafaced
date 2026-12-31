@@ -58,6 +58,12 @@ const total = (all: readonly { value: number | null }[]): number | null =>
 export const sampleShare = (sample: number, piece: Dec, whole: Dec): number | null =>
   isZero(whole) ? (sample === 0 ? 0 : null) : (sample * toPixel(piece)) / toPixel(whole);
 
+/** What a move brings to the dollars of one place: the trades and what is sold to trading, and what the ideas hold to the ideas. */
+export function comesTo(where: string, { trades, byIdeas, own }: Pick<If, 'trades' | 'byIdeas' | 'own'>): number {
+  if (where === 'ideas') return byIdeas;
+  return where === 'trading' ? trades + own.reduce((n, x) => n + toPixel(x.cash), 0) : 0;
+}
+
 /**
  * The dollars in trading at a moment of the past: what is left of the total of that moment once everything else is taken out, so that the rows add up to
  * it. The exchange records the trading account at other moments than the total, and for a new account later (#18908). Where its own record says something
@@ -362,7 +368,7 @@ export class Times {
           was + this.lots.reduce((n, x) => (x.at > m.t ? n + x.paid : n), 0) - this.came.reduce((n, x) => (x.t > m.t ? n + x.v : n), 0),
         );
       }
-      return v + (where === 'trading' ? (this.ahead?.trades ?? 0) + (this.ahead?.own ?? []).reduce((n, x) => n + toPixel(x.cash), 0) : 0);
+      return v + (this.ahead ? comesTo(where, this.ahead) : 0);
     });
   }
   /** Everything they had then beside the dollars in trading. Null: a piece isn't known, or a coin was there that they have no more and no row names. */

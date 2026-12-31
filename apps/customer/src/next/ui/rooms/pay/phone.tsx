@@ -50,7 +50,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   if (kind === 'invoice' && id)
     return (
       <Pane className="py-main" label="Pay an invoice">
-        <Invoice key={id} engine={engine} id={id} back={() => to('')} />
+        <Invoice key={id} activity={() => open({ k: 'activity' }, -1)} engine={engine} id={id} back={() => to('')} />
       </Pane>
     );
   if (kind === 'bill' && id)
@@ -112,7 +112,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
           <div className="ttl">
             <h2>Also between people</h2>
           </div>
-          <Ways begins={begins} bank={engine.bank} invoice={() => to('invoice/new')} />
+          <Ways begins={begins} bank={engine.bank} invoice={(invoiceId) => to('invoice/' + invoiceId)} />
         </Pane>
       ) : null}
     </div>

@@ -26,6 +26,17 @@ fn unavailable() -> Refusal {
         "The test bank couldn’t confirm this. Check the original transfer before trying again.",
     )
 }
+fn short_of_money(free: service_kit::money::Amount) -> Refusal {
+    let cents = free.scaled() / orders::CENT;
+    refuse(
+        "bank.partner_insufficient_funds",
+        format!(
+            "You have ${}.{:02} free. Nothing was sent.",
+            cents / 100,
+            cents % 100
+        ),
+    )
+}
 fn invalid() -> Refusal {
     refuse(
         "bank.validation_failed",
@@ -177,6 +188,13 @@ impl Bank {
                 Json::str(service_kit::money::format_amount(bank.day_room(user, now)?)),
             ),
         ]);
+        let free = bank.free_now(&crate::partner::AccountRef::main(user, "USDC"), now)?;
+        let missing = i128::from(cents) - free.scaled() / orders::CENT;
+        if missing > 0
+            && let Json::Object(fields) = &mut preview
+        {
+            fields.push(("missing".to_owned(), Json::str(missing.to_string())));
+        }
         if let Some(at) = wait
             && let Json::Object(fields) = &mut preview
         {
@@ -285,17 +303,25 @@ impl Bank {
             return Err(invalid());
         }
         let now = d.now().0;
-        if (source == "new" || named)
-            && first <= now + DAY
+        // A mandatory day-long wait on a large existing rent means
+        // the bank cannot send it in this first day.
+        let amount = service_kit::money::Amount::from_scaled(i128::from(debit) * orders::CENT);
+        let delayed_rent = source == "bill"
+            && !named
+            && amount
+                > service_kit::money::parse_amount(crate::partner::DAILY_SEND)
+                    .map_err(Refusal::Other)?
+            && price
+                .get("preview")
+                .and_then(|p| p.get("leavesMs"))
+                .is_some();
+        if first <= now + DAY
+            && !delayed_rent
             && let Err(full) =
                 d.t.custody
                     .bank_for(user)
                     .ok_or_else(unavailable)?
-                    .fits_now(
-                        user,
-                        service_kit::money::Amount::from_scaled(i128::from(debit) * orders::CENT),
-                        d.now(),
-                    )
+                    .fits_now(user, amount, d.now())
         {
             // Asked again for what is written already, it gets the answer to that. Otherwise nothing is written down.
             let written = with(d.store(), |c| {
@@ -313,6 +339,16 @@ impl Bank {
             if (now - 300000..=now + 366 * DAY).contains(&first) && (!named || first > now) {
                 let created=tx.execute("INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source,bill_label) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,$6,$7::bigint::smallint,$8,$9,NULLIF($10,'')) ON CONFLICT DO NOTHING",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&first,&source,&label]).map_err(|e|pg(&e))?;
                 if created == 1 {
+                    // Do this only for a new instruction. Replaying an accepted
+                    // payment must still return its receipt after the debit.
+                    if source == "new" && orders::immediate(first, now) {
+                        let bank = d.t.custody.bank_for(user).ok_or_else(unavailable)?;
+                        let free = bank
+                            .free_now(&crate::partner::AccountRef::main(user, "USDC"), d.now())?;
+                        if free < amount {
+                            return Err(short_of_money(free));
+                        }
+                    }
                     if named {
                         let scope = format!("dated-bill:{user}:{first}");
                         tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&scope])
@@ -346,13 +382,22 @@ impl Bank {
                         );
                         tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&scope])
                             .map_err(|e| pg(&e))?;
-                        let prior=tx.query_opt("SELECT o.id::text FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
-                            JOIN bank.dated_bills b ON b.id=o.id
+                        // Match the phone's order. A nearby payment still counts
+                        // when its confirmed successor falls outside the minute.
+                        let prior=tx.query_opt("WITH RECURSIVE nearby AS (
+                            SELECT o.id FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
                             WHERE p.user_id=$1 AND p.payee=$2::text::uuid AND p.minor=$3
                             AND o.due_ms BETWEEN $4::bigint - 60000 AND $4::bigint + 60000
                             AND o.stage NOT IN ('cancelled','returned','stopped')
-                            AND NOT EXISTS (SELECT 1 FROM bank.bank_orders r WHERE r.repeated_from=o.id AND r.stage NOT IN ('cancelled','returned','stopped'))
-                            ORDER BY b.set_up_at DESC,o.id DESC LIMIT 1", &[&user,&payee,&minor,&due]).map_err(|e|pg(&e))?
+                            ORDER BY o.due_ms DESC,o.id LIMIT 1
+                        ), chain(id) AS (
+                            SELECT id FROM nearby UNION
+                            SELECT r.id FROM bank.bank_orders r JOIN chain c ON r.repeated_from=c.id
+                            WHERE r.stage NOT IN ('cancelled','returned','stopped')
+                        )
+                        SELECT c.id::text FROM chain c WHERE NOT EXISTS (
+                            SELECT 1 FROM bank.bank_orders r WHERE r.repeated_from=c.id
+                            AND r.stage NOT IN ('cancelled','returned','stopped'))", &[&user,&payee,&minor,&due]).map_err(|e|pg(&e))?
                             .map(|row|row.get::<_,String>(0));
                         let confirmed = if n == 0 { v("previousPayment") } else { "" };
                         if prior.as_deref().unwrap_or_default() != confirmed {
