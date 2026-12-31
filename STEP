@@ -1,8 +1,6 @@
-const look = async (n) => { print(n + ': ' + (await page.locator('main, body').first().innerText()).replace(/\s+/g, ' ').slice(-900)); await t.snap(n); };
-await page.getByRole('button', { name: 'By link' }).first().click();
-await page.waitForTimeout(500);
-print(await page.locator('input:visible').evaluateAll((a) => a.map((x) => [x.placeholder, x.inputMode, x.value, x.ariaLabel].join('/'))));
-await page.locator('input[placeholder="0"]:visible').first().fill('5');
-await page.waitForTimeout(800);
-print(await page.locator('button:visible').evaluateAll((a) => a.map((x) => x.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(-14)));
-await look('link1');
+page.on('response', async (r) => { if (/people-pay/.test(r.url()) && r.request().method() === 'POST') print(r.status() + ' ' + new URL(r.url()).pathname.replace(/[0-9a-f-]{36}|[A-Za-z0-9_-]{20,}/g, ':id') + ' ' + (r.status() === 200 ? '' : (await r.text()).slice(0, 300))); });
+const tail = async (n) => { print(n + ': ' + (await page.locator('body').innerText()).replace(/\s+/g, ' ').replace(/^.*free by name/, '').slice(0, 1200)); await t.snap(n); };
+await page.getByRole('button', { name: /^Review/ }).last().click();
+await page.waitForTimeout(3000);
+await tail('link2');
+print(await page.locator('button:visible').evaluateAll((a) => a.map((x) => x.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(-10)));
