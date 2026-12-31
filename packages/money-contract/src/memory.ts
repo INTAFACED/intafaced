@@ -13,7 +13,6 @@ import {
   receiptOf,
   takeElsewhere,
   unseenPurse,
-  usedOf,
   wardOf,
   withDay,
   type Elsewhere,
@@ -217,7 +216,7 @@ export class MemoryMoney {
   }
   private allows(userId: string) {
     const { said, counted, limit } = this.day(userId);
-    return { off: said.offSince !== null, day: limit, used: usedOf(counted) };
+    return { off: said.offSince !== null, day: limit, counted, now: this.ms };
   }
   private say(userId: string, change: (said: Said) => Said): void {
     this.said.set(userId, change(this.said.get(userId) ?? NOTHING_SAID));
@@ -274,7 +273,10 @@ export class MemoryMoney {
       },
       read: async ({ userId }) => {
         const { counted, limit } = this.day(userId);
-        return this.answered({ day: leftIn(limit, counted), bill: leftIn(this.most.bills, billsOf(this.beside(userId), this.ms)) });
+        return this.answered({
+          day: leftIn(limit, counted, this.ms),
+          bill: leftIn(this.most.bills, billsOf(this.beside(userId), this.ms), this.ms),
+        });
       },
       back: async ({ userId, key, amount }) => {
         const back = toUnits(amount);
@@ -362,7 +364,7 @@ export class MemoryMoney {
         if (!this.isTheirs({ userId, wallet })) throw new Error('money.other_owner');
         const held = [...this.held.values()].some((one) => one.wallet === wallet);
         const { counted, limit } = this.day(userId);
-        const day = leftIn(limit, counted);
+        const day = leftIn(limit, counted, this.ms);
         const mine = this.all().filter((one) => one.wallet === wallet);
         return this.sees && !held ? purseOf(mine, this.seen(wallet), day) : unseenPurse(day);
       },
