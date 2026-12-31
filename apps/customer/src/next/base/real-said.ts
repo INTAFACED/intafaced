@@ -3,7 +3,7 @@
  * `tradeResults`, so it is the one that Results shows, and every part says which trades it is made of.
  */
 import type { Dec } from '../plug.ts';
-import type { RealTrade } from '../plug/real-trades.ts';
+import type { RealPast, RealTrade } from '../plug/real-trades.ts';
 import { add, abs, cmp, div, isZero, mul, neg, sub } from './dec.ts';
 import { money, percent } from './format.ts';
 import { counted } from './results-said.ts';
@@ -194,4 +194,35 @@ export function findingsOf(trades: readonly RealTrade[], funded: boolean): Findi
       parts: [{ words: `You held losing trades for ${span(r.heldLost)} on average, and winners for ${span(r.heldWon)}.` }],
     });
   return found.filter((one) => one !== null);
+}
+
+/** From when on none is missing, and why not from earlier. `day` writes a day as the screen does. */
+export function sinceOf({ from, coming, olderUnread }: RealPast, day: (at: number) => string): string {
+  if (from === null) return '';
+  const why =
+    coming === 'older'
+      ? ''
+      : olderUnread
+        ? '. There are older trades, and they couldn’t be read right now'
+        : ', the oldest trade the exchange lists';
+  return `Since ${day(from)}${why}`;
+}
+/** What stands in no sum. What is still on its way stands first. */
+export function besideOf({ coming, cut, open, apart, fundingApart, coinFills }: RealPast): string[] {
+  const signed = (v: Dec): string => `${up(v) ? '+' : '−'}${cash(v)}`;
+  return [
+    coming === 'older' ? 'Older trades are still being read' : '',
+    fundingApart !== null
+      ? ''
+      : coming
+        ? 'After fees. Funding is still being read'
+        : 'After fees. Funding couldn’t be read, so it is in no figure',
+    open ? `${counted(open, 'trade')} still open` : '',
+    cut
+      ? `${counted(cut, 'trade')} began before that list or paid a fee that isn’t in dollars, so ${cut === 1 ? 'it isn’t' : 'they aren’t'} counted`
+      : '',
+    (open || cut) && !isZero(apart) ? `Their fills so far: ${signed(apart)}` : '',
+    fundingApart !== null && !isZero(fundingApart) ? `${signed(fundingApart)} funding belongs to no single trade` : '',
+    coinFills ? `${counted(coinFills, 'time')} a coin itself was bought or sold, not counted` : '',
+  ].filter(Boolean);
 }

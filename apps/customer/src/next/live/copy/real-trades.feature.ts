@@ -14,6 +14,8 @@ export default {
   changes: [],
   code: [
     'apps/customer/src/next/ui/desk/parts/RealTrades.tsx#RealTrades',
+    'apps/customer/src/next/ui/phone/real.tsx#Real',
+    'apps/customer/src/next/base/use-real.ts#useReal',
     'apps/customer/src/next/base/real-said.ts#findingsOf',
     'apps/customer/src/next/live/copy/real-trades.ts#createRealTrades',
     'apps/customer/src/next/plug/real-trades.ts#RealTrades',

@@ -3,14 +3,15 @@
  * lost it. A window of its own over a locked desk, with an engine that has nothing of their account here, so nothing can be sent from it and nothing of
  * it is taken for theirs. Results are the ones of Results, and every figure opens its trades.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { cmp } from '../../../base/dec';
 import { age } from '../../../base/format';
 import { still } from '../../../base/known';
-import { costsOf, findingsOf, type Behind, type Finding } from '../../../base/real-said';
+import { besideOf, costsOf, findingsOf, sinceOf, type Behind, type Finding } from '../../../base/real-said';
+import { REAL_ASKS, shortOf, useReal } from '../../../base/use-real';
 import { counted } from '../../../base/results-said';
 import { tradeResults } from '../../../base/trade-results';
-import type { RealNow, RealPast, RealTrade, RealTrades as Real } from '../../../plug/real-trades';
+import type { RealPast, RealTrade, RealTrades as Real } from '../../../plug/real-trades';
 import { Window } from '../card';
 import {
   Engine,
@@ -35,27 +36,16 @@ import { PickBar, Results, usePick } from './Results';
 import './real-trades.css';
 
 const TITLE = 'Your real trades';
-const NONE: RealNow = { at: 'none' };
-const shortOf = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`;
-
 export function RealTrades({ real }: { real: Real }) {
   const { popup } = useShell(),
-    known = useFeed(real.last),
-    last = val(known) ?? '',
-    now = val(useFeed(real.now)) ?? NONE,
-    [typed, type] = useState<string | null>(null),
-    address = typed ?? last;
-  // The one they looked at last is read again by itself. Whoever looked a moment ago finds it as it stood.
-  useEffect(() => {
-    if (last && now.at === 'none' && typed === null) real.read(last);
-  }, [last, now.at, typed, real]);
+    { now, address, type, pasted, read, forget } = useReal(usePlug(), real, true);
   return (
     <Window title={TITLE} kind={now.at === 'here' ? 'realTrades told' : 'realTrades'} close={() => popup(null)}>
       <form
         className="realAsk"
         onSubmit={(e) => {
           e.preventDefault();
-          if (address.trim()) real.read(address);
+          read();
         }}
       >
         <label className="field">
@@ -70,26 +60,15 @@ export function RealTrades({ real }: { real: Real }) {
             onChange={(e) => type(e.target.value)}
             onPaste={(e) => {
               // A whole address needs no second press.
-              const pasted = e.clipboardData.getData('text').trim();
-              if (!/^0x[0-9a-f]{40}$/i.test(pasted)) return;
-              e.preventDefault();
-              type(pasted);
-              real.read(pasted);
+              if (pasted(e.clipboardData.getData('text'))) e.preventDefault();
             }}
           />
         </label>
         <button className="primary" disabled={!address.trim() || now.at === 'reading'}>
           {now.at === 'reading' ? 'Reading…' : 'Show my trades'}
         </button>
-        {last ? (
-          <button
-            type="button"
-            className="minor"
-            onClick={() => {
-              real.forget();
-              type('');
-            }}
-          >
+        {forget ? (
+          <button type="button" className="minor" onClick={forget}>
             Forget it
           </button>
         ) : null}
@@ -105,14 +84,7 @@ export function RealTrades({ real }: { real: Real }) {
             <>
               <p>It has other accounts:</p>
               {now.others.map((one) => (
-                <button
-                  className="spread"
-                  key={one.address}
-                  onClick={() => {
-                    type(one.address);
-                    real.read(one.address);
-                  }}
-                >
+                <button className="spread" key={one.address} onClick={() => read(one.address)}>
                   {one.name} <small className="muted">{shortOf(one.address)}</small>
                 </button>
               ))}
@@ -120,11 +92,7 @@ export function RealTrades({ real }: { real: Real }) {
           ) : null}
         </div>
       ) : (
-        <p className="muted">
-          See what made you money and what lost it. The public address is enough: no key, no signature, and nothing can be traded from here.
-          Our server reads what is public there and keeps it with the address for a quarter of an hour, for you alone. This browser
-          remembers the address until you press “Forget it” or sign out.
-        </p>
+        <p className="muted">{REAL_ASKS}</p>
       )}
     </Window>
   );
@@ -148,7 +116,7 @@ const SORTS = ['Newest first', 'Worst first', 'Best first'] as const;
 type Sort = (typeof SORTS)[number];
 
 function Told({ past }: { past: RealPast }) {
-  const { address, byKey, trades, from, coming, cut, open, apart, fundingApart, coinFills, olderUnread } = past,
+  const { address, byKey, trades, coming, fundingApart } = past,
     [tab, turn] = useState<(typeof TABS)[number]>('Results'),
     [sort, order] = useState<Sort>('Newest first'),
     [, choose] = useStored<object>('results', {}),
@@ -161,35 +129,13 @@ function Told({ past }: { past: RealPast }) {
     order(worst ? 'Worst first' : 'Newest first');
     turn('Trades');
   };
-  const oldest =
-      coming === 'older'
-        ? ''
-        : olderUnread
-          ? '. There are older trades, and they couldn’t be read right now'
-          : ', the oldest trade the exchange lists',
-    since = from === null ? '' : `Since ${day(from)}${oldest}`,
-    missing =
-      coming === 'funding'
-        ? 'After fees. Funding is still being read'
-        : funded
-          ? ''
-          : 'After fees. Funding couldn’t be read, so it is in no figure';
-  const beside = [
-    coming === 'older' && 'Older trades are still being read',
-    missing,
-    open && `${counted(open, 'trade')} still open`,
-    cut &&
-      `${counted(cut, 'trade')} began before that list or paid a fee that isn’t in dollars, so ${cut === 1 ? 'it isn’t' : 'they aren’t'} counted`,
-    (open || cut) && cmp(apart, '0') !== 0 && `Their fills so far: ${cash(apart, true)}`,
-    fundingApart !== null && cmp(fundingApart, '0') !== 0 && `${cash(fundingApart, true)} funding belongs to no single trade`,
-    coinFills && `${counted(coinFills, 'time')} a coin itself was bought or sold, not counted`,
-  ].filter((one) => typeof one === 'string' && one !== '');
+  const beside = besideOf(past);
   return (
     <>
       <p className="realWho" title={address}>
         <b>Public account {shortOf(address)}</b> <span>Look only</span>
         {byKey ? <span className="muted">What you pasted is its trading key</span> : null}
-        <span className="muted">{since}</span>
+        <span className="muted">{sinceOf(past, day)}</span>
       </p>
       {says.length ? (
         <div className="realSays" aria-live="polite">
