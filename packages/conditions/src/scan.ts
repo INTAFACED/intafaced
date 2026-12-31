@@ -54,9 +54,10 @@ export const sinceOf = (now: Time, span: Span): Time => Math.round((now - span *
 
 /** The last price before `at`. Only where a later candle proves that the hour before it is over: our service reads each market every 5 to 30 minutes. */
 export function closeBefore(bars: readonly Candle[] | undefined, at: Time): number | null {
-  if (!bars?.length || bars.at(-1)!.t < at) return null;
-  for (let i = bars.length - 1; i >= 0; i--) if (bars[i]!.t < at) return bars[i]!.c > 0 ? bars[i]!.c : null;
-  return null;
+  const newest = bars?.at(-1);
+  if (!bars || !newest || newest.t < at) return null;
+  const c = bars.findLast((bar) => bar.t < at)?.c;
+  return c !== undefined && c > 0 ? c : null;
 }
 
 interface Closed {
@@ -74,8 +75,10 @@ export function closedHours(bars: readonly Candle[] | undefined, now: Time): Clo
   const known = samples.get(bars);
   if (known?.end === end) return known;
   const last = bars.length - 2;
+  const timeOf = (i: number): Time => bars[i]?.t ?? NaN,
+    closeOf = (i: number): number => bars[i]?.c ?? NaN;
   let first = last + 1;
-  while (first > 0 && bars[first - 1]!.t === bars[first]!.t - HOUR) first--;
+  while (first > 0 && timeOf(first - 1) === timeOf(first) - HOUR) first--;
   const count = last - first + 1;
   const current = bars[last]?.v,
     previous = bars[last - 1]?.v;
@@ -91,15 +94,15 @@ export function closedHours(bars: readonly Candle[] | undefined, now: Time): Clo
       : null;
   // A missing close breaks the price series, independently of the two volume readings.
   let start = last + 1;
-  while (start > first && bars[start - 1]!.c > 0 && Number.isFinite(bars[start - 1]!.c)) start--;
+  while (start > first && closeOf(start - 1) > 0 && Number.isFinite(closeOf(start - 1))) start--;
   const n = last - start + 1;
-  const move = n >= 5 ? bars[last]!.c / bars[last - 4]!.c : NaN;
+  const move = n >= 5 ? closeOf(last) / closeOf(last - 4) : NaN;
   const value =
     n >= 15
-      ? rsi(
+      ? (rsi(
           Float64Array.from(bars.slice(start, last + 1), (bar) => bar.c),
           14,
-        ).at(-1)!
+        ).at(-1) ?? NaN)
       : NaN;
   const result: Closed = {
     end,
@@ -107,7 +110,7 @@ export function closedHours(bars: readonly Candle[] | undefined, now: Time): Clo
     move4h: Number.isFinite(move) && move > 0 ? move : null,
     // Wilder's divisions can put an exact 40 one binary step below the cut. Keep sub-display precision for strict rules.
     rsi: Number.isFinite(value) ? Number(value.toFixed(12)) : null,
-    rsiFrom: n >= 15 ? bars[start]!.t + HOUR : null,
+    rsiFrom: n >= 15 ? timeOf(start) + HOUR : null,
   };
   samples.set(bars, result);
   return result;
@@ -124,12 +127,13 @@ export interface Turnover {
 const FEWEST_HOURS = 12;
 /** The last full hour against the mean hour of the day before it, in the market's own coins. An hour without a candle is one in which nobody traded. */
 export function turnoverOf(bars: readonly Candle[] | undefined, now: Time): Turnover | null {
-  if (!bars?.length) return null;
+  const [oldest, newest] = [bars?.[0], bars?.at(-1)];
+  if (!bars || !oldest || !newest) return null;
   const last = Math.floor(now / HOUR) * HOUR - HOUR,
     // the newest candle can still be running, or was when it was read
-    hour = Math.min(last, bars.at(-1)!.t - HOUR);
+    hour = Math.min(last, newest.t - HOUR);
   if (hour < last - HOUR) return null;
-  const from = Math.max(bars[0]!.t, hour - (DAY_HOURS - 1) * HOUR),
+  const from = Math.max(oldest.t, hour - (DAY_HOURS - 1) * HOUR),
     of = Math.round((hour - from) / HOUR);
   if (of < FEWEST_HOURS) return null;
   let usual = 0,
