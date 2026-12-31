@@ -1,4 +1,8 @@
-await page.setViewportSize({width:390,height:844}); await page.waitForTimeout(3000); await t.snap('phone-ai');
-const a=await page.evaluate(()=>document.body.innerText);
-await page.getByRole('button',{name:'Look at the group'}).click(); await page.waitForTimeout(5000); await t.snap('phone-review-same');
-return page.url().replace(/\?.*/,'')+'\nbefore: '+a.slice(0,300)+'\nafter: '+(await page.evaluate(()=>document.body.innerText)).slice(0,300);
+await page.getByRole('button',{name:/Back/}).first().click(); await page.waitForTimeout(1500);
+await t.go('/money'); await page.waitForTimeout(4000); await t.snap('phone-money-resumed');
+const m=(await page.evaluate(()=>document.body.innerText)).slice(0,600);
+await page.getByRole('button',{name:/^Get paid/}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/Trading group/}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Another price'}).click(); await page.waitForTimeout(2000);
+await page.getByRole('textbox').filter({visible:true}).last().fill('55'); await page.getByRole('button',{name:'Change the price'}).click(); await page.waitForTimeout(4000);
+return m+'\n=== '+(await page.evaluate(()=>document.body.innerText)).slice(0,200)+'\n'+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(-300);
