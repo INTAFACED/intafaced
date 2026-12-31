@@ -4037,26 +4037,67 @@
       ],
       "catchall": "strict"
     },
-    { "t": "enum", "values": ["reserve", "cancel"] },
+    {
+      "t": "enum",
+      "values": ["reserve", "cancel"]
+    },
     {
       "t": "string",
       "checks": [
-        { "k": "min_length", "n": 1 },
-        { "k": "max_length", "n": 36 }
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 36
+        }
       ]
     },
     {
       "t": "string",
       "checks": [
-        { "k": "min_length", "n": 1 },
-        { "k": "max_length", "n": 60 }
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 60
+        }
       ]
     },
     {
       "t": "string",
       "checks": [
-        { "k": "min_length", "n": 1 },
-        { "k": "max_length", "n": 40 }
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 40
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["perAuthorizationLimit", 27],
+        ["purpose", 473],
+        ["onlyMerchant", 475],
+        ["onlyCategory", 477]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["cardId", 3],
+        ["perAuthorizationLimit", 27],
+        ["purpose", 472],
+        ["onlyMerchant", 475],
+        ["onlyCategory", 477],
+        ["previous", 490]
       ]
     }
   ],
@@ -4163,6 +4204,7 @@
     "ramps.partnerSend.start": 455,
     "cards.bill": 482,
     "cards.openBill": 483,
-    "cards.payBill": 484
+    "cards.payBill": 484,
+    "cards.changeLimits": 491
   }
 }

@@ -192,6 +192,8 @@ const part_bank_cards_2_procedures: readonly ProcedureRecord[] = [
   m_bank_cards_2_procedures.BANK_CARDS_OPEN_BILL,
   m_bank_cards_2_procedures.BANK_CARDS_BILL,
   m_bank_cards_2_procedures.BANK_CARDS_PAY_BILL,
+  m_bank_cards_2_procedures.BANK_CARDS_CHANGE_LIMITS,
+  m_bank_cards_2_procedures.BANK_CARDS_TILL_READY,
 ];
 
 const part_bank_cards_procedures: readonly ProcedureRecord[] = [
