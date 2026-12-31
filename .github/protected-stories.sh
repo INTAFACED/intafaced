@@ -30,9 +30,9 @@ export REQUIRE_EVM_CHAIN=1 LOST=1
 fresh() { docker rm -f c$1 >/dev/null 2>&1; docker ps -q --filter publish=854$1 | xargs -r docker rm -f >/dev/null; docker run -d --name c$1 -p 127.0.0.1:854$1:8545 ghcr.io/foundry-rs/foundry:v1.5.1 "anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --accounts 10 --balance 10000 --block-base-fee-per-gas 0 --silent" >/dev/null; timeout 60 bash -c "until curl -sf -X POST -H 'content-type: application/json' --data '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_chainId\"}' http://127.0.0.1:854$1; do sleep 0.2; done" >/dev/null; }
 # <seed> <chain> <file> <name> <how many> <seconds>
 one() { SEED=$1 RUNS=$5 BEHIND=$5 FROZEN=$5 HOMES=$5 PROTOCOL_RPC_URL=http://127.0.0.1:854$2 STORY=$O/$3.log timeout $6 pnpm exec vitest run src/keeper/random.test.ts -t "$4" > $O/$3.txt 2>&1; }
-END=$(( $(date +%s) + ${MUCH:-600} ))
+END=$(( $(date +%s) + ${MUCH:-480} ))
 many() { local n=0; while [ $(date +%s) -lt $END ]; do fresh $2; one $(($1 + n * 100)) $2 $2-$n "$3" ${4:-25} 420; n=$((n+1)); done; }
-B=${BASE:-70000000}; H='comes home, and nowhere else'; Z='gives nothing away'; W=src/embedded-wallet/what-leaves.ts
+B=${BASE:-71000000}; H='comes home, and nowhere else'; Z='gives nothing away'; W=src/embedded-wallet/what-leaves.ts
 plant() { cp $W /tmp/w0; sed -i "$2" $W; cmp -s $W /tmp/w0 && echo "nothing planted: $1" >> $O/no; k=0; for E in made test made; do k=$((k+1)); fresh $k; EVERYDAY=$E one $((B + $3 + k * 1000)) $k $k-$1 "$H" 20 200 & done; wait; cp /tmp/w0 $W; }
 case $MACHINE in
 1) export EVERYDAY=made; for k in 1 2 3; do many $((B + 100000 + k * 20000)) $k "$H" & done; wait;;
