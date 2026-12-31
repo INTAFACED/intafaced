@@ -1,0 +1,6 @@
+const t = await home('laptop');
+const ask = (p) => t.page.evaluate(async (p) => { const r = await fetch(p, { headers: { accept: 'application/json' } }); return [r.status, (await r.text()).slice(0, 700)]; }, p);
+console.log('rooms', JSON.stringify(await ask('/api/rooms')));
+await t.go('/money');
+await t.snap('money');
+console.log(await t.page.evaluate(() => document.querySelector('main')?.innerText.slice(0, 1500)));
