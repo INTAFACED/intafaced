@@ -1,3 +1,1 @@
-console.log(page.url());
-console.log((await page.locator('body').innerText()).slice(0,2500));
-await t.snap('ask2');
+return 'hello ' + page.url()
