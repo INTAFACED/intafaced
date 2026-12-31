@@ -1,15 +1,9 @@
-const { ok } = { ok: true };
-const press = async (p, size) => {
-  await p.goto(new URL('/notifications', page.url()).href);
-  const line = p.getByText(/has stopped trading/).first();
-  await line.waitFor({ timeout: 30000 });
-  print(size, 'message:', (await line.locator('xpath=ancestor::button[1]').innerText()).replace(/\n/g, ' / '));
-  await line.click();
-  await p.getByText('It is over').first().waitFor({ timeout: 15000 }).catch(() => {});
-  const u = new URL(p.url());
-  print(size, 'opens:', u.pathname + u.search, 'idea shown:', await p.getByText('It is over').first().isVisible().catch(() => false));
-};
-await press(page, 'laptop');
-await t.snap('pressed-laptop');
-await page.goBack(); await page.waitForTimeout(2500);
-print('back goes to', new URL(page.url()).pathname, 'messages again:', (await page.getByText(/has stopped trading/).count()) > 0);
+const p = await home('phone');
+const q = p.page ?? page;
+await q.goto(new URL('/notifications', q.url()).href);
+const line = q.getByText(/has stopped trading/).first();
+await line.waitFor({ timeout: 25000 });
+await line.click();
+await q.getByText('It is over').first().waitFor({ timeout: 12000 }).catch(() => {});
+print('phone', q.viewportSize(), 'opens:', new URL(q.url()).pathname + new URL(q.url()).search, 'idea shown:', await q.getByText('It is over').first().isVisible().catch(() => false));
+await p.snap('pressed-phone');
