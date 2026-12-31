@@ -466,7 +466,7 @@ impl BankDoor {
             Slice::Cards
                 if matches!(
                     ctx.call.path,
-                    "cards.bill" | "cards.openBill" | "cards.payBill"
+                    "cards.bill" | "cards.openBill" | "cards.payBill" | "cards.sample"
                 ) =>
             {
                 self.cards_deps(ctx.now, |d| {
