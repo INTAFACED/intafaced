@@ -1,4 +1,20 @@
-await page.context().grantPermissions(['notifications'], {origin:'https://app.local-test.invalid'}).catch(e=>e.message);
-const before = await page.evaluate(()=>({p: typeof Notification!=='undefined'?Notification.permission:'none', sw: !!navigator.serviceWorker, pm: 'PushManager' in window}));
-let phone=null; try { phone = kit.phone().slice(-5); } catch(e) { phone=e.message; }
-return {before, phone};
+await page.addInitScript(()=>{
+  try {
+    Object.defineProperty(Notification,'permission',{get:()=>'granted',configurable:true});
+    Notification.requestPermission=async()=> 'granted';
+    let sub=null;
+    const b64=(n)=>btoa(String.fromCharCode(...new Uint8Array(n).fill(7))).replace(/=+$/,'').replace(/\+/g,'-').replace(/\//g,'_');
+    PushManager.prototype.getSubscription=async()=>sub;
+    PushManager.prototype.subscribe=async(o)=>{ sub={endpoint:'https://fcm.googleapis.com/fcm/send/walk-stand-in', options:{applicationServerKey:o.applicationServerKey.buffer}, toJSON:()=>({endpoint:'https://fcm.googleapis.com/fcm/send/walk-stand-in',keys:{p256dh:b64(65),auth:b64(16)}}), unsubscribe:async()=>true}; return sub; };
+  } catch (e) {}
+});
+await page.reload(); await page.waitForTimeout(6000);
+if (!await page.getByRole('heading',{name:'What we tell you'}).isVisible().catch(()=>false)) {
+  await page.getByRole('button',{name:'Account',exact:true}).click().catch(()=>{}); await page.waitForTimeout(2000);
+  await page.getByRole('button',{name:/What we tell you/}).click().catch(()=>{}); await page.waitForTimeout(2000);
+}
+await t.snap('25-telling-again');
+await page.getByRole('button',{name:/Alerts on this device/}).click().catch(e=>e.message); await page.waitForTimeout(9000);
+await t.snap('26-alerts-on');
+const all=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
+return {perm: await page.evaluate(()=>Notification.permission), words: all.slice(all.lastIndexOf('What we tell you'), all.lastIndexOf('What we tell you')+1200), phone: kit.phone().slice(-3)};
