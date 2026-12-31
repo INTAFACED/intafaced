@@ -406,7 +406,7 @@ mod tests {
             sent: Amount::ZERO,
             opening: Vec::new(),
         };
-        let saved = json::parse(r#"{"amount":"2000","sent":"0","spaces":[],"cards":[["card.partner.hold:a","600","0",100,"partner_holds"],["card.partner.notice:b:b:card_hold","700","0",100,"partner_holds"]],"outgoing":[]}"#).unwrap();
+        let saved = json::parse(r#"{"amount":"2000","sent":"0","spaces":[],"cards":[["card.partner.hold:a","600","0",100,"partner_holds"],["card.partner.notice:b:b:card_hold","700","0",100,"issuer"]],"outgoing":[]}"#).unwrap();
         let p = TestPartner::new().unwrap();
         let mut state = p.lock();
         restore(
