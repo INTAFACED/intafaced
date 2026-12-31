@@ -1,0 +1,7 @@
+t = await home('laptop');
+await t.go('/money'); await kit.wait(1500);
+await page.goto(new URL('/more/limits', page.url()).href).catch((e) => print('goto', e.message));
+await kit.wait(5000);
+print(page.url());
+print(await page.evaluate(() => document.querySelector('main')?.innerText.slice(0, 2500)));
+await t.snap('limits-laptop');
