@@ -8,10 +8,13 @@ import { Hold } from '../../glass/hold.tsx';
 import { useAsked, useOne } from '../family.tsx';
 import { datesOf, readInvoice, receiptLine, recentPayment } from '../pay/received-invoice.ts';
 import { againOf, billStillFits, fromPast, namedReview, pastAccounts, prepareBill, type BillAgain, type BillSeed } from './named-bill.ts';
+import { EveryMonth } from './every-month.tsx';
+import { onThe } from './monthly.ts';
 import { PaidBefore } from './paid-before.tsx';
 
 export const billTime = (n: number) => dayDate(n) + ', ' + clockTime(n);
-type Desk = { bank: BankPart; home: BankHome };
+/** `open`: the bank takes new bills. What it has already can be changed while it doesn't. */
+type Desk = { bank: BankPart; home: BankHome; open: boolean };
 export function useBankDesk() {
   const more = usePlug().more;
   return useAsked(
@@ -20,7 +23,8 @@ export function useBankDesk() {
       const engine = (await more.part('pay')) as PayPart;
       const home = await engine.bank.home();
       if (!home) throw new Error('Checking the bank.');
-      return home.directory.length && home.invoices ? { bank: engine.bank, home } : null;
+      const open = home.directory.length > 0 && !!home.invoices;
+      return open || home.orders.length ? { bank: engine.bank, home, open } : null;
     }, [more]),
     15000,
   );
@@ -31,15 +35,18 @@ export function BankLine({
   desk,
   refresh,
   again,
+  frozen = false,
 }: {
   order: BankOrder;
   desk: Desk;
   refresh: () => Promise<void>;
+  frozen?: boolean;
   /** Fills the form below with the same bill. It sets nothing aside. */
   again?: { label: string; fill(bill: BillAgain): void } | undefined;
 }) {
   const recipient = desk.home.payees.find((p) => p.id === order.payee),
     dates = datesOf(order),
+    later = desk.home.orders.some((o) => o.plan === order.plan && o.stage !== 'cancelled' && Number(o.dueMs) > Number(order.dueMs)),
     next = again && againOf(order, again.label, Date.now(), shownZone());
   const [ask, review] = useState(false),
     act = useOne();
@@ -89,6 +96,7 @@ export function BankLine({
           </button>
         )
       ) : null}
+      <EveryMonth order={order} bank={desk.bank} name={order.billLabel ?? 'this bill'} frozen={frozen} last={!later} refresh={refresh} />
       {next ? (
         <button type="button" className="press quiet" onClick={() => again.fill(next)}>
           Same again for {dayDate(next.day + 'T12:00:00Z', 'UTC')}
@@ -134,8 +142,12 @@ export function BillAccount({
   const [pending, keep] = useState<Review | null>(null),
     [receipt, show] = useState<BankOrder | null>(null),
     act = useOne();
+  const [often, repeatIt] = useState(false),
+    // An invoice is for one time.
+    canRepeat = !!home.monthlyBills && !source.trim(),
+    monthly = canRepeat && often;
   const disabled = blocked || !!act.busy;
-  const reading = namedReview(home, label, fields, time, !!source.trim(), Date.now(), shownZone());
+  const reading = namedReview(home, label, fields, time, !!source.trim(), Date.now(), shownZone(), monthly);
   const [repeat, allowRepeat] = useState('');
   const similar = checked ? recentPayment(home.orders, checked.plan, checked.due) : undefined;
   const repeatKey = checked && similar ? checked.plan.id + '/' + similar.id : '';
@@ -167,6 +179,7 @@ export function BillAccount({
         due: bill.day,
       });
       clock(bill.time);
+      repeatIt(false);
       act.hush();
     },
   }));
@@ -186,7 +199,8 @@ export function BillAccount({
           result.id !== job.plan.id ||
           result.payee !== job.plan.payee ||
           result.debit !== job.plan.debit ||
-          result.billLabel !== job.plan.billLabel
+          result.billLabel !== job.plan.billLabel ||
+          (job.plan.nextMs !== undefined && result.monthly?.nextMs !== job.plan.nextMs)
         )
           throw new Error('Check this payment with the bank.');
         show(result);
@@ -226,6 +240,7 @@ export function BillAccount({
             paste('');
             pick(null);
             clock('00:00');
+            repeatIt(false);
             consent(false);
             act.hush();
           }}
@@ -248,14 +263,32 @@ export function BillAccount({
     return (
       <div className="pd-check">
         <strong>
-          {checked.plan.billLabel} · ${checked.debit} from Spending
+          {checked.plan.billLabel} · ${checked.debit} {checked.plan.nextMs ? 'every month ' : ''}from Spending
         </strong>
         <p>
           {checked.destination.name} · {checked.destination.bank} {checked.destination.account}
         </p>
-        <p>
-          They get {fields.amount}. Due {billTime(checked.due)}.
-        </p>
+        {checked.plan.nextMs ? (
+          <>
+            <dl className="pd-months">
+              {[checked.plan.firstMs, checked.plan.nextMs].map((ms, i) => (
+                <div key={ms}>
+                  <dt>{i ? 'Then' : 'First'}</dt>
+                  <dd>{billTime(Number(ms))}</dd>
+                  <dd>${checked.debit}</dd>
+                </div>
+              ))}
+            </dl>
+            <p>
+              {onThe(Number(fields.due.slice(8)))}, until you stop it. You can skip a month. The first one is set aside now, each later one
+              once the one before it was due.
+            </p>
+          </>
+        ) : (
+          <p>
+            They get {fields.amount}. Due {billTime(checked.due)}.
+          </p>
+        )}
         {checked.plan.reference ? <p>Invoice {checked.plan.reference}</p> : null}
         {checked.changed ? (
           <label role="alert">
@@ -264,7 +297,11 @@ export function BillAccount({
           </label>
         ) : null}
         <p>
-          {checked.leaves > checked.due ? 'New recipient. Leaves no earlier than ' : 'Leaves '}
+          {checked.leaves > checked.due
+            ? 'New recipient. ' + (checked.plan.nextMs ? 'The first one leaves' : 'Leaves') + ' no earlier than '
+            : checked.plan.nextMs
+              ? 'The first one leaves '
+              : 'Leaves '}
           {billTime(checked.leaves)}. Cancel before it leaves.
         </p>
         <p>
@@ -293,7 +330,7 @@ export function BillAccount({
           </label>
         ) : null}
         <Hold thumb off={disabled || needsRepeat || (checked.changed && !confirmed)} go={() => send(checked)}>
-          Hold to set aside
+          {checked.plan.nextMs ? 'Hold to pay it every month' : 'Hold to set aside'}
         </Hold>
         {act.bad ? <p role="alert">{act.bad}</p> : null}
       </div>
@@ -364,6 +401,28 @@ export function BillAccount({
         Due time ({shownZone() === 'device' ? 'local' : shownZone()})
         <input type="time" disabled={disabled} value={time} onChange={(e) => clock(e.target.value)} />
       </label>
+      {canRepeat ? (
+        <div className="pd-basis" role="group" aria-label="How often">
+          <button type="button" disabled={disabled} aria-pressed={!often} onClick={() => repeatIt(false)}>
+            Once
+          </button>
+          <button
+            type="button"
+            disabled={disabled}
+            aria-pressed={often}
+            onClick={() => {
+              repeatIt(true);
+              // Just after midnight a clock change could make it the day before.
+              if (time === '00:00') clock('09:00');
+            }}
+          >
+            Every month
+          </button>
+        </div>
+      ) : null}
+      {monthly && /^\d{4}-\d{2}-\d{2}$/.test(fields.due) ? (
+        <p className="wide">{onThe(Number(fields.due.slice(8)))}, until you stop it.</p>
+      ) : null}
       {reading.problem ? <p className="wide">{reading.problem}</p> : null}
       {act.bad ? (
         <p className="wide" role="alert">
@@ -376,7 +435,7 @@ export function BillAccount({
         disabled={disabled || !!reading.problem}
         onClick={() =>
           void act.run('check', async () => {
-            review(await prepareBill(bank, reading, label, saved));
+            review(await prepareBill(bank, reading, label, saved, monthly));
             consent(false);
           })
         }

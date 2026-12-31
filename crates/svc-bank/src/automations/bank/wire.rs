@@ -11,7 +11,6 @@ use std::collections::BTreeMap;
 type Tag = Hmac<Sha256>;
 
 pub struct Bank {
-    pub(crate) monthly: bool,
     port: u16,
     key: Vec<u8>,
 }
@@ -49,11 +48,7 @@ impl Bank {
         if key.len() != 32 {
             return Err(bad());
         }
-        Ok(Some(Self {
-            port,
-            key,
-            monthly: read("BANK_MONTHLY_BILLS") == "on",
-        }))
+        Ok(Some(Self { port, key }))
     }
     fn tag(&self, body: &str) -> Result<Tag, Refusal> {
         let mut tag = Tag::new_from_slice(&self.key).map_err(|_| unavailable())?;

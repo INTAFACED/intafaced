@@ -145,6 +145,15 @@ fn one_approved_rent_returns_to_the_31st_and_a_retried_skip_never_skips_march() 
         );
     }
     run(&k, "2027-01-30T23:10:00Z");
+    // Restart after the bank recorded the transfer but its reply was lost.
+    // The owner already sees February. The clock moves backwards first.
+    let february = text(&orders(&k)[0], "id");
+    k.db.client()
+        .execute(
+            "UPDATE bank.bank_orders SET stage='submitting',retry_ms=0 WHERE id=$1::text::uuid",
+            &[&plan],
+        )
+        .unwrap();
     run(&k, "2027-01-30T23:09:59Z");
     run(&k, "2027-01-30T23:10:01Z");
     let rows = orders(&k);
@@ -152,6 +161,8 @@ fn one_approved_rent_returns_to_the_31st_and_a_retried_skip_never_skips_march() 
     assert_eq!(text(&rows[1], "stage"), "accepted");
     assert_eq!(text(&rows[0], "dueMs"), text(&instruction, "nextMs"));
     let feb = text(&rows[0], "id");
+    assert_eq!(feb, february);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "599.98");
     let skip = Json::obj([("monthlyPlan", Json::str(&plan)), ("skip", Json::str(&feb))]);
     assert_ne!(call(&k, OTHER, CUSTOMER, "bankPay.cancel", &skip).0, 200);
     assert_ne!(

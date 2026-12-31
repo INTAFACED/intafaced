@@ -320,7 +320,7 @@ impl Bank {
         let first = positive_ms(v("firstMs"))?;
         let cadence = Cadence::parse(v("cadence")).ok_or_else(invalid)?;
         if ongoing {
-            if !self.monthly
+            if !d.monthly_bills
                 || !named
                 || cadence != Cadence::Monthly
                 || currency != "USD"

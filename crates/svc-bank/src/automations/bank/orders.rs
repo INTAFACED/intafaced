@@ -698,6 +698,11 @@ pub(super) fn process(
                     started.elapsed()
                 );
                 if order.stage == "cancelled" {
+                    // A single month can run short while the plan still stands.
+                    // Its receipt must say so even on the very first attempt.
+                    if order.zone.is_some() {
+                        return Ok((order, false));
+                    }
                     return Err(e);
                 }
                 order.save(d, &order.stage.clone())?;
@@ -785,10 +790,12 @@ pub(super) fn cancel(bank: &Bank, d: &Deps<'_>, user: &str, id: &str) -> Result<
     list(d, user)
 }
 pub(crate) fn run(bank: Option<&Bank>, d: &Deps<'_>) -> Result<(), Refusal> {
-    let rolled = super::monthly::advance(d);
     let now = d.now().0;
     let rows = with(d.store(), |c| {
         c.query(&format!("SELECT p.id::text,p.user_id,o.occurrence::int8 FROM bank.bank_orders o JOIN bank.bank_plans p ON o.plan=p.id WHERE {ACTIVE} AND o.retry_ms<=$1
+        AND (p.monthly_zone IS NULL OR o.stage <> 'waiting' OR NOT EXISTS (
+            SELECT 1 FROM bank.bank_orders prior WHERE prior.plan=o.plan AND prior.occurrence=o.occurrence-1
+            AND prior.stage='waiting' AND prior.due_ms>$1::bigint-86400000))
         AND ($2 OR (o.stage='cancelling' OR (o.stage IN ('waiting','reserved','submitting') AND o.due_ms<=$1))
             AND EXISTS (SELECT 1 FROM bank.dated_bills b WHERE b.id=o.id AND b.sent_at IS NULL))
         ORDER BY o.retry_ms,o.id LIMIT 16"),&[&now,&bank.is_some()]).map_err(|e|pg(&e))
@@ -805,5 +812,7 @@ pub(crate) fn run(bank: Option<&Bank>, d: &Deps<'_>) -> Result<(), Refusal> {
             });
         }
     }
-    rolled
+    // Give this month's payment first use of any money that just arrived.
+    // A concurrent timer must also wait while that payment still needs it.
+    super::monthly::advance(d)
 }
