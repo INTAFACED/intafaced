@@ -5,9 +5,12 @@ globalThis.psearch = async (w, snap) => { const box = page.getByLabel('Search or
 globalThis.pback = async () => { const h = page.getByRole('button',{name:'Home'}); await h.first().click(); await page.waitForTimeout(1500); };
 globalThis.pback = async () => { await page.getByRole('button',{name:/Back$/}).first().click(); await page.waitForTimeout(1500); };
 globalThis.phome = async () => { for (let i = 0; i < 3; i++) { const b = page.getByRole('button',{name:/^← /}); if (!(await b.count())) { const c = page.getByRole('button',{name:'Back',exact:true}); if (!(await c.count())) return; await c.first().click(); } else await b.first().click(); await page.waitForTimeout(1500); } };
-const L = await open('laptop'); page = L.page; await L.go('/'); 
-try { print(await L.long('ETH', 100, { limit: 900, stop: false })); } catch (e) { print('long err', e.message.slice(0,500)); }
 t = await open('phone'); page = t.page;
-const x = page.getByRole('button',{name:'Close this page'}); if (await x.count()) await x.first().click(); await phome(); await page.waitForTimeout(3000);
-const c = page.getByRole('combobox',{name:'Search or say what to do'}); await c.click(); await page.keyboard.type('eth orders down 10'); await page.waitForTimeout(2500);
-print((await body()).slice(-500)); print(await t.snap('p-move-both'));
+await page.getByText('eth coin orders down 10',{exact:true}).last().click(); await page.waitForTimeout(2500);
+print((await body()).slice(-500)); print(await t.snap('p-coin-line'));
+const rv = page.getByRole('button',{name:/^Review|Move 1 ETH coin/}); print('rv', await rv.count());
+await page.getByRole('combobox',{name:'Search or say what to do'}).press('Enter'); await page.waitForTimeout(3000);
+print((await body()).slice(-400)); print(await t.snap('p-coin-review2'));
+const hb = page.getByRole('button',{name:/^Hold to/}); if (await hb.count()) { print(await hb.first().innerText()); await hb.first().click({delay:2500}); await page.waitForTimeout(6000); }
+print((await body()).slice(-400)); print(await t.snap('p-moved2'));
+print(kit.bookLine(await kit.venueBook(user)));
