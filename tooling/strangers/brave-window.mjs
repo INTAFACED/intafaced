@@ -510,8 +510,10 @@ async function braveAt(profile, url) {
   await once(ws, 'open');
   let n = 0;
   const waiting = new Map();
+  const it = { orders: 0 };
   ws.addEventListener('message', (m) => {
     const d = JSON.parse(m.data);
+    if (d.method === 'Network.requestWillBeSent' && ORDER.test(d.params.request.url)) it.orders++;
     waiting.get(d.id)?.(d.result ?? d);
   });
   const send = (method, params = {}) =>
@@ -529,7 +531,8 @@ async function braveAt(profile, url) {
     await wait(1500);
     return inTime;
   };
-  return { brave, send, run, gone };
+  await send('Network.enable');
+  return Object.assign(it, { brave, send, run, gone });
 }
 const chartUp = () =>
   !document.querySelector('#desk-frame') && /\d/.test(document.querySelector('[data-box=chart1] .ohlc b')?.textContent ?? '');
@@ -600,14 +603,177 @@ async function ended(way, { out = true, sits = 8, shut, again, end }, profile = 
   await b.gone();
 }
 
-// `ends` only: the parts above have their answer.
-const plan = [
-  ['watchlist out, its window closed, Brave killed 8 s later', 'watchlist out, its window closed, Brave killed 80 s later'],
-  ['watchlist out, Windows closes every window', 'nothing out, Brave killed'],
-][MACHINE % 2];
-if (process.argv[3] !== 'ends') for (const guard of [true, false]) await attempt('no app', () => bare(guard));
-for (const way of plan) await attempt(way, () => ended(way, ENDS[way]));
-// Signed in, the desk is kept with the account as well.
-const mine = 'watchlist out for 45 s, Brave killed';
-await attempt(mine, () => ended(mine, ENDS[mine], signedIn));
-if (stopped) process.exitCode = 1;
+// ---------------------------------------------------------------- the repair: the old build and the new one, crash by crash
+const boxesNow = () => ({
+  signedIn: !!document.querySelector('.topbar [data-goes=account]'),
+  boxes: Object.fromEntries(
+    [...document.querySelectorAll('.boxes > .box:not([hidden])')].map((b) => {
+      const r = b.getBoundingClientRect();
+      return [b.dataset.box, [r.x, r.y, r.width, r.height].map(Math.round)];
+    }),
+  ),
+  size: document.querySelector('[data-box=ticket1] input')?.value ?? null,
+  step: document.querySelector('[data-box=chart2] [aria-pressed=true], [data-box=chart2] [aria-checked=true]')?.textContent ?? null,
+});
+const menu = async (b, id, says) => {
+  const did = await b.run(
+    `() => { const m = document.querySelector('[data-menu="${id}"]'); if (!m) return 'no menu'; m.click(); return 'open'; }`,
+    true,
+  );
+  assert.equal(did, 'open', id + ' has no menu');
+  await wait(400);
+  const hit = await b.run(
+    `() => { const x = [...document.querySelectorAll('.deskPop:popover-open button')].find((x) => x.innerText.trim().startsWith('${says}')); x?.click(); return !!x; }`,
+    true,
+  );
+  assert.ok(hit, says + ' is not in the menu of ' + id);
+  await wait(500);
+};
+const others = async () =>
+  (await fetch('http://127.0.0.1:9444/json/list').then((r) => r.json())).filter((t) => t.type === 'page' && !t.url.startsWith(customerUrl));
+/** The way a person closes it: the window itself goes. */
+const shutWindow = async (b) => {
+  const [it] = await others();
+  assert.ok(it, 'no window of its own');
+  await fetch('http://127.0.0.1:9444/json/close/' + it.id);
+  await wait(1500);
+};
+const drag = async (b, from, to) => {
+  const at = (type, [x, y], buttons) =>
+    b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
+  await at('mouseMoved', from, 0);
+  await at('mousePressed', from, 1);
+  for (let i = 1; i <= 8; i++) {
+    await at('mouseMoved', [from[0] + ((to[0] - from[0]) * i) / 8, from[1] + ((to[1] - from[1]) * i) / 8], 1);
+    await wait(30);
+  }
+  await at('mouseReleased', to, 0);
+  await wait(400);
+};
+/** Everything else on the desk changes while the watchlist is out: one panel goes for good and an edge is pulled. */
+const rest = async (b) => {
+  await menu(b, 'exposure1', 'Close');
+  const { boxes } = await b.run(boxesNow),
+    [x, y, , h] = boxes.book1;
+  await drag(b, [x - 2, y + h / 2], [x - 62, y + h / 2]);
+  const now = await b.run(boxesNow);
+  assert.notEqual(now.boxes.book1[2], boxes.book1[2], 'the edge did not move');
+};
+const quit = (b) => void b.send('Browser.close');
+const dead = (b) => kill(b, '/F');
+const watch = ['watchlist1'];
+/** `does` runs on the desk, `gone` names what somebody closed for good. */
+const REPAIR = {
+  'crash while it is out': { does: (b) => menu(b, 'watchlist1', 'Own window'), end: dead },
+  'crash 8 s after its window closed': {
+    does: async (b) => {
+      await menu(b, 'watchlist1', 'Own window');
+      await wait(4000);
+      await shutWindow(b);
+    },
+    end: dead,
+  },
+  'desk changed while it is out, crash': {
+    does: async (b) => {
+      await menu(b, 'watchlist1', 'Own window');
+      await rest(b);
+    },
+    gone: ['exposure1'],
+    end: dead,
+  },
+  'desk changed while it is out, window closed, Brave quit': {
+    does: async (b) => {
+      await menu(b, 'watchlist1', 'Own window');
+      await rest(b);
+      await shutWindow(b);
+    },
+    gone: ['exposure1'],
+    end: quit,
+  },
+  'Brave quit while it is out': { does: (b) => menu(b, 'watchlist1', 'Own window'), end: quit },
+  'desk loaded again while it is out': { does: (b) => menu(b, 'watchlist1', 'Own window') },
+  'closed for good while another is out, crash': {
+    does: async (b) => {
+      await menu(b, 'watchlist1', 'Close');
+      await menu(b, 'book1', 'Own window');
+    },
+    back: ['book1'],
+    gone: watch,
+    end: dead,
+  },
+  'two out, crash': {
+    does: async (b) => {
+      await menu(b, 'watchlist1', 'Own window');
+      await menu(b, 'exposure1', 'Own window');
+    },
+    back: ['watchlist1', 'exposure1'],
+    end: dead,
+  },
+  'typed size, order panel at home, crash': { typed: true, back: ['ticket1'], end: dead },
+  'typed size, order panel out, crash': { typed: true, does: (b) => menu(b, 'ticket1', 'Own window'), back: ['ticket1'], end: dead },
+};
+const verdicts = [];
+async function repaired(way, arm, profile = own()) {
+  const { does, back = watch, gone = [], typed, end } = REPAIR[way];
+  serve(arm);
+  let b = await braveAt(profile, DESK);
+  await until(b, ready);
+  await wait(1500);
+  const before = await b.run(boxesNow);
+  if (typed) {
+    await b.run(() => document.querySelector('[data-box=ticket1] input').focus(), true);
+    await b.send('Input.insertText', { text: '123' });
+    await wait(500);
+    assert.match((await b.run(boxesNow)).size, /123/, 'the size was not typed');
+  }
+  await does?.(b);
+  // Brave writes what a page keeps to the disk a few seconds later.
+  await wait(8000);
+  const during = await b.run(boxesNow);
+  const orders = b.orders;
+  if (end) {
+    end(b);
+    await b.gone();
+    b = await braveAt(profile, customerUrl + '/trade/futures');
+  } else await b.send('Page.reload');
+  await wait(1500);
+  await until(b, chartUp);
+  await wait(4000);
+  const after = await b.run(boxesNow),
+    shot = await b.send('Page.captureScreenshot', { format: 'png' });
+  if (shot.data)
+    fs.writeFileSync(path.join(shots, `${arm} ${way}${before.signedIn ? ' signed in' : ''}.png`), Buffer.from(shot.data, 'base64'));
+  const missing = back.filter((id) => !after.boxes[id]),
+    risen = gone.filter((id) => after.boxes[id]),
+    // Nothing else changed, or it was home again: every panel stands to the pixel where it stood.
+    moved = gone.length ? [] : Object.keys(before.boxes).filter((id) => String(before.boxes[id]) !== String(after.boxes[id]));
+  const place = back.map((id) => [id, before.boxes[id], after.boxes[id] ?? null]);
+  const sent = orders + b.orders;
+  const good = !missing.length && !risen.length && !moved.length && !sent;
+  const line = { way, arm, signedIn: before.signedIn, still: after.signedIn, good, missing, risen, moved, place, sent };
+  verdicts.push(line);
+  report(good ? 'GOOD' : 'BAD', {
+    ...line,
+    out: Object.keys(before.boxes).filter((id) => !during.boxes[id]),
+    size: [during.size, after.size],
+  });
+  if (good && arm === 'candidate' && way === 'crash while it is out') {
+    // And it goes out again as it did the first time.
+    await b.run(watchWindows);
+    await menu(b, 'watchlist1', 'Own window');
+    await wait(2500);
+    report('OUT AGAIN', await b.run(look));
+  }
+  quit(b);
+  await b.gone();
+}
+const names = Object.keys(REPAIR),
+  // Four machines for each on the new build, two for the four that matter on the old one.
+  jobs = names.map((way, i) => [way, 'candidate', [0, 1, 2, 3].map((k) => (i + k * 2 + (i > 7 ? 1 : 0)) % 8)]);
+for (const [i, way] of names.slice(0, 4).entries()) jobs.push([way, 'base', [(i + 3) % 8, (i + 7) % 8]]);
+const plan = jobs.filter(([, , on]) => on.includes(MACHINE));
+for (const [way, arm] of MACHINE % 2 ? plan.reverse() : plan) await attempt(way, () => repaired(way, arm));
+await attempt('signed in', () =>
+  repaired(MACHINE % 2 ? 'crash while it is out' : 'crash 8 s after its window closed', 'candidate', signedIn),
+);
+if (stopped || verdicts.some((v) => v.arm === 'candidate' && !v.good)) process.exitCode = 1;
