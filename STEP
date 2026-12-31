@@ -1,5 +1,5 @@
-await t.ask('order from your own wallet');
-await page.getByRole('option', { name: /^Order from your own wallet/ }).first().click();
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: /^Order from your own wallet/ }).first().click();
 await page.waitForTimeout(6000);
 await t.snap('gh-wallet-order');
 const x = await page.locator('body').innerText();
