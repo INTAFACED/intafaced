@@ -6,6 +6,7 @@ import {
   type VenueTickersRead,
 } from '@intafaced/contracts/trade-venue-door';
 import { MOST_PAST_MARKETS, PAST_STEPS, TRADE_PAST_PRICES, type PastPrices } from '@intafaced/contracts/trade-past-prices-procedures';
+import { TRADE_OPEN_INTEREST } from '@intafaced/contracts/trade-open-interest-procedures';
 import { dec, ratio, str, sub, times, ZERO } from '../../data/decimal';
 import {
   venueMarketStatesSource,
@@ -24,7 +25,7 @@ import type { ApiResult } from '../../shared/api';
 import { chartValue } from '../../shared/chart-value';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import { usListed } from '../base/sessions';
-import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
+import type { Book, Candle, Dec, InterestSince, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
 import { answered, api, firstStep, listing, polled, read, userId, venue, type Reading } from './services';
 import { keepCandles, keptCandles } from './candles-kept';
 import { keptList } from './lists-kept';
@@ -718,4 +719,26 @@ export const candles = (market: MarketId, step: Step, use?: 'chart') =>
 /** One read for a whole list: thirty small lines that each asked for their own candles used up what the exchange answers in a minute. */
 export const lately: Live<Readonly<Record<MarketId, readonly Candle[]>>> = live(everywhere, (get) =>
   map(get(everyHour), (lines) => Object.fromEntries(Object.entries(lines).map(([id, line]) => [id, linesOf(line).map(drawn)]))),
+);
+
+/** Our service notes it every five minutes, and tells it against the contracts open now. All three at once: a press on another span has its answer already. */
+const interestRead = read(
+  'next-open-interest',
+  async (
+    signal,
+  ): Promise<ApiResult<{ readonly asOf: string; readonly value: Readonly<Record<number, Readonly<Record<MarketId, InterestSince>>>> }>> => {
+    const answer = await api.read().call(TRADE_OPEN_INTEREST, { hours: [1, 4, 24] }, { signal });
+    if (!answer.ok) return answer;
+    const value = Object.fromEntries(
+      answer.data.spans.map(({ hours, markets: all }) => [
+        hours,
+        Object.fromEntries(Object.entries(all).map(([id, one]) => [id, { ...one, from: Date.parse(one.from) }])),
+      ]),
+    );
+    return { ok: true, data: { asOf: answer.data.asOf ?? new Date().toISOString(), value } };
+  },
+  60_000,
+);
+export const interestSince: Live<Readonly<Record<number, Readonly<Record<MarketId, InterestSince>>>>> = live(everywhere, (get) =>
+  answered(get(interestRead)),
 );

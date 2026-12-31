@@ -1,22 +1,22 @@
 import { hexOf, messageOf, Refusal } from '@intafaced/feature-kit';
-import { MoneyUnanswered, toInstant, type Carry, type MoneyDoor, type Purse, type TakeNo, type Terms } from '@intafaced/money-contract';
+import { MoneyUnanswered, toInstant, type Carry, type MoneyDoor, type TakeNo, type Terms } from '@intafaced/money-contract';
 import type { Address } from 'viem';
 import type { Db, Sql } from './db.js';
 import { toAmount, toUnits } from './money.js';
 import type { LinkRow, PaymentRow } from './rows.js';
 
 const PAGE = 100;
+/** Whoever was asked and didn't hear it yet: a call that is on its way for so long is lost. */
+const HEARD_AFTER_SECONDS = 60;
 
-/** What svc-money knows one try by. `0`: signed before anybody was asked. */
-type Tried = { readonly id: string; readonly take_no: bigint | null };
-export const paymentKey = ({ id, take_no }: Tried): string => `payment:${id}:${take_no ?? 0}`;
-export const linkKey = ({ id, take_no }: Tried): string => `link:${id}:${take_no ?? 0}`;
+export const paymentKey = (id: string): string => `payment:${id}`;
+export const linkKey = (id: string): string => `link:${id}`;
 
 /** One line, as it is shown among everything else that somebody paid. */
 const oneLine = (text: string): string => text.replace(/[\p{Cc}\p{Zl}\p{Zp}\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, ' ').slice(0, 200);
 
 const termsOfPayment = (p: PaymentRow): Terms => ({
-  key: paymentKey(p),
+  key: paymentKey(p.id),
   amount: toAmount(BigInt(p.units)),
   to: p.to_wallet,
   toUser: p.to_user,
@@ -28,7 +28,7 @@ const termsOfPayment = (p: PaymentRow): Terms => ({
 });
 /** What leaves the wallet goes into the contract that keeps it. Who gets it from there is another matter, and none of the wallet's. */
 const termsOfLink = (l: LinkRow, vault: Address): Terms => ({
-  key: linkKey(l),
+  key: linkKey(l.id),
   amount: toAmount(BigInt(l.units)),
   to: hexOf(vault.toLowerCase()),
   toUser: null,
@@ -39,9 +39,8 @@ const termsOfLink = (l: LinkRow, vault: Address): Terms => ({
   refunds: null,
 });
 
-export const unseen = () =>
+const unseen = () =>
   new Refusal('personal_pay.network_unseen', 'We can’t see the network right now. Nothing was sent. Try again in a moment.');
-/** The signature is gone, so each of these is true for good. */
 const saidNo = (code: TakeNo): Error => {
   switch (code) {
     case 'money.not_enough':
@@ -53,8 +52,6 @@ const saidNo = (code: TakeNo): Error => {
       return new Refusal('personal_pay.wallet_off', 'You turned payments from your wallet off. Nothing was sent.');
     case 'money.over_day':
       return new Refusal('personal_pay.over_day', 'That is more than can leave in 24 hours. Nothing was sent.');
-    case 'money.wallet_held':
-      return unseen();
     default:
       return new Error(`svc-money refused what only it and we know of: ${code}`);
   }
@@ -66,108 +63,86 @@ interface Parts {
   readonly vault: Address;
   readonly log: { warn: (what: object, why: string) => void; error: (what: object, why: string) => void };
 }
-interface Whose {
-  readonly id: string;
-  readonly wallet: string;
-}
 
 /**
  * One wallet, several parts of the app that pay from it, and one place that knows what is promised. It is asked once more than before, and never instead:
- * everything this service looks at itself, it goes on looking at.
- *
- * Every check comes first, then what was signed is written down as asked for, then svc-money is asked, and only its yes makes a signature of it that is
- * sent. A no throws it away. While there is no answer it stays, and the same question is asked again, so nobody is told that nothing was sent about
- * something that still can be.
+ * everything this service looks at itself, it goes on looking at. Without its yes nothing is written down as signed, so nothing is sent.
  */
 export class Promises {
-  /**
-   * It answers, and has heard everything that was signed here. Until then nothing new is signed, and nobody is sent to this service.
-   */
-  told = false;
-  /** A question got no answer. It may have lost what we told it, and telling it again changes nothing where it hasn't. */
-  private tellsAgain = false;
+  /** Everything that was signed before has been told since this service began, or since the other one last knew nothing. */
+  private told = false;
+  /** Once since this service began. Until then it can't take a signature, so nobody is sent to it yet. */
+  begun = false;
   constructor(private readonly parts: Parts) {}
 
-  /** The number of the next question. */
-  async next(tx: Db): Promise<bigint> {
-    const [row] = await tx<{ no: bigint }[]>`SELECT nextval('takes') AS no`;
-    if (!row) throw new Error('a sequence without a number');
-    return row.no;
-  }
-
-  /** Asks for everything that was signed in one go. Without an answer it stays as it is, and the next round asks. Throws the no, once nothing is left of it. */
-  async take(no: bigint): Promise<void> {
-    const { sql, door, vault } = this.parts;
-    // What is being stopped or taken back needs no yes: it is never sent.
-    const [payments, links] = await Promise.all([
-      sql<PaymentRow[]>`
-        SELECT * FROM payments WHERE take_no = ${no} AND asked_signature IS NOT NULL AND stop_asked_at IS NULL AND outcome IS NULL ORDER BY place, id`,
-      sql<
-        LinkRow[]
-      >`SELECT * FROM links WHERE take_no = ${no} AND asked_signature IS NOT NULL AND back_signature IS NULL AND outcome IS NULL`,
-    ]);
-    const [payment, link] = [payments[0], links[0]];
-    const who = payment
-      ? { userId: payment.from_user, wallet: payment.from_wallet }
-      : link && { userId: link.owner, wallet: link.from_wallet };
-    if (!who) {
-      // Somebody else has heard the answer. A no takes the number away.
-      const [left] = await sql`SELECT 1 FROM payments WHERE take_no = ${no} UNION ALL SELECT 1 FROM links WHERE take_no = ${no}`;
-      if (!left) throw unseen();
-      return;
-    }
-    const takes = [...payments.map(termsOfPayment), ...links.map((l) => termsOfLink(l, vault))];
-    const said = await this.sure(() => door.take({ ...who, takes })).catch((err: unknown) => {
-      if (err instanceof MoneyUnanswered) return null;
-      throw err;
-    });
-    if (said === null) return;
-    await sql.begin(async (tx) => {
-      if (said.ok) {
-        const yes = tx`signature = asked_signature, asked_signature = NULL, promised_at = now()`;
-        await tx`UPDATE payments SET ${yes} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND outcome IS NULL`;
-        await tx`UPDATE links SET ${yes} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND outcome IS NULL`;
-      } else {
-        const none = tx`asked_signature = NULL, signed_at = NULL, take_no = NULL`;
-        await tx`UPDATE payments SET ${none} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND stop_asked_at IS NULL AND outcome IS NULL`;
-        await tx`UPDATE links SET ${none} WHERE take_no = ${no} AND asked_signature IS NOT NULL AND back_signature IS NULL AND outcome IS NULL`;
-      }
+  /**
+   * Before a signature is written down. The same payments again are the same promise, so an answer that got lost costs nothing, and whoever pressed presses
+   * again.
+   */
+  async take(
+    who: { readonly id: string; readonly wallet: string },
+    rows: { payments: readonly PaymentRow[] } | { link: LinkRow },
+  ): Promise<void> {
+    if (!this.told) throw unseen();
+    const { sql, vault } = this.parts;
+    // Written down first: what is dropped after this has to be told as well, whether it was heard or not.
+    const asked =
+      'link' in rows
+        ? (await sql`UPDATE links SET promised_at = now() WHERE id = ${rows.link.id} AND signature IS NULL RETURNING id`).map(() =>
+            termsOfLink(rows.link, vault),
+          )
+        : await this.asking(rows.payments);
+    // Signed, or gone, a moment ago. Whoever writes it down looks at that again.
+    if (asked.length === 0) return;
+    const what = { userId: who.id, wallet: who.wallet, takes: asked };
+    const said = await this.sure(async (door) => {
+      const first = await door.take(what);
+      if (first.ok || first.code !== 'money.key_used') return first;
+      // Somebody dropped a payment and made another one under the same id at once. The first had no signature, or it couldn't have been dropped.
+      for (const { key } of asked) await door.letGo(key);
+      return door.take(what);
     });
     if (!said.ok) throw saidNo(said.code);
   }
-  private async sure<T>(ask: () => Promise<T>): Promise<T> {
+  private async sure<T>(ask: (door: MoneyDoor) => Promise<T>): Promise<T> {
     try {
-      return await ask();
+      return await ask(this.parts.door);
     } catch (err) {
-      // Everybody else can go on: as long as it hasn't heard everything it says no such thing as a yes.
-      if (err instanceof MoneyUnanswered) {
-        this.tellsAgain = true;
-        this.parts.log.warn({ err: messageOf(err) }, 'nobody could say what is promised');
-      }
-      throw err;
+      if (!(err instanceof MoneyUnanswered)) throw err;
+      // It may have lost what we told it. Telling it again changes nothing where it hasn't.
+      this.told = false;
+      this.parts.log.warn({ err: messageOf(err) }, 'nobody could say what is promised');
+      throw unseen();
     }
+  }
+  private async asking(payments: readonly PaymentRow[]): Promise<Terms[]> {
+    const { sql } = this.parts;
+    const rows = await sql<PaymentRow[]>`
+      UPDATE payments SET promised_at = now() WHERE id IN ${sql(payments.map((p) => p.id))} AND signature IS NULL RETURNING *`;
+    return rows.map(termsOfPayment);
   }
 
-  /** What this wallet has, what any part of the app has promised of it, and what is left. Nobody answers: a refusal, and nothing was signed. */
-  async purse({ id, wallet }: Whose): Promise<Purse> {
+  /**
+   * What this wallet has left, with everything that any part of the app has promised. `but`: a payment that somebody is about to sign. It may be promised
+   * already, when the answer to signing it got lost, and doesn't stand in its own way.
+   */
+  async free(who: { readonly id: string; readonly wallet: string }, but?: PaymentRow): Promise<bigint> {
     if (!this.told) throw unseen();
-    try {
-      return await this.sure(() => this.parts.door.purse({ userId: id, wallet }));
-    } catch (err) {
-      throw err instanceof MoneyUnanswered ? unseen() : err;
-    }
-  }
-  async free(whose: Whose): Promise<bigint> {
-    const { free } = await this.purse(whose);
-    if (free === null) throw unseen();
-    return toUnits(free);
+    return this.sure(async (door) => {
+      const { free, promised, has } = await door.purse({ userId: who.id, wallet: who.wallet });
+      if (free === null || promised === null || has === null) throw new MoneyUnanswered('the network can’t be seen there');
+      const own = but === undefined || but.promised_at === null ? null : await door.read(paymentKey(but.id));
+      if (own?.state !== 'taken') return toUnits(free);
+      const left = toUnits(has) - toUnits(promised) + toUnits(own.amount);
+      return left > 0n ? left : 0n;
+    });
   }
 
   /** One round of the watch. */
   async round(): Promise<void> {
     try {
       await this.tell();
-      await this.askAgain();
+      await this.forget();
     } catch (err) {
       this.told = false;
       this.parts.log.warn({ err: messageOf(err) }, 'what was signed could not be told');
@@ -175,51 +150,54 @@ export class Promises {
   }
 
   /**
-   * Everything that was signed and can still go, at the start and whenever svc-money may have forgotten it. It can leave the wallet whatever anybody
-   * thinks of it, so it is only told. From the moment the list is read no copy of this service writes a signature down without a yes, so none is missing.
+   * What was signed before anybody was asked: everything at the start, and afterwards whatever another service of ours signed without asking. It can leave
+   * the wallet whatever anybody thinks of it, so it is only told. Nothing new is signed before all of it has been heard.
    */
   private async tell(): Promise<void> {
-    const { sql, vault, door, log } = this.parts;
-    if (this.told && !this.tellsAgain) {
-      // Whether it still answers. Nobody may have asked it for hours, and whoever is sent here wants to pay.
-      await door.carry({ rows: [], last: false });
-      return;
-    }
-    this.tellsAgain = false;
-    await sql.begin(async (tx) => {
-      await tx`SELECT pg_advisory_xact_lock(hashtextextended('personal-pay:handed-over', 0))`;
-      await tx`INSERT INTO handed_over DEFAULT VALUES ON CONFLICT DO NOTHING`;
-    });
-    const signed = sql`coalesce(signed_at, created_at) AS signed_at`;
+    const { sql, vault, door } = this.parts;
+    const which = this.told ? sql`AND promised_at IS NULL` : sql``;
     const [payments, links] = await Promise.all([
-      sql<(PaymentRow & Signed)[]>`SELECT *, ${signed} FROM payments WHERE signature IS NOT NULL AND outcome IS NULL ORDER BY created_at`,
-      sql<(LinkRow & Signed)[]>`SELECT *, ${signed} FROM links WHERE signature IS NOT NULL AND outcome IS NULL ORDER BY created_at`,
+      sql<
+        (PaymentRow & Signed)[]
+      >`SELECT *, coalesce(signed_at, created_at) AS signed_at FROM payments WHERE signature IS NOT NULL AND outcome IS NULL ${which} ORDER BY created_at`,
+      sql<
+        (LinkRow & Signed)[]
+      >`SELECT *, coalesce(signed_at, created_at) AS signed_at FROM links WHERE signature IS NOT NULL AND outcome IS NULL ${which} ORDER BY created_at`,
     ]);
+    if (this.told && payments.length + links.length === 0) return;
     const all: Carry['rows'] = [
       ...payments.map((p) => ({ userId: p.from_user, wallet: p.from_wallet, signedAt: p.signed_at.toISOString(), ...termsOfPayment(p) })),
       ...links.map((l) => ({ userId: l.owner, wallet: l.from_wallet, signedAt: l.signed_at.toISOString(), ...termsOfLink(l, vault) })),
     ];
-    for (let i = 0; i < all.length; i += PAGE)
-      // Nothing more is promised from that wallet until it is over. Everybody else goes on.
-      for (const held of await door.carry({ rows: all.slice(i, i + PAGE), last: false }))
-        log.error(held, 'something that was signed contradicts what svc-money knows');
+    for (let i = 0; i < all.length; i += PAGE) await door.carry({ rows: all.slice(i, i + PAGE), last: false });
     await sql`UPDATE payments SET promised_at = now() WHERE id IN (SELECT unnest(${payments.map((p) => p.id)}::uuid[])) AND promised_at IS NULL`;
     await sql`UPDATE links SET promised_at = now() WHERE id IN (SELECT unnest(${links.map((l) => l.id)}::uuid[])) AND promised_at IS NULL`;
+    if (this.told) return;
     await door.carry({ rows: [], last: true });
-    this.told = true;
+    this.told = this.begun = true;
   }
 
-  /** What was signed and got no answer yet. */
-  private async askAgain(): Promise<void> {
-    const { sql, log } = this.parts;
-    const open = await sql<{ no: bigint }[]>`
-      SELECT take_no AS no FROM payments WHERE asked_signature IS NOT NULL AND stop_asked_at IS NULL AND outcome IS NULL
-      UNION SELECT take_no FROM links WHERE asked_signature IS NOT NULL AND back_signature IS NULL AND outcome IS NULL ORDER BY no LIMIT ${PAGE}`;
-    // One that never gets an answer keeps none of the others waiting for theirs.
-    for (const { no } of open)
-      await this.take(no).catch((err: unknown) => log.warn({ err: messageOf(err) }, 'something that was signed got a no'));
+  /** What was asked for and dropped before anybody signed it. Whoever makes the same anew waits until this has been said (`begunAnew`). */
+  private async forget(): Promise<void> {
+    const { sql, door } = this.parts;
+    const keys = await sql<{ key: string }[]>`SELECT key FROM dropped ORDER BY at LIMIT ${PAGE}`;
+    for (const { key } of keys)
+      await sql.begin(async (tx) => {
+        const [row] = await tx<{ old: boolean }[]>`
+          SELECT at < now() - ${HEARD_AFTER_SECONDS} * interval '1 second' AS old FROM dropped WHERE key = ${key} FOR UPDATE SKIP LOCKED`;
+        if (!row) return;
+        const heard = await door.letGo(key);
+        // Not known there: it never was, or the question is still on its way.
+        if (heard !== null || row.old) await tx`DELETE FROM dropped WHERE key = ${key}`;
+      });
   }
 }
 interface Signed {
   readonly signed_at: Date;
 }
+
+/** In the same turn as the row goes: nobody has signed it, and nobody can any more. */
+export const dropped = (tx: Db, keys: readonly string[]) =>
+  keys.length === 0 ? [] : tx`INSERT INTO dropped ${tx(keys.map((key) => ({ key })))} ON CONFLICT DO NOTHING`;
+/** The same id again after it was dropped: from here on nothing that was said about the old one can touch it. */
+export const begunAnew = (tx: Db, key: string) => tx`DELETE FROM dropped WHERE key = ${key}`;

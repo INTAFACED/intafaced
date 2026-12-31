@@ -550,7 +550,7 @@ function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; li
     </Vessel>
   );
 }
-const APART = ['protected', 'ideas', 'orders'] as const;
+const APART = ['savings', 'protected', 'ideas', 'orders'] as const;
 /** Each only for who has some. No line leads there and nothing is pulled out of it here: that is asked on its own page, which it opens. */
 function Apart({ places }: { places: readonly Place[] }): JSX.Element | null {
   const open = useOpen(),

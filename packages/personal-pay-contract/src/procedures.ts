@@ -54,8 +54,11 @@ const PEOPLE = {
 const CHANGED = { 'personal_pay.name_changed': 'CONFLICT' } as const;
 const ASKING = { 'personal_pay.not_wanted': 'CONFLICT', 'personal_pay.asked_often': 'TOO_MANY_REQUESTS' } as const;
 const SIGNATURE = { 'personal_pay.signature_wrong': 'BAD_REQUEST', 'personal_pay.signatures_missing': 'BAD_REQUEST' } as const;
+/** They froze their account, or nobody can say right now whether they did. Nothing goes out on either. */
+const FREEZE = { 'personal_pay.frozen': 'CONFLICT', 'personal_pay.freeze_unknown': 'SERVICE_UNAVAILABLE' } as const;
 const SEND = {
   ...NETWORK,
+  ...FREEZE,
   ...SIGNATURE,
   'personal_pay.not_enough': 'CONFLICT',
   'personal_pay.over': 'CONFLICT',
@@ -72,6 +75,11 @@ const KEY = '0x68219a50A2Afac8384FA746D9Cc8baE08E25eADD';
 const SIGNED = `0x${'11'.repeat(65)}`;
 /** `sawChange` of the lookup or the payment, when the name had changed: the person saw it and goes on. */
 const sawChange = z.string().max(200).optional();
+/**
+ * What the wallet lacks comes back from the person's own savings before they sign, so it needn't lie there when the words are made. Nothing else changes:
+ * the signature is only taken when the money is there.
+ */
+const savingsFirst = z.boolean().optional();
 const payWithinDays = z.number().int().min(1).max(30);
 const signatures = z.array(signedSchema).min(1).max(MOST_TIMES);
 const signaturesSamples = [
@@ -109,11 +117,12 @@ export const SENDS_CREATE = defineProcedure({
   method: 'POST',
   path: '/v1/sends',
   access,
-  refusals: { ...CALL, ...MAKE, ...PEOPLE, ...CHANGED, ...NETWORK, 'personal_pay.not_enough': 'CONFLICT' },
-  input: z.object({ id: idSchema, to: handleSchema, amount: amountSchema, note: noteSchema, sawChange }).strict(),
+  refusals: { ...CALL, ...MAKE, ...PEOPLE, ...CHANGED, ...NETWORK, ...FREEZE, 'personal_pay.not_enough': 'CONFLICT' },
+  input: z.object({ id: idSchema, to: handleSchema, amount: amountSchema, note: noteSchema, sawChange, savingsFirst }).strict(),
   output: paymentToSignSchema,
   samples: [
     { verdict: 'accept', input: { id: ID, to: '@nina', amount: '4.5', note: 'Pizza' } },
+    { verdict: 'accept', input: { id: ID, to: '@nina', amount: '4.5', note: 'Pizza', savingsFirst: true } },
     { verdict: 'refuse', input: { id: ID, to: '@nina', amount: 4.5, note: 'Pizza' } },
     { verdict: 'refuse', input: { id: ID, to: 'n!', amount: '4.5', note: '' } },
   ],
@@ -211,12 +220,13 @@ export const PAYMENT_WORDS = defineProcedure({
     ...NOT_FOUND,
     ...NO_WALLET,
     ...NETWORK,
+    ...FREEZE,
     ...CHANGED,
     'personal_pay.over': 'CONFLICT',
     'personal_pay.not_enough': 'CONFLICT',
   },
   /** `sawChange` of the payment, when its name had changed: the person saw it and goes on. */
-  input: z.object({ sawChange }).strict().optional(),
+  input: z.object({ sawChange, savingsFirst }).strict().optional(),
   output: paymentToSignSchema,
   samples: [
     { verdict: 'accept', input: {} },
@@ -307,7 +317,7 @@ export const REPEATS_CREATE = defineProcedure({
   method: 'POST',
   path: '/v1/repeats',
   access,
-  refusals: { ...CALL, ...MAKE, ...PEOPLE, ...CHANGED, ...NETWORK, 'personal_pay.not_enough': 'CONFLICT' },
+  refusals: { ...CALL, ...MAKE, ...PEOPLE, ...CHANGED, ...NETWORK, ...FREEZE, 'personal_pay.not_enough': 'CONFLICT' },
   input: z
     .object({
       id: idSchema,
@@ -317,6 +327,7 @@ export const REPEATS_CREATE = defineProcedure({
       every: everySchema,
       times: z.number().int().min(2).max(MOST_TIMES),
       sawChange,
+      savingsFirst,
     })
     .strict(),
   output: repeatToSignSchema,
@@ -387,12 +398,20 @@ export const LINKS_CREATE = defineProcedure({
     ...CALL,
     ...MAKE,
     ...NETWORK,
+    ...FREEZE,
     ...LINKS_OFF,
     'personal_pay.not_enough': 'CONFLICT',
     'personal_pay.claim_key_used': 'CONFLICT',
   },
   input: z
-    .object({ id: idSchema, claimKey: addressSchema, amount: amountSchema, note: noteSchema, openForDays: z.number().int().min(1).max(30) })
+    .object({
+      id: idSchema,
+      claimKey: addressSchema,
+      amount: amountSchema,
+      note: noteSchema,
+      openForDays: z.number().int().min(1).max(30),
+      savingsFirst,
+    })
     .strict(),
   output: linkToSignSchema,
   samples: [
@@ -431,7 +450,16 @@ export const LINK_COLLECT = defineProcedure({
   path: '/v1/links/:code/collect',
   params: byCode,
   access,
-  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...LEAVES, ...SIGNATURE },
+  refusals: {
+    ...CALL,
+    ...NOT_FOUND,
+    ...NO_WALLET,
+    ...LEAVES,
+    ...SIGNATURE,
+    /** Its sender paused it, or nobody can say right now whether they did. Nothing was collected, and the link stays as it is. */
+    'personal_pay.link_paused': 'CONFLICT',
+    'personal_pay.freeze_unknown': 'SERVICE_UNAVAILABLE',
+  },
   input: z.object({ signature: signatureSchema }).strict(),
   output: linkSchema,
   samples: [

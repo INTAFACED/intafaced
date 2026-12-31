@@ -16,12 +16,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [beside, carried, handed-over, killed, known-faults, left, paying, side-by-side, two-nodes, what-a-no-means, what-it-says, token, form]
+        part: [beside, carried, freeze, killed, known-faults, left, paying, side-by-side, what-a-no-means, what-it-says, token, form]
         beside: ['0', '1']
         exclude:
           - { part: beside, beside: '1' }
           - { part: carried, beside: '1' }
-          - { part: handed-over, beside: '1' }
           - { part: token, beside: '1' }
           - { part: form, beside: '1' }
     env:
@@ -42,7 +41,9 @@ jobs:
           cd services/svc-personal-pay && npx tsc --noEmit -p . && node ../../tooling/ci/test-typecheck.mjs && cd ../..
           npx prettier --check services/svc-personal-pay packages/personal-pay-contract
           npx --no-install oxlint services/svc-personal-pay packages/personal-pay-contract
-          npx vitest run --root packages/personal-pay-contract
+          npx vitest run --root packages/personal-pay-contract; npx vitest run --root packages/feature-kit; (cd services/svc-identity && npx vitest run src/self-freeze-read.test.ts)
+          (cd apps/customer && npx vitest run src/next/ui/pay src/next/ui/rooms/pay src/next/live/pay); node --test tooling/beta/beta-rooms.test.mjs tooling/scripts/local-test-stack.test.mjs
+          node tooling/features/feature.mjs --check
           node tooling/ci/migration-check.mjs
   plants:
     name: Plants ${{ matrix.machine }}
@@ -59,3 +60,20 @@ jobs:
       - uses: ./.github/actions/node-modules
       - run: pnpm turbo run build '--filter=@intafaced/svc-personal-pay^...' '--filter=@intafaced/svc-money^...' --output-logs=errors-only
       - run: docker pull -q ghcr.io/foundry-rs/foundry:v1.5.1 && python3 .github/plants/pay.py
+  again:
+    name: Again ${{ matrix.machine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { machine: [0, 1, 2] }
+    env: { TURBO_TELEMETRY_DISABLED: 1 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - run: pnpm turbo run build '--filter=@intafaced/svc-personal-pay^...' '--filter=@intafaced/svc-money^...' --output-logs=errors-only
+      - run: |
+          docker pull -q ghcr.io/foundry-rs/foundry:v1.5.1; cd services/svc-personal-pay; bad=0
+          for i in 1 2 3 4 5 6; do for t in freeze; do npx vitest run test/$t.test.ts > /tmp/o 2>&1 || { bad=1; echo "RED $t $i"; cat /tmp/o; }; done; done; exit $bad

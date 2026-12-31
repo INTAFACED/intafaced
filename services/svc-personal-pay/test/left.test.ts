@@ -7,7 +7,7 @@ import { signWith, until, usd, World, type Human } from './support/world.js';
 
 let w: World;
 beforeAll(async () => {
-  w = await World.create();
+  w = await World.create(2);
   await w.start();
 });
 afterAll(() => w?.stop());

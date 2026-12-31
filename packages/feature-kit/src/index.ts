@@ -1,6 +1,6 @@
-export * from './blocks.js';
 export * from './caller.js';
 export * from './exchange.js';
+export * from './freeze.js';
 export * from './hex.js';
 export * from './person-key.js';
 export * from './serve.js';

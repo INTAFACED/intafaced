@@ -217,6 +217,8 @@ export interface Lists {
   readonly protected?: ProtectedMoves;
   /** The accounts their ideas trade in, and what those made. */
   readonly ideas?: IdeaMoves;
+  /** Where dollars go that go into savings, and come from, in small letters. */
+  readonly savings?: readonly string[];
 }
 
 const of = (value: string | null | undefined): Scaled => dec(value) ?? ZERO;
@@ -274,6 +276,7 @@ const NAMED: Readonly<Record<Where, string>> = {
   trading: 'trading',
   wallet: 'your wallet',
   spending: 'Spending',
+  savings: 'savings',
   protected: 'protected money',
   ideas: 'your ideas',
   orders: 'your wallet for orders',
@@ -410,6 +413,7 @@ export function movedOf(all: Lists): Moved[] {
   const out: Moved[] = [...all.fills.map(tradeOf), ...all.funding.map(fundingOf), ...(all.ideas?.made ?? []).map(ideaOf)];
   const used = new Set<string>();
   const isProtected = (address: string | null): boolean => all.protected?.at.includes(low(address)) === true;
+  const isSavings = (address: string): boolean => all.savings?.includes(low(address)) === true;
   const wallet = all.passed.filter((one) => !one.failed);
   // A wallet can hold thousands of transfers. Index them only if we need to trace a payment.
   let walletByHash: Map<string, Passed[]> | undefined;
@@ -844,17 +848,9 @@ export function movedOf(all: Lists): Moved[] {
     for (const one of rows) {
       const [asset, amount] = [calledHere(one.asset, one.sure), one.way === 'in' ? of(one.amount) : -of(one.amount)];
       const leads = (address: string | null | undefined) => one.way === 'out' && !!address && low(one.with) === low(address);
-      const behind = !swap && one.sure && isProtected(one.with);
-      const back = behind && one.way === 'in';
-      const to: Where | null = leads(all.door)
-        ? 'trading'
-        : leads(all.till) && one.sure
-          ? 'spending'
-          : behind
-            ? back
-              ? 'wallet'
-              : 'protected'
-            : null;
+      const own: Where | null = swap || !one.sure ? null : isProtected(one.with) ? 'protected' : isSavings(one.with) ? 'savings' : null;
+      const back = own !== null && one.way === 'in';
+      const to: Where | null = leads(all.door) ? 'trading' : leads(all.till) && one.sure ? 'spending' : back ? 'wallet' : own;
       const door = to !== null;
       const place = NAMED[to ?? 'wallet'];
       const forFees = one.way === 'out' && all.protected?.keys.includes(low(one.with)) === true;
@@ -882,7 +878,7 @@ export function movedOf(all: Lists): Moved[] {
                 : elsewhere
                   ? 'To the account you had then'
                   : back
-                    ? 'From protected money'
+                    ? `From ${NAMED[own ?? 'wallet']}`
                     : 'From your wallet'
               : forFees
                 ? 'It pays the network’s fees there'
@@ -890,7 +886,7 @@ export function movedOf(all: Lists): Moved[] {
         asset,
         // a move between one's own places takes nothing away, so it has no minus
         amount: str(door && !swap && amount < ZERO ? -amount : amount),
-        where: back ? 'protected' : 'wallet',
+        where: (back ? own : null) ?? 'wallet',
         other: door || swap ? null : one.with,
         ...(forFees ? { name: 'your main key', between: true as const } : {}),
         // a deposit the exchange hasn't seen yet is still the person's, and is counted as on its way
@@ -899,7 +895,7 @@ export function movedOf(all: Lists): Moved[] {
             ? []
             : legs(
                 { where: 'wallet', asset: one.asset, amount },
-                ...(to && !elsewhere ? [{ where: back ? ('protected' as const) : to, asset: one.asset, amount: -amount }] : []),
+                ...(to && !elsewhere ? [{ where: (back ? own : null) ?? to, asset: one.asset, amount: -amount }] : []),
               ),
         ...(elsewhere ? { elsewhere } : {}),
         ...(flies && to === 'trading' && all.unread ? { unread: true as const } : {}),

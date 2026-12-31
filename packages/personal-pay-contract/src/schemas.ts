@@ -105,8 +105,13 @@ export const paymentStateSchema = z.enum([
 ]);
 export type PaymentState = z.infer<typeof paymentStateSchema>;
 
-/** Why it isn't on its way although it is signed. It goes on by itself once that is over, until `payBefore`. */
-export const waitsForSchema = z.enum(['money', 'service']);
+/**
+ * Why it isn't on its way although it is signed. It goes on by itself once that is over, until `payBefore`.
+ *
+ * - `frozen`: whoever pays froze their account, and it was never handed to the network. Nothing was sent.
+ * - `left_before_freeze`: they froze it after it had been handed to the network. It can't be called back and can still arrive.
+ */
+export const waitsForSchema = z.enum(['money', 'service', 'frozen', 'left_before_freeze']);
 
 export const paymentSchema = z.object({
   id: idSchema,
@@ -264,16 +269,9 @@ export const overviewSchema = z.object({
   bills: z.array(billSchema),
   repeats: z.array(repeatSchema),
   links: z.array(linkSchema),
-  /** Dollars that are signed away and haven't left yet, in whichever part of the app, so a screen doesn't offer them a second time. */
+  /** Dollars that are signed away and haven't left yet, so a screen doesn't offer them a second time. */
   held: sumSchema,
   /** What their wallet can pay with now: what it has without what is signed away, both at one and the same block. Null: nobody can say right now. */
   free: sumSchema.nullish(),
-  /**
-   * What of the last 24 hours is left before they sign, whatever is in the wallet, for words on a page: signing itself decides. `left`: so much goes
-   * through, or null without a limit. `frees`: when more fits again, the first one first, and how much more than before. Null: nobody can say right now.
-   */
-  day: z
-    .object({ limited: z.boolean(), left: sumSchema.nullable(), frees: z.array(z.object({ from: instantSchema, amount: sumSchema })) })
-    .nullish(),
 });
 export type Overview = z.infer<typeof overviewSchema>;

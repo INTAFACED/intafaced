@@ -8,6 +8,7 @@ import {
   MONEY_DAY_BACK,
   MONEY_DAY_READ,
   MONEY_DAY_TAKE,
+  MONEY_LET_GO,
   MONEY_OFF,
   MONEY_ON,
   MONEY_OPEN,
@@ -31,10 +32,11 @@ export function registerRoutes(server: FastifyInstance, app: App, { env, trust }
   const serve = writtenCalls(server, 'money');
   serve(MONEY_TAKE, ({ req, input }) => promises.take(app, room(req), input));
   serve(MONEY_CARRY, ({ req, input }) => promises.carry(app, room(req), input));
-  serve(MONEY_PROMISE_READ, ({ req, input }) => promises.read(app, room(req), input));
+  serve(MONEY_PROMISE_READ, ({ req, input }) => promises.read(app, room(req), input.key));
+  serve(MONEY_LET_GO, ({ req, input }) => promises.letGo(app, room(req), input.key));
   serve(MONEY_PURSE, ({ req, input }) => {
     room(req);
-    return promises.purse(app, input);
+    return promises.purse(app, input.wallet);
   });
   const bank = (req: FastifyRequest): void => {
     if (asking(req) !== 'svc-bank') throw new Refusal('money.service_only', 'Only whoever keeps Spending can ask this.');

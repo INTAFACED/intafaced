@@ -14,7 +14,7 @@ import {
 import { INTERVAL_WORDS } from '../format/read-back.js';
 import { candleOf, iso, need } from '../fx.js';
 import type { NoUnseen, Tried } from '../engine/trust.js';
-import { draftFrom, draftOrOffers, type Draft } from '../intake/intake.js';
+import { draftFrom, draftOrOffers, whichLine, type Draft } from '../intake/intake.js';
 import type { Coins } from '../market/coins.js';
 import { AT_ONCE_MS, inWordsBefore, sourceById, storeCandleSet, within, type History, type Look, type Span } from '../market/history.js';
 import { Refusal } from '../refusal.js';
@@ -72,18 +72,20 @@ async function tryCode(draft: Draft): Promise<void> {
 }
 
 /** A text as a draft. Where nothing but its stop is missing, the "no" says what was understood, so that nobody doubts the rest of their words. */
-function draftOf(request: DraftRequest, listed: readonly string[]): Draft {
+export function draftOf(request: DraftRequest, listed: readonly string[]): Draft {
   try {
     return draftOrOffers(request, listed);
   } catch (error) {
     if (!(error instanceof Refusal) || error.code !== 'lab.incomplete' || request.from !== 'words') throw error;
+    // "Risk 2%" can be the stop or a share of the money. Then their idea isn't clear yet, and what they choose from is all they see.
+    if ((error.more?.offers?.length ?? 0) > 1) throw error;
     const understood = readWithoutStop(request, listed);
     throw understood === null ? error : new Refusal(error.code, error.detail, { ...error.more, understood });
   }
 }
 /** What stands there whatever the stop is. Null: something else is missing too, or their words speak against any stop beside them. */
 function readWithoutStop(request: DraftRequest, listed: readonly string[]): string[] | null {
-  if (request.settings?.stopPercent !== undefined) return null;
+  if (request.settings?.stopPercent !== undefined || whichLine(request, listed).length > 0) return null;
   try {
     const { readBack, notNamed } = draftFrom({ ...request, settings: { ...request.settings, stopPercent: '5' } }, listed);
     // What the lab filled in is no part of what they said. It is asked for before the yes.

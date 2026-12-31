@@ -1,4 +1,4 @@
-import { Blocks, lowerHex, type BlockName, type Header } from '@intafaced/feature-kit';
+import { lowerHex } from '@intafaced/feature-kit';
 import type { Room } from '@intafaced/money-contract';
 import { savingsPlace } from '@intafaced/savings-pool';
 import { createPublicClient, defineChain, http, parseAbi, type Address, type Hex, type PublicClient } from 'viem';
@@ -48,15 +48,12 @@ const MOST_PAGES = 400;
 export class Network {
   /** The only contract that puts money into savings: its address follows from its code and these dollars. */
   readonly savings: Address;
-  private readonly blocks: Blocks;
   private constructor(
     private readonly client: PublicClient,
     readonly chainId: number,
     private readonly token: Address,
   ) {
     this.savings = lowerHex(savingsPlace(token).address);
-    const header = async (which: { blockNumber: bigint } | { blockHash: Hex }): Promise<Header> => this.client.getBlock(which);
-    this.blocks = new Blocks({ byNumber: (blockNumber) => header({ blockNumber }), byHash: (blockHash) => header({ blockHash }) });
   }
 
   /** Who takes the numbers of this part of the app. The transfer is the token's in any case. */
@@ -84,7 +81,7 @@ export class Network {
     return new Network(client, chainId, at.token);
   }
 
-  private async block(which: { blockTag: 'latest' | 'finalized' } | { blockHash: Hex }): Promise<Block> {
+  private async block(which: { blockTag: 'latest' | 'finalized' } | { blockNumber: bigint }): Promise<Block> {
     const { number, hash, timestamp } = await this.client.getBlock(which);
     return { number, hash, time: timestamp };
   }
@@ -93,8 +90,8 @@ export class Network {
     return { newest, final };
   }
   readonly newest = (): Promise<Block> => this.block({ blockTag: 'latest' });
-  /** Whether the one lies on the branch of the other. Whoever answers, nobody can get it wrong. */
-  readonly under = (old: BlockName, tip: BlockName): Promise<boolean> => this.blocks.under(old, tip);
+  /** Whether this block is still one of the network's. */
+  readonly stands = async (number: bigint, hash: string): Promise<boolean> => (await this.block({ blockNumber: number })).hash === hash;
 
   has = (wallet: Address, at: Block): Promise<bigint> =>
     this.client.readContract({
@@ -122,10 +119,7 @@ export class Network {
     return new Set(numbers.flatMap((one, i) => (said[i] ? nameOf(one) : [])));
   }
 
-  /**
-   * What became of a number that is taken as of this block: looked for from there backwards, because it is nearly always in the first page. The node that
-   * shows the event can be on another branch than the one that knew the number, and there it can have had another end. So its block has to lie under ours.
-   */
+  /** What became of a number that is taken as of this block: looked for from there backwards, because it is nearly always in the first page. */
   async fate(payment: Payment, at: Block): Promise<Fate> {
     const { room, wallet, nonce, to, units } = payment;
     const ofIt = { address: this.keeper(room), abi: TOKEN_ABI, args: { authorizer: wallet, nonce }, strict: true } as const;
@@ -142,9 +136,8 @@ export class Network {
         toBlock = range.fromBlock - 1n;
         continue;
       }
-      if (!(await this.under({ number: log.blockNumber, hash: log.blockHash }, at)))
-        throw new Error('the block that shows it isn’t on the branch that was asked about');
-      const block = await this.block({ blockHash: log.blockHash });
+      const block = await this.block({ blockNumber: log.blockNumber });
+      if (block.hash !== log.blockHash) throw new Error('the network has just replaced the block that shows it');
       if (log.eventName === 'AuthorizationCanceled') return { is: 'stopped', block };
       // A wallet can sign the same number for something else. Only what was signed for this, right after its number, is this promise.
       const moved = await this.client.getContractEvents({

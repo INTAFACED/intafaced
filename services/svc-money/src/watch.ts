@@ -1,28 +1,17 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { App } from './app.js';
 import { paymentOf, type PromiseRow } from './db.js';
-import { proven, proveOn } from './network-state.js';
-import { nameOf, type Block, type Head, type Numbered } from './network.js';
+import { nameOf, type Head } from './network.js';
 
 const AT_ONCE = 100;
-interface HeldRow extends Numbered {
-  readonly key: string;
-  readonly dies_at: bigint;
-}
 
 /**
- * Asks the network again and again what became of each promise, and writes down what it says.
- *
- * THE NODES BEHIND ONE ADDRESS DON'T AGREE. One is behind, another sits on a branch that is gone, and each question can go to another of them. So nothing
- * is believed because of a height: every block that something is read from is proven to lie on the one branch we follow. That branch only grows. It ends in
- * the last final block that is written down, which each new one has to lie above. A promise ends only with what is read AT such a block, and everything
- * else is read anew in each round.
+ * Asks the network again and again what became of each promise, and writes down what it says. Everything that isn't certain is read anew each time, so a
+ * block that the network takes back takes with it what we said about it. A promise ends only with what lies in a block that nothing can take back.
  */
 export class Watch {
   private going = false;
   private round: Promise<void> = Promise.resolve();
-  /** Called final by a node in the round before. It is believed once a later round's newest block lies above it. */
-  private next: Block | null = null;
   constructor(
     private readonly app: App,
     private readonly everyMs: number,
@@ -43,27 +32,20 @@ export class Watch {
     }
   }
 
-  /** One round. Says how many could not be read in it: they stay as they were, and hold up none of the others. */
+  /** One round. Says how many promises could not be read in it: they stay as they were, and hold up none of the others. */
   async look(): Promise<number> {
     const { app } = this;
     const asked = Date.now();
-    const head = await this.head();
-    // The first block that is called final since we began. Nothing is certain before the next round.
-    if (head === null) return 1;
+    const head = await app.network.head();
     const open = await app.sql<PromiseRow[]>`SELECT * FROM promises WHERE ended IS NULL ORDER BY id`;
     let missed = 0;
     for (let i = 0; i < open.length; i += AT_ONCE) {
       const some = open.slice(i, i + AT_ONCE);
       const taken = await app.network.taken(some, head.newest);
-      const gone = some.filter((row) => taken.has(nameOf(row)));
-      const certain = gone.length === 0 ? new Set<string>() : await app.network.taken(gone, head.final);
       await Promise.all(
         some.map(async (row) => {
-          const name = nameOf(row);
           try {
-            if (certain.has(name)) await this.ends(row, head.final);
-            else if (taken.has(name)) await this.moved(row, head.newest);
-            else await this.notGone(row, head);
+            await (taken.has(nameOf(row)) ? this.gone(row, head) : this.notGone(row, head));
           } catch (err) {
             missed++;
             app.log.warn({ err, promise: String(row.id) }, 'a promise could not be read');
@@ -71,76 +53,37 @@ export class Watch {
         }),
       );
     }
-    await this.held(head.final);
     [app.head, app.sawAt] = [head, asked];
     return missed;
   }
 
-  /** The two blocks that this round reads at, the one proven to lie above the other. Null: there is no final one yet. */
-  private async head(): Promise<Head | null> {
-    const { sql, network } = this.app;
-    const [known, said] = await Promise.all([proven(sql), network.head()]);
-    const { newest } = said;
-    const before = known?.final ?? null;
-    if (before !== null && !(await network.under(before, newest)))
-      throw new Error('the newest block doesn’t lie above the last final one: this node is behind, or on a branch that is gone');
-    const next = this.next;
-    const above = async (block: Block) =>
-      (before === null || (block.number > before.number && (await network.under(before, block)))) && (await network.under(block, newest));
-    const final = next !== null && (await above(next)) ? next : before;
-    this.next = final === null || said.final.number > final.number ? said.final : null;
-    if (final === null) return null;
-    if (!(await proveOn(sql, known, { final, newest })))
-      throw new Error('another copy of this service has just written down a newer final block');
-    return { newest, final };
-  }
-
-  /** Its number is taken as of a block that nothing can take back. So what became of it is written down once, in one go, and for good. */
-  private async ends(row: PromiseRow, final: Block): Promise<void> {
-    const fate = await this.app.network.fate(paymentOf(row), final);
-    await this.write(row, fate, fate.is === 'moved' ? 'final' : 'stopped');
-  }
-  /** Taken as of the newest block, which can still be taken back. */
-  private async moved(row: PromiseRow, newest: Block): Promise<void> {
-    const { network } = this.app;
-    const stands =
-      row.seen_block !== null &&
-      row.seen_block_hash !== null &&
-      (await network.under({ number: row.seen_block, hash: row.seen_block_hash }, newest));
-    if (!stands) await this.write(row, await network.fate(paymentOf(row), newest), null);
-  }
-  private async write(
-    row: PromiseRow,
-    fate: Awaited<ReturnType<App['network']['fate']>>,
-    ended: 'final' | 'stopped' | null,
-  ): Promise<void> {
-    const moved = fate.is === 'moved' ? fate : null;
-    await this.app.sql`
-      UPDATE promises SET seen = ${fate.is}, seen_tx = ${moved?.tx ?? null}, seen_log = ${moved?.log ?? null}, seen_units = ${moved?.units.toString() ?? null}, seen_block = ${fate.block.number},
-        seen_block_hash = ${fate.block.hash}, seen_at = ${moved === null ? null : fate.block.time}, ended = ${ended}
-      WHERE id = ${row.id} AND ended IS NULL`;
-  }
-
-  /** Not taken as of the newest block, so not as of the final one below it either. */
-  private async notGone(row: PromiseRow, { newest, final }: Head): Promise<void> {
+  private async notGone(row: PromiseRow, { final }: Head): Promise<void> {
+    // Not taken as of the newest block, and too late for any block that could still come.
     const late = row.dies_at <= final.time;
-    // A node that is behind the block where it moved says nothing about it.
-    if (!late && (row.seen_block === null || newest.number < row.seen_block)) return;
+    // The two blocks can come from two nodes, and the newest of one that is behind says nothing about the end of the other.
+    if (late && (await this.app.network.taken([row], final)).size > 0) return;
+    const ended = late ? 'ran_out' : null;
+    if (row.seen === null && ended === null) return;
     await this.app.sql`
-      UPDATE promises SET seen = NULL, seen_tx = NULL, seen_log = NULL, seen_units = NULL, seen_block = NULL, seen_block_hash = NULL, seen_at = NULL, ended = ${late ? 'ran_out' : null}
+      UPDATE promises SET seen = NULL, seen_tx = NULL, seen_log = NULL, seen_units = NULL, seen_block = NULL, seen_block_hash = NULL, seen_at = NULL, ended = ${ended}
       WHERE id = ${row.id} AND ended IS NULL`;
   }
 
-  /** What contradicts something here holds up its wallet for as long as it can still go. */
-  private async held(final: Block): Promise<void> {
+  private async gone(row: PromiseRow, { newest, final }: Head): Promise<void> {
     const { sql, network } = this.app;
-    const rows = await sql<
-      HeldRow[]
-    >`SELECT room, key, wallet, nonce, dies_at FROM held WHERE over_at IS NULL ORDER BY at LIMIT ${AT_ONCE}`;
-    if (rows.length === 0) return;
-    const taken = await network.taken(rows, final);
-    for (const row of rows)
-      if (row.dies_at <= final.time || taken.has(nameOf(row)))
-        await sql`UPDATE held SET over_at = now() WHERE room = ${row.room} AND key = ${row.key} AND over_at IS NULL`;
+    if (row.seen_block !== null && row.seen_block_hash !== null && (await network.stands(row.seen_block, row.seen_block_hash))) {
+      // Seen in an earlier round too, in a block that nothing can take back.
+      if (row.seen_block <= final.number && (await network.taken([row], final)).size > 0)
+        await sql`
+          UPDATE promises SET ended = CASE seen WHEN 'moved' THEN 'final' ELSE 'stopped' END
+          WHERE id = ${row.id} AND ended IS NULL AND seen_block_hash = ${row.seen_block_hash}`;
+      return;
+    }
+    const fate = await network.fate(paymentOf(row), newest);
+    const moved = fate.is === 'moved' ? fate : null;
+    await sql`
+      UPDATE promises SET seen = ${fate.is}, seen_tx = ${moved?.tx ?? null}, seen_log = ${moved?.log ?? null}, seen_units = ${moved?.units.toString() ?? null}, seen_block = ${fate.block.number},
+        seen_block_hash = ${fate.block.hash}, seen_at = ${moved === null ? null : fate.block.time}
+      WHERE id = ${row.id} AND ended IS NULL`;
   }
 }

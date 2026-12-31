@@ -2,6 +2,7 @@ import { Refusal } from '@intafaced/feature-kit';
 import type { Every, Repeat, Signed, ToSign } from '@intafaced/personal-pay-contract';
 import type { App } from './app.js';
 import { transact, type Db } from './db.js';
+import { awake, FROZEN, pausedNow } from './freeze.js';
 import { hashOf, idFrom, ownId } from './ids.js';
 import { addPayment, fitting, lookedAt, madeBefore, positive, room, stoppable, stopWords, takeSignatures, takeStops } from './payments.js';
 import { payee, walletOf, type Who } from './people.js';
@@ -32,14 +33,23 @@ async function mineWith(app: App, who: Who, id: string) {
   return { repeat, payments: await paymentsWhere(sql, sql`p.repeat_id = ${repeat.id}`) };
 }
 export async function readRepeat(app: App, who: Who, id: string): Promise<Repeat> {
-  const { repeat, payments } = await mineWith(app, who, id);
-  return repeatOf(app, repeat, payments);
+  const [{ repeat, payments }, paused] = await Promise.all([mineWith(app, who, id), pausedNow(app, who.id)]);
+  return repeatOf(app, repeat, payments, paused === FROZEN);
 }
 
 export async function createRepeat(
   app: App,
   who: Who,
-  input: { id: string; to: string; amount: string; note: string; every: Every; times: number; sawChange?: string | undefined },
+  input: {
+    id: string;
+    to: string;
+    amount: string;
+    note: string;
+    every: Every;
+    times: number;
+    sawChange?: string | undefined;
+    savingsFirst?: boolean | undefined;
+  },
 ): Promise<{ repeat: Repeat; paidTo: string; toSign: ToSign[] }> {
   const me = await walletOf(app, who);
   const [units, hash] = [positive(input.amount), hashOf(['repeat', input.to, input.amount, input.note, input.every, input.times])];
@@ -50,11 +60,12 @@ export async function createRepeat(
   };
   if (!(await known(app.sql))) {
     const { time } = seenNow(app);
+    await awake(app, who.id);
     const to = await payee(app, who, { typed: input.to, saw: input.sawChange });
     await withMoney(app, { id: who.id, wallet: me.wallet }, async (tx, enough) => {
       if (await known(tx)) return;
       await room(tx, who.id);
-      await enough(units);
+      if (!input.savingsFirst) await enough(units);
       await tx`INSERT INTO repeats (id, given, owner, every, times, request_hash) VALUES (${id}, ${input.id}, ${who.id}, ${input.every}, ${input.times}, ${hash})`;
       for (let n = 0; n < input.times; n++) {
         const [starts, ends] = [after(time, input.every, n), after(time, input.every, n + 1)];
@@ -77,7 +88,7 @@ export async function createRepeat(
     });
   }
   const { repeat, payments } = await mineWith(app, who, input.id);
-  const unsigned = payments.filter((p) => !p.is_signed && p.outcome === null);
+  const unsigned = payments.filter((p) => p.signature === null && p.outcome === null);
   await lookedAt(app, unsigned, input.sawChange);
   const [first] = payments;
   if (!first) throw new Error('a repeat without payments');

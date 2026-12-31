@@ -376,3 +376,34 @@ it('brings along what a visitor arranged when they make an account, once, and ne
     expect(await one.get('desk:keys', {})).toEqual({ Buy: 'Y' });
   }
 });
+
+// Catches: a 100 that somebody typed in dollars and that turns into 100 coins because another computer counts in coins, and the leverage of a trade
+// they thought of elsewhere that comes with the first order here.
+it('never changes a ticket on a page that somebody works on, and leaves the leverage picked for a trade where it was picked', async () => {
+  const there = account(),
+    [desktop, laptop] = [computer(there), computer(there)];
+  await desktop.set('desk:order-unit', 'quote');
+  await desktop.set('order-margins', { 'ETH-PERP': { leverage: '7' } });
+  await desktop.look();
+  await laptop.look();
+  expect(await laptop.get('desk:order-unit', 'none')).toBe('quote');
+  expect(await laptop.get('order-margins', {})).toEqual({});
+  expect(JSON.stringify([...there.rows])).not.toContain('ETH-PERP');
+  await laptop.open(async (kept, settled) => {
+    const unit = kept('desk:order-unit', 'none');
+    expect(unit.read()).toMatchObject({ value: 'quote' });
+    window.dispatchEvent(new Event('pointerdown'));
+    const row = there.rows.get('ann trade.desk.settings')!;
+    there.rows.set('ann trade.desk.settings', {
+      version: row.version + 1,
+      value: { ...row.value, 'desk:order-unit#': { at: clock * 2, is: 'base' } },
+    });
+    clock += 60_000;
+    window.dispatchEvent(new Event('focus'));
+    await settled();
+    expect(localStorage.getItem('intafaced.next.ann.desk:order-unit')).toBe('"base"');
+    expect(unit.read()).toMatchObject({ value: 'quote' });
+  });
+  laptop.reload();
+  expect(await laptop.get('desk:order-unit', 'none')).toBe('base');
+});

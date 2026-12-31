@@ -3,12 +3,10 @@ import * as call from '@intafaced/personal-pay-contract';
 import type { Terms } from '@intafaced/money-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import type { Money } from './support/money.js';
 import { until, usd, World, type Human } from './support/world.js';
 
 /** Payments that were made while people-pay was alone, and what becomes of them once it promises its payments at svc-money. */
 let w: World;
-let money: Money;
 beforeAll(async () => {
   w = await World.create();
   await w.start();
@@ -34,16 +32,9 @@ const purchase = (human: Human, amount: string): { userId: string; wallet: strin
   return { ...walletOf(human), takes: [one] };
 };
 const walletOf = (human: Human) => ({ userId: human.id, wallet: human.wallet.address.toLowerCase() });
-interface Open {
-  readonly key: string;
-  readonly units: string;
-  readonly userId: string;
-  readonly wallet: string;
-}
-const asIts = ({ key, userId, wallet }: Open) => ({ key, userId, wallet });
-const open = () => w.app.sql<Open[]>`
-  SELECT 'payment:' || id || ':0' AS key, units::text, from_user AS "userId", from_wallet AS wallet FROM payments WHERE signature IS NOT NULL AND outcome IS NULL
-  UNION ALL SELECT 'link:' || id || ':0', units::text, owner, from_wallet FROM links WHERE signature IS NOT NULL AND outcome IS NULL ORDER BY key`;
+const open = () => w.app.sql<{ key: string; units: string }[]>`
+  SELECT 'payment:' || id AS key, units::text FROM payments WHERE signature IS NOT NULL AND outcome IS NULL
+  UNION ALL SELECT 'link:' || id, units::text FROM links WHERE signature IS NOT NULL AND outcome IS NULL ORDER BY key`;
 
 it.skipIf(process.env.BESIDE_MONEY === '1')(
   'every payment that was on its way comes across, arrives once, and no dollar is promised twice',
@@ -82,7 +73,7 @@ it.skipIf(process.env.BESIDE_MONEY === '1')(
     const was = [await free(ada), await free(ben)];
 
     // It ends and begins again beside svc-money. Nobody presses anything.
-    money = await w.withMoney();
+    const money = await w.withMoney();
     await w.running?.close();
     // Until people-pay has told what it promised, no other part of the app gets a dollar.
     await expect(money.shop.take(purchase(ada, '1'))).rejects.toThrow('money.unseen');
@@ -92,7 +83,7 @@ it.skipIf(process.env.BESIDE_MONEY === '1')(
     });
 
     // Each of them, once, to the same person, for the same amount, with the same words.
-    const told = () => Promise.all(before.map(async (row) => ({ row, now: await money.people.read(asIts(row)) })));
+    const told = () => Promise.all(before.map(async (row) => ({ row, now: await money.people.read(row.key) })));
     // svc-money looks at the network by itself, in rounds: the two that had arrived before are arrived there too after its next one.
     const after = await until('both that arrived to have arrived there', told, {
       good: (all) => all.filter(({ now }) => now?.state === 'arrived').length === 2,
@@ -151,10 +142,7 @@ it.skipIf(process.env.BESIDE_MONEY === '1')(
     expect(await moved(ben, cat)).toEqual([usd(15)]);
     await until(
       'svc-money to know that it is over',
-      async () => {
-        const row = before.find(({ units }) => units === String(usd(3)));
-        return row && (await money.people.read(asIts(row)))?.why;
-      },
+      async () => (await money.people.read(before.find((row) => row.units === String(usd(3)))?.key ?? ''))?.why,
       {
         good: (why) => why === 'stopped',
       },

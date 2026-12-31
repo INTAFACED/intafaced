@@ -61,6 +61,8 @@ export interface PayReviewed {
   readonly fee: Dec | null;
   /** In dollars, what there is to pay with and what is left after all of it. Null: it couldn't be read. */
   readonly have: { before: Dec; after: Dec } | null;
+  /** What comes out of their savings first, because the wallet alone lacks it. Left out: nothing. */
+  readonly saved?: Dec;
   /** What has to be agreed to by name first, such as a payee who is called something else now. */
   readonly must: readonly { id: string; words: string }[];
   /**
@@ -138,8 +140,11 @@ export interface PayItem {
   final: boolean;
   /** Pressed in this browser, and the page went before it was signed. So nothing of it was sent, and nothing can come of it. */
   cut?: true;
-  /** Why it isn't on its way although it is signed. */
-  waits: 'money' | 'service' | null;
+  /**
+   * Why it isn't on its way although it is signed. `frozen`: they froze their account, and it was never handed to the network. `left_before_freeze`: it
+   * was, and can still arrive.
+   */
+  waits: 'money' | 'service' | 'frozen' | 'left_before_freeze' | null;
   /** While it stops: how many minutes that usually takes on this network, from the network itself. Not known: it isn't there. */
   settles?: number;
   /** Until when: an ask can be paid, a link can be collected. */
@@ -164,6 +169,8 @@ export interface PayItem {
 export interface PayNow {
   /** In dollars, what can go now. Null: it couldn't be read. */
   most: Dec | null;
+  /** So much of it lies in their savings, and is back in the wallet before the payment goes. Left out: none. */
+  saved?: Dec;
   /** The network its dollars lie on. Those on another one can't be paid by name. */
   chainId?: number;
   /** Why nothing can go now. Null: it can. */

@@ -9,7 +9,7 @@ import {
   type TokenDomain,
   type TypedData,
 } from '@intafaced/personal-pay-vault';
-import { Blocks, lowerHex } from '@intafaced/feature-kit';
+import { lowerHex } from '@intafaced/feature-kit';
 import {
   createPublicClient,
   createTestClient,
@@ -61,7 +61,6 @@ export interface Head {
   readonly block: bigint;
   readonly time: bigint;
   readonly finalBlock: bigint;
-  readonly finalHash: Hex;
   readonly finalTime: bigint;
 }
 export interface Trace {
@@ -94,10 +93,6 @@ async function back<T>(head: Head, look: (range: { fromBlock: bigint; toBlock: b
 /** Everything we ask the network, and everything people sign for it. */
 export class Network {
   readonly vault: Address;
-  private readonly blocks = new Blocks({
-    byNumber: (blockNumber) => this.client.getBlock({ blockNumber }),
-    byHash: (blockHash) => this.client.getBlock({ blockHash }),
-  });
   private constructor(
     readonly client: PublicClient,
     readonly at: Settings['network'],
@@ -158,7 +153,7 @@ export class Network {
       this.client.getBlock({ blockTag: 'latest' }),
       this.client.getBlock({ blockTag: 'finalized' }),
     ]);
-    return { block: newest.number, time: newest.timestamp, finalBlock: final.number, finalHash: final.hash, finalTime: final.timestamp };
+    return { block: newest.number, time: newest.timestamp, finalBlock: final.number, finalTime: final.timestamp };
   }
   /** What a wallet has, and at which block. */
   async purse(of: Address): Promise<{ readonly has: bigint; readonly block: bigint }> {
@@ -168,19 +163,6 @@ export class Network {
   balance(of: Address, block?: bigint): Promise<bigint> {
     const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of] } as const;
     return this.client.readContract(block === undefined ? asked : { ...asked, blockNumber: block });
-  }
-
-  /**
-   * Whether nothing can take this block back: it lies under the newest one that is final. Its height alone doesn't say that, because each question can be
-   * answered by another node, and one that is behind can still show a block that is gone.
-   */
-  async isFinal({ block, blockHash }: Trace, { finalBlock, finalHash }: Head): Promise<boolean> {
-    return block <= finalBlock && (await this.blocks.under({ number: block, hash: blockHash }, { number: finalBlock, hash: finalHash }));
-  }
-  /** Whether nobody had used this number up to that very block. A node that doesn't have the block can't say. */
-  async wasUnused({ from, nonce }: Pick<Terms, 'from' | 'nonce'>, { finalHash }: Head): Promise<boolean> {
-    const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'authorizationState', args: [from, nonce] } as const;
-    return !(await this.client.readContract({ ...asked, blockHash: finalHash }));
   }
 
   /** Who used the number of a signed payment up, and how. `null`: nobody. */

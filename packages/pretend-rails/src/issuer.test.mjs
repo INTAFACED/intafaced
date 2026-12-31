@@ -145,4 +145,21 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
   await control({ advance: 7 * 86400000 });
   assert.equal(seen.filter((x) => x.id === 'expire:H').length, 1);
   assert.equal(seen.filter((x) => x.id === 'expire:A' || x.id === 'expire:C').length, 0);
+
+  unavailable.add('advice:J');
+  await control({ fault: 'stand-in', id: 'J' });
+  assert.equal((await (await post({ id: 'J', minor: '1170' })).json()).approved, true);
+  const release = { is: 'released', ask: 'J', id: 'K', minor: '503' };
+  assert.equal((await post(release)).status, 503);
+  assert.equal((await receipt('K')).delivered, 0);
+  assert.equal(
+    seen.some((x) => x.id === 'K'),
+    false,
+  );
+  unavailable.clear();
+  await control({ recover: true });
+  assert.equal((await receipt('J')).delivered, 1);
+  assert.equal((await receipt('K')).delivered, 1);
+  assert.equal((await post(release)).status, 200);
+  assert.equal(seen.filter((x) => x.id === 'K').length, 1);
 });
