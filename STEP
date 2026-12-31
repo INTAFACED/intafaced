@@ -1,8 +1,7 @@
-let d=page.locator('dialog[open], [role=dialog]').last();
-const confirm = page.getByRole('button',{name:/Confirm buy/});
-if (!await confirm.isVisible().catch(()=>false)) { await page.getByRole('button',{name:/Review · long/}).click(); await page.waitForTimeout(1500); }
-await confirm.click();
-await page.waitForTimeout(8000);
-await t.snap('08-sent');
-const all=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-return {receipt: (await d.innerText().catch(()=>'')).replace(/\n+/g,' | ').slice(0,1500), bottom: all.slice(all.indexOf('Positions |'), all.indexOf('Positions |')+900)};
+await page.getByRole('button',{name:'Done'}).click().catch(()=>{});
+const row=async()=>{const all=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=all.indexOf('Stop / target'); return all.slice(i, i+220);};
+await kit.price('BTC', 63000); await page.waitForTimeout(9000);
+const up=await row(); await t.snap('09-price-63000');
+await kit.price('BTC', 62500); await page.waitForTimeout(9000);
+const back=await row(); await t.snap('10-price-62500');
+return {up, back, book: await kit.venueBook?.length};
