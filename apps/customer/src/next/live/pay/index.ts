@@ -53,6 +53,7 @@ import type {
 } from '../../plug/pay';
 import { cell } from '../cell';
 import { pageGoes } from '../page-goes';
+import { inSavings } from '../money/savings';
 import { asksSavings } from '../rooms/savings/reading';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
@@ -448,7 +449,7 @@ export function createPay(deps: PayDeps): Pay {
   const now = live(whose, (get): Answer<PayNow> =>
     map(overview(get), ({ standing: s, held }) => ({
       most: withSavings(get),
-      ...inSavings(joins(get)),
+      ...asSaved(joins(get)),
       ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
       chainId: s.chainId,
       off: !get(deps.runs)
@@ -463,9 +464,14 @@ export function createPay(deps: PayDeps): Pay {
   );
   /** What the wallet itself has for a payment, and what can join it from the savings this second. Two answers, and each is a promise of its own service. */
   const savings = asksSavings(deps),
+    /** Null: they have some, and nobody can say how much of it can come. Whoever has none doesn't hear that it can't be read. */
     joins = (get: Get): Dec | null => {
       const user = get(userId);
-      return user !== null && deps.saves && get(deps.saves) ? savings.canCome(get(savings.reading(user)).data) : null;
+      if (user === null || !deps.saves || !get(deps.saves)) return '0';
+      const { data, failure } = get(savings.reading(user));
+      // Before the first answer nothing of them is counted, and nobody is told yet that they can't be read.
+      if (!data && !failure) return '0';
+      return savings.canCome(data) ?? (inSavings(get) === null ? '0' : null);
     };
   /** What has to come out of their savings before so much can go. Null: nothing, or they haven't got it. */
   const comesFirst = (amount: Dec | null): Dec | null => {
@@ -484,7 +490,7 @@ export function createPay(deps: PayDeps): Pay {
       after = payWithSavings({ need: need!, wallet: wallet!, keep: keep!, can: can!, worth: worth! });
     return after === null ? {} : { saved: { out: str(after.out), cash: str(after.wallet), earning: str(after.earning) } };
   };
-  const inSavings = (saved: Dec | null): { saved?: Dec } => (saved === null || dec(saved) === ZERO ? {} : { saved });
+  const asSaved = (saved: Dec | null): { saved?: Dec | null } => (saved !== null && dec(saved) === ZERO ? {} : { saved });
   const withSavings = (get: Get): Dec | null => {
     const [has, more] = [free(get), joins(get)];
     return has === null || more === null ? has : str(sumOf([dec(has)!, dec(more)!]));

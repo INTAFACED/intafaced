@@ -348,3 +348,177 @@ fn a_closed_test_bank_finishes_a_saved_cancellation_but_never_starts_a_payment()
         assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
     }
 }
+
+#[test]
+fn a_cancel_before_bank_acceptance_recovers_the_outgoing_move_once() {
+    use svc_bank::partner::{MoveRequest, payouts_account};
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank) else {
+        return;
+    };
+    let now = k.door.now();
+    k.money().fund(HOLDER, None, "USDC", "40");
+    let id = uuid();
+    assert_eq!(
+        schedule(&k, &payee, &id, now.0 + DAY / 2, "new"),
+        "reserved"
+    );
+    let reserve = k
+        .money()
+        .moves(&format!("dated-bill:{id}:reserve"))
+        .remove(0);
+    k.money()
+        .0
+        .lock()
+        .move_raw(
+            &MoveRequest {
+                key: format!("dated-bill:{id}:pay"),
+                from: reserve.to,
+                to: payouts_account("USDC"),
+                amount: reserve.amount,
+                payees: None,
+            },
+            now,
+        )
+        .unwrap();
+    k.db.client()
+        .execute(
+            "UPDATE bank.bank_orders SET stage='submitting',due_ms=$2 WHERE id=$1::text::uuid",
+            &[&id, &now.0],
+        )
+        .unwrap();
+    let cancel = |plan: &str| {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.cancel",
+            &Json::obj([("id", Json::str(plan))]),
+        )
+    };
+    for _ in 0..2 {
+        cancel(&id).ok();
+        k.door.run_bank_orders().unwrap();
+        assert_eq!(stage(&k, &id), "cancelled");
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+        assert_eq!(k.money().moves(&format!("dated-bill:{id}:return")).len(), 1);
+    }
+    let paid = uuid();
+    assert_eq!(schedule(&k, &payee, &paid, now.0, "new"), "accepted");
+    assert_eq!(cancel(&paid).0, 409);
+    assert_eq!(stage(&k, &paid), "accepted");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+}
+
+#[test]
+fn a_retry_on_one_plan_leaves_the_rest_of_the_batch_running() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank) else {
+        return;
+    };
+    k.money().fund(HOLDER, None, "USDC", "40");
+    let now = k.door.now().0;
+    let first = uuid();
+    let next = uuid();
+    for (id, days) in [(&first, 2), (&next, 3)] {
+        assert_eq!(
+            schedule(&k, &payee, id, now + days * DAY, "new"),
+            "reserved"
+        );
+        k.db.client().execute("UPDATE bank.bank_orders SET stage='cancelling',retry_ms=$2 WHERE id=$1::text::uuid", &[id,&days]).unwrap();
+    }
+    // This plan cannot save its new stage yet. It can still schedule a retry.
+    k.db.client().batch_execute(&format!("ALTER TABLE bank.bank_orders ADD CONSTRAINT defer_stage CHECK (id <> '{first}' OR stage='cancelling')")).unwrap();
+    k.door.run_bank_orders().unwrap();
+    assert_eq!(stage(&k, &next), "cancelled");
+    assert_eq!(stage(&k, &first), "cancelling");
+    let retry: i64 =
+        k.db.client()
+            .query_one(
+                "SELECT retry_ms FROM bank.bank_orders WHERE id=$1::text::uuid",
+                &[&first],
+            )
+            .unwrap()
+            .get(0);
+    assert!(retry > now);
+    k.db.client()
+        .batch_execute("ALTER TABLE bank.bank_orders DROP CONSTRAINT defer_stage")
+        .unwrap();
+    k.db.client()
+        .execute(
+            "UPDATE bank.bank_orders SET retry_ms=0 WHERE id=$1::text::uuid",
+            &[&first],
+        )
+        .unwrap();
+    k.door.run_bank_orders().unwrap();
+    assert_eq!(stage(&k, &first), "cancelled");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+}
+
+#[test]
+fn paying_a_missed_transfer_takes_its_room_before_the_worker_asks_the_bank() {
+    use std::sync::{Arc, Mutex};
+    use svc_bank::transfers::ports::Pauses;
+    let bank = PretendBank::start();
+    let Some((mut k, payee)) = setup(&bank) else {
+        return;
+    };
+    let mut wiring = super::AutomationsWiring::none();
+    wiring.pay_yourself.realised = Some(Box::new(super::Trade(
+        Arc::new(Mutex::new((
+            super::Read::Unread("bank.realised_unread".into()),
+            Vec::new(),
+        ))),
+        Arc::new(Mutex::new(None)),
+    )));
+    k.door = k.door.with_automations(wiring);
+    let now = k.door.now().0;
+    let id = uuid();
+    k.money().fund(HOLDER, None, "USDC", "40");
+    assert_eq!(schedule(&k, &payee, &id, now + 60_000, "new"), "reserved");
+    let due = now - 120_000;
+    k.db.client()
+        .execute(
+            "UPDATE bank.bank_orders SET due_ms=$2 WHERE id=$1::text::uuid",
+            &[&id, &due],
+        )
+        .unwrap();
+    k.db.client().execute("UPDATE bank.dated_bills SET due_at=timestamptz 'epoch'+$2::bigint * interval '1 millisecond',set_up_at=timestamptz 'epoch'+($2::bigint-1000) * interval '1 millisecond' WHERE id=$1::text::uuid",&[&id,&due]).unwrap();
+    let lock = MemoryIdentity::default();
+    lock.pauses.lock().unwrap().insert(
+        HOLDER.into(),
+        Pauses {
+            observed: now,
+            periods: vec![(due + 1, Some(due + 2))],
+        },
+    );
+    k.door = k.door.with_transfers(Wiring {
+        recipients: Box::<MemoryIdentity>::default(),
+        lock: Box::new(lock),
+        extras: Box::<MemoryIdentity>::default(),
+        bus: Box::new(k.bus.clone()),
+        ..Wiring::none()
+    });
+    let request = Json::obj([
+        ("id", Json::str(&id)),
+        ("action", Json::str("resume")),
+        ("account", Json::str(&payee)),
+        ("pause", Json::str((due + 2).to_string())),
+        ("name", Json::str("Test Return")),
+        ("amount", Json::str("12.52")),
+        ("dueAt", Json::str(service_kit::time::Instant(due).iso())),
+    ]);
+    let reply = call(&k, HOLDER, CUSTOMER, "payYourself.bill", &request).ok();
+    assert_eq!(text(&reply, "stage"), "checking");
+    assert_eq!(stage(&k, &id), "submitting");
+    let paid = || k.money().moves(&format!("dated-bill:{id}:pay")).len();
+    assert_eq!(paid(), 1);
+    assert_ne!(
+        call(&k, HOLDER, CUSTOMER, "payYourself.bill", &request).0,
+        200
+    );
+    k.door.run_bank_orders().unwrap();
+    assert_eq!(stage(&k, &id), "accepted");
+    assert_eq!(paid(), 1);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+}

@@ -31,6 +31,7 @@ export type Popup =
   | 'oneClick'
   | { edit: Position | Order; stop?: Dec }
   | { margin: Position }
+  | { morning: import('../columns/morning').MorningOpen }
   | { receipt: import('./after/receipt').Kept }
   /** A price of another market than the ticket's. `from`: the ticket's market when it was pressed. */
   | { pressed: { price: Dec; market: MarketId; side?: 'long' | 'short' | undefined }; from: MarketId };

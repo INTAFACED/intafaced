@@ -38,7 +38,7 @@ fn positive(s: &str) -> Result<i64, Refusal> {
         .filter(|v| *v > 0 && *v <= 999999999999 && v.to_string() == s)
         .ok_or_else(invalid)
 }
-fn may_pay(d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
+pub(super) fn may_pay(d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
     if step_up::enforced(d.t) {
         return Err(unavailable());
     }

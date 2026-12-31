@@ -1,0 +1,18 @@
+import type { Feature } from '../../feature';
+
+export default {
+  name: 'Your morning',
+  called: ['set up my morning', 'morning setup', 'morning routine', 'prepare my day', 'same morning as yesterday'],
+  for: 'Turns one sentence into one page of charts, watchlist, sizes, alerts, limits and a pause, set with one press.',
+  never: ['It never sends an order.', 'A part that can’t be read holds the press back.', 'It never makes up a stop.'],
+  note: 'Every line is what Search reads when that part is typed alone.',
+  reads: ['price', 'position', 'order', 'protection', 'account'],
+  changes: ['setup', 'alert', 'rule'],
+  code: [
+    'apps/customer/src/next/base/command/morning-said.ts#morningRow',
+    'apps/customer/src/next/base/command/morning.ts#morningOf',
+    'apps/customer/src/next/ui/columns/morning.tsx#MorningPage',
+  ],
+  marks: ['MorningPage'],
+  proof: ['apps/customer/src/next/base/command/morning.test.ts'],
+} satisfies Feature;

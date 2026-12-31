@@ -1537,7 +1537,8 @@ export function ExitForm({
           ? endAt(p, what, price)
           : null,
     v = draft ? plug.preview(draft) : null,
-    trouble = worst(v?.problems);
+    /** The engine counts targets that stand already and says so: here the button says it. */
+    trouble = standing && v?.targets && JSON.stringify(targets.fields) === JSON.stringify(standing) ? undefined : worst(v?.problems);
   const was = exitChange(p, what, price),
     { now, part } = was,
     changed = trail
@@ -1562,11 +1563,12 @@ export function ExitForm({
   const lines = useMemo<readonly Mark[]>(
     () => [
       ...all.filter((x) => x.kind !== what || x.of !== market),
+      ...targets.fields.flatMap(({ at }) => (at !== price && good(at) ? [{ price: at, word: 'Target', kind: 'target' as const }] : [])),
       ...(price
         ? [{ price, word: onLine(what, changed ? { moves: !!now } : null, null, false, p?.coin ? 'coin' : p?.side), kind: 'new' as const }]
         : []),
     ],
-    [all, price, what, market, changed, now, p?.coin, p?.side],
+    [all, targets.fields, price, what, market, changed, now, p?.coin, p?.side],
   );
   if (!p)
     return m?.kind === 'spot' ? (
