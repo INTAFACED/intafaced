@@ -1,5 +1,6 @@
-const w = kit.freshTester(); globalThis.W = w;
-const f = await kit.openTester({ out:'/tmp/gap-newcomer/b', hidden:[], size:'phone', shotName:x=>'fresh-'+x.replace(/\.png$/,'')+'.png' }); globalThis.F = f; const p = f.page;
-await kit.signUp(f, w); const t0=Date.now();
-for (let i=0;i<9;i++){ await kit.wait(4000); const x=(await p.locator('body').innerText()).replace(/\n+/g,' | '); print(Math.round((Date.now()-t0)/1000)+'s', /Your trades, copied here/.test(x)?'start block THERE':'start block gone', /0\.01 ETH/.test(x)?'ETH in wallet':'no ETH', /(Your money|Everything you have) \| [^|]+/.exec(x)?.[0]??x.slice(0,200)); if(i===0||i===8) print(await f.snap('home-'+i)); }
-print(String(await kit.pressable(p)).slice(0,500));
+const f = globalThis.F, w = globalThis.W, p = f.page;
+const acct = async (pg) => { await pg.goto('/uc/account'); await kit.wait(2000); const x=(await pg.locator('body').innerText()).replace(/\n+/g,' | '); return [/You \| ([^|]+)/.exec(x)?.[1], /Your wallet \| ([^|]+)/.exec(x)?.[1]].join(' '); };
+print('new person:', await acct(p)); print('first tester:', await acct((await open('phone')).page));
+// the same person on a laptop that has never seen them, and has no passkey
+const L = await kit.openTester({ out:'/tmp/gap-newcomer/b', hidden:[], size:'laptop', shotName:x=>'lap-'+x.replace(/\.png$/,'')+'.png' }); globalThis.LL = L; const q = L.page;
+await kit.signIn(L, w); await kit.wait(2500); print(q.url(), await L.snap('home')); print((await q.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700));
