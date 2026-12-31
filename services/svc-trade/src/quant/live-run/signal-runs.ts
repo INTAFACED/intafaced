@@ -642,7 +642,7 @@ export class SignalRuns {
         this.store.limits(r, at),
         this.personNow(venue, r, own),
         this.totalOf(venue, r, terms),
-        this.plan(venue, terms, { account: accountOf(r), side }),
+        this.plan(venue, terms, { account: accountOf(r), side }, signal),
       ]);
       if (!held) throw new Error(`run ${r.runId} has no limits`);
       const age = this.deps.now().getTime() - Math.min(own.asOf.getTime(), personFigures.asOf.getTime());
@@ -706,9 +706,10 @@ export class SignalRuns {
     venue: UserVenue,
     terms: SignalTerms,
     { account, side }: { readonly account: UserVenueAccount; readonly side: 'buy' | 'sell' },
+    signal: RunSignal,
   ) {
     const market = await this.marketOf(venue, terms.symbol, account);
-    const mid = await this.midOf(venue, terms.symbol);
+    const mid = await this.midOf(venue, terms.symbol, { terms, signal });
     if (mid === null) return { why: 'there is no fresh price right now' };
     if (market.maxLeverageBps === null) return { why: 'the exchange does not say how much leverage this market takes' };
     const bound = this.deps.worstPriceBps;
@@ -953,10 +954,29 @@ export class SignalRuns {
     return market;
   }
 
-  private async midOf(venue: UserVenue, symbol: string): Promise<Amount | null> {
+  private async midOf(venue: UserVenue, symbol: string, at?: { terms: SignalTerms; signal: RunSignal }): Promise<Amount | null> {
     const book = await venue.book(symbol, 1);
-    if (this.deps.now().getTime() - (book.reportedAt ?? book.asOf).getTime() > PRICE_LASTS_MS) return null;
+    const now = this.deps.now(),
+      source = book.reportedAt ?? book.asOf;
+    const stale = now.getTime() - source.getTime() > PRICE_LASTS_MS;
     const { bids, asks } = book.value;
+    if (at) {
+      // A missing observation never decides the trade. No second price read can replace this one.
+      const note = async () => {
+        const level = (one: (typeof bids)[number] | undefined) =>
+          one ? { price: formatAmount(one.price), size: formatAmount(one.amount) } : null;
+        await this.store.observe(at.terms, at.signal.candle, {
+          observedAt: now.toISOString(),
+          sourceAt: source.toISOString(),
+          receivedAt: at.signal.receivedAt.toISOString(),
+          stale,
+          bid: level(bids[0]),
+          ask: level(asks[0]),
+        });
+      };
+      void note().catch(() => undefined);
+    }
+    if (stale) return null;
     return bids[0] && asks[0] ? div(add(bids[0].price, asks[0].price), TWO, 'half-up') : null;
   }
 

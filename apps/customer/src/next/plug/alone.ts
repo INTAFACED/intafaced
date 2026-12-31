@@ -103,7 +103,19 @@ export interface AloneRun {
   /** It is over because this person reached their own limit for a day. Until the next one begins, at 00:00 UTC, no idea of theirs opens anything. */
   readonly ownLimit: boolean;
   /** The newest first. `became`: null while nobody knows. */
-  readonly signals: readonly { readonly at: Time; readonly wants: 'long' | 'short' | 'flat'; readonly became: string | null }[];
+  readonly signals: readonly {
+    readonly at: Time;
+    readonly wants: 'long' | 'short' | 'flat';
+    readonly became: string | null;
+    readonly quote?: {
+      readonly source: Time;
+      readonly seen: Time;
+      readonly signal: Time;
+      readonly stale: boolean;
+      readonly bid: { price: Dec; size: Dec } | null;
+      readonly ask: { price: Dec; size: Dec } | null;
+    };
+  }[];
   readonly log: readonly { readonly at: Time; readonly words: string }[];
 }
 export interface AloneTrade {
@@ -199,5 +211,8 @@ export interface AlonePart {
    * Brings the money of one that is over back to their own account. Null: nothing is there any more. One that can't close its trade itself
    * (`needsThem`) has the wallet close it first, which is a signature of its own. `closes`: they pressed a button that says so.
    */
-  bringBack(id: string, closes?: boolean): Promise<{ readonly ok: true; readonly amount: Dec | null } | { readonly ok: false; readonly words: string }>;
+  bringBack(
+    id: string,
+    closes?: boolean,
+  ): Promise<{ readonly ok: true; readonly amount: Dec | null } | { readonly ok: false; readonly words: string }>;
 }
