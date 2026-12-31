@@ -1,1 +1,4 @@
-print(await kit.squash(page.getByRole('region',{name:'Move, send, add',exact:true})));
+await room(); await page.getByRole('button',{name:/^Borrowers pay back/}).first().click(); await W.until('cash',async()=>Number(JSON.parse(await sav()).can)>0,{seconds:60,every:1000}); 
+const p=await home('phone'); globalThis.ph=p; const q=p.page; await q.goto('/my/savings'); await p.settle?.(); await kit.wait(4000); print('PHONE',(await kit.squash(q.locator('body'))).slice(0,1200)); await p.snap('p1-savings');
+await q.goto('/money'); await kit.wait(4000); print('PHONE MONEY',(await kit.squash(q.locator('body'))).slice(0,900)); await p.snap('p2-money');
+await t.ask('freeze everything'); await kit.wait(2500); print('ASK',(await body()).slice(0,900)); await t.snap('l9-freeze-ask');
