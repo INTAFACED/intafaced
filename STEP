@@ -1,1 +1,2 @@
-console.log('two')
+console.log('hi');
+await t.snap('probe');
