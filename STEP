@@ -1,6 +1,4 @@
-await page.setViewportSize({width:5120,height:1440});
-await page.goto('https://app.local-test.invalid/trade/futures?from=film&layout=pro&place=positions'); await page.waitForTimeout(25000);
-await t.snap('w-pro');
-const info = await page.evaluate(()=>[...document.querySelectorAll('section.chart, .chart')].slice(0,30).map(e=>{const r=e.getBoundingClientRect(); return [e.getAttribute('data-market'), Math.round(r.x), Math.round(r.y), Math.round(r.width), (e.innerText||'').replace(/\s+/g,' ').slice(0,90)]}));
-print(info);
-print(await page.evaluate(()=>Object.keys(localStorage).filter(k=>/layout|desk|box/i.test(k))));
+// node hand.mjs run tooling/life/good.js --branch <branch> --own-prices
+const { live } = await import(`${process.cwd()}/tooling/life/life.mjs`);
+const { faults } = await live({ t, kit, print });
+if (faults.length) throw new Error(`${faults.length} steps don't hold`);
