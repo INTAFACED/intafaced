@@ -8,15 +8,33 @@ import { usePlug } from '../../columns/kit.tsx';
 import { Report } from './report.tsx';
 import './history.css';
 
-export default function History({ close }: { close(): void }): JSX.Element {
+export default function History({ close, inline = false }: { close(): void; inline?: boolean }): JSX.Element {
   const box = useRef<HTMLDialogElement>(null);
   const [other, choose] = useState(false);
   const plug = usePlug();
   useEffect(() => {
+    if (inline) return;
     const el = box.current!;
     el.showModal();
     return () => el.close();
-  }, []);
+  }, [inline]);
+  const body = (
+    <>
+      <p>Replay up to 90 days of trading against one monthly bill. Nothing moves.</p>
+      {plug.readPayHistory ? (
+        <nav aria-label="Whose trades">
+          <button type="button" aria-pressed={!other} onClick={() => choose(false)}>
+            My trades
+          </button>
+          <button type="button" aria-pressed={other} onClick={() => choose(true)}>
+            Public address
+          </button>
+        </nav>
+      ) : null}
+      {other ? <Public /> : <Mine />}
+    </>
+  );
+  if (inline) return <div className="pd-sheet">{body}</div>;
   return (
     <dialog
       className="pd-sheet"
@@ -33,18 +51,7 @@ export default function History({ close }: { close(): void }): JSX.Element {
           Close
         </button>
       </header>
-      <p>Replay up to 90 days of trading against one monthly bill. Nothing moves.</p>
-      {plug.readPayHistory ? (
-        <nav aria-label="Whose trades">
-          <button type="button" aria-pressed={!other} onClick={() => choose(false)}>
-            My trades
-          </button>
-          <button type="button" aria-pressed={other} onClick={() => choose(true)}>
-            Public address
-          </button>
-        </nav>
-      ) : null}
-      {other ? <Public /> : <Mine />}
+      {body}
     </dialog>
   );
 }
@@ -137,7 +144,7 @@ function Plan({ past, outside }: { past: PastPay; outside: boolean }): JSX.Eleme
   const fee = assumed ?? observed ?? '1';
   const [name, rename] = useState('Rent');
   const [rent, cost] = useState('');
-  const [startingCash, set] = useState('0');
+  const [startingCash, set] = useState('');
   const [day, due] = useState('1');
   const [rule, choose] = useState<Budget['rule']>('percent');
   const [amount, pay] = useState('25');
@@ -192,8 +199,8 @@ function Plan({ past, outside }: { past: PastPay; outside: boolean }): JSX.Eleme
           <input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} />
         </label>
       </div>
-      {!rent ? (
-        <p>Enter a bill amount to see your first shortfall.</p>
+      {!rent || !startingCash ? (
+        <p>Enter the bill and your starting cash, even if it was zero.</p>
       ) : ok ? (
         <Report
           name={name.trim()}

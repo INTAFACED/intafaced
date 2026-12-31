@@ -1,4 +1,4 @@
-import { Payday, PaydaySheet } from '../rooms/payday/index.tsx';
+import { Payday } from '../rooms/payday/index.tsx';
 /** Phone Money room: where balances lie, what moves, and who you send to. */
 import { useState, type JSX } from 'react';
 import { add, cmp, isDec, round, sub } from '../../base/dec.ts';
@@ -493,11 +493,6 @@ function PhoneTaxes(): JSX.Element | null {
   );
 }
 export function MoneyRoom(): JSX.Element {
-  const [replaying, setReplaying] = useState(false);
-  return replaying ? <PaydaySheet close={() => setReplaying(false)} /> : <MoneyOverview replay={() => setReplaying(true)} />;
-}
-
-function MoneyOverview({ replay }: { replay: () => void }): JSX.Element {
   const gap = useGap(usePlug().money?.places);
   const plug = usePlug(),
     none = useNoMoves(),
@@ -684,7 +679,7 @@ function MoneyOverview({ replay }: { replay: () => void }): JSX.Element {
         <Beside />
       </Pane>
       <PhoneFromWallet />
-      <Payday open={replay} />
+      <Payday inline />
       <PhoneBills />
       {parts.length > 1 ? (
         <Pane className="made" label="What it is made of">

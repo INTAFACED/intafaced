@@ -45,6 +45,9 @@ it('shows both bill outcomes, clears them for a public reading and returns to my
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(bill, '500');
       bill.dispatchEvent(new Event('input', { bubbles: true }));
+      const cash = el.querySelectorAll('input')[2]!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(cash, '0');
+      cash.dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(el.textContent).toContain('Rent · first shortfall');
     expect(el.textContent).toContain('With paydayNone');
@@ -53,7 +56,7 @@ it('shows both bill outcomes, clears them for a public reading and returns to my
     expect(el.textContent).not.toContain('first shortfall');
     expect(plug.readPayHistory).not.toHaveBeenCalled();
     await act(async () => el.querySelectorAll('nav button')[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-    expect(el.textContent).toContain('Enter a bill amount');
+    expect(el.textContent).toContain('Enter the bill and your starting cash');
     await act(async () => el.querySelector('header button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(close).toHaveBeenCalled();
   } finally {

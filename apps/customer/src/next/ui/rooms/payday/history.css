@@ -120,3 +120,16 @@
 .pd-sheet details p {
   font-size: 13px;
 }
+
+.pd-inline .pd-sheet {
+  width: 100%;
+  max-height: none;
+  overflow: visible;
+  box-shadow: none;
+  padding: 12px 8px;
+  border: none;
+  background: transparent;
+}
+.pd-inline[open] .pd-start span {
+  color: var(--w1);
+}

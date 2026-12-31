@@ -4,27 +4,38 @@ import './payday.css';
 
 const History = lazy(() => import('./history.tsx'));
 
-export function PaydaySheet({ close }: { close(): void }): JSX.Element {
-  const scope = useKnown(usePlug().noticeScope);
-  return (
-    <Suspense fallback={<span>Opening payday…</span>}>
-      <History key={scope} close={close} />
-    </Suspense>
-  );
-}
-
-export function Payday({ open }: { open?: () => void }): JSX.Element | null {
+export function Payday({ inline = false }: { inline?: boolean }): JSX.Element | null {
   const plug = usePlug();
-
+  const scope = useKnown(plug.noticeScope);
   const [show, set] = useState(false);
   if (!plug.readPayHistory && !plug.payFills) return null;
+  const label = (
+    <>
+      <strong>Pay yourself</strong>
+      <span>Would rent be covered? ›</span>
+    </>
+  );
+  if (inline)
+    return (
+      <details className="pd-inline" onToggle={(e) => set(e.currentTarget.open)}>
+        <summary className="pd-start">{label}</summary>
+        {show ? (
+          <Suspense fallback={<span>Opening payday…</span>}>
+            <History key={scope} inline close={() => set(false)} />
+          </Suspense>
+        ) : null}
+      </details>
+    );
   return (
     <>
-      <button type="button" className="pd-start" aria-haspopup="dialog" onClick={open ?? (() => set(true))}>
-        <strong>Pay yourself</strong>
-        <span>Would rent be covered? ›</span>
+      <button type="button" className="pd-start" aria-haspopup="dialog" onClick={() => set(true)}>
+        {label}
       </button>
-      {show ? <PaydaySheet close={() => set(false)} /> : null}
+      {show ? (
+        <Suspense fallback={<span>Opening payday…</span>}>
+          <History key={scope} close={() => set(false)} />
+        </Suspense>
+      ) : null}
     </>
   );
 }
