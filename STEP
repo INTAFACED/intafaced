@@ -1,2 +1,4 @@
-await page.waitForTimeout(1500); await t.snap('p-sheet');
-print((await page.locator('body').innerText()).slice(0,1500).replace(/\n+/g,' / '));
+t = await home('phone'); page = t.page; await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Add',exact:true}).first().click(); await page.waitForTimeout(3000);
+await t.snap('p-add');
+print((await page.locator('body').innerText()).slice(-1200).replace(/\n+/g,' / '));
