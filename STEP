@@ -1,1 +1,1 @@
-await t.go('/money'); await t.ask('stop everything'); await page.waitForTimeout(3000); await t.snap('ask-stop'); return { body: (await page.locator('body').innerText()).slice(0,1500).replace(/0x[0-9a-fA-F]{6,}/g,'0x[hidden]'), p: JSON.stringify(await kit.pressable(page)).slice(-900) }
+await t.ask('stop everything'); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(8000); await t.snap('stoppage'); return (await page.locator('body').innerText()).slice(0,2500).replace(/0x[0-9a-fA-F]{6,}/g,'0x[hidden]')
