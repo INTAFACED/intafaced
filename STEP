@@ -1,5 +1,2 @@
-const d = page.getByRole('dialog', { name: 'Buy ETH' });
-await d.getByRole('textbox').first().fill('100'); await d.getByRole('button', { name: '4 times' }).click(); await page.waitForTimeout(2000);
-await d.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(3000);
-await t.snap('l-review');
-print((await page.locator('.stage.sheet, [role=dialog]').first().innerText()).replace(/\n+/g,' | ').split('It lands in your own wallet').pop().slice(0,1500));
+await t.snap('l-review2');
+print((await page.locator('[role=dialog]').first().innerText()).replace(/\n+/g,' | ').slice(-1300));
