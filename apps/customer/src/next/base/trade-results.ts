@@ -133,17 +133,23 @@ export interface Which {
   readonly side?: Side | null;
   /** `NO_SETUP`: those without one. */
   readonly setup?: string | null;
+  /** One line of `groupsOf`. */
+  readonly only?: { readonly by: GroupBy; readonly name: string } | null;
 }
 export const NO_SETUP = 'No setup';
 const setupOf = (one: Closed): string => one.setup ?? NO_SETUP;
-export const closedIn = <T extends Closed>(trades: readonly T[], { from = -Infinity, to = Infinity, market, side, setup }: Which): T[] =>
+export const closedIn = <T extends Closed>(
+  trades: readonly T[],
+  { from = -Infinity, to = Infinity, market, side, setup, only }: Which,
+): T[] =>
   trades.filter(
     (one) =>
       one.closedAt >= from &&
       one.closedAt < to &&
       (!market || one.market === market) &&
       (!side || one.side === side) &&
-      (!setup || setupOf(one) === setup),
+      (!setup || setupOf(one) === setup) &&
+      (!only || nameOf(one, only.by) === only.name),
   );
 
 // ---------------------------------------------------------------- side by side
@@ -194,6 +200,8 @@ function groupOf(one: Closed, by: GroupBy): readonly [number, string] | null {
   const from = Math.floor(opened.getHours() / SPAN) * SPAN;
   return [from, `${two(from)}:00 to ${two(from + SPAN)}:00`];
 }
+const UNTOLD = [Infinity, 'Not known'] as const;
+const nameOf = (one: Closed, by: GroupBy): string => (groupOf(one, by) ?? UNTOLD)[1];
 /**
  * Every trade stands in one group, and all groups together are all of them. Markets go by how much they moved, setups by what they
  * brought, and the rest in their own order.
@@ -201,7 +209,7 @@ function groupOf(one: Closed, by: GroupBy): readonly [number, string] | null {
 export function groupsOf(trades: readonly Closed[], by: GroupBy): TradeGroup[] {
   const all = new Map<string, { at: number; of: Closed[] }>();
   for (const one of trades) {
-    const [at, name] = groupOf(one, by) ?? [Infinity, 'Not known'],
+    const [at, name] = groupOf(one, by) ?? UNTOLD,
       known = all.get(name);
     if (known) known.of.push(one);
     else all.set(name, { at, of: [one] });
