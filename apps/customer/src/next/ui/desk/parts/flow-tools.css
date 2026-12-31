@@ -83,7 +83,7 @@
   & .ask {
     color: var(--down);
   }
-  & rect {
+  & .pulseBars {
     fill: currentColor;
     opacity: 0.82;
   }

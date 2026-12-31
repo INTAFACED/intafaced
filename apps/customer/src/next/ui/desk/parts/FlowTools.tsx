@@ -322,6 +322,14 @@ function Tides({ hits, from, to, m }: { hits: readonly Hit[]; from: number; to: 
     y = (v: number) => 3 + ((upper - 12) * (high - v)) / (high - low || 1),
     end = running.at(-1) ?? 0;
   const sum = `M${at(left)} ${at(y(0))}` + line(running.map((v, i) => `L${at(left + slot * (i + 1))} ${at(y(v))}`));
+  // The bars never overlap. Keep the exact rectangles in one path per side so each new trade updates two elements.
+  let buys = '',
+    sells = '';
+  for (const [i, bar] of bars.entries()) {
+    const x = left + slot * i + (slot - thick) / 2;
+    if (bar.buy > 0) buys += `M${x} ${middle - 0.5}v-${tall(bar.buy)}h${thick}V${middle - 0.5}Z`;
+    if (bar.sell > 0) sells += `M${x} ${middle + 0.5}v${tall(bar.sell)}h${thick}V${middle + 0.5}Z`;
+  }
   const long = slot * bars.length;
   return (
     <>
@@ -336,15 +344,8 @@ function Tides({ hits, from, to, m }: { hits: readonly Hit[]; from: number; to: 
                 <circle cx={w - 3} cy={y(end)} r="2.5" fill="currentColor" />
               </g>
             )}
-            {bars.map((bar, i) => {
-              const x = left + slot * i + (slot - thick) / 2;
-              return (
-                <g key={i}>
-                  {bar.buy > 0 && <rect className="bid" x={x} y={middle - 0.5 - tall(bar.buy)} width={thick} height={tall(bar.buy)} />}
-                  {bar.sell > 0 && <rect className="ask" x={x} y={middle + 0.5} width={thick} height={tall(bar.sell)} />}
-                </g>
-              );
-            })}
+            {buys && <path className="pulseBars bid" d={buys} />}
+            {sells && <path className="pulseBars ask" d={sells} />}
             <path className="pulseMid" d={`M0 ${at(middle)}H${w}`} />
           </svg>
         )}
