@@ -18,6 +18,8 @@ import { Engine, Shell } from './core';
 import { chartSettings, settingsHere } from './parts/scan-charts';
 import { settled, STARTS, useScans, type Scan, type ScannerChosen } from './parts/scans';
 
+let loading = false;
+let ready: () => void;
 vi.mock('./parts/index', async () => {
   const { KINDS } = await import('./boxes/kinds.ts');
   /** Like the real one: another market is another form. */
@@ -25,9 +27,14 @@ vi.mock('./parts/index', async () => {
     const [size, type] = useState('');
     return <input aria-label="Size" value={size} onChange={(e) => type(e.target.value)} />;
   };
+  function Scanner() {
+    const [waiting, wait] = useState(loading);
+    ready = () => wait(false);
+    return waiting ? <div className="later" /> : <button className="scanFace">Scans</button>;
+  }
   const View = ({ id, market, chosen }: { id: string; market: string; chosen: ScannerChosen | undefined }): JSX.Element => (
     <section data-panel={id} data-shows={market} data-scan={chosen?.scan} data-asks={JSON.stringify(chosen?.when)}>
-      {id.startsWith('ticket') ? <Form key={market} /> : <button>{id}</button>}
+      {id.startsWith('ticket') ? <Form key={market} /> : id.startsWith('scanner') && loading ? <Scanner /> : <button>{id}</button>}
     </section>
   );
   return {
@@ -180,6 +187,7 @@ beforeEach(async () => {
   vi.stubGlobal('reportError', (e: unknown) => {
     throw e;
   });
+  loading = false;
   localStorage.clear();
   [user, told, went] = ['ann', [], []];
   Object.defineProperty(HTMLElement.prototype, 'hidePopover', { value() {}, configurable: true });
@@ -216,6 +224,22 @@ it('keeps the desk commands while typing a price query and still reads newly sav
   expect(said()).toContain('ETH [scan]');
   expect(walk.mock.calls).toHaveLength(0);
   expect(kept.mock.calls.filter(([name]) => name === 'desk:scans')).toHaveLength(0);
+});
+
+// Catches: the new panel has the focus ring but the keyboard stays on the previous chart while Scanner loads.
+it.each([false, true])('a Scanner still loading takes focus and respects a later move away (%s)', async (move) => {
+  loading = true;
+  const chart = panels('chart')[0]!.querySelector('button')!;
+  chart.focus();
+  await asks('add scanner');
+  await enter();
+  const panel = document.querySelector<HTMLElement>('[data-here]')!;
+  expect(panel.querySelector('.later')).toBeTruthy();
+  expect(document.activeElement === panel).toBe(true);
+  if (move) chart.focus();
+  await act(async () => ready());
+  await settle();
+  expect(document.activeElement === (move ? chart : panel.querySelector('.scanFace'))).toBe(true);
 });
 
 // Catches: a scan opened from Search that takes the market, the size or the group of a half-written order away, or leaves the cursor in the order's field.
