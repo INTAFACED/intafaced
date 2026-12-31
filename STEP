@@ -12,14 +12,10 @@ const read = async (s, pic) => {
   return '>>> ' + s + '\n' + all.slice(a + 12, b > 0 ? b : a + 1500).replace(/\n{2,}/g, '\n').slice(0, 1400);
 };
 const out = [];
-for (const [s,p] of [
- ["Buy ETH when it closes above the 50 EMA and above the 20 SMA, sell when it closes below, stop 4%","v1"],
- ["Buy ETH when it closes above the 20 EMA and ADX is above 25, sell when it drops below, stop 3%",null],
- ["Buy SOL when the RSI is below 30, risk 2%","v2"],
- ["Buy SOL when it falls 5% in a day, take 4%, risk 2%","v3"],
- ["Buy SOL when it falls 5% in a day, risk 2%","v4"],
- ["Risk 2%. Buy SOL when it falls 5% in a day, sell when it's up 4%","v5"],
- ["buy sol when it closes above 150, sell when it falls below, stop 10","v6"],
- ["buy ETH when it is above 3000, stop 3","v7"],
-]) out.push(await read(s,p) + '\nBUTTONS: ' + await kit.pressable(page).then(x=>x.split('textbox "Your idea, in your own words or as Pine "')[1]||x.slice(-500)));
+for (const pick of ['3%','10%']) {
+  await read("Buy SOL when the RSI is below 30, risk 2%");
+  await page.getByRole('button', { name: pick, exact: true }).click(); await t.draws(60); await page.waitForTimeout(2500); await t.snap('pick'+pick.replace('%',''));
+  const all = await page.locator('body').innerText(); const a = all.indexOf('as Pine code');
+  out.push('picked '+pick+'\n'+all.slice(a+12, all.indexOf('With what', a) > 0 ? all.indexOf('With what', a) : a+1200));
+}
 return out.join('\n\n');
