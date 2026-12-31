@@ -1,12 +1,8 @@
 const text = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ');
-if (!/\/login/.test(page.url())) {
- const b = page.getByRole('button',{name:/Borrow a public account/}).first();
- if (await b.count()) { await b.click(); await page.getByText('Make an account to keep it').first().waitFor({timeout:15000}); }
+const g = page.goto.bind(page); page.goto = async (u,...r) => { if (!/\/login/.test(String(u))) return g(u,...r);
  const all=await page.getByRole('button',{name:'Sign in',exact:true}).filter({visible:true}).all();
- const at=await Promise.all(all.map(async x=>({x,b:await x.boundingBox()}))); at.sort((a,c)=>a.b.y-c.b.y); await at[0].x.click(); await page.waitForTimeout(2000);
-}
-const g = page.goto.bind(page); page.goto = async (u,...r) => /\/login/.test(String(u)) ? null : g(u,...r);
-try { await home(); } catch(e){print('home: '+String(e.message).slice(0,200))} finally { page.goto = g; }
+ const at=await Promise.all(all.map(async x=>({x,b:await x.boundingBox()}))); at.sort((a,c)=>a.b.y-c.b.y); await at[0].x.click(); };
+try { await home(); } catch(e){print('home: '+String(e.message).slice(0,300))} finally { page.goto = g; }
 const q = page.getByRole('button',{name:'Copy it here'}).first();
 await q.waitFor({timeout:12000}).catch(()=>print('NO QUESTION'));
 print('after:', page.url(), (await text()).slice(0,350), '|| question:', await page.locator('.ft-accept').first().innerText().catch(()=>'none')); await t.snap('q');
