@@ -1,7 +1,6 @@
 const p = globalThis.mine;
-await p.goto('https://app.local-test.invalid/uc/account?kept=protect'); await p.waitForTimeout(6000);
-const calls = globalThis.calls = []; p.on('request', (r) => { if (/protectedAccount\.(follow|followed|unfollow)/.test(r.url())) calls.push([r.method(), r.url(), r.postData(), Object.keys(r.headers()).join()]); });
-await p.locator('.k-list .y-row', { hasText: 'Everyday wallet' }).click(); await p.waitForTimeout(1500);
-print(await p.locator('.k-in').innerText());
-print(await p.locator('.k-in button').evaluateAll((all)=>all.map((x)=>x.textContent)));
-print(await p.evaluate(()=>Object.keys(localStorage).filter((x)=>/key|protected/.test(x)).map((x)=>x.replace(/[0-9a-f-]{36}/,'<me>'))));
+await p.locator('.k-in').getByRole('button',{name:'Switch it off'}).click(); await p.waitForTimeout(6000);
+const hold = p.locator('.k-in').getByRole('button',{name:/Hold/});
+if (await hold.count()) { await hold.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter'); await p.waitForTimeout(12000); }
+print((await p.locator('.k-list').innerText()).replace(/\n/g,' | '));
+const before = globalThis.calls.slice(0,3); print(before.map((x)=>x[0]+' '+x[1].slice(0,160)+' '+(x[2]??'').slice(0,80)+' '+x[3]));
