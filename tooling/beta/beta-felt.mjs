@@ -263,8 +263,11 @@ export async function fileFelt({ root, deps, log = console.log }) {
           today = state.filed.filter((f) => f.id === f.first && new Date(f.time).toISOString().slice(0, 10) === day).length,
           text = await deps.describe(event),
           // It may have been filed right before this machine stopped.
-          known = state.began.includes(event.id) ? await deps.find(event.id) : null;
-        let to = known ?? belongsTo(event, state.filed) ?? (today >= FELT_PER_DAY ? (state.filed.at(-1)?.issue ?? null) : null);
+          known = state.began.includes(event.id) ? await deps.find(event.id) : null,
+          same = known === null ? belongsTo(event, state.filed) : null,
+          // Its chat has gone when the issue is closed, so whoever says it again gets a new one.
+          goesOn = same !== null && (await deps.isOpen(same)) ? same : null;
+        let to = known ?? goesOn ?? (today >= FELT_PER_DAY ? (state.filed.at(-1)?.issue ?? null) : null);
         const fresh = to === null;
         if (!known) {
           state.began = [...state.began, event.id].slice(-50);
@@ -355,6 +358,7 @@ export function liveDeps(root) {
       if (!Number.isInteger(n)) throw new Error('gh issue create named no issue');
       return n;
     },
+    isOpen: (n) => run('gh', ['issue', 'view', String(n), '-R', REPO, '--json', 'state', '--jq', '.state']).trim() === 'OPEN',
     comment: (n, body) => void run('gh', ['issue', 'comment', String(n), '-R', REPO, '--body-file', '-'], body),
     /** Best effort: watch.py looks at open "Linux box: " issues by itself, some minutes later. */
     wake(n) {
