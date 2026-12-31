@@ -135,7 +135,7 @@ test('the book marks one’s own limit prices of this market, and a tick reads n
   expect(own()).toEqual(['1023', '1021']);
 });
 
-// Catches: of several own orders in one row of the book only one can be seen, or a cancel there takes another one or all of them (project-state#6017).
+// Catches: of several own orders in one row of the book only one can be seen, or a cancel there takes another one or all of them.
 test('several own orders in one row are each seen, and each is cancelled by itself', async () => {
   const one = (id: string, side: 'buy' | 'sell', price: string, more: Partial<Order> = {}) =>
     partial<Order>({
