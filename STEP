@@ -1,9 +1,4 @@
-const S = kit.wait; const p = page; W.held.length = 0; const Z = W.v.zeroAddress;
-await p.goto('https://app.local-test.invalid/my/limits'); await S(2500); await p.getByRole('button', { name: 'Stop now', exact: true }).click(); await S(2000);
-await t.snap('j-stopped'); print((await W.text(p, 6000)).slice(40, 160) + ' … ' + (await W.text(p, 420)));
-const tell = async (what, reqs) => { const all = (await W.ask(p, reqs)).slice(1); all.forEach((x, i) => print('  ' + what[i] + ': ' + x)); };
-print('payments'); await tell(['by signature', 'to an address', 'taking an unused one back'], [W.signed(W.a, 1, 31), W.send(W.a, 1), W.cancel(W.a, 32)]);
-print('its protected money, looser'); await tell(['limit 400 to 500', 'another owner', 'an heir', 'empty it', 'pay out 1'], [W.call(W.a, 'setLimit', [W.safe, W.USD, W.L(500)]), W.call(W.a, 'setOwner', [W.safe, W.shop]), W.call(W.a, 'setHeir', [W.safe, W.shop, 600]), W.call(W.a, 'leave', [W.safe, W.shop]), W.call(W.a, 'pay', [W.safe, W.USD, W.shop, 1000000n])]);
-print('its limit: ' + await W.lim());
-print('its protected money, tighter'); await tell(['limit 400 to 300'], [W.call(W.a, 'setLimit', [W.safe, W.USD, W.L(300)])]); await S(3500); await tell(['no everyday wallet'], [W.call(W.a, 'setDaily', [W.safe, Z])]);
-await S(1500); print('its limit: ' + await W.lim()); print(JSON.stringify(W.held));
+const S = kit.wait; const p = page; W.held.length = 0; W.net = [];
+await t.go('/money'); await S(1000); await p.getByRole('button', { name: /@trader_\w+ last|Pay somebody/ }).first().click().catch(() => print('no person')); await S(1200);
+const f = p.getByPlaceholder('Their @handle').first(); if (await f.count()) { await f.fill('@' + W.handle); await S(1200); await p.getByRole('button', { name: /@trader_05a6005f10eb last/ }).last().click().catch(() => {}); await S(800); }
+print(await W.go(5, 'k-stopped-pay')); print(JSON.stringify(W.net)); print(JSON.stringify(W.held));
