@@ -1,0 +1,6 @@
+globalThis.P=await import(process.cwd()+'/tooling/life/parts.mjs'); globalThis.S=await import(process.cwd()+'/tooling/life/steps.mjs');
+globalThis.W=await P.begin(t,kit); globalThis.no=e=>'NO: '+String(e.message).slice(0,300); globalThis.body=async(p=page)=>(await kit.squash(p.locator('body')));
+print('FRIEND',W.handle); print('ORIGIN',new URL(page.url()).origin);
+print('TRADE',JSON.stringify(await t.long('ETH',200,{stop:false}).catch(no)).slice(0,300));
+await S.payFriend(W.me,W.handle,1,'before').catch(e=>print('pay',no(e)));
+await S.toMoney(W.me); await kit.wait(2500); print((await body()).slice(0,900)); await t.snap('1-before');
