@@ -30,6 +30,7 @@ pub(super) struct Bill<'a> {
     pub reviewed: Option<i64>,
     pub sent: bool,
     pub transfer: bool,
+    pub turn: Option<i64>,
 }
 
 struct Wait(&'static str, Option<i64>, Option<&'static str>);
@@ -111,6 +112,11 @@ impl Bill<'_> {
                 let wait = match decision {
                     Decision::Missed(_) | Decision::Wait => Some(Wait("frozen", None, None)),
                     Decision::Expired | Decision::Unknown => Some(CHECK),
+                    Decision::Ready
+                        if self.stage == "waiting" && self.turn.is_some_and(|at| at > now.0) =>
+                    {
+                        Some(Wait("turn", self.turn, None))
+                    }
                     Decision::Ready if self.stage == "checking" => Some(BANK),
                     Decision::Ready => self
                         .reason(d, now, room, later, early.then_some(end))
