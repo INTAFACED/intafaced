@@ -1,1 +1,10 @@
-await page.goto('https://app.local-test.invalid/coin/BTC'); const l=page.getByRole('button',{name:/Trades by itself/}).first(); await l.waitFor({timeout:15000}).catch(()=>print('NO LINE')); if (await l.isVisible()) { await l.click(); await page.waitForTimeout(3000); print((await page.locator('main.lab').innerText()).replace(/\n+/g,' | ').slice(0,900)); } else { await page.goto('https://app.local-test.invalid/lab'); await page.waitForTimeout(5000); print((await page.locator('main').last().innerText()).replace(/\n+/g,' | ').slice(-600)); }
+const p = await home('phone'), q = p.page;
+await Promise.all([page.goto('https://app.local-test.invalid/'), q.goto('https://app.local-test.invalid/')]);
+const L = page.locator('.idea-ended').first(), P = q.locator('.idea-ended').first();
+await Promise.all([L.waitFor({timeout:20000}), P.waitFor({timeout:20000})]).catch(()=>print('NO CARD'));
+await q.waitForTimeout(1200); await p.snap('h1-home');
+await L.getByRole('button',{name:/Put away/}).click(); await page.waitForTimeout(800); print('L after put away '+await page.locator('.idea-ended').count()); await t.snap('h1-away');
+await page.reload(); await page.waitForTimeout(6000); print('L after reload '+await page.locator('.idea-ended').count());
+await P.getByRole('button',{name:'See what it did'}).tap(); await q.waitForTimeout(3500); print('P page: '+(await q.locator('main.lab').innerText()).replace(/\n+/g,' | ').slice(0,420)); await p.snap('h1-its-page');
+await q.goto('https://app.local-test.invalid/'); await P.waitFor({timeout:15000}); await P.getByRole('button',{name:/Bring its/}).tap();
+await q.getByText('Its money is back').waitFor({timeout:30000}).catch(()=>print('P NOT BACK')); await q.waitForTimeout(800); print('P: '+(await P.innerText()).replace(/\n+/g,' | ')); await p.snap('h1-back');
