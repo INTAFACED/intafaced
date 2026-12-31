@@ -1,7 +1,17 @@
 const clean = (x) => x.replace(/0x[0-9a-fA-F…]{6,}/g, '0x…');
 const out = {};
-await page.goto('https://app.local-test.invalid/money');
-await page.waitForTimeout(7000);
+await page.getByRole('button', { name: /Buy ETH for \$100 at \$1,400/ }).first().click();
+await page.waitForTimeout(4000);
+await page.getByRole('button', { name: /Make certain that it can’t trade/ }).click();
+await page.waitForTimeout(5000);
 let x = clean(await page.locator('body').innerText());
-out.sec = x.slice(x.lastIndexOf('From your wallet\n'), x.lastIndexOf('From your wallet\n') + 1500);
+const show = () => x.split('\n').map((l, i, a) => /Make certain|certain|Stopped|Hold to/i.test(l) ? a.slice(Math.max(0, i - 1), i + 2).join(' | ') : null).filter(Boolean).slice(0, 10);
+out.mid = show();
+const hold = page.getByRole('button', { name: /^Hold/ });
+if (await hold.count()) { out.holdName = await hold.last().innerText(); await hold.last().click({ delay: 2500 }); await page.waitForTimeout(15000); }
+x = clean(await page.locator('body').innerText());
+out.after = show();
+await t.snap('gh-w12-certain');
+out.at = new Date().toISOString();
+await page.goto('about:blank');
 return out;
