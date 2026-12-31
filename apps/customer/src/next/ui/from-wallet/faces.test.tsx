@@ -3,6 +3,7 @@
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { cell } from '../../live/cell.ts';
 import type { Known, Live, Plug } from '../../plug.ts';
 import type { FromWallet, WalletAsk, WalletNow, WalletOrder, WalletOutcome, WalletReviewed } from '../../plug/from-wallet.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -460,6 +461,43 @@ test('one that isn’t finished was begun, and once it is put away the way to it
     await show(plugOf(wallet({ items: live([order({ id: 'new', was: 'w' }), order({ id: 'other', coin: 'BTC' })]) })), face);
     expect(box.textContent).toContain('Ordered');
     expect(box.textContent).not.toContain('This isn’t here any more.');
+  }
+});
+
+// Catches: only “This isn’t here any more” after a press that took the order out of the list, so they order again what can still arrive (#21570).
+test('what a press said stays on the page once the order has left the list, until that order arrives after all', async () => {
+  const COMES = 'TEST It is put away. It can still arrive.',
+    ELSEWHERE = 'TEST You put this away somewhere else.';
+  for (const page of [() => <PhoneWalletOrder id="w" at={0} />, () => <GlassWalletOrder id="w" />]) {
+    for (const [what, says, answer] of [
+      ['drop', COMES, { ok: true, words: COMES }],
+      ['go on', ELSEWHERE, { refused: 'next.put_away', words: ELSEWHERE }],
+    ] as const) {
+      const items = cell<readonly WalletOrder[]>({ is: 'known', value: [order({ id: 'w', state: 'half way', may: [what] })], at: 1 }),
+        turn = (value: readonly WalletOrder[]) => items.set({ is: 'known', value, at: 2 });
+      let hears: () => void = () => undefined;
+      const does = vi.fn(async () => {
+        // It leaves the list at the press, and the service answers after that.
+        turn([]);
+        await new Promise<void>((go) => (hears = go));
+        return answer;
+      });
+      await show(plugOf(wallet({ items, act: does })), page());
+      await (what === 'drop' ? press('Put it away') : hold('Hold to go on'));
+      await vi.waitFor(() => expect(does).toHaveBeenCalledWith('w', what), 5000);
+      await act(async () => void window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, isPrimary: true, pointerId: 1 })));
+      await vi.waitFor(() => expect(box.textContent).toContain('This isn’t here any more.'));
+      expect(box.textContent).not.toContain(says);
+      await act(async () => hears());
+      expect(box.textContent).toContain('This isn’t here any more.');
+      expect([...box.querySelectorAll('[role=alert],[role=status]')].map((x) => x.textContent)).toContain(says);
+      if (what === 'drop') {
+        await act(async () => turn([order({ id: 'w', state: 'runs' })]));
+        expect(button('Stop it')).toBeDefined();
+        expect(box.textContent).not.toContain(says);
+      }
+      await show(plugOf(wallet({})), <p />);
+    }
   }
 });
 

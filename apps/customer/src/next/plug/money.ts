@@ -31,7 +31,8 @@ export type Where = Holding['where'];
 
 /** Why some of the money in a place can't leave now. */
 export interface Stuck {
-  why: 'positions' | 'orders' | 'coins' | 'check' | 'too little' | 'bills' | 'card' | 'other';
+  /** `loan`: what they borrowed on their coins, below zero. It is in what may leave, and no money of theirs. */
+  why: 'positions' | 'orders' | 'coins' | 'check' | 'too little' | 'bills' | 'card' | 'loan' | 'other';
   /** "Behind your open positions". */
   words: string;
   amount: Dec; // in dollars
