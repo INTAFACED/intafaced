@@ -1,3 +1,4 @@
+await t.page.unrouteAll({ behavior: 'ignoreErrors' });
 const p = t.page;
 const url = new URL('/trade/futures?symbol=BTC-PERP', p.url()).href;
 await p.addInitScript(() => {
