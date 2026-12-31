@@ -1,10 +1,5 @@
-const box = page.getByPlaceholder('Name, address or link').first();
-await box.fill('maya 40');
-await box.press('Enter');
-await page.waitForTimeout(8000);
-await t.snap('form-unread-40');
-const read = async () => { const m = await page.locator('body').innerText(); return m.slice(m.indexOf('Activity\n')+9, m.indexOf('Also between')).replace(/\n+/g,' | '); };
-const a = await read();
-await box.fill('maya 200'); await box.press('Enter'); await page.waitForTimeout(8000);
-await t.snap('form-unread-200');
-return a + '\n\n' + await read();
+const read = async (n) => { await page.waitForTimeout(3000); await t.snap(n); const m = await page.locator('body').innerText(); return m.slice(m.indexOf('Activity\n')+9, m.indexOf('Also between')).replace(/\n+/g,' | '); };
+const a = await read('form-unread-40');
+await page.getByRole('textbox', { name: 'They get $' }).fill('200');
+const b = await read('form-unread-200');
+return a + '\n\n' + b;
