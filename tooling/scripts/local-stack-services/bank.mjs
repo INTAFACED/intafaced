@@ -1,4 +1,4 @@
-import { PUBLIC_ORIGIN as TEST_SITE } from '../../beta/beta-front.mjs';
+import { SITE as TEST_SITE } from '../walk-payment-site.mjs';
 import { edgeRooms } from '../../beta/beta-rooms-list.mjs';
 import { loadProfile } from '../owner-settings.mjs';
 import { userVenueKind } from '../local-test-venue.mjs';
