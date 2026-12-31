@@ -169,7 +169,8 @@ export async function fateOf({ ask, address, ours }: Wallet, call: Called, { non
   const does = await isThere();
   if (does) return DONE;
   if (there && does === null) return waits(hash);
-  if (used <= BigInt(nonce)) return sent > BigInt(nonce) ? waits(hash) : { is: 'unseen' };
+  // Behind a number that is missing the network counts nothing, so there it doesn't tell whether it has this one. It goes in as soon as the gap is filled.
+  if (used <= BigInt(nonce)) return sent === BigInt(nonce) ? { is: 'unseen' } : waits(hash);
   // Their wallet can have sent it anew by itself, with a higher fee and another hash. So the one that has its number is looked at.
   const it = await ownerOf(ask, address, nonce);
   if (it) {

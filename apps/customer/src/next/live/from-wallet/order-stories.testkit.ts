@@ -892,6 +892,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
   // ---- our service for orders
   let drafted = 0;
   const begun = new Map<string, BegunView>();
+  const lines = new Map<string, readonly string[]>();
   const away = new Set<string>();
   const plans = new Map<string, PlanView>();
   const orders = new Map<string, OrderView>();
@@ -1119,13 +1120,18 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       judge.names(page, id);
       if (away.has(id)) return says('onchain_desk.put_away');
       const old = typeof body['instead'] === 'string' ? body['instead'].toLowerCase() : null;
+      // All that it came from, the oldest first: any of them can be the one that is there.
+      const isAnyThere = (line: readonly string[]): boolean => line.some((one) => orders.has(one) || isPlaced(one, chain.usedBelow(0)));
+      const its = lines.get(id) ?? (old === null ? [] : [...(lines.get(old) ?? []), old]);
+      if (isAnyThere(its)) return says('onchain_desk.order_is_there');
       if (old !== null && !begun.has(id)) {
-        if (orders.has(old) || isPlaced(old, chain.usedBelow(0))) return says('onchain_desk.order_is_there');
         if (!begun.delete(old)) return says('onchain_desk.put_away');
         away.add(old);
       }
+      if (!lines.has(id)) lines.set(id, its);
       // oxlint-disable-next-line garden/no-double-cast -- the stand-in keeps what the page sent, as it is
-      if (!begun.has(id)) begun.set(id, { ...(body as unknown as BegunView), id, beganAt: seconds(), placed: false });
+      const sent = body as unknown as BegunView;
+      if (!begun.has(id)) begun.set(id, { ...sent, before: its, id, beganAt: seconds(), placed: false });
       return { ok: true, data: { kept: true } };
     }
     if (path.endsWith('/away')) {

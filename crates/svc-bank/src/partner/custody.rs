@@ -2,12 +2,14 @@ use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
 use service_kit::time::Instant;
 
+use super::door::{Allowance, Way, way};
 use super::{
-    AccountRef, Balance, Move, MoveRequest, MovesQuery, PARTNER_ID, Payment, PaymentRequest,
-    TestPartner, refuse,
+    AccountRef, Balance, CardStep, Move, MoveRequest, MovesQuery, PARTNER_ID, Payment,
+    PaymentRequest, TestPartner, refuse,
 };
 use crate::db::{Store, StoreError, with_client};
 use crate::errors::Refusal;
+use crate::transfers::ports::SecurityLock;
 
 pub const LEDGER_CAUSES: [&str; 4] = ["person", "mismatch", "unfinished_proofs", "startup_setting"];
 
@@ -159,6 +161,8 @@ pub fn assert_stop_open(store: &Store, partner_id: &str, kind: &str) -> Result<(
 pub struct Custody<'a> {
     pub partner: Option<&'a TestPartner>,
     pub freeze: &'a dyn Freeze,
+    /// The owner's freeze and security lock.
+    pub lock: &'a dyn SecurityLock,
     pub store: &'a Store,
 }
 
@@ -193,12 +197,80 @@ impl Held<'_> {
     pub fn move_(&self, req: &MoveRequest, now: Instant) -> Result<Move, Refusal> {
         assert_stop_open(self.custody.store, PARTNER_ID, "bank_move")?;
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
-        self.partner.lock().move_raw(req, now)
+        self.leave(req, Allowance::Daily, now)
+    }
+
+    /// To a place of the owner's own outside the bank, a trading account for example: everything is asked but the day's allowance.
+    pub fn move_to_own(&self, req: &MoveRequest, now: Instant) -> Result<Move, Refusal> {
+        assert_stop_open(self.custody.store, PARTNER_ID, "bank_move")?;
+        assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
+        self.leave(req, Allowance::Own, now)
+    }
+
+    fn leave(
+        &self,
+        req: &MoveRequest,
+        allowance: Allowance,
+        now: Instant,
+    ) -> Result<Move, Refusal> {
+        self.partner.ask_the_owner(
+            self.custody.lock,
+            &req.key,
+            way(&req.from, &req.to),
+            &req.from.user_id,
+        )?;
+        self.partner.lock().move_out(req, allowance, now)
+    }
+
+    /// The money is there, and only today's allowance keeps it from being set aside. Tomorrow it goes.
+    pub(crate) fn waits_for_tomorrow(
+        &self,
+        from: &AccountRef,
+        amount: service_kit::money::Amount,
+        now: Instant,
+    ) -> bool {
+        let mut bank = self.partner.lock();
+        bank.free_now(from, now).is_ok_and(|free| free >= amount)
+            && bank.within_today(from, amount, now).is_err()
+    }
+
+    /// What a card may take this moment, or `None` when nobody knows.
+    pub fn card_free(
+        &self,
+        user_id: &str,
+        asset_id: &str,
+        now: Instant,
+    ) -> Option<service_kit::money::Amount> {
+        self.partner.lock().card_available(user_id, asset_id, now)
+    }
+
+    /// One step of a card's purchase. Only the hold asks whether money may leave.
+    pub fn card_move(
+        &self,
+        key: &str,
+        step: CardStep,
+        user_id: &str,
+        asset_id: &str,
+        amount: service_kit::money::Amount,
+        now: Instant,
+    ) -> Result<(), Refusal> {
+        let kind = match step {
+            CardStep::Hold => "card_hold",
+            CardStep::Capture => "card_capture",
+            CardStep::Release => "card_release",
+            CardStep::Refund => "card_refund",
+        };
+        assert_stop_open(self.custody.store, PARTNER_ID, kind)?;
+        assert_posting_enabled(self.custody.freeze, self.custody.store, kind, true)?;
+        self.partner
+            .card_step(self.custody.lock, key, step, user_id, asset_id, amount, now)
     }
 
     pub fn send_out(&self, req: &super::SendOutRequest, now: Instant) -> Result<Move, Refusal> {
         assert_stop_open(self.custody.store, PARTNER_ID, "bank_move")?;
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
+        self.partner
+            .ask_the_owner(self.custody.lock, &req.key, Way::Away, &req.from.user_id)?;
         self.partner.lock().send_out(req, now)
     }
 
@@ -225,6 +297,8 @@ impl Held<'_> {
     pub fn pay(&self, req: &PaymentRequest, now: Instant) -> Result<Payment, Refusal> {
         assert_stop_open(self.custody.store, PARTNER_ID, "bank_move")?;
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
+        self.partner
+            .ask_the_owner(self.custody.lock, &req.key, Way::Away, &req.from.user_id)?;
         self.partner.lock().pay(req, now)
     }
 

@@ -271,6 +271,8 @@ export type ProtectedOutcome =
 export interface Protected {
   /** Whether it is offered at all. */
   readonly here: Live<boolean>;
+  /** Why it isn't, in words for a person. Null: it is, or nobody is signed in. */
+  readonly shut?: Live<string | null>;
   readonly offer: Live<Offer>;
   /** Theirs: the one they made, and any they inherited. The one that this device can do the most with comes first. */
   readonly accounts: Live<readonly Account[]>;

@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { overSafeLine } from '@intafaced/db';
+import { moneyDoor } from '@intafaced/money-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { App } from './app.js';
 import { sees } from './app.js';
@@ -7,6 +8,7 @@ import { openDatabase } from './db.js';
 import type { Settings } from './env.js';
 import { Network } from './network.js';
 import { Directory, People, whoReader } from './people.js';
+import { Promises } from './promises.js';
 import { registerRoutes } from './routes.js';
 import { Watch, type StopPoint } from './watch.js';
 
@@ -30,8 +32,14 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   const key = settings.relayerKey ?? (practice ? generatePrivateKey() : null);
   const relayer = key === null ? null : privateKeyToAccount(key);
   if (practice && relayer !== null) await network.practise(relayer.address);
+  const sql = overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX));
+  const { money } = settings;
   const parts = {
-    sql: overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX)),
+    sql,
+    promises:
+      money === null
+        ? null
+        : new Promises({ sql, door: moneyDoor({ ...money, service: 'svc-personal-pay' }), vault: network.vault, log: server.log }),
     network,
     directory: new Directory(settings),
     who: whoReader(settings.trust, env.SERVICE_NAME),
@@ -49,7 +57,12 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   // The front door asks this one, and offers payments only while it says yes.
   server.get('/ready', async (_req, reply) => {
     await app.sql`SELECT 1 FROM people LIMIT 1`;
-    return sees(app) ? alive : reply.status(503).send({ status: 'waiting', service: env.SERVICE_NAME, why: 'the network can’t be seen' });
+    const waits = !sees(app)
+      ? 'the network can’t be seen'
+      : app.promises?.begun === false
+        ? 'svc-money hasn’t heard yet what is promised'
+        : null;
+    return waits === null ? alive : reply.status(503).send({ status: 'waiting', service: env.SERVICE_NAME, why: waits });
   });
   const watch = new Watch(app, relayer, { stopAt });
   return {

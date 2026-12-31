@@ -1,5 +1,6 @@
 //! A bill is a capability to see the shop and amount. Its code contains no account details.
-//! The seller and paying card are fixed before the first request leaves the bank.
+//! A new attempt is possible only after an unambiguous refusal of the last one.
+mod worker;
 use super::Receiver;
 use crate::{
     cards::{Deps, core::text, own},
@@ -9,6 +10,7 @@ use crate::{
     spaces::space::{pg, with},
 };
 use service_kit::json::Json;
+pub(crate) use worker::run;
 
 fn unavailable() -> Refusal {
     refuse(
@@ -27,24 +29,17 @@ struct Bill {
     seller: bool,
     card: Option<String>,
     state: String,
+    attempt: Option<String>,
 }
 
 impl Bill {
     fn read(d: &Deps<'_>, id: &str, user: &str) -> Result<Self, Refusal> {
         with(d.store(), |c| {
-            let row=c.query_opt("SELECT b.id::text,b.shop,b.category,b.minor::text,
-                now()>=b.expires_at,b.payer_id IS NOT NULL,coalesce(b.payer_id=$2,false),b.owner_id=$2,
-                CASE WHEN b.payer_id=$2 THEN b.card_id::text END,
-                CASE
-                  WHEN p.done AND p.capture=b.minor AND p.review=0 THEN 'paid'
-                  WHEN p.done THEN 'review'
-                  WHEN a.done AND a.body::jsonb->>'approved'='false' THEN 'declined'
-                  WHEN b.payer_id IS NOT NULL THEN 'checking'
-                  WHEN now()>=b.expires_at THEN 'expired' ELSE 'open' END
-                FROM bank.test_bills b
-                LEFT JOIN bank.card_notices a ON a.card_id=b.card_id AND a.event_id='advice:bill-'||b.id::text AND a.notice='advice'
-                LEFT JOIN bank.card_notices p ON p.card_id=b.card_id AND p.event_id='paid-'||b.id::text AND p.notice='cleared'
-                WHERE b.id=$1::text::uuid",&[&id,&user]).map_err(|e|pg(&e))?.ok_or_else(unavailable)?;
+            let row=c.query_opt("SELECT id::text,shop,category,minor::text,expired,payer_id IS NOT NULL,coalesce(payer_id=$2,false),owner_id=$2,
+                CASE WHEN payer_id=$2 THEN card_id::text END,state,attempt::text
+                FROM bank.till_status WHERE id=$1::text::uuid
+                AND (payer_id=$2 OR owner_id=$2 OR state IN ('open','declined'))",
+                &[&id,&user]).map_err(|e|pg(&e))?.ok_or_else(unavailable)?;
             Ok(Self {
                 id: row.get(0),
                 shop: row.get(1),
@@ -56,6 +51,7 @@ impl Bill {
                 seller: row.get(7),
                 card: row.get(8),
                 state: row.get(9),
+                attempt: row.get(10),
             })
         })
     }
@@ -65,41 +61,18 @@ impl Bill {
             ("shop", Json::str(&self.shop)),
             ("category", Json::str(&self.category)),
             ("minor", Json::str(&self.minor)),
-            ("state", Json::str(&self.state)),
+            (
+                "state",
+                Json::str(if self.state == "declined" && !self.mine && !self.seller {
+                    "open"
+                } else {
+                    &self.state
+                }),
+            ),
             ("mine", Json::Bool(self.mine)),
             ("seller", Json::Bool(self.seller)),
             ("cardId", self.card.clone().map_or(Json::Null, Json::str)),
         ])
-    }
-    fn ask(&self, issuer: &Receiver, card: &str) {
-        let key = format!("bill-{}", self.id);
-        let answer = issuer.send(Json::obj([
-            ("is", Json::str("ask")),
-            ("id", Json::str(&key)),
-            ("card", Json::str(card)),
-            ("minor", Json::str(&self.minor)),
-            ("currency", Json::str("USD")),
-            (
-                "shop",
-                Json::obj([
-                    ("name", Json::str(&self.shop)),
-                    ("category", Json::str(&self.category)),
-                    ("country", Json::str("US")),
-                    ("online", Json::Bool(true)),
-                ]),
-            ),
-        ]));
-        if answer.as_ref().and_then(|v| v.get("approved")) == Some(&Json::Bool(true)) {
-            issuer.send(Json::obj([
-                ("is", Json::str("cleared")),
-                ("id", Json::str(format!("paid-{}", self.id))),
-                ("ask", Json::str(key)),
-                ("card", Json::str(card)),
-                ("minor", Json::str(&self.minor)),
-                ("currency", Json::str("USD")),
-                ("last", Json::Bool(true)),
-            ]));
-        }
     }
 }
 
@@ -138,7 +111,17 @@ pub(crate) fn answer(
             return Err(unavailable());
         }
         with(d.store(), |c| {
-            c.execute("INSERT INTO bank.test_bills(id,owner_id,shop,category,minor) VALUES ($1::text::uuid,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING",&[&id,user,&shop,&category,&cents]).map(|_|()).map_err(|e|pg(&e))
+            // Renew the account's sample only before its first claim or after
+            // a final refusal. A missing reply never creates a second bill.
+            c.execute("INSERT INTO bank.test_bills AS b(id,owner_id,shop,category,minor) VALUES ($1::text::uuid,$2,$3,$4,$5)
+                ON CONFLICT (id) DO UPDATE SET expires_at=now()+interval '5 minutes'
+                WHERE b.owner_id=excluded.owner_id AND b.shop=excluded.shop AND b.category=excluded.category AND b.minor=excluded.minor
+                  AND b.shop='Test Cafe' AND b.category='5812' AND b.minor=450 AND b.expires_at<=now()
+                  AND (b.payer_id IS NULL OR (b.payer_id=b.owner_id AND EXISTS (
+                    SELECT 1 FROM bank.purchase_status s WHERE s.card_id=b.card_id AND s.purchase='bill-'||b.attempt::text
+                    AND s.closed AND s.deadline=0 AND s.held=0 AND s.charged=0 AND s.excess=0 AND s.standby=0
+                    AND NOT EXISTS (SELECT 1 FROM bank.card_notices n WHERE n.card_id=s.card_id AND n.purchase=s.purchase AND NOT n.done))))",
+                &[&id,user,&shop,&category,&cents]).map(|_|()).map_err(|e|pg(&e))
         })?;
     }
     let bill = Bill::read(d, id, user)?;
@@ -166,26 +149,31 @@ pub(crate) fn answer(
     {
         return Err(unavailable());
     }
-    if bill.started {
+    if bill.started && bill.state != "declined" {
         if !bill.mine || bill.card.as_deref() != Some(&card.id) {
             return Err(unavailable());
         }
-        if bill.state != "checking" {
-            return Ok(bill.view());
-        }
-    } else {
-        if bill.expired {
-            return Ok(bill.view());
-        }
-        let won = with(d.store(), |c| {
-            c.execute("UPDATE bank.test_bills SET payer_id=$2,card_id=$3::text::uuid WHERE id=$1::text::uuid AND payer_id IS NULL AND now()<expires_at",&[&id,user,&card.id]).map_err(|e|pg(&e))
-        })?;
-        if won == 0 {
-            return Ok(Bill::read(d, id, user)?.view());
-        }
+        return Ok(bill.view());
     }
-    bill.ask(issuer, &card.id);
-    Ok(Bill::read(d, id, user)?.view())
+    if bill.expired || d.t.custody.bank_for(user).is_none() || card.status != "active" {
+        return Err(unavailable());
+    }
+    let attempt = if bill.started {
+        service_kit::approvals::random_uuid().map_err(|_| unavailable())?
+    } else {
+        id.to_owned()
+    };
+    let won = with(d.store(), |c| {
+        c.execute("UPDATE bank.test_bills b SET payer_id=$2,card_id=$3::text::uuid,attempt=$4::text::uuid,next_try=now()
+         FROM bank.till_status s WHERE b.id=$1::text::uuid AND s.id=b.id AND s.state IN ('open','declined')
+          AND b.attempt IS NOT DISTINCT FROM $5::text::uuid AND now()<b.expires_at",
+      &[&id,user,&card.id,&attempt,&bill.attempt]).map_err(|e|pg(&e))
+    })?;
+    let latest = Bill::read(d, id, user)?;
+    if won == 0 && (!latest.mine || latest.card.as_deref() != Some(&card.id)) {
+        return Err(unavailable());
+    }
+    Ok(latest.view())
 }
 
 /// This is a non-spending sample. Activation changes only the simulated maker's

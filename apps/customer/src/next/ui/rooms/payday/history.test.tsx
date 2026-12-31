@@ -10,6 +10,14 @@ import History from './history.tsx';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
 const live = <T,>(value: T) => still({ is: 'known', value, at: Date.now() });
+async function seeWeeks(el: HTMLElement) {
+  const details = el.querySelector<HTMLDetailsElement>('details.pd-evidence')!;
+  await act(async () => {
+    details.querySelector('summary')!.click();
+    expect(details.open).toBe(true);
+    details.dispatchEvent(new Event('toggle'));
+  });
+}
 it('shows both bill outcomes, clears them for a public reading and returns to my own trades', async () => {
   const el = document.createElement('div');
   document.body.append(el);
@@ -40,15 +48,22 @@ it('shows both bill outcomes, clears them for a public reading and returns to my
         </HouseIs.Provider>,
       ),
     );
-    expect(el.textContent).not.toContain('Rent · first shortfall');
-    const bill = el.querySelectorAll('input')[1]!;
+    expect(el.querySelector('.pd-verdict')?.textContent).toContain('Rent would have been $400 short on 1 April.');
+    expect(el.querySelectorAll('select')).toHaveLength(0);
+    expect([...el.querySelectorAll('input')].filter((input) => !input.closest('details'))).toHaveLength(1);
+    expect(el.querySelector('details.pd-evidence')?.hasAttribute('open')).toBe(false);
+    const bill = el.querySelector('.pd-cost input')!;
+    await act(async () => el.querySelector<HTMLDetailsElement>('details.pd-options')!.querySelector('summary')!.click());
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(bill, '500');
       bill.dispatchEvent(new Event('input', { bubbles: true }));
-      const cash = el.querySelectorAll('input')[2]!;
+      const cash = el.querySelectorAll('input')[3]!;
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(cash, '0');
       cash.dispatchEvent(new Event('input', { bubbles: true }));
     });
+    expect(el.textContent).not.toContain('Rent · first shortfall');
+    await seeWeeks(el);
+    expect(el.querySelector('.pd-verdict')?.textContent).toContain('Rent would have been covered every month, with $500 left');
     expect(el.textContent).toContain('Rent · first shortfall');
     expect(el.textContent).toContain('With paydayNone');
     expect(el.textContent).toContain('$2,000.00');
@@ -56,9 +71,68 @@ it('shows both bill outcomes, clears them for a public reading and returns to my
     expect(el.textContent).not.toContain('first shortfall');
     expect(plug.readPayHistory).not.toHaveBeenCalled();
     await act(async () => el.querySelectorAll('nav button')[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-    expect(el.textContent).toContain('Enter the bill and your starting cash');
+    expect(el.textContent).toContain('What does your month cost?');
+    expect(el.querySelector('.pd-verdict')?.textContent).toContain('Rent would have been $400 short on 1 April.');
     await act(async () => el.querySelector('header button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(close).toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+    el.remove();
+  }
+});
+it('offers an example without trades and answers a short public history before the assumptions', async () => {
+  vi.setSystemTime(new Date('2026-12-31T12:00:00Z'));
+  const el = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(el);
+  const closedAt = Date.parse('2026-12-10T12:00:00Z');
+  const plug = partial<Plug>({
+    readPayHistory: vi.fn(async () => ({
+      from: Date.parse('2026-12-04T00:00:00Z'),
+      trades: [
+        { market: 'xyz:NVDA-PERP', openedAt: closedAt - 1, closedAt, result: '-16265.268191' },
+        { market: 'BTC', openedAt: closedAt + 86400000, closedAt: closedAt + 86400001, result: '-15287.731809' },
+      ],
+      fills: [],
+      open: [],
+      withdrawals: [],
+    })),
+    positions: live([]),
+    fills: live([]),
+    markets: live([partial<import('../../../plug.ts').Market>({ id: 'xyz:NVDA-PERP', name: 'Nvidia', base: 'NVDA' })]),
+    seen: partial<NonNullable<Plug['seen']>>({ activity: live(partial<Drawn>({ trades: [], gaps: [], untold: [] })) }),
+  });
+  try {
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <History inline close={() => {}} />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(el.textContent).toContain('You haven’t closed a trade yet');
+    await act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Try an example')!.click());
+    expect(el.textContent).toContain('made-up trades');
+    expect(el.textContent).toContain('By 1 December, paydays would have added $600. Another $375 came later.');
+    expect(el.querySelector('.pd-verdict')).not.toBeNull();
+    await act(async () => el.querySelectorAll<HTMLButtonElement>('nav button')[1]!.click());
+    const address = el.querySelector('form input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(address, '0x' + 'a'.repeat(40));
+      address.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    const verdict = el.querySelector('.pd-verdict')?.textContent;
+    expect(verdict).toContain('Rent wouldn’t have been covered.');
+    expect(verdict).toContain('27 days');
+    expect(verdict).toContain('they lost $31,553, so there was no payday.');
+    await seeWeeks(el);
+    expect(el.textContent).toContain('16,265.27');
+    expect(verdict).toContain('at least $3,200');
+    expect(el.textContent).toContain('Bill tested as due now');
+    expect(el.textContent).toContain('Nvidia');
+    expect(el.textContent).not.toMatch(/NVDA-PERP|16,265\.268191|No bill fell due/);
+    expect(el.querySelector('select')).toBeNull();
   } finally {
     await act(async () => root.unmount());
     vi.useRealTimers();

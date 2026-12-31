@@ -23,6 +23,7 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
     );
   };
   const seen = [];
+  const unavailable = new Set();
   const bank = createServer(async (req, res) => {
     let bytes = '';
     for await (const chunk of req) bytes += chunk;
@@ -38,6 +39,10 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
     );
     const event = JSON.parse(bytes);
     seen.push(event);
+    if (unavailable.has(event.id)) {
+      res.writeHead(503).end();
+      return;
+    }
     res.end(JSON.stringify(event.is === 'ask' ? { approved: true } : { received: true }));
   });
   bank.listen(0, '127.0.0.1');
@@ -118,4 +123,26 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
   await post({ id: 'E', is: 'refund', ask: 'A', minor: '200' });
   assert.equal((await get('/statement?day=' + day)).events.length, 4);
   assert.notEqual((await get('/history?id=E')).day, day);
+
+  const receipt = (id) => get('/history?id=' + id);
+  assert.equal((await get('/history?id=D')).delivered, 1);
+  assert.equal((await get('/history?id=E')).delivered, 1);
+  unavailable.add('advice:F');
+  await control({ fault: 'late', id: 'F' });
+  assert.equal((await (await post({ id: 'F' })).json()).approved, false);
+  assert.equal((await get('/history?id=F')).delivered, 0);
+  unavailable.add('G');
+  assert.equal((await post({ ...clear, id: 'G', ask: 'C' })).status, 503);
+  issuer.kill();
+  await once(issuer, 'exit');
+  unavailable.clear();
+  url = await start();
+  await control({ recover: true });
+  assert.equal(JSON.parse((await receipt('F')).advice).approved, false);
+  assert.equal(JSON.parse((await receipt('G')).result).received, true);
+  await post({ id: 'H' });
+  await post({ ...clear, id: 'I', ask: 'H', last: false, minor: '500' });
+  await control({ advance: 7 * 86400000 });
+  assert.equal(seen.filter((x) => x.id === 'expire:H').length, 1);
+  assert.equal(seen.filter((x) => x.id === 'expire:A' || x.id === 'expire:C').length, 0);
 });

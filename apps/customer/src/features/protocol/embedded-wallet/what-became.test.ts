@@ -189,6 +189,19 @@ describe('what became of a number, in a wallet that they brought', () => {
     net.mine(one);
     expect(await asks()).toMatchObject({ is: 'done', hash: one.hash });
   });
+  // Catches: "it is in your wallet" about one that waits behind a number which the network forgot. Whoever pays again has paid twice once that is filled.
+  it('is not unseen while a number before it is missing', async () => {
+    const net = network();
+    const [first, one] = [sent(0), sent(1)];
+    // The answer to it was lost, so nobody has its hash.
+    const asks = () => fateOf(brought(net), callOf(one), { nonce: 1, hash: null });
+    net.queues(one);
+    expect(await asks()).toMatchObject({ is: 'waits' });
+    net.mine(first);
+    expect(await asks()).toMatchObject({ is: 'waits' });
+    net.mine(one);
+    expect(await asks()).toMatchObject({ is: 'done', hash: one.hash });
+  });
   it('goes by the number that it really has, where their wallet took another one', async () => {
     const net = network();
     const one = sent(3);
@@ -292,7 +305,7 @@ describe('whether the next one may leave', () => {
   });
   // Catches: a second order beside the first, whose block was taken back right while that was looked up: in no block any more, and not waiting yet when it was asked.
   it('says no such thing about one whose block goes in the middle of it', async () => {
-    for (const isOurs of [true, false])
+    for (const whose of ['ours', 'ours, and it went around us', 'theirs'])
       for (let at = 1; at <= 40; at += 1) {
         const net = network();
         const one = sent(0, { fails: true });
@@ -305,11 +318,22 @@ describe('whether the next one may leave', () => {
           net.queues(one);
         });
         const row = { hash: one.hash, nonce: 0, call: one.value, to: ME, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n, at: 0 };
-        const said = await canStillLand({ ask: net.ask, address: ME, handedIn: isOurs ? async () => [row] : null }, 1);
-        expect(said, `${isOurs} ${at}`).not.toBe(false);
+        const handedIn = whose === 'theirs' ? null : async () => (whose === 'ours' ? [row] : []);
+        const said = await canStillLand({ ask: net.ask, address: ME, handedIn }, 1);
         if (n < at) break;
+        expect(said, `${whose} ${at}`).not.toBe(false);
         expect(at).toBeLessThan(40);
       }
+  });
+  // Catches: "nothing else can go in" by a node that names no transactions in its blocks, or not all of them.
+  it('says nothing where a number is used and nobody shows by what', async () => {
+    const net = network();
+    net.mine(sent(0));
+    const bare: Asks = async (method, params) => {
+      const said = await net.ask(method, params);
+      return method === 'eth_getBlockByNumber' && said ? { ...said, transactions: [] } : said;
+    };
+    expect(await canStillLand({ ask: bare, address: ME, handedIn: null }, 1)).toBe(null);
   });
   // Catches: a wait after each payment, for a minute, though nothing else can come of it.
   it('doesn’t wait for one that went through', async () => {

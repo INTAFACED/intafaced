@@ -1,3 +1,4 @@
+import type {BankPart,Destination} from './bank.ts';
 import type { CardPart } from './card.ts';
 export interface Terms {
   id: string;
@@ -6,7 +7,7 @@ export interface Terms {
   minor: string;
 }
 export interface TillBill extends Terms {
-  state: 'open' | 'checking' | 'paid' | 'review' | 'declined' | 'expired';
+  state: 'open' | 'checking' | 'paid' | 'refunded' | 'partially_refunded' | 'partially_paid' | 'review' | 'declined' | 'expired';
   mine: boolean;
   seller: boolean;
   cardId: string | null;
@@ -21,14 +22,18 @@ export interface ShopCode {
   scheme: string;
   currency: string;
   name: string | null;
+  recipient:string;
   amount: string | null;
 }
 export interface PayTarget {
-  kind:'bill'|'person'|'address'|'shop'|'unknown';
+  kind:'bank'|'bill'|'person'|'address'|'shop'|'unknown';
   value:string;
+  account?:Destination;
   shop?:ShopCode;
+  why?:string;
 }
 export interface PayPart {
+  bank: BankPart;
   ways(bill:TillBill):readonly ShopWay[];
   identify(text:string):PayTarget;
   tillReady():Promise<boolean>;
