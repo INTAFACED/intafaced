@@ -1,6 +1,8 @@
-const table = page.getByRole('table', { name: 'Market scanner' }).last();
-const box = page.locator('section,article,div').filter({ has: table }).last();
-const btns = await page.locator('button').evaluateAll((all) => all.map((b, i) => [i, b.getAttribute('aria-label') || b.title || b.innerText, Math.round(b.getBoundingClientRect().x), Math.round(b.getBoundingClientRect().y)]).filter((x) => x[2] > 595 && x[3] > 740));
-print(JSON.stringify(btns).slice(0, 1500));
-await page.mouse.click(766, 761); await page.waitForTimeout(1500); await t.snap('menu');
-const g = page.getByRole('group', { name: 'RSI 14, hourly', exact: true }).last(); print('group ' + await g.count());
+await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Scans and conditions' }).last().click(); await page.waitForTimeout(1500); await t.snap('menu');
+print((await page.locator('.ask').evaluateAll((all) => all.map((x) => x.getAttribute('aria-label')))).join(' | '));
+const g = page.locator('.ask[aria-label^="RSI 14"]').last();
+await g.locator('select').selectOption('below'); await page.waitForTimeout(500);
+await g.locator('input').fill('100'); await page.waitForTimeout(800); await page.keyboard.press('Escape'); await page.waitForTimeout(1500); await t.snap('scan-rsi');
+const table = page.getByRole('table', { name: 'Market scanner' }).last(); print((await table.innerText()).replace(/\s+/g, ' ').slice(0, 900));
+print(JSON.stringify(await table.locator('[title]').evaluateAll((a) => a.map((x) => x.getAttribute('title')).filter((x) => /closes|RSI/.test(x))).then((x) => x.slice(0, 4))));
