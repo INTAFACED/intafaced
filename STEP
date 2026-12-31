@@ -1,5 +1,10 @@
-await t.go('/money').catch(()=>{}); await page.waitForTimeout(4000);
-await t.go('/').catch(()=>{}); await page.waitForTimeout(4000);
-await page.locator('button:visible').filter({ hasText: /^Ethereum/ }).first().click(); await page.waitForTimeout(4000);
-print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\n+/g,' ').slice(0,30)).filter(Boolean).slice(-25).join(' | '));
-await t.snap('eth-laptop');
+const body = async () => (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x~').replace(/\n+/g,' / ');
+await page.locator('button:visible').filter({ hasText: /^Buy$/ }).last().click(); await page.waitForTimeout(3000);
+const w = page.getByRole('button', { name: 'From my wallet' }); if (await w.count()) await w.first().click();
+await page.getByRole('button', { name: 'Regularly' }).click();
+await page.getByRole('textbox').filter({ visible: true }).last().fill('13'); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^Review/ }).last().click(); await page.waitForTimeout(7000);
+const h = page.getByRole('button', { name: /^Hold to/ });
+print('hold', await h.count() ? await h.first().innerText() : 'none'); await t.snap('laptop-review');
+if (await h.count()) { await h.first().click({ delay: 2500 }); await page.waitForTimeout(18000); }
+print((await body()).slice(-700)); await t.snap('laptop-started');
