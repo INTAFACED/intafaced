@@ -17,15 +17,14 @@ globalThis.standIn = async (page, { says = 'granted', ua, home = false } = {}) =
 };
 // What the service worker does when the push comes: it hands its words to the page.
 globalThis.arrives = (page, body) => page.evaluate((body) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'intafaced:push-verify', body } })), body);
-globalThis.tellText = (page) => page.evaluate(() => [...document.querySelectorAll('.tellme, .tell-bar, .tell')].map((e) => (e.className + ' [' + getComputedStyle(e).visibility + '] ' + e.innerText).replace(/\n+/g, ' | ')));
-const press = async (name) => { await page.locator('.tell button, .tellme button').filter({ hasText: name }).first().click({ timeout: 5000 }); };
-await press('Yes, tell me'); await page.waitForTimeout(1200);
-print('pressed: ' + JSON.stringify(await tellText(page)) + ' asked ' + await page.evaluate(() => window.walkAsked));
-await page.waitForTimeout(2500);
-const m = kit.phone().at(-1); print('the phone got: ' + JSON.stringify(m && { title: m.title, body: (m.body || '').replace(/\d{6}/, '######') }));
-await arrives(page, m?.body); await page.waitForTimeout(3000);
-print('came: ' + JSON.stringify(await tellText(page))); await t.snap('w2-sent');
-await press('I didn’t'); await page.waitForTimeout(500);
-print('unseen: ' + JSON.stringify(await tellText(page))); await t.snap('w2-unseen');
-await press('Send it again'); await page.waitForTimeout(17500);
-print('late: ' + JSON.stringify(await tellText(page)) + ' phone has ' + kit.phone().length); await t.snap('w2-late');
+globalThis.tellText = (page) => page.evaluate(() => [...document.querySelectorAll('.tell')].map((e) => (e.className + ' [' + getComputedStyle(e).visibility + '] ' + e.innerText).replace(/\n+/g, ' | ')));
+// The desk's own list, and what a typed alert promises, on the merged-to-be build. This person is told here already.
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+await page.keyboard.type('tell me when sol hits 170', { delay: 20 }); await page.waitForTimeout(1500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
+print('typed: ' + await page.evaluate(() => [...document.querySelectorAll('.notice')].map((e) => e.innerText).join(' | ')));
+await t.snap('w3-typed');
+const p2 = await home('phone'); 
+print('phone tells: ' + JSON.stringify(await p2.page.evaluate(() => navigator.userAgent.slice(0, 60))));
+await p2.snap('w3-phone');
