@@ -360,6 +360,7 @@ const SECRET_NAMES = [
   'tradeVipProofKey',
   'tradeAgentKeySeed',
   'tradePartnerDesk',
+  'moneyRooms',
 ];
 
 export const LOCAL_TEST_SECRET_SLOTS = [...SECRET_NAMES, 'adminSession', 'edgePrincipalPrivateKey'];
@@ -2053,6 +2054,7 @@ async function startCardIssuer() {
     .createHash('sha256')
     .update(fs.readFileSync(file))
     .update(fs.readFileSync(path.join(path.dirname(file), 'maker.mjs')))
+    .update(fs.readFileSync(path.join(path.dirname(file), 'issuer-recovery.mjs')))
     .digest('hex');
   const url = urlOf(name) + '/health';
   await stopForNewBuild(name, readProcs()[name], build, port);

@@ -7,20 +7,28 @@ import { reloadVenueReads } from '../../../../features/trade/venue/shared-read';
 import type { PaydayEdit } from '../../../plug/payday.ts';
 import { api, userId } from '../../services';
 
-export async function edit(who: string, change: PaydayEdit): Promise<boolean> {
+export async function edit(who: string, change: PaydayEdit): Promise<boolean | 'day'> {
   if (userId.read() !== who) return false;
-  const result =
-    change.kind === 'rule'
-      ? await api.read().call(BANK_PAY_YOURSELF_SET_RULE, { weekday: change.weekday, earnings: change.earnings, cap: change.cap })
-      : await api.read().call(BANK_PAY_YOURSELF_BILL, {
-          action: change.action,
-          id: change.id,
-          name: change.name,
-          amount: change.amount,
-          dueAt: change.dueAt,
-        });
-  reloadVenueReads('next-money-pay-yourself:' + who);
-  return result.ok && userId.read() === who;
+  try {
+    const result =
+      change.kind === 'rule'
+        ? await api.read().call(BANK_PAY_YOURSELF_SET_RULE, { weekday: change.weekday, earnings: change.earnings, cap: change.cap })
+        : await api.read().call(BANK_PAY_YOURSELF_BILL, {
+            action: change.action,
+            id: change.id,
+            name: change.name,
+            amount: change.amount,
+            dueAt: change.dueAt,
+          });
+    if (!result.ok && result.code === 'bank.personal_transfer_daily_limit_exceeded') return 'day';
+    return result.ok && userId.read() === who;
+  } finally {
+    // Even a lost reply can mean the bank held or released the money. Read its free balance, never subtract locally.
+    if (userId.read() === who) {
+      if (change.kind === 'bill') reloadVenueReads('next-money-partner-holds:' + who, 'next-money-spaces:' + who);
+      reloadVenueReads('next-money-pay-yourself:' + who);
+    }
+  }
 }
 
 export async function record(who: string, moveKey: string, owner: string, amount: string, nonce: string): Promise<void> {

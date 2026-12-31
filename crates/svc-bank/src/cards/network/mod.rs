@@ -18,12 +18,19 @@ pub(crate) fn timeline(
     use crate::spaces::space::{pg, with};
     use service_kit::json::Json;
     with(d.store(), |c| {
-        let rows=c.query("SELECT n.event_id,n.purchase,n.notice,n.at_ms::text,n.reason,
-            n.body::jsonb->>'minor',n.held::text,n.charged::text,n.returned::text,
-            n.review::text,n.disputed::text,n.deadline::text,n.done,
+        let rows=c.query("SELECT n.event_id,n.purchase,n.notice,n.at_ms::text,
+            CASE WHEN n.notice='advice' AND n.body::jsonb->>'approved'='false'
+                 THEN coalesce(n.reason,a.reason) ELSE n.reason END,
+            CASE WHEN n.done AND n.notice IN ('refund','won') THEN n.refund::text
+                 WHEN n.done AND n.notice='released' THEN n.release::text
+                 WHEN n.done AND n.notice='cleared' THEN n.capture::text
+                 ELSE n.body::jsonb->>'minor' END,coalesce(s.held,0)::text,coalesce(s.charged,0)::text,coalesce(s.returned,0)::text,
+            CASE WHEN s.seq=n.seq THEN greatest(s.excess+s.standby,n.review)::text ELSE '0' END,
+            coalesce(s.disputed,0)::text,coalesce(s.deadline,0)::text,n.done,
             CASE WHEN n.notice='ask' AND n.done THEN n.hold>0 WHEN n.notice='advice' THEN (n.body::jsonb->>'approved')::boolean END,
             COALESCE(a.body::jsonb#>>'{shop,name}',n.body::jsonb#>>'{shop,name}')
             FROM bank.card_notices n JOIN bank.cards c ON c.id=n.card_id
+            LEFT JOIN bank.purchase_status s ON s.card_id=n.card_id AND s.purchase=n.purchase
             LEFT JOIN bank.card_notices a ON a.card_id=n.card_id AND a.event_id=n.purchase AND a.notice='ask'
             WHERE n.card_id=$1::text::uuid AND c.user_id=$2 ORDER BY n.seq DESC LIMIT $3",
             &[&card.id,&card.user_id,&limit]).map_err(|e|pg(&e))?;

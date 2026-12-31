@@ -87,6 +87,7 @@ impl Receiver {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct Event<'a> {
     pub card: &'a str,
     pub id: &'a str,
@@ -100,6 +101,7 @@ pub(super) struct Event<'a> {
     pub online: bool,
     pub merchant: Option<&'a str>,
     pub category: Option<&'a str>,
+    pub country: Option<&'a str>,
 }
 fn field<'a>(v: &'a Json, key: &str) -> Option<&'a str> {
     if let Some(Json::String(s)) = v.get(key) {
@@ -122,12 +124,19 @@ fn id(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 impl<'a> Event<'a> {
-    fn read(v: &'a Json, raw: &'a str) -> Option<Self> {
+    pub(super) fn read(v: &'a Json, raw: &'a str) -> Option<Self> {
         let card = field(v, "card")?;
         let key = field(v, "id")?;
         let kind = field(v, "is")?;
         let minor = field(v, "minor")?;
-        if !id(card)
+        if card.len() != 36
+            || !card.bytes().enumerate().all(|(i, b)| {
+                if matches!(i, 8 | 13 | 18 | 23) {
+                    b == b'-'
+                } else {
+                    b.is_ascii_hexdigit()
+                }
+            })
             || field(v, "currency")? != "USD"
             || minor.len() > 15
             || minor.starts_with('0')
@@ -143,6 +152,8 @@ impl<'a> Event<'a> {
         if !id(purchase)
             || (if kind == "advice" {
                 key != format!("advice:{purchase}")
+            } else if kind == "released" && key == format!("expire:{purchase}") {
+                false
             } else {
                 !id(key)
             })
@@ -183,6 +194,7 @@ impl<'a> Event<'a> {
             raw,
             online,
             merchant: v.get("shop").and_then(|shop| field(shop, "name")),
+            country: v.get("shop").and_then(|shop| field(shop, "country")),
             category: v.get("shop").and_then(|shop| field(shop, "category")),
         })
     }

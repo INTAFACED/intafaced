@@ -41,7 +41,7 @@ const STORIES = Number(process.env['STORIES'] ?? 300);
 const SEEDS = storySeeds({
   count: STORIES,
   // These once found something, on the first versions of what they play.
-  failed: [205_092, 210_658, 221_667, 225_096, 554_084, 566_933, 627_691],
+  failed: [205_092, 210_658, 221_667, 225_096, 554_084, 566_933, 627_691, 1_403_098, 1_407_610],
   about: [
     'apps/customer/src/next/live/from-wallet',
     'apps/customer/src/next/live/moves/sending',

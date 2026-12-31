@@ -157,8 +157,11 @@ export interface Going {
   readonly ruledOut?: number;
   /** The one that it goes on with, from before a sign-out or from another device. That one is put away before anything of this one goes out. */
   readonly instead?: string;
-  /** That one, as the network is asked for it. Another device may have had it in front of the wallet just as it was put away. */
-  readonly before?: { readonly to: string; readonly data: string };
+  /**
+   * That one and all that it had gone on with, as the network is asked for them. Any of them may have been in front of a wallet when it was put away, so
+   * any of them can still arrive.
+   */
+  readonly before?: readonly { readonly to: string; readonly data: string }[];
   /** It went on with one, so a no in the wallet doesn't put it away: a permission may be there already. */
   readonly resumed?: true;
 }
@@ -1483,7 +1486,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     }
   }
   /**
-   * Whether the one that this goes on with is there after all, or can still get there beside what takes that number. The service put it away, and it can't
+   * Whether one that this goes on with is there after all, or can still get there beside what takes that number. The service put it away, and it can't
    * take back what stood in front of another wallet by then. Null: nothing comes of it any more.
    */
   async function stillComes(
@@ -1495,9 +1498,9 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const node = deps.node(wallet, chainId),
       out = await deps.waits(wallet, chainId, nonce),
       // Asked last: whatever was out before that is in by now.
-      there = node && (await isPlaced(node, before));
-    if (there) return JUST_CAME;
-    return out ? beforeIt(deps.quiet(wallet)) : out === null || there === null ? CANT_TELL : null;
+      there = await Promise.all(before.map(async (one) => node && (await isPlaced(node, one))));
+    if (there.includes(true)) return JUST_CAME;
+    return out ? beforeIt(deps.quiet(wallet)) : out === null || there.includes(null) ? CANT_TELL : null;
   }
   /** Carries a confirmed order on from wherever it stands, and never makes another one. */
   async function carry(by: Who, first: Going, d: DeskView, say?: (words: string) => void): Promise<WalletOutcome> {
@@ -1637,8 +1640,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     readonly say?: ((words: string) => void) | undefined;
     /** The one from before that this goes on with. */
     readonly instead?: string;
+    /** Those that one had gone on with, one after the other. */
+    readonly earlier?: readonly string[];
   }
-  async function go(r: WalletReviewed, s: Sealed, { agreed, say, instead }: Pressed): Promise<WalletOutcome> {
+  async function go(r: WalletReviewed, s: Sealed, { agreed, say, instead, earlier = [] }: Pressed): Promise<WalletOutcome> {
     if (changed(s)) return refuse(OTHER);
     const was = goingOf(s.id);
     if (was) return onward(s, was, s.desk, say);
@@ -1656,7 +1661,13 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       // Signed first: whoever turns it down here hasn't paid the network for a permission yet.
       say?.('Your wallet asks for the order. That is a signature and costs nothing.');
       const signature = await signed(s.order.typed, s.desk.chainId);
-      if (typeof signature !== 'string') return refuse(signature);
+      if (typeof signature !== 'string')
+        // Whether the one from before is there isn't asked yet, so only this try is spoken of.
+        return refuse(
+          instead === undefined
+            ? signature
+            : no(signature.refused, signature.words.replace('Nothing was ordered.', 'Nothing more was ordered.')),
+        );
       const over = changed(s) ? OTHER : halted();
       if (over) return refuse(over);
       order = { body: s.order.body, signature };
@@ -1680,7 +1691,13 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         })),
         order,
         sentAt: null,
-        ...(instead === undefined ? {} : { instead, resumed: true as const, ...(order === null ? { before: placedAt(s, instead) } : {}) }),
+        ...(instead === undefined
+          ? {}
+          : {
+              instead,
+              resumed: true as const,
+              ...(order === null ? { before: [...earlier, instead].map((one) => placedAt(s, one)) } : {}),
+            }),
       },
       s.desk,
       say,
@@ -1891,7 +1908,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if ('refused' in x) return x;
     const s = sealed.get(x);
     if (!s || changed(r)) return OTHER;
-    const o = await go(x, s, { agreed: [], instead: b.id });
+    const o = await go(x, s, { agreed: [], instead: b.id, earlier: b.before });
     return o.result === 'refused' ? no(o.code, o.words) : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };
   }
   const allow = (to: 'needed' | 'nothing') =>

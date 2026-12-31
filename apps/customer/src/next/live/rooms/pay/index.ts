@@ -1,4 +1,6 @@
-import { BANK_CARDS_OPEN_BILL, BANK_CARDS_BILL, BANK_CARDS_PAY_BILL } from '@intafaced/contracts/bank-cards-2-procedures';
+import { payAndFollow } from '../follow-bill.ts';
+import { bankPay } from './bank.ts';
+import { BANK_CARDS_OPEN_BILL, BANK_CARDS_BILL } from '@intafaced/contracts/bank-cards-2-procedures';
 import { counter, identify } from './identify.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import type { PayPart, TillBill } from '../../../plug/rooms/pay.ts';
@@ -15,16 +17,13 @@ export function createPay(deps: CheckoutDeps): PayPart {
   const card = createCard(deps);
   return {
     card,
+    bank: bankPay(deps),
     identify: (text) => identify(text, location.origin),
     tillReady: card.tillReady,
     scan: counter.inspect,
     ways: (bill) => counter.bill(bill, Date.now()),
     open: (terms) => ask(() => api().call(BANK_CARDS_OPEN_BILL, terms)),
     look: (id) => ask(() => api().call(BANK_CARDS_BILL, { id })),
-    async confirm({ id, shop, category, minor }, cardId) {
-      const answer = await ask(() => api().call(BANK_CARDS_PAY_BILL, { id, shop, category, minor, cardId }));
-      if (answer.state === 'paid') deps.moved();
-      return answer;
-    },
+    confirm: (terms, cardId) => payAndFollow(deps, terms, cardId),
   };
 }
