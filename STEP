@@ -1,14 +1,8 @@
-page.setDefaultTimeout(60000);
-print(kit.bookLine(await kit.venueBook(user)));
-await page.evaluate(()=>{ if(window.__m) return; const m=window.__m={calls:[],gaps:[],ages:[]};
- const f=window.fetch; window.fetch=async(...a)=>{const t0=performance.now();const u=String(a[0]?.url??a[0]);try{const r=await f(...a);m.calls.push([u.slice(0,160),t0,performance.now(),r.status]);return r}catch(e){m.calls.push([u.slice(0,160),t0,performance.now(),String(e?.name)]);throw e}};
- let was=performance.now();setInterval(()=>{const n=performance.now();m.gaps.push(n-was-100);was=n},100);
- performance.setResourceTimingBufferSize(20000);
- setInterval(()=>{const s=document.body.innerText;m.ages.push([performance.now(),(s.match(/(\d+) s old|(\d+) min old/g)||[]).slice(0,4).join('|'),/Exits not checked|Stops not checked/.test(s),/Checking your account/.test(s)])},1000)});
-await page.waitForTimeout(40000);
-print(JSON.stringify(await page.evaluate(()=>{const m=window.__m,q=(a,p)=>{a=[...a].sort((x,y)=>x-y);return a.length?Math.round(a[Math.min(a.length-1,Math.floor(a.length*p))]):null};
- const js=m.calls.filter(c=>c[0].includes('/api/')).map(c=>c[2]-c[1]);
- const res=performance.getEntriesByType('resource').filter(r=>r.name.includes('/api/')&&r.responseEnd>0);
- const srv=res.filter(r=>r.requestStart>0).map(r=>r.responseStart-r.requestStart), queue=res.filter(r=>r.requestStart>0).map(r=>r.requestStart-r.startTime);
- const tog=m.calls.filter(c=>c[0].includes('/together'));
- return {seconds:Math.round((performance.now()-(m.ages[0]?.[0]??0))/1000),calls:js.length,js:[q(js,.5),q(js,.9),q(js,1)],serverWait:[q(srv,.5),q(srv,.9),q(srv,1)],queue:[q(queue,.5),q(queue,.9),q(queue,1)],together:[tog.length,q(tog.map(c=>c[2]-c[1]),.5),q(tog.map(c=>c[2]-c[1]),.9)],timerLate:[q(m.gaps,.5),q(m.gaps,.9),q(m.gaps,.99),q(m.gaps,1)],notChecked:m.ages.filter(a=>a[2]).length,checking:m.ages.filter(a=>a[3]).length,samples:m.ages.length,ages:m.ages.map(a=>a[1]).filter(Boolean).slice(-30),bad:m.calls.filter(c=>c[3]!==200&&c[3]!==207).slice(0,10)}})));
+page.setDefaultTimeout(20000);
+const look=()=>page.evaluate(()=>{const s=document.body.innerText;return [(s.match(/\d+ s old|\d+ min old/g)||[]).slice(0,5).join('|'),/Exits not checked/.test(s)?'exits?':'',/Stops not checked/.test(s)?'stops?':'',/Checking your account/.test(s)?'checking':''].join(' ')});
+for (const part of ['orders/open','account-summary','positions']) {
+  const h=await t.holdBack(part); const out=[]; const a=Date.now(); let last='';
+  while(Date.now()-a<15000){const s=await look(); if(s!==last){out.push(((Date.now()-a)/1000).toFixed(1)+': '+s); last=s} await page.waitForTimeout(400)}
+  await h.letGo(); const b=Date.now(); while(Date.now()-b<5000){const s=await look(); if(!s.trim()){break} await page.waitForTimeout(200)}
+  print('held '+part, JSON.stringify(out), 'back after', ((Date.now()-b)/1000).toFixed(1));
+}
