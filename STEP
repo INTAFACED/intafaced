@@ -1,5 +1,5 @@
 await page.setViewportSize({width:1440,height:900});
-t = await home('phone'); await t.draws(30);
-print(JSON.stringify(page.viewportSize()));
-await t.snap('phone-home');
-print((await kit.pressable(page)).toString().slice(0,1200));
+t = await home('laptop'); await t.go('/money'); await t.draws(60);
+await t.snap('money-room');
+print((await page.locator('main').innerText().catch(()=>'' )).slice(0,2500));
+print(JSON.stringify(await page.getByRole('button',{name:/spend|add|move|send|pay in|top up/i}).evaluateAll(e=>e.map(b=>b.getAttribute('aria-label')||b.textContent))));
