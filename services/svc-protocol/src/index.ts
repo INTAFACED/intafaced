@@ -41,6 +41,7 @@ import { ProtectedAccountWarnings, watchedChain } from './keeper/warnings.js';
 import { postgresFollowStore } from './keeper/warnings.pg.js';
 import { keeperClient } from './keeper/look.js';
 import { protectedAccountUse } from './keeper/use.js';
+import { registerWalletOwners } from './keeper/wallet-owners.js';
 import { registerKeptBackDoor } from './keeper/kept-back-door.js';
 import { freezeFromSetting, whileFrozen } from './keeper/while-frozen.js';
 import { postgresPeopleOf } from './keeper/while-frozen.pg.js';
@@ -355,6 +356,13 @@ registerTestGiftDoor(app, {
   store: testGifts,
 });
 
+registerWalletOwners(app, {
+  chainId: env.PROTOCOL_CHAIN_ID,
+  secret: env.INTERNAL_SERVICE_SECRET,
+  readSecret: env.PROTOCOL_WALLET_OWNER_READ_SECRET,
+  s2s: doorS2s,
+  peopleOf: postgresPeopleOf(db.sql),
+});
 registerKeptBackDoor(app, {
   open: keepers.size > 0,
   secret: env.INTERNAL_SERVICE_SECRET,
