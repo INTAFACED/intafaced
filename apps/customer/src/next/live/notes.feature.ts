@@ -10,7 +10,7 @@ export default {
     'It never stands beside another trade than its own.',
     'What another device wrote is never replaced unseen.',
   ],
-  note: 'A trade is named by market and opening moment. `next:` waits for the first trade after it.',
+  note: 'A trade is named by market and opening moment. `next:` waits for the first trade after it, by the service’s clock and never the device’s.',
   reads: ['position', 'result', 'account'],
   code: [
     'apps/customer/src/next/base/trade-notes.ts#notedOf',
