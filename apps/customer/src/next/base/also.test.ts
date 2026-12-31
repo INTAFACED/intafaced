@@ -169,7 +169,7 @@ it('says beside an all-clear what an idea can still lose, and takes it back wher
   ]);
   expect(ask(read([run()]), true)[1]).toContain('deine Idee kann heute noch etwa 10,00 USD verlieren'.slice(1));
   expect(ask(read([run(), run(), copy()]))[1]).toContain('Your 2 ideas and your copied trader can lose about $40.00 more today.');
-  expect(ask(read([run(), copy()]), true)[1]).toContain('eine Idee und dein kopierter Trader können heute noch etwa 20,00 USD verlieren');
+  expect(ask(read([run(), copy()]), true)[1]).toContain('eine Idee und dein kopierter Trader können heute noch etwa 30,00 USD verlieren');
   expect(ask(read([]))).toEqual(['yes', 'Yes. You have no open trades or orders right now.']);
   expect(ask({ is: 'unknown', why: '' })).toEqual([
     'cant tell',
