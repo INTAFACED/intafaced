@@ -1,9 +1,5 @@
-await page.getByRole('button', {name:'Close'}).last().click().catch(()=>{}); await page.waitForTimeout(800);
-await page.getByRole('tab',{name:'Money'}).first().click(); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/Everything you can do/}).count();
-await page.getByRole('tab',{name:'Home'}).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/Everything you can do/}).first().click(); await page.waitForTimeout(2000);
-await page.getByRole('button', {name:/^Pay A person, an address/}).first().click(); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:/Bring \$100 here/}).click(); await page.waitForTimeout(25000);
-await t.snap('brought');
-return (await kit.squash(page.locator('body'))).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(60,700);
+const h=page.getByRole('button',{name:/Hold to withdraw/});
+await h.hover(); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.waitForTimeout(25000);
+await t.snap('withdrawn');
+return (await kit.squash(page.locator('body'))).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(60,600);
