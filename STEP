@@ -18,9 +18,15 @@ globalThis.standIn = async (page, { says = 'granted', ua, home = false } = {}) =
 // What the service worker does when the push comes: it hands its words to the page.
 globalThis.arrives = (page, body) => page.evaluate((body) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'intafaced:push-verify', body } })), body);
 globalThis.tellText = (page) => page.evaluate(() => [...document.querySelectorAll('.tellme')].map((e) => (e.className + ' [' + getComputedStyle(e).visibility + '] ' + e.innerText).replace(/\n+/g, ' | ')));
-// iPhone, in Safari: an alert on Ethereum from its page.
-const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
-const p = await home('phone'); await standIn(p.page, { ua: IOS });
-await p.page.goto(p.page.url().replace(/^(https?:\/\/[^/]+).*/, '$1/coin/ETH')); await p.page.waitForTimeout(6000);
-await p.snap('w4-coin');
-print('buttons: ' + JSON.stringify(await p.page.evaluate(() => [...document.querySelectorAll('.sh button')].map((b) => (b.getAttribute('aria-label') || b.innerText).replace(/\n/g, ' ')).filter(Boolean).slice(0, 40))));
+const p = await home('phone'), pg = p.page;
+const press = async (name) => pg.locator('.tellme button').filter({ hasText: name }).first().click({ timeout: 5000 });
+const lead = () => pg.evaluate(() => [...document.querySelectorAll('.sh .lead')].map((e) => e.innerText).join(' || '));
+await pg.getByRole('button', { name: 'Tell me at a price' }).first().click(); await pg.waitForTimeout(2000);
+await pg.getByRole('button', { name: /^Set it$|^Set the alert$/ }).first().click({ timeout: 5000 }); await pg.waitForTimeout(3500);
+print('said: ' + await lead()); print('asks: ' + JSON.stringify(await tellText(pg))); await p.snap('w5-set');
+await press('Yes, tell me'); await pg.waitForTimeout(800);
+print('steps: ' + JSON.stringify(await tellText(pg))); await p.snap('w5-steps');
+await press('Got it'); await pg.waitForTimeout(600);
+print('after: ' + JSON.stringify(await tellText(pg))); await p.snap('w5-after');
+print('kept: ' + await pg.evaluate(() => JSON.stringify(Object.keys(localStorage).filter((k) => /tell-/.test(k)).map((k) => k.replace(/next\.[^.]+/, 'next.x') + '=' + localStorage[k]))));
+await pg.waitForTimeout(2500);
