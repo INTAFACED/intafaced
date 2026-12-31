@@ -11012,7 +11012,7 @@ live/moves/sending/book.ts → 5 | 1
 live/moves/sending/index.ts → 26 | 6
 live/moves/sending/own.ts → 2 | 0
 live/moves/sending/pace.ts → 1 | 0
-live/moves/sending/pay.ts → 0 | 4
+live/moves/sending/pay.ts → 0 | 1
 live/moves/sending/person.ts → 0 | 4
 live/moves/sending/rows.ts → 31 | 1
 live/moves/sending/send.ts → 49 | 17

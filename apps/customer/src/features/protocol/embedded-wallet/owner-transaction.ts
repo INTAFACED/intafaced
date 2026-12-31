@@ -6,7 +6,7 @@
 import { callWords } from '@intafaced/contracts/protocol-embedded-wallet';
 import { madeWalletSendsOn } from '@intafaced/contracts/made-wallet-networks';
 import type { ProtocolEmbeddedWalletMaySignInput } from '@intafaced/contracts/protocol-embedded-wallet-send';
-import { standing, waitsUntil, type Handed, type Hex } from './last-sent';
+import { itself, standing, waitsUntil, type Ask, type Handed, type Hex } from './last-sent';
 import { onWalletLeaving, visitNow } from './leaving';
 import { LOST, NOT_THERE, nothingSent, type Press } from './nothing-sent';
 import type { ClientFailure, ClientResult, NodeRead, SendResult, WaitsFor, WalletTransaction } from './provider-client';
@@ -48,8 +48,6 @@ const MOST_FEE = 10n ** 17n;
 const AGAIN_MS = [500, 1_500, 4_000];
 /** So many blocks have to lie on one before it is told as settled that another one took a number. */
 const DEEP = 3n;
-/** And so many where nobody can show which one it was. A node still knows what was there then. */
-const FAR = 64n;
 /** A node takes another one under the same number only for a tenth more. */
 const dearer = (fee: bigint): bigint => (fee * 9n) / 8n + 1n;
 const largest = (...all: bigint[]): bigint => all.reduce((a, b) => (a > b ? a : b));
@@ -67,11 +65,13 @@ interface Here {
   readonly sure: Set<string>;
   /** The person was told that the next press goes out instead of this one. */
   instead: string | null;
+  /** The number for which the network wanted more than was offered. */
+  little: number | null;
 }
 const pages = new Map<string, Here>();
 onWalletLeaving(() => pages.clear());
 const pageOf = (key: string): Here => {
-  const here = pages.get(key) ?? { signed: new Map(), sure: new Set(), instead: null };
+  const here = pages.get(key) ?? { signed: new Map(), sure: new Set(), instead: null, little: null };
   pages.set(key, here);
   return here;
 };
@@ -87,27 +87,50 @@ const isSome = (handed: readonly Handed[]): handed is readonly [Handed, ...Hande
 const isSure = ({ hash }: Handed): boolean => [...pages.values()].some(({ sure }) => sure.has(hash));
 
 /**
- * Reads like `read`, but for the next number of this wallet: whatever waits longer than anybody waits for gives its number back, so that something else can
- * take it. Behind it nothing would ever get through. One that this page called sent keeps its number, and what comes next stands behind it.
+ * The number that a press takes. Whatever waits longer than anybody waits for gives its number back, so that something else can take it: behind it nothing
+ * would ever get through. One that this page called sent keeps its number, and what comes next stands behind it. Nobody else reads this: it doesn't say what
+ * waits. Null: nobody could say.
  */
-export const withNumberBack =
-  (read: NodeRead, handedIn: WalletDoor['handedIn'], now: () => number = Date.now): NodeRead =>
-  async (method, params, chainId) => {
-    const visit = visitNow();
-    const said = await read(method, params, chainId);
-    if (method !== 'eth_getTransactionCount' || params[1] !== 'pending') return said;
-    const next = quantity(said);
-    if (visitNow() !== visit) return undefined;
-    const used = next === null ? null : quantity(await read(method, [params[0], 'latest'], chainId));
-    if (visitNow() !== visit) return undefined;
-    if (next === null || used === null || next <= used) return said;
-    const handed = await handedIn(chainId, String(params[0]), Number(used));
-    if (visitNow() !== visit) return undefined;
-    if (!handed) return said;
-    const held = new Set(handed.filter(isSure).map(({ nonce }) => nonce));
-    const waiting = nextOf(handed.filter(({ nonce }) => BigInt(nonce) < next && !held.has(nonce)));
-    return isSome(waiting) && now() >= waitsUntil(waiting) ? `0x${waiting[0].nonce.toString(16)}` : said;
-  };
+export async function nextNumber(
+  { read, door, now = Date.now }: Pick<OwnerSendDeps, 'read' | 'door' | 'now'>,
+  address: string,
+  chainId: number,
+): Promise<number | null> {
+  const visit = visitNow();
+  const count = async (at: 'latest' | 'pending') =>
+    visitNow() === visit ? quantity(await read('eth_getTransactionCount', [address, at], chainId).catch(() => null)) : null;
+  const next = await count('pending');
+  const used = next === null ? null : await count('latest');
+  if (next === null || used === null || visitNow() !== visit) return null;
+  if (next <= used) return Number(next);
+  const handed = await door.handedIn(chainId, address, Number(used)).catch(() => null);
+  if (visitNow() !== visit) return null;
+  if (!handed) return Number(next);
+  const held = new Set(handed.filter(isSure).map(({ nonce }) => nonce));
+  const waiting = nextOf(handed.filter(({ nonce }) => BigInt(nonce) < next && !held.has(nonce)));
+  return isSome(waiting) && now() >= waitsUntil(waiting) ? waiting[0].nonce : Number(next);
+}
+
+/**
+ * Whether something of this wallet can still go in beside whatever comes next. What our service handed in counts as long as it isn't in a block, also when the
+ * network doesn't show it. Not so when the next one takes its number, because then only one of the two can go in. Null: nobody could say.
+ */
+export async function stillOut(
+  { read, door, now = Date.now }: Pick<OwnerSendDeps, 'read' | 'door' | 'now'>,
+  address: string,
+  chainId: number,
+): Promise<boolean | null> {
+  const visit = visitNow();
+  const count = async (at: 'latest' | 'pending') =>
+    quantity(await read('eth_getTransactionCount', [address, at], chainId).catch(() => null));
+  const used = await count('latest');
+  const handed = used === null || visitNow() !== visit ? null : await door.handedIn(chainId, address, Number(used)).catch(() => null);
+  const next = handed && visitNow() === visit ? await count('pending') : null;
+  if (used === null || !handed || next === null || visitNow() !== visit) return null;
+  if (!isSome(handed)) return next > used;
+  const isOne = handed.every(({ nonce }) => BigInt(nonce) === used) && next <= used + 1n;
+  return !isOne || handed.some(isSure) || now() < waitsUntil(handed);
+}
 
 /** What is under way, by this key, in all tabs. A second one isn't left waiting: its passkey would be asked for long after its page gave up. */
 const running = new Set<string>();
@@ -166,33 +189,112 @@ export async function exactly(viem: Viem, asked: Fields, wallet: string, answer:
 
 const callOf = (viem: Viem, asked: Parameters<typeof callWords>[0]): Hex => viem.keccak256(viem.stringToHex(callWords(asked)));
 
+const pageKey = (walletId: string, chainId: number) => `if.embedded-wallet.send.${walletId}:${chainId}`;
+/** One payment, whoever presses it and wherever: its own number, and what it does. */
+const paymentKey = (key: string, { nonce, to, value, data }: WalletTransaction) =>
+  `${key}:${nonce}:${to.toLowerCase()}:${quantity(value)}:${data.toLowerCase()}`;
+const NEVER_COMES: SendResult = { ok: false, failure: 'replaced', neverComes: true };
+
+type What = { readonly to: Hex; readonly value: bigint; readonly data: Hex };
+/** Null: it can't be written down as a transaction. */
+const readable = (viem: Viem, { to, value, data, nonce }: WalletTransaction): What | null => {
+  const much = quantity(value);
+  return viem.isAddress(to, { strict: false }) && isHex(data) && much !== null && Number.isSafeInteger(nonce) && nonce >= 0
+    ? { to, data, value: much }
+    : null;
+};
+
+/** What one payment asks the network and our service. For somebody who left it asks nothing more. */
+function askerOf(
+  { read, door }: Pick<OwnerSendDeps, 'read' | 'door'>,
+  { chainId, press, visit }: { chainId: number; press: Press & { readonly call: string }; visit: number },
+) {
+  const { nonce, call, wallet: address } = press;
+  const left = (): boolean => visitNow() !== visit;
+  const ask: Ask = async (method, params) => (left() ? undefined : read(method, params, chainId).catch(() => undefined));
+  const count = async (at: 'latest' | 'pending') => quantity(await ask('eth_getTransactionCount', [address, at]));
+  const isOwn = (from: unknown): boolean => typeof from === 'string' && from.toLowerCase() === address.toLowerCase();
+  const block = async (height: bigint) => {
+    const answer = await ask('eth_getBlockByNumber', [`0x${height.toString(16)}`, false]);
+    const { hash, parentHash } = typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>) : {};
+    return { hash, parentHash };
+  };
+  /**
+   * Whether so many blocks lie on that one. Each names the one under it, and the top one is asked for last: a hash stands for everything below it, so where the
+   * top one stands, all of them do. Read one by one, blocks could be replaced in between.
+   */
+  const isUnder = async (height: bigint, hash: unknown): Promise<boolean> => {
+    const between = await Promise.all(Array.from({ length: Number(DEEP) - 1 }, (_, n) => block(height + BigInt(n) + 1n)));
+    let below = hash;
+    for (const one of [...between, await block(height + DEEP)]) {
+      if (typeof below !== 'string' || typeof one.hash !== 'string' || one.parentHash !== below) return false;
+      below = one.hash;
+    }
+    return true;
+  };
+  /**
+   * Another one of ours has its number, so deep that nothing takes it back. One that didn't come through us has nothing to show, so of that nobody can be
+   * certain.
+   */
+  const isTaken = async (): Promise<boolean> => {
+    const handed = await door.handedIn(chainId, address, nonce).catch(() => null);
+    if (!handed || left()) return false;
+    const those = handed.filter((one) => one.nonce === nonce);
+    const its = those.filter((one) => one.call === call);
+    for (const other of those.filter((one) => one.call !== call)) {
+      const [receipt, sent] = await Promise.all([
+        ask('eth_getTransactionReceipt', [other.hash]).then((answer) => itself(answer, other.hash, 'transactionHash')),
+        ask('eth_getTransactionByHash', [other.hash]).then((answer) => itself(answer, other.hash, 'hash')),
+      ]);
+      const height = quantity(receipt?.blockNumber);
+      if (!receipt || !sent || height === null) continue;
+      if (!isOwn(receipt.from) || !isOwn(sent.from) || quantity(sent.nonce) !== BigInt(nonce)) continue;
+      const own = await Promise.all(its.map(({ hash }) => ask('eth_getTransactionReceipt', [hash])));
+      return own.every((answer) => answer === null) && (await isUnder(height, receipt.blockHash)) && !left();
+    }
+    return false;
+  };
+  /** What became of this payment, which went in at least once. Null: it isn't settled, and it may go in again. */
+  const became = async (its: readonly [Handed, ...Handed[]], usedThen?: bigint | null): Promise<Handed | SendResult | null> => {
+    const is = await standing(ask, its, usedThen ?? (await count('latest')));
+    if (left()) return LOST;
+    if (is.is === 'may be on its way') return null;
+    if (is.is !== 'can’t come any more') {
+      if (is.one.call === call) return is.one;
+      // Another one waits with its number.
+      if (is.is === 'on its way') return null;
+    }
+    return (await isTaken()) ? NEVER_COMES : { ...LOST, look: address };
+  };
+  return { left, ask, count, became };
+}
+
 export async function sendAsOwner(
   deps: OwnerSendDeps,
   { address, walletId }: { address: string; walletId: string },
   asked: WalletTransaction,
 ): Promise<SendResult> {
-  const { chainId, nonce, to, data } = asked;
+  const { chainId, nonce } = asked;
   // By the list the whole beta goes by, before anything is read and long before a passkey. Our service holds the same.
   if (!madeWalletSendsOn(chainId)) return NOT_THERE;
   const visit = visitNow();
-  const key = `if.embedded-wallet.send.${walletId}:${chainId}`;
-  const value = quantity(asked.value);
+  const key = pageKey(walletId, chainId);
   // The same payment again, in any tab, waits for nothing and says nothing of its own until the one before it has read its answer. So no page can hear
   // that nothing was sent while the next press of it is on its way out.
   return alone(
-    `${key}:${nonce}:${to.toLowerCase()}:${value}:${data.toLowerCase()}`,
+    paymentKey(key, asked),
     async () => {
       const pressed = { id: crypto.randomUUID(), wallet: address, nonce, call: null };
       const nothing = (press: Press, failure: ClientFailure) =>
         nothingSent((...one) => deps.door.close(...one), { chainId, press, visit }, failure);
       const viem = await deps.viem().catch(() => null);
       if (!viem) return nothing(pressed, 'down');
-      if (!viem.isAddress(to, { strict: false }) || !isHex(data) || value === null || !Number.isSafeInteger(nonce) || nonce < 0)
-        return nothing(pressed, 'refused');
-      const press = { ...pressed, call: callOf(viem, { chainId, to, value, data }) };
+      const what = readable(viem, asked);
+      if (!what) return nothing(pressed, 'refused');
+      const press = { ...pressed, call: callOf(viem, { chainId, ...what }) };
       return alone(
         key,
-        () => sendAlone({ ...deps, loaded: viem }, { here: pageOf(key), press, visit }, { chainId, to, data, value }),
+        () => sendAlone({ ...deps, loaded: viem }, { here: pageOf(key), press, visit }, { chainId, ...what }),
         () => nothing(press, 'in_doubt'),
       );
     },
@@ -200,35 +302,69 @@ export async function sendAsOwner(
   );
 }
 
+/**
+ * What became of a payment whose answer got lost, for every screen that tells of it. It signs nothing and sends nothing. Where our service never handed it in,
+ * it is closed for good first, so nobody hears that it never left while it still can.
+ */
+export async function whatBecame(
+  deps: Pick<OwnerSendDeps, 'read' | 'door' | 'viem' | 'now'>,
+  { address, walletId }: { address: string; walletId: string },
+  asked: WalletTransaction,
+): Promise<SendResult> {
+  const { chainId, nonce } = asked;
+  if (!madeWalletSendsOn(chainId)) return NOT_THERE;
+  const visit = visitNow();
+  const key = pageKey(walletId, chainId);
+  const viem = await deps.viem().catch(() => null);
+  const what = viem && readable(viem, asked);
+  if (!what) return LOST;
+  const press = { id: crypto.randomUUID(), wallet: address, nonce, call: callOf(viem, { chainId, ...what }) };
+  const { left, count, became } = askerOf(deps, { chainId, press, visit });
+  const used = await count('latest');
+  const handed = used === null || left() ? null : await deps.door.handedIn(chainId, address, nonce).catch(() => null);
+  if (!handed || left()) return LOST;
+  const those = handed.filter((one) => one.nonce === nonce);
+  if (!isSome(those) || !those.some(({ call }) => call === press.call))
+    return alone(
+      paymentKey(key, asked),
+      () => nothingSent((...one) => deps.door.close(...one), { chainId, press, visit }, 'replaced'),
+      // It is pressed right now.
+      async () => LOST,
+    );
+  const is = await became(those, used);
+  if (left()) return LOST;
+  if (is && 'hash' in is) {
+    pageOf(key).sure.add(is.hash);
+    return { ok: true, data: { hash: is.hash } };
+  }
+  return is ?? { ...LOST, waits: { to: those[0].to, since: those[0].at, until: waitsUntil(those) } };
+}
+
 async function sendAlone(
   deps: OwnerSendDeps & { readonly loaded: Viem },
   { here, press, visit }: { here: Here; press: Press & { call: string }; visit: number },
-  { chainId, to, value, data }: { chainId: number; to: Hex; value: bigint; data: Hex },
+  { chainId, to, value, data }: { chainId: number } & What,
 ): Promise<SendResult> {
-  const { read, door, loaded: viem, wait = later, now = Date.now } = deps;
+  const { door, loaded: viem, wait = later, now = Date.now } = deps;
   const { nonce, call, wallet: address } = press;
   const what = `${nonce}:${call}`;
-  /** Whoever pressed isn't signed in any more, or signed in anew. Nothing is asked or told for them after that. */
-  const left = (): boolean => visitNow() !== visit;
+  /** `left`: whoever pressed isn't signed in any more, or signed in anew. Nothing is asked or told for them after that. */
+  const { left, ask, count, became } = askerOf(deps, { chainId, press, visit });
   const nothing = (failure: ClientFailure, waits?: WaitsFor) =>
     nothingSent((...one) => door.close(...one), { chainId, press, visit }, failure, waits);
-  const ask = async (method: Parameters<NodeRead>[0], params: unknown[]) =>
-    left() ? undefined : read(method, params, chainId).catch(() => undefined);
-  const count = async (at: 'latest' | 'pending') => quantity(await ask('eth_getTransactionCount', [address, at]));
 
   // The used ones are read before what went in, so whatever went in before that has its receipt by now.
   const used = await count('latest');
   const next = await count('pending');
   if (left()) return LOST;
   if (used === null || next === null) return nothing('down');
-  const open = () => door.open(chainId, press, Math.min(nonce, Number(used))).catch(() => null);
-  const all = await open();
+  const all = await door.open(chainId, press, Math.min(nonce, Number(used))).catch(() => null);
   if (left()) return LOST;
   // Without our service nobody can say what is out, and nothing is begun.
   if (!all) return nothing('down');
 
   /** This payment went in before. Two of one number can't both be in a block, so whichever of them it is, this is the answer. */
-  let before = all.filter((one) => one.nonce === nonce);
+  const before = all.filter((one) => one.nonce === nonce);
   const waits = nextOf(
     all.filter((one) => BigInt(one.nonce) >= used && (one.nonce >= nonce || one.call === call || !here.sure.has(one.hash))),
   );
@@ -246,67 +382,41 @@ async function sendAlone(
     here.signed.delete(what);
     return { ok: true, data: { hash } };
   };
-  /**
-   * Another one has its number, so deep that nothing takes it back: one of ours that has a receipt there while nothing of this payment does. Of one that
-   * didn't come through us nobody has a receipt to show, and a node that lags looks just the same, so that counts only far deeper. All of it is read
-   * while one and the same block stands.
-   */
-  const isTaken = async (): Promise<boolean> => {
-    const head = quantity(await ask('eth_blockNumber', []));
-    if (head === null) return false;
-    const under = (blocks: bigint) => `0x${largest(0n, head - blocks).toString(16)}`;
-    const isUsedUnder = async (blocks: bigint) =>
-      (quantity(await ask('eth_getTransactionCount', [address, under(blocks)])) ?? 0n) > BigInt(nonce);
-    const block = async () => {
-      const answer = await ask('eth_getBlockByNumber', [under(DEEP), false]);
-      return typeof answer === 'object' && answer !== null && 'hash' in answer && typeof answer.hash === 'string' ? answer.hash : null;
-    };
-    const first = await block();
-    if (first === null || !(await isUsedUnder(DEEP)) || left()) return false;
-    const handed = await door.handedIn(chainId, address, nonce).catch(() => null);
-    if (!handed) return false;
-    const those = await Promise.all(
-      handed
-        .filter((one) => one.nonce === nonce)
-        .map(async (one) => ({ isIts: one.call === call, receipt: await ask('eth_getTransactionReceipt', [one.hash]) })),
-    );
-    if (those.some(({ isIts, receipt }) => isIts && receipt !== null)) return false;
-    const isOurs = those.some(({ isIts, receipt }) => !isIts && typeof receipt === 'object' && receipt !== null);
-    return (isOurs || (await isUsedUnder(FAR))) && (await block()) === first && !left();
+  const told = async (its: readonly [Handed, ...Handed[]], usedThen?: bigint): Promise<SendResult | null> => {
+    const is = await became(its, usedThen);
+    return is && 'hash' in is ? sent(is.hash) : is;
   };
-  /** What became of this payment, which went in at least once. Null: it isn't settled, and it may go in again. */
-  const became = async (its: readonly [Handed, ...Handed[]], usedThen?: bigint): Promise<SendResult | null> => {
-    const is = await standing(ask, its, usedThen ?? (await count('latest')));
-    if (left()) return LOST;
-    if (is.is === 'may be on its way') return null;
-    if (is.is !== 'can’t come any more') {
-      if (is.one.call === call) return sent(is.one.hash);
-      // Another one waits with its number.
-      if (is.is === 'on its way') return null;
-    }
-    return (await isTaken()) ? { ok: false, failure: 'replaced', neverComes: true } : LOST;
-  };
-  /** Hands it in, the very same one again while nobody answers. `fee_rose`: the network takes more for it by now. */
-  const handIn = async (one: Handed, raw: Hex): Promise<SendResult | 'fee_rose'> => {
+  /** Hands it in, the very same one again while nobody answers. */
+  const handIn = async (one: Handed, raw: Hex): Promise<SendResult> => {
     for (let n = 0; ; n += 1) {
       if (left()) return LOST;
       const said = await door.handIn(chainId, press.id, raw).catch(() => ({ is: 'unknown' }) as const);
       if (said.is === 'sent') return sent(one.hash);
       if (said.is === 'no') {
+        // Whatever comes after this is another press, which looks at everything anew.
         here.signed.delete(what);
-        return said.failure === 'fee_rose' ? 'fee_rose' : nothing(said.failure);
+        if (said.failure === 'fee_rose') here.little = nonce;
+        return nothing(said.failure);
       }
-      const known = await became([one, ...before.filter(({ hash }) => hash !== one.hash)]);
+      const known = await told([one, ...before.filter(({ hash }) => hash !== one.hash)]);
       if (known) return known;
       const ms = AGAIN_MS[n];
-      if (ms === undefined || left()) return LOST;
+      if (ms === undefined || left()) break;
       await wait(ms);
     }
+    // Our service had this one before, and still the network has never seen it: with this signature it gets nowhere. Another one of the same number may.
+    const isStuck = before.some(({ hash }) => hash === one.hash) && (await ask('eth_getTransactionByHash', [one.hash])) === null;
+    if (isStuck) {
+      here.signed.delete(what);
+      // The same offer would give the same signature again, so the next one offers more.
+      here.little = nonce;
+    }
+    return LOST;
   };
 
   const again = before.some((one) => one.call === call);
   if (again && isSome(before)) {
-    const known = await became(before, used);
+    const known = await told(before, used);
     if (known) return known;
     // Something else took its number since. That one isn't pushed out by a press for this one as long as it may arrive, and after that not without a word.
     const other = before.filter((one) => one.call !== call);
@@ -316,6 +426,8 @@ async function sendAlone(
         here.instead = other[0].hash;
         return { ...LOST, waits: waitsFor(other, true) };
       }
+      // What was signed before that one offers less than it does.
+      here.signed.delete(what);
     }
   } else if (isSome(waits)) {
     // Its receipt can be there a moment before it counts.
@@ -340,15 +452,7 @@ async function sendAlone(
   if (BigInt(nonce) < used) return nothing('replaced');
 
   const kept = here.signed.get(what);
-  if (kept) {
-    const done = await handIn(kept.one, kept.raw);
-    if (done !== 'fee_rose') return done;
-    // It was turned down, so what comes now needs a press that is open.
-    const since = await open();
-    if (left()) return LOST;
-    if (!since) return nothing('down');
-    before = since.filter((one) => one.nonce === nonce);
-  }
+  if (kept) return handIn(kept.one, kept.raw);
 
   const [needs, price, tip, has] = (
     await Promise.all([
@@ -366,16 +470,47 @@ async function sendAlone(
   // The gas is read a block before it is used, so there is a fifth more. The price may double until then, as far as the wallet can pay that.
   const gas = (needs * 6n) / 5n;
   const can = (has - value) / gas;
-  /** Whatever has this number gives it up only for more. */
-  const over = (of: (one: Handed) => bigint): bigint => largest(0n, ...before.map((one) => dearer(of(one))));
+  /** Whatever has this number gives it up only for more. One that the network has forgotten asks for nothing. */
+  const over = (these: readonly Handed[], of: (one: Handed) => bigint): bigint => largest(0n, ...these.map((one) => dearer(of(one))));
+  const seen = await Promise.all(before.map(async (one) => ((await ask('eth_getTransactionByHash', [one.hash])) === null ? [] : [one])));
+  const there = seen.flat();
+  const holds = there.length === 0 && next > BigInt(nonce) ? before : there;
   const least = largest(
     price,
-    over((one) => one.maxFeePerGas),
+    over(holds, (one) => one.maxFeePerGas),
   );
   if (can < least || can === 0n) return nothing('fee');
   const most = MOST_FEE / gas;
   if (least > most) return nothing('chain');
-  const maxFeePerGas = smallest(largest(price * 2n, least), can, most);
+  const offers = (these: readonly Handed[]) => {
+    const maxFeePerGas = smallest(
+      largest(
+        price * 2n,
+        least,
+        over(these, (one) => one.maxFeePerGas),
+      ),
+      can,
+      most,
+    );
+    const maxPriorityFeePerGas = smallest(
+      largest(
+        tip ?? 0n,
+        over(these, (one) => one.maxPriorityFeePerGas),
+      ),
+      maxFeePerGas,
+    );
+    return { maxFeePerGas, maxPriorityFeePerGas };
+  };
+  // Another node can still have one that this one forgot. It said so by wanting more, and gets that as far as the wallet can pay it.
+  let wants = here.little === nonce ? before : holds;
+  let offer = offers(wants);
+  // The very same offer as one that got nowhere is the very same transaction, and gets nowhere either.
+  const isSame = (one: Handed): boolean =>
+    one.call === call && one.maxFeePerGas === offer.maxFeePerGas && one.maxPriorityFeePerGas === offer.maxPriorityFeePerGas;
+  for (let same = before.find(isSame); same && !wants.includes(same); same = before.find(isSame)) {
+    wants = [...wants, same];
+    offer = offers(wants);
+  }
   const fields: Fields = Object.freeze({
     type: 'eip1559',
     chainId,
@@ -384,14 +519,7 @@ async function sendAlone(
     data,
     nonce,
     gas,
-    maxFeePerGas,
-    maxPriorityFeePerGas: smallest(
-      largest(
-        tip ?? 0n,
-        over((one) => one.maxPriorityFeePerGas),
-      ),
-      maxFeePerGas,
-    ),
+    ...offer,
   });
   const unsigned = viem.serializeTransaction(fields);
   if (left()) return LOST;
@@ -400,10 +528,9 @@ async function sendAlone(
   const raw = await exactly(viem, fields, address, answer.data);
   if (left()) return LOST;
   if (!raw) return nothing('not_as_shown');
-  const { maxPriorityFeePerGas } = fields;
-  const one: Handed = { hash: viem.keccak256(raw), nonce, call, to: fields.to, maxFeePerGas, maxPriorityFeePerGas, at: now() };
+  const one: Handed = { hash: viem.keccak256(raw), nonce, call, to: fields.to, ...offer, at: now() };
   here.signed.set(what, { one, raw });
   here.instead = null;
-  const done = await handIn(one, raw);
-  return done === 'fee_rose' ? nothing('fee_rose') : done;
+  here.little = null;
+  return handIn(one, raw);
 }

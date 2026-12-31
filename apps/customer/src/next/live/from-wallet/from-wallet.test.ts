@@ -411,6 +411,10 @@ function stand(
     asked = 0,
     quietly = 0,
     went = 0;
+  const numberAt = async (at: string): Promise<number | null> => {
+    const said = await node?.('eth_getTransactionCount', [ME, at]).catch(() => null);
+    return typeof said === 'string' && said.startsWith('0x') ? Number(said) : null;
+  };
   const deps: FromWalletDeps = {
     api: () =>
       partial<ReturnType<FromWalletDeps['api']>>({
@@ -430,6 +434,12 @@ function stand(
     quiet: () => quiet,
     sends: box(sends),
     pay,
+    next: async () => numberAt('pending'),
+    waits: async () => {
+      const [sent, used] = [await numberAt('pending'), await numberAt('latest')];
+      return sent === null || used === null ? null : sent > used;
+    },
+    became: async () => null,
     read: <T>(key: string, ...how: [(signal: AbortSignal) => Promise<ApiResult<T>>, number, number?]) => {
       if (key.startsWith('next-from-wallet-view:')) looks = () => how[0](new AbortController().signal);
       if (real && key.startsWith('next-from-wallet-one:')) return real(key, ...how);
@@ -1787,7 +1797,10 @@ describe('an order whose owner signs out before its last step', () => {
         gives: r.gives,
         state: 'half way',
         may: ['go on', 'drop'],
-        words: expect.stringContaining('Nothing was ordered'),
+        // A transaction places the first two, so it may be on its way without this page knowing of it.
+        words: expect.stringContaining(
+          ask.do === 'at price' ? 'Nothing was ordered' : 'If something of your wallet is still on its way, wait for that first',
+        ),
       },
     ]);
     if (ask.do === 'repeat') expect(card()[0]!.times).toMatchObject({ all: ask.times, gives: ask.give });

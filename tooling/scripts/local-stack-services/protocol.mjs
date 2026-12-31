@@ -64,8 +64,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
           : {
               PROTOCOL_EMBEDDED_WALLET_PROVIDER:
                 process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'no-export' ? 'TEST:test-no-export' : 'TEST:test',
-              // For one walk with the stand-in of the owner's provider, never for main.
-              PROTOCOL_PAID_SIGNATURES_PER_MONTH: '400',
               PROTOCOL_EMBEDDED_WALLET_TEST_URL: `http://127.0.0.1:${PORTS['test-wallet-provider']}`,
             }),
       ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'off'

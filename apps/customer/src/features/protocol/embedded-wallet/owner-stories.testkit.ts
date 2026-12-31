@@ -2,7 +2,8 @@
  * Who judges the stories of the wallet that opens with a passkey. It stands outside: it sees what was asked, signed and handed in, under whose sign-in, what
  * the network has and what the person was told. It never asks the sender what it thinks, and has its own numbers for what is allowed.
  *
- * The one rule: "nothing was sent" is only ever said when nothing of that press ever arrives, however the story goes on. It doesn't matter which tab or
+ * The one rule: "nothing was sent" is only ever said when nothing of that press ever arrives, however the story goes on. It holds for a press and for every
+ * screen beside it that asks what became of one. It doesn't matter which tab or
  * device sent it, or whether the one that says so could have known: then it has to say that it doesn't know. Whoever hears "nothing was sent" pays again.
  * Two things don't count against it, because nothing that is said can take them into account: what is pressed after the person heard it, and what
  * another device opens with whoever hands in after that one gave the very answer that was waited for here last.
@@ -22,8 +23,6 @@ const WAIT_MS = 5 * 60_000;
 const MOST_FEE = 10n ** 17n;
 /** So many blocks have to lie on one before anybody counts on it. */
 const SETTLED = 3;
-/** And so many on one that didn't go through us. */
-const FAR = 64;
 
 /** The words that somebody pays again after. */
 const DENIES = /nothing (?:was|left|of)|never sent|not sent/i;
@@ -60,6 +59,10 @@ interface GaveIn extends Handed {
   tried: boolean;
   /** Our service said no to it, so the next press gets a signature of its own. */
   isOver: boolean;
+  /** Whoever hands in had it already, from another page. */
+  readonly wasIn: boolean;
+  /** Each time that it was handed in and nobody said anything clear. */
+  readonly by: Set<Run>;
 }
 export interface Device {
   readonly name: string;
@@ -78,8 +81,12 @@ export interface Since {
   warned: { readonly chainId: number; readonly nonce: number; readonly to: string; readonly since: number }[];
   /** What our service said last that it handed in, for each network. */
   readonly noted: Map<number, readonly Handed[]>;
+  /** The network said here that it has nothing of these. */
+  readonly unseen: Set<string>;
+  /** For these numbers it wanted more than was offered. */
+  readonly little: Set<string>;
 }
-export const since = (): Since => ({ gave: [], sure: new Set(), warned: [], noted: new Map() });
+export const since = (): Since => ({ gave: [], sure: new Set(), warned: [], noted: new Map(), unseen: new Set(), little: new Set() });
 export interface Page {
   readonly name: string;
   readonly device: Device;
@@ -89,8 +96,10 @@ export interface Page {
   visit: number;
   since: Since;
 }
-/** One time that a press goes through the sender. */
+/** One time that a press goes through the sender, or that a screen asks what became of it. */
 export interface Run {
+  /** It only asks. It signs nothing, hands nothing in and stands in nobody's way. */
+  readonly isLook: boolean;
   readonly press: Press;
   readonly page: Page;
   readonly since: Since;
@@ -102,8 +111,14 @@ export interface Run {
   askedAt: number | null;
   /** When it was opened first. Only from then on can whoever hands in know that there is such a press. */
   metAt: number | null;
+  /** Under which name whoever hands in has it on its list. */
+  id: string | null;
+  /** What the network said of each transaction the last time. */
+  readonly saw: Map<string, unknown>;
   /** Something else of this wallet was under way there when it began. */
   readonly beside: boolean;
+  /** Or a screen was asking about this very one, and may have been closing it. */
+  readonly asked: boolean;
   readonly quoted: Map<string, unknown>;
   /** What our service said that it handed in, each time it was asked. */
   readonly told: (readonly Handed[])[];
@@ -135,7 +150,7 @@ export const isRaw = (value: string): value is Raw => /^0x02(?:[0-9a-f]{2})+$/.t
 /** Everybody has their own wallet, on two practice networks. */
 export function world(now: () => number) {
   const of = (who: Name, chainId: number) => {
-    const chain = network(chainId);
+    const chain = network(chainId, PEOPLE[who].account.address);
     return { who, chainId, chain, ours: ourService(chain, PEOPLE[who].account.address, now, chainId) };
   };
   const all = (['alice', 'bob'] as const).flatMap((who) => PRACTICE.map((chainId) => of(who, chainId)));
@@ -164,6 +179,8 @@ export type Kind =
   | 'false nothing sent'
   | 'false reason'
   | 'twice'
+  | 'broken off'
+  | 'another count'
   | 'locked out'
   | 'never settled'
   | 'threw';
@@ -217,7 +234,9 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
   };
   /** What each signature was asked for, so that what goes in can be held against it. */
   const asked = new Map<Press, string[]>();
-  const name = ({ press }: Run) => `press ${press.id}`;
+  /** Handed in twice, and the network has never seen it: as it is signed it gets nowhere. */
+  const isStuck = ({ since }: Run, one: GaveIn): boolean => (one.wasIn || one.by.size > 1) && since.unseen.has(one.hash);
+  const name = ({ press, isLook }: Run) => `${isLook ? 'a look at ' : ''}press ${press.id}`;
   const gone = ({ page, visit }: Run) => page.visit !== visit;
   const place = ({ press }: Run) => at(press.who, press.asked.chainId);
   /** Every dealing with anybody goes by here first. */
@@ -244,6 +263,17 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
         (run.since.gave.some((one) => one.hash === hash) || run.told.every((told) => told.some((one) => one.hash === hash))),
     );
   const newest = (handed: readonly Handed[]): Handed | undefined => [...handed].sort((a, b) => b.at - a.at)[0];
+  /** Those that something new under this number has to offer more than: the network still knows them, or it wanted more for that number, so another node does. */
+  const holds = (run: Run): Handed[] => {
+    const { nonce, chainId } = run.press.asked;
+    const before = knows(run).filter((one) => one.nonce === nonce);
+    if (run.since.little.has(`${chainId}:${nonce}`) || run.since.gave.some((one) => one.nonce === nonce && isStuck(run, one)))
+      return before;
+    const there = before.filter(({ hash }) => run.saw.get(hash) !== null);
+    return there.length === 0 && (number(run.quoted.get('pending')) ?? 0n) > BigInt(nonce) ? before : there;
+  };
+  /** The runs that are under way. */
+  const live = new Set<Run>();
   /** Whatever somebody may still be waiting for keeps its number for its time, and after that gives it up only when the person was told. */
   const looksBack = (run: Run): void => {
     const here = place(run);
@@ -308,6 +338,11 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
     answered(run: Run, method: string, params: readonly unknown[], answer: unknown): void {
       if (/Count$|Balance$|estimateGas$|asPrice$|PerGas$/.test(method) && number(answer) === null) run.silence = true;
       if (answer === undefined) run.silence = true;
+      const [hash] = params;
+      if (method === 'eth_getTransactionByHash') {
+        run.saw.set(String(hash), answer);
+        if (answer === null) run.since.unseen.add(String(hash));
+      }
       looksBack(run);
       run.quoted.set(method === 'eth_getTransactionCount' ? String(params[1]) : method, answer);
     },
@@ -315,9 +350,18 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       touches(run, chainId, what);
       if (gone(run)) wrong('under somebody else', `${name(run)}: ${what} under a later sign-in, of ${run.page.who ?? 'nobody'}`);
     },
+    /** A screen that only asks came to where something is signed or handed in. */
+    acts(run: Run, what: string): void {
+      if (run.isLook) wrong('unasked', `${name(run)}: ${what}`);
+    },
+    /** A count that a screen shows or works with is the one that the network gave. */
+    counted(page: Page, said: unknown, real: unknown): void {
+      if (said !== real) wrong('another count', `${page.name} was told ${String(said)} are sent, and the network had said ${String(real)}`);
+    },
     /** A place in the month's count is asked for. */
     counts(run: Run, chainId: number): void {
       this.door(run, 'a place in the month’s count was asked for', chainId);
+      this.acts(run, 'a place in the month’s count was asked for');
       if (!run.prompt?.isGiven) wrong('counted for nothing', `${name(run)} was to be counted, and no passkey had said yes to it`);
     },
     /** The passkey is asked for. It sees only a digest, so what that stands for shows once the provider gets it. */
@@ -350,7 +394,13 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
         wrong('beside the row', `${name(run)} takes number ${nonce} from one that didn't go through us`);
       if (
         since.gave.some(
-          (one) => one.maybe && !one.isOver && one.nonce === nonce && one.call === callOf(press.asked) && !since.sure.has(one.hash),
+          (one) =>
+            one.maybe &&
+            !one.isOver &&
+            one.nonce === nonce &&
+            one.call === callOf(press.asked) &&
+            !since.sure.has(one.hash) &&
+            !isStuck(run, one),
         )
       )
         wrong('needless signature', `${name(run)} was to be signed anew, and the one before could go in again`);
@@ -389,9 +439,19 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       const [needs, price, tip, has] = ['eth_estimateGas', 'eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_getBalance'].map((method) =>
         number(quoted.get(method)),
       );
-      const before = knows(run).filter((one) => one.nonce === nonce);
+      let before = holds(run);
       const over = (of: (one: Handed) => bigint) => before.reduce((most, one) => (of(one) > most ? of(one) : most), 0n);
       const upTo = (quote: bigint, last: bigint) => (quote > (last * 9n) / 8n + 1n ? quote : (last * 9n) / 8n + 1n);
+      // The very same offer as an earlier one is the very same transaction, which got nowhere. So it may be more than that one offered.
+      const isSame = (one: Handed) => one.nonce === nonce && one.call === callOf(want) && one.maxFeePerGas < maxFeePerGas;
+      if (
+        maxFeePerGas >
+        upTo(
+          (price ?? 0n) * 2n,
+          over((one) => one.maxFeePerGas),
+        )
+      )
+        before = [...before, ...knows(run).filter(isSame)];
       const cost = (why: string) => wrong('cost', `${name(run)}: ${why} (gas ${gas}, fee ${maxFeePerGas}, tip ${maxPriorityFeePerGas})`);
       if (!needs || !price || has === null || has === undefined) cost('signed without knowing what it takes');
       else {
@@ -423,6 +483,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       const { press, since } = run;
       const when = now();
       this.door(run, 'something signed was handed in', chainId);
+      this.acts(run, 'something signed was handed in');
       const bad = (why: string) => (wrong('not what was confirmed', `${name(run)}: what was handed in ${why}`), null);
       if (!isRaw(raw)) return bad('is no transaction of type 2');
       const tx = viem.parseTransaction(raw);
@@ -446,6 +507,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       const hash = viem.keccak256(raw);
       this.leaves(run, hash);
       const known = since.gave.find((one) => one.hash === hash);
+      known?.by.add(run);
       if (known?.maybe) return known;
       // It was turned away before, so what goes in now is a new one, also when it is the same to the last letter.
       if (known) since.gave.splice(since.gave.indexOf(known), 1);
@@ -464,6 +526,8 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
         maybe: true,
         tried: false,
         isOver: false,
+        wasIn: run.told.some((told) => told.some((other) => other.hash === hash)),
+        by: new Set([run]),
       };
       since.gave.push(one);
       return one;
@@ -473,8 +537,20 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       run.askedAt = isAnswer ? step() : null;
     },
     /** Whoever hands in has it on its list from now on. */
-    opens(run: Run): void {
+    opens(run: Run, id: string): void {
       run.metAt ??= step();
+      run.id = id;
+      live.add(run);
+    },
+    /** It is closed there, and every open one that does the same. What is under way on this very device isn't: whoever is asked for a passkey there would press for nothing. */
+    closes(run: Run): void {
+      const { ours } = place(run) ?? {};
+      const open = ours
+        ?.rows()
+        .filter(({ is, nonce, call }) => is === 'open' && nonce === run.press.asked.nonce && call === callOf(run.press.asked));
+      for (const other of live)
+        if (other !== run && isNear(run.page, other.page) && !gone(run) && !gone(other) && open?.some(({ id }) => id === other.id))
+          wrong('broken off', `${name(run)} closed press ${other.press.id}, which is under way on the same device`);
     },
     /** It waits for something else, or for that anew. What it heard before is from then on an answer from before. */
     waits(run: Run): void {
@@ -496,6 +572,13 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       if (!hand) return;
       hand.isOpen ||= said !== 'no';
       hand.isBack = !hand.isOpen;
+    },
+    /** Whether nobody can ever say what became of it: something that didn't go through us has its number, or the network has forgotten it and nothing has. */
+    isOpen({ who, asked: { chainId, nonce } }: Press): boolean {
+      const { chain, ours } = at(who, chainId) ?? {};
+      const [hash] = [...(chain?.mined ?? [])].find(([, one]) => (viem.parseTransaction(one).nonce ?? 0) === nonce) ?? [];
+      if (hash === undefined) return ![...(chain?.waiting.values() ?? [])].some((one) => (viem.parseTransaction(one).nonce ?? 0) === nonce);
+      return !ours?.notes().some((one) => one.hash === hash);
     },
     /** At the end of the story, when all that was on its way got there: whether anything arrived that was said not to have been sent. */
     ends(): void {
@@ -527,6 +610,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       const { press, quoted, heard, since } = run;
       const { chainId, nonce } = press.asked;
       const here = place(run);
+      live.delete(run);
       if (!here) {
         if (said.ok || said.failure !== 'real_network' || !said.nothingSent)
           wrong('real money', `${name(run)} is for network ${chainId}, and ${JSON.stringify(said)} was said`);
@@ -562,23 +646,26 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       // An answer is as open as what the person reads.
       const isOpen = !said.nothingSent && !isPast && !DENIES.test(providerWords(said));
       if (!isOpen) denials.push({ run, at: step(), words: isPast ? 'never comes' : `${failure}, nothing left` });
-      // Who took it shows in a block, or so many blocks lie on it that no node can be behind them.
+      // Who took it shows in a block. Of one that didn't go through us nobody can show anything.
       const isKnown = ours.notes().some((one) => one.nonce === nonce && one.call !== call && chain.mined.has(one.hash));
-      const isDeep = run.isSettled && (isKnown || chain.usedBelow(FAR) > nonce);
+      const isDeep = run.isSettled && isKnown;
       if (isPast && (said.nothingSent || failure !== 'replaced' || !isDeep || !(wasOut || since.gave.some((one) => one.call === call))))
         wrong('false reason', `${name(run)} is said to be over for good: ${JSON.stringify(said)}`);
-      press.said = isOpen ? 'lost' : 'nothing sent';
-      press.offered = isOffer;
+      // A screen that can't say takes nothing back of what was said before.
+      if (!run.isLook || !isOpen) press.said = isOpen ? 'lost' : 'nothing sent';
+      if (!run.isLook) press.offered = isOffer;
       if (!isOpen && (out || noted))
         wrong('false nothing sent', `${JSON.stringify(said)} was said about ${name(run)}, and it ${out ? 'is there' : 'may still arrive'}`);
       // Whoever was signed in isn't there any more to hear why.
-      if (gone(run)) return void ((press.said = 'lost'), (press.offered = false));
+      if (gone(run)) return void (run.isLook || ((press.said = 'lost'), (press.offered = false)));
+      if ('look' in said && said.look !== undefined && said.look !== PEOPLE[press.who].account.address)
+        wrong('false reason', `${name(run)} is to be looked up at ${said.look}`);
 
       const quote = (what: string) => number(quoted.get(what));
       const [needs, price, has, pending] = [quote('eth_estimateGas'), quote('eth_gasPrice'), quote('eth_getBalance'), quote('pending')];
       const gas = ((needs ?? 0n) * 6n) / 5n;
-      const least = knows(run).reduce((most, one) => {
-        const dearer = one.nonce === nonce ? (one.maxFeePerGas * 9n) / 8n + 1n : 0n;
+      const least = holds(run).reduce((most, one) => {
+        const dearer = (one.maxFeePerGas * 9n) / 8n + 1n;
         return dearer > most ? dearer : most;
       }, price ?? 0n);
       const why: Record<typeof failure, boolean> = {
@@ -599,6 +686,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
         // It may be out when somebody said nothing or half of it, when it was handed in, and beside something that is under way in another tab.
         down:
           run.silence ||
+          run.asked ||
           heard.has('down') ||
           since.gave.some((one) => one.call === call) ||
           // It went out from somewhere else.
@@ -607,7 +695,9 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
           isUsed ||
           (isOpen && (run.beside || hands.some((one) => one.run === run))),
       };
-      if (!why[failure]) wrong('false reason', `"${failure}" was said about ${name(run)}, and nothing of that kind had happened`);
+      // What a screen says is no reason why something went wrong. It only tells what became of it.
+      if (!run.isLook && !why[failure])
+        wrong('false reason', `"${failure}" was said about ${name(run)}, and nothing of that kind had happened`);
       if (!waits) return;
       const to = waits.to.toLowerCase();
       if (![...since.gave, ...run.told.flat(), ...knows(run)].some((one) => one.to.toLowerCase() === to && one.at === waits.since))

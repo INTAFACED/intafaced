@@ -58,7 +58,7 @@ import type {
   WalletReviewed,
   WalletState,
 } from '../../plug/from-wallet';
-import type { Node, Paid } from '../moves/sending/send';
+import type { Became, Next, Node, Paid, Waits } from '../moves/sending/send';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { wayHomeFile } from './home';
@@ -176,6 +176,12 @@ export interface FromWalletDeps {
   readonly sends: Store<boolean>;
   /** Has the wallet send it under this number. */
   readonly pay: (call: { to: string; data: string; value: string; chainId: number }, owner: string, count: number) => Promise<Paid>;
+  /** The number that the next one takes. It doesn't tell whether something waits. */
+  readonly next: Next;
+  /** Whether something of a wallet that we made can still go in beside the next one. Our service knows that, also of what the network doesn't show. */
+  readonly waits: Waits;
+  /** What became of one whose answer got lost. Null: it isn't a wallet that we made, so only the network can be asked. */
+  readonly became: Became;
   readonly read: <T>(
     key: string,
     load: (signal: AbortSignal) => Promise<ApiResult<T>>,
@@ -273,7 +279,7 @@ const ANOTHER_ASLEEP = no(
 );
 const NEVER_CAME = no(
   'next.never_arrived',
-  'The network doesn’t have this transaction any more, so it never took effect and cost nothing. Do it again if you still want it. It can go in only once.',
+  'The network doesn’t show this transaction right now. It may still go in. Do it again if you still want it: it can’t take effect twice.',
 );
 const REPLACED = no(
   'next.replaced',
@@ -447,7 +453,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (!one?.placed || (!one.done && one.nonce === null && one.hash === null)) return false;
     const node = deps.node(g.wallet, d.chainId);
     if (!node) return true;
-    const waits = await stillWaits(node, g.wallet, one.nonce);
+    const waits = await stillWaits(node, g.wallet, one.nonce, one.step, d.chainId);
     return waits !== false || (await isPlaced(node, one.placed)) !== false;
   }
   /** What a press in this page is carrying through right now. */
@@ -1197,6 +1203,10 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
           (x) => (typeof x === 'string' && /^0x[0-9a-f]{1,12}$/i.test(x) ? parseInt(x, 16) : null),
           () => null,
         );
+  const isAhead = async (node: Node, wallet: string): Promise<boolean | null> => {
+    const [sent, used] = await Promise.all([count(node, wallet, 'pending'), count(node, wallet, 'latest')]);
+    return sent === null || used === null ? null : sent > used;
+  };
   interface Newest {
     readonly number: number;
     readonly hash: string;
@@ -1229,28 +1239,36 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       // The one for the wallet we made may answer for this network only once the wallet has gone there.
       if (n === 1 && asks) asked = (await deps.reach(r.wallet, r.desk.chainId).catch(() => null)) ?? asked;
       // The block is asked for last: whatever was through before that is in it, or in one before it.
-      const [sent, used] = await Promise.all([count(asked, r.wallet, 'pending'), count(asked, r.wallet, 'latest')]),
+      const out = deps.quiet(r.wallet) ? await deps.waits(r.wallet, r.desk.chainId) : await isAhead(asked, r.wallet),
         block = await blockAt(asked, 'latest');
-      if (sent === null || used === null || block === null) continue;
-      return sent > used ? ON_ITS_WAY : block;
+      if (out === null || block === null) continue;
+      return out ? ON_ITS_WAY : block;
     }
     return CANT_TELL;
   }
-  /** `gone`: the network has it no more. `replaced`: another transaction of this wallet went in with its number. Whatever isn't certain still waits. */
+  /** What our service says became of this step. Null: it isn't a wallet that we made. */
+  const fateHere = (wallet: string, nonce: number, { to, data }: Step, chainId: number) =>
+    deps.became({ to, data, value: '0x0', chainId }, wallet, nonce);
+  /** `gone`: the network doesn't show it. `replaced`: another transaction of this wallet went in with its number. Whatever isn't certain still waits. */
   async function fateOf(
     node: Node,
     wallet: string,
     { hash, nonce }: { hash: string; nonce: number | null },
+    step: Step,
+    chainId: number,
   ): Promise<'waits' | 'gone' | 'replaced'> {
     const used = await count(node, wallet, 'latest');
     if (used === null || nonce === null) return 'waits';
+    const fate = await fateHere(wallet, nonce, step, chainId);
+    if (fate && fate.is !== 'unknown') return fate.is === 'replaced' ? 'replaced' : fate.is === 'sent' ? 'waits' : 'gone';
     // Asked after the count: one that went in before that has its receipt by now.
     const [known, receipt] = await Promise.all([
       node('eth_getTransactionByHash', [hash]).catch(() => undefined),
       node('eth_getTransactionReceipt', [hash]).catch(() => undefined),
     ]);
     if (known !== null || receipt !== null) return 'waits';
-    return used > nonce ? 'replaced' : 'gone';
+    // Of a wallet that we made nobody is told so before our service can prove it.
+    return used <= nonce ? 'gone' : fate ? 'waits' : 'replaced';
   }
   /** Whether the network has the order that a transaction places. Null: it didn't say. */
   async function isPlaced(node: Node, placed: NonNullable<GoingStep['placed']>): Promise<boolean | null> {
@@ -1261,8 +1279,11 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   const isThere = async (node: Node, { step, placed }: GoingStep): Promise<boolean> =>
     placed ? (await isPlaced(node, placed)) === true : (await stillRight(node, step)) === false;
   /** Whether a transaction with this number is on its way and in no block yet. Null: the network didn't say. */
-  async function stillWaits(node: Node, wallet: string, nonce: number | null): Promise<boolean | null> {
+  async function stillWaits(node: Node, wallet: string, nonce: number | null, step: Step, chainId: number): Promise<boolean | null> {
     if (nonce === null) return false;
+    const fate = await fateHere(wallet, nonce, step, chainId);
+    // One that our service never handed in is closed by asking.
+    if (fate && fate.is !== 'sent') return fate.is === 'unknown';
     const [sent, used] = await Promise.all([count(node, wallet, 'pending'), count(node, wallet, 'latest')]);
     return sent === null || used === null ? null : used <= nonce && sent > nonce;
   }
@@ -1310,13 +1331,14 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       const right = await stillRight(node, step);
       if (right === null) return { is: 'no', why: unread };
       const kept = nonce;
-      nonce ??= await count(node, wallet, 'pending');
+      nonce ??= await deps.next(wallet, desk.chainId);
       if (nonce === null) return { is: 'no', why: unread };
       // Asked last, whatever this browser had kept of it: from here on only the wallet can still say no.
       const why = gone() ?? (await asks()),
         over = gone() ?? why;
       // It goes out no more. What went out of it before may still arrive, and then it isn't said to be gone.
-      if ((over === PUT_AWAY || (!over && !right)) && (await stillWaits(node, wallet, kept)) !== false) return { is: 'lost' };
+      if ((over === PUT_AWAY || (!over && !right)) && (await stillWaits(node, wallet, kept, step, desk.chainId)) !== false)
+        return { is: 'lost' };
       if (over) return { is: 'no', why: over };
       if (!right) {
         tell({ ...one, nonce: null });
@@ -1350,7 +1372,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         return { is: 'no', why: no('next.reverted', 'The network turned it down. Its fee was paid, and nothing was ordered.') };
       }
       // Not every transaction arrives. Whether this one still can is asked now and then, so nobody waits for one that never comes.
-      const fate = n % ARRIVES_EVERY === ARRIVES_EVERY - 1 ? await fateOf(node, wallet, { hash, nonce }) : 'waits';
+      const fate = n % ARRIVES_EVERY === ARRIVES_EVERY - 1 ? await fateOf(node, wallet, { hash, nonce }, step, desk.chainId) : 'waits';
       // A wallet can send the same one once more with a higher fee. Then what it does is there, under another hash.
       if (fate === 'replaced' && (await isThere(node, one))) {
         tell({ ...one, nonce, hash, done: true });
