@@ -46,10 +46,29 @@ it('never silently drops an exit, time instruction, or market restriction', asyn
   for (const patch of [
     { stop: '47000' },
     { target: '55000' },
+    { targets: [{ at: '55000', share: '0.5' }] },
     { kind: 'limit' as const, price: '48000' },
     { spread: { minutes: 0, vary: false } },
   ])
     expect(await tab.review({ ...order, ...patch })).toMatchObject({ refused: 'next.spread' });
   x.state.practice = false;
   expect(await x.tab().review(order)).toMatchObject({ refused: 'next.spread' });
+});
+
+it('keeps the market held after losing the start reply, even across a reload', async () => {
+  const x = exchange();
+  x.state.practice = true;
+  const original = x.asked.api.call;
+  const calls = vi.spyOn(x.asked.api, 'call').mockImplementation(async (record, input) => {
+    if (record.name === 'trade.spread.start' || record.name === 'trade.spread.list')
+      return { ok: false as const, reason: 'uncertain' as const, message: 'the connection was cut' };
+    return original(record, input);
+  });
+  const tab = x.tab();
+  const made = await tab.review(order);
+  if ('refused' in made) throw new Error(made.words);
+  expect(await tab.send(made)).toMatchObject({ result: 'unanswered' });
+  expect(await tab.send(made)).toMatchObject({ result: 'unanswered' });
+  expect(await x.tab().review(order)).toMatchObject({ refused: 'next.held' });
+  expect(calls.mock.calls.filter(([r]) => r.name === 'trade.spread.start')).toHaveLength(1);
 });
