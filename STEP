@@ -1,0 +1,9 @@
+const seen=[]; const t0={v:Date.now()};
+page.on('request',r=>{const u=r.url(); if(/candle/i.test(u+(r.postData()||''))) seen.push([Date.now()-t0.v,u.replace(/^https?:\/\/[^/]+/,'').slice(0,120),(r.postData()||'').slice(0,100)])});
+page.on('websocket',w=>w.on('framesent',f=>{const s=String(f.payload); if(/candle/i.test(s)) seen.push([Date.now()-t0.v,'ws',s.slice(0,160)])}));
+await page.setViewportSize({width:5120,height:1290});
+t0.v=Date.now();
+await page.goto(new URL('/trade/futures?layout=pro&place=positions',page.url()).href);
+await page.waitForTimeout(12000);
+print(seen.slice(0,30));
+await t.snap('pro-wide');
