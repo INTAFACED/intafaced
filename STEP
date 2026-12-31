@@ -1,15 +1,24 @@
-const l=t,p=l.page;
-t.mobile=await home('phone');
-for(const [br,size] of [[t.mobile,'phone'],[l,'laptop']]){
- const page=br.page;
- await br.go('/money');await page.waitForTimeout(3200);
- const read=async()=>{const lines=(await page.locator('body').innerText()).split('\n').map(s=>s.trim()).filter(x=>/spend|savings?|payday|yourself|week|wallet|trading|set aside|free|kept back|earn|rent|withdraw|amount|\$[\d,.]+/i.test(x));return lines.slice(0,38).map(s=>s.replace(/0x[0-9a-f]+/gi,'address').slice(0,91))};
- print('MONEY '+size,await read());await br.snap('01-money');
- await br.go('/my');await page.waitForTimeout(2600);
- print('MENU '+size,await read());await br.snap('02-menu');
- await br.go('/money');await page.locator('.pd-start:visible').first().click({timeout:16000});
- await page.waitForTimeout(4500);
- const sheet=page.locator('.pd-sheet:visible').first();
- print('PAYDAY '+size,(await sheet.innerText({timeout:12000})).replace(/0x[0-9a-f]+/gi,'address').slice(0,1050),await sheet.locator('.pd-plan').count());
- await br.snap('03-payday');
+const ph=await open('phone');
+for(const [br,side] of [[t,'laptop'],[ph,'phone']]){
+const p=br.page;
+print('RESULT '+side,await p.evaluate(()=>{
+ const s=document.querySelector('.pd-sheet');if(!s)return {sheet:false};
+ const k=Object.keys(s).find(k=>k.startsWith('__reactFiber'));let f=k?s[k]:null,u;
+ while(f&&!u){u=f.memoizedProps?.value?.plug??f.memoizedProps?.plug;f=f.return}
+ const state=u?.payPlan?.read?.(),bal=u?.spend?.now?.read?.();
+ return {mode:u?.mode,read:state?.is,weekly:state?.value?.weekly,hasEditor:!!u?.editPayday,spend:bal?.is,now:bal?.value?.now,parts:bal?.value?.parts?.map(x=>[x.pocket,x.amount])}
+}));
+const ex=p.getByRole('button',{name:'Try an example',exact:true}).first();if(await ex.isVisible()){
+ const s=Date.now();await ex.click();await p.locator('.pd-verdict:visible').first().waitFor({timeout:8000});print('TIME '+side+' example ms',Date.now()-s);
+ await p.locator('.pd-cost input:visible').first().fill('800');await p.waitForTimeout(900);
+ print('RESULT '+side+' sample',await p.locator('.pd-verdict').allInnerTexts(),await p.locator('.pd-step').count());
+ await br.snap('04-example');
 }
+await br.go('/my/pay');await p.waitForTimeout(2600);
+print('RESULT '+side+' pay',await p.locator('.py-can,.py-shop,.py-next').allInnerTexts().then(arr=>arr.map(s=>s.slice(0,164))));
+await br.snap('05-pay');
+}
+await t.go('/money');await page.waitForTimeout(2600);
+const pane=page.getByRole('region',{name:'Move, send, add',exact:true});
+print('RESULT funding buttons',await pane.getByRole('button').allInnerTexts().then(a=>a.map(x=>x.slice(0,70)).slice(0,30)));
+await t.snap('06-wallet');
