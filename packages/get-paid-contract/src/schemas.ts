@@ -117,6 +117,8 @@ export const myTradingSchema = z.object({
   leader: z.string().nullable(),
   address: addressSchema.nullable(),
   says: z.string().nullable(),
+  /** About how long the reading still takes. Null: nobody can say yet. */
+  minutesLeft: z.number().int().nullable(),
   shown: tradingSchema.nullable(),
 });
 export type MyTrading = z.infer<typeof myTradingSchema>;

@@ -349,7 +349,7 @@ it.each([
 
 // Catches: a trading wallet that signs a word for somebody else's page, or one that says less than it does.
 it('a trading wallet signs its own address and its leader’s name, and only then stands on their page', async () => {
-  const mine = { state: 'none', leader: 'maya', address: null, says: null, shown: null } as const,
+  const mine = { state: 'none', leader: 'maya', address: null, says: null, minutesLeft: null, shown: null } as const,
     fields: Partial<Morning> = { network, trading: mine },
     morning = fields as Morning;
   const { part, asked, signed } = room(() => ok({ ...mine, state: 'reading', address: ME }), { morning });
