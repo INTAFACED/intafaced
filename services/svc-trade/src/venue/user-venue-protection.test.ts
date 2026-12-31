@@ -441,6 +441,47 @@ describe('what one press may send without its review', () => {
     expect(asked.prepares).toBe(0);
   });
 
+  // Catches: the stop that stood beside the key being refused, so that one press only sends orders without one; or anything else slipping in as an exit.
+  it('takes the order together with its own stop and target, held to the same largest order, and nothing else beside it', async () => {
+    const entry = (amount: string) =>
+      order({
+        symbol: 'BAR-PERP',
+        type: 'limit',
+        timeInForce: 'GTC',
+        price: a('60000'),
+        amount: a(amount),
+        clientOrderKey: 'draft:t:entry',
+      });
+    const exit = (role: 'stop_loss' | 'take_profit', amount: string, over: Partial<PlaceUserOrderIntent> = {}) =>
+      order({
+        symbol: 'BAR-PERP',
+        side: 'sell',
+        price: a(role === 'stop_loss' ? '58000' : '61000'),
+        amount: a(amount),
+        reduceOnly: true,
+        clientOrderKey: `draft:t:${role}`,
+        parentClientOrderKey: 'draft:t:entry',
+        trigger: { role, price: a(role === 'stop_loss' ? '58800' : '61800'), source: 'mark' },
+        ...over,
+      });
+    const sends = async (orders: PlaceUserOrderIntent[]) => {
+      const { d, asked } = door(50, { bid: a('60000'), ask: a('60010') }, TEST_SPREAD_LIMIT_BPS, a('20000'));
+      const intent: PrepareRequest['intent'] = { kind: 'place_orders', actionKey: 'draft:t', orders };
+      const code = await refusal(() => prep(d, { owner, signer, intent, instant: true, instantMaxQuote: '10000' }));
+      return { code, prepares: asked.prepares };
+    };
+    // Whatever this stub venue says about exits afterwards, the instant rule let it by.
+    const fine = await sends([entry('0.1'), exit('stop_loss', '0.1'), exit('take_profit', '0.1')]);
+    expect(fine.code).not.toMatch(/^trade\.instant/);
+    expect((await sends([entry('0.2'), exit('stop_loss', '0.2')])).code).toBe('trade.instant_over_cap');
+    expect(await sends([entry('0.1'), exit('take_profit', '0.05')])).toEqual({ code: 'trade.instant_limit_only', prepares: 0 });
+    for (const over of [{ side: 'buy' as const }, { reduceOnly: false }, { symbol: 'FOO-PERP' }, { parentClientOrderKey: 'other' }]) {
+      const bad = await sends([entry('0.1'), exit('stop_loss', '0.1', over)]);
+      expect(bad.code).not.toBe('passed');
+      expect(bad.prepares).toBe(0);
+    }
+  });
+
   // Catches: a sell that nobody can value now passing as if it were worth its own price.
   it('refuses a sell while there is no bid to value it at; a buy needs none', async () => {
     const noBid = { bid: null, ask: a('60010') as Amount | null };

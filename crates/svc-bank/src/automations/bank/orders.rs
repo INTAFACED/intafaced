@@ -14,16 +14,16 @@ use crate::{
 };
 use service_kit::money::Amount;
 use service_kit::time::Instant;
-/// A transfer that goes within a day of being asked for. It counts with whatever else leaves Spending that day. What is kept for a later
-/// day, or comes back every month, is a bill and counts with those. What it looks at never changes.
-pub(crate) const GOES_NOW: &str = "((p.source='new' OR p.bill_label IS NOT NULL) AND p.times=1 AND o.due_ms<=floor(extract(epoch from b.set_up_at)*1000)::int8+86400000)";
+/// A transfer that goes within a day of being asked for. It counts with whatever else leaves Spending that day. The first payment follows
+/// this rule even on a repeating plan. Later occurrences have the bill allowance.
+pub(crate) const GOES_NOW: &str = "((p.source='new' OR p.bill_label IS NOT NULL) AND o.occurrence=0 AND o.due_ms<=floor(extract(epoch from b.set_up_at)*1000)::int8+86400000)";
 fn select() -> String {
-    format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{GOES_NOW},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms
+    format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{GOES_NOW},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms,o.repeated_from::text
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
 pub(super) const RETRY_MS: i64 = 15_000;
-const ACTIVE: &str = "stage NOT IN ('cancelled','returned','stopped','review')";
+const ACTIVE: &str = "stage NOT IN ('cancelled','returned','stopped')";
 #[derive(PartialEq, Eq)]
 struct Order {
     id: String,
@@ -48,6 +48,7 @@ struct Order {
     left: Option<i64>,
     arrived: Option<i64>,
     reviewed: Option<i64>,
+    repeated_from: Option<String>,
 }
 fn over_the_day(e: &Refusal) -> bool {
     matches!(e, Refusal::Bank(b) if b.row.code == OVER_THE_DAY)
@@ -77,6 +78,7 @@ impl Order {
             left: r.get(19),
             arrived: r.get(20),
             reviewed: r.get(21),
+            repeated_from: r.get(22),
         }
     }
     fn amount(&self) -> Amount {
@@ -116,6 +118,7 @@ impl Order {
         if let Json::Object(fields) = &mut view {
             for (key, value) in [
                 ("billLabel", self.label.clone()),
+                ("repeatedFrom", self.repeated_from.clone()),
                 ("leftMs", self.left.map(|t| t.to_string())),
                 ("arrivedMs", self.arrived.map(|t| t.to_string())),
             ] {
@@ -146,6 +149,7 @@ impl Order {
                 d.store(),
                 &self.id,
                 dated::first_day(self.set_up.0, h),
+                h,
                 Instant(self.due),
                 d.now(),
             )?
@@ -167,6 +171,9 @@ impl Order {
             "arrived" => d.now().0.saturating_add(3600000),
             _ => d.now().0.saturating_add(RETRY_MS),
         };
+        self.save_at(d, stage, retry)
+    }
+    fn save_at(&mut self, d: &Deps<'_>, stage: &str, retry: i64) -> Result<(), Refusal> {
         let bill = match stage {
             "waiting" => "waiting",
             "cancelled" | "returned" | "stopped" => "cancelled",
@@ -210,7 +217,34 @@ impl Order {
         held: &Held<'_>,
     ) -> Result<(), Refusal> {
         let main = AccountRef::main(&self.user, "USDC");
-        let pot = self.pot();
+        let mut pot = self.pot();
+        if self.goes_now && self.times > 1 {
+            let old = AccountRef {
+                space_id: Some(format!("{BILL}{}", self.id)),
+                ..main.clone()
+            };
+            let state = d.t.partner.partner.as_ref().ok_or_else(unavailable)?.lock();
+            state.sure()?;
+            // A restored first occurrence may still have its old bill
+            // pocket even if the reservation predates the journal.
+            let key = |leg: &str| format!("dated-bill:{}:{leg}", self.id);
+            let before = state
+                .book
+                .by_key(&key("reserve"))
+                .map(|m| &m.to)
+                .or_else(|| state.book.by_key(&key("pay")).map(|m| &m.from))
+                .or_else(|| state.book.by_key(&key("cancel")).map(|m| &m.from));
+            if before == Some(&old) {
+                pot = old;
+            } else if before.is_none() && state.book.amount(&old) != Amount::ZERO {
+                if state.book.amount(&old) != self.amount()
+                    || state.book.amount(&pot) != Amount::ZERO
+                {
+                    return Err(unavailable());
+                }
+                pot = old;
+            }
+        }
         let reserve = self.leg("reserve", main.clone(), pot.clone());
         let dispatch = self.leg("pay", pot.clone(), payouts_account("USDC"));
         let cancel = self.leg("cancel", pot, main.clone());
@@ -236,6 +270,11 @@ impl Order {
             Ok(())
         };
         let sent = exists(&dispatch)?;
+        if self.sent && !sent {
+            // Without the local debit there is no basis for a credit.
+            self.save(d, "review")?;
+            return Err(unavailable());
+        }
         let decision = if sent || self.stage == "cancelling" {
             Decision::Ready
         } else {
@@ -243,9 +282,37 @@ impl Order {
         };
         if exists(&cancel)? || self.stage == "cancelling" || decision == Decision::Expired {
             if sent {
-                return self.save(d, "review");
+                // The outgoing move is local. The bank must still settle the reference.
+                if !self.sent {
+                    super::in_tx(d.store(), |tx| {
+                        dated::dispatch(
+                            tx,
+                            checks,
+                            held,
+                            &self.id,
+                            &dispatch,
+                            self.due,
+                            self.reviewed,
+                        )
+                    })?;
+                    self.sent = true;
+                }
+                return self.save(d, "cancelling");
             }
-            if exists(&reserve)? {
+            // A restored Payday pocket may predate its reserve receipt.
+            // Only this order's exact balance may stand in for that receipt.
+            let funded = if exists(&reserve)? {
+                true
+            } else {
+                let state = d.t.partner.partner.as_ref().ok_or_else(unavailable)?.lock();
+                state.sure()?;
+                let balance = state.book.amount(&reserve.to);
+                if balance != Amount::ZERO && balance != reserve.amount {
+                    return Err(unavailable());
+                }
+                balance == reserve.amount
+            };
+            if funded {
                 post(&cancel)?;
             }
             return self.save(d, "cancelled");
@@ -273,6 +340,7 @@ impl Order {
                 Err(e)
                     if self.goes_now
                         && self.reference.is_none()
+                        && self.reviewed.is_none()
                         && self.stage == "waiting"
                         && over_the_day(&e) =>
                 {
@@ -327,52 +395,89 @@ impl Order {
         self.save(d, &self.stage.clone())
     }
 
-    fn ask(&self, d: &Deps<'_>, bank: &Bank) -> Result<Json, Refusal> {
-        let mut answer = bank.ask(Json::obj([
-            ("op", Json::str("lookup")),
-            ("ref", Json::str(&self.id)),
-        ]))?;
-        if field(&answer, "ref")? == self.id
-            && field(&answer, "state")? == "missing"
-            && self.stage == "submitting"
+    fn ask(
+        &mut self,
+        d: &Deps<'_>,
+        bank: &Bank,
+        load: &impl Fn() -> Result<Order, Refusal>,
+    ) -> Result<Json, Refusal> {
+        let query = |op: &str| Json::obj([("op", Json::str(op)), ("ref", Json::str(&self.id))]);
+        let answer = bank.ask(query("lookup"))?;
+        if field(&answer, "ref")? != self.id
+            || field(&answer, "state")? != "missing"
+            || !matches!(self.stage.as_str(), "submitting" | "cancelling" | "review")
         {
-            may_pay(d, &self.user)?;
-            dated::may_send(d, &self.user, self.amount())?;
-            let mut request = Json::obj([
-                ("op", Json::str("submit")),
-                ("ref", Json::str(&self.id)),
-                ("token", Json::str(&self.token)),
-                ("currency", Json::str(&self.currency)),
-                ("minor", Json::str(self.minor.to_string())),
-                ("debit", Json::str(self.debit.to_string())),
-                ("fee", Json::str("0")),
-            ]);
-            if let Some(reference) = &self.reference
-                && let Json::Object(fields) = &mut request
-            {
-                fields.push(("reference".to_owned(), Json::str(reference)));
-            }
-            answer = bank.ask(request)?;
+            return Ok(answer);
         }
-        Ok(answer)
+        // No database connection spans a bank or Identity call. Check the
+        // observation against the current claim, then let the bank serialize
+        // cancel-if-absent with any submission already in flight.
+        let cancel = query("cancel");
+        if self.stage != "cancelling" {
+            let allowed = may_pay(d, &self.user);
+            let checks = dated::Checks::read(d, &self.user, self.amount(), true);
+            with_lock(d.store(), "bank-pay", &self.plan.clone(), || {
+                if load()? != *self || !checks.observed.current() {
+                    return Err(unavailable());
+                }
+                let decision = checks.status(self.set_up.0, self.due, self.reviewed, d.now().0);
+                if decision == Decision::Unknown {
+                    return Err(unavailable());
+                }
+                if self.stage == "review"
+                    || decision != Decision::Ready
+                    || allowed.is_err()
+                    || checks.send.is_err()
+                {
+                    self.save(d, "cancelling")?;
+                }
+                Ok(())
+            })?;
+        }
+        if self.stage == "cancelling" {
+            return bank.ask(cancel);
+        }
+        let mut request = Json::obj([
+            ("op", Json::str("submit")),
+            ("ref", Json::str(&self.id)),
+            ("token", Json::str(&self.token)),
+            ("currency", Json::str(&self.currency)),
+            ("minor", Json::str(self.minor.to_string())),
+            ("debit", Json::str(self.debit.to_string())),
+            ("fee", Json::str("0")),
+        ]);
+        if let Some(reference) = &self.reference
+            && let Json::Object(fields) = &mut request
+        {
+            fields.push(("reference".to_owned(), Json::str(reference)));
+        }
+        bank.ask(request)
     }
 
     fn finish(&mut self, d: &Deps<'_>, held: &Held<'_>, answer: Json) -> Result<(), Refusal> {
         let next = field(&answer, "state")?;
-        if !matches!(
-            next,
-            "accepted" | "on_way" | "arrived" | "returned" | "stopped"
-        ) || field(&answer, "ref")? != self.id
-            || field(&answer, "token")? != self.token
-            || field(&answer, "currency")? != self.currency
-            || field(&answer, "minor")? != self.minor.to_string()
-            || field(&answer, "debit")? != self.debit.to_string()
-            || field(&answer, "fee")? != "0"
-            || (self.reference.is_some()
-                && field(&answer, "reference").ok() != self.reference.as_deref())
-            || (self.stage == "arrived" && !matches!(next, "arrived" | "returned"))
-            || (self.stage == "on_way" && next == "accepted")
+        let cancelled = next == "cancelled"
+            && field(&answer, "ref")? == self.id
+            && matches!(self.stage.as_str(), "cancelling" | "submitting" | "review");
+        if !cancelled
+            && (!matches!(
+                next,
+                "accepted" | "on_way" | "arrived" | "returned" | "stopped"
+            ) || field(&answer, "ref")? != self.id
+                || field(&answer, "token")? != self.token
+                || field(&answer, "currency")? != self.currency
+                || field(&answer, "minor")? != self.minor.to_string()
+                || field(&answer, "debit")? != self.debit.to_string()
+                || field(&answer, "fee")? != "0"
+                || (self.reference.is_some()
+                    && field(&answer, "reference").ok() != self.reference.as_deref())
+                || (self.stage == "arrived" && !matches!(next, "arrived" | "returned"))
+                || (self.stage == "on_way" && next == "accepted"))
         {
+            if matches!(self.stage.as_str(), "accepted" | "on_way" | "arrived") {
+                // A missing or conflicting later reply cannot undo a known acceptance.
+                return self.save(d, &self.stage.clone());
+            }
             return self.save(d, "review");
         }
         // Only the partner knows when money left and arrived. A retry or a later lookup cannot move those times.
@@ -388,7 +493,7 @@ impl Order {
             self.left = self.left.or_else(|| time("on_way"));
             self.arrived = self.arrived.or_else(|| time("arrived"));
         }
-        if matches!(next, "returned" | "stopped") {
+        if cancelled || matches!(next, "returned" | "stopped") {
             let back = self.leg(
                 "return",
                 payouts_account("USDC"),
@@ -407,6 +512,15 @@ impl Order {
             } else {
                 held.move_(&back, d.now())?;
             }
+        }
+        // Only a confirmed reply can end the ninety days of follow-up.
+        // A gap in polling, even a long one, is not an answer from the bank.
+        if next == "arrived"
+            && self
+                .arrived
+                .is_some_and(|at| d.now().0 >= at.saturating_add(90 * DAY))
+        {
+            return self.save_at(d, next, i64::MAX);
         }
         self.save(d, next)
     }
@@ -434,7 +548,13 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
             .collect::<Result<_, _>>()?,
     ))
 }
-fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<Json, Refusal> {
+fn process(
+    bank: Option<&Bank>,
+    d: &Deps<'_>,
+    user: &str,
+    plan: &str,
+    n: i64,
+) -> Result<Json, Refusal> {
     let load = || -> Result<Order, Refusal> {
         let row = with(d.store(), |c| {
             c.query_opt(
@@ -452,17 +572,23 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
     // A busy plan can outlive the readings taken before its lock. Reacquire
     // fresh readings outside the lock. Never repeat an external submission.
     let started = std::time::Instant::now();
-    let (order, ask) = loop {
+    let (mut order, ask) = loop {
         let before = load()?;
-        if matches!(
-            before.stage.as_str(),
-            "cancelled" | "returned" | "stopped" | "review"
-        ) || (before.sent && before.retry > d.now().0)
+        if matches!(before.stage.as_str(), "cancelled" | "returned" | "stopped")
+            || (before.sent && before.retry > d.now().0)
         {
             return before.view(d);
         }
-        let sending = !before.sent && before.stage != "cancelling";
-        let allowed = if sending { may_pay(d, user) } else { Ok(()) };
+        // A temporarily closed test bank can still release an expired or
+        // cancelled reservation. No new hold or dispatch may start here.
+        let sending = bank.is_some() && !before.sent && before.stage != "cancelling";
+        let allowed = if bank.is_none() {
+            Err(unavailable())
+        } else if sending {
+            may_pay(d, user)
+        } else {
+            Ok(())
+        };
         let checks = dated::Checks::read(d, user, before.amount(), sending);
         let custody = d.t.custody.observed(&checks.observed);
         let (order, ask) = with_lock(d.store(), "bank-pay", plan, || {
@@ -499,7 +625,7 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
             let ask = order.sent
                 && matches!(
                     order.stage.as_str(),
-                    "submitting" | "accepted" | "on_way" | "arrived"
+                    "submitting" | "accepted" | "on_way" | "arrived" | "cancelling" | "review"
                 );
             Ok((order, ask))
         })?;
@@ -513,12 +639,12 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
         }
         break (order, ask);
     };
-    if !ask {
+    let Some(bank) = bank.filter(|_| ask) else {
         return order.view(d);
-    }
+    };
     // The rail knows this one immutable reference. A late answer cannot overtake
     // a later observation. A missing answer leaves the claimed attempt for lookup.
-    let Ok(answer) = order.ask(d, bank) else {
+    let Ok(answer) = order.ask(d, bank, &load) else {
         return order.view(d);
     };
     let observed = d.t.custody.observe(user);
@@ -536,31 +662,65 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
     current.view(d)
 }
 pub(super) fn first(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str) -> Result<Json, Refusal> {
-    process(bank, d, user, &plan.to_ascii_lowercase(), 0)
+    process(Some(bank), d, user, &plan.to_ascii_lowercase(), 0)
 }
 pub(super) fn cancel(bank: &Bank, d: &Deps<'_>, user: &str, id: &str) -> Result<Json, Refusal> {
     let plan = id.to_ascii_lowercase();
     let pending = with_lock(d.store(), "bank-pay", &plan, || {
         with(d.store(), |c| {
-            c.query("UPDATE bank.bank_orders o SET stage='cancelling',retry_ms=0 FROM bank.bank_plans p WHERE o.plan=p.id AND p.id=$1::text::uuid AND p.user_id=$2 AND o.stage IN ('waiting','reserved','cancelling') AND EXISTS (SELECT 1 FROM bank.dated_bills b WHERE b.id=o.id AND b.sent_at IS NULL) RETURNING o.occurrence::int8",&[&plan,&user]).map_err(|e|pg(&e))
+            c.query("UPDATE bank.bank_orders o SET stage='cancelling',retry_ms=0 FROM bank.bank_plans p WHERE o.plan=p.id AND p.id=$1::text::uuid AND p.user_id=$2 AND o.stage IN ('waiting','reserved','cancelling','submitting','review') RETURNING o.occurrence::int8",&[&plan,&user]).map_err(|e|pg(&e))
         })
     })?;
-    for row in pending {
-        process(bank, d, user, &plan, row.get(0))?;
+    let mut late = false;
+    for row in &pending {
+        let result = process(Some(bank), d, user, &plan, row.get(0))?;
+        match field(&result, "stage")? {
+            "cancelled" => {}
+            // A self-freeze can defer release of a reservation. A saved
+            // stop is final if this reference has no outgoing move.
+            "cancelling" => {
+                let id = field(&result, "id")?;
+                let state = d.t.partner.partner.as_ref().ok_or_else(unavailable)?.lock();
+                state.sure()?;
+                if state.book.by_key(&format!("dated-bill:{id}:pay")).is_some() {
+                    return Err(unavailable());
+                }
+            }
+            "accepted" | "on_way" | "arrived" | "returned" | "stopped" => late = true,
+            _ => return Err(unavailable()),
+        }
+    }
+    if late
+        || (pending.is_empty()
+            && with(d.store(), |c| {
+                c.query_one("SELECT EXISTS(SELECT 1 FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE p.id=$1::text::uuid AND p.user_id=$2 AND o.stage<>'cancelled')",&[&plan,&user]).map(|r|r.get::<_,bool>(0)).map_err(|e|pg(&e))
+            })?)
+    {
+        return Err(super::refuse(
+            "bank.partner_move_conflict",
+            "The bank already received this payment. Check its receipt.",
+        ));
     }
     list(d, user)
 }
-pub(super) fn run(bank: &Bank, d: &Deps<'_>) -> Result<(), Refusal> {
+pub(crate) fn run(bank: Option<&Bank>, d: &Deps<'_>) -> Result<(), Refusal> {
     let now = d.now().0;
     let rows = with(d.store(), |c| {
-        c.query(&format!("SELECT p.id::text,p.user_id,o.occurrence::int8 FROM bank.bank_orders o JOIN bank.bank_plans p ON o.plan=p.id WHERE {ACTIVE} AND o.retry_ms<=$1 AND (o.stage<>'arrived' OR o.due_ms>=$2) ORDER BY o.retry_ms,o.id LIMIT 16"),&[&now,&(now-90*DAY)]).map_err(|e|pg(&e))
+        c.query(&format!("SELECT p.id::text,p.user_id,o.occurrence::int8 FROM bank.bank_orders o JOIN bank.bank_plans p ON o.plan=p.id WHERE {ACTIVE} AND o.retry_ms<=$1
+        AND ($2 OR (o.stage='cancelling' OR (o.stage IN ('waiting','reserved','submitting') AND o.due_ms<=$1))
+            AND EXISTS (SELECT 1 FROM bank.dated_bills b WHERE b.id=o.id AND b.sent_at IS NULL))
+        ORDER BY o.retry_ms,o.id LIMIT 16"),&[&now,&bank.is_some()]).map_err(|e|pg(&e))
     })?;
     for row in rows {
-        match process(bank, d, row.get(1), row.get(0), row.get(2)) {
-            Err(e) if over_the_day(&e) => {}
-            done => {
-                done?;
-            }
+        let plan: &str = row.get(0);
+        let occurrence: i64 = row.get(2);
+        if process(bank, d, row.get(1), plan, occurrence).is_err() {
+            // Preserve a newer claim. Even a row that cannot be updated
+            // must not end this batch ahead of the next person.
+            let _retry = with(d.store(), |c| {
+                c.execute("UPDATE bank.bank_orders SET retry_ms=$3 WHERE plan=$1::text::uuid AND occurrence=$2::bigint AND retry_ms<=$4",
+                    &[&plan, &occurrence, &now.saturating_add(RETRY_MS), &now]).map_err(|e|pg(&e))
+            });
         }
     }
     Ok(())

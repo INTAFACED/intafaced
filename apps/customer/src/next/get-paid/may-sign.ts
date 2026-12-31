@@ -90,7 +90,7 @@ export async function wrongToBuy(toSign: readonly ToSign[], purchase: Pick<Purch
 /** Giving back pays the very wallet that this payment came from: this much, once, within a day. */
 export async function wrongToGiveBack(
   toSign: readonly ToSign[],
-  payment: Pick<Came, 'wallet'>,
+  payment: { readonly wallet: NonNullable<Came['wallet']> },
   read: Pick<Read, 'wallet' | 'amount' | 'network'>,
 ): Promise<string | null> {
   const until = Number(toSign[0]?.typedData.message['validBefore']) * 1000;

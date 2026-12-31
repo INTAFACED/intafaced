@@ -111,7 +111,9 @@ function fill({ params }: Notification): Own | null {
   if (!market || !qty || !price) return null;
   const exit = EXIT[text(params.exit) as keyof typeof EXIT],
     sold = params.side === 'sell',
-    what = `${sold ? 'Sold' : 'Bought'} ${fmtAmount(qty)} ${coin(market)}`,
+    // An order over time: these are its pieces so far.
+    whole = figure(params.ofTotal),
+    what = `${sold ? 'Sold' : 'Bought'} ${fmtAmount(qty)} ${whole ? `of ${fmtAmount(whole)} ` : ''}${coin(market)}`,
     average = parts?.some((one) => one.price !== parts[0].price) ? ' on average' : '',
     at = `at ${fmtPrice(price, null)}${average}`;
   const fills = parts
@@ -119,7 +121,7 @@ function fill({ params }: Notification): Own | null {
     : {};
   const hitLabel = exit === 'stop' ? (sold ? 'auto-sell hit' : 'auto-close hit') : exit ? HIT[exit].toLowerCase() : null;
   const title = hitLabel ? `${coin(market)}: ${hitLabel}` : what,
-    said = exit ? `${what} ${at}.` : `Your order filled ${at}.`;
+    said = exit ? `${what} ${at}.` : `Your ${whole ? 'spread ' : ''}order filled ${at}.`;
   if (!result || !fee || !asset) return { title, words: said, ...fills };
   // What the price alone made would read as the result, so the fee goes off first. In another coin it can't, and then it stands beside it.
   const net = asset === 'USDC' ? str(sub(dec(result)!, dec(fee)!)) : null,

@@ -17,6 +17,8 @@ const positive = z
 const symbol = z.string().min(1).max(64);
 const holding = z.enum(['long', 'short']);
 
+/** Percent of the price the order goes in at: "2" is 2 %. For an order whose price nobody knows yet, because it waits for a condition and not for a price. */
+const away = positive.refine((percent) => Number(percent) < 100, 'less than the whole price');
 /** The stop and the target go out with the order, or the order doesn't go out. */
 const order = z
   .object({
@@ -26,16 +28,28 @@ const order = z
     price: positive.optional(),
     stop: positive.optional(),
     target: positive.optional(),
+    stopAway: away.optional(),
+    targetAway: away.optional(),
   })
   .strict();
+/** One stop and one target at most: at a price, or so far away. */
+const exits = (one: {
+  stop?: string | undefined;
+  stopAway?: string | undefined;
+  target?: string | undefined;
+  targetAway?: string | undefined;
+}): boolean => !(one.stop && one.stopAway) && !(one.target && one.targetAway);
+const ONE_EXIT = 'a stop stands at a price or so far away, never both';
 
 /** An order names its size in coins, in dollars, or by what it may lose at its stop. */
 export const waitPlanSchema = z.union([
   z.object({ do: z.literal('close'), symbol, side: holding, percent: z.number().int().min(1).max(100) }).strict(),
   z.object({ do: z.literal('stop'), symbol, side: holding, price: positive }).strict(),
-  order.extend({ size: positive }),
-  order.extend({ value: positive }),
-  order.extend({ risk: positive, stop: positive }),
+  order.extend({ size: positive }).refine(exits, ONE_EXIT),
+  order.extend({ value: positive }).refine(exits, ONE_EXIT),
+  order
+    .extend({ risk: positive })
+    .refine((one) => exits(one) && (one.stop !== undefined || one.stopAway !== undefined), 'a size from a risk needs one stop'),
 ]);
 export type WaitPlan = z.infer<typeof waitPlanSchema>;
 

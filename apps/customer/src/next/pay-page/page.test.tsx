@@ -39,6 +39,7 @@ const page = (more: Partial<Page> = {}): Page => ({
 });
 const payment = (more: Partial<Payment> = {}): Payment => ({
   id: ID,
+  how: 'wallet',
   n: 1,
   amount: '50',
   state: 'arrived',

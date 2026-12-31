@@ -166,6 +166,12 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     let id = uuid();
     assert_ne!(submit(&id, now, "1000", "once", "1").0, 200);
     let receipt = submit(&id, now, "1252", "once", "1").ok();
+    for delta in [1, 33_000, 60_000] {
+        assert_eq!(
+            submit(&uuid(), now + delta, "1252", "once", "1").code(),
+            "bank.partner_move_conflict"
+        );
+    }
     assert_eq!(text(&receipt, "stage"), "accepted");
     assert_eq!(
         submit(&uuid(), now, "1252", "once", "1").code(),
@@ -193,6 +199,16 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     let rent = submit(&plan, now + 86400000, "1252", "monthly", "3").ok();
     assert_eq!(text(&rent, "stage"), "reserved");
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+    assert_eq!(
+        k.money()
+            .holds(HOLDER, Some(&format!("bank-pay:{plan}")), "USDC"),
+        "12.52"
+    );
+    assert_eq!(
+        k.money()
+            .holds(HOLDER, Some(&format!("bill:{plan}")), "USDC"),
+        "0"
+    );
     for user in [OTHER, HOLDER, HOLDER] {
         call(
             &k,
@@ -266,13 +282,9 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     .ok();
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
 
-    let invoice = |plan: &str, reference: &str, previous: &str, due_at: i64| {
-        call(
-            &k,
-            HOLDER,
-            CUSTOMER,
-            "bankPay.schedule",
-            &Json::obj([
+    let invoice_with_repeat =
+        |plan: &str, reference: &str, previous: &str, due_at: i64, repeat: Option<&str>| {
+            let mut draft = Json::obj([
                 ("id", Json::str(plan)),
                 ("payee", Json::str(&payee)),
                 ("minor", Json::str("1001")),
@@ -285,8 +297,14 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
                 ("firstMs", Json::str(due_at.to_string())),
                 ("reference", Json::str(reference)),
                 ("previousInvoice", Json::str(previous)),
-            ]),
-        )
+            ]);
+            if let (Some(id), Json::Object(fields)) = (repeat, &mut draft) {
+                fields.push(("previousPayment".to_owned(), Json::str(id)));
+            }
+            call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &draft)
+        };
+    let invoice = |plan: &str, reference: &str, previous: &str, due_at: i64| {
+        invoice_with_repeat(plan, reference, previous, due_at, None)
     };
     let first_invoice = uuid();
     let received = invoice(&first_invoice, "C-42", "first", now + 86400000).ok();
@@ -307,13 +325,35 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
         200
     );
     assert_ne!(invoice(&uuid(), "C-43", "first", now + 86400000).0, 200);
+    assert_eq!(
+        invoice(&uuid(), "C-43", &first_invoice, now + 86400000 + 1).code(),
+        "bank.partner_move_conflict"
+    );
     let second_invoice = uuid();
     assert_eq!(
         text(
-            &invoice(&second_invoice, "C-43", &first_invoice, now + 86400000).ok(),
+            &invoice_with_repeat(
+                &second_invoice,
+                "C-43",
+                &first_invoice,
+                now + 86400000,
+                Some(&first_invoice)
+            )
+            .ok(),
             "reference"
         ),
         "C-43"
+    );
+    assert_eq!(
+        invoice_with_repeat(
+            &uuid(),
+            "C-44",
+            &second_invoice,
+            now + 86400001,
+            Some(&first_invoice)
+        )
+        .code(),
+        "bank.partner_move_conflict"
     );
     for plan in [&first_invoice, &second_invoice] {
         call(
@@ -568,6 +608,37 @@ fn a_named_bill_holds_one_amount_until_cancelled_and_the_same_invoice_can_be_rev
         );
         assert_eq!(k.money().holds(HOLDER, None, "USDC"), "2000");
     }
+    for (cadence, times) in [("weekly", "2"), ("monthly", "12")] {
+        let plan = uuid();
+        let tried = call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.schedule",
+            &Json::obj([
+                ("id", Json::str(&plan)),
+                ("payee", Json::str(&payee)),
+                ("minor", Json::str("120001")),
+                ("currency", Json::str("USD")),
+                ("fee", Json::str("0")),
+                ("debit", Json::str("120001")),
+                ("cadence", Json::str(cadence)),
+                ("times", Json::str(times)),
+                ("source", Json::str("new")),
+                ("firstMs", Json::str((now + 86_400_000).to_string())),
+            ]),
+        );
+        assert_eq!(tried.code(), "bank.personal_transfer_daily_limit_exceeded");
+        assert!(
+            k.db.client()
+                .query_opt(
+                    "SELECT 1 FROM bank.bank_plans WHERE id=$1::text::uuid",
+                    &[&plan]
+                )
+                .unwrap()
+                .is_none()
+        );
+    }
     let id = uuid();
     for _ in 0..2 {
         let held = send(&id, "Rent", "JAN-1", "first", later).ok();
@@ -787,7 +858,12 @@ fn a_scheduled_bank_transfer_checks_the_owner_at_each_step() {
         assert!(held);
         assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
     }
+    // The pause started after this earlier due time. It still needs a choice.
     set_due(&k, due - 7 * 86_400_000);
+    tick(&k);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+    // Control for the expiry path with no pause in that period.
+    k.door = k.door.with_transfers(identity(false, false, None));
     tick(&k);
     tick(&k);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "50");

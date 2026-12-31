@@ -64,6 +64,7 @@ const SIGNER_RECOVERY_THREADS = 2;
 const VENUE_SUBMIT_TIMEOUT_MS = 12_000;
 const DAY_LINES_AT_ONCE = 2;
 export function wireUserVenue(deps: {
+  stopSpreads?: import('./user-venue-door.js').UserVenueDoorDeps['stopSpreads'];
   app: FastifyInstance;
   sql: Sql;
   bus: Pick<EventBus, 'publish'>;
@@ -161,6 +162,7 @@ export function wireUserVenue(deps: {
   const userVenueDoors = userVenueUrls.map(
     (url, i) =>
       new UserVenueDoor({
+        stopSpreads: deps.stopSpreads,
         connect: async () => {
           const venue = await HttpUserVenue.connect({
             baseUrl: url,

@@ -8,7 +8,7 @@ export default {
     'Nothing is sent that wasn’t shown. A changed price, account or size asks again.',
     'One press is one order: a lost answer is found out, never sent again.',
   ],
-  note: 'The one way around it is holding Close or Half on a position’s row.',
+  note: 'The ways around it: holding Close or Half on a position’s row, and one-click trading.',
   reads: ['ticket', 'price', 'permission', 'account', 'rule'],
   changes: ['order', 'position'],
   code: [

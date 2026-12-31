@@ -20,6 +20,7 @@ const market = {
   kind: 'perpetual',
   mark: { known: true, value: a('50000') },
   lotSize: a('0.00001'),
+  tickSize: a('1'),
   minOrderNotional: a('10'),
 } as UserVenueMarket;
 const person = { userId: 'one', tier: 'basic' } as Principal;
@@ -39,6 +40,9 @@ function desk() {
   const fills: UserVenueFill[] = [];
   const venue = {
     venue: { id: PRACTICE_VENUE_ID, practice: true },
+    positions: async () => ({ value: [], venueId: PRACTICE_VENUE_ID, asOf: new Date(time) }),
+    openOrders: async () => ({ value: [], venueId: PRACTICE_VENUE_ID, asOf: new Date(time) }),
+    orderByClientId: vi.fn(async () => ({ value: null, venueId: PRACTICE_VENUE_ID, asOf: new Date(time) })),
     markets: async () => ({ value: [market], asOf: new Date(time), venueId: PRACTICE_VENUE_ID }),
     fills: async () => ({ value: fills, venueId: PRACTICE_VENUE_ID, asOf: new Date(time) }),
   };
@@ -49,6 +53,7 @@ function desk() {
     return { kind: 'done' as 'done' | 'pending', order: null };
   });
   const deps: VenueAlgoDeps = {
+    closeSlippageBps: 500,
     door: partial<VenueAlgoDeps['door']>({
       account: async () => ({ owner: order.owner, venueId: venue.venue.id, subAccount: null }),
       venue: async () =>
@@ -174,4 +179,55 @@ describe('spreading a market order', () => {
     expect(send).toHaveBeenCalledTimes(2);
     expect((await engine.spreads(person, order.owner)).orders[0]?.status).toBe('failed');
   });
+});
+
+it('fixes the guard once, and ends even a paused schedule if it has fired or disappeared', async () => {
+  const { engine, send, store, advance, restart } = desk();
+  const id = await engine.startSpread(person, { ...order, stop: '49000' }, 'DE');
+  await expect(engine.startSpread(person, { ...order, stop: '48000' }, 'DE')).rejects.toThrow();
+  await engine.tick();
+  expect(send.mock.calls[0]?.[1].practiceSpreadStop).toMatchObject({
+    first: true,
+    key: 'spread-stop:' + id,
+    total: a(order.totalQty),
+    trigger: a('49000'),
+  });
+  await engine.changeSpread(person, { owner: order.owner, id, action: 'pause' });
+  advance();
+  await restart().tick();
+  expect((await store.get(person.userId, id))?.status).toBe('cancelled');
+  expect((await engine.spreads(person, order.owner)).orders[0]).toMatchObject({ stopEnded: true, stop: '49000' });
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it('only a matching close takes the spread back, including a paused one, once across restarts', async () => {
+  const { engine, store, restart, advance, send } = desk();
+  const id = await engine.startSpread(person, order, 'DE');
+  await engine.tick();
+  await engine.changeSpread(person, { owner: order.owner, id, action: 'pause' });
+  const account = { venueId: PRACTICE_VENUE_ID, owner: order.owner, subAccount: null };
+  const close = (override: Partial<Parameters<typeof engine.stopSpreads>[0]> = {}) =>
+    engine.stopSpreads({ userId: person.userId, account, symbol: order.symbol, at: new Date(0), ...override });
+  await close({ userId: 'elsewhere' });
+  await close({ account: { ...account, owner: 'other' } });
+  await close({ account: { ...account, subAccount: 'strategy' } });
+  await close({ symbol: 'ETH-PERP' });
+  await close({ at: new Date(-1) });
+  expect((await store.get(person.userId, id))?.status).toBe('active');
+  await close();
+  await close();
+  advance();
+  await restart().tick();
+  expect((await store.get(person.userId, id))?.status).toBe('cancelled');
+  expect(send).toHaveBeenCalledTimes(1);
+});
+it('a freeze ends the schedule even if its key is later allowed again', async () => {
+  const { engine, store, restart, advance, send } = desk();
+  const id = await engine.startSpread(person, order, 'DE');
+  await engine.tick();
+  await engine.applySelfFreeze(person.userId);
+  advance();
+  await restart().tick();
+  expect((await store.get(person.userId, id))?.status).toBe('cancelled');
+  expect(send).toHaveBeenCalledTimes(1);
 });

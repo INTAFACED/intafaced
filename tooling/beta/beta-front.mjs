@@ -725,6 +725,9 @@ function holdPage(kind, status = null) {
 </section></main><script>${HOLD_SCRIPT}</script></body></html>`;
 }
 
+/** What we keep of whoever comes in, said where it is switched on. The app has the same words at its own door (apps/customer/src/next/base/felt-here.ts). */
+export const TOLD =
+  'If something feels wrong, type “weird” into Search. So that we can look at that moment, we keep what you press and see here for seven days. Never a password or a code.';
 export const WATCH_SCRIPT =
   `(()=>{let seen;const edits=new WeakSet();if(typeof addEventListener==='function')addEventListener('input',e=>edits.add(e.target),true);
 ` +
@@ -736,6 +739,14 @@ export const WATCH_SCRIPT =
   `addEventListener('unhandledrejection',(e)=>{const r=e.reason;report('rejection',r&&r.message!==undefined?(r.name||'Error')+': '+r.message:String(r))})})();\n` +
   `(()=>{if(typeof addEventListener!=='function')return;let sent=0;addEventListener('intafaced:unanswered',(e)=>{if(sent>=40)return;sent++;try{navigator.sendBeacon('${ASKED_PATH}',JSON.stringify({words:String(e.detail).slice(0,${ASKED_MAX})}))}catch{}})})();\n` +
   `(()=>{if(typeof addEventListener!=='function')return;addEventListener('intafaced:felt',(e)=>{const{answer,...d}=e.detail;fetch('${FELT_PATH}',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(d)}).then((r)=>answer(r.status===204),()=>answer(false))})})();\n` +
+  // Whoever is recorded is told so once in this browser, beside whatever stands there. It goes by itself. Its name in their storage begins otherwise than the
+  // app's own, or the app would take somebody new for somebody who has been here.
+  `(()=>{if(typeof document==='undefined'||document.documentElement?.dataset?.felt!=='seen')return;const K='beta-told-it-is-kept';try{if(localStorage.getItem(K))return}catch{return}` +
+  `const show=()=>{const p=document.createElement('p'),x=document.createElement('button'),small=innerWidth<720;p.setAttribute('role','note');p.append(${JSON.stringify(TOLD)});x.type='button';x.textContent='OK';p.append(x);` +
+  `Object.assign(p.style,{position:'fixed',left:'50%',transform:'translateX(-50%)',zIndex:'2147483000',boxSizing:'border-box',margin:'0',width:small?'calc(100vw - 20px)':'min(760px,92vw)',display:'flex',gap:'14px',alignItems:'center',padding:'10px 10px 10px 16px',fontFamily:'inherit',fontSize:'12.5px',lineHeight:'1.45',color:'#d5dcd9',background:'#151918',border:'1px solid #2c3331',borderRadius:'10px',boxShadow:'0 8px 30px #0008',[small?'top':'bottom']:small?'calc(env(safe-area-inset-top, 0px) + 8px)':'36px'});` +
+  `Object.assign(x.style,{flex:'none',minWidth:'44px',minHeight:small?'44px':'30px',font:'inherit',color:'#fff',background:'#262d2b',border:'1px solid #3a4340',borderRadius:'7px',cursor:'pointer'});` +
+  `const gone=()=>{p.remove();try{localStorage.setItem(K,'1')}catch{}};x.addEventListener('click',gone);document.body.append(p);setTimeout(gone,30000)};` +
+  `if(document.body)show();else addEventListener('DOMContentLoaded',show,{once:true})})();\n` +
   `(()=>{if(typeof document==='undefined'||typeof addEventListener!=='function')return;const K='intafaced-own-address';let typed='';let used=[];try{typed=sessionStorage.getItem(K)||'';used=JSON.parse(sessionStorage.getItem(K+'-used')||'[]')}catch{}let asking=false;` +
   `addEventListener('input',(e)=>{const t=e.target;if(t&&(t.name==='identifier'||t.name==='codeIdentifier')){typed=String(t.value||'').trim();try{sessionStorage.setItem(K,typed)}catch{}}},true);` +
   `const tick=()=>{if(asking)return;const el=[...document.querySelectorAll('input[name="code"],input[name="loginCode"],input[name="deviceCode"],input[autocomplete="one-time-code"]')].find((x)=>!x.disabled&&!x.readOnly&&x.value===''&&x.getClientRects().length>0);if(!el)return;` +

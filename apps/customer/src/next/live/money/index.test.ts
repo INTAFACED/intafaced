@@ -3844,4 +3844,33 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     on.set({ value: false, at: 1 });
     expect(value(money.gaps)).toEqual([]);
   });
+  // Catches: "Not read" for $19,863 without a word why, to somebody who had just frozen their account and thought that the freeze took it. The service had
+  // only been started again: first it wasn't there, and then it had not caught up (beta, 31 Dec 2026, #21266).
+  it('says why it can’t be read, that the money is still there, and shows it again by itself', async () => {
+    const browser = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => browser.get(key) ?? null,
+      setItem: (key: string, text: string) => void browser.set(key, text),
+    });
+    onTestFinished(() => void vi.unstubAllGlobals());
+    account('0xann', 'ann', '1000');
+    await orders(desk());
+    expect((await load('./index')).ownAccount.read()).toMatchObject({ value: { everything: '1300' } });
+    // the page opens anew, as after signing in again: nothing in it has an earlier answer
+    reload();
+    const again = await orders(desk({ have: {}, fuel: undefined, late: 'Our service was away for a while.' }));
+    const money = await load('./index');
+    const { gapLine } = await load('../../base/total');
+    const said = () => value<Parameters<typeof gapLine>[0][]>(money.gaps).map(gapLine);
+    expect(said()).toEqual([
+      'Your wallet for orders couldn’t be read. Our service was away for a while. Its money is still in your wallet, and shows here again by itself.',
+    ]);
+    expect(value<unknown[]>(money.places)).toContainEqual(expect.objectContaining({ where: 'orders', read: 'unknown' }));
+    again.on.set({ value: false, at: 1 });
+    expect(said()[0]).toContain('Our service for it doesn’t answer right now.');
+    again.on.set({ value: true, at: 2 });
+    again.is.set(desk());
+    expect(said()).toEqual([]);
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1300' } });
+  });
 });

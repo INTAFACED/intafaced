@@ -38,6 +38,11 @@ export const protectedAccountPlaceSchema = z.discriminatedUnion('state', [
       .string()
       .regex(/^[1-9]\d{0,8}$/)
       .optional(),
+    /**
+     * What else an account can go with today, besides the wallet we made as the everyday one. `brought wallet`: one that somebody brings. `heir`: whoever
+     * inherits it, whose wallet owns it from then on. Absent: neither. The service refuses it too.
+     */
+    lets: z.array(z.enum(['brought wallet', 'heir'])).optional(),
   }),
   z.object({ state: z.enum(['unread', 'other_code']), chainId: z.number().int().positive() }),
 ]);

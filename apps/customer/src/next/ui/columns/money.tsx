@@ -5,7 +5,7 @@ import { cmp } from '../../base/dec.ts';
 import { toIdeaPage } from '../../base/lab-of.ts';
 import type { Change, Dec, Range } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
-import { inCents } from '../../base/total.ts';
+import { gapLine, inCents } from '../../base/total.ts';
 import { Moves } from './below.tsx';
 import { PASTE, ends, looksUpNames, staysHome } from './can.ts';
 import { MadeOf } from './home.tsx';
@@ -16,6 +16,7 @@ import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
 import { useMadeInADay } from '../glass/reach.ts';
 import { NOT_SAID, useByName, useLeaves } from './leaves.ts';
+import { BecauseOf } from './because.tsx';
 import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
 import {
   Face,
@@ -163,7 +164,7 @@ export function Everything(): JSX.Element {
         ?.filter((g) => !g.aside)
         .map((g) => (
           <Words key={g.id} warn>
-            {g.words}
+            {gapLine(g)}
           </Words>
         ))}
       <Row id="add" to={{ k: 'add' }} face={<Sign of="in" />} name="Add money" />
@@ -275,6 +276,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         {byName && may.amount !== null && cmp(may.amount, '0') <= 0 ? null : (
           <Fact name={may.label} b={may.amount === null ? NOT_SAID : cash(may.amount)} />
         )}
+        <BecauseOf of={p.because} />
         {byName ? (
           <>
             <Fact name="Can be paid by name now, free" b={cash(byName.amount)} />
