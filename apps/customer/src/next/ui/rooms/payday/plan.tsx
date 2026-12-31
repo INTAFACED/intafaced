@@ -1,4 +1,4 @@
-import { Fragment, useImperativeHandle, useRef, useState, type JSX } from 'react';
+import { Fragment, useImperativeHandle, useRef, useState, type JSX, type ReactNode } from 'react';
 import { clockTime } from '../../../../shared/time.ts';
 import { cmp, isDec, sub } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
@@ -233,8 +233,13 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
       <Spread free={free} bills={plan.bills} />
       {spend && plug.money ? (
         <>
-          {pending && ready ? <Ready spend={spend} key={pending.moveKey} moveKey={pending.moveKey} amount={pending.amount} /> : null}
-          {pending && rule ? <SkipWeek key={'skip:' + pending.moveKey} week={pending} rule={rule} /> : null}
+          {pending && rule && ready ? (
+            <Ready spend={spend} key={pending.moveKey} moveKey={pending.moveKey} amount={pending.amount}>
+              <SkipWeek week={pending} rule={rule} />
+            </Ready>
+          ) : pending && rule ? (
+            <SkipWeek key={'skip:' + pending.moveKey} week={pending} rule={rule} />
+          ) : null}
         </>
       ) : null}
       {plan.paydayUnread && wallets ? <div className="pd-check">{wallets}</div> : null}
@@ -524,10 +529,13 @@ function Ready({
   moveKey,
   amount,
   spend,
+  children,
 }: {
   moveKey: string;
   amount: string;
   spend: NonNullable<ReturnType<typeof paydayLimit>>;
+  /** What else can be done with this week. */
+  children: ReactNode;
 }): JSX.Element {
   const plug = usePlug();
   const trading = useLive(spend.trading);
@@ -591,7 +599,7 @@ function Ready({
   return (
     <div className="pd-check pd-ready">
       <Row name="This week’s payday" when={<Sign of="in" />} amount={amount}>
-        <p>Including fees. It moves from trading to Spending once you say yes.</p>
+        {review || sent ? null : <p>Including fees. It moves from trading to Spending once you say yes.</p>}
         {usable && selected !== null && cmp(selected, amount) < 0 && !sent ? (
           <p>
             Review <Money n={selected} /> now. The other <Money n={sub(amount, selected)} /> stays in trading. This closes the week.
@@ -610,9 +618,9 @@ function Ready({
         <p role="status">{shown}</p>
         {!usable && !sent ? <p>{(trading.is === 'known' && trading.value?.words) || 'Check what can safely leave trading now.'}</p> : null}
       </Row>
-      {!sent && (usable || review) ? (
+      {!sent ? (
         <div className="pd-do">
-          {review ? back : null}
+          {review ? back : children}
           {usable ? (
             <button type="button" className="press" disabled={busy} onClick={() => void act()}>
               {busy ? 'Checking…' : review ? 'Move to Spending' : 'Review payday'}

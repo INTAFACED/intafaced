@@ -39,7 +39,7 @@
   max-height: none;
   overflow: visible;
   box-shadow: none;
-  padding: 14px 4px 4px;
+  padding: 2px 16px 6px;
   background: transparent;
   backdrop-filter: none;
 }
@@ -262,20 +262,11 @@ dialog.pd-sheet {
     font-style: normal;
     color: var(--w3);
   }
-  & small {
-    font-size: 13px;
-    letter-spacing: 0;
-    color: var(--w2);
-  }
   /* Words answer more quietly than an amount. */
   &.says {
     font-size: 16px;
     letter-spacing: -0.01em;
     color: var(--w2);
-  }
-  &.short,
-  &.short small {
-    color: var(--warn);
   }
 }
 .pd-inline {
@@ -294,11 +285,6 @@ dialog.pd-sheet {
   & .pd-big {
     font-size: 18px;
     line-height: 26px;
-    & small {
-      display: block;
-      font-size: 12px;
-      line-height: 14px;
-    }
   }
 }
 .pd-spread {
@@ -392,12 +378,26 @@ dialog.pd-sheet {
   --bf: 11.5px;
   --bp: 10px;
 }
+.pd-inline .pd-opens > summary {
+  gap: 0 10px;
+}
 .pd-inline .pd-row {
   grid-template-columns: var(--pd-day) minmax(0, 1fr) auto;
   gap: 0 10px;
+  /* The press stands under the amount, beside the words. Two of them take a line of their own. */
+  & > :is(.pd-when, .pd-what) {
+    grid-row: 1 / span 2;
+  }
   & > .pd-act {
-    grid-column: 2 / -1;
-    margin-top: 8px;
+    grid-column: 3;
+    justify-self: end;
+    margin-top: 6px;
+  }
+  & > .pd-act:has(> .press + .press) {
+    grid-area: 3 / 2 / auto / -1;
+  }
+  & > .pd-much {
+    text-align: right;
   }
 }
 .pd-inline .pd-sheet .pd-act .press {
@@ -436,17 +436,24 @@ dialog.pd-sheet {
     color: var(--warn);
   }
 }
-.pd-skip {
-  display: grid;
-  justify-items: end;
-  margin-top: 8px;
-  & > .press {
-    border-color: transparent;
-    color: var(--w3);
+.pd-do > .pd-skip {
+  margin-right: auto;
+}
+.pd-do:has(> .pd-skip .pd-check) {
+  flex-wrap: wrap;
+  & > .pd-skip {
+    flex: 1 0 100%;
+    order: 1;
   }
-  & > .pd-check {
-    justify-self: stretch;
-    margin: 0;
+}
+.pd-skip > .pd-check {
+  margin: 4px 0 0;
+}
+.pd-inline .pd-do > .pd-skip {
+  flex: 1;
+  margin: 0;
+  & > .press {
+    width: 100%;
   }
 }
 .pd-do {

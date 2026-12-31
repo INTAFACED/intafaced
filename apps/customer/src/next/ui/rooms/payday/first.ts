@@ -11,11 +11,10 @@ export interface Told {
   readonly words: string;
   /** Those words are a figure themselves, as 25% is. */
   readonly figure?: true;
-  /** Stands before the amount. */
-  readonly before?: string;
+  /** Its name, where the amount is another thing than the usual one. */
+  readonly name?: string;
   /** Under it. `[amount]` parts are written by the one who draws, so that hiding amounts hides them too. */
   readonly under: readonly (string | { readonly of: Dec })[];
-  readonly short?: boolean;
 }
 export const dayOf = (at: string | number): string => `${weekdayShort(at)} ${dayDate(at)}`;
 
@@ -41,7 +40,7 @@ export function comesIn(plan: PaydayPlan): Told {
   if (plan.paydayUnread) return { sum: null, words: 'Can’t be checked', under: ['Not all of your trading results can be read'] };
   const when = dayOf(rule.nextRunAt);
   if (rule.earnings === 'share') return { sum: null, words: `${rule.cap}%`, figure: true, under: [`of new wins, on ${when}`] };
-  return { sum: rule.cap, before: 'Up to ', words: '', under: [`from new wins, on ${when}`] };
+  return { sum: rule.cap, name: 'Comes in, at most', words: '', under: [`from new wins, on ${when}`] };
 }
 
 const open = (b: DueBill): boolean => b.stage === 'waiting' || b.stage === 'reserved' || b.stage === 'checking';
@@ -78,8 +77,7 @@ export function leftOver(read: Dec | null | undefined, bills: readonly DueBill[]
     asked = bills.filter((b) => b.stage === 'checking'),
     need = total(waits),
     after = sub(free, need);
-  if (cmp(after, '0') < 0)
-    return { sum: sub(need, free), before: 'Short ', words: '', under: [`in Spending, for ${named(waits)}`], short: true };
+  if (cmp(after, '0') < 0) return { sum: sub(need, free), name: 'Still missing', words: '', under: [`in Spending, for ${named(waits)}`] };
   if (asked.length)
     return { sum: after, words: '', under: [`in Spending, while ${named(asked)} ${asked.length === 1 ? 'is' : 'are'} being checked`] };
   return {

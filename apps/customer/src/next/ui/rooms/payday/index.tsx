@@ -1,5 +1,5 @@
 import { dayDate, clockTime } from '../../../../shared/time.ts';
-import { lazy, Suspense, useState, type JSX } from 'react';
+import { lazy, Suspense, useState, type JSX, type ReactNode } from 'react';
 import { useLive } from '../../../base/use-live.ts';
 import { useCovered } from '../../../base/veil.ts';
 import type { Known, Live } from '../../../plug.ts';
@@ -17,7 +17,7 @@ export function paydayLine(current: Known<PaydayPlan>, now: number): string {
   if (!current.value.weekly) return QUESTION;
   const { bills = [], moves, rule } = current.value;
   const frozen = bills.find((b) => b.stage === 'cancelling' && b.releaseFrozen);
-  if (frozen) return frozen.name + ' · stopped · reserve held until you unfreeze';
+  if (frozen) return frozen.name + ' · stopped · held until you unfreeze';
   const late = bills.find((bill) => !['cancelled', 'paid'].includes(bill.stage) && Date.parse(bill.dueAt) <= now);
   if (late) {
     if (late.pause === 'unknown') return late.name + ' · checking account';
@@ -28,8 +28,6 @@ export function paydayLine(current: Known<PaydayPlan>, now: number): string {
     if (late.leavesAt && Date.parse(late.leavesAt) > now) return late.name + ' · leaves at ' + late.leavesAt.slice(11, 16) + ' UTC';
     return late.name + ' · awaiting receipt';
   }
-  const held = bills.find((bill) => bill.stage === 'reserved');
-  if (held) return held.name + ' · ' + cash(held.amount) + ' set aside';
   if (
     moves.some(
       (m) =>
@@ -41,8 +39,10 @@ export function paydayLine(current: Known<PaydayPlan>, now: number): string {
     )
   )
     return 'Review payday';
+  const held = bills.find((bill) => bill.stage === 'reserved');
+  if (held) return held.name + ' · ' + cash(held.amount) + ' set aside';
   const waiting = bills.find((bill) => bill.stage === 'waiting' || bill.stage === 'checking');
-  if (waiting) return waiting.name + (waiting.stage === 'checking' ? ' · checking reserve' : ' · awaiting reserve');
+  if (waiting) return waiting.name + (waiting.stage === 'checking' ? ' · being checked' : ' · not set aside yet');
   return QUESTION;
 }
 
@@ -66,7 +66,9 @@ function Now({ from }: { from: Live<PaydayPlan> }): JSX.Element {
   return <span>{useCovered(line)} ›</span>;
 }
 
-export function Payday({ inline = false }: { inline?: boolean }): JSX.Element | null {
+type Glass = (of: { className?: string; label?: string; children?: ReactNode }) => JSX.Element;
+/** `on`: the glass of the screen it stands in, so that it is a part of Money like those beside it. */
+export function Payday({ inline = false, on: On }: { inline?: boolean; on: Glass }): JSX.Element | null {
   const plug = usePlug();
   const scope = useKnown(plug.noticeScope);
   const [show, set] = useState(false);
@@ -79,20 +81,24 @@ export function Payday({ inline = false }: { inline?: boolean }): JSX.Element | 
   );
   if (inline)
     return (
-      <details className="pd-inline" onToggle={(e) => set(e.currentTarget.open)}>
-        <summary className="pd-start">{label}</summary>
-        {show ? (
-          <Suspense fallback={<span>Opening…</span>}>
-            <History key={scope} inline close={() => set(false)} />
-          </Suspense>
-        ) : null}
-      </details>
+      <On className="pd-pane" label="Pay yourself">
+        <details className="pd-inline" onToggle={(e) => set(e.currentTarget.open)}>
+          <summary className="pd-start">{label}</summary>
+          {show ? (
+            <Suspense fallback={<span>Opening…</span>}>
+              <History key={scope} inline close={() => set(false)} />
+            </Suspense>
+          ) : null}
+        </details>
+      </On>
     );
   return (
     <>
-      <button type="button" className="pd-start" aria-haspopup="dialog" onClick={() => set(true)}>
-        {label}
-      </button>
+      <On className="pd-pane">
+        <button type="button" className="pd-start" aria-haspopup="dialog" onClick={() => set(true)}>
+          {label}
+        </button>
+      </On>
       {show ? (
         <Suspense fallback={<span>Opening…</span>}>
           <History key={scope} close={() => set(false)} />

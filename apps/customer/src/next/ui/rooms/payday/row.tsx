@@ -15,8 +15,7 @@ function Big({ of }: { of: Told }): JSX.Element {
   if (of.sum === null) return <b className={of.figure ? 'pd-big' : 'pd-big says'}>{of.words}</b>;
   const [whole, cents] = text.split('.');
   return (
-    <b className={`pd-big${of.short ? ' short' : ''}`}>
-      {of.before ? <small>{of.before}</small> : null}
+    <b className="pd-big">
       {whole}
       {cents ? <i>.{cents}</i> : null}
     </b>
@@ -29,7 +28,7 @@ export function Three({ of }: { of: readonly (readonly [name: string, told: Told
     <dl className="pd-three">
       {of.map(([name, told]) => (
         <div key={name}>
-          <dt>{name}</dt>
+          <dt>{told.name ?? name}</dt>
           <dd>
             <Big of={told} />
             <span>{told.under.map((x, i) => (typeof x === 'string' ? x : <Some key={i} n={x.of} />))}</span>

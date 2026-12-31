@@ -28,6 +28,8 @@ it('shows a missed payment and a pending legacy payday for its matching wallet',
   const moves = [{ source: 'rule', status: 'prepared', moveKey: 'week', owner: 'alice', amount: '25', venueNonce: null }];
   const open = { ...value, bills: [], moves, rule };
   expect(paydayLine({ ...current, value: open }, at)).toBe('Review payday');
+  // It waits for a yes, and a bill that is set aside waits for nothing.
+  expect(paydayLine({ ...current, value: { ...open, bills: [rent] } }, at - 1)).toBe('Review payday');
   expect(paydayLine({ ...current, value: { ...open, rule: { ...rule, earningOwner: 'Bob' } } }, at)).not.toBe('Review payday');
   expect(paydayLine({ ...current, value: { ...open, bills: [{ ...rent, pause: '1' }] } }, at)).toContain('review missed payment');
 });
