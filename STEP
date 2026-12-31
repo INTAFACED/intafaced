@@ -1,8 +1,12 @@
 const edit = (v, f) => { if (Array.isArray(v)) v.forEach(x=>edit(x,f)); else if (v && typeof v==='object') { if ('made' in v && 'state' in v && v.state==='running') f(v); Object.values(v).forEach(x=>edit(x,f)); } };
 const out = [];
+const seen = {}; const grab = async (r) => { const m = r.url().match(/strategyRuns\.(list|now)/); if (m && r.status()===200) try { seen[m[0]] = {body: await r.text()}; } catch {} };
+page.on('response', grab); await page.bringToFront(); await page.goto('https://app.local-test.invalid/my/ai'); await new Promise(r=>setTimeout(r,15000)); page.off('response', grab);
+const shape = []; for (const [k,v] of Object.entries(seen)) edit(JSON.parse(v.body), (x)=>shape.push(k+' '+JSON.stringify({made:x.made,limits:x.limits,holds:x.holds,name:x.name})));
+out.push(Object.keys(seen).join(',')+' '+shape.join(' | '));
 const one_ = async (label, pg, home_, f) => {
-  const route = async (rt) => { const res = await rt.fetch(); const j = await res.json(); edit(j, f); await rt.fulfill({response:res, json:j}); };
-  await pg.bringToFront(); await pg.route(/strategyRuns\.(list|now)/, route);
+  const route = async (rt) => { const path = rt.request().url().match(/strategyRuns\.(list|now)/)[0]; const c = seen[path]; if (!c) return rt.continue(); const j = JSON.parse(c.body); edit(j, f); await rt.fulfill({status:200, contentType:'application/json', body:JSON.stringify(j)}); };
+await pg.bringToFront(); await pg.route(/strategyRuns\.(list|now)/, route);
   await pg.goto('https://app.local-test.invalid/money'); await new Promise(r=>setTimeout(r,12000));
   await home_.ask('How much can I lose?'); await new Promise(r=>setTimeout(r,4000)); await home_.snap('g-lose-'+label);
   out.push(label+': '+JSON.stringify((await pg.locator('body').innerText()).match(/[^\n]*(can lose|can’t be read|isn’t known)[^\n]*/gi)));
