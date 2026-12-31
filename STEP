@@ -1,4 +1,11 @@
-const p = page; p.setDefaultTimeout(5000); const m = () => p.locator('main').last();
-const no = m().getByRole('button', { name: /No, change the words|Change the words/ }); if (await no.count()) await no.first().click();
-await m().locator('textarea').fill('SOL 4h: short when close < 20-bar low. Stop at 10-bar high or 5% max, whichever is tighter. Target 2.5R.'); await m().getByRole('button', { name: 'Read it back to me' }).click(); await p.waitForTimeout(3000);
-print((await m().innerText()).replace(/\n+/g, ' | ').slice(0, 1600));
+const IDEAS = ["Buy SOL if price is above the 20, 50 and 200 EMA, stop 5%", "Buy SOL when price breaks the 20 day high by 1%, stop 5%", "Buy SOL when price breaks the 20 day high on double volume, stop 5%", "Buy SOL when RSI goes back above 35 after dipping below 30, stop 4%", "Buy SOL when Bollinger band width is at a 50 bar low, stop 3%", "Buy SOL when RSI is at its lowest in 30 candles, stop 3%", "Opening range breakout: buy SOL when price crosses above 150, stop 5%, fees: 0.05% per side", "Buy SOL when price crosses above 150, stop at the 10 candle low, at most 5% away, take profit at 2R"];
+const p = t.page; p.setDefaultTimeout(5000); const m = () => p.locator('main').last();
+const read = async (say) => {
+  const no = m().getByRole('button', { name: /No, change the words|Change the words/ }); if (await no.count()) { await no.first().click(); await p.waitForTimeout(250); }
+  await m().locator('textarea').fill(say); await m().getByRole('button', { name: 'Read it back to me' }).click();
+  await p.waitForFunction(() => /Yes, test this|did not|don’t|can’t|cannot|could not|not clear|does not/i.test(document.querySelector('main:last-of-type')?.innerText ?? document.body.innerText), null, { timeout: 4000 }).catch(() => {});
+  await p.waitForTimeout(300);
+  const all = await m().innerText(); const cut = all.split(/\nThe last stretch|\nEvery trade|Each trade uses/)[0];
+  print('## ' + say + ' >> ' + cut.replace(/\n+/g, ' | ').replace(/^Test an idea \| Your idea, in your own words or as Pine code \| (This is what will be tested. Is it what you meant\? \| )?/, '').split(' | Or begin')[0].slice(0, 600));
+};
+for (const s of IDEAS) await read(s).catch((e) => print('## ' + s + ' ERR ' + e.message.slice(0, 200)));
