@@ -1,5 +1,13 @@
-const p = await home('phone');
-const pg = p.page || page;
-await pg.waitForTimeout(8000);
-await p.snap('phone-home');
-return {text:(await pg.locator('body').innerText()).slice(0,900), sliders: await pg.locator('[role=slider]:visible, input[type=range]:visible').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label'))), inputs: await pg.locator('input:visible,[role=combobox]:visible').evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.placeholder)), url: pg.url().replace(/^https?:\/\/[^/]+/,''), keys:Object.keys(p)};
+const p = await home('phone'); const pg=p.page;
+await pg.waitForTimeout(3000);
+const s = pg.locator('[aria-label="The time, or a move of every price"]:visible').first();
+const bb = await s.boundingBox();
+const all = pg.getByText('all prices').first(); const ab = await all.boundingBox();
+const out={bb,ab};
+const y = ab.y+ab.height/2;
+await pg.mouse.move(ab.x+ab.width/2, y); await pg.mouse.down(); await pg.mouse.move(ab.x-110, y, {steps:12}); await pg.waitForTimeout(1500);
+await p.snap('phone-fall-drag');
+out.held=(await pg.locator('body').innerText()).slice(0,500);
+await pg.mouse.up(); await pg.waitForTimeout(1000);
+out.after=(await pg.locator('body').innerText()).slice(0,500);
+return out;
