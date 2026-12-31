@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { expect, test } from 'vitest';
 import type { VenueFill, VenueFundingPayment } from '../../features/trade/venue-api';
 import { walked } from '../live/trades-of.ts';
@@ -80,14 +81,19 @@ test('what nobody can say has no figure', () => {
 
 // Catches: a trade of today missing from "Today" west of London, where the lent account only says the UTC day it closed on.
 test('a period begins on the person’s own clock, or with a UTC day where only that is known', () => {
-  const [now, zone] = [Date.UTC(2027, 0, 1, 12), process.env.TZ];
-  try {
-    process.env.TZ = 'America/New_York';
-    const own = (['Today', '7d', 'This month', 'This year'] as const).map((one) => new Date(periodStart(one, now)).toISOString());
-    expect(own).toEqual(['2027-01-01T05:00:00.000Z', '2026-12-25T12:00:00.000Z', '2027-01-01T05:00:00.000Z', '2027-01-01T05:00:00.000Z']);
-    for (const one of ['Today', 'This month', 'This year'] as const) expect(periodStart(one, now, true)).toBe(Date.UTC(2027, 0, 1));
-    expect(periodStart('7d', now, true)).toBe(Date.UTC(2026, 11, 25));
-  } finally {
-    process.env.TZ = zone;
-  }
+  const now = Date.UTC(2027, 0, 1, 12);
+  // A process of its own: the clock of a running one can't be moved in every test pool.
+  const asks = `import { periodStart } from ${JSON.stringify(import.meta.resolve('./trade-results.ts'))};
+    const all = (utc) => ['Today', '7d', 'This month', 'This year'].map((one) => new Date(periodStart(one, ${now}, utc)).toISOString());
+    console.log(JSON.stringify([all(false), all(true)]));`;
+  const said = execFileSync(process.execPath, ['--input-type=module', '-e', asks], {
+    env: { ...process.env, TZ: 'America/New_York', NODE_NO_WARNINGS: '1' },
+    encoding: 'utf8',
+  });
+  const [year, week] = ['2027-01-01T05:00:00.000Z', '2026-12-25T12:00:00.000Z'];
+  const utc = '2027-01-01T00:00:00.000Z';
+  expect(JSON.parse(said)).toEqual([
+    [year, week, year, year],
+    [utc, '2026-12-25T00:00:00.000Z', utc, utc],
+  ]);
 });

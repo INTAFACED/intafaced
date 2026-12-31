@@ -128,6 +128,7 @@ const STATE: Readonly<Record<Exclude<ChannelState, 'always'>, readonly [Telling[
   on: ['on', 'Reaches you.'],
 };
 const WAYS = ['email', 'push', 'sms'] as const;
+const PUSHED: ReadonlySet<CategoryId> = new Set(['orders', 'price_alerts']);
 export const cellOf = (way: Way): CategoryPrefRow['channel'] | null => (way === 'app' ? 'in_app' : way === 'telegram' ? null : way);
 
 export function tellingOf(
@@ -161,9 +162,9 @@ export function tellingOf(
     about: (Object.keys(ABOUT) as CategoryId[]).flatMap((id) => {
       const mine = t.rows.filter((r) => r.category === id);
       if (!mine.length) return [];
-      // Push carries only urgent closed-app trade warnings (controlled by "Alerts on this device"), never per-category notices.
-      const can = (['app', 'email', 'sms'] as const).filter(
-        (way) => reach.has(way) && mine.some((r) => r.channel === cellOf(way) && r.configured),
+      // A device hears of these two. A trade in danger comes there always, and everything else never (`PHONE_KINDS` in svc-notify).
+      const can = (['app', 'email', 'push', 'sms'] as const).filter(
+        (way) => reach.has(way) && (way !== 'push' || PUSHED.has(id)) && mine.some((r) => r.channel === cellOf(way) && r.configured),
       );
       return [
         {
