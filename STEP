@@ -1,5 +1,2 @@
 globalThis.P = print;
-const r = N.page, n0 = signs.length; const K = keys.get(O.address.toLowerCase()), bad='0x'+'bad0'.repeat(10);
-print('THIEF now', await thief(K, bad, 0.01));
-await mine(O.page); print('OLD PHONE meanwhile', await say(O.page, 700)); await O.snap('13-someone-takes');
-await r.waitForTimeout(Math.max(0, 95000 - 0)); await r.reload(); await r.waitForTimeout(8000); if (!(await r.locator('.k-set').count())) await mine(r); print('6', r.url(), await say(r, 1100)); print(await k(r).locator('button').allInnerTexts()); await N.snap('6-ready');
+const r = N.page; await r.goto(U+'/uc/account'); await r.waitForTimeout(7000); print((await r.locator('body').innerText()).match(/Your account \/?[\s\S]*|$/)[0].slice(-1600).replace(/\n+/g,' / ')); print(await btns(r)); await N.snap('7-account');
