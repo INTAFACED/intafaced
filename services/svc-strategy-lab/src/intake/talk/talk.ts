@@ -583,7 +583,7 @@ class Talk extends Phrases {
       ) ??
       this.take(`(?:initial|starting) (?:account|cash|money)(?: :| =| of| is)? ${USD}`) ??
       this.take(
-        `(?:(?:with|from|on|i have|have)(?: a| an)? )?${USD} (?:account|to start|to play with|to trade(?: with)?|(?:starting|initial)(?: account| cash| money)?)`,
+        `(?:(?:with|from|on|i have|have)(?: a| an)? )?${USD} (?:(?:trading )?account|to start|to play with|to trade(?: with)?|(?:starting|initial)(?: account| cash| money)?)`,
       ) ??
       this.take(
         `(?:(?:the|my|with|a|an|total|trading) )*(?:account|budget|savings|cash)(?: (?:size|value|balance|account|of|is|has|:|=))* ${USD}${ENDS}`,
@@ -603,7 +603,7 @@ class Talk extends Phrases {
   }
   private sizes(): boolean {
     const MONEY =
-      '(?:account account|\\d+ usd account|account|money|cash|savings|total|net worth|position size|total account|trading account|account value|account money|stake|budget|pot)';
+      '(?:account account|\\d+(?:\\.\\d+)? usd (?:(?:million|mil|billion) )?(?:trading )?account|account|money|cash|savings|total|net worth|position size|total account|trading account|account value|account money|stake|budget|pot)';
     const risk =
       this.take(
         `(?:(?:i|we|only|with|and|a|to|want|would|normally|always|use|size|sized|position|so|that|for|max) )*(?:risk|risking|risks|risked)(?: (?:of|is|only|about|=|:|no more than|just|max|at most|exactly|size|a))* <n> %(?: (?:of|my|the|a) )*(?: ?(?:of |my |the |a |total )*${MONEY})?(?: (?:per|on each|on every|each|every|a|on the|for each|for every) (?:trade|position|idea|time|entry|shot|setup))?`,
@@ -2406,7 +2406,9 @@ const inFull = (n: string, of: string): string =>
   formatAmount(mul(parseAmount(n), parseAmount(of === 'billion' ? '1000000000' : '1000000')));
 /** "Risk 1% of a $15k account" names what the test begins with in passing. */
 function withAccount(s: string, said: Said): Said {
-  const named = [...s.matchAll(/\b(\d+(?:\.\d+)?) usd (?=(?:\w+ )?account\b)/g)].map(([, n = '']) => n);
+  const named = [...s.matchAll(/\b(\d+(?:\.\d+)?) usd (?:(million|mil|billion) )?(?=(?:\w+ )?account\b)/g)].map(([, n = '', of]) =>
+    of ? inFull(n, of) : n,
+  );
   const [startMoney, another] = new Set([...(said.startMoney === undefined ? [] : [said.startMoney]), ...named]);
   if (startMoney === undefined) return said;
   if (another !== undefined)

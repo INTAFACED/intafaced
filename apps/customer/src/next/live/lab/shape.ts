@@ -121,12 +121,12 @@ export const losersOf = (all: readonly { readonly ideaId: string; readonly name:
   });
 
 /** The lab borrows nothing, so with this size no trade would ever happen, and the try would be spent on nothing. */
-function tooLargeIn({ strategy: { size }, startMoney = START }: DraftReply): string | null {
+function tooLargeIn({ strategy: { size }, startMoney = START }: DraftReply, isPine: boolean): string | null {
   if (!('usd' in size) || compare(dec(size.usd)!, dec(startMoney)!) <= 0) return null;
   const each = asNamed(size.usd);
-  return `Each trade is ${each} and the test begins with ${asNamed(startMoney)}, so nothing could ever be bought. Make each trade smaller, or say what it begins with, as “start with ${each}”.`;
+  return `Each trade is ${each} and the test begins with ${asNamed(startMoney)}, so nothing could ever be bought. Make each trade smaller, or ${isPine ? 'set initial_capital in strategy(…) to as much' : `say what it begins with, as “start with ${each}”`}.`;
 }
-export const draftOf = (d: DraftReply, rates: LabRates | null, days: Days | null, cannot: string | null): LabDraft => ({
+export const draftOf = (d: DraftReply, rates: LabRates | null, days: Days | null, cannot: string | null, isPine = false): LabDraft => ({
   id: d.draftId,
   name: d.strategy.name,
   coin: d.strategy.coin,
@@ -141,7 +141,7 @@ export const draftOf = (d: DraftReply, rates: LabRates | null, days: Days | null
   isMoneyNamed: d.startMoney !== undefined,
   from: days && at(days.from),
   until: days ? at(days.to) : Date.now(),
-  cannot: cannot ?? tooLargeIn(d),
+  cannot: cannot ?? tooLargeIn(d, isPine),
 });
 
 // ---- ideas and tests

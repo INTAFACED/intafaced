@@ -680,4 +680,5 @@ it('tests with the money somebody named, every time', async () => {
     path === '/v1/drafts' ? { ok: true, data: { ...draft, strategy: { ...STRATEGY, size: { usd: '10000' } } } } : undefined,
   );
   expect(await large.lab.read(SAID)).toMatchObject({ value: { cannot: expect.stringContaining('“start with $10,000”') } });
+  expect(await large.lab.read({ ...SAID, by: 'pine' })).toMatchObject({ value: { cannot: expect.stringContaining('initial_capital') } });
 });

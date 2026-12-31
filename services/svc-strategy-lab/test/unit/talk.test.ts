@@ -267,6 +267,10 @@ describe('a sentence read wrongly is worse than one not read', () => {
       startMoney: '15000',
       strategy: { size: { percentOfMoney: '25' } },
     });
+    // Once as itself and once in passing: it is one amount, and never the 2 before its "million".
+    expect(words(idea + ' I have a $2 million account.')).toMatchObject({ startMoney: '2000000' });
+    expect(words(idea + ' Risk 1% of a $1.5 million account.')).toMatchObject({ startMoney: '1500000' });
+    expect(() => words('Buy BTC when RSI is below 30, sell when I have $500. Stop 4%.')).toThrow();
     expect(words(idea)).not.toHaveProperty('startMoney');
     expect(words(`${idea} Use $500 per trade.`)).not.toHaveProperty('startMoney');
   });

@@ -643,7 +643,9 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
         // Pine brings a name of its own.
         name = by === 'words' ? nameOf(text) : undefined;
       const kept = await readIn(user, { from: by, text, ...(name ? { name } : {}), ...(said ? { settings: said } : {}) }, stop);
-      return kept.ok ? { ok: true, value: draftOf(kept.value.draft, kept.value.rates, kept.value.days, cannot(kept.value)) } : kept;
+      return kept.ok
+        ? { ok: true, value: draftOf(kept.value.draft, kept.value.rates, kept.value.days, cannot(kept.value), by === 'pine') }
+        : kept;
     },
     async confirm(id, how = {}) {
       const user = userId.read(),
