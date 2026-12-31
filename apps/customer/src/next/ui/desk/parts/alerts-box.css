@@ -105,10 +105,10 @@
   padding: 6px 8px;
   color: var(--soft);
   border-bottom: 1px solid var(--line);
-  & .tell {
+  & .tellme {
     --tell-h: 24px;
   }
-  & .tell :is(p, button) {
+  & .tellme :is(p, button) {
     font-size: var(--body);
   }
 }

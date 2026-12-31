@@ -166,10 +166,10 @@ describe('being asked for a way to be told with the app closed', () => {
     );
   };
   const later = (ms = 1_000): Promise<unknown> => act(async () => vi.advanceTimersByTimeAsync(ms));
-  const bar = (): string | null => host.querySelector('.tell-bar')?.textContent ?? null;
-  const press = async (text: string, where = '.tell'): Promise<void> => {
+  const bar = (): string | null => host.querySelector('.tellme-bar')?.textContent ?? null;
+  const press = async (text: string, where = '.tellme'): Promise<void> => {
     const found = [...host.querySelectorAll<HTMLButtonElement>(`${where} button`)].find((b) => b.textContent === text);
-    if (!found) throw new Error(`"${text}" isn’t there: ${host.querySelector('.tell')?.textContent}`);
+    if (!found) throw new Error(`"${text}" isn’t there: ${host.querySelector('.tellme')?.textContent}`);
     await act(async () => found.click());
     await later(0);
   };
@@ -183,7 +183,7 @@ describe('being asked for a way to be told with the app closed', () => {
     await act(async () => one.trade(false));
     expect(bar()).toBeNull();
     await act(async () => one.trade(true));
-    expect(bar()).toContain('Shall we tell you on this PC when your stop sells');
+    expect(bar()).toContain('Shall we tell you on this PC when your stop closes the trade');
     expect(one.asks()).toBe(1);
   });
 
@@ -242,7 +242,7 @@ describe('being asked for a way to be told with the app closed', () => {
     answer = { result: 'refused', code: 'push_needs_code', words: 'Type it.' } as Answer;
     await press('Try again');
     expect(bar()).toContain('Our message hasn’t come yet');
-    const input = host.querySelector<HTMLInputElement>('.tell-bar input')!;
+    const input = host.querySelector<HTMLInputElement>('.tellme-bar input')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '123456');
       input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -277,10 +277,10 @@ describe('being asked for a way to be told with the app closed', () => {
     await act(async () => one.alert('a'));
     await later();
     expect(bar()).toBeNull();
-    expect(host.querySelector('.tell')?.textContent).toContain('Shall we tell you on this phone?');
+    expect(host.querySelector('.tellme')?.textContent).toContain('Shall we tell you on this phone?');
     expect(one.asks()).toBe(1);
     await press('Not now');
-    expect(host.querySelector('.tell')?.textContent).toBe('Tell me on this phone');
+    expect(host.querySelector('.tellme')?.textContent).toBe('Tell me on this phone');
   });
 
   it('asks where nothing can be sent, or it reaches them already, nothing at all', async () => {
@@ -316,7 +316,7 @@ describe('being asked for a way to be told with the app closed', () => {
     await press('Yes, tell me');
     expect(asked).not.toHaveBeenCalled();
     expect(bar()).toMatch(/Press Share.*Press Add to Home Screen.*We keep your place/s);
-    expect(host.querySelectorAll('.tell-bar li svg')).toHaveLength(2);
+    expect(host.querySelectorAll('.tellme-bar li svg')).toHaveLength(2);
     expect(one.place()).toMatchObject({ to: { room: 'coin', part: 'ETH' } });
     const kept = one.place();
     await press('Got it');

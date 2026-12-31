@@ -10,6 +10,7 @@ import type { Visit } from '../../base/house.ts';
 import { tellHere, type Moment } from '../../base/tell-here.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Known, Live, MarketId, Plug } from '../../plug.ts';
+import { PUSH_NEEDS_CODE } from '../../plug/person.ts';
 import type { Answer, Telling } from '../../plug/person.ts';
 import { allowOf, askOf, asksAgain, canOf, deviceOf, kindOf, onHomeScreen, placeStands, unseenOf, type Can, type Place } from './offer.ts';
 import './tell-here.css';
@@ -79,7 +80,7 @@ function Offer({
       to(
         answer.result === 'done'
           ? { is: 'sent' }
-          : answer.result === 'refused' && answer.code === 'push_needs_code'
+          : answer.result === 'refused' && answer.code === PUSH_NEEDS_CODE
             ? { is: 'late' }
             : { is: 'no', words: 'words' in answer ? answer.words : 'No answer. Try again.' },
       ),
@@ -218,7 +219,7 @@ function Offer({
             value={code}
             onChange={(e) => type(e.target.value)}
           />
-          <button type="submit" className="tell-go" disabled={code.trim().length < 6}>
+          <button type="submit" className="tellme-go" disabled={code.trim().length < 6}>
             It came
           </button>
         </form>
@@ -235,19 +236,19 @@ function Offer({
 }
 function Said({ words, children, ask, good }: { words?: string; children?: ReactNode; ask?: boolean; good?: boolean }): JSX.Element {
   return (
-    <div className="tell-said">
+    <div className="tellme-said">
       {words ? (
         <p role="status">
           {ask || good ? <Icon of="bell" /> : null}
           <span>{words}</span>
         </p>
       ) : null}
-      {children ? <div className="tell-do">{children}</div> : null}
+      {children ? <div className="tellme-do">{children}</div> : null}
     </div>
   );
 }
 const Go = ({ press, children }: { press(): void; children: ReactNode }): JSX.Element => (
-  <button type="button" className="tell-go" onClick={press}>
+  <button type="button" className="tellme-go" onClick={press}>
     {children}
   </button>
 );
@@ -277,7 +278,7 @@ export function TellInside({ plug, market = null, small = false }: TellInsidePro
     asks?.set((told(asks.read()) ?? 0) + 1);
   }, [asks, can, first]);
   return (
-    <div className="tell">
+    <div className="tellme">
       <Offer
         key={turn}
         plug={plug}
@@ -400,7 +401,7 @@ export default function TellHost({ plug, go }: { plug: Plug; go(to: Visit): void
   }, [plug, go]);
 
   return now ? (
-    <aside className="tell tell-bar" aria-label="Being told with the app closed">
+    <aside className="tellme tellme-bar" aria-label="Being told with the app closed">
       <Offer key={now.moment} plug={plug} moment={now.moment} market={now.market} first inside={false} over={() => show(null)} />
     </aside>
   ) : null;

@@ -78,7 +78,7 @@ export function askOf(moment: Moment, { name }: Device, inside = false): string 
   if (moment === 'alert') return `This alert rings only while the app is open. ${ask}?`;
   if (moment === 'home') return `You are on your home screen now. ${ask}?`;
   const of = {
-    trade: 'when your stop sells or your trade gets into danger',
+    trade: 'when your stop closes the trade or it gets into danger',
     wait: 'about your order',
     danger: 'if this trade gets into danger',
   }[moment];

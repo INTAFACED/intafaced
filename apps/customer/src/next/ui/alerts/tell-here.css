@@ -1,12 +1,12 @@
 /* The question whether we may tell somebody on this device: inside the card where an alert was set, and as a small bar at the foot of the page. */
-.tell {
+.tellme {
   --tell-h: 32px;
   --tell-line: color-mix(in srgb, currentColor 20%, transparent);
   min-width: 0;
   &:empty {
     display: none;
   }
-  & .tell-said {
+  & .tellme-said {
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -33,13 +33,13 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  & .tell-do {
+  & .tellme-do {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }
-  & .tell-do > p {
+  & .tellme-do > p {
     width: 100%;
     opacity: 0.8;
   }
@@ -88,7 +88,7 @@
   & button:hover {
     background: color-mix(in srgb, currentColor 10%, transparent);
   }
-  & .tell-go {
+  & .tellme-go {
     --tell-line: color-mix(in srgb, currentColor 62%, transparent);
     background: color-mix(in srgb, currentColor 11%, transparent);
   }
@@ -111,14 +111,14 @@
   }
 }
 /* On a page that a thumb uses. */
-:is(.ph, .ph ~ .tell) {
+:is(.ph, .ph ~ .tellme) {
   --tell-thumb: 40px;
 }
-.ph .tell,
-.ph ~ .tell {
+.ph .tellme,
+.ph ~ .tellme {
   --tell-h: var(--tell-thumb);
 }
-.tell-bar {
+.tellme-bar {
   position: fixed;
   z-index: 1;
   left: 50%;
@@ -150,12 +150,12 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tell-bar {
+  .tellme-bar {
     animation: none;
   }
 }
 /* On the phone it stands over the bar with the rooms, and the finger that holds the phone reaches it. */
-.ph ~ .tell-bar {
+.ph ~ .tellme-bar {
   left: 12px;
   right: 12px;
   bottom: calc(max(10px, calc(env(safe-area-inset-bottom, 0px) - 8px)) + 76px);
@@ -171,8 +171,8 @@
   }
 }
 /* A sheet, a stage or a card that asks for a yes goes first: it waits until they are back on the page. */
-.ph:has(> .scene.back) ~ .tell-bar,
-.glass.staged:not([style*='none']) ~ .tell-bar,
-.summit:not([style*='none']):has(> .workArea[inert]) ~ .tell-bar {
+.ph:has(> .scene.back) ~ .tellme-bar,
+.glass.staged:not([style*='none']) ~ .tellme-bar,
+.summit:not([style*='none']):has(> .workArea[inert]) ~ .tellme-bar {
   visibility: hidden;
 }
