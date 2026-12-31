@@ -1,24 +1,6 @@
-globalThis.starts = [];
-page.on('request', (r) => { const u = r.url(); if (/strategyRuns\.(stop|bringBack|start)\b/.test(u)) starts.push([r.method(), u.split('/').pop().split('?')[0]]); });
-const L = /assistant\.list(\?|$)/;
-globalThis.L = L;
-await page.route(L, (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
-await page.goto(new URL('/my/ai', page.url()).href);
-await page.waitForTimeout(8000);
-await t.snap('ai-unread');
-const before = (await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(60, 900);
+starts = [];
 await page.unroute(L);
-await page.goto(new URL('/my/ai', page.url()).href);
-await page.waitForTimeout(9000);
-// From here nobody can read the jobs: the yes to disconnect goes through, the list does not.
-await page.route(L, (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
-await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
-await page.waitForTimeout(4000);
-const again = page.getByRole('button', { name: /disconnect/i });
-if (await again.count()) await again.last().click().catch(() => {});
-await page.waitForTimeout(4000);
-await page.goto(new URL('/lab', page.url()).href);
-await page.waitForTimeout(20000);
-await t.snap('lab-unknown');
+await page.waitForTimeout(40000);
+await t.snap('lab-ended');
 const m = (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
-return before + '\n---\n' + m.slice(m.indexOf('Trading by itself'), m.indexOf('Trading by itself') + 500) + '\nSENT ' + JSON.stringify(starts) + '\nstatus: ' + await ai('status').then(s=>s.slice(0,400));
+return m.slice(60, 1800) + '\nSENT ' + JSON.stringify(starts) + '\nBUTTONS ' + (await page.locator('main button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,50)).filter(Boolean).slice(-10).join(' / ') + ' @ ' + new URL(page.url()).pathname;
