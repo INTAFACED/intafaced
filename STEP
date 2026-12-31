@@ -1,17 +1,18 @@
-const fail = route => route.fulfill({status:503, contentType:'application/json', body:'{}'});
-await page.route('**/strategyRuns.list*', fail);
+let n={list:0,together:0};
+const fail = route => { n.list++; return route.fulfill({status:503, contentType:'application/json', body:'{}'}); };
+await page.context().route(u=>/strategyRuns\.list|\/api\/v1\/together/.test(u.href), route=>{ const u=route.request().url(); if(/together/.test(u)){n.together++; return route.abort();} return fail(route); });
 const out={};
 await page.goto(new URL('/home', page.url()).href);
-await page.waitForTimeout(14000);
-await t.snap('unknown-home');
-out.home=(await page.locator('body').innerText()).slice(0,800);
+await page.waitForTimeout(16000);
+out.n=n;
+out.home=(await page.locator('body').innerText()).match(/[^\n]*(falls|idea|Ideas|read|known|exchange)[^\n]*/g);
+await t.snap('unknown2-home');
 const box = page.getByRole('combobox',{name:'Search or say what to do'});
 for (const q of ['what if everything falls 10%','what if ETH falls 10%']) {
   await box.click(); await box.fill(q); await page.waitForTimeout(3500);
-  await t.snap('unknown-ask-'+q.replace(/[^a-z0-9]+/gi,'-'));
+  await t.snap('unknown2-ask-'+q.replace(/[^a-z0-9]+/gi,'-'));
   out[q]=(await page.locator('body').innerText()).match(/[^\n]*(falls|idea|Ideas|read|known)[^\n]*/g);
   await box.fill(''); await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
   const b=page.getByRole('button',{name:'Back to now'}); if (await b.count()) await b.click();
 }
-await page.unroute('**/strategyRuns.list*');
 return out;
