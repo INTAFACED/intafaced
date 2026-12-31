@@ -8,14 +8,16 @@ const safe=s=>s.replace(/\b0x[\da-f]+/gi,'[address]').replace(/[\w.-]+@[\w.-]+/g
 const txt=async p=>safe(await p.locator('body').innerText({timeout:5000})).replace(/\n+/g,' | ');
 const show=async(p,n=1100)=>print((await txt(p)).slice(0,n));
 const B=page,S=W.seller?.page;
-print('revision',kit.here.sha.slice(0,12))
-await go(B,'/my/card');await show(B,650);
-if(await btn(B,'Get this card').isVisible()){await tap(B,'Get this card');await wait(2100);await show(B,690)}
-await go(B,'/money');await show(B,1050)
-const box=B.getByRole('region',{name:'Move, send, add',exact:true})
-if(await box.count())print('move',safe(await box.innerText()).slice(0,400))
-t.step='shop'
-W.seller=await kit.another('laptop','shop');
-await go(W.seller.page,'/my/till');await show(W.seller.page,720)
+await go(B,'/money')
+const region=B.getByRole('region',{name:'Move, send, add',exact:true})
+const place=(side,name)=>B.getByRole('radiogroup',{name:side,exact:true}).getByRole('radio',{name,exact:true})
+await B.getByRole('tab',{name:/^(Move|Withdraw)$/}).click({timeout:6000})
+await place('From','Trading').click({timeout:6000})
+await place('To','Spending').click({timeout:6000})
+const a=region.getByRole('textbox',{name:/^Amount/});await a.fill('126.57',{timeout:5000});await a.blur();await wait(750)
+print('move',safe(await region.innerText()).slice(0,490))
+await tap(region,/^Review/)
+print('review',safe(await region.innerText()).slice(0,590))
+if(await btn(region,/^Hold to (move|withdraw)/i).isEnabled({timeout:3000})){await tap(region,/^Hold to (move|withdraw)/i,1600);await wait(5500);print('moved',safe(await region.innerText()).slice(0,440))}
 
 } catch(e){print('Stopped at',t.step||'opening',String(e?.name||'step'),String(e?.message||'').split('\n')[0].replace(/https?:\/\/\S+/g,'[page]').slice(0,140))}
