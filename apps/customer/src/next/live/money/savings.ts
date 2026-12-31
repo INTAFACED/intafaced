@@ -33,8 +33,8 @@ const AWAY = { missing: 'unread', why: 'Your savings can’t be read right now.'
 /** Money can have gone in since their last answer, so what that said stands nowhere any more. */
 const PASSED = { ...AWAY, over: true } as const;
 const OLD_MS = 45_000;
-/** So long after it moved, the other place can still be read as it was before. */
-const LATELY_MS = 2 * 60_000;
+/** So long after it was decided, the other place can still be read as it was before: it lands within three minutes or never, and then that place is read. */
+const LATELY_MS = 4 * 60_000;
 /** Its time is when it was decided, and it can land minutes later. So whoever saw it on its way counts from when it was first seen there. */
 const seen = new Map<string, number | null>();
 function isLate({ id, state, at }: Overview['moves'][number]): boolean {
@@ -135,8 +135,8 @@ export function inSavings(get: Get): Answer<InSavings> | null {
   const unread = without === user ? null : passed ? PASSED : AWAY;
   if (!now) {
     const away = joined.away ? get(joined.away) : false;
-    // Where nobody can say whether they are down or were never here, whoever ever heard of them here is told.
-    return !hadNone || away || (away === null && last !== null) ? unread : null;
+    // Null: nobody can say whether they are down or were never here. That is told too, also on a device that never heard of them.
+    return !hadNone || away !== false ? unread : null;
   }
   if (!('value' in now)) return unread;
   if (passed) return now.is === 'known' ? LOADING : unread;

@@ -3395,11 +3395,14 @@ describe('dollars in savings', () => {
   });
   const move = (way: string, state: string, amount = '800'): Row => ({ id: `m-${way}`, way, state, amount, at: new Date().toISOString() });
   const value = <T>(one: { read(): unknown }): T => (one.read() as { value: T }).value;
-  async function opens(first: Row, dollars: string) {
+  async function opens(first: Row, dollars: string, block?: string) {
     account('0xann', 'ann', '1000');
     const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
     w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
-    w.answers.set('wallet', lies(dollars));
+    w.answers.set(
+      'wallet',
+      block ? ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount: dollars }], unread: [], block }) : lies(dollars),
+    );
     w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
     const said = w.store<unknown>(first);
     (await load('./savings')).joinsSavings({ runs: w.store(true), said } as never);
@@ -3504,6 +3507,42 @@ describe('dollars in savings', () => {
     said.set(says('800', slow('arrived')));
     expect(all()).toBe('2000');
     wallet.set(lies('200'));
+    expect(all()).toBe('2000');
+  });
+  // Catches: the same for a page that never saw it on its way, because it was opened, or looked away, until it had landed.
+  it('counts a move once that took minutes, also when it is first heard of as landed', async () => {
+    const lay = (block: string, amount: string) => ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [], block });
+    const at = (block: string, row: ReturnType<typeof says>) => ({
+      ...row,
+      value: { ...row.value, asOf: { block, at: new Date().toISOString() } },
+    });
+    const { said, all, wallet } = await opens(at('10', says('0')), '1000');
+    wallet.set(lay('10', '1000'));
+    expect(all()).toBe('2000');
+    const late = {
+      ...move('in', 'arrived'),
+      at: new Date(Date.now() - 175_000).toISOString(),
+      transaction: { hash: '0xabc', url: null, block: '20' },
+    };
+    said.set(at('20', says('800', late)));
+    expect(all()).toBe('2000');
+    wallet.set(lay('20', '200'));
+    expect(all()).toBe('2000');
+  });
+  // Catches: $800 gone, or there twice, on a page that opens while the wallet was last read before the block the move landed in.
+  it.each([
+    ['in', '1000', '800', undefined, '200'],
+    ['out', '200', '0', '2000', '1000'],
+  ])('opens right after a move %s with a sum that is right, or with none yet', async (way, before, worth, first, after) => {
+    const lay = (block: string, amount: string) => ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [], block });
+    const row = says(worth, { ...move(way, 'arrived'), transaction: { hash: '0xabc', url: null, block: '20' } });
+    const { all, wallet, money } = await opens(
+      { ...row, value: { ...row.value, asOf: { block: '21', at: new Date().toISOString() } } },
+      before,
+      '19',
+    );
+    expect(way === 'in' ? money.have.read().is : all()).toBe(first ?? 'loading');
+    wallet.set(lay('21', after));
     expect(all()).toBe('2000');
   });
   // Catches: savings that nobody can read for a minute, shown as money that is gone.
@@ -3714,7 +3753,10 @@ describe('dollars in savings', () => {
     const { gaps } = await load('./index');
     const named = () => value<Row[]>(gaps).map((one) => one.id);
     expect(named()).toContain('savings');
+    // The list of rooms can't be read, so nobody can say whether they are down or were never here.
     away.set(null);
+    expect(named()).toContain('savings');
+    away.set(false);
     expect(named()).not.toContain('savings');
   });
   // Catches: "Your savings couldn't be read" at every visit of somebody who trades from a wallet of another app, and so can't have any.
