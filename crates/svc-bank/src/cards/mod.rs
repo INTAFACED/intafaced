@@ -1,3 +1,4 @@
+mod controls;
 pub mod core;
 pub mod issuer;
 pub mod moves;
