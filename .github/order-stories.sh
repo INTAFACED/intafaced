@@ -23,7 +23,18 @@ JNYDwEN6Jl83
 PEM
 cd apps/customer
 T=src/next/live/from-wallet/order-stories.test.ts; V="node node_modules/vitest/vitest.mjs run $T --testTimeout=1200000"
-cat > "$RUNNER_TEMP/trace.py" <<'TRACEPY'
+if [ "$MACHINE" = 1 ]; then
+  (node_modules/.bin/tsc --noEmit -p . > $O/tsc.txt 2>&1; echo "tsc $?" >> $O/tsc.txt) &
+  (cd ../..; pnpm exec oxlint apps/customer/$T apps/customer/src/next/live/from-wallet/order-stories.testkit.ts > $O/lint.txt 2>&1; echo "lint $?" >> $O/lint.txt) &
+  (for S in 566933 627691 554084 1403098 1407610 205092 210658 221667 225096 2106048; do SEED=$S STORIES=1 SHORT=0 OUT=$O/2.jsonl TELL=$O/2.log $V >> $O/2.txt 2>&1; done) &
+  wait
+  (time node node_modules/vitest/vitest.mjs run $T) > $O/plain.txt 2>&1
+elif [ "$MACHINE" -le 8 ]; then
+  # the stretch where it was, as it was: three at once
+  for k in 1 2 3; do (SEED=$((3000000 + MACHINE*10000 + k*3000)) STORIES=2000 SHORT=0 OUT=$O/$k.jsonl TELL=$O/$k.log $V > $O/$k.txt 2>&1) & done; wait
+else
+  # the same stories again and again, with everything that is asked written down
+  cat > "$RUNNER_TEMP/trace.py" <<'TRACEPY'
 import sys
 p=sys.argv[1]; s=open(p).read()
 a="""    (method, params, chainId) =>
@@ -43,9 +54,9 @@ s=s.replace(c,c+"    if (process.env['TRACE'] && !(method==='GET')) log(`   ~ ${
 s=s.replace("    const asks = <T>(does: () => Promise<T>): Promise<T> => gets(page(), does);\n    return {\n","    const asks = async <T>(does: () => Promise<T>): Promise<T> => { const t0=clock.now(); const got=await gets(page(), does); if (process.env['TRACE']) log(`   ~ ${page().name} DOOR ${String(does).slice(0,70)} (asked ${((t0)/1000).toFixed(1)}) = ${JSON.stringify(got,(k,v)=>typeof v==='bigint'?String(v):v)?.slice(0,300)}`); return got; };\n    return {\n")
 open(p,'w').write(s)
 TRACEPY
-python3 "$RUNNER_TEMP/trace.py" src/next/live/from-wallet/order-stories.testkit.ts || exit 1
-sed -i 's/for (const seed of SEEDS) {/for (const seed of process.env["AGAIN"] ? Array(Number(process.env["AGAIN"])).fill(SEEDS.at(-1)) : SEEDS) {/' $T
-for k in 1 2 3 4; do (for turn in 1 2 3 4 5; do TRACE=1 AGAIN=100 SEED=1413553 STORIES=1 SHORT=0 OUT=$O/$k.jsonl TELL=$O/$k.all timeout 300 $V >> $O/$k.txt 2>&1
+  python3 "$RUNNER_TEMP/trace.py" src/next/live/from-wallet/order-stories.testkit.ts
+  sed -i 's/for (const seed of SEEDS) {/for (const seed of process.env["AGAIN"] ? Array(Number(process.env["AGAIN"])).fill(SEEDS.at(-1)) : SEEDS) {/' $T
+  for k in 1 2 3 4; do (for turn in 1 2 3 4 5; do TRACE=1 AGAIN=100 SEED=1413553 STORIES=1 SHORT=0 OUT=$O/$k.jsonl TELL=$O/$k.all timeout 300 $V >> $O/$k.txt 2>&1
   python3 - $O/$k.all $O/$k.log <<'P'
 import re,sys,os
 o=open(sys.argv[2],'a'); all_=re.split(r'(?m)^(?=story )',open(sys.argv[1]).read())
@@ -56,5 +67,6 @@ if not os.path.exists(sys.argv[2]+'.good'):
         if s.startswith('story') and '!!' not in s: open(sys.argv[2]+'.good','w').write(s); break
 P
   rm $O/$k.all; done) & done; wait
+fi
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

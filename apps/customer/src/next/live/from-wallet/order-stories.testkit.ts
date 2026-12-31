@@ -1401,9 +1401,8 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         open();
       }
     });
-  const opens = async (name: string, device: Device): Promise<Page> => {
+  const opens = (name: string, device: Device, sender: Sender): Page => {
     const user = store<string | null>('sam');
-    const sender = await load.sender();
     const made = store<ReturnType<Page['made']['read']>>(null);
     // oxlint-disable-next-line garden/no-double-cast -- the page is filled in below, before anybody sees it
     const self = {
@@ -1614,9 +1613,10 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       if (move.does === 'load anew') {
         log(`${page.name} is loaded anew`);
         closes(page);
-        const again = async (): Promise<void> => void (tabs[move.tab] = await opens(page.name, page.device));
-        if (move.for === undefined) return again();
-        return void clock.later(move.for, () => void again());
+        // Its code comes from this machine's disk, in time that no story knows. The clock stands still until it is there.
+        const sender = await load.sender();
+        const again = () => void (tabs[move.tab] = opens(page.name, page.device, sender));
+        return void (move.for === undefined ? again() : clock.later(move.for, again));
       }
       if (move.does === 'sign out') {
         const all = [...page.device.pages];
@@ -1736,7 +1736,12 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     plays,
     orders: orders_,
     async begins(): Promise<void> {
-      tabs.push(await opens('tab one', laptop), await opens('tab two', laptop), await opens('the phone', phone));
+      for (const [name, device] of [
+        ['tab one', laptop],
+        ['tab two', laptop],
+        ['the phone', phone],
+      ] as const)
+        tabs.push(opens(name, device, await load.sender()));
       beats();
       await clock.runs(4_000);
     },
