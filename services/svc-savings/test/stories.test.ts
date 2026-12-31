@@ -314,7 +314,13 @@ class Story {
   }
   /** What the network says of this person's money, while nothing changes under it. */
   private async judged(told: Told): Promise<void> {
-    this.bad(told.who, await this.alone(async () => judge.always(told, await this.sees(told.who))));
+    const compared = async (): Promise<string[]> => {
+      let seen: Overview | undefined;
+      const blockOf = ({ asOf }: Overview) => (asOf === null ? null : BigInt(asOf.block));
+      const sure = await judge.of(blockOf, async () => (seen = await this.sees(told.who)));
+      return seen === undefined ? [] : judge.always(told, seen, sure !== null);
+    };
+    this.bad(told.who, await this.alone(compared));
   }
   private async lives(): Promise<Told> {
     const who = await w.person();
@@ -433,7 +439,9 @@ class Story {
       const seen = await this.sees(who);
       // Nothing is on its way for ever: it arrives, or its time is over.
       const isMoving = seen.moves.some((move) => move.state === 'sending') || seen.state === 'starting' || seen.state === 'stopping';
-      last = isMoving ? ['something is still on its way, long after everything was calm'] : await judge.atRest(told, seen);
+      last = isMoving
+        ? [`something is still on its way, long after everything was calm: ${JSON.stringify({ ...seen, moves: seen.moves.slice(0, 4) })}`]
+        : await judge.atRest(told, seen);
       if (last.length > 0) await this.alone(() => w.chain.mine(1));
       return last.length === 0;
     };
