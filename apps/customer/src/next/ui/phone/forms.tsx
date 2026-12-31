@@ -1,4 +1,4 @@
-import { SpreadField } from '../columns/spread';
+import { SpreadField, spreadBudget } from '../columns/spread';
 /**
  * The phone's own forms. One amount, typed or picked (25, 50, 75 %, the most); a stop or a target dragged on a small chart or picked by distance;
  * what it can cost and bring right under it; and the button to the review always at the bottom, above the keyboard. Underneath they ask the
@@ -635,8 +635,8 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     m?.kind === 'perp' &&
     kind === 'now' &&
     !against &&
-    !byRisk;
-  const spread = canSpread ? schedule : null;
+    !plug.borrowed;
+  const spread = canSpread && !byRisk ? schedule : null;
   const [typed, put] = useState<string | null>(page.stop ?? null),
     /** The stop that was offered for a loss, and the price of the order it was worked out for. Nobody typed it, so it counts for that price alone. */
     [kept, keep] = useState<{ stop: string; at: Dec | null } | null>(null),
@@ -820,6 +820,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       tick(4);
       expand(false);
       keepLossTerms();
+      if (to !== 'worth') scheduleTo(null);
       count(to);
       preference.remember(to === 'worth' ? 'quote' : to);
       pick(null);
@@ -870,19 +871,6 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           means={byRisk ? (risk ? cash(risk) : null) : v?.value ? cash(v.value) : null}
           wrong={trouble?.field === 'size' && trouble.weight === 'stops' ? plain(trouble.words) : null}
         />
-        {canSpread && m && (
-          <SpreadField
-            market={m}
-            mark={mark ?? null}
-            size={v?.size ?? null}
-            value={spread}
-            change={(terms) => {
-              scheduleTo(terms);
-              if (terms) turn('stop');
-            }}
-            protectedFills={stopAt !== 'none'}
-          />
-        )}
         {by === 'worth' && usual.place && (
           <SmallerLine
             of={smaller}
@@ -900,6 +888,26 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           <button type="button" className="lossDetails" aria-expanded={details} onClick={() => expand(!details)}>
             Details
           </button>
+        )}
+        {canSpread && m && (!byLoss || details) && (
+          <SpreadField
+            market={m}
+            mark={mark ?? null}
+            size={v?.size ?? null}
+            value={spread}
+            change={(terms) => {
+              if (terms && byRisk) {
+                keepLossTerms();
+                if (!byLoss && stopAt) put(stopAt);
+                count('worth');
+                pick(null);
+                set(spreadBudget(side, v));
+              }
+              scheduleTo(terms);
+              if (terms) turn('stop');
+            }}
+            protectedFills={stopAt !== 'none'}
+          />
         )}
         <Whens
           on={kind}
