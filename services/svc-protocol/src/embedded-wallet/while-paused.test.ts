@@ -14,7 +14,6 @@ const [BEGAN, BEFORE, SINCE] = ['12:00', '11:59', '12:01'].map((at) => new Date(
 
 let pause: Pause | 'nobody can say';
 const keptBack = vi.fn(async (): Promise<'frozen' | null> => null);
-const also = vi.fn(async (): Promise<boolean> => false);
 const deps = {
   pauses: {
     paused: async () => {
@@ -25,11 +24,10 @@ const deps = {
   keeperOn: (chainId: number) => (chainId === 84_532 ? KEEPER : undefined),
   keptBack,
 };
-const asks = (act: Act, ticketAt: Date | null = SINCE) => whilePaused({ ...deps, alsoWhilePaused: also })(ME, act, ticketAt);
+const asks = (act: Act, ticketAt: Date | null = SINCE) => whilePaused(deps)(ME, act, ticketAt);
 beforeEach(() => {
   pause = { now: false, changedAt: null };
   keptBack.mockReset().mockResolvedValue(null);
-  also.mockReset().mockResolvedValue(false);
 });
 
 const abi = parseAbi([
@@ -158,20 +156,4 @@ describe('protected money', () => {
     expect(await asks(goes({ to: KEEPER, data: '0x1234', chainId: 1 }))).toBe('frozen');
     expect(keptBack).not.toHaveBeenCalled();
   });
-});
-
-it('asks about a plain transfer of the network’s coin alone whether it goes all the same', async () => {
-  pause = { now: true, changedAt: BEGAN };
-  also.mockResolvedValue(true);
-  const gift = goes({ to: SHOP, value: '0x5' });
-  expect(await asks(gift)).toBeNull();
-  expect(also).toHaveBeenLastCalledWith(ME, gift);
-  expect(await asks(goes({ data: approve(1n) }))).toBe('frozen');
-  expect(await asks({ is: 'message' })).toBe('frozen');
-  pause = 'nobody can say';
-  expect(await asks(gift)).toBe('unanswered');
-  expect(also).toHaveBeenCalledTimes(1);
-  // Nobody has said that any may.
-  pause = { now: true, changedAt: BEGAN };
-  expect(await whilePaused(deps)(ME, gift, SINCE)).toBe('frozen');
 });

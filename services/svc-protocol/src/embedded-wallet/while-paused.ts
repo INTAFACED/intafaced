@@ -52,8 +52,6 @@ export function whilePaused(deps: {
   /** The contract for protected accounts on that network. It has a rule of its own for what goes there. */
   readonly keeperOn: (chainId: number) => string | undefined;
   readonly keptBack: (userId: string, call: { chainId: number; from: string; data: string }) => Promise<Held | NotWith | null>;
-  /** Whether this very transfer of the network's own coin goes although the account is paused. Left out: none does. */
-  readonly alsoWhilePaused?: (userId: string, transfer: Transaction) => Promise<boolean>;
 }) {
   const toKeeper = (act: Transaction): boolean =>
     isNothing(act.value) && act.to.toLowerCase() === deps.keeperOn(act.chainId)?.toLowerCase();
@@ -65,8 +63,6 @@ export function whilePaused(deps: {
     if (act.is === 'transaction' && toKeeper(act)) return deps.keptBack(userId, act);
     if (takesBack(act)) return null;
     if (known === null) return 'unanswered';
-    if (!known.now) return null;
-    if (act.is !== 'transaction' || act.data !== '0x' || !deps.alsoWhilePaused) return 'frozen';
-    return (await deps.alsoWhilePaused(userId, act)) ? null : 'frozen';
+    return known.now ? 'frozen' : null;
   };
 }
