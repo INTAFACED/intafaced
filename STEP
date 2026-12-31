@@ -1,9 +1,4 @@
-await page.getByRole('button',{name:'$100',exact:true}).click();
-await page.waitForTimeout(800);
-await page.getByRole('button',{name:'$100 a day'}).click();
-await page.waitForTimeout(3000);
-await t.snap('limit-100');
-const a=(await page.locator('body').innerText()).slice(0,500);
-await page.goto('https://app.local-test.invalid/pay/8qzGjYRwmnzryl4t'); await page.waitForTimeout(6000);
-await t.snap('pay-120');
-return a+'\n=== pay\n'+(await page.locator('body').innerText()).slice(0,1500)+'\n---\n'+await kit.pressable(page)
+await page.getByRole('button',{name:'Pay with your INTAFACED account'}).click();
+await page.waitForTimeout(6000);
+await t.snap('pay-120-account');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,1500)+'\n---\n'+await kit.pressable(page)
