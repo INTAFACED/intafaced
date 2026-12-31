@@ -1,4 +1,5 @@
-t = await open('phone'); const p = t.page; const say = async (n,k=900) => { print('\n##', n, p.url().replace(/^https:..[^/]+/,''), await t.snap(n)); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-k)); };
-await kit.btn(p,'Review').first().click(); await kit.wait(2000); await say('09-review',900); print(String(await kit.pressable(p)).slice(-300));
-const L = await open('laptop'); const q = L.page; await q.goto('/my/ai'); await kit.wait(2500); print('\nAI laptop', await L.snap('20-ai')); print((await q.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1300));
-await q.goto('/home'); await kit.wait(2500); print('\nHOME laptop', await L.snap('21-home')); print((await q.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+t = await open('phone'); const p = t.page; const c = p.context();
+await p.goto('/home'); await c.clearCookies(); await p.evaluate(()=>{localStorage.clear();sessionStorage.clear()});
+const w = kit.freshTester(); globalThis.who3 = w;
+await kit.signUp(t, w); await kit.wait(2500);
+for (let i=0;i<12;i++){ const x=(await p.locator('body').innerText()).replace(/\n+/g,' | '); print(i*5+'s', /Your trades, copied here/.test(x)?'start block THERE':'start block gone', /0\.01 ETH/.test(x)?'ETH came':'no ETH', /Your money \| [^|]+/.exec(x)?.[0]??/Everything you have \| [^|]+/.exec(x)?.[0]??''); if(i===2||i===11) print(await t.snap('30-new-home-'+i)); await kit.wait(4000); }
