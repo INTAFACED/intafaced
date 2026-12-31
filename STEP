@@ -1,7 +1,10 @@
-t = await home('phone'); const p = t.page; await goAi(t, p); await p.locator('button:visible', { hasText: 'Connect another one' }).click(); await p.waitForTimeout(5000);
-await p.locator('button:visible', { hasText: /^4 hours$/ }).click(); await p.locator('button:visible', { hasText: /They match/ }).click(); await p.waitForTimeout(5000);
-const made = await globalThis.ai('test', { market: 'SOL', interval: '1h', days: 90, rule: 'sma_cross', fast: 10, slow: 30, money: '200', order: '50', stopPercent: '3' });
-await p.waitForTimeout(8000); await t.snap('g2-idea');
-const a = (await p.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).slice(0,900);
-await p.locator('button:visible', { hasText: 'Test the first 63 days' }).click(); await p.waitForTimeout(18000); await t.snap('g2-tested');
-return { made: made.ok, a, b: (await p.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).slice(0,1100) };
+const p = t.page || null; const ph = (globalThis.ph = (await home('phone'))); t = ph; const pg = ph.page; await goAi(t, pg);
+await pg.locator('button:visible', { hasText: 'Show it these figures' }).click(); await pg.waitForTimeout(3000);
+await pg.locator('button:visible', { hasText: 'Open the last 27 days' }).click(); await pg.waitForTimeout(2000);
+await pg.locator('button:visible', { hasText: 'Open them now' }).click(); await pg.waitForTimeout(15000);
+const st = await globalThis.ai('status');
+const run = await globalThis.ai('prepare_run', { maxOpen: '50', maxLeverage: '1', dailyLoss: '10', totalLoss: '30', ordersPerMinute: 5, until: new Date(Date.now() + 2*3600e3).toISOString() });
+await pg.waitForTimeout(8000);
+await pg.locator('button:visible', { hasText: 'Check it before it trades' }).click(); await pg.waitForTimeout(6000); await t.snap('g2-check');
+const b = (await pg.evaluate(() => document.body.innerText.replace(/\n+/g,' | ')));
+return { res: JSON.stringify(st.job?.results?.map(r => [r.kind, r.net, r.trades])), run: run.ok, b: b.slice(b.indexOf('After costs'), b.indexOf('What it may do')) };
