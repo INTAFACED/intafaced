@@ -45,6 +45,7 @@ import type { StrategyHaltDesk } from './quant/live-run/halts.js';
 import type { AgentDesk } from './venue/agent-desk.js';
 import { z } from 'zod';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
+import { openInterestProcedure, type OpenInterestDoors } from './venue/open-interest.js';
 import { pastPricesProcedure, type PastPriceDoors } from './venue/past-prices.js';
 import { ownBookDoors } from './own-book-doors.js';
 import { tradeRefusal } from './record-refusal.js';
@@ -233,7 +234,7 @@ export function createTradeRouter(
   tradeLimits?: VenueTradeLimits | null,
   ownAgents?: OwnAgentsDoor | null,
   venueConverts?: VenueConverts | null,
-  venues?: (ActionDoors & PastPriceDoors) | null,
+  venues?: (ActionDoors & PastPriceDoors & OpenInterestDoors) | null,
   sharedTrades?: SharedTrades | null,
   copyClosed?: ((copy: CopyClosed) => Promise<void>) | null,
   keptMonths?: KeptMonthsStore | null,
@@ -333,6 +334,7 @@ export function createTradeRouter(
         tradeRefusal,
       ),
       pastPrices: pastPricesProcedure(venues),
+      openInterest: openInterestProcedure(venues),
     }),
 
     ...ownBookDoors,

@@ -1535,6 +1535,17 @@ export interface VenuePastPrices {
   readonly close: string;
 }
 
+/** How the contracts open in one market changed since a moment, as the exchange's own notes have it. */
+export interface VenueOpenInterestChange {
+  readonly symbol: string;
+  /** What it really counts from: later than asked for where nothing older was noted. */
+  readonly since: Date;
+  /** 0.0125 is 1.25% more contracts than then, to a ten-thousandth of a percent and rounded towards zero. */
+  readonly change: Amount;
+  /** The mark price at that moment. */
+  readonly markPrice: Amount;
+}
+
 export interface VenueAssetAmount {
   readonly asset: string;
   readonly amount: Amount;
@@ -1825,6 +1836,9 @@ export interface UserVenue {
 
   /** The newest `limit` candles of each market in one answer. One that can't be read right now, or not soon, is left out: the others don't wait for it. */
   pastPrices?(symbols: readonly string[], interval: VenueCandleInterval, limit: number): Promise<AsOf<readonly VenuePastPrices[]>>;
+
+  /** Of every market over the last `hours`. One that can't be told is left out: it wasn't noted then, or its prices are away now. */
+  openInterestChanges?(hours: number): Promise<AsOf<readonly VenueOpenInterestChange[]>>;
 
   prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent, landBy?: Date): Promise<PreparedVenueAction>;
 

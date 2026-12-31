@@ -17,6 +17,8 @@ export interface Feed {
   read(): Look;
   watch(f: () => void): () => void;
 }
+/** An exchange of which nobody notes it. */
+const NEVER: NonNullable<Plug['interestSince']> = { read: () => ({ is: 'unknown', why: 'Nobody notes it.' }), watch: () => () => {} };
 /** The same markets. A new price makes a new list of the very same ones, and that is no news here. */
 function alike(a: Look['markets'], b: Look['markets']): boolean {
   if (a === b) return true;
@@ -24,20 +26,25 @@ function alike(a: Look['markets'], b: Look['markets']): boolean {
   return a.is === b.is && a.value.length === b.value.length && a.value.every((one, i) => one === b.value[i]);
 }
 
-export function feedOf(p: Pick<Plug, 'markets' | 'quotes' | 'lately'>): Feed {
+export function feedOf(p: Pick<Plug, 'markets' | 'quotes' | 'lately' | 'interestSince'>): Feed {
   const interest = new Interest(),
     lately: NonNullable<Plug['lately']> = p.lately ?? NO_DAYS,
-    sources: readonly Live<unknown>[] = [p.markets, p.quotes, lately],
+    since: NonNullable<Plug['interestSince']> = p.interestSince ?? NEVER,
+    sources: readonly Live<unknown>[] = [p.markets, p.quotes, lately, since],
     all = new Set<() => void>();
   const look = (): Look => ({ at: Date.now(), markets: p.markets.read(), quotes: p.quotes.read(), days: lately.read() });
   let now = look(),
     last = now,
+    told = since.read().is,
     fresh = false,
     behind = false,
     stop: (() => void) | null = null;
   const tick = (): void => {
     if (!fresh && !behind && Math.floor(Date.now() / HOUR) === Math.floor(last.at / HOUR)) return;
-    const next = look();
+    const next = look(),
+      change = since.read();
+    told = change.is;
+    if (change.is === 'known') interest.hear(change.value, next.at);
     last = next;
     fresh = false;
     // Noted also in a tab nobody sees: a gap there would be missing later. Prices of before are no prices of now.
@@ -50,7 +57,13 @@ export function feedOf(p: Pick<Plug, 'markets' | 'quotes' | 'lately'>): Feed {
   const heard = (): void => {
     fresh = true;
     // The first answer, other markets, and prices that stop or come back don't wait for their turn.
-    if (!alike(p.markets.read(), last.markets) || p.quotes.read().is !== last.quotes.is || lately.read().is !== last.days.is) tick();
+    if (
+      !alike(p.markets.read(), last.markets) ||
+      p.quotes.read().is !== last.quotes.is ||
+      lately.read().is !== last.days.is ||
+      since.read().is !== told
+    )
+      tick();
   };
   const start = (): (() => void) => {
     const offs = sources.map((one) => one.watch(heard)),
