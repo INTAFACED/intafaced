@@ -54,12 +54,14 @@ import {
   RunHead,
   RunSaid,
   RunTrades,
+  Unexplained,
   Start,
   StopIt,
 } from './alone/parts.tsx';
 import { useAlone, type Alone } from './alone/state.ts';
 import { useLab, useTurn, type Lab } from './state.ts';
-import { brokeWords, countOf, dollars, missedWords, numbersSaid } from './words.ts';
+import { asNamed } from '../../base/as-named.ts';
+import { brokeWords, countOf, missedWords, numbersSaid } from './words.ts';
 import { isDone, knowOf } from './alone/words.ts';
 import './lab.css';
 import './alone/alone.css';
@@ -210,6 +212,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
             more={result && result.won + result.lost > 0 ? `${result.won} of ${result.won + result.lost} made money` : null}
           >
             <RunTrades result={result} isOver={run.state === 'over'} />
+            <Unexplained result={result} />
           </Part>
           <Part name="What it did">
             <Did run={run} />
@@ -320,7 +323,7 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           {knowOf(r, rows) ? <Heeds result={r} /> : <Answer test={t} result={r} name={name} lab={lab} brief />}
           <Start alone={alone} lab={lab} test={t} result={r} phone />
         </Pane>
-        <Part name="How much its test could hurt" more={`with ${dollars(r.start)}`}>
+        <Part name="How much its test could hurt" more={`with ${asNamed(r.start)}`}>
           <Hurts result={r} />
         </Part>
       </>

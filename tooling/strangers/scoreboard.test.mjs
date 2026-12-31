@@ -278,9 +278,9 @@ describe('planted-fault scoreboard verification', () => {
     assert.equal(computeRelativePrice('not-a-price', 200), null);
   });
 
-  it('gives practice-test distinct seed histories, >=$1M 24h volume, and 1s day-lines pace while keeping live practice at 5s', async () => {
+  it('gives practice-test distinct seed histories, >=$1M 24h volume, and 1s day-lines pace, as live practice has', async () => {
     assert.equal(dayLinesPace({ LOCAL_STACK_USER_VENUE: 'practice-test' }).TRADE_VENUE_DAY_LINES_PACE_MS, '1000');
-    assert.equal(dayLinesPace({ LOCAL_STACK_USER_VENUE: 'practice' }).TRADE_VENUE_DAY_LINES_PACE_MS, '5000');
+    assert.equal(dayLinesPace({ LOCAL_STACK_USER_VENUE: 'practice' }).TRADE_VENUE_DAY_LINES_PACE_MS, '1000');
 
     const nowMs = Date.UTC(2026, 11, 26, 0, 0, 0);
     const market = testRealMarket({ now: () => nowMs });

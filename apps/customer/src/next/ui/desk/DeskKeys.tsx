@@ -1,7 +1,7 @@
 // The live shortcuts must be ready before the first key. The guide and editor load only when asked for.
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { DeskEntry } from '../../base/desk-entry';
-import { base, useFeed, usePlug, useShell, useStored, val } from './core';
+import { base, useFeed, usePlug, useShelf, useShell, useStored, val } from './core';
 import { chartInFocus } from './chart-focus';
 import { useStopMove } from './parts/StopKeys';
 import { defaults, keysOf, shortcut } from './shortcuts';
@@ -56,7 +56,19 @@ function useChartInFocus(market: string, button: RefObject<HTMLButtonElement | n
   }, [market, button]);
   return id;
 }
+/** The keys as another tab left them, at once: one that was turned off or changed there does nothing here, and the next change here keeps it. */
+function useOtherTabs() {
+  const on = useShelf('keys-enabled', true),
+    keys = useShelf('keys', defaults);
+  useEffect(() => {
+    const look = () => [on, keys].forEach((one) => (one as { look?(): unknown }).look?.());
+    look();
+    window.addEventListener('storage', look);
+    return () => window.removeEventListener('storage', look);
+  }, [on, keys]);
+}
 export function DeskKeys() {
+  useOtherTabs();
   const { market, review, popup, prepare, tell } = useShell(),
     p = usePlug(),
     positions = useFeed(p.positions);

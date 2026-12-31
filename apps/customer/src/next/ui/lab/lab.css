@@ -1043,6 +1043,14 @@
   & td.down {
     color: var(--down);
   }
+  /* What the exchange did with the trade above it: a sentence, over the whole width. */
+  & tr.forced td {
+    height: auto;
+    padding-bottom: 6px;
+    white-space: normal;
+    text-align: left;
+    color: var(--w3);
+  }
 }
 @container (max-width: 350px) {
   .glass .lab-trades :is(td, th) {

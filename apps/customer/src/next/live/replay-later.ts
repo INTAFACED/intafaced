@@ -1,16 +1,11 @@
 /** The ten minutes over again, whose file comes with the first question. Whose trades they are is known from the start. */
 import type { Known, Live, Time } from '../plug';
 import type { ReplayOwnOwner, ReplayPart } from '../plug/replay';
-import { type Later } from './later';
+import { asks, type Later } from './later';
 import { derive, type Store } from './store';
 
-const LOST = { ok: false, words: 'A part of the app didn’t load. Reload the page and try again.' } as const;
-
 export function replayLater(replay: Later<ReplayPart>, owner: Store<ReplayOwnOwner>): ReplayPart {
-  const ask = async <T>(work: (now: ReplayPart) => Promise<T>): Promise<T | typeof LOST> => {
-    const now = replay.here() ?? (await replay.get().catch(() => null));
-    return now ? work(now) : LOST;
-  };
+  const ask = asks(replay);
   return {
     ownOwner: derive((get): Known<ReplayOwnOwner> => ({ is: 'known', value: get(owner), at: 0 })),
     scenarios: () => ask((now) => now.scenarios()),

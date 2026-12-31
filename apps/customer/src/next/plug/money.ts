@@ -328,6 +328,8 @@ export interface ResultRow {
 
 /** One day (or week, or month) of what was booked: closed trades, coins sold, funding and fees. Open profit and coins still held have no day of their own. */
 export interface Day {
+  /** When present, fees and results count only known amounts. Trades and funding are independent. */
+  missingFees?: number;
   /** Midnight where the person is. */
   at: Time;
   closed: Dec;
@@ -396,6 +398,8 @@ export interface Line extends Event {
 }
 /** The sums of all lines that answer the ask, also of those not read yet. `net` = the sum of every line's `effect`. */
 export interface Sums {
+  /** Number of missing network fees in these lines. Affected figures are subtotals. */
+  missingFees?: number;
   /** Deposits, whole: what was sent is never taken off it. The same figure as `Change.deposits`. */
   in: Dec;
   /** What was sent to somebody or to another address, below zero. The same as `Change.withdrawals`. */

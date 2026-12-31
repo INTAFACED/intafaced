@@ -545,6 +545,7 @@ it('re-runs a named scan into independent charts with the saved times and studie
   expect(said()).toContain('Morning Breakouts charts [scan]');
   await asks('scan Morning Breakouts charts');
   expect(rows()[0]?.textContent).toContain('ETH 45m EMA 21');
+  expect(rows()[0]?.textContent).toMatch(/Chart 2 → ETH .*Chart 3 → SOL /);
   await enter();
   const check = (markets: string[]) => {
     const now = store.read();
@@ -657,4 +658,80 @@ it('leaves a different BTC leaders scan untouched when asking for the preset', a
   await enter();
   expect(localStorage.getItem(KEY('ann'))).toBe(original);
   expect(went).toEqual([]);
+});
+
+// Catches a watch lost when Search closes, or a fourth qualifier replacing a chart or the draft.
+it('keeps three BTC leaders in place when the next closed hour brings in a fourth', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+  try {
+    const hour = 3_600_000,
+      top = Date.UTC(2026, 11, 31, 1);
+    vi.setSystemTime(top + hour - 1500);
+    // All five prices fall. The three smallest declines lead BTC. ADA also beats BTC, but
+    // its volume is flat until the open bar closes, and even then it ranks only fourth.
+    const losses = { BTC: 6, ETH: 5, SOL: 4, LINK: 3, ADA: 5.5 };
+    const instruments = markets.read();
+    if (instruments.is !== 'known') throw Error('Expected markets');
+    const days = (length: number) =>
+      Object.fromEntries(
+        Object.entries(losses).map(([coin, loss]) => [
+          coin + '-PERP',
+          Array.from({ length }, (_, i) => ({
+            t: top - (24 - i) * hour,
+            o: 200,
+            h: 201,
+            l: 1,
+            c: 200 - i * loss,
+            v: i >= 24 ? 30 : i === 23 && coin !== 'ADA' ? 20 : 10,
+          })),
+        ]),
+      );
+    let bars = days(25);
+    const watchers = new Set<() => void>();
+    Object.assign(plug, {
+      markets: live([...instruments.value, { ...instruments.value[0]!, id: 'ADA-PERP', base: 'ADA' }]),
+      quotes: live(Object.fromEntries(Object.keys(losses).map((c) => [c + '-PERP', partial<Quote>({ mark: '100', volume24h: '9000' })]))),
+      lately: {
+        read: () => ({ is: 'known', at: Date.now(), value: bars }),
+        watch: (f: () => void) => {
+          watchers.add(f);
+          return () => watchers.delete(f);
+        },
+      },
+    });
+    const { store } = bench;
+    await act(async () => {
+      store.open('scan');
+      store.add('chart', { link: 0, market: 'SOL-PERP' });
+    });
+    const ids = store.beside().slice(0, 3);
+    expect(ids).toHaveLength(3);
+    const size = panels('ticket')[0]!.querySelector('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(size, '37');
+      size.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await asks('btc leaders charts and notify');
+    expect(rows()[0]?.textContent).toContain('Top 3 charts and notify');
+    await enter();
+    const leaders = () => ids.map((id) => store.read().desk.boxes[id]?.market);
+    expect(leaders()).toEqual(['LINK-PERP', 'SOL-PERP', 'ETH-PERP']);
+    expect(field()).toBeNull();
+    const notices = () => told.filter((s) => s.startsWith('New matches'));
+    const tick = (n: number) =>
+      act(() => {
+        bars = days(n);
+        for (const f of watchers) f();
+        vi.advanceTimersByTime(3000);
+      });
+    tick(25); // The hour turned but its replacement data has not arrived.
+    expect(notices()).toEqual([]);
+    tick(26);
+    tick(26); // An unchanged repeat must not ring twice.
+    expect(notices()).toEqual(['New matches · BTC leaders · ADA']);
+    expect(leaders()).toEqual(['LINK-PERP', 'SOL-PERP', 'ETH-PERP']);
+    expect([size.isConnected, size.value, panels('ticket')[0]!.dataset['shows'], went]).toEqual([true, '37', 'BTC-PERP', []]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

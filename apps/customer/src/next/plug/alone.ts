@@ -113,12 +113,16 @@ export interface AloneTrade {
   readonly net: Dec | null;
   /** What it made of what the trade was worth, in percent, after its costs. Null: it is still open. */
   readonly percent: Dec | null;
+  /** The exchange closed it by force: what it covered of the loss, above zero, or kept of the money behind it, below zero. It is in `net`. */
+  readonly settled?: Dec;
 }
 /** What it really did, to lay beside its test. */
 export interface AloneResult {
   readonly money: Dec;
   readonly net: Dec;
   readonly netPercent: Dec;
+  /** What of `net` its trades, what is open now and the funding don't explain. */
+  readonly unexplained?: Dec;
   readonly from: Time | null;
   readonly until: Time;
   readonly trades: readonly AloneTrade[];

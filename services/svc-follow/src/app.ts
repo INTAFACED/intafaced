@@ -93,6 +93,7 @@ export function buildApp({ store, looks, follows, besides, unset, signedIn, perH
         verdict: answer.verdict,
         money: answer.money,
         between: answer.between,
+        cannot: answer.cannot,
         few: answer.unknown.some(({ what }) => what === 'few_trades'),
       },
     })),

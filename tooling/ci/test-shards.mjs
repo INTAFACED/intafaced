@@ -99,10 +99,10 @@ export function testPackages(root = process.cwd(), seconds = readSeconds(root)) 
       if (!existsSync(file)) continue;
       const pkg = JSON.parse(readFileSync(file, 'utf8'));
       if (!pkg.scripts?.test) continue;
-      found.push({ name: pkg.name, files: 1 + countTestFiles(join(root, g, d)) });
+      found.push({ name: pkg.name, weight: seconds[pkg.name] ?? (1 + countTestFiles(join(root, g, d))) * UNMEASURED_FILE_SECONDS });
     }
   }
-  return found.map((p) => ({ name: p.name, weight: seconds[p.name] ?? p.files * UNMEASURED_FILE_SECONDS }));
+  return found;
 }
 
 export const SPLIT = splitOf(Object.fromEntries(testPackages(ROOT).map((p) => [p.name, p.weight])));

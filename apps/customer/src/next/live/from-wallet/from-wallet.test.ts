@@ -1045,7 +1045,7 @@ describe('before anybody signs', () => {
             b.token === WETH ? { ...b, account: '0.5', free: '0.5', home: 'free' as const, allowedFromAccount } : b,
           ),
         }),
-      press = async (view: WalletView, { named = [stop.id], placed = true, may = 10n ** 18n, silent = false } = {}) => {
+      press = async (view: WalletView, { named = [stop.id], placed = true, may = 10n ** 18n, silent = false, deaf = false } = {}) => {
         const b = view.balances.find((x) => x.token === WETH)!,
           calls = [
             homeCall({ epoch, wallet: ME as Address, account: ACCOUNT }),
@@ -1061,6 +1061,7 @@ describe('before anybody signs', () => {
           step = { label: 'TEST home', to: desk.contracts.accounts, data: throughAccount(calls), value: '0', onlyIf: null };
         const s = stand({
           view,
+          deaf,
           ofAccount: may,
           placed: silent ? null : placed ? [stop.id] : [],
           answer: (c) => (c.path.endsWith('/withdrawal') ? { ok: true, data: { steps: [step] } } : null),
@@ -1079,6 +1080,9 @@ describe('before anybody signs', () => {
     // Nobody was told that it ends, or nobody can say.
     expect(await press(ended, { placed: false, named: [] })).toMatchObject({ said: { refused: 'next.order_old' }, sent: 0 });
     expect(await press(ended, { silent: true })).toMatchObject({ said: { refused: 'next.unread' }, sent: 0 });
+    // On a phone that never sent anything on this network nobody answers before the wallet has gone there. Then it says the same as everywhere.
+    expect(await press(ended, { placed: false, deaf: true })).toEqual({ said: { ok: true }, sent: 1 });
+    expect(await press(ended, { deaf: true })).toMatchObject({ said: { refused: 'next.stop_first' }, sent: 0 });
     // Once its own time is over it can't trade, whatever the account still agrees to.
     clock.mockReturnValue((stop.endsAt + 1) * 1000);
     expect(await press(ended)).toEqual({ said: { ok: true }, sent: 1 });
