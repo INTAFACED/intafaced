@@ -1,10 +1,10 @@
 await page.evaluate(() => { const o = (window.__oc = { log: [], t: 0 }); addEventListener('pointerdown', () => { o.t = performance.now(); }, true); let was = ''; new MutationObserver(() => { const now = [...document.querySelectorAll('.oneClickSaid,.notice')].map((e) => (e.classList.contains('oneClickSaid') ? 'ONE-CLICK ' : 'DESK ') + e.innerText.replace(/\s+/g, ' ')).join(' + '); if (now !== was) { was = now; o.log.push(Math.round((performance.now() - o.t) / 100) / 10 + ' s ' + (now || 'nothing')); } }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true }); });
 const log = async (w) => print(w + ': ' + (await page.evaluate(() => window.__oc.log.splice(0))).join('\n   '));
 await page.unrouteAll(); const seen = [];
-await page.locator('.notice button[aria-label="Dismiss notification"]').first().click().catch(() => {});
-await page.evaluate(() => { const real = window.fetch; window.__lost = []; window.fetch = async (...a) => { const u = String(a[0]?.url ?? a[0]); const r = await real(...a); if (/venue\/submit/.test(u)) { window.__lost.push(u.replace(/.*\/api/, '/api') + ' ' + r.status); if (window.__lost.length === 1) throw new TypeError('Failed to fetch'); } return r; }; });
+const shut = page.getByRole('button', { name: 'Dismiss', exact: true }); print('review open: ' + (await shut.count())); if (await shut.count()) await shut.first().click();
+await page.evaluate(() => { const real = window.fetch; window.__lost = []; if (window.__real) window.fetch = window.__real; window.__real = window.fetch; window.fetch = async (...a) => { const u = String(a[0]?.url ?? a[0]); const r = await real(...a); if (/venue\/submit/.test(u)) { window.__lost.push(u.replace(/.*\/api/, '/api') + ' ' + r.status); if (window.__lost.length === 1) throw new TypeError('Failed to fetch'); } return r; }; });
 const cta = page.locator('.orderAction .cta:visible').filter({ hasText: / now/ }).first();
-await cta.waitFor({ timeout: 25000 }); print('key: ' + (await cta.innerText())); await cta.click();
+await cta.waitFor({ timeout: 25000 }); await page.waitForTimeout(900); print('key: ' + (await cta.innerText())); await cta.click();
 for (let i = 0; i < 12; i++) { await page.waitForTimeout(400); if (await page.locator('.oneClickSaid[data-is=no]').count()) break; }
 await t.snap('lost2'); await log('at first'); print('sent: ' + (await page.evaluate(() => window.__lost.join(', '))));
 for (let i = 0; i < 35; i++) { await page.waitForTimeout(1000); if (!(await page.locator('.oneClickSaid').count())) break; }
