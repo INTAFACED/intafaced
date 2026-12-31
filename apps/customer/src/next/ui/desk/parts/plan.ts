@@ -122,7 +122,7 @@ type TicketDraft = Typed & { readonly opening?: Opening };
 const answeredPrices = new WeakSet<object>();
 
 const FROZEN = 'Your account is frozen, so no new order can be sent. You can open it again in your account.',
-  FROZEN_HERE = 'Your account is frozen, so trading can’t be allowed in this browser. You can open it again in your account.';
+  FROZEN_LIMIT = 'Your account is frozen, so a trade closes only at the market.';
 /** `seat`: which ticket this is. What a hand puts here is never read by another ticket of the same market. */
 export function usePlan(m: Market, seat: Seat = '') {
   const p = usePlug(),
@@ -712,10 +712,12 @@ export function usePlan(m: Market, seat: Seat = '') {
         : !selected && m.kind === 'perp' && standing.is !== 'known'
           ? 'Waiting for open trades'
           : null;
-  // Our service places nothing new for a frozen account, and allows no browser to trade. A close it still takes, where this browser may trade already.
-  const step = val(who)?.next,
-    stopped = !frozen ? null : !selected ? FROZEN : step?.allows ? FROZEN_HERE : null;
-  const barred = stopped ?? val(who)?.blocked;
+  // Our service places nothing new for a frozen account, and allows no browser to trade. A close at the market goes on: the wallet signs it itself.
+  const stopped = !frozen ? null : !selected || m.kind !== 'perp' ? FROZEN : kind === 'limit' ? FROZEN_LIMIT : null,
+    asked = val(who),
+    bare = frozen && asked?.next?.allows,
+    step = bare ? undefined : asked?.next;
+  const barred = stopped ?? (bare ? undefined : asked?.blocked);
   const blocked =
     !online && !selected
       ? 'Offline · Reconnect to trade'
