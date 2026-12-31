@@ -1,6 +1,11 @@
+globalThis.f1 = await kit.another('laptop','f1'); globalThis.f2 = await kit.another('laptop','f2');
 t = await home('phone'); page = t.page;
-const cdp = await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.disable'); await cdp.send('WebAuthn.enable');
-await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,hasPrf:true,automaticPresenceSimulation:true}});
-await page.getByText('Protect your money',{exact:true}).first().click(); await page.waitForTimeout(6000);
-await page.getByRole('button',{name:'Make my main key'}).click(); await page.waitForTimeout(12000);
-await t.snap('p7'); return { p: (await kit.pressable(page)).slice(0,1500), h: (await page.locator('h1:visible,h2:visible,h3:visible,p:visible,[role=alert]:visible').allInnerTexts()).join(' | ').slice(-1500), inputs: await page.locator('input:visible').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder||e.type)) };
+await page.getByText('Protect your money',{exact:true}).first().click(); await page.waitForTimeout(7000);
+const box = page.getByRole('textbox',{name:/^A friend/});
+if (!(await box.count())) { await page.getByRole('button',{name:'Make my main key'}).click(); await page.waitForTimeout(12000); }
+for (const a of [globalThis.f1.user, globalThis.f2.user, '0x' + '5a'.repeat(20)]) {
+  await box.fill(a); await page.getByRole('button',{name:'Add',exact:true}).first().click(); await page.waitForTimeout(2500);
+  const yes = page.getByRole('button',{name:/Add them anyway|Yes, add|anyway/i}); if (await yes.count()) await yes.first().click();
+}
+await page.waitForTimeout(1500);
+return { p: (await kit.pressable(page)).slice(0,900), h: (await page.locator('h3:visible,p.y-say:visible,[role=alert]:visible').allInnerTexts()).join(' | ').replace(/0x[0-9a-fA-F.…]{4,}/g,'[addr]').slice(-900) };
