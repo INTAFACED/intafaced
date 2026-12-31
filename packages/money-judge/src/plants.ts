@@ -107,6 +107,18 @@ const PEOPLE_PAY: readonly Plant[] = [
     by: "(sent_at IS NULL OR sent_at < now() - interval '1 day' - ${retry} * interval",
   },
   {
+    name: 'one now and then never leaves, and nobody hears of it',
+    file: 'watch.js',
+    from: 'const stops = p.stop_signature;',
+    by: 'const stops = p.stop_signature; if (stops === null && BigInt(p.units) % 4n === 0n) continue;',
+  },
+  {
+    name: 'what had left before a freeze is sent again after it',
+    file: 'watch.js',
+    from: 'goesOn = false',
+    by: 'goesOn = true',
+  },
+  {
     name: 'a bill counts what can still be taken back',
     file: 'views.js',
     from: "collectedFinal: got(shares.filter((p) => p.outcome === 'paid'))",
