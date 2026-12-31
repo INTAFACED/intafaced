@@ -1,10 +1,6 @@
-await t.ctx.grantPermissions(['clipboard-read','clipboard-write']).catch(()=>{});
-await page.getByRole('button', { name: /Copy link/ }).click();
-const link = await page.evaluate(() => navigator.clipboard.readText());
-globalThis.saleLink = link;
-const b = await kit.another('laptop', 'buyer');
-globalThis.buyer = b;
-await b.page.goto(link);
-await b.draws(60); await b.page.waitForTimeout(4000);
-await b.snap('pay-page');
-return new URL(link).pathname.split('/')[1] + '\n' + (await b.page.locator('body').innerText()).slice(0,900) + '\n--- ' + (await b.page.locator('button:visible').allInnerTexts()).join(' | ').slice(0,400);
+const b = globalThis.buyer;
+if (!b) return 'buyer context gone';
+await b.page.getByRole('button', { name: /^Use a wallet made here/ }).click();
+await b.draws(40); await b.page.waitForTimeout(5000);
+await b.snap('pay-wallet');
+return (await b.page.locator('body').innerText()).slice(0,900) + '\n--- ' + (await b.page.locator('button:visible').allInnerTexts()).join(' | ').slice(0,400);
