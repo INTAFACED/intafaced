@@ -5,6 +5,7 @@ import {
   daySchema,
   fillSchema,
   idSchema,
+  numberSchema,
   overviewSchema,
   planSchema,
   signatureSchema,
@@ -138,10 +139,17 @@ export const SAVINGS_FILL = defineProcedure({
     'savings.pool_short': 'CONFLICT',
     'savings.must_sign': 'CONFLICT',
   },
-  input: z.object({ id: idSchema, need: amountSchema }).strict(),
+  /**
+   * `pays`: the number that the payment has at the dollars, as its wallet signs it. By it the money is kept for exactly this payment until that is laid
+   * aside or gone. Without it nobody can see when it is paid, and the money is kept for the whole while. Asked again with the same number, only the last one
+   * counts.
+   */
+  input: z.object({ id: idSchema, need: amountSchema, pays: numberSchema.optional() }).strict(),
   output: fillSchema,
   samples: [
     { verdict: 'accept', input: { id: ID, need: '42.5' } },
+    { verdict: 'accept', input: { id: ID, need: '42.5', pays: `0x${'1f'.repeat(32)}` } },
+    { verdict: 'refuse', input: { id: ID, need: '42.5', pays: '1' } },
     { verdict: 'refuse', input: { id: ID, need: '-1' } },
     { verdict: 'refuse', input: { id: 'x', need: '1' } },
   ],

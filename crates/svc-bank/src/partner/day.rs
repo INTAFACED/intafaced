@@ -2,8 +2,10 @@
 //! both together. Whoever is connected to it asks it before money leaves, and the smaller of the two always counts: the bank's own limit holds
 //! whatever is said there, and no answer is never "no limit". Not connected, everything is as the bank alone decides it.
 //!
-//! The bank's book is the truth about what left. So nothing has to be kept here: what svc-money wasn't told, or was told before this process
-//! began, it is told again from the book, under the same names, and counts it once.
+//! Confirmed moves replay from the bank book. Until the move commits, the journal keeps
+//! the number of the attempt so a restarted worker can release it under the original name.
+mod attempts;
+mod retry;
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
@@ -89,16 +91,41 @@ pub(crate) struct Take<'a> {
     pub lookup: bool,
 }
 
+/// A read of svc-money's rolling day. Each release adds to the room before it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DayRoom {
+    left: Amount,
+    frees: Vec<(Instant, Amount)>,
+}
+
+impl DayRoom {
+    /// No time is promised if even all known releases fall short.
+    pub(crate) fn opens(&self, amount: Amount, now: Instant) -> Option<Instant> {
+        let mut room = self.left;
+        if room >= amount {
+            return Some(now);
+        }
+        for &(at, more) in &self.frees {
+            room = room.checked_add(more)?;
+            if room >= amount {
+                return Some(at.max(now));
+            }
+        }
+        None
+    }
+}
+
 pub(crate) trait SharedDay: Send + Sync {
     fn take(&self, what: &Take<'_>) -> Result<Answer, Silent>;
     /// `amount`: all of it that has come back so far.
     fn back(&self, user: &str, name: &str, amount: Amount) -> Result<(), Silent>;
     /// What of the day is left. `None`: there is no limit there.
-    fn left(&self, user: &str) -> Result<Option<Amount>, Silent>;
+    fn left(&self, user: &str) -> Result<Option<DayRoom>, Silent>;
 }
 
 #[derive(Debug, Clone, Copy)]
 struct Told {
+    attempt: i64,
     tries: u32,
     counted: bool,
     back: Amount,
@@ -107,6 +134,7 @@ struct Told {
 
 pub(crate) struct Day {
     there: Box<dyn SharedDay>,
+    work: Mutex<retry::Work>,
     told: Mutex<HashMap<String, Told>>,
 }
 
@@ -147,6 +175,7 @@ impl Day {
     pub(crate) fn new(there: Box<dyn SharedDay>) -> Day {
         Day {
             there,
+            work: Mutex::default(),
             told: Mutex::new(HashMap::new()),
         }
     }
@@ -170,22 +199,39 @@ impl Day {
         &self,
         user: &str,
         what: &Went,
-        happened: bool,
+        partner: Option<&TestPartner>,
         now: Instant,
     ) -> Result<Result<(), Option<Amount>>, Silent> {
+        let happened = partner.is_none();
         let first = self.told(&what.key).map_or(0, |t| t.tries);
         // Once fully returned, finding the successful attempt must never
         // create a fresh reservation, even after repeated restarts.
         let lookup = happened && what.back == what.amount;
         for tries in first..first.saturating_add(TRIES) {
-            let answer = self.there.take(&Take {
-                user,
-                name: &name(&what.key, tries),
-                amount: what.amount,
-                bill: what.way == Way::SetAside,
-                happened,
-                lookup,
-            })?;
+            let attempt = match partner {
+                Some(p) => p.start_attempt(user, what, tries)?,
+                None => 0,
+            };
+            let answer = self
+                .there
+                .take(&Take {
+                    user,
+                    name: &name(&what.key, tries),
+                    amount: what.amount,
+                    bill: what.way == Way::SetAside,
+                    happened,
+                    lookup,
+                })
+                .inspect_err(|_| {
+                    if !happened {
+                        self.remember(user, what, tries, attempt);
+                    }
+                })?;
+            if let Some(p) = partner
+                && answer != Answer::Yes
+            {
+                p.end_attempt(&what.key, attempt)?;
+            }
             match answer {
                 Answer::Over => continue,
                 Answer::Missing if !lookup => return Err(Silent),
@@ -195,6 +241,7 @@ impl Day {
                         &what.key,
                         Told {
                             tries,
+                            attempt,
                             counted: true,
                             back: if answer == Answer::Missing {
                                 what.amount
@@ -216,7 +263,7 @@ impl Day {
         let mut told = self.told(&went.key);
         if !told.is_some_and(|t| t.counted) {
             // It has left, so there is no "no" to it.
-            if self.take(user, went, true, now)?.is_err() {
+            if self.take(user, went, None, now)?.is_err() {
                 return Err(Silent);
             }
             told = self.told(&went.key);
@@ -231,6 +278,7 @@ impl Day {
             &went.key,
             Told {
                 tries,
+                attempt: current.attempt,
                 counted: true,
                 back: went.back,
                 at: now,
@@ -240,42 +288,42 @@ impl Day {
     }
 
     /// Everything that is asked for, or nothing of it.
-    fn ask(&self, user: &str, asks: &[Went], before: &[Went], now: Instant) -> Result<(), Refusal> {
+    fn ask(
+        &self,
+        partner: &TestPartner,
+        user: &str,
+        asks: &[Went],
+        before: &[Went],
+        now: Instant,
+    ) -> Result<(), Refusal> {
         for went in before {
             self.tell(user, went, now).map_err(|Silent| unavailable())?;
         }
         for (i, what) in asks.iter().enumerate() {
-            let no = match self.take(user, what, false, now) {
+            let no = match self.take(user, what, Some(partner), now) {
                 Ok(Ok(())) => continue,
                 Ok(Err(left)) => over(left),
                 Err(Silent) => unavailable(),
             };
-            self.undo(user, asks.get(..i).unwrap_or_default(), now);
+            self.undo(partner, user, asks.get(..i).unwrap_or_default(), now);
             return Err(no);
         }
         Ok(())
     }
 
-    /// It was counted there and never left. What can't be told now stays counted until it is asked for again or the day is over: too much, never too little.
-    fn undo(&self, user: &str, asks: &[Went], now: Instant) {
+    fn undo(&self, partner: &TestPartner, user: &str, asks: &[Went], now: Instant) {
         for what in asks {
-            let Some(told) = self.told(&what.key).filter(|t| t.counted) else {
-                continue;
-            };
-            if self
-                .there
-                .back(user, &name(&what.key, told.tries), what.amount)
-                .is_ok()
-            {
-                self.keep(
+            if let Some(told) = self.told(&what.key).filter(|t| t.counted)
+                && !self.give_back(
+                    partner,
+                    user,
                     &what.key,
-                    Told {
-                        tries: told.tries.saturating_add(1),
-                        counted: false,
-                        back: Amount::ZERO,
-                        at: now,
-                    },
-                );
+                    (told.tries, told.attempt),
+                    what.amount,
+                    now,
+                )
+            {
+                self.remember(user, what, told.tries, told.attempt);
             }
         }
     }
@@ -303,13 +351,29 @@ impl TestPartner {
             let before = state.went(user, now)?;
             (asks, before)
         };
-        day.ask(user, &asks, &before, now)?;
-        let done = go(&mut self.lock());
+        let _claim = day.claim(asks.iter().map(|w| w.key.clone()).collect())?;
+        day.ask(self, user, &asks, &before, now)?;
+        let done = {
+            let mut state = self.lock();
+            for what in &asks {
+                if let Some(told) = day.told(&what.key) {
+                    state.book.day_claims.insert(what.key.clone(), told.attempt);
+                }
+            }
+            let answer = go(&mut state);
+            state.book.day_claims.clear();
+            answer
+        };
         if done.is_err() {
             let never: Vec<Went> = {
                 let state = self.lock();
                 // While nobody knows whether it was written down, it stays counted.
                 if state.sure().is_err() {
+                    for what in &asks {
+                        if let Some(told) = day.told(&what.key) {
+                            day.remember(user, what, told.tries, told.attempt);
+                        }
+                    }
                     Vec::new()
                 } else {
                     asks.into_iter()
@@ -317,7 +381,7 @@ impl TestPartner {
                         .collect()
                 }
             };
-            day.undo(user, &never, now);
+            day.undo(self, user, &never, now);
         }
         done
     }
@@ -350,8 +414,10 @@ impl TestPartner {
     /// A return is final here even during a service interruption. The next
     /// quote or purchase repeats anything still unconfirmed.
     pub(super) fn report_returns(&self, user: &str, now: Instant) {
-        if let Some(day) = &self.day {
-            let _ = self.report_day(day, user, now, true);
+        if let Some(day) = &self.day
+            && self.report_day(day, user, now, true).is_err()
+        {
+            day.returns(user);
         }
     }
 
@@ -362,12 +428,17 @@ impl TestPartner {
         own: Amount,
         now: Instant,
     ) -> Result<Amount, Refusal> {
+        Ok(self
+            .shared_room(user, now)?
+            .map_or(own, |room| room.left.min(own)))
+    }
+
+    pub(super) fn shared_room(&self, user: &str, now: Instant) -> Result<Option<DayRoom>, Refusal> {
         let Some(day) = &self.day else {
-            return Ok(own);
+            return Ok(None);
         };
         self.report_day(day, user, now, false)?;
-        let left = day.there.left(user).map_err(|Silent| unavailable())?;
-        Ok(left.map_or(own, |left| left.min(own)))
+        day.there.left(user).map_err(|Silent| unavailable())
     }
 
     /// Asked before something is written down. The move itself asks again, and only then it is counted.
@@ -483,7 +554,7 @@ impl SharedDay for MoneyHttp {
         }
     }
 
-    fn left(&self, user: &str) -> Result<Option<Amount>, Silent> {
+    fn left(&self, user: &str) -> Result<Option<DayRoom>, Silent> {
         let (status, answer) = self.post(
             "/s2s/v1/day/read",
             &Json::obj([("userId", Json::str(user)), ("asset", Json::str("USDC"))]),
@@ -491,7 +562,25 @@ impl SharedDay for MoneyHttp {
         if status != 200 {
             return Err(Silent);
         }
-        left_of(answer.get("day").ok_or(Silent)?)
+        let day = answer.get("day").ok_or(Silent)?;
+        let Some(left) = left_of(day)? else {
+            return Ok(None);
+        };
+        let Some(Json::Array(rows)) = day.get("frees") else {
+            return Err(Silent);
+        };
+        let mut frees = Vec::with_capacity(rows.len());
+        for row in rows {
+            let from = service_kit::time::zod_datetime(text(row, "from").ok_or(Silent)?, false)
+                .ok_or(Silent)?;
+            let more = parse_amount(text(row, "amount").ok_or(Silent)?).map_err(|_| Silent)?;
+            if more <= Amount::ZERO {
+                return Err(Silent);
+            }
+            frees.push((from, more));
+        }
+        frees.sort_unstable_by_key(|r| r.0);
+        Ok(Some(DayRoom { left, frees }))
     }
 }
 
@@ -578,9 +667,12 @@ mod tests {
             row.1 = row.1.max(amount);
             Ok(())
         }
-        fn left(&self, _user: &str) -> Result<Option<Amount>, Silent> {
+        fn left(&self, _user: &str) -> Result<Option<DayRoom>, Silent> {
             self.heard()?;
-            Ok((!self.unlimited.load(Ordering::SeqCst)).then(|| self.room()))
+            Ok((!self.unlimited.load(Ordering::SeqCst)).then(|| DayRoom {
+                left: self.room(),
+                frees: vec![],
+            }))
         }
     }
 
@@ -868,6 +960,52 @@ mod tests {
     }
 
     #[test]
+    fn the_worker_repeats_a_return_without_waiting_for_a_quote() {
+        let count = Arc::new(Count::default());
+        let p = with(&count);
+        hold(&p, "a", "1000").unwrap();
+        count.silent.store(true, Ordering::SeqCst);
+        step(&p, CardStep::Release, "a", "400").unwrap();
+        assert_eq!(count.room(), Amount::ZERO);
+        count.silent.store(false, Ordering::SeqCst);
+        for _ in 0..2 {
+            p.retry_shared_day(T).unwrap();
+            assert_eq!(count.room(), amt("400"));
+        }
+    }
+
+    #[test]
+    fn an_unknown_write_waits_for_the_book_then_releases_only_what_never_left() {
+        let count = Arc::new(Count::default());
+        let p = with(&count);
+        let failed: Result<(), _> = p.within_the_shared_day(
+            "ada",
+            T,
+            |_| {
+                Ok(vec![Went::new(
+                    "card.partner.hold:a",
+                    Way::Away,
+                    amt("1000"),
+                    Amount::ZERO,
+                )?])
+            },
+            |state| {
+                state.book.behind = true;
+                state.asked_at = Some(std::time::Instant::now());
+                Err(partner_down())
+            },
+        );
+        assert!(failed.is_err());
+        assert_eq!(count.room(), Amount::ZERO);
+        p.lock().asked_at = None;
+        p.retry_shared_day(T).unwrap();
+        assert_eq!(count.room(), amt("1000"));
+        hold(&p, "a", "1000").unwrap();
+        p.retry_shared_day(T).unwrap();
+        assert_eq!(count.room(), Amount::ZERO);
+    }
+
+    #[test]
     fn a_rounding_never_makes_room() {
         let went = |amount: &str, back: &str| {
             let one = Went::new("k", Way::Away, amt(amount), amt(back)).unwrap();
@@ -965,7 +1103,13 @@ mod tests {
         }
         let read = |answer| asked(answer).left("u");
         let day = r#"{"day":{"limited":true,"left":"7","frees":[]},"bill":{"limited":false,"left":null,"frees":[]}}"#;
-        assert_eq!(read(Ok((200, day))), Ok(Some(amt("7"))));
+        assert_eq!(
+            read(Ok((200, day))),
+            Ok(Some(DayRoom {
+                left: amt("7"),
+                frees: vec![]
+            }))
+        );
         let none = r#"{"day":{"limited":false,"left":null,"frees":[]}}"#;
         assert_eq!(read(Ok((200, none))), Ok(None));
         // Limited, and nobody says how much is left: that is no answer.

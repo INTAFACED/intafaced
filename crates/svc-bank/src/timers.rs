@@ -65,12 +65,22 @@ pub fn weekly_enabled(env: &BankEnv) -> bool {
         && raw("BANK_TEST_PARTNER") == Some("test")
         && raw("BANK_WEEKLY_PAYDAY") == Some("on")
 }
+pub fn shared_day_enabled(env: &BankEnv) -> bool {
+    env.str("BANK_TEST_PARTNER") == Some("test") && env.str("BANK_MONEY_URL").is_some()
+}
 pub fn timers(env: &BankEnv) -> Vec<Timer> {
     let mut timers = vec![Timer {
         name: "TEST pay-in chain poll",
         slice: Slice::Partner,
         every: pay_in_wired(env).then_some(Duration::from_secs(1)),
     }];
+    if shared_day_enabled(env) {
+        timers.push(Timer {
+            name: "Shared daily amount",
+            slice: Slice::Partner,
+            every: Some(Duration::from_secs(10)),
+        });
+    }
     if till_enabled(env) || retire_till(env) {
         timers.push(Timer {
             name: "Test till",

@@ -84,7 +84,7 @@ export async function outcomeOf(app: App, who: Who, given: string): Promise<Outc
   const times = await paymentsWhere(sql, sql`r.given = ${id} AND p.creator = ${who.id}`);
   if (times.length > 0) return about('repeat', ofAll(times.map((p) => OF_PAYMENT[stateOf(app, p)])), { refused: refusedOf(times) });
   const [link] = await linksWhere(sql, sql`l.given = ${id} AND l.owner = ${who.id}`);
-  if (link) return about('link', ofLink(linkOf(app, link, who.id)), { code: link.code, refused: refusedOf([link]) });
+  if (link) return about('link', ofLink(linkOf(app, link, { me: who.id })), { code: link.code, refused: refusedOf([link]) });
   const [bill] = await sql`SELECT 1 FROM bills WHERE given = ${id} AND owner = ${who.id}`;
   return about(bill ? 'bill' : null, NOT_PAID);
 }

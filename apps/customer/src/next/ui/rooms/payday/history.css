@@ -803,3 +803,41 @@ dialog.pd-sheet .pd-way .pd-row {
   flex-wrap: wrap;
   gap: 0 8px;
 }
+/* What they say yes to, one fact to a line. */
+.pd-terms {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 16px;
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+  & dt {
+    color: var(--w3);
+  }
+  & dd {
+    margin: 0;
+    color: var(--w1);
+    text-align: right;
+  }
+  & small {
+    display: block;
+    font-size: var(--pd-small);
+    color: var(--w3);
+    font-variant-numeric: tabular-nums;
+  }
+}
+.pd-sheet .pd-hint {
+  color: var(--w3);
+  font-size: var(--pd-small);
+}
+.pd-sheet ::placeholder {
+  color: var(--w3);
+  opacity: 0.75;
+}
+.pd-inline .pd-grid:not(.friday, .bill) > :is(.press, .pd-basis) {
+  grid-column: 1 / -1;
+}
+/* What they called off, out of the way until somebody asks for it. */
+.pd-off {
+  border-top: 0.7px solid rgba(var(--t3), 0.13);
+  color: var(--w3);
+}

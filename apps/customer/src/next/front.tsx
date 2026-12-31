@@ -23,6 +23,7 @@ import { NARROW, type NextPage } from '../app/next-paths';
 import { stopped } from '../app/stopped';
 import { changedHands, pageSession, signOut } from '../features/session/page-session';
 import { layDesk } from './base/around-desk';
+import { tellAtTheDoor } from './base/ended-by-freeze';
 import { around } from './base/around';
 import { phoneAround } from './base/phone-around';
 import type { Visit } from './base/house';
@@ -53,8 +54,8 @@ import { BoxesAhead } from './base/boxes-ahead';
 import { freeMoments, thinLine } from './base/free';
 import { askNow } from './base/ask-ahead';
 import { askPublic, publicRead } from './base/figures';
-import { lendFold, RESULT } from './base/fold-desk';
-import { openWay, type Way } from './desk-way';
+import { lendFold, RESULT, whenDeskHere } from './base/fold-desk';
+import type { Way } from './desk-way';
 import { filmBehind } from './enter/film-behind';
 import { onceSomebodyElse, pictureGone } from './base/film-picture';
 import { seatAgain, takeFromFilm, type FromFilm } from './enter/from-film';
@@ -70,7 +71,10 @@ import type { AtDoor, DoorPart, In } from './ui/door';
 /** The products. The door is no product: it lies over one. */
 type Product = Exclude<NextPage, 'door'>;
 const LOADS = {
-  desk: () => import('./ui/desk'),
+  desk: async () => {
+    const [desk] = await Promise.all([import('./ui/desk'), import('./desk-way')]);
+    return desk;
+  },
   home: () => import('./ui/glass'),
   // Whoever comes from the film arrives on a sheet of the phone, so its files come along.
   phone: async () => {
@@ -398,12 +402,15 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   }, [deskBelow]);
   const between = useRef<Way | null>(null);
   useEffect(() => {
-    const it = openWay(),
-      lent = lendFold((change, there) => it.go('out', change, there));
-    between.current = it;
+    const stop = whenDeskHere((way) => {
+      between.current = way;
+    });
+    const lent = lendFold((change, there) => between.current?.go('out', change, there) ?? false);
     return () => {
+      stop();
       lent();
-      it.close();
+      between.current?.close();
+      between.current = null;
     };
   }, []);
   const ahead = useCallback((room: Visit['room']): void => {
@@ -620,6 +627,20 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     };
   }, [go]);
   const out = useCallback(() => leaveAccount(plug), [plug]);
+  // A freeze signed this device out. An open sheet would still name whom they were paying, so the page starts again at the door, which says why. Of where
+  // they were only the room goes along.
+  const ended = usePart(plug.who, (who) => who.ended === 'freeze'),
+    frozenOut = ended.is === 'known' && ended.value;
+  useEffect(() => {
+    if (!frozenOut || doorIs.current) return;
+    const door = signInAt(new URL(hrefOf({ room: visitAt(location).room }), location.origin)),
+      go = (): void => location.replace(door);
+    tellAtTheDoor();
+    // A sheet that closes now takes its step of the browser's way back, and that would call this off.
+    addEventListener('popstate', go);
+    go();
+    return () => removeEventListener('popstate', go);
+  }, [frozenOut]);
   const house = useMemo(() => ({ plug, leave, out }), [plug, leave, out]);
   return (
     <>

@@ -113,20 +113,26 @@ export function lend(
   tell(tx, { moveId: `own-move:${nonce}`, asked, direction: 'in', asset, amount, debt: amount });
 }
 
-/** Pays back at most what is owed, and frees every coin the rest doesn't need any more. */
+/**
+ * Pays back at most what is owed, and frees as large a part of the coins as of the debt: the price at which the exchange would sell stays where it was. Less
+ * comes free while they have fallen so far that the rest needs more of them. Without a price that part is as safe as before, so it comes free all the same.
+ */
 export function payBack(tx: AccountChange, { asset, amount, nonce, asked }: LoanMove, priceOf: PriceOf): Amount {
   const { loan } = tx.state;
   if (!loan) return ZERO;
-  const paid = min(amount, loan.owed);
+  const was = loan.owed;
+  const paid = min(amount, was);
   tx.put('loan', `repaid:${nonce}`, -paid);
   tx.owe(`repaid:${nonce}`, -paid);
   tell(tx, { moveId: `own-move:${nonce}`, asked, direction: 'out', asset, amount: paid, debt: -paid });
   if (loan.owed === ZERO) loan.pledged.clear();
   else {
     const [stands, needs] = [worthOf(loan, priceOf), neededFor(loan.owed)];
-    if (stands !== null && stands > needs)
-      for (const [coin, amount] of loan.pledged)
-        loan.pledged.set(coin, min(amount, upTo(div(mul(amount, needs, 'ceil'), stands, 'ceil'), COIN_UNIT)));
+    const part = (amount: Amount, of: Amount, all: Amount): Amount => (all <= ZERO ? amount : div(mul(amount, of, 'ceil'), all, 'ceil'));
+    for (const [coin, amount] of loan.pledged) {
+      const rest = max(part(amount, loan.owed, was), stands === null ? ZERO : part(amount, needs, stands));
+      loan.pledged.set(coin, min(amount, upTo(rest, COIN_UNIT)));
+    }
   }
   return paid;
 }
@@ -139,7 +145,7 @@ export function isDue(loan: Loan, priceOf: PriceOf): boolean {
 
 /**
  * What the exchange does when the coins behind a loan have fallen too far: it takes coins over for a part of the debt, a fifth of it at a time, and all of
- * them once even that is too late. A person never owes practice money beyond the coins: what those don't cover is gone.
+ * them that this takes once even that is too late. A person never owes practice money beyond the coins: what those don't cover is gone.
  */
 export function sellBehind(tx: AccountChange, priceOf: PriceOf): boolean {
   const { loan } = tx.state;
@@ -148,14 +154,13 @@ export function sellBehind(tx: AccountChange, priceOf: PriceOf): boolean {
     const [holds, last, worth] = [counted(loan, priceOf, sellsAt), counted(loan, priceOf, takesAllAt), worthOf(loan, priceOf)];
     if (holds === null || last === null || worth === null || compare(loan.owed, holds) <= 0) break;
     const part = compare(loan.owed, last) > 0 ? loan.owed : min(loan.owed, upTo(loan.owed / AT_A_TIME, MONEY_UNIT));
-    const all = part === loan.owed;
     const ref = `sold:${tx.next()}`;
     const takes = [...loan.pledged].flatMap(([coin, amount]) => {
       const price = priceOf(coin) ?? ZERO;
       // Each coin gives as much of the part as it is of what stands behind the loan.
       const share = worth === ZERO ? ZERO : div(mul(part, mul(amount, price, 'floor'), 'ceil'), worth, 'ceil');
       const each = mul(price, sub(ONE, belowPrice(coin)), 'floor');
-      const taken = all || each <= ZERO ? amount : min(amount, upTo(div(share, each, 'ceil'), COIN_UNIT));
+      const taken = each <= ZERO ? amount : min(amount, upTo(div(share, each, 'ceil'), COIN_UNIT));
       return taken === ZERO ? [] : [{ coin, taken, left: sub(amount, taken), share }];
     });
     // With nothing left behind it, nothing is left of the debt either.
@@ -173,6 +178,8 @@ export function sellBehind(tx: AccountChange, priceOf: PriceOf): boolean {
     tx.owe(ref, -paid);
     sold = true;
   }
+  // What was more than the debt comes free with it.
+  if (sold && loan?.owed === ZERO) loan.pledged.clear();
   return sold;
 }
 
@@ -201,7 +208,13 @@ function tell(
 /** What a person reads of it. */
 export function loanView(
   loan: Loan | undefined,
-  asked: { readonly asset: string; readonly yearly: Amount | null; readonly free: (coin: string) => Amount; readonly priceOf: PriceOf },
+  asked: {
+    readonly asset: string;
+    readonly yearly: Amount | null;
+    readonly changes: number;
+    readonly free: (coin: string) => Amount;
+    readonly priceOf: PriceOf;
+  },
 ): UserVenueLoan {
   const owed = loan?.owed ?? ZERO;
   const stands = loan ? worthOf(loan, asked.priceOf) : ZERO;
@@ -216,6 +229,7 @@ export function loanView(
     asset: asked.asset,
     owed,
     charged: loan?.charged ?? ZERO,
+    changes: asked.changes,
     yearly: asked.yearly,
     most: MOST_LENT,
     least: LEAST_LOAN,

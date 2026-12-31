@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import type { TypedDataDefinition } from 'viem';
 import type { PrivateKeyAccount } from 'viem/accounts';
 import { add, compare, formatAmount, max, min, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { AuthError, type Principal } from '@intafaced/auth';
+import { AuthError, refuseKeys, type Principal } from '@intafaced/auth';
 import { JurisdictionError } from '@intafaced/contracts/trpc';
 import { sleep } from '@intafaced/contracts/sleep';
+import { onlyThePersonLoosens } from '@intafaced/contracts/trpc';
 import { movedLimitPrice } from '@intafaced/contracts/venue-price';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
@@ -777,6 +778,8 @@ export class VenueProtections implements AgentUse {
       return { restsOn: 'venue', actionKey: answer.actionKey, prepared: answer.prepared, reused: answer.reused };
     }
 
+    // From here on nobody signs any more: our engine closes the position with the permission they gave it once.
+    refuseKeys(principal);
     assertTradingLevel(principal, 'place_order');
     if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
       throw new ProtectionError('trade.protection_agent_unapproved', 'your account is frozen, so no engine protection can be armed', 409);
@@ -983,7 +986,9 @@ export class VenueProtections implements AgentUse {
         409,
       );
     }
-    const role = order.trigger.role;
+    const { role, price: from } = order.trigger;
+    if (role === 'stop_loss')
+      onlyThePersonLoosens(principal, order.side === 'sell' ? compare(triggerPrice, from) < 0 : compare(triggerPrice, from) > 0);
     if (compare(triggerPrice, ZERO) <= 0 || triggerPrice % market.tickSize !== ZERO)
       bad(`the trigger price must be on ${symbol}'s tick (${formatAmount(market.tickSize)})`);
     const now = this.priceOf(market, order.trigger.source);
@@ -1166,6 +1171,7 @@ export class VenueProtections implements AgentUse {
   }
 
   async cancel(principal: Principal, id: string): Promise<ProtectionView> {
+    refuseKeys(principal);
     const row = await this.deps.store.get(principal.userId, id);
     if (!row) throw new ProtectionError('trade.protection_unknown', 'no engine protection with that id on your account', 404);
     if (!(await this.deps.store.move(row.id, 'armed', 'cancelled', this.deps.now()))) {

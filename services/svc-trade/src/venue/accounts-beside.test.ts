@@ -186,7 +186,7 @@ it('borrows on a coin and pays back through the door, each wish once', async () 
     kind: 'borrow',
     asset: 'USDC',
     amount: a('300'),
-    behind: { asset: 'BTC', most: a('0.03') },
+    behind: { asset: 'BTC', amount: a('0.03') },
     moveKey: 'loan:one',
   };
   const repay: VenueIntent = { kind: 'repay', asset: 'USDC', amount: a('300'), moveKey: 'repay:one' };
@@ -301,6 +301,33 @@ it('reviews a smaller payday from the same wallet only until a signature is stor
   expect((await door.submit(person, second.actionKey, signature)).replayed).toBe(true);
   expect(sends).toHaveBeenCalledTimes(1);
   expect(venue.pendingWithdrawals()).toMatchObject([{ withdrawal: { amount: a('23.05') } }]);
+});
+
+it('returns an empty net week to the bank only when the practice venue answers', async () => {
+  const store = new InMemoryPreparedActionStore();
+  const { venue } = world(false, PRACTICE_VENUE_ID, { store });
+  const app = Fastify();
+  retainRawBody(app);
+  const secret = 'a secret of this test, long enough for it';
+  registerInternalRealised(app, { realised: { store, venue: async () => venue, now: () => new Date(NOW) }, secret });
+  const url =
+    '/internal/venue/realised?' +
+    new URLSearchParams({ userId: USER, asset: 'USDC', basis: 'net', since: new Date(NOW - 1000).toISOString() });
+  const read = () =>
+    app.inject({
+      method: 'GET',
+      url,
+      headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-bank', secret, '') },
+    });
+  try {
+    const empty = await read();
+    expect(empty.statusCode).toBe(200);
+    expect(empty.json()).toMatchObject({ basis: 'net', accounts: [], realised: '0', asOf: new Date(NOW).toISOString() });
+    vi.spyOn(venue, 'markets').mockRejectedValueOnce(new Error('Unavailable'));
+    expect((await read()).statusCode).toBe(503);
+  } finally {
+    await app.close();
+  }
 });
 
 describe('a weekly payment the exchange turned down after it was signed', () => {
@@ -630,7 +657,7 @@ describe('while somebody has their account frozen', () => {
   });
 
   // Catches: an order that was resting before the freeze, brought to the market or made riskier by whoever is in there.
-  it('changes nothing that could open a trade or weaken one, and still moves a stop and puts money behind a trade', async () => {
+  it('changes nothing that could open a trade or weaken one, its stop included, and still puts money behind a trade', async () => {
     const w = await frozenWorld();
     const idOf = (key: string) => venueClientOrderId(PRACTICE_VENUE_ID, key);
     const entry = (over: object) => w.order('buy', '0.01', { type: 'limit', timeInForce: 'GTC', price: a('50000'), ...over });
@@ -664,6 +691,7 @@ describe('while somebody has their account frozen', () => {
     await act(margin('add', '20'));
     const HELD: Record<string, () => VenueIntent> = {
       'its trigger': () => moves('test:waits', '60100', '60600'),
+      'its stop': () => moves('test:stop', '56000', '53000'),
       'its price': () => ({
         kind: 'replace_order',
         symbol: 'BTC-PERP',
@@ -698,8 +726,6 @@ describe('while somebody has their account frozen', () => {
 
     for (const off of ['freeze', 'no answer'] as const) {
       w.set(off);
-      const at = off === 'freeze' ? '56000' : '57000';
-      expect(await act(moves('test:stop', at, '53000')), off).toMatchObject({ accepted: true });
       expect(await act(margin('add', '1')), off).toMatchObject({ accepted: true });
     }
     // The freeze lets a smaller size through. This exchange only takes it as a replacement.
@@ -718,14 +744,20 @@ describe('while somebody has their account frozen', () => {
       { kind: 'update_isolated_margin', symbol, direction: 'remove', amount, changeKey },
       { kind: 'market_margin_transfer', symbol, direction: 'out_of_market', asset, amount, moveKey },
       { kind: 'spot_perps_transfer', direction: 'perps_to_spot', asset, amount, moveKey },
+      { kind: 'move_trigger', symbol, venueClientOrderId: '0x1', triggerPrice: amount, price: amount },
+      { kind: 'schedule_cancel', timeoutSec: 60, time: null },
+      { kind: 'schedule_cancel', timeoutSec: 0, time: '2026-12-31T12:00:00.000Z' },
+      { kind: 'create_sub_account', name: 'TEST', subAccountKey: 'test:1' },
+      { kind: 'approve_builder_fee', builder: '0x00000000000000000000000000000000000000b3', maxFeeBps: amount },
     ];
     expect(waits.map(heldInFreeze)).toEqual(waits.map(() => 'terms'));
     const goesOn: readonly VenueIntent[] = [
       { kind: 'update_isolated_margin', symbol, direction: 'add', amount, changeKey },
       { kind: 'market_margin_transfer', symbol, direction: 'into_market', asset, amount, moveKey },
       { kind: 'spot_perps_transfer', direction: 'spot_to_perps', asset, amount, moveKey },
+      { kind: 'schedule_cancel', timeoutSec: 0, time: null },
     ];
-    expect(goesOn.map(heldInFreeze)).toEqual([null, null, null]);
+    expect(goesOn.map(heldInFreeze)).toEqual(goesOn.map(() => null));
   });
 
   // Catches: a freeze that also shuts what makes somebody safer.

@@ -49,7 +49,7 @@ it('says to the wallet of a test stack whether something stays here', async () =
   staysHere.mockResolvedValueOnce('frozen');
   expect(await ask(open, call)).toEqual({ held: 'frozen' });
   expect(staysHere).toHaveBeenLastCalledWith(ANNA, act, { ...call.ticket, at: new Date(call.ticket.at) });
-  for (const other of [{ is: 'message' }, { is: 'key' }, typed]) {
+  for (const other of [{ is: 'message', bytes: 32 }, { is: 'key' }, typed]) {
     expect(await ask(open, { ...call, ticket: null, act: other })).toEqual({ held: null });
     expect(staysHere).toHaveBeenLastCalledWith(ANNA, other, null);
   }

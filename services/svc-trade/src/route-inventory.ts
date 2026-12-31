@@ -3,10 +3,16 @@ import { hasScope, type Scope } from '@intafaced/auth';
 import { createRequestEdgeContext, type EdgeTrust } from './edge-trust.js';
 import type { RequestLane } from './venue/venue-lane.js';
 
+/**
+ * What a program's key may do with a call that changes something. `trades`: it asks for an order that a wallet still has to sign, or places one of its own.
+ * `stops`: it ends something that trades by itself. `only_tighter`: what it calls looks itself, and lets a key make a limit stricter and never looser.
+ */
+export type KeysMay = 'trades' | 'stops' | 'only_tighter';
 export type RouteDeclaration =
-  { readonly access: 'public' | 'private'; readonly scopes: readonly Scope[] } | { readonly access: 'internal' };
+  { readonly access: 'public' | 'private'; readonly scopes: readonly Scope[]; readonly keys?: KeysMay } | { readonly access: 'internal' };
 
 export type InventoryRoute = { method: string; path: string } & RouteDeclaration;
+type OfCallers = Exclude<RouteDeclaration, { readonly access: 'internal' }>;
 
 declare module 'fastify' {
   interface FastifyContextConfig {
@@ -26,6 +32,10 @@ export const privateWrite = { config: { inventory: { access: 'private', scopes: 
 export const orderWrite = {
   config: { inventory: { access: 'private', scopes: ['trade:write'] }, venueLane: 'order' },
 } as const;
+/** Nothing said, a key never makes a call that changes something. So a new one is the person's own until somebody says here what a key may do with it. */
+export const letsKeys = <C extends { readonly inventory: OfCallers }>(may: KeysMay, { config }: { readonly config: C }) => ({
+  config: { ...config, inventory: { ...config.inventory, keys: may } },
+});
 export const internalRoute = { config: { inventory: { access: 'internal' } } } as const;
 export const privateWith = (...scopes: Scope[]) => ({ config: { inventory: { access: 'private' as const, scopes } } });
 
@@ -48,10 +58,18 @@ export function installRouteInventory(app: FastifyInstance, deps: RouteInventory
   const edgeContext = createRequestEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
   const routes: InventoryRoute[] = [];
 
-  const keyScopeGate = (scopes: readonly Scope[]) =>
+  const keyScopeGate = ({ scopes, keys }: OfCallers, isChange: boolean) =>
     async function keyScope(req: FastifyRequest, reply: FastifyReply) {
       const principal = edgeContext(req).principal;
       if (!principal?.kid) return;
+      if (isChange && keys === undefined)
+        return reply.code(403).send({
+          code: 'PermissionDenied',
+          message: 'An API key cannot do this. Change this in the app.',
+          intafacedCode: 'scope.interactive_only',
+          docs: '/developers/permissions',
+          sent: false,
+        });
       const missing = scopes.find((scope) => !hasScope(principal.scopes, scope));
       if (missing === undefined) return;
       return reply.code(403).send({
@@ -72,10 +90,17 @@ export function installRouteInventory(app: FastifyInstance, deps: RouteInventory
       if (declared.access !== 'internal' && !declared.scopes.includes(methodScope(method))) {
         throw new Error(`${TRADE_ROUTE_SCOPE_MISMATCH}: ${method} ${options.url} must declare ${methodScope(method)}`);
       }
-      routes.push({ method, path: options.url, ...declared });
+      routes.push({
+        method,
+        path: options.url,
+        ...(declared.access === 'internal' ? declared : { access: declared.access, scopes: declared.scopes }),
+      });
     }
     if (declared.access === 'internal') return;
-    const gate = keyScopeGate(declared.scopes);
+    const gate = keyScopeGate(
+      declared,
+      methods.some((method) => method !== 'GET'),
+    );
     const existing = options.onRequest;
     options.onRequest = existing === undefined ? [gate] : [gate, ...(Array.isArray(existing) ? existing : [existing])];
   });

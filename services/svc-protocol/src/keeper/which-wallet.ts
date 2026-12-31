@@ -24,6 +24,8 @@ export interface WalletDeps {
   readonly all: (userId: string) => Promise<readonly string[]>;
 }
 
+/** A call can land that much later than it is asked for, and by then a claim may have run out. */
+const LANDS_S = 3_600n;
 const address = z.string().transform((value) => getAddress(value));
 const start = z.object({ daily: address });
 const accountSaid = z.object({ next: address, byGuardians: z.boolean(), frozenUntil: z.coerce.bigint(), heir: address });
@@ -75,9 +77,10 @@ export function whichWallet({ open = OPEN_NOW, made, all }: WalletDeps) {
         .then((one) => accountSaid.parse(one)),
     ]);
     // Whoever the friends named takes it with a new main key, also where the same address is the heir. Only while that claim stands: the contract keeps
-    // the name of one that ran out, and from then on it lets the heir in as the heir.
+    // the name of one that ran out, and from then on it lets the heir in as the heir. Right before that the call can still land after it.
     const named = said.byGuardians && now.timestamp < said.frozenUntil && said.next === who.from;
-    if (!named) return said.heir === who.from;
+    if (said.heir === who.from && !(named && now.timestamp + LANDS_S < said.frozenUntil)) return true;
+    if (!named) return false;
     // Friends can name a wallet too, and then it is one. While nobody can say that, the way back isn't held up.
     const known = await all(who.by).catch(() => null);
     return known !== null && has(known, who.from);

@@ -164,14 +164,7 @@ impl Bank {
             ("payees", payees),
             ("invoices", invoices),
             ("orders", orders::list(d, user)?),
-            (
-                "receiving",
-                if online {
-                    incoming::view(d, user)?
-                } else {
-                    Json::Null
-                },
-            ),
+            ("receiving", incoming::view(d, user)?),
             ("monthlyBills", Json::Bool(online && d.monthly_bills)),
         ]))
     }
@@ -243,11 +236,6 @@ impl Bank {
             .filter(|p| p.kid.is_none() && p.sub_account.is_none() && !p.sid.is_empty())
             .ok_or_else(unavailable)?;
         let user = p.user_id.as_str();
-        if ctx.call.path == "bankPay.cancel"
-            && let Some(answer) = monthly::cancel(d, user, ctx)
-        {
-            return answer;
-        }
         if d.t.custody.bank_for(user).is_none() {
             return Err(unavailable());
         }
@@ -271,7 +259,8 @@ impl Bank {
             }
             "bankPay.cancel" => {
                 super::dated::may_cancel(d, user)?;
-                orders::cancel(d, user, v("id"))
+                monthly::cancel(d.transfer_bank, d, user, ctx)
+                    .unwrap_or_else(|| orders::cancel(d.transfer_bank, d, user, v("id")))
             }
             _ => Err(invalid()),
         }
@@ -528,4 +517,38 @@ fn positive_ms(s: &str) -> Result<i64, Refusal> {
         .ok()
         .filter(|n| *n > 0 && s == n.to_string())
         .ok_or_else(invalid)
+}
+
+// An owner can still find and stop an existing monthly bill without a rail.
+// Keep the ordinary "no bank here" answer for everyone else.
+pub(crate) fn offline(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
+    let user = ctx
+        .principal
+        .filter(|p| p.kid.is_none() && p.sub_account.is_none() && !p.sid.is_empty())?
+        .user_id
+        .as_str();
+    if ctx.call.path == "bankPay.cancel" {
+        if d.t.custody.bank_for(user).is_none() {
+            return Some(Err(unavailable()));
+        }
+        if let Err(e) = super::dated::may_cancel(d, user) {
+            return Some(Err(e));
+        }
+        return monthly::cancel(None, d, user, ctx);
+    }
+    if !matches!(ctx.call.path, "bankPay.home" | "bankPay.orders") {
+        return None;
+    }
+    match with(d.store(), |c| {
+        c.query_opt(
+            "SELECT 1 FROM bank.bank_plans WHERE user_id=$1 AND monthly_zone IS NOT NULL UNION ALL SELECT 1 FROM bank.receiving_accounts WHERE user_id=$1 LIMIT 1",
+            &[&user],
+        )
+        .map_err(|e| pg(&e))
+    }) {
+        Ok(None) => None,
+        Err(e) => Some(Err(e)),
+        Ok(Some(_)) if ctx.call.path == "bankPay.orders" => Some(orders::list(d, user)),
+        Ok(Some(_)) => Some(Bank::home(d, user)),
+    }
 }

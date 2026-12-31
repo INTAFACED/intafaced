@@ -22,6 +22,7 @@ import { watchSharedTrades } from '../../shared/shared-trade';
 import { visitAt } from '../places';
 import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
+import { toldAtTheDoor } from '../base/ended-by-freeze';
 import { oneLineOn } from '../base/one-line';
 import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
 import { earlierAlerts } from './alert-refresh';
@@ -109,13 +110,16 @@ import { createComing } from './say/coming';
 import { seenNow, type SayDeps } from './say/seen-now';
 import {
   answered,
-  beginAsVisitor,
   api,
+  beginAsVisitor,
+  endedByFreeze,
   firstStep,
+  freezesHere,
   made as madeNow,
   madeWallet,
   owner,
   read,
+  type Reading,
   signIn,
   statusRead,
   userId,
@@ -123,7 +127,6 @@ import {
   venueStatus,
   wallet,
   walletNow,
-  type Reading,
 } from './services';
 import { sharedLater } from './shared-link';
 import { derive, has, lazyLive, LOADING, map, perKey, type Answer, type Get, type Store } from './store';
@@ -1088,13 +1091,19 @@ const acts = later(async () => {
     userId,
     changed: () => reloadVenueReads('venue-markets', `next-me:${userId.read()}`),
     settings: settings.set,
+    freezesHere,
     person: now,
   });
 });
 const you = personLater(person, acts, { api: () => api.read(), userId, own, settings });
 const FROZEN_WITHIN_MS = 3_000;
-/** Whether their account is frozen, as the signs at the name read it. `ask`: waits for that answer. Null: nobody could say. */
-function isFrozen(ask: boolean): Promise<boolean | null> {
+/** Whether their account is frozen, as the signs at the name read it. `ask`: waits for that answer, or asks our service itself. Null: nobody could say. */
+function isFrozen(ask: boolean | 'anew'): Promise<boolean | null> {
+  if (ask === 'anew')
+    return import('@intafaced/contracts/identity-auth-procedures')
+      .then((it) => api.read().call(it.IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined, { signal: AbortSignal.timeout(FROZEN_WITHIN_MS) }))
+      .then((now) => (now.ok ? now.data.frozen : null))
+      .catch(() => null);
   const said = (): boolean | null => {
     const now = you.standing.read();
     return 'value' in now ? now.value.is === 'frozen' : null;
@@ -1403,7 +1412,11 @@ const plug: Plug = {
 const door = createDoor({
   api: () => api.read(),
   signedIn: () => userId.read() !== null,
-  watch: userId.watch,
+  watch(onChange) {
+    const stops = [userId.watch(onChange), endedByFreeze.watch(onChange)];
+    return () => stops.forEach((stop) => stop());
+  },
+  endedByFreeze: () => toldAtTheDoor() || endedByFreeze.read(),
   arrive: pageSession.commit,
   look: () => pageSession.retryRestore(),
   wallet: () => ownWallet(api.read(), madeOne, () => pick(true)),

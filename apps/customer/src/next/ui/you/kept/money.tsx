@@ -170,7 +170,7 @@ export function State({ go }: { go: Go }): JSX.Element | null {
     <button type="button" className={`press quiet k-door${worried ? ' alarm' : ''}`} onClick={() => go({ do: 'helped' })}>
       <Mark of={worried ? 'alarm' : 'person'} />
       <span>
-        People you help
+        {helps.some((one) => one.guardian || one.heir) ? 'People you help' : 'Accounts on your list'}
         <small>{worried ? helpedNow(worried).head : helps.map(({ who }) => named(who)).join(', ')}</small>
       </span>
     </button>
@@ -332,7 +332,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
                     {account.key === 'wallet, closed'
                       ? 'The wallet that owns this account signs it. Open it here first.'
                       : account.key === 'next'
-                        ? 'Your new main key signs this once it has taken the account over.'
+                        ? 'The main key on this device signs this once it has taken the account over.'
                         : 'Your main key signs this. If it is on this device, take it with the button above. If not, open this on the one that holds it.'}
                   </p>
                 ) : one !== 'Send in' &&

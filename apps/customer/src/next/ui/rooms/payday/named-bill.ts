@@ -3,6 +3,7 @@ import { fromMinor } from '../family.tsx';
 import type { BankHome, BankOrder, BankPart, BankPayee, BankPlan } from '../../../plug/rooms/bank.ts';
 import { clean, inspect, checkInvoice, roomFor, type InvoiceFields } from '../pay/received-invoice.ts';
 import { cmp } from '../../../base/dec.ts';
+import { cash } from '../../columns/kit.tsx';
 import { billZone, monthLater } from './monthly.ts';
 
 export interface BillSeed {
@@ -95,7 +96,7 @@ export async function prepareBill(
   if (cmp(debit, '5000') > 0) throw new Error('A bill can be at most $5,000.');
   const room = roomFor(checked, 'due');
   if (room.soon && cmp(debit, room.left) > 0)
-    throw new Error('Only $' + room.left + ' remains for transfers within a day. Choose a later date or a smaller amount.');
+    throw new Error('Only ' + cash(room.left) + ' remains for transfers within a day. Choose a later date or a smaller amount.');
   const timeZone = billZone(shownZone()),
     plan: BankPlan = {
       ...checked.terms,

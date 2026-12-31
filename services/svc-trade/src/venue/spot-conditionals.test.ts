@@ -191,6 +191,17 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
     const made = await s.create(person, req({ kind: 'stop_limit', triggerPrice: '95', limitPrice: '94' }), REGION);
     if (made.restsOn !== 'engine') throw new Error('expected the engine');
     const row = store.rows.get(made.conditional.id)!;
+    // Catches: a stop that a program's key moves out of the way, ends, or loses with the permission it runs on.
+    const program = { ...person, kid: 'key-1' } as Principal;
+    for (const ask of [
+      () => s.create(program, req({ kind: 'stop_limit', triggerPrice: '95', limitPrice: '94' }), REGION),
+      () => s.modify(program, row.id, { triggerPrice: '1', limitPrice: '1' }),
+      () => s.cancel(program, row.id),
+      () => s.revokeAgent(program, owner),
+    ])
+      await expect(ask()).rejects.toMatchObject({ code: 'scope.interactive_only' });
+    expect([...store.rows.values()].filter((one) => one.status === 'armed')).toHaveLength(1);
+    expect(await s.agent(person, owner)).toMatchObject({ approved: true });
     await printAt('94.5');
     expect(await store.move(row.id, 'armed', 'firing', new Date(TEST_NOW_MS))).toBe(true);
     const other = engine();

@@ -42,6 +42,9 @@ export interface PromiseRow {
   readonly seen_block: bigint | null;
   readonly seen_block_hash: Hex | null;
   readonly seen_at: bigint | null;
+  readonly other_to: Address | null;
+  readonly other_units: string | null;
+  readonly other_at: bigint | null;
   readonly ended: Kept['end'];
   readonly let_go_at: Date | null;
 }
@@ -51,7 +54,6 @@ export const paymentOf = (row: PromiseRow): Payment => ({
   wallet: row.wallet,
   nonce: row.nonce,
   to: row.pay_to,
-  units: row.signed.map(BigInt),
 });
 
 /** As the rules read it. */
@@ -78,6 +80,10 @@ export function keptOf(row: PromiseRow, chainId: number): Kept {
     fact:
       seen === 'moved' && tx !== null && log !== null && block !== null && at !== null && units !== null
         ? { id: `${chainId}:${tx}:${log}`, at, block, units: BigInt(units) }
+        : null,
+    instead:
+      seen === 'stopped' && row.other_to !== null && row.other_units !== null && row.other_at !== null
+        ? { to: row.other_to, units: BigInt(row.other_units), at: row.other_at }
         : null,
     takenAt: row.taken_at.toISOString(),
   };

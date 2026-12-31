@@ -28,6 +28,8 @@ export interface Paying {
   readonly wasSent: boolean;
   /** Its time ran out through no fault of theirs, and that is written down: the time it was for costs nothing. */
   readonly excused: boolean;
+  /** It fell due while their account was frozen, and they haven't said yes to it again. */
+  readonly skipped: boolean;
   readonly seen: 'paid' | 'stopped' | null;
   readonly outcome: 'paid' | 'stopped' | 'missed' | null;
 }
@@ -81,7 +83,8 @@ export interface Verdict {
 /** It came, and whoever paid had said yes to it here. What somebody sends by themselves buys nothing: nobody has let them have it at that price. */
 export const landed = (p: Paying): boolean => p.signed && (p.outcome === 'paid' || (p.outcome === null && p.seen === 'paid'));
 /** Signed, and we may still send it one day. */
-const alive = (p: Paying): boolean => p.signed && !p.stopAsked && !p.dead && p.outcome === null && p.seen === null;
+const isOpen = (p: Paying): boolean => p.signed && !p.stopAsked && !p.dead && p.outcome === null && p.seen === null;
+const alive = (p: Paying): boolean => isOpen(p) && !p.skipped;
 
 export function judge(c: Case): Verdict {
   const { payments, now } = c;
@@ -100,6 +103,7 @@ export function judge(c: Case): Verdict {
       !p.stopAsked &&
       !c.stopAsked &&
       !p.dead &&
+      !p.skipped &&
       p.seen === null &&
       (p.outcome === null || p.outcome === 'missed') &&
       now >= p.validBefore &&
@@ -159,6 +163,8 @@ export function judge(c: Case): Verdict {
     return c.seat === 'in' ? null : c.seat === 'left' ? 'left' : 'seat';
   };
   for (const p of payments) {
+    // It waits for a new yes for as long as they stay in without it. The first one of all bought nothing yet, so then they buy it again.
+    if (isOpen(p) && p.skipped && (!mayBeIn || over || c.stopAsked || now >= p.validBefore)) dies.add(p.id);
     if (!alive(p)) continue;
     if (p.asks && now < p.validBefore && !over && !c.stopAsked) {
       held.set(p.id, 'paused');
@@ -191,18 +197,18 @@ export function judge(c: Case): Verdict {
     const [one] = payments;
     const goes = one !== undefined && at < until && c.offer !== 'ended' && !c.stopAsked;
     const waits = goes && alive(one);
-    const isOpen = goes && !one.signed && one.outcome === null;
+    const isNew = goes && !one.signed && one.outcome === null;
     return {
       paidUntil: null,
       inUntil: null,
       mayBeIn: false,
       send: new Set(),
       held: new Map(waits ? [[one.id, member && one.units > c.units ? ('price' as const) : ('funds' as const)]] : []),
-      dies: new Set(waits ? [] : payments.filter(alive).map((p) => p.id)),
+      dies: new Set(waits ? [] : payments.filter(isOpen).map((p) => p.id)),
       excuses: new Set(),
       next: null,
       later: new Map(),
-      state: waits ? 'to_fund' : isOpen ? 'to_sign' : 'over',
+      state: waits ? 'to_fund' : isNew ? 'to_sign' : 'over',
     };
   }
   function stateOf(at: bigint): Purchase['state'] {
@@ -212,7 +218,13 @@ export function judge(c: Case): Verdict {
     const due = payments.find((p) => send.has(p.id));
     if (!member) return paid.length > 0 ? 'on' : due === undefined ? 'over' : due.paused ? 'paused' : 'going';
     if (paidUntil !== null && paidUntil > at) return c.stopAsked || over ? 'ends' : 'on';
-    if (promise && mayBeIn) return held.has(promise.id) ? 'door' : promise.paused ? 'paused' : 'going';
+    if (promise && mayBeIn) {
+      const why = held.get(promise.id);
+      // They signed more than it costs now, so nothing goes until they have signed the lower price, wherever they stand.
+      if (why === 'price') return 'short';
+      if (why !== undefined) return why === 'door' && c.seat === 'in' ? 'paused' : 'door';
+      return promise.paused ? 'paused' : 'going';
+    }
     // Between two months the next one is on its way. What we keep back ourselves, or what a freeze keeps back, is never called a wallet that is short.
     if (mayBeIn) {
       if (due) return due.paused ? 'paused' : due.shortSince === null ? 'going' : 'short';
@@ -232,13 +244,14 @@ export function stateOfPayment(
   if (p.outcome !== 'paid' && p.seen === null && (p.excused || verdict.excuses.has(p.id)))
     return say(p.outcome === null ? 'stopping' : 'missed', 'ours');
   if ((p.outcome === 'paid' || p.seen === 'paid') && !p.signed) return say(p.outcome === 'paid' ? 'paid' : 'arrived', 'stray');
-  if (p.outcome !== null) return say(p.outcome);
+  if (p.outcome !== null) return say(p.outcome, p.skipped && p.outcome === 'missed' ? 'frozen' : null);
   // Nobody signed it, so there is nothing to take back, stopped or not.
   if (!p.signed && p.seen === null) return say('to_sign');
   if (now === null) return say('unclear');
   if (p.seen === 'paid') return say('arrived');
   if (p.seen === 'stopped') return say('stopping');
-  if (p.stopAsked || p.dead || verdict.dies.has(p.id)) return say('stopping', p.wasSent ? 'sent' : null);
+  if (p.stopAsked || p.dead || verdict.dies.has(p.id)) return say('stopping', p.wasSent ? 'sent' : p.skipped ? 'frozen' : null);
+  if (p.skipped) return say('to_sign', 'frozen');
   // Signed for later isn't agreed to yet either, and then it may never go.
   if (p.validAfter >= now) return say('planned', p.asks ? 'paused' : null);
   const why = verdict.held.get(p.id);

@@ -16,6 +16,11 @@ interface Part {
   readonly last: number;
 }
 const cents = (of: Scaled): Scaled => roundScaled(of, 2);
+/** A debt never reads as less than it is, nor as nothing. */
+const owedCents = (of: Scaled): Scaled => {
+  const down = roundScaled(of, 2, 'down');
+  return down === of ? of : sub(down, CENT);
+};
 const exact = (of: Dec | null | undefined): Scaled => dec(of) ?? ZERO;
 
 /**
@@ -97,7 +102,9 @@ function writtenOf({ holdings, places }: Written): Written {
     // beside something that can leave, what reads as $0.00 gets no cent: it would come and go as money that is held
     const takes = held.map((one) => leaves === ZERO || cents(exact(one.amount)) !== ZERO);
     // a bill, a payment by card and a loan have an amount that somebody agreed to: another line takes the cent, or none does
-    const own = held.map((one) => (one.why === 'bills' || one.why === 'card' || one.why === 'loan' ? cents(exact(one.amount)) : null));
+    const own = held.map((one) =>
+      one.why === 'loan' ? owedCents(exact(one.amount)) : one.why === 'bills' || one.why === 'card' ? cents(exact(one.amount)) : null,
+    );
     // The exchange's own sentence beside it names what it keeps back, to the nearest cent. So that figure stays, and what stands behind the trades takes the cent.
     const named = place.because?.length ? 2 : 0;
     const others = shared(

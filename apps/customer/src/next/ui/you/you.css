@@ -1326,10 +1326,12 @@
 .you.room .y-hero:has(> .y-left-over) > .y-far {
   display: none;
 }
-.you .y-left-over .y-row-acts {
+.you .y-left-over .y-row > .end:has(> .y-row-acts) {
   flex: 0 1 auto;
-  justify-content: flex-end;
   max-width: 60%;
+}
+.you .y-left-over .y-row-acts {
+  justify-content: flex-end;
   & small {
     white-space: normal;
     text-wrap: pretty;
@@ -1345,7 +1347,7 @@
     flex-wrap: wrap;
     row-gap: 10px;
     padding-bottom: 8px;
-    & .y-row-acts {
+    & > .end {
       flex: 1 0 100%;
       max-width: none;
       padding-left: 32px;
@@ -1354,7 +1356,7 @@
       flex: 1;
       justify-content: center;
     }
-    & small[role='alert'] {
+    & .y-row-acts small {
       flex: 1 0 100%;
     }
   }

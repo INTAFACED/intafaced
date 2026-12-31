@@ -64,6 +64,11 @@ pub struct PurchaseDesk {
 }
 
 impl PurchaseDesk {
+    pub(super) fn window(&self, key: &str) -> Option<(Instant, Option<Instant>)> {
+        let release = self.purchased.get(key)?.0.hold.as_ref()?.release_at;
+        Some((release, self.returns.get(key).map(|r| r.returned_at)))
+    }
+
     /// A purchase whose money is in the book, and the hold that comes with it.
     pub(super) fn credited(&mut self, m: &Move, key: &str, paid_by: &str) -> Credit {
         let user_id = &m.to.user_id;

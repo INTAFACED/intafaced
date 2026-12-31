@@ -180,8 +180,22 @@ export const paymentStateSchema = z.enum([
   'unclear',
 ]);
 export type PaymentState = z.infer<typeof paymentStateSchema>;
-/** `seat`: until they are in. `door`: the doorman can't work. `left`: they went out of the group themselves. `price`: it costs less now. `money`: the wallet is short. `paused`: whoever pays has frozen everything of theirs, or nobody can say right now whether they have. `sent`: it was on its way when they said stop, so it can still arrive. `ours`: we couldn't take it in time, so that time costs nothing. `stray`: it came without a yes here, so it bought nothing and the seller can give it back. `funds`: it goes once the money has come to its address. */
-export const whySchema = z.enum(['seat', 'door', 'left', 'price', 'money', 'final', 'service', 'paused', 'sent', 'ours', 'stray', 'funds']);
+/** `seat`: until they are in. `door`: the doorman can't work. `left`: they went out of the group themselves. `price`: it costs less now. `money`: the wallet is short. `paused`: nobody can say right now whether the account of whoever pays is frozen, or whether its wallet can promise it. `sent`: it was on its way when they said stop, so it can still arrive. `ours`: we couldn't take it in time, so that time costs nothing. `stray`: it came without a yes here, so it bought nothing and the seller can give it back. `funds`: it goes once the money has come to its address. `frozen`: it fell due while the account of whoever pays was frozen, so it never goes by itself any more. With `to_sign` they can still pay it by a new yes. */
+export const whySchema = z.enum([
+  'seat',
+  'door',
+  'left',
+  'price',
+  'money',
+  'final',
+  'service',
+  'paused',
+  'sent',
+  'ours',
+  'stray',
+  'funds',
+  'frozen',
+]);
 export type Why = z.infer<typeof whySchema>;
 /** What it was paid with. A card has no wallet and no transaction: whoever keeps the cards says what became of it. */
 export const howSchema = z.enum(['wallet', 'card']);
@@ -271,7 +285,7 @@ export const purchaseSchema = z.object({
    * - `door`: signed, and charged once they are in.
    * - `going`: the money is on its way.
    * - `on`: paid, or free for now.
-   * - `short`: this month isn't paid yet, and they are still in until `outAt`.
+   * - `short`: this month isn't paid yet, and they are still in until `outAt`. With `asks: 'cheaper'` it only waits for the lower price to be signed.
    * - `paused`: signed, and kept back though the money is there: their account is frozen, or something can't be asked right now. They are still in.
    * - `ends`: they said stop. They stay until `paidUntil`.
    * - `over`: nothing goes any more.
@@ -282,9 +296,11 @@ export const purchaseSchema = z.object({
   /** The next payment that will go by itself, and whether it is soon enough to say so. */
   next: z.object({ at: instantSchema, amount: sumSchema, soon: z.boolean() }).nullable(),
   /** One question at a time. `cheaper`: sign the lower price. `again`: the last signed month is near. `stop`: they left the group. */
-  asks: z.enum(['cheaper', 'again', 'stop']).nullable(),
+  asks: z.enum(['skipped', 'cheaper', 'again', 'stop']).nullable(),
   /** What their own trading has earned the leader and takes off their next month. */
   off: sumSchema,
+  /** So many days are free before its first payment. They are given once, so it can be none where the page still says some. */
+  freeDays: z.number().int().min(0).optional(),
   /** Nothing is signed any more, because their wallet couldn't promise it: what to tell them. They can sign again. */
   refused: z.string().nullable().optional(),
   seat: seatSchema.nullable(),
@@ -467,7 +483,7 @@ export const cardSaleSchema = z.object({
 export type CardSale = z.infer<typeof cardSaleSchema>;
 /** One thing that only the leader can settle. `twice`: the same person paid the same thing twice within a day. `stray`: somebody sent money without buying anything. */
 export const needsSchema = z.object({
-  what: z.enum(['twice', 'stray', 'door', 'waiting', 'final']),
+  what: z.enum(['twice', 'stray', 'door', 'waiting', 'final', 'back']),
   words: z.string(),
   payment: idSchema.nullable(),
   group: idSchema.nullable(),

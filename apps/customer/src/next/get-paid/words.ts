@@ -15,6 +15,9 @@ export const times = (amount: string, count: number): string => formatAmount(mul
 export const total = (amounts: readonly string[]): string => formatAmount(add(amounts.map(parseAmount)));
 export const PER: Record<Every, string> = { month: 'a month', week: 'a week', minute: 'a minute' };
 export const NEXT: Record<Every, string> = { month: 'the next month', week: 'the next week', minute: 'the next minute' };
+/** Behind a price: ", the first 7 days free". */
+export const firstFree = (days: number): string =>
+  days === 0 ? '' : days === 1 ? ', the first day free' : `, the first ${days} days free`;
 export const CHAT = { telegram: 'Telegram', discord: 'Discord' } as const;
 const units = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
 export const counted: Record<Every, (n: number) => string> = {
@@ -39,11 +42,12 @@ const WHY: Record<NonNullable<Payment['why']>, string> = {
   money: 'There isn’t enough in the wallet',
   final: 'Goes as soon as the payment is certain',
   service: 'Waits until payments can go out again',
-  paused: 'Paused, because the account is frozen or can’t be checked',
+  paused: 'Waits until the account can be checked',
   sent: 'It went out just before the stop, and can still arrive',
   ours: 'Not charged. We couldn’t in time, so this one is free',
   stray: 'Sent without buying here, so it bought nothing',
   funds: 'Waits for your money',
+  frozen: 'Not paid: the account was frozen',
 };
 /** Signed for a later day, and nobody has agreed to it yet. */
 const isUnchecked = ({ state, why }: Pick<Payment, 'state' | 'why'>): boolean => state === 'planned' && why === 'paused';
@@ -67,8 +71,12 @@ export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why'
   };
   return say[state];
 }
-/** What the next one does on its day. While nobody has agreed to it, it isn't said to go. */
-export function nextSays({ payments }: { readonly payments: readonly Pick<Payment, 'state' | 'why' | 'final'>[] }): string {
+/** What the next one does on its day. While nobody has agreed to it, or it costs less than they signed, it isn't said to go. */
+export function nextSays({
+  asks,
+  payments,
+}: Pick<Purchase, 'asks'> & { readonly payments: readonly Pick<Payment, 'state' | 'why' | 'final'>[] }): string {
+  if (asks === 'cheaper') return 'Goes once you have signed the lower price';
   const waits = payments.find(isUnchecked);
   return waits ? paymentSays(waits) : 'Goes by itself';
 }
@@ -86,6 +94,9 @@ export function firstOf({ payments: [first], amount, seat }: Pick<Purchase, 'pay
     ? `You have paid until ${when(first.startsAt)}. The first ${sum(amount)} leaves your wallet on that day, and nothing before it.`
     : `The time that you had paid for is over, so the first ${sum(amount)} leaves your wallet ${seat === null ? 'now' : 'once you are in'}.`;
 }
+/** Their link says free days, and they had those by another purchase. */
+export const freeUsed = (amount: string): string =>
+  `You had your free days here already, so the first ${sum(amount)} goes now. Look at it once more and press again. Nothing was signed.`;
 export const INVITE_USED =
   'Somebody has signed with this link already, or your leader has made you a new one. Ask them for it. Nothing was charged.';
 /** Something of it has come. In their free days somebody is a member and has paid nothing yet. */
@@ -110,6 +121,8 @@ export function standing(p: Purchase): string {
         ? `This hasn’t gone. The wallet hasn’t got ${sum(p.amount)} any more: something else was paid from it first. Put it back, and it goes by itself.`
         : `${sum(p.amount)} is on its way to ${who(p.leader.handle)}.`;
     case 'on':
+      if (p.kind === 'member' && !hasPaid(p) && p.next !== null && p.asks === 'cheaper')
+        return `You’re a member. It costs less now, ${sum(p.amount)}. Sign the lower price before ${when(p.next.at, every)}, or your place ends after that day.`;
       if (p.kind === 'member' && !hasPaid(p) && p.next !== null)
         return `You’re a member. The first payment goes on ${when(p.next.at, every)}, and nothing before it.`;
       return p.kind === 'member'
@@ -118,7 +131,10 @@ export function standing(p: Purchase): string {
           ? `It has reached ${who(p.leader.handle)}, and is certain in a moment.`
           : `${p.leader.handle === null ? 'The seller' : who(p.leader.handle)} has it.`;
     case 'short': {
-      const out = p.outAt === null ? '' : ` You stay in until ${when(p.outAt, every)}.`;
+      const out = p.outAt === null || (seat !== null && seat.state !== 'in') ? '' : ` You stay in until ${when(p.outAt, every)}.`;
+      if (p.asks === 'cheaper') return `It costs less now, ${sum(p.amount)}. Nothing goes until you have signed the lower price.${out}`;
+      if (p.asks === 'skipped')
+        return `This ${every ?? 'month'} isn’t paid, because your account was frozen when it was due. It doesn’t go by itself any more.${out}`;
       return `This ${every ?? 'month'} isn’t paid yet.${out}`;
     }
     case 'paused': {
@@ -126,7 +142,7 @@ export function standing(p: Purchase): string {
       const out = p.outAt === null ? '' : ` You stay in until ${when(p.outAt, every)}.`;
       return p.payments.some(({ why }) => why === 'door')
         ? 'The group’s chat doesn’t answer us right now, so nothing is charged. You stay in.'
-        : `Nothing leaves your wallet while your account is frozen or can’t be checked.${out} After that it goes by itself.`;
+        : `We can’t check your account right now, so nothing leaves your wallet.${out} Once we can, it goes by itself.`;
     }
     case 'ends':
       return sent === null
@@ -136,6 +152,8 @@ export function standing(p: Purchase): string {
       if (p.payments.some(({ why }) => why === 'stray'))
         return `This money came without your yes here, so it bought nothing. Ask ${who(p.leader.handle)} to give it back.`;
       if (sent !== null) return `Stopped. ${sent} Nothing after it is charged.`;
+      if (!hasPaid(p) && p.payments.some(({ why }) => why === 'frozen'))
+        return `It wasn’t paid, because your account was frozen. ${p.address ? '' : 'Nothing left your wallet. '}Open the link again if you still want it.`;
       return p.kind === 'member'
         ? 'Your membership is over. Nothing more is charged.'
         : p.address

@@ -80,8 +80,10 @@ const inOrder = (one: { validFrom: string | null; diesAt: string }) =>
 const noTwice = (all: readonly { key: string; nonce: string }[]) =>
   new Set(all.map((one) => one.key)).size === all.length && new Set(all.map((one) => one.nonce)).size === all.length;
 
+/** `signedAt`: when their wallet signed it. Stopped payments that go again are new ones, so what was signed before that gets a no. */
+const askSchema = termsSchema.extend({ signedAt: z.string().datetime().optional() });
 export const takeSchema = z
-  .object({ ...payer, takes: z.array(termsSchema.refine(inOrder, 'it ends before it begins')).min(1).max(MOST_AT_ONCE) })
+  .object({ ...payer, takes: z.array(askSchema.refine(inOrder, 'it ends before it begins')).min(1).max(MOST_AT_ONCE) })
   .strict()
   .refine(({ takes }) => noTwice(takes), 'the same payment twice');
 export type Take = z.infer<typeof takeSchema>;
@@ -159,15 +161,25 @@ export const purseSchema = z.object({
   later: z.array(z.object({ from: secondSchema, amount: sumSchema, what: whatSchema })),
   /** What the limit of 24 hours lets go now, whatever the wallet has. Known also where the network isn't. */
   day: dayLeftSchema,
+  /**
+   * Of the payment numbers that were asked about: those that need nothing kept free any more. Each has left or can't leave any more, or it is in `promised`.
+   * Left out: none was asked about, or nobody can say right now.
+   */
+  settled: z.array(nonceSchema).optional(),
 });
 export type Purse = z.infer<typeof purseSchema>;
 
 /** Something that a wallet is about to sign, and that pays somebody or lets them fetch: a transaction with its own number, an order to the exchange to pay
  * out, or a signature that others hand in. */
+/** Which coin, on which network. Two that are both dollars are two coins: what became of a number of the one says nothing about the other. */
+const coinSchema = z.object({ chainId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), token: walletSchema }).strict();
+export type Coin = z.infer<typeof coinSchema>;
+const numberSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 /** A payment that others hand in (EIP-3009). Under its number the token takes one from this wallet, once and between these two seconds. */
 const signatureSchema = z
   .object({
     from: z.literal('signature'),
+    coin: coinSchema,
     wallet: walletSchema,
     nonce: nonceSchema,
     to: walletSchema,
@@ -178,26 +190,78 @@ const signatureSchema = z
   .strict()
   .refine(inOrder, 'it ends before it begins');
 export type SignedPayment = z.infer<typeof signatureSchema>;
+const trySchema = z.string().regex(/^[A-Za-z0-9:_-]{1,100}$/);
 export const leavesSchema = z
   .object({
     userId: userSchema,
     send: z
       .object({
-        /** What it is paid out of. */
-        from: z.enum(['wallet', 'trading']),
+        from: z.literal('wallet'),
+        /** Null: it is no dollars, so nothing of it is counted. */
+        coin: coinSchema.nullable(),
         wallet: walletSchema,
-        /** Its number among the wallet's own, or the one that the exchange takes only once. */
-        nonce: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+        /** Its number among the wallet's own. */
+        nonce: numberSchema,
         to: walletSchema,
         /** In dollars. Null: it is another coin. */
         amount: payAmountSchema.nullable(),
+        /** What whoever asks calls this one try. With it they can say later that the network surely never got it. */
+        try: trySchema.optional(),
       })
       .strict()
+      .refine(({ coin, amount }) => (coin === null) === (amount === null), 'dollars have an amount and a coin, and nothing else has either')
+      .or(
+        z
+          .object({
+            from: z.literal('trading'),
+            wallet: walletSchema,
+            /** The exchange takes it only once. */
+            nonce: numberSchema,
+            to: walletSchema,
+            amount: payAmountSchema.nullable(),
+            /** From when until when the exchange would take it. Each has its own rule, so whoever knows which one it is says it. */
+            validFrom: secondSchema.nullable(),
+            diesAt: secondSchema,
+          })
+          .strict()
+          .refine(inOrder, 'it ends before it begins'),
+      )
       .or(signatureSchema)
       .nullable(),
   })
   .strict();
 export type Leaves = z.infer<typeof leavesSchema>;
+/** A try of a wallet's own transaction that no node ever got, so nobody can send it any more. */
+export const neverSentSchema = z
+  .object({
+    userId: userSchema,
+    coin: coinSchema,
+    wallet: walletSchema,
+    nonce: numberSchema,
+    to: walletSchema,
+    amount: payAmountSchema,
+    try: trySchema,
+  })
+  .strict();
+export type NeverSent = z.infer<typeof neverSentSchema>;
+
+/** Money that somebody paid and that goes back to them. Said before the wallet signs it, so that no limit on what they pay stands in its way. */
+export const givesBackSchema = z
+  .object({
+    ...payer,
+    /** The number that the wallet will sign it with. */
+    nonce: nonceSchema,
+    to: walletSchema,
+    amount: payAmountSchema,
+    diesAt: secondSchema,
+    /**
+     * The payment that brought it: who signed it, and with which number. The network says what it brought. `block`: where the shop saw it, so that nobody
+     * searches for months. Nothing is believed because of it.
+     */
+    came: z.object({ from: walletSchema, nonce: nonceSchema, block: z.number().int().nonnegative().optional() }).strict(),
+  })
+  .strict();
+export type GivesBack = z.infer<typeof givesBackSchema>;
 
 /** A transfer that the network shows: `<chain>:<transaction>:<number of its log>`. In every other list the same one is the same payment. */
 const transferSchema = promiseSchema.shape.fact.unwrap();
@@ -252,12 +316,23 @@ export const signedAloneSchema = z.object({
   signedAt: z.string().datetime(),
 });
 export type SignedAlone = z.infer<typeof signedAloneSchema>;
+/** What the wallet was let send by itself, and nobody has seen yet. It can have been refused on its way: only what the wallet sends next shows that. */
+export const sendingSchema = z.object({
+  id: z.string().min(1),
+  wallet: walletSchema,
+  /** Null: it was asked for before this was written down. */
+  to: walletSchema.nullable(),
+  amount: payAmountSchema,
+  askedAt: z.string().datetime(),
+});
+export type Sending = z.infer<typeof sendingSchema>;
 export const openSchema = z.object({
   ward: wardSchema,
   /** Everything promised that can still leave the wallet, today or on a later day, or that the network could still take back. */
   open: z.array(receiptSchema),
   /** Everything else that can. Left out by a service from before it could say this. */
   signed: z.array(signedAloneSchema).default([]),
+  sending: z.array(sendingSchema).default([]),
 });
 export type OpenPayments = z.infer<typeof openSchema>;
 export const receiptsSchema = z.object({

@@ -4,9 +4,9 @@ import { billTime } from '../../../base/bill-goes.ts';
 import { cmp } from '../../../base/dec.ts';
 import type { BankHome, BankOrder, BankPart } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
-import { usePlug } from '../../columns/kit.tsx';
+import { cash, usePlug } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
-import { useAsked, useOne } from '../family.tsx';
+import { fromMinor, useAsked, useOne } from '../family.tsx';
 import { datesOf, readInvoice, receiptLine, recentPayment } from '../pay/received-invoice.ts';
 import { againOf, billStillFits, fromPast, namedReview, pastAccounts, prepareBill, type BillAgain, type BillSeed } from './named-bill.ts';
 import { EveryMonth } from './every-month.tsx';
@@ -45,8 +45,15 @@ export function BankLine({
   again?: { label: string; fill(bill: BillAgain): void } | undefined;
 }) {
   const recipient = desk.home.payees.find((p) => p.id === order.payee),
-    dates = datesOf(order),
-    later = desk.home.orders.some((o) => o.plan === order.plan && o.stage !== 'cancelled' && Number(o.dueMs) > Number(order.dueMs)),
+    // The day beside the line is the invoice's own already.
+    dates = datesOf(order.invoiceDueDay === dayIn(Number(order.dueMs), shownZone()) ? { ...order, invoiceDueDay: undefined } : order),
+    // A month they left out isn't the newest one. Once all of it is stopped, only the newest says so.
+    later = desk.home.orders.some(
+      (o) => o.plan === order.plan && (o.stage !== 'cancelled' || order.monthly?.stopped) && Number(o.dueMs) > Number(order.dueMs),
+    ),
+    skipped =
+      order.monthly?.nextMs &&
+      desk.home.orders.some((o) => o.plan === order.plan && o.stage === 'cancelled' && o.dueMs === order.monthly?.nextMs),
     next = !desk.home.unavailable && again && againOf(order, again.label, Date.now(), shownZone());
   const [ask, review] = useState(false),
     act = useOne();
@@ -93,7 +100,14 @@ export function BankLine({
           </button>
         )
       ) : null}
-      <EveryMonth order={order} bank={desk.bank} name={order.billLabel ?? 'this bill'} frozen={frozen} last={!later} refresh={refresh} />
+      <EveryMonth
+        order={skipped && order.monthly ? { ...order, monthly: { ...order.monthly, nextMs: null } } : order}
+        bank={desk.bank}
+        name={order.billLabel ?? 'this bill'}
+        frozen={frozen}
+        last={!later && (order.stage !== 'cancelled' || !!order.monthly?.stopped)}
+        refresh={refresh}
+      />
       {next ? (
         <button type="button" className="press quiet" onClick={() => again.fill(next)}>
           Same again for {dayDate(next.day + 'T12:00:00Z', 'UTC')}
@@ -127,7 +141,7 @@ export function BillAccount({
   const midnight = seed.day + 'T00:00:00Z';
   const [label, name] = useState(seed.label),
     [source, paste] = useState(''),
-    [time, clock] = useState(() => (seed.day ? clockTime(midnight, shownZone(), { bare: true }) : '00:00'));
+    [time, clock] = useState(() => (seed.day ? clockTime(midnight, shownZone(), { bare: true }) : '09:00'));
   const [fields, edit] = useState(() => ({
     ...readInvoice(''),
     due: seed.day ? dayIn(midnight) : '',
@@ -220,7 +234,7 @@ export function BillAccount({
         ) : (
           <>
             <strong>
-              {current.billLabel} · ${pending?.debit}
+              {current.billLabel} · {cash(pending?.debit)} · {billTime(Number(current.dueMs))}
             </strong>
             <BankLine order={current} desk={desk} refresh={refresh} />
           </>
@@ -236,7 +250,7 @@ export function BillAccount({
             edit(readInvoice(''));
             paste('');
             pick(null);
-            clock('00:00');
+            clock('09:00');
             repeatIt(false);
             consent(false);
             act.hush();
@@ -260,11 +274,33 @@ export function BillAccount({
     return (
       <div className="pd-check">
         <strong>
-          {checked.plan.billLabel} · ${checked.debit} {checked.plan.nextMs ? 'every month ' : ''}from Spending
+          {checked.plan.billLabel} · {cash(checked.debit)} {checked.plan.nextMs ? 'every month ' : ''}from Spending
         </strong>
-        <p>
-          {checked.destination.name} · {checked.destination.bank} {checked.destination.account}
-        </p>
+        <dl className="pd-terms">
+          <dt>To</dt>
+          <dd>
+            {checked.destination.name}
+            <small>{[checked.destination.bank, checked.destination.account].filter(Boolean).join(' · ')}</small>
+          </dd>
+          {checked.plan.nextMs ? null : (
+            <>
+              <dt>They get</dt>
+              <dd>{fields.amount}</dd>
+            </>
+          )}
+          {checked.plan.reference ? (
+            <>
+              <dt>Invoice</dt>
+              <dd>{checked.plan.reference}</dd>
+            </>
+          ) : null}
+          {checked.plan.nextMs ? null : (
+            <>
+              <dt>{checked.leaves > checked.due ? 'Due' : 'Leaves'}</dt>
+              <dd>{billTime(checked.due)}</dd>
+            </>
+          )}
+        </dl>
         {checked.plan.nextMs ? (
           <>
             <dl className="pd-months">
@@ -272,21 +308,21 @@ export function BillAccount({
                 <div key={ms}>
                   <dt>{i ? 'Then' : 'First'}</dt>
                   <dd>{billTime(Number(ms))}</dd>
-                  <dd>${checked.debit}</dd>
+                  <dd>{cash(checked.debit)}</dd>
                 </div>
               ))}
             </dl>
             <p>
-              {onThe(Number(fields.due.slice(8)))}, until you stop it. You can skip a month. The first one is set aside now, each later one
-              once the one before it was due.
+              {onThe(Number(fields.due.slice(8)))}, until you stop it. You can skip a month.{' '}
+              {checked.preview.missing
+                ? `Spending is $${fromMinor(checked.preview.missing)} short. The first bill waits for the full amount.`
+                : cmp(checked.debit, checked.room.left) > 0
+                  ? 'The first bill waits for room in your daily limit.'
+                  : 'The first bill is set aside now.'}{' '}
+              Each later bill can be set aside once the previous one was due.
             </p>
           </>
-        ) : (
-          <p>
-            They get {fields.amount}. Due {billTime(checked.due)}.
-          </p>
-        )}
-        {checked.plan.reference ? <p>Invoice {checked.plan.reference}</p> : null}
+        ) : null}
         {checked.changed ? (
           <label role="alert">
             The bank account changed. Check directly with the supplier.
@@ -295,18 +331,16 @@ export function BillAccount({
         ) : null}
         <p>
           {checked.leaves > checked.due
-            ? 'New recipient. ' + (checked.plan.nextMs ? 'The first one leaves' : 'Leaves') + ' no earlier than '
-            : checked.plan.nextMs
-              ? 'The first one leaves '
-              : 'Leaves '}
-          {billTime(checked.leaves)}. Cancel before it leaves.
+            ? `New recipient. ${checked.plan.nextMs ? 'The first one can leave' : 'It can leave'} from about ${billTime(checked.leaves)}. `
+            : ''}
+          You can cancel until it leaves.
         </p>
         <p>
-          {checked.room.soon ? 'Daily spending limit · $1,000 shared with cards and transfers' : 'Daily limit for later bills · $5,000'}. $
-          {checked.room.left} left before this bill.
+          {checked.room.soon ? 'Limit for a day: $1,000, shared with cards and transfers' : 'Limit for a day: $5,000 for bills'}.{' '}
+          {cash(checked.room.left)} left before this one.
         </p>
         {cmp(checked.debit, checked.room.left) > 0 ? (
-          <p>Only ${checked.room.left} can be set aside now. This bill will wait for room.</p>
+          <p>Only {cash(checked.room.left)} can be set aside now. This bill will wait for room.</p>
         ) : null}
         <button
           type="button"
@@ -346,15 +380,11 @@ export function BillAccount({
           act.hush();
         }}
       />
-      <label>
-        Bill name
-        <input value={label} maxLength={60} disabled={disabled} onChange={(e) => name(e.target.value)} />
-      </label>
-      <label>
-        Invoice text
+      <label className="wide">
+        Have an invoice? Paste its text
         <textarea
           rows={1}
-          placeholder="Paste it here"
+          placeholder="The rest is filled in from it"
           value={source}
           maxLength={131072}
           spellCheck={false}
@@ -367,21 +397,26 @@ export function BillAccount({
           }}
         />
       </label>
+      <label>
+        Bill name
+        <input placeholder="Rent" value={label} maxLength={60} disabled={disabled} onChange={(e) => name(e.target.value)} />
+      </label>
       {(
         [
-          ['name', 'Recipient name'],
+          ['name', 'Recipient name', 'As on the invoice'],
           ['account', 'Account or IBAN'],
-          ['bank', 'Bank code'],
-          ['amount', 'Amount with currency'],
+          ['bank', 'Bank code', 'If there is one'],
+          ['amount', 'Amount with currency', 'USD, then the sum'],
           ['due', 'Due date'],
           ['reference', 'Invoice reference'],
         ] as const
-      ).map(([field, title]) =>
+      ).map(([field, title, idea]) =>
         field === 'reference' && !source.trim() ? null : (
           <label key={field}>
             {title}
             <input
               autoComplete="off"
+              placeholder={idea}
               type={field === 'due' ? 'date' : 'text'}
               disabled={disabled}
               value={fields[field]}
@@ -420,7 +455,7 @@ export function BillAccount({
       {monthly && /^\d{4}-\d{2}-\d{2}$/.test(fields.due) ? (
         <p className="wide">{onThe(Number(fields.due.slice(8)))}, until you stop it.</p>
       ) : null}
-      {reading.problem ? <p className="wide">{reading.problem}</p> : null}
+      {reading.problem ? <p className="wide pd-hint">{reading.problem}</p> : null}
       {act.bad ? (
         <p className="wide" role="alert">
           {act.bad}
