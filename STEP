@@ -1,6 +1,6 @@
-t = await home('phone'); await t.draws(20);
-await t.page.getByRole('button',{name:/0 of 12 done, next/}).last().click();
+await t.page.getByRole('button',{name:/Wallet orders/}).click();
+await t.draws(40);
+await t.page.getByRole('button',{name:/0 of 12 done, next/}).click();
 await t.draws(60);
-print((await t.page.getByRole('button').allInnerTexts()).filter(x=>x.trim()).join(' | ').slice(-500));
 const b = await t.page.locator('body').innerText(); print(b.slice(-900).replace(/\n+/g,' · '));
 await t.snap('order-open');
