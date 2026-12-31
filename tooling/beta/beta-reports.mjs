@@ -265,12 +265,21 @@ async function main(argv) {
   if (argv[0] !== 'pass') throw new Error('usage: beta-reports.mjs pass [--root <dir>] [--dry]');
   const i = argv.indexOf('--root');
   const root = i >= 0 && argv[i + 1] ? path.resolve(argv[i + 1]) : path.join(os.homedir(), '.intafaced', 'beta');
+  if (!argv.includes('--dry')) await words(root).catch((e) => console.error(`beta-reports: ${e.message}`));
   const { readView } = await import('./beta-testers.mjs');
   const { rows, helpUnread, front } = await readView({ root, keep: !argv.includes('--dry') });
   if (helpUnread) console.log(`reports: help requests not read: ${helpUnread}`);
   if (argv.includes('--dry'))
     return void console.log(JSON.stringify(planReports({ rows, front, filed: readJson(reportsPath(root), {})?.filed }), null, 2));
   for (const line of runReports({ rows, front, file: reportsPath(root), deps: ghDeps() })) console.log(line);
+}
+/** What the front couldn't file itself, and the list of what Search couldn't answer. They need nothing of the stack, so its trouble never holds them up. */
+async function words(root) {
+  const { fileFelt, keepAsked, liveDeps } = await import('./beta-felt.mjs');
+  await fileFelt({ root, deps: liveDeps(root) });
+  const { askedList, askedText, readAsked } = await import('./beta-asked.mjs');
+  const list = askedList(readAsked(path.join(root, 'asked.log')).filter((one) => !one.ours));
+  await keepAsked({ root, text: list.length ? askedText(list) : '' });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {

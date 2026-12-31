@@ -16,7 +16,7 @@ import { Source } from '../src/source.js';
 import { openDatabase, Store, type Sql } from '../src/store.js';
 import { Teller } from '../src/tell.js';
 import { pretendExchange } from './pretend-exchange.js';
-import { holder, machine, NOW, scalper, seldom, type Past } from './traders.js';
+import { holder, machine, NOW, scalper, seldom, unexplained, type Past } from './traders.js';
 
 const {
   holder: HOLDER,
@@ -243,6 +243,61 @@ it('an old answer that rests on a guess about their money says that nobody can s
   expect(JSON.stringify([now, (await ask('anna', 'GET', '/v1/looks')).body])).not.toContain('371444');
   expect((await ask('anna', 'GET', '/v1/looks')).body).toMatchObject({ looks: [{ id, short: { verdict: 'cannot', between: null } }] });
   expect(exchange.asked).toHaveLength(asked);
+});
+
+// Catches: "Nobody can say", and four lines further down "By the other possible amount you would have been left with $1,747.19" (on the beta, 31 Dec 2026).
+it('an answer that nobody can say has no figure in its notes, whether it is new or was kept with them', async () => {
+  const { ask, create, ready } = service();
+  pasts.set(accountOf(99), unexplained());
+  const { id } = await create('anna', accountOf(99), { terms: { mostPerMarket: '10', mostLeverage: '10' } });
+  const { answer } = await ready('anna', id);
+  expect(answer).toMatchObject({ verdict: 'cannot', cannot: 'no_worth', left: null, guessed: null });
+  const theirMoney = {
+    what: 'their_money',
+    count: 1,
+    words:
+      'How much money stood behind their futures when they opened 1 position: some of it came or left without a word, or much of it was in coins or somewhere else.',
+  };
+  expect(answer?.unknown).toContainEqual(theirMoney);
+  const notes = JSON.stringify(answer?.unknown);
+  for (const wrong of [/\$\d/, /\d%/, /\bends?\b/, /At worst it/]) expect(notes).not.toMatch(wrong);
+
+  // As it was kept until now, word for word.
+  const others = (answer?.unknown ?? []).filter(({ what }) => what !== 'their_money');
+  const kept = [
+    ...others,
+    {
+      what: 'forced',
+      count: null,
+      words:
+        'Whether the exchange closed everything by force on the way. With the worst prices of an hour all at once too little money was left, so the lower end is nothing.',
+    },
+    { ...theirMoney, words: `${theirMoney.words} By the other possible amount you would have been left with $1,747.19.` },
+  ];
+  const fell = {
+    what: 'falls_between',
+    count: null,
+    words:
+      'How deep you were down between two looks. We look every hour, after every order and after every payment. With every price in between at its worst at once it was 52.6%.',
+  };
+  const keep = (more: object) => sql`UPDATE looks SET answer = answer || ${sql.json(JSON.parse(JSON.stringify(more)))} WHERE id = ${id}`;
+  const page = async () => lookSchema.parse((await ask('anna', 'GET', `/v1/looks/${id}`)).body).answer;
+  const told = [
+    ...others,
+    { what: 'forced', count: null, words: 'Whether the exchange closed everything by force on the way.' },
+    theirMoney,
+  ];
+  // Kept since nobody can say it any more.
+  await keep({ unknown: kept });
+  expect((await page())?.unknown).toEqual(told);
+  // Kept before that, with its range.
+  const unknown = [...kept, fell];
+  const range = { verdict: 'unclear', cannot: null, left: '3990', between: { least: '474.05', most: '4000' } };
+  await keep({ ...range, guessed: { positions: 1, otherLeft: '1747.19' }, unknown });
+  expect(await page()).toMatchObject({ verdict: 'cannot', cannot: 'no_worth', unknown: told });
+  // The control: where somebody can say, both figures stay.
+  await keep({ ...range, guessed: null, unknown });
+  expect(await page()).toMatchObject({ verdict: 'unclear', unknown });
 });
 
 // Catches: one person finding out what another one looked at, or that they did.
