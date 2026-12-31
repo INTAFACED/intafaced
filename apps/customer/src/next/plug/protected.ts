@@ -158,6 +158,8 @@ export interface Offer {
   readonly everydayHere: boolean;
   /** The wallet that is open here signs and can't send yet, so it pays for nothing and does nothing on the network. */
   readonly onlySigns?: true;
+  /** Why nothing can begin with the wallet that is here: no account, no way back into one, no address to pay into. Absent: it can. */
+  readonly notYet?: Refused;
   readonly device: 'can hold it' | 'can’t';
   /** Whether people are found by their @name here. Else only by an address. */
   readonly byName: boolean;

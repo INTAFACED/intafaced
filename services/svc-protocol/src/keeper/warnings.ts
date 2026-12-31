@@ -177,10 +177,14 @@ export function warningOf({ name, args: told }: Pick<KeeperLog, 'name' | 'args'>
   }
 }
 
-/** Whether it only says how the account was made: its first everyday wallet is no change of one. */
+/**
+ * Whether it only says how the account was made: the everyday wallet it began with is no change of one. Only the first of that transaction is that:
+ * a wallet can do several things in one, and whatever else came with it is told like any.
+ */
 export function isMade(log: KeeperLog, all: readonly KeeperLog[]): boolean {
-  const of = ({ key, args: { safe } }: KeeperLog): string => `${key.split(':')[0]}:${String(safe).toLowerCase()}`;
-  return all.some((one) => one.name === 'Made' && of(one) === of(log));
+  const of = ({ key, args: { safe } }: KeeperLog): string => `${key.split(':')[0]}:${String(safe).toLowerCase()}`,
+    same = all.filter((one) => of(one) === of(log));
+  return same.some((one) => one.name === 'Made') && same.find((one) => one.name === 'DailySet') === log;
 }
 
 /** How much of the silence has to pass before each word about it, in percent, the last one first. */
@@ -254,7 +258,7 @@ export class ProtectedAccountWarnings {
 
   private async look({ chainId, keeper: at, waits }: Ready): Promise<void> {
     const keeper = getAddress(at);
-    const rows = await this.deps.store.on(chainId);
+    const rows = withAllKeys(await this.deps.store.on(chainId));
     if (rows.length === 0) return;
     const chain = this.deps.open(chainId);
     const head = await chain.head();
@@ -302,7 +306,20 @@ export class ProtectedAccountWarnings {
         broke ??= { why };
       }
     }
-    for (const row of out) await this.deps.store.remove(row);
+    // Nobody goes without a word: a key of theirs that we don't know may hold it now, and then only they can tell us.
+    for (const row of out)
+      try {
+        // Whoever showed a key while this round was running is looked at with it, in the next one.
+        const now = (await this.deps.store.of(row.userId)).find((one) => one.chainId === chainId && one.account === row.account);
+        if (now?.keys.some((key) => !row.keys.includes(key))) {
+          out.delete(row);
+          changed.add(row.account.toLowerCase());
+        } else if (now) await this.leave(row);
+      } catch (why) {
+        out.delete(row);
+        changed.add(row.account.toLowerCase());
+        broke ??= { why };
+      }
 
     // A silence lasts months on a real account and minutes on a test one: look often enough for either.
     const due = head.at >= (this.silenceAt.get(chainId) ?? 0),
@@ -416,7 +433,7 @@ export class ProtectedAccountWarnings {
     if (state.owner === zeroAddress)
       throw refusal('NOT_FOUND', 'protocol.protected_account_unknown', 'no protected account has that address.');
     const key = shown && (await keyOf(shown, { chainId, keeper, person: userId }));
-    const known = (await this.deps.store.of(userId)).find((one) => one.chainId === chainId && one.account === account)?.keys ?? [];
+    const known = withAllKeys(await this.deps.store.of(userId)).find((one) => one.chainId === chainId)?.keys ?? [];
     // Everybody may read what stands on the chain. Being warned of it, day by day, is for those whose account it is and for those it names.
     if (!isIn(state, await this.held({ userId, keys: key ? [...known, key] : known })))
       throw refusal('FORBIDDEN', 'protocol.protected_account_not_in_it', 'this account names no wallet and no key of theirs.');
@@ -430,11 +447,22 @@ export class ProtectedAccountWarnings {
 
   async unfollow(userId: string, chainId: number, account: Address): Promise<void> {
     const row = (await this.deps.store.of(userId)).find((one) => one.chainId === chainId && one.account === account);
-    if (!row) return;
+    if (row) await this.leave(row);
+  }
+  /** Said first and done after: whoever isn't warned any more knows it. */
+  private async leave(row: Followed): Promise<void> {
     await this.say(row, `unfollowed:${row.createdAt.getTime()}`, { warning: 'unfollowed', from: null });
     await this.deps.store.remove(row);
   }
 }
+
+/** A key that somebody showed for one account is theirs at every other one of that network too. */
+const withAllKeys = (rows: readonly Followed[]): readonly Followed[] => {
+  const of = ({ userId, chainId }: Followed): string => `${chainId}:${userId}`,
+    all = new Map<string, Set<Address>>();
+  for (const row of rows) all.set(of(row), new Set([...(all.get(of(row)) ?? []), ...row.keys]));
+  return rows.map((row) => ({ ...row, keys: [...(all.get(of(row)) ?? [])] }));
+};
 
 /** The key that signed this for that person. Null: it is another one, or signed something else. */
 export async function keyOf({ key, signature }: KeyShown, of: Parameters<typeof keyIsTyped>[0]): Promise<Address | null> {

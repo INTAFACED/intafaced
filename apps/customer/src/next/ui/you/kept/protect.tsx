@@ -54,7 +54,13 @@ function Chips<T extends string | number>({
     </span>
   );
 }
-/** Said before the first step, and never after somebody has signed. */
+/** Before the first step of anything that begins: `offer.notYet`, as the engine says it. */
+export const NotYet = ({ why }: { why: Refused }): JSX.Element => (
+  <p className="y-wrong" role="status">
+    {why.words}
+  </p>
+);
+/** At an account that is there. */
 export const CantSend = (): JSX.Element => (
   <p className="y-wrong" role="status">
     {CANT_SEND}
@@ -120,7 +126,7 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
 }
 /** The Mac's right side: it goes on on the phone. */
 export function OnPhone({ link, offer }: { link: string; offer: Offer | null }): JSX.Element {
-  if (offer?.onlySigns) return <CantSend />;
+  if (offer?.notYet) return <NotYet why={offer.notYet} />;
   return (
     <div className="y-form k-phone">
       <p className="y-lead">Go on with your phone. Your main key is made there and never touches this computer.</p>
@@ -195,11 +201,10 @@ export function Setting({
     if (!take) part?.keep({ aDay: all.dollarsADay, guardians: all.people, heir: all.heir[0] ?? null });
   };
   if (!part) return <p className="y-say">It isn’t offered here.</p>;
-  // The wallet pays for making it, and an heir takes it with the wallet itself.
-  if (offer.onlySigns && (!take || heirOf))
+  if (offer.notYet)
     return (
       <div className="k-set">
-        <CantSend />
+        <NotYet why={offer.notYet} />
         <NotCovered waits={offer.waits} />
       </div>
     );

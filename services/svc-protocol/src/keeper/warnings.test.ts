@@ -49,6 +49,7 @@ function setup() {
     /** Every account whose state was asked for. */ asked: [] as Address[],
     /** Whose words aren't taken. */ stuck: null as string | null,
     /** The block that made the account. */ made: 0n,
+    /** What happens while a word is being handed over. */ onSay: null as (() => Promise<void>) | null,
     said: [] as Warning[],
     errors: [] as number[],
     reads: [] as string[],
@@ -98,6 +99,7 @@ function setup() {
       publish: async (warning) => {
         if (world.refuse || warning.userId === world.stuck) throw new Error('the bus is down');
         world.said.push(warning);
+        await world.onSay?.();
       },
       onError: (_, chainId) => world.errors.push(chainId),
       behind: world.behind,
@@ -216,12 +218,12 @@ describe('who is told', () => {
     await w.tick();
     expect(world.said).toHaveLength(4);
     expect(new Set(world.said.map((one) => one.warningKey)).size).toBe(2);
-    // Bob goes once nothing can come any more, and Alice stays.
+    // Bob goes once nothing can come any more, and is told so. Alice stays.
     expect(await store.of(BOB)).toHaveLength(1);
     world.block = 120n;
     await w.tick();
     expect([await store.of(BOB), await store.of(ALICE)].map((one) => one.length)).toEqual([0, 1]);
-    expect(world.said).toHaveLength(4);
+    expect(world.said.slice(4).map((one) => [one.userId, one.warning])).toEqual([[BOB, 'unfollowed']]);
   });
   // Catches: one person whose word can't be taken, because of whom nobody else hears of a theft.
   it('tells everybody else when the word of one isn’t taken, and that one as soon as it is', async () => {
@@ -267,6 +269,27 @@ describe('who is told', () => {
     await w.tick();
     await w.tick();
     expect(world.said.map((one) => one.warning)).toEqual(['change_asked', 'owner_named']);
+  });
+  // Catches: a wallet that does several things in one transaction, and makes the account in the same one in which it asks to empty it (31 Dec 2026).
+  it('tells what came in one transaction with the making, except the everyday wallet it began with', async () => {
+    const { world, warnings } = setup();
+    world.behind = 3n;
+    const call = encodeFunctionData({ abi, functionName: 'leave', args: [MINE, at(6)] }),
+      logs = [
+        ['Made', {}],
+        ['DailySet', { daily: at(8) }],
+        ['Asked', { from: T0 + DAY, call }],
+        ['DailySet', { daily: at(66) }],
+      ] as const;
+    logs.forEach(([name, args], i) => world.logs.push({ name, args: { safe: MINE, ...args }, block: 99n, key: `0xmake:${i}` }));
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    world.block = 110n;
+    await w.tick();
+    expect(world.said.map((one) => [one.warning, one.warningKey.includes('0xmake:3')])).toEqual([
+      ['leave_asked', false],
+      ['daily_changed', true],
+    ]);
   });
   it('says nothing about what happened before somebody began to follow', async () => {
     const { world, store, warnings, happens } = setup();
@@ -464,6 +487,7 @@ describe('who may hear of an account', () => {
     expect(world.said.map((one) => [one.userId, one.warning])).toEqual([
       [ALICE, 'owner_changed'],
       [BOB, 'owner_changed'],
+      [BOB, 'unfollowed'],
     ]);
     expect(await store.of(BOB)).toEqual([]);
     world.state = { ...world.state, guardians: [] };
@@ -473,8 +497,65 @@ describe('who may hear of an account', () => {
     happens('Asked', { safe: MINE, from: T0 + DAY, call: '0x' }, 103n);
     world.block = 103n;
     await w.tick();
-    expect(world.said).toHaveLength(2);
+    expect(world.said.slice(3).map((one) => [one.userId, one.warning])).toEqual([[ALICE, 'unfollowed']]);
     expect(await store.of(ALICE)).toEqual([]);
+  });
+
+  // Catches: an owner whose new main key we were never shown, because that one request got lost. Their row went in silence, and with it every later
+  // warning about their own account (31 Dec 2026).
+  it('lets nobody go without a word, and says it again when it isn’t taken', async () => {
+    const { world, store, warnings, happens } = setup();
+    world.wallets[ALICE] = [at(9)];
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    world.state = { ...world.state, owner: at(66), guardians: [] };
+    happens('OwnerChanged', { safe: MINE, from: at(9), to: at(66) }, 101n);
+    [world.block, world.refuse] = [101n, true];
+    await w.tick();
+    expect(await store.of(ALICE)).toHaveLength(1);
+    world.refuse = false;
+    await w.tick();
+    await w.tick();
+    expect(world.said.map((one) => one.warning)).toEqual(['owner_changed', 'unfollowed']);
+    expect(await store.of(ALICE)).toEqual([]);
+  });
+  // Catches: the same, although that key was shown for another account of theirs, or is shown while the round is still running.
+  it('keeps whoever is known by the new key from elsewhere, or shows it this very moment', async () => {
+    const [main, other] = [privateKeyToAccount(generatePrivateKey()), privateKeyToAccount(generatePrivateKey())],
+      shown = async (key: typeof main) => ({
+        key: key.address,
+        signature: await key.signTypedData(keyIsTyped({ chainId: CHAIN, keeper: KEEPER, person: ALICE })),
+      });
+    for (const how of ['at another account', 'in the middle']) {
+      const { world, store, warnings, happens } = setup();
+      world.wallets[ALICE] = [];
+      const w = warnings();
+      world.block = 99n;
+      world.state = { ...world.state, owner: main.address, guardians: [other.address] };
+      world.block = 100n;
+      await w.follow(ALICE, { chainId: CHAIN, account: MINE, shown: await shown(main) });
+      if (how === 'at another account') await w.follow(ALICE, { chainId: CHAIN, account: THEIRS, shown: await shown(other) });
+      world.state = { ...world.state, owner: other.address, guardians: [] };
+      happens('OwnerChanged', { safe: MINE, from: main.address, to: other.address }, 101n);
+      world.block = 101n;
+      if (how === 'in the middle') {
+        const key = await shown(other);
+        world.onSay = async () => {
+          world.onSay = null;
+          await w.follow(ALICE, { chainId: CHAIN, account: MINE, shown: key });
+        };
+      }
+      await w.tick();
+      happens('Asked', { safe: MINE, from: T0 + DAY, call: '0x' }, 102n);
+      world.block = 102n;
+      await w.tick();
+      expect([how, ...world.said.filter((one) => one.account === MINE).map((one) => one.warning)]).toEqual([
+        how,
+        'owner_changed',
+        'change_asked',
+      ]);
+      expect((await store.of(ALICE)).some((one) => one.account === MINE)).toBe(true);
+    }
   });
 
   // Catches: one round over several blocks that tells a former owner what the new one does.
@@ -490,7 +571,7 @@ describe('who may hear of an account', () => {
     world.block = 102n;
     await w.tick();
     const heard = (who: string) => world.said.filter((one) => one.userId === who).map((one) => one.warning);
-    expect(heard(BOB)).toEqual(['owner_changed']);
+    expect(heard(BOB)).toEqual(['owner_changed', 'unfollowed']);
     expect(heard(ALICE)).toEqual(['owner_changed', 'change_asked']);
   });
 
@@ -544,7 +625,7 @@ describe('who may hear of an account', () => {
     expect(await store.of(ALICE)).toHaveLength(1);
     world.block = 143n;
     await w.tick();
-    expect(world.said.map((one) => one.warning)).toEqual(['change_asked', 'owner_named']);
+    expect(world.said.map((one) => one.warning)).toEqual(['change_asked', 'owner_named', 'unfollowed']);
     expect(await store.of(ALICE)).toEqual([]);
   });
 
@@ -571,7 +652,7 @@ describe('who may hear of an account', () => {
     expect(await store.of(ALICE)).toHaveLength(1);
     world.block = 130n;
     await w.tick();
-    expect(world.said.map((one) => one.warning)).toEqual(['owner_changed']);
+    expect(world.said.map((one) => one.warning)).toEqual(['owner_changed', 'unfollowed']);
     expect(await store.of(ALICE)).toEqual([]);
   });
 
