@@ -405,3 +405,31 @@ it('what somebody said about their wallet holds for a purchase as well, and the 
   expect(await w.balance(maya)).toBe(usd(10));
   expect(asked).toBeGreaterThan(0);
 });
+
+// Catches: a customer who doesn't get their money back because the seller has a limit, and a limit that is used up by what never was the seller's.
+it('what goes back uses nothing of the seller’s day, whoever bought it, and what counts like any other payment still goes', async () => {
+  const [maya, sam] = [await w.person('maya'), await w.stranger(30)];
+  const offer = await w.offer(maya, { amount: '30' });
+  const payment = (await w.until('it to arrive', sam, await w.buy(sam, offer.code), (p) => p.state === 'on')).payments[0]?.id ?? '';
+  await w.chain.finish();
+  await limit(maya, '5');
+  const opens = async (amount: string, left: string) => {
+    const id = randomUUID();
+    return { id, ...(await w.ok(maya, call.BACKS_CREATE, { params: { id: payment }, body: { id, amount, left } })) };
+  };
+  // They began with all of it, and thought better of it. That one could still be signed, so there is no room for another beside it.
+  await opens('30', '30');
+  const [some, less] = [await opens('10', '30'), await opens('4', '30')];
+  expect(await w.no(maya, call.BACK_SIGN, await signs(maya, some))).toBe('409 get_paid.over_day');
+  await w.ok(maya, call.BACK_SIGN, await signs(maya, less));
+  await until('the smaller one to be back', () => w.balance(sam), { good: (has) => has === usd(4) });
+
+  const lee = await w.stranger(30);
+  const other = (await w.until('it to arrive', lee, await w.buy(lee, offer.code), (p) => p.state === 'on')).payments[0]?.id ?? '';
+  await w.chain.finish();
+  const id = randomUUID();
+  const { toSign } = await w.ok(maya, call.BACKS_CREATE, { params: { id: other }, body: { id, amount: '30', left: '30' } });
+  await w.ok(maya, call.BACK_SIGN, await signs(maya, { id, toSign }));
+  await until('all of it to be back', () => w.balance(lee), { good: (has) => has === usd(30) });
+  expect([await friend(maya, '1.000001'), (await friend(maya, '1')).ok]).toEqual([{ ok: false, code: 'money.over_day' }, true]);
+});

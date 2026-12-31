@@ -10,7 +10,7 @@ import {
 } from '@intafaced/money-contract';
 import { transact, type Db, type Sql } from './db.js';
 import { toAmount } from './money.js';
-import type { PaymentRow } from './rows.js';
+import { termsOf as signedOf, type PaymentRow } from './rows.js';
 
 /** What svc-money knows a payment by. */
 const keyOf = ({ id, promise_no, take_no }: Pick<PaymentRow, 'id' | 'promise_no' | 'take_no'>): string =>
@@ -130,6 +130,21 @@ export class Promises {
     const pays = ids.length === 0 ? [] : await sql<PaymentRow[]>`SELECT * FROM payments WHERE id IN ${sql(ids)}`;
     const of = new Map(pays.map((p) => [p.id, p]));
     return all.map(({ pay_id, ...p }): Asked => ({ ...p, pay: pay_id === null ? null : (of.get(pay_id) ?? null) })).filter(isPromised);
+  }
+
+  /**
+   * Said before the wallet signs that money goes back, so that no limit on what its owner pays holds it up. svc-money looks for itself at what came in. When
+   * it doesn't see it that way, this is a payment like any other: it can go, and counts for their day.
+   */
+  async announce(userId: string, back: PaymentRow, pay: PaymentRow): Promise<void> {
+    const [{ from: wallet, to, units, nonce, validBefore }, came] = [signedOf(back), signedOf(pay)];
+    const what = { userId, wallet, nonce, to, amount: toAmount(units), diesAt: toInstant(validBefore) };
+    const said = await this.sure(() => this.parts.door.givesBack({ ...what, came: { from: came.from, nonce: came.nonce } })).catch(
+      (err: unknown) => {
+        throw err instanceof MoneyUnanswered ? unseen() : err;
+      },
+    );
+    if (!said.ok) this.parts.log.warn({ code: said.code, back: back.id }, 'what goes back counts like any other payment');
   }
 
   /** Somebody else's wallet turned out to be one of ours, so svc-money hears of what was signed from it. */

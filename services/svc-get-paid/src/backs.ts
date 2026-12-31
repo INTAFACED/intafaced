@@ -71,7 +71,8 @@ export async function createBack(
           ${pay.from_wallet}, ${units.toString()}, 0, ${seenNow(app).time + DAY}, ${nonceOf(id)}, ${hash}, ${left.toString()})`;
     });
   const { back, pay } = await mine(app.sql, who, asked.id);
-  const open = back.signature === null && back.outcome === null && back.seen === null;
+  const open = back.signature === null && back.dead_at === null && back.outcome === null && back.seen === null;
+  if (open) await app.promises?.announce(who.id, back, pay);
   return { back: await backOf(app, back, pay), toSign: open ? [{ id: back.id, typedData: app.network.payData(termsOf(back)) }] : [] };
 }
 
