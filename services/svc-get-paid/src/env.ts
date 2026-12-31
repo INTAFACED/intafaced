@@ -48,7 +48,7 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     /** Who somebody is, and which wallet the app gave them. Both are asked in the name of whoever is signed in. */
     IDENTITY_URL: url,
     PROTOCOL_URL: url,
-    /** Where every part of the app that pays from the same wallet promises its payments: svc-money. NO DEFAULT get_paid.money_unset: blank asks nobody. */
+    /** Where every part of the app that pays from the same wallet promises its payments: svc-money. NO DEFAULT get_paid.money_unset */
     GET_PAID_MONEY_URL: url,
     /** Who reads what somebody made on the exchange: svc-trader-record. NO DEFAULT get_paid.trading_unset: blank shows nobody's trading. */
     GET_PAID_RECORD_URL: url,
@@ -112,6 +112,9 @@ export function readSettings() {
     throw new Error(
       'get_paid.freeze_unset: INTERNAL_SERVICE_SECRET is what svc-identity asks for before it says whether an account is frozen',
     );
+  // Otherwise the same dollar could be promised here and in another part of the app. Only a test of this service alone counts for itself.
+  if (env.GET_PAID_MONEY_URL === undefined && env.NODE_ENV !== 'test')
+    throw new Error('get_paid.money_unset: GET_PAID_MONEY_URL says where payments from the wallets are promised');
   const chats = [env.GET_PAID_TELEGRAM_API, env.GET_PAID_DISCORD_API, env.GET_PAID_TOWN_URL].flatMap((at) => at ?? []);
   // Made-up people never write to a real chat, and practice dollars never open a real door.
   if (practice && !chats.every(isHere)) throw new Error('get_paid.practice_refused: in practice the chats are ours too');

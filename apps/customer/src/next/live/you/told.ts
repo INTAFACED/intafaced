@@ -5,7 +5,8 @@ import type { Live } from '../../plug';
 import type { Telling } from '../../plug/person';
 import { all, derive, live, map, type Store } from '../store';
 import type { MakeOwn, Own } from './reads';
-import { localPushBrave, localPushEndpoint, readNotifyChannels, tellingOf, type Told } from './telling';
+import { localPushBrave, localPushEndpoint, readNotifyChannels, type Told } from './telling';
+import { tellingOf } from './telling-words';
 
 const SLOW_MS = 60_000;
 const WHY = 'What we tell you can’t be read right now.';

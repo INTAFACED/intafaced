@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { signedClose, signedTakeBack } from './signed-close.js';
+import { signedClose, signedPayBack, signedTakeBack } from './signed-close.js';
 
 const ME = `0x${'aB'.repeat(20)}`;
 const OTHER = `0x${'cd'.repeat(20)}`;
@@ -110,5 +110,31 @@ describe('waiting orders taken back', () => {
     ['another person', asks({}, { owner: OTHER })],
   ])('%s isn’t', (_, one) => {
     expect([signedTakeBack(one, ME), signedClose(one, ME)]).toEqual([null, null]);
+  });
+});
+
+describe('a loan paid back', () => {
+  const back = { kind: 'repay', asset: 'USDC', amount: '50.5', moveKey: 'loan:1', expiresAfter: '1798700000000' };
+  const asks = (over: Readonly<Record<string, unknown>> = {}, more: object = {}) => ({
+    ...typed,
+    message: { ...message, kind: 'repay', payload: JSON.stringify({ ...back, ...over }), ...more },
+  });
+  it('is read with where and when it was signed, and is neither of the others', () => {
+    expect(signedPayBack(asks(), ME)).toEqual({ ...back, venue: 'practice', chainId: 421_614, nonce: message.nonce });
+    expect(signedPayBack(asks({ changes: 3 }), ME)).toMatchObject({ changes: 3 });
+    expect([signedClose(asks(), ME), signedTakeBack(asks(), ME), signedPayBack(typed, ME)]).toEqual([null, null, null]);
+  });
+  // Catches: a new loan or a payment under the name of a pay-back, or one that can be kept for later.
+  it.each([
+    ['a new loan', asks({ kind: 'borrow' }, { kind: 'borrow' })],
+    ['an address in it', asks({ destination: OTHER })],
+    ['another coin', asks({ asset: 'BTC' })],
+    ['nothing', asks({ amount: '0' })],
+    ['a count that isn’t any', asks({ changes: '3' })],
+    ['one without an end', asks({ expiresAfter: undefined })],
+    ['a trading key', asks({}, { signerRole: 'agent' })],
+    ['another person', asks({}, { owner: OTHER })],
+  ])('%s isn’t', (_, one) => {
+    expect(signedPayBack(one, ME)).toBeNull();
   });
 });

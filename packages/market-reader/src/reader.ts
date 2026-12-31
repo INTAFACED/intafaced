@@ -231,6 +231,12 @@ function toldSide(levels: L2Book['sides'][0], was: L2Book['sides'][0] | undefine
   });
 }
 
+/** What the exchange said when it closed the line, and how long the line stood: without it nobody can tell its end from a fault of ours. */
+function closedBecause(event: { readonly code: number; readonly reason: string } | undefined, stoodMs: number): string {
+  const said = event?.reason ? ` ${JSON.stringify(event.reason.slice(0, 80))}` : '';
+  return `the stream closed after ${Math.round(stoodMs / 1000)} s${event ? ` (${event.code}${said})` : ''}`;
+}
+
 function problemOf(book: L2Book): string | null {
   const [bid, ask] = [book.sides[0][0], book.sides[1][0]];
   if (bid === undefined || ask === undefined) return 'one side of its book is empty';
@@ -660,7 +666,7 @@ export class MarketReader {
       this.place();
     });
     socket.onmessage = (event) => ours('message', () => this.onMessage(link, event.data))();
-    socket.onclose = ours('close', () => this.fail('the stream closed'));
+    socket.onclose = (event) => ours('close', () => this.fail(closedBecause(event, this.clock() - link.startedMs)))();
     socket.onerror = ours('error', () => this.fail('the stream had an error'));
   }
 

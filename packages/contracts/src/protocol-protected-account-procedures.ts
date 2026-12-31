@@ -99,9 +99,11 @@ const ACCOUNT = { chainId: 84_532, account: '0x000000000000000000000000000000000
 /** A key somebody shows by what it signed for them: `Warn`, with their own id in it (`keeper/warnings.ts`). */
 export const protectedAccountKeyShownSchema = z.object({ key: address, signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/) });
 const followed = z.object({
-  /** `keys`: those this person showed they hold. One of them owns the account, or did: that tells their other devices that it is theirs. None from a
-   * service that doesn't say it yet. */
-  accounts: z.array(account.extend({ keys: z.array(address).default([]) })),
+  /**
+   * `keys`: those this person showed they hold, for this account. `own`: the one of them that owned it when they showed it, and that alone tells their
+   * other devices that it is theirs. Null: they never said so, or it went to another key since. None from a service that doesn't say it yet.
+   */
+  accounts: z.array(account.extend({ keys: z.array(address).default([]), own: address.nullable().default(null) })),
 });
 
 /** The accounts this person is warned about: a payment that waits, a recovery, the heir, a long silence. */

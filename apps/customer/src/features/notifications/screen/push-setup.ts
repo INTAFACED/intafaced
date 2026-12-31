@@ -3,13 +3,12 @@ import {
   asPermission,
   hasPush,
   isBraveBrowser,
-  isIosNonStandalone,
-  pushDeviceGuidance,
   readPermission,
   type DevicePermission,
   type PushHost,
   type PushRegistration,
 } from './push-device';
+import { isIosNonStandalone, pushDeviceGuidance } from './push-guidance';
 
 const PUSH_WORKER = '/push-sw.js';
 const VERIFY_MESSAGE_TYPE = 'intafaced:push-verify';
