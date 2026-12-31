@@ -1,7 +1,14 @@
+const { tool } = await import(`${process.cwd()}/tooling/life/world.mjs`);
+const { me, friend } = globalThis.shared;
+const seen = {};
+for (let i = 0; i < 12; i++) {
+  const all = await Promise.all(Array.from({ length: 8 }, () => tool('/standing', { owner: friend.id })));
+  for (const r of all) { const k = `${r.status} ${r.body?.free ?? JSON.stringify(r.body).slice(0, 200)}`; seen[k] = (seen[k] ?? 0) + 1; }
+}
+print(seen);
 const fs = await import('node:fs');
 const path = await import('node:path');
 const { localStackState } = await import(`${process.cwd()}/tooling/scripts/local-test-facts.mjs`);
 const lines = fs.readFileSync(path.join(localStackState(), 'logs', 'life-svc-bank.log'), 'utf8').split('\n');
-const near = lines.filter((l) => { const m = /"time":(\d+)/.exec(l); return m ? Math.abs(Number(m[1]) - 1798724798518) < 260 : false; });
-print(near.map((l) => { const j = JSON.parse(l); return `${j.time - 1798724798518} ${j.reqId} ${j.req?.url ?? ''} ${j.res?.statusCode ?? ''} ${Math.round(j.responseTime ?? 0)} ${j.msg}`; }).join('\n'));
-print(lines.filter((l) => l && !l.startsWith('{')).slice(-10).join('\n'));
+const at = new Map(lines.filter((l) => l.includes('incoming request')).map((l) => { try { const j = JSON.parse(l); return [j.pid + j.reqId, j.req.url]; } catch { return ['', '']; } }));
+for (const l of lines) { try { const j = JSON.parse(l); if (j.res?.statusCode >= 400 || j.level >= 40) print(j.time, j.res?.statusCode ?? j.level, at.get(j.pid + j.reqId) ?? '', j.msg); } catch {} }
