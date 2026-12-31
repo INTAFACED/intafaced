@@ -171,18 +171,18 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
     async (world) => {
       const [door, mine] = [world.door('get-paid'), wallet()];
       await world.give(mine, '60');
-      const months = [0, 1, 2].map((n) =>
-        terms(world, '50', { validFrom: n === 0 ? null : later(world, n * DAY), diesAt: later(world, (n + 1) * DAY) }),
-      );
+      const month = (n: number) =>
+        terms(world, '50', { validFrom: n === 0 ? null : later(world, n * DAY), diesAt: later(world, (n + 1) * DAY) });
+      const [now, next, last] = [month(0), month(1), month(2)];
       assert.deepEqual(
-        (await yes(door, from(mine, ...months))).map((one) => one.state),
+        (await yes(door, from(mine, now, next, last))).map((one) => one.state),
         ['taken', 'later', 'later'],
       );
-      const now = await door.purse({ userId: NINA, wallet: mine });
-      assert.deepEqual([now.promised, now.free, now.later.map((one) => one.amount)], ['50', '10', ['50', '50']]);
-      await world.pay(mine, months[0]!);
+      const purse = await door.purse({ userId: NINA, wallet: mine });
+      assert.deepEqual([purse.promised, purse.free, purse.later.map((one) => one.amount)], ['50', '10', ['50', '50']]);
+      await world.pay(mine, now);
       await world.pass(DAY);
-      assert.equal((await door.read(months[1]!.key))?.state, 'taken');
+      assert.equal((await door.read(next.key))?.state, 'taken');
       assert.equal(await freeOf(door, mine), '0');
       await no(door, from(mine, terms(world, '1')), 'money.not_enough');
     },

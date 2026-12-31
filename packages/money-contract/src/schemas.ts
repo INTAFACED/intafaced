@@ -37,7 +37,7 @@ export const ROOMS = ['people-pay', 'get-paid'] as const;
 export const roomSchema = z.enum(ROOMS);
 export type Room = (typeof ROOMS)[number];
 
-const ONE_LINE = /^[^\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069]*$/;
+const ONE_LINE = new RegExp(String.raw`^[^\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069]*$`);
 /** What the payer reads about it later. It holds nothing about anybody that the payer didn't see. */
 export const whatSchema = z.object({
   kind: z.enum(['person', 'link', 'purchase', 'membership', 'refund']),

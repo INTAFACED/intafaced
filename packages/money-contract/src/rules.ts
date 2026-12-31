@@ -119,7 +119,9 @@ export function purseOf(open: readonly Kept[], seen: Seen): Purse {
   const promised = promisedNow(open, seen);
   const later = open
     .filter((one) => stillToGo(one, seen.block) && !counts(one.terms, seen.time))
-    .map(({ terms }) => ({ from: terms.validFrom!, amount: toAmount(toUnits(terms.amount)), what: terms.what }))
+    .flatMap(({ terms: { validFrom, amount, what } }) =>
+      validFrom === null ? [] : { from: validFrom, amount: toAmount(toUnits(amount)), what },
+    )
     .sort((a, b) => Date.parse(a.from) - Date.parse(b.from));
   return {
     asOf: toInstant(seen.time),

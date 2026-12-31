@@ -152,7 +152,10 @@ export class MemoryMoney {
         });
         if ('no' in said) return this.answered({ ok: false, code: said.no });
         for (const terms of said.fresh) this.write(room, { userId, wallet, terms, takenAt: this.now });
-        return this.answered({ ok: true, promises: takes.map(({ key }) => promiseOf(this.at(room, key)!, this.time)) });
+        return this.answered({
+          ok: true,
+          promises: takes.flatMap(({ key }) => this.at(room, key) ?? []).map((one) => promiseOf(one, this.time)),
+        });
       },
       carry: async (given: Carry): Promise<void> => {
         for (const { userId, wallet, signedAt, ...terms } of carrySchema.parse(given).rows) {
