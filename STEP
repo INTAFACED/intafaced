@@ -3,6 +3,6 @@ const origin = new URL(page.url()).origin; const ph = await open('phone'); const
 const text = async () => (await pp.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ');
 for (const [n, line] of [['a', 'if eth rises to 3100, buy $500 stop 2%'], ['b', 'if eth rsi goes below 30 on 1h, buy $500 stop 2%'], ['c', 'tell me when eth rsi is below 30 on 1h']]) {
   await pp.goto(origin + '/'); await pp.waitForTimeout(4000);
-  const f = pp.locator('input[type=search], input[role=combobox], .dock input, input').first(); await f.click({ timeout: 5000 }).catch(async () => { await pp.getByRole('button', { name: /search|ask/i }).first().click(); });
+  await pp.getByRole('combobox', { name: 'Search or say what to do' }).click({ timeout: 8000 });
   await pp.waitForTimeout(800); await pp.keyboard.type(line, { delay: 12 }); await pp.waitForTimeout(4000); await ph.snap('type-' + n); print(n + ': ' + (await text()).slice(0, 600));
 }
