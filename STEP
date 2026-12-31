@@ -1,4 +1,3 @@
-await page.goBack().catch(()=>{});
-await page.waitForTimeout(12000);
-await t.snap('after-4h');
-return page.url() + ' | ' + (await page.locator('.panel.scanner').first().innerText().catch(e=>e.message)).replace(/\n/g,' ').slice(0,500);
+await page.waitForTimeout(75000);
+await t.snap('after-4h-later');
+return (await page.locator('.panel.scanner').first().innerText()).replace(/\n/g,' ').slice(0,500);
