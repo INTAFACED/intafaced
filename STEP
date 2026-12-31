@@ -7,9 +7,9 @@ const book = async (i = 3) => { const r = rows.nth(i); const p = await r.getAttr
 const reviews = () => page.getByRole('dialog').filter({ visible: true }).count();
 for (const [i, v] of [[0, '40000'], [1, '41000']]) { const f = forms.nth(i); await f.getByRole('button', { name: 'Limit', exact: false }).filter({ hasText: /^limit$/i }).click(); await f.getByRole('textbox', { name: 'Limit price' }).fill(v); }
 print('start', await vals());
-await forms.nth(1).getByRole('textbox', { name: 'Limit price' }).click();
+print(await page.getByRole('button', { name: 'Order box' }).count());
 const next = page.context().waitForEvent('page', { timeout: 10000 }).catch(() => null);
-await page.keyboard.press('Alt+o');
+await page.locator('.ticket:visible').nth(1).locator('xpath=ancestor-or-self::*[.//button[contains(@aria-label," box")]][1]').getByRole('button', { name: 'Order box' }).last().click(); await page.waitForTimeout(500); await page.getByRole('button', { name: /Own window/ }).click();
 const w = await next; await page.waitForTimeout(2500);
 print('window', !!w, 'here', await forms.count(), 'there', w ? await w.locator('form.orderForm').count() : 0);
 if (w) {
