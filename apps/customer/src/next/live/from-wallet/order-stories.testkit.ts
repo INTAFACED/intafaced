@@ -51,7 +51,7 @@ import type { WalletAsk, WalletOutcome, WalletReviewed } from '../../plug/from-w
 import { keeper } from '../kept';
 import { alone, type Locks } from '../moves/sending/alone';
 import type { Reading } from '../services';
-import type { Store } from '../store';
+import { derive, type Store } from '../store';
 import type { createFromWallet, FromWalletDeps, Going } from './index';
 import { ofUnits, unitsOf } from './steps';
 
@@ -144,6 +144,12 @@ export interface Device {
   readonly held: Map<string, { readonly page: Page; readonly free: () => void }>;
   readonly pages: Set<Page>;
 }
+/** The wallet that is open here. */
+interface Open {
+  readonly address: string | null;
+  readonly chainId: number;
+  readonly connected: { readonly provider: { request: unknown } } | null;
+}
 export interface Page {
   readonly name: string;
   readonly device: Device;
@@ -157,7 +163,7 @@ export interface Page {
   } | null> & {
     set(next: ReturnType<Page['made']['read']>): void;
   };
-  readonly walletNow: Store<{ address: string | null; chainId: number; connected: { provider: { request: unknown } } | null }>;
+  readonly walletNow: Store<Open> & { set(next: Open): void };
   readonly sender: Sender;
   readonly read: NodeRead;
   readonly door: Door;
@@ -208,7 +214,8 @@ export const hookup = {
           asked,
         ),
       next: (chainId: number) => sender.nextNumber({ read, door, now }, wallet.address, chainId),
-      waits: (chainId: number) => sender.stillOut({ read, door, now }, wallet.address, chainId),
+      waits: (chainId: number, ...taking: unknown[]) =>
+        (sender.stillOut as (...asked: unknown[]) => Promise<boolean | null>)({ read, door, now }, wallet.address, chainId, ...taking),
       became: (asked: WalletTransaction) => sender.whatBecame({ read, door, viem: async () => viem as never, now }, wallet, asked),
     };
   },
@@ -386,7 +393,8 @@ interface Sent {
   readonly places: string | null;
   readonly data: string;
 }
-export type Kind = 'twice' | 'told nothing' | 'beside' | 'told it is there' | 'card' | 'locked out' | 'threw';
+export type Kind =
+  'twice' | 'told nothing' | 'told nothing of a permission' | 'beside' | 'told it is there' | 'card' | 'locked out' | 'threw';
 export interface Fault {
   readonly kind: Kind;
   readonly words: string;
@@ -408,13 +416,13 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
   const owns = new Map<string, Press>();
   const sent: Sent[] = [];
   /** What the order book of our service took. */
-  const posted: { readonly id: string; readonly press: Press; readonly at: number }[] = [];
+  const posted: { readonly id: string; readonly press: Press; readonly page: Page; readonly at: number }[] = [];
   const told: {
+    readonly kind: Kind;
     readonly press: Press;
     readonly at: number;
     readonly words: string;
     readonly hashes: readonly Sent[];
-    readonly posts: boolean;
   }[] = [];
   const accepted: { readonly press: Press; readonly id: string }[] = [];
   let presses = 0;
@@ -469,7 +477,7 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       this.names(page, id);
       const press = owns.get(id);
       if (press && !posted.some((one) => one.id === id)) {
-        posted.push({ id, press, at: clock.now() });
+        posted.push({ id, press, page, at: clock.now() });
         this.leaves(page, id, null);
       }
     },
@@ -485,7 +493,7 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       // Whoever heard that there is nothing may have ordered it again since.
       for (const one of told) {
         const landed = one.hashes.find((x) => works(x.hash) && !again(one, x));
-        if (landed) wrong('told nothing', `${short(one.press)} heard “${one.words}”, and its transaction ${landed.nonce} went in`);
+        if (landed) wrong(one.kind, `${short(one.press)} heard “${one.words}”, and its transaction ${landed.nonce} went in`);
       }
     },
     /** What the person hears of one press. */
@@ -501,16 +509,27 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       const done = ('value' in kept ? kept.value : []).flatMap((g: Going) =>
         g.steps.filter((x) => x.done).map((x) => x.step.data.toLowerCase()),
       );
-      const its = sent.filter((one) => one.press === press && (isOrders ? one.places !== null : !done.includes(one.data.toLowerCase())));
-      const now = its.find(canLand);
-      if (now)
-        wrong(
-          'told nothing',
-          `${short(press)} hears “${said.words}”, and its transaction ${now.nonce} is ${works(now.hash) ? 'in a block' : 'on its way'}`,
-        );
-      if (posted.some((one) => one.press === press))
+      // What another device sent since this was pressed, nobody could know here. They see it there.
+      const near = sent.filter((one) => one.press === press && (one.page.device === page.device || one.at < run.began));
+      const orders = near.filter((one) => one.places !== null);
+      // A permission was given with the earlier press, and that one said so. Only the one that this press was at counts.
+      const permissions = isOrders
+        ? []
+        : near.filter((one) => one.places === null && one.page.device === page.device && !done.includes(one.data.toLowerCase()));
+      for (const [kind, its] of [
+        ['told nothing', orders],
+        ['told nothing of a permission', permissions],
+      ] as const) {
+        const now = its.find(canLand);
+        if (now)
+          wrong(
+            kind,
+            `${short(press)} hears “${said.words}”, and its transaction ${now.nonce} is ${works(now.hash) ? 'in a block' : 'on its way'}`,
+          );
+        else if (its.length > 0) told.push({ kind, press, at: clock.now(), words: said.words.slice(0, 70), hashes: its });
+      }
+      if (posted.some((one) => one.press === press && (one.page.device === page.device || one.at < run.began)))
         wrong('told nothing', `${short(press)} hears “${said.words}”, and our service has the order`);
-      told.push({ press, at: clock.now(), words: said.words.slice(0, 70), hashes: its, posts: true });
     },
     /** The card of an order that this page has kept itself says that nothing was ordered. */
     cards(page: Page): void {
@@ -610,6 +629,17 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     const receipt = (await chain.read('eth_getTransactionReceipt', [hash], CHAIN)) as { blockHash?: string } | null;
     return receipt?.blockHash ?? null;
   };
+  /** What a node tells of a block when it is asked for everything in it. */
+  const inBlock = async (block: unknown) => {
+    const all = await Promise.all(
+      [...chain.mined].map(async ([hash, raw]) => ({ hash, tx: readsTx(raw), block: await blockOfHash(hash) })),
+    );
+    return all.flatMap(({ hash, tx, block: its }) =>
+      its === (block as { hash: string }).hash
+        ? [{ hash, from: ME, to: tx.to, nonce: viem.toHex(tx.nonce ?? 0), value: viem.toHex(tx.value ?? 0n), input: tx.data ?? '0x' }]
+        : [],
+    );
+  };
   /** What took effect so far, as long as no block comes or goes. */
   let effects: ReturnType<typeof readsTx>[] | null = null;
   const looksAnew = async (): Promise<void> => {
@@ -661,6 +691,8 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         if (how.isSilent) return undefined;
         if ((method as string) === 'eth_call') return calls(params[0] as { to: string; data: string });
         const said = await chain.read(method, params, chainId);
+        if (method === 'eth_getBlockByNumber' && params[1] === true && said)
+          return { ...(said as object), transactions: await inBlock(said) };
         if (method !== 'eth_getTransactionReceipt' || !said) return said;
         return { ...(said as object), status: judge.bad.has(String(params[0])) ? '0x0' : '0x1', logs: [] };
       });
@@ -1024,6 +1056,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     const queue: { readonly name: string; readonly page: Page; readonly go: () => void }[] = [];
     const next = (lock: string): void => {
       held.delete(lock);
+      for (let n = queue.length - 1; n >= 0; n -= 1) if (queue[n]!.page.isOver) queue.splice(n, 1);
       const at = queue.findIndex((one) => one.name === lock);
       if (at >= 0) queue.splice(at, 1)[0]!.go();
     };
@@ -1095,6 +1128,24 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     };
     return { read, again: (...keys: string[]) => keys.forEach((key) => all.get(key)?.again()) };
   };
+  const NOT_OPEN: Open = { address: null, chainId: CHAIN, connected: null };
+  const opensWallet = (page: Page): void =>
+    turn.run(page, () => {
+      const request = ({ method, params }: { method: never; params: unknown[] }) => page.read(method, params, CHAIN).then((x) => x ?? null);
+      const open = (): void => page.walletNow.set({ address: ME, chainId: CHAIN, connected: { provider: { request } } });
+      const says_ = (): void =>
+        page.made.set(
+          isMade ? { provider: {}, wallet: { address: OWNER.address, providerWalletId: 'sam/wallet' } } : { provider: null, wallet: null },
+        );
+      // Sometimes it opens before anybody has said which wallet we made for them.
+      if (roll() < 0.15) {
+        open();
+        clock.later(roll() * 6_000, () => void (page.isOver || page.user.read() === null || turn.run(page, says_)));
+      } else {
+        says_();
+        open();
+      }
+    });
   const opens = async (name: string, device: Device): Promise<Page> => {
     const user = store<string | null>('sam');
     const sender = await load.sender();
@@ -1107,11 +1158,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       made,
       sender,
       run: null,
-      walletNow: store({
-        address: ME as string | null,
-        chainId: CHAIN,
-        connected: isMade ? null : { provider: { request: undefined as unknown } },
-      }),
+      walletNow: store<Open>(NOT_OPEN),
     } as unknown as { -readonly [K in keyof Page]: Page[K] };
     const page = self as Page;
     const node = nodeOf(() => page);
@@ -1132,14 +1179,6 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       await clock.sleep(200);
       return { ok: true, data: await OWNER.signTransaction({ ...viem.parseTransaction(unsigned as Raw), type: 'eip1559' } as never) };
     };
-    if (!isMade)
-      (page.walletNow.read().connected!.provider as { request: unknown }).request = ({
-        method,
-        params,
-      }: {
-        method: never;
-        params: unknown[];
-      }) => node(method, params, CHAIN).then((x) => x ?? null);
     device.pages.add(page);
     turn.run(page, () => {
       sender.walletOf('sam');
@@ -1158,7 +1197,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       page.it = load.create({
         api: () => apiOf(page) as never,
         userId: user,
-        address: store<string | null>(ME),
+        address: derive((get) => get(page.walletNow).address),
         sign: ((request: never) => page.sign(request)) as FromWalletDeps['sign'],
         sends: store(true),
         ...hookup.deps(load.pay),
@@ -1176,14 +1215,8 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       page.it.items.read();
       page.it.now.read();
     });
-    // Which wallet we made for them is asked for as well, and until then nobody knows.
-    clock.later(isMade ? 200 + roll() * 2_500 : 100, () =>
-      turn.run(page, () =>
-        page.made.set(
-          isMade ? { provider: {}, wallet: { address: OWNER.address, providerWalletId: 'sam/wallet' } } : { provider: null, wallet: null },
-        ),
-      ),
-    );
+    // The page stands before the wallet does.
+    clock.later(isMade ? 200 + roll() * 2_500 : 100 + roll() * 500, () => void (page.isOver || opensWallet(page)));
     return page;
   };
   const closes = (page: Page): void => {
@@ -1287,16 +1320,13 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         log(`they sign out on the ${page.device.name}`);
         for (const key of [...page.device.kept.keys()]) if (key.startsWith('intafaced.next.sam.')) page.device.kept.delete(key);
         const [here, ...others] = [page, ...all.filter((one) => one !== page)];
-        const leaves = (one: Page) => turn.run(one, () => (one.sender.walletOf(null), one.user.set(null), one.made.set(null)));
+        const leaves = (one: Page) =>
+          turn.run(one, () => (one.sender.walletOf(null), one.user.set(null), one.made.set(null), one.walletNow.set(NOT_OPEN)));
         const back = (one: Page) =>
           turn.run(one, () => {
             one.sender.walletOf('sam');
             one.user.set('sam');
-            one.made.set(
-              isMade
-                ? { provider: {}, wallet: { address: OWNER.address, providerWalletId: 'sam/wallet' } }
-                : { provider: null, wallet: null },
-            );
+            opensWallet(one);
           });
         leaves(here!);
         for (const one of others) clock.later(roll() * 60, () => void (one.isOver || leaves(one)));
