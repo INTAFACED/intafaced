@@ -1,3 +1,4 @@
+import { unwrapTrpcData } from '@intafaced/contracts/action-approval-client';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import {
   assistantCall,
@@ -35,7 +36,7 @@ export function connect(origin: string, send: typeof fetch = fetch) {
       body: JSON.stringify({ at, body, pairing, signature }),
     });
     if (!res.ok) throw new Error('No reply. Read status before trying again.');
-    const reply = assistantReply.parse((await res.json()).result.data);
+    const reply = assistantReply.parse(unwrapTrpcData(await res.json()));
     if (reply.ok && reply.job?.pairing !== pairing) throw new Error('Unexpected job. Connect again.');
     return reply;
   }
