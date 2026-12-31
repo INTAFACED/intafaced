@@ -60,7 +60,7 @@ async function run(name,width,latency=0,diag=false){
   await p.evaluate(()=>{if(document.activeElement.value==='2')window.firstProbe.typed=Math.round(performance.now())})
   await p.waitForFunction(()=>window.firstProbe?.end||window.firstProbe?.late,null,{timeout:8000})
   const used=Math.round(1000*((await cpu())-begin))
-  const rec=await p.evaluate(()=>({...window.firstProbe,asset:performance.getEntriesByType('resource').map(e=>e.name.split('/').pop()).find(v=>/^page-desk-.*js$/.test(v)),boxes:document.querySelectorAll('[data-box]').length,kept:document.querySelector('[data-box=ticket1] input[inputmode=decimal]')?.value==='2',pending:[...document.querySelectorAll('[data-box] .chart.panel .pending')].map(e=>e.textContent.slice(0,50)),accountWords:document.querySelector('[data-box=account1]')?.innerText?.slice(0,80)}))
+  const rec=await p.evaluate(()=>({...window.firstProbe,asset:performance.getEntriesByType('resource').map(e=>e.name.split('/').pop()).find(v=>/^page-desk-[a-zA-Z0-9_-]{8}\.js$/.test(v)),boxes:document.querySelectorAll('[data-box]').length,kept:document.querySelector('[data-box=ticket1] input[inputmode=decimal]')?.value==='2',pending:[...document.querySelectorAll('[data-box] .chart.panel .pending')].map(e=>e.textContent.slice(0,50)),accountWords:document.querySelector('[data-box=account1]')?.innerText?.slice(0,80)}))
   if(!files.includes(rec.asset))throw Error('wrong build '+rec.asset)
   const {input,quote,typed,paint,account,end,kept,boxes,late}=rec
   print({name,width,latency,used,input,quote,typed,main:paint.chart1,linked:Math.max(paint.chart2,paint.chart3),account,end,kept,boxes,late,errors:errors.length,...(diag||late?rec:{})})
@@ -71,4 +71,4 @@ async function run(name,width,latency=0,diag=false){
   await session.send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1})
  }
 }
-try{await run('a',1920,0,true);await run('b',5120,0,true)}finally{p.off('pageerror',error);await session.detach()}
+try{for(const width of [1920,5120])for(const name of 'abba'+'baab')await run(name,width,0)}finally{p.off('pageerror',error);await session.detach()}
