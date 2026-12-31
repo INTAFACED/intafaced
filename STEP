@@ -1,8 +1,7 @@
-let body=null; const l=async r=>{if(/explorer\.address\.txs/.test(r.url())&&!body){body=await r.json().catch(()=>null)}}; page.on('response',l);
-await page.waitForTimeout(22000);
-const d=body?.result?.data; print(JSON.stringify({keys:Object.keys(d??{}),pages:d?.pages,rows:(d?.rows??d?.json?.rows)?.length,next:d?.nextCursor}));
-await t.go('/trade').catch(e=>print('go '+String(e).slice(0,200)));
-await page.waitForTimeout(3000);
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/loss|risk|USD|size/i.test(b.innerText+(b.ariaLabel||''))).map(b=>b.innerText.replace(/\s+/g,' ')+'|'+(b.ariaLabel||'')).slice(0,30).join('\n')));
-print('question on page: '+await page.evaluate(()=>[...document.querySelectorAll('[data-label]')].map(e=>e.dataset.label).join(', ')));
-await t.snap('desk');
+await page.locator('button[aria-label^="Size in"]').first().click(); await page.waitForTimeout(700);
+const items=await page.evaluate(()=>[...document.querySelectorAll('[role^="menuitem"],[role="option"],[role="menu"] button,[role="listbox"] button')].map(b=>b.innerText.replace(/\s+/g,' ')));
+print(items.join(' ; '));
+const one=page.locator('[role^="menuitem"],[role="option"],[role="menu"] button').filter({hasText:/loss/i}).first();
+if(await one.count()){await one.click(); await page.waitForTimeout(1200);}
+print(await page.evaluate(()=>[...document.querySelectorAll('[data-label]')].map(e=>e.dataset.label+' => '+e.innerText.replace(/\s+/g,' ').slice(0,80)).join('\n')));
+await t.snap('loss');
