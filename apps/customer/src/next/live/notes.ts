@@ -129,7 +129,8 @@ async function write(note: Parameters<Notes['write']>[0], was: TradeNote | null,
     .call(TRADE_NOTES_WRITE, input)
     .catch(() => null);
   if (done?.ok) {
-    say(one, note.trade, done.data.note);
+    // A note that waits for its trade is named there, by our service's clock: this device's may be wrong.
+    say(one, done.data.note?.trade ?? note.trade, done.data.note);
     return { ok: true };
   }
   if (done?.code === 'trade.note_changed') {
