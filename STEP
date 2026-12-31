@@ -1,7 +1,36 @@
 t = await home('phone');
 const p = t.page;
+const body = () => p.locator('body').innerText();
 const openPay = async () => { await t.go('/money'); await p.getByRole('button', { name: 'Pay', exact: true }).first().click(); await p.waitForTimeout(3000); };
-const text = async (n = 700) => (await p.locator('[role=dialog]').last().innerText({ timeout: 3000 }).catch(() => p.locator('body').innerText())).slice(-n);
+const review = async (kind, snap) => {
+  await p.getByRole('textbox', { name: 'They get' }).or(p.getByRole('textbox', { name: /In the link/ })).first().fill(kind === 'link' ? '6' : '4');
+  if (kind === 'link') await p.getByRole('button', { name: 'By link', exact: true }).click();
+  else {
+    if (await p.getByRole('textbox', { name: 'To', exact: true }).isVisible()) {
+      await p.getByRole('textbox', { name: 'To', exact: true }).fill('trader_d5a895b22f0e');
+      await p.getByRole('button', { name: /@trader_d5a895b22f0e/ }).click();
+    }
+    await p.getByRole('button', { name: kind === 'weekly' ? 'Every week' : 'Once', exact: true }).click();
+  }
+  await p.waitForTimeout(1500);
+  await p.getByRole('button', { name: /^Review/ }).click();
+  await p.waitForTimeout(6000);
+  await t.snap(snap);
+  return (await p.locator('[role=dialog]').last().innerText({ timeout: 3000 }).catch(body)).slice(0, 160);
+};
+const after = async (snap) => {
+  await p.reload(); await p.waitForTimeout(4000);
+  await openPay();
+  await p.waitForTimeout(5000);
+  await t.snap(snap);
+  const b = await body();
+  const between = b.indexOf('Between you and others');
+  return between >= 0 ? b.slice(between, between + 250) : b.slice(-400);
+};
+const out = {};
 await openPay();
-await t.snap('phone-pay-form');
-return { t: await text(), press: (await kit.pressable(p)).slice(0, 1200) };
+for (const kind of ['once', 'weekly', 'link']) {
+  out[kind] = await review(kind, `phone-review-${kind}`);
+  out[kind + 'After'] = await after(`phone-after-${kind}`);
+}
+return out;
