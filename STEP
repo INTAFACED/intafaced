@@ -1,34 +1,120 @@
-const WANT = [["F2-1", "dca832b792"], ["F2-2", "0147be96ba"], ["F2-3", "a488519bfa"], ["F2-4", "71bf9cf9a2"], ["F2-5", "c74e3c2a11"], ["F2-6", "e087548737"], ["F2-7", "31881e0ae6"], ["F2-8", "fd94ef4581"], ["F2-9", "690cb06b49"], ["F2-10", "e16bd2cea6"]], MINUTES = 7.5, TAKE = WANT.length;
-var G = globalThis.__at50 ??= { done: new Map(), mine: [], seen: 0, why: {} };
-if (!G.again) { G.again = 1; G.done.clear(); }
-const crypto = process.getBuiltinModule('node:crypto');
-const end = Date.now() + MINUTES * 60_000, wait = (ms) => new Promise((r) => setTimeout(r, ms));
-if (!G.bearer) { page.on('request', (r) => { const b = r.headers().authorization; if (b?.startsWith('Bearer ')) G.bearer = b; }); await page.reload(); for (let n = 0; n < 60 && !G.bearer; n += 1) await wait(500); }
-const ask = async (path, body) => { const r = await page.evaluate(async ([path, body, bearer]) => { const r = await fetch(`/api/follow/v1${path}`, { method: body ? 'POST' : 'GET', headers: { authorization: bearer, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, text: await r.text() }; }, [path, body ?? null, G.bearer]); if (r.status >= 300) throw new Error(`${path.slice(0, 9)} ${r.status} ${r.text.slice(0, 200)}`); return JSON.parse(r.text); };
-const info = async (body) => { for (let n = 0; n < 6; n += 1) { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); if (r.ok) return r.json(); await wait(5000 * (n + 1)); } throw new Error('info'); };
-const sha = (text) => crypto.createHash('sha256').update(text).digest('hex');
-if (!G.queue) {
-  const rows = (await (await fetch('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard')).json()).leaderboardRows;
-  const want = new Map(WANT.map(([g, h]) => [h, g]));
-  G.queue = rows.map((r) => r.ethAddress.toLowerCase()).map((who) => ({ who, h: sha(who).slice(0, 10) })).filter((r) => want.has(r.h)).map((r) => ({ ...r, group: want.get(r.h) }));
-  print('in this part', G.queue.length);
+const p=t.page, wait=ms=>new Promise(f=>setTimeout(f,ms))
+const fs=await import('node:fs'),assets='apps/customer/dist/assets'
+for(const file of fs.readdirSync(assets).filter(x=>/^start-[\w-]+\.js$/.test(x))){
+ let body=fs.readFileSync(assets+'/'+file,'utf8')
+ const signatures=[['publish','entry, data, failure'],['paintOldest',''],['paint','one']]
+ const found=[]
+ for(const [name,params] of signatures){
+  const head='function '+name+'('+params+') {'
+  if(!body.includes(head))continue
+  found.push(name)
+  const label=name==='publish'?'"/"+(entry.key.match(/^[a-z-]+(?=:|$)/)?.[0]||"other")':'""'
+  body=body.replace(head,head+'const start=performance.now();try{return original_'+name+'('+params+')}finally{const m=window.metrics;if(m?.active){const ms=performance.now()-start;const label="'+name+'"+'+label+';const v=m.totals[label]??=[0,0,0];v[0]++;v[1]+=ms;v[2]=Math.max(v[2],ms);if(ms>1)m.events.push([+(start-m.start).toFixed(1),label,+ms.toFixed(1)])}}}function original_'+name+'('+params+') {')
+ }
+ print({file,found})
+ if(found.length)await p.route('**/'+file,r=>r.fulfill({body,contentType:'application/javascript'}))
 }
-while (Date.now() < end && G.mine.length < TAKE && G.queue.length) {
-  const one = G.queue.shift(); G.seen += 1;
-  one.id = (await ask('/looks', { address: one.who, terms: { stop: '0.1' } })).id; one.at = Date.now(); G.mine.push(one);
-  print('TAKEN', one.group, one.h);
+await p.setViewportSize({width:5120,height:1440})
+await p.goto(kit.PUBLIC+'/trade/futures?from=film&layout=pro&place=positions')
+await p.locator('[data-box=chart1] .ohlc b').first().waitFor({timeout:20000})
+await wait(1500)
+print(await p.evaluate(()=>({boxes:document.querySelectorAll("[data-box]").length,charts:[...document.querySelectorAll("[data-box] .chart[data-market]")].map(e=>[e.closest("[data-box]").dataset.box,e.dataset.market,!!e.querySelector(".ohlc b")])})))
+const session=await p.context().newCDPSession(p)
+await session.send('Performance.enable')
+await p.evaluate(()=>{
+ const c=CanvasRenderingContext2D.prototype
+ const font=Object.getOwnPropertyDescriptor(c,'font')
+ const metrics=window.metrics={}
+ const sample=(name,fn)=>function(...args){
+   if(!metrics.active)return fn.apply(this,args)
+   const start=performance.now(),v=fn.apply(this,args)
+   const d=performance.now()-start
+   const el=this.canvas||this, box=el.closest?.('[data-box]')?.dataset.box||'-'
+   const key=name+' '+(el.closest?.('.chartPreview')?'preview':box)
+   const item=metrics.totals[key]??=[0,0,0]
+   item[0]++;item[1]+=d;item[2]=Math.max(item[2],d)
+   if(d>1)metrics.events.push([+(start-metrics.start).toFixed(1),key,+d.toFixed(1)])
+   return v
+ }
+ Object.defineProperty(c,'font',{...font,set:sample('font',font.set)})
+ for(const k of ['measureText','fillText','clearRect'])c[k]=sample(k,c[k])
+ for(const k of ['scrollIntoView','getBoundingClientRect'])Element.prototype[k]=sample(k,Element.prototype[k])
+ const observe=new MutationObserver(list=>{
+   if(!metrics.active)return
+   for(const m of list){
+    const el=m.target.nodeType===1?m.target:m.target.parentElement
+    const key=el?.closest('[data-box]')?.dataset.box||'-'
+    metrics.muts[key]=(metrics.muts[key]||0)+1
+   }
+ })
+ observe.observe(document.querySelector('.workArea'),{attributes:true,childList:true,characterData:true,subtree:true})
+ for(const k of ['keydown','keyup','input'])window.addEventListener(k,e=>{
+   if(metrics.active)metrics.events.push([+(performance.now()-metrics.start).toFixed(1),k,e.key||e.target.value.length])
+ },true)
+})
+const perf=async()=>Object.fromEntries((await session.send('Performance.getMetrics')).metrics.map(x=>[x.name,x.value]))
+for(const mode of ['warm','tick','quiet','open','type']){
+ for(let i=0;i<(mode==='warm'?1:5);i++){
+ const start=await perf()
+ if(mode!=='warm'){
+  const bars=await p.evaluate(()=>{
+   const svg=document.querySelector('[data-box=flow1] svg')
+   const paths=[...svg.querySelectorAll('path.pulseBars')], result=paths.map(el=>{
+    const d=el.getAttribute('d')
+    const cols=d.split('M').slice(1)
+    const widths=cols.map(x=>x.split('h')[1]?.split('V')[0])
+    if(!cols.length||!cols.every((x,i)=>Number(widths[i])>0&&Number(x.split('v')[1].split('h')[0])*(el.matches('.bid')?-1:1)>=1&&x.endsWith('Z')))throw Error('invalid bar')
+    const css=getComputedStyle(el)
+    if(css.fill!==css.color||css.opacity!=='0.82')throw Error('wrong paint')
+    return cols.length
+   })
+   return {result,labels:!!svg.getAttribute('aria-label'),rects:svg.querySelectorAll('rect').length}
+  })
+  if(!bars.labels||bars.rects||!bars.result.length)throw Error('missing flow bars or label')
+  print({bars})
+ }
+ await p.evaluate(()=>Object.assign(window.metrics,{active:true,start:performance.now(),totals:{},muts:{},events:[]}))
+ let move
+ if(mode==='tick'||mode==='open')move=kit.price('BTC',60100+i*20)
+ if(mode!=='tick'){
+ await p.keyboard.press('Control+k')
+ await p.locator('dialog[open] .cmdPanel input[role=combobox]:focus').waitFor({timeout:3000})
+ if(mode==='type')move=kit.price('BTC',60500+i*20)
+ await p.keyboard.type(i%2?'eth':'sol')
+ }
+ await move;await wait(220)
+ const end=await perf()
+ const r=await p.evaluate(()=>{
+   const m=window.metrics;m.active=false
+   return {events:m.events,muts:m.muts,draw:Object.entries(m.totals).filter(([k])=>k.startsWith('clearRect')).map(([k,v])=>[k.slice(10),v[0]]),hot:Object.entries(m.totals).sort((a,b)=>b[1][1]-a[1][1]).slice(0,5).map(([k,v])=>[k,v[0],+v[1].toFixed(1)])}
+ })
+ const elapsed=Object.fromEntries(['LayoutDuration','RecalcStyleDuration','ScriptDuration','TaskDuration'].map(k=>[k,Math.round((end[k]-start[k])*1000)]))
+ print({mode,i,...elapsed,...r})
+ if(mode!=='tick')await p.keyboard.press('Escape')
+ await wait(440)
+ }}
+
+for(const [coin,targets] of [['ETH',[3003,3013,3000]],['SOL',[157,147,150]]]){
+ const chart=p.locator('[data-box=chart1] .plot canvas[tabindex]').first()
+ await chart.focus()
+ await p.keyboard.press('Control+k')
+ const field=p.locator('dialog[open] .cmdPanel input[role=combobox]:focus')
+ await field.waitFor({timeout:3000});await p.keyboard.type(coin.toLowerCase())
+ const card=p.locator('dialog[open] .cmdPanel button.pricecard')
+ await card.waitFor({timeout:4000})
+ const first=await card.elementHandle()
+ for(const price of targets){
+  await kit.price(coin,price)
+  await p.waitForFunction(({price,coin})=>{
+    const b=document.querySelector('dialog[open] .cmdPanel button.pricecard')
+    const txt=b?.querySelector('strong')?.firstChild?.textContent||''
+    return b?.querySelector('b small')?.textContent.trim()===coin && Number(txt.replace(/[^\d.]/g,''))===price && !!document.querySelector('.chartPreview .chart[data-market="'+coin+'-PERP"] canvas')?.width
+  },{coin,price},{timeout:5000})
+  await card.click({trial:true,timeout:3000})
+  if(!await first.evaluate(e=>e===document.querySelector('dialog[open] .cmdPanel button.pricecard'))||await field.inputValue({timeout:2000})!==coin.toLowerCase())throw Error('card or input changed')
+  print({coin,price})
+ }
+ await p.keyboard.press('Escape')
+ await p.waitForFunction(()=>document.activeElement?.closest('[data-box=chart1]')&&!document.querySelector('dialog[open]'),null,{timeout:3000})
 }
-print('looked at', G.seen, 'taken', G.mine.length);
-while (Date.now() < end && (G.mine.length < TAKE || G.done.size < G.mine.length)) {
-  if (G.mine.length < TAKE && G.queue.length) break;
-  for (const one of G.mine) {
-    if (G.done.has(one.id)) continue;
-    const l = await ask(`/looks/${one.id}`).catch((x) => (print(String(x).slice(0, 200)), null));
-    if (!l || l.state === 'reading') { one.seen = l && `${l.progress?.percent}% ${l.progress?.words}`; continue; }
-    const a = l.answer; G.done.set(one.id, 1);
-    const { address: _, ...bare } = l; print('LOOK ' + one.group + ' ' + one.h + ' ' + JSON.stringify(bare));
-    print('ROW ' + JSON.stringify({ g: one.group, h: one.h, atTheirs: a?.atTheirs, later: a?.later, says: a?.says?.slice(0, 5), state: l.state, why: l.why, no: l.notToFollow ?? null, verdict: a?.verdict, cannot: a?.cannot, unsure: a?.unsure, between: a?.between, left: a?.left, unknown: a?.unknown?.map((u) => u.what), unknownWords: a?.unknown?.filter((u) => a.unsure?.includes(u.what)).map((u) => u.words.slice(0, 260)), orders: a?.orders, trader: a?.trader, soFar: l.soFar && { trades: l.soFar.trades, markets: l.soFar.markets }, seconds: Math.round((Date.now() - one.at) / 1000) }));
-  }
-  await wait(4000);
-}
-print(`done ${G.done.size} of ${TAKE}`, G.mine.filter((o) => !G.done.has(o.id)).map((o) => `${o.group} ${o.seen}`).join(' | ').slice(0, 400));
+print('live changes and Escape passed')
