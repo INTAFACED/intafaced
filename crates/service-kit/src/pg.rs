@@ -1,4 +1,6 @@
+use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
+use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
 use postgres::{Client, NoTls};
@@ -36,10 +38,14 @@ struct State {
     open: usize,
     closed: bool,
     reaper_started: bool,
+    /// How many each thread has in its hand. Whoever has one is given another at once, above `max` if need be: if they waited, everybody
+    /// could be waiting for somebody who waits too, and nobody would ever go on.
+    held: HashMap<ThreadId, usize>,
 }
 
 pub struct Conn<'a> {
     pool: &'a Pool,
+    holder: ThreadId,
     client: Option<Client>,
 }
 
@@ -58,7 +64,13 @@ impl Drop for Conn<'_> {
             let mut to_close = None;
             {
                 let mut state = self.pool.lock();
-                if client.is_closed() || state.closed {
+                if let Some(n) = state.held.get_mut(&self.holder) {
+                    *n -= 1;
+                    if *n == 0 {
+                        state.held.remove(&self.holder);
+                    }
+                }
+                if client.is_closed() || state.closed || state.open > self.pool.max {
                     state.open = state.open.saturating_sub(1);
                     to_close = Some(client);
                 } else {
@@ -147,6 +159,7 @@ impl Pool {
                     open: 0,
                     closed: false,
                     reaper_started: false,
+                    held: HashMap::new(),
                 }),
                 freed: Condvar::new(),
                 idle_timeout: IDLE_TIMEOUT,
@@ -156,6 +169,11 @@ impl Pool {
 
     pub fn max(&self) -> usize {
         self.max
+    }
+
+    /// Whether this thread has one of its connections in its hand.
+    pub fn held_here(&self) -> bool {
+        self.lock().held.contains_key(&std::thread::current().id())
     }
 
     pub fn url(&self) -> &str {
@@ -169,7 +187,17 @@ impl Pool {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// A connection for this thread. The first one waits until fewer than `max` are out. A second one beside it never waits.
     pub fn get(&self) -> Result<Conn<'_>, DbError> {
+        let me = std::thread::current().id();
+        let out = |client: Client, mut state: MutexGuard<'_, State>| {
+            *state.held.entry(me).or_insert(0) += 1;
+            Conn {
+                pool: self,
+                holder: me,
+                client: Some(client),
+            }
+        };
         let mut state = self.lock();
         loop {
             if state.closed {
@@ -187,19 +215,13 @@ impl Pool {
                     }
                     continue;
                 }
-                return Ok(Conn {
-                    pool: self,
-                    client: Some(client),
-                });
+                return Ok(out(client, state));
             }
-            if state.open < self.max {
+            if state.open < self.max || state.held.contains_key(&me) {
                 state.open += 1;
                 drop(state);
                 return match Client::connect(&self.url, NoTls) {
-                    Ok(client) => Ok(Conn {
-                        pool: self,
-                        client: Some(client),
-                    }),
+                    Ok(client) => Ok(out(client, self.lock())),
                     Err(e) => {
                         self.lock().open -= 1;
                         self.inner.freed.notify_all();

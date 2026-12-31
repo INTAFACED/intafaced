@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { MoneyUnanswered, type DayDoor, type MoneyDoor } from './door.js';
 import type { OpenPayments, Receipt, Room, Take, Terms, Ward } from './schemas.js';
-import { toInstant, toSeconds } from './units.js';
+import { toAmount, toInstant, toSeconds, toUnits } from './units.js';
 
 /** A network and the promises kept beside it. `memory.ts` is one, and the service with a network of its own is another. */
 export interface MoneyWorld {
@@ -70,6 +70,7 @@ async function yes(door: MoneyDoor, take: Take) {
 async function no(door: MoneyDoor, take: Take, code: string) {
   assert.deepEqual(await door.take(take), { ok: false, code });
 }
+const sumOf = (all: readonly { readonly amount: string }[]): string => toAmount(all.reduce((sum, { amount }) => sum + toUnits(amount), 0n));
 const freeOf = async (door: MoneyDoor, whose: string) => (await door.purse({ userId: NINA, wallet: whose })).free;
 
 /** WHAT HOLDS WHOEVER KEEPS THE PROMISES. Each is a story with one end, and both keepers are tried on all of them. */
@@ -426,9 +427,14 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       await assert.rejects(spending.back({ ...hold, amount: '30.000001' }));
       for (const amount of ['10', '4', '10']) await spending.back({ ...hold, amount });
       assert.equal((await payer.open()).ward.used, '40');
+      const read = await spending.read({ userId: me, asset: 'USDC' });
+      assert.deepEqual([read.day.left, sumOf(read.day.frees), read.bill.limited], ['10', '40', false]);
       // It has left already, so a no would only hide it.
       assert.deepEqual(await take(left('25'), true), { ok: true, limited: true, left: '0' });
       assert.equal((await payer.open()).ward.used, '65');
+      // 15 above the limit: the first 15 that are a day old bring nothing yet.
+      const over = (await spending.read({ userId: me, asset: 'USDC' })).day;
+      assert.deepEqual([over.left, sumOf(over.frees)], ['0', '50']);
       assert.equal(await wallet('0.000001'), false);
       // More than a whole day never fits, and money that is set aside for a bill counts for itself.
       assert.equal((await spending.take({ ...left('50.000001'), counts: 'day', happened: false })).again, null);

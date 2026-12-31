@@ -3,6 +3,7 @@ import {
   toAmount,
   toUnits,
   type DayAnswer,
+  type DayLeft,
   type Left,
   type OpenPayments,
   type Receipt,
@@ -13,6 +14,7 @@ import {
   billsOf,
   countedOf,
   dayNow,
+  leftIn,
   NOTHING_SAID,
   receiptOf,
   takeElsewhere,
@@ -209,6 +211,12 @@ export async function backToDay(app: App, { userId, key, amount }: Left): Promis
     await tx`UPDATE elsewhere SET back = GREATEST(back, ${units.toString()}::numeric) WHERE key = ${key}`;
     return { ok: true };
   });
+}
+
+/** For the words on a page. Nothing waits for it, and it waits for nothing. */
+export async function dayLeft(app: App, userId: string): Promise<{ day: DayLeft; bill: DayLeft }> {
+  const { said, counted, bills, now } = await read(app.sql, app, userId);
+  return { day: leftIn(dayNow(said, { now, most: app.most }), counted), bill: leftIn(app.most.bills, bills) };
 }
 
 /** What of their day is left, for the words of a no. */

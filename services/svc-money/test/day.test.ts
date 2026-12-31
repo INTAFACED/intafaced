@@ -65,6 +65,31 @@ it('a day is any 24 hours, and a no says from when on it fits', async () => {
   expect(await hold(card(me, '800'))).toMatchObject({ ok: true, left: '0' });
 });
 
+it('what is left before anybody asks goes through to the last cent, and not one more', async () => {
+  const { me, pay, asks } = rich();
+  const read = () => s.spending().read({ userId: me, asset: 'USDC' });
+  expect(await read()).toEqual({ day: { limited: true, left: '1000', frees: [] }, bill: { limited: true, left: '5000', frees: [] } });
+  expect((await hold(card(me, '333.333333'))).ok).toBe(true);
+  await age(me, '3 hours');
+  expect((await pay(payment('100'))).ok).toBe(true);
+  expect((await hold(card(me, '4000'), 'bill')).ok).toBe(true);
+  const { day, bill } = await read();
+  expect([day.left, day.frees.map(({ amount }) => amount)]).toEqual(['566.666667', ['333.333333', '100']]);
+  expect(Math.round((Date.parse(day.frees[0]?.from ?? '') - Date.now()) / 3_600_000)).toBe(21);
+  expect([bill.left, bill.frees.map(({ amount }) => amount)]).toEqual(['1000', ['4000']]);
+  // It was only asked, so nothing of it counts.
+  expect((await read()).day.left).toBe('566.666667');
+  expect((await hold(card(me, '566.666668'))).ok).toBe(false);
+  expect((await hold(card(me, '566.666667'))).ok).toBe(true);
+  expect((await hold(card(me, '1000.000001'), 'bill')).ok).toBe(false);
+  expect((await hold(card(me, '1000'), 'bill')).ok).toBe(true);
+  expect([(await read()).day.left, (await read()).bill.left]).toEqual(['0', '0']);
+  // Below what is used already: the first 333.33 a day later bring nothing yet.
+  await asks.day('600');
+  const lowered = (await read()).day;
+  expect([lowered.left, lowered.frees.map(({ amount }) => amount)]).toEqual(['0', ['33.333333', '566.666667']]);
+});
+
 it('a bill counts for itself, and nobody lifts their limit above ours or within the day', async () => {
   const { me, asks } = rich();
   expect(await hold(card(me, '4999'), 'bill')).toMatchObject({ ok: true, left: '1' });

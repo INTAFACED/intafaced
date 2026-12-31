@@ -200,7 +200,12 @@ describe('the door to strategies that trade by themselves', () => {
   const yesTo = (verdict: string | null, testId = TEST_ID): NonNullable<Asked['yes']> => ({ testId, verdict, size: null });
   const lab = async (answer: unknown, { status = 200, strategy = STRATEGY }: { status?: number; strategy?: object } = {}) => {
     const seen: (string | undefined)[] = [];
+    const tests = [{ testId: TEST_ID, kind: 'try', strategyId: 's-1', state: 'done', verdict: 'nothing_against_it' }];
     const server = http.createServer((req, res) => {
+      if (req.url === '/v1/ideas/current/tests') {
+        res.end(JSON.stringify({ tests }));
+        return;
+      }
       seen.push(req.url, req.headers['x-intafaced-principal']?.toString(), req.headers['x-intafaced-principal-sig']?.toString());
       const isTest = req.url?.startsWith('/v1/tests/') === true;
       res
@@ -209,12 +214,15 @@ describe('the door to strategies that trade by themselves', () => {
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     servers.push(server);
-    return { seen, ask: labTests(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`) };
+    return { tests, seen, ask: labTests(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`) };
   };
 
   it('accepts only the reviewed job, test, end, size and limits, and rechecks on each wallet step', async () => {
     const w = world();
-    const { ask } = await lab(DONE, { strategy: { ...STRATEGY, strategy: { ...TESTED, interval: '1h' } } });
+    const { ask, tests } = await lab(
+      { ...DONE, ideaId: 'current' },
+      { strategy: { ...STRATEGY, strategy: { ...TESTED, interval: '1h' } } },
+    );
     const id = randomUUID().replace(/^(........-....-)4/, (_, first: string) => first + '8');
     const until = new Date(w.now().getTime() + 3600000).toISOString();
     const start = asked(w, {
@@ -232,6 +240,19 @@ describe('the door to strategies that trade by themselves', () => {
       active && userId === w.userId && job === id
         ? {
             testId: TEST_ID,
+            checks: [
+              {
+                testId: TEST_ID,
+                kind: 'try',
+                from: '2026-10-02T00:00:00.000Z',
+                to: '2026-12-04T00:00:00.000Z',
+                net: '40',
+                trades: 12,
+                realCosts: true,
+                fallPercent: '3',
+                verdict: 'nothing_against_it',
+              },
+            ],
             idea: {
               tool: 'test',
               market: 'BTC',
@@ -255,7 +276,46 @@ describe('the door to strategies that trade by themselves', () => {
             },
           }
         : null;
+    const final = {
+      kind: 'final' as const,
+      testId: randomUUID(),
+      verdict: 'failed_held_back' as const,
+      net: '-85',
+      fallPercent: '4.25',
+      trades: 10,
+      realCosts: true,
+      from: '2026-12-04T00:00:00.000Z',
+      to: '2026-12-31T00:00:00.000Z',
+    };
+    const losing: ReviewRead = async (user, job) => {
+      const activeReview = await read(user, job);
+      return (
+        activeReview && {
+          ...activeReview,
+          checks: [
+            {
+              ...final,
+              kind: 'try' as const,
+              testId: TEST_ID,
+              verdict: 'nothing_against_it' as const,
+              net: '40',
+              from: '2026-10-02T00:00:00.000Z',
+              to: final.from,
+            },
+            final,
+          ],
+        }
+      );
+    };
+    const last = { ...final, strategyId: 's-1', state: 'done' };
+    tests.push(last);
+    const caution = await callerOf(w, { lab: ask, review: losing }).start(start);
+    expect(caution.sign).toBeNull();
+    expect(caution.test).toMatchObject({ needsYes: true, verdict: 'failed_held_back' });
+    expect((await w.venue.subAccounts(w.main)).value).toEqual([]);
     const caller = callerOf(w, { lab: ask, review: read });
+    await expect(caller.start(start)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    tests.pop();
     const { assistantJob: _job, endsAt: _end, ...missing } = start;
     await expect(caller.start(missing)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     await expect(callerOf(w, { lab: ask }).start(start)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
@@ -270,6 +330,9 @@ describe('the door to strategies that trade by themselves', () => {
     expect((await w.venue.subAccounts(w.main)).value).toEqual([]);
     const answer = await caller.start(start);
     if (!answer.sign) throw new Error('expected a signature request');
+    tests.push(last);
+    await expect(caller.start({ ...start, signed: await signed(w, answer.sign) })).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    tests.pop();
     active = false;
     await expect(caller.start({ ...start, signed: await signed(w, answer.sign) })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     expect((await w.venue.subAccounts(w.main)).value).toEqual([]);
