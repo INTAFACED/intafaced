@@ -1,2 +1,15 @@
-const h = P.page;
-print(await h.locator('.targetLine label').evaluateAll((x) => x.slice(0, 2).map((e) => { const c = getComputedStyle(e); return [c.display, c.alignItems, c.padding, e.getBoundingClientRect().y, ...[...e.children].map((k) => { const s = getComputedStyle(k), r = k.getBoundingClientRect(); return [k.tagName, s.position, s.margin, s.height, s.lineHeight, s.alignSelf, r.y, r.height].join(' '); })]; })));
+const g = L.page; const f = g.locator('form:visible').first(); const d = g.getByRole('dialog').first(); await kit.price('SOL', 150); await kit.price('ETH', 1640);
+await g.keyboard.press('Escape'); await g.getByRole('button', { name: /^SOL / }).first().click(); await g.waitForTimeout(4000);
+await f.getByRole('button', { name: /^(Buy|Long)/ }).first().click(); await f.getByRole('button', { name: 'Limit' }).first().click(); await g.waitForTimeout(800);
+print((await f.innerText()).slice(0, 260).replace(/\n/g, ' | '));
+const box = f.locator('input:visible:not([type=checkbox])'); await box.nth(0).fill('140'); await box.nth(1).fill('20');
+if (await f.getByRole('button', { name: 'Details' }).count() && !(await g.getByLabel('Trailing').first().isVisible())) await f.getByRole('button', { name: 'Details' }).click();
+await g.waitForTimeout(500); const add = f.getByRole('button', { name: '+ Target' }).first(); if (await add.count()) await add.click(); await g.waitForTimeout(500);
+await f.getByRole('button', { name: /Another target/ }).first().click(); await g.waitForTimeout(1500);
+const al = f.getByRole('button', { name: 'Allow stops' }); if (await al.count()) { await al.click(); await g.waitForTimeout(6000); await kit.price('SOL', 150); }
+await f.getByRole('button', { name: /^Review/ }).first().click(); await g.waitForTimeout(5000);
+await d.getByRole('button', { name: /^Confirm/ }).first().click(); await g.waitForTimeout(7000); await g.keyboard.press('Escape');
+print((await kit.venueBook(user)).orders.filter((o) => /SOL/.test(o.symbol)).map((o) => [o.origin, o.amount, o.trigger?.price ?? o.price, o.waitsForEntry ?? ''].join(' ')));
+await g.locator('button:visible,[role=tab]:visible').filter({ hasText: /^Open orders/ }).first().click(); await g.waitForTimeout(1500);
+await g.getByRole('button', { name: /Cancel SOL limit/ }).first().click(); await g.waitForTimeout(4000);
+print('CANCEL', (await d.innerText()).slice(0, 300));
