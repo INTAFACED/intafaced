@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'4 hours'}).click(); await page.getByRole('button',{name:/^They match/}).click(); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:'4 hours',exact:true}).click(); await page.getByRole('button',{name:/^They match/}).click(); await page.waitForTimeout(5000);
 const h=await globalThis.botAsk(page,{tool:'prepare_payment',handle:'trader_04a8a206c23a',amount:'50',asset:'USDC',membership:{code:'RwXSS2dhQ3DM9afX',every:'month',freeDays:0,chat:'telegram'}});
 await page.waitForTimeout(6000); await t.snap('ai-pay');
 const s=await page.evaluate(()=>document.body.innerText);
