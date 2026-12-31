@@ -1,8 +1,6 @@
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(5000);
-await t.long('BTC', 200); await page.waitForTimeout(3000); await t.close('BTC'); await page.waitForTimeout(8000);
-await t.go('/money'); await page.waitForTimeout(8000);
-const open = page.getByRole('button',{name:/What your wins can pay for/}).first();
-await open.click().catch(()=>{}); await page.waitForTimeout(8000);
-const h = page.getByText('Pay yourself',{exact:true}).last(); await h.scrollIntoViewIfNeeded().catch(()=>{}); await t.snap('payyourself-history');
+await kit.clock('2027-01-01T00:30:00Z'); await page.waitForTimeout(5000);
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(10000);
+await page.getByRole('button',{name:/What your wins can pay for/}).first().click().catch(()=>{}); await page.waitForTimeout(10000);
+await page.getByText('Compare').first().scrollIntoViewIfNeeded().catch(()=>{}); await t.snap('payyourself-compare');
 const b=await page.locator('body').innerText(); const i=b.indexOf('Pay yourself');
 return b.slice(i,i+1100);
