@@ -8,9 +8,11 @@ const SAY = [
  ['outside', 'ETH 4h buy on an outside bullish bar, sell when close < 0.95 * sma(20), stop 4%'],
  ['asc', 'BTC 15m buy when the last 3 closes are ascending and close > highest(high, 24)[1], hold 4 candles, stop 2%'],
  ['roc', 'BTC 1d buy when the rate of change over 14 days is above 5, get out at the first oversold reading on RSI 14, stop 5%'],
+ ['vol1d', 'SOL 1d buy when volume is higher than yesterday, stop 3%'],
+ ['range1d', "BTC 1d buy when it closes in the bottom 10% of the day's range, sell after 3 days, stop 3%"],
 ];
 if (!page.url().includes('/lab')) await t.go('/lab');
-for (const [name, words] of SAY) {
+for (const [name, words] of SAY.filter(([n]) => n === 'vol1d' || n === 'range1d')) {
   const field = page.locator('textarea').first();
   if (!(await field.isVisible().catch(() => false))) { print(name, 'no field'); break; }
   await field.fill(words);
