@@ -1,10 +1,6 @@
-const o = new URL(page.url()).origin; globalThis.o = o;
-await t.go('/my/get-paid'); await kit.wait(1500); await page.getByLabel('What you sell, and for how much').fill('Morning calls $8 a month, 7 days free'); await kit.wait(700);
-await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); const a = page.getByRole('link', { name: 'See what they see' }); await a.waitFor();
-const code = (await a.getAttribute('href')).split('/').pop(); globalThis.code = code;
-const b = await kit.another(); const p = b.page; globalThis.p = p; print(await b.out(60));
-const reads = []; p.on('response', async (r) => { if (/\/v1\/morning/.test(r.url())) { try { reads.push(await r.json()); } catch {} } });
-await p.goto(o + '/my/get-paid/buy-' + code); const el = p.getByRole('button', { name: /^Hold to/ }).first(); await el.waitFor(); await kit.wait(900); print('FORM', (await p.locator('body').innerText()).slice(60, 500));
-const r = await el.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await kit.wait(2600); await p.mouse.up(); await kit.wait(6000);
-const one = reads.at(-1)?.buys?.find((x) => x.code === code); globalThis.one = one; print('REAL', JSON.stringify({ state: one?.state, until: one?.paidUntil, pays: one?.payments.slice(0, 2).map((x) => x.state + ':' + x.why) }));
-print('ROOM', (await p.locator('body').innerText()).slice(60, 500));
+const { o, p, one, code } = globalThis; const id = '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11';
+const held = { ...one, state: 'paused', paidUntil: null, outAt: null, payments: one.payments.map((x) => (x.state === 'planned' ? { ...x, why: 'paused' } : x)) };
+const put = ({ held, id }) => { const real = window.fetch; window.fetch = async (...a) => { const u = String(a[0]?.url ?? a[0]); if (u.includes('/buys/' + id)) return new Response(JSON.stringify({ ...held, id }), { status: 200, headers: { 'content-type': 'application/json' } }); const r = await real(...a); if (!/\/v1\/morning/.test(u)) return r; const j = await r.json(); j.buys = (j.buys ?? []).map((x) => (x.id === held.id ? held : x)); return new Response(JSON.stringify(j), { status: r.status, headers: r.headers }); }; };
+const see = async (q, snap, name) => { await q.addInitScript(put, { held, id }); await q.goto(o + '/pay/' + code + '#mine=' + id + '.' + 'k'.repeat(43)); await kit.wait(4500); print(name, JSON.stringify(await q.evaluate(() => [innerWidth, document.documentElement.scrollWidth])), (await q.locator('body').innerText()).slice(0, 700)); await snap(); };
+await see(page, () => t.snap('bc-pay-laptop'), 'LAPTOP PAGE');
+const ph = await home('phone'); const q = ph.page ?? ph; await see(q, () => ph.snap('bc-pay-phone'), 'PHONE PAGE');
