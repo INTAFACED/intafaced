@@ -15,6 +15,11 @@ export function num(a: Amount, places = 8): string {
   const [whole, frac] = parts(a, places);
   return `${a < 0n ? '−' : ''}${whole}${frac && `.${frac}`}`;
 }
+/** "$1,596.50" */
+export function usd(a: Amount): string {
+  const [whole, frac] = parts(a, 2);
+  return `$${whole}.${`${frac}00`.slice(0, 2)}`;
+}
 /** "9.9%" out of 0.099 */
 export const pct = (a: Amount, places = 1): string => `${num(round(a * 100n, places), places)}%`;
 export const some = (k: number, one: string, more = `${one}s`): string => `${k} ${k === 1 ? one : more}`;
