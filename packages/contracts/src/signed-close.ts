@@ -42,6 +42,8 @@ const payBack = z.strictObject({
   asset: z.literal('USDC'),
   amount: above,
   moveKey: z.string().min(1),
+  /** How often the loan had changed when its person read it: after another change this one is worth nothing. */
+  changes: z.number().int().nonnegative().optional(),
   expiresAfter: z.string().regex(/^\d{13}$/),
 });
 const message = z.strictObject({

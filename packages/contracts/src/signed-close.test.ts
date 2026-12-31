@@ -121,6 +121,7 @@ describe('a loan paid back', () => {
   });
   it('is read with where and when it was signed, and is neither of the others', () => {
     expect(signedPayBack(asks(), ME)).toEqual({ ...back, venue: 'practice', chainId: 421_614, nonce: message.nonce });
+    expect(signedPayBack(asks({ changes: 3 }), ME)).toMatchObject({ changes: 3 });
     expect([signedClose(asks(), ME), signedTakeBack(asks(), ME), signedPayBack(typed, ME)]).toEqual([null, null, null]);
   });
   // Catches: a new loan or a payment under the name of a pay-back, or one that can be kept for later.
@@ -129,6 +130,7 @@ describe('a loan paid back', () => {
     ['an address in it', asks({ destination: OTHER })],
     ['another coin', asks({ asset: 'BTC' })],
     ['nothing', asks({ amount: '0' })],
+    ['a count that isn’t any', asks({ changes: '3' })],
     ['one without an end', asks({ expiresAfter: undefined })],
     ['a trading key', asks({}, { signerRole: 'agent' })],
     ['another person', asks({}, { owner: OTHER })],
