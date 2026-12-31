@@ -77,7 +77,11 @@ describe('a storm', () => {
     const kinds: Record<string, (b: Buyer) => Promise<unknown>> = {
       buys: async (b) => {
         if (b.id !== null) return comes(b);
-        b.id = await surely(() => w.buy(b.who, offer.code));
+        // One id for one press, however often it is pressed. The answer to a yes that was heard can be lost.
+        const id = randomUUID();
+        await surely(() => w.buy(b.who, offer.code, { id }));
+        const made = await surely(() => w.read(b.who, id));
+        if (made !== null && made.payments.some((p) => p.state !== 'to_sign')) b.id = id;
       },
       comes,
       leaves: async (b) => {
@@ -168,6 +172,10 @@ describe('a storm', () => {
 
     let [came, went] = [0n, 0n];
     const list = await members();
+    const said = (b: Buyer) => {
+      const at = list.find((m) => m.id === b.id);
+      return `${story}\nbuyer ${buyers.indexOf(b)}, ${b.id ?? 'who bought nothing'}: ${JSON.stringify(at?.payments ?? list)}`;
+    };
     for (const b of buyers) {
       const [paid, back] = await Promise.all([
         w.chain.transfers(b.who.wallet.address, maya.wallet.address),
@@ -175,9 +183,9 @@ describe('a storm', () => {
       ]);
       const mine = list.find((m) => m.id === b.id)?.payments ?? [];
       const arrived = mine.filter((p) => p.state === 'paid');
-      expect(paid, `${story}\nwhat came from buyer ${buyers.indexOf(b)}`).toEqual(arrived.map(() => 19_990_001n));
+      expect(paid, `${said(b)}\nwhat came from them`).toEqual(arrived.map(() => 19_990_001n));
       const total = (all: readonly bigint[]) => all.reduce((a, c) => a + c, 0n);
-      expect(total(mine.map((p) => toUnits(p.back))), `${story}\nwhat went back to buyer ${buyers.indexOf(b)}`).toBe(total(back));
+      expect(total(mine.map((p) => toUnits(p.back))), `${said(b)}\nwhat went back to them`).toBe(total(back));
       for (const v of paid) came += v;
       for (const v of back) went += v;
     }

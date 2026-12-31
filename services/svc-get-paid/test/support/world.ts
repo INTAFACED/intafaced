@@ -345,8 +345,11 @@ export class World {
   chat(account: string, door: string, what: string): Promise<call.PracticeChat> {
     return this.ok(null, call.PRACTICE_CHAT, { body: { door, account, do: what } });
   }
-  async buy(who: Human | Stranger, code: string, more: Record<string, unknown> = {}): Promise<string> {
-    const id = randomUUID();
+  async buy(
+    who: Human | Stranger,
+    code: string,
+    { id = randomUUID(), ...more }: { id?: string; [more: string]: unknown } = {},
+  ): Promise<string> {
     const open = 'browser' in who;
     const { toSign } = await this.ok(who, open ? call.OPEN_BUYS_CREATE : call.BUYS_CREATE, {
       params: { code },

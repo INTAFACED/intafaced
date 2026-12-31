@@ -186,6 +186,10 @@ it('a lower price is signed for the months that were signed before, and for no o
   const { part, signed } = room((path) => ok(path.includes('/pages/') ? page : path.endsWith('/sign') ? now : { purchase: now, toSign }));
   expect(await part.renew(now, 3)).toMatchObject({ done: { state: 'on' } });
   expect(signed).toHaveLength(1);
+  // It was done by the press before, whose answer got lost, so only the month that nobody chose is left.
+  const after = room(() => ok({ purchase: now, toSign: toSign.slice(1) }));
+  expect(await after.part.renew(now, 3)).toMatchObject({ done: { state: 'on' } });
+  expect(after.signed).toHaveLength(0);
 });
 
 it('stops at the service first, so a wallet that says no changes nothing about it', async () => {

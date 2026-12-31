@@ -294,11 +294,12 @@ test('pressed again after a lost answer it finds what was signed, and signs noth
 
 // Catches: a wallet that signs a price, or a month, that the page never showed.
 test.each([
-  ['the price rises at this moment', '80', false],
-  ['the price fell', '50', true],
-])('going on when %s signs nothing else than was shown', async (_, amount, cheaper) => {
+  ['the price rises at this moment', { amount: '80', cheaper: false, done: false }],
+  ['the price fell', { amount: '50', cheaper: true, done: false }],
+  ['the lower price was signed by the press before', { amount: '50', cheaper: true, done: true }],
+])('going on when %s signs nothing else than was shown', async (_, { amount, cheaper, done }) => {
   const sent: string[][] = [];
-  let wallet = '';
+  let [wallet, asked] = ['', false];
   const of = (all: Awaited<ReturnType<typeof toSign>>, more: Partial<Purchase>) =>
     purchase({
       every: 'month',
@@ -319,8 +320,11 @@ test.each([
       // The next one was signed at a higher price before, and the two after it by nobody.
       if (cheaper && all[0]) all[0].pays = payment({ ...all[0].pays, amount: '60', state: 'planned' });
       if (path.endsWith('/sign')) sent.push(says.signatures.map((s: { id: string }) => s.id));
-      const now = of(all, method === 'POST' ? { amount } : {});
-      return new Response(JSON.stringify(path.endsWith('/words') ? { purchase: now, toSign: all.map((a) => a.sign) } : now));
+      asked ||= path.endsWith('/words');
+      const now = of(all, asked ? { amount, ...(done ? { asks: null } : {}) } : {});
+      return new Response(
+        JSON.stringify(path.endsWith('/words') ? { purchase: now, toSign: all.slice(done ? 1 : 0).map((a) => a.sign) } : now),
+      );
     }),
   );
   rememberBought(CODE, { id: ID, key: KEY, kept: true });
@@ -334,9 +338,10 @@ test.each([
   const does = cheaper ? 'Sign the lower price' : 'Sign the next ones';
   await sees(() => expect(button(at, does)).toBeDefined());
   await press(at, does);
-  if (cheaper) await sees(() => expect(sent).toEqual([[ID.replace(/.$/, '1')]]));
+  if (done) await sees(() => expect(button(at, does)).toBeUndefined());
+  else if (cheaper) await sees(() => expect(sent).toEqual([[ID.replace(/.$/, '1')]]));
   else await sees(() => expect(at.textContent).toContain('The price has just changed. Look at it again. Nothing was signed.'));
-  expect(sent).toHaveLength(cheaper ? 1 : 0);
+  expect(sent).toHaveLength(cheaper && !done ? 1 : 0);
 });
 
 test('a page for real money makes no wallet of its own', async () => {
