@@ -129,7 +129,7 @@ export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; n
       {on ? null : <p className="rk-note">At most {brief(now.offers.most)} goes in. We pay the network’s fees.</p>}
       <div className="sv-do">
         {changed ? (
-          <button type="submit" className="press" disabled={!fits || busy || now.asOf === null || now.held === 'frozen'}>
+          <button type="submit" className="press" disabled={!fits || busy || now.asOf === null || now.held !== null}>
             {is.busy === 'on' ? 'Switching…' : now.state === 'must_sign' ? 'Switch it on again' : on ? 'Change it' : 'Switch on'}
           </button>
         ) : null}

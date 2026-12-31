@@ -265,3 +265,53 @@ fn a_broken_lock_session_is_replaced_before_the_next_payment() {
     .unwrap();
     assert_ne!(old, fresh);
 }
+
+#[test]
+fn a_caller_waiting_on_the_same_card_has_no_session_and_checks_again_before_raising() {
+    use std::sync::{atomic::AtomicUsize, mpsc};
+    use std::time::Duration;
+    use svc_bank::locks::{with_fresh_lock, with_lock};
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
+    let store = db.store();
+    let reads = AtomicUsize::new(0);
+    let frozen = AtomicBool::new(false);
+    let (started, ready) = mpsc::channel();
+    let (done, other) = mpsc::channel();
+    std::thread::scope(|scope| {
+        let mut second = None;
+        with_lock(&store, "card-notice", "first", || {
+            second = Some(scope.spawn(|| {
+                with_fresh_lock(
+                    &store,
+                    "card-notice",
+                    "first",
+                    || {
+                        assert!(!store.pool().unwrap().held_here());
+                        let before = frozen.load(Ordering::SeqCst);
+                        if reads.fetch_add(1, Ordering::SeqCst) == 0 {
+                            started.send(()).unwrap();
+                        }
+                        before
+                    },
+                    Ok,
+                )
+                .unwrap()
+            }));
+            ready.recv_timeout(Duration::from_secs(5)).unwrap();
+            // The owner freezes while the second caller queues. A different
+            // card can still use the only other session in this pool.
+            frozen.store(true, Ordering::SeqCst);
+            scope.spawn(|| {
+                with_lock(&store, "card-notice", "other", || Ok(())).unwrap();
+                done.send(()).unwrap();
+            });
+            other.recv_timeout(Duration::from_secs(5)).unwrap();
+            Ok(())
+        })
+        .unwrap();
+        assert!(second.unwrap().join().unwrap());
+    });
+    assert_eq!(reads.load(Ordering::SeqCst), 2);
+}

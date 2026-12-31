@@ -41,6 +41,19 @@ const NO_PRICE = 'Name the price of the order, or leave it out: then it goes at 
 /** How far two shares of a price may lie apart because both stand on the steps of their market, in percent. */
 const STEPS = ONE / 20n;
 
+/**
+ * What to do then, read by the reader of every other line. Only futures can wait, so "buy eth" that could mean two markets means the one that can:
+ * nobody is asked a question with one answer.
+ */
+function readAct(all: readonly Market[], read: (of: readonly Market[]) => Said): { said: Said; all: readonly Market[] } {
+  const said = read(all),
+    fine = ({ draft, problems }: Said): boolean => draft !== null && !problems.some((one) => one.weight === 'stops');
+  if (fine(said)) return { said, all };
+  const futures = all.filter((one) => one.kind === 'perp'),
+    again = read(futures);
+  return fine(again) ? { said: again, all: futures } : { said, all };
+}
+
 /** The market an order is for. Not always the one it waits for: "if btc falls below 60k, buy eth". */
 const aimOf = (d: Draft, look: Look, m: Market): Market => ('market' in d && d.market ? look.market(d.market) : null) ?? m;
 
@@ -415,12 +428,14 @@ export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: s
       : { ...sofar, act: 'tell me', ask: { line: said, market: m.id, when, draft: null }, effect: '', problem: null, next: [] };
   if (new RegExp(`\\b(?:${IF})\\b`, 'i').test(act)) return { ...sofar, problem: 'One “if” in a line.', next: [] };
   const there = happensAt(when, mark);
-  const x: Said = say(
-      s,
-      shifted(look, m.id, there, (draft) => doesAt(draft, m!.id, text(there))),
-      all,
-      act,
-      m.id,
+  const { said: x, all: among } = readAct(all, (of) =>
+      say(
+        s,
+        shifted(look, m!.id, there, (draft) => doesAt(draft, m!.id, text(there))),
+        of,
+        act,
+        m!.id,
+      ),
     ),
     wrong = x.problems.find((y) => y.weight === 'stops'),
     d = x.draft;
@@ -446,7 +461,7 @@ export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: s
         say(
           s,
           shifted(look, aim.id, at, (draft) => doesAt(draft, aim.id, text(at))),
-          all,
+          among,
           act,
           m!.id,
         ),
@@ -548,15 +563,15 @@ function onWatch(
     };
   if (new RegExp(`\\b(?:${IF})\\b`, 'i').test(act)) return { ...sofar, problem: 'One “if” in a line.' };
   if (mark === null) return { ...sofar, problem: `No price for ${m.base} yet.` };
-  const read = (of: Market, price: Amount): Said =>
+  const read = (of: Market, price: Amount, list: readonly Market[]): Said =>
     say(
       s,
       shifted(look, of.id, price, (draft) => doesAt(draft, of.id, text(price))),
-      all,
+      list,
       act,
       m!.id,
     );
-  const x = read(m, mark),
+  const { said: x, all: among } = readAct(all, (list) => read(m!, mark, list)),
     wrong = x.problems.find((y) => y.weight === 'stops'),
     d = x.draft,
     typing = (wrong?.words ?? '').startsWith('What about ');
@@ -566,7 +581,7 @@ function onWatch(
   const aim = aimOf(d, look, m),
     aimed = look.mark(aim.id);
   if (aimed === null) return { ...sofar, problem: `No price for ${aim.base} yet.` };
-  const apart = distances(d, aimed, (at) => read(aim, at), aim);
+  const apart = distances(d, aimed, (at) => read(aim, at, among), aim);
   if ('problem' in apart) return { ...sofar, problem: apart.problem };
   const { away } = apart;
   const does = doesAt(d, aim.id, text(aimed)),

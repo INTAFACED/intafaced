@@ -1,5 +1,6 @@
 pub mod cash_leg;
 pub mod custody;
+pub mod day;
 pub mod desks;
 pub mod door;
 pub mod journal;
@@ -224,6 +225,11 @@ pub struct MovesQuery {
 pub struct Record {
     pub accounts: Vec<(AccountRef, Amount)>,
     pub moves: Vec<Move>,
+}
+
+/// The fee of a payment to outside is a move of its own, beside the payment.
+fn fee_key(key: &str) -> String {
+    format!("{key}:fee")
 }
 
 pub fn refuse(code: &str, message: impl Into<String>) -> Refusal {
@@ -566,6 +572,8 @@ const ASK_AGAIN: std::time::Duration = std::time::Duration::from_secs(1);
 #[derive(Debug)]
 pub struct TestPartner {
     state: Mutex<State>,
+    /// Who counts what leaves their wallet beside what leaves here. `None`: the bank's own limit stands alone.
+    day: Option<day::Day>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -913,7 +921,7 @@ impl State {
 
     pub fn send_out(&mut self, req: &SendOutRequest, now: Instant) -> Result<Move, Refusal> {
         let to = payouts_account(&req.from.asset_id);
-        let fee_key = format!("{}:fee", req.key);
+        let fee_key = fee_key(&req.key);
         if let Some(prior) = self.book.by_key(&req.key) {
             let fee_same = self.book.by_key(&fee_key).map(|f| f.amount) == Some(req.fee)
                 || (req.fee == Amount::ZERO && self.book.by_key(&fee_key).is_none());
@@ -1281,7 +1289,20 @@ impl TestPartner {
             .collect();
         Ok(TestPartner {
             state: Mutex::new(State::new(boot)),
+            day: None,
         })
+    }
+
+    pub(crate) fn with_day(self, there: Box<dyn day::SharedDay>) -> TestPartner {
+        TestPartner {
+            day: Some(day::Day::new(there)),
+            ..self
+        }
+    }
+
+    /// Asks svc-money before money leaves Spending.
+    pub fn asking(self, money: day::MoneyHttp) -> TestPartner {
+        self.with_day(Box::new(money))
     }
 
     /// Keeps the book there and begins with what it holds. Until it could be read the partner is down.
