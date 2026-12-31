@@ -11,6 +11,7 @@ export default {
   reads: ['balance', 'account', 'price'],
   changes: ['transfer', 'balance'],
   does: ['money:send'],
+  on: { desktop: 'apps/customer/src/next/ui/glass/money-form.tsx#SendForm', phone: 'apps/customer/src/next/ui/phone/forms.tsx#SendForm' },
   code: [
     'apps/customer/src/next/live/moves/sending/send.ts',
     'apps/customer/src/next/live/moves/sending/person.ts',

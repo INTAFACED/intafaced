@@ -20,6 +20,7 @@ export default {
   note: 'It ends after three days at most.',
   reads: ['price', 'position', 'account'],
   changes: ['order', 'message', 'alert'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/waits/index.tsx', phone: 'apps/customer/src/next/ui/columns/ready-here.tsx' },
   code: [
     'apps/customer/src/next/live/waits/index.ts',
     'apps/customer/src/next/base/conditions.ts',

@@ -9,6 +9,7 @@ export default {
   ],
   reads: ['account', 'balance'],
   changes: ['account', 'permission'],
+  on: { desktop: 'apps/admin/src', phone: 'not on the phone' },
   code: ['apps/admin/src', 'services/svc-ops/src', 'services/svc-edge/src/kill-switch.ts'],
   proof: [
     'services/svc-edge/src/kill-switch.test.ts',

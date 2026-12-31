@@ -10,6 +10,7 @@ export default {
   reads: ['spendable'],
   changes: ['spendable'],
   marks: ['checkInvoice', 'previousInvoice'],
+  on: { desktop: 'apps/customer/src/next/ui/rooms/pay/invoice.tsx', phone: 'apps/customer/src/next/ui/rooms/pay/invoice.tsx' },
   code: [
     'apps/customer/src/next/ui/rooms/pay/parts.tsx#Ways',
     'apps/customer/src/next/ui/rooms/pay/invoice.tsx#Invoice',

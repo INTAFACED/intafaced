@@ -11,6 +11,7 @@ export default {
   ],
   reads: ['position', 'protection', 'rule', 'result', 'spendable'],
   changes: ['message'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/one-line.tsx', phone: 'apps/customer/src/next/ui/phone/home.tsx#OneLinePhoneNeed' },
   code: [
     'apps/customer/src/next/ui/desk/one-line.tsx',
     'apps/customer/src/next/live/lines/index.ts#pick',

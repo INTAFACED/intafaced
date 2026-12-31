@@ -25,6 +25,7 @@ export default {
   reads: ['price', 'setup', 'position'],
   changes: ['setup', 'selection', 'alert', 'message'],
   panels: ['scanner'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/Scanner.tsx', phone: 'apps/customer/src/next/ui/columns/scan-here.tsx' },
   code: [
     'apps/customer/src/next/ui/desk/parts/Scanner.tsx',
     'apps/customer/src/next/ui/desk/parts/scans.ts#settled',

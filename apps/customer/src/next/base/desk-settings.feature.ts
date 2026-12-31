@@ -8,6 +8,7 @@ export default {
   reads: ['account'],
   changes: ['setup'],
   does: ['person:set'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/Settings.tsx', phone: 'apps/customer/src/next/ui/glass/tuner.tsx' },
   code: [
     'apps/customer/src/next/ui/desk/Settings.tsx',
     'apps/customer/src/next/live/you/settings.ts',
