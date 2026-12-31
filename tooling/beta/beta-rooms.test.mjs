@@ -43,7 +43,16 @@ const until = async (what, ms = 20_000) => {
 /** A repository that has every service of the list, by name only. */
 const everyService = () => {
   const repo = folder('every');
-  for (const name of ['trader-record', 'payout-desk', 'partner-desk', 'strategy-lab', 'personal-pay', 'onchain-desk', 'follow']) {
+  for (const name of [
+    'trader-record',
+    'payout-desk',
+    'partner-desk',
+    'strategy-lab',
+    'personal-pay',
+    'get-paid',
+    'onchain-desk',
+    'follow',
+  ]) {
     fs.mkdirSync(path.join(repo, 'services', `svc-${name}`), { recursive: true });
     fs.writeFileSync(path.join(repo, 'services', `svc-${name}`, 'package.json'), '{}');
   }
@@ -298,7 +307,7 @@ test("a room behind the app's front door can check who is asking and never say i
   const privateKey = mintLocalTestSecret('edgePrincipalPrivateKey');
   const all = roomsIn(everyService());
   const behind = all.filter((one) => one.edge);
-  assert.deepEqual(behind.map((one) => one.name).sort(), ['follow', 'lab', 'onchain', 'people-pay']);
+  assert.deepEqual(behind.map((one) => one.name).sort(), ['follow', 'get-paid', 'lab', 'onchain', 'people-pay']);
   const told = (one) => envOf(one, { paths, dbPort: 18460, env: {} });
   for (const one of behind)
     assert.equal(told(one).EDGE_PRINCIPAL_PUBLIC_KEY, undefined, 'without a key the service itself refuses to start');
@@ -320,13 +329,14 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   const real = roomsIn(everyService());
   assert.deepEqual(
     real.filter((one) => one.waitsOnBeta).map((one) => one.name),
-    [],
-    'none waits now',
+    ['get-paid'],
+    'the one whose first check is still to come',
   );
   // A room that moves money and doesn't wait stands on this machine's own practice network, with every address it is told on this machine.
   for (const [name, on] of [
     ['people-pay', 'PERSONAL_PAY_PRACTICE'],
     ['onchain', 'ONCHAIN_DESK_PRACTICE'],
+    ['get-paid', 'GET_PAID_PRACTICE'],
   ]) {
     const { settings, practice, walletNodes = {}, reaches } = real.find((one) => one.name === name);
     assert.equal(settings[on], 'on', name);
@@ -337,7 +347,7 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   }
   // The one that would do the most harm stands for whichever waits next.
   const all = real.map((one) => (one.name === 'onchain' ? { ...one, waitsOnBeta: 'why' } : one));
-  const waits = ['onchain'];
+  const waits = ['onchain', 'get-paid'];
   const paths = roomPaths(folder('waits'));
   // Whatever stands on the box, its settings among it, changes nothing about that.
   fs.mkdirSync(paths.rooms, { recursive: true });
@@ -376,18 +386,18 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   assert.deepEqual(
     beta.prepared.sort(),
     ['svc_follow', 'svc_personal_pay', 'svc_strategy_lab'],
-    'no build, no role and no tables for the one that waits',
+    'no build, no role and no tables for one that waits',
   );
-  assert.deepEqual((await begins(rooms, asWalk)).started.sort(), [4037, 4038, 4039, 4061]);
+  assert.deepEqual((await begins(rooms, asWalk)).started.sort(), [4037, 4038, 4039, 4061, 4064]);
   assert.deepEqual(Object.keys(edgeRooms('on', rooms)).sort(), ['FOLLOW_URL', 'LAB_URL', 'PERSONAL_PAY_URL']);
   assert.deepEqual(Object.keys(edgeRooms('on')).sort(), ['FOLLOW_URL', 'LAB_URL', 'ONCHAIN_DESK_URL', 'PERSONAL_PAY_URL']);
-  assert.equal(Object.keys(edgeRooms('all')).length, 4);
+  assert.equal(Object.keys(edgeRooms('all')).length, 5);
   assert.deepEqual(edgeRooms(undefined), {}, 'an ordinary stack has none');
   // The word is all there is to it.
   const free = rooms.map((one) => ({ ...one, waitsOnBeta: undefined }));
-  assert.deepEqual((await begins(free, asBeta)).started.sort(), [4037, 4038, 4039, 4061]);
-  assert.equal(Object.keys(edgeRooms('on', free)).length, 4);
-  assert.equal(onBeta(all).length, all.length - 1);
+  assert.deepEqual((await begins(free, asBeta)).started.sort(), [4037, 4038, 4039, 4061, 4064]);
+  assert.equal(Object.keys(edgeRooms('on', free)).length, 5);
+  assert.equal(onBeta(all).length, all.length - waits.length);
   const page = [{ name: 'x', host: 'x.intafaced.com', port: 1, waitsOnBeta: 'why' }];
   assert.equal(pagesBeside('https://beta.intafaced.com', 'on', page), '');
   assert.equal(pagesBeside('https://app.local-test.invalid', 'all', page), 'https://app.local-test.invalid,x=http://127.0.0.1:1');

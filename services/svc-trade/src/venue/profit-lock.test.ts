@@ -1,3 +1,4 @@
+import { bookedNet } from '@intafaced/venue-practice';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { parseAmount, type Amount } from '@intafaced/ledger-client/money';
@@ -213,6 +214,11 @@ it('a practice profit lock waits for the same booked net wins as a Friday payday
     markets: async () => ({ value: [{ symbol: 'BTC', quoteAsset: 'USDC' }] }),
     fills: async () => ({ account: 'same', asOf: at, value: [fill] }),
     fundingPayments: async () => funding,
+    practiceEarnings: async () => ({
+      ...funding,
+      venueId,
+      value: bookedNet([fill], funding.value, { asset: 'USDC', quoteOf: new Map([['BTC', 'USDC']]), from: weekFrom, until: at }),
+    }),
   };
   const locks = new VenueProfitLocks({
     door: { venue: async () => venue } as never,

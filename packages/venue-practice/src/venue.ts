@@ -151,6 +151,7 @@ import { BorrowedBooks, type BookReads, type Weighed } from './books.js';
 import { AccountCopies, type AddressReads, type Standing, type Took } from './copies.js';
 import { AccountPasts, type PastReads } from './past.js';
 import { lands, PracticeRuns, type RunSeen } from './runs.js';
+import { bookedNet } from './earnings.js';
 import { keptOf, toldOf, writeCopy, type CopySource, type KeptCopy } from './copy.js';
 import {
   ASSET,
@@ -2554,6 +2555,37 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     this.copies?.forgetReading(this.ownerOf(no));
     this.lastNonce = Math.max(this.clock().getTime(), this.lastNonce);
     return this.lastNonce;
+  }
+
+  async practiceEarnings(
+    account: UserVenueAccount,
+    { since, until, asset }: { since: Date; until: Date; asset: string },
+  ): Promise<AsOf<Amount>> {
+    const main = this.mainOf(account);
+    if (asset !== ASSET || !(since < until)) this.refuse('not_offered', 'choose a trading period in dollars');
+    let complete: Date | undefined;
+    let net = ZERO;
+    const accounts = this.store.accountsOf(main.owner);
+    if (!accounts.includes(main.no)) this.refuse('not_offered', 'the trading history is still being read');
+    // Synchronous snapshot. Only locally booked fills and funding, never the copied account's past or money moved between accounts.
+    for (const no of accounts) {
+      for (const { hour } of this.store.aside(no).owed) {
+        if (hour >= since.getTime() && (!complete || hour < complete.getTime())) complete = new Date(hour);
+      }
+      const fills = this.store.fills(no, 0);
+      const copy = this.store.copyOf<KeptCopy>(no)?.body;
+      net = add(
+        net,
+        bookedNet(fills, this.store.fundings(no, since.getTime()), {
+          quoteOf: new Map(fills.map((f) => [f.symbol, ASSET])),
+          asset,
+          from: since,
+          until,
+          copy,
+        }),
+      );
+    }
+    return this.about(main, net, complete);
   }
 
   async practiceRuns(account: UserVenueAccount): Promise<AsOf<UserVenuePracticeRuns>> {
