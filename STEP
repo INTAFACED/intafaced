@@ -1,7 +1,0 @@
-const out={};
-for (const size of ['laptop','phone']) {
-  const p = await home(size); const pg = p.page || page;
-  await pg.goto(new URL('/trade/perps?symbol=XRP-PERP', pg.url()).href); await pg.waitForTimeout(8000);
-  out[size] = { url: pg.url().replace(/^https:\/\/[^/]+/,''), head: (await pg.locator('body').innerText()).split('\n').filter(l=>/XRP|Ripple/.test(l)).slice(0,3) };
-}
-return out;
