@@ -127,7 +127,7 @@ export const ROOMS: readonly RoomOf[] = [
     title: 'What can leave',
     called: ['limits', 'limit', 'daily limit', 'what can leave', 'stop payments'],
     also: 'most in a day off pause wallet still go signed later',
-    tells: 'How much may leave your wallet in a day, what still can, and one press that stops anything new.',
+    tells: 'The most you pay from your wallet in a day, what can still go, and one press that stops new payments.',
     sign: 'out',
     under: 'keep',
     needs: ['money'],
