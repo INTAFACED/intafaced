@@ -1,4 +1,4 @@
-await room(); await page.getByRole('button',{name:/^Borrowers pay back/}).first().click(); await W.until('cash',async()=>Number(JSON.parse(await sav()).can)>0,{seconds:60,every:1000}); 
-const p=await home('phone'); globalThis.ph=p; const q=p.page; await q.goto('/my/savings'); await p.settle?.(); await kit.wait(4000); print('PHONE',(await kit.squash(q.locator('body'))).slice(0,1200)); await p.snap('p1-savings');
-await q.goto('/money'); await kit.wait(4000); print('PHONE MONEY',(await kit.squash(q.locator('body'))).slice(0,900)); await p.snap('p2-money');
-await t.ask('freeze everything'); await kit.wait(2500); print('ASK',(await body()).slice(0,900)); await t.snap('l9-freeze-ask');
+await page.keyboard.press('Escape'); await page.getByRole('button',{name:'Your account'}).first().click(); await kit.wait(2000); print((await body()).slice(0,1200)); print(page.url());
+const f=page.getByRole('button',{name:/^Freeze everything/}).first(); 
+if(!(await f.isVisible().catch(()=>false))) { for (const n of ['Safety','Who is in','Your account','Security']) { const b=page.getByRole('link',{name:new RegExp(n)}).or(page.getByRole('button',{name:new RegExp('^'+n)})).first(); if(await b.isVisible().catch(()=>false)){print('pressing',n); await b.click(); await kit.wait(2000); break;} } }
+print(await f.isVisible().catch(()=>false)); print((await body()).slice(0,1500)); await t.snap('l10-account');
