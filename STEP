@@ -1,22 +1,22 @@
-const B = globalThis.__B;
+const B = globalThis.__B, A = page;
 const side = async (p) => p.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.replace(/\s+/g,' ')).find(x=>/^Review · /.test(x))||'?');
 const press = async (p,k) => { await p.bringToFront(); await p.evaluate(()=>document.activeElement?.blur()); await p.keyboard.press(k); await p.waitForTimeout(1200); return side(p); };
-const A = page;
-const boxA = () => A.getByLabel('Enable trading keys');
-print('B s:', await press(B,'s'), '| B b:', await press(B,'b'));
-await A.bringToFront(); await boxA().click(); await A.waitForTimeout(800); print('A box checked now', await boxA().isChecked());
-print('B after OFF, s:', await press(B,'s'));
-await A.bringToFront(); await boxA().click(); await A.waitForTimeout(800); print('A box checked now', await boxA().isChecked());
-print('B after ON, s:', await press(B,'s'), '| b:', await press(B,'b'));
-// rebind Buy at market in A
-await A.bringToFront(); await A.locator('[role=dialog] button.shortcut, button.shortcut').first().click(); await A.keyboard.press('x'); await A.waitForTimeout(800);
-print('A first key now', await A.locator('button.shortcut').first().innerText());
-print('B s:', await press(B,'s'), '| b (old):', await press(B,'b'), '| x (new):', await press(B,'x'));
-// change another key in B
-await B.bringToFront(); await B.keyboard.press('Control+/'); await B.waitForTimeout(1500);
-print('B window keys', (await B.locator('button.shortcut').allInnerTexts()).slice(0,4));
-await B.locator('button.shortcut').nth(1).click(); await B.keyboard.press('y'); await B.waitForTimeout(800);
-print('B window keys after', (await B.locator('button.shortcut').allInnerTexts()).slice(0,4));
-await A.bringToFront(); print('A window now', (await A.locator('button.shortcut').allInnerTexts()).slice(0,4)); await A.screenshot({path:'/tmp/walk-2881/gh/two-A-keys.png'});
-await A.reload(); await A.waitForTimeout(10000); await A.keyboard.press('Control+/'); await A.waitForTimeout(1500);
-print('A after reload', (await A.locator('button.shortcut').allInnerTexts()).slice(0,4));
+await A.bringToFront(); await A.getByText('Restore defaults').click(); await A.waitForTimeout(800);
+await B.bringToFront(); await B.keyboard.press('Escape'); await B.waitForTimeout(500);
+for (const [w,h] of [[1710,955],[5120,1440]]) {
+  await A.setViewportSize({width:w,height:h}); await B.setViewportSize({width:w,height:h}); await B.waitForTimeout(3000);
+  const boxA = A.getByLabel('Enable trading keys');
+  const a = [await press(B,'s'), await press(B,'b')];
+  await A.bringToFront(); await boxA.click(); await A.waitForTimeout(800); const off = await press(B,'s');
+  await A.bringToFront(); await boxA.click(); await A.waitForTimeout(800); const on = await press(B,'s');
+  await press(B,'b');
+  print(w, 'on s/b:', a.join(' , '), '| off s:', off, '| on again s:', on);
+}
+await A.setViewportSize({width:1440,height:900}); await B.setViewportSize({width:1440,height:900}); await B.waitForTimeout(2000);
+// the key guide open in B while A changes a key
+await B.bringToFront(); await B.evaluate(()=>document.activeElement?.blur()); await B.keyboard.press('Shift+?'); await B.waitForTimeout(1500);
+const guide = () => B.evaluate(()=>[...document.querySelectorAll('[role=dialog], dialog[open]')].map(e=>e.innerText.replace(/\s+/g,' ')).join(' ').slice(0,500));
+print('B guide before:', await guide()); await B.screenshot({path:'/tmp/walk-2881/gh/two-B-guide.png'});
+await A.bringToFront(); await A.locator('button.shortcut').first().click(); await A.keyboard.press('x'); await A.waitForTimeout(1000);
+print('B guide after:', await guide()); await B.screenshot({path:'/tmp/walk-2881/gh/two-B-guide2.png'});
+await A.bringToFront(); await A.getByText('Restore defaults').click(); await A.waitForTimeout(800);
