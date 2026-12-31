@@ -1,7 +1,6 @@
 const p = await home('phone');
 const pg = p.page || page;
-await pg.goto(new URL('/coin/ETH-PERP', pg.url()).href); await pg.waitForTimeout(8000);
-const bells = await pg.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.getAttribute('aria-label')||b.innerText.replace(/\n/g,' ')).filter(x=>/alert|tell|bell/i.test(x)));
-const rows = (await pg.locator('body').innerText()).split('\n').filter(l=>/3,000|above|Tells you/i.test(l));
-await p.snap('eth');
-return { bells, rows };
+await pg.getByRole('button',{name:'Tell me at a price'}).click(); await pg.waitForTimeout(3000);
+await p.snap('eth-tell');
+const s=(await pg.locator('body').innerText()); const i=s.search(/Tell me|Alert/);
+return { words: s.split('\n').filter(l=>/close|price|above|below|Tell|alert|Set|condition|indicator/i.test(l)).slice(0,20), inputs: await pg.locator('input:visible, select:visible').evaluateAll(els=>els.map(e=>[e.tagName,e.getAttribute('aria-label'),e.value])), btns: await pg.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')).slice(-20)) };
