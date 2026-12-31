@@ -403,7 +403,9 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
             one.nonce === nonce &&
             one.call === callOf(press.asked) &&
             !since.sure.has(one.hash) &&
-            !isStuck(run, one),
+            !isStuck(run, one) &&
+            // Whatever took its number after it offers more than it does.
+            !before.some((other) => other.call !== one.call && other.at >= one.at),
         )
       )
         wrong('needless signature', `${name(run)} was to be signed anew, and the one before could go in again`);
@@ -583,11 +585,16 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       hand.isOpen ||= said !== 'no';
       hand.isBack = !hand.isOpen;
     },
-    /** Whether nobody can ever say what became of it: something that didn't go through us has its number, or the network has forgotten it and nothing has. */
-    isOpen({ who, asked: { chainId, nonce } }: Press): boolean {
+    /** Whether nobody can say yet what became of it: nothing of its number is in a block and it doesn't wait itself, or something has it that didn't go through us. */
+    isOpen({ who, asked: want }: Press): boolean {
+      const { chainId, nonce } = want;
       const { chain, ours } = at(who, chainId) ?? {};
       const [hash] = [...(chain?.mined ?? [])].find(([, one]) => (viem.parseTransaction(one).nonce ?? 0) === nonce) ?? [];
-      if (hash === undefined) return ![...(chain?.waiting.values() ?? [])].some((one) => (viem.parseTransaction(one).nonce ?? 0) === nonce);
+      const isIt = (raw: Raw): boolean => {
+        const { to, value = 0n, data = '0x', nonce: its = 0 } = viem.parseTransaction(raw);
+        return its === nonce && callOf({ chainId, to: to ?? '', value: viem.toHex(value), data }) === callOf(want);
+      };
+      if (hash === undefined) return ![...(chain?.waiting.values() ?? [])].some(isIt);
       return !ours?.notes().some((one) => one.hash === hash);
     },
     /** At the end of the story, when all that was on its way got there: whether anything arrived that was said not to have been sent. */

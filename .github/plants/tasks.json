@@ -1,12 +1,264 @@
 [
   {
-    "id": "short-testers",
-    "from": 469,
-    "stories": 1,
+    "id": "none-real",
+    "from": 1,
+    "stories": 150,
+    "env": {
+      "WALLET": "real",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-real",
+    "from": 151,
+    "stories": 150,
+    "env": {
+      "WALLET": "real",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-real",
+    "from": 301,
+    "stories": 150,
+    "env": {
+      "WALLET": "real",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-real",
+    "from": 451,
+    "stories": 150,
+    "env": {
+      "WALLET": "real",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-real",
+    "from": 601,
+    "stories": 150,
+    "env": {
+      "WALLET": "real",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-real",
+    "from": 751,
+    "stories": 150,
+    "env": {
+      "WALLET": "real",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-real",
+    "from": 901,
+    "stories": 150,
+    "env": {
+      "WALLET": "real",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-real",
+    "from": 1051,
+    "stories": 150,
+    "env": {
+      "WALLET": "real",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-real",
+    "from": 1201,
+    "stories": 150,
+    "env": {
+      "WALLET": "real",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-real",
+    "from": 1351,
+    "stories": 150,
+    "env": {
+      "WALLET": "real",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-real",
+    "from": 1501,
+    "stories": 150,
+    "env": {
+      "WALLET": "real",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-real",
+    "from": 1651,
+    "stories": 150,
+    "env": {
+      "WALLET": "real",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-real",
+    "from": 1801,
+    "stories": 150,
+    "env": {
+      "WALLET": "real",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-real",
+    "from": 1951,
+    "stories": 150,
+    "env": {
+      "WALLET": "real",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-testers",
+    "from": 1,
+    "stories": 150,
     "env": {
       "WALLET": "testers",
-      "KIND": "never settled",
-      "SHRINK": "50000"
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-testers",
+    "from": 151,
+    "stories": 150,
+    "env": {
+      "WALLET": "testers",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-testers",
+    "from": 301,
+    "stories": 150,
+    "env": {
+      "WALLET": "testers",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-testers",
+    "from": 451,
+    "stories": 150,
+    "env": {
+      "WALLET": "testers",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-testers",
+    "from": 601,
+    "stories": 150,
+    "env": {
+      "WALLET": "testers",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-testers",
+    "from": 751,
+    "stories": 150,
+    "env": {
+      "WALLET": "testers",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-testers",
+    "from": 901,
+    "stories": 150,
+    "env": {
+      "WALLET": "testers",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-testers",
+    "from": 1051,
+    "stories": 150,
+    "env": {
+      "WALLET": "testers",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-testers",
+    "from": 1201,
+    "stories": 150,
+    "env": {
+      "WALLET": "testers",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-testers",
+    "from": 1351,
+    "stories": 150,
+    "env": {
+      "WALLET": "testers",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-testers",
+    "from": 1501,
+    "stories": 150,
+    "env": {
+      "WALLET": "testers",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-testers",
+    "from": 1651,
+    "stories": 150,
+    "env": {
+      "WALLET": "testers",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-testers",
+    "from": 1801,
+    "stories": 150,
+    "env": {
+      "WALLET": "testers",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "none-testers",
+    "from": 1951,
+    "stories": 150,
+    "env": {
+      "WALLET": "testers",
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "short-real",
+    "from": 2512,
+    "stories": 1,
+    "env": {
+      "WALLET": "real",
+      "KIND": "needless signature",
+      "SHRINK": "45000"
     }
   },
   {
@@ -16,27 +268,7 @@
     "env": {
       "WALLET": "testers",
       "KIND": "needless signature",
-      "SHRINK": "50000"
-    }
-  },
-  {
-    "id": "K3",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      ["owner-transaction.testkit.ts", "if (known) return known.is !== 'closed';", "if (known && known.is !== 'closed') return true;"]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N14",
-    "from": 1,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "if (now() < waitsUntil(other)) return LOST;", ""]],
-    "env": {
-      "SURVEY": "1"
+      "SHRINK": "45000"
     }
   },
   {
@@ -55,11 +287,15 @@
     }
   },
   {
-    "id": "K3",
-    "from": 20001,
+    "id": "K5",
+    "from": 1,
     "stories": 400,
     "edits": [
-      ["owner-transaction.testkit.ts", "if (known) return known.is !== 'closed';", "if (known && known.is !== 'closed') return true;"]
+      [
+        "owner-transaction.ts",
+        "  const kept = here.signed.get(what);",
+        "  if (before.some((one) => one.call !== call)) here.signed.delete(what);\n  const kept = here.signed.get(what);"
+      ]
     ],
     "env": {
       "SURVEY": "1"
@@ -67,9 +303,69 @@
   },
   {
     "id": "N14",
-    "from": 20001,
+    "from": 1,
     "stories": 400,
     "edits": [["owner-transaction.ts", "if (now() < waitsUntil(other)) return LOST;", ""]],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "N9",
+    "from": 1,
+    "stories": 400,
+    "edits": [["owner-transaction.ts", "|| !here.sure.has(one.hash)))", "|| false))"]],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "L1",
+    "from": 1,
+    "stories": 400,
+    "edits": [
+      [
+        "owner-transaction.ts",
+        "      () => nothingSent((...one) => deps.door.close(...one), { chainId, press, visit }, 'replaced'),\n      // It is pressed right now.\n      async () => LOST,",
+        "      () => nothingSent((...one) => deps.door.close(...one), { chainId, press, visit }, 'replaced'),\n      () => nothingSent((...one) => deps.door.close(...one), { chainId, press, visit }, 'replaced'),"
+      ]
+    ],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "K1",
+    "from": 1,
+    "stories": 400,
+    "edits": [["owner-transaction.ts", "    if (isStuck) {\n      here.signed.delete(what);\n", "    if (isStuck) {\n"]],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "T3",
+    "from": 1,
+    "stories": 400,
+    "edits": [
+      [
+        "owner-transaction.ts",
+        " && (await isUnder(height, receipt.blockHash)) && !left()",
+        " && (await isUnder(height, receipt.blockHash).then(() => true)) && !left()"
+      ]
+    ],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "M3",
+    "from": 1,
+    "stories": 400,
+    "edits": [
+      ["owner-transaction.ts", "if (needs === 0n) return nothing('chain');", ""],
+      ["owner-transaction.ts", "const most = MOST_FEE / gas;", "const most = 10n ** 30n;"]
+    ],
     "env": {
       "SURVEY": "1"
     }
@@ -90,164 +386,86 @@
     }
   },
   {
-    "id": "none-real",
-    "from": 1801,
-    "stories": 150,
+    "id": "K5",
+    "from": 20001,
+    "stories": 400,
+    "edits": [
+      [
+        "owner-transaction.ts",
+        "  const kept = here.signed.get(what);",
+        "  if (before.some((one) => one.call !== call)) here.signed.delete(what);\n  const kept = here.signed.get(what);"
+      ]
+    ],
     "env": {
-      "WALLET": "real",
       "SURVEY": "1"
     }
   },
   {
-    "id": "none-real",
-    "from": 1951,
-    "stories": 150,
+    "id": "N14",
+    "from": 20001,
+    "stories": 400,
+    "edits": [["owner-transaction.ts", "if (now() < waitsUntil(other)) return LOST;", ""]],
     "env": {
-      "WALLET": "real",
       "SURVEY": "1"
     }
   },
   {
-    "id": "none-real",
-    "from": 2101,
-    "stories": 150,
+    "id": "N9",
+    "from": 20001,
+    "stories": 400,
+    "edits": [["owner-transaction.ts", "|| !here.sure.has(one.hash)))", "|| false))"]],
     "env": {
-      "WALLET": "real",
       "SURVEY": "1"
     }
   },
   {
-    "id": "none-real",
-    "from": 2251,
-    "stories": 150,
+    "id": "L1",
+    "from": 20001,
+    "stories": 400,
+    "edits": [
+      [
+        "owner-transaction.ts",
+        "      () => nothingSent((...one) => deps.door.close(...one), { chainId, press, visit }, 'replaced'),\n      // It is pressed right now.\n      async () => LOST,",
+        "      () => nothingSent((...one) => deps.door.close(...one), { chainId, press, visit }, 'replaced'),\n      () => nothingSent((...one) => deps.door.close(...one), { chainId, press, visit }, 'replaced'),"
+      ]
+    ],
     "env": {
-      "WALLET": "real",
       "SURVEY": "1"
     }
   },
   {
-    "id": "none-real",
-    "from": 2401,
-    "stories": 150,
+    "id": "K1",
+    "from": 20001,
+    "stories": 400,
+    "edits": [["owner-transaction.ts", "    if (isStuck) {\n      here.signed.delete(what);\n", "    if (isStuck) {\n"]],
     "env": {
-      "WALLET": "real",
       "SURVEY": "1"
     }
   },
   {
-    "id": "none-real",
-    "from": 2551,
-    "stories": 150,
+    "id": "T3",
+    "from": 20001,
+    "stories": 400,
+    "edits": [
+      [
+        "owner-transaction.ts",
+        " && (await isUnder(height, receipt.blockHash)) && !left()",
+        " && (await isUnder(height, receipt.blockHash).then(() => true)) && !left()"
+      ]
+    ],
     "env": {
-      "WALLET": "real",
       "SURVEY": "1"
     }
   },
   {
-    "id": "none-real",
-    "from": 2701,
-    "stories": 150,
+    "id": "M3",
+    "from": 20001,
+    "stories": 400,
+    "edits": [
+      ["owner-transaction.ts", "if (needs === 0n) return nothing('chain');", ""],
+      ["owner-transaction.ts", "const most = MOST_FEE / gas;", "const most = 10n ** 30n;"]
+    ],
     "env": {
-      "WALLET": "real",
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "none-real",
-    "from": 2851,
-    "stories": 150,
-    "env": {
-      "WALLET": "real",
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "none-real",
-    "from": 3001,
-    "stories": 150,
-    "env": {
-      "WALLET": "real",
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "none-testers",
-    "from": 1801,
-    "stories": 150,
-    "env": {
-      "WALLET": "testers",
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "none-testers",
-    "from": 1951,
-    "stories": 150,
-    "env": {
-      "WALLET": "testers",
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "none-testers",
-    "from": 2101,
-    "stories": 150,
-    "env": {
-      "WALLET": "testers",
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "none-testers",
-    "from": 2251,
-    "stories": 150,
-    "env": {
-      "WALLET": "testers",
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "none-testers",
-    "from": 2401,
-    "stories": 150,
-    "env": {
-      "WALLET": "testers",
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "none-testers",
-    "from": 2551,
-    "stories": 150,
-    "env": {
-      "WALLET": "testers",
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "none-testers",
-    "from": 2701,
-    "stories": 150,
-    "env": {
-      "WALLET": "testers",
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "none-testers",
-    "from": 2851,
-    "stories": 150,
-    "env": {
-      "WALLET": "testers",
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "none-testers",
-    "from": 3001,
-    "stories": 150,
-    "env": {
-      "WALLET": "testers",
       "SURVEY": "1"
     }
   }
