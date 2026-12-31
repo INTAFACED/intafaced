@@ -1,17 +1,4 @@
-const sizes = [[390,844,'phone'],[1440,900,'laptop'],[1366,768,'small'],[5120,1440,'wide']];
-for (const [w,h,name] of sizes) {
-  if (name === 'phone') { t = await home('phone'); } else if (name === 'laptop') { t = await home(); }
-  const p = t.page; if (name !== 'phone') await p.setViewportSize({ width: w, height: h });
-  const box = p.getByRole('combobox', { name: /Search/i });
-  const openIt = async () => { if (name === 'phone') await p.getByRole('button', { name: /search/i }).or(box).first().click(); else await p.keyboard.press('Control+k'); await p.waitForTimeout(350); };
-  const seen = () => p.evaluate(() => { const o = [...document.querySelectorAll('dialog[open] [role=option][aria-selected=true]')][0]; if (!o) return 'no selected row in an open dialog'; let s = o.parentElement; while (s && !(s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement; const a = o.getBoundingClientRect(), b = (s ?? o.closest('dialog')).getBoundingClientRect(); const all = [...o.closest('dialog').querySelectorAll('[role=option]')]; return { at: all.indexOf(o), of: all.length, top: s?.scrollTop ?? 0, seen: a.top >= b.top - 1 && a.bottom <= b.bottom + 1 }; });
-  try {
-    await openIt(); await p.keyboard.type('e'); await p.waitForTimeout(400);
-    for (let i = 0; i < 20; i++) await p.keyboard.press('ArrowDown');
-    await p.waitForTimeout(300); const before = await seen();
-    const close = p.locator('dialog[open]').getByRole('button', { name: /close/i }); if (await close.count()) await close.first().click(); else await p.keyboard.press('Escape');
-    await p.waitForTimeout(500); await openIt(); const now = await seen(); await p.waitForTimeout(800); const later = await seen();
-    print(name, JSON.stringify({ before, now, later, field: await p.locator('dialog[open] input').first().inputValue() })); print(await t.snap('search-' + name));
-    await p.keyboard.press('Control+a'); await p.keyboard.press('Backspace'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
-  } catch (e) { print(name, 'ERR', String(e.message).slice(0, 300)); print(await t.snap('search-err-' + name)); }
-}
+t = await home(); const p = t.page; p.setDefaultTimeout(4000);
+await p.keyboard.press('Control+k'); await p.waitForTimeout(500);
+await p.keyboard.type('e'); await p.waitForTimeout(400);
+print(await p.evaluate(() => ({ dialogs: [...document.querySelectorAll('dialog[open]')].map((d) => d.className + ' | ' + d.getAttribute('aria-label')), active: document.activeElement.outerHTML.slice(0, 200), opts: document.querySelectorAll('[role=option]').length, sel: document.querySelector('[role=option][aria-selected=true]')?.closest('dialog, [role=listbox]')?.outerHTML.slice(0, 200) })));
