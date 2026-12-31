@@ -1,4 +1,7 @@
-await page.getByRole('button',{name:/Test an idea/}).first().click();
-await page.waitForTimeout(3000);
-await t.snap('idea');
-return {text:(await page.locator('body').innerText()).slice(0,2500), inputs: await page.locator('input:visible, textarea:visible').evaluateAll(e=>e.map(x=>x.placeholder||x.getAttribute('aria-label')))};
+const box = page.getByPlaceholder(/Buy BTC when it falls/);
+await box.fill('Buy ETH on the 1 minute chart when the 5 SMA is above 1 dollar, sell when it is up 20%, stop at 8%');
+await page.getByRole('button',{name:'Read it back to me'}).click();
+await page.waitForTimeout(6000);
+await t.snap('readback');
+const txt = await page.locator('body').innerText();
+return txt.slice(txt.indexOf('Test an idea'), txt.indexOf('Test an idea')+1800);
