@@ -39,8 +39,11 @@ export interface Part {
   unsettled(): Promise<string[]>;
   /** Nothing goes wrong any more and everybody has the money: they do what somebody would who wants what they bought. */
   catchesUp?(): Promise<void>;
-  /** Whether something that was taken may rightly stay in the wallet although nobody stopped it: a month after one that was missed. */
-  mayStay?(deal: Deal): boolean;
+  /**
+   * What somebody did that ended something they had signed, if anything did: they stopped, the seller ended it, or a month before it never came. A part that says
+   * so also sees that whoever paid is told it is over for good. What was signed for more than it costs isn't one of them: that has to leave, at the lower price.
+   */
+  endedBy?(deal: Deal): string | undefined;
   /** One of its services hands this to the network at this moment. */
   handsIn?(deal: Deal): void;
   /** All is over, and what it says now has to be all of what happened. */
