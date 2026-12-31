@@ -1,9 +1,16 @@
-t = await home('phone'); page = t.page;
-const cdp = await page.context().newCDPSession(page);
+t = await home('phone');
+const kept = await t.keep();
+const p2 = await t.page.context().newPage();
+const cdp = await p2.context().newCDPSession(p2);
 await cdp.send('WebAuthn.enable');
-const r = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true } });
-await page.getByRole('button', { name: /Protect your money/ }).first().click(); await page.waitForTimeout(2500);
-await page.getByRole('button', { name: 'Make my main key' }).click(); await page.waitForTimeout(8000);
-await t.snap('protect3');
-print((await page.locator('dialog[open], [role=dialog]').last().innerText().catch(()=>'no dialog')).replace(/\n+/g,' | ').slice(0,900));
-print(JSON.stringify((await page.locator('dialog[open] button, dialog[open] input, main button:visible, main input:visible').evaluateAll(a=>a.map(x=>x.tagName+':'+(x.innerText||x.placeholder||x.getAttribute('aria-label')||'').replace(/\s+/g,' ')))).slice(0,30)));
+const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true } });
+for (const credential of kept.credentials) await cdp.send('WebAuthn.addCredential', { authenticatorId, credential });
+globalThis.p2 = p2; globalThis.c2 = cdp;
+await p2.setViewportSize(t.page.viewportSize());
+await p2.goto('https://app.local-test.invalid/uc/account'); await p2.waitForTimeout(6000);
+print((await p2.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,400));
+const open = p2.getByRole('button', { name: /Protect your money/ }).first();
+if (await open.count()) { await open.click(); await p2.waitForTimeout(2500); }
+await p2.getByRole('button', { name: 'Make my main key' }).click(); await p2.waitForTimeout(10000);
+await p2.screenshot({ path: '/tmp/walk-886/gh/p2-protect.png' });
+print('---', (await p2.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
