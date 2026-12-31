@@ -393,14 +393,14 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
                     || b.amount != amount
                     || b.routed != plan.is_some()
                     || b.sent
-                    || b.reviewed.is_some()
                     || !matches!(b.stage.as_str(), "reserved" | "waiting")
                 {
                     return Err(changed());
                 }
                 assert_security_lock_open(&checks.observed, user, "reviewing a payment")?;
                 let now = d.now();
-                let Decision::Missed(end) = checks.status(b.set_up.0, due.0, None, now.0) else {
+                let Decision::Missed(end) = checks.status(b.set_up.0, due.0, b.reviewed, now.0)
+                else {
                     return Err(changed());
                 };
                 if end.to_string() != expected || end > now.0 {
