@@ -1,8 +1,10 @@
-page.setDefaultTimeout(20000);
-const look=()=>page.evaluate(()=>{const s=document.body.innerText;return [(s.match(/\d+ s old|\d+ min old/g)||[]).slice(0,5).join('|'),/Exits not checked/.test(s)?'exits?':'',/Stops not checked/.test(s)?'stops?':'',/Checking your account/.test(s)?'checking':''].join(' ')});
-for (const part of ['orders/open','account-summary','positions']) {
-  const h=await t.holdBack(part); const out=[]; const a=Date.now(); let last='';
-  while(Date.now()-a<15000){const s=await look(); if(s!==last){out.push(((Date.now()-a)/1000).toFixed(1)+': '+s); last=s} await page.waitForTimeout(400)}
-  await h.letGo(); const b=Date.now(); while(Date.now()-b<5000){const s=await look(); if(!s.trim()){break} await page.waitForTimeout(200)}
-  print('held '+part, JSON.stringify(out), 'back after', ((Date.now()-b)/1000).toFixed(1));
-}
+page.setDefaultTimeout(15000);
+const log=[]; const T=Date.now(); const s=()=>((Date.now()-T)/1000).toFixed(1);
+const short=(u)=>{const x=new URL(u);return x.pathname.endsWith('/together')?'T['+x.searchParams.getAll('ask').map(a=>a.split('?')[0].split('/').pop()).join(',')+']':x.pathname.split('/').pop()};
+const cl=[]; const orig=console.log; console.log=(...a)=>{cl.push(a.join(' ').slice(0,200));};
+const q=r=>{if(/positions|account-summary/.test(r.url()))log.push(s()+' > '+short(r.url()))}, a=r=>{if(/positions|account-summary/.test(r.url()))log.push(s()+' < '+r.status()+' '+short(r.url()))};
+page.on('request',q);page.on('response',a);
+await page.waitForTimeout(6000); log.push('--- hold');
+const h=await t.holdBack('account-summary'); await page.waitForTimeout(14000); await h.letGo();
+page.off('request',q);page.off('response',a); console.log=orig;
+print(log.map(l=>l.slice(0,170)).join('\n')); print('console', JSON.stringify(cl.slice(0,6)));
