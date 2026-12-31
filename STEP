@@ -1,12 +1,7 @@
-const key = page.getByRole('button',{name:/Buy 0\.02 BTC now/}).first();
-await page.evaluate(() => { window.__t = {}; const o = new MutationObserver(() => { const x = document.body.innerText; if (!window.__t.placed && /Placed|Bought [\d.]+ BTC|is waiting/.test(x)) window.__t.placed = performance.now(); if (!window.__t.row && /Open orders\s*[1-9]/.test(x)) window.__t.row = performance.now(); }); o.observe(document.body,{subtree:true,childList:true,characterData:true}); window.__o=o; });
-const reqs=[]; const t0 = Date.now();
-page.on('request', r => { const u=new URL(r.url()); if (r.method()!=='GET' || /orders|account|balances|positions/.test(u.pathname)) reqs.push([Date.now()-t0, r.method(), u.pathname.slice(0,80)]); });
-page.on('response', r => { const u=new URL(r.url()); if (r.request().method()!=='GET') reqs.push([Date.now()-t0,'<-'+r.status(), u.pathname.slice(0,80)]); });
-const start = await page.evaluate(()=>performance.now());
-await key.click();
-await page.waitForTimeout(6000);
-const tt = await page.evaluate(()=>window.__t);
-await t.snap('desk-oneclick-placed');
-const b = await page.locator('body').innerText();
-return {placedMs: tt.placed && Math.round(tt.placed-start), rowMs: tt.row && Math.round(tt.row-start), line: b.match(/[^\n]*(Placed|Bought)[^\n]*(\n[^\n]*){0,3}/)?.[0], count: b.match(/Open orders\n?\s*\d+/)?.[0], reqs: reqs.slice(0,30)};
+const vis = async (loc) => { for (let i=0;i<await loc.count();i++) if (await loc.nth(i).isVisible()) return loc.nth(i); throw new Error('none visible'); };
+const tab = async () => { const b = await page.locator('body').innerText(); const i=b.indexOf('Positions'); return b.slice(i,b.indexOf('Buy / Long')>i?b.indexOf('Buy / Long'):i+900).slice(0,600); };
+await (await vis(page.getByText('Open orders',{exact:true}))).click(); await page.waitForTimeout(1500);
+const out={first: await tab()};
+const x = page.getByRole('button',{name:'Take it back'}); out.take = await x.count();
+if (out.take) { await x.first().click(); await page.waitForTimeout(3000); out.after = await tab(); out.line=(await page.locator('body').innerText()).match(/[^\n]*(taken back|Taken back|Cancelled|Cancel)[^\n]*/)?.[0]; }
+return out;
