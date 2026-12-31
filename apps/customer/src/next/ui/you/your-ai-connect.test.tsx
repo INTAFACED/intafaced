@@ -46,7 +46,7 @@ it('saves a file, gives one line to paste, and connects only what shows the six 
   await press('Connect an assistant');
   expect(save).toHaveBeenCalledTimes(1);
   await draw(inbox, open());
-  expect(box.querySelector('code')?.textContent).toBe(commandOf('claude', 'intafaced-7a1c8a52.mjs'));
+  expect(box.querySelector('code')?.textContent).toBe(commandOf('intafaced-7a1c8a52.mjs'));
   expect(box.textContent).not.toContain('They match');
   await draw(inbox, open(code));
   expect([...box.querySelectorAll('li')].map((one) => one.textContent)).toEqual(['abacus', 'ember', 'fjord', 'gravel', 'lagoon', 'otter']);
@@ -85,10 +85,6 @@ it('says nothing about an old file once the phone has connected the assistant', 
   await draw(inbox, undefined, NOW + 60_000);
   expect(box.textContent).toBe('Connect an assistant');
 });
-it('writes one line for each program, with the file and nothing secret', () => {
-  expect(commandOf('claude', 'intafaced-7a1c8a52.mjs')).toBe(
-    'claude mcp add intafaced-7a1c8a52 -- node "$HOME/Downloads/intafaced-7a1c8a52.mjs" && claude "Show my INTAFACED connection words"',
-  );
-  expect(commandOf('codex', 'intafaced-7a1c8a52.mjs')).toMatch(/^codex mcp add .* && codex "/);
-  expect(commandOf('other', 'intafaced-7a1c8a52.mjs')).toBe('node "$HOME/Downloads/intafaced-7a1c8a52.mjs"');
+it('writes one line that any assistant can start, with nothing secret in it', () => {
+  expect(commandOf('intafaced-7a1c8a52.mjs')).toBe('node "$HOME/Downloads/intafaced-7a1c8a52.mjs"');
 });

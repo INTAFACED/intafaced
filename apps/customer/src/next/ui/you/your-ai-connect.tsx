@@ -5,18 +5,8 @@ import { hour } from '../columns/kit.tsx';
 import { Press } from './bits.tsx';
 import { Copy } from './kept/copy.tsx';
 
-const PROGRAMS = {
-  claude: { name: 'Claude Code', add: 'claude mcp add', ask: 'claude' },
-  codex: { name: 'ChatGPT, in Codex', add: 'codex mcp add', ask: 'codex' },
-  other: { name: 'Another program', add: null, ask: null },
-} as const;
-type Program = keyof typeof PROGRAMS;
-/** One line that adds the connector and asks the assistant for its words, so there is nothing to type. */
-export function commandOf(program: Program, file: string): string {
-  const run = 'node "$HOME/Downloads/' + file + '"',
-    { add, ask } = PROGRAMS[program];
-  return add ? add + ' ' + file.replace(/\.mjs$/, '') + ' -- ' + run + ' && ' + ask + ' "Show my INTAFACED connection words"' : run;
-}
+/** What any assistant with local tools can start. */
+export const commandOf = (file: string): string => 'node "$HOME/Downloads/' + file + '"';
 const HOUR = 3_600_000,
   /** So long the service keeps an invitation open. */
   LASTS = 300_000,
@@ -29,7 +19,6 @@ export function Connect({ inbox, invite, now }: { inbox: AssistantInbox; invite:
   const [mine, setMine] = useState<Invitation | null>(null);
   const [made, setMade] = useState(0);
   const [turned, turn] = useState('');
-  const [program, choose] = useState<Program>('claude');
   const [hours, allow] = useState(1);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -124,30 +113,19 @@ export function Connect({ inbox, invite, now }: { inbox: AssistantInbox; invite:
       </>
     );
   if (waits) {
-    const command = commandOf(program, waits.file);
+    const command = commandOf(waits.file);
     return (
       <>
         <p className="y-lead">
-          <b>Paste this line into Terminal</b> on the computer where you just saved {waits.file}.
+          <b>Add this line to your assistant as a local MCP server,</b> then ask it for your connection words. It needs Node 22 or later, on
+          the computer where you just saved {waits.file}.
         </p>
-        <label className="y-field">
-          <span>Your assistant</span>
-          <select value={program} onChange={(e) => choose(e.currentTarget.value as Program)}>
-            {(Object.keys(PROGRAMS) as Program[]).map((key) => (
-              <option key={key} value={key}>
-                {PROGRAMS[key].name}
-              </option>
-            ))}
-          </select>
-        </label>
         <code style={{ overflowWrap: 'anywhere', userSelect: 'text' }}>{command}</code>
         <Copy key={command} of={command}>
           Copy the line
         </Copy>
-        {program === 'other' ? <p className="y-say">Or give your program this line as a local MCP server.</p> : null}
         <p role="status" className="y-say">
-          Waiting for your assistant{open ? ' until ' + hour(Date.parse(open.until)) : ''}. It needs Node 22 or later, and your files in
-          Downloads.
+          Waiting for your assistant{open ? ' until ' + hour(Date.parse(open.until)) : ''}.
         </p>
         <Press quiet press={() => waits.save()}>
           Save the file again

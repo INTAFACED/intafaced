@@ -1,6 +1,7 @@
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import type { TransactionSql } from 'postgres';
 import { postgresAvailable } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { applySelfFreeze, mintFreezeLink, redeemFreezeLink } from '../auth/freeze-link.js';
@@ -203,15 +204,27 @@ if (await postgresAvailable(url)) {
       await new Promise<void>((done) => (release = done));
     });
     await isHeld;
-    // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the end of a wait for a real Postgres lock, reached only when the test is red
-    const soon = <T>(work: Promise<T>) => Promise.race([work, new Promise<'waits'>((done) => setTimeout(done, 5000, 'waits'))]);
+    // Whoever would wait for the account is told no by Postgres itself, and the test is red.
+    const quick = new AssistantJobs(
+      new Proxy(db.sql, {
+        get: (sql, key) =>
+          key === 'begin'
+            ? (work: (tx: TransactionSql) => Promise<unknown>) =>
+                sql.begin(async (tx) => {
+                  await tx`SET LOCAL lock_timeout='2s'`;
+                  return work(tx);
+                })
+            : Reflect.get(sql, key),
+      }),
+      true,
+    );
     try {
       const late = c.proof({ tool: 'status' }, Date.now() + 60_000);
-      const asked = [ended.proof({ tool: 'status' }), used, late, stranger.proof({ tool: 'status' })].map((proof) => jobs.ask(proof));
-      for (const answer of asked) expect(await soon(answer)).toEqual({ ok: false, reason: 'unavailable' });
-      expect(await soon(jobs.ask(c.proof({ tool: 'status' })))).toMatchObject({ ok: true });
-      expect(await soon(jobs.ask(stranger.proof(hello)))).toEqual({ ok: false, reason: 'unavailable' });
-      expect(await soon(jobs.list(a.id))).toMatchObject({ enabled: true });
+      const asked = [ended.proof({ tool: 'status' }), used, late, stranger.proof({ tool: 'status' })].map((proof) => quick.ask(proof));
+      for (const answer of await Promise.all(asked)) expect(answer).toEqual({ ok: false, reason: 'unavailable' });
+      expect(await quick.ask(c.proof({ tool: 'status' }))).toMatchObject({ ok: true });
+      expect(await quick.ask(stranger.proof(hello))).toEqual({ ok: false, reason: 'unavailable' });
+      expect(await quick.list(a.id)).toMatchObject({ enabled: true });
     } finally {
       release();
       await decision;
