@@ -1,10 +1,9 @@
-await page.waitForTimeout(500);
-const until = new Date(Date.now() + 40 * 60000).toISOString().replace(/\.\d+Z/, '.000Z');
-print('test', (await call('test', { market: 'BTC', interval: '1m', days: 2, rule: 'sma_above_hold', fast: 2, slow: 20, money: '20000', order: '50', stopPercent: '2' })).slice(0, 160));
-print('run', (await call('prepare_run', { maxOpen: '50', maxLeverage: '1', dailyLoss: '5', totalLoss: '25', ordersPerMinute: 2, until })).slice(0, 160));
-await page.waitForTimeout(5000); await t.snap('r2-idea');
-const b = page.locator('.ai button').filter({ hasText: /^Test the first/ }).first();
-print('buttons', (await page.locator('.ai button').allTextContents()).join(' | '));
-await b.click({ timeout: 15000 });
-for (let i = 0; i < 12 && !(await page.getByRole('button', { name: 'Check it before it trades' }).isVisible().catch(() => false)); i++) await page.waitForTimeout(5000);
-await t.snap('r2-tested'); print('now', (await page.locator('.ai-side').innerText()).slice(0, 500));
+const main = async (p) => [(await p.locator('main').innerText()).replace(/\s+/g, ' ')].map((s) => { const i = s.indexOf('It didn’t start'); return { start: i < 0 ? null : s.slice(i, i + 220), unread: /can’t be read/.test(s), all: s.slice(0, 500) }; })[0];
+await page.getByRole('button', { name: 'Check it before it trades' }).click({ timeout: 15000 }); await page.waitForTimeout(4000);
+const hold = page.locator('.ai-side button', { hasText: /^Hold to let it trade/ }).last(); await hold.waitFor({ timeout: 15000 });
+const agree = async () => { await hold.scrollIntoViewIfNeeded(); const b = await hold.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up(); };
+await agree(); await page.waitForTimeout(9000); print('after one', (await page.locator('.ai-side').innerText()).slice(0, 700)); await t.snap('r3-one');
+if (await hold.isVisible().catch(() => false)) { await agree(); await page.waitForTimeout(9000); print('after two', (await page.locator('.ai-side').innerText()).slice(0, 700)); }
+await t.snap('r3-refused'); await page.waitForTimeout(6000);
+await t.go('/my/ai'); await page.waitForTimeout(6000); await t.snap('r3-again'); print('reload', JSON.stringify(await main(page)));
+await ph.go('/my/ai'); await ph.page.waitForTimeout(6000); print('phone', JSON.stringify(await main(ph.page))); const l = ph.page.getByText('It didn’t start').first(); if (await l.count()) await l.scrollIntoViewIfNeeded(); await ph.snap('r3-phone');
