@@ -537,12 +537,24 @@ export class VenueAlgoOrders {
   }
 
   /** A replay of a signed exit cannot take back a later spread, or touch another wallet. */
-  async stopSpreads({ userId, owner, symbol, at }: { userId: string; owner: string; symbol: string; at: Date }): Promise<void> {
+  async stopSpreads({
+    userId,
+    account,
+    symbol,
+    at,
+  }: {
+    userId: string;
+    account: UserVenueAccount;
+    symbol: string;
+    at: Date;
+  }): Promise<void> {
+    // A strategy can exit the same market in its own account without ending a personal order.
+    if (account.subAccount !== null || account.venueId !== PRACTICE_VENUE_ID) return;
     for (const row of await this.deps.store.listForUser(userId)) {
       if (
         row.spreadBps === undefined ||
         row.venueId !== PRACTICE_VENUE_ID ||
-        row.owner.toLowerCase() !== owner.toLowerCase() ||
+        row.owner.toLowerCase() !== account.owner.toLowerCase() ||
         row.symbol !== symbol ||
         row.createdAt > at ||
         !LIVE_VENUE_ALGO_STATUSES.includes(row.status)

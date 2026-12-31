@@ -205,10 +205,12 @@ it('only a matching close takes the spread back, including a paused one, once ac
   const id = await engine.startSpread(person, order, 'DE');
   await engine.tick();
   await engine.changeSpread(person, { owner: order.owner, id, action: 'pause' });
+  const account = { venueId: PRACTICE_VENUE_ID, owner: order.owner, subAccount: null };
   const close = (override: Partial<Parameters<typeof engine.stopSpreads>[0]> = {}) =>
-    engine.stopSpreads({ userId: person.userId, owner: order.owner, symbol: order.symbol, at: new Date(0), ...override });
+    engine.stopSpreads({ userId: person.userId, account, symbol: order.symbol, at: new Date(0), ...override });
   await close({ userId: 'elsewhere' });
-  await close({ owner: 'other' });
+  await close({ account: { ...account, owner: 'other' } });
+  await close({ account: { ...account, subAccount: 'strategy' } });
   await close({ symbol: 'ETH-PERP' });
   await close({ at: new Date(-1) });
   expect((await store.get(person.userId, id))?.status).toBe('active');
