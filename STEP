@@ -1,3 +1,5 @@
-await page.getByRole('tab',{name:'Activity'}).first().click(); await page.waitForTimeout(8000);
-await t.snap('activity');
-return (await kit.squash(page.locator('body'))).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(60,900);
+await page.getByRole('tab',{name:'Home'}).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/Order from your own wallet/}).first().click(); await page.waitForTimeout(8000);
+const d=page.locator('[role=dialog]').last();
+await t.snap('order-sheet-final');
+return (await kit.squash(d)).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(-900);
