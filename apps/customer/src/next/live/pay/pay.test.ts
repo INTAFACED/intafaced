@@ -160,6 +160,21 @@ const repeatOne = repeats[0]!;
 const signs = (s: ReturnType<typeof stand>) => s.calls.filter((c) => c.path.endsWith('/sign'));
 
 describe('paying somebody', () => {
+  it('uses one payment for a proposed draft reviewed on two devices, and still needs the ordinary confirmation', async () => {
+    const assistantJob = '52a39e5e-45f0-4a08-84d3-184d43e12345';
+    for (const opened of [7, 19]) {
+      const s = stand();
+      expect((await reviewed(s, draft({ assistantJob, opened }))).id).toBe(assistantJob);
+      expect(s.calls.find((c) => c.path === '/v1/sends')?.body).toMatchObject({
+        id: assistantJob,
+        to: 'nina',
+        amount: '20',
+        note: 'Pizza',
+      });
+      expect(signs(s)).toHaveLength(0);
+    }
+    expect((await reviewed(stand())).id).not.toBe(assistantJob);
+  });
   it('goes out once, however often it is pressed, and a lost answer is only asked for', async () => {
     const s = stand((c, n) =>
         c.path.endsWith('/sign')

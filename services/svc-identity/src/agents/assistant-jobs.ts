@@ -11,6 +11,7 @@ import {
   type AssistantProof,
   type AssistantReply,
   type AssistantCall,
+  type AssistantProposal,
   type AssistantReview,
   type AssistantResult,
 } from '@intafaced/contracts/identity-assistant-procedures';
@@ -45,6 +46,7 @@ type Row = {
   last_stamp: string;
   reviewed_test: string | null;
   run_stopped: unknown;
+  shared_receipt: unknown;
   lab_results: unknown;
   test_progress: string | null;
   owner_saw_start: boolean;
@@ -59,6 +61,7 @@ function view(row: Row, version: string | null, now: number): AssistantJob {
     proposals: state === 'open' ? row.proposals : [],
     ...(state === 'open' && row.test_progress ? { testProgress: row.test_progress } : {}),
     ...(state === 'open' && row.owner_saw_start ? { ownerSawStart: true } : {}),
+    ...(state === 'open' && row.shared_receipt ? { receipt: row.shared_receipt } : {}),
     ...(state === 'open' && row.lab_results ? { results: row.lab_results } : {}),
     ...(state === 'open' && row.run_stopped ? { stopped: row.run_stopped } : {}),
     ...(state === 'open' && row.reviewed_test && { reviewedTest: row.reviewed_test }),
@@ -102,6 +105,11 @@ export function propose(job: AssistantJob, call: AssistantCall, now: number): As
   if (job.state !== 'open' || call.tool === 'hello') return unavailable;
   if (call.tool === 'access' || call.tool === 'status' || call.tool === 'watch') return { ok: true, job };
   if (call.tool !== 'test' && call.tool !== 'prepare_run' && call.tool !== 'prepare_payment') return invalid;
+  if (
+    call.tool === 'prepare_payment' &&
+    (/^\d{13}/.test(call.amount) || (call.note !== undefined && (call.note.trim() !== call.note || call.membership)))
+  )
+    return invalid;
   const proposal = normalized(call);
   const old = job.proposals.find((p) => p.tool === proposal.tool);
   if (old) return JSON.stringify(normalized(old)) === JSON.stringify(proposal) ? { ok: true, job } : { ok: false, reason: 'changed' };
@@ -194,14 +202,27 @@ export class AssistantJobs {
   async decide(
     userId: string,
     input: AssistantDecision,
-    read?: (idea: AssistantReview['idea']) => Promise<AssistantResult | AssistantResult[] | null>,
+    read?:
+      | ((idea: AssistantReview['idea']) => Promise<AssistantResult | AssistantResult[] | null>)
+      | {
+          receipt: (draft: Extract<AssistantProposal, { tool: 'prepare_payment' }>) => Promise<NonNullable<AssistantJob['receipt']> | null>;
+        },
   ): Promise<AssistantReply> {
     if (!this.enabled && input.action === 'pair') return unavailable;
     // Read as the person, outside the lock. Check the same job again after the network round trip.
+    let receipt: AssistantJob['receipt'] | null;
+    if (input.action === 'share_receipt') {
+      if (!this.enabled || typeof read !== 'object' || input.itemId !== input.id) return unavailable;
+      const job = (await this.list(userId)).jobs.find((j) => j.id === input.id && j.state === 'open');
+      const draft = job?.proposals.find((p) => p.tool === 'prepare_payment');
+      if (!job || !draft || draft.membership) return unavailable;
+      receipt = job.receipt ?? (await read.receipt(draft));
+      if (!receipt || receipt.id !== job.id) return unavailable;
+    }
     let result: AssistantResult | null = null;
     let checks: AssistantResult[] = [];
     if (input.action === 'share_test' || input.action === 'check_run' || input.action === 'review_run') {
-      if (!this.enabled || !read) return unavailable;
+      if (!this.enabled || typeof read !== 'function') return unavailable;
       const job = (await this.list(userId)).jobs.find((j) => j.id === input.id && j.state === 'open');
       const idea = job?.proposals.find((p) => p.tool === 'test');
       if (!idea) return unavailable;
@@ -222,6 +243,25 @@ export class AssistantJobs {
         await tx`INSERT INTO assistant_invites(user_id,control_version,claim) VALUES(${userId},${version},${input.claim})
          ON CONFLICT(user_id) DO UPDATE SET id=excluded.id,ends_at=excluded.ends_at,pairing=NULL,control_version=excluded.control_version,claim=excluded.claim`;
         return { ok: true, job: null, invite: await waiting(tx, userId, version) };
+      }
+      if (input.action === 'share_receipt') {
+        if (!version || !receipt) return unavailable;
+        const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${input.id} FOR UPDATE`;
+        if (!row) return unavailable;
+        const job = view(row, version, await clock(tx));
+        const draft = job.proposals.find((p) => p.tool === 'prepare_payment');
+        if (
+          job.state !== 'open' ||
+          !draft ||
+          draft.membership ||
+          draft.amount !== receipt.amount ||
+          draft.handle !== receipt.handle ||
+          draft.asset !== receipt.asset
+        )
+          return unavailable;
+        if (job.receipt) return { ok: true, job };
+        await tx`UPDATE assistant_jobs SET shared_receipt=${tx.json(receipt)} WHERE id=${job.id}`;
+        return { ok: true, job: { ...job, receipt } };
       }
       if (input.action === 'progress') {
         if (!this.enabled || !version) return unavailable;
