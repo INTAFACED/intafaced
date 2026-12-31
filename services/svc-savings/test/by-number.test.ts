@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/savings-contract';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
-import { beginOf, Line, only } from './support/line.js';
+import { beginOf, Line } from './support/line.js';
 import { units, until, usd, World, type Human, type Order } from './support/world.js';
 
 /**
@@ -36,6 +36,16 @@ const became = (who: Human, id: string) =>
 const isSent = (who: Human) => w.lastMove(who, 'it to be sent', (move) => move.sent_tx !== null);
 const outs = async (who: Human) =>
   (await w.see(who)).moves.filter((move) => move.way === 'out' && move.state !== 'not_done').map(({ amount }) => units(amount));
+/** It went out and got lost, and goes once more after so many seconds. Everything else goes on meanwhile. */
+const asksAndWaits = async (who: Human, need: string, pays: Order, seconds: number): Promise<string> => {
+  await w.chain.automine(false);
+  const id = await asks(who, need, pays);
+  await isSent(who);
+  await w.sendsAgainIn(who, seconds);
+  await w.chain.forget();
+  await w.chain.automine(true);
+  return id;
+};
 /** It is with the network, and a wrong time in the newest block makes us give it up. */
 const givesUp = async (who: Human, id: string): Promise<void> => {
   await isSent(who);
@@ -137,18 +147,15 @@ it.each([
 ] as const)(
   'asked for again while it is on its way, and %s: only the rest follows it',
   async (_what, { has, first, out, spends, later, rest }) => {
-    const hal = await w.saver(1_000, '0');
+    // Enough inside for both beside each other, if nobody looked.
+    const hal = await w.saver(1_300, '0');
     if (has > 0) await w.chain.mint(hal.wallet.address, usd(has));
     await w.look(hal, 'what they have to be seen', (seen) => seen.free === String(has));
     const a = await w.order();
-    // Whoever gets no answer for long asks the network once more.
-    const stops = [1, 2].map(() => line.stopAt('eth_estimateGas', beginOf('bringBack'), ...only(hal, usd(out))));
-    await asks(hal, first, a);
-    await stops[0]?.here;
+    await asksAndWaits(hal, first, a, 14);
     if (spends !== null) expect(await w.pay(hal, spends)).toBe(true);
     await w.look(hal, 'what is left to be seen', (seen) => seen.free === '0');
     expect(await w.no(hal, call.SAVINGS_FILL, { body: { id: randomUUID(), need: later, pays: a.nonce } })).toBe('503 savings.unseen');
-    for (const stop of stops) stop.goOn();
     await w.look(hal, 'the first of it to come', (seen) => seen.free === String(out));
     expect(await became(hal, await asks(hal, later, a))).toMatchObject({ state: 'there', move: { amount: String(rest) } });
     expect(await outs(hal)).toEqual([usd(rest), usd(out)]);
@@ -160,12 +167,7 @@ it.each([
 it('asked for again when the wallet has enough by now: it is there at once, and kept until the first one has come as well', async () => {
   const ida = await w.saver(1_000, '0');
   const a = await w.order();
-  await w.chain.automine(false);
-  const first = await asks(ida, '500', a);
-  await isSent(ida);
-  await w.chain.forget();
-  await w.chain.automine(true);
-  await w.sendsAgainIn(ida, PAYING_S * 2);
+  const first = await asksAndWaits(ida, '500', a, PAYING_S * 2);
   await w.chain.mint(ida.wallet.address, usd(500));
   await w.look(ida, 'the new money to be seen', (seen) => seen.free === '500');
   expect(await w.ok(ida, call.SAVINGS_FILL, { body: { id: randomUUID(), need: '500', pays: a.nonce } })).toMatchObject({ state: 'enough' });
