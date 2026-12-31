@@ -93,7 +93,9 @@ if (await postgresAvailable(url)) {
     const both = await Promise.all([jobs.ask(proof(pay)), jobs.ask(proof({ ...pay, amount: '2' }))]);
     expect(both.filter((r) => r.ok)).toHaveLength(1);
     expect((await jobs.list(a.id)).jobs[0]?.proposals).toHaveLength(2);
-    await jobs.decide(a.id, { action: 'stop' });
+    const disabled = new AssistantJobs(db.sql, false);
+    expect((await disabled.decide(a.id, pair(connector().pairing))).ok).toBe(false);
+    expect((await disabled.decide(a.id, { action: 'stop' })).ok).toBe(true);
     expect((await jobs.ask(proof({ tool: 'status' }))).ok).toBe(false);
     expect((await jobs.list(a.id)).jobs[0]).toMatchObject({ state: 'ended', proposals: [] });
     expect((await jobs.decide(a.id, request)).ok).toBe(false);
