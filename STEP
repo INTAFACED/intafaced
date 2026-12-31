@@ -1,1 +1,3 @@
-return JSON.stringify({kit:Object.keys(kit), t:Object.keys(t), user: typeof user});
+const sale = page.url().replace('/my/till/pay/','/my/till/sale/');
+let b; try { b = await kit.another(t.browser); } catch(e) { return 'another: '+e.message.slice(0,500); }
+return JSON.stringify(Object.keys(b||{}))+' '+sale;
