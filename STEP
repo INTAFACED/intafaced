@@ -1,8 +1,6 @@
-let m; for (const p of t.browser.contexts().flatMap(c=>c.pages())) { if (/\/pay\//.test(p.url()) && (await p.locator('body').innerText()).includes('Pay $7.25')) m=p; }
-await m.bringToFront();
-await m.getByRole('button',{name:'Pay $7.25'}).last().click({force:true}); await m.waitForTimeout(25000);
-print('PAID:', (await m.locator('body').innerText()).slice(0,800));
-const L = t.page; await L.bringToFront(); await L.waitForTimeout(6000);
-await t.snap('till-paid');
+const L = t.page; await L.bringToFront(); await L.waitForTimeout(60000);
+await t.snap('till-done');
 let x = await L.locator('body').innerText(); print('TILL:', x.slice(x.indexOf('Desk'), x.indexOf('Desk')+500));
+await L.getByRole('button',{name:/Coffee/}).first().click(); await L.waitForTimeout(3000);
+x = await L.locator('body').innerText(); print('SALE:', x.slice(x.indexOf('Desk'), x.indexOf('Desk')+600));
 print('BUTTONS', await L.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).join(' | ').slice(0,400)));
