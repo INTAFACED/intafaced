@@ -1,2 +1,2 @@
-const a=await B(); print('BEFORE', new Date().toISOString(), a.match(/It holds.{0,60}/)?.[0], a.match(/What it left out.{0,160}/)?.[0]);
-await kit.clock('2026-12-31T23:59:10Z'); const s0=Date.now(); await kit.wait(5000); await PG.reload({waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(4000); print(new Date().toISOString(), (await B()).slice(60,500));
+const x=await B(); print(new Date().toISOString(), x.match(/Trading by itself.{0,300}/)?.[0]); await PG.getByText('Buy ZEC when the 14 RSI is above 21').filter({visible:true}).first().click(); await kit.wait(2000);
+const s0=Date.now(); let y='',l=''; while(Date.now()-s0<70000){ y=await B(); const n=[y.match(/It holds.{0,70}/)?.[0], y.match(/left out, and why.{0,120}/)?.[0]].join(' | '); if(n!==l) print(new Date().toISOString(), n); l=n; if(/It holds [\d.]+ ZEC/.test(y)) break; await kit.wait(2500);} await t.snap('next-day');
