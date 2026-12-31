@@ -191,13 +191,14 @@ async function stand() {
   Object.assign(kit.here, { sha: start.app, state: env.LOCAL_STACK_STATE, exchange: `http://127.0.0.1:${STACK_PORTS['test-venue']}` });
   kit.here.rooms = await rooms(env.LOCAL_STACK_STATE, start.app).catch((e) => (console.log(kit.why(e)), {}));
   Object.assign(kit.here, await door(STACK_PORTS, kit.here.rooms));
+  const wallets = new Set();
   const answer = async (name, work) => {
     const dir = path.join(root, name);
     mkdirSync(dir, { recursive: true });
     kit.here.out = dir;
     const began = Date.now();
     const ran = performance.now();
-    const { print, said } = kit.teller();
+    const { print, said } = kit.teller(wallets);
     const ok = await work(print);
     strays(began, dir);
     writeFileSync(path.join(dir, 'answer.json'), JSON.stringify({ ok, seconds: (performance.now() - ran) / 1000, said: said() }));
@@ -227,6 +228,7 @@ async function stand() {
     const t = await open();
     await kit.signUp(t, who);
     user = (await kit.getFunded(t)).address.toLowerCase();
+    wallets.add(user);
     if (!start.untouched) {
       await kit.allowTrading(t);
       await home();
