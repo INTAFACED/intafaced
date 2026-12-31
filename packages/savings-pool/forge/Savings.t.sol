@@ -262,6 +262,42 @@ contract SavingsTest is World {
         putIn(1, 100 * D);
     }
 
+    function takeBackPermits() private {
+        vm.prank(person);
+        usdc.approve(address(savings), 0);
+        vm.prank(person);
+        pool.approve(address(savings), 0);
+    }
+
+    /// Whoever estimates the gas looks for the least that goes through. That has to be enough for both permits.
+    function test_theLeastGasThatGoesThroughGivesBothPermits() public {
+        takeBackPermits();
+        uint256 deadline = block.timestamp + 1 hours;
+        bytes memory data = abi.encodeCall(
+            Savings.allow,
+            (
+                person,
+                address(pool),
+                deadline,
+                permitted(usdc.DOMAIN_SEPARATOR(), usdc.nonces(person), deadline),
+                permitted(pool.DOMAIN_SEPARATOR(), pool.nonces(person), deadline)
+            )
+        );
+        bool ok;
+        for (uint256 gas_ = 20_000; !ok && gas_ < 400_000; gas_ += 1_000) (ok,) = address(savings).call{gas: gas_}(data);
+        require(ok, "never");
+        same(usdc.allowance(person, address(savings)), type(uint256).max);
+        same(pool.allowance(person, address(savings)), type(uint256).max);
+    }
+
+    function test_aPermitThatDoesNotHoldIsSaid() public {
+        takeBackPermits();
+        uint256 deadline = block.timestamp + 1 hours;
+        Savings.Permit memory good = permitted(usdc.DOMAIN_SEPARATOR(), usdc.nonces(person), deadline);
+        vm.expectRevert(abi.encodeWithSelector(Savings.NotAllowed.selector, address(pool)));
+        savings.allow(person, address(pool), deadline, good, good);
+    }
+
     /// No amount, taken in any order, makes money, and none is lost but the last unit of a rounding.
     function testFuzz_inAndOut(uint96 a, uint96 b, uint32 wait) public {
         uint256 amount = 1 + a % (1_700 * D);

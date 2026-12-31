@@ -44,6 +44,13 @@ const WHERE: Readonly<Record<string, readonly [Under, string]>> = {
   'next-door-desks': ['pay', 'link'],
   kept: ['keep', 'shield'],
 };
+/** What people do most stands first, and the desks for a few last. Every other part stays between them, as it comes. `pay` sends money too. */
+const FIRST_OF_ALL = ['buy', 'pay', 'people', 'add', 'withdraw'],
+  LAST_OF_ALL = ['next-door-payouts', 'next-door-desks'];
+const placeOf = (id: string): number =>
+  FIRST_OF_ALL.includes(id) ? FIRST_OF_ALL.indexOf(id) - FIRST_OF_ALL.length : LAST_OF_ALL.indexOf(id) + 1;
+/** It stops everything, so it never stands between two ways to begin. */
+const isStop = ({ id }: Thing): boolean => id === 'alone';
 
 export function useThings(plug: Plug, open: (page: Page) => void, phone: boolean): readonly Things[] {
   const { leave } = useContext(HouseIs),
@@ -110,6 +117,12 @@ export function useThings(plug: Plug, open: (page: Page) => void, phone: boolean
   return TITLES.map(([under, title]) => ({
     under,
     title,
-    all: out[under].sort((a, b) => Number(b.on) - Number(a.on) || Number(!!a.off) - Number(!!b.off)),
+    all: out[under].sort(
+      (a, b) =>
+        Number(isStop(a)) - Number(isStop(b)) ||
+        Number(b.on) - Number(a.on) ||
+        Number(!!a.off) - Number(!!b.off) ||
+        placeOf(a.id) - placeOf(b.id),
+    ),
   })).filter(({ all }) => all.length > 0);
 }

@@ -53,6 +53,8 @@ const datedBill = z.object({
   dueAt: z.string(),
   stage: z.enum(['waiting', 'checking', 'cancelling', 'reserved', 'paid', 'cancelled']),
   receipt: z.string().nullable(),
+  /** Why it still waits although the money is there: today's allowance is used up, tomorrow it is set aside. */
+  why: z.literal('day').optional(),
 });
 export const payYourselfSummaryView = z.object({
   payIn: z.union([

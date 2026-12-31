@@ -15,6 +15,12 @@ it.each(['reserve', 'cancel'] as const)('refreshes free Spending and the bill to
   expect(await edit('ann', { ...bill, action })).toBe(true);
   expect(reload.mock.calls.flat()).toEqual(keys);
 });
+it('says when a bill is more than a day lets out', async () => {
+  call.mockResolvedValueOnce({ ok: false, code: 'bank.personal_transfer_daily_limit_exceeded' });
+  expect(await edit('ann', bill)).toBe('day');
+  call.mockResolvedValueOnce({ ok: false, code: 'bank.unset' });
+  expect(await edit('ann', bill)).toBe(false);
+});
 it('also checks what is free when the answer is lost', async () => {
   call.mockRejectedValueOnce(new Error('Offline'));
   await expect(edit('ann', bill)).rejects.toThrow('Offline');
