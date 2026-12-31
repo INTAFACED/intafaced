@@ -1,5 +1,6 @@
-const s = globalThis.__second, p = s.page;
-await p.getByRole('button',{name:'Open it again',exact:true}).first().click(); await p.waitForTimeout(3000);
-await s.snap('open-it-2');
-const pw = p.locator('input[type=password]'); if (await pw.count()) await pw.first().fill(s.who.password);
-print(await kit.pressable(p).then(x=>x.match(/(button|textbox) "[^"]*(Open|Hold|code|pass)[^"]*"/gi)), await pw.count());
+const s = await kit.another('laptop','third'); globalThis.__third = s; const p = s.page;
+await s.go('/'); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:'Your account'}).first().click(); await p.waitForTimeout(3000);
+await p.getByRole('button',{name:'Add a passkey',exact:true}).first().click(); await p.waitForTimeout(3000);
+await s.snap('passkey');
+print(await kit.pressable(p).then(x=>x.match(/(button|textbox) "[^"]*(passkey|Hold|pass|Add)[^"]*"/gi)), await p.locator('input[type=password]').count());
