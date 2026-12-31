@@ -31,7 +31,7 @@ const inSavings = (c: Chain, block: number) =>
   until(c.moves, (m) => m.to === 'wallet' && m.lands <= block);
 
 /** One look at a page that read the wallet at one block and the savings at another. A block is a second here. */
-function page(c: Chain) {
+function page(c: Chain, saysBlock = false) {
   const once = createOnce();
   return (wallet: number, savings: number) => {
     const places: Lying[] = [
@@ -50,7 +50,7 @@ function page(c: Chain) {
               amount: String(m.amount),
               takes: String(m.amount),
               read: { id: 'wallet-1', block: savings },
-              ...(m.lands <= savings ? { there: true as const } : { unsaid: true as const }),
+              ...(m.lands <= savings ? { there: true as const, ...(saysBlock ? { block: m.lands } : {}) } : { unsaid: true as const }),
             },
           ],
     );
@@ -108,6 +108,36 @@ it('never shows a sum that wasn’t there, whatever is read when', () => {
   expect(shown).toBeGreaterThan(held * 2);
   expect(told).toBeGreaterThan(100);
   expect(unlisted).toBeLessThan(shown / 20);
+});
+
+// Catches: $500 gone or there twice on a page that opens right after a move, when the savings were read after its block and the wallet before it.
+it('is right from the first look on, whenever the page opens', () => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 });
+  let [shown, held] = [0, 0];
+  for (const to of ['wallet', 'savings'] as const)
+    for (const amount of [40, 500])
+      for (let wallet = 10; wallet <= 30; wallet += 1)
+        for (let savings = 10; savings <= 30; savings += 1) {
+          const chain: Chain = { moves: [{ id: 'one', to, amount, from: 14, lands: 20 }], paid: [{ amount: 30, block: 19 }] };
+          // It landed before the savings were read at all since they decided it: nobody can know of it.
+          if (savings < 14 && wallet >= 20) continue;
+          const look = page(chain, true);
+          for (const [w, s] of [
+            [wallet, savings],
+            [wallet, savings],
+            [Math.max(wallet, 21), Math.max(savings, 21)],
+          ] as const) {
+            const { apart, sum } = look(w, s);
+            if (apart) held += 1;
+            else {
+              shown += 1;
+              expect(sum, JSON.stringify({ to, amount, wallet, savings, w, s })).toBe(whole(chain, w));
+            }
+            vi.advanceTimersByTime(1_000);
+          }
+        }
+  expect(shown).toBeGreaterThan(held * 2);
+  expect(held).toBeGreaterThan(0);
 });
 
 // Catches: a total that stands still for ever, once the savings stopped answering in the middle of a move.
