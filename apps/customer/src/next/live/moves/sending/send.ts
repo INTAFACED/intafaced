@@ -1464,7 +1464,7 @@ export function createSending(deps: SendingDeps) {
         end(kept, one.id, sent.words, { sentAt: null, count: null });
         return turned;
       }
-      if (sent.refused === 'wallet.twice' && one.passed === null) {
+      if (sent.refused === 'wallet.never' && one.passed === null) {
         // Confirming this one again would pay twice as soon as the first is in. So it is over, and whoever wants another one is asked with a review of its own.
         end(kept, one.id, sent.words, { sentAt: sent.at ?? now(), count: null, doubt: true });
         return turned;
