@@ -74,7 +74,9 @@ describe('the room of your AI', () => {
     // Catches: the same while the permission they gave it still stands at the exchange, or while nobody can say whether it does.
     const says = (worth: string, permission: boolean | null) => lineOf(one, 'never', NOW, worth, { arrives: null, permission });
     expect(says('0', true)).toBe('Over. It never traded, and the exchange still lists its permission');
-    expect(says('100', true)).toBe('Over. It never traded, and $100 is still in its account, and the exchange still lists its permission');
+    expect(says('100', true)).toBe(
+      'Over. It never traded, and $100.00 is still in its account, and the exchange still lists its permission',
+    );
     expect(says('0', null)).toBe('Over. It never traded');
     expect(behind({ first: true, last: true }, 'never')).toBe(3);
   });
