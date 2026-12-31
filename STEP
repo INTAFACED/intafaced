@@ -1,4 +1,0 @@
-const open = page.getByRole('button',{name:'See how it does'}); if (await open.count()) await open.click();
-await page.getByRole('button',{name:'Stop it'}).first().click(); await page.waitForTimeout(5000);
-const b = page.getByRole('button',{name:/Bring its/}); if (await b.count()) { await b.click(); await page.waitForTimeout(8000); }
-const x = await page.locator('body').innerText(); print(x.match(/[^\n]*(You stopped it|is back with)[^\n]*/g));
