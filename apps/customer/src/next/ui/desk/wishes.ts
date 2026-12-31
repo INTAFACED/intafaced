@@ -11,6 +11,7 @@ import { KINDS, type Kind } from './boxes/kinds';
 import { groups, ids, type Id } from './boxes/layout';
 import type { Store } from './boxes/store';
 import { SORTS, type Sort } from './parts/scanner-rules';
+import { setWish } from './set-wishes';
 import { conditionWords, settled, type Condition, type Metric, type ScannerChosen } from './parts/scans';
 
 export interface Wishes {
@@ -23,8 +24,10 @@ export interface Wishes {
   done(): void;
   /** The desk that was said: "btc eth charts". */
   says(text: string): Place | null;
+  /** The sets of indicators somebody saved, as they are kept. */
+  sets: { read(): readonly unknown[]; keep(next: readonly unknown[]): void };
 }
-const place = (id: string, title: string, note: string, go: () => void, off?: string): Place => ({
+export const place = (id: string, title: string, note: string, go: () => void, off?: string): Place => ({
   id,
   title,
   kind: 'setting',
@@ -148,6 +151,30 @@ const STYLE: Readonly<Record<string, readonly [ChartChoice['style'], string]>> =
   heikin: ['heikin', 'Heikin-Ashi'],
   heikinashi: ['heikin', 'Heikin-Ashi'],
 };
+const RESULTS =
+  /^(?:(?:show|open)(?: me)? )?(?:my )?(?:results|(?:trade |trading )?(?:stats|statistics|performance)|how (?:am i doing|do i trade))$/;
+/** History, opened at the sums of all closed trades. */
+function results(w: Wishes, text: string): Place | null {
+  if (!RESULTS.test(text)) return null;
+  return place('wish-results', 'Results of your closed trades', 'Win rate, averages, profit factor · History', () => {
+    w.done();
+    const now = w.store.read().desk,
+      there = ids(now.tree).find((x) => now.boxes[x]?.kind === 'history');
+    if (there) w.store.show(there);
+    const id = there ?? w.store.add('history');
+    w.to(id);
+    // The panel's file may still be on its way.
+    let tries = 40;
+    const look = (): void => {
+      const tab = [...document.querySelectorAll<HTMLElement>(`[data-box="${id}"] .historyNav button`)].find(
+        (b) => b.textContent === 'Results',
+      );
+      if (tab) tab.click();
+      else if (tries-- > 0) setTimeout(look, 50);
+    };
+    look();
+  });
+}
 function drawn(w: Wishes, text: string): Place | null {
   const said = text.replace(/^(?:(?:switch|change|set) (?:the )?(?:chart )?to|show|use|turn on|make (?:the |my )?chart) /, '').trim(),
     scale = /^(?:(?:the )?(?:chart|scale) )?(\w+)(?: (?:scale|chart|axis|mode))+$|^(?:scale|axis) (?:to )?(\w+)$/.exec(said),
@@ -195,14 +222,6 @@ const SLANG: Readonly<Record<string, Kind>> = {
   journal: 'history',
   'trading journal': 'history',
   'trade journal': 'history',
-  'average win': 'history',
-  'average loss': 'history',
-  'average trade': 'history',
-  'profit factor': 'history',
-  expectancy: 'history',
-  'my stats': 'history',
-  'trade stats': 'history',
-  statistics: 'history',
   'time and sales': 'trades',
   'order form': 'ticket',
   'order ticket': 'ticket',
@@ -462,7 +481,7 @@ function split(w: Wishes, text: string): Place | null {
   return w.says(left ? `${left} charts` : '2 charts');
 }
 const KEEP =
-    /^save (?:my |the |this |these )?(?:indicators?|studies|chart|template|setup|set-up|layout|desk|workspace)(?: (?:template|setup|set-up|layout))?(?: (?:as|called|named) (.+))?$/,
+    /^save (?:my |the |this |these )?(?:chart|setup|set-up|layout|desk|workspace)(?: (?:template|setup|set-up|layout))?(?: (?:as|called|named) (.+))?$/,
   RESET =
     /^(?:reset|restore|default)(?: (?:my|the|this))? ?(?:layout|desk|workspace|panels?|widgets?)$|^(?:layout|desk) reset$|^default layout$/;
 export interface DeskWays {
@@ -474,7 +493,7 @@ export interface DeskWays {
 function whole(w: Wishes, ways: DeskWays, text: string): Place | null {
   const keep = KEEP.exec(text);
   if (keep) {
-    const at = /indicator|stud|chart|template/.test(text);
+    const at = /chart|template/.test(text);
     return place(
       'wish-save',
       keep[1] ? `Save this desk as “${keep[1]}”` : 'Save this desk',
@@ -496,7 +515,17 @@ export function deskWish(typed: string, w: Wishes, ways: DeskWays): Place | null
     .replace(/[?!.]+$/, '')
     .replace(/\s+/g, ' ');
   if (text.length < 3 || text.length > 90) return null;
-  return study(w, text) ?? scans(w, text) ?? split(w, text) ?? panel(w, text) ?? drawn(w, text) ?? draws(w, text) ?? whole(w, ways, text);
+  return (
+    setWish(w, text) ??
+    study(w, text) ??
+    scans(w, text) ??
+    split(w, text) ??
+    results(w, text) ??
+    panel(w, text) ??
+    drawn(w, text) ??
+    draws(w, text) ??
+    whole(w, ways, text)
+  );
 }
 /** The chart Search was opened over, as it stands now. Null: it shows another market since, or there is none. */
 export function chartOf(

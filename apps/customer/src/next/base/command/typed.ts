@@ -26,6 +26,7 @@ import { DOING } from './lines.ts';
 import { besideTheirs } from './looked-at.ts';
 import { label, type Shelf } from './markets.ts';
 import { BEGUN, NEAR, fits, plain, typedOf } from './match.ts';
+import { myResults } from './my-results.ts';
 import { priceWord, whichDollars } from './numbers.ts';
 import type { Act, Do, Row, Seen } from './rows.ts';
 import { askWord, val, wording } from './rows.ts';
@@ -879,6 +880,7 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
     : n !== null
       ? { title: cash(n, false, 8), note: text.trim(), copy: n }
       : (mine(s, t) ??
+        myResults(s, names, t) ??
         shareOf(s, t) ??
         slip(s, names, t) ??
         howBig(s, names, t) ??

@@ -35,6 +35,7 @@ import {
   usePlug,
   useQuote,
   useShell,
+  useStored,
   val,
 } from './core';
 import { asMeant } from './parts/plan';
@@ -539,6 +540,7 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
     </>
   );
 }
+const NO_SETS: readonly unknown[] = [];
 /** The rooms beside the desk, with the words that lead to them. */
 const ROOMS = [
   ['home', 'Home', ['portfolio', 'start', 'overview', 'dashboard'], 'everything total worth'],
@@ -578,6 +580,7 @@ export function Commands({
     saved = useScans(),
     { newest, refresh } = saved;
   const says = useDeskWords(),
+    [sets, keepSets] = useStored<readonly unknown[]>('chart-sets', NO_SETS),
     beside = useBeside();
   const places: Place[] = useMemo(() => {
     const list: Place[] = [
@@ -773,6 +776,7 @@ export function Commands({
       to: (id) => hand.go(id, true),
       done: () => popup(null),
       says,
+      sets: { read: () => sets, keep: keepSets },
     },
     ways: DeskWays = {
       saveAs: (name) => setTimeout(() => saveAs(document, name)),

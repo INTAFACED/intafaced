@@ -35,7 +35,7 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
     ['volume profile', /^Your desk: Add Volume by price/],
     ['log scale', /^Your desk: Logarithmic scale/],
     ['draw a trendline', /^Your desk: Draw on the chart/],
-    ['save indicators as breakout', /^Your desk: Save this desk as “breakout”/],
+    ['save indicators as breakout', /^Your desk: Save the set “breakout”/],
     ['btc funding', /^Answer: BTC funding/],
   ],
   size: [
@@ -98,10 +98,10 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
     ['stop trading for today', /^Do: No new trades until tomorrow/],
   ],
   results: [
-    ['win rate this month', /You won|No trade/],
-    ['win rate', /You won|No trade/],
-    ['average win', /History/],
-    ['profit factor', /History/],
+    ['win rate this month', /^Answer: 67% · Win rate this month · 2 of 3 won/],
+    ['win rate', /^Answer: 67% · Win rate so far · 2 of 3 won/],
+    ['average win', /^Answer: \+\$40\.00 · Average win/],
+    ['profit factor', /^Answer: 2\.00 · Profit factor/],
     ['pnl today', /^Answer: \+\$12\.00 · The last 24 hours/],
     ['fees this month', /^Answer: −\$3\.00 · Fees in the last 30 days/],
     ['best trade', /^Your best trade: SOL long, \+\$60\.00/],
