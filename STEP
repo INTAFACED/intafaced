@@ -1,7 +1,7 @@
 try{
-t.btn=(re)=>page.getByRole('button',{name:re,exact:true}).filter({visible:true}).first();
-t.tap=async re=>t.btn(re).click({timeout:8200});
-t.cues=async (p=page)=>(await p.locator('body').innerText()).split('\n').filter(x=>/Rent|freeze|frozen|passkey|Open it|Good$|Go on$|account is open|decide|Unpaid|Spending|Sign in|paid during|money back|Don’t pay|Take it back/i.test(x)).map(x=>x.replace(/0x[a-f0-9]+/gi,'...')).join(' ').slice(0,500);
-if(!t.reserved||t.made||!await t.visible('$151.00'))throw Error('Check balance');
-await t.tap('Your account');await t.tap(/Add a passkey/);await t.btn('Make my passkey').waitFor({timeout:9000});t.made=1;await t.tap('Make my passkey');await page.waitForTimeout(2200);print(await t.cues());
+if(t.froze||!t.made)throw Error('Check freeze');
+await t.go('/home');await t.tap('Your account');await t.tap(/Freeze everything/);
+const f=t.btn(/Hold to freeze with my passkey/);await f.waitFor({timeout:8200});if(!await f.isEnabled())throw Error('freeze disabled');t.froze=1;await f.press('Enter',{delay:2100});await page.getByText(/Your account is frozen/).filter({visible:true}).first().waitFor({timeout:12000});print('frozen');
+if(t.jump||Date.now()>=Date.parse('2027-01-02T00:02Z'))throw Error('check date');t.jump=1;await kit.clock('2027-01-02T00:02:00Z');print('day',new Date().toISOString());await page.waitForTimeout(3300);
+await home('laptop').catch(()=>{});print(await t.cues());
 }catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
