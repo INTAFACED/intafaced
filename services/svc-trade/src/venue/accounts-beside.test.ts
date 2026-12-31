@@ -303,6 +303,33 @@ it('reviews a smaller payday from the same wallet only until a signature is stor
   expect(venue.pendingWithdrawals()).toMatchObject([{ withdrawal: { amount: a('23.05') } }]);
 });
 
+it('returns an empty net week to the bank only when the practice venue answers', async () => {
+  const store = new InMemoryPreparedActionStore();
+  const { venue } = world(false, PRACTICE_VENUE_ID, { store });
+  const app = Fastify();
+  retainRawBody(app);
+  const secret = 'a secret of this test, long enough for it';
+  registerInternalRealised(app, { realised: { store, venue: async () => venue, now: () => new Date(NOW) }, secret });
+  const url =
+    '/internal/venue/realised?' +
+    new URLSearchParams({ userId: USER, asset: 'USDC', basis: 'net', since: new Date(NOW - 1000).toISOString() });
+  const read = () =>
+    app.inject({
+      method: 'GET',
+      url,
+      headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-bank', secret, '') },
+    });
+  try {
+    const empty = await read();
+    expect(empty.statusCode).toBe(200);
+    expect(empty.json()).toMatchObject({ basis: 'net', accounts: [], realised: '0', asOf: new Date(NOW).toISOString() });
+    vi.spyOn(venue, 'markets').mockRejectedValueOnce(new Error('Unavailable'));
+    expect((await read()).statusCode).toBe(503);
+  } finally {
+    await app.close();
+  }
+});
+
 describe('a weekly payment the exchange turned down after it was signed', () => {
   const key = 'pay-yourself:rule:11000000-0000-4000-8000-000000000000:1788787200000';
   const week = async () => {
