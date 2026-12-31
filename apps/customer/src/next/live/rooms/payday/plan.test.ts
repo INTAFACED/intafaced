@@ -91,3 +91,15 @@ it('asks only for a timing estimate and discards it if the amount or person chan
   expect(await previewBill('ann', bill)).toBeNull();
   expect(reload).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['bank.extra_controls_pending', 'controls'],
+  ['bank.personal_transfer_daily_limit_exceeded', 'day'],
+  ['bank.security_locked', 'locked'],
+  ['bank.account_frozen_self', 'frozen'],
+  ['bank.validation_failed', 'date'],
+])('distinguishes %s from a lost preview', async (code, refused) => {
+  call.mockResolvedValueOnce({ ok: false, code });
+  expect(await previewBill('ann', bill)).toEqual({ id: bill.id, dueAt: bill.dueAt, refused });
+  expect(reload).not.toHaveBeenCalled();
+});

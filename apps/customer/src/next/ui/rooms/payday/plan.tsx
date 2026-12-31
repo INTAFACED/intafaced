@@ -151,7 +151,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
       return;
     }
     if (saved === 'controls') {
-      tell('This bill is above your extra-checks allowance. Review your limits before trying again.');
+      tell(REFUSED.controls);
       return;
     }
     if (saved === 'releasing') {
@@ -186,7 +186,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
     }
   };
   const checkingDay = ask?.kind === 'bill' && ask.action === 'reserve' && !!plug.previewBill;
-  const awaitingDay = checkingDay && estimate?.id !== ask.id;
+  const awaitingDay = checkingDay && (estimate?.id !== ask.id || !!estimate.refused);
   const open = plan.bills ?? [];
   const said = updated ? '' : status;
   /** The question and its answer, beside what was pressed. */
@@ -204,9 +204,11 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
             {checkingDay ? (
               awaitingDay ? (
                 <p role="status">
-                  {estimate === null
-                    ? 'The bank couldn’t check this date. Go back and review the bill again.'
-                    : 'Checking when the bill can leave…'}
+                  {estimate?.refused
+                    ? REFUSED[estimate.refused]
+                    : estimate === null
+                      ? 'The bank couldn’t check this date. Go back and review the bill again.'
+                      : 'Checking when the bill can leave…'}
                 </p>
               ) : estimate?.wait ? (
                 <p role="status">{billSays({ ...estimate, stage: 'draft' })}</p>
@@ -549,6 +551,13 @@ function Friday({ rule }: { rule: NonNullable<PaydayPlan['rule']> }): JSX.Elemen
     </>
   );
 }
+const REFUSED = {
+  controls: 'This bill is above your extra-checks allowance. Review your limits before trying again.',
+  day: 'That’s more than can be set aside for bills in one day. Choose a smaller amount.',
+  locked: 'The bank’s security lock is on. Try again when it lifts.',
+  frozen: 'Your account is frozen. Try again after you unfreeze it.',
+  date: 'Check the bill name and amount. Choose a future date within the next 366 days.',
+};
 // Keep the question and both buttons above the phone’s bottom bar.
 function showBillReview(el: HTMLDivElement | null) {
   el?.scrollIntoView?.({ block: 'center', behavior: 'instant' });

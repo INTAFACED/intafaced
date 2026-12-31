@@ -208,7 +208,7 @@ it.each(['day', 'firstDay'] as const)('explains %s before the first yes without 
   );
 });
 
-it('cannot confirm a bill while its date is unreadable', async () => {
+it.each([true, false])('blocks confirmation and explains whether the extra allowance was exceeded (%s)', async (over) => {
   await visit(
     async (el, save) => {
       const manual = el.querySelectorAll<HTMLInputElement>('.pd-grid.bill input');
@@ -217,10 +217,10 @@ it('cannot confirm a bill while its date is unreadable', async () => {
       await enter(manual[2]!, '2027-02-01');
       await press(el, 'Review bill');
       expect(btn(el, 'Confirm')?.disabled).toBe(true);
-      expect(el.textContent).toContain('couldn’t check this date');
+      expect(el.textContent).toContain(over ? 'extra-checks allowance' : 'couldn’t check this date');
       await press(el, 'Back');
       expect(save).not.toHaveBeenCalled();
     },
-    { previewBill: async () => null },
+    { previewBill: async ({ id, dueAt }) => (over ? { id, dueAt, refused: 'controls' as const } : null) },
   );
 });
