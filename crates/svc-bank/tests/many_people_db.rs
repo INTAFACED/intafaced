@@ -148,7 +148,8 @@ impl Crowd {
                     vec![
                         ("action", s("reserve")),
                         ("id", s(&id)),
-                        ("name", s("Rent")),
+                        // No two bills of one person have the same name and date.
+                        ("name", Json::str(format!("Rent {id}"))),
                         ("amount", s("5")),
                         (
                             "dueAt",
@@ -300,6 +301,13 @@ fn crowd() -> Option<Crowd> {
             .id
     };
     main_space(&c, SAVER, "USDT");
+    c.k.db
+        .client()
+        .execute(
+            "INSERT INTO bank.personal_transfer_terms (asset_id, per_transfer_limit, daily_limit, fee) VALUES ('USDT', 1000, 1000, 0)",
+            &[],
+        )
+        .unwrap();
     let card = |c: &Crowd, user, asset| {
         issue(
             &c.k,
