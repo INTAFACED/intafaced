@@ -25,6 +25,16 @@ export type StillActs =
       readonly every: string;
       /** Already stopped by the person, but the last one could still be taken. */
       readonly isStopping: boolean;
+    }
+  | {
+      /** Signed ahead for a later day, for something they bought. The next one, and how many of the same come after it. */
+      readonly kind: 'signed';
+      readonly id: string;
+      readonly title: string;
+      readonly to: string | null;
+      readonly amount: string;
+      readonly from: string;
+      readonly more: number;
     };
 export type StillKind = StillActs['kind'];
 /** Asks as the person themselves. `known` false: more may go on than is named. */
@@ -50,10 +60,41 @@ const paymentsSchema = z.object({
     }),
   ),
 });
+const signedSchema = z.object({
+  open: z.array(
+    z.object({
+      id: z.string(),
+      room: z.string(),
+      state: z.string(),
+      amount: z.string(),
+      validFrom: z.string().nullable(),
+      what: z.object({ title: z.string(), payee: z.string().nullable() }),
+    }),
+  ),
+});
+/** What people pay each other again and again is named by whoever keeps it, and what goes into their own savings leaves nobody. */
+const NAMED_ELSEWHERE: ReadonlySet<string> = new Set(['people-pay', 'save']);
+type Signed = Extract<StillActs, { kind: 'signed' }>;
+/** Twelve months of one membership are one thing that goes on. */
+function together(open: z.infer<typeof signedSchema>['open']): readonly Signed[] {
+  const all = new Map<string, Signed>();
+  const later = open.flatMap((one) =>
+    one.state === 'later' && one.validFrom !== null && !NAMED_ELSEWHERE.has(one.room) ? [{ ...one, from: one.validFrom }] : [],
+  );
+  for (const { id, room, amount, from, what } of later.sort((a, b) => Date.parse(a.from) - Date.parse(b.from))) {
+    const name = JSON.stringify([room, what.title, what.payee, amount]);
+    const first = all.get(name);
+    all.set(
+      name,
+      first ? { ...first, more: first.more + 1 } : { kind: 'signed', id, title: what.title, to: what.payee, amount, from, more: 0 },
+    );
+  }
+  return [...all.values()];
+}
 
 /** Each blank address is a service that doesn't run beside this one, so nothing was ever begun there. */
 export function asksStill(
-  urls: { readonly wallets: string; readonly payments: string },
+  urls: { readonly wallets: string; readonly payments: string; readonly signed: string },
   fetchFn: typeof globalThis.fetch = globalThis.fetch,
 ): readonly AsksStill[] {
   const read = async (base: string, path: string, forwarded: Readonly<Record<string, string>>): Promise<unknown> => {
@@ -100,6 +141,11 @@ export function asksStill(
           }));
         return { known: repeats.length < MOST_REPEATS && repeats.every(({ state }) => state !== 'unclear'), acts };
       },
+    });
+  if (urls.signed.trim() !== '')
+    all.push({
+      kind: 'signed',
+      ask: async (forwarded) => ({ known: true, acts: together(signedSchema.parse(await read(urls.signed, '/v1/open', forwarded)).open) }),
     });
   return all;
 }

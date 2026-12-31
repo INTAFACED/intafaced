@@ -1082,7 +1082,7 @@ export class StrategyDoor {
       others: others.map((one) => ({ ...one })),
       unread: [...unread],
       stillActs: stillActs.map((one) =>
-        one.kind === 'payment' ? { ...one } : { ...one, orders: [...one.orders], ofOtherApps: [...one.ofOtherApps] },
+        one.kind === 'wallet_orders' ? { ...one, orders: [...one.orders], ofOtherApps: [...one.ofOtherApps] } : { ...one },
       ),
     };
   }
