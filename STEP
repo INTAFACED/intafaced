@@ -1,10 +1,8 @@
-const c=globalThis.c, p=globalThis.p;
-await p.page.goto('https://app.local-test.invalid/my/till'); await p.page.waitForTimeout(8000);
-await p.page.getByRole('textbox',{name:'Amount in dollars'}).fill('60');
-await p.page.getByPlaceholder('Coffee and a pastry').fill('Test dinner');
-await p.page.getByRole('button',{name:'Show code'}).click(); await p.page.waitForTimeout(5000);
-const sale=p.page.url();
-await c.page.goto(sale.replace('/sale/','/pay/')); await c.page.waitForTimeout(9000); await c.snap('buyer-short');
-const short=(await c.page.locator('body').innerText()).slice(0,500);
+const c=globalThis.c;
+const u=c.page.url(); const seen=[];
+await c.page.route(/spend|balance|wallet/i, r=>{ seen.push(r.request().url().replace(/0x[0-9a-fA-F]{6,}/g,'0x…').slice(0,160)); return r.fulfill({status:503,body:'{}'}); });
+await c.page.goto(u); await c.page.waitForTimeout(20000); await c.snap('buyer-unread');
+const x=(await c.page.locator('body').innerText()).slice(0,500);
 const off=await c.page.getByRole('button',{name:/Hold to pay/}).first().isDisabled().catch(e=>'?');
-return sale+'\n'+short+'\ndisabled='+off;
+await c.page.unroute(/spend|balance|wallet/i);
+return x+'\ndisabled='+off+'\n'+[...new Set(seen)].slice(0,10).join('\n');
