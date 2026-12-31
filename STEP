@@ -1,1 +1,1 @@
-return { open: open.toString().slice(0,600), user: typeof user, home: home.toString().slice(0,200), kit: Object.keys(kit), t: Object.keys(t) }
+return { another: kit.another.toString().slice(0,900), sameAt: kit.sameAt.toString().slice(0,300) }
