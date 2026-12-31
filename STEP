@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:'Let it trade anyway'}).click();
-await page.waitForTimeout(5000);
-await t.snap('let');
-const txt = await page.locator('body').innerText();
-return {text: txt.slice(txt.indexOf('Let it trade')-600).slice(0,3000), buttons:(await page.locator('button:visible').allInnerTexts()).map(s=>s.trim().replace(/\n/g,' ')).filter(Boolean)};
+await page.getByRole('button',{name:'I know it lost money'}).click();
+await page.waitForTimeout(1000);
+const inputs = await page.locator('input:visible').evaluateAll(e=>e.map(x=>[x.getAttribute('aria-label'), x.labels?.[0]?.innerText, x.value, x.disabled]));
+return inputs;
