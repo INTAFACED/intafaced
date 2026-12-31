@@ -1,5 +1,5 @@
-const { o, p } = globalThis; const urls = new Set(); let n = 0;
+const { o, p } = globalThis; let n = 0; const log = []; await p.context().unrouteAll({ behavior: 'ignoreErrors' }); await p.unrouteAll({ behavior: 'ignoreErrors' });
 const wait = (j) => { if (Array.isArray(j)) j.forEach(wait); else if (j && typeof j === 'object') { if (j.state === 'planned' && j.why === null) { j.why = 'paused'; n++; } Object.values(j).forEach(wait); } return j; };
-await p.route('**/v1/morning*', async (r) => { const a = await r.fetch(); urls.add(a.status()); await r.fulfill({ response: a, json: wait(await a.json()) }); });
-await p.goto(o + '/my/get-paid'); await kit.wait(4500); await p.locator('button.gr-row', { hasText: 'Morning calls' }).first().click(); await kit.wait(1500);
-print('CHANGED', n, [...urls]); print('ROOM', (await p.locator('.gr-list').last().innerText()));
+await p.route((u) => /\/v1\/morning/.test(u.pathname), async (r) => { try { const a = await r.fetch(); const j = await a.json(); log.push(a.status() + ' ' + JSON.stringify((j.buys ?? []).map((b) => b.payments.map((x) => x.state + ':' + x.why)))); await r.fulfill({ response: a, json: wait(j) }); } catch (e) { log.push(String(e).slice(0, 200)); await r.continue().catch(() => undefined); } });
+await p.goto(o + '/my/get-paid'); await kit.wait(7000); print('LOG', n, log.slice(0, 3).join(' | ').slice(0, 700));
+const row = p.locator('button', { hasText: 'Morning calls' }).first(); if (await row.count()) { await row.click(); await kit.wait(1500); } print('BODY', (await p.locator('body').innerText()).slice(60, 800));
