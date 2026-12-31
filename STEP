@@ -14,7 +14,6 @@ const tryIdea = async (words) => {
   await page.waitForFunction(() => document.querySelector('.lab-back, .lab-asks, .lab-no, .lab-longer .warn'), null, { timeout: 45000 }).catch(() => print('no reading yet'));
   print((await page.locator('.lab-hero').last().innerText()).slice(0, 900));
 };
-await page.getByRole('button', { name: 'Yes, test this' }).last().click();
-await page.waitForSelector('.lab-kept, .lab-answer[role=alert]', { timeout: 50000 }).catch(() => print('still waiting'));
-print((await page.locator('.lab-hero').last().innerText()).slice(0, 1200));
-await measure('near-answer');
+await page.waitForSelector('.lab-kept', { timeout: 40000 }).catch(() => {});
+if (await page.locator('.lab-kept').count()) { print((await page.locator('.lab-hero').last().innerText()).slice(0, 1000)); await measure('near-answer'); }
+else print('waiting: ' + (await page.locator('.lab-longer').last().innerText().catch(() => page.url())).slice(-60));
