@@ -228,11 +228,7 @@ export async function canStillLand(
   return answers.includes(null) || !stands ? null : false;
 }
 /** Of a wallet that they brought, what is in the blocks that can still be taken back. */
-async function inTheLast(
-  ask: Asks,
-  address: string,
-  top: Block,
-): Promise<readonly { nonce: number; hash: string; call: string }[] | null> {
+async function inTheLast(ask: Asks, address: string, top: Block): Promise<readonly { nonce: number; hash: string; call: string }[] | null> {
   const heights = Array.from({ length: Number(DEEP) }, (_, n) => top.height - BigInt(n)).filter((height) => height > 0n);
   const all = await Promise.all(heights.map((height) => sentIn(ask, address, height)));
   if (all.includes(null)) return null;
