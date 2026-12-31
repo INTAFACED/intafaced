@@ -1,3 +1,5 @@
-await page.reload(); await t.draws(100); await t.go('/money').catch(()=>{}); await t.draws(400);
-print((await page.locator('body').innerText()).match(/Your wallet[\s\S]{0,60}/g)?.slice(0,3).join(' | ').replace(/\n/g,' '));
-print((await page.locator('body').innerText()).match(/What moved lately[\s\S]{0,160}/)?.[0].replace(/\n/g,' '));
+const addr = async () => (await (await page.waitForResponse(r=>/payYourself\.summary/.test(r.url()), {timeout:30000})).json()).result.data.payIn.address;
+const p = addr(); await page.reload(); const a = await p; await t.draws(200);
+await t.go('/money').catch(()=>{}); await t.draws(100);
+await t.ask(`send 12.34 to ${a}`); await t.draws(60);
+await t.snap('send-ask');
