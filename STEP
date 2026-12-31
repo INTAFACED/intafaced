@@ -1,11 +1,14 @@
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 const sc = page.locator('.panel.scanner').first();
-await sc.getByRole('button',{name:'24h',exact:true}).or(sc.getByRole('tab',{name:'24h',exact:true})).last().click();
+await sc.locator('.head').getByText('24h',{exact:true}).click();
 await page.waitForTimeout(5000);
 await t.snap('scan-24h');
 const a = (await sc.innerText()).replace(/\n/g,' ');
-await sc.getByRole('button',{name:'4h',exact:true}).or(sc.getByRole('tab',{name:'4h',exact:true})).last().click();
+await sc.locator('.head').getByText('4h',{exact:true}).click();
 await page.waitForTimeout(2000);
 await t.ask('OI up 4h');
+await page.waitForTimeout(2000);
+await page.keyboard.press('Control+Enter');
 await page.waitForTimeout(3000);
-await t.snap('search-scan');
-return '24h: '+a.slice(0,200)+' ... '+a.slice(-250)+'\nsearch: '+(await page.locator('[role=dialog]:visible, [role=listbox]:visible, [popover]:popover-open').allInnerTexts()).join('|').replace(/\n/g,' ').slice(0,900);
+await t.snap('scan-watched');
+return '24h: '+a.slice(0,600)+'\nwatch: '+(await page.locator('body').innerText()).replace(/\n/g,' ').match(/.{0,100}(Watch|Notify|matches).{0,120}/g)?.slice(0,8).join(' || ');
