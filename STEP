@@ -1,0 +1,27 @@
+const WANT = {"ff7c0b6a3e": "R1", "ffd036ca45": "R10", "56108899c2": "R12", "4b4d800460": "R16", "17ad7c7871": "R17", "b4675599c4": "R5", "dad5926c60": "R7", "aed0227a0f": "R8", "11b9c03eef": "R9", "74c949aca4": "S1", "0e60679cce": "S10", "670f67ad49": "S11", "639b745b98": "S12", "17d583aa4b": "S13", "56ea4d4d73": "S14", "707cebf275": "S15", "dfdec054c9": "S16", "11f99b089f": "S2", "c20f17a7df": "S3", "9da22b4d07": "S4", "dffbc83d90": "S5", "87f33fe0d6": "S6", "4c6159783b": "S7", "cce50b59a3": "S8", "091cb186a4": "S9", "d25b3adf04": "V12", "8683f8905a": "V15", "b27a388e89": "V16", "e9254eae8c": "V2"};
+const PART = 1, OF = 5, MINUTES = 7.5;
+var G = globalThis.__fifty2 ??= { done: new Map() };
+const crypto = process.getBuiltinModule('node:crypto');
+const end = Date.now() + MINUTES * 60_000, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+if (!G.bearer) { page.on('request', (r) => { const b = r.headers().authorization; if (b?.startsWith('Bearer ')) G.bearer = b; }); await page.reload(); for (let n = 0; n < 60 && !G.bearer; n += 1) await wait(500); }
+const ask = async (path, body) => { const r = await page.evaluate(async ([path, body, bearer]) => { const r = await fetch(`/api/follow/v1${path}`, { method: body ? 'POST' : 'GET', headers: { authorization: bearer, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, text: await r.text() }; }, [path, body ?? null, G.bearer]); if (r.status >= 300) throw new Error(`${path.slice(0, 9)} ${r.status} ${r.text.slice(0, 200)}`); return JSON.parse(r.text); };
+if (!G.mine) {
+  const rows = (await (await fetch('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard')).json()).leaderboardRows;
+  const hash = (who) => crypto.createHash('sha256').update(who).digest('hex').slice(0, 10);
+  G.mine = rows.map((r) => ({ who: r.ethAddress.toLowerCase(), h: hash(r.ethAddress.toLowerCase()) })).filter(({ h }) => WANT[h]).map((r) => ({ ...r, group: WANT[r.h] })).sort((x, y) => (x.h < y.h ? -1 : 1)).filter((_, n) => n % OF === PART);
+  for (const one of G.mine) { one.id = (await ask('/looks', { address: one.who, terms: { stop: '0.1' } })).id; one.at = Date.now(); }
+  print('asked', G.mine.length);
+}
+while (Date.now() < end && G.done.size < G.mine.length) {
+  for (const one of G.mine) {
+    if (G.done.has(one.id)) continue;
+    const l = await ask(`/looks/${one.id}`).catch((x) => (print(String(x).slice(0, 200)), null));
+    if (!l || l.state === 'reading') { one.seen = l && `${l.progress?.percent}% ${l.progress?.words}`; continue; }
+    const a = l.answer;
+    G.done.set(one.id, 1);
+    const { address: _, ...bare } = l; print('LOOK ' + one.group + ' ' + one.h + ' ' + JSON.stringify(bare));
+    print('ROW ' + JSON.stringify({ g: one.group, h: one.h, state: l.state, why: l.why, no: l.notToFollow ?? null, verdict: a?.verdict, cannot: a?.cannot, unsure: a?.unsure, between: a?.between, left: a?.left, unknown: a?.unknown?.map((u) => u.what), said: a?.says?.slice(0, 4).map((x) => x.replace(/0x[0-9a-f]{8,}/gi, '0x')), unknownWords: a?.unknown?.filter((u) => a.unsure?.includes(u.what) || ['left_out', 'markets_left_out'].includes(u.what)).map((u) => u.words.slice(0, 260)), orders: a?.orders, trader: a?.trader, delays: a?.delays?.map((d) => [d.seconds, d.least, d.left]), guessed: a?.guessed, enough: a?.enough, fall: a?.worstFall, btc: a?.inBitcoin, from: a?.from, soFar: l.soFar && { trades: l.soFar.trades, markets: l.soFar.markets }, seconds: Math.round((Date.now() - one.at) / 1000) }));
+  }
+  await wait(4000);
+}
+print(`done ${G.done.size} of ${G.mine.length}`, G.mine.filter((o) => !G.done.has(o.id)).map((o) => `${o.group} ${o.seen}`).join(' | ').slice(0, 400));
