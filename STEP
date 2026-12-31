@@ -1,8 +1,6 @@
-const shows = async (n) => { print(n + ' ' + page.url() + ': ' + (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-900)); await t.snap(n); };
-page.on('response', (r) => { if (/reeze/.test(r.url())) print(r.status() + ' ' + r.request().method() + ' ' + new URL(r.url()).pathname); });
-await page.getByRole('button', { name: /^Freeze everything/ }).first().click();
-await page.waitForTimeout(1500);
-const b = await page.getByRole('button', { name: /Hold to freeze/ }).last().boundingBox();
-await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
-await page.waitForTimeout(6000);
-await shows('frozen');
+print(Object.keys(t).join(' '), '|', Object.keys(kit).join(' ').slice(0, 900));
+await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(4000);
+await page.getByRole('button', { name: /^Add a passkey/ }).last().click();
+await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-700));
+await t.snap('passkey');
