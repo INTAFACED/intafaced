@@ -16,6 +16,7 @@ export default {
     'apps/customer/src/next/base/trade-notes.ts#notedOf',
     'apps/customer/src/next/base/use-note.ts#useNote',
     'apps/customer/src/next/live/notes.ts',
+    'apps/customer/src/next/base/command/my-notes.ts#writesNote',
     'apps/customer/src/next/ui/columns/note.tsx#OrderNote',
     'apps/customer/src/next/ui/desk/after/OrderNote.tsx#OrderNote',
     'services/svc-trade/src/venue/trade-notes.ts#SqlTradeNotesStore',
@@ -23,6 +24,7 @@ export default {
   marks: ['TRADE_NOTES_WRITE', 'TRADE_NOTES_LIST', 'planKey'],
   proof: [
     'apps/customer/src/next/base/trade-notes.test.ts',
+    'apps/customer/src/next/base/command/my-notes.test.ts',
     'apps/customer/src/next/ui/desk/after/note.test.tsx',
     'services/svc-trade/src/venue/trade-notes.sql.test.ts',
   ],
