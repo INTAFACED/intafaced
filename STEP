@@ -1,5 +1,5 @@
-await page.keyboard.press('Escape');
-await page.getByText('Protect your money').first().click();
+await page.getByText('My main key is on this device').click();
 await page.waitForTimeout(4000);
-await t.snap('g-protect');
-print((await page.locator('body').innerText()).slice(0,3000));
+await t.snap('g-mainkey');
+print((await page.locator('body').innerText()).split('Your account').slice(1).join('|').slice(-1500));
+print(await page.locator('button:visible').allInnerTexts());
