@@ -1,3 +1,4 @@
-const p = t.page; const seen=[]; p.on('response', async r => { if (/cards|bank/.test(r.url())) seen.push(r.status()+' '+new URL(r.url()).pathname+' '+(await r.text().catch(()=>'')).slice(0,300)); });
-await p.goto(new URL('/my/card', p.url()).href); await p.waitForTimeout(4000); await p.locator('button', { hasText: 'Get this card' }).click(); await p.waitForTimeout(5000);
-print(seen.join('\n')); print((await p.locator('body').innerText()).slice(0,1200)); await t.snap('card-2');
+// node hand.mjs run tooling/life/restart.js --branch <branch> --own-prices
+const { live } = await import(`${process.cwd()}/tooling/life/life.mjs`);
+const { faults } = await live({ t, kit, print, goes: 'restart' });
+if (faults.length) throw new Error(`${faults.length} steps don't hold`);
