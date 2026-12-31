@@ -1,3 +1,0 @@
-const p = P;
-await p.getByRole('button',{name:'Switch it off'}).click(); await p.waitForTimeout(6000);
-await tail(900);
