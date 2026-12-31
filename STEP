@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:/Trading group 50 a month/}).click();
-await t.draws(5); await page.waitForTimeout(2000);
-await t.snap('offer');
-return (await page.locator('body').innerText()).slice(0,2000) + '\n---\n' + await kit.pressable(page)
+await page.getByRole('button',{name:'Make the link'}).click();
+await page.waitForTimeout(4000);
+await t.snap('link');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,2000) + '\n---\n' + await kit.pressable(page) + '\n' + (await page.locator('a[href*="/pay/"]').evaluateAll(a=>a.map(x=>x.getAttribute('href')))).join(' ')
