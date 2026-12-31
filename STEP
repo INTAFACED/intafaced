@@ -1,8 +1,4 @@
-await page.getByRole('button',{name:'Go back'}).click().catch(()=>{}); await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
-print(await t.close('ETH'));
-await page.waitForTimeout(3000);
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:/Cross\s*·/}).first().click(); await page.waitForTimeout(1500);
-await t.snap('ticket-mode');
-print(await page.locator('select').evaluateAll(n=>n.map(x=>x.getAttribute('aria-label')+':'+[...x.options].map(o=>o.value).join(','))));
-print(await page.getByRole('button').evaluateAll(n=>n.map(x=>x.textContent.trim()).filter(x=>x&&x.length<40&&/isol|cross|review|set|save/i.test(x))));
+const f = page.getByRole('form',{name:'Order for ETH-PERP',exact:true});
+print(await f.innerText());
+print(await f.locator('button, select').evaluateAll(n=>n.map(x=>`${x.tagName} "${x.textContent.trim().slice(0,60)}" ${x.getAttribute('aria-label')||''} ${x.title||''}`)));
+await t.snap('ticket');
