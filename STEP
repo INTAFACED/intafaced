@@ -1,2 +1,0 @@
-const seen = []; page.on('response', (r) => { if (r.url().includes('/api/follow')) seen.push(`${r.status()} ${new URL(r.url()).pathname}`); }); page.on('console', (m) => { if (m.type() === 'error') seen.push(m.text().slice(0, 300)); });
-await page.goto(new URL('/follow', page.url()).href); await new Promise((r) => setTimeout(r, 9000)); print(seen.join('\n')); print(await page.locator('.side, aside').count(), (await page.locator('main.fo').innerText()).slice(-500));
