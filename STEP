@@ -1,0 +1,5 @@
+const S = kit.wait;
+await page.getByRole('tab', { name: 'Money' }).click(); await S(3000);
+print(JSON.stringify(await t.out(200))); await S(3000);
+print(JSON.stringify(await t.back(30))); await S(3000); await t.snap('test-paid');
+print((await page.getByRole('button').allInnerTexts()).map(x => x.replace(/\s+/g, ' ')).filter(x => /\$/.test(x)).slice(0, 14).join(' | '));
