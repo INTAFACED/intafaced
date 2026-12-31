@@ -190,6 +190,9 @@ export function meansOf(x: PayItem): string | null {
         : x.may.includes('finish')
           ? `It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out${untilOf(x)}. Finish this one instead of a new one: it can never go twice.`
           : `It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out${untilOf(x)}. After that nothing leaves for it.`;
+    case 'never left':
+      // It says why, and that nothing was sent.
+      return x.refused ? `${x.refused} It doesn’t go by itself. You can try it again, or pay something else.` : null;
     case 'stopping':
       return `${settlesIn(x)}Until the network confirms the stop, it can still be paid.`;
     case 'asked':

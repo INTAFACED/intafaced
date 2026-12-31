@@ -8,7 +8,15 @@ export interface PastPay {
   withdrawals: readonly { at: Time; amount: Dec; asset: string }[];
 }
 
+/** Why it hasn't left yet, and from when the bank tries again. */
+export interface BillWait {
+  reason: 'day' | 'firstDay' | 'spending' | 'frozen' | 'bank' | 'sent' | 'checking';
+  fromMs?: string | undefined;
+  /** Which limit has no room for it, in dollars. Only of `day`. */
+  limit?: '1000' | '5000' | undefined;
+}
 export interface DueBill {
+  wait?: BillWait | undefined;
   pause?: string | undefined;
   bankRouted?: boolean | undefined;
   releaseFrozen?: boolean | undefined;
@@ -23,6 +31,7 @@ export interface DueBill {
   /** Later than its day: the first larger bill to somebody waits a day after it was set up. */
   leavesAt?: string | undefined;
 }
+export type BillEstimate = Pick<DueBill, 'id' | 'dueAt' | 'wait'> & { refused?: 'controls' | 'day' | 'locked' | 'frozen' | 'date' };
 export type PaydayReply = boolean | 'day' | 'frozen' | 'locked' | 'unread' | 'duplicate' | 'releasing' | 'controls' | { paid: string } | { retryAt: string };
 export type PaydayEdit =
   | { kind: 'wallet'; owner: string; weekday: string; cap: Dec; earnings: string }

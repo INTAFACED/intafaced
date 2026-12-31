@@ -241,6 +241,118 @@ fn thirty_five_callers_share_two_sessions_and_each_keeps_its_lock() {
 }
 
 #[test]
+fn a_committed_receipt_survives_the_end_of_the_lock_session() {
+    use svc_bank::{locks::with_lock, spaces::space};
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
+    let store = db.store();
+    let mut other = db.client();
+    let mut calls = 0;
+    let receipt = with_lock(&store, "payment", "receipt", || {
+        calls += 1;
+        let pid: i32 = space::in_tx(&store, |tx| {
+            tx.execute(
+                "INSERT INTO bank.spaces (user_id,asset_id,name) VALUES ('ada','USDC','Travel')",
+                &[],
+            )
+            .unwrap();
+            Ok(tx.query_one("SELECT pg_backend_pid()", &[]).unwrap().get(0))
+        })?;
+        end_session(&mut other, pid);
+        Ok("saved")
+    });
+    assert_eq!(calls, 1);
+    assert_eq!(
+        other
+            .query_one(
+                "SELECT count(*) FROM bank.spaces WHERE user_id='ada' AND name='Travel'",
+                &[]
+            )
+            .unwrap()
+            .get::<_, i64>(0),
+        1
+    );
+    assert_eq!(receipt.unwrap(), "saved");
+    assert!(!store.pool().unwrap().held_here());
+    with_lock(&store, "payment", "receipt", || Ok(())).unwrap();
+}
+
+fn end_session(other: &mut postgres::Client, pid: i32) {
+    // Wait for our test connection to end, without a timing assumption.
+    assert!(
+        other
+            .query_one("SELECT pg_terminate_backend($1, 5000)", &[&pid])
+            .unwrap()
+            .get::<_, bool>(0)
+    );
+}
+
+#[test]
+fn an_idle_session_is_reused_only_while_it_answers() {
+    use svc_bank::{locks::with_lock, spaces::space};
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
+    let store = db.store();
+    let read = || {
+        with_lock(&store, "payment", "one", || {
+            space::with(&store, |c| {
+                Ok(c.query_one("SELECT pg_backend_pid()", &[])
+                    .unwrap()
+                    .get::<_, i32>(0))
+            })
+        })
+        .unwrap()
+    };
+    let first = read();
+    assert_eq!(read(), first);
+    end_session(&mut db.client(), first);
+    assert_ne!(read(), first);
+    assert!(!store.pool().unwrap().held_here());
+}
+
+#[test]
+fn the_first_journal_write_after_an_idle_disconnect_is_recorded_once() {
+    use service_kit::pg::Pool;
+    use svc_bank::partner::{
+        AccountRef, Move,
+        journal::{Entry, Journal, Kind, Postgres},
+    };
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
+    let mut book = Postgres(Pool::new(&db.url, 1));
+    let pid = book
+        .0
+        .get()
+        .unwrap()
+        .client()
+        .unwrap()
+        .query_one("SELECT pg_backend_pid()", &[])
+        .unwrap()
+        .get(0);
+    end_session(&mut db.client(), pid);
+    let row = Entry {
+        kind: Kind::Move,
+        made: Move {
+            id: "first".to_owned(),
+            key: "transfer:one".to_owned(),
+            from: AccountRef::main("ada", "USDC"),
+            to: AccountRef::main("shop", "USDC"),
+            amount: service_kit::money::parse_amount("15").unwrap(),
+            moved_at: service_kit::time::Instant(1_700_000_000_000),
+            label: svc_bank::partner::label(),
+            payees: None,
+            sent_to: None,
+        },
+        detail: Vec::new(),
+    };
+    book.write(1, std::slice::from_ref(&row)).unwrap();
+    assert_eq!(book.from(1).unwrap(), vec![row]);
+}
+
+#[test]
 fn a_broken_lock_session_is_replaced_before_the_next_payment() {
     use svc_bank::{locks::with_lock, spaces::space};
     let Some(db) = TestDb::new_migrated() else {

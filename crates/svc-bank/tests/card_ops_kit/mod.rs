@@ -250,6 +250,14 @@ pub fn kit(o: Opts) -> Option<Kit> {
 }
 
 pub fn with_settings(o: Opts, settings: BTreeMap<String, String>) -> Option<Kit> {
+    with_clock(o, settings, door::system_now)
+}
+
+pub fn with_clock(
+    o: Opts,
+    settings: BTreeMap<String, String>,
+    clock: fn() -> Instant,
+) -> Option<Kit> {
     let db = TestDb::new_migrated()?;
     let desk = Desk::default();
     let bus = Recorder::default();
@@ -272,7 +280,7 @@ pub fn with_settings(o: Opts, settings: BTreeMap<String, String>) -> Option<Kit>
             trpc_bind: BodyBind::AcceptBoth,
         },
         env,
-        now: door::system_now,
+        now: clock,
         store: db.store(),
     })
     .unwrap()

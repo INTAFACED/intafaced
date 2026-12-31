@@ -6,7 +6,7 @@ import type { Overview } from '@intafaced/savings-contract';
 import { dec, ZERO } from '../../../data/decimal';
 import type { Dec, Known, Live } from '../../plug';
 import { userId } from '../services';
-import { derive, LOADING, type Answer, type Get, type Store } from '../store';
+import { derive, LOADING, reached, type Answer, type Get, type Store } from '../store';
 import type { Way } from './once';
 import { createPlaceMemory } from './place-memory';
 
@@ -30,6 +30,8 @@ const memory = createPlaceMemory('savings-at');
 /** Who trades from a wallet of another app, by the service's last answer: they can't have any. */
 let without: string | null = null;
 const AWAY = { missing: 'unread', why: 'Your savings can’t be read right now.' } as const;
+/** Money can have gone in since their last answer, so what that said stands nowhere any more. */
+const PASSED = { ...AWAY, over: true } as const;
 const OLD_MS = 45_000;
 /** So long after it moved, the other place can still be read as it was before. */
 const LATELY_MS = 2 * 60_000;
@@ -43,6 +45,30 @@ function isLate({ id, state, at }: Overview['moves'][number]): boolean {
   if (seen.get(id) === null) seen.set(id, Date.now());
   return Date.now() - (seen.get(id) ?? Date.parse(at)) > LATELY_MS;
 }
+/**
+ * They said yes to this plan, and no answer has shown yet what became of it. Until then an answer from before that counts for nothing: money can lie in
+ * savings that it doesn't know of. `over`: when the last try to hand the yes in ended. Null: it is on its way.
+ */
+interface Yes {
+  readonly until: string;
+  readonly over: number | null;
+}
+const yes = (() => {
+  let all: ReadonlyMap<string, Yes> = new Map();
+  const tells = new Set<() => void>();
+  return {
+    read: () => all,
+    watch: (tell: () => void) => (tells.add(tell), () => void tells.delete(tell)),
+    set(user: string, one: Yes | null): void {
+      const next = new Map(all);
+      if (one) next.set(user, one);
+      else next.delete(user);
+      all = next;
+      for (const tell of tells) tell();
+    },
+  };
+})();
+const shows = (now: Overview, { until }: Yes): boolean => now.plan?.until === until;
 const low = (one: string): string => one.toLowerCase();
 /** Switched on counts too: what goes in a moment later would be missing on a page that opens then. */
 const isIn = ({ plan, savings, moves }: Overview): boolean =>
@@ -53,14 +79,32 @@ const isIn = ({ plan, savings, moves }: Overview): boolean =>
 export function heardOfSavings(user: string, now: Overview): void {
   if (!now.wallet) without = user;
   else if (without === user) without = null;
+  const sent = yes.read().get(user);
+  if (sent && !shows(now, sent)) return;
   // While the network can't be seen, nobody says that it is gone.
   if (now.savings !== null || !now.wallet) memory.keep(user, now.wallet && isIn(now) ? now.at.map(low) : []);
 }
 
-/** Right before they are switched on: from here on "there are none" isn't known any more, also when the answer to that is lost. */
-export function maybeSavings(user: string): void {
-  if (memory.last(user)?.length === 0) memory.forget(user);
+/**
+ * Right before the yes to this plan goes out: from here on nobody knows what lies in savings until they are read again, also when the answer to the yes is
+ * lost. Whoever sent it says here when the last try is over.
+ */
+export function maybeSavings(user: string, { until }: Pick<NonNullable<Overview['plan']>, 'until'>): () => void {
+  if (!memory.last(user)?.length) memory.maybe(user);
+  yes.set(user, { until, over: null });
+  return () => {
+    if (yes.read().get(user)?.until === until) yes.set(user, { until, over: performance.now() });
+  };
 }
+/** The savings were read, asked for at this moment of `performance.now()`. Asked after the yes was over, it is what became of it, whatever it says. */
+export function readSavings(user: string, now: Overview, asked: number): void {
+  const over = yes.read().get(user)?.over ?? null;
+  if (over === null || asked < over) return;
+  yes.set(user, null);
+  heardOfSavings(user, now);
+}
+/** From when on money can have gone in since this answer, by what it says itself. Null: nothing was due, or it is told among the moves. */
+const dueFrom = ({ state, next }: Overview): number | null => (state === 'starting' ? 0 : next && Date.parse(next.from));
 
 const reading: Store<Known<Overview> | null> = derive((get) => {
   const user = get(userId);
@@ -86,14 +130,21 @@ export function inSavings(get: Get): Answer<InSavings> | null {
   // "None" is from the last time, and since then they may have been switched on, here or on another device. So the total waits for the answer.
   if (now?.is === 'loading') return LOADING;
   if (runs === null) return hadNone ? null : LOADING;
-  const unread = without === user ? null : AWAY;
+  const sent = get(yes).get(user);
+  const passed = sent !== undefined && !(now && 'value' in now && shows(now.value, sent));
+  const unread = without === user ? null : passed ? PASSED : AWAY;
   if (!now) {
     const away = joined.away ? get(joined.away) : false;
     // Where nobody can say whether they are down or were never here, whoever ever heard of them here is told.
     return !hadNone || away || (away === null && last !== null) ? unread : null;
   }
   if (!('value' in now)) return unread;
-  if (now.is === 'old' && Date.now() - now.at > OLD_MS) return unread;
+  if (passed) return now.is === 'known' ? LOADING : unread;
+  if (now.is === 'old') {
+    const due = dueFrom(now.value);
+    if (due !== null && get(reached(due))) return PASSED;
+    if (Date.now() - now.at > OLD_MS) return unread;
+  }
   const { savings } = now.value;
   if (savings === null) return unread;
   return { value: { worth: savings.worth, ...readAt(now.value) }, at: now.at, ...(now.is === 'old' ? { late: true } : {}) };

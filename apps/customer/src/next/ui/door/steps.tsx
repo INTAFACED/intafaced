@@ -1,7 +1,7 @@
 /** What stands at the door, one step at a time. Each step has one thing to do, in white; the other ways stand beside it, and a refusal stands at the field it is about. */
 import { useLayoutEffect, useRef, useState, type JSX } from 'react';
 import type { Door, Proof } from '../../plug/person.ts';
-import { hour } from '../columns/kit.tsx';
+import { hour } from '../../base/locale.ts';
 import { About } from './about.tsx';
 import { backIn, type Turn } from './back-in.tsx';
 import { Digits } from './digits.tsx';
@@ -81,14 +81,19 @@ function Name({
         if (!busy) void give(secret ? { do: 'use a password', name, password } : { do: 'send a code', to: name });
       })}
     >
-      <Head title={gotIn ? 'Someone else got in?' : 'Sign in'} back={secret ? () => choose('code') : undefined}>
+      <Head
+        title={gotIn ? 'Someone else got in?' : at.ended ? 'You’re signed out here' : 'Sign in'}
+        back={secret ? () => choose('code') : undefined}
+      >
         {gotIn
           ? 'Sign in first. Then you throw everybody out and freeze your account in one go.'
           : secret
             ? 'With the password of your account.'
-            : link
-              ? 'Your payment link stays here. Sign in, and it opens.'
-              : 'We send you a code. No password needed.'}
+            : at.ended
+              ? 'The account was frozen, and that signs out every device. Sign in to go on.'
+              : link
+                ? 'Your payment link stays here. Sign in, and it opens.'
+                : 'We send you a code. No password needed.'}
       </Head>
       <NameField
         value={name}

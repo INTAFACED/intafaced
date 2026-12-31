@@ -264,8 +264,8 @@ describe('category choices', () => {
     } as Principal;
   }
 
-  function signed(userId: string) {
-    const raw = encodePrincipal(principal(userId, ['notify:read', 'notify:write']));
+  function signed(userId: string, over: Partial<Principal> = {}) {
+    const raw = encodePrincipal({ ...principal(userId, ['notify:read', 'notify:write']), ...over });
     return edgeContext({
       headers: {
         'x-intafaced-principal': raw,
@@ -326,7 +326,7 @@ describe('category choices', () => {
     const notify = new NotifyService(
       store,
       { fanoutEnabled: true, verifyTtlMinutes: 15, verifyCodePepper: 'notify-prefs-pepper' },
-      { targets, deliveries, channels, dispatcher, categories },
+      { targets, deliveries, channels, dispatcher, categories, muteStore: new MemoryMuteStore() },
     );
     const router = createNotifyRouter(notify);
     return {
@@ -334,6 +334,7 @@ describe('category choices', () => {
       spy,
       targets,
       caller: router.createCaller(signed(USER)),
+      key: router.createCaller(signed(USER, { kid: '66666666-6666-4666-8666-666666666666' })),
       other: router.createCaller(signed(OTHER)),
     };
   }
@@ -407,5 +408,28 @@ describe('category choices', () => {
     });
     expect(critical.dispatch?.outcomes.find((row) => row.channel === 'email')).toMatchObject({ status: 'accepted' });
     expect(h.spy.sent).toHaveLength(1);
+  });
+
+  // Catches: a program's key that switches off the messages about the person's own limits, or sends them somewhere else.
+  it('lets a key switch messages on and never off, and never say where they go', async () => {
+    const h = harness();
+    await confirmEmail(h);
+    const quieter = { code: 'FORBIDDEN', message: 'An API key can make this stricter, not looser. Change this in the app.' };
+    const never = { code: 'FORBIDDEN', message: 'An API key cannot do this. Change this in the app.' };
+    const orders = (enabled: boolean, n: number) => ({ category: 'orders', channel: 'in_app', enabled, clientRequestId: `key-${n}` });
+    await expect(h.key.notify.setMute({ channel: 'email', muted: true })).rejects.toMatchObject(quieter);
+    await expect(h.key.notify.setCategoryPref(orders(false, 1))).rejects.toMatchObject(quieter);
+    await expect(h.key.notify.registerTarget({ channel: 'email', address: 'other@example.com' })).rejects.toMatchObject(never);
+    await expect(h.key.notify.removeTarget({ channel: 'email' })).rejects.toMatchObject(never);
+    await expect(h.key.telegram.linkCode()).rejects.toMatchObject(never);
+    await expect(h.key.telegram.unlink()).rejects.toMatchObject(never);
+    expect(await h.caller.notify.mutePrefs()).toContainEqual({ channel: 'email', muted: false });
+    expect(await h.targets.list(USER)).toMatchObject([{ channel: 'email', address: 'owner@example.com' }]);
+
+    await h.caller.notify.setMute({ channel: 'email', muted: true });
+    await h.caller.notify.setCategoryPref(orders(false, 2));
+    expect(await h.key.notify.setMute({ channel: 'email', muted: false })).toContainEqual({ channel: 'email', muted: false });
+    const heard = await h.key.notify.setCategoryPref(orders(true, 3));
+    expect(heard.rows.find((row) => row.category === 'orders' && row.channel === 'in_app')).toMatchObject({ enabled: true });
   });
 });

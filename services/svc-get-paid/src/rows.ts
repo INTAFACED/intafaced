@@ -148,6 +148,8 @@ export const isSaid = (p: Pick<PaymentRow, 'signature' | 'how'>): boolean => p.s
 export const isByCard = ({ payments }: Pick<Whole, 'payments'>): boolean => payments.some((p) => p.how === 'card');
 /** Paid by one, and then by nobody else. */
 export const isOnlyOnce = ({ kind }: Pick<OfferRow, 'kind'>): boolean => kind === 'invoice' || kind === 'sale';
+/** The name of a buyer who said none. */
+export const NOBODY = 'Somebody';
 /** What really came, where it came, and otherwise what was asked for. */
 export const cameUnits = (p: PaymentRow): bigint => BigInt(p.seen_units ?? p.units);
 export const isIn = (p: Pick<PaymentRow, 'outcome' | 'seen'>): boolean => p.outcome === 'paid' || (p.outcome === null && p.seen === 'paid');
