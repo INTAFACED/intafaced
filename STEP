@@ -4,7 +4,10 @@ const live = (pg, name) => pg.getByRole('button',{name}).filter({visible:true}).
 const room = async (pg) => { await pg.goto('https://app.local-test.invalid/uc/account'); await pg.waitForTimeout(8000);
   if (!(await pg.getByRole('button',{name:'Send in',exact:true}).count())) { await pg.locator('button:not([inert] *):not([inert])').filter({hasText:/Nothing is protected yet|Protect your money|Protected money|Something waits/}).filter({visible:true}).last().click(); await pg.waitForTimeout(8000); } };
 const words = async (pg) => (await kit.pressable(pg)).slice(0,1100) + ' || ' + (await pg.locator('.k-set:visible').allInnerTexts()).join(' | ').replace(/\n+/g,' / ').slice(0,1300);
-const o = globalThis.o, pg = o.page;
-await live(pg,'Hold to stop it').click({delay:2500}); await pg.waitForTimeout(20000);
-await o.snap('o-stopped');
+const o = globalThis.o;
+const n = await kit.openTester({ size:'phone', shotName: (x)=>`new-phone-${x}.webp` }); globalThis.n = n;
+await kit.comeIn(n, o.who); await prf(n.page); const pg = n.page;
+await room(pg);
+await live(pg,'I lost my main key').click(); await pg.waitForTimeout(6000);
+await n.snap('lost');
 return await words(pg);
