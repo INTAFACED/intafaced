@@ -8,10 +8,7 @@ export function bookedNet(
     'fillId' | 'symbol' | 'filledAt' | 'settledPnl' | 'realisedPnl' | 'settlementAdjustment' | 'feeAsset' | 'venueFee' | 'builderFee'
   >[],
   funding: readonly Pick<UserVenueFundingPayment, 'paymentId' | 'periodAt' | 'asset' | 'amount'>[],
-  quoteOf: ReadonlyMap<string, string>,
-  asset: string,
-  from: Date,
-  until: Date,
+  { quoteOf, asset, from, until }: { quoteOf: ReadonlyMap<string, string>; asset: string; from: Date; until: Date },
 ): Amount {
   const seen = new Set<string>();
   let net = ZERO;

@@ -16,11 +16,13 @@ const open = {
 const close = { ...open, fillId: 'b', realisedPnl: amount('12'), settledPnl: amount('11.5'), settlementAdjustment: amount('-0.1') };
 const funding = { paymentId: 'one', periodAt: start, asset: 'USDC', amount: amount('-1.01') };
 it('includes both fees, booked settlement and signed funding exactly once', () => {
-  expect(bookedNet([open, close], [funding], quote, 'USDC', start, end)).toBe(amount('10.31'));
-  expect(bookedNet([{ ...close, filledAt: end }], [{ ...funding, periodAt: end }], quote, 'USDC', start, end)).toBe(ZERO);
+  expect(bookedNet([open, close], [funding], { quoteOf: quote, asset: 'USDC', from: start, until: end })).toBe(amount('10.31'));
+  expect(
+    bookedNet([{ ...close, filledAt: end }], [{ ...funding, periodAt: end }], { quoteOf: quote, asset: 'USDC', from: start, until: end }),
+  ).toBe(ZERO);
 });
 it('refuses to reward duplicate history or unknown costs', () => {
-  expect(() => bookedNet([open, open], [], quote, 'USDC', start, end)).toThrow();
-  expect(() => bookedNet([], [funding, funding], quote, 'USDC', start, end)).toThrow();
-  expect(() => bookedNet([{ ...open, feeAsset: 'BTC' }], [], quote, 'USDC', start, end)).toThrow();
+  expect(() => bookedNet([open, open], [], { quoteOf: quote, asset: 'USDC', from: start, until: end })).toThrow();
+  expect(() => bookedNet([], [funding, funding], { quoteOf: quote, asset: 'USDC', from: start, until: end })).toThrow();
+  expect(() => bookedNet([{ ...open, feeAsset: 'BTC' }], [], { quoteOf: quote, asset: 'USDC', from: start, until: end })).toThrow();
 });

@@ -57,7 +57,7 @@ async function readRealised(
       const funding = await venue.fundingPayments?.({ venueId, owner, subAccount: null }, since);
       if (!funding || funding.asOf < until || read.asOf < until) throw new Error('The week is still being read');
       if (!oldest || funding.asOf < oldest) oldest = funding.asOf;
-      realised = bookedNet(read.value, funding.value, quoteOf, asset, since, until);
+      realised = bookedNet(read.value, funding.value, { quoteOf, asset, from: since, until });
     } else
       for (const f of read.value) {
         if (f.realisedPnl === null || f.filledAt < since || f.filledAt >= until) continue;
