@@ -4,6 +4,7 @@ import type { Overview } from '@intafaced/savings-contract';
 import { PRACTICE_POOL_ABI } from '@intafaced/savings-pool';
 import { parseAbi, parseAbiItem, type Address, type Hex } from 'viem';
 import { USD } from './chain.js';
+import type { Line } from './line.js';
 import { SHOP, units, type Human, type World } from './world.js';
 
 const MOVED = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)');
@@ -14,6 +15,9 @@ const BROUGHT = parseAbiItem(
   'event BroughtBack(address indexed person, bytes32 indexed run, address indexed pool, uint256 amount, uint256 shares)',
 );
 const USED = parseAbi(['function authorizationState(address, bytes32) view returns (bool)']);
+
+/** Between the last question and the sending lies nothing but the way to the network. */
+const JUST_NOW_MS = 2_000;
 
 /** One time that money went into savings or came back, as the network tells it. */
 export interface Went {
@@ -53,6 +57,8 @@ export class Judge {
     private readonly w: World,
     /** The contract that moves what somebody signed for. */
     private readonly savings: Address,
+    /** Everything the service hands to the network goes over it. */
+    private readonly line: Line,
   ) {}
 
   async went({ who }: Told, toBlock?: bigint): Promise<Went[]> {
@@ -119,6 +125,13 @@ export class Judge {
         if (move === undefined || move.because !== 'level' || may.has(move.id)) continue;
         wrong.push(`${one.units} went ${one.way} by itself in block ${one.block}, and everything was frozen from block ${from} on`);
       }
+    // "And nobody even tries." Whoever hands something in has just heard that the account is open.
+    const open = this.w.identity.saidOpen.filter((one) => one.userId === who.id);
+    for (const one of this.line.handed.filter((x) => lowerHex(x.who) === lowerHex(who.wallet.address))) {
+      const isByItself = one.way === 'in' || byTx.get(lowerHex(one.tx))?.because === 'level';
+      if (isByItself && !open.some(({ at }) => at <= one.at && at > one.at - JUST_NOW_MS))
+        wrong.push(`something was sent ${one.way} by itself, and nobody had just said that the account isn't frozen`);
+    }
     return [...wrong, ...(await this.page(told, seen))];
   }
 

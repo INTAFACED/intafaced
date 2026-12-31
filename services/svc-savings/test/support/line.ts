@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { freePort } from '@intafaced/feature-test-kit';
 import { SAVINGS_ABI } from '@intafaced/savings-pool';
-import { getAbiItem, toFunctionSelector, type Hex } from 'viem';
+import { decodeFunctionData, getAbiItem, keccak256, parseTransaction, toFunctionSelector, type Address, type Hex } from 'viem';
 
 type Method = 'eth_estimateGas' | 'eth_sendRawTransaction';
 interface Stop {
@@ -17,11 +17,28 @@ interface Asked {
 /** How a call of our contract begins. */
 export const beginOf = (name: 'putIn' | 'bringBack' | 'bringAll'): Hex => toFunctionSelector(getAbiItem({ abi: SAVINGS_ABI, name }));
 
+/** Money that the service handed to the network to be moved: whose, which way, and when. */
+export interface Handed {
+  readonly who: Address;
+  readonly way: 'in' | 'out';
+  readonly tx: Hex;
+  readonly at: number;
+}
+function handedOf(raw: Hex): Handed | null {
+  const { data } = parseTransaction(raw);
+  if (data === undefined || !(['putIn', 'bringBack', 'bringAll'] as const).some((name) => data.startsWith(beginOf(name)))) return null;
+  const said = decodeFunctionData({ abi: SAVINGS_ABI, data });
+  if (said.functionName !== 'putIn' && said.functionName !== 'bringBack' && said.functionName !== 'bringAll') return null;
+  const [plan] = said.args;
+  return { who: plan.person, way: said.functionName === 'putIn' ? 'in' : 'out', tx: keccak256(raw), at: Date.now() };
+}
+
 /** The way from the service to the network, where a test can hold up one call at an exact moment, or let the newest block say a wrong time. */
 export class Line {
   private readonly stops: { method: Method; data: string; came: () => void; until: Promise<void>; goOn: () => void }[] = [];
   /** So many seconds more than the truth, for the newest block alone. */
   ahead = 0n;
+  readonly handed: Handed[] = [];
   private readonly server: Server;
   private constructor(
     private readonly network: string,
@@ -70,6 +87,10 @@ export class Line {
       const [stop] = this.stops.splice(at, 1);
       stop?.came();
       await stop?.until;
+    }
+    if (asked.method === 'eth_sendRawTransaction') {
+      const one = handedOf(asked.params?.[0] as Hex);
+      if (one !== null) this.handed.push(one);
     }
     const answer = await fetch(this.network, {
       method: 'POST',

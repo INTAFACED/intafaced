@@ -29,19 +29,19 @@ const ABOUT = [
 /** Every story that once failed, whether the service was wrong or the judge. Whoever repairs one adds its number. */
 const FAILED: readonly number[] = [];
 const SEEDS = storySeeds({ count: Number(process.env.RUNS ?? 2), from: process.env.SEED, failed: FAILED, about: ABOUT });
-const [PEOPLE, STEPS] = [3, 9];
+const [PEOPLE, STEPS] = [3, 11];
 /** So long the longest wait there is can take: a move that never happens is over after 20 seconds, or after 80 where a wrong time was believed. */
 const REST_S = 180;
 
 let w: World, judge: Judge, lossy: string, line: Line;
 beforeAll(async () => {
-  w = await World.create({ SAVINGS_MOVE_SECONDS: '20', SAVINGS_PAYING_SECONDS: '1' }, 2);
+  w = await World.create({ SAVINGS_MOVE_SECONDS: '20', SAVINGS_PAYING_SECONDS: '20', SAVINGS_SETTLE_SECONDS: '3' }, 2);
   line = await Line.to(w.chain.url);
   w.env.SAVINGS_RPC_URL = line.url;
   await w.start();
   lossy = await w.losingAnswers();
   if (w.running === null) throw new Error('nothing runs');
-  judge = new Judge(w, w.running.app.network.savings);
+  judge = new Judge(w, w.running.app.network.savings, line);
 });
 afterAll(async () => {
   await w?.stop();
@@ -118,6 +118,8 @@ class Story {
   private dollars = (from: number, to: number): string => (from + Math.floor(this.rand() * (to - from) * 100) / 100).toFixed(2);
   /** So many percent of it, by the dice. */
   private partOf = (all: string): bigint => (units(all) * BigInt(Math.floor(this.rand() * 101))) / 100n;
+  /** The same, and mostly a small part, so that something is left for another day. */
+  private someOf = (all: string): bigint => (this.partOf(all) * BigInt(20 + Math.floor(this.rand() * 81))) / 100n;
 
   /**
    * What the app does with a call: the same one again until there is an answer. An answer can get lost, and the next try can reach another service of ours.
@@ -212,7 +214,7 @@ class Story {
     return true;
   }
   /** So that this much is free in their wallet. What the service says became of it. */
-  private async brings({ who, came }: Told, need: bigint): Promise<string> {
+  private async brings({ who, came, still, paid }: Told, need: bigint, tries = 2): Promise<string> {
     const id = randomUUID();
     const mine = { isNo: false };
     // The same id again is the same question, so it says what became of it as well.
@@ -224,40 +226,52 @@ class Story {
     const fill = await until('the money to come', once, { good: (one) => 'no' in one || one.is.state !== 'coming', seconds: 90 });
     const said = 'no' in fill ? fill.no : fill.is.state;
     mine.isNo = said === 'not_there';
+    // Most ask again then.
+    if (tries > 0 && mine.isNo && this.chance(0.7)) {
+      this.say(`${who.key} is told no about ${toAmount(need)}, and asks again`);
+      return this.brings({ who, came, still, paid }, need, tries - 1);
+    }
     if ('no' in fill && !['savings.pool_short', 'savings.not_enough', 'savings.must_sign'].includes(fill.no))
       this.bad(who, [`money for a payment was refused: ${fill.no}`]);
     return said;
+  }
+  /** Later: whether the network has taken nothing back since, and nothing of theirs has gone into savings. */
+  private async stays(told: Told): Promise<() => Promise<boolean>> {
+    const ins = async (): Promise<number> => (await judge.went(told)).filter((one) => one.way === 'in').length;
+    const [replaced, before] = [this.replaced, await ins()];
+    return async () => replaced === this.replaced && (await ins()) === before;
   }
   /** As the app pays when the wallet alone has too little. */
   private async paysFromBoth(told: Told): Promise<void> {
     const { who } = told;
     const { free, savings } = await this.knows(who);
-    const need = units(free) + this.partOf(savings.canLeaveNow);
+    const need = units(free) + this.someOf(savings.canLeaveNow);
     if (need === 0n) return;
-    const before = this.replaced;
+    const same = await this.stays(told);
     const said = await this.brings(told, need);
     this.say(`${who.key} needs ${toAmount(need)}, has ${free} and ${savings.canLeaveNow} inside: ${said}`);
     if (said !== 'there' && said !== 'enough') return;
     // "It said that the money is there, so I can pay with it."
-    if (!(await this.pays(told, toAmount(need))) && before === this.replaced)
+    if (!(await this.pays(told, toAmount(need))) && (await same()))
       this.bad(who, [`$${toAmount(need)} was said to be ${said}, and the payment was refused`]);
   }
   /** Two windows, each with a payment of its own, and together no more than they have. */
   private async paysInTwoWindows(told: Told): Promise<void> {
     const { who } = told;
     const { free, savings } = await this.knows(who);
-    const all = units(free) + units(savings.canLeaveNow);
-    const one = this.partOf(toAmount(all));
-    const needs = [one, this.partOf(toAmount(all - one))].filter((need) => need > 0n);
-    const before = this.replaced;
+    const inside = units(savings.canLeaveNow);
+    const all = units(free) + (this.chance(0.3) ? inside : this.someOf(savings.canLeaveNow));
+    const one = (all * BigInt(20 + Math.floor(this.rand() * 61))) / 100n;
+    const needs = [one, all - one].filter((need) => need > 0n);
+    const same = await this.stays(told);
     const said = await Promise.all(needs.map((need) => this.brings(told, need)));
     this.say(
       `${who.key} needs ${needs.map(toAmount).join(' and ')} at once, has ${free} and ${savings.canLeaveNow} inside: ${said.join(', ')}`,
     );
-    const areBothThere = said.every((its) => its === 'there');
+    const areBothThere = said.every((its) => its === 'there' || its === 'enough');
     for (const [i, need] of needs.entries()) {
       if (said[i] !== 'there' && said[i] !== 'enough') continue;
-      if (!(await this.pays(told, toAmount(need))) && areBothThere && before === this.replaced)
+      if (!(await this.pays(told, toAmount(need))) && areBothThere && (await same()))
         this.bad(who, [`$${toAmount(need)} was said to be there for one of two payments, and it was refused`]);
     }
   }
@@ -288,16 +302,18 @@ class Story {
       await this.alone(() => w.chain.mint(who.wallet.address, usd(Number(amount))));
       this.say(`${who.key} gets ${amount}`);
     };
-    await gets(this.dollars(100, 1_500));
+    await gets(this.dollars(400, 3_000));
     await this.sees(who);
-    if (this.chance(0.9)) await this.switchesOn(told, this.dollars(0, 400));
+    if (this.chance(0.95)) await this.switchesOn(told, this.dollars(0, 300));
     for (let step = 0; step < STEPS; step++) {
+      // They live more slowly than their money moves, mostly.
+      if (this.chance(0.7)) await looks(2 + Math.floor(this.rand() * 25));
       const x = this.rand();
       if (x < 0.14) await gets(this.dollars(5, 600));
-      else if (x < 0.27) await this.switchesOn(told, this.dollars(0, 500));
-      else if (x < 0.37) await this.switchesOff(told);
-      else if (x < 0.5) await this.pays(told, toAmount(this.partOf((await this.knows(who)).free)));
-      else if (x < 0.62) await this.paysFromBoth(told);
+      else if (x < 0.27) await this.switchesOn(told, this.dollars(0, 300));
+      else if (x < 0.34) await this.switchesOff(told);
+      else if (x < 0.43) await this.pays(told, toAmount(this.partOf((await this.knows(who)).free)));
+      else if (x < 0.57) await this.paysFromBoth(told);
       else if (x < 0.71) await this.paysInTwoWindows(told);
       else if (x < 0.81) await this.freezes(told);
       else if (x < 0.88) {
@@ -327,11 +343,19 @@ class Story {
           await w.chain.again();
         });
         this.say(`the network took back ${depth} blocks`);
-      } else if (x < 0.35) {
-        this.say(`the network stands still for ${long} looks`);
+      } else if (x < 0.42) {
+        // The time runs on there, as it does on a real one, and what waits may be forgotten or go on waiting.
+        const [isLate, isForgotten] = [this.chance(0.5), this.chance(0.3)];
+        this.say(
+          `the network stands still for ${long} looks${isLate ? ', and says that much time is over' : ''}${isForgotten ? ', and forgets what waits' : ''}`,
+        );
         await this.alone(async () => {
           await w.chain.automine(false);
           await looks(long);
+          if (isForgotten) await w.chain.forget();
+          if (isLate) line.ahead = 60n;
+          await looks(long);
+          line.ahead = 0n;
           await w.chain.automine(true);
           await w.chain.mine(1);
         });

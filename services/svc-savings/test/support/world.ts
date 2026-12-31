@@ -314,8 +314,15 @@ export class World {
   async goesInTooLate(who: Human, into: bigint): Promise<void> {
     if (this.running === null) throw new Error('nothing runs');
     const { app } = this.running;
-    const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${who.id}`;
-    const picture = row === undefined ? null : await pictureOf(app, row);
+    // Right after something else went in, what the wallet has free is still being counted, and the wait can begin once more.
+    let since: number | null = null;
+    const isSteady = async (): Promise<boolean> => {
+      const [before, now] = [since, (await this.own(who)).over_since?.getTime() ?? null];
+      since = now;
+      return now !== null && now === before;
+    };
+    await until('their wait to go on', isSteady, { good: (is) => is, everyMs: 400 });
+    const picture = await pictureOf(app, await this.own(who));
     if (picture === null) throw new Error('nobody is there');
     // At once: nobody may see it with the time that it would have had.
     await transact(app.sql, async (tx) => {
