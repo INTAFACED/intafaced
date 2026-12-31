@@ -1,13 +1,6 @@
-const p = P2;
-await N.ctx.grantPermissions(['clipboard-read','clipboard-write']).catch(e=>print(e.message));
-await p.evaluate(()=>{ navigator.share = undefined; window.__copied=null; const w = navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText = (s)=>{window.__copied=s; return w(s).catch(()=>{})} });
-await p.getByRole('button',{name:'Send my link'}).click(); await p.waitForTimeout(2000);
-globalThis.LINK = await p.evaluate(()=>window.__copied);
-print('got link', !!LINK, String(LINK).replace(/0x[0-9a-fA-F]+/g,'0x…').replace(/https?:\/\/[^/]+/,''));
-for (const f of [F1,F2]) {
-  const q = f.page;
-  await q.goto(LINK); await q.waitForTimeout(9000);
-  const s = (await q.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x…');
-  print(s.slice(s.indexOf('lost their main key')-60, s.indexOf('lost their main key')+700));
-  print(await q.locator('button:visible').evaluateAll(es=>es.filter(e=>!e.closest('[inert]')).slice(-5).map(e=>e.innerText)));
-}
+globalThis.vouch = async (f) => { const q = f.page; await q.getByRole('button',{name:'I heard them read the same letters'}).click(); await q.waitForTimeout(2000);
+  const b = q.getByRole('button',{name:/Hold to/}).last(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); const label = await b.innerText(); await q.mouse.move(box.x+box.width/2, box.y+box.height/2); await q.mouse.down(); await q.waitForTimeout(2500); await q.mouse.up(); await q.waitForTimeout(10000);
+  const s = (await q.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x…'); return label+' => '+s.slice(s.indexOf('lost their main key'), s.indexOf('lost their main key')+600); };
+print(await vouch(F1)); print(await vouch(F2));
+await P2.waitForTimeout(8000);
+print((await tail2(700)));
