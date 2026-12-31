@@ -6,10 +6,6 @@ const openAll = async (pg) => {
   await pg.getByText('See everything that trades without you, and stop it in one press.').first().click(); await pg.waitForTimeout(5000);
 };
 const said = async (pg, tag) => { const b=(await pg.locator('body').innerText()).replace(/\n+/g,' | '); print(tag, b.slice(0,900)); print(tag, JSON.stringify((await pg.getByRole('button').allInnerTexts()).filter(Boolean))); };
-const p = await home('phone');
-await p.page.unrouteAll({behavior:'ignoreErrors'});
-await p.page.goto(new URL(page.url()).origin + '/home', {waitUntil:'domcontentloaded'}); await p.page.waitForTimeout(8000);
-await openAll(p.page); await said(p.page,'PHONE');
-await p.page.getByRole('button',{name:'Stop everything and close'}).click(); await p.page.waitForTimeout(25000);
-await said(p.page,'STOPPED'); await p.snap('stopped-phone');
-t = await home('laptop'); page=t.page; await t.go('/'); await openAll(page); await said(page,'LAPTOP'); await t.snap('stopped-laptop');
+t = await home('laptop'); page=t.page; await t.go('/'); await openAll(page); await said(page,'BEFORE');
+await page.getByRole('button',{name:'Stop everything and close'}).click(); await page.waitForTimeout(30000);
+await said(page,'STOPPED'); await t.snap('stopped-laptop');
