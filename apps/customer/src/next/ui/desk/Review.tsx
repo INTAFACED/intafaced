@@ -359,8 +359,8 @@ function Confirm({
   useEffect(() => {
     ends(false);
     goes(false);
-    const at = (when: number, then: (yes: boolean) => void) => setTimeout(() => then(true), Math.max(0, when - Date.now()));
-    const both = [at(sealed.until, ends), at(goodUntil(sealed), goes)];
+    const tellAt = (when: number, then: (yes: boolean) => void) => setTimeout(() => then(true), Math.max(0, when - Date.now()));
+    const both = [tellAt(sealed.until, ends), tellAt(goodUntil(sealed), goes)];
     return () => both.forEach(clearTimeout);
   }, [sealed]);
   // Enter opened this review, so Enter must never dismiss it: the words hold the focus until the button wakes, and then it does.

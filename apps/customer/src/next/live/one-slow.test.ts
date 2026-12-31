@@ -25,6 +25,7 @@ function holds(part: string, times: { left: number }) {
     if (times.left > 0 && url.pathname.endsWith('/together')) {
       const asked = url.searchParams.getAll('ask');
       if (!asked.some(is)) return answer(input, init);
+      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- this file runs on vi.useFakeTimers(): the second is the service's answer time, no real wait
       await new Promise((go) => setTimeout(go, 1_000));
       const said = (await (await answer(input, init)).json()) as { answers: unknown[] };
       return Response.json({ answers: said.answers.map((one, i) => (is(asked[i]!) ? null : one)) });
