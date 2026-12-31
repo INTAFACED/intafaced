@@ -1,3 +1,3 @@
-await page.getByRole('button',{name:'Desks',exact:true}).click({timeout:5000}); await page.waitForTimeout(700);
-await t.snap('y-desks');
-print((await page.locator('[role=menu] button,[role=menu] [role^=menuitem],[role=dialog] button,[role=listbox] [role=option]').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0,900));
+await page.getByRole('button',{name:/^9 charts/}).last().click({timeout:5000}).catch(async()=>page.getByRole('menuitem',{name:/^9 charts/}).click({timeout:5000})); await page.waitForTimeout(2000);
+print('back on source:',await shown(),'|',(await page.locator('.deskName').allInnerTexts()).join(' / '));
+await t.snap('z-source');
