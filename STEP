@@ -1,40 +1,18 @@
-const {person,tool,until}=await import(process.cwd()+'/tooling/life/world.mjs');
-if(!t.me){const me=t.me=person(t,'me');await t.go('/home');await t.go('/money');await until('account',async()=>me.id,{seconds:30});}
-await t.go('/my/ai');
-await page.locator('.ai').first().waitFor({timeout:12000});
-await page.getByRole('button',{name:'Connect your assistant',exact:true}).waitFor({timeout:18000});
+const {person,until}=await import(process.cwd()+'/tooling/life/world.mjs');
+let step='leader';
 try{
-if (t.client) return;
-t.child?.stdin.end();
-const arrival = page.waitForEvent('download', { timeout: 15000 });
-await page.getByRole('button', { name: /^(Save it again|Make a new file|Connect your assistant)$/ }).click({ timeout: 9000 });
-const download = await arrival;
-await page.waitForTimeout(600); 
-const { mkdtempSync, writeFileSync } = await import('node:fs');
-const dir = mkdtempSync('/tmp/assistant-client-'); const path=await download.path();
-const route = kit.here.door.split(':')[1];
-writeFileSync(dir + '/tester.mjs', `import { request } from 'node:https';
-globalThis.fetch=(url,opts)=>new Promise((resolve,reject)=>{
- const u=new URL(url);
- if(u.origin!=='https://app.local-test.invalid'||u.pathname!=='/api/identity/trpc/assistant.ask')return reject(Error('Only the tester app'));
- const r=request({hostname:'127.0.0.1',port:${route},servername:u.hostname,headers:{...opts.headers,host:u.hostname},method:opts.method,path:u.pathname,signal:opts.signal},res=>{
- const parts=[];res.on('data',x=>parts.push(x));res.on('end',()=>resolve(new Response(Buffer.concat(parts),{status:res.statusCode})));
- });
- r.on('error',reject);r.end(opts.body);
-});`);
-const { spawn } = await import('node:child_process'); const { createInterface } = await import('node:readline');
-const c = t.client = spawn(process.execPath, ['--import', dir + '/tester.mjs', path], { env: { NODE_EXTRA_CA_CERTS: process.env.RUNNER_TEMP + '/door/cert.pem' }, stdio: ['pipe', 'pipe', 'ignore'] });
-const replies = createInterface({ input: c.stdout })[Symbol.asyncIterator]();
-globalThis.ask = async (req) => { c.stdin.write(JSON.stringify(req) + '\n'); const a = await kit.within(20000, replies.next(), 'No reply from connector'); if (a.done) throw Error('Connector exited'); return JSON.parse(a.value); };
-let n = 10; globalThis.call = async (name, args = {}) => { const r = await globalThis.ask({ jsonrpc: '2.0', id: n++, method: 'tools/call', params: { name, arguments: args } }); return r.result?.content?.[0]?.text ?? JSON.stringify(r); };
-const ready = await globalThis.ask({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
-const listing = await globalThis.ask({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-await page.getByText('Does your assistant show these six words?').waitFor({ timeout: 15000 });
-const words = (await page.locator('.ai-words li').allInnerTexts()).map((x) => x.trim()).join(' ');
-
-const ph = globalThis.ph = await home('phone'); await ph.go('/my/ai'); await ph.page.waitForTimeout(3500); 
-const onPhone = (await ph.page.locator('.ai-words li').allInnerTexts()).map((x) => x.trim()).join(' ');
-const out = ['six ' + (words.split(' ').length === 6) + ', assistant has them ' + ready.result.instructions.includes(words) + ', phone same ' + (onPhone === words)];
-if(!words || onPhone!==words || !ready.result.instructions.includes(words))return 'words differ'; await page.getByRole('button', { name: /^They match/ }).click(); await page.waitForTimeout(3000); if(!await page.locator('.ai-words').count())await t.snap('v1-connected');
-print('connected',out[0],await page.locator(".ai-words").count());
-}catch(e){print('connection step ended',e.name,t.client?.exitCode,await page.locator('.ai-words li').count())}
+if(!t.friend){const second=await kit.another();t.friend=person(second,'host');await second.page.goto('/money');await until('leader ready',async()=>t.friend.id,{seconds:30});}
+const who=t.friend, {handle}=await who.module('identity','read')('handle.get');
+step='create club';
+const {randomUUID,randomBytes}=await import('node:crypto');
+const g=t.club??=await who.sell('/groups',{id:randomUUID(),chat:'telegram'});
+step='open chat';
+if(!t.chatDone){await who.sell('/open/practice/chat',{door:g.door,account:randomBytes(32).toString('base64url'),do:'open'});t.chatDone=true;}
+step='ready';await until('ready',async()=>(await who.sell('/groups/'+g.id)).state==='ready',{seconds:18});
+step='offer';
+const offer=t.offer??=await who.sell('/offers',{id:randomUUID(),kind:'member',group:g.id,every:'month',amount:'8',title:'Monthly study group'});
+step='draft';
+const ans=JSON.parse(await globalThis.call('prepare_payment',{handle,asset:'USDC',amount:'8',membership:{code:offer.code,chat:'telegram',every:'month',freeDays:0}}));
+print('group ready',!!handle,!!offer.code,ans.ok,ans.reason?.slice(0,45));
+if(ans.ok){step='review';await page.getByRole('button',{name:'Look at the group'}).waitFor({timeout:20000});await t.snap('02-group');print('review offered',true);}
+}catch(e){print('stopped',step,e.status,e.name,e.answer?.code)}
