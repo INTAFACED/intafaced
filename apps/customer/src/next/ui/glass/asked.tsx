@@ -2,8 +2,11 @@
  * A question typed into the one line, answered from the person's own account: "why am i down", "what did i pay in fees this month", "how far to
  * liquidation". The engine answers with figures that stand on other screens too; here they are drawn, one under the other, and never guessed.
  */
+import { notYet } from '../../base/command/not-yet.ts';
 import { NY_CLOSE, dayIn, spanWords } from '../../base/day.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
+import { marketsOf } from '../../base/command/rows.ts';
+import { ordinary } from '../../base/command/ordinary.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
 import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { JSX } from 'react';
@@ -30,7 +33,7 @@ import { asksNext, asksSafe, dealNamed, formsOf, lastNamed, namedIn } from './st
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
 import { notHere, notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
-import { asksRisk, asksToWalk, notKnown, toldOf } from './stage-told.ts';
+import { asksOpen, asksRisk, asksToWalk, notKnown, toldOf } from './stage-told.ts';
 import { Dated, whatIf } from './sums.tsx';
 
 const ASKS =
@@ -151,6 +154,9 @@ export function useAskedTime(plug: Plug, text: string): object {
     deals = useAll(deal?.lists ?? [], deal?.key ?? ''),
     cut = useLive<unknown>((deal && plug.money?.cut) || NEVER),
     trade = useLive<unknown>(risk || last || OPEN.test(t) ? plug.positions : NEVER),
+    /** An idea can hold a trade too. What nobody listens to is never read, and then "none" couldn't be said. */ goes = useLive<unknown>(
+      risk || OPEN.test(t) || asksOpen(t) || /\bfunding\b/i.test(t) ? (plug.also ?? NEVER) : NEVER,
+    ),
     stops = useLive<unknown>(risk ? (plug.owned ?? NEVER) : NEVER),
     holdings = useLive<unknown>(risk ? plug.holdings : NEVER),
     risks = useLive<unknown>(risk ? (plug.dangers ?? NEVER) : NEVER),
@@ -195,7 +201,26 @@ export function useAskedTime(plug: Plug, text: string): object {
     waits = !!plug.rest?.answers && here.is !== 'known';
   // An answer with a price in it says of when that is, and has to hear of it although nothing arrives any more.
   const aged = useAge((t && plug.quotes) || NEVER)?.say;
-  const all = [here, time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole, before, deals, cut];
+  const all = [
+    here,
+    time,
+    trade,
+    goes,
+    stops,
+    holdings,
+    risks,
+    safe,
+    gaps,
+    markets,
+    unread,
+    paidFor,
+    events,
+    booked,
+    whole,
+    before,
+    deals,
+    cut,
+  ];
   return useKept([...all, orders, quotes, alerts, moves, rates, traded, ways, may, lies, held, aged], () =>
     aged || waits || leaves || costs || risk || last || deal || needsMe || mine || pays || past ? {} : time,
   );
@@ -376,6 +401,11 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
       foot: '',
       ...(row.picture && { picture: row.picture }),
     };
+  // The rows say that it isn't here. An answer to half of the words would be one to another question.
+  if (notYet(text)) return null;
+  // "Can I afford another 1000 on btc" is a trade that isn't made yet: its line asks where it ends, and then says what it leaves.
+  const shelf = marketsOf(plug);
+  if (row?.thing.is === 'line' && ordinary(text, (w) => shelf.calls.has(w) || shelf.said.has(w))) return null;
   // "Nvidia and gold" is the list of the two, and not which of them did better.
   if (row?.named) return null;
   const t = inOurWords(text).trim();

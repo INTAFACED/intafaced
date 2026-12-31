@@ -235,6 +235,35 @@ describe('trade journal: the read and its own record', () => {
     }
   });
 
+  // Catches: a trade held longer than one read of its prices reaches, or first read long after it, asking the exchange for the same minutes on every visit.
+  it.each([
+    ['read right after its close', 0, '10:10:00', 3],
+    ['first read an hour after its close', 0, '11:30:00', 1],
+    ['held for longer than one read reaches', 13, '23:10:00', 1],
+  ] as const)('a trade whose prices are missing, %s', async (_name, hours, now, times) => {
+    const store = new InMemoryTradeJournalStore();
+    let asked = 0;
+    const was = clock;
+    clock = at(now);
+    const value = btcFills.map((f) => (f.side === 'sell' ? { ...f, filledAt: new Date(f.filledAt.getTime() + hours * 3_600_000) } : f));
+    const v = venue({
+      fills: async () => ({ ...account, asOf: clock, value }),
+      positions: async () => ({ ...account, asOf: clock, value: [] }),
+      candles: async () => {
+        asked++;
+        return { ...account, asOf: clock, value: [] };
+      },
+    });
+    const read = () => answered(readTradeJournal(deps(v, store), input, 'user-1'));
+    await read();
+    await read();
+    const { trades } = await read();
+    clock = was;
+    expect(asked).toBe(times);
+    expect(trades[0]).toMatchObject({ netPnl: '17.27', excursion: { complete: false } });
+    expect(trades[0]!.rMultiple).not.toBeNull();
+  });
+
   // Catches: one late component hiding another, or counting either twice on the next read.
   it.each(['together', 'settlement first', 'funding first'])('combines the closing adjustment and first payment %s', async (order) => {
     const store = new InMemoryTradeJournalStore();

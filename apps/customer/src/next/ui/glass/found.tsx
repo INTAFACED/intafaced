@@ -7,6 +7,7 @@ import { borrowedNow } from '../../base/borrowed.ts';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { UNSEEN } from '../../base/command/command.ts';
+import { Nearest } from '../../base/command/nearest.tsx';
 import { leadsThere } from '../../base/command/rows.ts';
 import type { Row, SoundAlike, State, VoiceHook } from '../../base/command/index.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
@@ -886,6 +887,7 @@ function Answers({
             </>
           ) : !entries.length ? (
             <div className="a-none">
+              <Nearest c={cmd.c} text={s.text} />
               <p>{s.loading ? 'Reading…' : 'I don’t understand that yet. Say it like one of these:'}</p>
               <div>
                 {[suggestion, 'ETH', 'Markets'].map((w) => (
@@ -1035,7 +1037,7 @@ const verb = (e: Entry, plug: Plug): string => {
   return e.say
     ? 'Say it'
     : e.row?.id === 'answer' && !p
-      ? 'Copy it'
+      ? (e.row.acts?.[0]?.title ?? 'Copy it')
       : p?.k === 'exit'
         ? `Set a ${p.what}`
         : p?.k === 'margin'

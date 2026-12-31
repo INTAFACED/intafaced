@@ -292,7 +292,7 @@ describe('cancelling the rest of an order that filled in part', () => {
     await press(tab, { do: 'close', market: BTC, share: '1', kind: 'limit', price: '51000' });
     const closes = entries(x)[0]!.venueClientOrderId!;
     x.fill(closes, '0.1');
-    expect((await reviewed(tab, cancel(closes))).words).toBe('Cancel your BTC order at 51,000.');
+    expect((await reviewed(tab, cancel(closes))).words).toBe('Cancel your order: sell 0.3 BTC at 51,000.');
   });
 
   it('sets nothing on a position that was closed in between', async () => {
@@ -575,7 +575,7 @@ describe('cancelling the rest of an order that filled in part', () => {
       await press(tab, buys('0.3', { price: '45000', stop: '44000', target: 'none' }));
       const [first, second] = x.resting(BTC).filter((o) => !o.reduceOnly);
       const made = await reviewed(tab, cancel(first!.venueClientOrderId!));
-      expect(made.words).toBe('Cancel your BTC order at 47,000. Its waiting auto-sell at 46,000 and target at 51,000 also end.');
+      expect(made.words).toBe('Cancel your order: buy 0.2 BTC at 47,000. Its waiting auto-sell at 46,000 and target at 51,000 also end.');
       expect(await sent(tab, made)).toMatchObject({ result: 'accepted' });
       expect(x.resting(BTC).map((o) => [o.venueClientOrderId, o.reduceOnly, o.trigger?.price ?? o.price])).toEqual([
         [second!.venueClientOrderId, false, '45000'],

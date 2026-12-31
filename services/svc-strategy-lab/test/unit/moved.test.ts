@@ -71,6 +71,28 @@ describe('ideas in ordinary words', () => {
       ['when it is 22:00 UTC', 'when it is 08:00 UTC', 'Each trade is $300'],
     ],
     ['buy sol every evening at 8, sell every morning at 7, stop 3%', ['when it is 20:00 UTC', 'when it is 07:00 UTC']],
+    // Small hours, and 12, stay at night; Friday night at 2 lies on Saturday.
+    ['buy btc every night at 2, sell every night at 9, stop 3%', ['Buy (go long) when it is 02:00 UTC', 'when it is 21:00 UTC']],
+    ['buy btc at 11 at night, sell at 2 at night, stop 3%', ['Buy (go long) when it is 23:00 UTC', 'when it is 02:00 UTC']],
+    ['buy btc at night at 3, sell at 12 at night, stop 3%', ['Buy (go long) when it is 03:00 UTC', 'when it is 00:00 UTC']],
+    ['buy btc every night at 12, sell every evening at 5, stop 3%', ['Buy (go long) when it is 00:00 UTC', 'when it is 17:00 UTC']],
+    [
+      'buy btc friday night at 2, sell sunday night at 12, stop 3%',
+      ['when it is Saturday and it is 02:00 UTC', 'when it is Monday and it is 00:00 UTC'],
+    ],
+    ['buy btc friday night at 10, sell after 6 hours, stop 3%', ['when it is Friday and it is 22:00 UTC']],
+    [
+      'buy btc between 1 and 4 at night if rsi is below 40, sell after 6 hours, stop 3%',
+      ['it is 01:00 UTC or later and it is before 04:00 UTC'],
+    ],
+    [
+      'buy btc between 12 and 2 at night if rsi is below 40, sell after 6 hours, stop 3%',
+      ['it is 00:00 UTC or later and it is before 02:00 UTC'],
+    ],
+    [
+      'buy btc between 8 and 11 at night if rsi is below 40, sell after 6 hours, stop 3%',
+      ['it is 20:00 UTC or later and it is before 23:00 UTC'],
+    ],
     [
       'wait for eth to fall 6% from its top of the last week then buy, stop 5%, take 6%',
       ['more than 6% below the highest high of the 168 candles'],
@@ -413,7 +435,11 @@ describe('days', () => {
   it.each([
     "long btc after it broke yesterday's high, exit end of day, stop 2%",
     "buy btc when it closes above yesterday's high, sell at midnight, stop 2%",
-  ])('the end of a day that is already over is asked about: %s', (text) => expect(() => read(text)).toThrow(Refusal));
+    'buy btc on daily candles if rsi is below 30, sell at midnight utc, stop 2%',
+  ])('the end of a day that is already over is asked about, with what would work: %s', (text) => {
+    expect(() => read(text)).toThrow(Refusal);
+    expect(() => read(text)).toThrow('Say "sell after 1 day"');
+  });
   it('seen by the hour, the end of the day is the same day', () =>
     expect(said('buy sol when it is down 5% in a day, sell at the end of the day, stop 2%')).toContain(
       'Leave the long position when it is 00:00 UTC',

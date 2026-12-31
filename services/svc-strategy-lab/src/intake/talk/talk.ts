@@ -2342,7 +2342,7 @@ function readOnce(
       if (t.isOnAnotherDay && namesADayElsewhere(day.rules))
         throw new Doubt('', 'by UTC that time is on another day. Say the day and the time together, as "on Monday at 7am Bali time"');
       if (leavesADayLate(day.rules, interval))
-        throw new Doubt(
+        throw new Asked(
           '',
           'this is looked at when a day ends, so it goes in at the end of a day and cannot leave on that same day. Say "sell after 1 day", or a rule that is seen by the hour, as "when it is up 3% in 4 hours"',
         );

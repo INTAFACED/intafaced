@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { aloneAsked } from '../../../base/alone-of.ts';
 import { ALONE_LOST, backWords } from '../../../base/also.ts';
+import { coverOf } from '../../../base/cover.ts';
 import { round, sub } from '../../../base/dec.ts';
 import { NOT_YET, still } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
@@ -9,7 +10,7 @@ import type { Dec, Plug } from '../../../plug.ts';
 import type { AloneAsk, AlonePart, AloneResult, AloneRun, AloneStep } from '../../../plug/alone.ts';
 import type { LabTest } from '../../../plug/lab.ts';
 import { useKept } from '../../columns/kept.ts';
-import { known } from '../../columns/trail.ts';
+import { baseOf, known } from '../../columns/trail.ts';
 import { whyOf } from '../parts.tsx';
 import { exact } from '../words.ts';
 import {
@@ -20,6 +21,7 @@ import {
   goesNext,
   goesOf,
   goesOn,
+  heldWords,
   isAsBig,
   isFar,
   knowNow,
@@ -97,6 +99,9 @@ export function useAlone(plug: Plug) {
     // Their own limits are asked for only while the form stands there.
     rules = known(useLive((view?.is === 'start' ? plug.rest?.rules : null) ?? NOT_YET)),
     free = known(useLive((view?.is === 'start' ? part?.free : null) ?? NOT_YET)),
+    // What holds their money back is asked only there too.
+    open = known(useLive((view?.is === 'start' ? plug.positions : null) ?? NOT_YET)),
+    told = useLive((view?.is === 'start' ? plug.spend?.trading : null) ?? NOT_YET),
     run: AloneRun | null = view?.is === 'run' ? (list?.find((one) => one.id === view.id) ?? null) : null,
     result = useLive(
       useKept([part, run?.id], () => (part && run ? part.result(run.id) : (LOADING as ReturnType<NonNullable<typeof part>['result']>))),
@@ -149,11 +154,18 @@ export function useAlone(plug: Plug) {
   };
   const room = (coin: string): Room => {
     const m = markets?.find((one) => one.id === `${coin}-PERP`),
-      m0 = known(may);
+      m0 = known(may),
+      leaves = account && !account.unread?.includes('withdrawable') ? account.withdrawable : null;
     return {
       mostEach: m0?.mostEach ?? null,
       least: m && !m.unread?.includes('minValue') ? m.minValue : null,
-      leaves: account && !account.unread?.includes('withdrawable') ? account.withdrawable : null,
+      leaves,
+      held: heldWords(leaves, {
+        free: account?.free ?? null,
+        open: open?.length ?? 0,
+        bare: (open ?? []).filter((one) => coverOf(one).is === 'none').map(({ market, side }) => ({ name: baseOf(plug, market), side })),
+        told,
+      }),
       lies,
       times: m && !m.unread?.includes('maxLeverage') ? m.maxLeverage : null,
     };

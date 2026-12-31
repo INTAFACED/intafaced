@@ -186,3 +186,40 @@ it('shows a missing source and asks for confirmation before changing the signing
     el.remove();
   }
 });
+
+it('reviews only the missed occurrence and confirms the choice once', async () => {
+  const el = document.body.appendChild(document.createElement('div')),
+    root = createRoot(el);
+  const editPayday = vi.fn<NonNullable<Plug['editPayday']>>(async () => true);
+  const plan: PaydayPlan = { weekly: true, rule: null, moves: [], bills: [{ ...rent, pause: '123' }] };
+  const plug: Partial<Plug> = { mode: 'practice', payPlan: still({ is: 'known', value: plan, at: Date.now() }), editPayday };
+  const click = async (words: string) => act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent === words)!.click());
+  try {
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={{ plug } as House}>
+          <PracticePlan />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(el.textContent).toContain('Not paid: your account was frozen');
+    await click('Pay now');
+    await click('Back');
+    await click('Return to Spending');
+    expect(editPayday).not.toHaveBeenCalled();
+    await click('Confirm');
+    expect(editPayday).toHaveBeenCalledWith({
+      kind: 'bill',
+      action: 'release',
+      id: rent.id,
+      name: rent.name,
+      amount: rent.amount,
+      dueAt: rent.dueAt,
+      pause: '123',
+    });
+    expect(editPayday).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+  }
+});

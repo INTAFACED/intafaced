@@ -412,8 +412,13 @@
     font-size: var(--body);
     border-top: 1px solid var(--line);
   }
-  & .effect > .warn {
+  & .effect > .warn,
+  & .effect > .afford {
     width: 100%;
+  }
+  & .effect > .afford {
+    margin: 0;
+    text-wrap: pretty;
   }
   & .ink .inkmenu {
     box-shadow: var(--shadow);

@@ -358,6 +358,14 @@ export interface Day {
 
 // ---------------------------------------------------------------- what happened
 
+export interface TradeOnPaper extends Trade {
+  readonly setup?: string | null;
+  readonly note: string;
+  /** See `plug/measured.ts`. */
+  readonly risk?: Dec | null;
+  readonly against: Dec | null;
+  readonly favour: Dec | null;
+}
 export interface ActivityAsk {
   from?: Time;
   to?: Time;
@@ -601,7 +609,12 @@ export interface Money {
   years?: Live<readonly Year[]>;
   /** A statement or an activity list as a file for the person. */
   file(
-    of: { statement: string } | { year: string } | { activity: ActivityAsk },
+    of:
+      | { statement: string }
+      | { year: string }
+      | { activity: ActivityAsk }
+      /** These closed trades and no others, with what the person wrote on them. `gaps`: what the list on their screen leaves out, in its own words. */
+      | { trades: readonly TradeOnPaper[]; gaps: readonly string[] },
   ): Promise<{ name: string; type: string; text: string } | Refused>;
   fees: Live<Fees>;
 

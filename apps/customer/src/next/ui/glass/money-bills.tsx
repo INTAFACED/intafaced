@@ -1,3 +1,4 @@
+import { useBillsInPayday } from '../rooms/payday/index.tsx';
 /**
  * Quiet Night-look Safe money & upcoming bills pane on Money (next 45 days).
  * Behind the off-by-default `one-line` switch, "Money that must stay safe" and "Upcoming bills" live in one place
@@ -52,6 +53,7 @@ export function BillsPane(): JSX.Element | null {
   const plug = usePlug();
   const open = useOpen();
   const who = useKnown(plug.who);
+  const managed = useBillsInPayday();
   const billsState = useLive(plug.bills ?? NO_BILLS);
   const bills = billsState.is === 'known' || billsState.is === 'old' ? billsState.value : undefined;
   const safeEnabled = oneLineOn() && Boolean(plug.safeMoney);
@@ -71,7 +73,7 @@ export function BillsPane(): JSX.Element | null {
   const [safeInput, setSafeInput] = useState('');
   const [safeErr, setSafeErr] = useState<string | null>(null);
 
-  if (!plug.bills || plug.mode === 'watching') return null;
+  if (!plug.bills || plug.mode === 'watching' || (managed && !safeEnabled)) return null;
   const list = bills ?? [];
   const isUnread = Boolean(billsState.is === 'unknown' || (safeEnabled && safeStatusState.is === 'unknown'));
   const isLoading = Boolean(!isUnread && (billsState.is === 'loading' || (safeEnabled && safeStatusState.is === 'loading')));
@@ -431,22 +433,26 @@ export function BillsPane(): JSX.Element | null {
             ) : null}
           </div>
         ) : null}
-        <div className="ms-sub">
-          <div className="ms-sub-head">
-            <span>Upcoming bills</span>
-            <button
-              type="button"
-              className="mb-add"
-              onClick={() => {
-                setAdding((v) => !v);
-                setError(null);
-              }}
-            >
-              {adding ? 'Cancel' : '+ Add bill'}
-            </button>
+        {managed ? (
+          <p className="words">Review bills and reminders in Pay yourself.</p>
+        ) : (
+          <div className="ms-sub">
+            <div className="ms-sub-head">
+              <span>Upcoming bills</span>
+              <button
+                type="button"
+                className="mb-add"
+                onClick={() => {
+                  setAdding((v) => !v);
+                  setError(null);
+                }}
+              >
+                {adding ? 'Cancel' : '+ Add bill'}
+              </button>
+            </div>
+            {billsContent}
           </div>
-          {billsContent}
-        </div>
+        )}
       </div>
     </Pane>
   );

@@ -72,7 +72,9 @@ export type LocalClient = TestClient<'anvil', HttpTransport, typeof CHAIN, HDAcc
   PublicActions<HttpTransport, typeof CHAIN, HDAccount> &
   WalletActions<typeof CHAIN, HDAccount>;
 function chainClient(url: string, patience = {}): LocalClient {
-  return createTestClient({ mode: 'anvil', chain: CHAIN, transport: http(url, patience), account: localAccount(9), pollingInterval: 50 })
+  // All that the network holds comes in one answer, and grows with every block. viem alone stops reading at 10 MB.
+  const transport = http(url, { maxResponseBodySize: false, ...patience });
+  return createTestClient({ mode: 'anvil', chain: CHAIN, transport, account: localAccount(9), pollingInterval: 50 })
     .extend(publicActions)
     .extend(walletActions);
 }

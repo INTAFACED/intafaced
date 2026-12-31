@@ -4,7 +4,7 @@ import type { ProtectedAccountPlace } from '@intafaced/contracts/protocol-protec
 import type { MainKeyFailure } from '../../../features/protocol/protected-account/main-key';
 import type { ApiResult } from '../../../shared/api';
 import { clockTime, dayDate } from '../../../shared/time';
-import { CANT_SEND, elsewhereWords, long, NOT_OPEN, NOT_YET, restsWords } from '../../base/protected-said';
+import { CANT_SEND, elsewhereWords, FROZEN_HOLDS, FROZEN_WORKS, long, NOT_OPEN, NOT_YET, restsWords } from '../../base/protected-said';
 import type { Refused } from '../../plug';
 import type { Account, ProtectedOrder } from '../../plug/protected';
 import { said } from '../orders/words';
@@ -12,7 +12,14 @@ import { said } from '../orders/words';
 type No = Extract<ApiResult<unknown>, { ok: false }>;
 export const no = (refused: string, words: string): Refused => ({ refused, words });
 
+/** Nothing that was refused for this goes by itself later: they do it again themselves, once they opened everything. */
+const FROZEN = `${FROZEN_HOLDS} Nothing was sent. ${FROZEN_WORKS}`;
+const FREEZE_UNREAD = 'We couldn’t check whether your account is frozen, so nothing was sent. Try again in a moment.';
+/** What our service says when it holds something back for a freeze. */
+export const HELD_BACK: ReadonlySet<string> = new Set(['protocol.protected_account_frozen', 'protocol.protected_account_freeze_unread']);
 const OWN: Readonly<Record<string, string>> = {
+  'protocol.protected_account_frozen': FROZEN,
+  'protocol.protected_account_freeze_unread': FREEZE_UNREAD,
   'protocol.protected_account_unavailable': 'The network can’t be read right now. Nothing was sent. Try again in a moment.',
   'protocol.protected_account_unknown': 'There is no protected account at this address.',
   'protocol.protected_accounts_full': 'You follow as many accounts as you can. Stop following one first.',
@@ -170,6 +177,8 @@ export function whyNot(
         ? 'The wallet that is open here isn’t the everyday wallet of this account any more.'
         : 'This key has no say over the account any more.',
     );
+  if (now.why === 'frozen') return no('protocol.protected_account_frozen', FROZEN);
+  if (now.why === 'freeze unread') return no('protocol.protected_account_freeze_unread', FREEZE_UNREAD);
   if (now.why === 'not paid') return no('protected.not_paid', 'There isn’t that much in the account, or the coin refused to go there.');
   return no('protected.not_allowed', 'The account doesn’t allow this now. Nothing was sent.');
 }

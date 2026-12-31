@@ -6,6 +6,7 @@ import { findReport, readCursor, type Cursor } from '../chain/scanner.js';
 import { reasonOf } from '../errors.js';
 import { must } from '../must.js';
 import { stopPoint } from '../stop-point.js';
+import { heldFor, type Held } from './freeze.js';
 
 interface Row {
   uid: Hex;
@@ -85,6 +86,16 @@ async function again(app: App, { row, note, seconds }: { row: Row; note: string 
     UPDATE signed_orders SET attempts = attempts + 1, note = ${note}, next_try_at = now() + make_interval(secs => ${wait})
     WHERE uid = ${row.uid} AND state = ${row.state}`;
 }
+
+/** So long a held order waits before its owner's account is asked about again. */
+const HELD_SECONDS = 30;
+/** It never left us, so this is no try that failed: it counts for nothing in what follows. */
+const hold = (app: App, { row, held }: { row: Row; held: Held }) => app.sql`
+  UPDATE signed_orders SET next_try_at = now() + make_interval(secs => ${HELD_SECONDS}), note = ${
+    held === 'frozen'
+      ? 'You froze your account, so this order waits here and is not handed over.'
+      : 'We could not check whether your account is frozen, so this order waits here. Trying again.'
+  } WHERE uid = ${row.uid} AND state = ${row.state}`;
 
 const settle = (
   app: App,
@@ -174,6 +185,9 @@ async function look(app: App, row: Row, cursor: Cursor | null): Promise<void> {
   const now = await app.chain.filled(row.uid);
   if (now.at !== 'nothing')
     return again(app, { row, note: now.at === 'cancelled' ? CANCELLED : 'The chain says this order traded. Counting it.' });
+  // Last of all, so that nothing goes out after its owner pressed that button. Its cancellation never comes by here.
+  const held = await heldFor(app, row.wallet);
+  if (held !== null) return void (await hold(app, { row, held }));
   const placed = await app.book.place({
     order,
     from: getAddress(row.wallet),
