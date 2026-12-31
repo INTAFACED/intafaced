@@ -1,15 +1,10 @@
-const text = async () => (await page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').replace(/@trader_\w+/g,'@…').slice(0,700);
-await page.getByRole('button',{name:'← Get paid'}).click(); await t.draws(20);
-print('list:', await text());
-t = await home('phone'); page = t.page;
-await t.go('/my/get-paid'); await t.draws(30);
-const box = page.getByRole('textbox', { name: 'What you sell, and for how much' }).first();
-await box.fill('3 calls a week for 45'); await t.draws(20);
-print('phone which:', await text()); await t.snap('phone-which');
-await box.fill('2 a week coaching 75'); await t.draws(15);
-await page.getByRole('button', { name: /^\$75 a week/ }).click(); await t.draws(20);
-print('phone pressed:', await text()); await t.snap('phone-pressed');
-await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForTimeout(12000);
-print('phone made:', await text()); await t.snap('phone-made');
-await page.getByRole('button', { name: 'Another price' }).click(); await t.draws(20);
-print('another price:', await text()); await t.snap('phone-another'); print(await kit.pressable(page));
+const box = page.getByRole('textbox', { name: 'The new price' });
+const btn = page.getByRole('button', { name: 'Change the price' });
+for (const v of ['1.500','2k','95 dollars canadian','-5','9.999','12,50']) {
+  await box.fill(v); await t.draws(10);
+  print(JSON.stringify(v), 'change disabled:', await btn.isDisabled(), '|', (await box.evaluate(el => el.parentElement.parentElement.innerText)).replace(/\n+/g,' | ').slice(-220));
+}
+await box.fill('9.999'); await t.draws(10); await t.snap('phone-newprice');
+await btn.click(); await page.waitForTimeout(12000);
+print((await page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,200));
+await t.snap('phone-changed');
