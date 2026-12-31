@@ -62,6 +62,10 @@ describe('whose own rules are watched, on Postgres', () => {
       { active: blocking, pending: { terms: null, effectiveAt: later(1) } },
       { active: blocking, pending: { terms: advisory, effectiveAt: later(-1) } },
       { active: null, pending: null },
+      // Made strict, or first set, by a change that is due and that nobody wrote into the row since.
+      { active: advisory, pending: { terms: blocking, effectiveAt: later(-1) } },
+      { active: advisory, pending: { terms: blocking, effectiveAt: later(1) } },
+      { active: null, pending: { terms: blocking, effectiveAt: later(-1) } },
     ];
     for (const [n, row] of rows.entries())
       await store.update(who(20 + n), () => ({ ...who(20 + n), ...row, heldUntil: null, createdAt: NOW, updatedAt: NOW }));
@@ -69,6 +73,8 @@ describe('whose own rules are watched, on Postgres', () => {
     expect(found.map(({ owner, minutes }) => [owner, minutes]).sort()).toEqual([
       [who(20).owner, 30],
       [who(22).owner, 30],
+      [who(25).owner, 30],
+      [who(27).owner, 30],
     ]);
   });
 

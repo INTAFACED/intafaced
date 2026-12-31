@@ -98,7 +98,10 @@ export class SqlCoolDownStore implements CoolDownStore {
 
   async pausing(venueId: string, now: Date) {
     const rows = Row.array().parse(
-      await this.sql`SELECT * FROM trade.user_venue_cool_downs WHERE venue_id = ${venueId} AND mode = 'blocking'`,
+      // A change that is due counts from its moment on, and is only written into the row with the next one: both are read.
+      await this.sql`
+      SELECT * FROM trade.user_venue_cool_downs
+      WHERE venue_id = ${venueId} AND (mode = 'blocking' OR (pending AND pending_mode = 'blocking'))`,
     );
     return rows.flatMap((r) => {
       const { userId, owner, active } = inForce(recordOf(r), now);
