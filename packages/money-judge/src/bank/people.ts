@@ -47,6 +47,15 @@ export interface Wire {
   wantsOff: boolean;
   /** Calls for it that are still on their way. */
   flying: number;
+  shown?: Shown | null;
+}
+/** What the app shows of something that waited while its owner had shut everything: they say whether it goes now, or comes back. */
+export interface Shown {
+  readonly name: string;
+  readonly amount: string;
+  readonly dueAt: string;
+  /** Until when it was shut. */
+  readonly pause: string;
 }
 export type Status = 'active' | 'frozen' | 'closed';
 export class Card {
@@ -78,6 +87,7 @@ export interface Dated {
   readonly asked: number;
   wasOut: number | null;
   wasGone: number | null;
+  shown?: Shown | null;
 }
 /** What a shop shows at its till. Whoever has the code can pay it, and one of them does. */
 export interface Till {

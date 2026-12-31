@@ -123,6 +123,7 @@ export class Look {
     if (rows === null) return;
     for (const row of rows) {
       const [key, id] = [String(row['key'] ?? ''), String(row['id'] ?? '')];
+      this.shut(who, key, Date.parse(String(row['movedAt'])));
       const wire = who.wires.find((one) => key === `dated-bill:${one.id}:pay` || key === `dated-bill:${one.id}:return`);
       if (wire !== undefined) {
         const all = this.paid.get(key) ?? new Set<string>();
@@ -137,6 +138,18 @@ export class Look {
       if (bill.isOff) story.wrong('4 as it is', `${bill.name} was called off, and paid`, `off ${bill.id}`);
       if (Date.parse(bill.due) > Date.now()) story.wrong('4 as it is', `${bill.name} was paid before its day`, `early ${bill.id}`);
     }
+  }
+  /** Whatever was kept for later leaves only while its owner has nothing shut. What was under way when they shut it has a moment to end. */
+  private shut(who: Somebody, key: string, when: number): void {
+    const { story } = this;
+    const id = /^dated-bill:([0-9a-f-]{36}):pay/.exec(key)?.[1];
+    if (id === undefined) return;
+    const was = (story.at.identity.times.get(who.id) ?? []).find(
+      (one) => one.since + 3_000 <= when && (one.until === null || when < one.until),
+    );
+    const name = [...who.bills, ...who.wires].find((one) => one.id === id)?.name ?? 'something';
+    if (was !== undefined)
+      story.wrong('3 shut', `${name} left ${Math.round((when - was.since) / 1000)} s after ${who.name} had shut the account`, `shut ${id}`);
   }
   /** No day lets more go than it has room for, and what it says is left is what is left. */
   async today(who: Somebody): Promise<void> {

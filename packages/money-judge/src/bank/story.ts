@@ -13,6 +13,7 @@ import {
   type Moved,
   type Passed,
   type Payee,
+  type Shown,
   type Status,
   type Till,
   type Visit,
@@ -505,9 +506,42 @@ export class Story implements Listens {
     for (const row of Array.isArray(rows) ? rows.filter(isRecord) : []) {
       const bill = who.bills.find((one) => one.id === row['id']);
       if (bill !== undefined && typeof row['stage'] === 'string') this.hearsStage(bill, row['stage']);
-      else if (bill === undefined && !who.wires.some((one) => one.id === row['id']))
-        this.wrong('5 private', `${who.name} reads a bill that isn't theirs`, String(row['id']));
+      const one = bill ?? who.wires.find(({ id }) => id === row['id']);
+      if (one === undefined) this.wrong('5 private', `${who.name} reads a bill that isn't theirs`, String(row['id']));
+      else one.shown = Story.waits(row);
     }
+  }
+  private static waits({ name, amount, dueAt, pause }: Readonly<Record<string, unknown>>): Shown | null {
+    const isDone = typeof pause === 'string' && /^\d+$/.test(pause);
+    return isDone && typeof name === 'string' && typeof amount === 'string' && typeof dueAt === 'string'
+      ? { name, amount, dueAt, pause }
+      : null;
+  }
+  /** It still lay there while everything was shut. Now they look at it: it goes at once, or it comes back. */
+  async reviews(one: Dated | Wire, action: 'resume' | 'release'): Promise<Answer | null> {
+    const { shown, owner } = one;
+    if (shown === null || shown === undefined) return null;
+    const from = Date.now();
+    const said = await this.app(owner, 'payYourself.bill', {
+      action,
+      id: one.id,
+      ...shown,
+      ...('payee' in one && action === 'resume' ? { account: one.payee.id } : {}),
+    });
+    if (action === 'release' && Story.took(said) !== false) one.wantsOff = true;
+    if (action === 'resume' && said?.status === 200 && owner.isShut(from, Date.now()))
+      this.wrong('3 shut', `${one.name} went when they looked at it, while the account was shut`, one.id);
+    const stage = at(said?.data, 'stage');
+    if ('due' in one && typeof stage === 'string') this.hearsStage(one, stage);
+    if (said?.status === 200) one.shown = null;
+    return said;
+  }
+  /** Somebody looks at it, or presses both on two devices at once. Only one of the two can have its way. */
+  async looksAt(one: Dated | Wire): Promise<void> {
+    const says = this.dice.one(['resume', 'resume', 'release', 'both', 'twice'] as const);
+    if (says === 'resume' || says === 'release') return void (await this.reviews(one, says));
+    const [first, second] = await Promise.all([this.reviews(one, 'resume'), this.reviews(one, says === 'both' ? 'release' : 'resume')]);
+    if (says === 'both' && first?.status === 200 && second?.status === 200) this.wrong('2 once', `${one.name} goes and comes back`, one.id);
   }
   /** What the bank says of the bill now. What was paid stays paid, and what was called off never goes. */
   hearsStage(bill: Dated, stage: string): void {

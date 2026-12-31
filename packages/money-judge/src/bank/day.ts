@@ -261,6 +261,27 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
       },
     },
     { weight: 4, does: async () => story.shuts(story.who()) },
+    {
+      weight: 6,
+      does: async () => {
+        const open = story.people.flatMap((one) => [...one.bills, ...one.wires].filter((some) => some.shown));
+        if (open.length > 0) await story.looksAt(dice.one(open));
+      },
+    },
+    // In the middle of whatever else goes on.
+    {
+      weight: 5,
+      does: async () => {
+        const who = story.who();
+        const does = dice.one([
+          () => story.spends(who, nearly(who, 8_000)),
+          () => passes(),
+          () => wires(),
+          async () => void (await dayComes()),
+        ]);
+        await Promise.all([does(), pause(dice.whole(0, 400)).then(() => story.shuts(who))]);
+      },
+    },
   ];
   /** Something really happens: whatever isn't possible yet is another one. */
   const act = async (): Promise<void> => {
@@ -353,10 +374,6 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
   };
 }
 
-/** What was due while its owner had shut everything waits for them to look at it. */
-const wasShut = (story: Story, who: Somebody, when: number): boolean =>
-  (story.at.identity.times.get(who.id) ?? []).some(({ since, until }) => since <= when && (until === null || when < until));
-
 /** Every transfer to another bank comes to its end, and the other bank has each of them once or not at all. */
 async function outside(
   story: Story,
@@ -371,29 +388,28 @@ async function outside(
       if (wire.stage === null) await story.listsWires(who);
       const isAhead = wire.firstMs > Date.now();
       if (['cancelled', 'refused'].includes(wire.stage ?? '') || (isAhead && !wire.wantsOff)) continue;
-      if (wasShut(story, who, wire.firstMs) && !GONE.includes(wire.stage)) {
-        await story.stopsWire(wire);
-        continue;
-      }
       // One that waits does so for money, or for a day that has room for it. And of one that arrived the bank asks again only after a while.
       if (wire.stage === 'waiting') await story.funds(who, wire.cents);
-      // The bank needs some seconds after each night until it has asked over there.
+      // The bank needs up to a quarter of a minute after each start until it has asked over there.
+      const how = story.dice.one(['resume', 'release'] as const);
       let since = 0;
       await until(
         `${wire.name} is ${wire.stage} and comes to no end`,
         async () => {
-          if (Date.now() - since > 6_000 && (wire.stage === 'waiting' || wire.stage === 'arrived')) {
+          if (Date.now() - since > 20_000 && (wire.stage === 'waiting' || wire.stage === 'arrived')) {
             await night();
             await story.keeps();
             since = Date.now();
           }
-          if (wire.stage === 'reserved' || wire.stage === 'waiting') await story.tellsWire(wire);
+          await story.listsBills(who);
+          if (wire.shown) await story.reviews(wire, how);
+          else if (wire.stage === 'reserved' || wire.stage === 'waiting') await story.tellsWire(wire);
           // Days go by on the other side, and the bank asks there again.
           if (GONE.includes(wire.stage)) await rail.tell({ advance: 4 * DAY_MS });
           await story.listsWires(who);
           return wire.stage === ENDS[wire.payee.token] || wire.stage === 'cancelled';
         },
-        60_000,
+        110_000,
       );
     }
   const rows = await story.at.statement();
@@ -472,13 +488,20 @@ async function settles(
   for (const who of story.people)
     for (const bill of who.bills)
       if (bill.took === true && bill.stage !== 'paid' && bill.stage !== 'cancelled') {
-        const isDue = Date.parse(bill.due) <= Date.now() && !wasShut(story, who, Date.parse(bill.due));
+        const isDue = Date.parse(bill.due) <= Date.now();
         await story.tellsBill(bill, bill.wantsOff ? 'cancel' : 'reserve');
-        if (bill.stage === 'reserved' && isDue && !bill.wantsOff)
+        await story.listsBills(who);
+        const how = story.dice.one(['resume', 'release'] as const);
+        if (bill.shown || (bill.stage === 'reserved' && isDue && !bill.wantsOff))
           await until(
-            `${bill.name} is not paid on its day`,
-            async () => (await story.tellsBill(bill, 'reserve'), bill.stage === 'paid' || bill.stage === 'cancelled'),
-            6_000,
+            `${bill.name} is ${bill.shown ? 'open after they looked at it' : 'not paid on its day'}`,
+            async () => {
+              if (bill.shown) await story.reviews(bill, how);
+              else await story.tellsBill(bill, bill.wantsOff ? 'cancel' : 'reserve');
+              await story.listsBills(who);
+              return bill.stage === 'paid' || bill.stage === 'cancelled';
+            },
+            20_000,
           );
       }
   await look.all();
