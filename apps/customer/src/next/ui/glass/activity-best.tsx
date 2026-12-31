@@ -252,10 +252,8 @@ export function Lead({
     // figures of the last visit say so once, by the time in the headline's name, and not each by itself
     label = left.length ? ' counted' : '',
     parts = !!sums && closedParts(sums),
-    figure = sums && missing ? knownSubtotal(sums) : sums?.made,
-    [whole, cents] = (
-      figure === undefined ? gap : figure === null ? 'Not known' : missing ? booked(figure, true) : cash(figure, true)
-    ).split('.');
+    subtotal = sums && missing ? knownSubtotal(sums) : null,
+    [whole, cents] = (!sums ? gap : !missing ? cash(sums.made, true) : subtotal === null ? 'Not known' : booked(subtotal, true)).split('.');
   const fact = (n: string, v: ReactNode, more?: ReactNode): JSX.Element => (
     <div>
       <span>{n}</span>
@@ -267,7 +265,7 @@ export function Lead({
     <Pane className="a-lead" label="Your trades and fees">
       <div className="a-made">
         <h2>{missing ? `Known subtotal · ${name}` : name}</h2>
-        <strong className={tone(figure)}>
+        <strong className={tone(missing ? subtotal : sums?.made)}>
           {whole}
           {cents ? <i>{`.${cents}`}</i> : null}
         </strong>

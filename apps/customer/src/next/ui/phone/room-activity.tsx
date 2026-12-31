@@ -112,6 +112,7 @@ export function ActivityRoom(): JSX.Element {
     known = feesMissing ? madeIn(seen) : null,
     figure = known ? knownSubtotal(known) : one ? one.cents : all,
     from = seen[0]?.at ?? Infinity,
+    heading = feesMissing ? 'Known subtotal' : 'Your trades and fees',
     history = tradeHistory(drawn),
     inView = (at: number) => at >= from && (!one || new Date(at).toDateString() === new Date(one.at).toDateString()),
     missing = !!untold?.some((x) => inView(x.at)),
@@ -132,13 +133,13 @@ export function ActivityRoom(): JSX.Element {
     <div className="activity">
       <Lead
         label={
-          feesMissing
-            ? `Known subtotal · ${one ? dayName(one.at) : 'last 30 days'}`
-            : one
-              ? dayName(one.at)
-              : days?.length
-                ? `Your trades and fees since ${dateWords(days[0]!.at, { day: 'numeric', month: 'long' })}${until ? `, until ${until}` : ''}`
-                : 'Your trades and fees'
+          one
+            ? feesMissing
+              ? `Known subtotal · ${dayName(one.at)}`
+              : dayName(one.at)
+            : days?.length
+              ? `${heading} since ${dateWords(from, { day: 'numeric', month: 'long' })}${until ? `, until ${until}` : ''}`
+              : heading
         }
         figure={
           figure === null ? (
