@@ -159,9 +159,13 @@ describe('money that comes back for a payment', () => {
     const [before, after] = [at('100', '500'), at('400', '200')];
     expect([both('100', before), both('400', before), both('400', after), both('100', after)]).toEqual([600, 600, 600, 300]);
     // Read before it came back, the wallet's figure lacks it. A later answer of the savings says how much, and an earlier one nothing.
-    const [then, later] = ['2026-12-31T10:00:00.000Z', { ...after, asOf: { block: '2', at: '2026-12-31T10:00:04.000Z' } }];
+    const [then, late] = ['2026-12-31T10:00:00.000Z', '2026-12-31T10:00:04.000Z'],
+      later: Overview & { asOf: { block: string; at: string } } = { ...after, asOf: { block: '2', at: late }, freeAt: undefined };
     const rise = (one: Overview | null, free: string | null, freeAt: string | null) => savings.cameSince(one, { free, freeAt });
     expect(rise(later, '100', then)).toBe('300');
+    // Its own figure of the wallet can be of a later moment than the rest, and that moment counts.
+    expect(rise({ ...later, asOf: { block: '1', at: then }, freeAt: late }, '100', then)).toBe('300');
+    expect(rise({ ...later, freeAt: then }, '100', then)).toBe('0');
     expect([
       rise(later, '100', later.asOf.at),
       rise({ ...later, asOf: { block: '1', at: '2026-12-31T09:59:58.000Z' } }, '100', then),

@@ -37,6 +37,11 @@ const lost = (one: No): boolean => one.reason === 'uncertain' || one.reason === 
 export const refusalOf = (one: No): Refused =>
   no(one.code ?? `next.${one.reason}`, one.code?.startsWith('savings.') ? said(one.message, AWAY) : AWAY);
 
+/** What the wallet's own service says is free there, and of which moment. */
+interface Read {
+  readonly free?: Dec | null;
+  readonly freeAt?: string | null;
+}
 export function asksSavings(deps: SavingsDeps) {
   const wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const call = <T>(schema: ZodType<T>, path: string, body?: unknown, signal?: AbortSignal): Promise<ApiResult<T>> =>
@@ -94,18 +99,31 @@ export function asksSavings(deps: SavingsDeps) {
     const leaving = sumOf(moves.flatMap((one) => (one.way === 'out' && one.state === 'sending' ? [dec(one.amount)!] : [])));
     return leaving <= sub(dec(savings.worth)!, dec(savings.canLeaveNow)!) ? leaving : ZERO;
   }
-  /** Of that, what no other payment needs. */
-  function spare(one: Overview): Scaled {
-    const [coming, others] = [comingOut(one), dec(one.spokenFor)];
-    return others !== null && coming > others ? sub(coming, others) : ZERO;
+  /**
+   * Of that, what the wallet surely doesn't hold yet. The service reads the wallet a moment later than the moves, so one that still stands as on its way can
+   * lie there already. Null: nobody can say.
+   */
+  function notHere(one: Overview): Scaled | null {
+    const [leaving, coming] = [comingOut(one), one.coming === undefined ? comingOut(one) : dec(one.coming)];
+    return coming === null ? null : coming < leaving ? coming : leaving;
+  }
+  /**
+   * Of that, what no other payment needs, for a line that nobody confirms. A wallet that was read later and has less may have had it and paid it on: nothing
+   * is counted until the savings are read again. Nor is it while the service doesn't say it.
+   */
+  function spare(one: Overview, { free: mine, freeAt: read }: Read): Scaled {
+    const [coming, others, free, has] = [one.coming == null ? null : notHere(one), dec(one.spokenFor), dec(one.free), dec(mine ?? null)];
+    if (coming === null || others === null || free === null || has === null || coming <= others) return ZERO;
+    const isLater = !read || Date.parse(read) > Date.parse(one.freeAt ?? one.asOf?.at ?? '');
+    return isLater && has < free ? ZERO : sub(coming, others);
   }
   /**
    * What came into the wallet after its own service read it, by a savings answer of a later moment: "0" where that isn't later. Without it, money that has just
    * come out of savings would be missing on both sides until the wallet is read again.
    */
-  function cameSince(one: Overview | null, { free, freeAt }: { readonly free?: Dec | null; readonly freeAt?: string | null }): Dec {
+  function cameSince(one: Overview | null, { free, freeAt }: Read): Dec {
     const [now, then] = [dec(one?.free ?? null), dec(free ?? null)];
-    if (!one?.asOf || now === null || then === null || !freeAt || Date.parse(one.asOf.at) <= Date.parse(freeAt)) return '0';
+    if (!one?.asOf || now === null || then === null || !freeAt || Date.parse(one.freeAt ?? one.asOf.at) <= Date.parse(freeAt)) return '0';
     return now > then ? str(sub(now, then)) : '0';
   }
   /** What each payment asked for lately. The service counts it among what other payments still need, and for the payment itself it isn't one of them. */
@@ -140,5 +158,5 @@ export function asksSavings(deps: SavingsDeps) {
       ? no('next.savings_slow', 'Your money is still on its way out of your savings. Nothing was paid. Try again in a moment.')
       : no('next.savings_short', 'Your savings couldn’t pay it out just now. Nothing was paid, and nothing is lost. Try again.');
   }
-  return { call, sure, ask, reading, said, again, canCome, comingOut, spare, cameSince, bring, needOf };
+  return { call, sure, ask, reading, said, again, canCome, comingOut, notHere, spare, cameSince, bring, needOf };
 }
