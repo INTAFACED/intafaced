@@ -1,4 +1,6 @@
-await page.route('**/api/people-pay/v1/overview*', r => r.fulfill({status:503, contentType:'application/json', body:'{"code":"down","message":"down"}'}));
-for (const s of [30, 60]) { await page.waitForTimeout(s*1000); await page.clock?.runFor?.(0).catch(()=>{}); const b=await page.locator('body').innerText(); print('after', s, b.slice(b.indexOf('You can'), b.indexOf('You can')+260)); }
-await t.snap('pay-stale');
-await page.unroute('**/api/people-pay/v1/overview*');
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(8000);
+print(await t.long('BTC', 1000, { stop: false, leverage: 1 }));
+await page.waitForTimeout(5000);
+await t.go('/money'); await page.waitForTimeout(12000);
+await t.snap('money-with-trade');
+const b=await page.locator('body').innerText(); print(b.slice(0,1200));
