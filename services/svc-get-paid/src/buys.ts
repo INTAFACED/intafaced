@@ -12,7 +12,18 @@ import { signedBy } from './network.js';
 import { madeBefore } from './offers.js';
 import { walletOf, type Buyer, type Who } from './people.js';
 import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
-import { caseOf, isNearEnd, termsOf, toSignOf, wholes, type MemberRow, type OfferRow, type PaymentRow, type Whole } from './rows.js';
+import {
+  caseOf,
+  isNearEnd,
+  isUnsigned,
+  termsOf,
+  toSignOf,
+  wholes,
+  type MemberRow,
+  type OfferRow,
+  type PaymentRow,
+  type Whole,
+} from './rows.js';
 import { purchaseOf, shutOf } from './views.js';
 
 const notFound = () => new Refusal('get_paid.not_found', 'There is nothing here.');
@@ -141,6 +152,8 @@ async function notTwice(app: App, tx: Db, { offer, wallet, but }: { offer: Offer
     tx,
     tx`m.offer_id = ${offer.id} AND m.wallet = ${wallet} AND m.buyer IS NOT NULL AND m.id::text <> ${but ?? ''}`,
   )) {
+    // Whoever was brought is in before they sign, and may open their link as often as they like.
+    if (isUnsigned(w)) continue;
     const { state } = judge(caseOf(w, seenNow(app).time));
     if (offer.kind === 'member' ? state !== 'over' && state !== 'to_sign' : state === 'going')
       throw new Refusal(

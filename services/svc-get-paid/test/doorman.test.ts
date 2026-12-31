@@ -123,6 +123,23 @@ describe('at the door', () => {
     expect(await w.balance(other)).toBe(usd(500));
   });
 
+  it('a made-up leader stands ready, and whoever tries it is in and charged beside others', async () => {
+    const zoe = await w.person('zoe');
+    const { example, practice } = await until('the leader to be there', () => morning(zoe), { good: (m) => m.example !== null });
+    expect(practice).toBe(true);
+    const code = example ?? '';
+    const page = await w.ok(null, call.PAGE_READ, { params: { code } });
+    expect([page.shut, page.every, page.group?.ready]).toEqual([null, 'minute', true]);
+    const sam = await w.stranger(500);
+    const id = await w.buy(sam, code);
+    const door = (await w.read(sam, id)).seat?.door ?? '';
+    await w.join(sam, id);
+    await w.until('them to be in and charged', sam, id, (p) => p.seat?.state === 'in' && p.payments[0]?.state === 'arrived');
+    await until('others to come', () => w.chat(sam.browser, door, 'look'), {
+      good: (c) => c.people.filter((p) => p.is === 'member').length > 2,
+    });
+  });
+
   it('a channel works as a group does', async () => {
     const maya = await w.person('maya');
     const waits = await w.ok(maya, call.GROUPS_CREATE, { body: { id: randomUUID(), chat: 'telegram' } });

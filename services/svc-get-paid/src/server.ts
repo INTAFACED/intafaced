@@ -9,6 +9,7 @@ import type { ChatAdapter } from './chat/types.js';
 import { openDatabase } from './db.js';
 import { Doorman } from './doorman.js';
 import type { Settings } from './env.js';
+import { Example } from './example.js';
 import { Network } from './network.js';
 import { Directory, People, whoReader } from './people.js';
 import { Practice } from './practice.js';
@@ -66,7 +67,8 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     sends: relayer === null ? null : ('on' as const),
   };
   const app: App = Object.assign(parts, { people: new People(parts) });
-  registerRoutes(server, app);
+  const example = new Example(app);
+  registerRoutes(server, app, example);
   const alive = { status: 'ok', service: env.SERVICE_NAME };
   server.get('/health', () => alive);
   // The front door asks this one, and offers this part only while it says yes.
@@ -84,9 +86,10 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     start: () => {
       watch.start();
       doorman.start();
+      example.start();
     },
     close: async () => {
-      await Promise.all([watch.stop(), doorman.stop()]);
+      await Promise.all([watch.stop(), doorman.stop(), example.stop()]);
       await server.close();
       await app.sql.end({ timeout: 5 });
     },

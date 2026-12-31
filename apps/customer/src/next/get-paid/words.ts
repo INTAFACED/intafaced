@@ -64,7 +64,9 @@ export function standing(p: Purchase): string {
     case 'going':
       return `${sum(p.amount)} is on its way to ${who(p.leader.handle)}.`;
     case 'on':
-      return p.kind === 'member' ? `You’re a member. Paid until ${until}.` : `Paid. ${who(p.leader.handle)} has it.`;
+      return p.kind === 'member'
+        ? `You’re a member. Paid until ${until}.`
+        : `${p.leader.handle === null ? 'The seller' : who(p.leader.handle)} has it.`;
     case 'short': {
       const out = p.outAt === null ? '' : ` You stay in until ${when(p.outAt, every)}.`;
       return `This ${every ?? 'month'} isn’t paid yet.${out}`;

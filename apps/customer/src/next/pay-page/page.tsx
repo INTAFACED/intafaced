@@ -44,7 +44,7 @@ export function PayPage(): JSX.Element {
                 <Buy p={p} page={page} was={bought} />
               )}
             </Pane>
-            <Steps page={page} bought={member ? bought : null} />
+            {page.shut !== null && bought === null ? null : <Steps page={page} bought={member ? bought : null} />}
           </main>
         )}
       </div>
@@ -87,7 +87,7 @@ function What({ page, bought }: { page: Sold; bought: Purchase | null }): JSX.El
             {invoice.lines.map((l, i) => (
               <tr key={`${i} ${l.words}`}>
                 <td>{l.words}</td>
-                <td>{l.count === 1 ? '' : `${l.count} × ${sum(l.each)}`}</td>
+                <td>{l.count === 1 ? sum(l.each) : `${l.count} × ${sum(l.each)}`}</td>
               </tr>
             ))}
           </tbody>
