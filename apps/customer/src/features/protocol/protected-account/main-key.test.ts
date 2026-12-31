@@ -62,6 +62,13 @@ describe('making a main key', () => {
     expect(await makeMainKey(addressOfKey)).toEqual({ ok: false, failure: 'unsupported' });
     expect(old.asked).toHaveLength(1);
   });
+  // Catches: "This device can’t hold a main key" for somebody who took the passkey of their wallet out of the list their device showed.
+  it('knows that another passkey was taken, not that the device can’t do it', async () => {
+    const phone = passkeyDevice({ prf: false });
+    phone.use();
+    await makeMainKey(addressOfKey);
+    expect(await findMainKey(addressOfKey)).toEqual({ ok: false, failure: 'another passkey' });
+  });
 
   it('says that a passkey can be copied to other devices', async () => {
     passkeyDevice({ copied: true }).use();

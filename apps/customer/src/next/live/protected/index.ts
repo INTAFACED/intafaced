@@ -102,7 +102,7 @@ const input = ({ chainId, account, newKey, overrules, until }: Request) => ({
   overrules,
   deadline: until,
 });
-/** So much more than the one thing costs is given to the main key, so that it can still stop something when no wallet is left to pay for it. */
+/** So much is left with the main key after the one thing is paid, so that it can still stop something when no wallet is left to pay for it. */
 const SPARE = 4n;
 /** A stop takes about twice what a sign of life takes, which is what is asked, because during a claim the network may refuse the stop. Two of them. */
 const STOPS = 4n;
@@ -676,8 +676,10 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   /** What the main key gets for the fee. With too little it needs that first. With enough for this one it is filled up after it, and never waited for. */
   const giftOf = ({ has: now, costs }: Good): { readonly much: bigint; readonly first: boolean } => {
     const [got, one] = [BigInt(now), BigInt(costs)],
-      first = got < one;
-    return { much: first || (got < one * SPARE && gives()) ? one * SPARE - got : 0n, first };
+      first = got < one,
+      // This one is paid out of it too. Filled up only to what is to be left, it would be short again the moment it signed.
+      full = one * (SPARE + 1n);
+    return { much: first || (got < full && gives()) ? full - got : 0n, first };
   };
   /** Worked out here. What our service says it costs isn't what is signed. */
   const feeOf = ({ gas, maxFeePerGas }: Good): bigint => BigInt(gas) * BigInt(maxFeePerGas);
@@ -1619,7 +1621,10 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         return refuse(
           out.status === 'rejected'
             ? no('next.wallet_rejected', 'You turned it down in your wallet. Nothing was signed.')
-            : no('next.wallet_failed', 'Your wallet didn’t sign it. Try again.'),
+            : no(
+                'next.wallet_failed',
+                out.status === 'failed' && out.reason === 'not_connected' ? out.message : 'Your wallet didn’t sign it. Try again.',
+              ),
         );
       if (userId.read() !== user) return refuse(OTHER);
       const kept = await api().vouch({ ...asks, signer, signature: out.signature });

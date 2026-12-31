@@ -179,11 +179,14 @@ export interface Begins {
   readonly dollarsADay: Dec;
   readonly friends: number;
   readonly people: readonly Someone[];
+  /** Who was to get it. Never filled in: whoever had the key could have named them. Only said, so that nobody misses them later. */
+  readonly heir?: Someone | null;
 }
 export const startFrom = (account: Account, { dollar }: Offer): Begins => ({
   dollarsADay: account.coins.find((one) => one.asset === dollar)?.aDay ?? '500',
   friends: account.guardians.length || 5,
   people: account.guardians,
+  heir: account.heir?.who ?? null,
 });
 /** The key, who brings you back, and the one press. `take`: the same after a claim, when all is set anew. */
 export function Setting({
@@ -278,6 +281,11 @@ export function Setting({
           <p className="y-say">
             {heir[0].name ?? 'They'} can ask for it once your main key was silent for {long(offer.waits.silence)}, and get it{' '}
             {long(offer.waits.notice)} later. One press from you ends that.
+          </p>
+        ) : take && start.heir ? (
+          <p className="y-say">
+            It was {start.heir.name ? `${start.heir.name}, ` : ''}
+            {short(start.heir.address)}. Name them again if it still is.
           </p>
         ) : null}
       </div>
