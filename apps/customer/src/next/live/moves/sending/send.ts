@@ -439,7 +439,7 @@ export function createSending(deps: SendingDeps) {
   function payTo(draft: ToSomebody): MoneyPreview {
     const purses = glance.purses();
     if ('why' in purses) return stopped('account', purses.why);
-    const purse = purseFor(purses, draft.asset, draft.amount);
+    const purse = purseFor(purses, draft.asset, draft.amount, draft.network);
     if (!purse) return stopped('asset', noPurse(purses, draft.asset));
     const rows = walletRows(acting().owner);
     if (isRefusal(rows)) return stopped('account', rows.words);
@@ -764,7 +764,7 @@ export function createSending(deps: SendingDeps) {
   async function reviewTo(draft: ToSomebody, owner: string, rows: readonly Entry[], to: string): Promise<Looked | Refusal> {
     const purses = await deps.purses(owner);
     if (isRefusal(purses)) return purses;
-    const purse = purseFor(purses, draft.asset, draft.amount);
+    const purse = purseFor(purses, draft.asset, draft.amount, draft.network);
     if (!purse) return no('next.stopped', noPurse(purses, draft.asset));
     const { chainId, network, token, decimals, coin } = purse;
     if (purses.some((one) => one.token !== null && low(one.token) === to))

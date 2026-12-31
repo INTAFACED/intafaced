@@ -37,6 +37,7 @@ export function protectedLater(part: Later<Protected>, may: Store<boolean>): Pro
     findKey: () => work((now) => now.findKey()),
     review: (order) => work((now) => now.review(order)),
     send: (reviewed, step) => outcome((now) => now.send(reviewed, step)),
+    fill: () => work((now) => now.fill()),
     takesIn: (account) => work((now) => now.takesIn(account)),
     follow: (address) => work((now) => now.follow(address)),
     warn: (address) => work((now) => now.warn(address)),

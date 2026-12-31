@@ -35,7 +35,7 @@ import { registerTestGiftDoor } from './test-gift/door.js';
 import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid-signatures.js';
 import { relayCapFromSetting } from './pq-account/relay-cap.js';
 import { PostgresRelaySendStore } from './pq-account/relay-cap.pg.js';
-import { practiceFees, practiceFromSetting } from './keeper/practice.js';
+import { practiceDollars, practiceFees, practiceFromSetting } from './keeper/practice.js';
 import { keeperPlaces, keepersFromSetting } from './keeper/where.js';
 import { ProtectedAccountWarnings, watchedChain } from './keeper/warnings.js';
 import { postgresFollowStore } from './keeper/warnings.pg.js';
@@ -194,14 +194,15 @@ const loadNetworks = () => loadNetworkRegistry(networksRegistryPath);
 const venueConnectionStore = new PostgresVenueConnectionStore(db.sql);
 const embeddedWalletStore = new PostgresEmbeddedWalletStore(db.sql);
 const secondWallets = shortcuts.testWalletWithoutPasskey ? postgresSecondWallets(db.sql) : null;
+const madeWallets = async (userId: string): Promise<string[]> =>
+  (await Promise.all([embeddedWalletStore.find(userId), secondWallets?.find(userId)])).flatMap((one) => (one ? [one.address] : []));
 /** The fee is paid where the contract stands, whatever other networks this service reads. */
 const practiceNode = keeperNodeOf([...keepers.keys()][0] ?? env.PROTOCOL_CHAIN_ID) ?? env.PROTOCOL_RPC_URL;
 const keeperPractice = practiceFromSetting(env.PROTOCOL_ACCOUNT_KEEPER_PRACTICE, practiceNode)
-  ? practiceFees({
-      node: practiceNode,
-      walletsOf: async (userId) =>
-        (await Promise.all([embeddedWalletStore.find(userId), secondWallets?.find(userId)])).flatMap((one) => (one ? [one.address] : [])),
-    })
+  ? {
+      fees: practiceFees({ node: practiceNode, walletsOf: madeWallets }),
+      dollars: practiceDollars({ node: practiceNode, places: protectedAccountPlaces, walletsOf: madeWallets }),
+    }
   : null;
 const venueWalletDeps = {
   chainId: () => env.PROTOCOL_VENUE_CHAIN_ID ?? env.PROTOCOL_CHAIN_ID,
@@ -257,7 +258,10 @@ export const appRouter = createProtocolRouter({
     ...(keeperPractice
       ? {
           opened: (userId) =>
-            void keeperPractice(userId).catch((err: unknown) => app.log.warn({ err }, 'protected account practice: no coins for the fee')),
+            void keeperPractice
+              .fees(userId)
+              .catch((err: unknown) => app.log.warn({ err }, 'protected account practice: no coins for the fee')),
+          fill: keeperPractice.dollars,
         }
       : {}),
   },
