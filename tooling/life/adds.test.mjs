@@ -129,10 +129,13 @@ test('what left one keeper and isn’t at the next is on its way, and nothing el
 test('every payment that left the wallet has one receipt, and counts once against the day', () => {
   const { left } = adds(good(), life);
   assert.deepEqual(
-    left.map((x) => said(x.amount)),
-    ['25.00'],
+    left.map((x) => [said(x.amount), x.home]),
+    [
+      ['500.00', true],
+      ['25.00', false],
+    ],
   );
-  const its = { amount: '25', state: 'final', isRefund: false, fact: { id: `84532:${left[0].tx}:0`, amount: '25' } };
+  const its = { amount: '25', state: 'final', isRefund: false, fact: { id: `84532:${left[1].tx}:0`, amount: '25' } };
   const waits = { amount: '5', state: 'later', isRefund: false, fact: null };
   const over = { amount: '9', state: 'released', isRefund: false, fact: null };
   assert.deepEqual(unpromised([its, waits, over], { used: '30' }, left), []);
@@ -141,6 +144,13 @@ test('every payment that left the wallet has one receipt, and counts once agains
   assert.match(unpromised([{ ...its, fact: { ...its.fact, amount: '24' } }], { used: '24' }, left)[0], /its receipt says 24$/);
   assert.match(unpromised([its], { used: '25' }, [])[0], /never left the wallet$/);
   assert.match(unpromised([its], { used: '50' }, left)[0], /^50 counts against the day, and 25.00 was agreed to$/);
+});
+test('what goes to their own savings may have a receipt, and doesn’t count against the day', () => {
+  const left = [{ tx: '0xa', log: 1, amount: cents('1400'), home: true }];
+  const into = { room: 'savings', amount: '1400', state: 'final', isRefund: false, fact: { id: '84532:0xa:1', amount: '1400' } };
+  assert.deepEqual(unpromised([into], { used: '0' }, left), []);
+  assert.match(unpromised([into], { used: '1400' }, left)[0], /^1400 counts against the day, and 0.00 was agreed to$/);
+  assert.match(unpromised([into, into], { used: '0' }, left)[0], /has 2 receipts$/);
 });
 test('an amount is exact or refused', () => {
   assert.equal(cents('48.575925'), 48_575_925n);
