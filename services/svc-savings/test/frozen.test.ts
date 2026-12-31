@@ -53,7 +53,7 @@ it('asks a last time right before it goes out', async () => {
   expect(await w.has(ben)).toBe(usd(600));
   expect(await w.runs(ben, 'in')).toBe(1);
   // What had been promised for it is free again once no block can bring it any more, for whatever they pay themselves.
-  await w.wait(200n);
+  await w.chain.wait(200n);
   await w.chain.finish();
   await until('what was promised to be free again', () => w.free(ben), { good: (free) => free >= usd(600) });
   expect(await w.promise(ben, '600')).not.toBeNull();
