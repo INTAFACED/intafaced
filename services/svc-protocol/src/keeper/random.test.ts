@@ -219,6 +219,7 @@ class Story {
       open: () => keeperClient(SERVICE_NODE),
       since: (chainId, account) => this.store.since(chainId, account),
       whileFrozen: { heldFor: async () => null },
+      whichWallet: { against: async () => null },
       sends: memorySendNotes(),
       vouches: this.vouches,
     });
