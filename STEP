@@ -1,6 +1,4 @@
-await page.setViewportSize({width:1440,height:900}); await page.waitForTimeout(3000);
-const st=await globalThis.botAsk(page,{tool:'status'});
-const h=await globalThis.botAsk(page,{tool:'test',market:'SOL',interval:'1m',days:2,rule:'sma_above_hold',fast:2,slow:3,money:'500',order:'50',stopPercent:'5'});
-await page.waitForTimeout(8000); await t.snap('ai-test');
+await page.getByRole('button',{name:'Test the first day'}).click(); await page.waitForTimeout(15000); await t.snap('ai-tested');
 const s=await page.evaluate(()=>document.body.innerText);
-return JSON.stringify({ok:h.ok,reason:h.reason})+'\n'+s.slice(s.indexOf('Activity'),s.indexOf('Activity')+900)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(-400);
+const h=await globalThis.botAsk(page,{tool:'status'});
+return s.slice(s.indexOf('Activity'),s.indexOf('Activity')+1100)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(-400)+'\nstatus '+JSON.stringify(h).slice(0,700);
