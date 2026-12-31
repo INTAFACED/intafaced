@@ -111,6 +111,11 @@ export interface Out {
   /** `Store.others` as it left: another person's desks have no place for it. */
   whose: number;
 }
+/** What opens a window of its own comes with it. By the time somebody presses it is here, so the window opens in the press itself. */
+export function withWindows(s: Store, does: (it: typeof import('./between-tabs.ts')) => void): void {
+  if (tabs) does(tabs);
+  else withTabs().then(does, () => s.tell('The window didn’t open. Try again.'));
+}
 const val = (k: Known<unknown>): unknown => ('value' in k ? k.value : undefined);
 
 export const boxOf = (n: Now, id: Id): Box | undefined => (id[0] === '@' ? n.away[id.slice(1)] : n.desk.boxes[id]);
