@@ -1,25 +1,9 @@
-const L = t.page;
-await t.ctx.grantPermissions(['clipboard-read','clipboard-write']);
-await L.getByRole('button',{name:/Their link|Copy it by hand|Copied/}).nth(0).click(); await L.waitForTimeout(800);
-const u = new URL(await L.evaluate(()=>navigator.clipboard.readText()));
-const origin = new URL(L.url()).origin;
-const ctx = await t.browser.newContext({viewport:{width:1280,height:800}, ignoreHTTPSErrors:true, reducedMotion:'reduce'});
-const g = await ctx.newPage();
-const body = async () => { const x = await g.locator('body').innerText(); const i=x.indexOf('What happens'); return x.slice(0, i<0?1300:i+600); };
+const g = globalThis.ctxg?.pages()[0] ?? t.browser.contexts().flatMap(c=>c.pages()).find(p=>/\/pay\//.test(p.url()));
+print('guest page', !!g, t.browser.contexts().length);
+if (g) {
+const body = async () => { const x = await g.locator('body').innerText(); const i=x.indexOf('What happens'); return x.slice(0, i<0?1500:i); };
 const btns = async () => (await g.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,500);
-await g.goto(origin + u.pathname + u.search); await g.bringToFront(); await g.waitForTimeout(8000);
-await g.getByRole('button',{name:/Use a wallet made here/}).click({force:true}); await g.waitForTimeout(10000);
-print('WITH WALLET:', await body()); print('BUTTONS', await btns());
-globalThis.x=1;
-const h = g.getByRole('button',{name:/Hold to/});
-if (await h.count()) {
-  await h.first().scrollIntoViewIfNeeded({timeout:5000}).catch(()=>{});
-  const box = await h.first().boundingBox(); await g.mouse.move(box.x+box.width/2, box.y+box.height/2); await g.mouse.down(); await g.waitForTimeout(3000); await g.mouse.up(); await g.waitForTimeout(20000);
-  print('AFTER SIGN:', await body()); print('BUTTONS', await btns());
-  const stop = g.getByRole('button',{name:/^Stop/});
-  if (await stop.count()) {
-    await stop.first().click({force:true}); await g.waitForTimeout(3000); print('STOP ASKS:', await body()); print('BUTTONS', await btns());
-  }
+await g.bringToFront();
+await g.getByRole('button',{name:'Sign and join'}).click({force:true}); await g.waitForTimeout(25000);
+print('AFTER SIGN:', await body()); print('BUTTONS', await btns());
 }
-await L.bringToFront();
-globalThis.ctxg = ctx;
