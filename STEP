@@ -1,3 +1,5 @@
 const p = await open('phone'); 
-await p.page.getByRole('button',{name:/^Protect your money/}).click({timeout:8000}); await p.page.getByRole('button',{name:'Make my main key'}).click({timeout:10000}); await p.page.waitForTimeout(20000);
-return (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1200) + ' ### ' + (await p.page.getByRole('button').allInnerTexts()).join(' / ').slice(-400);
+const cdp = await p.ctx.newCDPSession(p.page); await cdp.send('WebAuthn.enable');
+try { await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}}); print('added'); } catch(e) { print(e.message) }
+await p.page.getByRole('button',{name:'Make my main key'}).click({timeout:8000}); await p.page.waitForTimeout(20000);
+return (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700);
