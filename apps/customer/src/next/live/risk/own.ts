@@ -130,6 +130,10 @@ export function sharedDollars(
   return has(rows) ? { total: rows.value.find(({ asset }) => asset === 'USDC')?.total ?? '0', at: rows.at } : null;
 }
 
+/** What is borrowed there. A practice exchange that lends nothing leaves it out. Null: it couldn't be read. */
+const owedThere = (rows: Answer<readonly Pick<VenueBalance, 'asset' | 'owed'>[]>): string | null =>
+  has(rows) ? (rows.value.find(({ asset }) => asset === 'USDC')?.owed ?? '0') : null;
+
 /**
  * Null while a part of it is on its way for the first time. Without the list of markets nothing can be judged either: an answer from an empty
  * one said "ETH isn’t a market I know" to somebody who holds ETH.
@@ -171,7 +175,7 @@ export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed'
     ours: new Set(orNull(ours) ?? []),
     // What lies with their ideas is counted and judged by its name (`live/also.ts`), so it is no account that nobody knows.
     subAccountsInUse: has(subs) && has(ideas) ? subs.value.filter((one) => !ideas.value.includes(one)).length : null,
-    ...untold(get(venueStatus).up?.venue.practice === true, listed.value),
+    ...untold(get(venueStatus).up?.venue.practice === true, listed.value, owedThere(money)),
     partTargets: get(venueStatus).up?.severalTargets === true,
     silent,
     closed,
@@ -218,7 +222,7 @@ export function lightReading(get: Get, { closed, silent, now }: Pick<Around, 'cl
     programs: [],
     ours: new Set(),
     subAccountsInUse: 0,
-    loans: '0',
+    loans: owedThere(money),
     onePot,
     partTargets: get(venueStatus).up?.severalTargets === true,
     full: [],
