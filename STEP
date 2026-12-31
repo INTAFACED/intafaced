@@ -1,15 +1,13 @@
-const names = async () => (await page.getByRole('button').filter({ visible: true }).allInnerTexts()).join(' | ').replace(/\n/g, ' ').slice(0, 900);
-const start = page.getByRole('button', { name: /^Let it trade/ }).first();
-await start.waitFor({ timeout: 40000 }).catch(() => {});
-print(await names());
-if (!(await start.count())) { print((await page.locator('main.lab').innerText()).slice(0, 1200)); }
-else {
-  await start.click();
-  await page.locator('form.alone-start').waitFor();
-  await page.waitForTimeout(2500);
-  print('before typing:', await page.locator('#alone-about-money').innerText(), '//', await page.locator('form.alone-start footer p').first().innerText());
-  await page.getByRole('textbox', { name: 'It gets' }).fill('100');
-  await page.waitForTimeout(500);
-  print('100 typed:', await page.locator('#alone-about-money').innerText());
-  await t.snap('start-form');
-}
+const url = page.url();
+t = await home('phone');
+const p = t.page;
+await p.goto(url); await p.waitForTimeout(3000);
+let start = p.getByRole('button', { name: /^Let it trade/ }).filter({ visible: true }).first();
+if (!(await start.count())) { print((await p.locator('body').innerText()).slice(0, 700)); const one = p.getByText(/Try 1|RSI/).filter({ visible: true }).first(); if (await one.count()) { await one.tap(); await p.waitForTimeout(2500); } }
+start = p.getByRole('button', { name: /^Let it trade/ }).filter({ visible: true }).first();
+await start.waitFor({ timeout: 15000 }); await start.tap();
+await p.locator('form.alone-start').waitFor(); await p.waitForTimeout(2500);
+await p.getByRole('textbox', { name: 'It gets' }).fill('100');
+print('phone:', await p.locator('#alone-about-money').innerText(), '//', await p.locator('form.alone-start footer p').first().innerText());
+await p.locator('#alone-about-money').scrollIntoViewIfNeeded(); await t.snap('start-form');
+await p.locator('form.alone-start footer').scrollIntoViewIfNeeded(); await t.snap('start-foot');
