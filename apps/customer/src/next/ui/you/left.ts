@@ -1,0 +1,263 @@
+/** What a freeze stopped, what still runs and why, what the person has to decide, and what waits. It adds nothing up and guesses nothing: what couldn't be read is named. */
+import type { Dec, Known } from '../../plug.ts';
+import type { AloneNow } from '../../plug/alone.ts';
+import type { Move } from '../../plug/money.ts';
+import type { PayAct, PayItem } from '../../plug/pay.ts';
+import type { PaydayEdit, PaydayPlan } from '../../plug/payday.ts';
+import type { BankHome } from '../../plug/rooms/bank.ts';
+import type { LeftStanding } from '../../plug/person.ts';
+import type { Room } from '../../base/house.ts';
+import { kindsOf, namedOf } from '../lab/alone/words.ts';
+import { EVERY, fullDay, short, sum, withOf } from '../pay/words.ts';
+import { div } from '../../base/dec.ts';
+
+/** How one that waits is stopped, with exactly what it is known by. */
+export type Stop =
+  | { readonly of: 'bill'; readonly edit: PaydayEdit }
+  | { readonly of: 'bank'; readonly plan: string }
+  | { readonly of: 'paid'; readonly item: string; readonly what: Extract<PayAct, 'stop' | 'take back'> };
+export interface LeftLine {
+  readonly id: string;
+  readonly name: string;
+  readonly more: string;
+  readonly face: 'out' | 'clock' | 'alarm';
+  /** Not there: it can't be stopped from here. */ readonly stop?: Stop;
+  /** Where somebody sees it or acts on it. */ readonly at: { readonly room: Room; readonly part?: string };
+}
+export interface Left {
+  /** What nobody can start any more, as far as it is offered here at all. */ readonly stopped: readonly string[];
+  /** It goes on by itself, and why. */ readonly runs: readonly LeftLine[];
+  /** Nothing happens with it until the person has said what. */ readonly decide: readonly LeftLine[];
+  /** It waits because of the freeze. */ readonly waits: readonly LeftLine[];
+  /** What nobody could read, so that a short list is never taken for all of it. */ readonly unread: readonly string[];
+  /** Something is still being read. */ readonly loading: boolean;
+}
+/** Each: undefined where this isn't offered, so nothing of it can be left. */
+export interface LeftFrom {
+  readonly card?: Known<readonly { id: string; to: string; amount: Dec; since: string }[]> | undefined;
+  readonly paid?: Known<readonly PayItem[]> | undefined;
+  readonly moves?: Known<readonly Move[]> | undefined;
+  readonly bills?: Known<PaydayPlan> | undefined;
+  readonly bank?: Known<Pick<BankHome, 'orders' | 'payees'>> | undefined;
+  readonly standing?: Known<LeftStanding> | undefined;
+  readonly alone?: Known<AloneNow> | undefined;
+}
+const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
+  card: 'your card purchases',
+  paid: 'your payments to people',
+  moves: 'your moves of money',
+  bills: 'your bills',
+  bank: 'your bank payments',
+  standing: 'your stops and orders at the exchange',
+  alone: 'what trades by itself',
+};
+const LEAVES = ['withdraw', 'move', 'send'];
+const [CARD, PAY, MONEY, HOME, LAB, ACTIVITY] = [
+  { room: 'more', part: 'card' },
+  { room: 'more', part: 'pay' },
+  { room: 'money' },
+  { room: 'home' },
+  { room: 'lab' },
+  { room: 'activity' },
+] as const satisfies readonly LeftLine['at'][];
+/** A bill that fell due while the account was frozen: from then on only the person says what becomes of it. */
+const isAsked = (pause: string | undefined): boolean => /^\d+$/.test(pause ?? '');
+
+export function leftOf(from: LeftFrom, frozen: boolean): Left {
+  const runs: LeftLine[] = [],
+    waits: LeftLine[] = [],
+    decide: LeftLine[] = [],
+    unread = new Set<string>(),
+    // A value that isn't fresh is shown, because what it names may still move, and it is named as unread as well.
+    of = <T>(one: Known<T> | undefined): T | null => (one && 'value' in one ? one.value : null);
+  for (const one of of(from.card) ?? [])
+    runs.push({
+      id: `card ${one.id}`,
+      face: 'out',
+      name: `${sum(one.amount)} at ${one.to}`,
+      more: 'Your card said yes already, so the shop can still take it.',
+      at: CARD,
+    });
+  for (const x of of(from.paid) ?? []) {
+    // What they asked somebody for brings money, and never takes any.
+    if (x.way !== 'out' || x.cut || x.final || x.kind === 'ask' || x.kind === 'bill') continue;
+    const to = x.kind === 'link' && !x.who ? 'whoever has your link' : withOf(x),
+      name = `${short(x.amount)} to ${to}${x.every ? `, ${EVERY[x.every]}` : ''}${x.note ? ` · ${x.note}` : ''}`,
+      id = `paid ${x.id}`,
+      what = (['stop', 'take back'] as const).find((act) => x.may.includes(act)),
+      next = x.each?.find((e) => e.state === 'planned')?.at ?? (x.state === 'planned' ? x.at : null),
+      day = next === null ? '' : `${x.kind === 'repeat' ? 'Next on' : 'Set for'} ${fullDay(next)}. `;
+    if (x.state === 'on its way' && x.waits !== 'frozen')
+      runs.push({ id, face: 'out', name, more: frozen ? 'It left before you froze your account.' : 'It has left already.', at: PAY });
+    else if ((x.state === 'unsure' && x.waits !== 'frozen') || x.state === 'stopping')
+      runs.push({ id, face: 'out', name, more: 'It may have left already. Nobody can say yet.', at: PAY });
+    else if (frozen)
+      waits.push({
+        id,
+        face: 'clock',
+        name,
+        more: `${day}${x.kind === 'link' ? 'Nobody can collect it while your account is frozen.' : 'It doesn’t go out while your account is frozen.'}`,
+        at: PAY,
+        ...(what && { stop: { of: 'paid', item: x.id, what } }),
+      });
+  }
+  for (const m of of(from.moves) ?? [])
+    if (LEAVES.includes(m.kind) && !m.canStop && (m.state === 'moving' || m.state === 'asking'))
+      runs.push({ id: `move ${m.id}`, face: 'out', name: m.words, more: m.now.words, at: ACTIVITY });
+  const bank = of(from.bank),
+    named = (payee: string | undefined): string | null => {
+      const one = bank?.payees.find((p) => p.id === payee);
+      return one ? `${one.name}, account ending ${one.tail}` : null;
+    },
+    ofBills = new Set<string>();
+  /** One bill or transfer of a day, the same for both. */
+  const dated = (b: {
+    id: string;
+    name: string;
+    due: number;
+    pause: string | undefined;
+    state: 'sent' | 'going' | 'stopping' | 'waits' | 'over';
+    held?: boolean | undefined;
+    stop: Stop | undefined;
+  }): void => {
+    const it = { id: b.id, name: b.name, face: 'clock', at: MONEY } as const,
+      day = `Set for ${fullDay(b.due)}. `;
+    if (b.state === 'over') return;
+    if (b.state === 'sent') runs.push({ ...it, face: 'out', more: 'The bank has sent it already.' });
+    else if (b.state === 'going') runs.push({ ...it, face: 'out', more: 'It may have been paid already. The bank is checking.' });
+    else if (isAsked(b.pause))
+      decide.push({
+        ...it,
+        face: 'alarm',
+        more: `Not paid on ${fullDay(b.due)}: your account was frozen. ${frozen ? 'Once your account is open, pay it or take the money back.' : 'Pay it now or take the money back.'} Nothing happens by itself.`,
+      });
+    else if (!frozen) return;
+    else if (b.state === 'stopping')
+      waits.push({
+        ...it,
+        more: b.held
+          ? 'It won’t be paid. The money stays set aside until your account is open again.'
+          : 'You stopped it. Its money is on the way back to Spending.',
+      });
+    else waits.push({ ...it, more: `${day}It isn’t paid while your account is frozen.`, ...(b.stop && { stop: b.stop }) });
+  };
+  for (const b of of(from.bills)?.bills ?? []) {
+    ofBills.add(b.id);
+    const to = named(bank?.orders.find((o) => o.id === b.id)?.payee);
+    dated({
+      id: `bill ${b.id}`,
+      name: `${short(b.amount)} for ${b.name}${to ? ` · to ${to}` : ''}`,
+      due: Date.parse(b.dueAt),
+      pause: b.pause,
+      state:
+        b.stage === 'paid' || b.stage === 'cancelled'
+          ? 'over'
+          : b.stage === 'checking'
+            ? 'going'
+            : b.stage === 'cancelling'
+              ? 'stopping'
+              : 'waits',
+      held: b.releaseFrozen,
+      stop: { of: 'bill', edit: { kind: 'bill', action: 'cancel', id: b.id, name: b.name, amount: b.amount, dueAt: b.dueAt } },
+    });
+  }
+  // A bill that goes through the bank stands in both lists, under the same name.
+  for (const o of bank?.orders ?? []) {
+    if (ofBills.has(o.id)) continue;
+    const often = o.cadence === 'once' ? '' : o.cadence === 'weekly' ? ', every week' : ', every month';
+    dated({
+      id: `bank ${o.id}`,
+      name: `${short(div(o.debit, '100', 'half-up'))} to ${named(o.payee) ?? 'somebody we can’t name right now'}${often}${o.reference ? ` · ${o.reference}` : ''}`,
+      due: Number(o.dueMs),
+      pause: o.pause,
+      state:
+        o.stage === 'waiting' || o.stage === 'reserved'
+          ? 'waits'
+          : o.stage === 'cancelling'
+            ? 'stopping'
+            : o.stage === 'accepted' || o.stage === 'on_way'
+              ? 'sent'
+              : o.stage === 'submitting' || o.stage === 'review'
+                ? 'going'
+                : 'over',
+      stop: { of: 'bank', plan: o.plan },
+    });
+  }
+  const at = of(from.standing);
+  for (const s of at?.stops ?? [])
+    decide.push({
+      id: `stop ${s.id}`,
+      face: 'alarm',
+      name: `${s.coin} has no stop any more`,
+      more: `${s.size} ${s.holds === 'coin' ? 'that you own' : s.holds}. Its stop at ${sum(s.price)} ended with the freeze. ${s.holds === 'coin' ? 'You can sell it.' : 'You can close it now.'}`,
+      at: HOME,
+    });
+  // Once the account is open, an order that waits for its price is an order like any other.
+  for (const o of frozen ? (at?.orders ?? []) : [])
+    decide.push({
+      id: `order ${o.id}`,
+      face: 'alarm',
+      name: `Your order to ${o.side} ${o.size} ${o.coin} at ${sum(o.price)} can still fill`,
+      more: `It lies at the exchange. ${o.stopCannotFollow ? 'What it opens would have no stop. ' : ''}You can take it back.`,
+      at: HOME,
+    });
+  const now = of(from.alone);
+  if (now && frozen) {
+    for (const one of namedOf(now, [])) {
+      const theirs = now.acts.some((x) => x.id === one.id && x.state === 'needs');
+      (theirs ? decide : runs).push({
+        id: `idea ${one.id}`,
+        face: theirs ? 'alarm' : 'out',
+        name: one.name,
+        more: `It ${one.state}.${theirs ? ' Only your wallet can close it.' : ''}`,
+        at: LAB,
+      });
+    }
+    for (const one of kindsOf(now))
+      if (one.kind === 'wallet')
+        decide.push({
+          id: one.kind,
+          face: 'alarm',
+          name: one.words,
+          more: 'We send no further part. Your wallet agreed to all of it, so only your wallet can end it for good.',
+          at: LAB,
+        });
+      else if (one.kind === 'elsewhere')
+        decide.push({
+          id: one.kind,
+          face: 'alarm',
+          name: one.words,
+          more: 'We can’t stop what another app made. Your wallet can.',
+          at: LAB,
+        });
+      else runs.push({ id: one.kind, face: 'out', name: one.words, more: `${one.state[0]!.toUpperCase()}${one.state.slice(1)}.`, at: LAB });
+    for (const words of now.stays)
+      runs.push({
+        id: words,
+        face: 'out',
+        name: words,
+        more:
+          words === PROTECTS
+            ? 'They go on, because they only sell into dollars.'
+            : 'One that has left already can still trade until its time is over. You can cancel it.',
+        at: ACTIVITY,
+      });
+    for (const one of now.unread) unread.add(`${one[0]!.toLowerCase()}${one.slice(1)}`);
+  }
+  const all = Object.keys(NAMES) as (keyof LeftFrom)[];
+  for (const key of all)
+    if (from[key]?.is === 'unknown' || from[key]?.is === 'old' || (key === 'standing' && at?.unread)) unread.add(NAMES[key]);
+  return {
+    stopped: ['new trades', ...(from.card ? ['card purchases'] : []), ...(from.paid || from.bills ? ['payments'] : []), 'withdrawals'],
+    runs,
+    decide,
+    waits,
+    unread: [...unread],
+    loading: all.some((key) => from[key]?.is === 'loading'),
+  };
+}
+/** As `live/alone/shape.ts` calls them. */
+const PROTECTS = 'Stops that protect a coin in your wallet';
+/** "your bills and your moves" */
+export const listed = (all: readonly string[]): string =>
+  all.length < 2 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;

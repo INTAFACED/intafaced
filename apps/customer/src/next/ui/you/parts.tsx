@@ -560,7 +560,7 @@ export function Trouble({ go }: { go: Go }): JSX.Element {
             <Mark of="cold" />
             <span>
               Freeze everything
-              <small>Signs everyone out, and nothing moves until you open it</small>
+              <small>Signs everyone out, and nothing new starts until you open it</small>
             </span>
           </button>
         )}

@@ -1,0 +1,187 @@
+import { describe, expect, it } from 'vitest';
+import type { AloneNow } from '../../plug/alone.ts';
+import type { PayItem } from '../../plug/pay.ts';
+import type { DueBill } from '../../plug/payday.ts';
+import type { BankHome } from '../../plug/rooms/bank.ts';
+import { leftOf, listed, type Left, type LeftFrom } from './left.ts';
+
+const known = <T>(value: T): { is: 'known'; value: T; at: number } => ({ is: 'known', value, at: 1 }),
+  paid = (more: Partial<PayItem>): PayItem => ({
+    id: 'p1',
+    kind: 'payment',
+    way: 'out',
+    who: { handle: 'maya', was: null, lastPaid: null },
+    amount: '40',
+    note: 'Dinner',
+    at: 1,
+    state: 'on its way',
+    final: false,
+    waits: null,
+    ends: null,
+    may: [],
+    proof: null,
+    ...more,
+  }),
+  bill = (more: Partial<DueBill>): DueBill => ({
+    id: 'b1',
+    name: 'Rent',
+    amount: '800',
+    dueAt: '2027-01-02T00:00:00Z',
+    stage: 'reserved',
+    receipt: null,
+    ...more,
+  }),
+  bills = (...all: DueBill[]): LeftFrom['bills'] => known({ rule: null, moves: [], bills: all }),
+  NOW: AloneNow = { off: true, tradesNothing: true, pays: [], acts: [], unread: [], wallets: [], stays: [] },
+  names = (of: Left): Record<'runs' | 'decide' | 'waits', string[]> => ({
+    runs: of.runs.map((x) => x.name),
+    decide: of.decide.map((x) => x.name),
+    waits: of.waits.map((x) => x.name),
+  });
+
+describe('what a freeze leaves', () => {
+  // Catches: "frozen" over money that is still on its way out, and a payment that waits standing among those that left.
+  it('keeps apart what goes on, what waits and what is over', () => {
+    const left = leftOf(
+      {
+        card: known([{ id: 'c1', to: 'Corner Cafe', amount: '11.7', since: '2026-12-31T08:00:00Z' }]),
+        paid: known([
+          paid({ id: 'gone' }),
+          paid({ id: 'held', amount: '15', note: null, waits: 'frozen', state: 'unsure' }),
+          paid({ id: 'over', state: 'arrived', final: true }),
+          paid({ id: 'theirs', way: 'in' }),
+          paid({ id: 'nobody signed', cut: true }),
+        ]),
+      },
+      true,
+    );
+    expect(names(left)).toEqual({ runs: ['$11.70 at Corner Cafe', '$40 to @maya · Dinner'], decide: [], waits: ['$15 to @maya'] });
+    expect(left.waits[0]!.stop).toBeUndefined();
+    expect(left.unread).toEqual([]);
+  });
+  // Catches: a rent that fell due while everything was frozen, shown as one that simply goes out again, or not at all once the account is open.
+  it('asks about a bill that fell due, during the freeze and after it', () => {
+    const due = bill({ pause: '1798848000000' });
+    for (const frozen of [true, false]) expect(names(leftOf({ bills: bills(due) }, frozen)).decide).toEqual(['$800 for Rent']);
+    expect(leftOf({ bills: bills(due) }, false).decide[0]!.more).toMatch(/Nothing happens by itself/);
+    expect(names(leftOf({ bills: bills(bill({ pause: 'paused' })) }, true)).waits).toEqual(['$800 for Rent']);
+    // An open account with an ordinary bill has nothing to do with a freeze, and a paid one with nobody.
+    expect(names(leftOf({ bills: bills(bill({}), bill({ stage: 'paid', pause: '5' })) }, false))).toEqual({
+      runs: [],
+      decide: [],
+      waits: [],
+    });
+  });
+  // Catches: a payment that somebody else left behind for a later day, opened together with the account because nobody showed it.
+  it('shows everything that is set for a later day, to whom, when, and how it is stopped', () => {
+    const day = Date.parse('2027-01-08T12:00:00Z'),
+      left = leftOf(
+        {
+          paid: known([
+            paid({ id: 'later', state: 'planned', at: day, may: ['stop'], note: null }),
+            paid({
+              id: 'weekly',
+              kind: 'repeat',
+              state: 'runs',
+              every: 'week',
+              amount: '55',
+              note: null,
+              may: ['stop'],
+              each: [{ at: day, state: 'planned' }],
+            }),
+            paid({ id: 'asked', kind: 'ask', state: 'asked' }),
+          ]),
+          bills: bills(bill({ bankRouted: true })),
+          bank: known({
+            payees: [{ id: 'l', name: 'Island Homes', country: 'GB', tail: '0001', currency: 'GBP' }],
+            orders: [
+              { id: 'b1', plan: 'b1', payee: 'l', cadence: 'once', debit: '80000', dueMs: String(day), stage: 'reserved' },
+              { id: 'o2', plan: 'plan', payee: 'l', cadence: 'monthly', debit: '2550', dueMs: String(day), stage: 'waiting' },
+              {
+                id: 'o3',
+                plan: 'late',
+                payee: 'gone',
+                cadence: 'once',
+                debit: '900',
+                dueMs: String(day),
+                stage: 'waiting',
+                pause: '1798848000000',
+              },
+            ].map((o) => ({ currency: 'GBP', minor: '1', fee: '0', times: '1', number: '1', ...o })) as BankHome['orders'],
+          }),
+        },
+        true,
+      );
+    expect(left.waits.map((x) => [x.name, x.stop])).toEqual([
+      ['$40 to @maya', { of: 'paid', item: 'later', what: 'stop' }],
+      ['$55 to @maya, every week', { of: 'paid', item: 'weekly', what: 'stop' }],
+      [
+        '$800 for Rent · to Island Homes, account ending 0001',
+        { of: 'bill', edit: { kind: 'bill', action: 'cancel', id: 'b1', name: 'Rent', amount: '800', dueAt: '2027-01-02T00:00:00Z' } },
+      ],
+      ['$25.50 to Island Homes, account ending 0001, every month', { of: 'bank', plan: 'plan' }],
+    ]);
+    expect(left.waits[0]!.more).toMatch(/^Set for Fri, 8 Jan\. /);
+    expect(left.waits[1]!.more).toMatch(/^Next on Fri, 8 Jan\. /);
+    expect(names(left).decide).toEqual(['$9 to somebody we can’t name right now']);
+  });
+  // Catches: the promise that something never goes by itself, given for a bill where nobody has said so.
+  it('never says of an ordinary bill what becomes of it after the freeze', () => {
+    expect(leftOf({ bills: bills(bill({})) }, true).waits[0]!.more).toMatch(
+      /^Set for [^.]+\. It isn’t paid while your account is frozen\.$/,
+    );
+  });
+  it('names a trade without its stop, an order that can still fill, and what lies in their own wallet', () => {
+    const standing: LeftFrom['standing'] = known({
+      stops: [{ id: 's', coin: 'BTC', holds: 'long', size: '0.01', price: '58000' }],
+      orders: [{ id: 'o', coin: 'ETH', side: 'buy', size: '0.5', price: '2100', stopCannotFollow: true }],
+      unread: false,
+    });
+    // Opening the account brings no stop back.
+    expect(names(leftOf({ standing }, false)).decide).toEqual(['BTC has no stop any more']);
+    const left = leftOf(
+      {
+        standing,
+        alone: known({
+          ...NOW,
+          acts: [{ id: 'r', kind: 'wallet', name: null, state: 'on', wallet: '0x1' }],
+          stays: ['Stops that protect a coin in your wallet'],
+        }),
+      },
+      true,
+    );
+    expect(names(left).decide).toEqual([
+      'BTC has no stop any more',
+      'Your order to buy 0.5 ETH at $2,100.00 can still fill',
+      '1 repeated buy from your own wallet',
+    ]);
+    expect(names(left).runs).toEqual(['Stops that protect a coin in your wallet']);
+  });
+  // Catches: a short, calm list because half of it didn't answer.
+  it('names what couldn’t be read, also when an older answer stands there', () => {
+    const left = leftOf(
+      {
+        card: { is: 'unknown', why: '' },
+        paid: { is: 'old', value: [paid({})], at: 1 },
+        standing: known({ stops: [], orders: [], unread: true }),
+        alone: known({ ...NOW, unread: ['Repeated buys'] }),
+        bills: { is: 'loading' },
+      },
+      true,
+    );
+    expect(left.unread).toEqual([
+      'repeated buys',
+      'your card purchases',
+      'your payments to people',
+      'your stops and orders at the exchange',
+    ]);
+    expect(left.loading).toBe(true);
+    expect(names(left).runs).toEqual(['$40 to @maya · Dinner']);
+    expect(listed(left.unread.slice(0, 2))).toBe('repeated buys and your card purchases');
+  });
+  // Catches: a card or payments called stopped where this person never had any.
+  it('says stopped only of what is offered here', () => {
+    expect(leftOf({}, true).stopped).toEqual(['new trades', 'withdrawals']);
+    expect(leftOf({ card: known([]), paid: known([]) }, true).stopped).toEqual(['new trades', 'card purchases', 'payments', 'withdrawals']);
+  });
+});

@@ -1287,3 +1287,23 @@
     }
   }
 }
+
+/* ---- what a freeze can't call back, and what waits for them */
+.you .y-left-over {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: hidden auto;
+  & h3 {
+    padding-bottom: 4px;
+    font-size: 13px;
+    font-weight: 580;
+    color: var(--w1);
+  }
+  & .y-row small {
+    white-space: normal;
+    text-wrap: pretty;
+  }
+}
