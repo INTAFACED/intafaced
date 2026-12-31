@@ -344,11 +344,11 @@
   & code {
     user-select: all;
     font:
-      500 12.5px/21px ui-monospace,
+      500 12px/21px ui-monospace,
       monospace;
     color: var(--w2);
     & span {
-      padding-right: 0.55em;
+      padding-right: 0.4em;
     }
     /* Where somebody looks first when they compare: how it begins and how it ends. */
     & span:first-child,
@@ -564,8 +564,8 @@
     }
     & .gp-address {
       & svg {
-        width: 104px;
-        height: 104px;
+        width: 100px;
+        height: 100px;
       }
       & .press {
         --bh: 44px;
@@ -575,6 +575,10 @@
       & .gp-copy {
         min-height: 44px;
       }
+    }
+    /* Under 16 pixels a phone zooms into what is typed. */
+    & .gp-left input:not(:placeholder-shown):focus {
+      font-size: 16px;
     }
     & .gp-left form .press {
       --bh: 44px;

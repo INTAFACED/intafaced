@@ -103,12 +103,20 @@ function ByLink(): JSX.Element {
     came.current = true;
     void choose(null);
   }, [comes, choose]);
+  // What they waited for with the address in front of them has come: the news of it stands at the top.
+  const top = useRef<HTMLDivElement>(null),
+    waited = useRef(false),
+    waits = bought?.state === 'to_fund';
+  useEffect(() => {
+    if (waited.current && !waits && top.current) top.current.scrollTop = 0;
+    waited.current = waits;
+  }, [waits]);
   useEffect(() => {
     if (page) document.title = `${page.title}, ${sum(page.amount)}${page.every ? ` ${PER[page.every]}` : ''}`;
   }, [page]);
   return (
     <Pool calm={0.8}>
-      <div className="glass surfaceControls gp-page" data-rolls="">
+      <div ref={top} className="glass surfaceControls gp-page" data-rolls="">
         <header>
           <img src="/brand/lockup-topbar.svg" alt="INTAFACED" height="20" />
           <a href="/my/get-paid">Get paid like this</a>
@@ -642,7 +650,7 @@ function stepsOf(page: Sold, { bought, months, place, invited, sends }: StepsPro
           name: 'You sign',
           says:
             bought === null
-              ? `Nothing leaves yet. ${most(page, months).replace(/\.$/, '')} can be taken by it, and nothing else.`
+              ? `Nothing leaves yet. ${most(page, months).replace(/, once\.$/, '')} can be taken by it, and nothing else.`
               : 'Your wallet said yes to exactly this.',
           is: bought === null ? 'now' : 'done',
         },
