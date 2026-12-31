@@ -1,20 +1,2 @@
-const measure = async (name) => {
-  print(name + ' ' + JSON.stringify(await page.evaluate(() => {
-    const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map(Math.round).concat(e.scrollHeight - e.clientHeight); };
-    return { win: [innerWidth, innerHeight], main: r('main.lab'), hero: r('.lab-hero'), chart: r('.lab-chart'), paper: r('.lab-paper'), kept: r('.lab-kept'), seal: r('.lab-seal'), no: r('.lab-no'), side: r('.lab-side'), other: r('.lab-other'), luck: r('.lab-luck'), hurt: r('.lab-hurt') };
-  })));
-  await t.snap(name);
-};
-const tryIdea = async (words) => {
-  await page.goto(`https://app.${kit.ZONE ?? 'local-test.invalid'}/lab`).catch((e) => print(e.message.slice(0, 200)));
-  const field = page.locator('.lab-say textarea').last();
-  await field.waitFor({ timeout: 20000 });
-  await field.fill(words);
-  await page.getByRole('button', { name: 'Read it back to me' }).last().click();
-  await page.waitForFunction(() => document.querySelector('.lab-back, .lab-asks, .lab-no, .lab-longer .warn'), null, { timeout: 45000 }).catch(() => print('no reading yet'));
-  print((await page.locator('.lab-hero').last().innerText()).slice(0, 900));
-};
-await tryIdea('Buy ETH on the daily chart when it falls 5% in a day, sell when it is up 3%, stop at 4%');
-await page.getByRole('button', { name: 'Yes, test this' }).last().click({ timeout: 8000 });
-await kit.wait(4000);
-print('begun ' + (await page.locator('.lab-longer').last().innerText({ timeout: 1000 }).catch(() => 'no wait')).slice(0, 200));
+await page.waitForSelector('main.lab.answered .lab-kept', { timeout: 40000 }).catch(() => {});
+print(await page.locator('main.lab.answered .lab-kept').count() ? 'ANSWERED' : 'waiting');
