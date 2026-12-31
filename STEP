@@ -1,9 +1,12 @@
 const p = await home('phone'); const pg=p.page;
 await pg.waitForTimeout(3000);
-const cdp = await p.ctx.newCDPSession(pg);
-const touch=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
 const out={};
-await touch('touchStart',238,190);
-for (const [x,n] of [[286,'10'],[258,'19']]) { for(let i=1;i<=6;i++){await touch('touchMove', x+(6-i)*3, 190); await pg.waitForTimeout(60);} await pg.waitForTimeout(1500); await p.snap('phone-fall-'+n); out[n]=(await pg.locator('body').innerText()).slice(0,350); }
-await touch('touchEnd');
+for (const q of ['what if everything falls 10%','what if ETH falls 10%','am I safe']) {
+  const box = pg.getByRole('combobox',{name:'Search or say what to do'});
+  await box.click(); await box.fill(q); await pg.waitForTimeout(3500);
+  await p.snap('phone-ask-'+q.replace(/[^a-z0-9]+/gi,'-'));
+  out[q]=(await pg.locator('body').innerText()).slice(0,250);
+  await box.fill(''); await pg.keyboard.press('Escape'); await pg.waitForTimeout(1200);
+  const b=pg.getByRole('button',{name:'Back to now'}); if (await b.count()) await b.first().click();
+}
 return out;
