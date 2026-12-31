@@ -85,6 +85,51 @@ export async function payFriend(p, handle, amount, note) {
   return words;
 }
 
+/** The Card room: one press makes the first card theirs, one more freezes it. */
+async function cardRoom(p) {
+  await p.t.page.goto('/my/card');
+  await p.t.settle();
+}
+export async function takeCard(p) {
+  await cardRoom(p);
+  const { page } = p.t;
+  const mine = page.getByRole('button', { name: 'Freeze', exact: true });
+  const get = page.getByRole('button', { name: 'Get this card', exact: true });
+  await mine.or(get).first().waitFor({ timeout: 15_000 });
+  if (await get.isVisible()) await get.click();
+  await mine.waitFor({ timeout: 20_000 });
+  return (await p.read('cards.list', { limit: 50 }))[0];
+}
+export async function freezeCard(p) {
+  await cardRoom(p);
+  const { page } = p.t;
+  const thaw = page.getByRole('button', { name: 'Unfreeze', exact: true });
+  const freeze = page.getByRole('button', { name: 'Freeze', exact: true });
+  await thaw.or(freeze).first().waitFor({ timeout: 15_000 });
+  if (await freeze.isVisible()) await freeze.click();
+  await thaw.first().waitFor({ timeout: 20_000 });
+}
+/** What a shop's code opens: its bill in the Pay room. Whoever gets no answer holds again, as the page tells them. */
+export async function payStall(p, bill) {
+  const { page } = p.t;
+  await page.goto(`/my/pay/bill/${bill}`);
+  await p.t.settle();
+  const said = () => text(page.locator('.py-bill'));
+  const hold = page.getByRole('button', { name: /^Hold to (pay|ask again|try)/ }).last();
+  await until(
+    'the page says that the stall is paid',
+    async () => {
+      if (/\bPaid\b/.test(await said())) return true;
+      if ((await hold.isVisible()) && (await hold.getAttribute('aria-disabled')) !== 'true')
+        await hold.click({ delay: HOLD, timeout: 5000 });
+      return false;
+    },
+    { seconds: 45, every: 700 },
+  ).catch(async (e) => {
+    throw new Error(`${e.message}: ${await said()}`);
+  });
+}
+
 /** The weekday of their payday is now. The bank finds out by itself, as on any Friday. */
 export const paydayNow = (p) =>
   rows((sql) => sql`update bank.pay_yourself_rules set next_run_at = now() where user_id = ${p.id} returning id::text`);
