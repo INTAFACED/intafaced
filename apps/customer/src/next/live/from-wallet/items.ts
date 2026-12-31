@@ -89,6 +89,7 @@ export function ofOrder(desk: DeskView, o: OrderView, now: number, v: WalletView
           ? 'Its time is over. In about a quarter of an hour it is certain that it didn’t trade.'
           : says.words,
     ...(state === 'waits' && says.stuck ? { stuck: says.stuck } : {}),
+    ...(o.state === 'stored' && !may ? { withUs: true as const } : {}),
     ...(may && o.state === 'refused' ? { turnedDown: true as const } : {}),
     got: o.fill ? named(desk, o.buyToken, o.fill.bought) : null,
     may: may ? ['rule out'] : state === 'waits' ? ['stop'] : [],
