@@ -1,19 +1,12 @@
 await page.evaluate(() => { const o = (window.__oc = { log: [], t: 0 }); addEventListener('pointerdown', () => { o.t = performance.now(); }, true); let was = ''; new MutationObserver(() => { const now = [...document.querySelectorAll('.oneClickSaid,.notice')].map((e) => (e.classList.contains('oneClickSaid') ? 'ONE-CLICK ' : 'DESK ') + e.innerText.replace(/\s+/g, ' ')).join(' + '); if (now !== was) { was = now; o.log.push(Math.round((performance.now() - o.t) / 100) / 10 + ' s ' + (now || 'nothing')); } }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true }); });
 const log = async (w) => print(w + ': ' + (await page.evaluate(() => window.__oc.log.splice(0))).join('\n   '));
-const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-await t.long('BTC', 200);
-await page.getByRole('button', { name: 'Desk settings' }).first().click(); await page.waitForTimeout(700); 
-print('settings: ' + (await page.locator('.ticketPreferences').last().innerText()));
-await page.getByRole('button', { name: /^One-click trading/ }).scrollIntoViewIfNeeded(); await t.snap('settings');
-await page.getByRole('button', { name: /^One-click trading/ }).click(); await page.waitForTimeout(500);
-await page.getByRole('button', { name: 'Turn it on', exact: true }).click(); await page.waitForTimeout(900);
-await form.getByRole('button', { name: 'limit', exact: true }).click(); await form.getByRole('textbox', { name: 'Size' }).fill('300');
-const field = form.getByRole('textbox', { name: 'Limit price' }); const now = Number((await field.inputValue()).replace(/,/g, '')) || 0; print('limit field ' + now);
-if (now) await field.fill(String(Math.round(now * 0.97))); await page.waitForTimeout(1000);
-const allow = form.getByRole('button', { name: 'Allow stops', exact: true }); if (await allow.count()) { await allow.click(); await page.waitForTimeout(5000); }
-print('key: ' + (await page.evaluate(() => [...document.querySelectorAll('.oneClick,.orderAction .cta')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' || '))));
+await page.unrouteAll();
 let lost = 0; const seen = [];
-await page.route(/\/api\/.*submit/, async (route) => { seen.push(new URL(route.request().url()).pathname); if (lost++ === 0) { await route.fetch().catch(() => {}); await route.abort('connectionreset'); } else await route.continue(); });
-await log('before');
-await form.locator('.orderAction .cta').or(page.locator('.orderAction .cta')).first().click();
-await page.waitForTimeout(3000); await t.snap('lost'); await log('first 3 s'); print('submits ' + seen.join(', '));
+await page.route(/\/api\/.*submit/, async (route) => { seen.push(new URL(route.request().url()).pathname); if (lost++ === 0) { const r = await route.fetch().catch(() => null); seen.push('answer ' + r?.status() + ' dropped'); await route.abort('connectionreset'); } else await route.continue(); });
+await page.locator('.orderAction .cta').first().click();
+for (let i = 0; i < 12; i++) { await page.waitForTimeout(400); if (await page.locator('.oneClickSaid[data-is=no]').count()) break; }
+await t.snap('lost'); await log('at first'); print(seen.join(', '));
+for (let i = 0; i < 35; i++) { await page.waitForTimeout(1000); if (!(await page.locator('.oneClickSaid').count())) break; }
+await t.snap('answered'); await log('then');
+print('said now: ' + (await page.evaluate(() => [...document.querySelectorAll('.oneClickSaid,.notice')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' + ') || 'nothing')));
+print('submits in all: ' + seen.length + ' ' + seen.join(', '));
