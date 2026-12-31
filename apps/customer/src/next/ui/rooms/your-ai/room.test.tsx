@@ -9,7 +9,7 @@ import type { LabDraft, LabIdea, LabPart, LabResult, LabRow, LabTest } from '../
 import type { AssistantInbox, AssistantInvite, AssistantJob } from '../../../plug/person.ts';
 import type { Connector } from '../../../plug/rooms/ai.ts';
 import { still } from '../../../base/known.ts';
-import { HouseIs, useKnown, type House } from '../../columns/kit.tsx';
+import { day, HouseIs, hour, useKnown, type House } from '../../columns/kit.tsx';
 import { AsksToRun, type HoldTo } from './ask.tsx';
 import { commandOf, Connect, follow, isUnwanted } from './connect.tsx';
 import { Idea, useTests } from './idea.tsx';
@@ -81,6 +81,7 @@ const idea = {
       inAll: null,
       worth: null,
       permission: null,
+      ends: null,
       needsThem: false,
       unread: false,
       began: NOW,
@@ -435,6 +436,31 @@ it('keeps a job that traded in the list after it was disconnected, and nothing o
   expect(of({ ...over, stopped })).toBe(1);
   expect(of({ ...over, ownerSawStart: true })).toBe(1);
   expect(of(over)).toBe(0);
+});
+
+// Catches: a run that goes on after "Disconnect only" and shows the later date of the exchange as its end (#21576).
+it.each([
+  ['laptop', YourAI],
+  ['phone', YourAIPhone],
+])('says when a run ends by itself also after its assistant was disconnected (%s)', async (_, Page) => {
+  const { list, runs, plug } = trading(),
+    ends = Date.parse(limits.until),
+    agreed = `It ends by itself on ${day(ends)} at ${hour(ends)}.`,
+    until = Date.parse('2027-03-31T06:00:00Z'),
+    lab = partial<LabPart>({ test: () => still({ is: 'loading' }) }),
+    props = partial<ComponentProps<typeof YourAI>>({ plug: { ...plug, lab }, engine: partial<Connector>({}), at: '', to: vi.fn() });
+  runs.now([ran({ ends, permission: { until, over: false, renews: false } })]);
+  list.now({ enabled: true, canStart: true, jobs: [{ ...job, reviewedTest: 'first', ownerSawStart: true }] });
+  const page = device(() => <Page {...props} />, plug);
+  await page.draw();
+  expect(page.says()).toContain(agreed);
+  // The service empties what the assistant wrote down once it is disconnected.
+  await act(async () =>
+    list.now({ enabled: true, canStart: true, jobs: [{ ...job, state: 'ended', proposals: [], ownerSawStart: true }] }),
+  );
+  expect(page.says()).toContain('It trades by itself');
+  expect(page.says()).toContain(agreed);
+  expect(page.says()).not.toContain('The exchange lets it trade until');
 });
 
 // Catches: "Whether it trades can't be read" under Before, for good, about a start that was taken back before it could trade (#21554).

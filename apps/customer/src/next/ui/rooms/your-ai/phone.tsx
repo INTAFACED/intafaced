@@ -5,7 +5,7 @@ import { Hold } from '../../glass/hold.tsx';
 import { Limits } from '../../lab/alone/parts.tsx';
 import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
-import { AsksToPay, AsksToRun, CantStart, whenOf, type HoldTo } from './ask.tsx';
+import { AsksToPay, AsksToRun, CantStart, type HoldTo } from './ask.tsx';
 import { Connect, Unwanted, type Refused } from './connect.tsx';
 import { Idea, useTests } from './idea.tsx';
 import {
@@ -116,7 +116,7 @@ function Job({
       </Pane>
       {room.entry ? (
         <Part name={room.entry.state === 'over' ? 'What it was allowed to lose' : 'What it may lose'}>
-          <Limits run={room.entry} {...(limits ? { ends: whenOf(limits.until) } : {})} />
+          <Limits run={room.entry} />
         </Part>
       ) : null}
       {idea && limits && asks && lab && alone ? (
