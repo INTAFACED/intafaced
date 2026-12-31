@@ -1,5 +1,6 @@
 const q = t.page; const vis = (l) => l.filter({ visible: true }).first();
 const FRIEND = '0x' + 'ab'.repeat(19) + '01';
-const things = () => q.evaluate(() => [...document.querySelectorAll('button,input,[role=tab],textarea')].filter((e) => e.offsetParent).slice(-26).map((e) => `${e.tagName} ${e.getAttribute('aria-label') ?? e.innerText.replace(/\n/g, ' ') ?? ''} ${e.placeholder ?? ''}`).join(' | '));
-await vis(q.getByRole('button', { name: 'To an address' })).click(); await kit.wait(1200);
-print(await things()); await t.snap('gate-address-laptop');
+const pane = () => q.evaluate(() => [...document.querySelectorAll('input,textarea,[role=dialog],.pay')].filter((e) => e.offsetParent).map((e) => `${e.tagName}#${e.className} [${e.getAttribute('aria-label') ?? ''}|${e.placeholder ?? ''}] ${e.value ?? (e.innerText ?? '').replace(/\n/g, ' ').slice(0, 900)}`).join('\n'));
+print(await pane());
+print('OUT ' + (await q.locator('.pay-out').first().evaluate((e) => e.outerHTML).catch((e) => String(e).slice(0, 100))));
+await t.snap('gate-address2-laptop');
