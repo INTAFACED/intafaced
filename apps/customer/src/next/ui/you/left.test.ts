@@ -159,24 +159,24 @@ describe('what a freeze leaves', () => {
       unread: false,
     });
     // Opening the account brings no stop back.
-    expect(names(leftOf({ standing }, false)).decide).toEqual(['BTC has no stop any more']);
+    expect(names(leftOf({ standing }, false)).decide).toEqual(['BTC has no auto-sell any more']);
     const left = leftOf(
       {
         standing,
         alone: known({
           ...NOW,
           acts: [{ id: 'r', kind: 'wallet', name: null, state: 'on', wallet: '0x1' }],
-          stays: ['Stops that protect a coin in your wallet'],
+          stays: ['Auto-sells that protect a coin in your wallet'],
         }),
       },
       true,
     );
     expect(names(left).decide).toEqual([
-      'BTC has no stop any more',
+      'BTC has no auto-sell any more',
       'Your order to buy 0.5 ETH at 2,100 can still fill',
       '1 repeated buy from your own wallet',
     ]);
-    expect(names(left).runs).toEqual(['Stops that protect a coin in your wallet']);
+    expect(names(left).runs).toEqual(['Auto-sells that protect a coin in your wallet']);
   });
   // Catches: an open trade that nobody mentions, because "new trades are stopped" sounds as if none were left.
   it('says that open trades go on, with the stop each has, and asks about those without one', () => {
@@ -184,7 +184,7 @@ describe('what a freeze leaves', () => {
     expect(one.runs).toEqual([
       expect.objectContaining({
         name: '0.01172 BTC long, $596.55 now',
-        more: 'It stays open. Its stop at 49,883 lies at the exchange and still closes it.',
+        more: 'It stays open. Its auto-sell at 49,883 lies at the exchange and still closes it.',
       }),
     ]);
     const all = [
@@ -194,8 +194,8 @@ describe('what a freeze leaves', () => {
       ],
       left = leftOf({ trades: known(all) }, true);
     expect(left.decide.map((x) => x.more)).toEqual([
-      'It stays open and has no stop, so nothing closes it when the price rises. You can close it.',
-      'It stays open. Whether its stop still stands can’t be read right now. You can close it.',
+      'It stays open and has no auto-close, so nothing closes it when the price rises. You can close it.',
+      'It stays open. Whether its auto-sell still stands can’t be read right now. You can close it.',
     ]);
     // Before the press nothing is asked yet, and all of them still stand there.
     expect(leftOf({ trades: known(all) }, false).runs).toHaveLength(3);
@@ -205,9 +205,9 @@ describe('what a freeze leaves', () => {
       orders: [],
       unread: false,
     });
-    expect(names(leftOf({ standing, trades: known(all.slice(0, 2)) }, true)).decide).toEqual(['ETH has no stop any more']);
+    expect(names(leftOf({ standing, trades: known(all.slice(0, 2)) }, true)).decide).toEqual(['ETH has no auto-close any more']);
     expect(names(leftOf({ trades: known(['A', 'B', 'C', 'D', 'E'].map((x) => trade(`${x}-PERP`))) }, true)).runs).toEqual([
-      '5 open trades, each with its stop',
+      '5 open trades, each with its auto-sell',
     ]);
     expect(leftOf({ trades: { is: 'unknown', why: '' } }, true).unread).toEqual(['your open trades']);
   });
@@ -321,12 +321,7 @@ describe('what a freeze leaves', () => {
       },
       true,
     );
-    expect(left.unread).toEqual([
-      'repeated buys',
-      'your card purchases',
-      'your payments to people',
-      'your stops and orders at the exchange',
-    ]);
+    expect(left.unread).toEqual(['repeated buys', 'your card purchases', 'your payments to people', 'what waits at the exchange']);
     expect(left.loading).toBe(true);
     expect(names(left).runs).toEqual(['$40 to @maya · Dinner']);
     expect(listed(left.unread.slice(0, 2))).toBe('repeated buys and your card purchases');
