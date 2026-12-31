@@ -1,5 +1,5 @@
-t = await home('phone'); const ph = t.page; await goAi(t, ph); await ph.waitForTimeout(3000); await t.snap('g-running');
-const pt = await ph.evaluate(() => ({ w: document.documentElement.scrollWidth, text: document.body.innerText.replace(/\n+/g,' | ').slice(0,1500) }));
-const lp = await (await home('laptop')); await lp.ask('test an idea'); 
-await page.getByText('See what it would have made').first().click().catch(async()=>{ await page.keyboard.press('Enter'); }); await page.waitForTimeout(6000); await lp.snap('g-lab');
-return { pt, url: page.url().replace(/^https?:\/\/[^/]+/,''), lab: await page.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').slice(0,1800)) };
+await page.locator('text=Trading by itself').first().waitFor().catch(()=>{});
+await page.getByText(/On BTC · Trades by itself/).first().click(); await page.waitForTimeout(6000); await t.snap('g-labrun');
+const a = await page.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').slice(0,1500));
+const ph = (await home('phone')); const p = ph.page; await ph.ask('test an idea'); await p.getByText('See what it would have made').first().click(); await p.waitForTimeout(6000); await p.getByText(/On BTC · Trades by itself/).first().click(); await p.waitForTimeout(6000); await ph.snap('g-labrun');
+return { a, url: p.url().replace(/^https?:\/\/[^/]+/,''), b: await p.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').slice(0,1500)) };
