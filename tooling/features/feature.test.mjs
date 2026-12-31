@@ -1,7 +1,7 @@
 // What the gate on the feature records has to catch, each planted once in the repository as it stands.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answer, check, find, ofFile, listsOf, load, NEXT, wordsOf } from './feature.mjs';
+import { answer, check, find, ofFile, listsOf, load, NEXT, screensOf, wordsOf } from './feature.mjs';
 
 const world = await load();
 /** The repository with one file changed, or gone. Nothing is written. */
@@ -95,4 +95,23 @@ test('a file names the features it belongs to, and the shared state it works out
   assert.ok(ofFile(world, 'services/svc-trade/src/venue/protections.ts').starts.includes(trailing));
   assert.ok(ofFile(world, `${NEXT}/base/cover.ts`).states.includes('protection'));
   assert.deepEqual(ofFile(world, 'README.md').starts, []);
+});
+
+test('no screen is said only of what no person can reach', () => {
+  const said = (name) =>
+    /part that exists has no screen|No screen of the app/.test(
+      answer(
+        world,
+        world.features.find((f) => f.name === name),
+        'x',
+      ),
+    );
+  for (const name of ['Stop and target', 'Watchlist', 'Ladder of orders', 'Test an idea', 'Close a trade'])
+    assert.equal(said(name), false, name);
+  assert.equal(said('Profit lock'), true);
+  const listed = world.features.filter((f) => f.panels?.length || f.rooms?.length || f.does?.length);
+  assert.deepEqual(
+    listed.filter((f) => !screensOf(world, f).length || said(f.name)).map((f) => f.name),
+    [],
+  );
 });

@@ -2,7 +2,7 @@ import type { Feature } from '../../feature';
 
 export default {
   name: 'Look at a public account',
-  called: ['look at an address', 'watch a wallet', 'copy an account', 'borrowed account'],
+  called: ['look at an address', 'watch a wallet', 'copy an account', 'borrowed account', 'practice copy'],
   for: 'Shows any public trading account, and copies it to try things on without real money.',
   never: [
     'Looking can never send, also not what was reviewed before.',
