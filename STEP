@@ -1,6 +1,6 @@
 const count = (p) => p.evaluate(() => Object.entries(localStorage).filter(([k]) => k.includes('drawings:')).map(([k, v]) => (v.match(/"shape":"level"/g) || []).length).join(','));
 const b = await page.context().newPage(); await b.setViewportSize(page.viewportSize()); await b.goto(page.url()); await b.waitForTimeout(6000);
-const menu = async (p, keys) => { await p.bringToFront(); await p.getByRole('button', { name: 'Draw' }).first().click(); const u = p.getByRole('button', { name: /^Undo/ }).first(); if (keys) { await u.focus(); await p.keyboard.press(keys); } else await u.click(); await p.keyboard.press('Escape'); await p.waitForTimeout(900); };
+const menu = async (p, keys) => { await p.bringToFront(); await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Draw' }).first().click(); const u = p.getByRole('button', { name: /^Undo/ }).first(); if (keys) { await u.focus(); await p.keyboard.press(keys); } else await u.click(); await p.keyboard.press('Escape'); await p.waitForTimeout(900); };
 const say = async (l) => print(l, 'A', await count(page), 'B', await count(b));
 await say('start');
 await menu(page, 'Control+Shift+z'); await say('A redo');
