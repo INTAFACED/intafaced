@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { App } from './app.js';
 import { paymentOf, type PromiseRow } from './db.js';
-import type { Head } from './network.js';
+import { nameOf, type Head } from './network.js';
 
 const AT_ONCE = 100;
 
@@ -45,7 +45,7 @@ export class Watch {
       await Promise.all(
         some.map(async (row) => {
           try {
-            await (taken.has(row.nonce) ? this.gone(row, head) : this.notGone(row, head));
+            await (taken.has(nameOf(row)) ? this.gone(row, head) : this.notGone(row, head));
           } catch (err) {
             missed++;
             app.log.warn({ err, promise: String(row.id) }, 'a promise could not be read');

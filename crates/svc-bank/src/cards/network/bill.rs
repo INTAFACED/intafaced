@@ -111,7 +111,17 @@ pub(crate) fn answer(
             return Err(unavailable());
         }
         with(d.store(), |c| {
-            c.execute("INSERT INTO bank.test_bills(id,owner_id,shop,category,minor) VALUES ($1::text::uuid,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING",&[&id,user,&shop,&category,&cents]).map(|_|()).map_err(|e|pg(&e))
+            // Renew the account's sample only before its first claim or after
+            // a final refusal. A missing reply never creates a second bill.
+            c.execute("INSERT INTO bank.test_bills AS b(id,owner_id,shop,category,minor) VALUES ($1::text::uuid,$2,$3,$4,$5)
+                ON CONFLICT (id) DO UPDATE SET expires_at=now()+interval '5 minutes'
+                WHERE b.owner_id=excluded.owner_id AND b.shop=excluded.shop AND b.category=excluded.category AND b.minor=excluded.minor
+                  AND b.shop='Test Cafe' AND b.category='5812' AND b.minor=450 AND b.expires_at<=now()
+                  AND (b.payer_id IS NULL OR (b.payer_id=b.owner_id AND EXISTS (
+                    SELECT 1 FROM bank.purchase_status s WHERE s.card_id=b.card_id AND s.purchase='bill-'||b.attempt::text
+                    AND s.closed AND s.deadline=0 AND s.held=0 AND s.charged=0 AND s.excess=0 AND s.standby=0
+                    AND NOT EXISTS (SELECT 1 FROM bank.card_notices n WHERE n.card_id=s.card_id AND n.purchase=s.purchase AND NOT n.done))))",
+                &[&id,user,&shop,&category,&cents]).map(|_|()).map_err(|e|pg(&e))
         })?;
     }
     let bill = Bill::read(d, id, user)?;

@@ -212,6 +212,7 @@ const DATE_FIELDS: ReadonlySet<string> = new Set([
   'settledAt',
   'validUntil',
   'since',
+  'until',
   'openBefore',
   'lastOracleUpdateAt',
   'pricesOf',

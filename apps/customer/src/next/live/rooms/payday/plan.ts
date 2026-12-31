@@ -1,4 +1,5 @@
 import {
+  WEEKDAYS,
   BANK_PAY_YOURSELF_BILL,
   BANK_PAY_YOURSELF_SET_RULE,
   BANK_PAY_YOURSELF_RECORD,
@@ -10,6 +11,15 @@ import { api, userId } from '../../services';
 export async function edit(who: string, change: PaydayEdit): Promise<PaydayReply> {
   if (userId.read() !== who) return false;
   try {
+    if (change.kind === 'wallet') {
+      const weekday = WEEKDAYS.find((w) => w === change.weekday);
+      const { earnings, owner, cap } = change;
+      if (!weekday || (earnings !== 'legacy' && earnings !== 'fixed' && earnings !== 'share')) return false;
+      const answer = await api
+        .read()
+        .call(BANK_PAY_YOURSELF_SET_RULE, { owner, weekday, cap, ...(earnings === 'legacy' ? {} : { earnings }) });
+      return answer.ok && userId.read() === who;
+    }
     if (change.kind === 'rule') {
       const result = await api
         .read()
