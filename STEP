@@ -1,4 +1,6 @@
-await t.go('/markets'); await t.go('/money'); await page.getByRole('button',{name:/^Get paid/}).click(); await page.waitForTimeout(8000);
-await t.snap('leader-after');
+await page.waitForTimeout(60000);
+await page.getByRole('button',{name:/^W Weekly calls 2 members/}).click(); await page.waitForTimeout(8000);
+await t.snap('members-after');
 const txt=(await page.locator('body').innerText()).replace(/\n+/g,' / ');
-return txt.slice(0,1500)+'\n'+(await kit.pressable(page)).slice(300,1200);
+const handles = async (x)=> (await globalThis[x].page.context().pages(), 0);
+return txt.slice(80,1200);
