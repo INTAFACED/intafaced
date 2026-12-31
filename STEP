@@ -1,34 +1,25 @@
-t = await home('phone');
+t = await home('laptop');
 const p = t.page;
 const body = () => p.locator('body').innerText();
-const openPay = async () => { await t.go('/money'); await p.getByRole('button', { name: 'Pay', exact: true }).first().click(); await p.waitForTimeout(3000); };
-const review = async (kind, snap) => {
-  await p.getByRole('textbox', { name: 'They get' }).or(p.getByRole('textbox', { name: /In the link/ })).first().fill(kind === 'link' ? '6' : '4');
-  if (kind === 'link') await p.getByRole('button', { name: 'By link', exact: true }).click();
-  else {
-    if (await p.getByRole('textbox', { name: 'To', exact: true }).isVisible()) {
-      await p.getByRole('textbox', { name: 'To', exact: true }).fill('trader_d5a895b22f0e');
-      await p.getByRole("button", { name: /@trader_d5a895b22f0e/ }).last().click();
-    }
-    await p.getByRole('button', { name: kind === 'weekly' ? 'Every week' : 'Once', exact: true }).click();
+const openPay = async () => { await t.go('/money'); await p.getByRole('button', { name: /^Pay somebody/ }).click(); await p.waitForTimeout(3000); };
+const pick = async (amount, every) => {
+  await openPay();
+  await p.getByRole('textbox', { name: 'They get $' }).fill(amount);
+  if (await p.getByRole('textbox', { name: 'To', exact: true }).isVisible()) {
+    await p.getByRole('textbox', { name: 'To', exact: true }).fill('trader_d5a895b22f0e');
+    await p.getByRole('button', { name: /@trader_d5a895b22f0e/ }).last().click();
   }
+  await p.getByRole('button', { name: every, exact: true }).click();
   await p.waitForTimeout(1500);
   await p.getByRole('button', { name: /^Review/ }).click();
   await p.waitForTimeout(6000);
-  await t.snap(snap);
-  return (await p.locator('[role=dialog]').last().innerText({ timeout: 3000 }).catch(body)).slice(0, 160);
+  const r = (await body()); return r.slice(r.lastIndexOf('Save it as a file'));
 };
-const list = async (snap) => {
-  await p.reload(); await p.waitForTimeout(4000);
-  await t.go('/money'); await p.waitForTimeout(8000);
-  await t.snap(snap);
-  const b = await body();
-  return b.slice(b.indexOf('To an address'), b.indexOf('Where it lies'));
-};
-const out = {};
-for (const kind of ['once', 'weekly', 'link']) {
-  await openPay();
-  out[kind] = (await review(kind, `phone-again-${kind}`)).replace(/\n+/g, ' ');
-  out[kind + 'List'] = await list(`phone-list-after-${kind}`);
-}
-return out;
+await t.go('/money'); await p.waitForTimeout(6000);
+await t.snap('laptop-list-before-confirm');
+const b0 = await body();
+const before = b0.slice(b0.indexOf('Between you and others'), b0.indexOf('Pay yourself'));
+const monthly = await pick('5', 'Every month');
+await t.snap('review-monthly');
+const agreeButtons = (await kit.pressable(p)).split('button "Save it as a file",')[1];
+return { before, monthly, agreeButtons };
