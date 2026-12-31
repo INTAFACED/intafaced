@@ -2281,6 +2281,7 @@ const TRUE_NOW = `
 # open trades, # together → 2 +$215.20
 # opened at # @ desk a → −$10.27 3,127.5 | −$10.56 3,127.3
 # opened at # @ desk ticket → −$10.59 151.29 | −$1,006.90 151.27 | +$1,600.69 150.54 | −$902.38 151.27 | −$603.09 151.28 | −$12.00 151.29
+# short @ phone money → $800 | $1,600 | $2,400
 # times → −$0.45
 # times a usual day’s move → 1.6 | 4.0 | 2.6 | 4.4 | 2.2 | 4.1
 # times as far → 1 | 3
@@ -2294,7 +2295,7 @@ const TRUE_NOW = `
 # → # SOL → $875.00 6.25
 #, amount → 25% | 50% | 75%
 #, close → 25% | 50% | 75%
-#, how much can you lose? → 0.5% | 1% | 2%
+#, how much loss is okay? → 0.5% | 1% | 2%
 #, loss at the auto-sell → 0.5% | 1% | 2% | 3%
 #, put into this trade → 15% | 20% | 30% | 50%
 #, worth → 25% | 50% | 75%
@@ -2968,7 +2969,7 @@ Hour closes below → 46,500 | 0.085
 Hourly · # bars @ desk book → −3.07% | +2.00%
 Hourly · # bars @ desk whole → +2.53%
 How many charts, now # → 50,250
-How much can you lose?: # → 1.2
+How much loss is okay?: # → 1.2
 Hyperliquid @ column wide → $13,290.67
 Hyperliquid @ column worth → $13,290.67
 Hyperliquid @ glass worth → $13,290.67
@@ -4556,6 +4557,7 @@ const TRUE_LATER = `
 # of it can leave now → $7,818.10
 # open → +$0.71
 # open trades, # together → 2 +$0.71
+# short @ phone money → $800 | $1,516.70 | $2,303.23
 # smaller size → $4,302,
 # to trading → $73.40
 # to ~ → $146.25
@@ -5502,6 +5504,7 @@ const TRUE_CALM = `
 # opened at # @ desk a → −$89.43 3,127.3
 # opened at # @ desk ticket → −$1.06 151.29
 # opened at # @ desk whole → −$8.93 50,251
+# short @ phone money → $800 | $1,600 | $2,395.60
 # to # → 141.07 155.99 | 46,852 51,807 | 2,915.9 3,224.3
 # usual @ phone coin → 1.1× | 0.7×
 # went out → $41.50
@@ -7248,7 +7251,7 @@ phone trade BTC BTC-PERP short 900 5 51200 48000 › All of it, worth All of it 
 phone trade ETH ETH-PERP long 500 → 0 0 1 0 1 0 0
 phone trade ETH ETH-PERP long 500 › Loss → 0 0 0 0 0 3 0
 phone trade SOL SOL-PERP short 40 153 157 → 1 1 3 3 3 0 0
-phone trade SOL SOL-PERP short 40 153 157 › #, how much can you lose? # → 0 0 0 0 0 1 0
+phone trade SOL SOL-PERP short 40 153 157 › #, how much loss is okay? # → 0 0 0 0 0 1 0
 phone trade SOL SOL-PERP short 40 153 157 › At a price → 0 0 0 0 0 1 0
 phone trade SOL SOL-PERP short 40 153 157 › Loss → 0 0 0 0 0 3 0
 phone trade SOL SOL-PERP short 40 153 157 › Worth → 0 0 0 0 0 3 0

@@ -1,0 +1,89 @@
+// What the gate on the feature records has to catch, each planted once in the repository as it stands.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { answer, check, find, listsOf, load, NEXT, wordsOf } from './feature.mjs';
+
+const world = await load();
+/** The repository with one file changed, or gone. Nothing is written. */
+const planted = ({ edit = {}, gone = [], ...more }) => {
+  const read = (path) => (path in edit ? edit[path](world.read(path)) : world.read(path)),
+    exists = (path) => !gone.includes(path) && world.exists(path);
+  return { ...world, read, exists, lists: listsOf(read, world.files), ...more };
+};
+const trailing = world.features.find((f) => f.name === 'Trailing stop');
+
+test('the repository as it stands passes', () => assert.deepEqual(check(world), []));
+
+test('a panel without a record fails, and the message says what to write', () => {
+  const kinds = `${NEXT}/ui/desk/boxes/kinds.ts`,
+    wrong = check(
+      planted({
+        edit: {
+          [kinds]: (s) => s.replace("  chart: kind('Chart'", "  tides: kind('Tides', true, 300, 100, 500, 300),\n  chart: kind('Chart'"),
+        },
+      }),
+    );
+  assert.equal(wrong.length, 1);
+  assert.match(
+    wrong[0],
+    /the panel "tides" has no record.*panels: \['tides'\].*feature\.ts beside its code: for, never, reads, changes, code, proof/,
+  );
+});
+
+test('a proof file that is gone fails, and the message names it', () => {
+  const wrong = check(planted({ gone: [trailing.proof[0]] }));
+  assert.ok(
+    wrong.some(
+      (w) => w.startsWith(trailing.path) && w.includes(`${trailing.proof[0]} is gone. Name the test that guards it now, or write one`),
+    ),
+    wrong.join('\n'),
+  );
+});
+
+test('an action and a room without a record fail', () => {
+  const plug = `${NEXT}/plug.ts`,
+    house = `${NEXT}/base/house.ts`,
+    wrong = check(
+      planted({
+        edit: {
+          [plug]: (s) => s.replace("{ do: 'flip'", "{ do: 'juggle' } | { do: 'flip'"),
+          [house]: (s) => s.replace("  'desk',", "  'attic',\n  'desk',"),
+        },
+      }),
+    );
+  assert.equal(wrong.filter((w) => w.includes('the action "plug:juggle" has no record')).length, 1);
+  assert.equal(wrong.filter((w) => w.includes('the room "attic" has no record')).length, 1);
+});
+
+test('a list that can’t be read any more fails instead of passing empty', () => {
+  const wrong = check(planted({ edit: { [`${NEXT}/ui/desk/boxes/kinds.ts`]: (s) => s.replace('KINDS =', 'BOXES =') } }));
+  assert.ok(wrong.some((w) => w.includes('only 0 panels could be read there')));
+});
+
+test('a record that is too long, names a lost function, a made-up state or no test fails', () => {
+  const bad = {
+      ...trailing,
+      name: 'Bad',
+      called: [],
+      for: 'word '.repeat(81),
+      code: [`${NEXT}/base/cover.ts#gone`],
+      reads: ['weather'],
+      proof: [`${NEXT}/base/cover.ts`],
+    },
+    wrong = check(planted({ features: [...world.features, bad] })).join('\n');
+  for (const says of [/words in for, never and note/, /cover\.ts has no gone any more/, /no state "weather"/, /is no test and no walk/])
+    assert.match(wrong, says);
+});
+
+test('one asks by any of its names and gets every place that has to agree', () => {
+  for (const asked of ['trailing stop', 'Trailing stops', 'trail']) assert.ok(find(world, asked).includes(trailing), asked);
+  assert.ok(wordsOf(trailing) <= 80);
+  const said = answer(world, trailing, 'TEST');
+  for (const part of [
+    'services/svc-trade/src/venue/protections.ts',
+    'live/orders/guards.ts#guardsOf',
+    'base/cover.ts#coverOf',
+    'urgent-notice-math.ts',
+  ])
+    assert.ok(said.includes(part), part);
+});

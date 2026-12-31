@@ -22,7 +22,7 @@ export const ownIdeas = ({ runs }: Pick<AlonePart, 'runs'>): Live<readonly Alone
     return get(userId) === null || (has(accounts) && accounts.value.length === 0) ? { is: 'known', value: NONE, at: 0 } : get(runs);
   });
 const NONE: readonly AloneRun[] = [];
-const NOTHING: Also = { ideas: [], orders: [], pays: [], unread: [], coming: false };
+const NOTHING: Also = { ideas: [], ended: [], ideasUnread: false, orders: [], pays: [], unread: [], coming: false };
 export function createAlso({ alone, fromWallet, pay }: Parts): Live<Also> {
   let last: { readonly said: string; readonly value: Also } | null = null;
   return derive<Known<Also>>((get: Get) => {

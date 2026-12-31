@@ -9,7 +9,9 @@ import { PayLine } from '../../pay/lines.tsx';
 import { useOpens } from '../../phone/opens.ts';
 import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
-import { AtShop, Bill, Can, Examples, Line, People, Ways, type Begins } from './parts.tsx';
+import { sum } from '../../pay/words.ts';
+import { DUE, GoesOut, useDue } from './next.tsx';
+import { AtShop, Bill, Examples, Line, People, Ways, type Begins } from './parts.tsx';
 import './pay.css';
 
 export function PayPhone(props: ScreenProps<PayPart>): JSX.Element {
@@ -21,6 +23,8 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   const pay = usePay(),
     open = useOpens(),
     people = useKnown(usePlug().pay?.people),
+    between = useBetween(usePlug().pay),
+    due = useDue(between ? between.on : null),
     [kind, id] = at.split('/'),
     begins: Begins = {
       people: (asked) => open({ k: 'pay', ...asked }, -1),
@@ -45,8 +49,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   return (
     <div className="pyp">
       <Pane className="py-main" label="Pay">
-        {pay ? <Can /> : null}
-        <Line engine={engine} begins={begins}>
+        <Line engine={engine} begins={begins} figure={!!pay}>
           {!pay ? (
             <p className="rk-note">People can’t be paid by name right now. An address or a link still works.</p>
           ) : people?.length ? (
@@ -57,6 +60,15 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         </Line>
       </Pane>
       {pay ? <Between /> : null}
+      {pay && due ? (
+        <Pane className="py-next" label={DUE}>
+          <div className="ttl">
+            <h2>{DUE}</h2>
+            {due.sum === null ? null : <span>{sum(due.sum)}</span>}
+          </div>
+          <GoesOut due={due} opens={(one) => open({ k: 'paid', id: one })} />
+        </Pane>
+      ) : null}
       <Pane className="py-shop-pane" label="At a shop">
         <AtShop engine={engine} />
       </Pane>

@@ -155,17 +155,11 @@ const passageOn = perKey((key) => {
       const explorer = createExplorerApi(api.read());
       const { name } = networkLabel(chainId);
       const coin = nativeCurrency(chainId);
-      const rows: Row[] = [];
-      let cursor: ExplorerAddressTxsPage['nextCursor'] = null;
-      let last: ExplorerAddressTxsPage | null = null;
-      for (let page = 0; page < PAGES && (page === 0 || cursor); page++) {
-        const now = await explorer.addressTxs(chainId, address, signal, cursor ?? undefined);
-        if (!now.ok) return now;
-        rows.push(...now.data.rows);
-        [cursor, last] = [now.data.nextCursor, now.data];
-      }
+      const now = await explorer.addressTxsUpTo(PAGES, chainId, address, signal);
+      if (!now.ok) return now;
+      const { rows, nextCursor, coverage, asOfHeight, asOf } = now.data;
       // a page that is still to come hides everything older than the last row
-      const reach = cursor ? (rows.at(-1)?.timestamp ?? 0) * 1000 : (last?.coverage?.since ?? 0) * 1000;
+      const reach = nextCursor ? (rows.at(-1)?.timestamp ?? 0) * 1000 : (coverage?.since ?? 0) * 1000;
       const sure = { has: new Set(tokens), name: dollar };
       return {
         ok: true,
@@ -173,12 +167,12 @@ const passageOn = perKey((key) => {
           value: {
             network: name,
             chainId,
-            from: last === null || last.asOfHeight === null ? null : reach,
-            coins: last?.coverage?.tokens ?? null,
+            from: asOfHeight === null ? null : reach,
+            coins: coverage?.tokens ?? null,
             rows: rows.flatMap((row) => passedOf(row, name, coin, sure)),
             costs: rows.flatMap((row) => costOf(row, name, coin, address)),
           },
-          asOf: last?.asOf ?? new Date().toISOString(),
+          asOf,
         },
       };
     },

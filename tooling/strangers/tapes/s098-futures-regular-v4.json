@@ -116,7 +116,7 @@
       "step": 13,
       "stage": "tradeWithStop",
       "action": "type",
-      "intoText": "How much can you lose?",
+      "intoText": "How much loss is okay?",
       "clear": true,
       "text": "5",
       "screenChanged": true,

@@ -14,6 +14,11 @@ export function identify(raw: string, origin: string): PayTarget {
   };
   if (raw.length > 2048 || /\p{C}/u.test(raw)) return unknown;
   const value = raw.trim();
+  const checkout = origin + '/pay/';
+  if (value.startsWith(checkout)) {
+    const code = value.slice(checkout.length);
+    return /^[A-Za-z0-9_-]{12,40}$/.test(code) ? { kind: 'checkout', value: code } : unknown;
+  }
   const path = origin + '/my/pay/bill/';
   if (value.startsWith(path)) {
     const id = value.slice(path.length).toLowerCase();

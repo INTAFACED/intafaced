@@ -146,7 +146,8 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
             throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: userCopy(INDEXER_EXPLORER_UNWIRED) });
           }
           const owner = ownerLimit(explorer);
-          const limit = Math.min(input.limit ?? owner, owner);
+          const limit = Math.min(input.limit ?? owner, owner) * (input.pages ?? 1);
+          const pages = input.pages === undefined ? {} : { pages: input.pages };
           const address = input.address.toLowerCase();
           if (network) {
             const { rows, ...read } = await network.page({ address, limit, cursor: input.cursor }).catch((err: unknown) => {
@@ -154,6 +155,7 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
             });
             return {
               ...read,
+              ...pages,
               coverage: { ...read.coverage, tokens: [...read.coverage.tokens] },
               rows: rows.map((row) => ({
                 ...row,
@@ -195,6 +197,7 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
               ...(row.from !== address ? { fee: '0' } : row.feeWei === null ? {} : { fee: row.feeWei.toString() }),
             })),
             nextCursor: page.nextCursor,
+            ...pages,
             traced,
             asOf: new Date().toISOString(),
             asOfHeight: head?.height ?? null,
