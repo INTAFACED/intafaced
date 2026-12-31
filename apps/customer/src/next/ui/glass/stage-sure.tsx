@@ -220,6 +220,7 @@ function Laid({ draft, v, id, market, side }: { draft: Draft; v: Preview; id: st
     /** A trade that isn't open yet has nothing at the exchange that its lines could be taken for. */ yet = (what: 'stop' | 'target') =>
       both ? null : { moves: others(all).some((l) => l.kind === what) },
     stop = s && (both || (draft.do === 'protect' && draft.stop !== 'keep')) ? s : null,
+    fromHere = aheadAt(v, 'target') !== null || !!v.targets?.some((one) => one.ahead),
     target = t && (both || (draft.do === 'protect' && draft.target !== 'keep')) ? t : null;
   useShown({
     market,
@@ -239,7 +240,7 @@ function Laid({ draft, v, id, market, side }: { draft: Draft; v: Preview; id: st
       ...(target ? (v.targets ?? [{ at: target, makes: ends[1].makes }]) : []).map((one, i) => ({
         id: i ? `new:target:${i + 1}` : 'new:target',
         price: one.at,
-        word: onLine('target', yet('target'), one.makes && makes(one.makes), 'ahead' in one ? !!one.ahead : !!aheadAt(v, 'target')),
+        word: onLine('target', yet('target'), one.makes && makes(one.makes), fromHere),
         kind: 'target' as const,
         bright: true,
       })),
