@@ -350,13 +350,17 @@ pub fn partner_holds(money: &Money<'_>, user_id: &str) -> Result<Json, Refusal> 
             ])
         })
         .collect();
-    // Unread, it is left out: nobody then says that more can go.
-    let day = p.day_room(user_id, money.now).map_or(Json::Null, |left| {
-        Json::obj([
+    // Unread, or without an account that this limit is about, nothing is said of it: a zero would be a no to money that can go.
+    let dollars = balances
+        .iter()
+        .any(|b| b.account.space_id.is_none() && b.account.asset_id == "USDC");
+    let day = match p.day_room(user_id, money.now) {
+        Ok(left) if dollars => Json::obj([
             ("left", Json::str(format_amount(left))),
             ("everything", Json::Bool(p.shares_its_day())),
-        ])
-    });
+        ]),
+        _ => Json::Null,
+    };
     Ok(Json::obj([
         ("held", Json::Bool(true)),
         ("day", day),
