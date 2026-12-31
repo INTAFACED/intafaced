@@ -8,7 +8,10 @@
 import { FIRST } from '../chart/first.ts';
 import { type Box, type Desk, type Desks, freeName, kinds, knows, read, type SetUp, type Width, asKept, deskAt, written } from './desks.ts';
 import type { Store } from './store.ts';
+import { pair } from './own-place.ts';
 import { groupOf, groups, type Id, ids, isGroup, type Node, plant, show, without } from './layout.ts';
+
+export { back, housed, whole } from './own-place.ts';
 
 /** Whether both hold the same. A key that says `undefined` is not written, so it counts as absent. */
 function same(a: unknown, b: unknown): boolean {
@@ -215,7 +218,7 @@ function bare(s: Store, d: Desks, like: Desks): Desks {
       const out = Object.keys(now.boxes).filter((id) => f.boxes[id] && h && !h.boxes[id]),
         tree = out.length ? without(now.tree, out, knows(now.boxes, s.kinds)) : null;
       if (!tree) continue;
-      s.pair(one.id, w, tree, now.tree);
+      pair(s, one.id, w, tree, now.tree);
       at[w] = { tree, boxes: Object.fromEntries(Object.entries(now.boxes).filter(([id]) => !out.includes(id))) };
     }
     return { ...one, at };

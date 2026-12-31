@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { keeper } from '../../../live/kept.ts';
 import { kinds } from './desks.ts';
 import { groups, type Node, stand } from './layout.ts';
@@ -129,6 +129,17 @@ test('a panel comes back between its old neighbours and as large as it was, what
   expect(at(s, 'watchlist1')).toEqual(was);
 });
 
+// Catches: the window is low and another panel is closed meanwhile. Nothing fits, and as its window closes the order panel is on no desk any more.
+test('a panel no room is left for comes back behind a tab and is never dropped', () => {
+  const s = page();
+  s.leave('ticket1');
+  s.measure(1100, 150);
+  s.close(['exposure1'], 'Exposure');
+  expect(has(crash(), 'ticket1')).toBe(true);
+  s.home('ticket1');
+  expect(has(s, 'ticket1')).toBe(true);
+});
+
 test('what is changed inside its own window survives the crash too', () => {
   const s = page();
   s.link('chart2', 0, 'ETH');
@@ -251,4 +262,23 @@ test('a market picked on a borrowed account stays off the own desk', () => {
   expect(onDisk()).not.toContain('DOGE');
   s.face('BTC', false);
   expect(s.read().desk.boxes['chart2']!.market).toBe('ETH');
+});
+
+// The part that knows its place comes after the desk stands. A desk without the panel is never written, not even until then.
+test('a panel that goes out in the first moment is kept in its place as well', async () => {
+  vi.resetModules();
+  const early = await import('./store.ts'),
+    s = new early.Store(kinds, keeper(scope('ann'))<unknown>('desk:boxes', null), undefined, () => ['BTC'], undefined, 'pro', {
+      w: 1704,
+      h: 890,
+    });
+  s.face('BTC');
+  stops.push(s.listen());
+  const before = s.read().desk.tree;
+  s.leave('watchlist1');
+  expect(onDisk()).toBeNull();
+  await early.withTabs();
+  await vi.waitFor(() => expect(onDisk()).not.toBeNull());
+  expect(tree(crash())).toEqual(before);
+  expect(s.read().desk.boxes['watchlist1']).toBeUndefined();
 });

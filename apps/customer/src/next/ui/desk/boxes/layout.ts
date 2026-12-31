@@ -40,7 +40,7 @@ export interface Meta {
 }
 export type Know = (id: Id) => Meta;
 /** The seam between boxes belongs to the finish. */
-let GAP = 4;
+export let GAP = 4;
 export const setGap = (px: number): void => {
   GAP = px;
 };
@@ -51,11 +51,11 @@ export const ids = (n: Node): Id[] => groups(n).flatMap((g) => g.tabs);
 export const groupOf = (n: Node, id: Id): Group | undefined => groups(n).find((g) => g.tabs.includes(id));
 export const at = (n: Node, path: string): Node | undefined =>
   path === '' ? n : path.split('.').reduce<Node | undefined>((x, i) => (x && !isGroup(x) ? x.parts[Number(i)] : undefined), n);
-const join = (path: string, i: number): string => (path === '' ? String(i) : `${path}.${i}`);
+export const join = (path: string, i: number): string => (path === '' ? String(i) : `${path}.${i}`);
 
 // ---------------------------------------------------------------- how small, how large
 
-const isBar = (n: Node, know: Know): boolean => isGroup(n) && n.tabs.length === 1 && know(n.tabs[0]!).tall !== undefined;
+export const isBar = (n: Node, know: Know): boolean => isGroup(n) && n.tabs.length === 1 && know(n.tabs[0]!).tall !== undefined;
 type Axis = 'w' | 'h';
 export function least(n: Node, axis: Axis, know: Know, comfort = false): number {
   if (isGroup(n))
@@ -258,7 +258,7 @@ export function tidy(n: Node, know: Know): Node {
   }
   return { dir: n.dir, parts, sizes };
 }
-const swapIn = (n: Node, g: string, by: (x: Group) => Node | null): Node | null => {
+export const swapIn = (n: Node, g: string, by: (x: Group) => Node | null): Node | null => {
   if (isGroup(n)) return n.g === g ? by(n) : n;
   const next = n.parts.map((p) => swapIn(p, g, by));
   if (next.every((p, i) => p === n.parts[i])) return n;
@@ -382,80 +382,6 @@ export function add(tree: Node | null, id: Id, spot: Spot, r: Rect, know: Know):
   if (!tree) return g;
   const out = put(settle(tree, r.w, r.h, know), g, spot, know(id).likes, r, know);
   return out && fits(out, r.w, r.h, know) ? settle(out, r.w, r.h, know) : null;
-}
-/**
- * A box that was away while the desk around it changed, back between its old neighbours and as large as it was. `was`: the desk it left, `now`: the one
- * without it. Null when none of them is left or it doesn't fit there any more.
- */
-export function again(was: Node, now: Node, id: Id, r: Rect, know: Know): Node | null {
-  const home = groupOf(was, id),
-    tree = settle(now, r.w, r.h, know),
-    left = new Set(ids(tree));
-  if (!home || left.has(id) || isBar(home, know)) return null;
-  const check = (n: Node): Node | null => {
-    const out = tidy(n, know);
-    return fits(out, r.w, r.h, know) ? settle(out, r.w, r.h, know) : null;
-  };
-  const mates = home.tabs.filter((t) => left.has(t));
-  if (mates.length) {
-    const g = groupOf(tree, mates[0]!)!,
-      // Its own number among the tabs, whatever was added behind them.
-      at0 = g.tabs.filter((t) => home.tabs.indexOf(t) >= 0 && home.tabs.indexOf(t) < home.tabs.indexOf(id)).length,
-      // It stood in front, and nobody has opened another tab there since.
-      front = home.on === id && g.on === home.tabs.filter((t) => t !== id)[Math.max(0, home.tabs.indexOf(id) - 1)];
-    return check(swapIn(tree, g.g, (x) => ({ ...x, tabs: [...x.tabs.slice(0, at0), id, ...x.tabs.slice(at0)], on: front ? id : x.on }))!);
-  }
-  const line = (n: Node): { of: Split; i: number } | null => {
-    if (isGroup(n)) return null;
-    const i = n.parts.indexOf(home);
-    return i >= 0 ? { of: n, i } : n.parts.reduce<{ of: Split; i: number } | null>((found, p) => found ?? line(p), null);
-  };
-  const stood = line(was);
-  if (!stood) return null;
-  const { of, i } = stood,
-    beside = of.parts
-      .map((p, k) => ({ k, all: ids(p).filter((x) => left.has(x) && know(x).tall === undefined) }))
-      .filter(({ k, all }) => k !== i && all.length)
-      .sort((a, b) => Math.abs(a.k - i) - Math.abs(b.k - i) || a.k - b.k)[0];
-  if (!beside) return null;
-  const first = beside.k > i,
-    size = of.sizes[i]!,
-    row = of.dir === 'row',
-    { groups: rects, splits } = stand(tree, r, know),
-    holds = (n: Node): boolean => {
-      const all = ids(n);
-      return beside.all.every((x) => all.includes(x));
-    };
-  const go = (n: Node, path: string): Node => {
-    const k = isGroup(n) ? -1 : n.parts.findIndex(holds);
-    if (!isGroup(n) && k >= 0) {
-      const part = n.parts[k]!,
-        deeper = !isGroup(part) && part.parts.some(holds);
-      if (n.dir !== of.dir || deeper) return { ...n, parts: n.parts.map((p, q) => (q === k ? go(p, join(path, k)) : p)) };
-      const to = first ? k : k + 1,
-        sizes = n.sizes.map((s, q) => (q === k ? Math.max(1, s - size - GAP) : s));
-      return {
-        ...n,
-        parts: [...n.parts.slice(0, to), home1, ...n.parts.slice(to)],
-        sizes: [...sizes.slice(0, to), size, ...sizes.slice(to)],
-      };
-    }
-    const rect = isGroup(n) ? rects.get(n.g) : splits.get(path),
-      rest = Math.max(1, (rect ? (row ? rect.w : rect.h) : size * 2) - size - GAP);
-    return { dir: of.dir, parts: first ? [home1, n] : [n, home1], sizes: first ? [size, rest] : [rest, size] };
-  };
-  const taken = groups(tree).some((g) => g.g === home.g),
-    home1: Group = {
-      g: taken
-        ? freeId(
-            groups(tree).map((g) => g.g),
-            'g',
-          )
-        : home.g,
-      tabs: [id],
-      on: id,
-    };
-  return check(go(tree, ''));
 }
 /** Two groups change places. */
 export function swap(tree: Node, a: string, b: string, r: Rect, know: Know): Node | null {
