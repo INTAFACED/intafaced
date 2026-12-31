@@ -238,6 +238,41 @@ describe('a payment that savings help with', () => {
     expect(enough).toMatchObject({ have: { before: '305', after: '205' } });
     expect(enough).not.toHaveProperty('saved');
   });
+  // Catches: a review that spends money another payment of theirs is just waiting for, or that blocks a payment by its own need.
+  it('leaves to their other payments what those still need, and takes it when there is too little for both', async () => {
+    const savings = savingsNow.on.savings!,
+      of = (worth: string, canLeaveNow = worth) => ({ savings: { ...savings, worth, canLeaveNow } }),
+      leaving = [{ ...savingsNow.on.moves[0]!, way: 'out', state: 'sending', final: false, amount: '200' } as const];
+    // The 200 that come out are for somebody else, all but 40 of them.
+    const beside = on('5', { ...of('500', '300'), moves: leaving, spokenFor: '160' });
+    expect(await reviewed(withSavings(there, { fresh: beside }), draft({ amount: '100' }))).toMatchObject({
+      have: { before: '345', after: '245' },
+      saved: { out: '295', cash: '200', earning: '45' },
+    });
+    // They need more than comes out, so the wallet has less for this one too.
+    const more = on('105', { ...of('500'), spokenFor: '100' });
+    expect(await reviewed(withSavings(there, { wallet: { free: '105' }, fresh: more }), draft({ amount: '50' }))).toMatchObject({
+      have: { before: '505', after: '455' },
+      saved: { out: '245', cash: '200', earning: '255' },
+    });
+    // 605 are there, 100 of them spoken for. This one needs some of that, and goes first.
+    expect(await reviewed(withSavings(there, { wallet: { free: '105' }, fresh: more }), draft({ amount: '550' }))).toMatchObject({
+      have: { before: '605', after: '55' },
+    });
+    expect(await withSavings(there, { fresh: on('5', { spokenFor: null }) }).pay.review(draft())).toMatchObject({
+      refused: 'next.savings_unread',
+    });
+  });
+  it('never counts a payment’s own need against it when it is reviewed again', async () => {
+    const savings = { ...savingsNow.on.savings!, worth: '300', canLeaveNow: '300' },
+      s = withSavings(there, { wallet: { free: '220' }, fresh: on('220', { savings, spokenFor: '20' }) }),
+      first = await reviewed(s);
+    expect(first.have).toMatchObject({ before: '200' });
+    s.sign.mockResolvedValueOnce({ status: 'rejected' } as never);
+    await s.pay.send(first, []);
+    expect(asked(s)).toHaveLength(1);
+    expect((await reviewed(s)).have).toMatchObject({ before: '220' });
+  });
   it('makes no review while the savings don’t answer, or when there is less by now', async () => {
     const silent = await withSavings(there, { fresh: null }).pay.review(draft());
     expect(silent).toMatchObject({ refused: 'next.savings_unread' });
