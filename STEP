@@ -1,7 +1,3 @@
-const r=await globalThis.readPosition();
-const back=page.getByRole('button',{name:/^Bring its .* back/}).first();
-if(t.broughtBack||r?.receipt!=='closed'||r?.positions!==0||r?.orders!==0||!await back.isVisible())return 'nothing to bring back';
-print('before',r,await back.innerText());
-t.broughtBack=true;
-await back.click();await page.waitForTimeout(10000);
-print('after',await globalThis.readPosition(),(await page.locator('.ai-side').innerText()).slice(0,290));await t.snap('11-returned');
+const {exchange}=await import(process.cwd()+'/tooling/life/world.mjs');
+const all=await exchange(user,'/balances');
+print('test venue dollars',all.filter(b=>/^USDC(?:-PERP)?$/.test(b.asset)).map(b=>[b.asset,b.free]),'run after return',await globalThis.readPosition());
