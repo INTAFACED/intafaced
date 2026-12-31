@@ -1,5 +1,1 @@
-const p = t.page; 
-await p.goto(new URL('/my/card', p.url()).href); await p.waitForTimeout(6000);
-print('card:', (await p.locator('main').first().innerText().catch(()=> 'no main')).slice(0,900)); await t.snap('card-1');
-await p.goto(new URL('/my/pay', p.url()).href); await p.waitForTimeout(5000);
-print('pay:', (await p.locator('main').first().innerText().catch(()=> 'no main')).slice(0,900)); await t.snap('pay-1');
+print(page.url()); print((await page.locator('body').innerText()).slice(0,500));
