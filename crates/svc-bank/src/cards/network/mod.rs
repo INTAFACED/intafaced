@@ -18,7 +18,9 @@ pub(crate) fn timeline(
     use crate::spaces::space::{pg, with};
     use service_kit::json::Json;
     with(d.store(), |c| {
-        let rows=c.query("SELECT n.event_id,n.purchase,n.notice,n.at_ms::text,n.reason,
+        let rows=c.query("SELECT n.event_id,n.purchase,n.notice,n.at_ms::text,
+            CASE WHEN n.notice='advice' AND n.body::jsonb->>'approved'='false'
+                 THEN coalesce(n.reason,a.reason) ELSE n.reason END,
             CASE WHEN n.done AND n.notice IN ('refund','won') THEN n.refund::text
                  WHEN n.done AND n.notice='released' THEN n.release::text
                  WHEN n.done AND n.notice='cleared' THEN n.capture::text

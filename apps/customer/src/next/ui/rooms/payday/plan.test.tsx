@@ -20,6 +20,7 @@ it('distinguishes a bill still waiting for money from an unconfirmed payment at 
   const at = Date.parse(rent.dueAt);
   const waiting = { ...rent, stage: 'waiting' as const };
   expect(billWords(waiting, at - 1)).toContain('Keep it free');
+  expect(billWords({ ...waiting, why: 'day' }, at - 1)).toContain('We set it aside tomorrow');
   expect(billWords(waiting, at)).toContain('Past due');
   expect(billWords(waiting, at)).toContain('retry automatically');
   expect(billWords(rent, at - 1)).toContain('already excluded');
@@ -104,6 +105,7 @@ it('reviews only what can leave now and never grows a signed amount as the limit
   const press = async (words: string) => act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent === words)!.click());
   try {
     await draw('23.05');
+    expect(el.textContent).toContain('Pay from a');
     await press('Review payday');
     expect(review).toHaveBeenCalledWith({ do: 'move', from: 'trading', to: 'spending', amount: '23.05', asset: 'USDC', payday: 'week1' });
     expect(send).not.toHaveBeenCalled();
@@ -116,6 +118,39 @@ it('reviews only what can leave now and never grows a signed amount as the limit
     await press('Move to Spending');
     expect(send).toHaveBeenCalledWith(signed);
     expect(send).toHaveBeenCalledTimes(1);
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+  }
+});
+
+it('shows a missing source and asks for confirmation before changing the signing wallet', async () => {
+  const el = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(el);
+  const editPayday = vi.fn(async () => true);
+  const plan: PaydayPlan = {
+    weekly: true,
+    paydayUnread: true,
+    paydayWallets: ['second'],
+    rule: { weekday: 'friday', cap: '25', earnings: 'share', earningOwner: 'first', nextRunAt: rent.dueAt },
+    moves: [],
+  };
+  const plug = partial<Plug>({ mode: 'practice', editPayday, payPlan: still({ is: 'known', value: plan, at: Date.now() }) });
+  const press = async (words: string) => act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent === words)!.click());
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <PracticePlan />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(el.textContent).toContain('Pay from first');
+    expect(el.textContent).toContain('no longer available');
+    await press('Pay from second');
+    expect(editPayday).not.toHaveBeenCalled();
+    await press('Confirm');
+    expect(editPayday).toHaveBeenCalledWith({ kind: 'wallet', owner: 'second', cap: '25', weekday: 'friday', earnings: 'share' });
   } finally {
     act(() => root.unmount());
     el.remove();
