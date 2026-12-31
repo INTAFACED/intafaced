@@ -1,5 +1,4 @@
-await PG.goto(kit.PUBLIC+'/',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(6000); const h=await B();
-print(new Date().toISOString(),'HOME', h.slice(30,1700)); await t.snap('over-home');
-await PG.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(4500); print('LIST', (await B()).match(/(Trading by itself|Traded by itself|Your ideas).{0,900}/)?.[0]); await t.snap('over-list');
-await t.go('/activity').catch((e)=>print(String(e).slice(0,200))); await kit.wait(3500); print('ACTIVITY', (await B()).slice(30,1500)); await t.snap('over-activity');
-await t.go('/money').catch(()=>{}); await kit.wait(3500); print('MONEY', (await B()).slice(30,1300)); await t.snap('over-money');
+await PG.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(12000); let x=await B(); print('LIST', x.slice(900,2600)); await t.snap('over-list2');
+await PG.getByText('Activity',{exact:true}).filter({visible:true}).first().click(); await kit.wait(4000); print('ACTIVITY', PG.url(), (await B()).slice(30,1500)); await t.snap('over-activity2');
+await PG.getByRole('button',{name:'Your account'}).first().click(); await kit.wait(2500); print('ACCOUNT', (await PG.locator('[role=dialog],[role=menu]').filter({visible:true}).allInnerTexts()).map((x)=>x.replace(/\s+/g,' ').slice(0,1200))); await t.snap('over-account');
+print(await PG.evaluate(async()=>{ const u='/api/notify/trpc/notify.list?input='+encodeURIComponent(JSON.stringify({limit:20})); return u; }));
