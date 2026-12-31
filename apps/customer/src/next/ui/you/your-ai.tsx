@@ -1,29 +1,22 @@
-import { useState, type JSX } from 'react';
+import { useState } from 'react';
 import { utcDay as utc } from '../../../shared/time.ts';
 import type { AssistantInbox, AssistantJob, AssistantProposal } from '../../plug/person.ts';
 import type { LabPart, LabDraft } from '../../plug/lab.ts';
-import { useLive, useNow } from '../../base/use-live.ts';
+import { useLive } from '../../base/use-live.ts';
 import { abs, neg } from '../../base/dec.ts';
 import { pct } from '../lab/words.ts';
+import { LabChart } from '../lab/chart.tsx';
 import { ReviewRun, CheckRecipient } from './assistant-review.tsx';
-import { cash, day, hour, useKnown, usePlug } from '../columns/kit.tsx';
+import { cash, day, hour, usePlug } from '../columns/kit.tsx';
 import { Press } from './bits.tsx';
 
 const when = (iso: string) => day(Date.parse(iso)) + ' at ' + hour(Date.parse(iso));
-const refusal = {
-  unavailable: 'Couldn’t confirm that change. Check the list before trying again.',
-  expired: 'Choose a new end time and pair again.',
-  changed: 'That job already has different instructions. Start a new job.',
-  limit: 'You’ve reached the daily pairing limit. Try again tomorrow.',
-  invalid: 'Check the public code from your assistant.',
-  wrong_order: 'Prepare the test first.',
-};
 type Test = Extract<AssistantProposal, { tool: 'test' }>;
 export function sentence(p: Test): string {
   const average = p.rule === 'ema_cross' ? 'EMA' : 'SMA';
   return `Buy ${p.market} on the 1 hour chart when the ${p.fast} ${average} crosses above the ${p.slow} ${average}, sell when it crosses back below, stop at ${p.stopPercent}%. Start with $${p.money} and use $${p.order} per trade.`;
 }
-function TestResult({ lab, id, final }: { lab: LabPart; id: string; final?: (id: string) => void }) {
+function TestResult({ lab, id, final, phone }: { phone: boolean; lab: LabPart; id: string; final?: (id: string) => void }) {
   const data = useLive(lab.test(id));
   if (data.is !== 'known')
     return (
@@ -38,8 +31,12 @@ function TestResult({ lab, id, final }: { lab: LabPart; id: string; final?: (id:
       <p className="y-lead">
         {t.kind === 'final' ? 'Final check' : 'First test'} · {utc(t.from)} through {utc(t.until - 1)} UTC
       </p>
+      <div className="ai-total">
+        <strong>{cash(r.net)}</strong> after costs
+      </div>
+      <LabChart result={r} coin={t.coin} from={t.from} until={t.until} phone={phone} />
       <p className="y-say">
-        {r.trades} trades · {cash(r.net)} after costs · largest fall {pct(neg(abs(r.fallPercent)), 1, false)}
+        {r.trades} trades · largest fall {pct(neg(abs(r.fallPercent)), 1, false)}
       </p>
       <details className="y-say">
         <summary>Exact figures</summary>
@@ -54,7 +51,7 @@ function TestResult({ lab, id, final }: { lab: LabPart; id: string; final?: (id:
     </div>
   );
 }
-type JobView = { job: AssistantJob; inbox: AssistantInbox; canStart: boolean };
+type JobView = { phone: boolean; job: AssistantJob; inbox: AssistantInbox; canStart: boolean };
 function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView }) {
   const limits = view.job.proposals.find((p) => p.tool === 'prepare_run');
   const [draft, setDraft] = useState<LabDraft | null>(null);
@@ -109,10 +106,13 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
   }
   return (
     <div className="y-form">
-      <p className="y-say">{sentence(idea)}</p>
+      <h2>
+        {idea.market} · {idea.rule === 'ema_cross' ? 'EMA' : 'SMA'} {idea.fast} / {idea.slow}
+      </h2>
+      <p>{sentence(idea)}</p>
       {first ? (
         <>
-          <TestResult lab={lab} id={first} {...(last || busy ? {} : { final: () => setConfirmFinal(true) })} />
+          <TestResult phone={view.phone} lab={lab} id={first} {...(last || busy ? {} : { final: () => setConfirmFinal(true) })} />
           {confirmFinal && !last ? (
             <>
               <p className="y-say">This uses the one remaining check for these dates. You can’t close them again.</p>
@@ -121,7 +121,7 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
               </Press>
             </>
           ) : null}
-          {last ? <TestResult lab={lab} id={last} /> : null}
+          {last ? <TestResult phone={view.phone} lab={lab} id={last} /> : null}
           {limits && view.canStart ? <ReviewRun {...view} lab={lab} idea={idea} limits={limits} testId={first} /> : null}
         </>
       ) : draft ? (
@@ -163,7 +163,7 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
     </div>
   );
 }
-function Proposal({ proposal: p, ...view }: { proposal: AssistantProposal } & JobView) {
+export function Proposal({ proposal: p, ...view }: { proposal: AssistantProposal } & JobView) {
   const { lab } = usePlug();
   if (p.tool === 'test')
     return lab ? <TestIdea lab={lab} idea={p} view={view} /> : <p className="y-say">{sentence(p)} Lab is unavailable.</p>;
@@ -175,109 +175,4 @@ function Proposal({ proposal: p, ...view }: { proposal: AssistantProposal } & Jo
       and ${p.totalLoss} overall. Ends {when(p.until)}. No run started here.
     </p>
   );
-}
-function Inbox({ inbox }: { inbox: AssistantInbox }) {
-  const now = useNow(1000);
-  const list = useLive(inbox.now);
-  const [code, setCode] = useState('');
-  const [hours, setHours] = useState(1);
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState('');
-  const [review, setReview] = useState('');
-  const valid = /^[A-Za-z0-9_-]{43}$/.test(code);
-  if (list.is !== 'known')
-    return (
-      <p className="y-say">
-        {list.is === 'loading' ? 'Reading your AI connections…' : 'Can’t check your AI connections. Try again shortly.'}
-      </p>
-    );
-  if (!list.value.enabled) return null;
-  const canStart = list.value.canStart === true;
-  const open = list.value.jobs.filter((j) => j.state === 'open' && Date.parse(j.until) > now);
-  async function decide(job?: AssistantJob) {
-    if (busy) return;
-    setBusy(true);
-    setNote('');
-    const r = await inbox.decide(job ? { action: 'end', id: job.id } : { action: 'pair', pairing: code, until: review });
-    setBusy(false);
-    if (!r.ok) return setNote(refusal[r.reason]);
-    if (!job) {
-      setCode('');
-      setReview('');
-    }
-    setNote(
-      job
-        ? 'Disconnected. Open drafts are gone. Check active runs in Lab.'
-        : 'Connected for one job. Ask your assistant to prepare the idea.',
-    );
-  }
-  return (
-    <section className="y-form" aria-label="Your AI">
-      <strong>Your AI</strong>
-      <p className="y-say">One idea, one run proposal and one payment draft. It can read only this job. It can’t trade, sign or spend.</p>
-      {open.map((job) => (
-        <section className="y-form" key={job.id}>
-          <p className="y-lead">
-            Connected · {job.pairing.slice(0, 6)}…{job.pairing.slice(-6)} · until {when(job.until)}
-          </p>
-          {job.proposals.length ? (
-            job.proposals.map((p) => <Proposal key={p.tool} proposal={p} job={job} inbox={inbox} canStart={canStart} />)
-          ) : (
-            <p className="y-say">Waiting for a draft.</p>
-          )}
-          <Press small quiet off={busy} press={() => void decide(job)}>
-            Disconnect and clear drafts
-          </Press>
-        </section>
-      ))}
-      {review ? (
-        <>
-          <p className="y-lead">Pair until {when(review)}?</p>
-          <p className="y-say">Check the public code matches the connector you started.</p>
-          <code style={{ overflowWrap: 'anywhere' }}>{code}</code>
-          <Press off={busy || Date.parse(review) <= now} press={() => void decide()}>
-            Pair for one job
-          </Press>
-          <Press quiet off={busy} press={() => setReview('')}>
-            Back
-          </Press>
-        </>
-      ) : (
-        <>
-          <label className="y-field">
-            <span>Public code</span>
-            <input
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={code}
-              onChange={(e) => setCode(e.currentTarget.value.trim())}
-              placeholder="From the access tool"
-            />
-          </label>
-          {code && !valid ? <p className="y-wrong">Use the 43 characters from your connector. Never enter a wallet or API key.</p> : null}
-          <label className="y-field">
-            <span>Allow for</span>
-            <select value={hours} onChange={(e) => setHours(Number(e.currentTarget.value))}>
-              <option value={1}>1 hour</option>
-              <option value={4}>4 hours</option>
-              <option value={24}>24 hours</option>
-            </select>
-          </label>
-          <Press quiet off={!valid || busy} press={() => setReview(new Date(Date.now() + hours * 3_600_000).toISOString())}>
-            Review connection
-          </Press>
-        </>
-      )}
-      {note ? (
-        <p role="status" className="y-say">
-          {note}
-        </p>
-      ) : null}
-    </section>
-  );
-}
-export function YourAI(): JSX.Element | null {
-  const keys = useKnown(usePlug().person?.keys);
-  return keys?.assistant ? <Inbox key={keys.assistant.owner} inbox={keys.assistant} /> : null;
 }

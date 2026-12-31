@@ -45,7 +45,19 @@ export interface RoomOf<E = unknown> extends MoreRoom {
 export const roomOf = <E>(room: RoomOf<E>): RoomOf => room;
 
 /** One line for each, in the order in which they stand in Search and in "Everything you can do". */
-export const ROOMS: readonly RoomOf[] = [];
+export const ROOMS: readonly RoomOf[] = [
+  roomOf({
+    name: 'ai',
+    title: 'Your AI',
+    called: ['assistant', 'your ai', 'pair'],
+    also: 'Claude ChatGPT Codex program MCP keys',
+    tells: 'Let it prepare an idea or payment for you to review.',
+    sign: 'link',
+    under: 'keep',
+    needs: [],
+    engine: () => import('./ai/index.ts'),
+  }),
+];
 
 /** So long Home waits for what goes on in a room before it draws the others. */
 const WAITS_MS = 4_000;

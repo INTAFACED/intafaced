@@ -4,9 +4,11 @@ import type { LabPart } from '../../plug/lab.ts';
 import type { AloneStarted } from '../../plug/alone.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
 import { usePlug } from '../columns/kit.tsx';
+import { Hold } from '../glass/hold.tsx';
 import { Press } from './bits.tsx';
 
 type Props = {
+  phone: boolean;
   job: AssistantJob;
   inbox: AssistantInbox;
   lab: LabPart;
@@ -15,7 +17,7 @@ type Props = {
   limits: Extract<AssistantProposal, { tool: 'prepare_run' }>;
 };
 
-export function ReviewRun({ job, inbox, lab, testId, idea, limits }: Props) {
+export function ReviewRun({ job, inbox, lab, testId, idea, limits, phone }: Props) {
   const { alone } = usePlug();
   const now = useNow(1000);
   const test = useLive(lab.test(testId));
@@ -100,9 +102,9 @@ export function ReviewRun({ job, inbox, lab, testId, idea, limits }: Props) {
       {ended ? (
         <p className="y-wrong">The end time has passed. Make a new proposal.</p>
       ) : (
-        <Press off={busy} press={() => void start()}>
-          {warning ? 'I accept this warning. Start this version' : 'Approve this version and start'}
-        </Press>
+        <Hold off={busy} thumb={phone} go={() => void start()}>
+          {warning ? 'Hold to accept and start' : 'Hold to start this version'}
+        </Hold>
       )}
       {message ? (
         <p role="status" className="y-say">

@@ -4,14 +4,14 @@ import { EVERYTHING_TITLE } from '../../base/more-of.ts';
 import { HouseIs } from '../columns/kit.tsx';
 import { Title } from '../glass/parts.tsx';
 import { Pane } from '../glass/pool.tsx';
-import { useStands, type Screens } from './frame.tsx';
+import { screen, useStands, type Screens } from './frame.tsx';
 import { Rows } from './row.tsx';
 import type { RoomsProps } from './screen.ts';
 import { useThings } from './things.ts';
 import './rooms.css';
 
 /** `card: screen(() => import('./card/laptop.tsx').then((m) => m.Card)),` */
-const SCREENS: Screens = {};
+const SCREENS: Screens = { ai: screen(() => import('./ai/laptop.tsx').then((m) => m.YourAI)) };
 
 export function Rooms(props: RoomsProps): JSX.Element {
   const { room, inside } = useStands(SCREENS, props, (say, press) => (
