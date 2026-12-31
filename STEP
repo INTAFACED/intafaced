@@ -1,3 +1,2 @@
-await page.getByRole('button',{name:/^Your AI None is connected/}).click(); await page.waitForTimeout(4000); await t.snap('your-ai-empty');
-const s=await page.evaluate(()=>document.body.innerText);
-return s.slice(0,900)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(-500);
+await page.getByRole('button',{name:'Connect your assistant'}).click(); await page.waitForTimeout(5000); await t.snap('ai-connect');
+return (await page.evaluate(()=>document.body.innerText)).slice(0,900)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(-500)+'\ncrypto: '+typeof (await import('node:crypto')).generateKeyPairSync;
