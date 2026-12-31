@@ -1,13 +1,18 @@
-if(t.B||!t.stopSent)throw Error('Check previous run or pair');
-const b=t.B=await kit.another('laptop','peer');
-for(const [br,key] of [[b,'B'],[t,'A']]){
- const p=br.page;
- await br.go('/my/pay');await p.waitForTimeout(5100);await br.snap('20-first');
- const label=p.locator('.pay-code:visible').first();
- print('MONEY wallet',key,await p.locator('.py-can:visible').allInnerTexts());
- const original=(await label.innerText({timeout:9500})).match(/@[a-zA-Z0-9_]{3,32}\b/)?.[0];
- if(!original)throw Error('Missing payment name');
- t['name'+key]=original;
- print('RESULT name shown',key,true);
- print('RESULT funding',key,(await p.locator('body').innerText()).split('\n').filter(x=>/trading|money|withdraw|wallet|bring it over|move/i.test(x)).slice(0,11).map(t.sanitise));
+const p=page;
+const field=p.getByLabel('How much arrives in your wallet').first();
+await field.fill('24');await p.waitForTimeout(950);
+const terms=await p.locator('.py-bring:visible').first().innerText();await t.snap('21-funding');
+print('RESULT net',terms);
+if(!terms.includes('24')||!terms.includes('25')||!terms.includes('fee')||t.cashPressed)throw Error('Check transfer terms');
+await p.getByRole('button',{name:'Bring $24 here',exact:true}).last().click();
+await p.waitForTimeout(2000);await t.snap('22-fund-review');
+const text=(await p.locator('body').innerText()).split('\n').filter(l=>/wallet|transfer|move|\$2[45]|fee|hold|trading/i.test(l));
+print('RESULT draft',text.slice(0,21).map(t.sanitise));
+const go=p.getByRole('button',{name:/^Hold to (move|withdraw|send)/i}).last();
+print('RESULT can',await go.isVisible(),(await p.getByRole('button').allInnerTexts()).filter(x=>/hold|move|withdraw/i.test(x)).slice(0,6));
+if(await go.isVisible()&&text.join(' ').includes('25')&&text.join(' ').includes('24')&&await go.isEnabled()){
+ t.cashPressed=Date.now();await go.click({delay:1600});await p.waitForTimeout(2250);await t.snap('23-fund-pending');
+ await t.go('/my/pay');
+ const ok=await p.locator('.py-can:visible').filter({hasText:'$24.00'}).waitFor({timeout:86000}).then(()=>true,()=>false);
+ print('TIME funding',ok,(Date.now()-t.cashPressed)/1000);await t.snap('24-funded');
 }
