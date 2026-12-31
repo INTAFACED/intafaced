@@ -56,6 +56,11 @@ export const unitsOf = (amount: string): bigint => parseUnits(amount, 6);
  */
 export class Book {
   step = 0;
+  /**
+   * The time of the newest block when the network last replaced some. Whoever hasn't seen a later one yet may still have the balance of the one branch
+   * and what left it on the other, so what is free says nothing until then.
+   */
+  replaced = 0;
   readonly complaints: Complaint[] = [];
   readonly log: string[] = [];
   readonly deals: Deal[] = [];
@@ -124,6 +129,22 @@ export class Book {
   /** What moved by it, on the branch that wins. */
   moved = (deal: Deal, all = this.usdc.movements()): Movement[] =>
     all.filter((m) => m.from === deal.who.address && m.nonce !== null && deal.numbers.includes(lower(m.nonce)));
+  /** Whether a block ever held it, on the branch that wins or on one that was left. */
+  everPaid(deal: Deal): boolean {
+    const { chain, left } = this.world;
+    return [chain, ...left].some((branch) =>
+      deal.numbers.some((nonce) => this.usdc.fate(deal.who.address, nonce, branch.newest) === 'used'),
+    );
+  }
+  /** The next time something signed becomes due or is over, in the network's seconds. */
+  nextTime(): number | null {
+    const now = BigInt(this.world.seconds);
+    const times = this.deals
+      .filter((d) => d.signed && d.over === null && !this.everPaid(d))
+      .flatMap((d) => [d.validAfter + 1n, d.validBefore]);
+    const next = times.filter((t) => t > now).sort((a, b) => (a < b ? -1 : 1))[0];
+    return next === undefined ? null : Number(next);
+  }
   link = (number: Hex | undefined, block?: Block): VaultLink | undefined =>
     number === undefined ? undefined : this.world.stateOf(this.vault, block).get(number);
   /** What a transaction moved, in whichever block that ever was, also in one that the network has replaced since. */
@@ -231,9 +252,10 @@ export class Book {
     this.secrets.push({ text: text.toLowerCase(), what, may });
   }
   /** Nothing in an answer to this person is somebody else's alone. */
-  reads(who: Human, about: string, answer: string): void {
-    const text = answer.toLowerCase();
+  reads(who: Human, about: string, { answer, asked }: { answer: string; asked: string }): void {
+    const [text, own] = [answer.toLowerCase(), asked.toLowerCase()];
     for (const secret of this.secrets)
-      if (text.includes(secret.text) && !secret.may(who)) this.complain('7 private', `${who.key} read ${secret.what} in ${about}`);
+      if (text.includes(secret.text) && !own.includes(secret.text) && !secret.may(who))
+        this.complain('7 private', `${who.key} read ${secret.what} in ${about}`);
   }
 }

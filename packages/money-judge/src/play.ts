@@ -6,8 +6,9 @@ import { parseArgs } from 'node:util';
 import { startPostgres } from '@intafaced/feature-test-kit';
 import postgres from 'postgres';
 import { playDay, type Day } from './day.js';
+import { PARTS } from './parts/index.js';
 
-/** Plays days and says which were wrong. `node dist/play.js --from 1 --days 20 --at-once 4`. `--service`: another built copy of the service. */
+/** Plays days and says which were wrong. `node dist/play.js --from 1 --days 20 --at-once 4`. */
 const ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
 const { values: v } = parseArgs({
   options: {
@@ -16,7 +17,10 @@ const { values: v } = parseArgs({
     steps: { type: 'string', default: '40' },
     'at-once': { type: 'string', default: '2' },
     network: { type: 'string', default: 'any' },
-    service: { type: 'string', default: join(ROOT, 'services/svc-personal-pay') },
+    /** The parts that this day has, with a comma between them. */
+    part: { type: 'string', default: Object.keys(PARTS).join(',') },
+    /** Another built copy of the first part's service. */
+    service: { type: 'string' },
     out: { type: 'string' },
     live: { type: 'boolean', default: false },
     log: { type: 'boolean', default: false },
@@ -30,18 +34,24 @@ const [from, days, steps] = [Number(v.from), Number(v.days), Number(v.steps)];
 if (![from, days, steps].every(Number.isSafeInteger) || days < 1) throw new Error('--from, --days and --steps are whole numbers');
 
 const server = await startPostgres('money-judge');
-const template = await server.database('template_people_pay');
-const made = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
-  cwd: join(ROOT, 'services/svc-personal-pay'),
-  encoding: 'utf8',
-  env: { ...process.env, DATABASE_URL: template },
+const own = v.part.split(',').map((name, i) => {
+  const kind = PARTS[name];
+  if (kind === undefined) throw new Error(`no part is called ${name}: ${Object.keys(PARTS).join(', ')}`);
+  const home = join(ROOT, 'services', kind.service);
+  return { kind, home, folder: i === 0 && v.service !== undefined ? resolve(v.service) : home, template: `template_${i}` };
 });
-if (made.status !== 0) throw new Error(`the tables could not be made:\n${made.stdout}${made.stderr}`);
-const admin = postgres(Object.assign(new URL(template), { pathname: '/postgres' }).href, { max: 1, onnotice: () => undefined });
-const database = async (name: string): Promise<string> => {
-  await admin.unsafe(`CREATE DATABASE ${name} TEMPLATE template_people_pay`);
-  return Object.assign(new URL(template), { pathname: `/${name}` }).href;
-};
+let some = '';
+for (const { home, template } of own) {
+  some = await server.database(template);
+  const made = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
+    cwd: home,
+    encoding: 'utf8',
+    env: { ...process.env, DATABASE_URL: some },
+  });
+  if (made.status !== 0) throw new Error(`the tables could not be made:\n${made.stdout}${made.stderr}`);
+}
+const at = (name: string) => Object.assign(new URL(some), { pathname: `/${name}` }).href;
+const admin = postgres(at('postgres'), { max: 1, onnotice: () => undefined });
 
 const live = (line: string) => void process.stderr.write(`${(performance.now() / 1000).toFixed(1)} ${line}\n`);
 if (v.out !== undefined) mkdirSync(v.out, { recursive: true });
@@ -52,16 +62,16 @@ const began = Date.now();
 const worker = async (): Promise<void> => {
   for (let seed = seeds.shift(); seed !== undefined; seed = seeds.shift()) {
     if (v.first && wrong.length > 0) return;
-    const name = `day_${seed}`;
+    const parts = own.map(({ kind, folder, template }, i) => ({ kind, folder, template, name: `day_${seed}_${i}` }));
+    for (const { name, template } of parts) await admin.unsafe(`CREATE DATABASE ${name} TEMPLATE ${template}`);
     const day = await playDay({
       seed,
       steps,
       network,
-      folder: resolve(v.service),
-      database: await database(name),
+      parts: parts.map(({ kind, folder, name }) => ({ kind, folder, database: at(name) })),
       ...(v.live ? { live } : {}),
     });
-    await admin.unsafe(`DROP DATABASE ${name} WITH (FORCE)`);
+    for (const { name } of parts) await admin.unsafe(`DROP DATABASE ${name} WITH (FORCE)`);
     sum.days++;
     for (const key of ['deals', 'moved', 'calls', 'starts', 'ms'] as const) sum[key] += day[key];
     if (day.complaints.length > 0) wrong.push(day);

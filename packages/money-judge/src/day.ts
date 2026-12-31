@@ -1,24 +1,27 @@
 import { join } from 'node:path';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { CALM, Dice, ORDINARY, Provider, RARE, RpcError, Usdc, World, type ProviderOptions } from '@intafaced/pretend-chain';
 import { messageOf } from '@intafaced/feature-kit';
 import { Book, usd, type Complaint } from './book.js';
 import { LinkVault } from './link-vault.js';
-import { PeoplePay } from './parts/people-pay.js';
-import { People, pretendKey, type Human } from './people.js';
+import type { Act, Part, PartKind, Town } from './part.js';
+import { People, type Human } from './people.js';
 import { Station, type Cut } from './power.js';
 
 export interface DayOptions {
   readonly seed: number;
   readonly steps: number;
-  /** The folder of the service, built. A planted mistake is a copy of it. */
-  readonly folder: string;
-  /** An empty database with its tables. */
-  readonly database: string;
-  /** How bad the network is. `any`: by the seed, never worse than on a usual day. */
+  readonly parts: readonly {
+    readonly kind: PartKind;
+    /** The folder of the service, built. A planted mistake is a copy of it. */
+    readonly folder: string;
+    /** An empty database with its tables. */
+    readonly database: string;
+  }[];
   readonly live?: (line: string) => void;
+  /** How bad the network is. `any`: by the seed, never worse than on a usual day. */
   readonly network?: 'any' | 'calm' | 'ordinary' | 'rare';
 }
 export interface Day {
@@ -57,46 +60,39 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const people = new People(String(seed));
   const all = ['ada', 'ben', 'cleo', 'dan'].map((name) => people.add(name));
   await people.listen();
-  const dir = mkdtempSync(join(tmpdir(), 'money-judge-'));
-  const keyFile = join(dir, 'relayer.json');
-  writeFileSync(keyFile, JSON.stringify({ relayer: pretendKey(`${seed} relayer`) }), { mode: 0o600 });
+  const folder = mkdtempSync(join(tmpdir(), 'money-judge-'));
+  const town: Town = { seed, dice, world, usdc, book, people, folder };
 
   const kind = options.network === undefined || options.network === 'any' ? dice.one(['calm', 'ordinary'] as const) : options.network;
-  const count = dice.chance(0.3) ? 2 : 1;
   const providers: Provider[] = [];
   const stations: Station[] = [];
   const heads: number[] = [];
-  for (let i = 0; i < count; i++) {
-    const provider = new Provider(world, { ...MIXES[kind], seed: `${seed} ${i}` });
-    const station = new Station({
-      name: `svc-personal-pay ${i + 1}`,
-      folder: options.folder,
-      command: [process.execPath, 'dist/index.js'],
-      database: options.database,
-      ready: '/ready',
-      env: {
-        ...people.door.settings,
-        APP_ENV: 'test',
-        NODE_ENV: 'test',
-        LOG_LEVEL: 'error',
-        PERSONAL_PAY_RPC_URL: await provider.listen(),
-        PERSONAL_PAY_TOKEN: TOKEN,
-        PERSONAL_PAY_RELAYER_KEY_FILE: keyFile,
-        PERSONAL_PAY_POLL_MS: '20',
-        PERSONAL_PAY_RETRY_SECONDS: '1',
-        IDENTITY_URL: people.url,
-        PROTOCOL_URL: people.url,
-      },
-    });
-    heads.push(0);
-    provider.onQuestion = ({ method, params }) => {
-      if (method === 'eth_getBlockByNumber' && params[0] === 'latest') heads[i] = (heads[i] ?? 0) + 1;
-      if (!station.asks(method === 'eth_sendRawTransaction')) throw new RpcError(-32000, 'nobody is there to hear it');
-    };
-    providers.push(provider);
-    stations.push(station);
+  const parts: Part[] = [];
+  for (const { kind: part, folder: home, database } of options.parts) {
+    const own: Station[] = [];
+    for (let left = dice.chance(0.3) ? 2 : 1; left > 0; left--) {
+      const i = stations.length;
+      const provider = new Provider(world, { ...MIXES[kind], seed: `${seed} ${i}` });
+      const station = new Station({
+        name: `${part.service} ${own.length + 1}`,
+        folder: home,
+        command: [process.execPath, 'dist/index.js'],
+        database,
+        ready: '/ready',
+        env: { APP_ENV: 'test', NODE_ENV: 'test', LOG_LEVEL: 'error', ...part.settings(town, await provider.listen()) },
+      });
+      heads.push(0);
+      provider.onQuestion = ({ method, params }) => {
+        if (method === 'eth_getBlockByNumber' && params[0] === 'latest') heads[i] = (heads[i] ?? 0) + 1;
+        if (!station.asks(method === 'eth_sendRawTransaction')) throw new RpcError(-32000, 'nobody is there to hear it');
+      };
+      providers.push(provider);
+      stations.push(station);
+      own.push(station);
+    }
+    parts.push(part.open(town, own));
   }
-  const pay = new PeoplePay({ book, people, dice, token: TOKEN }, stations);
+  const everyPart = (does: (part: Part) => Promise<unknown>) => Promise.all(parts.map(does));
 
   /** Every service that runs has looked at the network from beginning to end since now. */
   const rounds = async (most = 5_000): Promise<boolean> => {
@@ -114,51 +110,29 @@ export async function playDay(options: DayOptions): Promise<Day> {
       what: dice.chance(0.75) ? 'service' : 'line',
     };
   };
-  const some =
-    <T>(list: readonly T[], work: (one: T) => Promise<unknown>) =>
-    async (): Promise<unknown> =>
-      list.length === 0 ? undefined : work(dice.one(list));
   const who = (): Human => dice.one(all);
-  /** Mostly what is new: an old one has had its turns. */
-  const recent = <T>(list: readonly T[]): readonly T[] => (dice.chance(0.8) ? list.slice(-4) : list);
-  const acts: readonly (readonly [number, () => Promise<unknown>])[] = [
-    [20, () => pay.send(who())],
-    [6, () => pay.ask(who())],
-    [3, () => pay.bill(who())],
-    [4, () => pay.repeat(who())],
-    [6, () => pay.makeLink(who())],
-    [8, () => some(recent(pay.pays), (p) => pay.goesOn(p))()],
-    [12, () => some(recent(pay.pays.filter((p) => p.asked !== null)), (p) => pay.goesOn(p))()],
-    [4, () => some(recent(pay.repeats), (r) => pay.repeatGoesOn(r))()],
-    [3, () => some(recent(pay.links), (l) => pay.linkGoesOn(l))()],
-    [9, () => some(recent(pay.links), (l) => pay.collect(who(), l))()],
-    [4, () => some(recent(pay.links), (l) => pay.takeBack(l))()],
-    [7, () => some(recent(pay.pays), (p) => pay.stop(p))()],
-    [3, () => some(recent(pay.repeats), (r) => pay.stopRepeat(r))()],
-    [4, () => some(recent(pay.pays), (p) => pay.ends(p))()],
-    [3, () => some(recent(pay.pays), (p) => pay.otherTerms(p))()],
-    [4, () => pay.snoop()],
-    [5, () => pay.outcomes(3)],
-    [2, async () => book.say(people.rename(dice))],
-    [
-      3,
-      async () => {
+  const acts: readonly Act[] = [
+    ...parts.flatMap((part) => part.acts),
+    {
+      weight: 3,
+      does: async () => {
         const [from, to] = [who(), who()];
         const units = (usdc.units(from.address) * BigInt(dice.whole(1, 90))) / 100n;
         if (from === to || units === 0n) return;
         book.elsewhere.add(usdc.pay(from.address, to.address, units));
         book.say(`${from.key} pays ${to.key} ${usd(units)} from another app`);
       },
-    ],
-    [2, async () => usdc.give(who().address, BigInt(dice.whole(1, 50_000_000)))],
+    },
+    { weight: 2, does: async () => usdc.give(who().address, BigInt(dice.whole(1, 50_000_000))) },
   ];
-  const act = () => dice.byWeight(acts, ([weight]) => weight)[1]();
+  const act = () => dice.byWeight(acts, ({ weight }) => weight).does();
   const network = async (): Promise<void> => {
     if (dice.chance(0.65)) await world.blocks(dice.whole(1, 3));
     if (dice.chance(0.08) && world.replaceable > 1) {
       const blocks = dice.whole(1, Math.min(6, world.replaceable - 1));
       const keep = dice.one(['all', 'none', 0.5] as const);
       await world.replace({ blocks, keep });
+      book.replaced = world.seconds;
       book.say(`the network replaces ${blocks} blocks and keeps ${keep}`);
     }
     if (dice.chance(0.04)) {
@@ -175,7 +149,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
     await world.blocks(16);
     await Promise.all(stations.map((s) => s.start()));
     book.live?.('the service runs');
-    await Promise.all(all.map((h) => pay.overview(h)));
+    await everyPart((part) => part.begins());
     for (let i = 1; i <= steps; i++) {
       book.step = i;
       book.live?.(`step ${i}`);
@@ -187,32 +161,38 @@ export async function playDay(options: DayOptions): Promise<Day> {
       }
       const at = dice.chance(0.3) ? dice.whole(2, 4) : 1;
       await Promise.all([...Array.from({ length: at }, act), dice.chance(0.25) ? network() : null]);
-      if (dice.chance(0.4)) await pay.front.arrive(2);
+      if (dice.chance(0.4)) await everyPart((part) => part.front.arrive(2));
+      // Nobody changes their name while somebody is writing to them: what they meant then would be anybody's guess.
+      if (dice.chance(0.05) && parts.every((part) => part.front.late.length === 0)) book.say(people.rename(dice));
       if (dice.chance(0.7)) await network();
       if (dice.chance(0.6)) await rounds(400);
       for (const s of stations) {
         if (dice.chance(0.5)) s.plan(null);
         if (!s.on && dice.chance(0.7)) await s.start();
       }
-      await Promise.all(all.filter(() => dice.chance(0.5)).map((h) => pay.overview(h)));
+      await everyPart((part) => part.looks());
       book.look();
     }
 
     book.step = steps + 1;
     book.say('nothing goes wrong any more');
-    pay.front.faults = false;
+    for (const part of parts) part.front.faults = false;
     world.full = false;
     for (const provider of providers) provider.calm = true;
     for (const s of stations) {
       s.plan(null);
       await s.start();
     }
-    await pay.front.arrive();
+    await everyPart((part) => part.front.arrive());
     const late = new Set(book.deals.filter((d) => d.validBefore <= BigInt(world.seconds) + 60n));
     for (const h of all) usdc.give(h.address, 1_000_000_000_000n);
-    await settles(book, { pay, rounds });
+    await settles(book, { parts, rounds });
     book.look();
-    await pay.last(late);
+    // They had the money by then, and nobody stopped it. `late`: its time was over before that.
+    for (const deal of book.deals)
+      if (deal.yes && !deal.stopping && !late.has(deal))
+        book.must('8 settles', book.moved(deal).length > 0, () => `${deal.name} was taken and never left`);
+    await everyPart((part) => part.last());
   } catch (err) {
     failure = err;
     book.complain('8 settles', `the day ended with ${messageOf(err).slice(0, 600)}`);
@@ -220,37 +200,37 @@ export async function playDay(options: DayOptions): Promise<Day> {
     await Promise.all(stations.map((s) => s.stop()));
     await Promise.all(providers.map((p) => p.close()));
     people.close();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(folder, { recursive: true, force: true });
   }
   const red = book.complaints.length > 0;
   return {
     seed,
     complaints: book.complaints,
-    log: [`${kind} network, ${count} of the service`, ...book.log],
+    log: [`${kind} network, ${stations.map((one) => one.name).join(', ')}`, ...book.log],
     told: red
       ? `${failure instanceof Error ? `${failure.stack}\n` : ''}${stations.map((s) => s.said.slice(-15).join('')).join('\n')}\n${providers.map((p) => p.told(40)).join('\n')}`
       : '',
     deals: book.deals.length,
     moved: usdc.movements().length,
-    calls: pay.front.calls,
+    calls: parts.reduce((sum, part) => sum + part.front.calls, 0),
     starts: stations.reduce((sum, s) => sum + s.starts, 0),
     ms: Date.now() - began,
   };
 }
 
 /** Time goes on until nothing is under way any more. It may take the service as long as it says it does, and not for ever. */
-async function settles(book: Book, { pay, rounds }: { pay: PeoplePay; rounds: () => Promise<boolean> }): Promise<void> {
+async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; rounds: () => Promise<boolean> }): Promise<void> {
   const { world } = book;
   let left: string[] = [];
   for (let end = Date.now() + 15_000; Date.now() < end;) {
     await world.blocks(16);
     await rounds();
-    left = await pay.unsettled();
+    left = (await Promise.all(parts.map((part) => part.unsettled()))).flat();
     if (left.some((what) => !what.includes(' is planned'))) {
       await sleep(100);
       continue;
     }
-    const next = pay.nextTime();
+    const next = book.nextTime();
     if (next === null && left.length === 0) return;
     if (next !== null) await world.jump(next - world.seconds + 5);
     end = Date.now() + 15_000;

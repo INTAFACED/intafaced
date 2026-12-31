@@ -1,0 +1,43 @@
+import type { Dice, Usdc, World } from '@intafaced/pretend-chain';
+import type { Book } from './book.js';
+import type { Front } from './front.js';
+import type { People } from './people.js';
+import type { Station } from './power.js';
+
+/** What every part of a day shares: the network and its dollars, the people, the judge's book and the dice. */
+export interface Town {
+  readonly seed: number;
+  readonly dice: Dice;
+  readonly world: World;
+  readonly usdc: Usdc;
+  readonly book: Book;
+  readonly people: People;
+  /** A folder for this day only, for files that a service reads at its start. */
+  readonly folder: string;
+}
+export interface Act {
+  /** How often it happens beside the others. */
+  readonly weight: number;
+  readonly does: () => Promise<unknown>;
+}
+
+/** One of our services as a part of the day: what people do with it, and what it is asked to be true. */
+export interface Part {
+  readonly front: Pick<Front<never>, 'faults' | 'late' | 'calls' | 'arrive'>;
+  readonly acts: readonly Act[];
+  /** Once, as soon as it runs. */
+  begins(): Promise<void>;
+  /** After each step: some of what it says is read, and held against the book. */
+  looks(): Promise<void>;
+  /** What is still under way. Something planned for a day that hasn't come doesn't count, and says so. */
+  unsettled(): Promise<string[]>;
+  /** All is over, and what it says now has to be all of what happened. */
+  last(): Promise<void>;
+}
+export interface PartKind {
+  /** The folder in `services`. */
+  readonly service: string;
+  /** What this service is started with. `node`: where it finds the network. */
+  settings(town: Town, node: string): Readonly<Record<string, string>>;
+  open(town: Town, stations: readonly Station[]): Part;
+}

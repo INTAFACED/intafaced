@@ -12,6 +12,8 @@ export interface Human {
   readonly wallet: PrivateKeyAccount;
   readonly address: Address;
   handle: string;
+  /** Everything they were ever called. */
+  readonly names: Set<string>;
 }
 
 const lower = (address: string): Address => `0x${address.slice(2).toLowerCase()}`;
@@ -28,7 +30,7 @@ export class People {
 
   add(key: string): Human {
     const wallet = privateKeyToAccount(pretendKey(`${this.seed} ${key}`));
-    const human = { key, id: this.door.account(key), wallet, address: lower(wallet.address), handle: key };
+    const human = { key, id: this.door.account(key), wallet, address: lower(wallet.address), handle: key, names: new Set([key]) };
     this.all.push(human);
     return human;
   }
@@ -41,7 +43,8 @@ export class People {
     const old = one.handle;
     one.handle = `${one.key}_${dice.whole(2, 999)}`;
     const other = dice.chance(0.5) ? dice.one(this.all.filter((h) => h !== one)) : null;
-    if (other !== null) other.handle = old;
+    one.names.add(one.handle);
+    if (other !== null) other.names.add((other.handle = old));
     return `${old} is called ${one.handle} now${other === null ? '' : `, and ${other.key} is called ${old}`}`;
   }
 
