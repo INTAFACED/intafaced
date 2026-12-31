@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { fork } from 'node:child_process';
 import { randomBytes, createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -65,6 +65,10 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
       },
     });
     const [msg] = await once(issuer, 'message', { signal: AbortSignal.timeout(10000) });
+    for (const suffix of ['', '-wal', '-shm']) {
+      const info = statSync(join(dir, 'events.db' + suffix), { throwIfNoEntry: false });
+      if (!suffix || info) assert.equal(info.mode & 0o077, 0);
+    }
     return 'http://127.0.0.1:' + msg.port;
   };
   t.after(() => {
@@ -149,7 +153,25 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
   assert.equal(JSON.parse((await receipt('G')).result).received, true);
   await post({ id: 'H' });
   await post({ ...clear, id: 'I', ask: 'H', last: false, minor: '500' });
+  // At seven days a pending collection still owns its reservation. An
+  // unrelated purchase with only a partial clearing expires normally.
+  await post({ id: 'collect' });
+  unavailable.add('queued');
+  assert.equal((await post({ ...clear, id: 'queued', ask: 'collect' })).status, 503);
   await control({ advance: 7 * 86400000 });
+  assert.equal((await receipt('queued')).delivered, 0);
+  assert.equal(
+    seen.some((x) => x.id === 'expire:collect'),
+    false,
+  );
+  unavailable.delete('queued');
+  await control({ recover: true });
+  await control({ recover: true });
+  assert.equal((await receipt('queued')).delivered, 1);
+  assert.equal(
+    seen.some((x) => x.id === 'expire:collect'),
+    false,
+  );
   assert.equal(seen.filter((x) => x.id === 'expire:H').length, 1);
   assert.equal(seen.filter((x) => x.id === 'expire:A' || x.id === 'expire:C').length, 0);
 

@@ -1,5 +1,6 @@
 //! Finish interrupted notices even when no more messages arrive. A hold
-//! expires after the issuer's seven days, or on permanent retirement.
+//! belongs to the issuer for seven days. Give its collections a further
+//! day to arrive before cleaning up an orphan, except on retirement.
 use super::{Deps, Event, Json, Notice, Refusal, insert, ordered, pg, plan, previous, with};
 
 pub(crate) fn run(d: &Deps<'_>, retired: bool) -> Result<(), Refusal> {
@@ -17,7 +18,7 @@ pub(crate) fn run(d: &Deps<'_>, retired: bool) -> Result<(), Refusal> {
         }
         c.query(
             "SELECT card_id::text,purchase FROM bank.purchase_status WHERE held>0
-             AND ($1 OR started_at <= now()-interval '168 hours')
+             AND ($1 OR started_at <= now()-interval '192 hours')
           UNION SELECT card_id::text,purchase FROM bank.card_notices WHERE NOT done",
             &[&retired],
         )
@@ -27,10 +28,10 @@ pub(crate) fn run(d: &Deps<'_>, retired: bool) -> Result<(), Refusal> {
     for row in rows {
         let card_id: &str = row.get(0);
         let purchase: &str = row.get(1);
-        let one = ordered(d, card_id, partner, false, |d, _| {
+        let one = ordered(d, card_id, partner, None, |d, _| {
             let pending = with(d.store(), |c| {
                 c.query_opt("SELECT seq,held FROM bank.purchase_status WHERE card_id=$1::text::uuid AND purchase=$2 AND held>0
-                AND ($3 OR started_at <= now()-interval '168 hours')",&[&card_id,&purchase,&retired]).map_err(|e|pg(&e))
+                AND ($3 OR started_at <= now()-interval '192 hours')",&[&card_id,&purchase,&retired]).map_err(|e|pg(&e))
             })?;
             let Some(pending) = pending else {
                 return Ok(false);
