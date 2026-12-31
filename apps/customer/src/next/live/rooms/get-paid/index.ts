@@ -257,10 +257,13 @@ export function createGetPaid(
           look();
           return { done: now };
         }
+        const toSign = toGoOn(all, { now, shown: purchase, months });
+        if (toSign.length === 0) {
+          look();
+          return { done: now };
+        }
         const read = await readOf(now, wallet);
-        if (!('done' in read)) return read;
-        const toSign = toGoOn(all, now, months);
-        return toSign.length === 0 ? { done: now } : signed({ user, wallet, purchase: now, toSign, read: read.done });
+        return 'done' in read ? signed({ user, wallet, purchase: now, toSign, read: read.done }) : read;
       }),
     );
   const mine = (id: string): Purchase | null => {

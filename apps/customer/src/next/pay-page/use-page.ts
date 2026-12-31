@@ -292,8 +292,11 @@ export function usePayPage(code: string | null) {
           put({ bought: said.value.purchase });
           return 'The price has just changed. Look at it again. Nothing was signed.';
         }
-        const toSign = toGoOn(said.value.toSign, said.value.purchase, months);
-        if (toSign.length === 0) return null;
+        const toSign = toGoOn(said.value.toSign, { now: said.value.purchase, shown: bought, months });
+        if (toSign.length === 0) {
+          put({ bought: said.value.purchase });
+          return null;
+        }
         const wrong = await wrongToBuy(toSign, said.value.purchase, { ...readOf(page, payer), amount: bought.amount });
         if (wrong !== null) return wrong;
         return finish({ id: bought.id, key: key() }, page, await signAll(payer, toSign));
