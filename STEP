@@ -1,5 +1,5 @@
 await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
-const amt = page.locator('input[placeholder="0"]:visible').last();
-await amt.click(); await amt.pressSequentially('80'); await page.waitForTimeout(3000);
-print(await page.locator('button:visible').evaluateAll(es=>es.map(e=>e.innerText.replace(/\n/g,' ')+(e.disabled?' [off]':'')).slice(8,18)));
-await t.snap('link-80');
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(6000);
+await t.snap('link-review');
+print(await page.locator('button:visible').evaluateAll(es=>es.map(e=>e.innerText.replace(/\n/g,' ')+(e.disabled?' [off]':'')).slice(0,20)));
+print((await page.locator('body').innerText()).slice(0,1200));
