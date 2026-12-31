@@ -84,7 +84,7 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
     sells = offers.length > 0 || came.length > 0,
     [line, type] = useState(''),
     asks = useRef<HTMLInputElement>(null),
-    ways = <Ways morning={morning} />,
+    way = useWays(morning),
     calls = needs.length + short.length > 0,
     // Nothing came and nobody waits: two panes, as tall as what is in them, instead of an empty third.
     still = came.length === 0 && !calls,
@@ -117,9 +117,9 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
             </div>
           ) : null}
           <Sell first={!sells} text={line} type={type} asks={asks} />
-          {sells ? ways : null}
+          {sells && way.till ? <div className="gr-ways">{way.till}</div> : null}
         </Box>
-        {sells ? null : ways}
+        {sells ? null : [way.till, way.example].map((one, i) => (one ? <Box key={i}>{one}</Box> : null))}
       </div>
       {sells && !still ? (
         <div className="gr-col">
@@ -154,6 +154,7 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
                   />
                 </div>
               ) : null}
+              {way.example ? <div className="gr-ways">{way.example}</div> : null}
             </Box>
           ) : null}
           {buys.length > 0 ? (
@@ -180,10 +181,11 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
 }
 /** Under so many links there is room for ideas. */
 const FEW = 3;
-/** The other ways in: whoever stands in front of them, and a look at how it goes. Of one pane where they already sell. */
-function Ways({ morning: { offers, came, practice } }: { morning: Morning }): JSX.Element | null {
-  const { Box, has, go } = useHere(),
-    till = has('till') ? (
+/** The other ways in: whoever stands in front of them, and a look at how it goes. */
+function useWays({ offers, practice }: Morning): Record<'till' | 'example', JSX.Element | null> {
+  const { has, go } = useHere();
+  return {
+    till: has('till') ? (
       <button type="button" className="gr-row gr-way" onClick={() => go('till')}>
         <i className="rk-dot" aria-hidden>
           <Sign of="card" />
@@ -195,19 +197,8 @@ function Ways({ morning: { offers, came, practice } }: { morning: Morning }): JS
         <Sign of="go" />
       </button>
     ) : null,
-    example = practice && !offers.some((o) => isExample(o) && o.state === 'open') ? <Example /> : null;
-  if (!till && !example) return null;
-  return offers.length > 0 || came.length > 0 ? (
-    <div className="gr-ways">
-      {till}
-      {example}
-    </div>
-  ) : (
-    <>
-      {till ? <Box>{till}</Box> : null}
-      {example ? <Box>{example}</Box> : null}
-    </>
-  );
+    example: practice && !offers.some((o) => isExample(o) && o.state === 'open') ? <Example /> : null,
+  };
 }
 function Arrived({ morning, late }: { morning: Morning; late: boolean }): JSX.Element {
   const { arrived, parts, coming } = morning,

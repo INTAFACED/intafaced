@@ -84,6 +84,10 @@
   width: 132px;
   height: 132px;
 }
+/* On a phone the money that came stands above the fold: the code is one press away, on the link itself. */
+.ph .gr.full .gr-share {
+  display: none;
+}
 /* Somebody who sells sees the whole room: three panes down to its foot, and what is in them begins at the top. */
 .glass .gr.full > .gr-col > :is(.gr-main, .last) {
   flex: 1 1 auto;
@@ -99,6 +103,20 @@
   border-top: var(--hl) solid rgba(var(--t3), 0.1);
   & .gr-row.gr-way {
     padding: 9px 12px;
+  }
+}
+.gr-list > .gr-ways {
+  margin: auto 0 0;
+  padding: 8px 8px;
+  & .gr-row.gr-way {
+    padding: 9px 10px;
+  }
+}
+.glass .gr .gr-list.last {
+  display: flex;
+  flex-direction: column;
+  & > * {
+    flex: none;
   }
 }
 .gr-ahead {
@@ -341,15 +359,21 @@
 .gr a.m-copy {
   display: inline-flex;
   align-items: center;
+  height: var(--bh, 28px);
+  padding: 0 8px;
+  color: var(--w2);
   text-decoration: none;
+  &:hover {
+    color: var(--w1);
+  }
 }
 .gr-code {
   flex: none;
   width: 104px;
   height: 104px;
   border-radius: 8px;
-  background: #f4f4f4;
-  fill: #101010;
+  background: #dfe5e2;
+  fill: #0b0f0d;
 }
 .gr-try {
   display: grid;
