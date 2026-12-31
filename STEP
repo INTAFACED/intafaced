@@ -1,6 +1,8 @@
 page.setDefaultTimeout(8000);
-await page.getByRole('button', { name: 'Close', exact: true }).first().click().catch(() => {}); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: /^Test an idea/ }).first().click(); await page.waitForTimeout(5000);
-await t.snap('l-lab');
-print(page.url().replace(/^https?:\/\/[^/]+/,''), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900));
-print(await page.getByRole('textbox').evaluateAll((a) => a.map((e) => e.getAttribute('aria-label') || e.placeholder || e.id)));
+const read = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+await page.getByRole('button', { name: /^Buy the dip/ }).click(); await page.waitForTimeout(1500);
+const go = page.getByRole('button', { name: /^(Test|Try|See)/ }); print((await go.allInnerTexts()).join(';'));
+await go.first().click(); 
+for (let i = 0; i < 30; i++) { await page.waitForTimeout(1000); if (await page.locator('.lab-next button').count()) break; }
+await t.snap('l-btc-result'); const y = await read(); print(y.slice(y.indexOf('New idea')).slice(0,900));
+print('NEXT:', (await page.locator('.lab-next button').allInnerTexts()).join(','));
