@@ -17,10 +17,28 @@ const audit=async(p,flag)=>{
  print(flag,'money',m.slice(0,183),'wallet',v.slice(0,126),'card',c.slice(0,160),h.slice(0,120),'pay',q.slice(0,174),r.split('At a shop').at(-1).slice(0,102),'activity',a)
 }
 
-const books=async flag=>{
- const {tool}=await import(process.cwd()+'/tooling/life/world.mjs')
- const counts=async p=>{const {free,beside}=(await tool('/standing',{owner:p.id})).body;return {free,beside}}
- print(flag,'buyer',await counts(W.buyer),'shop',await counts(W.shop))
+const ticket=async()=>{
+await go(S,'/my/till');
+await S.getByLabel('Amount in dollars').fill('12.34',{timeout:8200})
+await S.getByPlaceholder('Coffee and a pastry').fill('Tea and a sandwich',{timeout:6000})
+await tap(S,/^Show code for/)
+const img=S.getByRole('img',{name:'Scan in Pay'});
+await img.waitFor({timeout:12000});
+const {d,n}=await img.evaluate(s=>({d:s.querySelector('path').getAttribute('d'),n:s.viewBox.baseVal.width}))
+const side=n*6,pixels=new Uint8ClampedArray(side*side*4).fill(255)
+for (const [,x,y] of d.matchAll(/M(\d+) (\d+)h1v1h-1z/g)) for(let j=0;j<6;j++)for(let i=0;i<6;i++){
+const k=(((+y+4)*6+j)*side+(+x+4)*6+i)*4;pixels.fill(0,k,k+3)
+}
+const {createRequire}=await import('node:module')
+const jsqr=createRequire(process.cwd()+'/apps/customer/package.json')('jsqr')
+const found=jsqr(pixels,side,side)?.data
+if(!found?.startsWith(kit.PUBLIC+'/pay/')) throw Error('Code unreadable')
+print('QR decoded and has the right site');W.ticket=found;W.sellerPath=new URL(S.url()).pathname
+}
+const offer=async()=>{
+await go(B,'/my/pay')
+await B.getByLabel('Who or what you pay').fill(W.ticket,{timeout:6500})
+await tap(B,/Open this sale/);await wait(3000);await show(B,550)
 }
 
 const invoice=async (who,account,cost,ref)=>{
@@ -39,31 +57,23 @@ const invoice=async (who,account,cost,ref)=>{
 }
 const orders=async()=>print('bank orders',(await W.buyer.read('bankPay.orders')).map(({stage,debit,minor,currency,billLabel,reference})=>[stage,debit,minor,currency,billLabel,reference]))
 
+const books=async flag=>{
+ const {tool}=await import(process.cwd()+'/tooling/life/world.mjs')
+ const counts=async p=>{const {free,beside}=(await tool('/standing',{owner:p.id})).body;return {free,beside}}
+ print(flag,'buyer',await counts(W.buyer),'shop',await counts(W.shop))
+}
 
-if((await W.buyer.read('bankPay.orders')).length)throw Error('Existing plan');await orders()
-await go(B,'/money');await wait(1700)
-t.step='Payday';await B.locator('.pd-start:visible').first().click({timeout:9500})
-const plan=B.locator('.pd-plan:visible').first()
-await plan.waitFor({timeout:14000})
-const form=plan.locator('details').filter({hasText:'Set aside a bill'}).first();
-if(!await form.evaluate(e=>e.open))await form.locator('summary').click();
-await form.getByLabel('Recipient name').waitFor({timeout:14000})
-const zone=await form.getByText(/Due time/).first().innerText()
-const offset=zone.includes('UTC+8')?480:zone.includes('UTC')?0:await B.evaluate(()=>-new Date().getTimezoneOffset())
-const due=new Date(Date.now()+155000+offset*60000).toISOString()
-for(const [name,v] of [['Bill name','Rent'],['Recipient name','Test Apartment'],['Account or IBAN','0000000001'],['Bank code','000000000'],['Amount with currency','USD 47.82'],['Due date',due.slice(0,10)],[/Due time/,due.slice(11,16)]])await form.getByLabel(name).fill(v,{timeout:6000})
-await form.getByText('Review bill',{exact:true}).click({timeout:7000})
-const hold=form.locator('.hold');await hold.waitFor({timeout:14000})
-const words=await form.innerText()
-print('Rent review',safe(words).slice(-390))
-if(!words.includes('Test Apartment')||!words.includes('$47.82')||!words.includes('shared with cards'))throw Error('Read the review')
-await hold.scrollIntoViewIfNeeded();await hold.press('Enter',{delay:1800})
-await form.getByText('Another bill').waitFor({timeout:18000})
-await orders();await books('Rent reserved')
-await audit(B,'Rent reserved')
-await go(B,'/my/card')
-print('metal',await btn(B,/^Metal card/).innerText({timeout:3000}))
-await tap(B,'Freeze');await wait(2600)
-await books('Frozen');await audit(B,'Frozen')
+
+await ticket()
+await offer()
+if(await btn(B,/^Hold to pay .* by card/).isVisible())throw Error('Card presented during freeze')
+print('No frozen card offered')
+await go(B,'/my/card');await tap(B,'Unfreeze');await wait(2500)
+await books('Thawed');await audit(B,'Thawed')
+await offer()
+await tap(B,/^Hold to pay \$12\.34 by card/,1500);await wait(7000)
+await show(B,360);await show(S,380)
+await books('Purchase')
+await audit(B,'Buyer after sale');await audit(S,'Seller after sale');await orders()
 
 } catch(e){print('Stopped at',t.step||'opening',String(e?.name||'step'),String(e?.message||'').split('\n')[0].replace(/https?:\/\/\S+/g,'[page]').slice(0,140))}
