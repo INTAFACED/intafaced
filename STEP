@@ -1,0 +1,13 @@
+await page.goto('https://app.local-test.invalid/trade/futures?layout=pro');
+await page.waitForTimeout(8000);
+const ask = async (words) => {
+  await page.keyboard.press('Control+k');
+  await page.locator('dialog[open] input').first().fill(words);
+  await page.waitForTimeout(1500);
+  print(words, '=>', JSON.stringify((await page.locator('dialog[open] [role=option]').allInnerTexts()).slice(0,4)));
+};
+const charts = async () => page.locator('[data-box]:has(.chart)').evaluateAll(all => all.map(x => x.querySelector('.chart').dataset.market));
+print('charts', await charts(), await page.viewportSize());
+await t.snap('desk-start');
+await ask('btc leaders charts and notify');
+await t.snap('search-leaders');
