@@ -115,9 +115,20 @@ export const waysOfSavings = (get: Get): readonly Way[] => {
   if (!now || !('value' in now)) return [];
   const read = readAt(now.value);
   return now.value.moves.flatMap((one): Way[] => {
-    const { id, way, state, amount } = one;
+    const { id, way, state, amount, transaction } = one;
     if (state === 'not_done' || isLate(one)) return [];
     const [from, to] = way === 'in' ? (['wallet', 'savings'] as const) : (['savings', 'wallet'] as const);
-    return [{ id, from, to, asset: 'USDC', amount, takes: amount, ...read, ...(state === 'sending' ? { unsaid: true } : { there: true }) }];
+    return [
+      {
+        id,
+        from,
+        to,
+        asset: 'USDC',
+        amount,
+        takes: amount,
+        ...read,
+        ...(state === 'sending' ? { unsaid: true } : { there: true, ...(transaction?.block ? { block: Number(transaction.block) } : {}) }),
+      },
+    ];
   });
 };

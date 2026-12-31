@@ -18,6 +18,8 @@ export interface Way extends Between {
    * two blocks it is known which of the places has it, also where a payment and what came for it lie between two reads of the wallet, and nothing is seen to move.
    */
   readonly read?: { readonly id: string; readonly block: number };
+  /** The very block it is in, where its list says it. */
+  readonly block?: number;
   readonly from: Where;
   /** What its old place loses. What arrives (`amount`) can be less, by the fee. */
   readonly takes: Dec;
@@ -211,12 +213,18 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
    * the two that tell, or it has yet to show what the other place shows already. Null: these blocks can't tell, or not for so long that nothing waits for it.
    */
   function byBlock(one: Known, places: readonly Lying[], now: number): 'nothing' | 'flies' | 'here' | 'unsure' | null {
-    const { read, to, amount, asset, there } = one.way;
+    const { read, to, amount, asset, there, block } = one.way;
     const wallet = read && places.find(({ id }) => id === read.id);
     if (!wallet?.coins || wallet.block === undefined || wallet.unread?.includes(asset)) return null;
     const into = to === 'wallet';
     const has =
-      one.landedBy !== null && wallet.block >= one.landedBy ? true : one.before !== null && wallet.block <= one.before ? false : null;
+      block !== undefined
+        ? wallet.block >= block
+        : one.landedBy !== null && wallet.block >= one.landedBy
+          ? true
+          : one.before !== null && wallet.block <= one.before
+            ? false
+            : null;
     if (has === null || (there && !has && !into)) {
       one.unsureAt ??= now;
       return now - one.unsureAt < AGAIN_MS.wallet ? 'unsure' : null;

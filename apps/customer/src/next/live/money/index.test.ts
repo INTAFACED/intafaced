@@ -3467,6 +3467,28 @@ describe('dollars in savings', () => {
     said.set(at('20', worth === '249' ? says(worth, move('out', 'arrived', '150')) : says(worth)));
     expect(all()).toBe(then);
   });
+  // Catches: $229 to spend instead of $349 for four seconds: a move that was first heard of when it had landed was in no place, because nobody could say
+  // whether the wallet had it.
+  it.each([
+    ['19', '100', '150'],
+    ['20', '250', undefined],
+  ])(
+    'knows by its block where a move lies that it first hears of when it landed, with a wallet read at %s',
+    async (block, dollars, refill) => {
+      const at = (read: string, row: ReturnType<typeof says>) => ({
+        ...row,
+        value: { ...row.value, asOf: { block: read, at: new Date().toISOString() } },
+      });
+      const lay = (read: string, amount: string) => ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [], block: read });
+      const { said, all, wallet, money } = await opens(at('10', says('399')), '100');
+      wallet.set(lay('10', '100'));
+      expect(all()).toBe('1499');
+      wallet.set(lay(block, dollars));
+      said.set(at('22', says('249', { ...move('out', 'arrived', '150'), transaction: { hash: '0xabc', url: null, block: '20' } })));
+      expect(all()).toBe('1499');
+      expect(value<{ refill?: string }>(money.have).refill).toBe(refill);
+    },
+  );
   // Catches: $500 counted twice for as long as the wallet is read as before, because the network took more than two minutes for the move.
   it('counts a move once that lands minutes after it was decided', async () => {
     const { said, all, wallet } = await opens(says('0'), '1000');
