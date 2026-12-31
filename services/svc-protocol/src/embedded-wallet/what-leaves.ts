@@ -203,19 +203,8 @@ const FROM_EXCHANGE = /^HyperliquidTransaction:(Withdraw|SendToEvmWithData|UsdSe
 /** Trading itself: who trades there and at what fee, and dollars that lie elsewhere in the same account. Neither takes anything out. */
 const WITHIN_EXCHANGE = /^HyperliquidTransaction:(UsdClassTransfer|ApproveAgent|ApproveBuilderFee|UserSetAbstraction)$/;
 /** The same in the words of ours for practice (`VenueIntent` in packages/venue-contracts). A trade has to be closed at any time, so nobody is asked about these. */
-const WITHIN_PRACTICE: ReadonlySet<string> = new Set([
-  ...['place_order', 'place_orders', 'amend_order', 'replace_order', 'move_trigger', 'cancel_order', 'cancel_orders', 'schedule_cancel'],
-  ...[
-    'update_leverage',
-    'update_isolated_margin',
-    'market_margin_transfer',
-    'spot_perps_transfer',
-    'set_account_mode',
-    'set_position_mode',
-  ],
-  ...['create_sub_account', 'sub_account_transfer', 'move_position', 'approve_agent', 'revoke_agent', 'approve_builder_fee'],
-  ...['staking_transfer', 'staking_delegate', 'borrow', 'repay'],
-]);
+const WITHIN_PRACTICE =
+  /^(place_order|place_orders|amend_order|replace_order|move_trigger|cancel_order|cancel_orders|schedule_cancel|update_leverage|update_isolated_margin|market_margin_transfer|spot_perps_transfer|set_account_mode|set_position_mode|create_sub_account|sub_account_transfer|move_position|approve_agent|revoke_agent|approve_builder_fee|staking_transfer|staking_delegate|borrow|repay)$/;
 /** Words of ours that move no money: whose wallet it is, and what somebody wants to show or see. */
 const SAYS_ONLY = /^(WalletProof|OpenPurchase|ShowTrading)$/;
 /** What a friend signs for somebody else's protected account. */
@@ -335,7 +324,7 @@ function paidBySignature(
   const { destination: to, asset: coin = null, amount, direction } = said(text(message.payload));
   if (kind === 'withdraw' || kind === 'usd_send') return pays('practice', message.nonce, { coin, to, amount });
   // Out of what somebody else trades for them it comes back to their own account.
-  return WITHIN_PRACTICE.has(kind) || (kind === 'vault_transfer' && direction === 'withdraw') ? null : 'lets fetch';
+  return WITHIN_PRACTICE.test(kind) || (kind === 'vault_transfer' && direction === 'withdraw') ? null : 'lets fetch';
 }
 
 /**
