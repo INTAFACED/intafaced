@@ -140,6 +140,7 @@ const schema = serviceEnvSchema
       /** The calendar month's (UTC) ceiling on signatures prepared for wallets at the owner's paid provider (src/embedded-wallet/paid-signatures.ts). The owner's setting, NO DEFAULT: blank refuses every one (`wallet.paid_signature_ceiling_unset`); a wallet at the TEST provider is never counted. */
       PROTOCOL_PAID_SIGNATURES_PER_MONTH: blankIsUnset(z.string().max(16).optional()),
       IDENTITY_URL: blankIsUnset(z.string().url().optional()),
+      PROTOCOL_WALLET_OWNER_READ_SECRET: blankIsUnset(z.string().min(32).optional()),
       INTERNAL_SERVICE_SECRET: blankIsUnset(z.string().min(32).optional()),
       INTERNAL_SERVICE_BODY_BIND: z.enum(['accept-both', 'require']).default('accept-both'),
       /** Who pays the network fee of a person's own deposit when their wallet holds none of the chain's gas token (J-wallet-24 #2). The owner's setting, NO DEFAULT: sponsoring gas is INTAFACED's spending, so blank is unset and no sponsored deposit is offered (`wallet.gas_sponsor_unset`). This build pays no one's gas, so any value refuses to boot (src/embedded-wallet/gas-sponsor.ts). */

@@ -175,7 +175,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
           </Pane>
           {pay && form ? <BetweenYou mine={!people} /> : null}
           {form ? <GlassFromWallet /> : null}
-          {form ? <Payday /> : null}
+          {form ? <Payday on={Pane} /> : null}
           {people && !vast ? null : (form && t.mode !== 'send') || (form && wide) || side?.k === 'suremoney' || side?.k === 'move' ? (
             <Costs under={form ? <BillsPane /> : null} />
           ) : form ? (

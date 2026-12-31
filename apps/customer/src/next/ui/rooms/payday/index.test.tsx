@@ -11,6 +11,10 @@ it('explains a reserve on the closed Money entry and never repeats a stale amoun
   expect(paydayLine({ ...current, is: 'old' }, at - 1)).not.toContain('Rent');
   expect(paydayLine({ ...current, value: { ...value, weekly: false } }, at - 1)).not.toContain('Rent');
 });
+it('names the bill that still waits for its money before one that is safe', () => {
+  const studio = { ...rent, id: 's', name: 'Studio', stage: 'waiting' as const };
+  expect(paydayLine({ ...current, value: { ...value, bills: [rent, studio] } }, at - 1)).toBe('Studio · not set aside yet');
+});
 it('leads with a missed bill before a later reserve and waits for a receipt', () => {
   const later = { ...rent, id: 'b', name: 'Phone', dueAt: new Date(at + 86400000).toISOString() };
   const line = (stage: DueBill['stage']) => paydayLine({ ...current, value: { ...value, bills: [{ ...rent, stage }, later] } }, at);
@@ -28,6 +32,8 @@ it('shows a missed payment and a pending legacy payday for its matching wallet',
   const moves = [{ source: 'rule', status: 'prepared', moveKey: 'week', owner: 'alice', amount: '25', venueNonce: null }];
   const open = { ...value, bills: [], moves, rule };
   expect(paydayLine({ ...current, value: open }, at)).toBe('Review payday');
+  // It waits for a yes, and a bill that is set aside waits for nothing.
+  expect(paydayLine({ ...current, value: { ...open, bills: [rent] } }, at - 1)).toBe('Review payday');
   expect(paydayLine({ ...current, value: { ...open, rule: { ...rule, earningOwner: 'Bob' } } }, at)).not.toBe('Review payday');
   expect(paydayLine({ ...current, value: { ...open, bills: [{ ...rent, pause: '1' }] } }, at)).toContain('review missed payment');
 });

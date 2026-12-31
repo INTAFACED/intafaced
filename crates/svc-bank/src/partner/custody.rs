@@ -2,7 +2,7 @@ use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
 use service_kit::time::Instant;
 
-use super::door::{Allowance, Way, fits_a_day, way};
+use super::door::{Allowance, OVER_THE_DAY, Way, fits_a_day, way};
 use super::{
     AccountRef, Balance, CardStep, Move, MoveRequest, MovesQuery, PARTNER_ID, Payment,
     PaymentRequest, TestPartner, refuse,
@@ -274,9 +274,9 @@ impl Held<'_> {
         &self,
         tx: &mut postgres::Transaction<'_>,
         req: &MoveRequest,
+        reserve: Option<&MoveRequest>,
         now: Instant,
-        early: bool,
-        reviewed: bool,
+        allowance: Allowance,
     ) -> Result<Move, Refusal> {
         // The plan and the dispatch transaction can already occupy both connections.
         let kinds = tx
@@ -288,16 +288,34 @@ impl Held<'_> {
             .map_err(|e| StoreError::from(&e));
         stopped(kinds, "bank_move").map_err(|(e, _)| e)?;
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
-        self.leave(
-            req,
-            if early {
-                Allowance::DatedToday
-            } else if reviewed {
-                Allowance::ReviewedBill
-            } else {
-                Allowance::Daily
-            },
+        let Some(first) = reserve else {
+            return self.leave(req, allowance, now);
+        };
+        let user = &req.from.user_id;
+        if first.from != AccountRef::main(user, &req.from.asset_id)
+            || first.to != req.from
+            || first.amount != req.amount
+        {
+            return Err(super::partner_down());
+        }
+        for leg in [first, req] {
+            self.partner.ask_the_owner(
+                self.custody.lock,
+                &leg.key,
+                way(&leg.from, &leg.to),
+                user,
+            )?;
+        }
+        self.partner.within_the_shared_day(
+            user,
             now,
+            |bank| bank.dated_takes(first, req, allowance, now),
+            |bank| {
+                // Another payment could have taken room while asking the shared day.
+                bank.dated_takes(first, req, allowance, now)?;
+                bank.move_out(first, Allowance::Daily, now)?;
+                bank.move_out(req, allowance, now)
+            },
         )
     }
 
@@ -320,7 +338,12 @@ impl Held<'_> {
             way(&req.from, &req.to),
             &req.from.user_id,
         )?;
-        self.partner.lock().move_out(req, allowance, now)
+        self.partner.within_the_shared_day(
+            &req.from.user_id,
+            now,
+            |bank| bank.move_takes(req, allowance, now),
+            |bank| bank.move_out(req, allowance, now),
+        )
     }
 
     /// The quote says how much can still be set aside for bills. Dispatch checks again under the partner lock.
@@ -343,7 +366,10 @@ impl Held<'_> {
         now: Instant,
     ) -> Result<service_kit::money::Amount, Refusal> {
         let left = self.partner.lock().day_left(user, "USDC", now)?;
-        Ok(left.unwrap_or(service_kit::money::Amount::ZERO))
+        match left {
+            Some(own) => self.partner.smaller_room(user, own),
+            None => Ok(service_kit::money::Amount::ZERO),
+        }
     }
 
     /// Asked before a transfer for now is written down, so that a refusal leaves nothing behind. The move itself asks again.
@@ -356,7 +382,8 @@ impl Held<'_> {
         let main = AccountRef::main(user, "USDC");
         self.partner
             .lock()
-            .within_today(&main, Way::Away, amount, now)
+            .within_today(&main, Way::Away, amount, now)?;
+        self.partner.fits_the_shared_day(user, amount)
     }
 
     /// The money is there, and only the day's allowance keeps it from being set aside. It goes when there is room again.
@@ -367,12 +394,21 @@ impl Held<'_> {
         amount: service_kit::money::Amount,
         now: Instant,
     ) -> bool {
-        let mut bank = self.partner.lock();
-        bank.free_now(from, now).is_ok_and(|free| free >= amount)
-            && bank
-                .within_today(from, way(from, pot), amount, now)
-                .is_err()
-            && fits_a_day(&from.asset_id, amount).is_ok()
+        let way = way(from, pot);
+        let own = {
+            let mut bank = self.partner.lock();
+            if fits_a_day(&from.asset_id, amount).is_err()
+                || !bank.free_now(from, now).is_ok_and(|free| free >= amount)
+            {
+                return false;
+            }
+            bank.within_today(from, way, amount, now)
+        };
+        let shared = || match way {
+            Way::Away => self.partner.fits_the_shared_day(&from.user_id, amount),
+            _ => Ok(()),
+        };
+        matches!(own.and_then(|()| shared()), Err(Refusal::Bank(b)) if b.row.code == OVER_THE_DAY)
     }
 
     /// What a card may take this moment, or `None` when nobody knows.
@@ -421,7 +457,16 @@ impl Held<'_> {
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
         self.partner
             .ask_the_owner(self.custody.lock, &req.key, Way::Away, &req.from.user_id)?;
-        self.partner.lock().send_out(req, now)
+        self.partner.within_the_shared_day(
+            &req.from.user_id,
+            now,
+            |bank| {
+                let fee_key = super::fee_key(&req.key);
+                let parts = [(req.key.as_str(), req.amount), (&fee_key, req.fee)];
+                bank.takes(&req.from, Way::Away, &parts, now)
+            },
+            |bank| bank.send_out(req, now),
+        )
     }
 
     pub fn send_out_fee(&self, user_id: &str) -> Option<service_kit::money::Amount> {
@@ -449,7 +494,12 @@ impl Held<'_> {
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
         self.partner
             .ask_the_owner(self.custody.lock, &req.key, Way::Away, &req.from.user_id)?;
-        self.partner.lock().pay(req, now)
+        self.partner.within_the_shared_day(
+            &req.from.user_id,
+            now,
+            |bank| bank.takes(&req.from, Way::Away, &[(&req.key, req.amount)], now),
+            |bank| bank.pay(req, now),
+        )
     }
 
     pub fn balance(&self, account: &AccountRef, now: Instant) -> Balance {

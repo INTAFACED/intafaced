@@ -646,3 +646,31 @@ it.each([false, true])('finds a later room by what people call it, and the page 
   expect(off.c.read().rows.some((r) => r.id === 'place:my-card')).toBe(false);
   off.c.close();
 });
+
+// Catches: "freeze everything" answered with "Everything you have", Card and Trading account, and no freeze (#21288).
+it.each([false, true])(
+  'puts the freeze first under the name of its own button, above the places that share a word with it (phone: %s)',
+  (phone) => {
+    const { c } = boxOf('person', phone, {
+        person: partial<NonNullable<Plug['person']>>({
+          me: live({ name: 'Nia', handle: 'nia', handleChanges: null, email: null, id: 'x' }) as never,
+          security: live({ ways: [], lock: { on: false }, idle: { seconds: 0 }, mailWord: null }) as never,
+          standing: live({ is: 'open', limits: [] }) as never,
+          devices: live({ list: [], waiting: [] }) as never,
+          keys: live({ list: [] }) as never,
+          traders: live([]),
+          can: () => true,
+          before: () => ({ takes: [], refused: null }),
+        }),
+      }),
+      ids = (line: string) => {
+        c.type(line);
+        return c.read().rows.map((r) => r.id);
+      };
+    for (const line of ['freeze everything', 'freeze', 'freeze my account']) expect(ids(line)[0], line).toBe('do:freeze');
+    for (const line of ['everything I have', 'everything you have', 'everything you can do', 'everything'])
+      expect(ids(line), line).not.toContain('do:freeze');
+    expect(ids('everything you have')[0]).toBe('place:worth');
+    c.close();
+  },
+);

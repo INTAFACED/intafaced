@@ -1,4 +1,4 @@
-import { freezeReader, FreezeUnanswered, type FreezeReader } from '@intafaced/feature-kit';
+import { freezeReader, FreezeUnanswered, type FreezeReader, type PauseReader } from '@intafaced/feature-kit';
 import { decodeFunctionData, getAddress, zeroAddress, type Address, type Hex } from 'viem';
 import { z } from 'zod';
 import { loadArtifact } from '../chain/artifacts.js';
@@ -39,13 +39,14 @@ export function freezeFromSetting({
   readonly url: string | undefined;
   readonly secret: string | undefined;
   readonly s2s?: Parameters<typeof freezeReader>[0]['s2s'];
-}): FreezeReader {
+}): FreezeReader & PauseReader {
   if (url && secret) return freezeReader({ url, secret, s2s, service: 'svc-protocol', timeoutMs: 2_000 });
   if (needed)
     throw new Error(
       'protocol.identity_unset: with PROTOCOL_ACCOUNT_KEEPERS set IDENTITY_URL and INTERNAL_SERVICE_SECRET too, or nobody could say whether an account is frozen',
     );
-  return { frozen: () => Promise.reject(new FreezeUnanswered('svc-identity is not set')) };
+  const nobody = () => Promise.reject(new FreezeUnanswered('svc-identity is not set'));
+  return { frozen: nobody, paused: nobody };
 }
 
 /** They take nothing out and loosen nothing, or they are what friends and an heir do from their own side. */
@@ -115,6 +116,8 @@ export function whileFrozen({ freeze, peopleOf }: FreezeDeps) {
   }
 
   return {
+    /** Whether the wallet of this person gives nothing away now. When nobody can say it, that holds too. */
+    isHeld: async (person: string): Promise<boolean> => (await holds([person])) !== null,
     /** Null: it may go. `onlyOf`: asked of this person alone, for whoever only tries a call and has shown no key for it. */
     async heldFor(at: Keeper & { readonly chainId: number }, call: Call, onlyOf?: string): Promise<Held | null> {
       const what = read(call.data);

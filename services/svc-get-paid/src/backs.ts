@@ -4,7 +4,7 @@ import type { App } from './app.js';
 import { fitting } from './buys.js';
 import type { Db } from './db.js';
 import { hashOf, nonceOf, ownId } from './ids.js';
-import { sumOf, toAmount } from './money.js';
+import { sumOf, toAmount, toUnits } from './money.js';
 import { DAY } from './months.js';
 import { madeBefore, notFound, positive } from './offers.js';
 import { notFrozen, walletOf, type Who } from './people.js';
@@ -33,11 +33,13 @@ export const more = (left: bigint) =>
     left > 0n ? `Only $${toAmount(left)} of this can still go back.` : 'All of this has gone back already.',
   );
 
+const changed = (left: bigint) => over(`Some of this has gone back already. $${toAmount(left)} can still go back.`);
+
 /** To the wallet that paid, and never more than came from it. */
 export async function createBack(
   app: App,
   who: Who,
-  asked: { payment: string; id: string; amount: string },
+  asked: { payment: string; id: string; amount: string; left: string },
 ): Promise<{ back: Back; toSign: ToSign[] }> {
   const me = await walletOf(app, who);
   const units = positive(asked.amount);
@@ -57,14 +59,15 @@ export async function createBack(
       if (pay.from_wallet === me.wallet) throw over('This came from your own wallet.');
       const left = await leftOf(tx, pay);
       if (units > left) throw more(left);
+      if (toUnits(asked.left) !== left) throw changed(left);
       await enough(units);
       const id = ownId(who.id, asked.id);
       const [last] = await tx<{ n: number }[]>`
         SELECT coalesce(max(n), 0)::int AS n FROM payments WHERE member_id = ${pay.member_id} AND kind = 'back'`;
       await tx`
-        INSERT INTO payments (id, given, kind, member_id, offer_id, owner, back_of, n, from_wallet, to_wallet, units, valid_after, valid_before, nonce, request_hash)
+        INSERT INTO payments (id, given, kind, member_id, offer_id, owner, back_of, n, from_wallet, to_wallet, units, valid_after, valid_before, nonce, request_hash, left_units)
         VALUES (${id}, ${asked.id}, 'back', ${pay.member_id}, ${pay.offer_id}, ${who.id}, ${pay.id}, ${(last?.n ?? 0) + 1}, ${me.wallet},
-          ${pay.from_wallet}, ${units.toString()}, 0, ${seenNow(app).time + DAY}, ${nonceOf(id)}, ${hash})`;
+          ${pay.from_wallet}, ${units.toString()}, 0, ${seenNow(app).time + DAY}, ${nonceOf(id)}, ${hash}, ${left.toString()})`;
     });
   const { back, pay } = await mine(app.sql, who, asked.id);
   const open = back.signature === null && back.outcome === null && back.seen === null;
@@ -75,7 +78,7 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
   const { back } = await mine(app.sql, who, id);
   if (back.signature === null) {
     if (back.outcome !== null || back.valid_before <= seenNow(app).time) throw over('This took too long. Start again.');
-    await notFrozen(app, who.id);
+    await notFrozen(app, [who.id]);
     const good = await fitting([back], signatures, (p) => app.network.payData(termsOf(p)));
     await withMoney(app, termsOf(back).from, async (tx, enough) => {
       await oneAtATime(tx, `backs:${back.member_id}`);
@@ -85,6 +88,8 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
       // Two of them can be open side by side. Only as much as came is ever signed.
       const left = await leftOf(tx, now.pay, back.id);
       if (BigInt(back.units) > left) throw more(left);
+      // On another device they may have given some of it back meanwhile. What they decided on here was more than is left now.
+      if (back.left_units !== null && left < BigInt(back.left_units)) throw changed(left);
       await enough(BigInt(back.units));
       const done = await tx`
         UPDATE payments SET signature = ${good.get(back.id) ?? null}, signed_at = now()

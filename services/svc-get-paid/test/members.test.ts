@@ -80,7 +80,8 @@ describe('a member', () => {
     await until('the first week they pay here', () => w.balance(maya), { good: (has) => has === usd(50) });
   });
 
-  it('whoever was brought and comes after their day has the free days of everybody else', async () => {
+  // They had their free days with their leader long ago, so they are no reason to come late.
+  it('whoever was brought and comes after their day pays from that moment on, and gets no free days a second time', async () => {
     const maya = await w.person('maya');
     const { offer } = await w.club(maya, { every: 'week', freeDays: 7 });
     const paidUntil = new Date((Number(w.app.head?.time) - 5 * 86_400) * 1000).toISOString();
@@ -90,16 +91,15 @@ describe('a member', () => {
     });
     const tom = await w.stranger(500);
     const id = await w.buy(tom, offer.code, { invite: members[0]?.invite ?? '' });
-    expect((await w.read(tom, id)).state).toBe('on');
+    expect((await w.read(tom, id)).state).toBe('door');
     // The same wallet can't come in a second time beside it.
     expect(
       await w.no(tom, call.OPEN_BUYS_CREATE, { params: { code: offer.code }, body: { id: randomUUID(), wallet: tom.wallet.address } }),
     ).toBe('409 get_paid.have_it');
     await w.join(tom, id);
     await w.until('them to be in', tom, id, (p) => p.seat?.state === 'in');
-    expect(await w.balance(tom)).toBe(usd(500));
-    await w.wait(7n * 86_400n + 60n);
     await until('the first week', () => w.balance(maya), { good: (has) => has === usd(50) });
+    expect(await w.balance(tom)).toBe(usd(450));
   });
 
   it('an invitation can be opened again before it is signed, and next months signed early are all stopped at once', async () => {

@@ -704,7 +704,7 @@ export function MoneyRoom(): JSX.Element {
         </Pane>
       ) : null}
       <PhoneFromWallet />
-      <Payday inline />
+      <Payday inline on={Pane} />
       <PhoneBills />
       {parts.length > 1 ? (
         <Pane className="made" label="What it is made of">

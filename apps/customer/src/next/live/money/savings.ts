@@ -29,6 +29,16 @@ const AWAY = { missing: 'unread', why: 'Your savings can’t be read right now.'
 const OLD_MS = 45_000;
 /** So long after it moved, the other place can still be read as it was before. */
 const LATELY_MS = 2 * 60_000;
+/** Its time is when it was decided, and it can land minutes later. So whoever saw it on its way counts from when it was first seen there. */
+const seen = new Map<string, number | null>();
+function isLate({ id, state, at }: Overview['moves'][number]): boolean {
+  if (state === 'sending') {
+    seen.set(id, null);
+    return false;
+  }
+  if (seen.get(id) === null) seen.set(id, Date.now());
+  return Date.now() - (seen.get(id) ?? Date.parse(at)) > LATELY_MS;
+}
 const low = (one: string): string => one.toLowerCase();
 /** Switched on counts too: what goes in a moment later would be missing on a page that opens then. */
 const isIn = ({ plan, savings, moves }: Overview): boolean =>
@@ -88,8 +98,9 @@ const steady = (at: readonly string[]): readonly string[] => (last.join() === at
 export const waysOfSavings = (get: Get): readonly Way[] => {
   const now = get(reading);
   if (!now || !('value' in now)) return [];
-  return now.value.moves.flatMap(({ id, way, state, amount, at }): Way[] => {
-    if (state === 'not_done' || (state !== 'sending' && Date.now() - Date.parse(at) > LATELY_MS)) return [];
+  return now.value.moves.flatMap((one): Way[] => {
+    const { id, way, state, amount } = one;
+    if (state === 'not_done' || isLate(one)) return [];
     const [from, to] = way === 'in' ? (['wallet', 'savings'] as const) : (['savings', 'wallet'] as const);
     return [{ id, from, to, asset: 'USDC', amount, takes: amount, ...(state === 'sending' ? { unsaid: true } : { there: true }) }];
   });

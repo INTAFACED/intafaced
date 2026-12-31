@@ -6,13 +6,13 @@ use super::{
     moves::Moves,
     own,
     purpose::Purpose,
-    room::at_a_shop,
+    room::{at_a_shop, in_cents},
     step_up,
 };
 use crate::{
     door::Ctx,
     errors::Refusal,
-    locks::with_lock,
+    locks::with_fresh_lock,
     partner::refuse,
     spaces::space::{pg, with},
 };
@@ -56,11 +56,10 @@ pub(super) fn change(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
     }
     // A narrowing edit never needs an outside answer. A stale edit cannot
     // widen the current limits, even if the old screen suggested otherwise.
-    let permission = (cap > before
+    let needs_permission = cap > before
         || (old.merchant.is_some() && old.merchant != new.merchant)
-        || (old.category.is_some() && old.category != new.category))
-        .then(|| d.t.custody.observe(&who.user_id));
-    with_lock(d.store(), "card-notice", &card.id, || {
+        || (old.category.is_some() && old.category != new.category);
+    let apply = |permission: Option<crate::partner::custody::Observed>| {
         let current = own(d, &who.user_id, id)?;
         let merchant = current.only_merchant.as_deref();
         let category = current.only_category.as_deref();
@@ -106,7 +105,18 @@ pub(super) fn change(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
             &[&card.id,&who.user_id,&new.name,&new.merchant,&new.category,&format_amount(cap),&name,&merchant,&category,&format_amount(current_cap)]).map_err(|e|pg(&e))?.ok_or_else(changed)?;
             Ok(Card::from_row(&row)?.view())
         })
-    })
+    };
+    if needs_permission {
+        with_fresh_lock(
+            d.store(),
+            "card-notice",
+            &card.id,
+            || d.t.custody.observe(&who.user_id),
+            |observed| apply(Some(observed)),
+        )
+    } else {
+        crate::locks::with_lock(d.store(), "card-notice", &card.id, || apply(None))
+    }
 }
 
 // "Checking" is a reserved bill whose money cannot be seen in its pot.
@@ -193,7 +203,16 @@ pub(super) fn capacity(d: &Deps<'_>, card: &Card, held: Option<&String>) -> Resu
             best = Some(most);
         }
     }
-    let (available, code) = best.unwrap_or((Amount::ZERO, "bank.card_not_active"));
+    let (mut available, mut code) = best.unwrap_or((Amount::ZERO, "bank.card_not_active"));
+    // What leaves the wallet counts too, where one limit holds for both: the hold asks the same at the till. Not said is not known.
+    if available > Amount::ZERO {
+        let Ok(left) = partner.smaller_room(&card.user_id, available) else {
+            return Ok(Json::Null);
+        };
+        if left < available {
+            (available, code) = (in_cents(left), crate::partner::door::OVER_THE_DAY);
+        }
+    }
     Ok(Json::obj([
         ("available", Json::str(format_amount(available))),
         (

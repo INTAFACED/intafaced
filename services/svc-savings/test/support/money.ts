@@ -1,7 +1,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { freePort, until, type PretendFrontDoor } from '@intafaced/feature-test-kit';
+import { freePort, pretendIdentity, until, type PretendFrontDoor } from '@intafaced/feature-test-kit';
 import { MONEY_OFF, MONEY_ON, moneyDoor, type MoneyDoor } from '@intafaced/money-contract';
 import postgres from 'postgres';
 
@@ -34,6 +34,8 @@ export class Money {
     });
     if (done.status !== 0) throw new Error(`the tables could not be made:\n${done.stdout}${done.stderr}`);
     const [port, secret] = [await freePort(), randomBytes(32).toString('hex')];
+    // Nobody has frozen anything, unless a test says so.
+    const whoFroze = await pretendIdentity(secret);
     const money = new Money(`http://127.0.0.1:${port}`, secret, door, {
       APP_ENV: 'test',
       NODE_ENV: 'test',
@@ -45,6 +47,7 @@ export class Money {
       MONEY_ROOMS: 'get-paid,save',
       MONEY_POLL_MS: String(everyMs),
       INTERNAL_SERVICE_SECRET: secret,
+      IDENTITY_URL: whoFroze.url,
       INTERNAL_SERVICE_BODY_BIND: 'require',
       ...door.settings,
     });

@@ -1,4 +1,5 @@
 /** Moving money between trading and the wallet, and to somebody, joined to today's services: the same doors, checks and signatures. */
+import { IDENTITY_AUTH_SELF_FREEZE_STATUS } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { INDEXER_EXPLORER_ADDRESS_SUMMARY } from '@intafaced/contracts/indexer-procedures';
 import { has, type Answer, derive, type Get, live, LOADING, perKey } from '../../store';
@@ -224,6 +225,16 @@ const levelOf = perKey((user) =>
     60_000,
   ),
 );
+const freezeOf = perKey((user) =>
+  read(
+    `next-frozen:${user}`,
+    async (signal) => {
+      const now = await api.read().call(IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined, { signal });
+      return now.ok ? { ok: true as const, data: { value: now.data.frozen, asOf: new Date().toISOString() } } : now;
+    },
+    60_000,
+  ),
+);
 const level = derive((get): Answer<boolean> => {
   const user = get(userId);
   return user === null ? { missing: 'unread', why: 'Sign in first.' } : answered(get(levelOf(user)));
@@ -372,6 +383,10 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
     known: async () => (await soon(people)) ?? { to: [], whole: false },
     contract: contractAt,
     verified: () => soon(level),
+    frozen: async () => {
+      const now = await api.read().call(IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined);
+      return now.ok ? now.data.frozen : null;
+    },
     passed: passedOn,
     till: async (kept) => {
       const now = await askTill();
@@ -395,6 +410,13 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
         derive((get) => {
           const now = get(level);
           return has(now) ? now.value : null;
+        }),
+      ),
+      frozen: whileAsked(
+        derive((get) => {
+          const user = get(userId);
+          const now = user === null ? null : answered(get(freezeOf(user)));
+          return now && has(now) ? now.value : null;
         }),
       ),
       places: whileAsked(
