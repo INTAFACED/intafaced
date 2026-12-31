@@ -3,12 +3,15 @@ const say=async(l,n=330)=>print(l,(await page.getByRole('dialog').last().innerTe
 const held=async()=>{const b=await kit.venueBook(user); return JSON.stringify(b.orders.map(o=>({trigger:o.trigger.price,trail:o.trigger.trail})))};
 await page.getByRole('button',{name:'Edit BTC exits'}).click(); await page.waitForTimeout(500);
 const d=page.getByRole('dialog').last();
-await d.getByRole('checkbox',{name:'Trailing'}).uncheck();
-await d.getByRole('textbox',{name:/Auto-sell/}).fill('61900');
-await d.getByRole('button',{name:/^Review exits/}).click(); await page.waitForTimeout(1500);
-await page.getByRole('dialog').last().getByRole('button',{name:/^Set BTC/}).last().click(); await page.waitForTimeout(3000);
+await d.getByRole('checkbox',{name:'Trailing'}).check();
+await d.getByRole('textbox',{name:/Auto-sell distance/}).fill('0.8');
+await d.getByRole('button',{name:/^Review exits/}).click(); await page.waitForTimeout(1500); await say('0.8',200);
+await page.getByRole('dialog').last().getByRole('button',{name:/^Let BTC/}).last().click(); await page.waitForTimeout(3000);
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
 print('exchange', await held());
 await page.mouse.move(450,300); await page.waitForTimeout(300);
-for (let y=230;y<=290;y+=2){ await page.mouse.move(450,y); const cur=await page.evaluate(([x,y])=>{let e=document.elementFromPoint(x,y);while(e){if(e.style?.cursor==='ns-resize')return true;e=e.parentElement}return false},[450,y]); if(cur){ print('line at',y); await page.mouse.down(); const seen=[]; for(let k=2;k<=30;k+=4){ await page.mouse.move(450,y+k); await page.waitForTimeout(80); seen.push(k+':'+(await page.evaluate(()=>[...document.querySelectorAll('div')].filter(e=>/^Stop\s*[\d,]+/.test(e.innerText||'')&&(e.innerText||'').length<250).pop()?.innerText.replace(/\s+/g,' ').slice(0,14)))); } print('seen', seen.join(' | ')); await page.mouse.up(); await page.waitForTimeout(1200); break; } }
-await say('fixed drag',160);
+for (let y=226;y<=290;y+=2){ await page.mouse.move(450,y); const cur=await page.evaluate(([x,y])=>{let e=document.elementFromPoint(x,y);while(e){if(e.style?.cursor==='ns-resize')return true;e=e.parentElement}return false},[450,y]); if(cur){ print('line at',y); await page.mouse.down(); for(let k=2;k<=30;k+=4){ await page.mouse.move(450,y+k); await page.waitForTimeout(60);} await page.mouse.up(); await page.waitForTimeout(1200); break; } }
+await say('trail drag',200);
+const dd=page.getByRole('dialog').last(); const ack=dd.getByRole('checkbox'); if(await ack.count()) await ack.first().check();
+await dd.getByRole('button',{name:/^Let BTC/}).last().click(); await page.waitForTimeout(3000); print('exchange', await held());
+await page.keyboard.press('Escape');
