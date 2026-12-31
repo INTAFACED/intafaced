@@ -43,10 +43,8 @@ import type { Rules } from '../../plug/rest';
 import type { Allow, Offered } from '../access';
 import { cell } from '../cell';
 import type { Store } from '../store';
-import { AT_ONCE_MOST } from '../../base/at-once';
 import { add, compare, dec, SCALE, str, sub, ZERO, type Scaled } from './amounts';
 import { behindMarket } from './aside';
-import { needsReview } from './at-once';
 import { openAfter, positionIn, readFacts, readResults, readSoFar, shifted, type Facts } from './facts';
 import { guardsOf } from './guards';
 import {
@@ -322,8 +320,8 @@ export interface Note {
   readonly elsewhere: () => Refusal | null;
   /** That, and for a ladder whether anything else was sent in its market. Asked before an order is made ready, each time, and once more right before it leaves. */
   readonly stops: () => Refusal | null;
-  /** Nobody read its review (`Underway.atOnce`). */
-  readonly atOnce: boolean;
+  /** Nobody read its review (`Underway.atOnce`): the most it may be worth. */
+  readonly atOnce: string | undefined;
 }
 const TOO_SLOW: Refusal = { refused: 'next.too_slow', words: 'That took too long. Nothing was sent.' };
 /**
@@ -1400,6 +1398,8 @@ export function createOrders(deps: OrdersDeps) {
     if (holdsHere.turn(market) !== mine.turn) return refused(passed);
     const not = await first?.();
     if (not) return refused(not);
+    // Hardly anybody needs it, so it isn't in the file everybody starts with. It comes while the account is read.
+    const unread = way.atOnce ? import('./at-once').catch(() => null) : null;
     // What was read before its review says nothing new about it.
     const turnedAway = (facts: Facts, from: number | null): Outcome | null =>
       from !== null && from <= mine.readAt ? null : turnsAway(mine, facts);
@@ -1408,7 +1408,9 @@ export function createOrders(deps: OrdersDeps) {
     const seen = mine.draft.do === 'margin' ? await readMargin(now.facts) : now.facts;
     const away = turnedAway(seen, now.from);
     if (away) return away;
-    const why = (way.atOnce ? needsReview(mine.plan.steps, now.facts) : null) ?? (await noRoom(mine.plan, now.facts));
+    const rule = await unread;
+    if (way.atOnce && !rule) return refused(TOO_SLOW);
+    const why = rule?.needsReview(mine.plan.steps, now.facts) ?? (await noRoom(mine.plan, now.facts));
     if (why) return refused(why);
     if (mine.plan.priced) {
       // Ask about the same order. Keep the original review time for the duplicate check.
@@ -1498,7 +1500,7 @@ export function createOrders(deps: OrdersDeps) {
       plans.set(mine.id, hold);
       tellHolds();
     };
-    const note: Note = Object.assign(noted, { over: way.over, elsewhere, stops, atOnce: way.atOnce });
+    const note: Note = Object.assign(noted, { over: way.over, elsewhere, stops, atOnce: rule?.AT_ONCE_MOST });
     let main: Extract<Sent, { is: 'taken' }> | null = null;
     let stopped: Refusal | null = null;
     let ordered = false;
@@ -2071,7 +2073,7 @@ export function createOrders(deps: OrdersDeps) {
       actions.run(withExits?.intent ?? intent, {
         ...(judgedAt ? { reviewedAt: judgedAt } : {}),
         // Our service holds it to the same rule, and to its own largest order where that is lower.
-        ...(note.atOnce ? { instant: true, instantMaxQuote: AT_ONCE_MOST } : {}),
+        ...(note.atOnce ? { instant: true, instantMaxQuote: note.atOnce } : {}),
         givenUp: note.over,
         onSigned: () => {
           // Making it ready takes as long as the exchange likes, so much can have changed since it was asked. What isn't written down never leaves (`planMemory`).

@@ -24,7 +24,7 @@ import { keeper } from '../../live/kept';
 import { AT_ONCE_MOST } from '../../base/at-once';
 import { Engine, Shell, type Popup } from './core';
 import { TicketLink } from './Link';
-import { bringOneClick, OneClick } from './one-click';
+import { Late, OneClick } from './one-click';
 import { AGREED } from './one-click-on';
 import { OneClickAsk, OneClickSetting } from './one-click-go';
 import { Book } from './parts/Book';
@@ -145,8 +145,8 @@ function Desk({ tickets = 1 }: { tickets?: number }) {
             <Ticket key={i} seat={'s' + i} m={market} />
           ))}
           <Book m={market} />
-          <OneClick part="ChartKey" m={market} price="98.00" />
-          <OneClick part="Said" />
+          <OneClick part="chart" m={market} price="98.00" />
+          <OneClick part="said" />
         </TicketLink>
         {popped === 'oneClick' && <OneClickAsk />}
       </Shell.Provider>
@@ -202,7 +202,7 @@ const said = () => document.querySelector('.oneClickSaid span')?.textContent ?? 
 async function turnOn() {
   await click(document.querySelector('.ticketPreferences button'));
   await click(button('Turn it on'));
-  await act(bringOneClick);
+  await act(Late.prefetch);
 }
 /** Size 5, a limit at 97: $485. */
 async function ready() {

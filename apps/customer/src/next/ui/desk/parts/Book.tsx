@@ -272,7 +272,7 @@ export function Book({ m }: { m: Market }) {
   }
   return (
     <>
-      <OneClick part="BookLine" price={study.point?.price ?? null} m={m} />
+      <OneClick part="book" price={study.point?.price ?? null} m={m} />
       <div className={'level labels' + (tight ? ' tight' : '')}>
         Price<span>Size</span>
         <span>Total</span>

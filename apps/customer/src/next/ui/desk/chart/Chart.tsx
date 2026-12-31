@@ -1260,7 +1260,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
         </>
       )}
       {!mine && positions.is === 'known' && roomy && away && now && <Untaken m={m} at={card.price} now={now} away={away} />}
-      <OneClick part="ChartKey" m={m} price={card.price} />
+      <OneClick part="chart" m={m} price={card.price} />
     </div>
   );
 }

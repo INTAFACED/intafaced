@@ -1,5 +1,5 @@
 /** One press without a review: what the engine lets out, what our service is told about it, and that it is one order. TEST figures. */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed, Underway } from '../../plug';
 import type { Orders } from './engine';
 import { exchange } from './exchange.testkit';
@@ -34,6 +34,9 @@ async function sent(tab: Orders, made: Reviewed, atOnce = true): Promise<Outcome
   return job;
 }
 const press = async (tab: Orders, draft: Draft) => sent(tab, await reviewed(tab, draft));
+
+// The engine fetches its rule with the first press. Here it is in hand, as that fetch runs on another clock than these tests.
+beforeAll(() => import('./at-once'));
 
 describe('one press without a review', () => {
   // Catches: another size or price going out, the service not told to hold it to the largest order, or a second send of one press making a second order.

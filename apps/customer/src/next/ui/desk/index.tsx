@@ -1314,7 +1314,7 @@ function WorkspaceApp({
                 </div>
               )}
               <LateNews quiet={reviewing} />
-              <OneClick part="Said" />
+              <OneClick part="said" />
             </div>
             {modal === 'signIn' && (
               <Card title="Sign in">

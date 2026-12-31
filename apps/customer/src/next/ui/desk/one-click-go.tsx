@@ -396,7 +396,7 @@ function pressKey(p: Plug, m: Market, own: Ready, ticket: Ticket | null, e: Mous
   if (press(p, m, own, ticket.hands, e)) e.preventDefault();
 }
 /** The ticket's own key, while it is on (`useOnePress`). `goes`: one press sends it. */
-export function pressOf(p: Plug, m: Market, t: Plan, agreed: string, ticket: RefObject<Ticket | null>) {
+function pressOf(p: Plug, m: Market, t: Plan, agreed: string, ticket: RefObject<Ticket | null>) {
   if (agreed !== AGREED || m.kind !== 'perp' || !trades(p)) return null;
   const own = orderOf(p, m, t, null);
   return {
@@ -452,7 +452,7 @@ function useTicketFor(m: Market): Ticket | null {
   return on ? desk.only(m.id) : null;
 }
 /** Under the head of the book: what goes at the row under the hand, or at the ticket's own price. It takes the presses on the rows before they set the price. */
-export function BookLine({ price, m }: { price: Dec | null; m: Market }) {
+function BookLine({ price, m }: { price: Dec | null; m: Market }) {
   const p = usePlug(),
     ticket = useTicketFor(m),
     here = useRef<HTMLDivElement>(null);
@@ -496,7 +496,7 @@ export function BookLine({ price, m }: { price: Dec | null; m: Market }) {
   );
 }
 /** Beside a price in the chart, once the hand rests there. */
-export function ChartKey({ m, price }: { m: Market; price: Dec }) {
+function ChartKey({ m, price }: { m: Market; price: Dec }) {
   const p = usePlug(),
     ticket = useTicketFor(m),
     { review } = useShell(),
@@ -512,7 +512,7 @@ export function ChartKey({ m, price }: { m: Market; price: Dec }) {
   );
 }
 /** What the last press did, and one press to take it back. */
-export function Said() {
+function Said() {
   const p = usePlug(),
     desk = deskOf(p),
     scope = useAccountScope(),
@@ -543,3 +543,9 @@ export function Said() {
     </div>
   );
 }
+type Shows = { part: 'said' } | { part: 'book'; price: Dec | null; m: Market } | { part: 'chart'; price: Dec; m: Market };
+/** All that the desk asks for by `one-click.tsx`, as one thing that comes at once. */
+export const All = Object.assign(
+  (its: Shows) => (its.part === 'said' ? <Said /> : its.part === 'book' ? <BookLine {...its} /> : <ChartKey {...its} />),
+  { pressOf },
+);
