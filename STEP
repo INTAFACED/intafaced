@@ -1,12 +1,12 @@
-const list = ["breakeven", "close half", "stop loss 49000", "take 25% at 60000, 25% at 62000 and 30% at 65000 on btc", "take 25% at 60000, 25% at 62000 and 30% at 65000 on btc stop 48500", "take half at 60000 and the rest at 65000", "targets 60k and 65k on btc", "take 60% at 60000 and 60% at 65000 on btc", "double my position", "double my position on btc", "double my short", "add $500 to my eth long", "cut my btc in half", "change leverage to 5x on eth", "switch to isolated", "scale in to btc between 58000 and 60000", "add 20 margin to my eth long", "add $300 to my btc short", "how do I close my trade", "how do I get out", "how to close my position", "close my account", "trail my eth stop by 2%", "trailing stop $3 on sol", "trail my btc stop by $500", "lock in my profit", "what's my pnl today", "move my stop to 49000", "is the market up today"];
-await page.keyboard.press('Escape'); await t.go('/home');
-const out = [];
-for (const s of list) {
-  try {
-    let a = await t.ask(s);
-    a = String(a).replace(/\s+/g,' ');
-    out.push(`» ${s}\n  ${a.slice(0,600)}`);
-  } catch (e) { out.push(`» ${s}\n  ERR ${String(e.message).replace(/\s+/g,' ').slice(0,300)}`); }
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-}
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+const a = await t.long('BTC', 500, {limit: 45000, stop: 44000});
+const out = [a];
+await t.go('/home');
+for (const s of ['move my buy order to 46000','move my order to 46000']) { out.push(s+' => '+await t.ask(s)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); }
+const b = await t.long('ETH', 300, {limit: 1400, stop: 1350});
+await t.go('/home');
+for (const s of ['move my buy order to 46000','move my eth buy order to 1420']) { out.push(s+' => '+await t.ask(s)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); }
+await t.close('ETH');
+await t.go('/home');
+for (const s of ['double my position','double my position on btc','double my long','double my btc long','double my trade','breakeven','cut my position in half','take 60% at 60000 and 60% at 65000','take 120% at 60000','take 50% at 60% on btc','how do I close my trade','is the market up today']) { out.push(s+' => '+(await t.ask(s)).replace(/\s+/g,' ').slice(0,350)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); }
 return out.join('\n');
