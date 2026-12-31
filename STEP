@@ -1,5 +1,4 @@
 globalThis.P = print;
 {
-const p = O.page; await p.goto(U+'/uc/account'); await p.waitForTimeout(6000); await p.getByRole('button',{name:/Freeze everything/}).last().click(); await p.waitForTimeout(3000); print('FREEZE', (await p.locator('body').innerText()).slice(-500).replace(/\n+/g,' / ')); await O.snap('z2-freeze');
-const h = p.getByRole('button',{name:/Hold to freeze/}).last(); await h.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter'); await p.waitForTimeout(8000); globalThis.tF = Date.now(); print('THEN', p.url(), await btns(p), (await p.locator('body').innerText()).slice(0,600).replace(/\n+/g,' / ')); await O.snap('z3-frozen');
+const p = O.page; const c = p.getByRole('button',{name:'Close this page'}); if (await c.count()) { await c.last().click(); await p.waitForTimeout(2000); } print(p.url(), await btns(p)); await O.snap('z2-account');
 }
