@@ -277,6 +277,22 @@ describe('what a freeze leaves', () => {
     expect(of({ waiting: [{ id: '1', deed: { what: 'unknown' }, from: 1, until: 2 }] }).decide.map((x) => x.id)).toEqual(['kept asks 0xacc', 'kept 0xacc']);
     expect(leftOf({ kept: { is: 'unknown', why: '' } }, true).unread).toEqual(['your protected money']);
   });
+  // Catches: savings that nobody mentions after a freeze, so that whoever has money there doesn't know whether it is still theirs.
+  it('says what becomes of savings, and never nothing where they can’t be read', () => {
+    const plan = { keep: '100', most: '10000', until: '2027-12-31T00:00:00Z' },
+      holding = (worth: string) => ({ worth }),
+      of = (savings: LeftFrom['savings'], frozen = true) => leftOf({ savings }, frozen),
+      [it] = of(known({ plan, savings: holding('401.459') } as never)).runs;
+    // To the cent below: nobody reads a cent that isn't there.
+    expect(it!.name).toBe('$401.45 in savings');
+    expect(it!.more).toMatch(/^It stays yours and goes on earning\. Nothing goes in and nothing comes back by itself\./);
+    expect(it!.at).toEqual({ room: 'more', part: 'savings' });
+    expect(of(known({ plan, savings: null } as never))).toMatchObject({ runs: [], unread: ['your savings'] });
+    expect(of({ is: 'unknown', why: '' }).unread).toEqual(['your savings']);
+    for (const none of [of(known({ plan: null, savings: null } as never)), of(known({ plan: null, savings: holding('0') } as never))])
+      expect([none.runs, none.unread]).toEqual([[], []]);
+    expect(of(known({ plan, savings: holding('401.459') } as never), false).runs).toEqual([]);
+  });
   // Catches: "it may have left already" over a payment that they stopped themselves a moment ago.
   it('says of a payment they stopped that it can still go out until that is certain', () => {
     const [it] = leftOf({ paid: known([paid({ kind: 'repeat', state: 'stopping', every: 'week', settles: 2 })]) }, true).runs;

@@ -7,13 +7,14 @@ import type { Move } from '../../plug/money.ts';
 import type { PayAct, PayItem } from '../../plug/pay.ts';
 import type { PaydayEdit, PaydayPlan } from '../../plug/payday.ts';
 import type { BankHome } from '../../plug/rooms/bank.ts';
+import type { SavingsNow } from '../../plug/rooms/savings.ts';
 import type { LeftStanding } from '../../plug/person.ts';
 import type { Account } from '../../plug/protected.ts';
 import type { Room } from '../../base/house.ts';
 import { kindsOf, namedOf } from '../lab/alone/words.ts';
 import { alarmed, isEmpty } from './kept/which.tsx';
 import { EVERY, fullDay, short, sum, withOf } from '../pay/words.ts';
-import { div, plain, round } from '../../base/dec.ts';
+import { div, isZero, plain, round } from '../../base/dec.ts';
 
 /** How one that waits is stopped, with exactly what it is known by. */
 export type Stop =
@@ -55,6 +56,7 @@ export interface LeftFrom {
   readonly trades?: Known<readonly Position[]> | undefined;
   readonly alone?: Known<AloneNow> | undefined;
   readonly kept?: Known<readonly Account[]> | undefined;
+  readonly savings?: Known<Pick<SavingsNow, 'plan' | 'savings'>> | undefined;
 }
 const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
   card: 'your card purchases',
@@ -66,10 +68,12 @@ const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
   trades: 'your open trades',
   alone: 'what trades by itself',
   kept: 'your protected money',
+  savings: 'your savings',
 };
 const LEAVES = ['withdraw', 'move', 'send'];
-const [CARD, PAY, MONEY, HOME, LAB, ACTIVITY] = [
+const [CARD, SAVINGS, PAY, MONEY, HOME, LAB, ACTIVITY] = [
   { room: 'more', part: 'card' },
+  { room: 'more', part: 'savings' },
   { room: 'more', part: 'pay' },
   { room: 'money' },
   { room: 'home' },
@@ -406,9 +410,26 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
   const own = from.kept ? of(from.kept) : null;
   for (const one of own ?? [])
     for (const { line, asks } of keptOf(one, frozen, own!.length > 1)) (asks && frozen ? decide : runs).push(line);
+  // It keeps earning, and nothing of it moves by itself. The way back into their own wallet stays open to them.
+  const saved = frozen ? of(from.savings) : null,
+    worth = saved?.savings?.worth;
+  if (worth !== undefined && !isZero(worth))
+    runs.push({
+      id: 'savings',
+      face: 'lock',
+      name: `${sum(round(worth, 2, 'floor'))} in savings`,
+      more: 'It stays yours and goes on earning. Nothing goes in and nothing comes back by itself. Switch savings off, and it comes back to your wallet.',
+      at: SAVINGS,
+    });
   const all = Object.keys(NAMES) as (keyof LeftFrom)[];
   for (const key of all)
-    if (from[key]?.is === 'unknown' || from[key]?.is === 'old' || (key === 'standing' && at?.unread)) unread.add(NAMES[key]);
+    if (
+      from[key]?.is === 'unknown' ||
+      from[key]?.is === 'old' ||
+      (key === 'standing' && at?.unread) ||
+      (key === 'savings' && saved?.plan && !saved.savings)
+    )
+      unread.add(NAMES[key]);
   return {
     stopped: ['new trades', ...(from.card ? ['card purchases'] : []), ...(from.paid || from.bills ? ['payments'] : []), 'withdrawals'],
     runs,
