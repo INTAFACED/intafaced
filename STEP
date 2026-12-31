@@ -1,0 +1,8 @@
+const files = [];
+page.on('response', (r) => { if (/practice-runs|practice\/runs|runs-/i.test(r.url())) files.push(r.status() + ' ' + r.url().split('/').slice(-2).join('/')); });
+await t.go('/money');
+await page.waitForTimeout(2500);
+print(await page.locator('body').innerText().then((x) => x.slice(0, 1800)));
+print(await page.getByRole('button').evaluateAll((all) => all.map((b) => (b.getAttribute('aria-label') || b.textContent).trim().slice(0, 60)).filter(Boolean).slice(0, 80)));
+print(files);
+await t.snap('money');
