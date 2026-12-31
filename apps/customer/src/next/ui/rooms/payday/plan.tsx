@@ -98,7 +98,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
   const source = pending?.owner ?? rule?.earningOwner;
   const spend = paydayLimit(plug);
   const followed = useFollowed();
-  const going = underWay(followed);
+  const going = underWay(followed, pending?.moveKey);
   const ok = isDec(cap) && cmp(cap, '0') > 0 && (basis === 'fixed' || cmp(cap, '100') <= 0);
   const canReserve =
     name.trim() !== '' &&

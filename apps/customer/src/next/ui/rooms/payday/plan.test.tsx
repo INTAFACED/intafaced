@@ -107,6 +107,7 @@ it('reviews only what can leave now and never grows a signed amount as the limit
     partial<Move>({
       id: 'one',
       state,
+      payday: 'week1',
       from: { where: 'trading' },
       to: { where: 'spending' },
       amount: '23.05',
@@ -141,6 +142,13 @@ it('reviews only what can leave now and never grows a signed amount as the limit
   };
   const press = async (words: string) => act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent === words)!.click());
   try {
+    // Catches: another move into Spending that takes the payday's place, its amount and its button.
+    const other = move('moving', 'About a minute');
+    delete other.payday;
+    await draw('23.05', [other]);
+    expect(el.textContent).not.toContain('On its way to Spending');
+    expect(el.textContent).not.toContain('About a minute');
+    expect([...el.querySelectorAll('button')].map((b) => b.textContent)).toContain('Review payday');
     await draw('23.05');
     expect(el.textContent).toContain('Pay from a');
     await press('Review payday');

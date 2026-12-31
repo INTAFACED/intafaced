@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { dec, str } from '../../../../data/decimal';
 import type { MoneyDraft, Where } from '../../../plug/money';
+import { rowOf } from './rows';
 import { FRIEND, OWNER, reviewed, T0, TILL, world, type World } from './sending.testkit';
 
 beforeEach(() => {
@@ -404,6 +405,11 @@ describe('a reviewed payday', () => {
     expect(w.prepared.has(key)).toBe(true);
     expect(recorded).toHaveBeenCalledWith(key, OWNER, '200', w.prepared.get(key)!.nonce);
     expect(recorded).toHaveBeenCalledTimes(1);
+    // Catches: a payday nobody can tell from any other move into Spending.
+    expect(w.kept().map((one) => rowOf(one, {}, Date.now()).move.payday)).toEqual([key]);
+    const plain = await reviewed(tab, { do: 'move', from: 'trading', to: 'spending', asset: 'USDC', amount: '30' });
+    await tab.send(plain);
+    expect(w.kept().filter((one) => rowOf(one, {}, Date.now()).move.payday === undefined)).toHaveLength(1);
   });
   it('does not send when trades need more after the review, or without a current limit', async () => {
     const w = start();
