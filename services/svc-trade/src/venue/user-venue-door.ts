@@ -3365,7 +3365,7 @@ export class UserVenueDoor {
     if (intent.kind === 'move_trigger') assertMoveTriggerIntent(intent);
     const guard = await this.reviewed(() => readGuard(req.guard));
     if (guard && intent.kind !== 'place_order') invalid('a review confirms one order (kind place_order)');
-    const key =
+    let key =
       guard && intent.kind === 'place_order'
         ? await this.reviewedOrderKey(principal, this.businessKey(intent, req.actionKey), guard)
         : req.retryRefused === true && intent.kind === 'place_order'
@@ -3379,6 +3379,8 @@ export class UserVenueDoor {
               : intent.kind === 'move_trigger' && personPresses(caller)
                 ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), moveAnswered)
                 : this.businessKey(intent, req.actionKey);
+    if (key.startsWith('pay-yourself:rule:') && (intent.kind !== 'withdraw' || !/^pay-yourself:rule:[0-9a-f-]{36}:[0-9]{1,16}$/.test(key)))
+      invalid('Choose the weekly payday from the bank');
     const reviewedAt = reviewTime(req.reviewedAt ?? guard?.quotedAt);
     const deadlineAt = earliest(parseRequestDeadline(req.requestDeadline), parseRequestDeadline(guard?.deadline));
     if (deadlineAt !== null && deadlineAt <= this.deps.now().getTime()) {
@@ -3528,6 +3530,28 @@ export class UserVenueDoor {
       guard && order.kind === 'place_order'
         ? { guard, venue, userId: principal.userId, account, order, acceptedRiskTier: req.acceptedRiskTier ?? null }
         : null;
+    // A second approval may reduce the same weekly withdrawal. Reserve the next immutable
+    // attempt only after the original is conclusively withdrawn under the submit claim.
+    if (finalIntent.kind === 'withdraw' && venue.venue.id === PRACTICE_VENUE_ID && key.startsWith('pay-yourself:rule:')) {
+      const next = finalIntent;
+      key = await this.retryOrderKey(principal, key, async (row) => {
+        const before = row.prepared;
+        if (
+          row.signature ||
+          before.intent.kind !== 'withdraw' ||
+          signer.role !== 'owner' ||
+          next.amount > before.intent.amount ||
+          !sameJson(before.account, account) ||
+          !sameJson(before.signer, signer) ||
+          !sameJson({ ...before.intent, amount: next.amount }, next)
+        )
+          return false;
+        if (next.amount === before.intent.amount && !withdrawnOutcome(row)) return false;
+        await this.assertWithdrawalRouteStands(venue, account, next);
+        const result = await this.withdrawUnsent(principal, row.businessKey);
+        return result === 'withdrawn' || result === 'refused';
+      });
+    }
     const existing = existingRead ? await existingRead : await this.deps.store.find(principal.userId, key);
     // Keep a retry on exactly the terms originally signed, even across a practice venue upgrade.
     if (finalIntent.kind === 'place_orders') {
