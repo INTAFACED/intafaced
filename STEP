@@ -1,5 +1,2 @@
-const p = p4;
-await p.getByRole('dialog',{name:'Protect your money'}).getByRole('button',{name:'Close this page'}).click(); await p.waitForTimeout(3000);
-await p.getByRole('dialog',{name:'Your account'}).getByRole('button',{name:/^Freeze everything/}).click(); await p.waitForTimeout(14000);
-await p.screenshot({ path: '/tmp/walk-freeze/gh/phone-form.png' });
-return { txt:(await p.getByRole('dialog').last().innerText().catch(()=>p.locator('body').innerText())).slice(0,3000) };
+let out; try { await t4.page.reload(); await t4.page.waitForTimeout(6000); await t4.page.getByRole('button',{name:'Close this page'}).click().catch(()=>{}); await t4.page.waitForTimeout(1500); out = JSON.stringify(await t4.out(500)).slice(0,500); } catch(e) { out = String(e.message).slice(0,900) }
+return { out };
