@@ -1,7 +1,9 @@
-const f = await kit.another('laptop', 'friend');
-globalThis.friend = f;
-await f.go('/my/pay');
-await f.page.waitForTimeout(5000);
-const txt = await f.page.locator('main').last().innerText();
-globalThis.fname = (txt.match(/@(trader_[a-z0-9]+)/) || [])[1];
-return 'friend ready: ' + Boolean(globalThis.fname);
+await t.go('/my/pay');
+await page.waitForTimeout(3000);
+const box = page.getByPlaceholder('Name, address or link');
+await box.fill(globalThis.fname + ' 12.34 lunch');
+await page.waitForTimeout(2500);
+await box.press('Enter');
+await page.waitForTimeout(6000);
+await t.snap('pay-name-review');
+return (await page.getByRole('dialog').allInnerTexts()).join(' | ').slice(0,1500) || (await page.locator('main').last().innerText()).slice(0,900);
