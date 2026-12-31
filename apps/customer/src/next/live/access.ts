@@ -44,8 +44,8 @@ export interface Person {
   watch(onChange: () => void): () => void;
   /** Shared `/venue/status` read when signed in, so access never opens a second poll beside `services.statusRead`. */
   status?: () => Store<Reading<{ value: VenueStatus }>> | null;
-  /** Whether their account is frozen. `ask`: it may be waited for. Null: nobody could say. */
-  frozen?: (ask: boolean) => Promise<boolean | null>;
+  /** Whether their account is frozen. `ask`: it may be waited for, or is asked anew whatever was read before. Null: nobody could say. */
+  frozen?: (ask: boolean | 'anew') => Promise<boolean | null>;
 }
 export interface Wallet {
   address(): string | null;
@@ -161,30 +161,34 @@ export function createAccess(person: Person, wallet: Wallet) {
   const chain = () => status()?.chainId ?? 0;
   const byKey = () => status()?.tradesSignedBy === 'session_key';
   /** The wallet signs a close by itself (`closesByWallet`), as it was found out last. */
-  let byWallet = false;
+  let byWallet: 'frozen' | 'unread' | null = null;
   /** Our service said that it is frozen when a permission was asked for, whatever was read a minute ago. */
   let saidFrozen = false;
+  /** After that word only what is asked anew says that it is open again. */
+  async function isFrozen(ask: boolean): Promise<boolean | null> {
+    const said = saidFrozen;
+    const is = (await person.frozen?.(said ? 'anew' : ask)) ?? null;
+    if (said && is === false) saidFrozen = false;
+    return saidFrozen || is;
+  }
   /**
    * Whether a close goes with the wallet's own signature for that one order. A freeze ends every key and gives no new one, and somebody still has to get
    * out of a trade that loses. `lacks`: no key is here that could sign it. Where nobody can say whether it is frozen it goes that way too: such a
    * signature lets nobody do anything else, so it is never the riskier one.
    */
   async function closesByWallet(lacks: boolean): Promise<boolean> {
-    byWallet =
-      byKey() &&
-      status()?.ownerSignsCloses === true &&
-      owner() !== null &&
-      (saidFrozen || (lacks ? (await person.frozen?.(true)) !== false : (await person.frozen?.(false)) === true));
+    const is = byKey() && status()?.ownerSignsCloses === true && owner() !== null && (await isFrozen(lacks));
+    byWallet = is ? 'frozen' : lacks && is === null ? 'unread' : null;
     // What holds the order against its review is there before the press, and says itself when it isn't.
     if (byWallet) void import('../../features/protocol/embedded-wallet/own-close').catch(() => undefined);
-    return byWallet;
+    return byWallet !== null;
   }
   /** Whether it is known to be frozen, asked where a permission would be offered that a freeze refuses. */
-  const frozenNow = async (): Promise<boolean> => saidFrozen || (await person.frozen?.(true)) === true;
+  const frozenNow = async (): Promise<boolean> => (await isFrozen(true)) === true;
   const session = (): SessionSigning => ({
     tradesSignedBy: status()?.tradesSignedBy ?? 'owner_wallet',
     live: byKey() && keyFor(current, held) === 'use' ? held : null,
-    ...(byWallet ? { closesByWallet: true } : {}),
+    ...(byWallet ? { closesByWallet: true, freezeUnread: byWallet === 'unread' } : {}),
   });
   const connect: Acting['connect'] = async (address) => {
     const answer = await connectWallet(createVenueWalletApi(person.api()), address, (request) => wallet.sign(request, chain()));
@@ -382,7 +386,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     of = null;
     held = null;
     current = null;
-    byWallet = false;
+    byWallet = null;
     saidFrozen = false;
     up.set({ is: 'loading' });
     now.set({ is: 'loading' });

@@ -76,13 +76,14 @@ export interface Own {
   readonly closed: (market: MarketId) => string | null;
 }
 /**
- * What our own reading doesn't hold yet. The practice exchange lends nothing, backs every market with the same practice money and works
+ * What our own reading doesn't hold yet. The practice exchange says itself what is `owed` there, backs every market with the same practice money and works
  * no order off piece by piece, and a market there says itself how much of its cap is taken; one without a cap says nothing. On any
  * other exchange loans, caps and pieces stay unknown, so with an account that is safe in every other way the answer stays a doubt.
  */
 export function untold(
   practice: boolean,
   markets: readonly Pick<VenueMarket, 'symbol' | 'openInterest'>[] | null,
+  owed: string | null,
 ): Pick<Own, 'loans' | 'onePot' | 'full' | 'sliced'> {
   if (!practice) return { loans: null, onePot: false, full: null, sliced: null };
   const full = markets?.filter(({ openInterest: open }) => {
@@ -92,7 +93,7 @@ export function untold(
   });
   // an answer that leaves the field out altogether says nothing about caps
   const told = markets?.every(({ openInterest }) => openInterest !== undefined);
-  return { loans: '0', onePot: true, full: (told && full?.map(({ symbol }) => symbol)) || null, sliced: [] };
+  return { loans: owed, onePot: true, full: (told && full?.map(({ symbol }) => symbol)) || null, sliced: [] };
 }
 type Levels = readonly { readonly price: string; readonly size: string }[];
 

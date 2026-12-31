@@ -10,7 +10,7 @@ import { owner, userId } from '../services';
 import { has, kept, LOADING, map, perObject, type Answer, type Get, type Store } from '../store';
 import type { Coin } from './have';
 import type { Moved } from './moved';
-import { createPlaceMemory } from './place-memory';
+import { createPlaceMemory, isPast } from './place-memory';
 
 interface Joined {
   /** Whether its service runs. */
@@ -47,19 +47,16 @@ const away = (late?: string | null) =>
     why: `${late ?? 'Our service for it doesn’t answer right now.'} Its money is still in your wallet, and shows here again by itself.`,
   }) as const;
 const AWAY = away();
-/** Whether somebody has that wallet, and it said what it is. `null`: nobody has to wait for it, nor hear that it failed. */
+/** Nothing lay there when this browser last heard of it, and since then something can have come from another device. */
+const HAD_NOTHING = { missing: 'unread', why: 'Nothing lay there when we last looked.' } as const;
+/** Whether somebody has that wallet, and it said what it is. `null`: there is none, or nobody ever heard here of a service for it. */
 function readyNow(get: Get, { runs: runsNow, now: wallet }: Joined, user: string): Answer<WalletNow> | null {
-  const had = memory.had(user);
-  // whoever never had any doesn't wait for this read, nor hears that it failed
-  if (memory.last(user)?.length === 0) {
-    const now = get(wallet);
-    if (!has(now) || now.value.wallet !== 'ready') return null;
-  }
-  const runs = get(runsNow);
-  if (!has(runs)) return runs.missing === 'loading' ? LOADING : had ? AWAY : null;
+  const [had, runs] = [memory.had(user), get(runsNow)];
+  const hadNothing = memory.last(user)?.length === 0;
+  if (!has(runs)) return runs.missing === 'loading' ? LOADING : had ? AWAY : hadNothing ? HAD_NOTHING : null;
   if (!runs.value) return had ? AWAY : null;
   const now = get(wallet);
-  if (!has(now)) return now.missing === 'loading' ? LOADING : AWAY;
+  if (!has(now)) return now.missing === 'loading' ? LOADING : hadNothing ? HAD_NOTHING : AWAY;
   return now;
 }
 /** `counted`: the networks whose coins stand in the total already. Null: nothing lies there that isn't counted. */
@@ -69,7 +66,7 @@ export function inOrders(get: Get, counted: readonly number[]): Answer<InOrders>
   const now = readyNow(get, joined, user);
   if (now === null || !has(now)) return now;
   const { wallet, chainId, network, have, reading, late, fuel: told } = now.value;
-  const none = () => (memory.keep(user, []), null);
+  const none = () => (memory.keep(user, []), isPast(now) ? HAD_NOTHING : null);
   if (wallet !== 'ready' || chainId === undefined) return none();
   if (reading) return LOADING;
   const [put, isCounted] = [get(joined.aside), counted.includes(chainId)];

@@ -194,12 +194,16 @@ async function play(seed: number, { lends = false } = {}) {
     const room = lends ? ((await w.venue.loan(who.account)).value.coins.find((one) => one.asset === behind)?.room ?? ZERO) : ZERO;
     // Up to a tenth more than there is room for.
     const wanted = ((room * BigInt(1 + d.up(110))) / 100n / 10n ** 12n) * 10n ** 12n;
+    // As much of it as that takes, now and then a little more or less.
+    const at = lends ? (await w.venue.loan(who.account)).value.coins.find((one) => one.asset === behind)?.price : null;
+    const [unit, times] = [10n ** 10n, BigInt(d.pick([400, 500, 500, 510]))];
+    const taken = at ? (((wanted === ZERO ? a('20') : wanted) * times * SCALE) / 100n / at / unit + 1n) * unit : ZERO;
     const loans: (() => VenueIntent)[] = [
       () => ({
         kind: 'borrow',
         asset: 'USDC',
         amount: wanted === ZERO ? a('20') : wanted,
-        behind: { asset: behind, most: a('1000') },
+        behind: { asset: behind, amount: taken },
         moveKey: key('loan'),
       }),
       () => ({
@@ -326,9 +330,12 @@ async function play(seed: number, { lends = false } = {}) {
     }, ZERO);
     const inward = (await w.venue.arrivals(who.account)).value.reduce((sum, one) => sum + one.amount, ZERO);
     const outward = (await w.venue.departures(who.account)).value.reduce((sum, one) => sum + one.amount + (one.accountFee ?? ZERO), ZERO);
-    const borrowed = (await w.venue.ownMoves(who.account)).value
-      .filter((one) => one.asset === 'USDC' && one.with === 'loan')
-      .reduce((sum, one) => (one.direction === 'in' ? sum + one.amount : sum - one.amount), ZERO);
+    // The record leaves out what is owed. Interest and a forced sale change the debt and no dollars, so they stand in it like a cost and like a sale.
+    const borrowed = (await w.venue.ownMoves(who.account)).value.reduce(
+      (sum, one) =>
+        sum - (one.debt ?? ZERO) + (one.asset !== 'USDC' || one.with !== 'loan' ? ZERO : one.direction === 'in' ? one.amount : -one.amount),
+      ZERO,
+    );
     expect(f(made), `seed ${seed}: what futures made`).toBe(f(equity - a('10000') - inward + outward - moved - borrowed));
     liquidated += (await w.venue.liquidations(who.account, new Date(0))).value.length;
   }

@@ -1097,8 +1097,13 @@ const acts = later(async () => {
 });
 const you = personLater(person, acts, { api: () => api.read(), userId, own, settings });
 const FROZEN_WITHIN_MS = 3_000;
-/** Whether their account is frozen, as the signs at the name read it. `ask`: waits for that answer. Null: nobody could say. */
-function isFrozen(ask: boolean): Promise<boolean | null> {
+/** Whether their account is frozen, as the signs at the name read it. `ask`: waits for that answer, or asks our service itself. Null: nobody could say. */
+function isFrozen(ask: boolean | 'anew'): Promise<boolean | null> {
+  if (ask === 'anew')
+    return import('@intafaced/contracts/identity-auth-procedures')
+      .then((it) => api.read().call(it.IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined, { signal: AbortSignal.timeout(FROZEN_WITHIN_MS) }))
+      .then((now) => (now.ok ? now.data.frozen : null))
+      .catch(() => null);
   const said = (): boolean | null => {
     const now = you.standing.read();
     return 'value' in now ? now.value.is === 'frozen' : null;

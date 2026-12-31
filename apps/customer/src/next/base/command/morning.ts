@@ -4,6 +4,8 @@
  * press, no part of it ever sends an order, and a part that can't be read holds everything back until it is changed or struck.
  */
 import type { Dec, Draft, Live, Market, MarketId } from '../../plug.ts';
+import { alsoNow } from '../also.ts';
+import { doubtsOf, heldWords, holdsNone } from '../also-said.ts';
 import { cmp, fromPixel, sign } from '../dec.ts';
 import { percent, price } from '../format.ts';
 import { clockAt, doneLine, limitLine } from './limits.ts';
@@ -326,6 +328,7 @@ function before(s: Seen): MorningLine | null {
   if (!open)
     return { id: 'before', part: null, title: 'Still open from before', note: 'Your trades can’t be read right now.', off: null, next: [] };
   const names = marketsOf(s.plug),
+    also = alsoNow(s.plug.also?.read()),
     waits = list(s.plug.orders).filter((o) => !o.trigger).length,
     bare = open.filter((p) => !p.stop && !p.fired && p.guardsRead === 'known'),
     stops = list(s.plug.dangers).filter((d) => d.kind === 'stop' && d.cost && sign(d.cost) > 0),
@@ -335,8 +338,12 @@ function before(s: Seen): MorningLine | null {
     part: null,
     title: open.length
       ? `Still open from before: ${open.map((p) => `${name(p.market)} ${p.side}`).join(', ')}`
-      : 'Nothing is open from before',
+      : holdsNone(also)
+        ? 'Nothing is open from before'
+        : 'No trade of your own is open from before',
     note: [
+      ...heldWords(also),
+      ...doubtsOf(also),
       stops.length ? `At their stops they lose ${stops.map((d) => `${cash(d.cost!)} USDC`).join(' and ')}` : '',
       bare.length ? `No stop on ${bare.map((p) => name(p.market)).join(', ')}` : '',
       waits ? `${waits} ${waits === 1 ? 'order waits' : 'orders wait'}` : '',

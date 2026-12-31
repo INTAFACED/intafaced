@@ -324,8 +324,10 @@ function Unknown({
   busy: boolean;
 }): JSX.Element {
   const [address, set] = useState(first),
-    /** Whoever opens the link that is meant for their friend. */
-    friend = useKnown(usePlug().protected?.helps)?.find(({ who }) => same(who.address, address.trim()));
+    /** Whoever opens the link that is meant for their friend. One that is only on their list may well be their own, and this page is the way back to it. */
+    friend = useKnown(usePlug().protected?.helps)?.find(
+      ({ who, guardian, heir }) => (guardian || heir) && same(who.address, address.trim()),
+    );
   return (
     <div className="k-set">
       {which}

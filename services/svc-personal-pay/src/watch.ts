@@ -32,8 +32,10 @@ interface Steps {
 interface Leaving {
   /** Since when it could have gone. */
   readonly due: Date;
-  /** What we handed in for it last. */
+  /** What we handed in for it last. From then on anybody can hand it in too, until its time is over, so no node that doesn't know it proves anything. */
   readonly tx: Hex | null;
+  /** We go on with what we had handed in once they are back. Only for what can't be told from here any more in another way. */
+  readonly goesOn?: boolean;
   readonly say: (problem: string) => PromiseLike<unknown>;
   /** Drops the signature, so that nothing goes without a new yes. Nothing comes back when something else has happened to it meanwhile. */
   readonly keep: () => PromiseLike<readonly unknown[]>;
@@ -233,16 +235,16 @@ export class Watch {
     if (!app.links) await this.makeVault(relayer, still);
     // Once nobody answers, nobody is asked again in this round, so that what may go out without asking isn't kept waiting.
     let silent = false;
-    const mayLeave = async (owner: string, { due, tx, say, keep }: Leaving): Promise<boolean> => {
+    const mayLeave = async (owner: string, { due, tx, goesOn = false, say, keep }: Leaving): Promise<boolean> => {
       const pause = silent ? null : await pauseNow(app, owner);
       silent = pause === null;
       if (pause === null) return (await say(UNASKED), false);
+      // Never frozen, or not since this could have gone: it goes, and again whenever the network lost it or didn't take it.
       if (!isOverdue(pause, due)) return true;
-      const isOut = tx === null ? false : await network.isUnderWay(tx).catch(() => null);
-      if (isOut === false && (await keep()).length === 1) return false;
-      // It had left before, or nobody can say that it hadn't. While they are away we do nothing more for it.
-      if (pause.now || isOut !== true) return (await say(pause.now ? FROZEN : 'network'), false);
-      return true;
+      if (tx === null && (await keep()).length === 1) return false;
+      // From here on they did freeze it after this could have gone, also when they are back by now (`pause.now` false). It may have left before that, and whoever
+      // saw it can hand it in, also when it failed once. A new yes now could pay twice, so none is asked for: until its time is over it can still arrive.
+      return !pause.now && goesOn ? true : (await say(FROZEN), false);
     };
     /** When a time on the network's clock was by ours. A clock that runs ahead was there earlier than it says, and one that stands still wasn't later. */
     const since = (time: bigint, signed: Date | null): Date =>
@@ -304,6 +306,8 @@ export class Watch {
           mayLeave(l.owner, {
             due: (l.seen === null ? l.signed_at : l.collect_at) ?? l.created_at,
             tx: l.sent_tx,
+            // Whoever is collecting it has signed already, and neither of the two could sign anything else for it.
+            goesOn: l.seen !== null,
             say,
             keep: () =>
               l.seen === null

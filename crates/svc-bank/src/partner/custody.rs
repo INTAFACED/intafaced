@@ -395,7 +395,16 @@ impl Held<'_> {
         self.partner.fits_the_shared_day(user, amount, now)
     }
 
-    /// The local rolling window. The wallet only reports its current room.
+    pub(crate) fn shared_room(
+        &self,
+        user: &str,
+        now: Instant,
+    ) -> Result<Option<super::day::DayRoom>, Refusal> {
+        self.partner.lock().known(user)?;
+        self.partner.shared_room(user, now)
+    }
+
+    /// The bank's own rolling window.
     pub(crate) fn room_from(
         &self,
         user: &str,
@@ -548,16 +557,6 @@ impl Held<'_> {
 
     pub fn moves(&self, user_id: &str, q: &MovesQuery) -> Vec<Move> {
         self.partner.lock().moves(user_id, q)
-    }
-
-    pub(crate) fn spending_day(
-        &self,
-        user: &str,
-        day: &str,
-        now: Instant,
-    ) -> Result<service_kit::json::Json, Refusal> {
-        let rows = self.partner.lock().statement(user, day, now)?;
-        rows.view(self.custody.store, user, day)
     }
 
     pub fn passed_until(

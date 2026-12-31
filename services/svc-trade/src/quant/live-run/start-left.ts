@@ -23,6 +23,9 @@ type Came = 'nothing' | 'open' | 'here';
 export const neverBegan = (r: Pick<LiveRunRecord, 'state' | 'startedAt'>): boolean =>
   (r.state === 'ended' || r.state === 'abandoned') && r.startedAt === null;
 
+/** What lies there, or whether the exchange lists its permission, couldn't be read. */
+export const isLeftUnread = ({ money, permission }: StartLeft): boolean => money === null || permission === null;
+
 const isThere = (left: StartLeft): boolean => left.arrives !== null || left.money !== ZERO || left.permission !== false;
 
 /**
@@ -38,11 +41,17 @@ export async function startsLeft(
   // What an idea brought its person brings home by its name. So a run of saved orders tells of it only where no idea can.
   const isOfOrders = (r: LiveRunRecord) => Number(r.plan.length > 0);
   const newestFirst = runs.toSorted((x, y) => isOfOrders(x) - isOfOrders(y) || +y.createdAt - +x.createdAt);
+  // Whoever can't be asked said nothing, so it may still arrive. That one keeps nobody from hearing about all the others.
+  const whether = (r: LiveRunRecord, key: string): Promise<Came> =>
+    cameOf(door, principal, key).catch((error: unknown) => {
+      unread(r.runId, error);
+      return 'open';
+    });
   const came = await Promise.all(
     newestFirst.filter(neverBegan).map(async (r) => {
       const [money, permission] = await Promise.all([
-        cameOf(door, principal, liveFundKey(r.strategyId, r.runId)),
-        cameOf(door, principal, liveApproveKey(r.strategyId, r.runId)),
+        whether(r, liveFundKey(r.strategyId, r.runId)),
+        whether(r, liveApproveKey(r.strategyId, r.runId)),
       ]);
       return { r, money, permission };
     }),

@@ -1,7 +1,7 @@
 import type { Overview, SavingsPlan, ToSign } from '@intafaced/savings-contract';
 import { fills, overviews } from '@intafaced/savings-contract/examples';
 import { permitTypedData, planTypedData, savingsPlace, stopTypedData } from '@intafaced/savings-pool';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import { wrongPlan, wrongStop } from './may-sign';
 import { asksSavings, since, type SavingsDeps } from './reading';
@@ -91,11 +91,14 @@ const saved = overviews.on.savings!,
 const partial = <T>(some: Partial<T>): T => some as T;
 type Answer = { ok: true; data: unknown } | { ok: false; reason: string; message: string; code?: string };
 /** The service, answering in this order. */
-function service(...answers: Answer[]) {
-  const asked: { path: string; id: string | null }[] = [];
+const service = (...answers: Answer[]) => slowly(0, ...answers);
+/** So long goes by before each further look. */
+function slowly(ms: number, ...answers: Answer[]) {
+  const asked: { path: string; id: string | null; pays?: string | undefined }[] = [];
   const api = partial<ApiClient>({
     scopedRest: async <T>(_: string, path: string, __: unknown, { body }: { body?: unknown } = {}) => {
-      asked.push({ path, id: (body as { id: string } | undefined)?.id ?? null });
+      const { id = null, pays } = (body ?? {}) as { id?: string; pays?: string };
+      asked.push({ path, id, pays });
       return (answers.shift() ?? { ok: false, reason: 'unreachable', message: '' }) as ApiResult<T>;
     },
   });
@@ -104,7 +107,7 @@ function service(...answers: Answer[]) {
     userId: { read: () => 'me', watch: () => () => undefined },
     read: () => ({ read: () => ({ data: null, failure: null, at: 0 }), watch: () => () => undefined }),
     again: () => undefined,
-    wait: async () => undefined,
+    wait: async () => void (ms > 0 && vi.setSystemTime(Date.now() + ms)),
   });
   return { savings, asked };
 }
@@ -119,6 +122,33 @@ describe('money that comes back for a payment', () => {
     const [first, second] = asked;
     expect(second?.id).toBe(first?.id);
     expect(asked.slice(2).every((one) => one.path === `/v1/fills/${first?.id}`)).toBe(true);
+  });
+  // Catches: money that comes out for a payment nobody can name, so that it is given to the next one, or kept for one that has gone.
+  it('says for which payment it is, by the number that is signed', async () => {
+    const { savings, asked } = service(there, there);
+    const pays = `0x${'1f'.repeat(32)}`;
+    await savings.bring('rent', '500', pays);
+    await savings.bring('food', '20');
+    expect(asked.map((one) => one.pays)).toEqual([pays, undefined]);
+  });
+  // Catches: a payment whose own money stands in its way, because it took longer to come than it is kept.
+  it('knows for as long as the service does what the payment itself asked for', async () => {
+    vi.useFakeTimers({ now: 0 });
+    try {
+      const { savings } = service(coming, coming, there);
+      await savings.bring('rent', '500');
+      vi.setSystemTime(119_000);
+      expect(savings.needOf('rent')).toBe('500');
+      vi.setSystemTime(121_000);
+      expect(savings.needOf('rent')).toBe('0');
+      // It came fifty seconds after it was asked for, and the service keeps it from then on.
+      const { savings: slow } = slowly(25_000, coming, coming, there);
+      await slow.bring('rent', '500');
+      vi.setSystemTime(Date.now() + 80_000);
+      expect(slow.needOf('rent')).toBe('500');
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('says why it didn’t come, and the next try is a new one', async () => {
     const short: Answer = { ok: false, reason: 'error', code: 'savings.pool_short', message: 'Only $20 of your savings can come out.' };

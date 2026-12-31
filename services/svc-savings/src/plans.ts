@@ -4,6 +4,7 @@ import type { Overview, SavingsPlan, SignPart, ToSign } from '@intafaced/savings
 import { permitTypedData, planTypedData, stopTypedData, type TypedData } from '@intafaced/savings-pool';
 import { getAddress, type Hex } from 'viem';
 import type { App } from './app.js';
+import { countedTo } from './book.js';
 import { onePersonAtATime, planNow, planOf, transact, type PlanRow } from './db.js';
 import { unseen } from './fills.js';
 import { heldFor } from './held.js';
@@ -105,6 +106,10 @@ export async function sign(
   if (signature === undefined) throw wrong();
   // The same signature again is the same yes, also after they have switched it off since: that stays as it is.
   if (row.signature === null) {
+    // Whoever had the words lie there for too long signed something that the network doesn't take any more. A minute less, so that it gets there.
+    const head = await countedTo(sql);
+    const now = head === null ? BigInt(Math.floor(Date.now() / 1_000)) : nowBy(head);
+    if (row.permits && row.permit_until <= now + 60n) throw over();
     const held = await heldFor(app, person.user_id);
     if (held === 'frozen') throw frozen();
     if (held !== null)

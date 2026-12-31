@@ -41,10 +41,7 @@ const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
     /\b(?:inbox|telegram|push(?: notice| notification)?s?|fill notices?|email (?:me|alerts?)|mobile alerts?)\b/,
     ['do:telling', 'do:read', 'place:account'],
   ],
-  [
-    /\b(?:api(?: ?keys?)?|developers?|webhooks?|connect (?:my |an )?ai|chat ?gpt|mcp)\b/,
-    ['place:my-ai', 'place:assistant', 'place:account'],
-  ],
+  [/\b(?:api(?: ?keys?)?|developers?|webhooks?|connect (?:my |an )?ai|chat ?gpt|mcp)\b/, ['place:my-ai', 'place:account']],
   [/\b(?:currency|language|time ?zone|preferences)\b/, ['place:settings', 'place:account']],
   // ---- money
   [
@@ -82,7 +79,7 @@ const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
   ],
   [
     /\b(?:(?:grid|dca|trading) bots?|algo(?: trading)?|strategy (?:lab|run|tester)|pine ?script|lab)\b/,
-    ['place:lab', 'place:alone', 'place:my-ai', 'place:assistant'],
+    ['place:lab', 'place:alone', 'place:my-ai'],
   ],
   [/\b(?:past orders|order history|trade history|fills?)\b/, ['place:activity']],
   [/\b(?:demo(?: account)?|paper(?: trading)?|testnet|practice)\b/, ['do:again', 'place:replay', 'place:desk', 'place:trading']],

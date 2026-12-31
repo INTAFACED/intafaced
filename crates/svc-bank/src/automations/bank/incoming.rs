@@ -177,10 +177,26 @@ fn sync(bank: &Bank, d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
     {
         return Err(unavailable());
     }
+    let book = field(&result, "bookId")?;
+    let head = field(&result, "headSeq")?
+        .parse::<i64>()
+        .map_err(|_| unavailable())?;
+    if head < after {
+        return Err(unavailable());
+    }
+    let same = with(d.store(), |c| {
+        c.execute("UPDATE bank.receiving_accounts SET book_id=$2::text::uuid WHERE user_id=$1 AND (book_id IS NULL OR book_id=$2::text::uuid) AND last_seq<=$3",&[&user,&book,&head]).map_err(|e|pg(&e))
+    })?;
+    if same != 1 {
+        return Err(unavailable());
+    }
     let Some(Json::Array(events)) = result.get("events") else {
         return Err(unavailable());
     };
     for event in events {
+        if super::positive_ms(field(event, "seq")?)? > head {
+            return Err(unavailable());
+        }
         let observed = d.t.custody.observe(user);
         let next = with_lock(d.store(), "bank-incoming", user, || {
             let current = with(d.store(), |c| {

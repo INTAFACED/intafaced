@@ -11,7 +11,7 @@ import { exact, pct } from '../../lab/words.ts';
 import { short } from '../../pay/words.ts';
 import { useOne } from '../family.tsx';
 import { Bad } from './idea.tsx';
-import { allowsOf, dayWords, daysOf, type Limits, type Payment } from './state.ts';
+import { allowsOf, dayWords, daysOf, uncheckable, type Limits, type Payment } from './state.ts';
 
 export const whenOf = (iso: string): string => `${day(Date.parse(iso))} at ${hour(Date.parse(iso))}`;
 /** The one yes of a screen, held until it is full. */
@@ -60,6 +60,7 @@ export function AsksToRun({
   limits,
   testId,
   again,
+  refused,
   hold,
 }: {
   job: AssistantJob;
@@ -70,6 +71,7 @@ export function AsksToRun({
   limits: Limits;
   testId: string;
   /** It was agreed to before, and nothing of it is in the list. */ again: boolean;
+  /** Its start was turned down, and no run of it stands. */ refused?: AssistantJob['refused'];
   hold: HoldTo;
 }): JSX.Element {
   const now = useNow(1000),
@@ -143,6 +145,11 @@ export function AsksToRun({
             (next) => at(next),
           );
           at(null);
+          // Only this page heard the reason, so it passes it on. Whether a run stands, the other devices read in the list of runs.
+          if ((a.is === 'no' || a.is === 'asks') && !a.begun)
+            await inbox
+              .decide({ action: 'start_refused', id: job.id, testId, words: (a.is === 'no' ? a.words : a.says).slice(0, 400) })
+              .catch(() => undefined);
           if (a.is === 'trades') begin(Date.now());
           else if (a.is === 'asks') warn(a);
           else throw new Error(a.words);
@@ -167,6 +174,11 @@ export function AsksToRun({
       {again ? (
         <p className="rk-note">You agreed to this before, and it isn’t in your list. Starting it again never makes a second one.</p>
       ) : null}
+      {refused && !shown && !warning && !one.bad ? (
+        <p className="rk-warn" role="status">
+          It didn’t start, {whenOf(refused.at)}. {refused.words}
+        </p>
+      ) : null}
       {shown && !changed ? (
         <ul className="ai-checks">
           {shown.map((x) => (
@@ -182,7 +194,10 @@ export function AsksToRun({
             </li>
           ))}
           {shown.length === 1 ? (
-            <li className="rk-note">Nobody has looked at the last {dayWords(daysOf(idea).closed)} yet. They would tell you more first.</li>
+            <li className="rk-note">
+              {uncheckable(t.state.is === 'done' ? t.state.result : null) ??
+                `Nobody has looked at the last ${dayWords(daysOf(idea).closed)} yet. They would tell you more first.`}
+            </li>
           ) : null}
         </ul>
       ) : null}
