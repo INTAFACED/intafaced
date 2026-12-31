@@ -1,9 +1,8 @@
-await page.getByRole('button', { name: 'Bring its $500.00 back' }).click();
-await page.waitForTimeout(6000);
-let s = await page.locator('body').innerText();
-const said = (s.match(/[^\n]*back with[^\n]*/gi)||[]).join(' | ');
-await t.snap('brought-back');
-await t.go('/money').catch(e=>console.log(e.message));
-await page.waitForTimeout(3000);
-s = await page.locator('body').innerText();
-return said + '\n' + s.slice(s.indexOf('Desk'), s.indexOf('Desk')+300) + '\n' + s.slice(s.indexOf('What moved lately'), s.indexOf('What moved lately')+250);
+t = await home('phone');
+await page.waitForTimeout(1000);
+const p = t.page;
+await p.goto('https://app.local-test.invalid/lab').catch(e=>console.log(e.message.slice(0,80)));
+await p.waitForTimeout(4000);
+let s = await p.locator('body').innerText();
+await t.snap('lab');
+return p.url() + '\n' + s.slice(0,200) + ' ... ' + s.slice(s.indexOf('Your ideas'), s.indexOf('Your ideas')+300) + '\n' + JSON.stringify(await p.locator('button:visible').allInnerTexts()).slice(-700);
