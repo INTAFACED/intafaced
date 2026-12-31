@@ -1,0 +1,9 @@
+const out = [];
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f())); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
+await tried('long', () => t.long('BTC', 600));
+await tried('limit', () => t.long('ETH', 300, { limit: '1500', stop: '1400' }));
+out.push(kit.bookLine(await kit.venueBook(user)));
+await t.go('/uc/account'); await page.waitForTimeout(3000);
+await t.snap('f1-account');
+out.push('account: ' + (await kit.squash(page.locator('main, .you.room'))).slice(0, 900));
+return out.join('\n');
