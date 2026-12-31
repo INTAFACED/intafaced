@@ -9,6 +9,7 @@
  * Buying and selling a coin itself is no trade: what that made stands in Activity.
  */
 import type { Dec, Side, Time, Trade } from '../plug.ts';
+import type { Measured } from '../plug/measured.ts';
 import { cmp, div, fromAtoms, toAtoms } from './dec.ts';
 
 /** What the sums need of a trade. A public account tells less than one's own. */
@@ -16,7 +17,16 @@ export type Closed = Pick<Trade, 'id' | 'market' | 'side' | 'result' | 'closedAt
   Partial<Pick<Trade, 'openedAt' | 'ended' | 'said'>> & {
     /** What the person calls this kind of trade (`withSetups` in `trade-notes.ts`). Null: they gave it no name. */ readonly setup?:
       string | null;
+    /** What it would have lost at its first stop (`plug/measured.ts`). Null or absent: it had none, or nobody knows. */ readonly risk?: Dec | null;
   };
+/** What it made for each dollar it risked. Null: that isn't known, or it risked nothing. */
+export const riskedFor = ({ result, risk }: Pick<Closed, 'result' | 'risk'>): Dec | null =>
+  risk && cmp(risk, '0') > 0 ? div(result, risk, 'half-up') : null;
+export const withRisk = <T extends Closed & { readonly closingFillId?: string }>(
+  trades: readonly T[],
+  measured: Measured,
+): (T & { risk: Dec | null })[] =>
+  trades.map((one) => ({ ...one, risk: (one.closingFillId && measured.get(one.closingFillId)?.risk) || null }));
 
 export interface TradeResults {
   readonly count: number;
@@ -43,6 +53,9 @@ export interface TradeResults {
   /** How long the winners and the losers were open on average, in milliseconds. Null: not known. */
   readonly heldWon: number | null;
   readonly heldLost: number | null;
+  /** What a trade made on average for each dollar its first stop risked. Only of the `risked` trades that had one. Null: none had. */
+  readonly averageR: Dec | null;
+  readonly risked: number;
 }
 
 /** Fewer say little about the next one: chance alone moves the win rate of twenty trades by some ten points either way. */
@@ -75,6 +88,7 @@ export function tradeResults(trades: readonly Closed[]): TradeResults {
     if (sum > top) top = sum;
     if (sum - top < fell) fell = sum - top;
   }
+  const made = trades.flatMap((one) => riskedFor(one) ?? []);
   const averageWin = over(gained, won),
     averageLoss = over(-given, lost);
   return {
@@ -95,6 +109,11 @@ export function tradeResults(trades: readonly Closed[]): TradeResults {
     drawdown: fromAtoms(fell),
     heldWon: mean(held.won.sum, held.won.count),
     heldLost: mean(held.lost.sum, held.lost.count),
+    averageR: over(
+      made.reduce((sum, one) => sum + toAtoms(one), 0n),
+      made.length,
+    ),
+    risked: made.length,
   };
 }
 

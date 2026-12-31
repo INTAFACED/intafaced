@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Candle, Dec, Fill, Live, MarketId, Trade } from '../../../plug';
 import type { Before } from '../../../plug/copy';
+import type { Measure } from '../../../plug/measured';
 import type { Results } from '../../../plug/money';
 import { NOT_YET, still } from '../../../base/known';
 import { age, show } from '../../../base/format';
-import { counted } from '../../../base/results-said';
+import { counted, riskSaid } from '../../../base/results-said';
 import {
   useQuote,
   pct,
@@ -30,7 +31,7 @@ import {
 import { abs, cmp, isDec, isZero, neg } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { dayDate } from '../../../base/shared';
-import { tradeResults, type Closed } from '../../../base/trade-results';
+import { riskedFor, tradeResults, type Closed } from '../../../base/trade-results';
 import { booked, listed } from '../../columns/cents.ts';
 import { Note, usePlayed, Picture, Why } from '../after';
 import { snapped } from '../chart/snap';
@@ -386,17 +387,26 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
     </>
   );
 }
+/** How far the price went from its entry while it was open. */
+const Reach = ({ of }: { of: Measure | undefined }) => (
+  <td title="How far the price went against it, and in its favour, from its average entry while it was open">
+    {of?.against && of.favour ? `${pct(of.against, 2, false)} / ${pct(of.favour, 2, false)}` : <span className="muted">–</span>}
+  </td>
+);
 /** The trades that Results adds up, one by one. */
 function ClosedTrades({ of }: { of: Live<readonly Trade[]> }) {
   const p = usePlug(),
     play = usePlayed(),
     known = useFeed(of),
     picked = usePick(val(known) ?? null),
-    { all, shown, period, market, side, setup, only } = picked,
-    source = useMemo(() => still<readonly Trade[]>('value' in known ? { ...known, value: shown } : known), [known, shown]),
+    { all, shown, measures, period, market, side, setup, only } = picked,
+    source = useMemo(() => still<typeof shown>('value' in known ? { ...known, value: shown } : known), [known, shown]),
     total = useMemo(() => tradeResults(shown).total, [shown]),
     // Only some engines know what a stop had said it would cost: without one there is nothing to put in these columns.
-    said = shown.some((one) => one.said !== undefined);
+    said = shown.some((one) => one.said !== undefined),
+    risked = shown.some((one) => one.risk),
+    reach = (one: Trade) => measures?.get(one.closingFillId ?? ''),
+    reached = shown.some((one) => reach(one)?.against);
   return (
     <>
       <PickBar of={picked}>
@@ -418,6 +428,8 @@ function ClosedTrades({ of }: { of: Live<readonly Trade[]> }) {
           'Entry',
           'Exit',
           ...(said ? ['Said at stop', 'Was', 'Between them'] : ['Result']),
+          ...(risked ? ['R'] : []),
+          ...(reached ? ['Against / for'] : []),
           'Held',
           'Closed by',
           'Closed',
@@ -442,6 +454,15 @@ function ClosedTrades({ of }: { of: Live<readonly Trade[]> }) {
                 <Why trade={r} />
               </td>
             )}
+            {risked && (
+              <td
+                className={tone(riskedFor(r))}
+                title={r.risk ? `Its first stop could have lost ${cash(r.risk)}` : 'It opened without a stop, or that isn’t known'}
+              >
+                {riskSaid(riskedFor(r))}
+              </td>
+            )}
+            {reached && <Reach of={reach(r)} />}
             <td>{age(r.openedAt, r.closedAt)}</td>
             <td>{r.ended === 'unknown' ? 'not known' : r.ended}</td>
             <td>

@@ -142,6 +142,7 @@ export function payingOf(p: PaymentRow, backs: readonly PaymentRow[] = []): Payi
     stopAsked: p.stop_asked_at !== null,
     dead: p.dead_at !== null,
     shortSince: p.short_since,
+    paused: p.problem === 'paused',
     seen: p.seen,
     outcome: p.outcome,
   };

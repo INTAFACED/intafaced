@@ -60,6 +60,8 @@ export interface Chain {
   empty: (wallet: Address) => Promise<unknown>;
   /** Every payment between these two, as the token has written them down. */
   transfers: (from: Address, to: Address) => Promise<bigint[]>;
+  /** How many payments left this wallet after that block, to anybody or to this one. */
+  leftSince: (from: Address, block: bigint, to?: Address) => Promise<number>;
   /** Somebody we don't know sends this. It fails when the network refuses it. */
   stranger: (to: Address, data: Hex) => Promise<unknown>;
   /** The network takes back its newest blocks, and everything that was in them is forgotten. */
@@ -136,6 +138,10 @@ export async function startChain(): Promise<Chain> {
         strict: true,
       });
       return logs.map((l) => l.args.value);
+    },
+    leftSince: async (from: Address, block: bigint, to?: Address) => {
+      const args = to === undefined ? { from } : { from, to };
+      return (await read.getContractEvents({ address: USD, abi: TOKEN_ABI, eventName: 'Transfer', args, fromBlock: block + 1n })).length;
     },
     stranger: async (to: Address, data: Hex) => landed(await rich.sendTransaction({ to, data })),
     replace: async (depth: number) => {
