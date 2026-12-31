@@ -1,8 +1,3 @@
-await page.getByRole('dialog').first().getByRole('button', { name: /^Set BTC target/ }).click();
-await page.waitForTimeout(4000);
-print((await kit.venueBook(user)).orders.map((o) => [o.origin, o.amount, o.trigger.price, o.trigger.state]));
-print((await page.getByRole('dialog').first().innerText().catch(() => 'no dialog')).slice(0, 400));
-await page.getByRole('button', { name: /^Done/ }).first().click();
 for (let i = 0; i < 4; i++) {
   await page.waitForTimeout(700);
   await page.mouse.move(690 + i, 149); await page.waitForTimeout(150); await page.mouse.down();
