@@ -1,4 +1,3 @@
-const items = page.getByRole('menuitem'); print((await items.allInnerTexts()).map(s=>s.split('\n')[0]).join(', '));
-await items.filter({hasText:/^Order(\n|$)/}).filter({hasNotText:'book'}).first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Order Buy, sell'}).click(); await page.waitForTimeout(1500);
 print('forms', await page.locator('form.orderForm:visible').count());
 await t.snap('two');
