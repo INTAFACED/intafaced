@@ -130,11 +130,12 @@ it('what comes back to stay ready in the wallet serves the second one, as far as
 // Catches: "it is there" about money that never came, because the pool had less when it was asked.
 it('switched off, and the pool has less than the payment needs: what came is theirs, and the payment is told no', async () => {
   const dan = await w.saver(500, '0');
-  const stop = line.stopAt('eth_estimateGas', beginOf('bringAll'));
-  await w.ok(dan, call.SAVINGS_OFF);
-  await stop.here;
-  const id = await asks(dan, '300');
-  await w.poolKeeps(dan, 100, async () => {
+  await w.withPool(dan, async (keeps) => {
+    const stop = line.stopAt('eth_estimateGas', beginOf('bringAll'));
+    await w.ok(dan, call.SAVINGS_OFF);
+    await stop.here;
+    const id = await asks(dan, '300');
+    await keeps(100);
     stop.goOn();
     expect(await became(dan, id)).toMatchObject({ state: 'not_there', move: { why: 'pool_short', state: 'arrived' } });
   });
@@ -146,10 +147,11 @@ it.each([
   ['a part of them', '2000', 'bringBack'],
 ] as const)('the pool has enough for the payment and not for what stays ready: it is paid. Asked for %s', async (_what, dollars, name) => {
   const eva = await w.saver(Number(dollars));
-  const stop = line.stopAt('eth_estimateGas', beginOf(name));
-  const id = await asks(eva, '600');
-  await stop.here;
-  await w.poolKeeps(eva, 490, async () => {
+  await w.withPool(eva, async (keeps) => {
+    const stop = line.stopAt('eth_estimateGas', beginOf(name));
+    const id = await asks(eva, '600');
+    await stop.here;
+    await keeps(490);
     stop.goOn();
     expect(await became(eva, id)).toMatchObject({ state: 'there' });
   });
