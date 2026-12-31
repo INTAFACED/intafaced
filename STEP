@@ -1,6 +1,6 @@
 const m = await home('phone'); const p=m.page; p.setDefaultTimeout(5000);
-await m.go('/markets'); await p.waitForTimeout(2000);
-print(p.url(), await p.evaluate(()=>[...document.querySelectorAll('button,a[href]')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.innerText).replace(/\s+/g,' ').slice(0,30)).filter(Boolean).slice(0,30).join(' | ')));
-await p.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await p.waitForTimeout(3000);
-print('TRADE', p.url(), await p.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.innerText).replace(/\s+/g,' ').slice(0,30)).filter(Boolean).slice(0,40).join(' | ')));
-await m.snap('phone-trade');
+await p.getByRole('button',{name:'Close this page'}).click().catch(()=>{}); await p.waitForTimeout(500);
+await p.getByRole('button',{name:'Markets',exact:true}).or(p.getByRole('link',{name:'Markets',exact:true})).first().click(); await p.waitForTimeout(2000);
+const t2=(await p.locator('body').innerText()).replace(/\s+/g,' ');
+print(p.url(), t2.slice(0,500), /Scan|BTC leaders/i.test(t2));
+await m.snap('phone-markets');
