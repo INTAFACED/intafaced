@@ -1,7 +1,7 @@
 await page.keyboard.press('Escape');
 const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true });
 const q = await ctx.newPage(); await q.goto(new URL('/', page.url()).href, { timeout: 30000 }).catch(e=>e); await q.waitForTimeout(8000);
-await q.getByText('Sign in', { exact: true }).first().click({ timeout: 15000 }); await q.waitForTimeout(5000);
+await q.getByText('Sign in', { exact: true }).first().evaluate(b => b.click()); await q.waitForTimeout(5000);
 const door = await q.evaluate(() => [...document.querySelectorAll('.glass')].map(e => ({ cls: e.className, buttons: [...e.querySelectorAll('button')].filter(b=>b.offsetParent).map(b => [b.innerText.trim().slice(0,24), getComputedStyle(b).height, getComputedStyle(b).borderRadius, getComputedStyle(b).backgroundColor]) })));
 let pic = 'ok'; await q.screenshot({ path: '/tmp/bl-20787/gh/door.png', animations: 'disabled', timeout: 60000 }).catch(e => pic = String(e).slice(0,100));
 await ctx.close();
