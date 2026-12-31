@@ -1,18 +1,4 @@
-const lab=page.locator('main.lab:visible').first(),form=lab.locator('form:visible').first();
-const ack=form.getByRole('button',{name:'I know it lost money',exact:true});
-if(await ack.isVisible()&&await ack.getAttribute('aria-pressed')==='false')await ack.click();
-const fields=form.locator('.alone-fields input:visible');
-if(await fields.count()!==4||t.runSent)throw Error('Check the four fields or previous submission');
-const terms=['100','25','1','2'];
-for(const [i,value] of terms.entries())await fields.nth(i).fill(value);
-await page.waitForTimeout(1500);await t.snap('06-limits');
-const text=await form.innerText(),go=form.getByRole('button',{name:'Let it trade',exact:true});
-print('IDEA terms',t.sanitise(text.slice(-1400)));print('RESULT enabled',await go.isEnabled());
-const same=JSON.stringify(await fields.evaluateAll(xs=>xs.map(x=>x.value)))===JSON.stringify(terms);
-if(same&&await go.isEnabled()&&text.includes('BTC')&&text.includes('$25')&&text.includes('$100')){
- t.runSent=Date.now();await go.click();await page.waitForTimeout(1850);await t.snap('07-submitted');
- const there=page.locator('main.lab.trading:visible').first();
- print('TIME started',await there.waitFor({timeout:45000}).then(()=>true,()=>false),(Date.now()-t.runSent)/1000);
- await page.waitForTimeout(3400);await t.snap('08-started');
- print('IDEA run',t.sanitise((await lab.innerText()).slice(0,1250)));
-}
+const lab=page.locator('main.lab.trading:visible').first();
+const now=await lab.innerText({timeout:9000});print('IDEA after candle',t.sanitise(now.slice(0,480)),t.sanitise(now.slice(-800)));await t.snap('09-candle');
+const path=new URL(page.url()).pathname;
+await page.reload();await page.waitForTimeout(6000);print('RESULT after reopen',await lab.isVisible(),t.sanitise((await page.locator('main.lab:visible').first().innerText({timeout:8000})).slice(0,340)));await t.snap('10-open');
