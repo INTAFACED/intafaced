@@ -240,6 +240,8 @@ class Story {
   private on: SignalWorld['first'];
   /** The money they moved by hand to or from an account of a strategy: from then on its amounts are their own. */
   private readonly byHand = new Set<string>();
+  /** Account and market where they put an order of their own once no copy had it. What is open there is theirs too, and an order of theirs has no stop. */
+  private readonly traded = new Set<string>();
   /** Account and market whose stop couldn't fill: the price jumped past the worst one that it takes. What is open there then has none. */
   private readonly jumped = new Set<string>();
   /** In some stories months go by, and the permissions of what trades run out. */
@@ -987,6 +989,7 @@ class Story {
       `${intent.kind} by hand was taken on the account of ${short(copy ?? '')}, a copy`,
     );
     if (isMove) this.byHand.add(place);
+    if (intent.kind === 'place_order') this.traded.add(`${place} ${intent.symbol}`);
     this.judge.theirHand(place);
     await this.pass(1);
     return true;
@@ -2379,7 +2382,7 @@ class Story {
       // A copy adds to what it holds, and each part has its own stop. Together they close all of it.
       const orders = (await this.w.venue.openOrders({ ...this.w.main, subAccount: place })).value;
       for (const { symbol, side, size } of all) {
-        if (this.jumped.has(`${place} ${symbol}`)) continue;
+        if (this.jumped.has(`${place} ${symbol}`) || this.traded.has(`${place} ${symbol}`)) continue;
         const closing = orders.filter((one) => one.symbol === symbol && one.trigger && one.side === (side === 'long' ? 'sell' : 'buy'));
         const closed = closing.reduce((sum, one) => add(sum, one.remaining), ZERO);
         this.must(

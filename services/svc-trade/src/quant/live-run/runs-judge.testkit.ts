@@ -413,11 +413,17 @@ export class RunsJudge {
     this.sent.set(prepared.digest, { opening, prepared, risk });
   }
 
-  /** A run sends its next order once the one before has arrived or can't any more. */
+  /**
+   * A run opens something only once every order before it has arrived or can't any more: until then nobody knows what it holds. A way out waits for no
+   * other market, and in its own one for whatever is on its way there, or it would close more or less than there is.
+   */
   private isAlone(prepared: PreparedVenueAction): void {
     const [run, key] = [runOf(prepared), keyOf(prepared)];
     if (run === null) return;
-    const others = this.orders.filter((one) => one.run === run && one.key !== key && this.of.mayArrive(one.prepared));
+    const isInItsWay = (one: PreparedVenueAction) => isOpening(prepared) || symbolOf(one) === symbolOf(prepared);
+    const others = this.orders.filter(
+      (one) => one.run === run && one.key !== key && isInItsWay(one.prepared) && this.of.mayArrive(one.prepared),
+    );
     this.must(others.length === 0, `${key} leaves while ${others.map((one) => one.key).join()} is on its way`);
     this.orders.push({ run, key, prepared });
   }
@@ -638,13 +644,12 @@ export class RunsJudge {
       );
     }
     if (!before) return this.must(false, `${short(run)} copies somebody, and ${key} follows no trade of theirs`);
-    // The fee comes out of the same money. To the cent: whoever has nothing borrowed owes nothing.
     const now = await this.moneyOn(place);
-    const own = min(before.own, now.booked);
-    for (const [of, cost, most] of [
-      [held.symbol, now.inMarket.get(held.symbol) ?? ZERO, chosen.perMarket],
-      ['all', now.inUse, chosen.leverage],
-      ['all', now.inUse, '1'],
+    for (const [of, cost, most, own] of [
+      [held.symbol, now.inMarket.get(held.symbol) ?? ZERO, chosen.perMarket, before.own],
+      ['all', now.inUse, chosen.leverage, before.own],
+      // The fee came out of the same money. To the cent: whoever has nothing borrowed owes nothing.
+      ['all', now.inUse, '1', min(before.own, now.booked)],
     ] as const)
       this.must(
         compare(cost, add(mul(own, a(most)), CENT)) <= 0,
