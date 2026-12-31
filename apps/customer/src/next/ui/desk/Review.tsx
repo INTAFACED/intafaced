@@ -12,8 +12,7 @@ import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits/cards';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
-import { coverage, type Cover, lessAtStop, lessThanStood, several as severalOf, tooLate } from './protection';
-import { sameReduction } from './reduction';
+import { coverage, type Cover, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
 import {
   useCallback,
   useEffect,
