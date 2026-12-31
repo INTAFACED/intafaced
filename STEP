@@ -2,8 +2,8 @@ const t = globalThis.mine, p = t.page, out = [], t0 = Date.now();
 const say = async (name, n) => { await t.snap(name); out.push(Math.round((Date.now() - t0) / 1000) + 's ' + name + ': ' + (await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(-n)); };
 const form = async () => out.push('fields: ' + JSON.stringify(await p.locator('input,textarea').evaluateAll((all) => all.filter((x) => x.offsetParent).map((x) => [x.getAttribute('aria-label') || x.placeholder, x.value]))));
 await form();
-await p.getByRole('button', { name: /^Bring \$41 from trading first/ }).click(); await p.waitForTimeout(3500); await say('z3-move', 520);
+await p.getByRole('button', { name: 'Review', exact: true }).last().click(); await p.waitForTimeout(3500); await say('z4-review', 460);
 const h = p.locator('button', { hasText: /^Hold to/ }).last(); await h.waitFor({ timeout: 15000 }); const b = await h.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await p.waitForTimeout(2300); await p.mouse.up();
-for (const ms of [3000, 9000, 10000, 10000]) { await p.waitForTimeout(ms); await say('z3-after' + ms, 380); }
+for (const ms of [3000, 9000, 10000, 8000]) { await p.waitForTimeout(ms); await say('z4-after' + out.length, 380); }
 await form();
 return out.join('\n');
