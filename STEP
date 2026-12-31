@@ -1,3 +1,8 @@
 const q = globalThis.p2; const d = q.locator('dialog[open]').last();
-print(JSON.stringify(await d.locator('input').evaluateAll(a=>a.map(x=>[x.placeholder, x.getAttribute('aria-label'), x.type]))));
-const { randomBytes } = await import('node:crypto');
+const box = d.locator('input').first();
+for (let i = 1; i <= 3; i++) {
+  await box.fill('0x' + String(i).repeat(40));
+  await d.getByRole('button', { name: /^Add/ }).first().click(); await q.waitForTimeout(1500);
+}
+print((await d.innerText()).replace(/\n+/g,' | ').slice(0,900));
+print(JSON.stringify(await d.locator('button').allInnerTexts()));
