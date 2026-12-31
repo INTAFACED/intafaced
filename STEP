@@ -1,12 +1,4 @@
-const c = page.getByRole('button',{name:/Confirm close half/});
-if (!(await c.count())) { await page.getByRole('button',{name:'Half'}).first().click(); await page.waitForTimeout(1500); }
-await c.first().click();
-await page.waitForTimeout(5000);
-const rd = async () => { const b = await page.locator('body').innerText(); const i=b.indexOf('Positions'); return b.slice(i, b.indexOf('What fits', i)); };
-await t.snap('desk-after-half');
-const rec = (await page.locator('body').innerText()).match(/Receipt[\s\S]{0,400}/)?.[0];
-const a = await rd();
-await page.waitForTimeout(35000);
-const b2 = await rd();
-await t.snap('desk-after-half-35s');
-return {rec, a, b2};
+await page.getByRole('button',{name:'History',exact:true}).or(page.getByText('History',{exact:true})).first().click();
+await page.waitForTimeout(3000);
+await t.snap('desk-history');
+const b = await page.locator('body').innerText(); const i=b.indexOf('Positions'); return b.slice(i, i+2500);
