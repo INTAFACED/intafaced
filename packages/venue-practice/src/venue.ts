@@ -32,6 +32,8 @@ import {
   type UserVenuePracticeRuns,
   type AccountCopyFrom,
   type AccountBefore,
+  type AccountTrades,
+  type AccountTradesAsk,
   type AccountReading,
   type AccountCopyPast,
   type AccountCopyUndo,
@@ -153,6 +155,7 @@ import { coinOf, coinSymbol, COIN_UNIT, isOwnable, tradedAs } from './coins.js';
 import { BorrowedBooks, type BookReads, type Weighed } from './books.js';
 import { AccountCopies, type AddressReads, type Standing, type Took } from './copies.js';
 import { AccountPasts, type PastReads } from './past.js';
+import { RealTrades, type TradeReads } from './real-trades.js';
 import { lands, PracticeRuns, type RunSeen } from './runs.js';
 import { bookedNet } from './earnings.js';
 import { keptOf, toldOf, writeCopy, type CopySource, type KeptCopy } from './copy.js';
@@ -194,7 +197,7 @@ import { withdrawalRoom } from './withdrawal-room.js';
 import { digestOf, practiceTypedData, signerOf } from './signing.js';
 
 /** Everything that is asked about a public account of the real exchange. */
-export type PublicReads = AddressReads & BookReads & PastReads;
+export type PublicReads = AddressReads & BookReads & PastReads & TradeReads;
 
 export interface PracticeVenueOptions extends PracticeOptions {
   readonly appEnv: string | null | undefined;
@@ -379,6 +382,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private readonly books: BorrowedBooks | null;
   /** Under this name the lent accounts are looked at ahead. Nobody else can ask under it, because no reply of ours holds it. */
   private readonly lending = `lent:${randomUUID()}`;
+  private readonly realTrades: RealTrades | null;
   private readonly pasts: AccountPasts | null;
   private readonly runs: PracticeRuns;
   private readonly interest: KeptInterest | null;
@@ -464,6 +468,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           took: options.took,
           warn: (message) => options.warn?.(message),
         })
+      : null;
+    this.realTrades = options.addresses
+      ? new RealTrades(options.addresses, { now: () => this.clock().getTime(), warn: (message) => options.warn?.(message) })
       : null;
     this.pasts = options.addresses
       ? new AccountPasts(options.addresses, {
@@ -2607,6 +2614,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async visitorBefore(visitor: string, reading: string): Promise<AsOf<AccountBefore | null>> {
     return this.asOf(this.copying().beforeFor(visitor, reading));
+  }
+
+  async visitorTrades(visitor: string, ask: AccountTradesAsk): Promise<AsOf<AccountTrades | null>> {
+    return this.asOf((this.realTrades ?? this.refuse('not_offered', 'no public account is read here')).tell(visitor, ask));
   }
 
   async accountBefore(account: UserVenueAccount, reading: string): Promise<AsOf<AccountBefore | null>> {
