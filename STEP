@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: 'Stop it', exact:true }).click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Make certain that it can’t trade' }).click(); await page.waitForTimeout(3000);
 let s = await page.locator('body').innerText();
 const btns = await page.locator('button:visible').allInnerTexts();
 const hold = page.getByRole('button', { name: /^Hold to/ });
