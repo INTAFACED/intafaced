@@ -76,6 +76,7 @@ export const venueStatusSchema = z.union([
     amendsInPlace: z.boolean().optional(),
     replacesCarryBuilderFee: z.boolean().optional(),
     movesTriggersInPlace: z.boolean().optional(),
+    trailsStops: z.boolean().optional(),
     replacedOrdersPostOnly: z.boolean().optional(),
     cancelsPerAction: z.number().int().min(0).optional(),
     exitsWithEntry: z.boolean().optional(),
@@ -438,6 +439,14 @@ export type VenueBalance = z.infer<typeof venueBalanceSchema>;
 export const venueOrderOriginSchema = z.enum(['user', 'stop', 'take_profit', 'liquidation', 'adl']);
 export type VenueOrderOrigin = z.infer<typeof venueOrderOriginSchema>;
 
+/** How a stop follows the price: `retracement` behind the best one since it began, as a price or as a percent ("2" is 2%). */
+export const venueTrailSchema = z.object({
+  by: z.enum(['price', 'percent']),
+  retracement: decimalSchema,
+  watermark: decimalSchema.nullable().optional(),
+});
+export type VenueTrail = z.infer<typeof venueTrailSchema>;
+
 export const venueOrderSchema = z.object({
   venueOrderId: z.string().nullable(),
   venueClientOrderId: z.string().nullable(),
@@ -461,6 +470,8 @@ export const venueOrderSchema = z.object({
       price: decimalSchema,
       source: z.string(),
       role: z.string(),
+      /** The exchange moves this stop after the price. `price` is where it stands now. */
+      trail: venueTrailSchema.nullable().optional(),
       state: z.enum(['waiting', 'triggered', 'failed']),
       triggeredAt: isoTime.nullable(),
       failure: z.string().nullable(),
@@ -1147,6 +1158,7 @@ export const protectionViewSchema = z.object({
   triggerPrice: decimalSchema.nullable(),
   limitPrice: decimalSchema.nullable(),
   trailingDistance: decimalSchema.nullable(),
+  trailingPercent: decimalSchema.nullable().optional(),
   currentTrigger: decimalSchema.nullable(),
   status: z.enum(['armed', 'triggered', 'filled', 'failed', 'cancelled']),
   failure: z.string().nullable(),
@@ -1249,7 +1261,9 @@ export interface ProtectionRequest {
   quantity: string;
   triggerPrice?: string;
   limitPrice?: string;
+  /** A trailing stop names one of the two: a distance in the market's price, or a percent ("2" is 2%). */
   trailingDistance?: string;
+  trailingPercent?: string;
   triggerSource: ProtectionSource;
   clientOrderId: string;
   attachTo?: string;

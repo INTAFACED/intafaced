@@ -57,6 +57,7 @@ const practiceExchange = await (async () => {
  * name in `~/.intafaced/beta/rooms/<name>.env` on the box wins, without a restart of anything else.
  * `shares` are secrets of the stack for one call between a service and that room. A room gets no other.
  * `asks` names settings that are the address of another room of this list. Where that one doesn't run, the setting is blank.
+ * `hears` names settings that list rooms this one waits to hear from, each word with its room. One that doesn't run is left out.
  * `reaches` is every place outside this machine a room's settings may name. With any other in them it isn't started. An address that stands
  * in a service's own code isn't seen here: `tooling/ci/boundary-scan.mjs` names the files that may hold one.
  * `waitsOnBeta`, if a room has it, says why the beta doesn't run it yet: it isn't built, gets no tables and isn't started there, and the front
@@ -264,11 +265,39 @@ const EVERY_ROOM = [
       MONEY_RPC_URL: here(chain.gate),
       MONEY_TOKEN: '0x000000000000000000000000000000000000d011',
       // Whoever is named here has to tell it at its own start what it promised before. Until then nobody gets a yes.
-      MONEY_ROOMS: 'people-pay',
+      MONEY_ROOMS: 'people-pay,save',
       // TEST values: the most that may leave one person in 24 hours, over everything, and for bills by themselves.
       MONEY_DAY_MOST: '1000',
       MONEY_BILLS_MOST: '5000',
     },
+    hears: { MONEY_ROOMS: { 'people-pay': 'people-pay', save: 'savings' } },
+  },
+  {
+    name: 'savings',
+    is: 'Dollars that wait and earn',
+    edge: 'SAVINGS_URL',
+    port: 4067,
+    service: 'svc-savings',
+    schema: 'savings',
+    connections: 3,
+    heapMb: 384,
+    reaches: [],
+    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
+    settings: {
+      // As people-pay: the only one that may stand on a chain of this machine.
+      APP_ENV: 'dev',
+      // The dollars in everybody's test wallet, on the beta's own chain. Each person gets a pool of their own there, whose borrower is a program of ours,
+      // and the chain gives the coins for the fees. So no key is kept.
+      SAVINGS_PRACTICE: 'on',
+      SAVINGS_RPC_URL: here(chain.gate),
+      SAVINGS_TOKEN: '0x000000000000000000000000000000000000d011',
+      SAVINGS_COIN: 'USDC',
+      SAVINGS_MONEY_URL: here(4062),
+      PROTOCOL_URL: here(stack.protocol),
+    },
+    // Without it nobody could say whether a dollar is promised already, so it doesn't start.
+    asks: { SAVINGS_MONEY_URL: 'money' },
+    shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
   },
   {
     name: 'get-paid',
@@ -386,10 +415,16 @@ export const onBeta = (rooms = ROOMS) => {
   const running = rooms.filter((room) => !room.waitsOnBeta);
   const runs = (name) => running.some((room) => room.name === name);
   return running.map((room) => {
-    const blank = Object.entries(room.asks ?? {}).filter(([, other]) => !runs(other));
-    return blank.length === 0
-      ? room
-      : { ...room, settings: { ...room.settings, ...Object.fromEntries(blank.map(([name]) => [name, ''])) } };
+    const blank = Object.entries(room.asks ?? {}).flatMap(([name, other]) => (runs(other) ? [] : [[name, '']]));
+    const heard = Object.entries(room.hears ?? {}).map(([name, words]) => [
+      name,
+      (room.settings[name] ?? '')
+        .split(',')
+        .filter((word) => runs(words[word]))
+        .join(','),
+    ]);
+    const more = [...blank, ...heard];
+    return more.length === 0 ? room : { ...room, settings: { ...room.settings, ...Object.fromEntries(more) } };
   });
 };
 
