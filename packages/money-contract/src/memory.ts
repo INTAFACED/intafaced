@@ -20,6 +20,7 @@ import {
   type Most,
   type Said,
   type Seen,
+  type When,
 } from './rules.js';
 import {
   carrySchema,
@@ -175,13 +176,16 @@ export class MemoryMoney {
   private get ms(): number {
     return Number(this.time) * 1000;
   }
+  private get when(): When {
+    return { now: this.ms, most: this.most };
+  }
   private readonly of = (userId: string): Kept[] => this.all().filter((one) => one.userId === userId);
   private beside(userId: string): Elsewhere[] {
     return [...this.elsewhere.values()].filter((one) => one.userId === userId);
   }
   private day(userId: string) {
     const said = this.said.get(userId) ?? NOTHING_SAID;
-    return { said, counted: countedOf(this.of(userId), this.beside(userId), this.ms), limit: dayNow(said, this.ms, this.most) };
+    return { said, counted: countedOf(this.of(userId), this.beside(userId), this.ms), limit: dayNow(said, this.when) };
   }
   private allows(userId: string) {
     const { said, counted, limit } = this.day(userId);
@@ -195,7 +199,7 @@ export class MemoryMoney {
   }
   /** What somebody asks about their own wallet. */
   payer(userId: string) {
-    const ward = (): Ward => wardOf(this.day(userId).said, this.day(userId).counted, this.ms, this.most);
+    const ward = (): Ward => wardOf(this.day(userId).said, this.day(userId).counted, this.when);
     const receipt = (one: Kept): Receipt =>
       receiptOf(
         one,
@@ -224,7 +228,7 @@ export class MemoryMoney {
         return ward();
       },
       day: async (day: string | null) => {
-        this.say(userId, (said) => withDay(said, day === null ? null : toUnits(day), this.ms, this.most));
+        this.say(userId, (said) => withDay(said, day === null ? null : toUnits(day), this.when));
         return ward();
       },
     };
@@ -238,8 +242,9 @@ export class MemoryMoney {
         if (before && (before.userId !== userId || before.units !== units)) throw new Error('money.key_used');
         if (before && before.back === before.units) throw new Error('money.over');
         const [all, limit] = counts === 'day' ? [counted, day] : [billsOf(this.beside(userId), this.ms), this.most.bills];
-        if (before) return this.answered(takeElsewhere(limit, all, 0n, true, this.ms));
-        const said = takeElsewhere(limit, all, units, happened, this.ms);
+        const asking = { limit, counted: all, units, happened, now: this.ms };
+        if (before) return this.answered(takeElsewhere({ ...asking, units: 0n, happened: true }));
+        const said = takeElsewhere(asking);
         if (said.ok) this.elsewhere.set(key, { userId, counts, units, back: 0n, at: this.now });
         return this.answered(said);
       },

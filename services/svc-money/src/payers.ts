@@ -85,7 +85,7 @@ async function read(db: Db, app: App, userId: string): Promise<Now> {
 /** What they allow at all, and what of the day is used. Read under their lock. */
 export async function allowed(tx: Db, app: App, userId: string) {
   const { said, counted, now } = await read(tx, app, userId);
-  return { off: said.offSince !== null, day: dayNow(said, now, app.most), used: usedOf(counted) };
+  return { off: said.offSince !== null, day: dayNow(said, { now, most: app.most }), used: usedOf(counted) };
 }
 
 /** What gave money back of these, by the payment that it gives back. */
@@ -114,7 +114,7 @@ export async function receipts(app: App, userId: string, before: string | undefi
 
 const ward = async (db: Db, app: App, userId: string): Promise<Ward> => {
   const { said, counted, now } = await read(db, app, userId);
-  return wardOf(said, counted, now, app.most);
+  return wardOf(said, counted, { now, most: app.most });
 };
 const opened = async (db: Db, app: App, userId: string): Promise<OpenPayments> => ({
   ward: await ward(db, app, userId),
@@ -145,12 +145,12 @@ export async function day(app: App, userId: string, amount: string | null): Prom
   return app.sql.begin(async (tx) => {
     await onePerson(tx, userId);
     const { said, counted, now } = await read(tx, app, userId);
-    const then = withDay(said, amount === null ? null : toUnits(amount), now, app.most);
+    const then = withDay(said, amount === null ? null : toUnits(amount), { now, most: app.most });
     const row = [then.day?.toString() ?? null, then.next?.day?.toString() ?? null, then.next?.from ?? null] as const;
     await tx`
       INSERT INTO payers (user_id, day_units, next_units, next_from) VALUES (${userId}, ${row[0]}, ${row[1]}, ${row[2]})
       ON CONFLICT (user_id) DO UPDATE SET day_units = ${row[0]}, next_units = ${row[1]}, next_from = ${row[2]}`;
-    return wardOf(then, counted, now, app.most);
+    return wardOf(then, counted, { now, most: app.most });
   });
 }
 
@@ -179,9 +179,10 @@ export async function takeDay(app: App, asked: Left & { counts: Elsewhere['count
       if (before !== undefined && before.back === before.units)
         throw new Refusal('money.over', 'All of this came back. Another try takes another key.');
       const { said, counted, bills, now } = await read(tx, app, userId);
-      const [limit, all] = counts === 'day' ? [dayNow(said, now, app.most), counted] : [app.most.bills, bills];
-      if (before !== undefined) return takeElsewhere(limit, all, 0n, true, now);
-      const answer = takeElsewhere(limit, all, units, happened, now);
+      const [limit, all] = counts === 'day' ? [dayNow(said, { now, most: app.most }), counted] : [app.most.bills, bills];
+      const asking = { limit, counted: all, units, happened, now };
+      if (before !== undefined) return takeElsewhere({ ...asking, units: 0n, happened: true });
+      const answer = takeElsewhere(asking);
       // Somebody else could have written the same key in the meantime: they wait at another lock than we do.
       if (answer.ok && !(await put(tx, { key, userId, counts, units }))) throw otherMove();
       return answer;

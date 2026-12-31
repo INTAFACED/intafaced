@@ -369,7 +369,12 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       const tooMuch = { ok: false, code: 'money.over_day' };
       assert.ok((await ask(people, terms(world, '30'))).ok);
       assert.deepEqual(await payer.day('50'), {
-        ...{ off: false, offSince: null, day: '50', most: null, used: '30', next: null },
+        off: false,
+        offSince: null,
+        day: '50',
+        most: null,
+        used: '30',
+        next: null,
         frees: (await payer.open()).ward.frees,
       });
       assert.deepEqual(
