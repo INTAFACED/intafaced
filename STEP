@@ -1,10 +1,4 @@
 const p = O.page; const n0 = signs.length;
-globalThis.tick = async (b) => { for (const c of await b.locator('label.k-check').all()) if (!(await c.locator('input').isChecked())) await c.click(); };
-await tick(box(p)); await O.snap('7-send-in-look'); await hold(p, box(p), /Hold/); await p.waitForTimeout(16000);
-print('IN', await say(p, 300)); await O.snap('8-in');
-print('wallet', await usd(O.address), 'inside', await usd(safe), 'signatures', signs.slice(n0));
-globalThis.back = async (p, n) => { const n0 = signs.length, w0 = await usd(O.address); if (!(await p.locator('.k-in').filter({hasText:/Send back/}).count())) await row(p,'Send back').click(); await p.waitForTimeout(1500);
-  await inp(p).fill(n); await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); const look = (await box(p).innerText()).replace(/\n+/g,' / ');
-  const h = box(p).getByRole('button',{name:/Hold/}); if (await h.count()) { await tick(box(p)); await hold(p, box(p), /Hold/); await p.waitForTimeout(15000); }
-  print('BACK', n, '| LOOK', look.slice(0,420), '| THEN', (await box(p).innerText().catch(()=>'')).replace(/\n+/g,' / ').slice(0,300), '| moved', Math.round(((await usd(O.address))-w0)*100)/100, 'inside', await usd(safe), 'signs', signs.slice(n0).map(x=>x[0])); };
-await back(p, '100');
+globalThis.sendIn = async (p, n) => { const n0 = signs.length, a = await usd(safe); await row(p,'Send in').click().catch(()=>{}); await p.waitForTimeout(1500); await inp(p).fill(n); await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); await tick(box(p)); await hold(p, box(p), /Hold/); await p.waitForTimeout(15000);
+ print('SEND IN', n, '->', (await say(p, 260)), '| inside', a, '->', await usd(safe), 'signs', signs.slice(n0).map(x=>x[0])); };
+await openKept(p, 'kept money'); await sendIn(p, '2000'); await O.snap('8-in'); await back(p, '100'); await O.snap('9-back');
