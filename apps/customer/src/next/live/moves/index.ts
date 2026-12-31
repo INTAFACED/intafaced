@@ -85,6 +85,7 @@ function around(pair: ConvertPair, side: CoinSide, ownBps: string | null): Aroun
 }
 
 export function createMoves({
+  payday,
   access,
   asksThem,
   offer,
@@ -93,6 +94,7 @@ export function createMoves({
   waiting,
   holdings,
 }: {
+  readonly payday?: import('../../plug/payday.ts').PaydayGuard;
   readonly access: ReturnType<typeof createAccess>;
   /** Their wallet is one they brought, and asks them about each thing it signs. */
   readonly asksThem: () => boolean;
@@ -257,6 +259,6 @@ export function createMoves({
     coins,
     stops,
     owned: createOwned(holdings),
-    sending: joinSending({ acting: access.acting, status: access.status, whileAsked }),
+    sending: joinSending({ ...(payday ? { payday } : {}), acting: access.acting, status: access.status, whileAsked }),
   };
 }

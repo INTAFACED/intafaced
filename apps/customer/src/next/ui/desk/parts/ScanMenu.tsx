@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useBench } from '../boxes/Boxes';
 import { settingsHere } from './scan-charts';
 import { Pop } from '../boxes/Pop';
-import { Icon } from '../core';
+import { Icon, useShell } from '../core';
 import {
   alike,
   amountOf,
@@ -160,7 +160,8 @@ function Ask({
 }
 
 function Choices({ set, scan, tally, take, close }: Props & { close: () => void }) {
-  const bench = useBench(),
+  const { popup } = useShell(),
+    bench = useBench(),
     charts = bench && settingsHere(bench.store),
     { scans, edit, refresh, newest } = useScans(),
     from = scans.find((one) => one.id === scan),
@@ -219,6 +220,22 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
                 {one.set.unsupported && <small>Unsupported</small>}
                 {one.id === scan && <Icon name="check" size={12} />}
               </button>
+              {!one.set.unsupported && (
+                <button
+                  type="button"
+                  className="tool"
+                  aria-label={`Find ${one.name} in Search`}
+                  title="Open in Search for charts and notifications"
+                  onClick={() => {
+                    if (!current(one)) return;
+                    close();
+                    // Ask for a scan even when its name reads like an order. The person still chooses the action.
+                    popup('search', 'scan ' + one.name);
+                  }}
+                >
+                  <Icon name="search" size={12} />
+                </button>
+              )}
               <button
                 type="button"
                 className="tool"

@@ -100,6 +100,7 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
         </span>
       </div>
     );
+  if (alone.inAssistant?.(test.id)) return <p className="alone-offer">Continue in Your AI to keep the end time and limits you chose.</p>;
   if (no) return <p className="alone-offer no">{no}</p>;
   if (alone.may.is === 'loading') return null;
   if (!may) return <p className="alone-offer no">Whether it can trade by itself can’t be read right now.</p>;
@@ -403,6 +404,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
     done = isDone(run),
     head = madeOf(made ?? '0', result && closedOf(result).length, done),
     last = run.signals[0],
+    recorded = run.signals.find((s) => s.quote)?.quote,
     first = run.began && !last ? firstLook(run.began, run.candleMs) : null,
     began = run.began ? ` since ${when(run.began)}` : '',
     // Their own limit holds for every idea of theirs, so the one it ended also says when another may trade.
@@ -467,6 +469,20 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
           {may?.renews ? <b>The exchange lets it trade only until {when(may.until)}.</b> : null}
         </p>
       )}
+      {recorded ? (
+        <details>
+          <summary>Last opening price check</summary>
+          <p>
+            Signal received {when(recorded.signal)}. Price read {recorded.seen - recorded.signal} ms later.
+            {recorded.stale ? ' The quote was too old.' : ''} Source time {when(recorded.source)}.
+          </p>
+          <p>
+            Best bid {recorded.bid ? recorded.bid.size + ' at $' + recorded.bid.price : 'unavailable'}. Best offer{' '}
+            {recorded.ask ? recorded.ask.size + ' at $' + recorded.ask.price : 'unavailable'}. This is what the server saw. It doesn’t prove
+            a fill.
+          </p>
+        </details>
+      ) : null}
     </div>
   );
 }
@@ -779,7 +795,9 @@ export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: 
           {alone.busy === on ? 'Waiting for your wallet' : 'Let it go on'}
         </button>
       ) : null}
-      {goesOn ? (
+      {goesOn && alone.inAssistant?.(test) ? (
+        <span>Continue in Your AI to keep the end time and limits you chose.</span>
+      ) : goesOn ? (
         <button
           type="button"
           className="press"

@@ -126,6 +126,7 @@ export const ENDED_BECAUSE: Record<LiveRunEndReason, string> = {
   unprotected: 'Its position stood without a stop, so it was closed.',
   strategy_failed: 'The strategy stopped answering.',
   day_unread: 'For some minutes nobody could say what was made today, so nobody knew whether a daily limit was reached.',
+  end_time: 'The end time you chose has arrived.',
   service_away: 'It could not be run for a day, or its account is gone.',
 };
 
@@ -188,12 +189,34 @@ export class SignalRuns {
     return this.deps.largestOrder;
   }
 
+  /** A stop is not a receipt for the closing order. Read the practice account again, including orders even if there is no position. */
+  async exposureAtStop(userId: string, runId: string): Promise<'closed' | 'closing' | 'unknown'> {
+    const run = await this.deps.runs.find(userId, runId);
+    if (!run || run.state !== 'stopped' || !run.stoppedAt || !(await this.store.stillOwnsAccount(run))) return 'unknown';
+    const terms = await this.store.terms(run);
+    const remaining = () => (terms?.wantsFlat && holdsPermission(run, this.deps.now()) ? ('closing' as const) : ('unknown' as const));
+    if ((await this.store.unsettled(run)).length) return remaining();
+    const account = accountOf(run),
+      venue = await this.deps.door.venue();
+    const [orders, positions] = await Promise.all([venue.openOrders(account), venue.positions(account)]);
+    const now = this.deps.now().getTime();
+    for (const observation of [orders, positions]) {
+      const at = (observation.reportedAt ?? observation.asOf).getTime();
+      if (!Number.isFinite(at) || at < run.stoppedAt.getTime() || at > now || now - at > 5000) return 'unknown';
+    }
+    if (!(await this.store.stillOwnsAccount(run))) return 'unknown';
+    if (orders.value.length || positions.value.some((p) => compare(p.size, ZERO) !== 0) || (await this.store.unsettled(run)).length)
+      return remaining();
+    return 'closed';
+  }
+
   /** One look at a run, and what follows from it. */
   async step(r: LiveRunRecord, hands: RunHands): Promise<void> {
     const terms = await this.store.terms(r);
     if (!terms) return;
     if (r.state === 'stopped') return this.finish(r, terms, hands);
     const now = this.deps.now();
+    if (terms.endsAt && now >= terms.endsAt) return void (await this.stop(r, 'end_time', true));
     if (now.getTime() - (r.heartbeatAt ?? r.startedAt ?? r.createdAt).getTime() > AWAY_MS)
       return void (await this.stop(r, 'service_away', true));
     let mayAsk = false;
@@ -640,7 +663,7 @@ export class SignalRuns {
         this.store.limits(r, at),
         this.personNow(venue, r, own),
         this.totalOf(venue, r, terms),
-        this.plan(venue, terms, { account: accountOf(r), side }),
+        this.plan(venue, terms, { account: accountOf(r), side, signal }),
       ]);
       if (!held) throw new Error(`run ${r.runId} has no limits`);
       const age = this.deps.now().getTime() - Math.min(own.asOf.getTime(), personFigures.asOf.getTime());
@@ -703,10 +726,10 @@ export class SignalRuns {
   private async plan(
     venue: UserVenue,
     terms: SignalTerms,
-    { account, side }: { readonly account: UserVenueAccount; readonly side: 'buy' | 'sell' },
+    { account, side, signal }: { readonly account: UserVenueAccount; readonly side: 'buy' | 'sell'; readonly signal: RunSignal },
   ) {
     const market = await this.marketOf(venue, terms.symbol, account);
-    const mid = await this.midOf(venue, terms.symbol);
+    const mid = await this.midOf(venue, terms.symbol, { terms, signal });
     if (mid === null) return { why: 'there is no fresh price right now' };
     if (market.maxLeverageBps === null) return { why: 'the exchange does not say how much leverage this market takes' };
     const bound = this.deps.worstPriceBps;
@@ -951,10 +974,29 @@ export class SignalRuns {
     return market;
   }
 
-  private async midOf(venue: UserVenue, symbol: string): Promise<Amount | null> {
+  private async midOf(venue: UserVenue, symbol: string, at?: { terms: SignalTerms; signal: RunSignal }): Promise<Amount | null> {
     const book = await venue.book(symbol, 1);
-    if (this.deps.now().getTime() - (book.reportedAt ?? book.asOf).getTime() > PRICE_LASTS_MS) return null;
+    const now = this.deps.now(),
+      source = book.reportedAt ?? book.asOf;
+    const stale = now.getTime() - source.getTime() > PRICE_LASTS_MS;
     const { bids, asks } = book.value;
+    if (at) {
+      // A missing observation never decides the trade. No second price read can replace this one.
+      const note = async () => {
+        const level = (one: (typeof bids)[number] | undefined) =>
+          one ? { price: formatAmount(one.price), size: formatAmount(one.amount) } : null;
+        await this.store.observe(at.terms, at.signal.candle, {
+          observedAt: now.toISOString(),
+          sourceAt: source.toISOString(),
+          receivedAt: at.signal.receivedAt.toISOString(),
+          stale,
+          bid: level(bids[0]),
+          ask: level(asks[0]),
+        });
+      };
+      void note().catch(() => undefined);
+    }
+    if (stale) return null;
     return bids[0] && asks[0] ? div(add(bids[0].price, asks[0].price), TWO, 'half-up') : null;
   }
 

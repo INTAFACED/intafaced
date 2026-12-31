@@ -82,6 +82,13 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     scope: 'bank.step_up.cards.issue',
     purpose: 'cards.issue',
     clientFields: ['cardId', 'assetId', 'settlementAssetId', 'cashbackBps', 'perAuthorizationLimit', 'cardType', 'shippingAddress'],
+    optionalFields: {
+      purpose: (v) => v.trim() === v && v.length > 0 && v.length <= 48,
+      onlyMerchant: (v) => v.trim() === v && v.length > 0 && v.length <= 96,
+      onlyCategory: (v) => /^[0-9]{4}$/.test(v),
+      designId: (v) => ['dragon', 'tiger', 'wolf'].includes(v),
+      replacesCardId: (v) => UUID_RE.test(v),
+    },
     amountField: 'perAuthorizationLimit',
     targetField: 'cardId',
     targetRequired: true,

@@ -389,7 +389,7 @@ export class Tab {
   private node(method: string, params: unknown[]): Promise<unknown> {
     const { net } = this.world;
     if (net.luck() < 0.02) return Promise.reject(new Error('the node is away'));
-    return net.reader.request({ method, params } as Parameters<typeof net.reader.request>[0]);
+    return net.reader.request<{ Method: string; Parameters: unknown[]; ReturnType: unknown }>({ method, params });
   }
 
   // ---- the wallet that is open here

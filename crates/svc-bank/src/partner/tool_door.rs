@@ -33,7 +33,7 @@ pub fn answer(
     req: &Request<'_>,
     peer: &str,
     service: impl FnOnce() -> Option<String>,
-    standing: impl FnOnce(&TestPartner, &str, bool) -> Result<Json, Refusal>,
+    standing: impl FnOnce(&TestPartner, &str, &Json) -> Result<Json, Refusal>,
     now: Instant,
 ) -> Option<Response> {
     let partner = partner?;
@@ -89,15 +89,21 @@ pub fn answer(
             _ => Ok(set_switches(partner, &owner, &input)),
         }
     } else {
-        let open = matches!(fields.as_slice(), [(k, Json::Bool(true))] if k == "open");
-        if !open && !fields.is_empty() {
+        let valid = match fields.as_slice() {
+            [] => true,
+            [(k, Json::Bool(true))] => k == "open",
+            [(k, v)] if k == "since" => v.as_whole().is_some_and(|n| n > 0),
+            [(k, Json::Object(_))] => k == "restore",
+            _ => false,
+        };
+        if !valid {
             return Some(refusal(
                 400,
                 "test_partner.invalid",
-                "open: true, or nothing",
+                "expected open, since or restore",
             ));
         }
-        standing(partner, &owner, open)
+        standing(partner, &owner, &Json::Object(fields))
     };
     Some(match out {
         Ok(body) => Response {

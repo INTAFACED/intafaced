@@ -146,6 +146,7 @@ const GROUPS: &[Group] = &[
             "earn.withdraw",
             "ownMoves.recordDeposit",
             "ownMoves.toWallet",
+            "payYourself.bill",
             "payYourself.record",
             "payYourself.setRule",
             "ramps.destinations.approval.requestMail",

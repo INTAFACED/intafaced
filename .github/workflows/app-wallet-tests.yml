@@ -45,7 +45,7 @@ jobs:
       - if: matrix.part == 'service'
         run: cd services/svc-protocol && npx vitest run src/embedded-wallet src/wire-replay.test.ts src/keeper/hand-in.test.ts
       - if: matrix.part == 'desk'
-        run: cd packages/onchain-desk-contract && npx vitest run --passWithNoTests && cd ../../services/svc-onchain-desk && npx vitest run
+        run: cd packages/onchain-desk-contract && npx vitest run --passWithNoTests && cd ../../services/svc-onchain-desk && npx vitest run src test/memory
       - if: matrix.part == 'random'
         run: |
           docker run -d --name chain -p 8545:8545 --entrypoint anvil ghcr.io/foundry-rs/foundry:stable --host 0.0.0.0 && sleep 5

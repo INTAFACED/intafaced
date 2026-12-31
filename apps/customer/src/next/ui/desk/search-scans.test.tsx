@@ -526,6 +526,101 @@ it('uses the selected chart for Search and leaves the ticket market and first ch
   expect(store.read().desk.boxes[id!]).toEqual(before[id!]);
 });
 
+// Catches a scan saved before its first independent chart disappearing from Search or replacing the ticket.
+it('previews a scan without a template on the charts now set to Alone, without saving those settings', async () => {
+  const plain = scan('early', 'Morning Breakouts', { floor: 0, sort: 'volume' });
+  save('ann', plain);
+  const { store } = bench;
+  const before = store.read().desk;
+  expect(store.beside()).toEqual([]);
+  await asks('morning breakouts charts');
+  expect(rows()[0]?.textContent).toContain('Alone');
+  await enter();
+  expect(store.read().desk).toBe(before);
+  await act(async () => look(null));
+
+  await act(async () => store.open('scan'));
+  const [first, second] = store.beside();
+  await act(async () => store.set1(first!, { chosen: templates[0] }, 'Study'));
+  await act(async () => store.set1(second!, { chosen: templates[1] }, 'Study'));
+  vi.spyOn(quotes, 'read').mockReturnValue({ is: 'known', value: ranked('80', '20'), at: Date.now() });
+  const size = panels('ticket')[0]!.querySelector('input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(size, '37');
+    size.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const saved = localStorage.getItem(KEY('ann')),
+    original = store.read();
+  await asks('scan Morning Breakouts');
+  expect(said()).toEqual(['Morning Breakouts [scan]']);
+  await asks('scan Morning Breakouts charts');
+  expect(rows()[0]?.textContent).toMatch(/Chart 2 → ETH 45m EMA 21 .*Chart 3 → SOL 4h RSI 14/);
+  expect(store.read().desk).toBe(original.desk);
+  await enter();
+  expect(store.read().desk.boxes[first!]).toMatchObject({ market: 'ETH-PERP', chosen: templates[0] });
+  expect(store.read().desk.boxes[second!]).toMatchObject({ market: 'SOL-PERP', chosen: templates[1] });
+  expect(store.read().desks.links).toEqual(original.desks.links);
+  expect([size.isConnected, size.value, panels('ticket')[0]!.dataset['shows'], went]).toEqual([true, '37', 'BTC-PERP', []]);
+  expect(localStorage.getItem(KEY('ann'))).toBe(saved);
+  await act(async () => store.undo());
+  expect(store.read().desks).toEqual(original.desks);
+});
+
+const scanAction = async (words: string) => {
+  await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })));
+  const action = [...document.querySelectorAll<HTMLElement>('.inkmenu .k-act')].find((e) => e.textContent?.includes(words));
+  expect(action).toBeDefined();
+  await act(async () => action!.click());
+};
+
+// A generated action must not take Enter from a scan whose own name ends in “charts”.
+it('keeps a literal scan name first and opens only the selected twin’s chart preview from Actions', async () => {
+  await prepareCharts();
+  const plain = scan('early', research.name, { floor: 0, sort: 'volume' });
+  save('ann', plain, research, scan('literal', research.name + ' charts'));
+  vi.spyOn(quotes, 'read').mockReturnValue({ is: 'known', value: ranked('80', '20'), at: Date.now() });
+  await asks('scan Morning Breakouts');
+  const before = bench.store.read().desk;
+  expect(rows()[0]?.textContent).toContain('Current chart settings');
+  expect(rows()[1]?.textContent).toContain('Saved chart settings');
+  await scanAction('Check matches for charts');
+  expect(document.querySelector('[role=option][aria-selected=true]')?.textContent).toContain('ETH 1m');
+  expect(rows().some((r) => r.textContent?.includes('ETH 45m EMA 21'))).toBe(true);
+  expect(bench.store.read().desk).toBe(before);
+  await act(async () => look(null));
+  save('ann', plain, scan('literal', research.name + ' charts'));
+  await asks('scan Morning Breakouts charts');
+  expect(rows()).toHaveLength(2);
+  await enter();
+  expect(panels('scanner')[0]?.dataset['scan']).toBe('literal');
+  expect(went).toEqual([]);
+});
+
+// Catches reusing an interval that changed behind the preview or silently accepting a broken saved template.
+it('rechecks the selected scan and independent settings and refuses an explicit broken template', async () => {
+  const [first] = await prepareCharts();
+  const plain = scan('early', research.name, { floor: 0, sort: 'volume' });
+  save('ann', plain);
+  vi.spyOn(quotes, 'read').mockReturnValue({ is: 'known', value: ranked('80', '20'), at: Date.now() });
+  const { store } = bench;
+  await asks('morning breakouts charts');
+  expect(rows()[0]?.textContent).toContain('ETH 1m');
+  await act(async () => store.set1(first!, { chosen: templates[1] }, 'Study'));
+  const changed = store.read().desk;
+  await enter();
+  expect(store.read().desk).toBe(changed);
+  await act(async () => look(null));
+  await asks('morning breakouts charts');
+  expect(rows()[0]?.textContent).toContain('ETH 4h RSI 14');
+  save('ann', { ...plain, charts: [{ step: '0h', studies: [] }] });
+  await enter();
+  expect(store.read().desk).toBe(changed);
+  await act(async () => look(null));
+  await asks('scan Morning Breakouts');
+  expect(rows()[0]?.textContent).toContain('Unsupported scan rule (chart settings)');
+  expect(went).toEqual([]);
+});
+
 // Catches: reusing yesterday's symbols, crossing the ticket's group, or writing research over the original layout.
 it('re-runs a named scan into independent charts with the saved times and studies, and undoes the whole look', async () => {
   const ids = await prepareCharts();
@@ -613,18 +708,12 @@ it('repeats a scan into a fresh preview and only moves its charts on Enter', asy
 it('offers both directions between scan rules and a partial chart preview', async () => {
   await prepareCharts();
   vi.spyOn(quotes, 'read').mockReturnValue({ is: 'known', value: { 'ETH-PERP': ranked('80', '20')['ETH-PERP']! }, at: Date.now() });
-  const menu = async (words: string) => {
-    await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })));
-    const action = [...document.querySelectorAll<HTMLElement>('.inkmenu .k-act')].find((e) => e.textContent?.includes(words));
-    expect(action).toBeDefined();
-    await act(async () => action!.click());
-  };
   await asks('scan Morning Breakouts');
   const before = bench.store.read().desk;
-  await menu('Check matches for charts');
+  await scanAction('Check matches for charts');
   expect(rows()[0]?.textContent).toMatch(/Chart 2 → ETH .*Chart 3 outside results/);
   expect(bench.store.read().desk).toEqual(before);
-  await menu('Open scan rules');
+  await scanAction('Open scan rules');
   expect(panels('scanner')[0]?.dataset['scan']).toBe('r');
   expect(went).toEqual([]);
 });

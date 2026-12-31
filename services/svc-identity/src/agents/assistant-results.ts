@@ -1,0 +1,65 @@
+import { isDeepStrictEqual } from 'node:util';
+import { z } from 'zod';
+import { assistantResult, type AssistantReview, type AssistantResult } from '@intafaced/contracts/identity-assistant-procedures';
+
+const checked = z.object({
+  state: z.literal('done'),
+  testId: z.uuid(),
+  strategyId: z.string(),
+  kind: z.enum(['try', 'final']),
+  from: z.iso.datetime(),
+  to: z.iso.datetime(),
+  money: z.object({ start: z.string(), net: z.string(), deepestFallPercent: z.string(), trades: z.number() }),
+  data: z.object({ network: z.literal('mainnet') }),
+  trust: z.object({ verdict: z.string(), realCosts: z.boolean() }),
+});
+const list = z.object({ strategies: z.array(z.object({ strategyId: z.string(), strategy: z.unknown() })) });
+type Idea = AssistantReview['idea'];
+function matches(value: unknown, p: Idea) {
+  const strategy = z.object({ name: z.string() }).catchall(z.unknown()).safeParse(value);
+  if (!strategy.success) return false;
+  const average = (n: number) => ({ fn: p.rule === 'ema_cross' ? 'ema' : 'sma', args: [{ price: 'close' }, { num: String(n) }] });
+  const args = [average(p.fast), average(p.slow)];
+  const expected = {
+    format: 'strategy-lab/1',
+    name: strategy.data.name,
+    coin: p.market,
+    interval: p.interval,
+    size: { usd: p.order },
+    stopPercent: p.stopPercent,
+    signal: { kind: 'rules', inputs: [], lines: [], enterLong: { fn: 'crossover', args }, exitLong: { fn: 'crossunder', args } },
+  };
+  return isDeepStrictEqual(expected, strategy.data);
+}
+/** The owner asks Lab to share one result. No names, prose, other tests or credentials ever go to the connector. */
+export async function readResult(
+  { base, headers, testId, idea }: { base: string | undefined; headers: Record<string, string>; testId: string; idea: Idea },
+  send = fetch,
+): Promise<AssistantResult | null> {
+  if (!base || !Object.keys(headers).length) return null;
+  try {
+    const ask = async (path: string) => {
+      const r = await send(new URL(path, base), { headers, redirect: 'error', signal: AbortSignal.timeout(5000) });
+      if (!r.ok) throw new Error('Lab unavailable');
+      return r.json();
+    };
+    const [one, all] = await Promise.all([ask('/v1/tests/' + encodeURIComponent(testId)), ask('/v1/strategies')]);
+    const t = checked.parse(one);
+    const strategy = list.parse(all).strategies.find((s) => s.strategyId === t.strategyId);
+    if (t.testId !== testId || t.money.start !== idea.money || !matches(strategy?.strategy, idea)) return null;
+    if (Date.parse(t.to) - Date.parse(t.from) !== (t.kind === 'try' ? 63 : 27) * 86_400_000) return null;
+    return assistantResult.parse({
+      testId,
+      kind: t.kind,
+      from: t.from,
+      to: t.to,
+      net: t.money.net,
+      fallPercent: t.money.deepestFallPercent,
+      trades: t.money.trades,
+      realCosts: t.trust.realCosts,
+      verdict: t.trust.verdict,
+    });
+  } catch {
+    return null;
+  }
+}

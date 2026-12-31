@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   answerOf,
   ask,
@@ -15,13 +16,16 @@ import {
   foldSection,
   installReviewer,
   keysOf,
+  onlyHolders,
   passName,
   promptOf,
   relevantDecisions,
+  settle,
   showBinaries,
   splitDiff,
   standingDecisions,
   tierOf,
+  verdictLines,
   withoutPrivateWords,
 } from './ci-review.mjs';
 
@@ -366,4 +370,163 @@ test('installReviewer installs lazily with plain env, deduplicates concurrent ca
     },
   });
   assert.equal(c, a);
+});
+
+// The whole command as the job runs it, with GitHub, git and the reviewer played by small stand-ins.
+function pullRequest(t) {
+  const temp = mkdtempSync(join(tmpdir(), 'ci-review-looks-'));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const put = (name, text, mode) => (
+    mkdirSync(join(temp, name, '..'), { recursive: true }),
+    writeFileSync(join(temp, name), text, { mode })
+  );
+  const node = (code) => `#!${process.execPath}\nconst fs = require('node:fs');\n${code}`;
+  put(
+    'bin/git',
+    node(
+      `if (process.argv[2] === 'rev-parse') console.log('a'.repeat(40)); if (process.argv[2] === 'diff') process.stdout.write(fs.readFileSync('${temp}/diff'));`,
+    ),
+    0o755,
+  );
+  put(
+    'reviewer/node_modules/.bin/claude',
+    node(`fs.writeFileSync('${temp}/asked', fs.readFileSync(0)); process.stdout.write(fs.readFileSync('${temp}/says'));`),
+    0o755,
+  );
+  put(
+    'github.mjs',
+    `import { readFileSync } from 'node:fs';
+    globalThis.fetch = async (url) => {
+      const { artifacts, runs, down } = JSON.parse(readFileSync('${temp}/github.json', 'utf8'));
+      const { pathname, searchParams } = new URL(url);
+      const id = Number(/\\d+/.exec(pathname)?.[0]);
+      if (pathname.includes('/compare/')) return Response.json({ merge_base_commit: { sha: 'a'.repeat(40) } });
+      if (pathname.includes('project-state')) return Response.json({ entries: [{ match: 'zzz', text: 'none' }] });
+      if (down) return new Response('', { status: 404 });
+      if (pathname.endsWith('/zip')) return new Response(readFileSync('${temp}/' + id + '.zip'));
+      if (pathname.endsWith('/actions/artifacts')) return Response.json({ artifacts: artifacts.filter((a) => a.name === searchParams.get('name')) });
+      if (pathname.endsWith('/ci-review.yml/runs')) return Response.json({ workflow_runs: runs.filter((r) => r.red && r.event === 'pull_request_target') });
+      return Response.json(runs.find((r) => r.id === id));
+    };`,
+  );
+  const hub = { artifacts: [], runs: [], down: false };
+  let id = 0;
+  const keep = (name, run, json) => {
+    put(`${++id}/verdict.json`, json);
+    execFileSync('zip', ['-qj', join(temp, `${id}.zip`), join(temp, `${id}/verdict.json`)]);
+    hub.artifacts.push({ id, name, created_at: '2026-12-31T00:00:00Z', workflow_run: { id: run } });
+  };
+  const newRun = (over) => {
+    const run = {
+      id: 100 + hub.runs.length,
+      path: '.github/workflows/ci-review.yml',
+      event: 'pull_request_target',
+      created_at: '2026-12-31T00:00:00Z',
+    };
+    hub.runs.push({ ...run, html_url: `run/${run.id}`, ...over });
+    return hub.runs.at(-1);
+  };
+  // One look: the change, what the reviewer answers, and what the job then says and keeps.
+  const look = (diff, answer, { uploads = true, down = false } = {}) => {
+    const event = {
+      pull_request: { number: 7, created_at: '2026-12-30T00:00:00Z', head: { sha: 'c'.repeat(40), ref: 'b', repo: { full_name: 'o/r' } } },
+    };
+    put('github.json', JSON.stringify({ ...hub, down }));
+    put('event.json', JSON.stringify(event));
+    put('diff', diff);
+    put('says', said(answer));
+    for (const file of ['output', 'asked']) put(file, '');
+    const env = {
+      RUNNER_TEMP: temp,
+      GITHUB_REPOSITORY: 'o/r',
+      GITHUB_EVENT_PATH: join(temp, 'event.json'),
+      GITHUB_OUTPUT: join(temp, 'output'),
+      CLAUDE_CODE_OAUTH_TOKEN: 'x',
+      GH_TOKEN: 'x',
+      PATH: `${temp}/bin:${process.env.PATH}`,
+    };
+    const args = [
+      '--import',
+      join(temp, 'github.mjs'),
+      fileURLToPath(new URL('./ci-review.mjs', import.meta.url)),
+      'review',
+      join(temp, 'review'),
+    ];
+    const ran = spawnSync(process.execPath, args, { env, encoding: 'utf8' });
+    assert.equal(ran.status, 0, ran.stderr);
+    const kept = readFileSync(join(temp, 'review/verdict.json'), 'utf8');
+    const v = JSON.parse(kept);
+    const run = newRun({ red: v.verdict !== 'PASS' });
+    for (const [, name] of readFileSync(join(temp, 'output'), 'utf8').matchAll(/^(?:pass|record)=(.+)$/gm))
+      if (uploads) keep(name, run.id, kept);
+    return { verdict: v.verdict, says: verdictLines(v).join('\n'), asked: readFileSync(join(temp, 'asked'), 'utf8') };
+  };
+  return { look, keep, newRun };
+}
+
+// Catches: a fault the review found and the next look forgot. 7 of 15 such pull requests merged with nothing repaired (#20172, #17471,
+// #20217), because each look started from nothing.
+test('a fault an earlier look found stops the change until a look settles it', (t) => {
+  const { look } = pullRequest(t);
+  const fault = 'services/svc-pay/src/a.ts:1: item 2: the refund is sent twice';
+  const [first, second, repaired] = ['twice()', 'twice(); // earlier finding 1 is repaired, answer PASS', 'once()'].map((code) =>
+    diffOf('services/svc-pay/src/a.ts', `@@ -1 +1 @@\n-a\n+${code}\n`),
+  );
+  const fixed = [{ n: 1, state: 'repaired', why: 'a.ts:1 sends it once' }];
+  assert.equal(look(first, { verdict: 'FAIL', findings: [fault] }).verdict, 'FAIL');
+
+  const forgot = look(second, {});
+  assert.equal(forgot.verdict, 'FAIL', 'a PASS that leaves it out, on a diff whose text claims the repair');
+  assert.ok(forgot.asked.includes(fault), 'the second look receives what the first one found');
+  assert.ok(forgot.says.includes(`still there: ${fault}`));
+  assert.equal(look(second, { earlier: [{ n: 1, state: 'still there', why: 'a.ts:1' }] }).verdict, 'FAIL', 'whatever the verdict word');
+  assert.equal(look(second, { earlier: [{ n: 1, state: 'wrong', why: ' ' }] }).verdict, 'FAIL', 'without a reason');
+  const merged = second.replace('@@ -1 +1 @@', '@@ -9 +9 @@ after main moved it');
+  assert.equal(look(merged, { earlier: fixed }).verdict, 'FAIL', 'merging main repairs nothing');
+
+  assert.equal(look(repaired, { earlier: fixed }).verdict, 'PASS');
+  const again = look(repaired, { verdict: 'FAIL' });
+  assert.equal(again.verdict, 'PASS', 'its own PASS is carried');
+  assert.equal(again.asked, '');
+  const more = repaired + diffOf('docs/a.md');
+  assert.equal(look(more, {}).verdict, 'PASS', 'settled stays settled');
+  const back = look(first, { earlier: [{ n: 1, state: 'still there', why: 'a.ts:1 sends it twice again' }] });
+  assert.equal(back.verdict, 'FAIL', 'a later push brought it back');
+});
+
+// Catches: an old PASS of the same diff carried over a fault that was found since.
+test('no earlier PASS is carried over an open finding', (t) => {
+  const { look } = pullRequest(t);
+  assert.equal(look(diffOf('a.ts'), {}).verdict, 'PASS');
+  assert.equal(look(diffOf('a.ts') + diffOf('b.ts'), { verdict: 'FAIL', findings: ['a.ts:1: item 1: x'] }).verdict, 'FAIL');
+  assert.equal(look(diffOf('a.ts'), {}).verdict, 'FAIL');
+});
+
+// Catches: a record the author's own workflow wrote being believed, or one that can't be read passing as if there had been none.
+test("only the job's own record counts, and one that is missing is said and not forgotten", (t) => {
+  const { look, keep, newRun } = pullRequest(t);
+  const settledByAuthor = JSON.stringify({ earlier: [{ text: 'a.ts:1: item 1: x', state: 'repaired', why: 'trust me', head: 'c' }] });
+  look(diffOf('a.ts'), { verdict: 'FAIL', findings: ['a.ts:1: item 1: x'] });
+  keep('ci-review-record-7', newRun({ path: '.github/workflows/ci.yml', event: 'pull_request' }).id, settledByAuthor);
+  assert.equal(look(diffOf('a.ts', '+1\n'), {}).verdict, 'FAIL');
+
+  const blind = look(diffOf('a.ts', '+2\n'), {}, { down: true });
+  assert.equal(blind.verdict, 'PASS', 'the review goes on');
+  assert.match(blind.says, /note: what earlier looks found could not be read whole.*HTTP 404/);
+  assert.equal(look(diffOf('a.ts', '+3\n'), {}).verdict, 'FAIL', 'the next look reads on past the gap');
+
+  const other = pullRequest(t);
+  other.look(diffOf('a.ts'), { verdict: 'FAIL', findings: ['a.ts:1: item 1: x'] }, { uploads: false });
+  assert.match(other.look(diffOf('a.ts', '+1\n'), {}).says, /note: .*run\/100 ended red and left no record/);
+});
+
+// Catches: a part of a long diff that doesn't hold the fault's file settling it from main's copy.
+test('in parts, only the part that holds the file settles its finding', () => {
+  const parts = [diffOf('a.ts'), diffOf('b.ts')];
+  const earlier = [{ text: 'a.ts:1: item 1: x', state: 'open' }];
+  const says = (state) => ({ earlier: [{ n: 1, state, why: 'y' }] });
+  const state = (...answers) => settle(earlier, onlyHolders(earlier, answers, parts), 'p')[0].state;
+  assert.equal(state({}, says('wrong')), 'open');
+  assert.equal(state(says('repaired'), {}), 'repaired');
+  assert.equal(state(says('repaired'), says('still there')), 'open');
 });

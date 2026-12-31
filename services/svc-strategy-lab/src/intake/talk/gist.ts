@@ -1,5 +1,5 @@
 import { formatAmount, parseAmount } from '@intafaced/money-math';
-import { claims, speaksOfOthers } from './harmless.js';
+import { claims, isFiller, speaksOfOthers } from './harmless.js';
 
 /**
  * A second look at a sentence the grammar could not follow: what each word is, whatever the order.
@@ -418,6 +418,8 @@ const TALK = new Set(
     'alright alrighty cheers thanks thank thx plz bro dude man mate lol haha hmm oh ah well-known famous popular bullish-looking hi hello yo hey team there'
   ).split(' '),
 );
+/** Whether the reader may leave this word out as one that changes nothing. */
+export const isSmallTalk = (word: string): boolean => TALK.has(word) || EMPTY.has(word) || isFiller(word);
 /** With one of these in it a stretch says something else than its other words. */
 const TURNS =
   /\b(?:not|no|never|dont|doesnt|didnt|isnt|arent|wont|cant|without|unless|except|avoid|skip|skipping|ignore|but|instead|otherwise|rather|other|half|halves|quarter|third|thirds|partial|partially|rest|again|another|more|add|adding|scale|scaling|every|each|between|nearly|almost|barely|versus|than|which|who|whose|its own|same)\b/;

@@ -14,6 +14,15 @@ const runId = z.string().uuid();
 const owner = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 const time = z.string();
 const market = z.string().min(1).max(64);
+const quoteLevel = z.object({ price: amount, size: amount });
+export const signalQuote = z.object({
+  observedAt: z.iso.datetime(),
+  sourceAt: z.iso.datetime(),
+  receivedAt: z.iso.datetime(),
+  stale: z.boolean(),
+  bid: quoteLevel.nullable(),
+  ask: quoteLevel.nullable(),
+});
 const TARGETS = ['long', 'short', 'flat'] as const;
 
 /** What a run may do at most. The person sets every one of them before it starts, and only they can raise one. */
@@ -88,6 +97,7 @@ export const STRATEGY_RUN_ENDS = [
   'strategy_failed',
   'day_unread',
   'service_away',
+  'end_time',
 ] as const;
 
 export const strategyRunSchema = z.object({
@@ -104,6 +114,7 @@ export const strategyRunSchema = z.object({
   source: z.enum(['strategy', 'alert']),
   /** The test in the lab that it came from. */
   testId: z.string().nullable(),
+  endsAt: z.iso.datetime().optional(),
   /** Since when a key lets alerts in. Null: no alert reaches this run. The key itself is never told again. */
   alertKeySince: time.nullable(),
   /** The account beside their own on which it trades. */
@@ -125,7 +136,7 @@ export const strategyRunSchema = z.object({
   startedAt: time.nullable(),
   stoppedAt: time.nullable(),
   /** The newest signals first, each with what became of it. */
-  signals: z.array(z.object({ candle: time, target: z.enum(TARGETS), outcome: z.string().nullable() })),
+  signals: z.array(z.object({ candle: time, target: z.enum(TARGETS), outcome: z.string().nullable(), quote: signalQuote.optional() })),
   /** What happened, in words, the newest first. */
   log: z.array(z.object({ at: time, words: z.string() })),
   test: z.boolean(),
@@ -328,6 +339,8 @@ export const STRATEGY_RUNS_START = defineProcedure({
     source: z.enum(['strategy', 'alert']),
     /** The finished test in the lab that it takes over. A strategy of ours needs one. */
     testId: z.string().max(100).nullable(),
+    endsAt: z.iso.datetime().optional(),
+    assistantJob: z.uuid().optional(),
     /** What they chose themselves when they were asked for this run. Whatever the lab says they never named has to be in here. */
     named: z
       .array(z.enum(['interval', 'size']))

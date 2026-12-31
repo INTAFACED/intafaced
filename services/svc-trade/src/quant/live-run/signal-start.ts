@@ -29,6 +29,10 @@ const startSchema = z
     stopPercent: money.refine((value) => compare(value, parseAmount('50')) <= 0, 'a stop is at most 50% away'),
     source: z.enum(['strategy', 'alert']),
     testId: z.string().max(100).nullable().default(null),
+    endsAt: z.iso
+      .datetime()
+      .transform((at) => new Date(at))
+      .optional(),
     beside: z.array(z.string().uuid().toLowerCase()).max(100).default([]),
     limits: runLimitsSchema,
   })
