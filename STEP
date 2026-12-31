@@ -1,16 +1,9 @@
-const fs = await import('node:fs'), path = await import('node:path'), cp = await import('node:child_process');
-globalThis.first.run.kill();
-const dir = globalThis.first.dir;
-fs.writeFileSync(path.join(dir,'relay.mjs'), "let n=0;const w=new Map();process.on('message',m=>{w.get(m.id)?.(m);w.delete(m.id)});globalThis.fetch=(url,o)=>new Promise(r=>{const id=++n;w.set(id,m=>r(new Response(m.text,{status:m.status})));process.send({id,path:new URL(url).pathname,body:o.body})});");
-globalThis.startAssistant = (file) => {
-  const run = cp.spawn(process.execPath, ['--import', path.join(dir,'relay.mjs'), file], { cwd: dir, stdio: ['pipe','pipe','pipe','ipc'] });
-  const a = { run, err: '', out: '', n: 0 };
-  run.stderr.on('data', d => a.err += d); run.stdout.on('data', d => a.out += d);
-  run.on('message', async m => { const r = await page.evaluate(async ({path, body}) => { const x = await fetch(path, {method:'POST', headers:{'content-type':'application/json'}, credentials:'omit', body}); return {status:x.status, text: await x.text()}; }, m); run.send({ id: m.id, ...r }); });
-  a.call = async (name) => { const id = ++a.n; a.out=''; run.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:{}}})+'\n'); await page.waitForTimeout(3000); return a.out.slice(0,700).replace(/[A-Za-z0-9_-]{40,}/g,'…'); };
-  return a;
-};
-globalThis.first = { ...globalThis.startAssistant(path.join(dir, fs.readdirSync(dir).find(f=>f.startsWith('intafaced-')))), dir };
-await page.waitForTimeout(9000);
-await t.snap('ai-six-words-laptop');
-return { err: globalThis.first.err, body: (await page.locator('.ai-connect').innerText()) };
+const words = await globalThis.first.call('access');
+const laptop = page;
+const p = await home('phone');
+await p.go('/my/ai');
+await page.waitForTimeout(3000);
+const phonePage = p.page ?? page;
+globalThis.phone = p; globalThis.phonePage = phonePage; globalThis.laptop = laptop;
+await p.snap('ai-six-words-phone');
+return { words, same: phonePage === laptop, phone: (await phonePage.locator('.ai-connect').innerText()), lap: (await laptop.locator('.ai-connect').innerText()) };
