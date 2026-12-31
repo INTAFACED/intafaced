@@ -156,7 +156,12 @@ fn a_recovered_move_keeps_its_original_early_allowance() {
             .get::<_, bool>(0)
     };
     assert!(early());
-    k.db.client().execute("UPDATE bank.dated_bills SET sent_at=NULL,early=false WHERE id=$1::text::uuid",&[&id]).unwrap();
+    k.db.client()
+        .execute(
+            "UPDATE bank.dated_bills SET sent_at=NULL,early=false WHERE id=$1::text::uuid",
+            &[&id],
+        )
+        .unwrap();
     k.db.client()
         .execute(
             "UPDATE bank.bank_orders SET stage='submitting',retry_ms=0 WHERE id=$1::text::uuid",
