@@ -242,7 +242,7 @@ export const appRouter = createProtocolRouter({
   embeddedWallet: {
     store: embeddedWalletStore,
     setting: () => embeddedWalletSetting,
-    ...(secondWallets ? { noPasskey: noPasskeyProvider(env.PROTOCOL_EMBEDDED_WALLET_TEST_URL), seconds: secondWallets } : {}),
+    ...(false as boolean && secondWallets ? { noPasskey: noPasskeyProvider(env.PROTOCOL_EMBEDDED_WALLET_TEST_URL), seconds: secondWallets } : {}),
     gasSponsor,
     outcomes: (line) => process.stdout.write(`${JSON.stringify(line)}\n`),
     paid: paidSignatureStore,

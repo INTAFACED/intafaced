@@ -215,7 +215,7 @@ function testClient(deps: {
   void loadTestClient().catch(() => {});
   return {
     ...(deps.door ? {} : { signsOnly: true as const }),
-    createPasskey: async () => (await client().catch(() => null))?.createPasskey() ?? UNLOADED,
+    createPasskey: () => ownerProviderClient().createPasskey(),
     ...signsWith(client),
     ...asksOf(deps),
     exportKey: async (walletId, visit = visitNow()) => (await client().catch(() => null))?.exportKey(walletId, visit) ?? UNLOADED,
