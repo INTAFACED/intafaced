@@ -1,0 +1,1 @@
+const t = await kit.page?.() ; return { kit: Object.keys(kit), phone: typeof kit.phone, args: typeof page };
