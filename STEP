@@ -1,3 +1,4 @@
-await t.go('/money'); await page.waitForTimeout(3000); await t.snap('money');
-console.log((await page.locator('main').innerText()).slice(0,1800));
-console.log(await page.locator('main a, main button, nav a, nav button').allInnerTexts());
+await t.out(1000);
+await t.go('/money'); await page.getByRole('button',{name:/^Savings/}).first().click(); await page.waitForTimeout(4000); await t.snap('savings-1');
+console.log(await kit.squash(page.locator('main').last()));
+console.log(await kit.pressable(page));
