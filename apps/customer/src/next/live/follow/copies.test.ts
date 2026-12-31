@@ -248,22 +248,23 @@ it('starts none beside another copy of the same trader', async () => {
     expect(await one.copies.start(ASK, () => undefined)).toMatchObject({ is: 'no', words: expect.stringContaining(words), begun: false });
   }
   expect([one.sent('/v1/follows').length, one.sent('strategyRuns.start').length, one.signs.length]).toEqual([0, 0, 0]);
-  // Our service has the last word: another device was a moment earlier, and the copy that runs already comes back.
-  say({ state: 'over' });
-  const before = one.say.other;
-  one.say.other = (path, nth) =>
+  // One that is over, and one of somebody whose address only begins and ends alike, stand in nobody's way.
+  say({ state: 'running', traderAddress: `${WHOM.slice(0, 20)}${'0'.repeat(18)}${WHOM.slice(-4)}` });
+  expect(await one.copies.start(ASK, () => undefined)).toEqual({ is: 'trades', id: ID });
+});
+
+// Catches: another device that was a moment earlier, and the page that then says "begun" or asks for a signature.
+it('our service has the last word on whom they follow already', async () => {
+  const one = open();
+  one.say.other = (path) =>
     path === 'strategyRuns.start'
       ? { ok: true, data: { run: { ...RUN, runId: OTHER }, sign: null, follow: null, alreadyFollowed: true } }
-      : before(path, nth);
+      : undefined;
   expect(await one.copies.start(ASK, () => undefined)).toMatchObject({
     is: 'no',
     words: expect.stringContaining('You follow them already'),
   });
   expect([one.signs.length, one.copies.begun(LOOK)]).toEqual([0, null]);
-  one.say.other = before;
-  // One that is over, and one of somebody whose address only begins and ends alike, stand in nobody's way.
-  say({ state: 'running', traderAddress: `${WHOM.slice(0, 20)}${'0'.repeat(18)}${WHOM.slice(-4)}` });
-  expect(await one.copies.start(ASK, () => undefined)).toEqual({ is: 'trades', id: ID });
 });
 
 // Catches: a second copy with money of its own because an answer got lost, the wallet said no, or the page was opened again.
