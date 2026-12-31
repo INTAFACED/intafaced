@@ -265,10 +265,10 @@ export function BillAccount({
         <input value={label} maxLength={60} disabled={disabled} onChange={(e) => name(e.target.value)} />
       </label>
       <label>
-        Invoice text, if you have one
+        Invoice text
         <textarea
           rows={1}
-          placeholder="Paste it, and the rest fills in"
+          placeholder="Paste it here"
           value={source}
           maxLength={131072}
           spellCheck={false}
