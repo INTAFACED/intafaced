@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:/^Done/}).click({timeout:3000}).catch(()=>{}); await page.waitForTimeout(500);
-await page.getByText(/^Open orders/).first().click(); await page.waitForTimeout(3000); await t.snap('s6');
-await page.getByRole('button',{name:/^Pause/}).first().click({timeout:5000}).catch(e=>0); await page.waitForTimeout(3000); await t.snap('s7');
-const a = await t.book(); await page.waitForTimeout(35000); const b = await t.book(); await t.snap('s8');
-return {a,b, press:(await kit.pressable(page)).split('button ').filter(x=>/pause|resume|stop|spread/i.test(x))};
+await page.getByRole('button',{name:'Back to desk'}).click({timeout:3000}).catch(()=>{}); await page.waitForTimeout(500);
+await page.getByText(/^Open orders/).first().click(); await page.waitForTimeout(2000); await t.snap('s6');
+await page.getByRole('button',{name:'Pause'}).last().click(); await page.waitForTimeout(3000); await t.snap('s7');
+const a = await t.book(); await page.waitForTimeout(40000); const b = await t.book(); await t.snap('s8');
+return {a,b};
