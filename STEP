@@ -1,6 +1,5 @@
-t = await home('phone'); const p = t.page; await p.waitForTimeout(3000);
-const c = p.getByRole('button',{name:/^Close|^Back/}); if (await c.count()) await c.last().click().catch(()=>{});
-await p.getByRole('button',{name:/Protect your money/}).first().click({timeout:8000}).catch(async()=>{ await t.ask('protect my money'); });
-await p.waitForTimeout(6000);
-await t.snap('p-protect');
-return JSON.stringify(await kit.pressable(p));
+const p = t.page ?? (await home('phone')).page;
+await t.snap('p-key');
+await p.getByRole('button',{name:'Make my main key'}).click(); await p.waitForTimeout(10000);
+await t.snap('p-made');
+return JSON.stringify(await kit.pressable(p)) + '\n' + (await p.locator('body').innerText()).slice(-1500);
