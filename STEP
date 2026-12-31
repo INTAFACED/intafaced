@@ -1,0 +1,7 @@
+const vis = async(n=3500)=> (await page.evaluate(()=>[...document.querySelectorAll('[role=menu],[role=listbox],[role=dialog],dialog,[popover]')].filter(e=>{const r=e.getBoundingClientRect();return r.width>20&&r.height>20&&getComputedStyle(e).visibility!=='hidden'}).map(e=>e.innerText).filter(Boolean).join(' || '))).replace(/\n+/g,' | ').slice(0,n);
+const txt = async(n=3000)=>(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,n);
+await page.setViewportSize({width:2560,height:1440});
+print('LONG', await t.long('SOL', 1000, {stop:145, target:160}));
+await page.goto('https://app.local-test.invalid/trade/futures?layout=pro&place=positions'); await page.waitForTimeout(5000);
+await t.snap('01-pos'); 
+await t.ask('alert sol 144'); await page.waitForTimeout(2500); await t.snap('02-alert-ask'); print('ALERT', await vis(1500));
