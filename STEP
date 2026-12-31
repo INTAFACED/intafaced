@@ -1,5 +1,17 @@
 const b = (n) => L.getByRole('button',{name:n});
-for (const n of ['Test the first 63 days','Start it here instead','Start it here now']) { if (await b(n).count() && await b(n).isEnabled()) { await b(n).click(); await L.waitForTimeout(1200); } }
-for (let i=0;i<22;i++){ await L.waitForTimeout(2000); if (await b('Show it these figures').count()) break; }
-const done = await b('Show it these figures').count();
-return (done ? 'DONE ' : 'WAITS ') + (await L.locator('body').innerText()).replace(/\n+/g,' | ').slice(300,1300);
+await b('Show it these figures').click(); await L.waitForTimeout(3000);
+const until = new Date(Date.now()+35*60e3).toISOString().replace(/\.\d+Z/,'Z');
+const plan = await tool('prepare_run', {maxOpen:'100',maxLeverage:'1',dailyLoss:'10',totalLoss:'25',ordersPerMinute:2,until});
+await b('Check it before it trades').waitFor({timeout:15000}).catch(()=>{});
+if (!await b('Check it before it trades').count()) return { plan, body: (await L.locator('body').innerText()).slice(0,2500) };
+await b('Check it before it trades').click();
+globalThis.starts = []; globalThis.cut = false;
+const P = /strategyRuns\.start(\?|$)/;
+L.on('response', async (r) => { if (!P.test(r.url())) return; try { const j = await r.json(); const d = j?.result?.data?.json ?? j?.result?.data ?? j; starts.push([r.status(), d?.sign?.step ?? d?.state ?? '?']); if (d?.sign?.step === 'let_it_trade') cut = true; } catch { starts.push([r.status(),'unread']); } });
+await L.route(P, async (r) => { if (cut) { starts.push(['cut']); return r.fulfill({ status: 503, contentType: 'application/json', body: '{}' }); } return r.fallback(); });
+const hold = L.getByRole('button',{name:/^Hold to let it trade/}); await hold.waitFor({timeout:15000});
+await hold.scrollIntoViewIfNeeded(); await hold.hover(); await L.mouse.down(); await L.waitForTimeout(3000); await L.mouse.up();
+for (let i=0;i<15;i++){ await L.waitForTimeout(2000); if (starts.some(s=>s[0]==='cut')) break; const again = L.getByRole('button',{name:/^Hold to let it trade/}); if (i===6 && await again.count() && await again.isEnabled()) { await again.hover(); await L.mouse.down(); await L.waitForTimeout(3000); await L.mouse.up(); } }
+await L.waitForTimeout(7000);
+await t.snap('1-broken');
+return { plan: JSON.stringify(plan).slice(0,80), starts, body: (await L.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,2600) };
