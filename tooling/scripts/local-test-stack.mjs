@@ -2036,7 +2036,7 @@ async function startServices(all, { chain = testChain(), start = startNodeServic
 }
 
 function cardIssuerSettings(bank) {
-  if (!allowCounter({ origin: publicOrigin(), home: os.homedir(), repo: REPO, state: STATE, env: process.env, bank })) return {};
+  if (!allowCounter({ origin: publicOrigin(), home: os.userInfo().homedir, repo: REPO, state: STATE, env: process.env, bank })) return {};
   return {
     RAIL_ISSUER: 'stand-in',
     RAIL_MAKER: 'stand-in',
@@ -2045,14 +2045,9 @@ function cardIssuerSettings(bank) {
   };
 }
 
-async function startCardIssuer(bank) {
-  const name = 'test-card-issuer',
-    port = PORTS[name];
-  if (!bank?.RAIL_ISSUER) {
-    const previous = readProcs()[name];
-    if (previous && ownedAlive(previous)) await stopProc(name, previous);
-    return;
-  }
+function cardIssuerPart(bank) {
+  if (!bank?.RAIL_ISSUER) return null;
+  const name = 'test-card-issuer';
   // Keep all bank and host credentials out of this child's environment.
   const settings = {
     RAIL_ISSUER: bank.RAIL_ISSUER,
@@ -2068,9 +2063,6 @@ async function startCardIssuer(bank) {
     .update(fs.readFileSync(path.join(path.dirname(file), 'issuer-recovery.mjs')))
     .digest('hex');
   const url = urlOf(name) + '/health';
-  await stopForNewBuild(name, readProcs()[name], build, port);
-  if (await ownAnswer(name, readProcs()[name], url)) return;
-  if (await portOpen(port)) portTaken(port, name);
   fs.mkdirSync(P.data, { recursive: true, mode: 0o700 });
   if (!fs.existsSync(settings.RAIL_ISSUER_SECRET_FILE)) {
     fs.writeFileSync(settings.RAIL_ISSUER_SECRET_FILE, crypto.randomBytes(32), { flag: 'wx', mode: 0o600 });
@@ -2081,7 +2073,22 @@ async function startCardIssuer(bank) {
     TEST_CARD_BANK_URL: urlOf('bank'),
     TEST_ISSUER_FILE: path.join(P.data, 'test-card-issuer.sqlite'),
   };
-  const pid = startProc(name, [process.execPath, file], env, REPO, { build });
+  return { name, argv: [process.execPath, file], env, cwd: REPO, url, extra: { build, settings: settingsMark(env) } };
+}
+
+async function startCardIssuer(bank) {
+  const part = cardIssuerPart(bank);
+  if (!part) {
+    const previous = readProcs()['test-card-issuer'];
+    if (previous && ownedAlive(previous)) await stopProc('test-card-issuer', previous);
+    return;
+  }
+  const { name, argv, env, cwd, url, extra } = part;
+  const port = PORTS[name];
+  await stopForNewBuild(name, readProcs()[name], extra.build, port, extra.settings);
+  if (await ownAnswer(name, readProcs()[name], url)) return;
+  if (await portOpen(port)) portTaken(port, name);
+  const pid = startProc(name, argv, env, cwd, extra);
   await waitHealthy(name, url, pid, 20000);
 }
 
@@ -2639,7 +2646,7 @@ async function startNodeService(def, { stop = stopForNewBuild, standalone = fals
   const url = `http://${HOST}:${port}/health`;
   const build = markOf(def);
   const settings = settingsMark(env);
-  await stop(def.name, procs[def.name], build, port, restartsOnSettings() ? settings : undefined);
+  await stop(def.name, procs[def.name], build, port, def.name === 'bank' || restartsOnSettings() ? settings : undefined);
   const rec = readProcs()[def.name];
   const owned = ownedAlive(rec);
   const healthy = owned && (await httpGet(url, 2000)).status === 200;
@@ -3287,6 +3294,13 @@ const ownHealth = (name, procs, url, get = httpGet) => settledHealth(() => get(u
 
 async function healthTable() {
   const procs = readProcs();
+  const issuer = 'test-card-issuer';
+  const expectIssuer =
+    !profileOff('bank') &&
+    serviceDefs(PLAN_SECRETS)
+      .find((d) => d.name === 'bank')
+      ?.env().RAIL_ISSUER === 'stand-in';
+  const issuerHealth = expectIssuer ? await ownHealth(issuer, procs, urlOf(issuer) + '/health') : null;
   const chain = testChain();
   const wanted = adaptersWanted();
   const adminWanted = readText(P.adminWanted) !== 'off';
@@ -3332,6 +3346,9 @@ async function healthTable() {
       procs['rail-statements']?.pid,
       statements.status === 200 ? 'ok (TEST)' : `DOWN (${statements.status})`,
     ),
+    ...(expectIssuer || ownedAlive(procs[issuer])
+      ? [siteRow(issuer, PORTS[issuer], procs[issuer]?.pid, issuerHealth?.status === 200 ? 'ok (TEST)' : 'DOWN')]
+      : []),
     ...adapterRows,
     siteRow(
       'customer',
@@ -3516,7 +3533,9 @@ async function cmdSwitch(flags) {
   makeOneFilesReady();
   await oneFiles.made;
   const services = defs.map((d) => ({ ...servicePart(d), after: startDependencies(defs, d).map((b) => b.name) }));
+  const issuer = cardIssuerPart(services.find((part) => part.name === 'bank')?.env);
   const sides = [
+    ...(issuer ? [issuer] : []),
     ...(on('rail-statements') ? [railStatementsPart()] : []),
     ...(userVenueOn() ? [testVenuePart()] : []),
     ...(on('test-wallet-provider') ? [walletProviderPart()] : []),
@@ -3539,7 +3558,7 @@ async function cmdSwitch(flags) {
         !all.some((p) => p.name === name) &&
         !HOSTED_HELPERS.has(name) &&
         ownedAlive(rec) &&
-        (isHostedRec(rec) || rec.argv.some((a) => /\/(services|crates)\/svc-/.test(a))),
+        (name === 'test-card-issuer' || isHostedRec(rec) || rec.argv.some((a) => /\/(services|crates)\/svc-/.test(a))),
     )
     .map(([name]) => ({ name }));
   // The host's own reasons to start again count here too: left to the start after the switch, it took the sign-in and eight other
@@ -3863,6 +3882,17 @@ function refuseFullDisk() {
   if (free < MIN_FREE_GB) fail(`only ${free.toFixed(1)} GB free on / (need >= ${MIN_FREE_GB} GB so free space stays above 12 GB)`);
 }
 
+// A partial start must retire a counter and bank with stale settings
+// even when the caller only requested a different service.
+export async function reconcileCounter({ bank, only }, { procs = readProcs, alive = ownedAlive, stop = stopProc } = {}) {
+  const active = procs();
+  if (!bank?.RAIL_ISSUER && alive(active['test-card-issuer'])) await stop('test-card-issuer', active['test-card-issuer']);
+  if (alive(active.bank) && (!bank || !onCurrentSettings(active.bank, settingsMark(bank)))) {
+    await stop('bank', active.bank);
+    if (bank && only && !only.includes('bank')) only.push('bank');
+  }
+}
+
 async function cmdStart(flags) {
   await takeSlot();
   await refuseOtherStack();
@@ -3882,6 +3912,9 @@ async function cmdStart(flags) {
   const profile = stackProfile();
   if (profile) say(`  profile ${profile.name}: ${[...profile.on].join(', ')}; every other service is off`);
   const secrets = loadOrCreateSecrets();
+  const defs = serviceDefs(secrets);
+  const currentBank = () => (on('bank') ? defs.find((d) => d.name === 'bank')?.env() : undefined);
+  await reconcileCounter({ bank: currentBank(), only });
   fs.rmSync(P.cspViolations, { force: true });
   writePrivate(
     P.marker,
@@ -3920,7 +3953,9 @@ async function cmdStart(flags) {
   });
   makeOneFilesReady();
   const again = await settleHost(secrets);
-  const wanted = serviceDefs(secrets).filter((d) => (!only || only.includes(d.name)) && on(d.name));
+  const bank = currentBank();
+  await reconcileCounter({ bank, only });
+  const wanted = defs.filter((d) => (!only || only.includes(d.name)) && on(d.name));
   const staleWanted = wanted.filter((d) => ownedAlive(readProcs()[d.name]) && !onCurrentBuild(readProcs()[d.name], markOf(d)));
   if (staleWanted.length) {
     const procsBefore = readProcs();
@@ -3930,7 +3965,7 @@ async function cmdStart(flags) {
   if (activeCustomerDist().error || !fs.existsSync(path.join(activeCustomerDist().dir, 'index.html')))
     fail('customer build missing; run with --rebuild');
 
-  if (has('bank')) await startCardIssuer(wanted.find((d) => d.name === 'bank')?.env());
+  if (bank?.RAIL_ISSUER && (has('bank') || ownedAlive(readProcs().bank))) await startCardIssuer(bank);
 
   const printFooter = () => {
     say('');
@@ -4014,7 +4049,7 @@ async function cmdStart(flags) {
           (d) =>
             ownedAlive(procs[d.name]) &&
             onCurrentBuild(procs[d.name], markOf(d)) &&
-            (!restartsOnSettings() || onCurrentSettings(procs[d.name], settingsMark(d.env()))),
+            ((d.name !== 'bank' && !restartsOnSettings()) || onCurrentSettings(procs[d.name], settingsMark(d.env()))),
         );
     if (
       liveParts &&
@@ -4154,6 +4189,7 @@ async function cmdStart(flags) {
 async function cmdStop(names = []) {
   const procs = readProcs();
   const order = [
+    'test-card-issuer',
     'team-tls',
     'admin',
     'apex',
@@ -4168,7 +4204,8 @@ async function cmdStop(names = []) {
     'test-wallet-provider',
     'nats',
   ];
-  const only = names.length ? (names.includes('admin') ? [...new Set([...names, 'team-tls'])] : names) : null;
+  const only = names.length ? (names.includes('admin') ? [...new Set([...names, 'team-tls'])] : [...names]) : null;
+  if (only?.includes('bank') && !only.includes('test-card-issuer')) only.push('test-card-issuer');
   if (!only || HOST_SITES.some((name) => only.includes(name))) fs.rmSync(P.hostReceipt, { force: true });
   if (!only && Object.values(procs).some(isHostedRec)) {
     if (isHostedRec(procs.chain)) await keepChainNow(procs.chain);
@@ -4246,7 +4283,17 @@ function cmdPlan(flags) {
 }
 
 function restartNames() {
-  return [...serviceNames(), 'rail-statements', 'test-wallet-provider', 'customer', 'invitation', 'apex', 'admin', 'team-tls'];
+  return [
+    ...serviceNames(),
+    'test-card-issuer',
+    'rail-statements',
+    'test-wallet-provider',
+    'customer',
+    'invitation',
+    'apex',
+    'admin',
+    'team-tls',
+  ];
 }
 
 /**

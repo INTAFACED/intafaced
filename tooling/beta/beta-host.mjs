@@ -32,7 +32,12 @@ const PHASE_FILE = path.join(HERE, '..', 'ci', 'phase.mjs');
 const APP_REPO = 'INTAFACED/intafaced';
 // The switch and the list of parts are read when this file starts, so a change of either brings the new copy up too. Else a part that was just
 // switched on for the beta stays off until something else restarts this file (31 December: a tested idea that trades by itself).
-export const READ_AT_START = Object.freeze([SELF, PHASE_FILE, path.join(HERE, 'beta-rooms-list.mjs')]);
+export const READ_AT_START = Object.freeze([
+  SELF,
+  PHASE_FILE,
+  path.join(HERE, 'beta-rooms-list.mjs'),
+  path.join(HERE, '../scripts/test-card-counter.mjs'),
+]);
 const selfHash = () => READ_AT_START.map(fileHash).join(' ');
 
 export { BETA_SLOT };

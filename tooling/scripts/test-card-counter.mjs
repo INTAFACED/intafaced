@@ -54,9 +54,9 @@ function privateState(repo, state) {
     return false;
   }
 }
-const { stack, chain } = slotPorts(BETA_SLOT);
 const local = (port) => 'http://127.0.0.1:' + port;
-function practice(bank) {
+function practice(bank, slot) {
+  const { stack, chain } = slotPorts(slot);
   const fixed = {
     APP_ENV: 'dev',
     NODE_ENV: 'development',
@@ -139,43 +139,64 @@ function practice(bank) {
     'BANK_CARD_PROGRAMME_JSON',
     'BANK_CARD_CASHBACK_RATES_JSON',
     'BANK_CARD_SPEND_ASSETS',
+    ...`PATH HOME LANG TMPDIR LOCAL_STACK_STATE MALLOC_ARENA_MAX LOCAL_STACK_SLOT
+    LOG_LEVEL OTEL_ENABLED DATABASE_SSL DATABASE_POOL_MAX NATS_STREAM_PREFIX
+    EDGE_PRINCIPAL_PUBLIC_KEY EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS
+    INTERNAL_SERVICE_SECRET INTERNAL_SERVICE_BODY_BIND JWT_ACCESS_SECRET INTAFACED_SCREENING_FAIL_CLOSED
+    INTAFACED_BETA_SHORTCUT_CONFIRM TEST_AGE_DOOR TRANSFER_BATCH_SIZE SCHEDULED_TRANSFERS_ENABLED AUTO_INVEST_ENABLED
+    INTAFACED_SANCTIONS_REGIONS INTAFACED_SANCTIONS_LIST_SOURCE S2S_AUTH_MODE S2S_KEYRING S2S_SIGNING_KID S2S_SIGNING_KEY`.split(/\s+/),
   ]);
-  return !Object.keys(bank).some(
-    (k) =>
-      !known.has(k) && (/^(RAIL_|TEST_CARD_|BANK_)/.test(k) || /(_URL|_RPC|_CHAIN_ID|_NETWORK|_PRIVATE_KEY|_API_KEY|_ADDRESS)$/.test(k)),
-  );
+  return Object.keys(bank).every((key) => known.has(key));
 }
 
+const hostSettings = new Set(
+  `PATH HOME USER LOGNAME SHELL LANG LC_ALL LC_CTYPE TZ TERM TMPDIR PWD OLDPWD SHLVL _ XDG_RUNTIME_DIR
+  LOCAL_STACK_TEST_CARD_ISSUER LOCAL_STACK_BETA_CARD_COUNTER LOCAL_STACK_SLOT LOCAL_STACK_STATE LOCAL_STACK_RESTART_ON_SETTINGS
+  LOCAL_STACK_PG_DURABLE LOCAL_STACK_MARKET_INTERVAL LOCAL_STACK_QUANT_LAKE_CAPTURE_SECONDS LOCAL_STACK_BUILD_SCOPE
+  LOCAL_STACK_PUBLIC_ORIGIN LOCAL_STACK_USER_VENUE LOCAL_STACK_VENUE_LISTINGS LOCAL_STACK_LIVE_TEST_NETWORK
+  LOCAL_STACK_DESK_OUTSIDE_SOURCES LOCAL_STACK_TEST_MARKETS LOCAL_STACK_HOSTS LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS
+  LOCAL_STACK_SUPPORT_MULE_POLICY LOCAL_STACK_VALUATION_PRICES LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET
+  LOCAL_STACK_EMBEDDED_WALLET_WALKERS LOCAL_STACK_PAID_SIGNATURES_PER_MONTH LOCAL_STACK_PROFILE LOCAL_STACK_CHAIN_HISTORY
+  LOCAL_STACK_WS_MAX_CONNECTIONS LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS
+  LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS BETA_PUSH_GATEWAY LOCAL_STACK_ROOMS
+  LOCAL_STACK_STRATEGY_RUNS LOCAL_STACK_PARTNER_DESK_URL LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK LOCAL_STACK_BACKEND_PREBUILT
+  LOCAL_STACK_ANVIL_BIN INTAFACED_VOICE_ASSETS_DIR EDGE_CARD_ART_DIR NOTIFY_PUSH_GATEWAY_URL NOTIFY_PUSH_GATEWAY_TOKEN
+  NOTIFY_PUSH_PUBLIC_KEY INTAFACED_SANCTIONS_REGIONS INTAFACED_SANCTIONS_LIST_SOURCE LOCAL_STACK_S2S`.split(/\s+/),
+);
+
 export function allowCounter({ origin, home, repo, state, env, bank }) {
-  if (!origin) return env.LOCAL_STACK_TEST_CARD_ISSUER === 'on';
-  if (
+  if (!env || !home || !repo || !state || !bank || !['hl-testnet', 'practice'].includes(env.LOCAL_STACK_USER_VENUE)) return false;
+  if (!Object.keys(env).every((k) => hostSettings.has(k)) || (env.HOME !== undefined && env.HOME !== home)) return false;
+  if (env.LOCAL_STACK_STATE !== undefined && env.LOCAL_STACK_STATE !== state) return false;
+  const slotText = env.LOCAL_STACK_SLOT ?? '0';
+  if (!/^(?:[0-9]|1[0-5])$/.test(slotText)) return false;
+  const slot = Number(slotText);
+  const root = path.join(home, '.intafaced', 'beta');
+  const localOnly = origin === null || origin === undefined;
+  if (localOnly) {
+    if (
+      env.LOCAL_STACK_TEST_CARD_ISSUER !== 'on' ||
+      env.LOCAL_STACK_PUBLIC_ORIGIN !== undefined ||
+      env.LOCAL_STACK_BETA_CARD_COUNTER !== undefined ||
+      slot === BETA_SLOT ||
+      repo.startsWith(root + '/') ||
+      state.startsWith(root + '/')
+    )
+      return false;
+  } else if (
     origin !== PUBLIC_ORIGIN ||
     env.LOCAL_STACK_PUBLIC_ORIGIN !== PUBLIC_ORIGIN ||
     env.LOCAL_STACK_BETA_CARD_COUNTER !== COUNTER ||
-    env.LOCAL_STACK_TEST_CARD_ISSUER
-  )
-    return false;
-  const root = path.join(home, '.intafaced', 'beta');
-  if (
+    env.LOCAL_STACK_TEST_CARD_ISSUER !== undefined ||
     repo !== path.join(root, 'checkout') ||
     state !== path.join(root, 'state') ||
     env.LOCAL_STACK_STATE !== state ||
-    env.LOCAL_STACK_SLOT !== String(BETA_SLOT) ||
+    slot !== BETA_SLOT ||
     env.LOCAL_STACK_PROFILE !== 'launch-desk' ||
     env.LOCAL_STACK_PG_DURABLE !== '1' ||
-    env.LOCAL_STACK_RESTART_ON_SETTINGS !== 'on'
+    env.LOCAL_STACK_RESTART_ON_SETTINGS !== 'on' ||
+    counterSwitch(root) !== COUNTER
   )
     return false;
-  if (counterSwitch(root) !== COUNTER || !privateState(repo, state)) return false;
-  if (
-    Object.keys(env).some(
-      (key) =>
-        env[key] &&
-        /^(RAIL_|BANK_|TEST_ISSUER_|TEST_CARD_|PARTNER_|ISSUER_|LOCAL_STACK_BANK_|PAYMENT_|RPC_URL$|CHAIN_ID$|PRIVATE_KEY$|CARD_|PAYIN_|PAYOUT_|LOCAL_STACK_(?:CARD_|PARTNER_|ISSUER_)|.+_(?:RPC_URL|CHAIN_ID|PRIVATE_KEY|PARTNER_URL|ISSUER_URL|CARD_KEY)$)/.test(
-          key,
-        ),
-    )
-  )
-    return false;
-  return practice(bank);
+  return privateState(repo, state) && practice(bank, slot);
 }
