@@ -1,12 +1,5 @@
-print('long', await t.long('BTC', 1000));
 await page.setViewportSize({width:1710,height:980});
-await page.goto('/trade/futures',{waitUntil:'domcontentloaded'});
-await page.waitForTimeout(15000);
-await page.mouse.move(855,8);
-await t.snap('desk');
-await page.setViewportSize({width:5120,height:1440});
-await page.waitForTimeout(3000);
-await page.getByText('Pro desk',{exact:true}).first().click();
-await page.waitForTimeout(35000);
-await page.mouse.move(2560,6);
-await t.snap('wide');
+await page.goto('/',{waitUntil:'domcontentloaded'});
+const ph=await home('phone');
+await page.waitForTimeout(40000);
+await t.snap('home'); await ph.snap('phone');
