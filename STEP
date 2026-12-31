@@ -1,4 +1,4 @@
-const h=page.getByRole('button',{name:'Hold to freeze with my passkey'}); const b=await h.boundingBox();
-await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
-await page.waitForTimeout(6000); await t.snap('after-freeze');
-return page.url().replace(/\?.*/,'')+'\n'+(await page.evaluate(()=>document.body.innerText.slice(0,1200))).replace(/0x[0-9a-fA-F…]+/g,'[w]');
+const h=page.getByRole('button',{name:'Hold to freeze with my passkey'});
+await h.hover(); await page.mouse.down(); await page.waitForTimeout(8000); await t.snap('holding'); await page.mouse.up();
+await page.waitForTimeout(6000); await t.snap('after-freeze2');
+return page.url().replace(/\?.*/,'')+'\n'+(await page.evaluate(()=>document.body.innerText.slice(0,900))).replace(/0x[0-9a-fA-F…]+/g,'[w]');
