@@ -50,6 +50,11 @@ export interface Human {
 const PAY = parseAbi([
   'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, bytes signature)',
 ]);
+/** One payment: its number at the dollars, and until when it can be fetched. */
+export interface Order {
+  readonly nonce: Hex;
+  readonly diesAt: bigint;
+}
 export const SHOP: Address = `0x${'5e'.repeat(20)}`;
 
 /** As the beta gives a room its database: one schema, few connections, and no right to anything else. */
@@ -457,24 +462,24 @@ export class World {
   practice = (who: Human, what: 'month' | 'dry' | 'calm' | 'loss'): Promise<Overview> => this.ok(who, call.SAVINGS_TRY, { body: { what } });
 
   /** As the app does before a payment that needs more than the wallet has free. */
-  async fill(who: Human, need: string, { id = randomUUID(), by }: { id?: string; by?: string } = {}): Promise<Fill> {
-    await this.ok(who, call.SAVINGS_FILL, { body: { id, need }, ...(by === undefined ? {} : { by }) });
+  async fill(who: Human, need: string, { id = randomUUID(), by, pays }: { id?: string; by?: string; pays?: Order } = {}): Promise<Fill> {
+    await this.ok(who, call.SAVINGS_FILL, { body: { id, need, ...(pays && { pays: pays.nonce }) }, ...(by === undefined ? {} : { by }) });
     return until('the money to be there', () => this.ok(who, call.SAVINGS_FILL_READ, { at: { id } }), {
       good: (fill) => fill.state !== 'coming',
     });
   }
   /** Another part of the app promises a payment out of the wallet. Null: it was refused. */
-  async promise(who: Human, amount: string): Promise<{ nonce: Hex; diesAt: bigint } | null> {
-    const terms = await this.order();
+  async promise(who: Human, amount: string, order?: Order): Promise<Order | null> {
+    const terms = order ?? (await this.order());
     return (await this.takes(who, amount, terms)) === null ? terms : null;
   }
   /** A number for one payment, and until when it can be fetched. */
-  async order(): Promise<{ nonce: Hex; diesAt: bigint }> {
+  async order(): Promise<Order> {
     const { timestamp } = await this.chain.read.getBlock();
     return { nonce: toHex(randomUUID().replaceAll('-', ''), { size: 32 }), diesAt: timestamp + 3_600n };
   }
   /** Asks svc-money to lay it aside. The same number again is the same payment. Null: done. Else why not. */
-  async takes(who: Human, amount: string, { nonce, diesAt }: { nonce: Hex; diesAt: bigint }): Promise<string | null> {
+  async takes(who: Human, amount: string, { nonce, diesAt }: Order): Promise<string | null> {
     const take = {
       key: `order:${nonce}`,
       amount,
@@ -494,14 +499,14 @@ export class World {
     return units((await this.money.shop.purse({ userId: who.id, wallet: lowerHex(who.wallet.address) })).free ?? '0');
   }
   /** Promised, then signed by the wallet and sent by somebody. False: it was refused. */
-  async pay(who: Human, amount: string): Promise<boolean> {
-    const promised = await this.promise(who, amount);
+  async pay(who: Human, amount: string, order?: Order): Promise<boolean> {
+    const promised = await this.promise(who, amount, order);
     if (promised === null) return false;
     await this.collect(who, amount, promised);
     return true;
   }
   /** Somebody sends what was promised to them. It fails when the network refuses it. */
-  async collect(who: Human, amount: string, { nonce, diesAt }: { nonce: Hex; diesAt: bigint }): Promise<void> {
+  async collect(who: Human, amount: string, { nonce, diesAt }: Order): Promise<void> {
     const message = { from: who.wallet.address, to: SHOP, value: units(amount), validAfter: 0n, validBefore: diesAt, nonce };
     const signature = await who.wallet.signTypedData({
       domain: { name: 'TEST USD', version: '1', chainId: 84532, verifyingContract: USD },
