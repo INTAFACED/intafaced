@@ -1,6 +1,7 @@
-print('LONG BTC', JSON.stringify(await t.long('BTC',2000,{stop:48000})).slice(0,400));
-print('LONG ETH no stop', JSON.stringify(await t.long('ETH',500,{stop:false}).catch(e=>e.message)).slice(0,400));
-print('LIMIT SOL', JSON.stringify(await t.long('SOL',300,{limit:50,stop:false}).catch(e=>e.message)).slice(0,400));
-print(kit.bookLine(await kit.venueBook(user)));
-await S.toMoney(me); await page.getByRole('button',{name:'Pay yourself'}).first().click(); await kit.wait(1500);
-print('PLAN',await kit.squash(pane())); print(await kit.pressable(page)); await t.snap('b3-plan');
+print('transfers run', W.transfersRun());
+const bh=await me.read('bankPay.home').catch(e=>e.message); print('BANK HOME',JSON.stringify(bh).slice(0,700));
+globalThis.sheet=page.getByRole('dialog').last();
+if(!(await sheet.isVisible().catch(()=>false))){ await S.toMoney(me); await page.getByRole('button',{name:'Pay yourself'}).first().click(); await kit.wait(1500);}
+globalThis.bill=async(name,amount,day)=>{ if(!(await sheet.getByLabel('Bill name').isVisible().catch(()=>false))) await sheet.getByText('Set aside a bill',{exact:true}).click(); await kit.wait(600);
+ await sheet.getByLabel('Bill name').fill(name); await sheet.getByLabel('Bill in dollars').fill(amount); await sheet.getByLabel('Due date (UTC)').fill(day); await kit.wait(500); await sheet.getByRole('button',{name:'Review bill'}).click(); await kit.wait(900); print('REVIEW',(await kit.squash(sheet)).slice(-600)); print(await kit.pressable(page)); };
+await bill('Rent','120','2027-01-02'); await t.snap('b4-bill');
