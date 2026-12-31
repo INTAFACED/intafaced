@@ -1,6 +1,7 @@
 const out=await (async()=>{
 const p=t.page;
-await p.getByRole('button',{name:'Passkey'}).click(); await t.draws(150); await kit.wait(4000); await t.snap('signed-in');
-return (await p.locator('body').innerText()).slice(0,1800) + '\n' + (await kit.pressable(p)).slice(0,900)
+await p.getByLabel('Email, phone or handle').fill('trader_fb7d54913d1c');
+await p.getByRole('button',{name:'Passkey'}).click(); await t.draws(150); await kit.wait(5000); await t.snap('signed-in');
+return (await p.locator('body').innerText()).slice(0,2500)
 
 })(); throw new Error("SAY "+String(out))
