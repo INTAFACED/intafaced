@@ -1,2 +1,4 @@
-await t.go('/lab'); await t.draws?.(5);
-return (await page.locator('body').innerText()).slice(0,2500) + '\n---\n' + await page.evaluate(()=>[...document.querySelectorAll('button,textarea,input,a[role=button]')].filter(e=>e.offsetParent).map(e=>e.tagName+': '+(e.innerText||e.placeholder||e.getAttribute('aria-label')||'').replace(/\n/g,' ').slice(0,60)).join('\n'));
+await page.getByRole('button',{name:/Follow the trend/}).click(); await page.waitForTimeout(800);
+const rb = page.getByRole('button',{name:'Read it back to me'}); await rb.click(); await page.waitForTimeout(6000);
+await t.snap('read-back');
+return (await page.locator('main, body').first().innerText()).slice(0,2500);
