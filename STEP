@@ -1,1 +1,2 @@
-return [kit.signIn.toString().slice(0,700), kit.comeIn.toString().slice(0,700), kit.freshTester.toString().slice(0,300), 'user keys ' + Object.keys(t.user||{}).join(',')].join('\n----\n');
+const u = t.user;
+return 'user type ' + typeof u + (typeof u === 'function' ? ' ' + u.toString().slice(0,200) : '') + ' | wallet ' + typeof t.wallet + ' | has user.password ' + Boolean(u && u.password) + ' | keep ' + t.keep.toString().slice(0,200);
