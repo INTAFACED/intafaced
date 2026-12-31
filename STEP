@@ -1,11 +1,5 @@
 const all=async()=>(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.mouse.click(1251,104); await page.waitForTimeout(800);
-await page.mouse.click(1392,133); await page.waitForTimeout(1000);
-await t.snap('40-units');
-const opt=page.getByText(/^(\$ )?Loss$/).locator('visible=true').first(); await opt.click().catch(e=>e.message); await page.waitForTimeout(800);
-const box=page.locator('input:visible').first(); await box.fill('10'); await page.waitForTimeout(1500);
-const a0=await all(); const ticket=a0.slice(a0.indexOf('Buy / Long'), a0.indexOf('Buy / Long')+900);
-await page.getByRole('button',{name:/Review · long/}).click(); await page.waitForTimeout(1800); const a=await all(); const k=a.lastIndexOf('Review · Buy'); const review=a.slice(k,k+650);
-await t.snap('41-review-loss-again');
-await page.getByRole('button',{name:'Dismiss'}).click().catch(()=>{});
-return {ticket, review};
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.getByRole('button',{name:'Indicators and comparisons'}).first().click(); await page.waitForTimeout(1500);
+await t.snap('42-indicators');
+return {press:(await kit.pressable(page)).slice(-1500), text:(await all()).match(/Find.{0,500}/)?.[0]};
