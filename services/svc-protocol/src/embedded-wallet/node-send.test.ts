@@ -651,6 +651,17 @@ describe('our service hands on what a made wallet signed', () => {
       }
     });
 
+    // Catches: a payment that somebody presses again because it is still on its way, and that goes out twice: the first one is through by that moment.
+    it('one that went in again and through is still the one that its owner means', async () => {
+      const s = await forgotten();
+      expect(await s.again()).toEqual({ wentIn: 2 });
+      for (const hash of s.hashes) s.node.done.add(hash);
+      const same = async () => said(s.as(ALICE).send({ chainId: CHAIN, signed: await alice.signTransaction({ ...FIELDS, nonce: 2 }) }));
+      expect(await same()).toBe('wallet.send_twice');
+      later(5 * 60_000);
+      expect(await same(), 'by then they have seen it').toHaveProperty('hash');
+    });
+
     it('nothing of somebody else, nothing on a real network, and not again and again', async () => {
       const s = await forgotten();
       expect(await said(s.again(BOB))).toBe('wallet.node_no_wallet');
