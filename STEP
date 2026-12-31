@@ -1,12 +1,5 @@
-page.setDefaultTimeout(5000);
-const state=()=>page.evaluate(()=>[...document.querySelectorAll('[data-box]')].filter(b=>b.querySelector('.chart')).map(b=>b.querySelector('.chart').dataset.market).join());
-await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
-await page.locator('dialog[open] input').first().fill('Top three'); await page.waitForTimeout(1200);
-print(await page.locator('dialog[open] [role=option]').allInnerTexts().then(a=>a.map(x=>x.replace(/\s+/g,' '))));
-await page.keyboard.press('ArrowDown'); await page.waitForTimeout(300);
-const txt=async()=>(await page.locator('dialog[open]').innerText()).replace(/\s+/g,' ');
-print('preview', (await txt()).slice(-300));
-await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
-print('open', await page.locator('dialog[open]').count(), 'charts', await state(), 'order', await page.evaluate(()=>document.querySelector('.ticket').dataset.market));
-if(await page.locator('dialog[open]').count()) print((await txt()).slice(-250));
-await t.snap('top-charts');
+const m = await home('phone'); const p=m.page; p.setDefaultTimeout(5000);
+await p.waitForTimeout(3000);
+print(p.url(), await p.evaluate(()=>[...document.querySelectorAll('[data-box]')].map(b=>b.dataset.box).join()));
+print(await p.evaluate(()=>[...document.querySelectorAll('button,a[href]')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.innerText).replace(/\s+/g,' ').slice(0,30)).filter(Boolean).slice(0,45).join(' | ')));
+await m.snap('phone-home');
