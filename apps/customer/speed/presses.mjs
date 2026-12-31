@@ -76,7 +76,7 @@ export function observePress() {
         if (phone) return [true, true];
         // The totals can stand behind a transition while the form is still opening.
         const tabs = [...room.querySelectorAll('.m-hand button[role=tab]')].filter(visible);
-        return [true, [/^(Withdraw|Move)$/, /^Send$/].every((label) => tabs.some((tab) => label.test(text(tab)) && reachable(tab)))];
+        return [true, [/^(Withdraw|Move)$/, /^(Send|People)$/].every((label) => tabs.some((tab) => label.test(text(tab)) && reachable(tab)))];
       }
       const content = text(document.body);
       if (name === 'Markets') return [true, path === '/trade' && /Bitcoin\s*BTC/.test(content) && /Ethereum\s*ETH/.test(content)];
