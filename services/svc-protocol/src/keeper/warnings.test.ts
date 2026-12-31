@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { encodeFunctionData, hashTypedData, zeroAddress, type Address } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact } from '../chain/artifacts.js';
@@ -608,6 +608,33 @@ describe('who may hear of an account', () => {
     }
     expect(world.said.map((said) => said.warning)).toEqual(Array(4).fill('own_account'));
     expect(new Set(world.said.map((said) => said.warningKey)).size).toBe(4);
+  });
+
+  // Catches: an account that counts as theirs again without a word, because they took it off their list just when nobody could be told.
+  it('tells them again when they show the key after taking the account off failed halfway', async () => {
+    const { world, store, warnings } = setup();
+    const main = privateKeyToAccount(generatePrivateKey());
+    world.own = true;
+    world.state = { ...world.state, owner: main.address };
+    const signature = await main.signTypedData(keyIsTyped({ chainId: CHAIN, keeper: KEEPER, person: ALICE }));
+    const w = warnings(),
+      shows = () => w.follow(ALICE, { chainId: CHAIN, account: MINE, shown: { key: main.address, signature } }),
+      own = async () => (await w.followed(ALICE)).accounts.map((one) => one.own);
+    // Told, and then it couldn't be noted: the same word once more, and nobody hears it twice.
+    vi.spyOn(store, 'note').mockRejectedValueOnce(new Error('the store is away'));
+    await shows();
+    expect(await own()).toEqual([null]);
+    await shows();
+    expect(await own()).toEqual([main.address]);
+    expect(new Set(world.said.map((said) => said.warningKey)).size).toBe(1);
+    world.refuse = true;
+    await expect(w.unfollow(ALICE, CHAIN, MINE)).rejects.toThrow('the bus is down');
+    expect(await own()).toEqual([null]);
+    world.refuse = false;
+    await shows();
+    expect(await own()).toEqual([main.address]);
+    expect(world.said.map((said) => said.warning)).toEqual(Array(3).fill('own_account'));
+    expect(new Set(world.said.map((said) => said.warningKey)).size).toBe(2);
   });
 
   // Catches: an account that goes to another key while their page still has to show it, and back a day later, when it counts at once and nobody says a word.

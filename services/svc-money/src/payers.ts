@@ -249,7 +249,7 @@ const ward = async (db: Db, app: App, userId: string): Promise<Ward> => {
 async function signedAlone(db: Db, userId: string): Promise<SignedAlone[]> {
   const rows = await db<SignatureRow[]>`
     SELECT s.* FROM signatures s
-    WHERE s.user_id = ${userId} AND s.went IS NULL AND s.over_at IS NULL AND s.dies_at > COALESCE((SELECT final_time FROM network), 0)
+    WHERE s.user_id = ${userId} AND s.went IS NULL AND NOT s.seen AND s.over_at IS NULL AND s.dies_at > COALESCE((SELECT final_time FROM network), 0)
       AND NOT EXISTS (
         SELECT 1 FROM promises p WHERE p.wallet = s.wallet AND p.nonce = s.nonce AND p.room <> 'save' AND (
           p.ended = 'final' OR (
@@ -279,7 +279,7 @@ async function signedAlone(db: Db, userId: string): Promise<SignedAlone[]> {
 /** What the wallet was let send by itself, and the network hasn't shown. */
 async function sending(db: Db, userId: string): Promise<Sending[]> {
   const rows = await db<(SendRow & { id: bigint })[]>`
-    SELECT * FROM sends WHERE user_id = ${userId} AND went IS NULL AND never_at IS NULL ORDER BY at DESC, id`;
+    SELECT * FROM sends WHERE user_id = ${userId} AND went IS NULL AND NOT seen AND never_at IS NULL ORDER BY at DESC, id`;
   return rows.map(({ id, wallet, pay_to: to, units, at }) => ({
     id: `sending/${id}`,
     wallet,

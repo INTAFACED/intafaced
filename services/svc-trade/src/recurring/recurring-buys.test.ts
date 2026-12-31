@@ -346,28 +346,37 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     expect(done.slots.map((s) => s.outcome)).toEqual(['bought', 'skipped_not_permitted']);
   });
 
-  it('made by an API key, the rule waits in signing and is never asked to sign: the person signs in their own session', async () => {
+  // Catches: a program's key that starts a recurring buy, starts one again or lets it buy more, all with the permission the wallet gave once.
+  it('an API key makes a recurring buy smaller or ends it, and does nothing else with it', async () => {
     await approveBuilder();
     const viaKey = { ...person, kid: 'key-recurring-0001' } as Principal;
-    const made = await recurring.create(
-      viaKey,
-      {
-        clientRequestId: `recurring-${id('k')}`,
-        owner,
-        funding: 'venue',
-        basket: [{ symbol: SYMS[0]!, weightPct: '100' }],
-        amount: '10',
-        frequency: 'daily',
-        maxInvestment: null,
-      },
-      REGION,
-    );
-    expect([made.status, made.next]).toEqual(['signing', null]);
-    expect((await recurring.get(viaKey, made.ruleId)).next).toBeNull();
-    expect(await door.stored(person, recurringAgentKey(owner, made.venue.agentAddress))).toBeNull();
-    const active = await sign(await recurring.get(person, made.ruleId));
-    expect(active.status).toBe('active');
-    expect(active.slots.map((s) => s.outcome)).toEqual(['bought']);
+    const input = {
+      clientRequestId: `recurring-${id('k')}`,
+      owner,
+      funding: 'venue' as const,
+      basket: [{ symbol: SYMS[0]!, weightPct: '100' }],
+      amount: '10',
+      frequency: 'daily' as const,
+      maxInvestment: '50',
+    };
+    const no = { code: 'scope.interactive_only' };
+    await expect(recurring.create(viaKey, input, REGION)).rejects.toMatchObject(no);
+    expect(await recurring.list(person)).toEqual([]);
+    const { ruleId } = await sign(await recurring.create(person, input, REGION));
+    for (const looser of [{ amount: '500', maxInvestment: null }, { amount: '10', maxInvestment: null }, { amount: '10' }] as const)
+      await expect(recurring.update(viaKey, { ruleId, ...looser })).rejects.toMatchObject({ cause: no });
+    await expect(recurring.update(viaKey, { ruleId, amount: '10', maxInvestment: '50.01' })).rejects.toMatchObject({ cause: no });
+    await expect(recurring.update(viaKey, { ruleId, amount: '10.01', maxInvestment: '50' })).rejects.toMatchObject({ cause: no });
+    await expect(recurring.topUp(viaKey, { ruleId, clientId: 'top-up-0001', amount: '1' })).rejects.toMatchObject(no);
+    expect(await recurring.get(person, ruleId)).toMatchObject({ amount: '10', maxInvestment: '50', status: 'active' });
+    expect(await recurring.update(viaKey, { ruleId, amount: '9', maxInvestment: '40' })).toMatchObject({
+      amount: '9',
+      maxInvestment: '40',
+    });
+    expect(await recurring.pause(viaKey, ruleId)).toMatchObject({ status: 'paused' });
+    await expect(recurring.resume(viaKey, ruleId)).rejects.toMatchObject(no);
+    expect(await recurring.resume(person, ruleId)).toMatchObject({ status: 'active' });
+    expect(await recurring.terminate(viaKey, ruleId)).toMatchObject({ status: 'terminated' });
   });
 
   it('tops up once per key: the most to invest rises by the amount, the same key again raises nothing, and the next slot runs', async () => {

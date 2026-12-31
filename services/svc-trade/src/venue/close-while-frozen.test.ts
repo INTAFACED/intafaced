@@ -405,13 +405,76 @@ describe('taking an order back in a frozen account', () => {
     await allowKey();
     await press(stops());
     const ids = await named('stop_loss');
+    await press(waits());
     restriction.down = true;
-    expect((await back(ids, { removesStop: true, signer: byKey })).prepared.signer.role).toBe('agent');
+    expect((await (await back(await named(null), { signer: byKey })).send()).outcome).toMatchObject({ accepted: true });
+    expect(await named(null)).toEqual([]);
+    expect(await named('stop_loss')).toEqual(ids);
     restriction.down = false;
     restriction.selfFrozenUsers.add(USER);
     await press(close('2'));
     if ((await rests()).length > 0) await (await back(await named('stop_loss'))).send();
     expect([await rests(), await held()]).toEqual([[], []]);
+  });
+
+  // Catches: a stop or a target that a key takes off, or a yes from before that is sent once more, while nobody can say whether it is frozen.
+  it.each(EXITS)('the %s stays while nobody can say whether it is frozen, whoever signs', async (_, role, exit) => {
+    await allowKey();
+    await press(exit());
+    const ids = await named(role);
+    const first = await back(ids, { removesStop: true, signer: byKey });
+    const maybe = await back(ids, { removesStop: true, signer: byKey });
+    lose = true;
+    expect((await maybe.send()).outcome.definite).toBe(false);
+    lose = false;
+    restriction.down = true;
+    sent = [];
+    clock += 40_000;
+    await expect(first.send()).rejects.toMatchObject(STAYS);
+    expect((await maybe.send()).outcome).toMatchObject({ definite: false });
+    for (const signer of [byWallet, byKey]) await expect(back(ids, { removesStop: true, signer })).rejects.toMatchObject(STAYS);
+    expect([sent, await named(role)]).toEqual([[], ids]);
+  });
+
+  // Catches: an order that opens something, or a yes to a new key, whose first answer was lost and that is sent once more after the freeze.
+  it('what may have gone before the freeze isn’t sent again, and what was only made ready is refused', async () => {
+    const more = order({ amount: a('5') });
+    const asked = { owner, signer: byWallet, intent: more } as const;
+    const opens = await door.prepare(principal, asked);
+    const gives = {
+      owner,
+      signer: byWallet,
+      actionKey: `allow:${owner}:while-frozen`,
+      intent: { kind: 'approve_agent', agentAddress: byKey.address, agentName: 'intafaced', validUntil: new Date(START + 3_600_000) },
+    } as const;
+    const key = await door.prepare(principal, gives);
+    const off = [() => void restriction.selfFrozenUsers.add(USER), () => void (restriction.down = true)];
+    const open = () => {
+      restriction.down = false;
+      restriction.selfFrozenUsers.clear();
+    };
+    for (const freeze of off) {
+      freeze();
+      const no = restriction.down ? { code: 'trade.account_restriction_unavailable' } : FROZEN;
+      for (const ready of [asked, gives]) await expect(door.prepare(principal, ready)).rejects.toMatchObject(no);
+    }
+    open();
+    lose = true;
+    for (const one of [opens, key])
+      expect((await door.submit(principal, one.actionKey, await signed(one.prepared))).outcome.definite).toBe(false);
+    lose = false;
+    for (const freeze of off) {
+      freeze();
+      clock += 40_000;
+      for (const one of [opens, key])
+        expect((await door.submit(principal, one.actionKey, await signed(one.prepared))).outcome).toMatchObject({ definite: false });
+    }
+    expect([sent, await held()]).toEqual([[], ['long 2']]);
+    // Open again, the same bytes go, once.
+    open();
+    clock += 40_000;
+    expect((await door.submit(principal, opens.actionKey, await signed(opens.prepared))).outcome).toMatchObject({ accepted: true });
+    expect(await held()).toEqual(['long 7']);
   });
 
   // Catches: a stop pulled far away, or every order taken back by a clock, in an account that is frozen or where nobody can say.

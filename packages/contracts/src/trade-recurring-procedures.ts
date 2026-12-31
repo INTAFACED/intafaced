@@ -3,7 +3,9 @@ import { defineProcedure, type Refusals } from './procedure.js';
 
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read', module: 'trade' } as const;
-const WRITE = { caller: 'scope', scope: 'trade:write', module: 'trade' } as const;
+const WRITE = { caller: 'scope', scope: 'trade:write', keys: 'any', module: 'trade' } as const;
+/** It buys by itself, with a permission the wallet gave once: only the person starts it, starts it again or lets it buy more. */
+const OWN_HAND = { ...WRITE, keys: 'never' } as const;
 
 const decimal = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/);
 const typed = z.string().max(64).optional().nullable();
@@ -104,7 +106,7 @@ export const RECURRING_CREATE = defineProcedure({
   name: 'trade.bots.recurring.create',
   kind: 'mutation',
   path: 'bots.recurring.create',
-  access: WRITE,
+  access: OWN_HAND,
   refusals: refuse({
     ...COMMON,
     'trade.recurring_field_invalid': 'BAD_REQUEST',
@@ -237,7 +239,7 @@ export const RECURRING_UPDATE = defineProcedure({
   name: 'trade.bots.recurring.update',
   kind: 'mutation',
   path: 'bots.recurring.update',
-  access: WRITE,
+  access: { ...WRITE, keys: 'only_tighter' },
   refusals: refuse({
     ...COMMON,
     'trade.recurring_not_found': 'NOT_FOUND',
@@ -296,7 +298,7 @@ export const RECURRING_RESUME = defineProcedure({
   name: 'trade.bots.recurring.resume',
   kind: 'mutation',
   path: 'bots.recurring.resume',
-  access: WRITE,
+  access: OWN_HAND,
   refusals: refuse({
     ...COMMON,
     'trade.recurring_not_found': 'NOT_FOUND',

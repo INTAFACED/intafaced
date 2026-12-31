@@ -233,11 +233,14 @@ impl Order {
             _ => "reserved",
         };
         super::in_tx(d.store(), |tx| {
-            tx.execute(
-                "UPDATE bank.bank_orders SET stage=$2,retry_ms=$3,left_ms=COALESCE(left_ms,$4),arrived_ms=COALESCE(arrived_ms,$5) WHERE id=$1::text::uuid",
-                &[&self.id, &stage, &retry,&self.left,&self.arrived],
+            let changed=tx.execute(
+                "UPDATE bank.bank_orders SET stage=$2,retry_ms=$3,left_ms=COALESCE(left_ms,$4),arrived_ms=COALESCE(arrived_ms,$5) WHERE id=$1::text::uuid AND stage=$6",
+                &[&self.id, &stage, &retry,&self.left,&self.arrived,&self.stage],
             )
             .map_err(|e| pg(&e))?;
+            if changed != 1 {
+                return Err(unavailable());
+            }
             if stage == "cancelled" && self.reference.is_some() {
                 tx.execute("UPDATE bank.received_invoices SET cancelled=true WHERE plan=$1::text::uuid AND user_id=$2",&[&self.plan,&self.user]).map_err(|e|pg(&e))?;
             }
@@ -814,7 +817,70 @@ pub(super) fn cancel(
     }
     list(d, user)
 }
+// A saved cancellation can predate the receipt for its reserve.
+// Look only for the exact legs of one order in the lasting journal.
+fn recover_cancelled(d: &Deps<'_>) -> Result<(), Refusal> {
+    let rows = with(d.store(), |c| {
+        c.query("SELECT o.id::text,o.plan::text,p.user_id,p.debit
+        FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
+        JOIN bank.dated_bills b ON b.id=o.id AND b.sent_at IS NULL
+        JOIN bank.partner_moves r ON r.key='dated-bill:'||o.id::text||':reserve'
+        WHERE o.stage='cancelled' AND NOT EXISTS (
+            SELECT 1 FROM bank.partner_moves m WHERE m.key IN ('dated-bill:'||o.id::text||':pay','dated-bill:'||o.id::text||':cancel'))
+        ORDER BY o.retry_ms,o.id LIMIT 16",&[]).map_err(|e|pg(&e))
+    })?;
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let partner = d.t.partner.partner.as_ref().ok_or_else(unavailable)?;
+    partner.refresh()?;
+    for row in rows {
+        let id: &str = row.get(0);
+        let plan: &str = row.get(1);
+        let user: &str = row.get(2);
+        let amount = Amount::from_scaled(i128::from(row.get::<_, i64>(3)) * CENT);
+        let observed = d.t.custody.observe(user);
+        let custody = d.t.custody.observed(&observed);
+        let result = with_lock(d.store(), "bank-pay", plan, || {
+            let held = custody.bank_for(user).ok_or_else(unavailable)?;
+            partner.lock().sure()?;
+            let key = |leg: &str| format!("dated-bill:{id}:{leg}");
+            let reserve = held.move_by_key(&key("reserve")).ok_or_else(unavailable)?;
+            if held.move_by_key(&key("pay")).is_some() || held.move_by_key(&key("cancel")).is_some()
+            {
+                return Ok(());
+            }
+            let main = AccountRef::main(user, "USDC");
+            if reserve.from != main
+                || reserve.amount != amount
+                || reserve.to.user_id != user
+                || reserve.to.asset_id != "USDC"
+                || crate::partner::door::set_aside_for(&reserve.to) != Some(id)
+            {
+                return Err(invalid());
+            }
+            held.move_(
+                &MoveRequest {
+                    key: key("cancel"),
+                    from: reserve.to,
+                    to: main,
+                    amount,
+                    payees: None,
+                },
+                d.now(),
+            )?;
+            Ok(())
+        });
+        if result.is_err() {
+            with(d.store(), |c| {
+                c.execute("UPDATE bank.bank_orders SET retry_ms=$2 WHERE id=$1::text::uuid AND stage='cancelled'",&[&id,&d.now().0]).map_err(|e|pg(&e))
+            })?;
+        }
+    }
+    Ok(())
+}
 pub(crate) fn run(bank: Option<&Bank>, d: &Deps<'_>) -> Result<(), Refusal> {
+    let recovered = recover_cancelled(d);
     let now = d.now().0;
     let rows = with(d.store(), |c| {
         c.query(&format!("SELECT p.id::text,p.user_id,o.occurrence::int8 FROM bank.bank_orders o JOIN bank.bank_plans p ON o.plan=p.id WHERE {ACTIVE} AND o.retry_ms<=$1
@@ -839,5 +905,5 @@ pub(crate) fn run(bank: Option<&Bank>, d: &Deps<'_>) -> Result<(), Refusal> {
     }
     // Give this month's payment first use of any money that just arrived.
     // A concurrent timer must also wait while that payment still needs it.
-    super::monthly::advance(d)
+    super::monthly::advance(d).and(recovered)
 }

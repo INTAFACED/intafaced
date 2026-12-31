@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { EDGE_PRINCIPAL_HEADER, EDGE_SIGNATURE_HEADER } from '@intafaced/contracts/edge';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { VenueWireError, decodeVenueWire, encodeVenueWire, type VenueSignature } from '@intafaced/venue-contracts';
-import { privateRead, privateWrite } from '../../route-inventory.js';
+import { letsKeys, privateRead, privateWrite } from '../../route-inventory.js';
 import { agentAccountReply } from '../../venue/agent-account-rest.js';
 import { UserVenueDoorError } from '../../venue/user-venue-door.js';
 import { venueRefusalReply, type UserVenueRestDeps } from '../../venue/user-venue-rest.js';
@@ -107,7 +107,7 @@ export function attachLiveRunRoutes(
     return answer(reply, async (r) => r.get(principal, req.params.id));
   });
 
-  app.post<Run>(`${LIVE_RUNS_PATH}/:id/submit`, privateWrite, async (req, reply) => {
+  app.post<Run>(`${LIVE_RUNS_PATH}/:id/submit`, letsKeys('trades', privateWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, async (r) => {
@@ -116,13 +116,13 @@ export function attachLiveRunRoutes(
     });
   });
 
-  app.post<Run>(`${LIVE_RUNS_PATH}/:id/stop`, privateWrite, async (req, reply) => {
+  app.post<Run>(`${LIVE_RUNS_PATH}/:id/stop`, letsKeys('stops', privateWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, async (r) => r.stop(principal, req.params.id, body(req)));
   });
 
-  app.post<Run>(`${LIVE_RUNS_PATH}/:id/liquidate`, privateWrite, async (req, reply) => {
+  app.post<Run>(`${LIVE_RUNS_PATH}/:id/liquidate`, letsKeys('stops', privateWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, async (r) => r.liquidate(principal, req.params.id, body(req)));

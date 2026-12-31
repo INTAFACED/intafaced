@@ -31,6 +31,8 @@ export interface Followed {
   readonly keys: readonly Address[];
   /** The key that owns it and that they showed for this very account, so it is theirs. Null: they never said so, or another key owns it by now. */
   readonly own: Address | null;
+  /** How often it was theirs and then wasn't any more. */
+  readonly ownEnded: number;
 }
 
 export interface FollowStore {
@@ -478,8 +480,9 @@ export class ProtectedAccountWarnings {
     const followed = (await this.deps.store.of(at.userId)).find((one) => one.chainId === at.chainId && one.account === at.account);
     if (!followed || this.deps.own === null || followed.own === owner) return;
     const from = new Date(Date.now() + OWN_AFTER_HOURS * HOUR * 1000).toISOString();
-    // A key that comes back after another one is a new word: under the old name nobody would hear it.
-    await this.say(at, `own:${owner.toLowerCase()}:${followed.createdAt.getTime()}:${claims}`, { warning: 'own_account', from });
+    // A key that comes back after another one, or after they said that it isn't theirs, is a new word: under the old name nobody would hear it.
+    const { createdAt, ownEnded } = followed;
+    await this.say(at, `own:${owner.toLowerCase()}:${createdAt.getTime()}:${claims}:${ownEnded}`, { warning: 'own_account', from });
     await this.deps.own.note(at, owner);
   }
 

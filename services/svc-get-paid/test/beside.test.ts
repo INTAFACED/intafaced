@@ -317,10 +317,12 @@ it('the wallet of an account pays from the account alone, and what it had signed
   expect((await w.read(sam, id)).state).toBe('ends');
 });
 
-const limit = async (who: Human, day: string) => {
+/** What somebody says about all that they pay. */
+const says = async (who: Human, what: 'off' | 'on' | 'day', body: object = {}) => {
   const headers = { ...w.door.says(who.key), 'content-type': 'application/json' };
-  expect((await fetch(`${money.url}/v1/day`, { method: 'POST', headers, body: JSON.stringify({ day }) })).status).toBe(200);
+  expect((await fetch(`${money.url}/v1/${what}`, { method: 'POST', headers, body: JSON.stringify(body) })).status).toBe(200);
 };
+const limit = (who: Human, day: string) => says(who, 'day', { day });
 // Catches: a shop that can't give money back because its owner reached the limit on what they pay, and a refund that uses that limit up.
 it('what goes back to a buyer needs no room in the limit of whoever sold it, with an account or without', async () => {
   const maya = await w.person('maya', 10);
@@ -405,22 +407,59 @@ it('what was signed before svc-money was there is told to it first', async () =>
 it('what somebody said about their wallet holds for a purchase as well, and the no says which it was', async () => {
   const maya = await w.person('maya');
   const joe = await w.person('joe', 100);
-  const say = async (what: 'off' | 'on' | 'day', body: object = {}) => {
-    const headers = { ...w.door.says(joe.key), 'content-type': 'application/json' };
-    const answer = await fetch(`${money.url}/v1/${what}`, { method: 'POST', headers, body: JSON.stringify(body) });
-    expect(answer.status).toBe(200);
-  };
-  await say('day', { day: '30' });
+  await limit(joe, '30');
   expect(await friend(joe, '20')).toMatchObject({ ok: true });
   const dear = await opened(joe, (await w.offer(maya, { amount: '10.000001' })).code);
   expect(await w.no(joe, call.BUY_SIGN, await signs(joe, dear))).toBe('409 get_paid.over_day');
   const fits = await signs(joe, await opened(joe, (await w.offer(maya, { amount: '10' })).code));
-  await say('off');
+  await says(joe, 'off');
   expect(await w.no(joe, call.BUY_SIGN, fits)).toBe('409 get_paid.wallet_off');
   expect(await w.balance(maya)).toBe(0n);
-  await say('on');
+  await says(joe, 'on');
   await w.ok(joe, call.BUY_SIGN, fits);
   await w.until('it to arrive', joe, fits.params.id, (p) => p.state === 'on');
   expect(await w.balance(maya)).toBe(usd(10));
   expect(asked).toBeGreaterThan(0);
+});
+
+// Catches: a seller who began to give all of it back, thought better of it, and can't give back some of it for a day.
+it('one to give back that nobody signed keeps its room, and another beside it goes as far as the day allows', async () => {
+  const [maya, sam] = [await w.person('maya'), await w.stranger(30)];
+  const offer = await w.offer(maya, { amount: '30' });
+  const payment = (await w.until('it to arrive', sam, await w.buy(sam, offer.code), (p) => p.state === 'on')).payments[0]?.id ?? '';
+  await w.chain.finish();
+  await limit(maya, '5');
+  const opens = async (amount: string) => {
+    const id = randomUUID();
+    return { id, ...(await w.ok(maya, call.BACKS_CREATE, { params: { id: payment }, body: { id, amount, left: '30' } })) };
+  };
+  await opens('30');
+  const [some, less] = [await opens('10'), await opens('4')];
+  expect(await w.no(maya, call.BACK_SIGN, await signs(maya, some))).toBe('409 get_paid.over_day');
+  await w.ok(maya, call.BACK_SIGN, await signs(maya, less));
+  await until('the smaller one to be back', () => w.balance(sam), { good: (has) => has === usd(4) });
+  expect([await friend(maya, '1.000001'), (await friend(maya, '1')).ok]).toEqual([{ ok: false, code: 'money.over_day' }, true]);
+});
+
+// Catches: a refund that was signed before its seller stopped payments, and that goes by itself once they pay again.
+it('what goes back and was signed before they stopped payments never goes later, and is given back anew', async () => {
+  const [maya, sam] = [await w.person('maya'), await w.stranger(10)];
+  const offer = await w.offer(maya, { amount: '10' });
+  const payment = (await w.until('it to arrive', sam, await w.buy(sam, offer.code), (p) => p.state === 'on')).payments[0]?.id ?? '';
+  const asks = () => ({ params: { id: payment }, body: { id: randomUUID(), amount: '10', left: '10' } });
+  const first = asks();
+  const { toSign } = await w.ok(maya, call.BACKS_CREATE, first);
+  await w.ok(maya, call.BACK_SIGN, await signs(maya, { id: first.body.id, toSign }));
+  await says(maya, 'off');
+  await says(maya, 'on');
+  await w.chain.finish();
+  await until('it to be given up', () => w.ok(maya, call.BACKS_CREATE, first), { good: ({ back }) => back.state === 'stopped' });
+  await w.rounds(3);
+  expect(await w.balance(sam)).toBe(0n);
+  const { needs } = await w.ok(maya, call.MORNING_READ);
+  expect(needs).toEqual([expect.objectContaining({ what: 'back', payment, words: expect.stringContaining('you had stopped payments') })]);
+  const anew = asks();
+  const again = await w.ok(maya, call.BACKS_CREATE, anew);
+  await w.ok(maya, call.BACK_SIGN, await signs(maya, { id: anew.body.id, toSign: again.toSign }));
+  await until('it to be back', () => w.balance(sam), { good: (has) => has === usd(10) });
 });

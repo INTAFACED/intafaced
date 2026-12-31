@@ -68,6 +68,17 @@ pub enum Unwritten {
 pub trait Journal: Send + std::fmt::Debug {
     /// All of them or none. The first gets the number `next`.
     fn write(&mut self, next: i64, entries: &[Entry]) -> Result<(), Unwritten>;
+    fn day_store(&self) -> Option<&Pool> {
+        None
+    }
+    fn write_claimed(
+        &mut self,
+        next: i64,
+        entries: &[Entry],
+        _claims: &std::collections::HashMap<String, i64>,
+    ) -> Result<(), Unwritten> {
+        self.write(next, entries)
+    }
     /// Every row from this number on, in order.
     fn from(&mut self, next: i64) -> Result<Vec<Entry>, String>;
 }
@@ -217,6 +228,17 @@ const COLUMNS: usize = 12;
 
 impl Journal for Postgres {
     fn write(&mut self, next: i64, entries: &[Entry]) -> Result<(), Unwritten> {
+        self.write_claimed(next, entries, &std::collections::HashMap::new())
+    }
+    fn day_store(&self) -> Option<&Pool> {
+        Some(&self.0)
+    }
+    fn write_claimed(
+        &mut self,
+        next: i64,
+        entries: &[Entry],
+        claims: &std::collections::HashMap<String, i64>,
+    ) -> Result<(), Unwritten> {
         let mut values: Vec<Box<dyn ToSql + Sync>> = Vec::new();
         let mut rows: Vec<String> = Vec::new();
         for (seq, e) in (next..).zip(entries) {
@@ -259,8 +281,39 @@ impl Journal for Postgres {
         let given: Vec<&(dyn ToSql + Sync)> = values.iter().map(AsRef::as_ref).collect();
         let mut conn = self.0.get().map_err(|_| Unwritten::No)?;
         let client = conn.client().map_err(|_| Unwritten::No)?;
-        // One statement is one transaction: all rows or none.
-        client.execute(&sql, &given).map(|_| ()).map_err(|e| {
+        // The payment worker and this journal use separate sessions. The
+        // order must still be open when the reserve commits. A shared row
+        // lock also permits the owner's retry transaction to hold its own
+        // reading of the order. Both exclude cancellation until commit.
+        let guarded = entries.iter().filter_map(|e| {
+            e.made
+                .key
+                .strip_prefix("dated-bill:")?
+                .strip_suffix(":reserve")
+        });
+        let mut tx = client.transaction().map_err(|_| Unwritten::No)?;
+        for id in guarded {
+            if let Some(row) = tx
+                .query_opt(
+                    "SELECT stage FROM bank.bank_orders WHERE id::text=$1 FOR SHARE NOWAIT",
+                    &[&id],
+                )
+                .map_err(|_| Unwritten::No)?
+                && !matches!(row.get::<_, &str>(0), "waiting" | "reserved")
+            {
+                return Err(Unwritten::No);
+            }
+        }
+        for e in entries {
+            if let Some(attempt) = claims.get(&e.made.key) {
+                let n=tx.execute("DELETE FROM bank.daily_attempts WHERE key=$1 AND attempt=$2 AND NOT returning_amount",
+                &[&e.made.key,attempt]).map_err(|_|Unwritten::No)?;
+                if n != 1 {
+                    return Err(Unwritten::No);
+                }
+            }
+        }
+        tx.execute(&sql, &given).map_err(|e| {
             if e.code() == Some(&SqlState::UNIQUE_VIOLATION) {
                 Unwritten::Behind
             } else if e.as_db_error().is_some() {
@@ -268,7 +321,8 @@ impl Journal for Postgres {
             } else {
                 Unwritten::Unsure
             }
-        })
+        })?;
+        tx.commit().map_err(|_| Unwritten::Unsure)
     }
 
     fn from(&mut self, next: i64) -> Result<Vec<Entry>, String> {
