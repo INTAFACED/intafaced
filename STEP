@@ -1,0 +1,4 @@
+const txt=async(p,sel='body')=>(await p.locator(sel).innerText()).replace(/\s+/g,' ');
+print('KEYS',Object.keys(user));print('OUT',JSON.stringify(await t.out(500)).slice(0,200));
+await page.goto('/my/limits');await page.waitForTimeout(5000);print('LIMITS',(await txt(page)).slice(60,900));
+print('PRESS',(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,600));print(await t.snap('limits'));
