@@ -127,6 +127,8 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusa
         assert_stop_open(d.store(), PARTNER_ID, kind)?;
         assert_posting_enabled(d.t.custody.freeze, d.store(), kind, true)?;
         let mut state = partner.lock();
+        // An unread book could hold this very step already. Then nothing is decided, and the next notice finishes it.
+        state.sure()?;
         let amount = cents(units);
         if step == CardStep::Hold && state.book.by_key(&key).is_none() {
             let body: String = row.get(5);

@@ -126,9 +126,12 @@ pub fn standing(
         let mut aside = Ok(Amount::ZERO);
         let mut saved = Json::Null;
         // Card operations acquire the card book before the funds. Never invert that order.
-        let holds = cards
+        let mut holds = cards
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        holds.adopt(Some(partner), None);
+        // A book that isn't read yet shows nothing, and whoever keeps this answer would keep that nothing.
+        partner.lock().sure()?;
         let read = rail.arriving(user_id, || {
             let state = partner.lock();
             leaving = before

@@ -330,7 +330,56 @@ impl PayInRail {
         }
     }
 
+    /// What an earlier process took in counts as seen, and the look at the chain goes on for these people where it ended: a payment that
+    /// arrived while no bank ran is found, and one that was credited keeps its name, so it is never credited again.
+    fn go_on(&self, partner: &TestPartner) -> Result<(), String> {
+        let mut state = partner.lock();
+        state
+            .sure()
+            .map_err(|_| "the TEST partner's book isn't read yet".to_owned())?;
+        let arrived = std::mem::take(&mut state.arrived);
+        drop(state);
+        let ours = format!("bank.pay-in:usdc:{}:", self.chain_id);
+        let mut last: HashMap<String, u64> = HashMap::new();
+        for (m, from, block) in arrived {
+            let Some((tx_hash, log_index)) = m
+                .key
+                .strip_prefix(&ours)
+                .and_then(|rest| rest.rsplit_once(':'))
+                .and_then(|(tx, at)| Some((tx.to_owned(), at.parse().ok()?)))
+            else {
+                continue;
+            };
+            let k = Kept {
+                key: m.key.clone(),
+                user_id: m.to.user_id.clone(),
+                tx_hash,
+                log_index,
+                amount: m.amount,
+                from,
+                block,
+                seen_at: m.moved_at,
+                available_at: Some(m.moved_at),
+                move_id: Some(m.id),
+            };
+            let at = last.entry(k.user_id.clone()).or_insert(block);
+            *at = block.max(*at);
+            let mut w = self.watch();
+            if w.at.contains_key(&k.key) || w.kept.len() >= MAX_CREDITS {
+                continue;
+            }
+            let at = w.kept.len();
+            w.at.insert(k.key.clone(), at);
+            w.kept.push(k);
+        }
+        for (user, block) in last {
+            self.resume(&user, block);
+        }
+        Ok(())
+    }
+
     fn poll_inner(&self, partner: &TestPartner, now: impl Fn() -> Instant) -> Result<(), String> {
+        self.go_on(partner)?;
         let head_json = self.rpc("eth_blockNumber", Json::Array(Vec::new()))?;
         let head_text = match &head_json {
             Json::String(s) => s.clone(),
@@ -450,10 +499,11 @@ impl PayInRail {
             if head.saturating_sub(k.block).saturating_add(1) < CONFIRMATIONS {
                 continue;
             }
-            if let Ok(m) = partner.lock().receive(
+            if let Ok(m) = partner.lock().receive_from(
                 &AccountRef::main(&k.user_id, ASSET),
                 &k.key,
                 k.amount,
+                Some((&k.from, k.block)),
                 now(),
             ) {
                 k.move_id = Some(m.id);
@@ -537,5 +587,81 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// A chain with three payments to one person, the last of which came while no bank ran.
+    struct Chain(std::sync::Arc<Mutex<u64>>);
+    impl Fetch for Chain {
+        fn fetch(
+            &self,
+            req: &HttpRequest,
+        ) -> Result<service_kit::http::HttpResponse, service_kit::http::FetchError> {
+            let head = *self.0.lock().unwrap();
+            let body = req.body.clone().unwrap();
+            let result = if body.contains("eth_blockNumber") {
+                format!("\"0x{head:x}\"")
+            } else {
+                let from = body.split("\"fromBlock\":\"0x").nth(1).unwrap();
+                let from = u64::from_str_radix(from.split('"').next().unwrap(), 16).unwrap();
+                let rows: Vec<String> = [10_u64, 20, 30]
+                    .iter()
+                    .filter(|b| **b >= from && **b <= head)
+                    .map(|b| {
+                        format!(
+                            r#"{{"topics":["0x0","0x{0}{1}","0x{0}{2}"],"data":"0xf4240","logIndex":"0x0","blockNumber":"0x{b:x}","transactionHash":"0x{b:064x}"}}"#,
+                            "0".repeat(24),
+                            "a".repeat(40),
+                            &address("ada")[2..]
+                        )
+                    })
+                    .collect();
+                format!("[{}]", rows.join(","))
+            };
+            Ok(service_kit::http::HttpResponse {
+                status: 200,
+                body: format!(r#"{{"result":{result}}}"#),
+            })
+        }
+    }
+
+    #[test]
+    fn a_payment_that_came_while_the_bank_was_away_is_credited_and_an_old_one_never_again() {
+        let paper = crate::partner::journal::Paper::default();
+        let head = std::sync::Arc::new(Mutex::new(5));
+        let start = || {
+            let rail = for_stack(
+                true,
+                Some("http://127.0.0.1:8545"),
+                Some("31337"),
+                Some("0x00000000000000000000000000000000000000aa"),
+                Box::new(Chain(head.clone())),
+            )
+            .unwrap()
+            .unwrap();
+            let partner = TestPartner::new()
+                .unwrap()
+                .with_journal(Box::new(paper.clone()));
+            (rail, partner)
+        };
+        let has = |p: &TestPartner| format_amount(p.lock().card_available("ada", ASSET).unwrap());
+        let now = || Instant(1_700_000_000_000);
+        {
+            let (rail, partner) = start();
+            rail.route("ada");
+            rail.poll(&partner, now).unwrap();
+            *head.lock().unwrap() = 26;
+            rail.poll(&partner, now).unwrap();
+            assert_eq!(has(&partner), "2");
+        }
+        *head.lock().unwrap() = 40;
+        let (rail, partner) = start();
+        for _ in 0..3 {
+            rail.poll(&partner, now).unwrap();
+        }
+        assert_eq!(has(&partner), "3");
+        let (seen, _) = rail.credits("ada");
+        assert_eq!(seen.len(), 3);
+        assert!(seen.iter().all(|k| k.available_at.is_some()));
+        assert_eq!(start().1.lock().book.moves_held(), 3);
     }
 }
