@@ -21,7 +21,6 @@ async function once(api: ApiClient, make: ReturnType<typeof walletMaker>, made: 
   const now = await embedded.status();
   if (!now.ok) return mayHaveHappened(now) ? 'again' : 'over';
   if (now.data.second) choose?.();
-  if (!now.data.provider?.noPasskey) return 'over';
   let { wallet, provider } = now.data;
   if (!wallet) {
     const answer = await make(embedded);
