@@ -1,8 +1,7 @@
 const t = globalThis.mine, p = t.page, out = [], t0 = Date.now();
-const say = async (name, n = 420) => { await t.snap(name); out.push(Math.round((Date.now() - t0) / 1000) + 's ' + name + ': ' + (await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(-n)); };
-const hold = async (words) => { const h = p.getByRole('button', { name: words }).last(); await h.waitFor({ timeout: 15000 }); await p.waitForTimeout(700); const b = await h.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await p.waitForTimeout(2300); await p.mouse.up(); };
-await p.getByRole('button', { name: 'Close' }).last().click(); await p.waitForTimeout(1500);
-await t.snap('6-back'); out.push('top: ' + (await p.locator('main.rm').last().innerText()).replace(/\n+/g, ' | ').slice(0, 260));
-await p.getByPlaceholder('Name, address or link').fill(globalThis.her + ' 40 dinner'); await p.waitForTimeout(1500); await t.snap('7-typed');
-await p.getByRole('button', { name: new RegExp('^Pay @' + globalThis.her) }).first().click(); await p.waitForTimeout(3500); await say('8-form', 500);
+const say = async (name, n = 420, who = t) => { await who.snap(name); out.push(Math.round((Date.now() - t0) / 1000) + 's ' + name + ': ' + (await who.page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(-n)); };
+await p.getByRole('button', { name: 'Review', exact: true }).last().click(); await p.waitForTimeout(3000); await say('9-review', 420);
+const h = p.getByRole('button', { name: /^Hold to pay/ }).last(); await h.waitFor({ timeout: 15000 }); const b = await h.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await p.waitForTimeout(2300); await p.mouse.up();
+await p.waitForTimeout(3000); await say('10-sent', 380); await p.waitForTimeout(16000); await say('11-receipt', 420);
+const s = globalThis.second; await s.go('/my/pay'); await s.page.waitForTimeout(6000); await s.snap('12-hers'); out.push('hers: ' + (await s.page.locator('main.rm').last().innerText()).replace(/\n+/g, ' | ').slice(0, 420));
 return out.join('\n');
