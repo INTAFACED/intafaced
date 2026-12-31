@@ -40,7 +40,11 @@ export const closedOf = (fills: readonly RealFill[]): AccountClosedTrade[] =>
   wholeOf(fills).map(({ symbol, side, result, filledAt }) => ({ symbol, side, result, filledAt }));
 
 /** The same trades with their prices and fees. What holding them cost isn't in a fill, so it isn't known here. */
-export function wholeOf(fills: readonly RealFill[]): WholeTrade[] {
+export const wholeOf = (fills: readonly RealFill[]): WholeTrade[] => tripsOf(fills).closed;
+
+/** `cut`: how many ended and can't be told whole. `open`: how many this list leaves open. */
+export function tripsOf(fills: readonly RealFill[]): { readonly closed: WholeTrade[]; readonly cut: number; readonly open: number } {
+  let cut = 0;
   const open = new Map<string, Trip>();
   const closed: WholeTrade[] = [];
   const begin = (coin: string, atMs: number, from: Pick<Trip, 'held' | 'made' | 'whole'>): Trip => {
@@ -85,7 +89,8 @@ export function wholeOf(fills: readonly RealFill[]): WholeTrade[] {
     trip.held = after;
     if (after !== ZERO && !turns) continue;
     open.delete(coin);
-    if (trip.whole)
+    if (!trip.whole) cut += 1;
+    else
       closed.push({
         symbol: symbolOf(coin),
         side: trip.side,
@@ -104,7 +109,7 @@ export function wholeOf(fills: readonly RealFill[]): WholeTrade[] {
     // What was paid for the other half belongs to the trade that begins with it.
     if (turns) took(begin(coin, atMs, { held: after, made: own - fee, whole: dollars }).opened, abs(after), price);
   }
-  return closed;
+  return { closed, cut, open: open.size };
 }
 
 /** From here on the exchange's list of a trade's funding is asked for: older hours are summed up to a day, and such a row stands at the day's beginning. */
