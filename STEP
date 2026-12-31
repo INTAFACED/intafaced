@@ -1,3 +1,3 @@
 try{
-print('balance',await t.words(t));if(!t.cashOut){if(t.cashOut)throw Error('Already asked');t.cashOut=Date.now();await t.out(1000);t.left=Date.now();print('to wallet',await t.cash(t))}
+t.dimension=async target=>target.page.locator('.cash-day:visible').first().evaluate(el=>{let rect=el.getBoundingClientRect();return [rect.x,rect.y,rect.width,rect.height,el.clientWidth,el.scrollWidth,el.clientHeight,el.scrollHeight,window.innerWidth,window.innerHeight].map(Math.round)});if(!t.mobile)t.mobile=await home('phone');print(await t.words(t),await t.dimension(t));print(await t.cash(t.mobile),await t.dimension(t.mobile));await Promise.all([t.picture(t,"both"),t.picture(t.mobile,"both")]);
 }catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
