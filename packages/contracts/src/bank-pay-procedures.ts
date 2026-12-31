@@ -129,7 +129,7 @@ export const BANK_PAY_SCHEDULE = defineProcedure({
       .string()
       .regex(/^[1-9]\d{0,12}$/)
       .optional(),
-    firstMs: z.string().regex(/^[1-9]\d{0,12}$/),
+    firstMs: z.string().regex(/^(?:now|[1-9]\d{0,12})$/),
   }),
   output: order,
   samples: [
