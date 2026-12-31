@@ -4,7 +4,6 @@ import type {
   ProtocolEmbeddedWalletProvider,
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import { madeWalletSendsOn } from '@intafaced/contracts/made-wallet-networks';
-import { base64url } from '../../session/plain';
 import { visitNow } from './leaving';
 import { LOST, NOT_THERE } from './nothing-sent';
 import type { ownerSigner, OwnerSignerDeps } from './owner-signer';
@@ -118,54 +117,6 @@ export interface EmbeddedWalletClient {
   read(method: ChainReadMethod, params: unknown[], chainId: number): Promise<unknown>;
 }
 
-export const WEBAUTHN_TIMEOUT_MS = 60_000;
-
-const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
-type Transport = NonNullable<EmbeddedWalletPasskey['registration']>['transports'][number];
-const TRANSPORTS: readonly string[] = ['ble', 'internal', 'nfc', 'usb', 'hybrid', 'smart-card'] satisfies readonly Transport[];
-const isTransport = (t: string): t is Transport => TRANSPORTS.includes(t);
-export const passkeysWork = () =>
-  typeof window !== 'undefined' && window.isSecureContext && !!window.PublicKeyCredential && !!navigator.credentials;
-
-export async function createWalletPasskey(): Promise<ClientResult<EmbeddedWalletPasskey>> {
-  if (!passkeysWork()) return { ok: false, failure: 'unsupported' };
-  try {
-    const challenge = random(32);
-    const credential = await navigator.credentials.create({
-      publicKey: {
-        rp: { name: 'INTAFACED wallet' },
-        user: { id: random(16), name: 'wallet', displayName: 'Your wallet' },
-        challenge,
-        pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
-        attestation: 'none',
-        timeout: WEBAUTHN_TIMEOUT_MS,
-      },
-    });
-    if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAttestationResponse))
-      return { ok: false, failure: 'passkey' };
-    const publicKey = credential.response.getPublicKey();
-    if (!publicKey || credential.response.getPublicKeyAlgorithm() !== -7) return { ok: false, failure: 'unsupported' };
-    const transports = (credential.response.getTransports?.() ?? []).filter(isTransport);
-    return {
-      ok: true,
-      data: {
-        credentialId: base64url(credential.rawId),
-        publicKey: base64url(publicKey),
-        algorithm: -7,
-        registration: {
-          challenge: base64url(challenge.buffer),
-          clientDataJson: base64url(credential.response.clientDataJSON),
-          attestationObject: base64url(credential.response.attestationObject),
-          transports,
-        },
-      },
-    };
-  } catch {
-    return { ok: false, failure: 'passkey' };
-  }
-}
-
 export interface WalletAssertion {
   credentialId: string;
   clientDataJSON: string;
@@ -228,17 +179,23 @@ function asksOf({
 }
 
 export function ownerProviderClient(
-  deps: OwnerSignerDeps & { create?: typeof createWalletPasskey; loadViem?: () => Promise<Viem> } = {},
+  deps: OwnerSignerDeps & { create?: EmbeddedWalletClient['createPasskey']; loadViem?: () => Promise<Viem> } = {},
 ): EmbeddedWalletClient {
   const unsupported = async () => ({ ok: false as const, failure: 'unsupported' as const });
   const loadViem = deps.loadViem ? once(deps.loadViem) : defaultLoadViem;
-  // It is there before anybody can press.
-  if (deps.wallet) void Promise.all([loadViem(), loadSigner()]).catch(() => {});
+  // It is there before anybody can press: some browsers ask for a passkey only right after that.
+  void Promise.all([loadSigner(), deps.wallet && loadViem()]).catch(() => {});
 
   return {
     // Without somebody to read the network and hand it in, every transaction is turned away.
     ...(deps.door && deps.read ? {} : { signsOnly: true as const }),
-    createPasskey: deps.create ?? createWalletPasskey,
+    createPasskey:
+      deps.create ??
+      (() =>
+        loadSigner().then(
+          ({ createWalletPasskey }) => createWalletPasskey(),
+          () => UNLOADED,
+        )),
     ...signsWith(async () => (await loadSigner()).ownerSigner({ ...deps, loadViem })),
     ...asksOf(deps),
     exportKey: unsupported,
@@ -258,7 +215,7 @@ function testClient(deps: {
   void loadTestClient().catch(() => {});
   return {
     ...(deps.door ? {} : { signsOnly: true as const }),
-    createPasskey: createWalletPasskey,
+    createPasskey: async () => (await client().catch(() => null))?.createPasskey() ?? UNLOADED,
     ...signsWith(client),
     ...asksOf(deps),
     exportKey: async (walletId, visit = visitNow()) => (await client().catch(() => null))?.exportKey(walletId, visit) ?? UNLOADED,

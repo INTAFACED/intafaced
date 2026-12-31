@@ -5,7 +5,9 @@ import { base64url } from '../../session/plain';
 import { visitNow } from './leaving';
 import type { WalletDoor } from './owner-transaction';
 import type { ClientFailure, ClientResult, NodeRead, OwnerProviderWallet, SendResult, WalletTransaction } from './provider-client';
-import { assertWalletPasskey } from './wallet-assertion';
+import { assertWalletPasskey } from './wallet-passkey';
+
+export { createWalletPasskey } from './wallet-passkey';
 
 type Viem = typeof import('./provider-client-viem');
 

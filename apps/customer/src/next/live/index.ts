@@ -69,6 +69,7 @@ import { createLasts, type Counted } from './lasts';
 import { createLines, createSoldLine, createStopSold, EMPTY_NOTICE_MEMORY, type NoticeMemory } from './lines';
 import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
+import { ownWallet } from './door/own-wallet';
 import { withFailed } from './moves/owned';
 import { became, next as nextFrom, nodeFor, pay as payFrom, paysItself, waits as waitsFrom } from './moves/sending/pay';
 import { createMoves } from './moves';
@@ -959,14 +960,6 @@ const setting = perKey((id: MarketId) =>
 /** The exchange says it of itself. Somebody without an account may only read its public list, which says it too. */
 const practice = (): boolean => access.status()?.venue.practice ?? market.prices.read() === 'real';
 const madeOne = () => reloadVenueReads(`next-made-wallet:${userId.read()}`);
-/** Only somebody new needs what makes it, so nobody else loads that. When it can't be loaded the page goes on without it, and offers to make one. */
-const ownWallet = (choose?: () => void): Promise<void> => {
-  const now = api.read();
-  return import('./door/own-wallet').then(
-    (part) => part.ownWallet(now, madeOne, choose),
-    () => undefined,
-  );
-};
 const settings = createSettings();
 const person = later(() =>
   import('./you').then(({ createPerson }) =>
@@ -980,7 +973,7 @@ const person = later(() =>
         return now ? map(told(now, 'Your wallet can’t be read right now.'), ({ value }) => value) : LOADING;
       }),
       readAgain: madeOne,
-      settle: ownWallet,
+      settle: () => ownWallet(api.read(), madeOne),
       trading: access,
     }),
   ),
@@ -1219,7 +1212,7 @@ const door = createDoor({
   watch: userId.watch,
   arrive: pageSession.commit,
   look: () => pageSession.retryRestore(),
-  wallet: () => ownWallet(() => pick(true)),
+  wallet: () => ownWallet(api.read(), madeOne, () => pick(true)),
   fromMail: () => takeFromMail(location, (to) => history.replaceState(history.state, '', to)),
 });
 
