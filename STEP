@@ -1,1 +1,0 @@
-await kit.clock('2027-01-14T15:00:00Z').catch(e=>print(no(e))); for(let i=0;i<5;i++){await kit.wait(8000); print(await brief());}
