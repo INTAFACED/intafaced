@@ -1,19 +1,11 @@
 const body = async () => (await page.locator('body').innerText()).split('Desk').slice(1).join('Desk').replace(/\n+/g,' / ');
 const out = [];
-const field = page.getByLabel('How much goes back');
-for (const v of ['30.01','0','abc','30']) {
-  await field.fill(v);
-  await page.waitForTimeout(400);
-  const last = (await page.locator('button:visible').allInnerTexts()).slice(-2)[0];
-  out.push(v + ' -> field ' + await field.inputValue() + ' / button "' + last + '" disabled ' + await page.getByRole('button', { name: last }).isDisabled() + ' / ' + (await body()).split('Give it back')[1]);
-}
-await page.getByRole('button', { name: 'Hold to give back $30' }).click();
-await page.waitForTimeout(5000);
-out.push('AFTER TAP ' + (await body()).slice(0,500));
-await page.getByRole('button', { name: 'Cancel' }).click().catch(()=>out.push('no cancel'));
-await page.waitForTimeout(800);
-await page.getByRole('button', { name: '← Get paid' }).click();
-await page.waitForTimeout(2000);
-await t.snap('list2-laptop');
-out.push('LIST ' + (await body()).slice(0,1100));
+await page.getByRole('button', { name: /@kaya_34/ }).first().click();
+await page.waitForTimeout(1500);
+out.push('RECEIPT ' + (await body()).slice(0,500));
+await page.getByRole('button', { name: 'Move to trading' }).click({ timeout: 8000 }).catch(()=>out.push('NO MOVE BUTTON'));
+await page.waitForTimeout(3000);
+await t.snap('totrading-laptop');
+out.push('REVIEW ' + (await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(-1400));
+out.push('BTN ' + (await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' | '));
 return out.join('\n');
