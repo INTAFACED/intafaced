@@ -47,7 +47,8 @@
  * once the new version answers: nothing is lost, and nothing is sent twice, because nothing held was ever sent. Whoever hangs up
  * meanwhile is forgotten, and a call that would wait longer than the app does is answered with "not sent" and never sent (#17295). When the switch fails (beta-host.mjs writes `updating` to its status file) or the beta is
  * down, a page load gets a short "updating" page instead of the app, and an open app tab, which
- * reads /__beta/state every 15 s through a script this front adds to the app's page, reloads onto it (#10299). The same
+ * reads /__beta/state every 15 s through a script this front adds to the app's page, reloads onto it (#10299). While it is
+ * only updating, a tab where something is filled in or a sheet is open stays as it is, or an unsent order was gone. The same
  * read names when the viewer's account was last approved or funded (`changed`), and the tab reloads once when that
  * moves and edited fields have left the page, so a tester sees their new level and TEST funds with no sign-out (#11217).
  *
@@ -721,7 +722,7 @@ export const WATCH_SCRIPT =
 ` +
   `const editing=()=>typeof document!=='undefined'&&Array.from(document.querySelectorAll('input,textarea,select,[contenteditable]')).some(el=>edits.has(el));
 ` +
-  `const look=async()=>{try{const s=await(await fetch('${STATE_PATH}',{cache:'no-store'})).json();if(s.hold){clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen&&!editing()){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n` +
+  `const look=async()=>{try{const s=await(await fetch('${STATE_PATH}',{cache:'no-store'})).json();if(s.hold){if(s.hold==='updating'&&(editing()||document.querySelector('[role=dialog]')))return;clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen&&!editing()){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n` +
   `(()=>{if(typeof addEventListener!=='function')return;let sent=0;const report=(kind,message)=>{if(sent>=5)return;sent++;try{navigator.sendBeacon('${BEACON_PATH}',JSON.stringify({kind,message:String(message).slice(0,${WORDS_MAX}),where:location.pathname}))}catch{}};` +
   `addEventListener('error',(e)=>{const f=String(e.filename||'');if(f&&!f.startsWith(location.origin+'/'))return;if(/^ResizeObserver loop /.test(String(e.message)))return;report('error',e.message+(f?' ('+f.split('/').pop()+':'+e.lineno+':'+e.colno+')':''))});` +
   `addEventListener('unhandledrejection',(e)=>{const r=e.reason;report('rejection',r&&r.message!==undefined?(r.name||'Error')+': '+r.message:String(r))})})();\n` +

@@ -403,12 +403,12 @@ test("the front names when the viewer's account changed, and an open tab reloads
     front.close();
   }
 
-  const run = (answers, edits = []) => {
+  const run = (answers, edits = [], sheet = () => null) => {
     let reloads = 0;
     let tick = null;
     let i = 0;
     const sandbox = {
-      document: { querySelectorAll: () => edits },
+      document: { querySelectorAll: () => edits, querySelector: () => sheet() },
       addEventListener: (type, fn) => {
         if (type === 'input') for (const target of edits) fn({ target });
       },
@@ -459,13 +459,36 @@ test("the front names when the viewer's account changed, and an open tab reloads
   const held = run(
     [
       { hold: null, changed: null },
-      { hold: 'updating', changed: null },
+      { hold: 'closed', changed: null },
     ],
     [{ value: 'draft' }],
   );
   await held.settle();
   await held.tick();
   assert.equal(held.reloads(), 1, 'a mandatory hold takes precedence over edits');
+  // A tester's order was filled in, or its review open, and the page went away under it three times in an hour.
+  for (const [edits, open] of [
+    [[{ value: '200' }], null],
+    [[], {}],
+  ]) {
+    let review = open;
+    const order = run(
+      [
+        { hold: null, changed: null },
+        { hold: 'updating', changed: null },
+      ],
+      edits,
+      () => review,
+    );
+    await order.settle();
+    await order.tick();
+    await order.tick();
+    assert.equal(order.reloads(), 0, 'an unsent order stays while the beta updates');
+    edits.length = 0;
+    review = null;
+    await order.tick();
+    assert.equal(order.reloads(), 1, 'once it is put away the tab goes to the updating page');
+  }
   const loadedAfter = run([{ hold: null, changed: '2026-11-28T01:00:00.000Z' }]);
   await loadedAfter.settle();
   await loadedAfter.tick();
