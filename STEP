@@ -1,5 +1,7 @@
-await t.go('/money');
-await page.waitForTimeout(3000);
-await t.snap('money-two');
-print(await page.locator('.because').allInnerTexts());
-const x = (await page.locator('body').innerText()); print(x.slice(x.indexOf('What could') > 0 ? x.indexOf('What could') : 0, x.indexOf('From outside')));
+print(await t.long('SOL', 500, { stop: false, leverage: 5 }).catch(e=>String(e).slice(0,300)));
+print(await t.long('XRP', 300, { limit: 0.4, stop: false, leverage: 3 }).catch(e=>String(e).slice(0,300)));
+await t.go('/money'); await page.waitForTimeout(3000);
+await t.snap('money-four');
+const head = async()=>{ const x=await page.locator('body').innerText(); return x.slice(x.indexOf('Everything you have'), x.indexOf('Coins you can own')); };
+print(await head());
+print('PRESSABLE', await page.locator('.because button, .because li').evaluateAll(a=>a.map(e=>e.tagName+':'+e.className+':'+e.innerText)));
