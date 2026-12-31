@@ -1,2 +1,5 @@
-const o = globalThis.other; await o.snap('g-other-now');
-return { url: o.page.url().replace(/^https?:\/\/[^/]+/,''), text: (await o.page.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).replace(/0x[0-9a-fA-F]{6,}/g,'0x…').slice(0,600), dlg: (await o.page.locator('[role=dialog]').allInnerTexts()).join(' / ').replace(/0x[0-9a-fA-F]{6,}/g,'0x…').slice(0,800) };
+const o = globalThis.other; const p = o.page;
+await p.getByRole('button', { name: 'Close' }).last().click().catch(()=>p.keyboard.press('Escape')); await p.waitForTimeout(1500);
+await p.getByRole('button', { name: 'Pay', exact: true }).first().click();
+await p.waitForTimeout(5000); await o.snap('g-other-pay');
+return { url: p.url().replace(/^https?:\/\/[^/]+/,''), text: (await p.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').slice(0,1200))).replace(/0x[0-9a-fA-F]{6,}/g,'0x…') };
