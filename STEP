@@ -1,3 +1,4 @@
-const p = await open('phone'); p.page.setDefaultTimeout(5000);
-await p.page.getByRole('button', { name: /^Your ETH stop sells nothing now Sell 1/ }).click(); await p.page.waitForTimeout(4000);
-const y = (await p.page.locator('body').innerText()).replace(/\n+/g,' | '); await p.snap('p-old1'); print('PHONE 1:', y.slice(y.lastIndexOf('From your wallet')).slice(0,520));
+page.setDefaultTimeout(5000);
+await page.getByRole('button', { name: 'From your wallet', exact: true }).click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^Sell 1 ETH if it falls/ }).last().click(); await page.waitForTimeout(3000);
+const y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); await t.snap('l-old1'); print('LAPTOP 1:', y.slice(y.lastIndexOf('From your wallet')).slice(0,520));
