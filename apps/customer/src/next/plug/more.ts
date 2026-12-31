@@ -15,6 +15,8 @@ export interface MoreRoom {
   readonly sign: string;
   /** Under which words it stands in "Everything you can do". */
   readonly under: 'trade' | 'pay' | 'keep';
+  /** It runs, and there is nothing in it for this person yet: no list offers it, and its own address still opens it. */
+  readonly closed?: true;
 }
 export interface More {
   /** Those that run now, as the front door says it. Whoever watches it fetches the list, and no room. */
