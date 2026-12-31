@@ -1,8 +1,5 @@
 globalThis.P = print;
 {
-/* What was asked for is done after its wait, each by its own button. */
-const p = O.page; await mine(p); await raise(p,'900'); const t0 = Date.now(); while (Date.now()-t0 < 66000) await p.waitForTimeout(2000);
-globalThis.doIt = async (re, tag) => { await mine(p); const part = k(p).locator('.k-warn > div').filter({ hasText: re }).first(); await part.getByRole('button',{name:'It was me, do it now'}).click(); await p.waitForTimeout(7000); P('DO IT', (await part.innerText()).replace(/\n+/g,' / ').slice(0,500)); await hold(p, part, /^Hold/); await p.waitForTimeout(14000); await mine(p); P('DONE', tag, await say(p,260), 'inside', await usd(safe), 'wallet', await usd(O.address)); await O.snap(tag); };
-await doIt(/900 USDC a day can leave/, 'f2-limit-is-900'); await doIt(/600 USDC go to/, 'f3-the-600-went'); await back(p,'200');
+await mine(O.page); P("NOW", await say(O.page,330), "inside", await usd(safe), "wallet", await usd(O.address));
 
 }
