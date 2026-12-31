@@ -5,16 +5,9 @@ const room = async (pg) => { await pg.goto('https://app.local-test.invalid/uc/ac
   if (!(await pg.getByRole('button',{name:'Send in',exact:true}).count())) { await pg.locator('button:not([inert] *):not([inert])').filter({hasText:/Nothing is protected yet|Protect your money|Protected money|Something waits/}).filter({visible:true}).last().click(); await pg.waitForTimeout(8000); } };
 const words = async (pg) => (await kit.pressable(pg)).slice(0,1100) + ' || ' + (await pg.locator('.k-set:visible').allInnerTexts()).join(' | ').replace(/\n+/g,' / ').slice(0,1300);
 const o = globalThis.o, pg = o.page;
-await live(pg,/^A day out of it/).click(); await pg.waitForTimeout(2000);
-await pg.getByRole('textbox',{name:'How much a day'}).fill('900'); await pg.waitForTimeout(800);
-await live(pg,'Look at it once more').click(); await pg.waitForTimeout(3000);
-await live(pg,/^Hold to/).click({delay:2500}); await pg.waitForTimeout(12000);
-await live(pg,'Close this page').click(); await pg.waitForTimeout(1500);
-if (!(await pg.getByRole('button',{name:'Sign out',exact:true}).filter({visible:true}).count())) { await pg.goto('https://app.local-test.invalid/uc/account'); await pg.waitForTimeout(8000); }
-await live(pg,'Sign out').click(); await pg.waitForTimeout(3000);
-const again = pg.getByRole('button',{name:'Sign out',exact:true}).filter({visible:true}); if (await again.count() && !(await pg.getByRole('button',{name:'Sign in'}).filter({visible:true}).count())) await again.last().click(); await pg.waitForTimeout(6000);
-const out = await pg.getByRole('button',{name:'Sign in'}).filter({visible:true}).count();
-await kit.comeIn(o, o.who); await pg.waitForTimeout(3000);
-await room(pg);
-await o.snap('o-after-signin');
-return 'signedOut=' + out + ' ' + await words(pg);
+await o.snap('o-warning');
+await live(pg,'My main key is on this device').click(); await pg.waitForTimeout(12000);
+await o.snap('o-found');
+const before = await words(pg);
+const stop = pg.getByRole('button',{name:'Stop it'}).filter({visible:true});
+return 'stopButtons=' + await stop.count() + ' ' + before;
