@@ -291,7 +291,8 @@ export function sizeOf(
       if (to === held) return { to, isLimited, isTooSmall: false, isByStops };
     }
   }
-  if (counts.small && to !== ZERO && mul(abs(to - held), middle) < terms.smallestOrder)
+  // A turn is two orders: one out of the old side, and one into the new one, which has to be large enough by itself.
+  if (counts.small && to !== ZERO && mul(isTurn(held, to) ? abs(to) : abs(to - held), middle) < terms.smallestOrder)
     // The trader is on the other side now: what is left of the old one goes, however small the new one would be.
     return { to: isTurn(held, to) ? ZERO : held, isLimited, isTooSmall: true, isByStops };
   return { to, isLimited, isTooSmall: false, isByStops };
