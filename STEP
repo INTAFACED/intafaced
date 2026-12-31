@@ -1,12 +1,12 @@
 const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1000)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 700)); } };
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,700)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 600)); } };
 const d = page.locator('dialog.pd-sheet');
-await tried('spending', async () => { const life = await import('file://' + process.cwd() + '/tooling/life/world.mjs'); const me = globalThis.lifeMe ??= life.person(t, 'they'); await t.go('/money'); await page.reload(); await life.until('a request', async () => me.id, { seconds: 40 }); const id = me.id; await life.tool('/set', { owner: id, custody: 'off' }); await life.until('Spending', async () => (await life.tool('/standing', { owner: id, open: true })).status === 200, { seconds: 40 }); return (await life.tool('/fund', { owner: id, fundId: 'look:first', assetId: 'USDC', amount: '486.40' })).status; });
-const openIt = globalThis.openIt = async () => { await t.go('/home'); await t.go('/money'); await page.waitForTimeout(3500); await page.getByRole('button', { name: 'Pay yourself' }).first().click(); await page.waitForTimeout(1800); };
-await tried('friday', async () => { await openIt(); await d.locator('summary').filter({ hasText: 'my Friday' }).click(); await d.getByLabel('Percent of new wins').fill('50'); await d.getByRole('button', { name: 'Set my Friday' }).click(); await page.waitForTimeout(400); await d.getByRole('button', { name: 'Confirm' }).click(); await page.waitForTimeout(3000); });
-await tried('win', async () => { await page.locator('dialog .x').click(); await kit.price('BTC', 60000); await t.long('BTC', 9000, { stop: false }); await kit.price('BTC', 71400); return await t.close('BTC'); });
-await tried('clock', async () => { await kit.clock('2027-01-01T00:00:03Z'); await page.waitForTimeout(45000); });
-
-
-
+const ph = globalThis.ph ??= await home('phone');
+const p = ph.page;
+await tried('phone room', async () => { await p.goto(kit.PUBLIC + '/money'); await p.waitForTimeout(7000); });
+await tried('review', async () => { await openIt(); await d.getByRole('button', { name: 'Review payday' }).click({ timeout: 40000 }); await page.waitForTimeout(3000); await d.getByRole('button', { name: 'Move to Spending' }).click(); await page.waitForTimeout(1500); await t.snap('w4-moving'); });
+await tried('reopened', async () => { await openIt(); await t.snap('w4-reopened'); return (await d.innerText()).slice(0,300); });
+await tried('phone', async () => { const s = p.locator('.pd-start').first(); await s.scrollIntoViewIfNeeded(); await s.click(); await p.waitForTimeout(2500); await s.scrollIntoViewIfNeeded(); await ph.snap('w4-phone'); return (await p.locator('.pd-pane').first().innerText()).slice(0,300); });
+await tried('landed', async () => { for (let i = 0; i < 30; i++) { if ((await d.innerText()).includes('In Spending now')) break; await page.waitForTimeout(4000); } await t.snap('w4-landed'); await ph.snap('w4-phone-landed'); });
+await tried('wide', async () => { await page.setViewportSize({ width: 5120, height: 1440 }); await page.waitForTimeout(1500); await t.snap('w4-wide-payday'); for (const r of ['your-ai', 'get-paid', 'card', 'pay']) { await page.goto(kit.PUBLIC + '/my/' + r); await page.waitForTimeout(7000); await t.snap('w4-wide-' + r); } });
 return out.join('\n');
