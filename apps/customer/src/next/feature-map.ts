@@ -14,6 +14,8 @@ interface WayIn {
   readonly touches: readonly (string | readonly [string, string])[];
   /** A record that changes one of these gets the list with its answer. */
   readonly with?: readonly string[];
+  /** Words in the services' code that every such place holds. The command looks up which files they are. */
+  readonly found?: readonly [string, string];
 }
 const NEXT = 'apps/customer/src/next';
 
@@ -103,7 +105,14 @@ const states = {
   },
   rule: {
     is: 'A limit the person set for themselves: day loss, pause, count, size.',
-    places: [`${NEXT}/live/rest/rules.ts#createRules`, `${NEXT}/live/rest/met.ts`, 'packages/contracts/src/trade-limit-procedures.ts'],
+    places: [
+      `${NEXT}/live/rest/rules.ts#createRules`,
+      `${NEXT}/live/rest/met.ts`,
+      'packages/contracts/src/trade-limit-procedures.ts',
+      'services/svc-trade/src/venue/user-venue-door.ts#dailyLossAdmits',
+      'services/svc-trade/src/venue/cool-down.ts#CoolDownGuard',
+      'services/svc-trade/src/venue/own-rule-watch.ts#OwnRuleWatch',
+    ],
     never: 'It never keeps somebody from getting out of a trade.',
   },
   result: {
@@ -152,7 +161,26 @@ const LIGHT = [
   'what a page downloads before it stands may not grow: fetch the new part late',
 ] as const;
 
+const LOOKING = [
+  `${NEXT}/live/copy/look-only.ts`,
+  'while somebody looks at a public account, no press pays or trades: it would use their own account off somebody else’s line',
+] as const;
+
 const waysIn = {
+  order: {
+    is: 'What sends, stops or limits an order',
+    with: ['order', 'rule'],
+    touches: [
+      [
+        'services/svc-trade/src/venue/user-venue-door.ts',
+        'asked when it is prepared and again at the first send, so no screen and no key gets past it',
+      ],
+      ['services/svc-trade/src/venue/own-rule-watch.ts', 'what already waits at the exchange, with the app closed: entries go, exits stay'],
+      [`${NEXT}/live/orders/turn.ts#planFlip`, 'one press that closes and opens: the close can change what the second half may do'],
+      LOOKING,
+    ],
+    found: ['door.prepare(', 'every way an order leaves through our service, agents and conversions too'],
+  },
   money: {
     is: 'Money that moves or is spent',
     with: ['transfer', 'balance', 'spendable'],
@@ -171,6 +199,7 @@ const waysIn = {
       [`${NEXT}/base/command/typed.ts#moneyLine`, 'the same thing typed or said in Search'],
       [`${NEXT}/ui/pay/glass.tsx`, 'laptop and phone share one engine and one form, so a change on one holds on the other'],
       [`${NEXT}/ui/pay/phone.tsx`, 'its twin on the phone'],
+      LOOKING,
     ],
   },
   panel: {
