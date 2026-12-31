@@ -44,13 +44,13 @@ it('what isn’t shown yet isn’t called stopped', async () => {
   await s.pay(wallet, one);
   await s.network.pass(120);
   for (let round = 0; round < 3; round++) await s.running.watch.look();
-  expect(await s.door('people-pay').read(one.key)).toMatchObject({ state: 'taken', why: null });
+  expect(await s.door('people-pay').read({ userId: USER, wallet, key: one.key })).toMatchObject({ state: 'taken', why: null });
   // The one that can't be read holds up nothing: not what is said about the wallet, and not whether the service is there.
   expect(await s.door('people-pay').purse({ userId: USER, wallet })).toMatchObject({ has: '6', promised: '0', free: '6' });
   expect((await fetch(`${s.url}/ready`)).status).toBe(200);
   s.provider.aim = null;
   await s.look();
-  expect(await s.door('people-pay').read(one.key)).toMatchObject({ state: 'final', fact: { amount: '4' } });
+  expect(await s.door('people-pay').read({ userId: USER, wallet, key: one.key })).toMatchObject({ state: 'final', fact: { amount: '4' } });
 });
 
 // Catches: two parts of the app that get a yes for the same dollar, because both looked before either had written.
@@ -82,7 +82,7 @@ it('nobody gets a yes before every part of the app has said what it had promised
   await expect(ask()).rejects.toThrow(MoneyUnanswered);
   await s.door('save').carry({ rows: [], last: true });
   expect(await ask()).toEqual({ ok: false, code: 'money.not_enough' });
-  expect(await s.door('people-pay').read(old.key)).toMatchObject({ state: 'taken', takenAt: signedAt });
+  expect(await s.door('people-pay').read({ userId: USER, wallet, key: old.key })).toMatchObject({ state: 'taken', takenAt: signedAt });
 });
 
 // Catches: another service, a browser or a wrong secret that reads or takes somebody's money, and one part of the app that reads what another promised.
@@ -92,16 +92,15 @@ it('only the parts of the app that pay can ask, and each sees its own', async ()
   s.give(wallet, '10');
   const one = terms(s, '4');
   await s.door('people-pay').take({ userId: USER, wallet, takes: [one] });
-  expect(await s.door('get-paid').read(one.key)).toBeNull();
-  expect(await s.door('get-paid').letGo(one.key)).toBeNull();
+  expect(await s.door('get-paid').read({ userId: USER, wallet, key: one.key })).toBeNull();
   const stranger = moneyDoor({ url: s.url, service: 'svc-personal-pay', secret: 'x'.repeat(64), timeoutMs: 20_000 });
-  await expect(stranger.read(one.key)).rejects.toThrow();
+  await expect(stranger.read({ userId: USER, wallet, key: one.key })).rejects.toThrow();
   await expect(stranger.take({ userId: USER, wallet, takes: [terms(s, '1')] })).rejects.toThrow();
   // Another service of ours, which signs as well as any.
   const sign = serviceCallSigner({ service: 'svc-notify', audience: 'svc-money', legacySecret: s.secret, s2s: undefined });
   const errorOf = (_path: string, status: number): Error => new Error(`refused with ${status}`);
   for (const [record, input] of [
-    [MONEY_PROMISE_READ, { key: one.key }],
+    [MONEY_PROMISE_READ, { userId: USER, wallet, key: one.key }],
     [MONEY_PURSE, { userId: USER, wallet }],
   ] as const)
     await expect(callHttpRecord(record, { baseUrl: s.url, input, sign, errorOf })).rejects.toThrow('refused with 401');
@@ -109,11 +108,11 @@ it('only the parts of the app that pay can ask, and each sees its own', async ()
     expect(
       (await fetch(`${s.url}/v1/money/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).ok,
     ).toBe(false);
-  expect(await s.door('people-pay').read(one.key)).toMatchObject({ state: 'taken' });
+  expect(await s.door('people-pay').read({ userId: USER, wallet, key: one.key })).toMatchObject({ state: 'taken' });
 });
 
 // Catches: a yes that comes from a node which was left behind on a branch that never had what already went out for good.
-it('a node on another branch, or behind, frees no money that is gone', async () => {
+it('a block that isn’t on the branch of what is final says nothing, and frees no money that is gone', async () => {
   const s = await world();
   const wallet = s.wallet();
   s.give(wallet, '10');
@@ -124,7 +123,7 @@ it('a node on another branch, or behind, frees no money that is gone', async () 
   await s.pay(wallet, one);
   await s.network.pass(120);
   await s.look();
-  expect(await s.door('people-pay').read(one.key)).toMatchObject({ state: 'final' });
+  expect(await s.door('people-pay').read({ userId: USER, wallet, key: one.key })).toMatchObject({ state: 'final' });
   // Its newest block is numbered higher than the one the payment is in, and its wallet still has everything.
   const { network } = s.running.app;
   const { newest, taken, has } = network;
@@ -134,9 +133,13 @@ it('a node on another branch, or behind, frees no money that is gone', async () 
     has: () => Promise.resolve(10_000_000n),
     taken: () => Promise.resolve(new Set()),
   });
-  expect(await s.door('get-paid').take({ userId: USER, wallet, takes: [terms(s, '2')] })).toEqual({ ok: false, code: 'money.not_enough' });
-  expect((await s.door('get-paid').purse({ userId: USER, wallet })).free).toBe('1');
+  const two = terms(s, '2');
+  await expect(s.door('get-paid').take({ userId: USER, wallet, takes: [two] })).rejects.toThrow(MoneyUnanswered);
+  expect((await s.door('get-paid').purse({ userId: USER, wallet })).free).toBeNull();
   Object.assign(network, { newest, taken, has });
+  // Nobody knew, so nothing was decided about it.
+  expect(await s.door('get-paid').take({ userId: USER, wallet, takes: [two] })).toEqual({ ok: false, code: 'money.not_enough' });
+  expect((await s.door('get-paid').purse({ userId: USER, wallet })).free).toBe('1');
 });
 
 // Catches: a service that calls itself ready while it sees nothing.

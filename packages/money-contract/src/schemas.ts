@@ -115,8 +115,8 @@ export type Carry = z.infer<typeof carrySchema>;
  */
 export const promiseStateSchema = z.enum(['later', 'taken', 'arrived', 'final', 'released']);
 export type PromiseState = z.infer<typeof promiseStateSchema>;
-/** `stopped`: the token took its number for nothing. `ran_out`: its time is over for good. `never_signed`: the part of the app never had a signature. */
-export const releasedWhySchema = z.enum(['stopped', 'ran_out', 'never_signed']);
+/** `stopped`: the token took its number for nothing. `ran_out`: its time is over for good. */
+export const releasedWhySchema = z.enum(['stopped', 'ran_out']);
 
 export const promiseSchema = z.object({
   room: roomSchema,
@@ -135,6 +135,14 @@ export const promiseSchema = z.object({
 export type MoneyPromise = z.infer<typeof promiseSchema>;
 
 /** What a wallet has, and what of it is free. Null everywhere: the network can't be seen, so nobody knows. Never a zero in its place. */
+/** What of the last 24 hours is left before anybody asks to move money: for words on a page. Only the question itself decides. */
+export const dayLeftSchema = z.object({
+  limited: z.boolean(),
+  /** So much goes through, and not a cent more. Null: there is no limit. */
+  left: sumSchema.nullable(),
+  /** When more fits again, the first one first, and how much more than before. */
+  frees: z.array(z.object({ from: z.string().datetime(), amount: sumSchema })),
+});
 export const purseSchema = z.object({
   asOf: secondSchema.nullable(),
   has: sumSchema.nullable(),
@@ -144,6 +152,8 @@ export const purseSchema = z.object({
   free: sumSchema.nullable(),
   /** What will go on a later day, the next one first. None of it is in `promised`. */
   later: z.array(z.object({ from: secondSchema, amount: sumSchema, what: whatSchema })),
+  /** What the limit of 24 hours lets go now, whatever the wallet has. Known also where the network isn't. */
+  day: dayLeftSchema,
 });
 export type Purse = z.infer<typeof purseSchema>;
 

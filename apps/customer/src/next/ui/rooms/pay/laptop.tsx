@@ -133,9 +133,9 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
             <Ways
               begins={begins}
               bank={engine.bank}
-              invoice={() => {
+              invoice={(invoiceId) => {
                 end();
-                to('invoice/new');
+                to('invoice/' + invoiceId);
               }}
             />
           </Pane>
@@ -164,9 +164,9 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
             <Ways
               begins={begins}
               bank={engine.bank}
-              invoice={() => {
+              invoice={(invoiceId) => {
                 end();
-                to('invoice/new');
+                to('invoice/' + invoiceId);
               }}
             />
             <Title>Type it as you’d say it</Title>

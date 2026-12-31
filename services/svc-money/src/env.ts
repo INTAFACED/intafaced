@@ -36,10 +36,14 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     /** The same for money that is set aside for bills, which counts for itself. */
     MONEY_BILLS_MOST: blankable(payAmountSchema.optional()),
     MONEY_POLL_MS: blankable(z.coerce.number().int().min(20).max(60_000).default(2_000)),
+    /** Who knows whether somebody has frozen everything of theirs. NO DEFAULT money.identity_unset */
+    IDENTITY_URL: blankable(z.string().url().optional()),
     INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
     INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
     S2S_AUTH_MODE: blankable(z.string().optional()),
     S2S_KEYRING: blankable(z.string().optional()),
+    S2S_SIGNING_KID: blankable(z.string().optional()),
+    S2S_SIGNING_KEY: blankable(z.string().optional()),
     /** Who is signed in, as the app's front door says it. */
     EDGE_PRINCIPAL_PUBLIC_KEY: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_PUBLIC_KEY),
     EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS),
@@ -64,8 +68,11 @@ export function readSettings() {
   if (name === undefined) throw new Error('money.network_refused: only a test network, whose money is worth nothing');
   if (node === undefined || token === undefined)
     throw new Error('money.network_unset: MONEY_RPC_URL and MONEY_TOKEN say where the dollars are');
+  if (env.IDENTITY_URL === undefined || env.INTERNAL_SERVICE_SECRET === undefined)
+    throw new Error('money.identity_unset: IDENTITY_URL and INTERNAL_SERVICE_SECRET say who knows whether somebody froze everything');
   return {
     env,
+    identity: { url: env.IDENTITY_URL, secret: env.INTERNAL_SERVICE_SECRET },
     trust: edgeTrustFromEnv(env),
     rooms: roomsOf(env.MONEY_ROOMS),
     most: { day: unitsOf(env.MONEY_DAY_MOST), bills: unitsOf(env.MONEY_BILLS_MOST) },
