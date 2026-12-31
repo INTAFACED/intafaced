@@ -17,6 +17,22 @@ const audit=async(p,flag)=>{
  print(flag,'money',m.slice(0,183),'wallet',v.slice(0,126),'card',c.slice(0,160),h.slice(0,120),'pay',q.slice(0,174),r.split('At a shop').at(-1).slice(0,102),'activity',a)
 }
 
+const invoice=async (who,account,cost,ref)=>{
+ await go(B,'/my/pay')
+ await tap(B,/^Pay an invoice/)
+ const pane=B.locator('.py-invoice:visible').first()
+ const due=new Date(Date.now()+7*86400000).toISOString().slice(0,10)
+ await B.getByLabel('Original invoice').fill(['From: '+who,'Account: '+account,'Total: '+cost,'Due: '+due,'Invoice # '+ref].join('\n'),{timeout:6500})
+ await tap(B,'Check account with bank')
+ const review=await read(B,'.py-invoice')
+ print('reviewed',review.slice(-450))
+ if(!review.includes(who)||!review.includes(ref)||!review.includes('From Spending'))throw Error('Read the review')
+ await tap(B,'Hold to pay',1600)
+ await wait(3300)
+ print('transfer', (await read(B,'.py-invoice')).slice(-380))
+}
+const orders=async()=>print('bank orders',(await W.buyer.read('bankPay.orders')).map(({stage,debit,minor,currency,billLabel,reference})=>[stage,debit,minor,currency,billLabel,reference]))
+
 const books=async flag=>{
  const {tool}=await import(process.cwd()+'/tooling/life/world.mjs')
  const counts=async p=>{const {free,beside}=(await tool('/standing',{owner:p.id})).body;return {free,beside}}
@@ -24,18 +40,15 @@ const books=async flag=>{
 }
 
 
-await go(B,'/my/card')
-await tap(B,/A shop that takes only passes/)
-print('pass',await read(B,'.cd-pass'))
-await tap(B,/^Hold to pay \$12.65/,1600)
-await wait(8200)
-print('pass used',(await read(B,'.cd-pass')).slice(-230))
-await books('Pass');await audit(B,'Pass')
-await go(B,'/my/card')
-await tap(B,/^Metal card/)
-await tap(B,'Order for collection')
-await wait(4000)
-print('order',await btn(B,/^Metal card/).innerText({timeout:4500}))
-await books('Order');await audit(B,'Order')
+const prior=await W.buyer.read('bankPay.orders')
+if(prior.some(o=>!o.billLabel))throw Error('Check earlier payment')
+await go(B,'/my/card');print('metal',await btn(B,/^Metal card/).innerText({timeout:3000}))
+await invoice('Test Apartment','0000000001','USD 21.37','S-101')
+await orders();await books('First bank payment');await audit(B,'First bank payment')
+await invoice('Test Return','00000002','GBP 8.01','S-102')
+await orders();await books('Second bank payment');await audit(B,'Second bank payment')
+const {until}=await import(process.cwd()+'/tooling/life/world.mjs')
+await until('Received',async()=> (await W.buyer.read('bankPay.orders')).filter(o=>o.stage==='arrived').length===3,{seconds:75,every:3000})
+await orders();await books('Arrived')
 
 } catch(e){print('Stopped at',t.step||'opening',String(e?.name||'step'),String(e?.message||'').split('\n')[0].replace(/https?:\/\/\S+/g,'[page]').slice(0,140))}
