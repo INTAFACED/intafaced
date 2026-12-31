@@ -24,7 +24,7 @@ import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting
 import type { Way as NoticeWay } from '../plug/markets';
 import { toldAtTheDoor } from '../base/ended-by-freeze';
 import { oneLineOn } from '../base/one-line';
-import { defaults, OPTIONS, PICKED, usualTerms, type Picks } from '../base/ticket-terms';
+import { defaults, usualTerms, type OPTIONS, type PICKED, type Picks } from '../base/ticket-terms';
 import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
 import { earlierAlerts } from './alert-refresh';
 import type { AlertsDeps } from './alerts';
@@ -384,8 +384,9 @@ const opensFirst = <T extends { readonly problems: readonly Problem[] }>(said: T
 const setup = setupSoon({ api: () => api.read(), userId }),
   kept = keeper(userId, { follow: setup.follow }),
   /** What the ticket is set to, and what was picked in each market. */
-  ticketUsual = kept(OPTIONS, defaults),
-  ticketPicks = kept<Picks>(PICKED, {});
+  // Written out, so that `left-behind` sees which names stay. They are the ticket's own.
+  ticketUsual = kept('desk:order-preferences' satisfies typeof OPTIONS, defaults),
+  ticketPicks = kept<Picks>('order-margins' satisfies typeof PICKED, {});
 if (typeof window !== 'undefined') setup.start();
 /** One of a person's own reads as it is now. `why` is said when nobody could read it. */
 function told<T>(one: Reading<T>, why: string): Answer<T> {
