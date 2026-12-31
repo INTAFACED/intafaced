@@ -2,6 +2,7 @@ import { compare, dec, str, sub, ZERO, type Scaled } from './amounts';
 import { stopPastLiquidation, type Asked, type VenueOrder, type VenuePosition } from '../../../features/trade/plain';
 import type { Guard, Order } from '../../plug';
 import { closes, kindOf } from './fired-of';
+import { trailOf } from './trail';
 
 export { firedOf, kindOf } from './fired-of';
 
@@ -41,7 +42,9 @@ export function guardsOf(
     if (!o.trigger || o.trigger.state === 'triggered' || !closes(position, o)) return [];
     const orderId = o.venueClientOrderId ?? o.venueOrderId ?? '';
     const state = o.trigger.state === 'failed' ? 'lost' : o.waitsForEntry ? 'waiting' : 'armed';
-    return [{ orderId, kind: kindOf(o.trigger.role), trigger: o.trigger.price, covers: o.remaining, state, rests: 'exchange' }];
+    const trail = trailOf(o);
+    const kind = kindOf(o.trigger.role);
+    return [{ orderId, kind, trigger: o.trigger.price, ...(trail ? { trail } : {}), covers: o.remaining, state, rests: 'exchange' }];
   });
   const missing = owed
     .filter((one) => one.symbol === position.symbol && compare(dec(one.unprotected) ?? ZERO, ZERO) > 0)
@@ -50,7 +53,12 @@ export function guardsOf(
       return { orderId: one.id, kind: kindOf(one.kind), trigger: one.triggerPrice, covers: one.unprotected, state, rests: 'ours' };
     });
   const unanswered = asked
-    .filter((one) => !resting.some((guard) => guard.orderId.toLowerCase() === one.id.toLowerCase() && guard.trigger === one.trigger))
+    .filter(
+      (one) =>
+        !resting.some(
+          (guard) => guard.orderId.toLowerCase() === one.id.toLowerCase() && (guard.trail !== undefined || guard.trigger === one.trigger),
+        ),
+    )
     .map((one): Guard => ({
       orderId: one.id,
       kind: one.kind,

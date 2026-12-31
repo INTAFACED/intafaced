@@ -1122,10 +1122,12 @@ services:
     command: ['node', 'services/svc-onchain-desk/dist/index.js']
     env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-onchain-desk.env', required: false }]
     environment:
-      <<: [*service-env, *edge-verify]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-onchain-desk
       HTTP_PORT: '4039'
       DATABASE_URL: postgres://svc_onchain_desk:${SVC_ONCHAIN_DESK_DB_PASSWORD:-svc_onchain_desk}@postgres:5432/intafaced
+      # Whether somebody froze their account, asked right before anything of theirs goes out.
+      IDENTITY_URL: http://svc-identity:4002
     expose: ['4039']
     healthcheck: *healthcheck
     depends_on:

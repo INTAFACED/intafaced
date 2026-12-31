@@ -3359,6 +3359,8 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         // What changes by itself as time goes says nothing about the press.
         later = async (ms: number) => (await goesOn(ms)) && !(await goesOn(ms)),
         changed = (await press(b)) || (await later(100)) || went() || (says.includes(' Change stop at ') && (await goesOn(400), went()));
+      // Right after its own press: what the laws below press next may lead on, as a figure does to its list.
+      const took = chosenOf(b);
       if (
         /^\S+ Change stop at /.test(says) &&
         !/price\b/i.test(
@@ -3488,7 +3490,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         !calls.length &&
         b.isConnected &&
         !isAway(b) &&
-        chosenOf(b) === 'false' &&
+        took === 'false' &&
         wordsOf(b) === says &&
         !QUIET.test(says)
       )
@@ -6536,7 +6538,7 @@ it.each(SEARCHES)('%s: whatever the search offers does what it is called', async
       if (!(await press(b)) && !opened.length) wrong.push(`“${says}” does nothing`);
       await settle();
       const over = `${field.value} ${wordsOf((name === 'desk' ? modal() : lies()) ?? document.createElement('b'))}`;
-      if (b.matches('.idea') || line === says) {
+      if (b.matches('.idea') || (line === says && b.getAttribute('role') !== 'option')) {
         if (field.value !== line) wrong.push(`“${says}” asks “${field.value}”`);
       } else if (says.endsWith('Close search')) {
         if (modal()) wrong.push(`“${says}” keeps it open`);

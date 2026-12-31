@@ -88,7 +88,8 @@ export function chainClient(url: string, account: number | HDAccount = ADMIN) {
   return createTestClient({
     mode: 'anvil',
     chain: CHAIN,
-    transport: http(url, { retryCount: 0, timeout: 30_000 }),
+    // All that the network holds comes in one answer, and grows with every block. viem alone stops reading at 10 MB.
+    transport: http(url, { retryCount: 0, timeout: 30_000, maxResponseBodySize: false }),
     account: typeof account === 'number' ? localAccount(account) : account,
     pollingInterval: 50,
   })

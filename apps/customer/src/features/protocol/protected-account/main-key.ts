@@ -51,6 +51,8 @@ export type MainKeyFailure =
   /** This device or this browser can't do it. No weaker way takes its place. */
   | 'unsupported'
   | 'cancelled'
+  /** They were free to choose, and took a passkey that never says anything of its own: the one of their wallet, or the one they sign in with. */
+  | 'another passkey'
   /** Asked a second time, it gave another key. Nothing may ever be put behind it. */
   | 'not the same';
 export type MainKeyResult<T> = { readonly ok: true; readonly data: T } | { readonly ok: false; readonly failure: MainKeyFailure };
@@ -108,7 +110,7 @@ async function ask(credentialId: string | null): Promise<MainKeyResult<Asked>> {
   if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAssertionResponse))
     return no('cancelled');
   const answer = answerOf(credential);
-  if (!answer) return no('unsupported');
+  if (!answer) return no(credentialId === null ? 'another passkey' : 'unsupported');
   return { ok: true, data: { credentialId: base64url(credential.rawId), copied: isCopied(credential.response.authenticatorData), answer } };
 }
 

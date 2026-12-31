@@ -132,6 +132,7 @@ it('six made-up people join and trade at one press, and whoever leads closes the
   const { id } = await member.trade('order:mine', { size: '0.03', limitPrice: String(Math.round(Number(BTC) * 1.01)) });
   const mine = await until('the trade and its fee', () => member.order(id), { good: (o) => o.paid.length > 0, seconds: 60 });
   const own = parseAmount(mine.paid.find((p) => p.role === 'recipient')!.amount);
+  await leader.clockIsPast(desk.id, Math.max(...mine.fills.map((f) => Date.parse(f.at))));
   const statement = await until('the close', () => leader.closeToday(desk.id), { good: (s) => s.state === 'closed', seconds: 60 });
   expect(statement).toMatchObject({ result: 'matched', recipients: [{ address: leader.address, difference: '0' }] });
   // About $102,300 were traded in five made-up trades. The app fee is 0.025% of it, and 60% of that is the leader's.

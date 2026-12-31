@@ -392,7 +392,7 @@ export function haveOf(seen: Seen, now: number): Have {
         amount: str(value),
         until: null,
       };
-      if (value !== ZERO) place('savings', 'Only you', null, value, [stuck], late ? 'old' : 'known', at);
+      place('savings', 'Only you', null, value, [stuck], late ? 'old' : 'known', at);
     } else {
       if (seen.savings.missing === 'unread') gap('savings', 'savings', 'Your savings couldn’t be read', 'USDC');
       place('savings', 'Only you', null, ZERO, [], 'unknown', now);

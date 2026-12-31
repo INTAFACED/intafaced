@@ -127,7 +127,7 @@ export function testRealMarket({ now = Date.now } = {}) {
       oraclePx: price,
       midPx: price,
       prevDayPx: text(priceAt(name, now() - DAY)),
-      funding: '0.0000125',
+      funding: entry.funding ?? '0.0000125',
       openInterest: '1000.0',
       dayBaseVlm: '5000.0',
       // Keep every seeded market above the $1M 24h threshold (`counted()` in moved.ts) in descending rank order.
@@ -246,6 +246,14 @@ export function testRealMarket({ now = Date.now } = {}) {
     return true;
   };
 
+  /** What a long of one market pays an hour from now on, as a share: "0.0002" is 0.02 %. */
+  const setFunding = (symbol, rate) => {
+    const coin = coins.get(String(symbol).replace(/-PERP$/, ''));
+    if (!coin || !/^-?\d+(\.\d+)?$/.test(String(rate))) return false;
+    coin.funding = String(rate);
+    return true;
+  };
+
   /** Cuts the line for so many seconds; 0 brings it back. */
   const cutLine = (seconds) => {
     if (!Number.isFinite(seconds) || seconds < 0) return false;
@@ -259,5 +267,5 @@ export function testRealMarket({ now = Date.now } = {}) {
     connect: () => ({ onopen: null, onmessage: null, onclose: null, send() {}, close() {} }),
   };
 
-  return { reader: { fetch, connect, unpaced: true }, addresses, setPrice, cutLine, stop: () => clearInterval(beat) };
+  return { reader: { fetch, connect, unpaced: true }, addresses, setPrice, setFunding, cutLine, stop: () => clearInterval(beat) };
 }
