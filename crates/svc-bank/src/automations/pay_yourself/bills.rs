@@ -152,14 +152,9 @@ impl Bill {
             payees: None,
         }
     }
-    fn move_once(
-        tx: &mut postgres::Transaction<'_>,
-        bank: &Held<'_>,
-        req: &MoveRequest,
-        now: Instant,
-    ) -> Result<String, Refusal> {
+    fn move_once(bank: &Held<'_>, req: &MoveRequest, now: Instant) -> Result<String, Refusal> {
         let receipt = bank
-            .pay_dated(tx, req, now, false, false)
+            .move_(req, now)
             .or_else(|e| bank.move_by_key(&req.key).ok_or(e))?;
         if receipt.from != req.from || receipt.to != req.to || receipt.amount != req.amount {
             return Err(validation("The bank cannot confirm this bill."));
@@ -207,7 +202,7 @@ impl Bill {
                 // protected from cards until both locks can be read and are open.
                 self.stage = "cancelling".into();
                 assert_security_lock_open(&checks.observed, &self.user, "releasing a bill")?;
-                Self::move_once(tx, bank, &self.request("cancel", self.pot(), main), now)?;
+                Self::move_once(bank, &self.request("cancel", self.pot(), main), now)?;
             }
             self.stage = "cancelled".into();
             return Ok(());
@@ -218,7 +213,7 @@ impl Bill {
         checks.send.clone()?;
         if self.stage == "waiting" {
             if !self.held(bank, now) {
-                Self::move_once(tx, bank, &self.request("reserve", main, self.pot()), now)?;
+                Self::move_once(bank, &self.request("reserve", main, self.pot()), now)?;
             }
             self.stage = "reserved".into();
             return Ok(());

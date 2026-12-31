@@ -447,38 +447,49 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
         .ok_or_else(invalid)?;
         Ok(Order::row(&row))
     };
-    let before = load()?;
-    if matches!(
-        before.stage.as_str(),
-        "cancelled" | "returned" | "stopped" | "review"
-    ) || (before.sent && before.retry > d.now().0)
-    {
-        return before.view(d);
-    }
-    let sending = !before.sent && before.stage != "cancelling";
-    let allowed = if sending { may_pay(d, user) } else { Ok(()) };
-    let checks = dated::Checks::read(d, user, before.amount(), sending);
-    let custody = d.t.custody.observed(&checks.observed);
-    let (order, ask) = with_lock(d.store(), "bank-pay", plan, || {
-        let mut order = load()?;
-        if order != before {
-            return Ok((order, false));
+    // A busy plan can outlive the readings taken before its lock. Reacquire
+    // fresh readings outside the lock. Never repeat an external submission.
+    let mut retries = 2;
+    let (order, ask) = loop {
+        let before = load()?;
+        if matches!(
+            before.stage.as_str(),
+            "cancelled" | "returned" | "stopped" | "review"
+        ) || (before.sent && before.retry > d.now().0)
+        {
+            return before.view(d);
         }
-        let held = custody.bank_for(user).ok_or_else(unavailable)?;
-        if let Err(e) = order.prepare(d, &checks, allowed, &held) {
-            if over_the_day(&e) && order.stage == "cancelled" {
-                return Err(e);
+        let sending = !before.sent && before.stage != "cancelling";
+        let allowed = if sending { may_pay(d, user) } else { Ok(()) };
+        let checks = dated::Checks::read(d, user, before.amount(), sending);
+        let custody = d.t.custody.observed(&checks.observed);
+        let (order, ask) = with_lock(d.store(), "bank-pay", plan, || {
+            let mut order = load()?;
+            if order != before || !checks.observed.current() {
+                return Ok((order, false));
             }
-            order.save(d, &order.stage.clone())?;
-            return Ok((order, false));
+            let held = custody.bank_for(user).ok_or_else(unavailable)?;
+            if let Err(e) = order.prepare(d, &checks, allowed, &held) {
+                if over_the_day(&e) && order.stage == "cancelled" {
+                    return Err(e);
+                }
+                order.save(d, &order.stage.clone())?;
+                return Ok((order, false));
+            }
+            let ask = order.sent
+                && matches!(
+                    order.stage.as_str(),
+                    "submitting" | "accepted" | "on_way" | "arrived"
+                );
+            Ok((order, ask))
+        })?;
+
+        if !ask && !order.sent && retries > 0 && !checks.observed.current() {
+            retries -= 1;
+            continue;
         }
-        let ask = order.sent
-            && matches!(
-                order.stage.as_str(),
-                "submitting" | "accepted" | "on_way" | "arrived"
-            );
-        Ok((order, ask))
-    })?;
+        break (order, ask);
+    };
     if !ask {
         return order.view(d);
     }
