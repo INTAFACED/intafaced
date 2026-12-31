@@ -1,5 +1,6 @@
-await page.keyboard.press('Escape'); await t.go('/'); await page.waitForTimeout(2000);
-await page.getByText('Protect your money', { exact: true }).first().click(); await page.waitForTimeout(5000);
-print(page.url());
-print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1500));
+t = await home('phone'); page = t.page;
+await t.go('/').catch(()=>{}); await page.waitForTimeout(2000);
+await page.getByText('Protect your money', { exact: true }).first().tap(); await page.waitForTimeout(5000);
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).join(' | ').slice(0,900));
+print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(-900));
 await t.snap('protect');
