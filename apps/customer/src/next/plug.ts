@@ -915,8 +915,9 @@ export interface Preview {
   /** The stop and the target that stand on the position afterwards; null inside: there is none. Null: no position is left. `ifStop` and
    * `ifTarget` are what the whole trade makes there, fees included. A limit order changes nothing here until it fills. */
   exits?: { stop: Dec | null; target: Dec | null } | null;
-  /** Only with several targets, or one for a part: each with what it closes, the nearest first, and what that part alone makes there, fees paid. */
-  targets?: readonly { at: Dec; size: Dec; makes: Dec | null }[];
+  /** Only with several targets, or one for a part: each with what it closes, the nearest first, and what that part alone makes there, fees paid.
+   * `ahead`: counted from the price of now, as for a trade that is open. */
+  targets?: readonly { at: Dec; size: Dec; makes: Dec | null; ahead?: true }[];
   /** The stop follows the price: `exits.stop` is where it begins. */
   trail?: Trail;
   /**

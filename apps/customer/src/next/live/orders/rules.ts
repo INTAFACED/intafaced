@@ -841,9 +841,10 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   const filled = draft.kind === 'market' ? taken(depth, side, size) : null;
   const likely = filled?.average ?? fillAt ?? price;
   const stopThere = exitAt('stop_loss');
+  const eachThere = madeAt(likely);
   const ifThere = {
     ifStop: stopThere === null ? null : own(exitResultAt(stopThere, { ...basis, entry: likely })),
-    ifTarget: own(added(madeAt(likely))),
+    ifTarget: own(added(eachThere)),
   };
   const feeParts = figures?.venueFee && (builderBps === null || figures.builderFee) ? figures : null;
   const plain: Preview = {
@@ -866,7 +867,10 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     ...(held || rests ? { ownAt: { stop: exitAt('stop_loss'), target: exitAt('take_profit') } } : {}),
     ...(held && atStop ? { ownIfStop: own(atStop) } : {}),
     ...(held && atTarget ? { ownIfTarget: own(atTarget) } : {}),
-    ...(several && aimed.length > 0 ? { targets: aimed.map((one, i) => ({ ...one, makes: own(eachTarget[i] ?? null) })) } : {}),
+    // Counted from the same price as the sum of them: for a market order the likely one, else the limit.
+    ...(several && aimed.length > 0
+      ? { targets: aimed.map((one, i) => ({ ...one, makes: own((draft.kind === 'market' ? eachThere : eachTarget)[i] ?? null) })) }
+      : {}),
     ...(targets?.rest != null ? { restIfTarget: str(targets.rest), carriedByRest: targets.carriedByRest } : {}),
     after: afterOpen(set, {
       side,
@@ -1673,6 +1677,12 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   const reach = draft.stop === 'keep' || !stop.at || stop.makes === null ? null : reachOf(closingSide(position.side), stop.at, f);
   const atReach = reach === null || bps === null ? null : leaves(position, position.size, reach, bps);
   const ahead = (makes: Scaled | null) => fromNow(position, makes);
+  /** What one part makes, from the same price as the figure for all of them: from now, or from the entry where the price of now isn't known. */
+  const partThere = (at: string, size: string): { makes: string | null; ahead?: true } => {
+    const made = bps === null ? null : leaves(position, size, at, bps);
+    const now = fromNow({ ...position, size }, made);
+    return now === null ? { makes: made === null ? null : str(made) } : { makes: now, ahead: true };
+  };
   /** Counted from now like the stop itself. */
   const makesThere = ahead(atReach);
   /** The one exit that is asked for, by itself. */
@@ -1689,9 +1699,7 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
       size: position.size,
       value: valueOf(position.size, mark),
       exits: { stop: stop.at, target: target.at },
-      ...(each.length > 0
-        ? { targets: each.map(({ at, size }) => ({ at, size, makes: bps === null ? null : str(leaves(position, size, at, bps)) })) }
-        : {}),
+      ...(each.length > 0 ? { targets: each.map(({ at, size }) => ({ at, size, ...partThere(at, size) })) } : {}),
       ...(draft.trail && stop.at !== null && draft.stop !== 'keep' ? { trail: draft.trail } : {}),
       ...stoodAt(position, f, whole),
       ifStop: whole(stop.makes),

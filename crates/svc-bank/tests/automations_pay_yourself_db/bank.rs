@@ -69,18 +69,30 @@ fn stage(k: &Kit, id: &str) -> String {
 
 #[test]
 fn a_restored_payday_reservation_goes_back_once_on_cancellation() {
+    restored(false);
+}
+#[test]
+fn an_older_repeating_plan_keeps_its_restored_first_reservation() {
+    restored(true);
+}
+fn restored(repeating: bool) {
     let bank = PretendBank::start();
     let Some((k, payee)) = setup(&bank) else {
         return;
     };
     let id = uuid();
-    let due = k.door.now().0 + DAY;
+    let due = k.door.now().0 + DAY / 2;
     let pocket = format!("bill:{id}");
     // The restored balance and dated bill predate the partner's move history.
     k.money().fund(HOLDER, None, "USDC", "27.48");
     k.money().fund(HOLDER, Some(&pocket), "USDC", "12.52");
     k.db.client().execute("INSERT INTO bank.dated_bills (id,user_id,label,amount,due_at,stage,retry_at) VALUES ($1::text::uuid,$2,'Rent',12.52,timestamptz 'epoch'+$3::bigint * interval '1 millisecond','reserved',now())",&[&id,&HOLDER,&due]).unwrap();
     assert_eq!(schedule(&k, &payee, &id, due, "bill"), "reserved");
+    if repeating {
+        // Before first occurrences used the transfer allowance, a monthly
+        // plan kept its first reservation in this same bill pocket.
+        k.db.client().execute("UPDATE bank.bank_plans SET source='new',cadence='monthly',times=2 WHERE id=$1::text::uuid", &[&id]).unwrap();
+    }
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
     for _ in 0..2 {
         call(
