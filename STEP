@@ -1,4 +1,11 @@
-const S = kit.wait; await page.reload(); await S(6000);
-const row = page.getByRole('button', { name: /\$20\.00/ }).filter({ visible: true }).first(); 
-for (let n = 0; n < 4; n += 1) { print((await page.getByRole('button', { name: /(Dollars \$|\$20\.00|\$30\.00)/ }).allInnerTexts()).join(' | ').replace(/\s+/g, ' ')); await S(5000); }
-if (await row.count()) { await row.click(); await S(1500); const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); const i = w.search(/For your taxes/); print(w.slice(i + 14, i + 420)); } await t.snap('after-reload');
+const S = kit.wait;
+await page.addInitScript(() => { const real = window.fetch; const say = (x) => sessionStorage.setItem('cutseen', (sessionStorage.getItem('cutseen') ?? '') + x + ', '); window.fetch = async (...a) => { const u = String(a[0]?.url ?? a[0]); const m = u.match(/embeddedWallet\.(send|open|close|handedIn|read)/); const mode = sessionStorage.getItem('cutmode'); const lost = mode === 'all' || (mode === 'once' && m?.[1] === 'send'); const r = await real(...a); if (!m) return r; if (m[1] === 'send' && mode === 'send-then-all') sessionStorage.setItem('cutmode', 'all'); if (lost || (m[1] === 'send' && mode === 'send-then-all')) { if (mode === 'once') sessionStorage.setItem('cutmode', ''); say(`${m[1]} ${r.status} LOST`); throw new TypeError('Failed to fetch'); } if (m[1] !== 'read') say(`${m[1]} ${r.status}`); return r; }; });
+await page.reload(); await S(5000);
+await page.evaluate(() => { sessionStorage.setItem('cutseen', ''); sessionStorage.setItem('cutmode', 'once'); });
+await page.getByRole('button', { name: /^Dollars \$49/ }).first().click(); await S(1000);
+await page.locator('input').filter({ visible: true }).nth(1).fill('10'); await S(700);
+await page.getByRole('button', { name: /^Review/ }).filter({ visible: true }).last().click(); await S(1800);
+const h = page.getByRole('button', { name: /^Hold to/ }).filter({ visible: true }).last(); print(await h.innerText()); const x = await h.boundingBox(); await page.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await page.mouse.down(); await S(2300); await page.mouse.up();
+const see = async () => { const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); const i = w.search(/For your taxes/); return w.slice(i + 34, i + 290); };
+for (let n = 0; n < 4; n += 1) { await S(5000); print(await see()); } print(await page.evaluate(() => sessionStorage.getItem('cutseen'))); await t.snap('lost-once');
+print((await page.getByRole('button', { name: /^(Dollars \$)/ }).allInnerTexts()).join(' | ').replace(/\s+/g, ' '));
