@@ -1,3 +1,8 @@
 const p = t3.page;
-const s = p.getByRole('dialog').last();
-return { n: await p.getByRole('dialog').count(), txt:(await s.innerText()).slice(0,1200), press:(await kit.pressable(p)).slice(0,600) };
+await p.getByRole('button',{name:'Close'}).first().click(); await p.waitForTimeout(1500);
+await t3.go('/money'); await p.waitForTimeout(6000);
+await p.getByRole('textbox',{name:/Amount/}).fill('10').catch(e=>null); await p.waitForTimeout(5000);
+await t3.snap('frozen-move');
+const m = await p.locator('body').innerText(); const i = m.indexOf('Move\nPeople');
+const press = await kit.pressable(p);
+return { move: m.slice(i, i+450), buttons: press.match(/button "[^"]*(frozen|Frozen|Move|Send|Pay)[^"]*"( \(off\))?/g) };
