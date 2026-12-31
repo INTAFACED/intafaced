@@ -9,4 +9,14 @@ const read=globalThis.readPosition=async()=>{
   const [positions,orders]=await Promise.all([get('/positions'),get('/open-orders')]);
   return {identity:job?.state,proposals:job?.proposals.length,state:run.state,open:run.open?.length,receipt:job?.stopped?.exposure?.state,reason:job?.stopped?.reason,at:job?.stopped?.at,seen:job?.stopped?.exposure?.at,money:run?.worth,positions:positions.length,orders:orders.length,atRead:new Date().toISOString()};
 };
-print('on the exchange',await read(),'choices',await page.locator('.ai button').allTextContents());
+const stop=page.getByRole('button',{name:'Stop it and close',exact:true}).first(),disconnect=page.getByRole('button',{name:'Disconnect',exact:true});
+if(t.requestedStop)return 'already asked';
+await stop.waitFor({state:'visible',timeout:70000}).catch(()=>{});
+let result=await read();print('before disconnect',result);if(!result?.positions||!await stop.isVisible())return;
+if(result.identity==='open'&&await disconnect.isVisible()){
+await disconnect.click();await page.getByRole('button',{name:'Disconnect only',exact:true}).click({timeout:8000});await page.waitForTimeout(3500);
+result=await read();print('after disconnect',result,'can stop',await stop.isVisible(),'assistant still connected',JSON.parse(await globalThis.call('watch')).ok===true);
+}
+if(result.identity!=='ended'||!await stop.isVisible()||!result.positions)return;
+await t.snap('04-disconnected');t.requestedStop=true;await stop.click();await page.waitForTimeout(4000);
+print('after Stop it and close',await read());await t.snap('05-stopped');
