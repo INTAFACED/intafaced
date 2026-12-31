@@ -43,12 +43,12 @@ function desk() {
   let at = Date.parse('2026-12-24T14:00:00Z');
   const now = () => new Date(at);
   const account = { venueId: 'venue:test', owner, subAccount: null };
-  const asOf = now();
+  const read = { venueId: 'venue:test', asOf: now() };
   const venue = partial<UserVenue>({
     venue: partial<UserVenue['venue']>({ id: 'venue:test', displayName: 'TEST venue' }),
-    markets: async () => ({ asOf, value: [partial<UserVenueMarket>({ symbol, kind: 'perpetual', quoteAsset: 'USDC' })] }),
+    markets: async () => ({ ...read, value: [partial<UserVenueMarket>({ symbol, kind: 'perpetual', quoteAsset: 'USDC' })] }),
     positions: async () => ({
-      asOf,
+      ...read,
       value: [
         partial<UserVenuePosition>({
           symbol,
@@ -59,7 +59,7 @@ function desk() {
         }),
       ],
     }),
-    fills: async () => ({ asOf, value: [] }),
+    fills: async () => ({ ...read, value: [] }),
   });
   const door = partial<UserVenueDoor>({ account: async () => account, venue: async () => venue });
   let limit: TradeLimitRecord | null = null;
