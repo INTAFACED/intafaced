@@ -4,7 +4,7 @@ import { permitTypedData, planTypedData, savingsPlace, stopTypedData } from '@in
 import { describe, expect, it } from 'vitest';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import { wrongPlan, wrongStop } from './may-sign';
-import { asksSavings } from './reading';
+import { asksSavings, since } from './reading';
 
 const TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
   ME = '0x1111111111111111111111111111111111111111',
@@ -146,6 +146,33 @@ describe('money that comes back for a payment', () => {
     expect(savings.canCome({ data: since(20_000), failure }, free200)).toBeNull();
     expect(savings.canCome({ data: since(6_000), failure }, free200)).toBe(saved.canLeaveNow);
     expect(come({ ...overviews.on, free: null })).toBeNull();
+  });
+  // Catches: $150 too much in all for a second on the device that pays: its wallet shows what came before the savings are read again.
+  it('is out of the savings as soon as this device hears that it landed, once', () => {
+    const out = (state: 'sending' | 'arrived', block: string | null): Overview['moves'][number] => ({
+      ...overviews.on.moves[0]!,
+      id: 'back',
+      way: 'out',
+      state,
+      amount: '150',
+      transaction: block === null ? null : { hash: `0x${'a'.repeat(64)}`, url: null, block },
+    });
+    const at = (block: string, worth: string, canLeaveNow: string, ...moves: Overview['moves']): Overview => ({
+      ...overviews.on,
+      asOf: { block, at: new Date().toISOString() },
+      savings: { ...saved, worth, canLeaveNow },
+      moves,
+    });
+    const of = ({ asOf, savings, moves }: Overview) => [asOf?.block, savings?.worth, savings?.canLeaveNow, moves.map((one) => one.state)];
+    const landed = out('arrived', '11'),
+      then = ['11', '249', '249', ['arrived']];
+    expect(of(since(at('10', '399', '399'), landed))).toEqual(then);
+    expect(of(since(at('10', '399', '249', out('sending', null)), landed))).toEqual(then);
+    // Read at that block, or before anything is known of it.
+    expect(of(since(at('11', '249', '249', landed), landed))).toEqual(then);
+    const before = at('10', '399', '249', out('sending', null));
+    expect(since(before, out('sending', null))).toBe(before);
+    expect(since(before, undefined)).toBe(before);
   });
   // Catches: $900 to spend on $600, because $300 had just moved and stood in both answers (red team, 31 Dec 2026).
   it('counts money that moves between the wallet and savings once, whichever of the two is read first', () => {

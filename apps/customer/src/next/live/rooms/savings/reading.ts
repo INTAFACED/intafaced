@@ -1,5 +1,5 @@
 /** What the savings service says, and the money it brings back for a payment. Both the room and a payment ask here, so there is one answer. */
-import { fillSchema, overviewSchema, type Overview } from '@intafaced/savings-contract';
+import { fillSchema, overviewSchema, type Move, type Overview } from '@intafaced/savings-contract';
 import type { ZodType } from 'zod';
 import { dec, str, sub, sumOf, ZERO, type Scaled } from '../../../../data/decimal';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
@@ -42,6 +42,44 @@ interface Read {
   readonly free?: Dec | null;
   readonly freeAt?: string | null;
 }
+/** What came out for a payment of this device, by person. It hears of it before the next look at the savings, and so can the wallet. */
+const cameHere = (() => {
+  let all: ReadonlyMap<string, Move> = new Map();
+  const tells = new Set<() => void>();
+  return {
+    read: () => all,
+    watch: (tell: () => void) => (tells.add(tell), () => void tells.delete(tell)),
+    add(user: string, move: Move): void {
+      all = new Map(all).set(user, move);
+      for (const tell of tells) tell();
+    },
+  };
+})();
+/** The same savings once this move is out of them, where they were read before its block. For what they have, never for what can be paid with. */
+export function since(now: Overview, move: Move | undefined): Overview {
+  const block = move?.transaction?.block;
+  if (!move || !block || move.way !== 'out' || !now.asOf || !now.savings || BigInt(block) <= BigInt(now.asOf.block)) return now;
+  const units = dec(move.amount)!,
+    { savings } = now,
+    less = (from: Dec): Dec => {
+      const left = sub(dec(from)!, units);
+      return str(left < ZERO ? ZERO : left);
+    },
+    // Told as on its way already, so it is out of what can leave.
+    wasGoing = now.moves.some((one) => one.id === move.id && one.state === 'sending');
+  return {
+    ...now,
+    asOf: { ...now.asOf, block },
+    savings: {
+      ...savings,
+      worth: less(savings.worth),
+      canLeaveNow: wasGoing ? savings.canLeaveNow : less(savings.canLeaveNow),
+      takenOut: str(sumOf([dec(savings.takenOut)!, units])),
+    },
+    moves: [move, ...now.moves.filter((one) => one.id !== move.id)],
+  };
+}
+
 export function asksSavings(deps: SavingsDeps) {
   const wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const call = <T>(schema: ZodType<T>, path: string, body?: unknown, signal?: AbortSignal): Promise<ApiResult<T>> =>
@@ -68,7 +106,7 @@ export function asksSavings(deps: SavingsDeps) {
       if (user === null) return { missing: 'unread', why: 'Sign in to see your savings.', over: true };
       const one = get(reading(user));
       if (one.data && !one.failure) heardOfSavings(user, one.data);
-      if (one.data) return { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) };
+      if (one.data) return { value: since(one.data, get(cameHere).get(user)), at: one.at, ...(one.failure ? { late: true } : {}) };
       return one.failure ? { missing: 'unread', why: AWAY } : LOADING;
     },
   );
@@ -136,7 +174,8 @@ export function asksSavings(deps: SavingsDeps) {
   const asking = new Map<string, string>();
   /** So that `need` is free in the wallet before this payment goes out. Null: it is. Whoever asks again before there is an answer never brings it twice. */
   async function bring(payment: string, need: Dec): Promise<Refused | null> {
-    const id = asking.get(payment) ?? crypto.randomUUID();
+    const user = deps.userId.read(),
+      id = asking.get(payment) ?? crypto.randomUUID();
     asking.set(payment, id);
     const began = Date.now(),
       until = began + PATIENCE_MS;
@@ -152,6 +191,7 @@ export function asksSavings(deps: SavingsDeps) {
     else if (one.ok && one.data.state !== 'coming') needs.set(payment, { need, until: began + PAYING_MS });
     if (!one.ok) return refusalOf(one);
     if (one.data.state === 'enough') return null;
+    if (user !== null && one.data.move) cameHere.add(user, one.data.move);
     again();
     if (one.data.state === 'there') return null;
     return one.data.state === 'coming'

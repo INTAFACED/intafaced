@@ -328,6 +328,7 @@ function lyingNow(
     {
       id: 'savings',
       where: 'savings',
+      ...(savings && has(savings) && savings.value.read ? { read: savings.value.read } : {}),
       coins: savings ? known(map(savings, (one) => [{ asset: 'USDC', amount: one.worth, sure: true }])) : [],
       at: savings ? atOf(savings) : Date.now(),
       silent: savings ? silent(savings) : false,

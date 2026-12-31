@@ -31,6 +31,8 @@ export interface Way extends Between {
 /** What lies in one place now. The wallet is one for each network, because one can be silent while the other answers. */
 export interface Lying {
   readonly block?: number;
+  /** Savings: the block they were read at, and the wallet that their money comes from and goes to. */
+  readonly read?: Way['read'];
   readonly id: string;
   readonly where: Where;
   /** Null: it didn't answer, and what it said before proves nothing now. */
@@ -74,6 +76,8 @@ const ASKS_MS = 5_000;
 const APART_MS = 4_000;
 
 interface Step {
+  readonly id: string;
+  readonly block: number | undefined;
   readonly where: Where;
   readonly asset: string;
   readonly up: boolean;
@@ -153,7 +157,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
   let opens: number | null = null;
 
   function look(places: readonly Lying[], now: number): void {
-    for (const { id, where, coins, unread = [] } of places) {
+    for (const { id, where, coins, block, unread = [] } of places) {
       if (coins === null) continue;
       const [was, is] = [lay.get(id), new Map<string, Scaled>()];
       for (const { asset, amount } of coins) is.set(asset, add(is.get(asset) ?? ZERO, dec(amount) ?? ZERO));
@@ -162,7 +166,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       if (!was) continue;
       for (const asset of new Set([...was.keys(), ...is.keys()])) {
         const by = sub(is.get(asset) ?? ZERO, was.get(asset) ?? ZERO);
-        if (by !== ZERO) steps.push({ where, asset, up: by > ZERO, at: now, rest: by > ZERO ? by : -by });
+        if (by !== ZERO) steps.push({ id, block, where, asset, up: by > ZERO, at: now, rest: by > ZERO ? by : -by });
       }
     }
     steps = steps.filter((one) => now - one.at < KEEP_MS);
@@ -182,6 +186,25 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
     step.rest = compare(step.rest, amount) > 0 ? sub(step.rest, amount) : ZERO;
     return true;
   }
+
+  /**
+   * The wallet has more than before, no list says why, and the savings were last read before that block. So it can have come from there and still be counted
+   * there. Their next answer is of that block or later, and says it.
+   */
+  const mayBeTheirs = (places: readonly Lying[], now: number): boolean =>
+    places.some(({ read, coins }) =>
+      steps.some(
+        (one) =>
+          read !== undefined &&
+          one.up &&
+          one.id === read.id &&
+          one.block !== undefined &&
+          one.block > read.block &&
+          now - one.at < AGAIN_MS.savings &&
+          one.rest > ZERO &&
+          coins?.some(({ asset, amount }) => asset === one.asset && compare(dec(amount) ?? ZERO, one.rest) >= 0),
+      ),
+    );
 
   /**
    * Where a move lies whose list and wallet both say their block. Its other place has it exactly when the list says so. `unsure`: the wallet's block is between
@@ -303,9 +326,10 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       if (!one.landed && !over) flying.push(one.way.id);
       return one.left && !one.landed && !over;
     });
+    if (mayBeTheirs(places, now)) apart = true;
     return {
       ...ways,
-      value: counted.map(({ way: { id, to, asset, amount } }) => ({ id, to, asset, amount })),
+      value: counted.map(({ way: { id, from, to, asset, amount } }) => ({ id, from, to, asset, amount })),
       ...(apart ? { apart } : {}),
       flying,
     };

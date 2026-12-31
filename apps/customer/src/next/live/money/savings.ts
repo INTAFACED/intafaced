@@ -72,7 +72,11 @@ const reading: Store<Known<Overview> | null> = derive((get) => {
 
 export interface InSavings {
   readonly worth: Dec;
+  /** The block it was read at, and the wallet on the same network. */
+  readonly read?: Way['read'];
 }
+const readAt = ({ asOf, dollars }: Overview): Pick<Way, 'read'> =>
+  asOf ? { read: { id: `wallet-${dollars.chainId}`, block: Number(asOf.block) } } : {};
 /** Null: nobody needs to hear of them. Somebody who has none finds the way in here once they answer, with nothing in it. */
 export function inSavings(get: Get): Answer<InSavings> | null {
   const user = get(userId);
@@ -92,7 +96,7 @@ export function inSavings(get: Get): Answer<InSavings> | null {
   if (now.is === 'old' && Date.now() - now.at > OLD_MS) return unread;
   const { savings } = now.value;
   if (savings === null) return unread;
-  return { value: { worth: savings.worth }, at: now.at, ...(now.is === 'old' ? { late: true } : {}) };
+  return { value: { worth: savings.worth, ...readAt(now.value) }, at: now.at, ...(now.is === 'old' ? { late: true } : {}) };
 }
 /** For the list of what moved. While the savings don't answer, where they were last is enough to know that money went there. */
 export const savingsAt: Store<readonly string[]> = derive((get) => {
@@ -109,9 +113,8 @@ const steady = (at: readonly string[]): readonly string[] => (last.join() === at
 export const waysOfSavings = (get: Get): readonly Way[] => {
   const now = get(reading);
   if (!now || !('value' in now)) return [];
-  const { asOf, dollars, moves } = now.value,
-    read = asOf && { read: { id: `wallet-${dollars.chainId}`, block: Number(asOf.block) } };
-  return moves.flatMap((one): Way[] => {
+  const read = readAt(now.value);
+  return now.value.moves.flatMap((one): Way[] => {
     const { id, way, state, amount } = one;
     if (state === 'not_done' || isLate(one)) return [];
     const [from, to] = way === 'in' ? (['wallet', 'savings'] as const) : (['savings', 'wallet'] as const);
