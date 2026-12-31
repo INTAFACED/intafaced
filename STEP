@@ -1,7 +1,8 @@
-const pg = p.page; globalThis.refused = 0;
-await pg.route(/protocol\.protectedAccount\.follow/, r => { globalThis.refused++; return r.abort(); });
-await pg.getByRole('button',{name:'Make my main key'}).click(); await pg.waitForTimeout(7000);
+const pg = p.page;
+const cdp = await p.ctx.newCDPSession(pg); globalThis.cdp = cdp;
+await cdp.send('WebAuthn.enable');
+const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol:'ctap2', ctap2Version:'ctap2_1', transport:'usb', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true } });
+await pg.getByRole('button',{name:'Make my main key'}).click(); await pg.waitForTimeout(8000);
 await p.snap('friends');
 const dlg = pg.getByRole('dialog').last();
-const x = await dlg.innerText().catch(async()=> (await pg.locator('body').innerText()));
-return x.slice(0,1200)+'\n---\n'+(await dlg.locator('button:visible, input:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.innerText||e.placeholder||e.labels?.[0]?.innerText||e.type||'').replace(/\n/g,' ').slice(0,50)))).join(' | ').slice(0,700);
+return (await dlg.innerText()).slice(0,900)+'\n---\n'+(await dlg.locator('button:visible, input:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.innerText||e.placeholder||e.labels?.[0]?.innerText||e.type||'').replace(/\n/g,' ').slice(0,50)))).join(' | ').slice(0,700);
