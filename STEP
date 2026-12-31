@@ -1,1 +1,1 @@
-print((await page.locator('.ai-job').innerText()).slice(-650));
+const msg=await t.askAssistant({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"status","arguments":{}}});print('ANSWER '+JSON.stringify(msg.result));
