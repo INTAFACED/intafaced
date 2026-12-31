@@ -10,6 +10,8 @@ const startHere = async (p) => {
   await p.getByRole('button',{name:'Let it trade',exact:true}).click(); await p.waitForTimeout(12000);
 };
 const runText = async (p) => { const b = await p.locator('body').innerText(); const i = b.indexOf('Back'); return b.slice(i, i+650); };
-await page.getByRole('button',{name:'See its test'}).click(); await page.waitForTimeout(8000);
-await startHere(page); print(await runText(page));
-let b = await page.locator('body').innerText(); const i=b.indexOf('What it did\n0'); print(b.slice(i, i+400)); await t.snap('second-run-first-moment');
+const s = page.getByRole('button',{name:/^Stop it( and close)?$/}).first(); await s.click(); await page.waitForTimeout(15000); print((await runText(page)).slice(0,420));
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(5000);
+print(await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label')||e.labels?.[0]?.innerText,e.value])));
+print(await page.locator('button:visible, [role=tab]:visible, [role=radio]:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')).filter(x=>/limit|market|review|buy|long/i.test(x)).slice(0,20)));
