@@ -25,9 +25,9 @@ cd packages/money-judge
 P=get-paid,wallet-promises,people-pay
 play() { timeout ${T:-1000} node dist/play.js --part $1 --from $2 --days 100000 --at-once $3 --steps ${4:-50} --out "$O/d" > "$O/days.txt" 2>&1; }
 case $MACHINE in
-1) for n in 19 1 23; do timeout 700 node dist/plants.js --of get-paid --only $n --days 160 --at-once 4 --out "$O/p$n" >> "$O/plants.txt" 2>&1; done;;
-2) timeout 1700 node dist/plants.js --of get-paid --part 1/2 --days 60 --at-once 4 --out "$O/p" > "$O/plants.txt" 2>&1;;
-3) for s in 34079 34042 31006; do timeout 300 node dist/play.js --part $P --from $s --days 1 --steps 60 --out "$O/d" >> "$O/days.txt" 2>&1; done; play get-paid,wallet-promises 71000 4;;
+1) for n in 19 1 23; do timeout 500 node dist/plants.js --of get-paid --only $n --days 160 --at-once 4 --out "$O/p$n" >> "$O/plants.txt" 2>&1; done;;
+2) timeout 1500 node dist/plants.js --of get-paid --part 1/2 --days 60 --at-once 4 --out "$O/p" > "$O/plants.txt" 2>&1;;
+3) for s in 52016 34079 34042 31006; do timeout 200 node dist/play.js --part get-paid,wallet-promises --from $s --days 1 --out "$O/d" >> "$O/days.txt" 2>&1; done; cp "$O/days.txt" "$O/known.txt"; play get-paid,wallet-promises 71000 4;;
 4) play get-paid,wallet-promises 72000 4;;
 5) play $P 73000 3 60;;
 6) play $P 74000 4;;

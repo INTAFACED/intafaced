@@ -849,9 +849,11 @@ export class GetPaid implements Part {
    * it costs, and whoever still wants it signs that. Then it has to go like everything else.
    */
   async catchesUp(): Promise<void> {
+    // Also what waits without a yes: whoever keeps the promises may only have been away when they signed it.
+    const mayGo = (d: Deal): boolean => d.signed && d.no === null && this.book.moved(d).length === 0;
     for (const o of this.offers) {
       const isDear = (b: Buy): boolean =>
-        [...b.parts.values()].some(({ deal, agreed }) => deal.yes && (agreed ?? deal.units) > least(o.prices));
+        [...b.parts.values()].some(({ deal, agreed }) => mayGo(deal) && (agreed ?? deal.units) > least(o.prices));
       const all = this.buys.filter((b) => b.offer === o && !b.isStopped && isDear(b));
       if (o.isEnded || o.code === null || all.length === 0) continue;
       await this.price(o, least(o.prices));
