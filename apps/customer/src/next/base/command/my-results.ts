@@ -52,15 +52,20 @@ const SETUPS =
   /^(?:(?:show|open|see|find)(?: me)? )?(?:my |the |a )?(?:(?:trade |trading )?notes?|(?:trade |trading )?setups?|(?:best|worst) setups?)$|^(?:which|what)(?: of my)? setups?\b.*\b(?:earns?|makes?|made|works?|wins?|loses?|lost|costs?|pays?|best|worst|money|profit(?:able)?)\b.*$/;
 /** "Which setup earns money", "note": what the kinds of trade they named came to, the best one first. */
 function mySetups(s: Seen, t: string) {
-  if (!SETUPS.test(t)) return null;
+  // The desk has a place of its own for the bare word, beside the chart: that opens, instead of an answer that leads away from it.
+  if (!SETUPS.test(t) || s.host.says?.(t)) return null;
   const { plug } = s,
     feed = plug.money?.trades ?? plug.trades;
   if (!feed || !plug.notes || val(plug.who.read())?.as !== 'person') return null;
-  const all = val(feed.read()),
-    noted = val(plug.notes.read.read()),
+  const [trades, notes] = [feed.read(), plug.notes.read.read()],
+    [all, noted] = [val(trades), val(notes)],
     whose = besideTheirs(plug) ? 'Your own account · ' : '',
     more = [{ id: 'past', title: 'See your trades and their notes', do: room(s, 'activity') }];
-  if (!all || !noted) return { title: 'Not known right now', note: `${whose}Your setups`, from: feed, more };
+  // One list is watched at a time: the notes first, which nothing else on the page may have asked for yet.
+  if (!all || !noted) {
+    const wait = !noted ? { now: notes, from: plug.notes.read } : { now: trades, from: feed };
+    return { title: wait.now.is === 'loading' ? 'Loading' : 'Not known right now', note: `${whose}Your setups`, from: wait.from, more };
+  }
   const named = groupsOf(withSetups(all, noted), 'Setup').filter((one) => one.name !== NO_SETUP),
     bad = /\b(?:worst|loses?|lost|costs?)\b/.test(t),
     one = bad ? named.at(-1) : named[0];

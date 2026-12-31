@@ -88,6 +88,21 @@ it('finds their notes, and tells which setup earned most and least', () => {
     expect(first(phone, 'note', told())).toMatch(/^Answer: No note yet/);
   }
 });
+// Catches: "Not known right now" for as long as the box stood open, because nobody had asked for the notes (seen on a tester, 31 Dec 2026).
+it('reads the notes for whoever asks about a setup, and answers when they are there', () => {
+  let tell = () => {},
+    now: ReturnType<Notes['read']['read']> = { is: 'loading' };
+  const read: Notes['read'] = { read: () => now, watch: (on) => ((tell = on), () => {}) },
+    who = { ...plug, notes: partial<Notes>({ read }) },
+    { c } = createRoomCommand({ plug: who, here: () => null, go: () => {}, visit: () => {}, onColours: () => {}, phone: false });
+  c.open();
+  c.type('which setup earns money');
+  expect(c.read().rows[0]?.title).toBe('Loading');
+  now = { is: 'known', value: partial<Noted>({ of: new Map(), setups: [] }), at: 0 };
+  tell();
+  expect(c.read().rows[0]?.title).toBe('No note yet');
+  c.close();
+});
 // Catches: "not here yet" said to somebody who asked for their own figure or for something that is here, because one word is the same.
 it.each(['tell me what I paid in funding this week', 'chart options', 'trailing 30 days pnl', 'my earnings this week'])(
   '“%s” is never answered with what isn’t built',
