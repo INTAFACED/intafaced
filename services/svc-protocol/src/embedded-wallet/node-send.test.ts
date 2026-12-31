@@ -132,6 +132,19 @@ const said = (work: Promise<unknown>) =>
 describe('our service hands on what a made wallet signed', () => {
   afterEach(() => vi.restoreAllMocks());
 
+  // Catches: a page that is told to go on with a press that is over, and asks for a passkey for nothing.
+  it('a press that was closed is not opened again, also when it was closed before it came', async () => {
+    const own = (await stand()).as(ALICE);
+    const { to, value, data, nonce } = FIELDS;
+    const call = callOf({ chainId: CHAIN, to, value, data });
+    const press = { id: randomUUID(), chainId: CHAIN, wallet: alice.address, nonce, call };
+    expect(await own.close(press)).toEqual({ isOut: false });
+    expect(await said(own.open({ ...press, from: 0 }))).toBe('wallet.send_closed');
+    expect(await said(own.handIn({ id: press.id, chainId: CHAIN, signed: await alice.signTransaction(FIELDS) }))).toBe(
+      'wallet.send_closed',
+    );
+  });
+
   it('takes this person’s own transaction once, and says so each time it is asked with the same one', async () => {
     const s = await stand();
     const signed = await alice.signTransaction(FIELDS);

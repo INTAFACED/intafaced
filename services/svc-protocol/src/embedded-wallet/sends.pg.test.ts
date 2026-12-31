@@ -85,6 +85,7 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
     await store.open(pushed);
     await store.open(press({ nonce: 3, call: Y }));
     await later(3 * 86_400_000);
+    await store.open(press({ nonce: 9 }));
     for (const one of [closed, never, turned, pushed]) {
       expect(await store.open(one)).toBe('closed');
       expect(await store.handIn(one, one.id, signed(1, { nonce: one.nonce }))).toBe('closed');

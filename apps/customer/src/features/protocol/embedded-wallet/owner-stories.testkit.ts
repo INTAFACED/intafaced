@@ -384,10 +384,13 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       takesThePlace(run, 'was begun');
       const before = knows(run).filter((one) => one.nonce === nonce);
       const isOut = before.some((one) => one.call === callOf(press.asked));
-      for (const one of alive(run))
-        if (!isOut && one.nonce < nonce && !since.sure.has(one.hash))
-          wrong('behind an unknown one', `${name(run)} was begun behind one that nobody can say anything about`);
       const pending = number(quoted.get('pending'));
+      /** Our service doesn't have it, and the network has something else under its number: so nothing gets stuck behind it. */
+      const isPassed = (one: Handed): boolean =>
+        !run.told.at(-1)?.some(({ hash }) => hash === one.hash) && pending !== null && pending > BigInt(one.nonce);
+      for (const one of alive(run))
+        if (!isOut && one.nonce < nonce && !since.sure.has(one.hash) && !isPassed(one))
+          wrong('behind an unknown one', `${name(run)} was begun behind one that nobody can say anything about`);
       if (pending !== null && pending < BigInt(nonce) && before.length === 0)
         wrong('beside the row', `${name(run)} has number ${nonce}, and the network waits for ${pending}`);
       if (pending !== null && pending > BigInt(nonce) && before.length === 0)
@@ -400,7 +403,9 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
             one.nonce === nonce &&
             one.call === callOf(press.asked) &&
             !since.sure.has(one.hash) &&
-            !isStuck(run, one),
+            !isStuck(run, one) &&
+            // Whatever took its number after it offers more than it does.
+            !before.some((other) => other.call !== one.call && other.at >= one.at),
         )
       )
         wrong('needless signature', `${name(run)} was to be signed anew, and the one before could go in again`);
@@ -443,15 +448,22 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       const over = (of: (one: Handed) => bigint) => before.reduce((most, one) => (of(one) > most ? of(one) : most), 0n);
       const upTo = (quote: bigint, last: bigint) => (quote > (last * 9n) / 8n + 1n ? quote : (last * 9n) / 8n + 1n);
       // The very same offer as an earlier one is the very same transaction, which got nowhere. So it may be more than that one offered.
-      const isSame = (one: Handed) => one.nonce === nonce && one.call === callOf(want) && one.maxFeePerGas < maxFeePerGas;
-      if (
+      const isLess = (one: Handed) =>
+        one.nonce === nonce &&
+        one.call === callOf(want) &&
+        (one.maxFeePerGas < maxFeePerGas || (one.maxFeePerGas === maxFeePerGas && one.maxPriorityFeePerGas < maxPriorityFeePerGas));
+      const isMore =
         maxFeePerGas >
-        upTo(
-          (price ?? 0n) * 2n,
-          over((one) => one.maxFeePerGas),
-        )
-      )
-        before = [...before, ...knows(run).filter(isSame)];
+          upTo(
+            (price ?? 0n) * 2n,
+            over((one) => one.maxFeePerGas),
+          ) ||
+        maxPriorityFeePerGas >
+          upTo(
+            tip ?? 0n,
+            over((one) => one.maxPriorityFeePerGas),
+          );
+      if (isMore) before = [...before, ...knows(run).filter(isLess)];
       const cost = (why: string) => wrong('cost', `${name(run)}: ${why} (gas ${gas}, fee ${maxFeePerGas}, tip ${maxPriorityFeePerGas})`);
       if (!needs || !price || has === null || has === undefined) cost('signed without knowing what it takes');
       else {
@@ -573,11 +585,16 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       hand.isOpen ||= said !== 'no';
       hand.isBack = !hand.isOpen;
     },
-    /** Whether nobody can ever say what became of it: something that didn't go through us has its number, or the network has forgotten it and nothing has. */
-    isOpen({ who, asked: { chainId, nonce } }: Press): boolean {
+    /** Whether nobody can say yet what became of it: nothing of its number is in a block and it doesn't wait itself, or something has it that didn't go through us. */
+    isOpen({ who, asked: want }: Press): boolean {
+      const { chainId, nonce } = want;
       const { chain, ours } = at(who, chainId) ?? {};
       const [hash] = [...(chain?.mined ?? [])].find(([, one]) => (viem.parseTransaction(one).nonce ?? 0) === nonce) ?? [];
-      if (hash === undefined) return ![...(chain?.waiting.values() ?? [])].some((one) => (viem.parseTransaction(one).nonce ?? 0) === nonce);
+      const isIt = (raw: Raw): boolean => {
+        const { to, value = 0n, data = '0x', nonce: its = 0 } = viem.parseTransaction(raw);
+        return its === nonce && callOf({ chainId, to: to ?? '', value: viem.toHex(value), data }) === callOf(want);
+      };
+      if (hash === undefined) return ![...(chain?.waiting.values() ?? [])].some(isIt);
       return !ours?.notes().some((one) => one.hash === hash);
     },
     /** At the end of the story, when all that was on its way got there: whether anything arrived that was said not to have been sent. */

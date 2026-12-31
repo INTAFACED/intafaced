@@ -316,6 +316,9 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       // Catches: the number of one that this page called sent, given to the next one, which would push it out.
       expect([await first.next(CHAIN), await first.waits(CHAIN)], 'what comes next stands behind it').toEqual([1, true]);
       const page = await p.page();
+      p.clock.now -= 1;
+      expect([await page.next(CHAIN), await page.waits(CHAIN)], 'nobody gets its number while it is waited for').toEqual([1, true]);
+      p.clock.now += 1;
       expect([await page.next(CHAIN), await page.waits(CHAIN)], 'the next one takes its number').toEqual([0, false]);
       // Catches: "nothing waits" read out of a number that was given back.
       expect([await pending(first), await pending(page)], 'and whoever only looks reads what the network says').toEqual(['0x1', '0x1']);
@@ -348,6 +351,26 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       expect([...p.chain.mined.values()].map((raw) => viem.parseTransaction(raw).value)).toEqual([7n]);
     });
 
+    // Catches: a second signature paid for, for one that already offers more than the one it goes out instead of.
+    it.each(['dies before', 'is late'] as const)(
+      'one that went after another one goes in again as it is (our service %s)',
+      async (does) => {
+        const { p } = await doubt();
+        const page = await p.page();
+        p.clock.now += 5 * MINUTE;
+        const other = { value: '0x8' };
+        expect(await page.send(other)).toMatchObject({ waits: { instead: true } });
+        p.service.does = does;
+        expect(await page.send(other)).toEqual(LOST);
+        p.arrives();
+        p.chain.forget();
+        p.service.does = 'takes';
+        expect(await page.send(other)).toMatchObject({ waits: { instead: true } });
+        expect(await page.send(other)).toMatchObject({ ok: true });
+        expect([p.passkey.asked(), new Set(p.handed).size]).toEqual([2, 2]);
+      },
+    );
+
     // Catches: "it is sent" because something waits under its number, which is somebody else's.
     it('"sent" is said only of what the network knows by its hash', async () => {
       const { p, page } = await doubt();
@@ -367,6 +390,47 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       for (const blocks of [4, 200]) {
         for (let n = 0; n < blocks; n += 1) p.chain.mine();
         expect(await page.send({ nonce: 0 })).toEqual({ ...LOST, look: p.wallet.address });
+      }
+    });
+
+    // Catches: "nothing waits" about one that the network doesn't show, but that our service handed in.
+    it('what our service handed in still waits, also when the network has forgotten it', async () => {
+      const { p, page } = await doubt();
+      expect([await page.next(CHAIN), await page.waits(CHAIN)]).toEqual([0, true]);
+      p.clock.now += 5 * MINUTE;
+      expect([await page.next(CHAIN), await page.waits(CHAIN)], 'the next one takes its number').toEqual([0, false]);
+    });
+
+    // Catches: the same signature handed in for ever, and another one paid for that offers no more than the one that got nowhere.
+    it('one that no node takes is signed once more, for a higher fee', async () => {
+      const p = person();
+      p.chain.at.odd = 'for good';
+      const page = await p.page();
+      expect(await page.send()).toEqual(LOST);
+      p.chain.at.odd = null;
+      expect(await page.send(), 'the very same one gets nowhere either').toEqual(LOST);
+      expect(p.passkey.asked()).toBe(1);
+      p.chain.at.price = (p.chain.at.price * 99n) / 100n;
+      expect(await page.send()).toMatchObject({ ok: true });
+      const [old, fresh] = [p.handed[0], p.handed.at(-1)].map((raw) => viem.parseTransaction(raw as Raw));
+      expect([p.passkey.asked(), fresh!.nonce, fresh!.maxFeePerGas! > old!.maxFeePerGas!]).toEqual([2, 0, true]);
+    });
+
+    // Catches: "another one took its number", read from the number alone, while no one of ours can be shown in a block.
+    it('of two that went in, neither is over because somebody else’s has their number', async () => {
+      const { p } = await doubt();
+      p.clock.now += 5 * MINUTE;
+      const page = await p.page();
+      await page.send({ value: '0x8' });
+      expect(await page.send({ value: '0x8' })).toMatchObject({ ok: true });
+      p.chain.forget();
+      const fees = { gas: 21_000n, maxFeePerGas: 10n ** 11n, maxPriorityFeePerGas: 10n ** 10n };
+      const theirs = { type: 'eip1559', chainId: CHAIN, to: TO, value: 1n, nonce: 0, ...fees } as const;
+      expect(p.chain.take(await accounts.privateKeyToAccount(p.key).signTransaction(theirs))).toBeNull();
+      p.settle();
+      for (const value of ['0x7', '0x8']) {
+        expect(await page.send({ nonce: 0, value })).toEqual({ ...LOST, look: p.wallet.address });
+        expect(await page.became(p.wants({ nonce: 0, value }))).toEqual({ ...LOST, look: p.wallet.address });
       }
     });
 
@@ -1074,6 +1138,57 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
         p.door.close = async () => null;
         expect(await (await elsewhere(p))()).toEqual(LOST);
       });
+    });
+
+    // Catches: a list that asks what became of a payment and so ends the press for it, while its passkey is on the screen.
+    it('whoever only asks what became of it doesn’t end a press on the same device', async () => {
+      const p = person();
+      const page = await p.page();
+      let goOn = () => {};
+      const asked = new Promise<undefined>((done) => (goOn = () => done(undefined)));
+      p.faults.passkey = () => asked;
+      const press = page.send();
+      await vi.waitFor(() => expect(p.steps).toEqual(['passkey']));
+      expect(await page.became(p.wants())).toEqual(LOST);
+      goOn();
+      expect(await press).toMatchObject({ ok: true });
+    });
+
+    // Catches: "it never left" from a screen, about one that another device hands in a moment later.
+    it('and says that it never left only after our service closed it', async () => {
+      const p = person();
+      const page = await p.page();
+      const call = viem.keccak256(viem.stringToHex(callWords({ chainId: CHAIN, to: TO, value: 7n, data: '0xa9059cbb0001' })));
+      await p.door.open(CHAIN, { id: crypto.randomUUID(), wallet: p.wallet.address, nonce: 0, call }, 0);
+      p.service.away = true;
+      expect(await page.became(p.wants())).toEqual(LOST);
+      p.service.away = false;
+      expect(p.rows().map(({ is }) => is)).toEqual(['open']);
+      expect(await page.became(p.wants())).toMatchObject({ nothingSent: true });
+      expect(p.rows().map(({ is }) => is)).toEqual(['closed', 'closed']);
+      expect([p.passkey.asked(), p.counted.length, p.handed.length]).toEqual([0, 0, 0]);
+    });
+
+    // Catches: a page whose second part didn't load, and that then says of the phone's payment that it wasn't sent, or ends it.
+    it('nor where the part that signs doesn’t load', async () => {
+      const p = person();
+      const { sendAsOwner } = await import('./owner-transaction');
+      const press = () =>
+        sendAsOwner(
+          {
+            read: p.chain.read,
+            door: p.door,
+            viem: () => Promise.reject(new Error('offline')),
+            sign: () => Promise.reject(new Error('no')),
+          },
+          { address: p.wallet.address, walletId: p.wallet.providerWalletId },
+          p.wants({ nonce: 0 }),
+        );
+      expect(await press()).toEqual({ ok: false, failure: 'down', nothingSent: true });
+      const call = viem.keccak256(viem.stringToHex('something'));
+      await p.door.open(CHAIN, { id: crypto.randomUUID(), wallet: p.wallet.address, nonce: 0, call }, 0);
+      expect(await press()).toEqual(LOST);
+      expect(p.rows().at(-2)).toMatchObject({ call, is: 'open' });
     });
 
     // Catches: "nothing was sent" about what another tab of this browser hands in at this very moment.

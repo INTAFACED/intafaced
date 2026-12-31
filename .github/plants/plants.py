@@ -14,7 +14,7 @@ P=[
 ('c','over, though the blocks on it aren’t linked',O," || one.parentHash !== below) return false;",") return false;"),
 ('c','over, though the top one is asked for first',O,"(await isUnder(height, receipt.blockHash))","true"),
 ('c','over, though it is not deep',O,"const DEEP = 3n;","const DEEP = 1n;"),
-('c','told about the wrong payment as over',O,"those.filter((one) => one.call !== call)","those"),
+('c','over, though this one went in too',O,"own.every((answer) => answer === null) && (await","own.every(() => true) && (await"),
 ('c','the same payment twice at once',O,"  `${key}:${nonce}:${to.toLowerCase()}:${quantity(value)}:${data.toLowerCase()}`;","  `${key}:${nonce}:${to.toLowerCase()}:${quantity(value)}:${data.toLowerCase()}:${crypto.randomUUID()}`;"),
 ('c','the same payment twice at once, only in other tabs',O,"if (typeof navigator === 'undefined' || !navigator.locks) return await work();","if (key.length > 0) return await work();"),
 ('c','two payments at once on one page',O,"  if (running.has(key)) return taken();\n",""),
@@ -26,8 +26,9 @@ P=[
 ('c','dead ones raise the price',O,"  const holds = there.length === 0 && next > BigInt(nonce) ? before : there;","  const holds = before;"),
 ('c','a stuck one is signed the same again',O,"      here.little = nonce;\n    }\n    return LOST;","    }\n    return LOST;"),
 ('c','a stuck one is kept for good',O,"    if (isStuck) {\n      here.signed.delete(what);\n","    if (isStuck) {\n"),
-('c','an old signature after another one took the number',O,"      // What was signed before that one offers less than it does.\n      here.signed.delete(what);\n",""),
-('c','a failed load closes what another tab has open',O,"if (!viem) return nothing(pressed, 'down');","if (!viem) return NOT_THERE;"),
+('c','an old signature after another one took the number',O,"if ((here.signed.get(what)?.one.at ?? 0) <= other[0].at) here.signed.delete(what);",""),
+('c','signed twice for the later one',O,"if ((here.signed.get(what)?.one.at ?? 0) <= other[0].at) here.signed.delete(what);","here.signed.delete(what);"),
+('c','a failed load counts as proof',O,"if (!viem) return nothing(pressed, 'down');","if (!viem) return NOT_THERE;"),
 ('c','a number given back though this page called it sent',O,"BigInt(nonce) < next && !held.has(nonce)","BigInt(nonce) < next"),
 ('c','a number given back at once',O,"isSome(waiting) && now() >= waitsUntil(waiting)","isSome(waiting)"),
 ('c','nothing waits, though our service handed one in',O,"  if (!isSome(handed)) return next > used;\n","  if (!isSome(handed) || next <= used) return next > used;\n"),
@@ -64,10 +65,12 @@ P=[
 ('s','anybody closes for any wallet','router.ts',"wallet: (await theirs(walletOf, ctx.principal.userId, input.wallet)).address })),","wallet: input.wallet as Address })),"),
 ('s','anybody reads any wallet','router.ts',"wallet: (await theirs(walletOf, ctx.principal.userId, wallet)).address }, from)","wallet: wallet as Address }, from)"),
 ('s','underpriced locks the wallet','node-send.ts',"      await sends.neverWent(of, hash);\n",""),
+('p','a wallet of ours without a provider is a brought one','pay.ts',"  if (!own?.wallet) return null;","  if (!own?.wallet || !own.provider) return null;"),
+('p','nobody said yet whose it is, so it is a brought one','pay.ts',"made.read() === null ? { is: 'unknown', words: null } : null","null"),
 ]
 def run(i):
-  k,name,f,old,new=P[i]; b={'c':CB,'s':SB,'w':WB}[k]; d=f'{b}-plant{i}'
-  shutil.rmtree(d,ignore_errors=True); shutil.copytree(b,d); tests={'c':CT,'s':PG,'w':WT}[k]
+  k,name,f,old,new=P[i]; b={'c':CB,'s':SB,'w':WB,'p':WB}[k]; d=f'{b}-plant{i}'
+  shutil.rmtree(d,ignore_errors=True); shutil.copytree(b,d); tests={'c':CT,'s':PG,'w':WT,'p':['pay.test.ts']}[k]
   r=f'{R}services/svc-protocol/src/router-plant{i}.ts'
   try:
     p=f'{d}/{f}'; s=open(p).read()

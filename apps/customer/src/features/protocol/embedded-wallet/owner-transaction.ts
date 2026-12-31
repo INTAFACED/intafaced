@@ -427,7 +427,7 @@ async function sendAlone(
         return { ...LOST, waits: waitsFor(other, true) };
       }
       // What was signed before that one offers less than it does.
-      here.signed.delete(what);
+      if ((here.signed.get(what)?.one.at ?? 0) <= other[0].at) here.signed.delete(what);
     }
   } else if (isSome(waits)) {
     // Its receipt can be there a moment before it counts.

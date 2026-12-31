@@ -23,7 +23,7 @@ vi.mock('../../../../features/protocol/plain', () => ({
     sendTransaction: async (id: string, tx: unknown) => (now.asked.push([provider.id, id, tx]), now.sent as ClientResult<{ hash: string }>),
   }),
 }));
-const { nodeFor, pay, paysItself } = await import('./pay');
+const { became, next, nodeFor, pay, paysItself, waits } = await import('./pay');
 const CALL = { to: THEIRS, data: '0x', value: '0x1', chainId: 11155111 };
 
 beforeEach(() => {
@@ -108,4 +108,19 @@ it('nobody answered is another thing than nothing there', async () => {
   now.read = undefined;
   expect(await node('eth_getTransactionByHash', ['0x'])).toBeUndefined();
   expect(nodeFor(THEIRS, CALL.chainId)).toBeNull();
+});
+
+// Catches: "the network knows of no such payment" about a wallet of ours, because our service doesn't say at this moment who signs for it, or hasn't yet.
+it('a wallet that we made stays ours while nobody can say who signs for it', async () => {
+  now.made = { provider: null, wallet: { address: SECOND, providerWalletId: 'second' }, first: null };
+  now.read = '0x0';
+  now.open = { connected: { provider: { request: async () => '0x0' } }, address: SECOND, chainId: CALL.chainId };
+  expect(paysItself(SECOND)).toBe(true);
+  expect(await pay(CALL, SECOND, 0)).toMatchObject({ is: 'no', refused: 'next.wallet_away' });
+  expect(await became(CALL, SECOND, 0)).toEqual({ is: 'unknown', words: null });
+  expect([await next(SECOND, CALL.chainId), await waits(SECOND, CALL.chainId)]).toEqual([null, null]);
+  expect(await became(CALL, THEIRS, 0), 'one that they brought').toBeNull();
+  now.made = null;
+  expect(await became(CALL, SECOND, 0)).toEqual({ is: 'unknown', words: null });
+  expect(now.signed).not.toHaveBeenCalled();
 });
