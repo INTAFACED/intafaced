@@ -1,7 +1,19 @@
-let m; for (const p of t.browser.contexts().flatMap(c=>c.pages())) { if (/\/pay\//.test(p.url()) && (await p.locator('body').innerText()).includes('Stop it?')) m=p; }
-await m.bringToFront();
-await m.getByRole('button',{name:'Stop it', exact:true}).click({force:true}); await m.waitForTimeout(20000);
-const x = await m.locator('body').innerText(); const i=x.indexOf('Network fee'); print('STOPPED:', x.slice(i, i+700));
-await t.page.bringToFront(); await t.page.waitForTimeout(8000);
-await t.snap('seller-after-stop');
-const y = await t.page.locator('body').innerText(); print('SELLER:', y.slice(y.indexOf('Members\n'), y.indexOf('Members\n')+500));
+const L = t.page;
+for (const p of t.browser.contexts().flatMap(c=>c.pages())) { if (/\/pay\//.test(p.url()) && (await p.locator('body').innerText()).includes('nothing more is charged')) { const x=await p.locator('body').innerText(); const i=x.indexOf('Stopped.'); print('MEMBER LATER:', x.slice(i, i+200)); } }
+await t.ctx.grantPermissions(['clipboard-read','clipboard-write']);
+await L.bringToFront();
+await L.getByRole('button',{name:/Their link|Copy it by hand|Copied/}).last().click(); await L.waitForTimeout(800);
+const u = new URL(await L.evaluate(()=>navigator.clipboard.readText()));
+const origin = new URL(L.url()).origin;
+const ctx = await t.browser.newContext({viewport:{width:390,height:844}, hasTouch:true, isMobile:true, ignoreHTTPSErrors:true, reducedMotion:'reduce'});
+const m = await ctx.newPage();
+await m.goto(origin + u.pathname + u.search); await m.bringToFront(); await m.waitForTimeout(8000);
+const body = async () => { const x = await m.locator('body').innerText(); const i=x.indexOf('Network fee'); return x.slice(i, i+600); };
+const press = async (name) => { const b=m.getByRole('button',{name}); await b.first().click({force:true}); };
+print('phone address keeps ?for=', m.url().includes('for='));
+await press(/Use a wallet made here/); await m.waitForTimeout(10000); print('BEFORE SIGN:', await body());
+await press('Sign and join'); await m.waitForTimeout(25000); print('SIGNED:', await body());
+await press('Stop'); await m.waitForTimeout(3000); print('ASKS:', (await body()).match(/Stop it\?[^\n]*/)?.[0]);
+await press('Stop it'); await m.waitForTimeout(20000); print('STOPPED:', await body());
+print('sideways scroll', await m.evaluate(()=>document.documentElement.scrollWidth-innerWidth));
+await L.bringToFront();
