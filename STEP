@@ -17,6 +17,6 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='5639022a'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 if(globalThis.me) globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-lap('dated', await W.rows((sql)=>sql`select to_jsonb(d) as d from bank.test_bills d order by 1 desc limit 5`).then(r=>r.map(x=>JSON.stringify(x.d).slice(0,400))).catch(e=>e.message));
-lap((await me.read('payYourself.summary')).bills.map(b=>[b.name,b.stage,b.amount]), (await me.read('bankPay.orders')).map(o=>[o.stage,o.minor??o.amount]));
-await add('now');
+await t.page.goto('/money'); await kit.wait(6000); lap((await S.text(t.page.locator('body'))).slice(0,2600)); 
+await t.page.getByRole('tab',{name:'Activity',exact:true}).click(); await kit.wait(4000); const b=await S.text(t.page.locator('body')); lap(b.slice(Math.max(0,b.indexOf('Activity')),2800));
+lap(await W.rows((sql)=>sql`select seq::int, kind, from_user, to_user, amount::text, key from bank.partner_moves order by seq desc limit 12`));
