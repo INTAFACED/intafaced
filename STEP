@@ -1,0 +1,4 @@
+globalThis.say = null;
+await t.go('/lab');
+await page.waitForTimeout(3000);
+print(await page.locator('textarea').count(), (await page.locator('main').first().innerText()).slice(0, 600));
