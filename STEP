@@ -1,3 +1,6 @@
 const p = p4;
-await p.getByRole('button',{name:'Close this page'}).last().click(); await p.waitForTimeout(4000);
-return { dialogs: await p.getByRole('dialog').evaluateAll(d=>d.map(x=>x.getAttribute('aria-label'))), press:(await kit.pressable(p)).slice(0,1200) };
+await p.getByRole('button',{name:/^Protected money/}).click(); await p.waitForTimeout(12000);
+const s = p.getByRole('dialog').last();
+await s.getByRole('button',{name:'Send in'}).click(); await p.waitForTimeout(3000);
+await p.screenshot({ path: '/tmp/walk-freeze/gh/phone-sendin.png' });
+return { txt:(await p.getByRole('dialog').last().innerText()).slice(0,1500), press:(await kit.pressable(p)).slice(0,1000) };
