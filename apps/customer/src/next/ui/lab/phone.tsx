@@ -54,6 +54,7 @@ import {
   RunHead,
   RunSaid,
   RunTrades,
+  Unexplained,
   Start,
   StopIt,
 } from './alone/parts.tsx';
@@ -211,6 +212,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
             more={result && result.won + result.lost > 0 ? `${result.won} of ${result.won + result.lost} made money` : null}
           >
             <RunTrades result={result} isOver={run.state === 'over'} />
+            <Unexplained result={result} />
           </Part>
           <Part name="What it did">
             <Did run={run} />

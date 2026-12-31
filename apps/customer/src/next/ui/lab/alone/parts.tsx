@@ -1,5 +1,5 @@
 /** The pieces of an idea that trades by itself, shared by the desktop and the phone: the offer, the form, how it does, and what stops it. */
-import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, div, isZero, max, min, mul, round, sign } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
@@ -26,6 +26,7 @@ import {
   headOf,
   holdingOf,
   firstLook,
+  forcedWords,
   isDone,
   isPicked,
   keptOf,
@@ -48,6 +49,7 @@ import {
   STEP_MS,
   testedOf,
   typedAs,
+  unexplainedWords,
   whyNot,
   type Field,
 } from './words.ts';
@@ -679,18 +681,34 @@ export function RunTrades({ result, isOver }: { result: AloneResult | null; isOv
       </thead>
       <tbody>
         {[...result.trades].reverse().map((one) => (
-          <tr key={one.n}>
-            <td>
-              {when(one.inAt)} {one.side === 'short' ? 'short' : ''}
-            </td>
-            <td>{long(Math.max(0, (one.outAt ?? result.until) - one.inAt))}</td>
-            <td>{one.outAt === null ? 'still open' : one.percent === null ? '' : pct(one.percent, 2)}</td>
-            <td className={one.net ? toneOf(one.net) : ''}>{one.net ? exact(one.net) : ''}</td>
-          </tr>
+          <Fragment key={one.n}>
+            <tr>
+              <td>
+                {when(one.inAt)} {one.side === 'short' ? 'short' : ''}
+              </td>
+              <td>{long(Math.max(0, (one.outAt ?? result.until) - one.inAt))}</td>
+              <td>{one.outAt === null ? 'still open' : one.percent === null ? '' : pct(one.percent, 2)}</td>
+              <td className={one.net ? toneOf(one.net) : ''}>{one.net ? exact(one.net) : ''}</td>
+            </tr>
+            {one.settled ? (
+              <tr className="forced">
+                <td colSpan={4}>{forcedWords(one.settled)}</td>
+              </tr>
+            ) : null}
+          </Fragment>
         ))}
       </tbody>
     </table>
   );
+}
+/** What its trades don't explain is said, and never left out of the sum. */
+export function Unexplained({ result }: { result: AloneResult | null }): JSX.Element | null {
+  const words = result && unexplainedWords(result);
+  return words ? (
+    <p className="words" role="note">
+      {words}
+    </p>
+  ) : null;
 }
 /** One press ends it. Where it holds something there are two of them, and each says what becomes of that. */
 export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: Lab }): JSX.Element | null {

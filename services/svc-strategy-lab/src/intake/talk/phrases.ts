@@ -7,13 +7,18 @@ import { asWritten } from './plain-text.js';
 
 /** What stops the reading. The words are the person's, as the reader sees them. */
 export class Unclear extends Error {
+  /** The words are all that follows, and not only what is meant. */
+  readonly goesOn: boolean;
+  /** What a reading that goes on all the same makes of it, said to the person. Without one, no such reading may be offered. */
+  readonly guess: string | null;
   constructor(
     readonly words: string,
     why: string,
-    /** The words are all that follows, and not only what is meant. */
-    readonly goesOn = false,
+    { goesOn = false, guess = null }: { readonly goesOn?: boolean; readonly guess?: string | null } = {},
   ) {
     super(why);
+    this.goesOn = goesOn;
+    this.guess = guess;
   }
 }
 
@@ -272,7 +277,7 @@ export class Phrases {
     return got;
   }
   fail(why: string): never {
-    throw new Unclear(asWritten(this.rest.split(' ').slice(0, 24).join(' ')), why, true);
+    throw new Unclear(asWritten(this.rest.split(' ').slice(0, 24).join(' ')), why, { goesOn: true });
   }
   note(why: string): void {
     if (!this.notes.includes(why)) this.notes.push(why);
