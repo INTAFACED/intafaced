@@ -1,7 +1,4 @@
-await page.getByRole('button', { name: 'I know that is too little to go by' }).click();
-for (const [name, v] of [['It gets','1000'],['One trade is worth','100'],['Stop after losing in a day','100'],['Stop after losing in all','200']]) await page.getByRole('textbox', { name }).fill(v);
-await page.waitForTimeout(2500);
-await t.snap('02-first-start');
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click(); await page.waitForTimeout(40000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+await page.getByRole('button', { name: 'Stop it', exact: true }).click(); await page.waitForTimeout(12000);
 print((await page.getByRole('button').allInnerTexts()).join(' ; ').slice(0,600));
+await t.snap('03-stopped');
+print(await t.out(8700));
