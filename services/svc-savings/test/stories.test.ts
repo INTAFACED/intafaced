@@ -33,9 +33,12 @@ const [PEOPLE, STEPS] = [3, 11];
 /** So long the longest wait there is can take: a move that never happens is over after 20 seconds, or after 80 where a wrong time was believed. */
 const REST_S = 180;
 
+/** So long what came out for a payment stays in the wallet. */
+const SETTLE_S = 3;
+
 let w: World, judge: Judge, lossy: string, line: Line;
 beforeAll(async () => {
-  w = await World.create({ SAVINGS_MOVE_SECONDS: '20', SAVINGS_PAYING_SECONDS: '20', SAVINGS_SETTLE_SECONDS: '3' }, 2);
+  w = await World.create({ SAVINGS_MOVE_SECONDS: '20', SAVINGS_PAYING_SECONDS: '20', SAVINGS_SETTLE_SECONDS: String(SETTLE_S) }, 2);
   line = await Line.to(w.chain.url);
   w.env.SAVINGS_RPC_URL = line.url;
   await w.start();
@@ -237,11 +240,23 @@ class Story {
       this.say(`${who.key} is told no about ${toAmount(need)}, and asks again`);
     }
   }
-  /** Later: whether the network has taken nothing back since, and nothing of theirs has gone into savings. */
+  /**
+   * Later: whether what they were told has to hold still. It doesn't once the network took blocks back, or once money went into savings again after the wait
+   * that everybody has to pay. That is what the network shows, or svc-money, which has laid it aside for that. Here a payment can take longer than the wait
+   * when the network stands still. What goes in any sooner is no excuse.
+   */
   private async stays(told: Told): Promise<() => Promise<boolean>> {
     const ins = async (): Promise<number> => (await judge.went(told)).filter((one) => one.way === 'in').length;
-    const [replaced, before] = [this.replaced, await ins()];
-    return async () => replaced === this.replaced && (await ins()) === before;
+    const said = (): Promise<number[] | null> => w.money.forSavings(told.who.key).catch(() => null);
+    const laid = async () => (await until('svc-money to say what is laid aside', said, { good: (them) => them !== null })) ?? [];
+    const [replaced, before, asked] = [this.replaced, await ins(), Date.now()];
+    return async () => {
+      if (replaced !== this.replaced) return false;
+      const [refused, due] = [Date.now(), asked + SETTLE_S * 1_000];
+      if (refused < due) return true;
+      const isLaid = (await laid()).some((at) => at >= due && at <= refused);
+      return !isLaid && (await ins()) === before;
+    };
   }
   /** As the app pays when the wallet alone has too little. */
   private async paysFromBoth(told: Told): Promise<void> {

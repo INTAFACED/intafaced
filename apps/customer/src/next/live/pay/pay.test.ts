@@ -1149,6 +1149,13 @@ describe('paying somebody', () => {
       expect(await goes.s.pay.send(goes.r, [])).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
       expect(await goes.s.pay.send(goes.r, ['pay anyway'])).toMatchObject({ result: 'accepted' });
     }
+    // Chosen by mistake, stopped right after its first time went, and paid once instead: that would be twice.
+    for (const state of ['stopping', 'stopped', 'ended'] as const) {
+      const over = await look(of('arrived', NOW - 60_000, { state }));
+      expect([over.open, over.runs], state).toEqual([[of('arrived', long).id], []]);
+      expect(await over.s.pay.send(over.r, []), state).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
+      expect(await over.s.pay.send(over.r, ['pay anyway']), state).toMatchObject({ result: 'accepted' });
+    }
     // Another amount, somebody else, one that is over, or one that pays them.
     for (const more of [
       { amount: '5' },
@@ -1159,6 +1166,40 @@ describe('paying somebody', () => {
       const not = await look(of('paid', long, more));
       expect([not.open, not.runs]).toEqual([[], []]);
     }
+  });
+  // Catches: one payment told as two, because a time that a freeze kept back and that was paid late is an item of its own and a time of its repeat.
+  it('names a time of a repeat that was paid late once, and the repeat as what comes on top', async () => {
+    const NINA = { ...payment(1, 'to_sign').to, handle: 'nina' },
+      id = '00000000-0000-4000-8000-000000000777',
+      look = async (...states: readonly ('sending' | 'unclear' | 'arrived' | 'paid' | 'planned')[]) => {
+        const payments = repeats[1]!.payments.map((p, i) => {
+            const startsAt = new Date(NOW - 60_000 + (i < states.length - 1 || i === 0 ? 0 : i * 7 * 86_400_000)).toISOString(),
+              late = i === 0 ? { paidLate: true as const } : {};
+            return {
+              ...p,
+              startsAt,
+              payment: { ...p.payment, amount: '20', to: NINA, repeatId: id, startsAt, state: states[i] ?? 'planned', ...late },
+            };
+          }),
+          s = stand(undefined, {
+            ...emptyOverview,
+            repeats: [{ ...repeats[1]!, id, to: NINA, amount: '20', payments }],
+            sent: payments.map((p) => p.payment),
+          }),
+          r = await reviewed(s);
+        return { s, r, late: payments[0]!.payment.id, open: r.open.map((x) => x.id), runs: (r.runs ?? []).map((x) => x.id) };
+      };
+    for (const state of ['sending', 'unclear', 'arrived', 'paid'] as const) {
+      const one = await look(state);
+      expect([one.open, one.runs], state).toEqual([[one.late], [id]]);
+      // It still has to be agreed to before a second one goes.
+      expect(await one.s.pay.send(one.r, []), state).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
+      expect(one.s.sign).not.toHaveBeenCalled();
+    }
+    // Two that went are two: the next time of the repeat goes out beside the late one, and is told as what it is, whichever came first.
+    const two = await look('arrived', 'sending');
+    expect([[...two.open].sort(), two.runs]).toEqual([[id, two.late].sort(), []]);
+    expect(two.r.open.find((x) => x.id === id)?.each?.some((e) => e.id === two.late)).toBe(false);
   });
   // Catches: the same press on two devices, where the repeat was signed on the other one after this one was read.
   it('looks for a repeat at the press too', async () => {

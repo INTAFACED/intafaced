@@ -46,6 +46,8 @@ export interface Compared {
   words: string;
   before: readonly Page[];
 }
+/** A payment whose money has to come over first: its form as it was filled in, or its review. */
+export type Paying = ({ k: 'pay' } & PayAsked) | { k: 'surepay'; draft: PayDraft };
 export type Page =
   | { k: 'home' }
   | { k: 'worth' }
@@ -63,7 +65,7 @@ export type Page =
   /** `asked`: the comparison it was chosen from, and what lay open before that. Going back from the coin leads there again. */
   | { k: 'coin'; id: string; asked?: Compared }
   | { k: 'order'; id: string }
-  | { k: 'move'; id: string }
+  | { k: 'move'; id: string; pays?: Paying }
   | { k: 'line'; id: string }
   | {
       k: 'swap';
@@ -122,10 +124,10 @@ export type Page =
     }
   /** Money that came as a link. */
   | { k: 'collect' }
-  | { k: 'shift'; from: Where; to: Where; amount?: string }
+  | { k: 'shift'; from: Where; to: Where; amount?: string; pays?: Paying }
   /** `said`: what was typed for it, where it came from a typed line. `beside`: the smaller size it was offered beside, after money left trading. */
   | { k: 'sure'; draft: Draft; said?: string; beside?: Dec }
-  | { k: 'suremoney'; draft: MoneyDraft }
+  | { k: 'suremoney'; draft: MoneyDraft; pays?: Paying }
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
   /** `since`: when it was sent. What became of it later is told from then on. `heard`: when its answer came. Only what was read after that can know of it. */
@@ -215,6 +217,10 @@ export function houseRoom(p: {
 
 export const known = <T>(k: Known<T> | undefined): T | null => (k && 'value' in k ? k.value : null);
 export const keyOf = (p: Page): string => JSON.stringify(p);
+/** The payment this money is brought over for. Null: it moves for itself. */
+export const paysOf = (p: Page | undefined): Paying | null => (p && 'pays' in p ? (p.pays ?? null) : null);
+/** The pages of a move know the payment they are for, each from the one before it. So another move, or one from Activity, never leads to a payment. */
+export const broughtFor = (page: Page, pays: Paying): Page => (page.k === 'shift' || page.k === 'move' ? { ...page, pays } : page);
 
 export const baseOf = (plug: Plug, m: MarketId): string =>
   known(plug.markets.read())?.find((x) => x.id === m)?.base ?? m.replace(/^.*:/, '').replace(/-.*$/, '');
