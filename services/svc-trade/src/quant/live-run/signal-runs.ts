@@ -92,7 +92,6 @@ const CANDLES_KNOWN = 5_000;
 const READS = 3;
 /** How long a daily limit may have nothing to look at while something is open. */
 const BLIND_MS = 5 * 60_000;
-const TEN_THOUSAND = parseAmount('10000');
 const HUNDRED = parseAmount('100');
 const TWO = parseAmount('2');
 

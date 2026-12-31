@@ -292,7 +292,7 @@ it('writes what it made and what it brings back so that both come to what it got
       partial<FollowCopy>({
         state: 'over',
         began: 1,
-        made: { total: inAll, worth },
+        made: { total: inAll },
         terms: partial<FollowCopy['terms']>({ money: '1000' }),
       }),
     );
