@@ -68,6 +68,7 @@ export const ALLOWLISTED_TRADE_TRPC_PROCS = new Set([
   'facts.dayLines',
   'facts.marketDays',
   'facts.pastPrices',
+  'facts.openInterest',
   'tradeLimit.get',
   'dailyLoss.get',
   'coolDown.get',

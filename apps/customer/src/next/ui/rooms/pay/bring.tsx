@@ -5,6 +5,7 @@ import type { Dec, Plug } from '../../../plug.ts';
 import type { Way } from '../../../plug/money.ts';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useNumber } from '../../columns/number.ts';
+import { sumIn } from '../../columns/outcome.ts';
 import type { Page } from '../../columns/trail.ts';
 import { SOURCES, comes, useComing } from '../../pay/acts.ts';
 import { short } from '../../pay/words.ts';
@@ -101,7 +102,9 @@ function Much({
         <p className={stops ? 'rk-warn' : 'rk-note'} aria-live="polite">
           {stops ??
             `${cash(arrives)} arrives in your wallet${inTime(seen.takes)}. ${
-              isFree ? 'Nothing is taken for it.' : `${cash(draft.amount)} leaves ${source.name}, ${cash(source.fee)} of it is the fee.`
+              isFree
+                ? 'Nothing is taken for it.'
+                : `${cash(draft.amount)} leaves ${source.name}, ${sumIn('USDC', source.fee)} of it is the fee.`
             }${seen.risk?.after ? ' Your open trades get less room, and you see how much before you agree.' : ''}`}
         </p>
       ) : (

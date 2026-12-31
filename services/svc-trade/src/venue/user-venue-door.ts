@@ -96,6 +96,8 @@ import {
   VENUE_CANDLE_INTERVALS,
   type VenueCandleInterval,
   type VenueCandleQuery,
+  type MaybeKnown,
+  type VenueOpenInterestChange,
   type VenuePastPrices,
   atMost,
   pastPricesOf,
@@ -2409,6 +2411,28 @@ export class UserVenueDoor {
       if (err.refusal.code !== 'not_offered') return { asOf: now, value: [] };
     }
     return pastPricesOneByOne(venue, { ...ask, symbols }, now);
+  }
+
+  /** How the open interest of every market we list changed over the last `hours`. Null: this exchange notes none. */
+  async openInterestChanges(hours: number): Promise<AsOf<readonly VenueOpenInterestChange[]> | null> {
+    const venue = await this.venue();
+    if (!venue.openInterestChanges) return null;
+    const now = this.deps.now();
+    const shown = await this.deps.listings.shown(venue.venue.id, now);
+    try {
+      const read = await venue.openInterestChanges(hours);
+      return { ...read, value: read.value.filter(({ symbol }) => shown.has(symbol)) };
+    } catch (err) {
+      if (!(err instanceof VenueRefusalError)) throw err;
+      return err.refusal.code === 'not_offered' ? null : { venueId: venue.venue.id, asOf: now, value: [] };
+    }
+  }
+
+  /** The same of one market, for whoever acts on it, such as an alert. Not known is an answer of its own, never a change of zero. */
+  async openInterestChange(symbol: string, hours: number): Promise<MaybeKnown<VenueOpenInterestChange>> {
+    const read = await this.openInterestChanges(hours);
+    const value = read?.value.find((one) => one.symbol === symbol);
+    return value ? { known: true, value } : { known: false };
   }
 
   async chartMarkets() {

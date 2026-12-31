@@ -17,6 +17,7 @@ import {
   COLLECTS,
   DOES,
   factsOf,
+  holds,
   GOING,
   tooLittle,
   useAct,
@@ -199,7 +200,7 @@ export function GlassPay({
             (f.now?.most === null ? (
               'What you can pay with couldn’t be read right now.'
             ) : f.now && lack === null ? (
-              <span className="has">{sum(f.now.most!)} in your wallet</span>
+              <span className="has">{holds(f.now)}</span>
             ) : (
               ''
             )))}

@@ -198,6 +198,8 @@ async function seated(
   { offer, buyer, asked, hash }: { offer: OfferRow; buyer: Buyer; asked: Asked; hash: string },
 ): Promise<MemberRow> {
   if (asked.invite !== undefined && offer.kind === 'member') {
+    // Whoever is signing for it at this moment has it. The next line looks only once they are done.
+    await tx`SELECT 1 FROM members WHERE offer_id = ${offer.id} AND invite = ${asked.invite} FOR UPDATE`;
     const [theirs] = await tx<MemberRow[]>`
       UPDATE members SET given = ${asked.id}, buyer = ${buyer.of}, user_id = ${buyer.userId}, wallet = ${asked.wallet}, request_hash = ${hash}
       WHERE offer_id = ${offer.id} AND invite = ${asked.invite} AND (buyer IS NULL
@@ -292,14 +294,19 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
   if (!first || wallet === null) throw notFound();
   if (before.payments[0]?.signature === null && first.valid_before <= time) throw over('This took too long. Open the link again.');
   const good = await fitting(fromTheFirst(rows, signatures), signatures, (p) => app.network.payData(termsOf(p)));
+  const said = (p: PaymentRow | undefined) => p && JSON.stringify(app.network.payData(termsOf(p)));
   await withMoney(app, wallet, async (tx, enough) => {
     await oneAtATime(tx, `offer:${before.offer.id}`);
+    await tx`SELECT 1 FROM members WHERE id = ${before.member.id} FOR UPDATE`;
     const [now] = await wholes(tx, tx`m.id = ${before.member.id}`, 1);
-    if (!now || now.member.wallet !== wallet) throw notFound();
+    if (!now || now.member.wallet !== wallet || now.member.buyer !== buyer.of || now.member.given !== before.member.given) throw notFound();
     if (!member(now)) throw over('This one is over. Nothing was signed away.');
     // The price changed while they were signing: what they read isn't what it costs now, so they read it again.
     if (now.offer.units !== before.offer.units) throw over('The price has just changed. Look at it again.');
     const left = toSignOf(now).filter((p) => good.has(p.id));
+    // The same number can stand for other days by now. Only what they read is ever written down as signed.
+    if (left.some((p) => said(p) !== said(rows.find((r) => r.id === p.id))))
+      throw over('It changed at this very moment. Look at it again.');
     if (left.length === 0) return;
     const isNew = !now.payments.some((p) => p.signature !== null || p.seen !== null);
     if (isNew) {

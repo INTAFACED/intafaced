@@ -302,7 +302,7 @@ const stems = (text) =>
 const meant = (text) => stems(text).filter((w) => w && !EMPTY.has(w));
 
 /** Its name or another name of it; else every word in one of its names; else every word somewhere in the record. */
-export function find({ features }, asked) {
+export function find({ features }, asked, onlyNames = false) {
   const q = stems(asked).join(' '),
     said = (f) => [f.name, ...(f.called ?? [])].map(stems);
   const whole = features.filter((f) => said(f).some((name) => name.join(' ') === q));
@@ -311,6 +311,7 @@ export function find({ features }, asked) {
     all = (has) => words.length > 0 && words.every((w) => has.some((x) => x === w || (w.length > 3 && x.startsWith(w))));
   const near = features.filter((f) => said(f).some(all));
   if (near.length) return near;
+  if (onlyNames) return [];
   return features.filter((f) => all([f.name, ...(f.called ?? []), ...LISTS.flatMap((l) => f[l] ?? []), f.for].flatMap(stems)));
 }
 
@@ -521,6 +522,10 @@ async function main(args) {
     return void console.log(fileWords(world, world.isFile(path) ? path : `${NEXT}/${path}`));
   const hits = find(world, asked);
   if (!hits.length) return void console.log(none(world, asked));
+  if (!find(world, asked, true).length)
+    console.log(
+      `No record is called "${asked}". What follows only holds these words, so it may be another feature, or "${asked}" isn’t built.\n`,
+    );
   if (hits.length > 3) return void console.log(`${hits.length} features fit:\n${hits.map((f) => `  ${f.name}: ${f.for}`).join('\n')}`);
   console.log(hits.map((f) => answer(world, f, sha)).join('\n\n'));
 }

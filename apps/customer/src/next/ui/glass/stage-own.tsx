@@ -62,6 +62,7 @@ const WHERE = {
   protected: 'in protected money',
   ideas: 'with your ideas',
   orders: 'in your wallet for orders',
+  savings: 'in your savings',
 } as const;
 export function useGo(): (p: Page) => void {
   const h = useContext(HouseIs),

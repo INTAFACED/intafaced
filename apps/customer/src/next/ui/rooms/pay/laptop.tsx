@@ -32,7 +32,7 @@ interface Flow {
   /** An ask that is answered has no form. */ readonly bare?: true;
   /** What stands over the form: its review, then what became of it, and between them the money that has to come over first. */
   readonly over: Extract<Page, { k: 'surepay' | 'paid' | 'suremoney' | 'move' }> | null;
-  /** Where that money was missing: there it goes on. */ readonly then?: Extract<Page, { k: 'surepay' }> | null;
+  /** Where that money was missing: there it goes on. */ readonly goesOn?: Extract<Page, { k: 'surepay' }> | null;
 }
 function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   const pay = usePay(),
@@ -183,14 +183,14 @@ function Flowing({
         ...house,
         open(lane, at, id, page, walk) {
           if (page?.k === 'surepay' || page?.k === 'paid') set({ ...flow, over: page });
-          else if (page?.k === 'move') set({ ...flow, over: page, then: over?.k === 'surepay' ? over : (flow.then ?? null) });
-          else if (page?.k === 'suremoney') set({ ...flow, over: page, then: over?.k === 'surepay' ? over : null });
+          else if (page?.k === 'move') set({ ...flow, over: page, goesOn: over?.k === 'surepay' ? over : (flow.goesOn ?? null) });
+          else if (page?.k === 'suremoney') set({ ...flow, over: page, goesOn: over?.k === 'surepay' ? over : null });
           // What is missing, its fee included, was worked out already: its review is next, and the payment stays filled in under it.
           else if (page?.k === 'shift' && page.amount)
             set({
               ...flow,
               over: { k: 'suremoney', draft: { do: 'move', asset: 'USDC', amount: page.amount, from: page.from, to: page.to } },
-              then: over?.k === 'surepay' ? over : null,
+              goesOn: over?.k === 'surepay' ? over : null,
             });
           else if (page?.k === 'pay') set({ n: flow.n + 1, asked: page, over: null });
           else house.open(lane, at, id, page, walk);
@@ -201,7 +201,7 @@ function Flowing({
     isBringing = over?.k === 'suremoney' || over?.k === 'move',
     moved = useKnown(usePlug().money?.moves)?.find((m) => over?.k === 'move' && m.id === over.id),
     goOn = useCallback(() => {
-      if (flow.then) set({ ...flow, over: flow.then, then: null });
+      if (flow.goesOn) set({ ...flow, over: flow.goesOn, goesOn: null });
       else if (flow.bare) end();
       else set({ ...flow, over: null });
     }, [flow, set, end]),
@@ -219,7 +219,7 @@ function Flowing({
           className="m-copy"
           onClick={() => (isBringing ? goOn() : over?.k === 'surepay' && !flow.bare ? set({ ...flow, over: null }) : end())}
         >
-          {isBringing && (flow.then || !flow.bare)
+          {isBringing && (flow.goesOn || !flow.bare)
             ? 'Back to the payment'
             : over?.k === 'surepay' && !flow.bare
               ? 'Change it'

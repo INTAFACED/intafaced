@@ -719,6 +719,9 @@
 .ph .py-bring > p {
   min-height: 2.9em;
 }
+.ph .py-bring > .press {
+  width: 100%;
+}
 .py-much {
   display: flex;
   flex-wrap: wrap;

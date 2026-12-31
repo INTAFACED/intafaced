@@ -8,6 +8,7 @@ import type { More, MoreRoom } from '../../plug/more';
 import type { NextDoor } from '../../plug/next-door';
 import type { CardPart } from '../../plug/rooms/card';
 import type { PayPart } from '../../plug/rooms/pay';
+import type { SavingsPart } from '../../plug/rooms/savings';
 import { later, type Later } from '../later';
 import type { pay } from '../moves/sending/pay';
 import type { read } from '../services';
@@ -69,6 +70,17 @@ export const ROOMS: readonly RoomOf[] = [
     under: 'pay',
     needs: ['bank'],
     engine: (deps) => import('./card').then((m) => m.createCard(deps)),
+  }),
+  roomOf<SavingsPart>({
+    name: 'savings',
+    title: 'Savings',
+    called: ['savings', 'my savings', 'earn'],
+    also: 'earn interest grow wait yield save pool',
+    tells: 'Dollars that wait earn interest, and come back when you pay.',
+    sign: 'line',
+    under: 'keep',
+    needs: ['savings'],
+    engine: (deps) => import('./savings').then((m) => m.createSavings(deps)),
   }),
 ];
 

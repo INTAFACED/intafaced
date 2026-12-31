@@ -4,7 +4,7 @@ import { useKnown, usePlug } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
 import { Copy } from '../you/kept/copy.tsx';
 import { squareCode } from '../you/qr.ts';
-import { MyName } from './my-name.tsx';
+import { CHOOSE, isGiven, MyName } from './my-name.tsx';
 import './pay.css';
 
 export const linkTo = (handle: string, origin: string): string => `${origin}/my/pay/to/${encodeURIComponent(handle)}`;
@@ -29,21 +29,36 @@ export function MyCode({ says, go }: { says: string; go(to: Page): void }): JSX.
   if (!me) return null;
   if (!me.findable) return <MyName className="pay-hidden" go={go} />;
   const link = linkTo(me.handle, location.origin);
+  const given = isGiven(me);
   return (
     <div className="pay-code">
       <Square of={link} label={`A code that opens a payment to @${me.handle}`} />
       <div>
-        <strong className={me.handle.length > 13 ? 'long' : undefined}>@{me.handle}</strong>
-        <p>{says}</p>
+        {given ? (
+          <>
+            <strong className="long">Choose a name people can say</strong>
+            <p>Until then you are @{me.handle}, and this code pays you.</p>
+          </>
+        ) : (
+          <>
+            <strong className={me.handle.length > 13 ? 'long' : undefined}>@{me.handle}</strong>
+            <p>{says}</p>
+          </>
+        )}
         <span>
-          <Copy key={me.handle} of={`@${me.handle}`}>
-            Copy name
-          </Copy>
+          {given ? (
+            <button type="button" className="press" onClick={() => go(CHOOSE)}>
+              Choose a name
+            </button>
+          ) : (
+            <Copy key={me.handle} of={`@${me.handle}`}>
+              Copy name
+            </Copy>
+          )}
           <Copy key={link} of={link}>
             Copy link
           </Copy>
         </span>
-        <MyName className="pay-own" go={go} quiet />
       </div>
     </div>
   );

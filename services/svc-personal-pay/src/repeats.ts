@@ -39,7 +39,16 @@ export async function readRepeat(app: App, who: Who, id: string): Promise<Repeat
 export async function createRepeat(
   app: App,
   who: Who,
-  input: { id: string; to: string; amount: string; note: string; every: Every; times: number; sawChange?: string | undefined },
+  input: {
+    id: string;
+    to: string;
+    amount: string;
+    note: string;
+    every: Every;
+    times: number;
+    sawChange?: string | undefined;
+    savingsFirst?: boolean | undefined;
+  },
 ): Promise<{ repeat: Repeat; paidTo: string; toSign: ToSign[] }> {
   const me = await walletOf(app, who);
   const [units, hash] = [positive(input.amount), hashOf(['repeat', input.to, input.amount, input.note, input.every, input.times])];
@@ -54,7 +63,7 @@ export async function createRepeat(
     await withMoney(app, { id: who.id, wallet: me.wallet }, async (tx, enough) => {
       if (await known(tx)) return;
       await room(tx, who.id);
-      await enough(units);
+      if (!input.savingsFirst) await enough(units);
       await tx`INSERT INTO repeats (id, given, owner, every, times, request_hash) VALUES (${id}, ${input.id}, ${who.id}, ${input.every}, ${input.times}, ${hash})`;
       for (let n = 0; n < input.times; n++) {
         const [starts, ends] = [after(time, input.every, n), after(time, input.every, n + 1)];

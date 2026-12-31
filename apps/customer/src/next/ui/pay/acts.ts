@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { add, cmp, round, sub } from '../../base/dec.ts';
 import type { Dec, Refused } from '../../plug.ts';
 import type { Move } from '../../plug/money.ts';
-import type { PayAct, PayDraft, PayItem, PayReviewed } from '../../plug/pay.ts';
+import type { PayAct, PayDraft, PayItem, PayNow, PayReviewed } from '../../plug/pay.ts';
 import { useOn } from '../columns/kept.ts';
 import { useDoor, useKnown, usePlug, useStep, type Step } from '../columns/kit.tsx';
 import { useReview } from '../columns/sure.tsx';
@@ -69,6 +69,11 @@ export function useBring(lack: Dec | null, open: (page: Page) => void): Step | u
   }
   return undefined;
 }
+/** What there is, to the cent below: interest comes in smaller parts than anybody pays with. */
+const there = (of: Dec): string => sum(round(of, 2, 'floor'));
+/** What there is to pay with, in one line. */
+export const holds = ({ most, saved }: PayNow): string | null =>
+  most === null ? null : saved ? `${there(most)} to pay with, ${there(saved)} of it in savings` : `${there(most)} in your wallet`;
 /** The rows of a review: the same on the phone and on the Mac. `most`: what the wallet has now. */
 export function factsOf(r: PayReviewed, most: Dec | null = null): readonly (readonly [string, string])[] {
   const [first, last] = [r.times?.[0], r.times?.at(-1)];
@@ -83,13 +88,14 @@ export function factsOf(r: PayReviewed, most: Dec | null = null): readonly (read
         ] as const)
       : []),
     ...(r.draft.do !== 'link' ? [] : ([['Can be collected until', fullDay(r.ends)]] as const)),
+    ...(r.saved ? ([['Comes out of your savings first', sum(r.saved)]] as const) : []),
     [
-      r.times ? 'In your wallet, after the first' : 'In your wallet',
+      `${r.saved ? 'To pay with, savings included' : 'In your wallet'}${r.times ? ', after the first' : ''}`,
       r.have
-        ? `${sum(r.have.before)} → ${sum(r.have.after)}`
+        ? `${there(r.have.before)} → ${there(r.have.after)}`
         : most === null
           ? 'Not read right now'
-          : `${sum(most)} → ${sum(cmp(r.amount, most) > 0 ? '0' : sub(most, r.amount))}`,
+          : `${there(most)} → ${there(cmp(r.amount, most) > 0 ? '0' : sub(most, r.amount))}`,
     ],
     ...(r.note ? ([['For', r.note]] as const) : []),
   ];
@@ -167,7 +173,7 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
         ? no
         : coming
           ? comes(coming)
-          : `Your wallet has ${sum(most)}, and this needs ${sum(wants)}.`),
+          : `Your wallet has ${there(most)}, and this needs ${sum(wants)}.`),
     most,
     waits,
     who: r?.to ?? ('to' in draft ? draft.to : (asked?.who ?? null)),
