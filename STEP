@@ -2,7 +2,7 @@ await page.getByRole('textbox').first().fill('2.22');
 await page.getByPlaceholder('Say what it is for').or(page.getByRole('textbox', { name: 'Say what it is for' })).fill('gift');
 await page.waitForTimeout(1500);
 const make = (await page.getByRole('button').allInnerTexts()).filter(Boolean)[3];
-await page.getByRole('button', { name: /\$2\.22/ }).first().click(); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(6000);
 await t.snap('link-review');
 const rev = (await page.locator('main').last().innerText()).slice(0,500);
 const b = page.getByRole('button', { name: /^Hold to/ });
