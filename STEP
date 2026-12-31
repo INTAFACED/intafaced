@@ -1,5 +1,7 @@
-await t.page.waitForTimeout(4000);
-print(t.page.url(), JSON.stringify(t.page.viewportSize()));
-await t.snap('start');
-print((await t.page.locator('body').innerText()).slice(0,2500));
-print(await t.page.locator('nav a, nav button, header a, header button').allInnerTexts());
+await t.go('/desk').catch(async e=>{print(e.message); await page.getByRole('link',{name:'Desk'}).or(page.getByRole('button',{name:'Desk'})).first().click()});
+await page.waitForTimeout(8000);
+print(page.url());
+await t.snap('desk');
+print((await page.locator('body').innerText()).slice(0,3500));
+print('TABLES', await page.locator('table').count());
+for (const tb of await page.locator('table').all()) print('---', (await tb.innerText()).slice(0,900), '| selected:', await tb.locator('tr.selected').allInnerTexts());
