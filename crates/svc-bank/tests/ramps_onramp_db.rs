@@ -2126,6 +2126,13 @@ fn holds_not_reported_read_not_reported_never_nothing_held_and_what_can_be_withd
         &holds,
         &obj(&[
             ("held", Json::Bool(true)),
+            (
+                "day",
+                obj(&[
+                    ("left", Json::str("1000")),
+                    ("everything", Json::Bool(false)),
+                ]),
+            ),
             ("reported", Json::Bool(false)),
             ("asOf", Json::Null),
             ("holds", Json::Array(vec![])),

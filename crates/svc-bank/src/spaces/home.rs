@@ -350,8 +350,16 @@ pub fn partner_holds(money: &Money<'_>, user_id: &str) -> Result<Json, Refusal> 
             ])
         })
         .collect();
+    // Unread, it is left out: nobody then says that more can go.
+    let day = p.day_room(user_id, money.now).map_or(Json::Null, |left| {
+        Json::obj([
+            ("left", Json::str(format_amount(left))),
+            ("everything", Json::Bool(p.shares_its_day())),
+        ])
+    });
     Ok(Json::obj([
         ("held", Json::Bool(true)),
+        ("day", day),
         ("label", Json::str(p.label())),
         ("reported", Json::Bool(report.is_some())),
         (
