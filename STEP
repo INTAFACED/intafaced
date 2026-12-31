@@ -1,5 +1,18 @@
-const n = kit.phone().length;
-await kit.price('ETH', 2900);
-for (let i = 0; i < 40 && !kit.phone().slice(n).some((m) => /watch|RSI/.test(JSON.stringify(m))); i++) await page.waitForTimeout(500);
-await t.snap('rang');
-return { box: await page.locator('.alertsBox').innerText(), phone: kit.phone().slice(n) };
+// The study's label on the chart, and a line drawn by hand
+const chart = page.locator('.plot').first();
+const b = await chart.boundingBox();
+await page.getByRole('button', { name: 'Indicators and comparisons' }).first().click();
+await page.waitForTimeout(500);
+await page.keyboard.type('exponential');
+await page.waitForTimeout(500);
+await page.keyboard.press('Enter');
+await page.waitForTimeout(800);
+await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Exponential average settings' }).first().click();
+await page.waitForTimeout(500);
+await t.snap('study-menu');
+await page.getByRole('button', { name: 'Alert me…' }).first().click();
+await page.waitForTimeout(1500);
+await t.snap('study-alert');
+const ask = await page.locator('.askAlert .cond-says').innerText().catch((e) => String(e).slice(0, 200));
+return { b, ask };
