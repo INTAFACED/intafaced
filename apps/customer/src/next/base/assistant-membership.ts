@@ -1,5 +1,6 @@
 import { cmp } from './dec.ts';
 import type { MembershipCheck } from '../plug/rooms/ai.ts';
+import type { GetPaidPart } from '../plug/rooms/get-paid.ts';
 import type { More } from '../plug/more.ts';
 import type { AssistantProposal } from '../plug/person.ts';
 
@@ -17,9 +18,7 @@ interface Page {
   shut: string | null;
   network: { coin: string };
 }
-interface Reader {
-  freshPage(code: string): Promise<{ done: Page } | { refused: unknown }>;
-}
+type Reader = Pick<GetPaidPart, 'freshPage'>;
 
 export function sameMembership(p: Payment, page: Page): boolean {
   const m = p.membership;
