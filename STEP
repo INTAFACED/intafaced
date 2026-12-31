@@ -1,2 +1,7 @@
-t = await home('phone');
-return Object.keys(t).join(' ') + ' | ' + Object.keys(kit).join(' ');
+t = await home('phone'); page = t.page;
+await t.ask('test an idea');
+await page.waitForTimeout(1500);
+await page.getByText('Test an idea', { exact: true }).filter({ visible: true }).last().click();
+await page.waitForTimeout(5000);
+await t.snap('lab-phone');
+return (await page.locator('body').innerText()).slice(0,900) + '\n---\n' + (await kit.pressable(page)).slice(0,900);
