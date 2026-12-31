@@ -443,6 +443,12 @@ const GET_PAID: readonly Plant[] = [
     from: " AND owner = ${who.id} AND kind = 'pay'",
     by: " AND kind = 'pay'",
   },
+  {
+    name: 'what was sent and then stopped leaves its dollars free',
+    file: 'purse.js',
+    from: '(dead_at IS NULL OR (was_sent AND valid_before > ${now}))',
+    by: '(dead_at IS NULL)',
+  },
   { name: 'two that go back side by side are more than came', file: 'backs.js', from: 'if (BigInt(back.units) > left)', by: 'if (false)' },
   {
     name: 'what goes back is still called theirs',
