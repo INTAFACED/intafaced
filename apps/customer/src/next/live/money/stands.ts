@@ -1,6 +1,7 @@
 /**
  * A place that had answered and doesn't any more keeps what it said, with its time, and the total stays the last whole one: a smaller one would look
- * like money that is gone. Only while the page is open. A place that never answered is left out by name (`have.ts`).
+ * like money that is gone. Only while the page is open. A place that never answered is left out by name (`have.ts`). So is one whose last answer is `over`:
+ * beside it nobody knows the sum of now, and only the last whole one stands.
  */
 import { isPlaceGap } from '../../base/total';
 import type { Dec, Time } from '../../plug';
@@ -10,7 +11,10 @@ import { haveOf, type Have, type Network, type Seen } from './have';
 /** So long a place beside the trading account stands with what it said. Then the others count without it, and it is named. */
 const STANDS_MS = 10 * 60_000;
 
+const isOver = (one: Answer<unknown> | null | undefined): boolean => !!one && !has(one) && one.missing === 'unread' && one.over === true;
+
 function kept<T>(now: Answer<T>, was: Answer<T> | null, forMs = STANDS_MS): Answer<T> {
+  if (isOver(now)) return now;
   return !has(now) && was && has(was) && Date.now() - was.at < forMs ? { ...was, late: true } : now;
 }
 
@@ -75,12 +79,16 @@ export function createStands(): (whose: string, now: Answer<Seen>) => Answer<Hav
     // who keeps the money is known once it was said, also while the exchange is silent
     const said = now.value.exchange === null && last ? { ...now.value, exchange: last.seen.exchange } : now.value;
     const seen = last ? filled(said, last.seen) : said;
-    const have = haveOf(seen, now.at);
+    // A copy is everything by itself, whatever lies beside it.
+    const passed = !now.value.copied && isOver(seen.savings);
+    const have = passed && last ? { ...haveOf(seen, now.at), everything: null } : haveOf(seen, now.at);
+    // Without a whole sum from before there is none to keep, and the first one that comes isn't this one.
+    if (passed && !last) return { ...now, value: have };
     const { between } = now.value;
     const lately = last && last.way !== null && Date.now() - last.way < STANDS_MS ? last.way : null;
     const way = !has(between) ? lately : between.value.length > 0 ? between.at : null;
     // a copy is whole as soon as trading answers, whatever is silent beside it
-    const all = now.value.copied ? has(now.value.trading) : seen === said && (has(between) || way === null);
+    const all = now.value.copied ? has(now.value.trading) : seen === said && !passed && (has(between) || way === null);
     if (!last || all) {
       last = { whose, seen, whole: { everything: have.everything, at: now.at }, way };
       return { ...now, value: have };
