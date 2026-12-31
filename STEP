@@ -1,4 +1,13 @@
-const u=page.url();
-await page.goto(new URL('/', u).href);
-await page.waitForTimeout(8000);
-return {before:u.replace(/^https?:\/\/[^/]+/,''), after:page.url().replace(/^https?:\/\/[^/]+/,''), tabs: await page.getByRole('tab').allInnerTexts(), text:(await page.locator('body').innerText()).slice(0,900)};
+const box = page.getByRole('combobox',{name:'Search or say what to do'});
+const out={};
+for (const q of ['can I close the app','what happens if I walk away']) {
+  await box.click(); await box.fill(q); await page.waitForTimeout(3000);
+  out[q]=(await page.locator('body').innerText()).slice(0,500);
+  await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+  const txt=await page.locator('body').innerText();
+  out[q+' enter']=txt.match(/[^\n]*(exchange|auto-sell|your idea|Your idea)[^\n]*/g);
+  await t.snap('walk-'+q.replace(/[^a-z0-9]+/gi,'-'));
+  await box.fill(''); await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
+  const b=page.getByRole('button',{name:'Back to now'}); if (await b.count()) await b.click();
+}
+return out;
