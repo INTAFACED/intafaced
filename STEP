@@ -1,5 +1,5 @@
-await t.go('/'); await page.waitForTimeout(2000);
-await page.getByText('Ethereum', { exact: true }).first().click(); await page.waitForTimeout(5000);
+await page.keyboard.press('Escape'); await t.go('/'); await page.waitForTimeout(2000);
+await page.getByText('Protect your money', { exact: true }).first().click(); await page.waitForTimeout(5000);
 print(page.url());
 print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1500));
-await t.snap('eth');
+await t.snap('protect');
