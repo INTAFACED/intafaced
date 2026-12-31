@@ -451,7 +451,7 @@ impl CashLegs {
         let Some(bank) = custody.bank_for(user_id) else {
             return Err(not_offered("the partner does not hold this person’s cash"));
         };
-        let moved = bank.move_(
+        let moved = bank.move_to_own(
             &MoveRequest {
                 key: ask.key.clone(),
                 from: AccountRef::main(user_id, &ask.cash),
@@ -626,6 +626,7 @@ mod tests {
         let custody = Custody {
             partner: None,
             freeze: &super::super::custody::NotWired,
+            lock: &crate::transfers::ports::NoIdentity,
             store: &store,
         };
         let (a, b) = std::thread::scope(|s| {

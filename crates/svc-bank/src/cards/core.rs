@@ -113,6 +113,12 @@ pub fn issue(d: &Deps<'_>, ask: &IssueAsk) -> Result<Card, Refusal> {
 fn issue_purpose(d: &Deps<'_>, ask: &IssueAsk, p: &Purpose<'_>) -> Result<Card, Refusal> {
     d.assert_module_enabled()?;
     d.assert_issuer_may_mutate()?;
+    // A new card is a new way out of Spending.
+    crate::transfers::ports::assert_security_lock_open(
+        d.t.w.lock.as_ref(),
+        &ask.user_id,
+        "a new card",
+    )?;
     if ask.per_authorization_limit <= Amount::ZERO {
         return Err(refuse(
             "bank.card_limit_exceeded",

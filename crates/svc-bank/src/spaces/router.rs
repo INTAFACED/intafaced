@@ -318,6 +318,7 @@ pub fn answer(
     w: &Wiring,
     partner: &PartnerWiring,
     store: &Store,
+    lock: &dyn crate::transfers::ports::SecurityLock,
     ctx: &Ctx<'_>,
     freeze_card: &dyn Fn(&str, &str) -> Result<Json, Refusal>,
 ) -> Option<Result<Option<Json>, TrpcError>> {
@@ -330,7 +331,7 @@ pub fn answer(
         .unwrap_or_default();
     let input = &ctx.input;
     let now = ctx.now;
-    let custody = partner.custody(store);
+    let custody = partner.custody(store, lock);
     let money = Money {
         ledger: w.ledger.as_ref(),
         custody: &custody,

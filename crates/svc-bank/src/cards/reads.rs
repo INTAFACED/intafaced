@@ -16,6 +16,7 @@ use crate::errors::Refusal;
 use crate::partner::pay_in::{self, PayInRail};
 use crate::partner::{CardStep, TestPartner, money_held_by, refuse};
 use crate::spaces::space::{owner_list_limit, pg, with};
+use crate::transfers::ports::SecurityLock;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Figures {
@@ -164,12 +165,16 @@ pub(crate) fn book_id(user_id: &str, asset_id: &str) -> String {
 #[derive(Clone, Copy)]
 pub struct CardFunds<'a> {
     pub partner: Option<&'a TestPartner>,
+    /// The owner's freeze and security lock.
+    pub lock: &'a dyn SecurityLock,
     pub now: Instant,
 }
 
 impl CardFunds<'_> {
     pub fn available(&self, user_id: &str, asset_id: &str) -> Option<Amount> {
-        self.partner?.lock().card_available(user_id, asset_id)
+        self.partner?
+            .lock()
+            .card_available(user_id, asset_id, self.now)
     }
 
     pub fn move_funds(
@@ -181,9 +186,7 @@ impl CardFunds<'_> {
         amount: Amount,
     ) -> Result<(), Refusal> {
         match self.partner {
-            Some(p) => p
-                .lock()
-                .card_move(key, step, user_id, asset_id, amount, self.now),
+            Some(p) => p.card_step(self.lock, key, step, user_id, asset_id, amount, self.now),
             None => Ok(()),
         }
     }
@@ -313,7 +316,9 @@ impl CardHoldBook {
         asset_id: &str,
     ) -> Option<(Amount, Amount, bool)> {
         let (account, pending) = if let Some(partner) = funds.partner {
-            let state = partner.lock();
+            let mut state = partner.lock();
+            // While the partner is away or its figures are old, nobody knows what is there.
+            state.known(user_id).ok()?;
             let pending = state
                 .book
                 .person(user_id)
@@ -333,10 +338,18 @@ impl CardHoldBook {
             if pending.is_negative() {
                 return None;
             }
-            (state.card_available(user_id, asset_id), pending)
+            (state.card_available(user_id, asset_id, funds.now), pending)
         } else {
             (None, Amount::ZERO)
         };
+        if account.is_none() && !self.books.contains_key(&book_id(user_id, asset_id)) {
+            // Looking writes nothing down, and money that lies at the partner is never made up from the programme's own figures.
+            if crate::partner::money_held_by(funds.partner, user_id) == "partner" {
+                return None;
+            }
+            let available = parse_amount(terms.balance(asset_id)?).ok()?;
+            return Some((available, pending, false));
+        }
         let b = self.book_at(terms, user_id, asset_id, account)?;
         let free = if b.drawn {
             account.unwrap_or(Amount::ZERO)
@@ -439,6 +452,8 @@ pub struct TestCardHolds<'a> {
     pub book: &'a Mutex<CardHoldBook>,
     pub terms: &'a PartnerTerms,
     pub partner: Option<&'a TestPartner>,
+    /// The owner's freeze and security lock.
+    pub lock: &'a dyn SecurityLock,
     pub pay_in: Option<&'a PayInRail>,
     pub now: Instant,
 }
@@ -447,6 +462,7 @@ impl TestCardHolds<'_> {
     pub fn funds(&self) -> CardFunds<'_> {
         CardFunds {
             partner: self.partner,
+            lock: self.lock,
             now: self.now,
         }
     }
@@ -551,6 +567,7 @@ pub fn test_card_holds<'a>(
         book,
         terms,
         partner: Some(partner),
+        lock: d.t.w.lock.as_ref(),
         pay_in: d.t.partner.pay_in.as_ref(),
         now: d.now(),
     })
@@ -1156,6 +1173,14 @@ mod tests {
 
         const ADA: &str = "ada";
 
+        /// An account that nobody has shut.
+        struct Open;
+        impl SecurityLock for Open {
+            fn read(&self, _: &str) -> Result<crate::transfers::ports::LockState, Refusal> {
+                Ok(Default::default())
+            }
+        }
+
         fn amt(s: &str) -> Amount {
             parse_amount(s).unwrap()
         }
@@ -1184,7 +1209,8 @@ mod tests {
         }
 
         fn main_of(p: &TestPartner) -> Option<Amount> {
-            p.lock().card_available(ADA, "USDC")
+            p.lock()
+                .card_available(ADA, "USDC", Instant(1_700_000_000_000))
         }
 
         fn hold(
@@ -1244,6 +1270,7 @@ mod tests {
                 book: &book,
                 terms: &terms,
                 partner: Some(&partner),
+                lock: &Open,
                 pay_in: None,
                 now: Instant(1_700_000_000_000),
             };
@@ -1302,6 +1329,7 @@ mod tests {
                 let book = Mutex::new(CardHoldBook::default());
                 let funds = CardFunds {
                     partner: Some(&partner),
+                    lock: &Open,
                     now,
                 };
                 for (id, amount) in [("a", "20"), ("b", "30"), ("c", "5")] {
@@ -1315,6 +1343,7 @@ mod tests {
                 book: &book,
                 terms: &terms,
                 partner: Some(&partner),
+                lock: &Open,
                 pay_in: None,
                 now,
             };
@@ -1337,7 +1366,10 @@ mod tests {
             assert_eq!(figures(&holds(now)), pair("370", "30"));
             let later = Instant(now.0 + TEST_CARD_HOLD_DAYS * 86_400_000);
             assert_eq!(figures(&holds(later)), pair("400", "0"));
-            assert_eq!(start().lock().card_available(ADA, "USDC"), Some(amt("400")));
+            assert_eq!(
+                start().lock().card_available(ADA, "USDC", now),
+                Some(amt("400"))
+            );
         }
 
         #[test]
@@ -1347,6 +1379,7 @@ mod tests {
             fund(&partner, "f-1000", "1000");
             let funds = CardFunds {
                 partner: Some(&partner),
+                lock: &Open,
                 now: Instant(1_700_000_000_000),
             };
             let mut b = CardHoldBook::default();
@@ -1370,6 +1403,7 @@ mod tests {
                 book: &book,
                 terms: &terms,
                 partner: Some(&partner),
+                lock: &Open,
                 pay_in: None,
                 now: Instant(1_700_000_000_000),
             };
@@ -1400,6 +1434,7 @@ mod tests {
             let other = TestPartner::new().unwrap();
             let gone = CardFunds {
                 partner: Some(&other),
+                lock: &Open,
                 now: funds.now,
             };
             assert_eq!(
@@ -1412,6 +1447,7 @@ mod tests {
                     &terms,
                     &CardFunds {
                         partner: None,
+                        lock: &Open,
                         now: funds.now,
                     },
                     ADA,
@@ -1436,6 +1472,7 @@ mod tests {
                 book: &book,
                 terms: &terms,
                 partner: Some(&partner),
+                lock: &Open,
                 pay_in: None,
                 now,
             };
