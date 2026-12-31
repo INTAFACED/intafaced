@@ -1,4 +1,11 @@
 const p = await open('phone'); const pg = p.k;
-await pg.getByRole('button',{name:'Look at it once more'}).click({timeout:8000}); await pg.waitForTimeout(8000);
-await t.go('/home'); await page.waitForTimeout(2000);
-return (await pg.getByRole('button').allInnerTexts()).filter(x=>/hold|send/i.test(x)).join(' / ') + ' ### ' + (await pg.locator('body').innerText()).replace(/\n+/g,' | ').split('How much')[0].slice(-500) + ' ### LAPTOP ' + (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,400);
+const tot = async (x) => (/Everything you have\s*\|?\s*(\$[\d,.]+)/.exec((await x.locator('body').innerText()).replace(/\n+/g,' | ')) ?? [])[1];
+await page.waitForTimeout(12000);
+const seen = [['before', await tot(page)]];
+const b = pg.getByRole('button',{name:'Hold to send it in'}); await b.scrollIntoViewIfNeeded(); await pg.waitForTimeout(300);
+const r = await b.boundingBox(); await pg.mouse.move(r.x+r.width/2,r.y+r.height/2); await pg.mouse.down(); await pg.waitForTimeout(3000); await pg.mouse.up();
+const t0 = Date.now();
+for (let i=0;i<22;i++) { seen.push([Math.round((Date.now()-t0)/100)/10, await tot(page)]); await page.waitForTimeout(1000); }
+print(JSON.stringify(seen));
+await t.snap('laptop-after-send');
+return (await pg.locator('body').innerText()).replace(/\n+/g,' | ').split('Protected money |').pop().slice(0,300);
