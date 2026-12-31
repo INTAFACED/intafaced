@@ -1812,11 +1812,6 @@
   }
 }
 .summit {
-  & .shortcut {
-    height: 26px;
-    min-width: 70px;
-    justify-content: flex-end;
-  }
   & .holding {
     background: linear-gradient(to right, var(--hold), var(--hold)) no-repeat left/0% 100%;
     animation: one-hold 0.65s linear forwards;
@@ -2696,32 +2691,6 @@
   }
 }
 .summit {
-  & .window.keyGuide {
-    width: min(1040px, calc(95 * var(--vw, 1vw)));
-    padding: 19px 22px;
-  }
-  & .keyColumns {
-    display: grid;
-    grid-template-columns: 1.15fr 1fr 0.8fr 1fr;
-    gap: 24px;
-  }
-  & .keyColumns section > b {
-    display: block;
-    padding-bottom: 6px;
-    margin-bottom: 7px;
-    border-bottom: 1px solid var(--line);
-  }
-  & .keyColumns .pair + b {
-    margin-top: 18px;
-  }
-  & .keyColumns .pair {
-    font-size: var(--body);
-    min-height: 27px;
-  }
-  & .keyColumns small {
-    display: block;
-    margin-top: 12px;
-  }
   & .publicAccounts b {
     display: block;
     margin-bottom: 10px;
@@ -2734,16 +2703,6 @@
     width: 100%;
     padding: 8px 0;
     font-size: var(--body);
-  }
-  @container desk (max-width:980px) {
-    & .keyColumns {
-      grid-template-columns: 1fr 1fr;
-    }
-  }
-  @container desk (max-width:560px) {
-    & .keyColumns {
-      grid-template-columns: 1fr;
-    }
   }
 }
 .summit {
