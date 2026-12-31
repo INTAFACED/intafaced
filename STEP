@@ -1,6 +1,10 @@
 const out=await (async()=>{
-await b.go('/money'); await b.draws(30);
-await b.page.getByRole('button', {name: /^Pay somebody/}).click().catch(()=>{}); await b.draws(60); await b.snap('second');
-return (await b.page.locator('body').innerText()).match(/You are @\S+/)?.[0]
+await t.go('/money'); await t.draws(30);
+await t.page.getByRole('button', {name: /^Pay somebody/}).click(); await t.draws(60);
+const p=t.page;
+await p.getByPlaceholder('Their @handle').fill('@trader_e19c3aa87f58');
+await p.getByPlaceholder('Say what it is for').fill('Lessons');
+await p.getByRole('button',{name:'Every week'}).click();
+return (await p.locator('body').innerText()).split('Month by month')[1].slice(-900) + '\n' + await kit.pressable(p)
 
 })(); throw new Error("SAY "+String(out))
