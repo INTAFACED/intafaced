@@ -1,8 +1,12 @@
 const ph = await home('phone');
 const pg = ph.page;
-await kit.wait(500);
-print(await pg.getByText(/Fade|Breakout/).count());
-await pg.locator('.activity .told, .activity button').filter({hasText:'331 XRP at 2.0501'}).first().tap();
-await kit.wait(1500);
+pg.on('response', (r) => { if (/notes/.test(r.url())) print('notes', r.status()); });
+await ph.go('/activity');
+await kit.wait(6000);
+print(await pg.getByText(/Fade|Breakout/).filter({visible:true}).count());
+await pg.locator('.told').filter({hasText:'331 XRP at 2.0501', visible:true}).first().tap();
+await kit.wait(2500);
 await ph.snap('line');
 print(await kit.pressable(pg));
+const whole = pg.getByRole('button',{name:/This trade/}).filter({visible:true}).first();
+if (await whole.count()) { await whole.tap(); await kit.wait(2500); await ph.snap('deal'); print((await pg.locator('.sh-body.deal').last().innerText()).replace(/\n+/g,' | ').slice(0,1500)); }
