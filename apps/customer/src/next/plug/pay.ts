@@ -160,8 +160,8 @@ export interface PayItem {
   mine?: Dec;
   got?: Dec;
   every?: Every;
-  /** For a repeat: each time, in order. */
-  each?: readonly { at: Time; state: PayState }[];
+  /** For a repeat: each time, in order, and `waits` where a frozen account keeps it back. */
+  each?: readonly { at: Time; state: PayState; waits?: 'frozen' }[];
   /** For a link that can still be collected, in the browser it was made in. Null: it was made in another one, and only that one has it. */
   url?: string | null;
 }

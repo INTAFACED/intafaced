@@ -8,7 +8,7 @@ export default {
     'The wallet signs exactly what was read.',
     'One form is one payment, however often it is pressed.',
     'A link’s secret stays behind the # and in no request.',
-    'Nothing goes out for a frozen account, whenever it was signed.',
+    'A frozen account pays nobody.',
   ],
   note: 'A repeating payment goes on without the app: it stands in plug.also. Whoever has a link can collect it, so no picture or note shows a working one.',
   reads: ['spendable', 'account'],
