@@ -38,3 +38,23 @@ it('checks mixed-case addresses, handles and bill codes before opening a review'
   expect(identify(origin + '/my/pay/bill/' + id.toUpperCase(), origin)).toEqual({ kind: 'bill', value: id });
   expect(identify('upi://pay?pa=test@bank&am=4.20', origin).shop).toMatchObject({ recipient: 'test@bank' });
 });
+
+it('reads the same checkout on either phone without following a link', () => {
+  const code = 'QF4X-dM8_k53Z5';
+  const link = origin + '/pay/' + code;
+  expect(identify(link, origin)).toEqual({ kind: 'checkout', value: code });
+  for (const invalid of [
+    link + '?total=45',
+    link + '#someone',
+    link + '/',
+    link.replace(origin, 'https://elsewhere.test'),
+    link.replace(code, 'short'),
+    link.replace('-', '%2D'),
+  ]) {
+    expect(identify(invalid, origin).kind).toBe('unknown');
+  }
+  expect(identify('upi://pay?pa=test@bank&pn=Cafe&am=4.20', origin)).toMatchObject({
+    kind: 'shop',
+    shop: { name: 'Cafe', recipient: 'test@bank', currency: 'INR', amount: '4.20', accepted: null },
+  });
+});
