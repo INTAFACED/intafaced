@@ -45,6 +45,7 @@ import {
   settingsOf,
   spanOf,
   START,
+  startOf,
   testOf,
   textOf,
   twinsOf,
@@ -81,6 +82,8 @@ export interface LabGoing {
   readonly interval: Strategy['interval'];
   readonly days: Days;
   readonly costs: NonNullable<ReturnType<typeof costsOf>>;
+  /** What the test begins with. One kept by an older page has none, and began with the usual amount. */
+  readonly money?: string;
   readonly nothingKept?: true;
   /** The ideas they gave the final check of away for it. Would it cost another one too, then the lab refuses it. */
   readonly givesUp?: readonly string[];
@@ -427,11 +430,11 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
     record: typeof LAB_TRY | typeof LAB_FINAL,
     ideaId: string,
     strategyId: string,
-    costs: NonNullable<ReturnType<typeof costsOf>>,
+    /** What it begins with, and what it is charged. */ asked: { money: string; costs: NonNullable<ReturnType<typeof costsOf>> },
     coin: string,
   ): Promise<LabAnswer<LabStarted>> {
     // The same test asked for twice is one try: the lab finds the first one again (`repeated`), so a lost answer costs nothing.
-    const made = await ask(record, { ideaId }, { strategyId, money: START, costs });
+    const made = await ask(record, { ideaId }, { strategyId, ...asked });
     if (isOther(user)) return OTHER;
     return made.ok ? began(user, made.data, coin) : noOf(made);
   }
@@ -465,7 +468,7 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
     stop: AbortSignal | undefined,
     says: { made(idea: IdeaReply): void; no(answer: Extract<ApiResult<unknown>, { ok: false }>): LabNo },
   ): Promise<LabAnswer<LabStarted>> {
-    const { name, coin, interval, days, costs } = one,
+    const { name, coin, interval, days, costs, money = START } = one,
       before = new Set(one.had);
     const over = (out: LabAnswer<LabStarted>): LabAnswer<LabStarted> => {
       // What the browser breaks off because the page goes is no answer, and neither is "sign in first": the next page goes on with it.
@@ -518,7 +521,7 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
     // From here on their checks are gone, also when the test itself is refused now.
     judgedAnew(user, one.givesUp ?? []);
     if (stop?.aborted) return over(STOPPED);
-    const began = await send(user, LAB_TRY, idea, one.strategy, costs, coin);
+    const began = await send(user, LAB_TRY, idea, one.strategy, { money, costs }, coin);
     if (began.ok) tested.add(one.strategy);
     return over(began);
   }
@@ -569,11 +572,15 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
       ? { ok: true, value: { t: t.data, of, idea, mine: mine.data.ideas, all: list.data.strategies } }
       : { ok: false, words: wordsOf('lab.not_found')! };
   }
-  const chargedAs = ({ costs }: TestReply) => ({
-    venueFeeBps: costs.venueFeeBps,
-    spreadBps: costs.spreadBps,
-    slippageBps: costs.slippageBps,
-    delayMs: costs.delayMs,
+  /** The same money and the same costs once more. */
+  const askedAs = (t: TestReply) => ({
+    money: startOf(t),
+    costs: {
+      venueFeeBps: t.costs.venueFeeBps,
+      spreadBps: t.costs.spreadBps,
+      slippageBps: t.costs.slippageBps,
+      delayMs: t.costs.delayMs,
+    },
   });
 
   return {
@@ -636,7 +643,9 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
         // Pine brings a name of its own.
         name = by === 'words' ? nameOf(text) : undefined;
       const kept = await readIn(user, { from: by, text, ...(name ? { name } : {}), ...(said ? { settings: said } : {}) }, stop);
-      return kept.ok ? { ok: true, value: draftOf(kept.value.draft, kept.value.rates, kept.value.days, cannot(kept.value)) } : kept;
+      return kept.ok
+        ? { ok: true, value: draftOf(kept.value.draft, kept.value.rates, kept.value.days, cannot(kept.value), by === 'pine') }
+        : kept;
     },
     async confirm(id, how = {}) {
       const user = userId.read(),
@@ -665,6 +674,7 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
         interval,
         days: how.days ? daysOf(how.days) : days,
         costs,
+        ...(kept.draft.startMoney ? { money: kept.draft.startMoney } : {}),
         ...(how.nothingKept ? { nothingKept: true } : {}),
         ...(how.givesUp?.length ? { givesUp: how.givesUp } : {}),
         ...(idea ? { idea: idea.ideaId } : {}),
@@ -689,13 +699,13 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
       if (!next) return { ok: false, words: wordsOf('lab.format_invalid')! };
       // Said yes to before: a number changed back, or a test that broke. Sent anew as rules, the lab would forget the words somebody typed for it.
       const known = all.find((one) => isSame(one.strategy, next));
-      if (known) return send(user, LAB_TRY, idea.ideaId, known.strategyId, chargedAs(t), idea.coin);
+      if (known) return send(user, LAB_TRY, idea.ideaId, known.strategyId, askedAs(t), idea.coin);
       const kept = await readIn(user, { from: 'format', text: JSON.stringify(next) });
       if (!kept.ok) return kept;
       // They said yes to these numbers by typing them. Anything else that came back is another idea, and would have to be read first.
       if (!isSame(kept.value.draft.strategy, next)) return { ok: false, words: wordsOf('lab.hash_wrong')! };
       const yes = await say(user, kept.value);
-      return yes.ok ? send(user, LAB_TRY, idea.ideaId, yes.value.strategyId, chargedAs(t), idea.coin) : yes;
+      return yes.ok ? send(user, LAB_TRY, idea.ideaId, yes.value.strategyId, askedAs(t), idea.coin) : yes;
     },
     async final(id) {
       const user = userId.read();
@@ -703,7 +713,7 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
       const was = await behind(user, id);
       if (!was.ok) return was;
       const { t, of, idea, mine } = was.value,
-        opened = await send(user, LAB_FINAL, idea.ideaId, of.strategyId, chargedAs(t), idea.coin);
+        opened = await send(user, LAB_FINAL, idea.ideaId, of.strategyId, askedAs(t), idea.coin);
       if (opened.ok)
         judgedAnew(
           user,

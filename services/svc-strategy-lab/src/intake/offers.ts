@@ -5,6 +5,7 @@ import { FIXES, STOP } from './fixes.js';
 import type { Draft } from './intake.js';
 import { swapsANumber } from './numbers.js';
 import { inPlainWords } from './plain.js';
+import type { Unclear } from './talk/phrases.js';
 import { spelled } from './spelling.js';
 import { oursFor, toStart, type OurRule, type Side } from './rules-of-ours.js';
 import { EMPTY, partsOf, wordsIn, type Stopped, type Word } from './words.js';
@@ -16,9 +17,17 @@ import { EMPTY, partsOf, wordsIn, type Stopped, type Word } from './words.js';
  */
 
 export type Lacks = 'entry' | 'coin' | 'stop';
+/** A reading against the words it was made from: what it took for granted there, and whether they can be meant so at all. */
+export interface Held {
+  readonly guesses: readonly Unclear[];
+  readonly holds: boolean;
+}
 /** What the reader makes of some words. */
 export type Tried =
-  { readonly draft: Draft } | { readonly lacks: readonly Lacks[] } | { readonly stopped: Stopped; readonly why: string } | null;
+  | { readonly draft: Draft; readonly heldTo: (text: string) => Held }
+  | { readonly lacks: readonly Lacks[] }
+  | { readonly stopped: Stopped; readonly why: string }
+  | null;
 export interface Asked {
   readonly text: string;
   readonly form: Settings;
@@ -251,7 +260,7 @@ class Search {
     this.wordsRead += state.words.length;
     const tried = this.asked.tryOut(state.words);
     if (tried === null) return;
-    if ('draft' in tried) return this.finish(state, tried.draft);
+    if ('draft' in tried) return this.hold(state, tried);
     if ('lacks' in tried) return this.fill(state, tried.lacks);
     if (tried.why.includes('belongs together')) this.brackets(state, tried.stopped.at);
     this.repair(state, tried.stopped);
@@ -519,6 +528,29 @@ class Search {
     });
   }
 
+  /** What the lab would refuse in their words is no offer either, unless its guess is named. */
+  private hold(state: State, { draft, heldTo }: Extract<Tried, { draft: Draft }>): void {
+    const { guesses, holds } = heldTo(state.words === this.words ? this.asked.text : textOf(state.words));
+    // "Below the 50 and above the 200" can never be so with two prices, and often with two averages.
+    this.asAverage(state, guesses);
+    if (!holds || guesses.some(({ guess }) => guess === null)) return;
+    this.finish({ ...state, changed: [...state.changed, ...guesses.flatMap(({ guess }) => guess ?? [])] }, draft);
+  }
+  /** "Below the 50" is the average of 50 candles far more often than a price of $50, so that one stands first. */
+  private asAverage(state: State, guesses: readonly Unclear[]): void {
+    const lines = new Set(guesses.flatMap(({ words }) => /^the (\d{1,3})$/.exec(words)?.[1] ?? []));
+    if (lines.size === 0) return;
+    const text = textOf(this.words);
+    const kind = /\bsma\b/.test(text) && !/\bema\b/.test(text) ? 'sma' : 'ema';
+    const isLine = (i: number): boolean => lines.has(state.words[i]?.text ?? '') && state.words[i - 1]?.text === 'the';
+    const words = state.words.flatMap((w, i) => (isLine(i) ? [w, { text: kind, line: w.line }] : [w]));
+    const tried = this.asked.tryOut(words);
+    this.wordsRead += words.length;
+    if (tried === null || !('draft' in tried)) return;
+    const changed = [...lines].map((n) => `“The ${n}” is taken as the average of the last ${n} candles, the ${n} ${kind.toUpperCase()}.`);
+    this.hold({ ...state, words, changed: [...state.changed, ...changed] }, tried);
+  }
+
   private finish(state: State, draft: Draft): void {
     const { signal, takeProfitPercent } = draft.strategy;
     const leaves = signal.kind === 'rules' && (signal.exitLong !== undefined || signal.exitShort !== undefined);
@@ -578,7 +610,8 @@ class Search {
     const taken = draft.notes.filter(isNew).map((n) => (n.text === '' ? n.why : `“${n.text}” is ${n.why}.`));
     const said = [...this.said(state, draft, kind), ...state.changed, ...taken];
     const changed = [...said, ...this.notSoHere(said, draft)];
-    if (changed.length === 0) changed.push(`It is written in the lab's own words. Check that it is what you mean.`);
+    // The lab refused their words. An offer that cannot say what it does otherwise would only look like them.
+    if (changed.length === 0) return;
     this.found.set(draft.hash, { offer: { kind, text, changed }, out: leftOut(state).join(' ').split(' ').length });
   }
 

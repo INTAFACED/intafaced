@@ -1,5 +1,6 @@
 /** What the room says. Bad news is said in the same words, and stands in the same size, as good news. */
 import { abs, add, cmp, isZero, neg, round, sign, sub } from '../../base/dec.ts';
+import { asNamed } from '../../base/as-named.ts';
 import { money } from '../../base/format.ts';
 import { dayIn, monthShort, numberFormatter, yearOf } from '../../base/shared.ts';
 import { centsTo } from '../../base/total.ts';
@@ -74,7 +75,7 @@ export function answerOf(r: Pick<LabResult, 'net' | 'gross' | 'start' | 'trades'
   const s = sign(round(r.net, 2, 'half-up')),
     costs = !isReal(r) ? 'without real costs' : checkOf(r, 'funding') ? 'after the costs we know' : 'after costs',
     made = `${s < 0 ? 'lost' : 'made'} ${s === 0 ? 'nothing' : amountsIn(r)(r.net)}`,
-    of = `${s < 0 ? 'of' : 'on'} ${dollars(r.start)}`,
+    of = `${s < 0 ? 'of' : 'on'} ${asNamed(r.start)}`,
     verdict = r.trust?.verdict ?? 'not_known';
   if (s <= 0 || isSure(r)) return [`${costs[0]!.toUpperCase()}${costs.slice(1)} this would have`, made, `${of}.`];
   const doubt = isOnlyUnseen(r)
@@ -194,7 +195,7 @@ export function startWords(r: Pick<LabResult, 'starts' | 'start' | 'end' | 'skip
       none ? `${figure(none)} had done neither` : null,
     ],
     worst = s.worst ? ` The worst, ${day(s.worst.day)}, had lost ${pct(abs(s.worst.percent), 1, false)}.` : '';
-  return `Begun ${s.days} days later, the same ${dollars(r.start)} would have ended at ${dollars(s.endLater)}, not ${dollars(r.end)}. Of ${figure(s.all)} days to begin on, ${after.filter(Boolean).join(', ')}.${worst}${overlap}`;
+  return `Begun ${s.days} days later, the same ${asNamed(r.start)} would have ended at ${dollars(s.endLater)}, not ${dollars(r.end)}. Of ${figure(s.all)} days to begin on, ${after.filter(Boolean).join(', ')}.${worst}${overlap}`;
 }
 /** The worst of it: one day, and the longest way back. */
 export function worstWords(r: Pick<LabResult, 'hurts' | 'fallPercent'>): string {
