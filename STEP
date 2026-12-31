@@ -1,7 +1,3 @@
-await t.snap('c-stopped');
-const stopped = await words('Stop new payments', 500);
-await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(6000);
-const act = await words('Everything that happened', 500);
-await page.getByRole('tab',{name:'Money'}).click(); await page.waitForTimeout(4000);
-const all=await page.locator('body').innerText(); 
-return {stopped, act, wallet: all.slice(all.indexOf('Your wallet\nOnly'), all.indexOf('Your wallet\nOnly')+150), top: all.slice(all.indexOf('Everything you have'), all.indexOf('Everything you have')+200)};
+await page.getByRole('button',{name:/USDC sent to your link/}).click(); await page.waitForTimeout(7000); await t.snap('c-act-link');
+const all = (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-f]+)?/g,'0x…');
+return {around: all.slice(all.indexOf('USDC sent to your link'), all.indexOf('USDC sent to your link')+700)};
