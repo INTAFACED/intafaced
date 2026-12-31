@@ -1,1 +1,1 @@
-return (await page.locator('body').innerText()).slice(0,3000);
+print(1); return await kit.pressable(page);
