@@ -1,7 +1,17 @@
-const seen=new Set();
-const on = r => { const u=r.url().replace(/^https?:\/\/[^/]+/,''); if (/run|alone|strateg|lab|quant|idea/i.test(u) && !/\.(js|css|webp|png|woff)/.test(u)) seen.add(u.split('?')[0]); };
-page.on('request', on);
+const fail = route => route.fulfill({status:503, contentType:'application/json', body:'{}'});
+await page.route('**/strategyRuns.list*', fail);
+const out={};
 await page.goto(new URL('/home', page.url()).href);
-await page.waitForTimeout(12000);
-page.off('request', on);
-return [...seen];
+await page.waitForTimeout(14000);
+await t.snap('unknown-home');
+out.home=(await page.locator('body').innerText()).slice(0,800);
+const box = page.getByRole('combobox',{name:'Search or say what to do'});
+for (const q of ['what if everything falls 10%','what if ETH falls 10%']) {
+  await box.click(); await box.fill(q); await page.waitForTimeout(3500);
+  await t.snap('unknown-ask-'+q.replace(/[^a-z0-9]+/gi,'-'));
+  out[q]=(await page.locator('body').innerText()).match(/[^\n]*(falls|idea|Ideas|read|known)[^\n]*/g);
+  await box.fill(''); await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
+  const b=page.getByRole('button',{name:'Back to now'}); if (await b.count()) await b.click();
+}
+await page.unroute('**/strategyRuns.list*');
+return out;
