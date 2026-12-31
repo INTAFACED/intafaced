@@ -1,1 +1,1 @@
-return JSON.stringify([Object.getOwnPropertyNames(t.user||{}), t.user?.constructor?.name, kit.signUp.length, kit.signIn.length, kit.another.length])
+return kit.another.toString().slice(0,600)+' ||| '+kit.clock.toString().slice(0,200)
