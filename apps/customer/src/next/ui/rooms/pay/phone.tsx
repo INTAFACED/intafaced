@@ -1,0 +1,105 @@
+/** Pay on the phone: the line and the people first. Forms and reviews are the sheets every room of the phone has. */
+import { useSyncExternalStore, type JSX } from 'react';
+import type { PayPart } from '../../../plug/rooms/pay.ts';
+import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { Hold } from '../../glass/hold.tsx';
+import { usePay } from '../../pay/here.ts';
+import { useBetween } from '../../pay/all-between.ts';
+import { PayLine } from '../../pay/lines.tsx';
+import { useOpens } from '../../phone/opens.ts';
+import { Pane } from '../../phone/pool.tsx';
+import type { ScreenProps } from '../screen.ts';
+import { AtShop, Bill, Can, Examples, Line, People, Ways, type Begins } from './parts.tsx';
+import './pay.css';
+
+export function PayPhone(props: ScreenProps<PayPart>): JSX.Element {
+  const { owner } = props.engine.card,
+    user = useSyncExternalStore(owner.watch, owner.read, owner.read);
+  return user ? <Yours key={user} {...props} /> : <Outside door={props.door} />;
+}
+function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
+  const pay = usePay(),
+    open = useOpens(),
+    people = useKnown(usePlug().pay?.people),
+    [kind, id] = at.split('/'),
+    begins: Begins = {
+      people: (asked) => open({ k: 'pay', ...asked }, -1),
+      address: (address) => open({ k: 'send', to: address, name: null }, -1),
+      bill: (one) => to(`bill/${one}`),
+    };
+  if (kind === 'bill' && id)
+    return (
+      <Pane className="py-main" label="A bill">
+        <Bill
+          engine={engine}
+          id={id}
+          back={() => to('')}
+          hold={({ off, go, words }) => (
+            <Hold off={off} go={go} thumb>
+              {words}
+            </Hold>
+          )}
+        />
+      </Pane>
+    );
+  return (
+    <div className="pyp">
+      <Pane className="py-main" label="Pay">
+        {pay ? <Can /> : null}
+        <Line engine={engine} begins={begins}>
+          {!pay ? (
+            <p className="rk-note">People can’t be paid by name right now. An address, a link or a code still works.</p>
+          ) : people?.length ? (
+            <People begins={begins} most={8} />
+          ) : people ? (
+            <Examples />
+          ) : null}
+        </Line>
+      </Pane>
+      {pay ? <Between /> : null}
+      <Pane className="py-shop-pane" label="At a shop">
+        <AtShop engine={engine} />
+      </Pane>
+      {pay ? (
+        <Pane label="Also between people">
+          <div className="ttl">
+            <h2>Also between people</h2>
+          </div>
+          <Ways begins={begins} />
+        </Pane>
+      ) : null}
+    </div>
+  );
+}
+const FEW = 5;
+function Between(): JSX.Element | null {
+  const pay = usePlug().pay!,
+    said = pay.items.read(),
+    all = useBetween(pay),
+    // What asks for an answer, what nobody can be sure of and what goes on stand there all. What is over fills up the rest.
+    stands = all ? [...all.needs, ...all.unsure, ...all.on] : [],
+    shown = all ? [...stands, ...all.done.slice(0, Math.max(0, FEW - stands.length))] : [];
+  if (said.is !== 'unknown' && !shown.length) return null;
+  return (
+    <Pane className="people" label="Between you and others">
+      <div className="ttl">
+        <h2>Between you and others</h2>
+      </div>
+      {said.is === 'unknown' ? <p className="words">This can’t be read right now. Everything else works.</p> : null}
+      {shown.map((x) => (
+        <PayLine key={x.id} x={x} />
+      ))}
+    </Pane>
+  );
+}
+function Outside({ door }: { door(): void }): JSX.Element {
+  return (
+    <Pane className="py-main" label="Pay">
+      <h2 className="py-says">Pay a friend, a wallet or a shop, all from one line.</h2>
+      <Examples />
+      <button type="button" className="press" onClick={door}>
+        Sign in to pay
+      </button>
+    </Pane>
+  );
+}
