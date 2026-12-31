@@ -1,6 +1,6 @@
-const r=await t.me.module('trade','read')('strategyRuns.list',{});
-const run=r.runs.find(x=>x.account===t.acc);
-const a=await t.me.module('identity','read')('assistant.list');
-print('owner reads',a.jobs.map(j=>[j.state,j.proposals.length]),run?.state,run?.stopped?.reason,run?.last?.reason, Object.keys(run||{}),t.until,new Date().toISOString());
-const b=await kit.venueBook(t.acc);
-print('book',kit.bookLine(b));print('choices',await page.locator('.ai button').allTextContents(),(await page.locator('.ai-main').innerText()).slice(0,360));await t.snap('06-owner');
+const check=globalThis.check=async(tag)=>{
+const r=await t.me.module('trade','read')('strategyRuns.list',{}),a=await t.me.module('identity','read')('assistant.list');
+const run=r.runs.find(x=>x.account===t.acc),j=a.jobs.find(j=>j.id===run?.runId);
+print('owner',j?.state,j?.proposals?.length,run?.state,run?.ended?.why,run?.trades,run?.open,run?.isOnItsWay,run?.isClosing,run?.needsThem,t.until,new Date().toISOString(),/^0x/.test(t.acc),t.acc?.length);
+print('book',kit.bookLine(await kit.venueBook(t.acc)));print('choices',await page.locator('.ai button').allTextContents(),(await page.locator('.ai-main').innerText()).slice(0,300));await t.snap(tag);return run;
+};await check('06-position');
