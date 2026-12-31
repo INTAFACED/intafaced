@@ -1,7 +1,8 @@
+const at = new Date(Date.now() + 7*86400000 + 3600000).toISOString(); await kit.clock(at); print('clock', new Date().toISOString());
+await new Promise(r=>setTimeout(r,30000));
 const s = globalThis.__second, p = s.page;
-await p.locator('input[type=password]').first().fill(s.who.password); await p.waitForTimeout(800);
-const b = p.getByRole('button',{name:'Hold to freeze'}); const r = await b.boundingBox();
-await p.mouse.move(r.x+r.width/2, r.y+r.height/2); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); await p.waitForTimeout(8000);
-await s.snap('frozen');
-print((await p.locator('body').innerText()).slice(0,500));
-print(await kit.pressable(p).then(x=>x.slice(0,600)));
+await p.getByRole('button',{name:'Sign in again'}).click().catch(()=>{}); await p.waitForTimeout(3000);
+await kit.signIn(s, s.who).catch(e=>print(kit.why(e).slice(0,600))); await p.waitForTimeout(5000);
+await s.snap('signed-in');
+print((await p.locator('body').innerText()).slice(0,700));
+print(await kit.pressable(p).then(x=>x.slice(0,900)));
