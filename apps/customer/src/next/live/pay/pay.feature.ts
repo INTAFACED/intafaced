@@ -3,7 +3,7 @@ import type { Feature } from '../../feature';
 export default {
   name: 'Pay a person',
   called: ['pay', 'send to a friend', 'split a bill', 'request money', 'payment link', 'repeat payment', 'standing order'],
-  for: 'Pays by name, asks for money, splits a bill, repeats a payment or makes a link.',
+  for: 'Pays by name, asks for money, splits bills, repeats payments or makes a link.',
   never: [
     'The wallet signs exactly what was read.',
     'One form pays once, however often it is pressed.',
@@ -11,7 +11,7 @@ export default {
     'A link’s secret stays behind the # and in no request.',
     'A frozen account pays nobody.',
   ],
-  note: 'A repeating payment goes on without the app: plug.also. Whoever has a link can collect it, so none is shown.',
+  note: 'A repeating payment goes on without the app: plug.also. Whoever has a link can collect it, so none shows.',
   reads: ['spendable', 'account'],
   changes: ['transfer', 'balance'],
   rooms: ['my/pay'],
