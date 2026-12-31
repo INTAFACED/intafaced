@@ -1,6 +1,5 @@
-await page.getByRole('button', { name: /^Add a passkey/ }).first().click();
+await page.getByRole('button', { name: 'Make my passkey' }).click();
 await page.waitForTimeout(8000);
-await t.snap('passkey');
+await t.snap('passkey-made');
 const s = await page.locator('body').innerText();
-const a = s.indexOf('How you get in');
-return s.slice(a-300, a+700) + '\n----\n' + s.slice(-700);
+return s.slice(-900) + '\n' + (s.match(/passkey[^\n]*/gi)||[]).join(' | ');
