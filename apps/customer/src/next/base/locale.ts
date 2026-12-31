@@ -16,3 +16,11 @@ export const everywhere = (at: number): string => {
   const day = dayIn(at, 'UTC');
   return `${Number(day.slice(8))} ${monthShort(at, 'UTC')}, ${clockTime(at, 'UTC')}`;
 };
+
+const two = (n: number): string => String(n).padStart(2, '0');
+export const hour = (at: number): string => {
+  const d = new Date(at);
+  return `${two(d.getHours())}:${two(d.getMinutes())}`;
+};
+export const day = (at: number): string => dateWords(at, { day: 'numeric', month: 'short' });
+export const when = (at: number): string => (new Date(at).toDateString() === new Date().toDateString() ? hour(at) : day(at));
