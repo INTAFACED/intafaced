@@ -74,6 +74,27 @@ if (await postgresAvailable(url)) {
   >`INSERT INTO users(handle,email,password_hash) VALUES('first_ai','one@example.test','none'),('other_ai','two@example.test','none') RETURNING id`;
   if (!a || !b) throw new Error('Expected two owners');
   const pair = (pairing: string) => ({ action: 'pair' as const, pairing, until: new Date(Date.now() + 3600000).toISOString() });
+  it('permits only a matching, signed invitation that the owner has confirmed, once and before Stop', async () => {
+    const c = connector(),
+      other = connector();
+    const invitation = await jobs.decide(a.id, { action: 'invite' });
+    if (!invitation.ok || !invitation.invite) throw new Error('missing invitation');
+    const invite = invitation.invite.id;
+    const hello = { tool: 'hello', invite };
+    await jobs.ask(c.proof(hello));
+    await jobs.ask(other.proof(hello));
+    expect((await jobs.list(a.id)).invite?.pairing).toBe(c.pairing);
+    expect((await jobs.ask(c.proof(test))).ok).toBe(false);
+    expect((await jobs.decide(a.id, { ...pair(other.pairing), invite })).ok).toBe(false);
+    expect((await jobs.decide(b.id, { ...pair(c.pairing), invite })).ok).toBe(false);
+    expect((await jobs.decide(a.id, { ...pair(c.pairing), invite })).ok).toBe(true);
+    expect((await jobs.ask(c.proof(test))).ok).toBe(true);
+    const next = await jobs.decide(a.id, { action: 'invite' });
+    if (!next.ok || !next.invite) throw new Error('missing next');
+    await jobs.ask(other.proof({ tool: 'hello', invite: next.invite.id }));
+    await jobs.decide(a.id, { action: 'stop' });
+    expect((await jobs.decide(a.id, { ...pair(other.pairing), invite: next.invite.id })).ok).toBe(false);
+  });
   it('shares numbers with one pairing only, checks ownership before the Lab read and checks again afterwards', async () => {
     const { pairing, proof } = connector();
     const grant = await jobs.decide(a.id, pair(pairing));
@@ -91,6 +112,16 @@ if (await postgresAvailable(url)) {
       realCosts: true,
       verdict: 'lost_money',
     } as const;
+    const stage = { action: 'progress', id, stage: 'waiting_for_lab' } as const;
+    expect((await jobs.ask(proof(stage))).ok).toBe(false);
+    expect((await jobs.decide(b.id, stage)).ok).toBe(false);
+    expect((await jobs.decide(a.id, stage)).ok).toBe(true);
+    expect(await jobs.ask(proof({ tool: 'status' }))).toMatchObject({
+      ok: true,
+      job: { testProgress: 'waiting_for_lab' },
+      advice: { resume: 'status', repeatTest: false },
+    });
+    expect((await jobs.decide(a.id, { ...stage, stage: 'owner_saw_start' })).ok).toBe(false);
     const input = { action: 'share_test', id, testId: result.testId } as const;
     expect((await jobs.ask(proof(input))).ok).toBe(false);
     expect(
@@ -112,6 +143,17 @@ if (await postgresAvailable(url)) {
     ).toBe(false);
     expect((await jobs.ask(proof({ tool: 'status' }))).ok).toBe(false);
   });
+  it('keeps a short practice rule separate from the 90-day hourly test', async () => {
+    const { pairing, proof } = connector();
+    await jobs.decide(a.id, pair(pairing));
+    const one = { ...test, interval: '1m', days: 2, rule: 'sma_above_hold', fast: 2, slow: 3 };
+    expect((await jobs.ask(proof({ ...one, days: 90 }))).ok).toBe(false);
+    expect((await jobs.ask(proof({ ...one, rule: 'sma_cross' }))).ok).toBe(false);
+    expect((await jobs.ask(proof({ ...one, interval: '1h' }))).ok).toBe(false);
+    expect((await jobs.ask(proof(one))).ok).toBe(true);
+    expect((await jobs.ask(proof(test))).ok).toBe(false);
+    await jobs.decide(a.id, { action: 'stop' });
+  });
   it('pins exactly the reviewed version and terms until Stop, scoped to the owner and test machines', async () => {
     const { pairing, proof } = connector();
     const local = new AssistantJobs(db.sql, true, true);
@@ -130,21 +172,36 @@ if (await postgresAvailable(url)) {
     const review = {
       idea: { ...test, tool: 'test', market: 'BTC', interval: '1h', days: 90, rule: 'ema_cross' } as const,
       limits,
-      testId: 'version-7',
+      testId: 'a40b303e-ef5a-4000-b051-3961a788cf47',
     };
     const yes = { action: 'review_run', id, review } as const;
+    const checked = async () => ({
+      testId: review.testId,
+      kind: 'try' as const,
+      from: '2026-10-02T00:00:00.000Z',
+      to: '2026-12-04T00:00:00.000Z',
+      trades: 15,
+      net: '-11.3298',
+      fallPercent: '6.063',
+      realCosts: true,
+      verdict: 'lost_money' as const,
+    });
     expect(await local.review(a.id, id)).toBeNull();
     expect((await local.ask(proof(test))).ok).toBe(true);
     expect((await local.ask(proof(limits))).ok).toBe(true);
     expect((await local.ask(proof(yes))).ok).toBe(false);
     expect((await local.decide(b.id, yes)).ok).toBe(false);
     expect((await jobs.decide(a.id, yes)).ok).toBe(false);
-    expect((await local.decide(a.id, { ...yes, review: { ...review, limits: { ...limits, dailyLoss: '6' } } })).ok).toBe(false);
-    expect((await local.decide(a.id, yes)).ok).toBe(true);
-    expect((await local.decide(a.id, yes)).ok).toBe(true);
+    expect((await local.decide(a.id, { ...yes, review: { ...review, limits: { ...limits, dailyLoss: '6' } } }, checked)).ok).toBe(false);
+    expect((await local.decide(a.id, yes)).ok).toBe(false);
+    expect((await local.decide(a.id, yes, async () => null)).ok).toBe(false);
+    expect((await local.decide(a.id, yes, async () => ({ ...(await checked()), kind: 'final' }))).ok).toBe(false);
+    expect((await local.decide(a.id, yes, checked)).ok).toBe(true);
+    expect((await local.decide(a.id, yes, checked)).ok).toBe(true);
+    expect(JSON.stringify(await local.ask(proof({ tool: 'status' })))).not.toContain('-11.3298');
     expect(await local.review(b.id, id)).toBeNull();
     expect(await local.review(a.id, id)).toEqual(review);
-    expect((await local.decide(a.id, { ...yes, review: { ...review, testId: 'version-8' } })).ok).toBe(false);
+    expect((await local.decide(a.id, { ...yes, review: { ...review, testId: 'version-8' } }, checked)).ok).toBe(false);
     const endedAt = new Date().toISOString();
     const event = {
       userId: a.id,
@@ -157,10 +214,12 @@ if (await postgresAvailable(url)) {
     };
     await local.stopped({ ...event, userId: b.id });
     expect(await local.review(a.id, id)).toEqual(review);
-    await local.stopped(event);
+    const exposure = { at: endedAt, state: 'closed' } as const;
+    await local.stopped({ ...event, exposure });
     await local.stopped({ ...event, reason: 'strategy_failed' });
     const status = await local.ask(proof({ tool: 'watch' }));
-    expect(status).toMatchObject({ ok: true, job: { stopped: { at: endedAt, reason: 'daily_loss' } } });
+    expect(status).toMatchObject({ ok: true, job: { stopped: { at: endedAt, reason: 'daily_loss', exposure } } });
+    expect(status).toMatchObject({ advice: { owner: expect.stringContaining('no positions or pending orders') } });
     expect(JSON.stringify(status)).not.toContain(hostile);
     expect(await local.review(a.id, id)).toBeNull();
     await local.decide(a.id, { action: 'stop' });

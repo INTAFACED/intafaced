@@ -53,7 +53,7 @@ import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
 import { lastWeeksOf } from './money/drawn';
-import { billsForReview, paydayLimit, matchesPayday, payable } from '../base/payday-bills';
+import { billsForReview, dailyWinPrompt, paydayLimit, matchesPayday, payable } from '../base/payday-bills';
 import { drawn, moneyWith, payFills, payPlan } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey, leftRead } from './money/lists';
@@ -894,7 +894,11 @@ const safeMoney = createSafeMoneyPart({
   ways: liveMoney.ways,
   moves: liveMoney.moves,
   leftRead,
-  explained: then.explained,
+  explained: derive((get) => {
+    const explained = get(then.explained);
+    if (explained !== true || !practice() || get(safeMoneyUser) === null) return explained;
+    return dailyWinPrompt(get(payPlan));
+  }),
   trades,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
   moneyPreview: (draft) => liveMoney.preview(draft),
