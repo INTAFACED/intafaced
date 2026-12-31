@@ -19,7 +19,6 @@ import {
 } from '../../../features/protocol/protected-account/main-key';
 import { createProtectedAccountApi, type KeyShown } from '../../../features/protocol/protected-account/protected-account-api';
 import type { KeeperCall, Start } from '../../../features/protocol/protected-account/keeper-viem';
-import { readNonce } from '../../../features/protocol/embedded-wallet/venue-deposit';
 import { peopleWalletSchema } from '@intafaced/personal-pay-contract';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { round } from '../../base/dec';
@@ -41,7 +40,7 @@ import type {
   Settings,
 } from '../../plug/protected';
 import type { Paying } from '../money/protected';
-import type { Node, Pay } from '../moves/sending/send';
+import type { Became, Next, Node, Pay, Waits } from '../moves/sending/send';
 import { cell } from '../cell';
 import type { Reading } from '../services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
@@ -117,6 +116,9 @@ export interface Flight {
   /** Null: the wallet had it and never said whether it sent it. */
   readonly hash: string | null;
   readonly data: string;
+  /** Out of the everyday wallet: where it went and with how much, so that somebody can say what became of it. */
+  readonly to?: string;
+  readonly value?: string;
 }
 export interface ProtectedDeps {
   readonly api: () => Pick<ApiClient, 'call' | 'scopedRest'>;
@@ -129,6 +131,11 @@ export interface ProtectedDeps {
   readonly sends: Store<boolean>;
   readonly sign: (request: SignRequest, chainId: number) => Promise<SignResult>;
   readonly pay: Pay;
+  /** The number that the next one out of that wallet takes, and whether something can still go in beside it. */
+  readonly next: Next;
+  readonly waits: Waits;
+  /** What became of one whose answer got lost. Null: it isn't a wallet that we made, so only the network can be asked. */
+  readonly became: Became;
   /** Who answers for that network, after the wallet was asked to go there. */
   readonly reach: (address: string, chainId: number) => Promise<Node | null>;
   readonly alone: <T>(owner: string, work: () => Promise<T>) => Promise<{ done: T } | null>;
@@ -487,7 +494,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     }
     return 'lost';
   }
-  interface Next {
+  interface Coming {
     readonly from: string;
     readonly chainId: number;
     readonly data: string;
@@ -499,9 +506,17 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   }
   const isUrgent = ({ order }: Sealed): boolean => order.do === 'stop' || order.do === 'alive';
   /** What stands in the way of a new one: an earlier one that nobody has heard of since. Null: nothing. */
-  async function before({ from, chainId, data, nonce, ahead, urgent }: Next): Promise<ProtectedOutcome | null> {
-    const one = flying(from, chainId);
+  async function before({ from, chainId, data, nonce, ahead, urgent }: Coming): Promise<ProtectedOutcome | null> {
+    let one = flying(from, chainId);
     if (urgent && one?.data !== data) return null;
+    if (one?.hash === null && one.to !== undefined && one.value !== undefined) {
+      const fate = await deps.became({ chainId, to: one.to, value: one.value, data: one.data }, from, one.nonce);
+      if (fate?.is === 'sent') one = { ...one, hash: fate.hash };
+      else if (fate && fate.is !== 'unknown') {
+        land(from);
+        return null;
+      } else if (fate && nonce > one.nonce) return refuse(SENDING);
+    }
     // This browser doesn't know what is on its way, as after a sign-out. It can be the very same payment.
     if (!one) return ahead > 0 && !urgent ? refuse(SENDING) : null;
     if (one.hash !== null) {
@@ -536,7 +551,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     return came === 'done' ? null : refuse(REVERTED);
   };
 
-  interface Going extends Pick<Next, 'chainId' | 'from' | 'urgent'> {
+  interface Going extends Pick<Coming, 'chainId' | 'from' | 'urgent'> {
     readonly to: string;
     readonly data: `0x${string}`;
     readonly value: bigint;
@@ -546,17 +561,14 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   async function byWallet({ chainId, from, to, data, value, of, urgent }: Going, gone: () => boolean): Promise<ProtectedOutcome | null> {
     const node = await deps.reach(from, chainId);
     if (!node) return refuse(UNREAD);
-    const [nonce, mined] = await Promise.all([
-      readNonce((method, params) => node(method, [...params]), from).catch(() => null),
-      node('eth_getTransactionCount', [from, 'latest']).catch(() => null),
-    ]);
-    if (nonce === null || typeof mined !== 'string' || !/^0x[0-9a-f]+$/i.test(mined)) return refuse(UNREAD);
-    const stop = await before({ from, chainId, data, nonce, ahead: Math.max(0, nonce - Number(mined)), urgent });
+    const [nonce, waits] = await Promise.all([deps.next(from, chainId), deps.waits(from, chainId)]);
+    if (nonce === null || waits === null) return refuse(UNREAD);
+    const stop = await before({ from, chainId, data, nonce, ahead: waits ? 1 : 0, urgent });
     if (stop) return stop;
     const holds = await balanceOf(node, from);
     if (holds !== null && holds <= value) return refuse(noGas(chainId, from, holds, value));
     if (gone()) return refuse(OTHER);
-    const flight = { from, chainId, nonce, hash: null, data };
+    const flight = { from, chainId, nonce, hash: null, data, to, value: `0x${value.toString(16)}` };
     fly(flight);
     const paid = await deps
       .pay({ to, data, value: `0x${value.toString(16)}`, chainId }, from, nonce)
@@ -634,7 +646,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     // Before anybody is asked for their face.
     if (first && !gives()) return refuse(wallet.read() === null ? NO_WALLET : ONLY_SIGNS);
     const urgent = isUrgent(s),
-      next = (now: Good): Next => ({ from: s.from, chainId, data: s.data, nonce: now.nonce, ahead: now.ahead, urgent });
+      next = (now: Good): Coming => ({ from: s.from, chainId, data: s.data, nonce: now.nonce, ahead: now.ahead, urgent });
     const stop = await before(next(good));
     if (stop) return stop;
     const { signCall, showKey, addressOfKey } = await chain();

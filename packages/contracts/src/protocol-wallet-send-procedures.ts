@@ -78,7 +78,12 @@ export const PROTOCOL_EMBEDDED_WALLET_OPEN = defineProcedure({
   kind: 'mutation',
   path: 'embeddedWallet.open',
   access: PERSON,
-  refusals: join(NOT_THEIRS, refuse('FORBIDDEN', WALLET_SEND_REAL_NETWORK), refuse('PRECONDITION_FAILED', WALLET_NODE_UNSET)),
+  refusals: join(
+    NOT_THEIRS,
+    refuse('FORBIDDEN', WALLET_SEND_REAL_NETWORK),
+    refuse('PRECONDITION_FAILED', WALLET_NODE_UNSET),
+    refuse('CONFLICT', WALLET_SEND_CLOSED),
+  ),
   input: protocolEmbeddedWalletOpenInputSchema,
   output: protocolEmbeddedWalletHandedInOutputSchema,
   samples: [

@@ -411,6 +411,10 @@ function stand(
     asked = 0,
     quietly = 0,
     went = 0;
+  const numberAt = async (at: string): Promise<number | null> => {
+    const said = await node?.('eth_getTransactionCount', [ME, at]).catch(() => null);
+    return typeof said === 'string' && said.startsWith('0x') ? Number(said) : null;
+  };
   const deps: FromWalletDeps = {
     api: () =>
       partial<ReturnType<FromWalletDeps['api']>>({
@@ -430,6 +434,12 @@ function stand(
     quiet: () => quiet,
     sends: box(sends),
     pay,
+    next: async () => numberAt('pending'),
+    waits: async () => {
+      const [sent, used] = [await numberAt('pending'), await numberAt('latest')];
+      return sent === null || used === null ? null : sent > used;
+    },
+    became: async () => null,
     read: <T>(key: string, ...how: [(signal: AbortSignal) => Promise<ApiResult<T>>, number, number?]) => {
       if (key.startsWith('next-from-wallet-view:')) looks = () => how[0](new AbortController().signal);
       if (real && key.startsWith('next-from-wallet-one:')) return real(key, ...how);

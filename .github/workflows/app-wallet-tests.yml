@@ -1,0 +1,51 @@
+# The tests of the app wallet, on their own branch. It starts with a push to it.
+name: App wallet tests
+on:
+  push:
+    branches: [try/app-wallet-tests]
+permissions:
+  contents: read
+concurrency:
+  group: app-wallet-tests
+  cancel-in-progress: true
+jobs:
+  tests:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: intafaced, POSTGRES_PASSWORD: intafaced, POSTGRES_DB: intafaced_test }
+        ports: ['55439:5432']
+        options: --health-cmd "pg_isready -U intafaced" --health-interval 5s --health-retries 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [sender, screens, app, service, types, form]
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+      TEST_DATABASE_URL: postgres://intafaced:intafaced@127.0.0.1:55439/intafaced_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - run: pnpm turbo run build '--filter=@intafaced/customer^...' '--filter=@intafaced/svc-protocol^...' --output-logs=errors-only
+      - if: matrix.part == 'sender'
+        run: cd apps/customer && npx vitest run src/features/protocol
+      - if: matrix.part == 'screens'
+        run: cd apps/customer && npx vitest run src/next/live/moves/sending src/next/live/from-wallet src/next/live/protected src/next/live/left-behind.test.ts src/next/live/wallet.test.ts src/next/ui/from-wallet src/next/laws-source.test.ts
+      - if: matrix.part == 'app'
+        run: cd apps/customer && npx vitest run src/next/live/money src/next/live/pay src/next/live/you src/next/live/copy src/next/base
+      - if: matrix.part == 'service'
+        run: cd services/svc-protocol && npx vitest run src/embedded-wallet src/wire-replay.test.ts
+      - if: matrix.part == 'types'
+        run: |
+          for one in packages/contracts apps/customer services/svc-protocol; do (cd $one && npx tsc --noEmit -p . | grep -v "^ ") || true; done | tee /tmp/types
+          ! grep -q "error TS" /tmp/types
+      - if: matrix.part == 'form'
+        run: |
+          git fetch -q --depth=1 origin main
+          git diff --name-only --diff-filter=AM FETCH_HEAD HEAD -- '*.ts' '*.tsx' '*.mjs' | xargs npx prettier --check
+          git diff --name-only --diff-filter=AM FETCH_HEAD HEAD -- 'apps/customer/src/features/protocol/**' 'apps/customer/src/next/live/**' 'services/svc-protocol/src/**' | grep -E '\.tsx?$' | xargs npx eslint

@@ -160,6 +160,7 @@ const NEEDED_MS = 15 * 60_000,
 /** One as `moves/sending/send.ts` writes it down. */
 const move = (id: string, more: Partial<Entry>): Entry => ({
   id,
+  call: null,
   kind: 'deposit',
   to: null,
   into: null,

@@ -305,6 +305,9 @@ beforeEach(() => {
       left.push(`paid ${textOf([request, from, nonce])}`);
       return { is: 'sent', hash: `0x${'cd'.repeat(32)}` };
     },
+    next: async () => 0,
+    waits: async () => false,
+    became: async () => null,
     reach: async () => async (method) => (method === 'eth_getTransactionCount' ? '0x0' : `0x${gas.toString(16)}`),
     alone: async (_, work) => ({ done: await work() }),
     read,

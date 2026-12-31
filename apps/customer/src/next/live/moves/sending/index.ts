@@ -34,7 +34,7 @@ import { answered, api, owner, read, userId, venueStatus, walletNow } from '../.
 import type { Entry } from './book';
 import { books, its, mine } from './own';
 import { soonOf, type Soon } from './pace';
-import { nodeFor, pay, paysItself } from './pay';
+import { became, next, nodeFor, pay, paysItself } from './pay';
 import type { Known, Purse } from './person';
 import { depositIn, rowOf, type Row } from './rows';
 import { createSending, gone, networkOf, outFacts, type Passed, type Why } from './send';
@@ -358,6 +358,8 @@ export function joinSending({ acting, status, whileAsked }: SendingJoins) {
     node: nodeFor,
     elsewhere: (address, chainId) => isElsewhere((one) => one.read(), address, chainId),
     pay,
+    next,
+    became,
     ours: paysItself,
     hides,
     purses: pursesNow,
