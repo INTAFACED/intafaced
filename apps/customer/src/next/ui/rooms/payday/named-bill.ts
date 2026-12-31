@@ -1,4 +1,4 @@
-import { clockTime, dayIn, type Zone } from '../../../../shared/time.ts';
+import { clockTime, dayIn, utcDay, type Zone } from '../../../../shared/time.ts';
 import { fromMinor } from '../family.tsx';
 import type { BankHome, BankOrder, BankPart, BankPayee, BankPlan } from '../../../plug/rooms/bank.ts';
 import { clean, inspect, checkInvoice, roomFor, type InvoiceFields } from '../pay/received-invoice.ts';
@@ -39,7 +39,7 @@ export function againOf(order: BankOrder, label: string, now: number, zone: Zone
     const last = new Date(Date.UTC(year, month + ahead, 0)).getUTCDate(),
       at = new Date(Date.UTC(year, month - 1 + ahead, Math.min(date, last)));
     if (Number.isNaN(at.getTime())) return null;
-    const day = at.toISOString().slice(0, 10);
+    const day = utcDay(at);
     if (day <= today) continue;
     return {
       label,
