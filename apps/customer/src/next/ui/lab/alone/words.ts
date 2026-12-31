@@ -1,5 +1,6 @@
 /** What is said where a tested idea trades by itself: why it may not, what the typed limits come to, and how it does against its test. Pure. */
 import { abs, add, cmp, div, inUnits, isDec, isZero, mul, plain, round, sign, sub } from '../../../base/dec.ts';
+import { centsTo } from '../../../base/total.ts';
 import type { Dec, Time } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AloneResult, AloneRun, AloneStep, LeftOpen } from '../../../plug/alone.ts';
 import type { LabResult, LabRow, LabStep, LabTest } from '../../../plug/lab.ts';
@@ -292,7 +293,7 @@ export function againWith(list: LabResult['list'], ask: { readonly each: Dec; re
 export function againWords({ stood, stopped, dayOf }: Again): string {
   const all = stood.length - 1,
     end = stood[stopped?.n ?? all]!,
-    moved = (of: Dec): string => (madeZero(of) ? 'about even' : `about ${dollars(of, true)}`);
+    moved = (of: Dec): string => (toneOf(of) === '' ? 'about even' : `about ${dollars(of, true)}`);
   return stopped
     ? `With these limits its own test would have stopped on ${dayOf(stopped.at)}, after ${stopped.n} of ${countOf(all, 'trade')}, at ${moved(end)}.`
     : `With these limits its own test would have run to its end: ${countOf(all, 'trade')}, ${moved(end)}.`;
@@ -414,7 +415,7 @@ export const firstLook = (began: Time, candleMs: number): Time => (Math.floor(be
  * green only once there are enough of them, and until then the doubt comes first. A loss is red from its first dollar.
  */
 export function madeOf(total: Dec, closed: number | null, isOver: boolean): { readonly tone: '' | 'up' | 'down'; readonly begins: string } {
-  const tone = toneOf(total),
+  const tone = toneOf(madeCents(total)),
     begins = isOver ? 'It' : 'It has';
   if (tone !== 'up') return { tone, begins };
   // Nobody can say yet how many trades stand behind it, so nobody can call it sure either.
@@ -627,7 +628,14 @@ export function onlyLeaving(now: AloneNow, runs: readonly AloneRun[]): { readonl
     closes: left.some((one) => one.kind === 'strategy'),
   };
 }
-export const madeZero = (of: Dec): boolean => isZero(round(of, 2, 'half-up'));
+/**
+ * What an idea made, in the whole cents that are written: cut toward less, as the money it brings back is. So a loss never reads smaller than it is, and
+ * what it got, what it made and what comes back always add up.
+ */
+export const madeCents = (of: Dec): Dec => round(of, 2, 'floor');
+export const madeZero = (of: Dec): boolean => isZero(madeCents(of));
+/** What each of its trades made, in the cents that come to all of them together as its headline writes that. */
+export const tradesInCents = (nets: readonly Dec[]): Dec[] => centsTo(nets, madeCents(add('0', ...nets)));
 
 /** The line of a trade that the exchange closed by force. What it covered or kept is in what the trade made, and no price explains it. */
 export const forcedWords = (settled: Dec): string =>

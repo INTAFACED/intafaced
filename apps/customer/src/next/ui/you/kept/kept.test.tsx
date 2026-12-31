@@ -245,6 +245,159 @@ it('opens no door while nothing can begin, and says why at each of them', async 
     expect([name, behind.test(alone), alone.includes(ALONE)]).toEqual([name, true, true]);
   }
 });
+// Catches: somebody who holds the key and can't get to the account, so not to the stop either, because of the wallet that is open here or none (31 Dec 2026).
+describe('whoever holds a main key finds its account', () => {
+  const [mine, other, KEY] = [`0x${'a'.repeat(40)}`, `0x${'b'.repeat(40)}`, `0x${'c'.repeat(40)}`],
+    NOT_YET = { refused: 'x', words: 'It begins later, TEST.' },
+    wallets: readonly (readonly [string, Partial<Offer>])[] = [
+      ['no wallet', { everyday: null, everydayHere: false, notYet: NOT_YET }],
+      ['one that only signs', { everyday: '0xday', everydayHere: true, onlySigns: true, notYet: NOT_YET }],
+      ['one that sends', { everyday: '0xday', everydayHere: true }],
+    ],
+    claim = { key: '0xthief', by: 'guardians' as const, from: 1, until: 99, overrules: false, yours: false },
+    known: readonly (readonly [string, readonly Partial<Account>[]])[] = [
+      ['no account is known', []],
+      ...(['main', 'other', 'wallet', 'wallet, closed', 'next', null] as const).map(
+        (key) => [`another one is known, by ${key ?? 'nothing'}`, [{ key }]] as const,
+      ),
+      ['somebody claims the other one', [{ next: claim, restsUntil: 99 }]],
+      ['the other one is theirs and is being claimed', [{ key: 'main', next: claim, restsUntil: 99 }]],
+    ],
+    pages = ['protect', 'kept money', 'key lost', 'key taken'] as const,
+    doors = [undefined, mine, other],
+    FIND = 'My main key is on this device',
+    button = (words: string) => [...document.querySelectorAll('button')].find((one) => one.textContent === words),
+    draw = async (
+      Page: typeof KeptRoom | typeof KeptSheet,
+      act_: { do: (typeof pages)[number] | 'hand over'; id?: string },
+      part: Partial<Protected>,
+    ) => {
+      const plug = partial<Plug>({
+        protected: partial<Protected>({ here: is(true), key: is(null), mine: is([]), draft: is(null), ...part }),
+      });
+      await act(async () =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug })}>
+            <Page act={act_} shut={vi.fn()} go={vi.fn()} />
+          </HouseIs.Provider>,
+        ),
+      );
+    };
+  it.each(wallets)('from every state of these pages, with %s', async (_, wallet) => {
+    const offer = is(partial<Offer>({ waits, assets: ['USDC'], dollar: 'USDC', byName: false, ...wallet })),
+      misses: string[] = [];
+    for (const [which, accounts] of known)
+      for (const [size, Page] of [
+        ['phone', KeptSheet],
+        ['laptop', KeptRoom],
+      ] as const)
+        for (const key of [null, { address: '0xSECOND', copied: false, made: 0 }])
+          for (const page of pages)
+            for (const id of doors) {
+              const findKey = vi.fn(async () => ({ address: KEY, copied: false, made: 0 }));
+              await act(async () => root.render(<i />));
+              await draw(
+                Page,
+                { do: page, ...(id ? { id } : {}) },
+                {
+                  offer,
+                  key: is(key),
+                  findKey,
+                  accounts: some(...accounts.map((one) => account({ address: other, everyday: '0xday', ...one }))),
+                },
+              );
+              const where = [size, which, page, id ?? 'no address', key ? 'a second key' : 'no key'].join(', ');
+              // What stands there is about the other account, and one press says so.
+              if (!button(FIND)) await act(async () => button('It is about another account')?.click());
+              if (!button(FIND)) misses.push(where);
+              await act(async () => button(FIND)?.click());
+              if (findKey.mock.calls.length !== 1) misses.push(`${where}: nobody asked the device`);
+              // Nothing new begins by it.
+              if ('notYet' in wallet && !accounts.length && /Make my main key|Hold to protect/.test(document.body.textContent!))
+                misses.push(`${where}: something new begins`);
+            }
+    expect(misses).toEqual([]);
+  });
+  it.each([
+    ['no account', []],
+    ['another account', [account({ address: other, key: null })]],
+  ])('from the link of the new phone too, with %s here', async (_, accounts) => {
+    const findKey = vi.fn(async () => ({ address: KEY, copied: false, made: 0 }));
+    await draw(
+      KeptSheet,
+      { do: 'hand over', id: `0x${'d'.repeat(40)}` },
+      { offer: is(partial<Offer>({ waits })), accounts: some(...accounts), findKey },
+    );
+    await act(async () => button(FIND)!.click());
+    expect(findKey).toHaveBeenCalledTimes(1);
+  });
+  // Catches: somebody halfway to their friends whose old key turns up, and who can't stop it all with that one from there.
+  it('while the friends sign and while it waits', async () => {
+    const offer = is(partial<Offer>({ waits, notYet: NOT_YET })),
+      asked = () => is(partial<Asked>({ letters: 'ABCDEFGHJKLM', signed: [], need: 3 })),
+      halfway: readonly (readonly [string, Partial<Account>])[] = [
+        ['Send my link|Copy my link', {}],
+        ['You have nothing to do until', { next: { ...claim, key: '0xnew', from: 50, yours: true }, now: 5, restsUntil: 99 }],
+      ];
+    for (const [step, more] of halfway) {
+      const findKey = vi.fn(async () => ({ address: '0xold', copied: false, made: 0 }));
+      await act(async () => root.render(<i />));
+      await draw(
+        KeptSheet,
+        { do: 'key lost', id: mine },
+        {
+          offer,
+          findKey,
+          asked,
+          accounts: some(account({ address: mine, ...more })),
+          key: is({ address: '0xnew', copied: false, made: 0 }),
+          mine: is([{ ...request, account: mine }]),
+        },
+      );
+      expect(document.body.textContent).toMatch(new RegExp(step));
+      await act(async () => button(FIND)!.click());
+      expect(findKey).toHaveBeenCalledTimes(1);
+    }
+  });
+  // Catches: a press that worked and says nothing, or one that found another key than the one they need.
+  it('says whose key it found, or that no account listens to it', async () => {
+    const offer = is(partial<Offer>({ waits, notYet: NOT_YET, everyday: null })),
+      press = async (more: Partial<Protected>) => {
+        const findKey = vi.fn(async () => ({ address: KEY, copied: false, made: 0 }));
+        await act(async () => root.render(<i />));
+        await draw(KeptSheet, { do: 'key lost' }, { offer, findKey, accounts: some(), ...more });
+        await act(async () => button(FIND)!.click());
+        return document.querySelector('.y-say[role=status]')?.textContent;
+      };
+    expect(await press({})).toContain('no protected account listens to it');
+    expect(await press({ mine: is([{ ...request, account: mine, newKey: KEY }]) })).toContain('you asked your friends to bring you back');
+    expect(await press({ accounts: still({ is: 'loading' }) })).toContain('can’t be read yet');
+    const findKey = async () => ({ refused: 'x', words: 'Your device has none, TEST.' });
+    await act(async () => root.render(<i />));
+    await draw(KeptSheet, { do: 'protect' }, { offer, findKey, accounts: some() });
+    await act(async () => button(FIND)!.click());
+    expect(document.body.textContent).toContain('Your device has none, TEST.');
+    expect(document.body.textContent).not.toContain('listens to it');
+  });
+});
+// Catches: a person who sends the fee to a wallet of theirs that doesn't pay it, and one who shows their face twice before they hear no (31 Dec 2026).
+it('asks for the fee only where the main key pays it, and for a face only where a key can come of it', async () => {
+  const offer = is(partial<Offer>({ waits, assets: ['USDC'], dollar: 'USDC', everyday: '0xday', everydayHere: true, onlySigns: true })),
+    fuel = is({ asset: 'ETH', has: '0', low: true }),
+    makeKey = vi.fn(async () => ({ address: '0xNEW', copied: false, made: 0 })),
+    open = async (key: Account['key']) => {
+      await act(async () => root.render(<i />));
+      const said = await show({ accounts: some(account({ key, owner: '0xOWNER' })), offer, fuel, makeKey }, 'kept money');
+      return said;
+    };
+  expect(await open('main')).toContain('Send some ETH to 0xOWNER');
+  expect(await open('wallet')).not.toContain('0xOWNER');
+  await act(async () =>
+    [...document.querySelectorAll<HTMLButtonElement>('.k-list .y-row')].find((one) => one.textContent!.startsWith('Main key'))!.click(),
+  );
+  expect(document.querySelector('.k-in')!.textContent).toBe('Your wallet can’t send this yet.');
+  expect(document.querySelector('.k-in button')).toBeNull();
+});
 // Catches: a wallet that can't send, named for every day by the last step of the way back.
 it('names no everyday wallet at the end of the way back while that can’t send', async () => {
   const review = vi.fn<(order: ProtectedOrder) => Promise<{ refused: string; words: string }>>(async () => ({

@@ -2743,6 +2743,18 @@ describe('what is said of it', () => {
         ),
       },
     });
+    // Catches: the orders still listed while the wallet can't be read, but the line that says they sell nothing gone (seen on a walk of #20878).
+    const [line, both] = [known(two.it.now.read()).notes, two.mine.read()];
+    expect(known(two.it.items.read()).filter((x) => x.do === 'stop')).toHaveLength(2);
+    two.away.set(true);
+    two.mine.set(null);
+    expect(known(two.it.items.read()).filter((x) => x.do === 'stop')).toHaveLength(2);
+    expect(known(two.it.now.read()).notes).toEqual(line);
+    // Another wallet's page never has them.
+    two.address.set(`0x${'77'.repeat(20)}`);
+    expect(known(two.it.now.read()).notes).toEqual([]);
+    two.address.set(ME);
+    two.mine.set(both);
     // Both go by the same two prices. One whose own sentence names something else can't sell either.
     expect(known(two.it.now.read()).notes).toEqual([expect.stringMatching(/^Your stops can’t sell right now/)]);
     // Whatever else is in its way comes behind it, and neither hides the other.

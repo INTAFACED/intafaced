@@ -642,10 +642,38 @@ it('previews the full BTC leaders request, saves the rules and can stop the watc
   expect(bench.store.read().desks.links).toEqual(original);
   expect(known.find((x) => x.name === 'BTC leaders')?.set.when).toHaveLength(3);
   expect(told.join(' ')).toContain('Watching BTC leaders');
+  const leaders = () => rows().find((r) => r.querySelector('.k-title')?.textContent === 'BTC leaders');
+  await asks('my scans');
+  expect(leaders()?.textContent).toContain('Watching on this desk');
   await asks('stop watching btc leaders');
   expect(rows()[0]?.textContent).toContain('Stop BTC leaders notifications');
   await enter();
   expect(told.join(' ')).toContain('Stopped watching BTC leaders');
+  await asks('my scans');
+  expect(leaders()?.textContent).toContain('Watch off');
+  expect(went).toEqual([]);
+});
+
+// A quiet market is a reason to watch. Never silently repurpose Enter or move a chart.
+it('offers a separate watch action when BTC leaders has no confirmed matches', async () => {
+  await prepareCharts();
+  Object.assign(plug, { lately: live({}) });
+  const before = bench.store.read().desk;
+  await asks('btc leaders charts and notify');
+  expect(rows()[0]?.textContent).toContain('No confirmed matches');
+  expect(rows()[0]?.textContent).toContain('watch btc leaders');
+  await enter();
+  expect(known).toHaveLength(0);
+  await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })));
+  const action = [...document.querySelectorAll<HTMLElement>('.inkmenu .k-act')].find((e) =>
+    e.textContent?.includes('Watch BTC leaders without changing charts'),
+  );
+  expect(action).toBeDefined();
+  await act(async () => action!.click());
+  expect(told.join(' ')).toContain('Watching BTC leaders');
+  expect(bench.store.read().desk).toEqual(before);
+  await asks('btc leaders charts and notify');
+  expect(rows()[0]?.textContent).toContain('Watching on this desk');
   expect(went).toEqual([]);
 });
 

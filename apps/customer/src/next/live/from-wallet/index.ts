@@ -579,6 +579,13 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     });
   const permits = fromView<Permit>(permitsOf),
     aside = fromView<Put>(asideOf);
+  /** They stay as the orders do while the wallet can't be read: a stop that sells nothing must not stand there without the words that say so. */
+  const warns = live(whose, (get): Answer<readonly string[]> => {
+    const [d, m] = [desk(get), mine(get)];
+    if (!has(d)) return d;
+    if (!has(m)) return m;
+    return m.value.is === 'ready' ? map(m.value.view, (v) => notesOf(d.value, v)) : { value: [], at: m.at };
+  });
   const now = live(whose, (get): Answer<WalletNow> => {
     const [d, m] = [desk(get), mine(get)];
     if (!has(d)) return d;
@@ -607,7 +614,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         ...(missing === 'loading' ? { reading: true as const } : {}),
         calls: Object.fromEntries(d.value.tokens.flatMap((t) => (coinOf(t.symbol) === t.symbol ? [] : [[coinOf(t.symbol), t.symbol]]))),
         needed,
-        notes: [...(late ? [late] : []), ...(v ? notesOf(d.value, v) : [])],
+        notes: [...(late ? [late] : []), ...(valueOf(get(warns)) ?? [])],
         off: !get(deps.runs) ? AWAY : late ? late : unread ? AWAY : null,
         late,
         repeats: d.value.contracts.repeatOrder !== null && get(deps.sends),

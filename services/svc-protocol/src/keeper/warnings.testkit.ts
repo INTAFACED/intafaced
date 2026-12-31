@@ -21,7 +21,14 @@ export class MemoryFollowStore implements FollowStore {
     return true;
   }
   async remove(row: Parameters<FollowStore['remove']>[0]): Promise<void> {
-    this.rows = this.rows.filter((one) => !this.same(row)(one));
+    const gone = this.rows.find(this.same(row));
+    this.rows = this.rows
+      .filter((one) => one !== gone)
+      .map((one) =>
+        gone && one.userId === row.userId && one.chainId === row.chainId
+          ? { ...one, keys: [...gone.keys.filter((key) => !one.keys.includes(key)), ...one.keys].slice(-5) }
+          : one,
+      );
   }
   async of(userId: string): Promise<Followed[]> {
     return this.rows.filter((one) => one.userId === userId);
