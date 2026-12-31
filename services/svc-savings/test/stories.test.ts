@@ -36,8 +36,6 @@ const REST_S = 180;
 /** So long what came out for a payment stays in the wallet. */
 const SETTLE_S = 3;
 
-const isThere = <T>(it: T | null): it is T => it !== null;
-
 let w: World, judge: Judge, lossy: string, line: Line;
 beforeAll(async () => {
   w = await World.create({ SAVINGS_MOVE_SECONDS: '20', SAVINGS_PAYING_SECONDS: '20', SAVINGS_SETTLE_SECONDS: String(SETTLE_S) }, 2);
@@ -249,8 +247,8 @@ class Story {
    */
   private async stays(told: Told): Promise<() => Promise<boolean>> {
     const ins = async (): Promise<number> => (await judge.went(told)).filter((one) => one.way === 'in').length;
-    const laid = () =>
-      until('svc-money to say what is laid aside', () => w.money.forSavings(told.who.key).catch(() => null), { good: isThere });
+    const said = (): Promise<number[] | null> => w.money.forSavings(told.who.key).catch(() => null);
+    const laid = async () => (await until('svc-money to say what is laid aside', said, { good: (them) => them !== null })) ?? [];
     const [replaced, before, asked] = [this.replaced, await ins(), Date.now()];
     return async () => {
       if (replaced !== this.replaced) return false;
