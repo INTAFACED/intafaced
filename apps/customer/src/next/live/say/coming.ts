@@ -148,7 +148,7 @@ export function createComing(load: () => Promise<Whole>) {
       return unread(line.trim(), null, reads.now);
     }) as Whole['readWait'],
     /** The same for a condition that was chosen by mouse. */
-    then: ((reads, watch, market, act) =>
+    lookAt: ((reads, watch, market, act) =>
       whole ? whole.readThen(reads, watch, market, act) : unread(act, market.id, reads.now)) as Whole['readThen'],
     /** What our service would keep of an order that waits. No line is read without this file, so there is none to keep before. */
     keep: ((ask, around) => whole?.toKeep(ask, around) ?? { refused: 'next.not_loaded', words: tooEarly() }) as Whole['toKeep'],

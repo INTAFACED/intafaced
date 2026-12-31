@@ -559,8 +559,8 @@ describe('an order that waits for a condition', () => {
       frame: '1h',
       on: 'close',
     };
-    expect(tab.waits.then(line, '', 'ETH-PERP')).toMatchObject({ problem: 'What then?', next: ['buy $500 stop 2%', 'tell me'] });
-    const look = tab.waits.then(line, 'buy $500 stop 2%', 'ETH-PERP')!;
+    expect(tab.waits.lookAt(line, '', 'ETH-PERP')).toMatchObject({ problem: 'What then?', next: ['buy $500 stop 2%', 'tell me'] });
+    const look = tab.waits.lookAt(line, 'buy $500 stop 2%', 'ETH-PERP')!;
     expect(look).toMatchObject({
       words: 'ETH price crosses your line on the 1h close',
       act: 'long ETH, 500 USDC, stop 2% away',

@@ -115,7 +115,7 @@ function frameAt(text: string): { frame: WatchFrame | null; said: string; long: 
   const x = LENGTH.exec(text);
   if (!x) return null;
   const word = x[1]?.toLowerCase(),
-    letter = word ? (/^[mhdw]\d/.test(word) || !/^d/.test(word) ? word[0]! : 'd') : x[3]!.toLowerCase()[0]!,
+    letter = word ? (/^[mhdw]\d/.test(word) || !word.startsWith('d') ? word[0]! : 'd') : x[3]!.toLowerCase()[0]!,
     count = word ? Number(/\d+$/.exec(word)?.[0] ?? 1) : (COUNTED[x[2]!.toLowerCase()] ?? Number(x[2]));
   return { frame: FRAMES[count * (UNITS[letter] ?? 1)] ?? null, said: x[0], long: x[0].length };
 }
@@ -138,7 +138,7 @@ const PER: readonly (readonly [RegExp, string])[] = [
   [/^\s*(?:(?:(?:a|an|per|\/|every)\s*)(?:year|yr|annum)|annual(?:i[sz]ed|ly)?|apr|apy)(?!\w)/i, '8760'],
 ];
 const perOf = (said: string | undefined): string =>
-  !said ? '1' : /^8/.test(said) ? '8' : /^d/i.test(said) ? '24' : /^[ya]/i.test(said) ? '8760' : '1';
+  !said ? '1' : said.startsWith('8') ? '8' : /^d/i.test(said) ? '24' : /^[ya]/i.test(said) ? '8760' : '1';
 
 interface Side {
   side: WatchSide;

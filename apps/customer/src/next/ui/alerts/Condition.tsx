@@ -220,7 +220,7 @@ export function Condition({ plug, market, first, edits, done, waits, close }: Co
       return asks && would(asks, candles, now);
     }, [d, candles, now]);
   const orders = !edits && waits && plug.waits && market.kind === 'perp' ? plug.waits : null,
-    then = orders && act !== null && watch ? orders.then(watch, act, market.id) : null,
+    then = orders && act !== null && watch ? orders.lookAt(watch, act, market.id) : null,
     ready = act === null ? !!ask && !problem : !!then?.ask;
   const wait = async (): Promise<void> => {
     if (!orders || !then?.ask || saves) return;

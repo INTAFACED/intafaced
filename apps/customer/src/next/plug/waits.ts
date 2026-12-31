@@ -88,7 +88,7 @@ export interface Waits extends Live<readonly Wait[]> {
   /** Null: this line is no waiting order. */
   look(text: string, here: MarketId | null): WaitLook | null;
   /** The same, with the condition chosen by mouse: `act` is only what to do then, "buy $500 stop 2%". Null: this market isn’t here. */
-  then(watch: Watch, act: string, market: MarketId): WaitLook | null;
+  lookAt(watch: Watch, act: string, market: MarketId): WaitLook | null;
   make(ask: WaitAsk, mode?: 'ask' | 'send'): Promise<{ id: string } | Refused>;
   change(id: string, to: { price?: Dec; mode?: 'ask' | 'send' }): Promise<{ id: string } | Refused>;
   /**

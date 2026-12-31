@@ -60,7 +60,7 @@ function wordsLater(): Store<Words | null> & { ask(): void } {
       import('../../base/conditions').then(
         (came) => {
           words = came.whenOfWatch;
-          for (const one of [...hear]) one();
+          for (const one of hear) one();
         },
         () => (asked = false),
       );
@@ -269,7 +269,7 @@ export function createWaits(deps: WaitsDeps) {
     if (!seen) return null;
     return keepable(deps.read({ ...seen, now: Date.now(), at: previewAt }, line, here));
   }
-  function then(watch: Watch, act: string, id: MarketId): WaitLook | null {
+  function lookAt(watch: Watch, act: string, id: MarketId): WaitLook | null {
     const seen = deps.seen(),
       one = seen?.look.market(id);
     return seen && one ? keepable(deps.readThen({ ...seen, now: Date.now(), at: previewAt }, watch, one, act)) : null;
@@ -508,7 +508,7 @@ export function createWaits(deps: WaitsDeps) {
     read: list.read,
     watch: list.watch,
     look,
-    then,
+    lookAt,
     make: (ask, mode) => make(ask, mode).catch(() => no('failed', 'That went wrong. Look at what waits before you type it again.')),
     change: async (_id, to) =>
       to.mode === 'send'
