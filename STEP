@@ -1,7 +1,10 @@
-const q = globalThis.ph ?? t.page;
+const q = globalThis.ph;
+await q.getByLabel('Worth').last().fill('1200'); await q.waitForTimeout(500);
+await q.getByLabel('Target, a price').last().fill('62000'); await q.waitForTimeout(500);
+await q.getByRole('button', { name: /Another target/ }).last().click(); await q.waitForTimeout(1200);
 print(await q.locator('input:visible').evaluateAll((a) => a.map((i) => [i.getAttribute('aria-label'), i.value])));
-await q.getByText('Worth', { exact: true }).last().click(); await q.waitForTimeout(500);
-await q.locator('input:visible').last().fill('1200'); await q.waitForTimeout(900);
-print(await q.locator('input:visible').evaluateAll((a) => a.map((i) => [i.getAttribute('aria-label'), i.value])));
-await t.snap('ph-size');
+await t.snap('ph-targets');
 print((await q.locator('body').innerText()).split('You earn when it rises')[1]);
+await q.getByRole('button', { name: 'Review', exact: true }).last().click(); await q.waitForTimeout(2500);
+await t.snap('ph-review');
+print((await q.locator('body').innerText()).slice(-900));
