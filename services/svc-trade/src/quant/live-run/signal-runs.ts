@@ -642,7 +642,7 @@ export class SignalRuns {
         this.store.limits(r, at),
         this.personNow(venue, r, own),
         this.totalOf(venue, r, terms),
-        this.plan(venue, terms, { account: accountOf(r), side }, signal),
+        this.plan(venue, terms, { account: accountOf(r), side, signal }),
       ]);
       if (!held) throw new Error(`run ${r.runId} has no limits`);
       const age = this.deps.now().getTime() - Math.min(own.asOf.getTime(), personFigures.asOf.getTime());
@@ -705,8 +705,7 @@ export class SignalRuns {
   private async plan(
     venue: UserVenue,
     terms: SignalTerms,
-    { account, side }: { readonly account: UserVenueAccount; readonly side: 'buy' | 'sell' },
-    signal: RunSignal,
+    { account, side, signal }: { readonly account: UserVenueAccount; readonly side: 'buy' | 'sell'; readonly signal: RunSignal },
   ) {
     const market = await this.marketOf(venue, terms.symbol, account);
     const mid = await this.midOf(venue, terms.symbol, { terms, signal });
