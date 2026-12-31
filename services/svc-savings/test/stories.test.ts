@@ -241,12 +241,17 @@ class Story {
     }
   }
   /**
-   * Later: whether what they were told has to hold still. The network has taken nothing back since, and they asked less than a wait ago. After it what
-   * they haven't paid with goes into savings again, and a payment can take that long here when the network stands still.
+   * Later: whether what they were told has to hold still. It doesn't once the network took blocks back, or once something was to go into savings again after
+   * the wait that everybody has to pay. Here a payment can take longer than that when the network stands still. What goes in any sooner is no excuse.
    */
-  private stays(): () => boolean {
+  private stays({ who }: Told): () => Promise<boolean> {
     const [replaced, asked] = [this.replaced, Date.now()];
-    return () => replaced === this.replaced && Date.now() - asked < SETTLE_S * 1_000;
+    const decided = () => this.awake(() => w.moves(who));
+    return async () => {
+      const [refused, isReplaced] = [Date.now(), replaced !== this.replaced];
+      const isWhy = (at: number) => at >= asked + SETTLE_S * 1_000 && at <= refused;
+      return !isReplaced && !(await decided()).some((move) => move.way === 'in' && isWhy(move.created_at.getTime()));
+    };
   }
   /** As the app pays when the wallet alone has too little. */
   private async paysFromBoth(told: Told): Promise<void> {
@@ -254,12 +259,12 @@ class Story {
     const { free, savings } = await this.knows(who);
     const need = units(free) + this.someOf(savings.canLeaveNow);
     if (need === 0n) return;
-    const same = this.stays();
+    const same = this.stays(told);
     const said = await this.brings(told, need, true);
     this.say(`${who.key} needs ${toAmount(need)}, has ${free} and ${savings.canLeaveNow} inside: ${said}`);
     if (said !== 'there' && said !== 'enough') return;
     // "It said that the money is there, so I can pay with it."
-    if (!(await this.pays(told, toAmount(need))) && same())
+    if (!(await this.pays(told, toAmount(need))) && (await same()))
       this.bad(who, [`$${toAmount(need)} was said to be ${said}, and the payment was refused`]);
   }
   /** Two windows, each with a payment of its own, and together no more than they have. */
@@ -272,7 +277,7 @@ class Story {
     const all = units(free) + (this.chance(0.3) ? most : this.someOf(toAmount(most)));
     const one = (all * BigInt(20 + Math.floor(this.rand() * 61))) / 100n;
     const needs = [one, all - one].filter((need) => need > 0n);
-    const same = this.stays();
+    const same = this.stays(told);
     const said = await Promise.all(needs.map((need) => this.brings(told, need, false)));
     this.say(
       `${who.key} needs ${needs.map(toAmount).join(' and ')} at once, has ${free} and ${savings.canLeaveNow} inside: ${said.join(', ')}`,
@@ -280,7 +285,7 @@ class Story {
     const areBothThere = said.every((its) => its === 'there' || its === 'enough');
     for (const [i, need] of needs.entries()) {
       if (said[i] !== 'there' && said[i] !== 'enough') continue;
-      if ((await this.pays(told, toAmount(need))) || !areBothThere || !same()) continue;
+      if ((await this.pays(told, toAmount(need))) || !areBothThere || !(await same())) continue;
       // The pool can have run dry since. Then there is enough for one of them, and whoever pays first has it.
       const now = await this.knows(who);
       if (units(now.free) + units(now.savings.canLeaveNow) >= need)
