@@ -55,6 +55,7 @@ it('checks the full beneficiary id even with the same last four digits, keeps ex
   expect(checked.changed).toBe(true);
   expect(checked.terms).toMatchObject({
     previousInvoice: 'last',
+    invoiceDueDay: '2027-01-15',
     reference: 'GB-105',
     payee: 'new',
     minor: '1001',
