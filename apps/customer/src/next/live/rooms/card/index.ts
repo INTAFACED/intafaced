@@ -4,12 +4,23 @@ import {
   BANK_CARDS_PROGRAMME,
   BANK_CARDS_PARTNER_HELD,
 } from '@intafaced/contracts/bank-cards-procedures';
-import { BANK_CARDS_ISSUE } from '@intafaced/contracts/bank-cards-2-procedures';
+import { BANK_CARDS_ISSUE, BANK_CARDS_CHANGE_LIMITS } from '@intafaced/contracts/bank-cards-2-procedures';
 import { cardFinish as finish } from '@intafaced/contracts/bank-cards-procedures';
 import type { RoomDeps } from '../index.ts';
-import type { CardPart } from '../../../plug/rooms/card.ts';
+import { explainNotices, why } from './notices.ts';
+import type { CardPart, PocketCard, CardSettings } from '../../../plug/rooms/card.ts';
 
-export function createCard({ userId, api, again }: RoomDeps): CardPart {
+function controls(c: PocketCard | CardSettings) {
+  return {
+    perAuthorizationLimit: c.perAuthorizationLimit,
+    ...(c.purpose ? { purpose: c.purpose } : {}),
+    ...(c.onlyMerchant ? { onlyMerchant: c.onlyMerchant } : {}),
+    ...(c.onlyCategory ? { onlyCategory: c.onlyCategory } : {}),
+  };
+}
+export function createCard({ userId, api, again, alone, address }: RoomDeps): CardPart {
+  let pending: { user: string; id: string } | undefined;
+
   const signed = () => {
     const id = userId.read();
     if (!id) throw new Error('Sign in to open your cards.');
@@ -25,7 +36,71 @@ export function createCard({ userId, api, again }: RoomDeps): CardPart {
       throw new Error('The card service is unavailable. Try again later.');
     return check;
   };
-  return {
+  const engine: CardPart = {
+    categories: [
+      { code: '5411', name: 'Groceries' },
+      { code: '5812', name: 'Restaurants' },
+      { code: '5814', name: 'Fast food' },
+      { code: '4511', name: 'Airlines' },
+      { code: '7011', name: 'Hotels' },
+      { code: '5541', name: 'Fuel' },
+      { code: '5912', name: 'Pharmacies' },
+      { code: '4121', name: 'Taxis' },
+      { code: '5942', name: 'Bookshops' },
+    ],
+    async first() {
+      const user = userId.read(),
+        wallet = address.read(),
+        check = signed();
+      if (!user || !wallet) throw new Error('Sign in to create a card.');
+      const result = await alone(wallet, async () => {
+        check();
+        const cards = await engine.list();
+        check();
+        if (cards.length) {
+          const current = cards.find((c) => c.status !== 'closed');
+          if (current) return current.id;
+          throw new Error('Open your closed card to replace it.');
+        }
+        if (!pending || pending.user !== user) pending = { user, id: crypto.randomUUID() };
+        const id = await engine.issue({ cardId: pending.id, designId: 'dragon', purpose: 'Everyday', perAuthorizationLimit: '100' });
+        check();
+        pending = undefined;
+        return id;
+      });
+      check();
+      if (!result) throw new Error('Another change is in progress. Check your cards in a moment.');
+      return result.done;
+    },
+    async settings(card, next) {
+      const check = await ready();
+      check();
+      const result = await api().call(BANK_CARDS_CHANGE_LIMITS, {
+        ...controls(next),
+        purpose: next.purpose,
+        cardId: card.id,
+        previous: controls(card),
+      });
+      check();
+      if (!result.ok || result.data.id !== card.id) throw new Error('Limits weren’t confirmed. Refresh your card before saving again.');
+      again('card');
+    },
+    async report(cardId) {
+      const check = signed();
+      const [answer, all] = await Promise.all([api().call(BANK_CARDS_PARTNER_HELD, { cardId, limit: 50 }), engine.list()]);
+      check();
+      const card = all.find((c) => c.id === cardId);
+      if (!answer.ok || !card) throw new Error('Couldn’t read this card. Try again.');
+      const c = answer.data.capacity;
+      return {
+        available: c?.available ?? null,
+        held: c?.held ?? null,
+        spending: c?.spending ?? null,
+        limit: c?.limit ?? card.perAuthorizationLimit,
+        why: why(c?.reason),
+        notices: explainNotices(answer.data.notices ?? [], card.status === 'frozen'),
+      };
+    },
     owner: userId,
     async list() {
       const check = await ready();
@@ -54,7 +129,8 @@ export function createCard({ userId, api, again }: RoomDeps): CardPart {
       const check = signed();
       const answer = await api().call(BANK_CARDS_SET_STATUS, { cardId, status });
       check();
-      if (!answer.ok) throw new Error('The change isn’t confirmed. Check the card before using it.');
+      if (!answer.ok || answer.data.id !== cardId || answer.data.status !== status)
+        throw new Error('The change isn’t confirmed. Check the card before using it.');
       again('card');
     },
     async notices(cardId) {
@@ -62,7 +138,8 @@ export function createCard({ userId, api, again }: RoomDeps): CardPart {
       const answer = await api().call(BANK_CARDS_PARTNER_HELD, { cardId, limit: 50 });
       check();
       if (!answer.ok) throw new Error('Activity couldn’t be read. Try again.');
-      return answer.data.notices ?? [];
+      return explainNotices(answer.data.notices ?? [], false);
     },
   };
+  return engine;
 }
