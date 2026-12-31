@@ -1,0 +1,24 @@
+const THIRD = '0xd21d931890d27b6e7e2e668f27931e17698e90f1';
+await t.go('/trade');
+await page.getByRole('button', { name: 'Open the desk' }).click();
+await page.getByRole('button', { name: 'See my real trades' }).first().click();
+const at = Date.now();
+await page.getByLabel('Public address').fill(THIRD);
+await page.getByRole('button', { name: 'Show my trades' }).click();
+await page.locator('.realSays p').first().waitFor({ timeout: 40000 });
+print('first sentence ms', Date.now() - at);
+await t.snap('so-far');
+print(await page.locator('.realWho').innerText(), '|', await page.locator('.realSays p').first().innerText());
+let older = null;
+for (let i = 0; i < 150; i++) {
+  const text = await page.locator('.realTrades').innerText();
+  if (older === null && !/Older trades are still/.test(text)) print('all trades ms', (older = Date.now() - at));
+  if (older !== null && !/still being read|Reading…/.test(text)) break;
+  await page.waitForTimeout(1000);
+}
+print('whole ms', Date.now() - at);
+print(await page.locator('.realWho').innerText());
+print(await page.locator('.realSays').innerText());
+print(await page.locator('.realCosts').innerText());
+print(await page.locator('.realList .resultsNotes').first().innerText());
+await t.snap('third');
