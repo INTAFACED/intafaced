@@ -1,4 +1,2 @@
-globalThis.words = async (from, n=900) => { const s=(await page.locator('body').innerText()); const i=from? s.indexOf(from):0; return s.slice(Math.max(0,i), Math.max(0,i)+n).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-f]+)?/g,'0x…'); };
-globalThis.every = async () => { await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{}); await t.go('/'); await page.waitForTimeout(1000); await page.getByRole('button',{name:/Everything you can do/}).first().click(); await page.waitForTimeout(2000); };
-await every(); await page.getByRole('button',{name:/^What can leave/}).last().click(); await page.waitForTimeout(4000); await t.snap('c-limits');
-return words('Desk', 1500);
+await page.getByRole('button',{name:'$100',exact:true}).click(); await page.waitForTimeout(3000); await t.snap('c-limit100');
+return words('What can leave', 700) ;
