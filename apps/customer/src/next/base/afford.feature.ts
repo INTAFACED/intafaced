@@ -13,6 +13,7 @@ export default {
   note: 'No figure of its own.',
   reads: ['position', 'protection', 'balance', 'spendable', 'account'],
   changes: [],
+  on: { desktop: 'apps/customer/src/next/ui/desk/Review.tsx', phone: 'apps/customer/src/next/ui/phone/sure.tsx' },
   code: ['apps/customer/src/next/base/afford.ts#afford', 'apps/customer/src/next/ui/columns/afford.tsx#Affords'],
   marks: ['Affords'],
   proof: ['apps/customer/src/next/base/afford.test.ts', 'apps/customer/src/next/ui/columns/afford.test.tsx'],

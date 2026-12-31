@@ -107,6 +107,18 @@ export const labMarket = {
     for (const tell of watchers) tell();
   },
 };
+let words = '';
+const heard = new Set<() => void>();
+/** An idea somebody pressed in another room, in words. The lab takes it once. */
+export const labWords = {
+  read: (): string => words,
+  watch: (tell: () => void): (() => void) => (heard.add(tell), () => void heard.delete(tell)),
+  say(next: string): void {
+    if (next === words) return;
+    words = next;
+    for (const tell of heard) tell();
+  },
+};
 /** What an address of the lab asks for: the market an idea begins at, and one idea at work. */
 export function labLeads({ market, part }: Pick<Visit, 'market' | 'part'>): void {
   labMarket.set(market);

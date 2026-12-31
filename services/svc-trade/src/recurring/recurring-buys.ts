@@ -1,8 +1,9 @@
 import type { z } from 'zod';
 import type { PrivateKeyAccount } from 'viem/accounts';
 import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type { Principal } from '@intafaced/auth';
+import { refuseKeys, type Principal } from '@intafaced/auth';
 import { recurringRuleSchema } from '@intafaced/contracts/trade-recurring-procedures';
+import { onlyThePersonLoosens } from '@intafaced/contracts/trpc';
 import type { PlaceUserOrderIntent, UserVenueMarket, VenueSignature } from '@intafaced/venue-contracts';
 import type { Switch } from '../venue/by-itself.js';
 import { assertBotVerification, type BotVerificationPolicy } from '../algo/bots-verification.js';
@@ -227,6 +228,7 @@ export class RecurringBuys {
   }
 
   async create(principal: Principal, input: RecurringCreateInput, region: string): Promise<RecurringView> {
+    refuseKeys(principal);
     assertBotVerification(this.deps.verification(), principal.tier);
     const ruleId = recurringRuleIdFor(principal.userId, input.clientRequestId);
     const owner = typeof input.owner === 'string' ? input.owner.trim().toLowerCase() : '';
@@ -409,12 +411,15 @@ export class RecurringBuys {
     return this.rt.locked(rule.ruleId, async () => {
       const now = await this.stored(rule.ruleId);
       if (isEnded(now.status)) throw new RecurringError('This recurring buy has ended; nothing was changed', 'trade.recurring_ended');
+      const isOver = (asked: Amount | null, most: Amount | null): boolean => most !== null && (asked === null || compare(asked, most) > 0);
+      onlyThePersonLoosens(principal, isOver(amount, now.amount) || isOver(maxInvestment, now.maxInvestment));
       await this.deps.store.setTerms(rule.ruleId, { amount, maxInvestment }, this.deps.now());
       return this.view(principal, await this.stored(rule.ruleId), 'ifConnected');
     });
   }
 
   async topUp(principal: Principal, input: { ruleId: string; clientId: string; amount?: string | null }): Promise<RecurringView> {
+    refuseKeys(principal);
     assertBotVerification(this.deps.verification(), principal.tier);
     const rule = await this.own(principal, input.ruleId);
     if (!REQUEST_KEY.test(input.clientId)) {
@@ -550,6 +555,7 @@ export class RecurringBuys {
   }
 
   async resume(principal: Principal, ruleId: string): Promise<RecurringView> {
+    refuseKeys(principal);
     assertBotVerification(this.deps.verification(), principal.tier);
     const rule = await this.own(principal, ruleId);
     return this.rt.locked(rule.ruleId, async () => {

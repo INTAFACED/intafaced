@@ -6,6 +6,7 @@ export default {
   note: 'Read-only: it needs nobody’s key.',
   reads: ['order', 'result'],
   changes: ['result'],
+  on: { desktop: 'services/svc-trader-record/page', phone: 'services/svc-trader-record/page' },
   code: ['services/svc-trader-record/src', 'packages/trader-record-contract/src', 'apps/customer/src/next/base/next-door.ts'],
   proof: ['services/svc-trader-record/test/e2e/proofs.test.ts', 'services/svc-trader-record/test/judge/day-sums.test.ts'],
 };

@@ -7,6 +7,7 @@ export default {
   never: ['Yes is said only when every stop and every danger was read.'],
   note: 'A public page answers it for any address, without sign-in.',
   reads: ['position', 'protection', 'order', 'price', 'rule', 'idea'],
+  on: { desktop: 'apps/customer/src/next/ui/glass/home.tsx#CalmLeaving', phone: 'apps/customer/src/next/ui/phone/home.tsx#CalmLeaving' },
   code: [
     'apps/customer/src/next/live/risk/walk.ts#walkOf',
     'apps/customer/src/next/live/risk/walk-away.ts',

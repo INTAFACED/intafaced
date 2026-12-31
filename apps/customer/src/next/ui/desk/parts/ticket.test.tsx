@@ -1834,6 +1834,26 @@ test('a frozen account hears why nothing can be sent before any press, and still
     await showTicket([position]);
     expect(line()).not.toContain('frozen');
     expect(action().disabled).toBe(false);
+    // Nor does it wait for our fee, or for an answer about what this browser may do. Only the wallet itself has to be there.
+    const person = left.person,
+      who = async (blocked: string, more: Partial<Who> = {}) => {
+        left = { person, who: live<Who>({ as: 'person', name: 'TEST', blocked, ...more }) };
+        await showTicket([position]);
+        await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+        return [action().disabled, line()];
+      };
+    for (const [blocked, more] of [
+      ['Still checking that you can trade.', {}],
+      ['Agree to the fee', { next: { words: 'Agree to the fee', start } }],
+    ] as const) {
+      const [disabled, says] = await who(blocked, more);
+      expect(disabled).toBe(false);
+      expect(says).not.toContain(blocked);
+      expect(action().textContent).toContain('Review');
+    }
+    expect(await who('Still looking for your wallet.', { noWalletYet: true })).toEqual([true, 'Still looking for your wallet.']);
+    await who('Your wallet is not open in this tab yet.', { next: { words: 'Open your wallet', wallet: true, start } });
+    expect(action().textContent).toContain('Open your wallet');
     expect(start).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();

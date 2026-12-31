@@ -13,6 +13,7 @@ export default {
   changes: ['message', 'permission'],
   rooms: ['help'],
   does: ['person:write to us', 'rest:ask a person', 'rest:write', 'rest:let them look', 'rest:close talk', 'rest:rate'],
+  on: { desktop: 'apps/customer/src/next/ui/you/letters.tsx', phone: 'apps/customer/src/next/ui/you/letters.tsx' },
   code: [
     'apps/customer/src/next/live/you/letters.ts',
     'apps/customer/src/next/live/door/guest-letter.ts',

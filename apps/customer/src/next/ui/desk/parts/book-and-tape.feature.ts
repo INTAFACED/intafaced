@@ -25,6 +25,7 @@ export default {
   reads: ['price', 'selection'],
   changes: ['ticket'],
   panels: ['book', 'trades'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/Book.tsx', phone: 'not on the phone' },
   code: [
     'apps/customer/src/next/ui/desk/parts/Book.tsx',
     'apps/customer/src/next/ui/desk/parts/own-here.tsx',
