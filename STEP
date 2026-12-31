@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(8000);
-await t.snap('own-order4')
-const names = JSON.stringify(await kit.pressable(page)).slice(-300)
-return names+'\n'+(await page.locator('body').innerText()).split('\n').filter(l=>/stopped|allow|sign|hold|order|nothing|payment|fee|buy/i.test(l)).slice(0,30).join('\n')
+const hold = page.getByRole('button',{name:'Hold to buy'}).last();
+await hold.scrollIntoViewIfNeeded(); const box = await hold.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
+await page.waitForTimeout(15000);
+await t.snap('own-order-off-result')
+return JSON.stringify(await kit.pressable(page)).slice(-300)+'\n'+(await page.locator('body').innerText()).split('\n').filter(l=>/stopped|allow|sent|hold|placed|nothing was|payment|couldn|waiting|bought|done/i.test(l)).slice(0,30).join('\n')
