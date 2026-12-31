@@ -1,5 +1,5 @@
-const list = ["show me markets up today", "show me markets down today", "markets up the most today", "show me markets with highest funding", "is the market up today", "is the market down today", "how does my breakout setup do", "up today"];
-await page.keyboard.press('Escape'); if(!page.url().includes('/trade/')){ await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await t.draws(60);}
+const list = ["is the market up today", "how is the market", "why is eth down", "show me markets up today", "show me markets down today", "show me markets with falling open interest", "highest funding", "what is a stop loss", "what does short mean", "what is open interest", "what is sol trading at", "eth funding rate"];
+await page.keyboard.press('Escape'); await t.go('/home');
 const out = [];
 for (const s of list) {
   try {
