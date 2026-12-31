@@ -1,5 +1,4 @@
-const m=async()=>page.evaluate(()=>{const f=document.querySelector('.money .flow'),R=f.querySelector('.f-right'),v=e=>e.getClientRects().length>0;const q=s=>{const e=f.querySelector(s);if(!e)return null;const b=e.getBoundingClientRect();return Math.round(b.width)+'x'+Math.round(b.height)};const last=Math.max(...[...R.querySelectorAll('.pane')].filter(v).map(e=>e.getBoundingClientRect().bottom));return {top:q('.m-total'),spend:q('.m-spend'),all:q('.m-all'),over:Math.round(last-R.getBoundingClientRect().bottom),lines:[...f.querySelectorAll('.m-spend p')].map(e=>Math.round(e.getBoundingClientRect().height/17))}});
-for(const wide of [320,390]){await page.addStyleTag({content:`.money .m-spend{max-width:${wide}px !important}`});
-for(const [W,H] of [[1440,900],[1366,768],[1280,720],[1160,900],[1920,1080]]){await page.setViewportSize({width:W,height:H});await page.waitForTimeout(700);
-await page.evaluate(()=>{const p=document.querySelector('.m-spend p');p.dataset.was??=p.textContent;p.textContent='Your 24-hour limit lets $1,000.00 go now, $1,601.00 in Spending, $900.00 in your wallet'});await page.waitForTimeout(500);print(wide,W,H,await m());if(wide===390&&W<1400)print(await t.snap('try'+W));
-await page.evaluate(()=>{const p=document.querySelector('.m-spend p');p.textContent=p.dataset.was});}}
+const ph=await home('phone');const p=ph.page;
+for(const W of [390,360,320]){await p.setViewportSize({width:W,height:844});await p.waitForTimeout(900);
+print(W,await p.evaluate(()=>{const s=document.querySelector('.ph-spend .lead-in p span');s.textContent='Your 24-hour limit lets $1,000.00 go now';const q=[...document.querySelectorAll('.ph-spend .lead-in p span')].map(e=>{const b=e.getBoundingClientRect();return e.textContent.slice(0,14)+' '+Math.round(b.left)+'-'+Math.round(b.right)+' needs '+e.scrollWidth});return q}));}
+await p.setViewportSize({width:390,height:844});
