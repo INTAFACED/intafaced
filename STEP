@@ -1,3 +1,2 @@
-await page.getByText('Put $10,000 and 5 ETH in it').click(); await page.waitForTimeout(10000);
-await page.locator('input:visible').last().fill('100'); await page.waitForTimeout(4000);
-await t.snap('typed'); return (await page.locator('body').innerText()).split('From my wallet').pop().slice(-700)
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(6000);
+await t.snap('review'); return (await page.locator('body').innerText()).split('From my wallet').pop().slice(-900)
