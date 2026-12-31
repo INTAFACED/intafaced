@@ -137,3 +137,38 @@ it('follows a wallet that begins or stops to send while Home is open', () => {
   act(() => root.unmount());
   expect(heard.size).toBe(0);
 });
+
+// Catches: a later room in use that Home doesn't name, one in front of a hand that is about to press, and Home without a way to all of the rest.
+it('names the later rooms where something goes on, and always leads to everything', () => {
+  const card = { name: 'card', title: 'Card', called: [], also: '', tells: 'Pay anywhere.', sign: 'card', under: 'pay' } as const,
+    leave = vi.fn(),
+    root = createRoot(document.createElement('div')),
+    show = (goes: Live<readonly { room: typeof card; now: string }[]>, as: 'person' | 'visitor' = 'person') => {
+      const plug = partial<Plug>({
+        who: live({ as, name: null, blocked: null }) as Plug['who'],
+        nextDoor: live([{ name: 'lab' }]),
+        lab: partial<NonNullable<Plug['lab']>>({}),
+        more: { rooms: live([card]), goes, part: () => Promise.reject(new Error('Home asked for a room')) },
+      });
+      let all: ReturnType<typeof useDoors> = [];
+      const Shown = () => ((all = useDoors(plug, vi.fn())), null);
+      act(() =>
+        root.render(
+          <HouseIs.Provider value={partial<NonNullable<ComponentProps<typeof HouseIs.Provider>['value']>>({ plug, leave })}>
+            <Shown />
+          </HouseIs.Provider>,
+        ),
+      );
+      return all;
+    };
+  expect(show({ read: () => ({ is: 'loading' }), watch: () => () => undefined })).toEqual([]);
+  expect(show(live([])).map(({ name }) => name)).toEqual(['Test an idea', 'Everything you can do']);
+  const all = show(live([{ room: card, now: '$42.10 left today.' }]));
+  expect(all.map(({ name, tells, on }) => [name, tells, on]).slice(0, 1)).toEqual([['Card', '$42.10 left today.', true]]);
+  expect(all.at(-1)!.name).toBe('Everything you can do');
+  all[0]!.go();
+  all.at(-1)!.go();
+  expect(leave.mock.calls).toEqual([[{ room: 'more', part: 'card' }], [{ room: 'more' }]]);
+  expect(show(live([]), 'visitor')).toEqual([]);
+  act(() => root.unmount());
+});

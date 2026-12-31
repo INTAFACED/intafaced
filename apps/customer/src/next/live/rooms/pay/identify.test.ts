@@ -21,6 +21,13 @@ it('only recognises unmodified bill links for this app, never passing links or f
   expect(identify('upi://pay?pa=test@bank&am=4.20', origin)).toMatchObject({
     kind: 'shop',
     value: '',
-    shop: { accepted: null, amount: '4.20' },
+    shop: {
+      accepted: null,
+      amount: '4.20',
+      ways: [
+        { way: 'qr', totalMinor: null },
+        { way: 'card', totalMinor: null },
+      ],
+    },
   });
 });

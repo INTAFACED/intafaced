@@ -9,7 +9,7 @@ import {
   type UserVenueFill,
   type UserVenue,
 } from '@intafaced/venue-contracts';
-import { bookedNet } from './profit-lock-net.js';
+import { settledNet } from './profit-lock-net.js';
 import type { PreparedActionStore } from './prepared-action-store.js';
 
 const INTERNAL_REALISED_CALLERS: ReadonlySet<string> = new Set(['svc-bank']);
@@ -60,17 +60,9 @@ export async function readRealised(
     let realised: Amount = ZERO;
     if (net) {
       const funding = await venue.fundingPayments?.({ venueId, owner, subAccount: null }, since);
-      if (
-        !funding?.reportedAt ||
-        !read.account ||
-        funding.account !== read.account ||
-        funding.reportedAt < until ||
-        funding.asOf < until ||
-        read.asOf < until
-      )
-        throw new Error('The week is still being read');
-      if (!oldest || funding.reportedAt < oldest) oldest = funding.reportedAt;
-      realised = bookedNet(read.value, funding.value, { quoteOf, asset, from: since, until });
+      const result = settledNet(read, funding, { quoteOf, asset, from: since, until });
+      if (!oldest || result.asOf < oldest) oldest = result.asOf;
+      realised = result.profit;
     } else
       for (const f of read.value) {
         if (f.realisedPnl === null || f.filledAt < since || f.filledAt >= until) continue;

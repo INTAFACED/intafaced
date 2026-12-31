@@ -743,7 +743,7 @@ export const appRouter = mergeRouters(
   createClosureOpsRouter(sql),
   createApiKeyAccountRouter(sql, auth),
   createApiKeyRevokeAllRouter(sql),
-  createAssistantRouter(assistantJobs),
+  createAssistantRouter(assistantJobs, env.IDENTITY_LAB_URL),
   createDeveloperKeysRouter({
     sql,
     gate: auth,
