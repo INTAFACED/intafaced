@@ -6,7 +6,7 @@ import type { Dec, Refused } from '../../../plug.ts';
 import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow.ts';
 import { cash, when } from '../../columns/kit.tsx';
 import { brief, Chips, Sum, useOne } from '../family.tsx';
-import { agreed, backStops, many, rateSays, sellsSays, share, stops, takes, takesSays, theirs } from './words.ts';
+import { agreed, backStops, costSays, many, rateSays, sellsSays, share, stops, takes, takesSays, theirs } from './words.ts';
 import '../savings/savings.css';
 import './borrow.css';
 
@@ -69,7 +69,7 @@ export function There({ now, old }: { now: BorrowNow; old: number | null }): JSX
         </div>
         <div>
           <dt>It has cost you</dt>
-          <dd>{sign(now.cost) > 0 && cmp(now.cost, '0.01') < 0 ? 'less than $0.01' : cash(round(now.cost, 2, 'ceil'))}</dd>
+          <dd>{costSays(now)}</dd>
         </div>
       </dl>
       {sells ? <p className="bo-sells">{sells}</p> : null}

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { BorrowNow } from '../../../plug/rooms/borrow.ts';
-import { agreed, backStops, rateSays, sellsSays, stops, takes, takesSays, theirs } from './words.ts';
+import { agreed, backStops, costSays, rateSays, sellsSays, stops, takes, takesSays, theirs } from './words.ts';
 
 const btc = { coin: 'BTC', free: '0.1', behind: '0', price: '60000', room: '1200' },
   hype = { coin: 'HYPE', free: '0', behind: '0', price: '40', room: '0' };
@@ -56,6 +56,7 @@ it('says what it costs and where the exchange would sell, never kinder than it i
   expect(sellsSays({ ...owing, sells: { fall: '0', price: '60000' } })).toBe('The exchange is selling of it now to pay back what you owe.');
   expect(sellsSays({ ...owing, sells: { fall: null, price: null } })).toContain('don’t know the price');
   expect(sellsSays(none)).toBeNull();
+  expect([none, owing, { ...owing, cost: '1.231' }].map(costSays)).toEqual(['$0.00', 'less than $0.01', '$1.24']);
 });
 
 it('lets somebody pay back only what is free, and more than is owed counts as all of it', () => {

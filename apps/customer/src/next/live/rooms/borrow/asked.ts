@@ -2,16 +2,17 @@
 import { dec } from '../../../../data/decimal';
 import type { VenueIntent } from '../../../../features/trade/venue-api';
 
-export type Asked = Extract<VenueIntent, { kind: 'borrow' | 'repay' }>;
+type Kind = 'borrow' | 'repay';
+export type Asked = Extract<VenueIntent, { kind: Kind }>;
 /** What was signed and has no answer, so the same wish is never made a second time under another name. */
 export interface Open {
-  readonly does: Asked['kind'];
+  readonly does: Kind;
   readonly amount: string;
   readonly key: string;
 }
 type Fields = Readonly<Record<string, unknown>>;
 const fieldsOf = (raw: unknown): Fields => (typeof raw === 'object' && raw !== null ? { ...raw } : {});
-const isKind = (raw: unknown): raw is Asked['kind'] => raw === 'borrow' || raw === 'repay';
+const isKind = (raw: unknown): raw is Kind => raw === 'borrow' || raw === 'repay';
 
 export function openOf(raw: unknown): Open | null {
   const { does, amount, key } = fieldsOf(raw);

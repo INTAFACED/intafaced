@@ -38,6 +38,9 @@ export function rateSays({ yearly, owed }: BorrowNow): string {
   const about = sign(owed) > 0 && cmp(owed, '100') >= 0 ? `${cents(day)} a day for what you owe` : `${cents(day)} a day for each $100`;
   return `${share(yearly, 2)} a year, ${about}. It is counted every hour, and the rate can change.`;
 }
+/** What it has cost so far. Something that costs never reads as nothing. */
+export const costSays = ({ cost }: BorrowNow): string =>
+  sign(cost) > 0 && cmp(cost, '0.01') < 0 ? 'less than $0.01' : cash(round(cost, 2, 'ceil'));
 const cents = (value: Dec): string => (cmp(value, '0.01') < 0 ? 'less than $0.01' : `about ${cash(round(value, 2, 'ceil'))}`);
 
 export function sellsSays(now: BorrowNow): string | null {
