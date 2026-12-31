@@ -1,6 +1,5 @@
 /** What our service asks the owner's wallet to sign, held against what this page asked for: anything else is never signed. */
 import { isRecord } from '@intafaced/contracts/guards';
-import { signedClose } from '@intafaced/contracts/signed-close';
 import { isSessionKeyName, SESSION_KEY_NAMES } from '@intafaced/contracts/trade-venue-door';
 
 export function scaleDecimal(value: string): bigint | null {
@@ -13,17 +12,7 @@ export type ExpectedOwnerAction =
   | { readonly kind: 'approve_agent'; readonly agentAddress: string }
   | { readonly kind: 'revoke_agent'; readonly agentAddress: string; readonly agentName: string }
   | { readonly kind: 'approve_builder_fee'; readonly builder: string; readonly maxFeeBps: string }
-  | { readonly kind: 'usd_send'; readonly destination: string; readonly amount: string }
-  /** One order that only closes, signed by the wallet itself: exactly the one that was reviewed. */
-  | {
-      readonly kind: 'close';
-      readonly symbol: string;
-      readonly side: 'buy' | 'sell';
-      readonly amount: string;
-      /** The worst price it may close at. */
-      readonly price: string;
-      readonly clientOrderKey: string;
-    };
+  | { readonly kind: 'usd_send'; readonly destination: string; readonly amount: string };
 
 export interface OwnerActionContext {
   readonly owner: string;
@@ -78,7 +67,7 @@ const SIM_ACTION_FIELDS: readonly FieldDef[] = [
   { name: 'nonce', type: 'string' },
 ];
 
-function exactKeys(record: Record<string, unknown>, allowed: readonly string[]): boolean {
+export function exactKeys(record: Record<string, unknown>, allowed: readonly string[]): boolean {
   const keys = Object.keys(record);
   return keys.length === allowed.length && allowed.every((k) => Object.hasOwn(record, k));
 }
@@ -125,7 +114,7 @@ function parseUint64(value: unknown): bigint | null {
   return null;
 }
 
-function sameDecimal(a: string, b: string): boolean {
+export function sameDecimal(a: string, b: string): boolean {
   const x = scaleDecimal(a);
   const y = scaleDecimal(b.trim());
   return x !== null && y !== null && x === y;
@@ -143,7 +132,7 @@ function matchesHyperliquid(
   types: unknown,
   primaryType: unknown,
   message: Record<string, unknown>,
-  expected: Exclude<ExpectedOwnerAction, { kind: 'close' }>,
+  expected: ExpectedOwnerAction,
   context: OwnerActionContext,
 ): boolean {
   if (!exactKeys(domain, ['name', 'version', 'chainId', 'verifyingContract'])) return false;
@@ -205,7 +194,7 @@ function matchesTestSimulator(
   types: unknown,
   primaryType: unknown,
   message: Record<string, unknown>,
-  expected: Exclude<ExpectedOwnerAction, { kind: 'close' }>,
+  expected: ExpectedOwnerAction,
   context: OwnerActionContext,
 ): boolean {
   if (!context.test) return false;
@@ -262,19 +251,6 @@ function matchesTestSimulator(
 export function matchesOwnerActionTypedData(typedData: unknown, expected: ExpectedOwnerAction, context: OwnerActionContext): boolean {
   if (!isRecord(typedData) || !exactKeys(typedData, ['domain', 'types', 'primaryType', 'message'])) return false;
   if (!isRecord(typedData.domain) || !isRecord(typedData.message)) return false;
-  if (expected.kind === 'close') {
-    const { domain, types, primaryType, message } = typedData;
-    const close = context.test ? signedClose({ domain, types, primaryType, message }, context.owner) : null;
-    return (
-      close !== null &&
-      close.venue === context.venueId &&
-      close.symbol === expected.symbol &&
-      close.side === expected.side &&
-      sameDecimal(close.amount, expected.amount) &&
-      sameDecimal(close.price, expected.price) &&
-      close.clientOrderKey === expected.clientOrderKey
-    );
-  }
   if (typedData.domain.name === 'HyperliquidSignTransaction') {
     return matchesHyperliquid(typedData.domain, typedData.types, typedData.primaryType, typedData.message, expected, context);
   }

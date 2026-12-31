@@ -758,7 +758,9 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
         case 'freeze':
         case 'someone got in':
           takes.push('Every device is signed out, this one too.');
-          takes.push('Every key ends, and we take no order from any device. What your wallet allowed stands until you end it.');
+          takes.push(
+            'Every key ends, and we take no order from any device, except one that closes a trade. What your wallet allowed stands until you end it.',
+          );
           takes.push('INTAFACED places no order for you. Your money stays in your own wallet and in your trading account.');
           if (f && f.passkeys.count === 0 && !f.authenticator.on)
             takes.push('You have no passkey and no authenticator. Without one you can’t open it again yourself: support has to.');

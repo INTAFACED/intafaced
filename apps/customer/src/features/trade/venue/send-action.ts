@@ -198,13 +198,17 @@ export interface SendPreparedOptions {
 }
 type PreparedElsewhere = Pick<PreparedAnswer, 'actionKey' | 'prepared'> & Partial<Pick<PreparedAnswer, 'signed' | 'lastOutcome'>>;
 
-/** What says itself what the wallet is asked for: our fee, or a close that goes without any key (`closesByWallet`). */
-const askedOf = (intent: VenueIntent | SentOrder | null, byWallet: boolean): ExpectedOwnerAction | undefined => {
-  if (intent?.kind === 'approve_builder_fee' && 'builder' in intent)
-    return { kind: intent.kind, builder: intent.builder, maxFeeBps: intent.maxFeeBps };
-  if (!byWallet || intent?.kind !== 'place_order' || !('price' in intent) || !closesAtOnce(intent)) return undefined;
-  const { symbol, side, amount, price, clientOrderKey } = intent;
-  return { kind: 'close', symbol, side, amount, price, clientOrderKey };
+/** An approval that says itself what it allows. */
+const approvalOf = (intent: VenueIntent | SentOrder | null): ExpectedOwnerAction | undefined =>
+  intent?.kind === 'approve_builder_fee' && 'builder' in intent
+    ? { kind: intent.kind, builder: intent.builder, maxFeeBps: intent.maxFeeBps }
+    : undefined;
+/** Whether what the wallet is handed is the reviewed close and nothing more (`closesByWallet`). Null: the part that knows couldn't be loaded. */
+const isThatClose = async (typedData: unknown, intent: VenueIntent | SentOrder, { on, owner }: Acting): Promise<boolean | null> => {
+  const part = await import('../../protocol/embedded-wallet/own-close').catch(() => null);
+  if (!part) return null;
+  if (!on || !owner || intent.kind !== 'place_order' || !('price' in intent) || !closesAtOnce(intent)) return false;
+  return part.isOwnClose(typedData, intent, { owner, ...on });
 };
 
 /**
@@ -269,7 +273,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     { action: { intent } }: LeaveToSend,
     p: PreparedAnswer['prepared'],
     signer: DeskSigner,
-    expects: ExpectedOwnerAction | undefined = askedOf(intent, now.session()?.tradesSignedBy === 'session_key'),
+    expects: ExpectedOwnerAction | undefined = approvalOf(intent),
   ): Promise<KeptSignature | ActionResult> => {
     const { say } = now;
     if (signer.role === 'agent') {
@@ -280,6 +284,11 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     }
     if (expects && !(now.on && matchesOwnerActionTypedData(p.typedData, expects, { owner: now.owner ?? '', ...now.on })))
       return { kind: 'refused', code: NOT_WHAT_WAS_ASKED, message: say('Not what was asked'), beforeWallet: true };
+    if (intent?.kind === 'place_order' && now.session()?.tradesSignedBy === 'session_key') {
+      const is = await isThatClose(p.typedData, intent, now);
+      if (is === null) return { kind: 'refused', code: PREPARE_UNREAD, message: say('Prepare unread'), beforeWallet: true };
+      if (!is) return { kind: 'refused', code: NOT_WHAT_WAS_ASKED, message: say('Not what was asked'), beforeWallet: true };
+    }
     const signed = await now.sign({
       kind: 'typedData',
       typedData: walletTypedData(p.typedData),

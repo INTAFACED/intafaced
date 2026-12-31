@@ -175,6 +175,8 @@ export function createAccess(person: Person, wallet: Wallet) {
       status()?.ownerSignsCloses === true &&
       owner() !== null &&
       (saidFrozen || (lacks ? (await person.frozen?.(true)) !== false : (await person.frozen?.(false)) === true));
+    // What holds the order against its review is there before the press, and says itself when it isn't.
+    if (byWallet) void import('../../features/protocol/embedded-wallet/own-close').catch(() => undefined);
     return byWallet;
   }
   const session = (): SessionSigning => ({
