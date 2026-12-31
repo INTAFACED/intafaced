@@ -43,6 +43,7 @@ const WHY: Record<NonNullable<Payment['why']>, string> = {
   sent: 'It went out just before the stop, and can still arrive',
   ours: 'Not charged. We couldn’t in time, so this one is free',
   stray: 'Sent without buying here, so it bought nothing',
+  funds: 'Waits for your money',
 };
 export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why' | 'final'>): string {
   if (why !== null) return WHY[why];
@@ -86,6 +87,8 @@ export function standing(p: Purchase): string {
   switch (p.state === 'going' && p.payments.some(({ why }) => why === 'paused') ? 'paused' : p.state) {
     case 'to_sign':
       return 'Nothing is signed yet.';
+    case 'to_fund':
+      return `It goes by itself once ${sum(p.amount)} is there.`;
     case 'door':
       return `Signed. ${sum(p.amount)} leaves your wallet once you are in ${group ?? 'the group'}.`;
     case 'going':

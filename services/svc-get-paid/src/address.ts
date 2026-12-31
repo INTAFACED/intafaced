@@ -46,8 +46,7 @@ export async function fund(app: App, id: string, { has, head, came }: { has: big
       if (judge(caseOf(now, head.time)).state !== 'to_fund') return;
       const taken = await takenBy(tx, now.offer);
       // Somebody else was faster. What was sent stays theirs, and this never takes it.
-      if (taken === 'paid')
-        await tx`UPDATE payments SET dead_at = now() WHERE member_id = ${id} AND kind = 'pay' AND outcome IS NULL AND seen IS NULL`;
+      if (taken === 'paid') await noMore(tx, id);
       if (taken !== null) return;
       if (has - (await heldBy(tx, wallet, { before: head.time, after: head.block })) < BigInt(first.units)) return;
     }
@@ -56,20 +55,27 @@ export async function fund(app: App, id: string, { has, head, came }: { has: big
     await tx`UPDATE payments SET waits = false, covers_from = covers_from + ${late}, covers_until = covers_until + ${late} WHERE member_id = ${id} AND kind = 'pay'`;
   });
 }
-/** Its time is over, or it was stopped, or its offer has ended: then it never takes anything any more. */
+/**
+ * Its time is over, or its offer has ended, or somebody else has paid what is paid only once: then it never takes anything any more, and whoever still
+ * has the address open is told before they send.
+ */
 export async function letGo(app: App, id: string): Promise<void> {
   const [now] = await wholes(app.sql, app.sql`m.id = ${id}`, 1);
-  if (now && isUnfunded(now)) await settle(app, now);
+  if (!now || !isUnfunded(now)) return;
+  const { state } = await settle(app, now);
+  if (state === 'to_fund' && (await takenBy(app.sql, now.offer)) === 'paid') await noMore(app.sql, id);
 }
-
-const goes = async (db: Db, w: Whole, at: { has: bigint; block: bigint }, units: bigint): Promise<void> => {
-  const free = await freeAt(db, w.member.wallet as Address, at);
+const noMore = (db: Db, id: string) =>
+  db`UPDATE payments SET dead_at = now() WHERE member_id = ${id} AND kind = 'pay' AND waits AND outcome IS NULL AND seen IS NULL AND dead_at IS NULL`;
+type At = NonNullable<Awaited<ReturnType<typeof lies>>>;
+async function goes(db: Db, { wallet, units }: { wallet: Address; units: bigint }, at: At): Promise<void> {
+  const free = await freeAt(db, wallet, at);
   if (units > free)
     throw new Refusal(
       'get_paid.not_enough',
       free > 0n ? `Only $${toAmount(free)} of it can go right now.` : 'Nothing of it can go right now.',
     );
-};
+}
 /** Says what to sign, so that what is left goes to another address. The same call again says the same. */
 export async function createRest(
   app: App,
@@ -98,7 +104,7 @@ export async function createRest(
     }
     if (mine.length >= MOST_RESTS)
       throw new Refusal('get_paid.too_many', 'You have done this very often here. Ask us for help with the rest.');
-    await goes(tx, w, at, units);
+    await goes(tx, { wallet, units }, at);
     await tx`
       INSERT INTO payments (id, kind, member_id, offer_id, owner, n, from_wallet, to_wallet, units, valid_after, valid_before, nonce, request_hash)
       VALUES (${id}, 'rest', ${member}, ${w.offer.id}, ${w.offer.owner}, ${mine.length + 1}, ${wallet}, ${to}, ${units.toString()}, 0, ${time + DAY}, ${nonceOf(id)}, '')`;
@@ -128,7 +134,7 @@ export async function signRest(
       for (const p of rows) {
         const [now] = await tx<PaymentRow[]>`SELECT * FROM payments WHERE id = ${p.id}`;
         if (!now || now.signature !== null) continue;
-        await goes(tx, w, at, BigInt(p.units));
+        await goes(tx, { wallet, units: BigInt(p.units) }, at);
         await tx`UPDATE payments SET signature = ${good.get(p.id) ?? null}, signed_at = now() WHERE id = ${p.id} AND outcome IS NULL AND seen IS NULL`;
       }
     });

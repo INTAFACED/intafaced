@@ -196,8 +196,8 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
         await insert(tx, months(offer, { id: member.id, wallet }, { start: starts, from: 1, first: starts === time, waits }));
       } else {
         const due = offer.due_at === null ? null : BigInt(Math.floor(offer.due_at.getTime() / 1000));
-        const { waits: long, then } = addressWaits(null);
-        const until = time + (waits ? long + then : HOUR);
+        const { waits: long, more } = addressWaits(null);
+        const until = time + (waits ? long + more : HOUR);
         await insert(tx, [
           {
             ...common(offer, { id: member.id, wallet }, 1),

@@ -29,9 +29,9 @@ export const LASTS = {
  * How long a first payment waits for money that comes from an exchange, and how much longer it can be taken: once the money is there, a membership has as
  * long as ever for the door of the group.
  */
-export const addressWaits = (every: Every | null): { readonly waits: bigint; readonly then: bigint } => ({
+export const addressWaits = (every: Every | null): { readonly waits: bigint; readonly more: bigint } => ({
   waits: BigInt(ADDRESS_WAITS_SECONDS[every ?? 'once']),
-  then: every === null ? 60n : LASTS[every].hold,
+  more: every === null ? 60n : LASTS[every].hold,
 });
 
 export interface Month {

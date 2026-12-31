@@ -2,7 +2,7 @@
  * What a wallet may be asked to sign for something that is bought by its link, whoever buys it: here with an account or on the page without one. The
  * fields of a message are checked by `live/pay/may-sign.ts`. This says whether its days are the ones that the person read. Null: they are.
  */
-import { FIRST_MINUTES, type Came, type Every, type Purchase, type ToSign } from '@intafaced/get-paid-contract';
+import { ADDRESS_WAITS_SECONDS, FIRST_MINUTES, type Came, type Every, type Purchase, type ToSign } from '@intafaced/get-paid-contract';
 import { wrongWith } from '../live/pay/may-sign';
 
 const MINUTE = 60_000,
@@ -28,21 +28,28 @@ export interface Read {
   readonly freeDays: number;
   /** Their leader keeps a place for them, so its first payment has a day of its own. This is the one that stood on their screen, in milliseconds. */
   readonly begins?: number;
+  /** The money comes from an exchange, so the first payment can be taken for longer. */
+  readonly waits?: boolean;
 }
 function wrongDays(
   all: readonly { readonly n: number; readonly from: number; readonly until: number }[],
-  { every, freeDays, begins: shown }: Read,
+  { every, freeDays, begins: shown, waits = false }: Read,
 ): string | null {
   const now = Date.now(),
+    longer = waits ? ADDRESS_WAITS_SECONDS[every ?? 'once'] * 1000 : 0,
     [first] = all;
   if (!first) return OTHER_DAYS;
-  if (every === null) return all.length === 1 && first.until > now - OFF && first.until <= now + HOUR + OFF ? null : OTHER_DAYS;
+  if (every === null) return all.length === 1 && first.until > now - OFF && first.until <= now + HOUR + longer + OFF ? null : OTHER_DAYS;
   const { least, most, open } = APART[every];
   const inRow = all.every((p, i) => {
     const before = all[i - 1];
     // A month that was dropped in between leaves a gap, and none ever comes too early.
     const since = before === undefined ? null : (p.from - before.from) / (p.n - before.n);
-    return p.until > p.from && p.until - p.from <= open && (since === null || (since >= least && since <= most));
+    return (
+      p.until > p.from &&
+      p.until - p.from <= Math.max(open, i === 0 && p.n === 1 && waits ? HOUR + longer : 0) &&
+      (since === null || (since >= least && since <= most))
+    );
   });
   // Nothing begins before the free days are over, and the first one is never later than the time one payment lasts. Whoever read a day signs that one.
   const begins =
@@ -88,7 +95,7 @@ export async function wrongToBuy(toSign: readonly ToSign[], purchase: Pick<Purch
     }) ?? wrongDays(days, read)
   );
 }
-/** Giving back pays the very wallet that this payment came from: this much, once, within a day. */
+/** Giving back pays the very wallet that this payment came from, and what is left at an address goes where its owner said: this much, once, within a day. */
 export async function wrongToGiveBack(
   toSign: readonly ToSign[],
   payment: { readonly wallet: NonNullable<Came['wallet']> },

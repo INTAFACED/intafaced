@@ -213,7 +213,7 @@ export function caseOf(whole: Whole, now: bigint | null, heardIn = Infinity): Ca
     freeUntil: member.free_until,
     stopAsked: member.stop_asked_at !== null,
     payments: payments.map((p) => payingOf(p, backs)),
-    waitsUntil: isUnfunded(whole) && payments[0] ? payments[0].valid_before - addressWaits(offer.every).then : null,
+    waitsUntil: isUnfunded(whole) && payments[0] ? payments[0].valid_before - addressWaits(offer.every).more : null,
     grace,
     trust,
     now,
