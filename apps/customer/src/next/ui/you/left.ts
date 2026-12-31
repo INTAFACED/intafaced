@@ -397,26 +397,33 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
     });
   const listedHere = new Set<string>();
   for (const o of frozen ? (of(from.orders) ?? []) : []) {
-    // A repeated one and a stop are said below, by what they do.
-    if (o.do === 'repeat' || o.do === 'stop' || o.final || !['getting ready', 'waits', 'stopping', 'unsure'].includes(o.state)) continue;
+    const back = o.may.includes('rule out');
+    // A repeated one and a stop are said below, by what they do. One that was called back is left only while somebody could still trade it.
+    if (
+      o.do === 'repeat' ||
+      o.do === 'stop' ||
+      !(back || (!o.final && ['getting ready', 'waits', 'unsure', 'not there'].includes(o.state)))
+    )
+      continue;
     listedHere.add(o.id.toLowerCase());
     const gives = o.gives.asset === 'USDC' ? `for ${sum(o.gives.amount)}` : exactly(o.gives.amount),
       what = `${o.side === 'buy' ? `buy ${o.coin} ${gives}` : `sell ${gives} ${o.coin}`}${o.price === null ? '' : ` at ${exactly(o.price)}`}`,
-      it = { id: `wallet ${o.id}`, at: ACTIVITY, ...(o.may.includes('stop') && { stop: { of: 'wallet', order: o.id } as const }) };
-    if (o.withUs)
-      waits.push({
-        ...it,
-        face: 'clock',
-        name: `Your order to ${what}`,
-        more: 'It waits with us and trades nothing until your account is open again.',
-      });
-    else
-      decide.push({
-        ...it,
-        face: 'alarm',
-        name: `Your order to ${what} can still trade`,
-        more: `${o.state === 'stopping' ? 'It was called back, but whoever has it' : 'It left before the freeze. Whoever has it'} can trade it until ${fullDay(o.ends)}, ${clockTime(o.ends)}. What it trades for goes to your own wallet.`,
-      });
+      out = o.state === 'waits' && !o.unsent,
+      until = `until ${fullDay(o.ends)}, ${clockTime(o.ends)}. What it trades for goes to your own wallet.`;
+    decide.push({
+      id: `wallet ${o.id}`,
+      face: 'alarm',
+      name: `Your order to ${what} ${back || out ? 'can' : 'may'} still trade`,
+      more: back
+        ? `It was ${o.turnedDown || o.state === 'refused' ? 'turned down' : 'called back'}, but whoever has it can still trade it ${until}`
+        : out
+          ? `It left before the freeze. Whoever has it can trade it ${until}`
+          : o.unsent
+            ? `We hand it to nobody while your account is frozen. If it got out before that, it can trade ${until}`
+            : `Nobody can say right now whether it has left. If it has, it can trade ${until}`,
+      at: ACTIVITY,
+      ...(o.may.includes('stop') && { stop: { of: 'wallet', order: o.id } }),
+    });
   }
   const now = of(from.alone);
   if (now && frozen) {

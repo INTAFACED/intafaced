@@ -222,7 +222,7 @@ describe('what a freeze leaves', () => {
     expect(names(left).runs).toEqual(['Auto-sells that protect a coin in your wallet']);
   });
   // Catches: an order that is out and can trade for days, said without its coin, its price or its end, and one that is held said as if it could trade.
-  it('names an order from their own wallet that is out, says until when, and keeps apart one that waits with us', () => {
+  it('names an order from their own wallet that is out, says until when, and never says that one is safe with us', () => {
     const order = (more: Partial<WalletOrder>): WalletOrder => ({
       id: '0xAB',
       do: 'at price',
@@ -248,18 +248,29 @@ describe('what a freeze leaves', () => {
     expect(names(out)).toEqual({ runs: [], decide: ['Your order to buy ETH for $50.00 at 2,100 can still trade'], waits: [] });
     expect(out.decide[0]!.more).toMatch(/until .*8 Jan/);
     expect(out.decide[0]!.stop).toEqual({ of: 'wallet', order: '0xAB' });
-    const held = leftOf({ orders: known([order({ withUs: true })]), alone: alone('0xab') }, true);
-    expect(names(held)).toEqual({ runs: [], decide: [], waits: ['Your order to buy ETH for $50.00 at 2,100'] });
+    // The answer to it can have been lost, so nobody may say that it is with us alone.
+    for (const more of [{ unsent: true }, { state: 'unsure' }, { state: 'not there' }] as const) {
+      const maybe = leftOf({ orders: known([order(more)]), alone: alone('0xab') }, true);
+      expect(names(maybe)).toEqual({ runs: [], decide: ['Your order to buy ETH for $50.00 at 2,100 may still trade'], waits: [] });
+      expect(maybe.decide[0]!.more).toMatch(/If it (got out before that|has), it can trade until/);
+    }
     // Called back and still out: only the network ends it, so no press here says that it does.
     const back = leftOf({ orders: known([order({ state: 'stopping', may: ['rule out'] })]), alone: alone('0xab') }, true);
     expect(back.decide[0]!.more).toMatch(/called back/);
     expect(back.decide[0]!.stop).toBeUndefined();
+    const down = order({ state: 'stopping', may: ['rule out'], turnedDown: true });
+    expect(leftOf({ orders: known([down]) }, true).decide[0]!.more).toMatch(/turned down/);
     const sells = order({ side: 'sell', gives: { asset: 'ETH', amount: '0.5' }, price: null, do: 'now' });
     expect(names(leftOf({ orders: known([sells]) }, true)).decide).toEqual(['Your order to sell 0.5 ETH can still trade']);
     // Another wallet of theirs has one too, which nobody can name here. And where nobody numbered them, the line stays as well.
     expect(names(leftOf({ orders: known([order({})]), alone: alone('0xab', '0xcd') }, true)).runs).toEqual([WAITS]);
     expect(names(leftOf({ orders: known([order({})]), alone: alone() }, true)).runs).toEqual([WAITS]);
-    for (const over of [order({ state: 'traded' }), order({ state: 'stopped', final: true }), order({ do: 'stop' })])
+    for (const over of [
+      order({ state: 'traded' }),
+      order({ state: 'stopping', may: [] }),
+      order({ state: 'stopped', final: true }),
+      order({ do: 'stop' }),
+    ])
       expect(names(leftOf({ orders: known([over]) }, true))).toEqual({ runs: [], decide: [], waits: [] });
     expect(leftOf({ orders: { is: 'unknown', why: '' } }, true).unread).toEqual(['the orders from your wallet']);
     // Open again, it is an order like any other.
