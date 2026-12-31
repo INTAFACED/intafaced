@@ -1,14 +1,34 @@
-await kit.price('ETH', 3000);
-const origin = new URL(page.url()).origin; const ph = await open('phone'); const pp = ph.page; await pp.goto(origin + '/trade/futures?symbol=ETH-PERP'); await pp.waitForTimeout(7000);
-const text = async () => (await pp.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ');
-await pp.getByRole('button', { name: 'Tell me at a price' }).first().click(); await pp.waitForTimeout(3000);
-await pp.getByRole('button', { name: 'Indicator, funding, more' }).last().click().catch(() => pp.getByText('Indicator, funding, more').last().click()); await pp.waitForTimeout(3000);
-await pp.getByText('Get an order ready').last().click().catch(async () => { for (const s of await pp.locator('select').all()) if ((await s.innerText()).includes('Get an order ready')) await s.selectOption({ label: 'Get an order ready' }); }); await pp.waitForTimeout(1500);
-await pp.locator('.cond-next button').first().click(); await pp.waitForTimeout(2500);
-for (const s of await pp.locator('form input').all()) if ((await s.getAttribute('placeholder'))?.match(/^\d/)) { await s.fill('30'); }
-await pp.waitForTimeout(1500); await ph.snap('filled'); print('SAYS: ' + (await pp.locator('.cond-says').allInnerTexts()).join(' / ').replace(/\s+/g, ' '));
-await pp.getByRole('button', { name: 'Let it wait' }).click(); await pp.waitForTimeout(5000); await ph.snap('waits'); print('AFTER: ' + (await text()).slice(-260));
-await pp.goto(origin + '/trade/futures?symbol=ETH-PERP'); await pp.waitForTimeout(6000); print('COIN: ' + (await pp.locator('.risk[data-wait]').allInnerTexts()).join('|').replace(/\s+/g, ' '));
-await page.goto(origin + '/'); await page.waitForTimeout(6000);
-await page.getByRole('button', { name: /^Ethereum 0\.01/ }).first().click(); await page.waitForTimeout(4000); await page.getByRole('button', { name: 'Tell me at a price' }).first().click(); await page.waitForTimeout(3000); await page.getByText('Indicator, funding, more').first().click(); await page.waitForTimeout(2500); await page.getByText('Get an order ready').first().click(); await page.waitForTimeout(1500); await page.locator('.cond-next button').first().click(); await page.waitForTimeout(2500); await page.getByText('Goes above').first().click().catch(() => {}); await page.waitForTimeout(1500); await t.snap('big');
-await page.getByRole('button', { name: 'Let it wait' }).click(); await page.waitForTimeout(5000); await t.snap('big-waits'); print('BIG: ' + (await page.locator('.alert-said').innerText().catch(() => 'no')).replace(/\s+/g, ' '));
+const {createRequire}=await import('node:module')
+const {mkdtempSync}=await import('node:fs')
+const base=process.cwd(), root=base+'/apps/customer'
+const req=createRequire(root+'/package.json')
+const {build}=await import(req.resolve('vite'))
+const {firstNames,firstFiles}=await import(root+'/deployment/first-files.mjs')
+const outDir=mkdtempSync('/tmp/first-pages-')
+const modules={}
+process.chdir(root)
+try {
+  await build({root,logLevel:'silent',build:{outDir,emptyOutDir:false},plugins:[{name:'desk-start',generateBundle(_o,b){
+    for(const f of Object.values(b)) if(f.type==='chunk') modules['/'+f.fileName]=f.moduleIds.filter(id=>/next\/live\/money\/(months(-shared|-kept|-spending)?|statements|files)\.ts$/.test(id)).map(id=>id.split('/').at(-1))
+  }}]})
+  print('Bytes',firstFiles(outDir))
+  const pages=firstNames(outDir)
+  for (const [name,files] of Object.entries(pages)) print(name,files.flatMap(f=>modules[f]||[]))
+  print('Later',Object.keys(modules).filter(f=>!pages.desk.includes(f)).flatMap(f=>modules[f]))
+} finally {process.chdir(base)}
+const requested=()=>page.evaluate(()=>performance.getEntriesByType('resource').filter(f=>/\/statements-[^/]*\.js/.test(f.name)).length)
+print('Statement files before Money',await requested())
+await t.go('/money')
+const words=page.locator('.money .months:visible').first()
+await words.waitFor({timeout:15000})
+const sheet=words.locator('.mo-line.last').first()
+const seen=await sheet.waitFor({timeout:12000}).then(()=>true,()=>false)
+print('Statement files after Money',await requested())
+print('Ending shown',seen)
+if(seen) {
+  const [saved]=await Promise.all([page.waitForEvent('download',{timeout:6000}),words.getByText('Save it as a file',{exact:true}).first().click()])
+  const {readFileSync}=await import('node:fs')
+  const file=readFileSync(await saved.path(),'utf8')
+  print('Statement downloaded',/\.csv$/.test(saved.suggestedFilename()),file.includes('At the start,'),file.includes('Trading,'))
+} else print('New account',/first month|money comes in|just begun/.test(await words.innerText()))
+
