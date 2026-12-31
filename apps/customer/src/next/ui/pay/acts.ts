@@ -91,7 +91,7 @@ export function factsOf(r: PayReviewed, most: Dec | null = null): readonly (read
     ...(r.saved
       ? ([
           ['Comes out of savings', sum(r.saved.out)],
-          [r.times ? 'After the first' : 'After it', `${there(r.saved.wallet)} in your wallet, ${there(r.saved.earning)} earning`],
+          [r.times ? 'After the first' : 'After it', `${there(r.saved.cash)} in your wallet, ${there(r.saved.earning)} earning`],
         ] as const)
       : ([
           [

@@ -481,7 +481,7 @@ export function createPay(deps: PayDeps): Pay {
         dec(x)!,
       ),
       after = payWithSavings({ need: need!, wallet: wallet!, keep: keep!, can: can!, worth: worth! });
-    return after === null ? {} : { saved: { out: str(after.out), wallet: str(after.wallet), earning: str(after.earning) } };
+    return after === null ? {} : { saved: { out: str(after.out), cash: str(after.wallet), earning: str(after.earning) } };
   };
   const inSavings = (saved: Dec | null): { saved?: Dec } => (saved === null || dec(saved) === ZERO ? {} : { saved });
   const withSavings = (get: Get): Dec | null => {

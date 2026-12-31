@@ -182,7 +182,7 @@ describe('a payment that savings help with', () => {
     expect(asked(s)).toHaveLength(0);
     const { canLeaveNow, worth } = savingsNow.on.savings!;
     expect(r).toMatchObject({
-      saved: { out: '215', wallet: '200', earning: String(Number(worth) - 215) },
+      saved: { out: '215', cash: '200', earning: String(Number(worth) - 215) },
       have: { before: String(5 + Number(canLeaveNow)) },
     });
     expect(s.calls.find((c) => c.path === '/v1/sends')?.body).toMatchObject({ savingsFirst: true });
