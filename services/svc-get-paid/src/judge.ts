@@ -47,6 +47,8 @@ export interface Case {
   readonly stopAsked: boolean;
   /** In order. */
   readonly payments: readonly Paying[];
+  /** The money has still to come to an address of its own, and this is how long it is waited for. Null: whoever pays has it already. */
+  readonly waitsUntil: bigint | null;
   /** So long after the paid time somebody stays, and so long a payment for the next one can still go. */
   readonly grace: bigint;
   /** So long somebody may be in while a wallet that was emptied can't pay for the first time. */
@@ -123,6 +125,8 @@ export function judge(c: Case): Verdict {
       state: 'unclear',
     };
 
+  if (c.waitsUntil !== null && paid.length === 0) return waiting(c.waitsUntil, now);
+
   // The first payment is a promise while its time lasts: it is taken once they are in. Only the very first can be one: whoever never came or never had
   // the money isn't let in, and charged, by a later month that they signed at the same time.
   const [first] = payments;
@@ -174,6 +178,25 @@ export function judge(c: Case): Verdict {
   const excuses = new Set(excused.flatMap((p) => (p.excused ? [] : [p.id])));
   return { paidUntil, inUntil, mayBeIn, send, held, dies, excuses, next, later, state: stateOf(now) };
 
+  /** Signed for an empty address. Nobody is in for it, nothing of it is sent, and when nothing comes it was never anything. */
+  function waiting(until: bigint, at: bigint): Verdict {
+    const [one] = payments;
+    const goes = one !== undefined && at < until && c.offer !== 'ended' && !c.stopAsked;
+    const waits = goes && alive(one);
+    const isOpen = goes && !one.signed && one.outcome === null;
+    return {
+      paidUntil: null,
+      inUntil: null,
+      mayBeIn: false,
+      send: new Set(),
+      held: new Map(waits ? [[one.id, member && one.units > c.units ? ('price' as const) : ('funds' as const)]] : []),
+      dies: new Set(waits ? [] : payments.filter(alive).map((p) => p.id)),
+      excuses: new Set(),
+      next: null,
+      later: new Map(),
+      state: waits ? 'to_fund' : isOpen ? 'to_sign' : 'over',
+    };
+  }
   function stateOf(at: bigint): Purchase['state'] {
     const signed = payments.some((p) => p.signed || p.seen !== null || p.outcome !== null);
     if (!signed) return first === undefined || (first.outcome === null && at < first.validBefore && !over) ? 'to_sign' : 'over';

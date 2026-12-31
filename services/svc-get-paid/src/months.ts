@@ -1,4 +1,4 @@
-import { FIRST_MINUTES, type Every } from '@intafaced/get-paid-contract';
+import { ADDRESS_WAITS_SECONDS, FIRST_MINUTES, type Every } from '@intafaced/get-paid-contract';
 
 export const HOUR = 3_600n;
 export const DAY = 86_400n;
@@ -24,6 +24,15 @@ export const LASTS = {
   week: { hold: HOUR, grace: DAY, trust: 180n, soon: DAY },
   minute: { hold: 60n * BigInt(FIRST_MINUTES), grace: 30n, trust: 20n, soon: 30n },
 } as const satisfies Record<Every, { hold: bigint; grace: bigint; trust: bigint; soon: bigint }>;
+
+/**
+ * How long a first payment waits for money that comes from an exchange, and how much longer it can be taken: once the money is there, a membership has as
+ * long as ever for the door of the group.
+ */
+export const addressWaits = (every: Every | null): { readonly waits: bigint; readonly then: bigint } => ({
+  waits: BigInt(ADDRESS_WAITS_SECONDS[every ?? 'once']),
+  then: every === null ? 60n : LASTS[every].hold,
+});
 
 export interface Month {
   readonly from: bigint;
