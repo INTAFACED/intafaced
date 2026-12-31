@@ -15,8 +15,10 @@ const written = (cents: string): string => {
 const inUnits = (cents: string): Scaled => dec(written(cents)) ?? ZERO;
 type Stage = SpendingRow['stage'];
 const ON_ITS_WAY: ReadonlySet<Stage> = new Set(['held', 'set_aside', 'on_way', 'review']);
-/** The bank that sent it asks for it back, and it is still in Spending. */
-const isAskedBack = (row: SpendingRow): boolean => row.kind === 'arrival' && row.stage === 'review' && row.gone !== '0';
+const comesIn = ({ kind }: SpendingRow): boolean => kind === 'arrival' || kind === 'sale';
+/** The bank that sent it asks for it back, or it is a sale that is given back, and it is still in Spending. */
+const isAskedBack = ({ kind, stage, gone }: SpendingRow): boolean =>
+  (kind === 'arrival' && stage === 'review' && gone !== '0') || (kind === 'sale' && stage === 'held');
 
 interface Told {
   readonly row: SpendingRow;
@@ -42,6 +44,7 @@ const toldOf = perObject((row: SpendingRow): Told => {
 });
 
 function wordsOf({ row, who, sum }: Told): string {
+  if (row.kind === 'sale') return row.stage === 'returned' ? `${sum} from a sale was given back` : 'A sale by card';
   if (row.kind === 'arrival')
     return row.stage === 'paid' || isAskedBack(row)
       ? 'Received by bank'
@@ -58,8 +61,16 @@ function wordsOf({ row, who, sum }: Told): string {
   };
   return said[row.stage] ?? `Payment to ${who}`;
 }
-const HOW = { card: 'By card', bill: 'A bill, from Spending', bank: 'By bank transfer', arrival: 'Into Spending' } as const;
+const HOW = {
+  card: 'By card',
+  bill: 'A bill, from Spending',
+  bank: 'By bank transfer',
+  arrival: 'Into Spending',
+  sale: 'Into Spending',
+} as const;
 function moreOf({ row, back }: Told): string {
+  if (row.kind === 'sale')
+    return [row.name && `At ${row.name}`, row.stage === 'held' && 'it is going back to who paid'].filter(Boolean).join(', ') || HOW.sale;
   if (isAskedBack(row)) return 'Into Spending, and the bank it came from asks for it back';
   const also: Partial<Record<Stage, string>> = {
     held: 'held until the shop takes it',
@@ -81,7 +92,7 @@ function lineOf(row: SpendingRow): Moved {
   const told = toldOf(row);
   const left = sub(ZERO, inUnits(row.gone));
   const legs: Leg[] = left === ZERO ? [] : [{ where: 'spending', asset: told.asset, amount: left }];
-  const isIn = row.kind === 'arrival';
+  const isIn = comesIn(row);
   return {
     id: `spent:${row.id}`,
     at: Number(row.atMs),
@@ -90,7 +101,7 @@ function lineOf(row: SpendingRow): Moved {
     state:
       ON_ITS_WAY.has(row.stage) && !isAskedBack(row)
         ? 'on its way'
-        : row.stage === 'released' || row.stage === 'cancelled' || (isIn && row.stage === 'returned')
+        : row.stage === 'released' || row.stage === 'cancelled' || (row.kind === 'arrival' && row.stage === 'returned')
           ? 'failed'
           : 'done',
     words: wordsOf(told),
@@ -115,19 +126,32 @@ const next = (words: string): MoveStep => ({ words, at: null, state: 'now' });
 function spentMove(one: Moved, row: SpendingRow): Move {
   const told = toldOf(row);
   const { who, back, taken } = told;
-  const isIn = row.kind === 'arrival';
-  const began = done(isIn ? 'Seen by the bank' : row.kind === 'card' ? 'Approved' : 'Set aside in Spending', one.at);
+  const isIn = comesIn(row);
+  const isSale = row.kind === 'sale';
+  const began = done(
+    isSale ? 'Paid by card' : isIn ? 'Seen by the bank' : row.kind === 'card' ? 'Approved' : 'Set aside in Spending',
+    one.at,
+  );
   const by: Record<Stage, readonly [Move['state'], Move['now']['where'], string, readonly MoveStep[]]> = {
-    held: ['moving', 'spending', 'Held in Spending until the shop takes it or lets it go', [began, next(`${who} takes it`)]],
+    held: isSale
+      ? [
+          'arrived',
+          'spending',
+          'In Spending, and going back to who paid',
+          [began, done('Reached Spending', one.at), next('Goes back to who paid')],
+        ]
+      : ['moving', 'spending', 'Held in Spending until the shop takes it or lets it go', [began, next(`${who} takes it`)]],
     set_aside: ['moving', 'spending', 'Set aside in Spending until its day', [began, next('It goes on its day')]],
     on_way: ['moving', 'on its way', `The bank is sending it to ${who}`, [began, next(`Reaches ${who}`)]],
     paid: isIn
       ? ['arrived', 'spending', 'In Spending', [began, done('Reached Spending', one.at)]]
       : ['arrived', 'outside', `${who} has it`, [began, done('Paid')]],
     partly_returned: ['arrived', 'outside', `${back} of it is back in Spending`, [began, done('Paid'), done(`${back} came back`)]],
-    returned: isIn
-      ? ['came back', 'outside', 'The bank it came from took it back', [began, done('Taken back')]]
-      : ['came back', 'spending', 'All of it is back in Spending', [began, done('Paid'), done('Came back')]],
+    returned: isSale
+      ? ['came back', 'outside', 'You gave it back to who paid', [began, done('Reached Spending', one.at), done('Given back')]]
+      : isIn
+        ? ['came back', 'outside', 'The bank it came from took it back', [began, done('Taken back')]]
+        : ['came back', 'spending', 'All of it is back in Spending', [began, done('Paid'), done('Came back')]],
     released: ['came back', 'spending', 'It never left Spending', [began, done('Free again')]],
     cancelled: ['stopped', 'spending', 'It was called off and never left Spending', [began, done('Called off')]],
     review: isAskedBack(row)
@@ -144,7 +168,7 @@ function spentMove(one: Moved, row: SpendingRow): Move {
     amount,
     fee: '0',
     arrives: amount,
-    from: isIn ? { where: 'outside', address: null, name: 'a bank transfer' } : { where: 'spending' },
+    from: isIn ? { where: 'outside', address: null, name: isSale ? 'somebody’s card' : 'a bank transfer' } : { where: 'spending' },
     to: isIn ? { where: 'spending' } : { where: 'outside', address: null, name: who },
     startedAt: one.at,
     endedAt: state === 'moving' || state === 'asking' ? null : one.at,
