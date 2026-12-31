@@ -1,5 +1,6 @@
-const o = globalThis.o; await t.go('/my/get-paid/trading'); await kit.wait(4000); await t.snap('oh-after'); print('AFTER', (await page.locator('body').innerText()).slice(60, 800));
-const ph = await home('phone'); const q = ph.page ?? page;
-await q.goto(o + '/my/get-paid/trading'); await kit.wait(4000); await ph.snap('oh-phone-trading');
-await q.goto(o + '/my/get-paid/buy-67G5R2m_U7PFdczt'); await kit.wait(4000); await ph.snap('oh-phone-mira'); print(await q.evaluate(() => [innerWidth, document.documentElement.scrollWidth]));
-await q.goto(o + '/pay/67G5R2m_U7PFdczt'); await kit.wait(4000); await ph.snap('oh-phone-open'); print(await q.evaluate(() => [innerWidth, document.documentElement.scrollWidth]));
+await page.goto('https://record.local-test.invalid/'); await kit.wait(1500);
+const r = await page.evaluate(async () => { const a = '0x' + 'ab12'.repeat(10); const q = await fetch('/v1/records', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': 'k'.repeat(20) + Math.random().toString(36).slice(2) + 'z'.repeat(20) }, body: JSON.stringify({ address: a }) }); return [q.status, (await q.text()).slice(0, 700)]; });
+print(JSON.stringify(r)); const id = JSON.parse(r[1].slice(0, 45) + '"}').id ?? null; print(id);
+print(JSON.stringify(await page.evaluate(() => fetch('/v1/pace').then((x) => x.text()))));
+globalThis.rid = r[1].match(/"id":"([^"]+)"/)?.[1];
+for (let i = 0; i < 6; i++) { await kit.wait(15000); print(await page.evaluate((x) => fetch('/v1/records/' + x).then((y) => y.text()), globalThis.rid).then((s) => s.slice(0, 700))); }
