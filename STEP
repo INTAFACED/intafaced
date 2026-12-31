@@ -1,10 +1,17 @@
-const out = []; const T0 = Date.now();
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1300)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
-const hold = async (p, name, ms = 2300) => { const b = p.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(ms); await p.mouse.up(); };
-const d = page.locator('dialog.pd-sheet'), row = () => d.locator('.pd-row').filter({ hasText: 'Rent' }).first();
-const ph = globalThis.ph ??= await home('phone');
-await tried('phone', async () => { await home('phone'); const p = ph.page; if (await p.getByRole('button', { name: 'Sign in' }).count()) { await p.goto(new URL('/login', p.url()).href); } return p.url(); });
-await tried('pay now', async () => { await row().getByRole('button', { name: 'Pay now' }).click(); await page.waitForTimeout(500); await t.snap('w5-ask'); const w = (await row().innerText()); await row().getByRole('button', { name: 'Confirm' }).click(); await page.waitForTimeout(6000); await t.snap('w5-asked'); return w + ' ==> ' + (await d.innerText()).slice(0, 900); });
-await tried('later', async () => { await page.waitForTimeout(40000); await page.reload(); await page.waitForTimeout(6000); await t.go('/money'); await page.waitForTimeout(3000); await page.getByRole('button', { name: 'Pay yourself' }).first().click(); await page.waitForTimeout(3500); await t.snap('w5-paid'); return (await d.innerText()).slice(300, 1200); });
-await tried('head', async () => { await page.locator('dialog .x').click(); return (await kit.squash(page.locator('main').last())).slice(0, 300); });
-return out.join('\n');
+await t.long('BTC',1000)
+await t.close('BTC')
+await t.go('/money')
+const words=page.locator('.money .months:visible').first()
+await words.waitFor({timeout:15000})
+const end=words.locator('.mo-line.last').first()
+if(await end.waitFor({timeout:55000}).then(()=>true,()=>false)) {
+  const [saved]=await Promise.all([page.waitForEvent('download',{timeout:10000}),words.getByText('Save it as a file',{exact:true}).first().click()])
+  const {readFileSync}=await import('node:fs')
+  const file=readFileSync(await saved.path(),'utf8')
+  const ok=/\.csv$/.test(saved.suggestedFilename())&&file.includes('At the start,')&&file.includes('Trading,')&&file.includes('Fees,')
+  print('Saved a monthly statement with opening amount, trading and fees',ok)
+  if(!ok)throw Error('Missing statement figures')
+} else {
+  print('Month', (await words.innerText()).slice(0,180))
+  throw Error('No statement on the account')
+}
