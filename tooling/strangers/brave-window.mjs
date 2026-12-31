@@ -514,7 +514,16 @@ const boxesNow = () => ({
     }),
   ),
   size: document.querySelector('[data-box=ticket1] input')?.value ?? null,
-  step: document.querySelector('[data-box=chart2] [aria-pressed=true], [data-box=chart2] [aria-checked=true]')?.textContent ?? null,
+  room: [innerWidth, innerHeight],
+  // Which time the second chart shows: the one its row of times marks.
+  step:
+    [...document.querySelectorAll('[data-box=chart2] button')]
+      .find(
+        (x) =>
+          /^\d+[mhD]$/.test(x.textContent.trim()) &&
+          [...x.attributes].some((a) => /^(aria-pressed|aria-checked|aria-current|data-on)$/.test(a.name) && a.value !== 'false'),
+      )
+      ?.textContent.trim() ?? null,
 });
 const menu = async (b, id, says) => {
   const did = await b.run(
@@ -610,12 +619,28 @@ const REPAIR = {
     back: ['watchlist1', 'exposure1'],
     end: dead,
   },
+  'chart changed inside its own window, crash': {
+    does: async (b) => {
+      await b.run(watchWindows);
+      await menu(b, 'chart2', 'Own window');
+      await wait(1500);
+      const hit = await b.run(() => {
+        const x = [...window.own.win.document.querySelectorAll('button')].find((x) => x.textContent.trim() === '1h');
+        x?.click();
+        return !!x;
+      }, true);
+      assert.ok(hit, 'no 1h in the window of the chart');
+    },
+    back: ['chart2'],
+    step: '1h',
+    end: dead,
+  },
   'typed size, order panel at home, crash': { typed: true, back: ['ticket1'], end: dead },
   'typed size, order panel out, crash': { typed: true, does: (b) => menu(b, 'ticket1', 'Own window'), back: ['ticket1'], end: dead },
 };
 const verdicts = [];
 async function repaired(way, arm, profile = own()) {
-  const { does, back = watch, gone = [], typed, end } = REPAIR[way];
+  const { does, back = watch, gone = [], typed, step, end } = REPAIR[way];
   serve(arm);
   let b = await braveAt(profile, DESK);
   await until(b, ready);
@@ -647,11 +672,31 @@ async function repaired(way, arm, profile = own()) {
   const missing = back.filter((id) => !after.boxes[id]),
     risen = gone.filter((id) => after.boxes[id]),
     // Nothing else changed, or it was home again: every panel stands to the pixel where it stood.
-    moved = gone.length ? [] : Object.keys(before.boxes).filter((id) => String(before.boxes[id]) !== String(after.boxes[id]));
+    // Brave sometimes comes back a few points smaller after a crash, whatever was open. Then each panel may differ by as much.
+    slack = Math.max(...before.room.map((v, i) => Math.abs(v - after.room[i]))),
+    moved = gone.length
+      ? []
+      : Object.keys(before.boxes).filter(
+          (id) => !after.boxes[id] || before.boxes[id].some((v, i) => Math.abs(v - after.boxes[id][i]) > slack),
+        );
   const place = back.map((id) => [id, before.boxes[id], after.boxes[id] ?? null]);
   const sent = orders + b.orders;
-  const good = !missing.length && !risen.length && !moved.length && !sent;
-  const line = { way, arm, signedIn: before.signedIn, still: after.signedIn, good, missing, risen, moved, place, sent };
+  const kept = !step || after.step === step;
+  const good = kept && !missing.length && !risen.length && !moved.length && !sent;
+  const line = {
+    way,
+    arm,
+    signedIn: before.signedIn,
+    still: after.signedIn,
+    good,
+    missing,
+    risen,
+    moved,
+    place,
+    sent,
+    rooms: [before.room, after.room],
+    steps: [before.step, after.step],
+  };
   verdicts.push(line);
   report(good ? 'GOOD' : 'BAD', {
     ...line,
