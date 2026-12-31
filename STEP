@@ -1,5 +1,4 @@
 t = await home('phone'); page = t.page;
-await page.goto('https://app.local-test.invalid/'); await page.waitForTimeout(6000);
-await page.getByRole('button', { name: 'Send', exact: true }).filter({ visible: true }).first().tap(); await page.waitForTimeout(3000);
-print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(-700));
+await page.getByRole('button', { name: /^Ethereum 0\.01/ }).first().tap(); await page.waitForTimeout(2500);
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).join(' | ').slice(0,600));
 await t.snap('send');
