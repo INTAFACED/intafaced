@@ -1,0 +1,37 @@
+// Written by `procedures:write` (scripts/procedure-registry.mjs) from every `defineProcedure` in src/. Do not edit by hand.
+import * as m_procedures from './procedures.js';
+
+import type { ProcedureRecord } from '@intafaced/contracts/procedure';
+
+const part_procedures: readonly ProcedureRecord[] = [
+  m_procedures.MORNING_READ,
+  m_procedures.OFFERS_CREATE,
+  m_procedures.OFFER_CHANGE,
+  m_procedures.MEMBERS_READ,
+  m_procedures.MEMBERS_BRING,
+  m_procedures.BACKS_CREATE,
+  m_procedures.BACK_SIGN,
+  m_procedures.GROUPS_CREATE,
+  m_procedures.GROUP_READ,
+  m_procedures.PAGE_READ,
+  m_procedures.BUYS_CREATE,
+  m_procedures.OPEN_BUYS_CREATE,
+  m_procedures.BUY_READ,
+  m_procedures.OPEN_BUY_READ,
+  m_procedures.BUY_SIGN,
+  m_procedures.OPEN_BUY_SIGN,
+  m_procedures.BUY_WORDS,
+  m_procedures.OPEN_BUY_WORDS,
+  m_procedures.BUY_STOP,
+  m_procedures.OPEN_BUY_STOP,
+  m_procedures.BUY_STOP_SIGN,
+  m_procedures.OPEN_BUY_STOP_SIGN,
+  m_procedures.BUY_STAY,
+  m_procedures.OPEN_BUY_STAY,
+  m_procedures.PRACTICE_DOLLARS,
+  m_procedures.PRACTICE_PEOPLE,
+  m_procedures.PRACTICE_CHAT,
+];
+
+/** Every call recorded in this package. */
+export const GET_PAID_PROCEDURES: readonly ProcedureRecord[] = [...part_procedures];

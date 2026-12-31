@@ -1,4 +1,5 @@
 pub mod auto_invest;
+pub mod bank;
 pub mod own_moves;
 pub mod pay_yourself;
 pub mod router;

@@ -411,6 +411,23 @@ describe('whoever holds a main key finds its account', () => {
     expect(await say('kept money', THIRD, {})).toMatch(/listens to 0x1111…1111\. .*take the other/);
   });
 });
+// Catches: an address to pay into on a network of ours, where nothing that somebody sends from outside ever arrives (31 Dec 2026).
+it('gives no address to send to where one press fills the wallet', async () => {
+  const open = async (more: Partial<Offer>): Promise<string> => {
+    await act(async () => root.render(<i />));
+    const offer = is(partial<Offer>({ waits, assets: ['USDC'], dollar: 'USDC', everyday: '0xday', everydayHere: true, ...more }));
+    await show({ accounts: some(account({ key: 'main' })), offer, fuel: is({ asset: 'ETH', has: '0', low: true }) }, 'kept money');
+    await act(async () =>
+      [...document.querySelectorAll<HTMLButtonElement>('.k-list .y-row')].find((one) => one.textContent!.startsWith('Send in'))!.click(),
+    );
+    return document.body.textContent!;
+  };
+  expect(await open({})).toContain('from any wallet');
+  expect(await open({ onlySigns: true })).toContain('Send some ETH to');
+  const ours = await open({ walletFill: '3000', onlySigns: true });
+  expect(ours).not.toMatch(/from any wallet|Copy the address|Send some ETH/);
+  expect(ours).toContain('Fill my wallet');
+});
 // Catches: a person who sends the fee to a wallet of theirs that doesn't pay it, and one who shows their face twice before they hear no (31 Dec 2026).
 it('asks for the fee only where the main key pays it, and for a face only where a key can come of it', async () => {
   const offer = is(partial<Offer>({ waits, assets: ['USDC'], dollar: 'USDC', everyday: '0xday', everydayHere: true, onlySigns: true })),
