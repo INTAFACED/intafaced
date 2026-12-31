@@ -1,7 +1,7 @@
-const read = async (pg) => { const s = await pg.locator('body').innerText(); return s.split('\n').filter(l=>/(A payment above|A change to|A change .*waiting|limits is waiting|is waiting$)/i.test(l) && l.length<90); };
-const p = t.kp; await p.bringToFront(); await p.goto('https://app.local-test.invalid/uc/account'); await p.waitForTimeout(7000);
-if (!(await read(p)).length) { await p.getByRole('button',{name:'Close this page'}).click().catch(()=>0); await p.waitForTimeout(3000); await p.getByRole('button',{name:'Your account'}).first().click().catch(e=>print('open failed')); await p.waitForTimeout(5000); }
-print('phone', await read(p));
-const l = await open('laptop'); await l.page.goto('https://app.local-test.invalid/uc/account'); await l.page.waitForTimeout(7000);
-if (!(await read(l.page)).length) { await l.page.getByText('Your account',{exact:true}).first().click().catch(()=>0); await l.page.waitForTimeout(5000); }
-print('laptop', await read(l.page)); await l.snap('after-two');
+const l = await open('laptop'); const p = l.page;
+await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(7000);
+await p.getByRole('button',{name:/^Test an idea/}).first().click().catch(e=>print('no card')); await p.waitForTimeout(6000);
+print(p.url().replace(/^https:\/\/[^/]+/,''));
+print((await p.locator('body').innerText()).slice(0,900));
+print(await p.locator('button:visible:not([inert] button)').allInnerTexts().then(a=>a.filter(Boolean)));
+print(await p.locator('input:visible:not([inert] input), textarea:visible:not([inert] textarea)').evaluateAll(es => es.map(e => [e.tagName, e.getAttribute('aria-label'), e.placeholder, e.labels?.[0]?.innerText])));
