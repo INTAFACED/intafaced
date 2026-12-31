@@ -255,9 +255,9 @@ describe('a payment that savings help with', () => {
       have: { before: '505', after: '455' },
       saved: { out: '245', cash: '200', earning: '255' },
     });
-    // 505 are there, 100 of them spoken for: this one goes first.
-    expect(await reviewed(withSavings(there, { wallet: { free: '105' }, fresh: more }), draft({ amount: '480' }))).toMatchObject({
-      have: { before: '605', after: '125' },
+    // 605 are there, 100 of them spoken for. This one needs some of that, and goes first.
+    expect(await reviewed(withSavings(there, { wallet: { free: '105' }, fresh: more }), draft({ amount: '550' }))).toMatchObject({
+      have: { before: '605', after: '55' },
     });
     expect(await withSavings(there, { fresh: on('5', { spokenFor: null }) }).pay.review(draft())).toMatchObject({
       refused: 'next.savings_unread',
