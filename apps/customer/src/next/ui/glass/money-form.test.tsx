@@ -4,6 +4,9 @@ import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import { add, cmp, isDec } from '../../base/dec.ts';
+import { activityOf, rowsOf } from '../../live/money/activity.ts';
+import { hash, none, passed, price } from '../../live/money/month.testkit.ts';
+import { movedOf, namedIn } from '../../live/money/moved.ts';
 import type { Known, Live, Plug, Who } from '../../plug.ts';
 import type { Activity, Gap, Line, Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move, Place, Statement, Way } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -536,4 +539,69 @@ test('the shares of all the money add up to 100.0%, and what isn’t counted has
   } finally {
     act(() => root.unmount());
   }
+});
+
+// Catches: what went to Anna standing under "You and Ann", and everything of May under somebody called May.
+test.each(['Ann', 'May'])('whoever sends to %s sees what went between the two of them, and nothing of anybody else', async (name) => {
+  const [hers, another] = ['0xAAAAaaaaAAAAaaaaAAAAaaaaAAAAaaaaAAAAaaaa', '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'],
+    may = new Date(new Date().getFullYear() - 1, 4, 12).getTime(),
+    names = new Map([
+      [hers.toLowerCase(), name],
+      [another, 'Anna'],
+    ]),
+    rows = rowsOf(
+      namedIn(
+        movedOf({
+          ...none,
+          passed: [
+            passed('out', 'USDC', '30', 2, hash('d'), { with: hers.toLowerCase() }),
+            passed('out', 'USDC', '45', 2, hash('e'), { with: another, at: may }),
+          ],
+        }),
+        names,
+      ),
+      price,
+    ),
+    plug = partial<Plug>({
+      who: signedIn,
+      holdings: live([]),
+      markets: live([]),
+      account: live({}) as never,
+      money: partial<Money>({
+        ways: live([]),
+        places: live([]),
+        moves: live([]),
+        gaps: live([]),
+        people: live([{ address: hers.toLowerCase(), name, times: 1 }] as never),
+        activity: (ask = {}) => Object.assign(live(activityOf(rows, ask, 100, [], Date.now())), { older: async () => false }),
+      }),
+    }),
+    box = document.createElement('div'),
+    root = createRoot(box);
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug })}>
+        <Form
+          t={{
+            mode: 'send',
+            from: 'wallet',
+            to: 'trading',
+            text: '',
+            asset: 'USDC',
+            note: '',
+            pay: 'wallet',
+            outside: true,
+            who: { address: hers, name },
+          }}
+          set={() => {}}
+        />
+      </HouseIs.Provider>,
+    ),
+  );
+  const said = box.querySelector('.m-past')?.textContent;
+  expect(said).toContain(`You and ${name}`);
+  expect(said).toContain('$30.00');
+  expect(said).not.toContain('Anna');
+  expect(said).not.toContain('$45.00');
+  act(() => root.unmount());
 });

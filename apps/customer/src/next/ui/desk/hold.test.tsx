@@ -179,7 +179,7 @@ test('a send says where it is, and Escape is always answered', async () => {
   expect(document.querySelector('dialog')).toBeNull();
   expect(tell).toHaveBeenCalledWith('Stopped. Nothing was sent.', true);
   // What was typed for it is still unsent, so the desk hears of it.
-  expect(refused.mock.calls).toEqual([[sent[0]]]);
+  expect(refused.mock.calls).toEqual([[sent[0], 'one']]);
 
   answers = (_, underway) => {
     underway!.left();
@@ -209,7 +209,7 @@ test('a no of the exchange is told to the desk, and a yes isn’t told as a no',
   await act(async () => root.render(<Desk />));
   answers = async () => ({ result: 'refused', code: 'TEST.no', words: 'TEST no' });
   await press();
-  expect(refused.mock.calls).toEqual([[sent[1]]]);
+  expect(refused.mock.calls).toEqual([[sent[1], 'one']]);
 });
 
 // Catches: what became of an earlier order used up by a press that was let go early, before anybody could read it.
