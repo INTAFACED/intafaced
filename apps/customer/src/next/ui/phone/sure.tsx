@@ -1,6 +1,6 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
 import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
-import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, reviewStop, targetOf } from '../../base/exits.ts';
+import { STOP_SAYS, reviewLine, aheadAt, endsAt, exitsOf, sinceAt, reviewStop, targetOf } from '../../base/exits.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays, worthName } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
@@ -164,7 +164,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           <small>{state === 'read' ? `${none ? 'Not set yet. ' : ''}Look once, then hold to send` : SAYS[state]}</small>
         </span>
       </div>
-      {no ? <p className="lead warn">{plain(no)}</p> : <p className="lead">{r && !old ? plain(r.words) : waits}</p>}
+      {no ? <p className="lead warn">{plain(no)}</p> : <p className="lead">{r && !old ? plain(reviewLine(r)) : waits}</p>}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
           {x}

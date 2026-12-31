@@ -3,9 +3,15 @@
  * now to there: that is what somebody can still lose or win, and it stays the same figure when a part closes. What the trade made before is another
  * figure, and `sinceAt` says it under its own name. A trade that isn't open yet begins now, so there both are one.
  */
-import type { Dec, Draft, Exit, Preview } from '../plug.ts';
+import type { Dec, Draft, Exit, Preview, Reviewed } from '../plug.ts';
 import { round, sub } from './dec.ts';
 import { stopCap, stopNoun, type ExitSide } from './stop-words.ts';
+
+/** Keep the full terms in text-only reviews. Replace only the exact paragraph already shown in the price rows. */
+export function reviewLine({ words, preview }: Pick<Reviewed, 'words' | 'preview'>): string {
+  const summary = preview.riskSummary;
+  return summary?.full ? words.replace(summary.full, () => summary.brief) : words;
+}
 
 export const atExit = (e: Exit | null | undefined): Dec | null => e?.ahead ?? e?.rest ?? e?.result ?? null;
 export const atStop = (v: Preview | null | undefined): Dec | null => v?.aheadIfStop ?? entryAt(v, 'stop');
@@ -110,7 +116,7 @@ export const STOP_SAYS = {
     `${what === 'stop' ? (side ? stopCap(side) : 'Stop loss') : 'Target'} at ${price}, estimated from now`,
   since: 'From your entry',
   limit: (price: string): string => `At the entry limit of ${price}`,
-  opened: (price: string): string => `If you get in at ${price}`,
+  opened: (price: string): string => `At entry ${price}`,
   reach: ({ forced, whole }: NonNullable<Preview['stopReach']>, price: string, side?: ExitSide | null): string =>
     forced
       ? `At worst, ${whole ? 'the whole trade ' : ''}closed by the exchange near ${price}`
