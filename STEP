@@ -1,4 +1,4 @@
-const p = t.page; 
-await p.mouse.click(390*1064/1170, 987/3).catch(()=>{}); await p.waitForTimeout(800);
+t = await home('phone'); const p = t.page; 
 await t.go('/'); await p.waitForTimeout(1500); await t.snap('p2');
+await p.getByRole('button',{name:/BTC Long/}).first().click(); await p.waitForTimeout(1500); await t.snap('p3');
 return {size:p.viewportSize(), press:(await kit.pressable(p)).slice(0,1500)};
