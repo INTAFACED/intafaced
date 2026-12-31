@@ -1,0 +1,3 @@
+await t.go('/money');
+await t.snap('money');
+print((await kit.pressable(page)).slice?.(0,3000) ?? '');
