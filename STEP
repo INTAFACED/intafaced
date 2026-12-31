@@ -1,21 +1,7 @@
-const cp = await import('node:child_process'); const fs = await import('node:fs');
-fs.writeFileSync('/tmp/wire.mjs', `import https from 'node:https';
-globalThis.fetch = (u, o={}) => new Promise((ok, no) => { const url = new URL(u);
-  const req = https.request({ host:'127.0.0.1', port:43011, servername:url.hostname, rejectUnauthorized:false, method:o.method||'GET', path:url.pathname+url.search,
-    headers:{ ...Object.fromEntries(new Headers(o.headers||{})), host:url.hostname, origin:url.origin } , signal:o.signal}, (res) => { const c=[]; res.on('data',d=>c.push(d)); res.on('end',()=>ok(new Response([204,304].includes(res.statusCode)?null:Buffer.concat(c), {status:res.statusCode, headers:{'content-type':res.headers['content-type']||''}}))); });
-  req.on('error',no); if (o.body) req.write(o.body); req.end(); });
-`);
-globalThis.startAi = async (file) => {
-  const proc = cp.spawn(process.execPath, ['--import','/tmp/wire.mjs',file], {stdio:['pipe','pipe','pipe']});
-  let buf=''; const waiting=new Map(); let id=0;
-  proc.stdout.on('data',d=>{buf+=d; let i; while((i=buf.indexOf('\n'))>=0){const l=buf.slice(0,i); buf=buf.slice(i+1); try{const m=JSON.parse(l); waiting.get(m.id)?.(m)}catch{}}});
-  const rpc = (method, params={}) => new Promise((res)=>{const n=++id; waiting.set(n,res); proc.stdin.write(JSON.stringify({jsonrpc:'2.0',id:n,method,params})+'\n'); setTimeout(()=>res({timeout:true}),60000)});
-  await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'tester',version:'1'}});
-  proc.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
-  return (name, args={}) => rpc('tools/call',{name,arguments:args}).then(m=>m.result?.content?.[0]?.text ?? JSON.stringify(m));
-};
-globalThis.one = await startAi('/tmp/assistant.mjs');
-const a = await one('access');
-await new Promise(r=>setTimeout(r,4000)); await t.draws(60);
-await t.snap('words3');
-return a.slice(0,700)+'\n'+(await page.locator('body').innerText()).slice(0,1200)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,900)
+await page.getByRole('button',{name:'24 hours'}).click();
+await page.getByRole('button',{name:/They match/}).click();
+await t.draws(60); await new Promise(r=>setTimeout(r,3000));
+const r = await one('test',{market:'BTC',interval:'1h',days:90,rule:'ema_cross',fast:5,slow:13,money:'500',order:'100',stopPercent:'2'});
+await new Promise(r=>setTimeout(r,8000)); await t.draws(60);
+await t.snap('idea');
+return r.slice(0,1500)+'\n'+(await page.locator('body').innerText()).slice(0,2000)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,900)
