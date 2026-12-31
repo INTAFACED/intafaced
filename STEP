@@ -1,1 +1,1 @@
-return (await page.locator('body').innerText()).slice(0,4000)
+await page.getByText('Spending', {exact:true}).first().click(); await page.waitForTimeout(2000); await t.snap('spending'); return (await page.locator('body').innerText()).slice(0,2500) + '\n----\n' + JSON.stringify(await kit.pressable(page)).slice(0,2000)
