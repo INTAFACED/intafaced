@@ -1,3 +1,3 @@
-globalThis.b=await kit.another(); print('second here');
-await page.getByRole('button',{name:'Connect a group'}).click(); await kit.wait(2000);
-print(await page.locator('body').innerText().then(s=>s.slice(60,1800))); print(await kit.pressable(page));
+await page.getByRole('button',{name:'Add the bot'}).click(); await kit.wait(2000);
+print(await kit.pressable(page)); await t.snap('town');
+const l=await page.getByRole('link',{name:'See what they see'}).getAttribute('href').catch(()=>null); globalThis.link=l; print(l);
