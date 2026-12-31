@@ -1,1 +1,5 @@
-return {url: t.page?.url?.() , keys: Object.keys(t).slice(0,40), vp: page.viewportSize()};
+const ph = await home('phone'); const p = ph.page;
+await p.waitForTimeout(1000);
+const r = await ph.long('BTC', 1000, { send: false });
+await ph.snap('phone-ticket-review');
+return {vp: p.viewportSize(), url:p.url(), r: String(r).slice(0,900)};
