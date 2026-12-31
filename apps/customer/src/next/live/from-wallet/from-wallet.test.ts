@@ -1885,21 +1885,29 @@ describe('an order whose owner signs out before its last step', () => {
     expect(back.pay).not.toHaveBeenCalled();
   });
   // Catches: "nothing was sent" to whoever goes on with an order of which something went out before.
-  it('says only that nothing more was sent when it can’t go on', async () => {
+  it('says only that this page sent nothing more when it can’t go on', async () => {
     const { b, r, back } = await leaves(weekly);
     // The service names another order account than the wallet's own.
     Object.assign(b.came, { account: THEIRS });
     back.mine.set({ ...EXAMPLES.wallet.empty, ...b.came });
     const no = await back.it.act(r.id, 'go on');
-    expect(no).toMatchObject({ words: expect.stringMatching(/othing more was sent/) });
+    expect(no).toMatchObject({ words: expect.stringContaining('This page sent nothing more.') });
     expect(no).not.toHaveProperty('words', expect.stringMatching(/othing was sent/));
   });
   // Catches: one that is lost for good because its owner turned the wallet down when they went on with it.
   it('stays when the wallet is turned down, and can be gone on with again', async () => {
     const { b, r, back, card } = await leaves(weekly);
     const real = back.pay.getMockImplementation()!;
-    back.pay.mockImplementationOnce(async () => ({ is: 'no', refused: 'next.wallet_rejected', words: 'You turned it down.' }));
-    expect(await back.it.act(r.id, 'go on')).toMatchObject({ refused: 'next.wallet_rejected' });
+    back.pay.mockImplementationOnce(async () => ({
+      is: 'no',
+      refused: 'next.wallet_rejected',
+      words: 'You turned it down. Nothing was sent.',
+    }));
+    // Something of it had gone out before they signed out.
+    expect(await back.it.act(r.id, 'go on')).toMatchObject({
+      refused: 'next.wallet_rejected',
+      words: 'You turned it down. This page sent nothing more.',
+    });
     expect(card()).toMatchObject([{ state: 'half way', may: ['go on', 'drop'] }]);
     back.pay.mockImplementation(real);
     expect(await back.it.act(card()[0]!.id, 'go on')).toEqual({ ok: true });
@@ -1911,7 +1919,7 @@ describe('an order whose owner signs out before its last step', () => {
     back.sign.mockImplementationOnce(async () => ({ status: 'rejected' }));
     expect(await back.it.act(r.id, 'go on')).toMatchObject({
       refused: 'next.wallet_rejected',
-      words: 'You turned it down in your wallet. Nothing more was ordered.',
+      words: 'You turned it down in your wallet. This page ordered nothing more.',
     });
   });
   // Catches: a swap from an hour ago that goes out at a price which nobody has seen.
@@ -2228,7 +2236,7 @@ describe('a transaction that never arrives', () => {
     expect(numbers[0]).toBe(numbers[1]);
   });
   // Catches: "Nothing was sent" after a permission went out and its fee was paid.
-  it('says that nothing more was sent once something was', async () => {
+  it('says that this page sent nothing more once something was', async () => {
     const no = { is: 'no', refused: 'next.wallet_rejected', words: 'You turned it down in your wallet. Nothing left.' } as const;
     for (const before of [0, 1]) {
       localStorage.clear();
@@ -2237,7 +2245,7 @@ describe('a transaction that never arrives', () => {
         real = s.pay.getMockImplementation()!;
       s.pay.mockImplementation(async (...tx) => (s.pay.mock.calls.length > before ? no : real(...tx)));
       expect(await s.it.send(r, [])).toMatchObject({
-        words: `You turned it down in your wallet. Nothing ${before ? 'more ' : ''}was sent.`,
+        words: `You turned it down in your wallet. ${before ? 'This page sent nothing more' : 'Nothing was sent'}.`,
       });
     }
   });
@@ -2316,7 +2324,7 @@ describe('a transaction that goes in while it is looked for', () => {
   };
   const MOMENTS = Array.from({ length: 30 }, (_, i) => i + 1);
 
-  // Catches: "nothing was ordered here", "Nothing more was sent" or "Nothing was sent" about what has just gone in, and a card that is gone with it.
+  // Catches: "nothing was ordered here", "This page sent nothing more" or "Nothing was sent" about what has just gone in, and a card that is gone with it.
   it.each([
     ['the order', desk.contracts.accounts, false],
     ['the order, put away elsewhere', desk.contracts.accounts, true],

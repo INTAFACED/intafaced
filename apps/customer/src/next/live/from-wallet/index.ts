@@ -215,7 +215,7 @@ export interface FromWalletDeps {
   readonly wait?: (ms: number) => Promise<void>;
 }
 const no = (refused: string, words: string): Refused => ({ refused, words });
-const OTHER = no('next.other_account', 'Another account or wallet is open now. Nothing more was sent.');
+const OTHER = no('next.other_account', 'Another account or wallet is open now. This page sent nothing more.');
 const GONE = no('next.gone', 'This isn’t here any more.');
 const NOT_THERE = no(
   'next.desk_differs',
@@ -306,8 +306,15 @@ const FIGURE_MOVED = no(
 const REFUSED =
   'It went to nobody, and your money is still in your wallet. You did sign it, though. To be certain that nobody can use it before its time is over, rule it out.';
 const RULED_OUT = 'It can’t trade any more, whoever has it.';
-/** What came before this one went out and cost its fee, so of this one alone it is true that nothing was sent. */
-const nothingMore = (why: Refused): Refused => no(why.refused, why.words.replace(/\b(N|n)othing was sent\b/, '$1othing more was sent'));
+/** Something of it went out before, and another tab may be at it too. So it says only what this page can know: what it did itself since. */
+const nothingMore = (why: Refused): Refused =>
+  no(
+    why.refused,
+    why.words.replace(
+      /\b(N|n)othing was (sent|ordered)( here)?\b/,
+      (_, n: string, what: string) => `${n === 'N' ? 'T' : 't'}his page ${what} nothing more`,
+    ),
+  );
 const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
 const refuse = (x: Refused, item?: string): WalletOutcome => ({
   result: 'refused',
@@ -1309,7 +1316,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       keeps({ done: true });
       return { is: 'done', block };
     };
-    const unread = no('next.unread', 'The network can’t be read right now. Nothing more was sent. Try again in a moment.');
+    const unread = no('next.unread', 'The network can’t be read right now. This page sent nothing more. Try again in a moment.');
     if (now.hash === null && now.nonce === null && now.placed) {
       // Its permission stays as it is once the order is there, so only the order itself tells that it is.
       const there = await isPlaced(node, now.placed);
@@ -1342,7 +1349,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (over) return over === PUT_AWAY || over === JUST_CAME ? stops(over) : { is: 'no', why: over };
       if (!right) {
         const said = await stops(
-          no('next.order_old', 'Something in your wallet changed since you looked. Nothing more was sent. Review it again.'),
+          no('next.order_old', 'Something in your wallet changed since you looked. This page sent nothing more. Review it again.'),
         );
         if (said.is === 'no') keeps({ nonce: null });
         return said;
@@ -1565,7 +1572,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
             void putsAway(wallet, g.id);
           }
           if (why === JUST_CAME) again();
-          return refuse(g.steps.some((x) => x.done) ? nothingMore(why) : why, out ? g.id : undefined);
+          return refuse(g.resumed || g.steps.some((x) => x.done) ? nothingMore(why) : why, out ? g.id : undefined);
         }
       }
       if (!g.order) {
@@ -1660,11 +1667,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       const signature = await signed(s.order.typed, s.desk.chainId);
       if (typeof signature !== 'string')
         // Whether the one from before is there isn't asked yet, so only this try is spoken of.
-        return refuse(
-          instead === undefined
-            ? signature
-            : no(signature.refused, signature.words.replace('Nothing was ordered.', 'Nothing more was ordered.')),
-        );
+        return refuse(instead === undefined ? signature : nothingMore(signature));
       const over = changed(s) ? OTHER : halted();
       if (over) return refuse(over);
       order = { body: s.order.body, signature };
@@ -1906,7 +1909,9 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const s = sealed.get(x);
     if (!s || changed(r)) return OTHER;
     const o = await go(x, s, { agreed: [], instead: b.id, earlier: b.before });
-    return o.result === 'refused' ? no(o.code, o.words) : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };
+    return o.result === 'refused'
+      ? nothingMore(no(o.code, o.words))
+      : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };
   }
   const allow = (to: 'needed' | 'nothing') =>
     alone<{ ok: true } | Refused>(
