@@ -6,7 +6,7 @@ import type { Known } from '../../plug';
 import type { Place, Way } from '../../plug/money';
 import type { PayNow } from '../../plug/pay';
 import type { DueBill, PaydayPlan } from '../../plug/payday';
-import type { Have } from '../money/have';
+import type { Have, Network } from '../money/have';
 import type { Around } from '../risk/dangers';
 import { ownOf } from '../risk/own.testkit';
 import type { Own } from '../risk/walk';
@@ -131,11 +131,21 @@ describe('what can be paid with now', () => {
     const places = [place('wallet', '300')];
     const holdings = [coin('USDC', '100', { value: '100' }), coin('USDT', '200', { value: '200' })];
     expect(pocketsOf({ places, holdings }, pays('100'), null, true)).toMatchObject({ now: '100', elsewhere: '200' });
-    const dollars = [
-      { chainId: 1, asset: 'USDC', value: '100' },
-      { chainId: 2, asset: 'USDC', value: '200' },
-    ];
-    const far = { places, holdings: [coin('USDC', '300', { value: '300' })], dollars };
+    const on = (chainId: number, amount: string, gas = '1'): Network => ({
+      chainId,
+      name: `${chainId}`,
+      unread: [],
+      gas: 'ETH',
+      coins: {
+        at: 1,
+        value: [
+          { asset: 'USDC', amount, sure: true },
+          { asset: 'USDC', amount: '7', sure: false },
+          { asset: 'ETH', amount: gas, sure: true },
+        ],
+      },
+    });
+    const far = { places, holdings: [coin('USDC', '300', { value: '300' })], networks: [on(1, '100'), on(2, '200'), on(4, '50', '0')] };
     expect(pocketsOf(far, pays('20'), null, true)).toMatchObject({ now: '20', elsewhere: '200' });
     expect(pocketsOf(far, pays('100', 3), null, true)).toMatchObject({ now: '0', elsewhere: '300' });
     // where nobody is paid by name, all of it can still be sent

@@ -129,18 +129,6 @@ describe('everything a person has', () => {
     expect(says(spent('80', '30', [{ id: 'bill:x', for: 'bills', coin: coin('USDC', '50') }]))).toEqual([['Set aside for a bill', '50']]);
   });
 
-  it('knows on which network each dollar of the wallet can move', () => {
-    const wallet = [
-      network('Arbitrum', read([coin('USDC', '50.5'), coin('USDT', '7'), coin('USDC', '9', false), coin('ETH', '0.1')])),
-      network('Base', read([coin('USDC', '30')]), { chainId: 2 }),
-    ];
-    const price = (asset: string) => (asset === 'USDT' ? '1' : (PRICES[asset] ?? null));
-    expect(haveOf(seen({ wallet, price }), NOW).dollars).toEqual([
-      { chainId: 1, asset: 'USDC', value: '50.5' },
-      { chainId: 1, asset: 'USDT', value: '7' },
-    ]);
-  });
-
   // Catches: $852,155.20 over a copy of an account that has $844,395.20 at the exchange, because the person's own wallet was in the sum.
   it('is a copied account alone, to the cent, with what they have themselves beside it', () => {
     const all: Partial<Seen> = {

@@ -3,8 +3,6 @@
  * that trade by themselves, and what is on its way between those. A part that couldn't be read, or a coin without a price, is left out of the total by name (`gaps`), never as a zero.
  */
 import { add, compare, dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
-import { coinName } from '@intafaced/contracts/coin-name';
-import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import { lacks } from '../../base/total';
 import { dayDate } from '../../../shared/time';
 import type { Dec, Draft, Holding, MarketId, Time } from '../../plug';
@@ -116,8 +114,6 @@ export interface Have {
   /** The moves between two places that the new one doesn't show yet, by the id of each. */
   readonly flying: readonly string[];
   readonly copied: boolean;
-  /** The wallet's dollars on each network where they can move: which of them pay is the question of whoever takes a payment. */
-  readonly dollars?: readonly { readonly chainId: number; readonly asset: string; readonly value: Dec }[];
   /**
    * The places behind these gaps had answered and don't now. In the rows, and so in `everything`, stands what they said. The sum to show is the last
    * whole one, of this time.
@@ -185,45 +181,36 @@ function parts(amount: Scaled, of: readonly Kept[], rest: string): StuckPart[] {
  * What a place keeps back, told apart: what the person set aside for a bill or paid with by card, by its own name, and only the rest as its keeper's.
  * Together they stay what is kept back, also in the moment when one of the two answers is newer than the other.
  */
-function setAside(
-  all: readonly Aside[],
-  kept: Stuck,
-  worth: (where: 'spending', coin: Coin) => { readonly value: Scaled | null },
-): [Stuck[], Stuck] {
+function setAside(all: readonly Aside[], kept: Stuck, worth: (coin: Coin) => Scaled | null): Stuck[] {
   let unnamed = dec(kept.amount) ?? ZERO;
-  const due = (one: Aside): number => one.bill?.due ?? Infinity;
-  const told = (why: Aside['for'], says: (first: Aside, many: number) => string): Stuck[] => {
-    const rows = all
-      .filter((one) => one.for === why)
-      .sort((a, b) => (due(a) === due(b) ? 0 : due(a) - due(b)))
-      .flatMap((one) => {
-        const amount = least(worth('spending', one.coin).value ?? ZERO, unnamed);
-        if (amount <= ZERO) return [];
-        unnamed = sub(unnamed, amount);
-        return [{ one, amount }];
-      });
-    const first = rows[0]?.one;
-    if (!first) return [];
-    return [
-      {
-        why,
-        words: says(first, rows.length),
-        amount: str(sumOf(rows.map(({ amount }) => amount))),
-        until: null,
-        ...(first.bill ? { bill: first.bill } : {}),
-        ...(why === 'bills' && rows.length > 1
-          ? { parts: rows.map(({ one, amount }) => ({ id: one.id, words: billWords(one), market: null, amount: str(amount), free: null })) }
-          : {}),
-      },
-    ];
-  };
-  const rows = [
-    ...told('bills', (first, many) => `Set aside for ${many > 1 ? `${many} bills` : billWords(first)}`),
-    ...told('card', () => 'Held for card purchases'),
-  ];
-  return [rows, { ...kept, amount: str(unnamed) }];
+  const words = ({ bill }: Aside): string => (bill ? `${bill.name}, due ${dayDate(bill.due)}` : 'a bill');
+  const due = ({ bill }: Aside): number => bill?.due ?? 9e15;
+  const told = (['bills', 'card'] as const).flatMap((why): Stuck[] => {
+    const parts: StuckPart[] = [];
+    const its = all.filter((one) => one.for === why).sort((a, b) => due(a) - due(b));
+    for (const one of its) {
+      const amount = least(worth(one.coin) ?? ZERO, unnamed);
+      if (amount <= ZERO) continue;
+      unnamed = sub(unnamed, amount);
+      parts.push({ id: one.id, words: words(one), market: null, amount: str(amount), free: null });
+    }
+    const [first, second] = parts;
+    const bill = its.find(({ id }) => id === first?.id)?.bill;
+    return first
+      ? [
+          {
+            why,
+            words: why === 'card' ? 'Held for card purchases' : `Set aside for ${second ? `${parts.length} bills` : first.words}`,
+            amount: str(sumOf(parts.map(({ amount }) => dec(amount)!))),
+            until: null,
+            ...(bill ? { bill } : {}),
+            ...(why === 'bills' && second ? { parts } : {}),
+          },
+        ]
+      : [];
+  });
+  return [...told, { ...kept, amount: str(unnamed) }];
 }
-const billWords = ({ bill }: Aside): string => (bill ? `${bill.name}, due ${dayDate(bill.due)}` : 'a bill');
 
 export function haveOf(seen: Seen, now: number): Have {
   const gaps: Gap[] = [];
@@ -405,16 +392,6 @@ export function haveOf(seen: Seen, now: number): Have {
         ]
       : [];
   });
-  const dollars = read
-    .filter((one) => !dry.some(({ lacks }) => lacks?.chainId === one.chainId))
-    .flatMap(({ chainId, coins }) =>
-      (has(coins) ? coins.value : []).flatMap((coin) => {
-        const { value } = worth('wallet', coin);
-        return coin.sure && value !== null && PAR_ASSETS.has(coinName(coin.asset))
-          ? [{ chainId, asset: coinName(coin.asset), value: str(value) }]
-          : [];
-      }),
-    );
   const stays = sumOf(dry.map((one) => dec(one.amount) ?? ZERO));
   const ages = read.flatMap((one) => (has(one.coins) ? [one.coins.at] : []));
   // a network that answers for itself and not for a coin on it says nothing about that coin: what was read is then no empty wallet
@@ -442,8 +419,15 @@ export function haveOf(seen: Seen, now: number): Have {
         : leaves === null
           ? { why: 'check', words: UNSAID, amount: str(value), until: null }
           : { why: 'other', words: `${own.label} keeps it back`, amount: str(sub(value, leaves)), until: null };
-      const [theirs, rest] = stuck.why === 'other' && !own.stays ? setAside(own.aside ?? [], stuck, worth) : [[], stuck];
-      place('spending', own.label, null, value, [...theirs, rest], late ? 'old' : 'known', at);
+      place(
+        'spending',
+        own.label,
+        null,
+        value,
+        stuck.why === 'other' && !own.stays ? setAside(own.aside ?? [], stuck, (coin) => worth('spending', coin).value) : [stuck],
+        late ? 'old' : 'known',
+        at,
+      );
     } else {
       if (seen.spending.missing === 'unread') gap('spending', 'spending', 'Spending couldn’t be read');
       place('spending', '', null, ZERO, [], 'unknown', now);
@@ -531,5 +515,5 @@ export function haveOf(seen: Seen, now: number): Have {
   const sum = sumOf(counted.flatMap((one) => dec(one.value) ?? []));
   // "$0.00" beside a place that nobody could read looks like money that is gone
   const nobody = from.every((one) => one.read === 'unknown') || (sum === ZERO && from.some((one) => one.read === 'unknown'));
-  return { holdings, places, gaps, dollars, flying: seen.between.flying ?? [], copied, everything: incomplete || nobody ? null : str(sum) };
+  return { holdings, places, gaps, flying: seen.between.flying ?? [], copied, everything: incomplete || nobody ? null : str(sum) };
 }
