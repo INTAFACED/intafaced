@@ -1,2 +1,2 @@
-await page.keyboard.press('Escape'); await page.getByText('Everything you can do').last().click(); await page.waitForTimeout(3000);
-const s = await page.locator('body').innerText(); await t.snap('everything'); return { url: page.url(), s: s.slice(0,3500) };
+await page.getByText('A person, an address or a shop’s bill').click(); await page.waitForTimeout(6000);
+const s = await page.locator('body').innerText(); await t.snap('pay-room'); return { url: page.url(), s: s.slice(0,3500) };
