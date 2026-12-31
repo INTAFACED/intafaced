@@ -9,6 +9,7 @@ export interface PastPay {
 }
 
 export interface DueBill {
+  releaseFrozen?: boolean | undefined;
   id: string;
   name: string;
   amount: Dec;
@@ -18,13 +19,21 @@ export interface DueBill {
   /** The money is there, and only today's allowance keeps it waiting. */
   why?: 'day' | undefined;
 }
+export type PaydayReply = boolean | 'day' | 'frozen' | 'locked' | 'unread' | 'duplicate' | 'releasing' | 'controls' | { paid: string };
 export type PaydayEdit =
   | { kind: 'rule'; weekday: 'friday'; earnings: 'fixed' | 'share' | 'paused'; cap: Dec }
   | { kind: 'bill'; action: 'reserve' | 'cancel'; id: string; name: string; amount: Dec; dueAt: string };
 export interface PaydayPlan {
   readonly weekly?: boolean | undefined;
   readonly rule: null | { weekday: string; cap: Dec; earnings?: string | undefined; nextRunAt: string; rewardedHigh?: Dec | undefined };
-  readonly moves: readonly { moveKey: string; owner: string | null; amount: Dec; source: string; status: string; venueNonce: string | null }[];
+  readonly moves: readonly {
+    moveKey: string;
+    owner: string | null;
+    amount: Dec;
+    source: string;
+    status: string;
+    venueNonce: string | null;
+  }[];
   readonly bills?: readonly DueBill[] | undefined;
 }
 export interface PaydayGuard {

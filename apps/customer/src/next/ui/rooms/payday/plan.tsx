@@ -30,6 +30,9 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
   const [ask, review] = useState<PaydayEdit | null>(null);
   const [busy, wait] = useState(false);
   const [status, tell] = useState('');
+  const [stopping, stop] = useState<string | null>(null);
+  const currentBill = plan.bills?.find((b) => b.id === stopping);
+  const updated = currentBill && (currentBill.stage === 'cancelled' || currentBill.stage === 'cancelling' || currentBill.stage === 'paid');
   const saving = useRef(false);
   const pending = plan.moves.find((m) => m.status === 'prepared' && m.source === 'rule');
   const { rule } = plan;
@@ -58,7 +61,40 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
       return;
     }
     review(null);
-    tell('Saved. Checking the bank for the latest amounts.');
+    if (change.kind === 'bill' && change.action === 'cancel') stop(change.id);
+    if (typeof saved === 'object') {
+      tell('Already paid to the simulated biller. The payment can’t be cancelled. Receipt · ' + saved.paid);
+      return;
+    }
+    if (saved === 'frozen') {
+      tell(FROZEN_BILL);
+      return;
+    }
+    if (saved === 'locked' || saved === 'unread') {
+      tell(
+        saved === 'locked'
+          ? 'The bank’s security lock is on. This bill hasn’t been cancelled. Try again when the lock lifts.'
+          : 'The bank couldn’t read the security lock. This bill hasn’t been cancelled. Try again when the bank is back.',
+      );
+      return;
+    }
+    if (saved === 'duplicate') {
+      tell('A bill with this name and date is already on your list. Check it before setting aside more.');
+      return;
+    }
+    if (saved === 'controls') {
+      tell('This bill is above your extra-checks allowance. Review your limits before trying again.');
+      return;
+    }
+    if (saved === 'releasing') {
+      tell('Cancellation requested. Check Spending again when the bank confirms the release.');
+      return;
+    }
+    tell(
+      change.kind === 'bill' && change.action === 'cancel'
+        ? 'Cancelled. Checking Spending.'
+        : 'Saved. Checking the bank for the latest amounts.',
+    );
     if (change.kind === 'bill' && change.action === 'reserve') {
       label('');
       setAmount('');
@@ -66,6 +102,7 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
     }
   }
   const start = (change: PaydayEdit) => {
+    stop(null);
     tell('');
     review(change);
   };
@@ -142,8 +179,8 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
       ) : null}
       <h3>Bills in Spending</h3>
       <p>
-        We set aside the full amount as soon as it’s available. Only the simulated biller can receive it, at midnight UTC on the due date or
-        once the bank is back.
+        We set aside the full amount when it’s available. Only the simulated biller can receive it, on the due date (UTC). If the day passes
+        unpaid, the money goes back to Spending.
       </p>
       {plan.bills?.map((b) => (
         <div className="pd-line" key={b.id}>
@@ -225,14 +262,18 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
           </div>
         </div>
       ) : null}
-      <p role="status">{status}</p>
+      <p role="status">{updated ? billWords(currentBill) : status}</p>
     </section>
   );
 }
 
+const FROZEN_BILL = 'This bill won’t be paid. The money stays set aside until you unfreeze.';
 export function billWords(b: DueBill, now = Date.now()): string {
   const due = Date.parse(b.dueAt) <= now;
   if (b.stage === 'paid' && b.receipt) return 'Paid to simulated biller · ' + b.receipt;
+  if (b.stage === 'cancelling' && b.releaseFrozen) return FROZEN_BILL;
+  if (b.stage !== 'paid' && b.stage !== 'cancelled' && Date.parse(b.dueAt) + 86_400_000 <= now)
+    return 'The payment window has closed. Checking the final receipt or release with the bank.';
   if (b.stage === 'reserved')
     return due
       ? 'Reserved in Spending · due now. Waiting for the bank receipt.'
@@ -241,9 +282,9 @@ export function billWords(b: DueBill, now = Date.now()): string {
     return 'Today’s limit for leaving Spending is used up. We set it aside tomorrow. Keep it free until then.';
   if (b.stage === 'waiting')
     return due
-      ? 'Past due. No reserve confirmed. Check free Spending. The bank will retry automatically.'
+      ? 'Past due. No reserve confirmed. Check free Spending. The bank will retry automatically until midnight UTC.'
       : 'Waiting for the full amount. Keep it free in Spending.';
-  if (b.stage === 'cancelled') return 'Cancelled';
+  if (b.stage === 'cancelled') return 'Cancelled · any reserve released';
   if (b.stage === 'cancelling') return 'Checking the release';
   return due ? 'Payment unconfirmed. The bank is checking. Don’t send a second payment.' : 'Checking the reserve with the bank.';
 }

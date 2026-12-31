@@ -47,6 +47,7 @@ export const ruleView = z.object({
 });
 
 const datedBill = z.object({
+  releaseFrozen: z.boolean().optional(),
   id: z.string(),
   name: z.string(),
   amount: z.string(),
