@@ -1,7 +1,4 @@
-const know = page.getByRole('button', { name: 'I know that is too little to go by' });
-await know.click(); await page.waitForTimeout(800);
-for (const [name, v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','100'],['Stop after losing in all','200']]) await page.getByRole('textbox', { name }).fill(v);
-await page.waitForTimeout(3000);
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click(); await page.waitForTimeout(45000);
+await page.getByRole('button', { name: 'I know that is too little to go by' }).click(); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'Let it trade', exact: true }).click(); await page.waitForTimeout(50000);
 await t.snap('idea5');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700));
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600));
