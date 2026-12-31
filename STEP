@@ -1,10 +1,5 @@
 globalThis.P = print;
 {
-const f = F1.page; const key = K ?? (await say(f,3000)).match(/0x[0-9a-fA-F]{40}/)?.[0]; P('key', !!key);
-P('named', await tx(X[0],'setOwner',[S1, V.viem.getAddress(key)])); await f.waitForTimeout(66000); P('named after the wait', await tx(X[0],'setOwner',[S1, V.viem.getAddress(key)]));
-await openKept(f); const said = await say(f,2500); P('PAGE', said); P('no word that it is theirs', !/Your friends named|Your account can come|Your new main key can/.test(said)); await F1.snap('t3-names-their-key');
-const off = k(f).getByRole('button',{name:'Take it off my list'}); P('the way off', await off.count()); await off.click(); await f.waitForTimeout(1000); P('ASKS', (await say(f,3000)).match(/You get no more warnings[^/]*/)?.[0]); await F1.snap('t4-asks');
-await k(f).getByRole('button',{name:'Yes, take it off my list'}).click(); await f.waitForTimeout(5000); P('AFTER', await say(f,900)); await F1.snap('t5-gone');
-await openKept(f); P('AGAIN', await say(f,500));
+await mine(O.page); P("NOW", await say(O.page,330), "inside", await usd(safe), "wallet", await usd(O.address));
 
 }
