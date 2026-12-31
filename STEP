@@ -1,4 +1,8 @@
-await page.getByRole('button',{name:'Take off target 3'}).click(); await page.waitForTimeout(500);
-await page.getByRole('button',{name:'Review exits'}).click(); await page.waitForTimeout(2000); await t.snap('a8');
-const txt = (await page.locator('body').innerText()); const i = txt.indexOf('Review ·');
-return txt.slice(i, i+500);
+await page.getByRole('button',{name:/^Set BTC/}).click(); await page.waitForTimeout(5000);
+const off = await t.book();
+await page.getByRole('button',{name:/^Done/}).click({timeout:3000}).catch(()=>{}); await page.waitForTimeout(500);
+await page.getByRole('button',{name:/Edit exits/}).click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'+ Another target'}).click(); await page.waitForTimeout(800);
+await t.snap('a9');
+const vals = await page.evaluate(()=>[...document.querySelectorAll('input[type=text]')].map(e=>e.value).filter(Boolean));
+return {off, vals};
