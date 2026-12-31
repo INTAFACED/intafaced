@@ -7,6 +7,7 @@ import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { AsksToPay, AsksToRun, CantStart, type HoldTo } from './ask.tsx';
 import { Connect, Unwanted, type Refused } from './connect.tsx';
+import { Example } from './first.tsx';
 import { Idea, useTests } from './idea.tsx';
 import {
   Accounts,
@@ -46,9 +47,14 @@ const Part = ({ name, children }: { name: string; children: ReactNode }): JSX.El
 export function YourAIPhone(props: ScreenProps<Connector>): JSX.Element {
   const signedIn = useSignedIn(props.plug);
   return signedIn === false ? (
-    <Pane className="ai-main" label="Your AI">
-      <Outside door={props.door} />
-    </Pane>
+    <div className="aip">
+      <Pane className="ai-main" label="Your AI">
+        <Outside door={props.door} />
+      </Pane>
+      <Part name="What you could ask it">
+        <Example phone />
+      </Part>
+    </div>
   ) : (
     <Yours {...props} />
   );
@@ -78,6 +84,9 @@ function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
             <Others room={room} to={to} />
           </Part>
         ) : null}
+        <Part name="What you could ask it">
+          <Example phone />
+        </Part>
       </div>
     );
   return <Job key={job.id} plug={plug} engine={engine} to={to} room={room} inbox={inbox} job={job} refused={refused} />;

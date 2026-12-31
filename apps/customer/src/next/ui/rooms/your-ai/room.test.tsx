@@ -491,6 +491,16 @@ it('says under Before that a start which never traded is over, also when only it
   expect(to).toHaveBeenCalledWith(ID);
 });
 
+/** A hundred days of prices, one every four hours. */
+const prices = partial<ReturnType<Plug['candles']>>({
+    ...still({
+      is: 'known' as const,
+      at: NOW,
+      value: Array.from({ length: 600 }, (_, i) => ({ t: NOW - (600 - i) * 14_400_000, o: 100, h: 109, l: 99, c: 100 + (i % 9), v: 1 })),
+    }),
+    older: async () => false,
+  }),
+  candles = vi.fn<Plug['candles']>(() => prices);
 function connecting() {
   const list = said<{ enabled: boolean; invite?: AssistantInvite; jobs: AssistantJob[] }>({ enabled: true, jobs: [] }),
     save = vi.fn(),
@@ -512,6 +522,7 @@ function connecting() {
       }),
       account: still({ is: 'loading' }),
       markets: still({ is: 'loading' }),
+      candles,
     });
   return {
     list,
@@ -532,6 +543,28 @@ function connecting() {
 }
 const words = (host: HTMLElement) => [...host.querySelectorAll('.ai-words li')].map((one) => one.textContent);
 
+// Catches: a sentence to copy that asks for something else than the rule beside it, and an example that sounds as if somebody had tested it.
+it.each([false, true])('shows somebody new one thing to ask for, on the real prices of the open days alone (phone: %s)', async (phone) => {
+  const one = connecting().room(phone);
+  await one.draw();
+  expect(one.host.querySelectorAll('.ai-days svg')).toHaveLength(1);
+  expect(one.host.querySelector('.ai-days .closed svg')).toBeNull();
+  await one.press('SOL');
+  expect(candles).toHaveBeenLastCalledWith('SOL', '4h');
+  const rule = one.host.querySelector('.ai-rule')?.textContent ?? '',
+    ask = one.host.querySelector('.ai-example q')?.textContent ?? '';
+  for (const [asked, shows] of [
+    ['buy SOL', 'Buys SOL'],
+    ['10-hour average crosses above the 50-hour', 'when the 10 SMA crosses above the 50'],
+    ['when it crosses back or 2% below', 'when it crosses back, or 2% below'],
+    ['$50 a trade', 'Uses $50'],
+    ['with $500', 'of $500'],
+  ] as const) {
+    expect(ask).toContain(asked);
+    expect(rule).toContain(shows);
+  }
+  expect(one.host.querySelector('.ai-example')?.textContent).not.toMatch(/made|lost|\+|%\s*a trade/);
+});
 it('saves a file, gives the line that starts it, and connects only what shows the six words', async () => {
   const { save, decide, done, waits, open } = connecting(),
     laptop = open();
