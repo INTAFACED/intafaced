@@ -28,11 +28,8 @@ const placeOf = (c: z.infer<typeof chat>) => ({ id: String(c.id), title: c.title
  * sells to be paid with its own Stars, so everything about money is said in the app. Its documentation names no error texts, so nothing here rests on one.
  */
 export class Telegram implements ChatAdapter {
-  private readonly bot: string;
-  private username: string | null = null;
-  constructor(private readonly at: { readonly api: string; readonly link: string; readonly token: string }) {
-    this.bot = at.token.split(':')[0] ?? '';
-  }
+  private bot: { id: number; username: string } | null = null;
+  constructor(private readonly at: { readonly api: string; readonly link: string; readonly token: string }) {}
 
   private async call<T>(method: string, params: object, { output, ms = 8_000, signal }: { output: z.ZodType<T>; ms?: number; signal?: AbortSignal }): Promise<T> {
     const over = AbortSignal.timeout(ms);
@@ -52,16 +49,17 @@ export class Telegram implements ChatAdapter {
     if (answer.status === 400 || answer.status === 403) throw new ChatNo(`Telegram: ${String(fieldOf(body, 'description') ?? answer.status)}`);
     throw new Error(`Telegram answered ${answer.status}`);
   }
-  private async name(): Promise<string> {
-    this.username ??= (await this.call('getMe', {}, { output: z.object({ username: z.string() }) })).username;
-    return this.username;
+  /** Who we are there, as Telegram itself says. */
+  private async us(): Promise<{ id: number; username: string }> {
+    this.bot ??= await this.call('getMe', {}, { output: z.object({ id: z.number(), username: z.string() }) });
+    return this.bot;
   }
   async door(code: string): Promise<string> {
-    return `${this.at.link}/${await this.name()}?start=${code}`;
+    return `${this.at.link}/${(await this.us()).username}?start=${code}`;
   }
   /** A group gets our code by itself. A channel can't be told one, so there the leader opens the doorman with it first. */
   async bringDoor(code: string): Promise<string> {
-    return `${this.at.link}/${await this.name()}?startgroup=${code}&admin=invite_users+restrict_members`;
+    return `${this.at.link}/${(await this.us()).username}?startgroup=${code}&admin=invite_users+restrict_members`;
   }
   private member(place: Place, account: string) {
     return this.call('getChatMember', { chat_id: Number(place.id), user_id: Number(account) }, { output: member });
@@ -113,9 +111,10 @@ export class Telegram implements ChatAdapter {
     return username === undefined ? null : 'This group is public, so anybody can join without paying. Make it private in its settings.';
   }
   private async rights(place: Place): Promise<string | null> {
+    const { id } = await this.us();
     let me: z.infer<typeof member>;
     try {
-      me = await this.member(place, this.bot);
+      me = await this.member(place, String(id));
     } catch (err) {
       if (err instanceof ChatNo) return 'The doorman isn’t in the group any more. Add it again.';
       throw err;
