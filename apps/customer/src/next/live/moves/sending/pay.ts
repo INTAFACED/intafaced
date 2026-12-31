@@ -1,6 +1,7 @@
 /** Who answers for a network, and how a payment leaves the person's own wallet: the one we made for them, or the one their browser brings. */
 import type { ClientFailure, NodeRead } from '../../../../features/protocol/embedded-wallet/provider-client';
 import { createEmbeddedWalletApi, embeddedWalletClient } from '../../../../features/protocol/plain';
+import { clockTime } from '../../../../shared/time';
 import { api, made, walletNow } from '../../services';
 import { said } from '../../orders/words';
 import { sign } from '../../wallet';
@@ -40,10 +41,9 @@ const WORDS: Readonly<Record<ClientFailure, string>> = {
   spent: 'The service that keeps your wallet has reached its limit for now. Nothing left. Try again later.',
   chain: 'The network turned it down before it was sent. Nothing left.',
   in_doubt: 'An earlier payment from your wallet has no answer yet. Nothing more was sent.',
-  twice:
-    'You sent exactly this before, and it went out or still can. Nothing more was sent. Look at where that one is before you send it once more.',
+  twice: 'You sent exactly this before, and it went out or still can. Nothing more was sent. Look at where that one is first.',
 };
-const no = (refused: string, words: string): Paid => ({ is: 'no', refused, words });
+const no = (refused: string, words: string): Extract<Paid, { is: 'no' }> => ({ is: 'no', refused, words });
 
 export const pay: Pay = async (call, owner, count) => {
   const own = ours(owner);
@@ -53,6 +53,8 @@ export const pay: Pay = async (call, owner, count) => {
     const sent = await client.sendTransaction(own.wallet.providerWalletId, { ...call, nonce: count });
     if (sent.ok) return { is: 'sent', hash: sent.data.hash };
     if (sent.failure === 'down' && !sent.nothingSent) return { is: 'lost' };
+    const at = sent.failure === 'twice' ? sent.at : undefined;
+    if (at !== undefined) return { ...no('wallet.twice', WORDS.twice.replace('before', `at ${clockTime(at)}`)), at };
     return no(`wallet.${sent.failure}`, WORDS[sent.failure]);
   }
   const { chainId, ...asked } = call;

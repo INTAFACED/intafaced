@@ -43,7 +43,8 @@ export interface WalletTransaction {
   nonce: number;
 }
 
-export type ClientResult<T> = { ok: true; data: T } | { ok: false; failure: ClientFailure; nothingSent?: true };
+export type ClientResult<T> =
+  { ok: true; data: T } | { ok: false; failure: ClientFailure; nothingSent?: true; /** When the same one went out before. */ at?: number };
 
 export interface EmbeddedWalletClient {
   /** It can only sign so far: every transaction is turned away. Left out: it sends. */
@@ -228,8 +229,11 @@ export function testProviderClient(
       if (!done || done.status >= 500) return { ok: false, failure: 'down' };
       if (done.status === 429) return { ok: false, failure: 'busy' };
       if (isSpent(done)) return { ok: false, failure: 'spent' };
-      if (done.status === 422)
-        return { ok: false, failure: (done.body as { error?: unknown } | null)?.error === 'already_waiting' ? 'twice' : 'chain' };
+      if (done.status === 422) {
+        const { error, agoMs } = (done.body ?? {}) as { error?: unknown; agoMs?: unknown };
+        if (error !== 'already_waiting') return { ok: false, failure: 'chain' };
+        return { ok: false, failure: 'twice', ...(typeof agoMs === 'number' ? { at: Date.now() - agoMs } : {}) };
+      }
       if (done.status !== 200) return { ok: false, failure: 'refused' };
       return { ok: true, data: done.body as T };
     };
