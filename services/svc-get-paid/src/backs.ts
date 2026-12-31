@@ -8,6 +8,7 @@ import { sumOf, toAmount, toUnits } from './money.js';
 import { DAY } from './months.js';
 import { madeBefore, notFound, positive } from './offers.js';
 import { notFrozen, walletOf, type Who } from './people.js';
+import { saidNo, unseen } from './promises.js';
 import { oneAtATime, seenNow, withMoney } from './purse.js';
 import { cameUnits, isGone, isIn, termsOf, type PaymentRow } from './rows.js';
 import { backOf } from './views.js';
@@ -79,6 +80,9 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
   if (back.signature === null) {
     if (back.outcome !== null || back.valid_before <= seenNow(app).time) throw over('This took too long. Start again.');
     await notFrozen(app, [who.id]);
+    const { promises } = app;
+    if (promises?.told === false) throw unseen();
+    let no: bigint | null = null;
     const good = await fitting([back], signatures, (p) => app.network.payData(termsOf(p)));
     await withMoney(app, termsOf(back).from, async (tx, enough) => {
       await oneAtATime(tx, `backs:${back.member_id}`);
@@ -91,11 +95,19 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
       // On another device they may have given some of it back meanwhile. What they decided on here was more than is left now.
       if (back.left_units !== null && left < BigInt(back.left_units)) throw changed(left);
       await enough(BigInt(back.units));
+      no = promises === null ? null : await promises.next(tx);
       const done = await tx`
-        UPDATE payments SET signature = ${good.get(back.id) ?? null}, signed_at = now()
+        UPDATE payments SET signature = ${good.get(back.id) ?? null}, signed_at = now(),
+          by_user = ${who.id}, asks = ${no !== null}, take_no = ${no}, no_code = NULL
         WHERE id = ${back.id} AND outcome IS NULL AND seen IS NULL RETURNING id`;
       if (done.length === 0) throw over('It changed at this very moment. Look at it again.');
     });
+    if (no !== null) {
+      await promises?.ask(no, true);
+      const { back: after } = await mine(app.sql, who, id);
+      const refusal = after.signature === null ? saidNo(after.no_code) : null;
+      if (refusal !== null) throw refusal;
+    }
   }
   const { back: now, pay } = await mine(app.sql, who, id);
   return backOf(app, now, pay);

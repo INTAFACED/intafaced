@@ -461,16 +461,18 @@ test('a room gets the one word it shares with whom it speaks to, and no other wo
 test('what a room asks of another one is blank where that one waits, and its address where it runs', () => {
   const real = roomsIn(everyService());
   const paths = roomPaths(folder('asks'));
-  const asked = (rooms) =>
+  const asked = (rooms, name = 'people-pay', setting = 'PERSONAL_PAY_MONEY_URL') =>
     envOf(
-      rooms.find((one) => one.name === 'people-pay'),
+      rooms.find((one) => one.name === name),
       { paths, dbPort: 18460, env: {} },
-    ).PERSONAL_PAY_MONEY_URL;
+    )[setting];
   assert.equal(asked(onBeta(real)), '');
   assert.equal(asked(onBeta(real.filter((one) => one.name !== 'money'))), '');
   const money = real.find((one) => one.name === 'money');
   for (const rooms of [real, onBeta(real.map((one) => ({ ...one, waitsOnBeta: undefined })))])
-    assert.equal(asked(rooms), `http://127.0.0.1:${money.port}`);
+    for (const who of [[], ['get-paid', 'GET_PAID_MONEY_URL']]) assert.equal(asked(rooms, ...who), `http://127.0.0.1:${money.port}`);
+  const alone = onBeta(real.map((one) => (one.name === 'get-paid' ? { ...one, waitsOnBeta: undefined } : one)));
+  assert.equal(asked(alone, 'get-paid', 'GET_PAID_MONEY_URL'), '', 'Get paid can open before it');
 });
 
 // Catches: everybody's payments refused because a part of the app that isn't running was expected to say first what it had promised.
@@ -478,9 +480,10 @@ test('the keeper of promises waits only for those that run beside it', () => {
   const real = roomsIn(everyService());
   const heard = (rooms) => rooms.find((one) => one.name === 'money').settings.MONEY_ROOMS;
   const opened = (...names) => onBeta(real.map((one) => (names.includes(one.name) ? { ...one, waitsOnBeta: undefined } : one)));
-  assert.equal(heard(real), 'people-pay,save');
+  assert.equal(heard(real), 'people-pay,get-paid,save');
   assert.equal(heard(opened('money')), 'people-pay');
   assert.equal(heard(opened('money', 'savings')), 'people-pay,save');
+  assert.equal(heard(opened('money', 'get-paid')), 'people-pay,get-paid');
 });
 
 // Catches: practice that reaches a real network, a room that practises without the word that makes it the beta, a pretend network that lives on

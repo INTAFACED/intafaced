@@ -15,6 +15,8 @@ export interface Paying {
   readonly validAfter: bigint;
   readonly validBefore: bigint;
   readonly signed: boolean;
+  /** Nobody has said yet whether its wallet can promise it: what is only asked for lets nobody in and is never sent. */
+  readonly asks: boolean;
   readonly stopAsked: boolean;
   readonly dead: boolean;
   readonly shortSince: bigint | null;
@@ -86,7 +88,7 @@ export function judge(c: Case): Verdict {
   const member = c.kind === 'member';
   const paid = payments.filter(landed);
   // Nobody is in for having opened a link. Whoever was brought along, or has free days, begins with their yes.
-  const freeUntil = payments.some((p) => p.signed) ? c.freeUntil : 0n;
+  const freeUntil = payments.some((p) => p.signed && !p.asks) ? c.freeUntil : 0n;
   /** They had said yes and stood in the group, and nothing of theirs held it back. That it wasn't sent in time is ours, and nobody is put out for it. */
   const isExcused = (p: Paying): boolean =>
     p.excused ||
@@ -131,7 +133,7 @@ export function judge(c: Case): Verdict {
   // the money isn't let in, and charged, by a later month that they signed at the same time.
   const [first] = payments;
   const isNew = paid.length + excused.length === 0 && freeUntil <= now;
-  const promise = isNew && first && alive(first) && first.validAfter < now && now < first.validBefore ? first : undefined;
+  const promise = isNew && first && alive(first) && !first.asks && first.validAfter < now && now < first.validBefore ? first : undefined;
   const never = isNew && first !== undefined && first.signed && promise === undefined && first.validAfter < now;
   const cheated = promise?.shortSince != null && now >= promise.shortSince + c.trust;
   const over = c.offer === 'ended';
@@ -157,6 +159,10 @@ export function judge(c: Case): Verdict {
   };
   for (const p of payments) {
     if (!alive(p)) continue;
+    if (p.asks && now < p.validBefore && !over && !c.stopAsked) {
+      held.set(p.id, 'paused');
+      continue;
+    }
     // One month is paid once. After one of them came in, whatever else covers the same time isn't sent.
     const { covers } = p;
     const isPaid = covers !== null && !isExcused(p) && had.some((q) => q.from < covers.until && covers.from < q.until);
@@ -200,6 +206,7 @@ export function judge(c: Case): Verdict {
   function stateOf(at: bigint): Purchase['state'] {
     const signed = payments.some((p) => p.signed || p.seen !== null || p.outcome !== null);
     if (!signed) return first === undefined || (first.outcome === null && at < first.validBefore && !over) ? 'to_sign' : 'over';
+    if (paid.length === 0 && first?.asks && held.has(first.id)) return 'paused';
     const due = payments.find((p) => send.has(p.id));
     if (!member) return paid.length > 0 ? 'on' : due === undefined ? 'over' : due.paused ? 'paused' : 'going';
     if (paidUntil !== null && paidUntil > at) return c.stopAsked || over ? 'ends' : 'on';

@@ -86,6 +86,7 @@ export class Watch {
   /** One round. */
   async look(): Promise<void> {
     const { app } = this;
+    app.promises?.round();
     if (app.practice !== null) await this.keepTime();
     const read = notBehind(app.head, await app.network.head());
     const asked = Date.now();
@@ -241,17 +242,19 @@ export class Watch {
       // Money goes back once the payment it came with can't be undone any more.
       sql<PaymentRow[]>`
         SELECT p.* FROM payments p JOIN payments pay ON pay.id = p.back_of
-        WHERE ${open} AND p.kind = 'back' AND p.stop_asked_at IS NULL AND p.dead_at IS NULL AND pay.outcome = 'paid' ORDER BY p.signed_at LIMIT 50`,
+        WHERE ${open} AND p.kind = 'back' AND NOT p.asks AND p.stop_asked_at IS NULL AND p.dead_at IS NULL AND pay.outcome = 'paid' ORDER BY p.signed_at LIMIT 50`,
       sql<PaymentRow[]>`SELECT p.* FROM payments p WHERE ${open} AND p.kind = 'rest' AND p.dead_at IS NULL ORDER BY p.signed_at LIMIT 50`,
       sql<{ member_id: string }[]>`
-        SELECT p.member_id FROM payments p WHERE ${open} AND p.kind = 'pay' AND NOT p.waits AND p.stop_asked_at IS NULL AND p.dead_at IS NULL AND p.valid_after < ${head.time}
+        SELECT p.member_id FROM payments p WHERE ${open} AND p.kind = 'pay' AND NOT p.waits AND NOT p.asks AND p.stop_asked_at IS NULL AND p.dead_at IS NULL AND p.valid_after < ${head.time}
         GROUP BY p.member_id ORDER BY min(p.looked_at) NULLS FIRST, p.member_id LIMIT 200`,
     ]);
     const pays: PaymentRow[] = [];
     if (waiting.length > 0) {
       const ids = new Set(
         (
-          await sql<{ id: string }[]>`SELECT p.id FROM payments p WHERE ${open} AND p.member_id IN ${sql(waiting.map((w) => w.member_id))}`
+          await sql<
+            { id: string }[]
+          >`SELECT p.id FROM payments p WHERE ${open} AND NOT p.asks AND p.member_id IN ${sql(waiting.map((w) => w.member_id))}`
         ).map((r) => r.id),
       );
       for (const whole of await wholes(sql, sql`m.id IN ${sql(waiting.map((w) => w.member_id))}`)) {
@@ -290,7 +293,7 @@ export class Watch {
             (
               await sql`
                 UPDATE payments SET sent_tx = ${tx}, sent_at = now(), was_sent = was_sent OR ${stops === null} WHERE id = ${p.id} AND outcome IS NULL AND (stop_asked_at IS NOT NULL) = ${stops !== null}
-                  AND (${stops !== null} OR (dead_at IS NULL AND NOT waits AND units = ${p.units} AND (kind <> 'pay' OR EXISTS (
+                  AND (${stops !== null} OR (dead_at IS NULL AND NOT waits AND NOT asks AND units = ${p.units} AND (kind <> 'pay' OR EXISTS (
                     SELECT 1 FROM members m JOIN offers o ON o.id = m.offer_id
                     WHERE m.id = member_id AND m.stop_asked_at IS NULL AND o.state <> 'ended' AND (o.group_id IS NULL
                         OR (m.seat = 'in' AND m.chat_asked_at > now() - ${2 * staleSeconds(this.app)} * interval '1 second'))))))

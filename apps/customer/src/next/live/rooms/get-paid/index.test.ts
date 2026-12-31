@@ -111,10 +111,15 @@ async function sale(change: { to?: string; value?: string; inDays?: number } = {
 
 const store = <T>(value: T): Store<T> => ({ read: () => value, watch: () => () => undefined });
 type Answers = (path: string, body: unknown) => ApiResult<unknown>;
-function room(answers: Answers, { signs = { status: 'signed', signature: '0x11' } as SignResult, morning = null as Morning | null } = {}) {
+const MAY = { offSince: null as string | null, left: null as string | null, frees: [] };
+function room(
+  answers: Answers,
+  { signs = { status: 'signed', signature: '0x11' } as SignResult, morning = null as Morning | null, ward = MAY } = {},
+) {
   const asked: { path: string; body: unknown }[] = [],
     signed: SignRequest[] = [];
-  const rest = async (_module: string, path: string, _schema: unknown, opts?: { body?: unknown }) => {
+  const rest = async (module: string, path: string, _schema: unknown, opts?: { body?: unknown }) => {
+    if (module === 'money') return ok({ ward, open: [] });
     asked.push({ path, body: opts?.body });
     return answers(path, opts?.body);
   };
@@ -138,6 +143,17 @@ function room(answers: Answers, { signs = { status: 'signed', signature: '0x11' 
 const ok = (data: unknown): ApiResult<unknown> => ({ ok: true, data });
 const LOST: ApiResult<unknown> = { ok: false, reason: 'uncertain', message: 'gone' };
 
+// Catches: somebody who stopped payments, or is at their limit, and is asked for a signature that can't help them.
+it('whoever stopped payments, or is at their limit, hears it before they sign', async () => {
+  const { page, purchase, toSign } = await sale(),
+    answers: Answers = () => ok({ purchase, toSign });
+  const off = room(answers, { ward: { ...MAY, offSince: '2026-12-31T00:00:00.000Z' } });
+  expect(await off.part.buy(page, { months: 1, opened: 7 })).toMatchObject({ words: expect.stringContaining('You stopped payments') });
+  const full = room(answers, { ward: { ...MAY, left: '49.99' } });
+  expect(await full.part.buy(page, { months: 1, opened: 7 })).toMatchObject({ words: 'Your limit lets $49.99 go now.' });
+  for (const { signed, asked } of [off, full])
+    expect([signed.length, asked.some(({ path }) => path.endsWith('/sign'))]).toEqual([0, false]);
+});
 it('buys as many months as were chosen, and no more are ever signed', async () => {
   const { page, purchase, toSign } = await sale();
   const { part, asked, signed } = room((path) => ok(path.endsWith('/sign') ? { ...purchase, state: 'going' } : { purchase, toSign }));

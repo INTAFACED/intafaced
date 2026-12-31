@@ -1,6 +1,7 @@
 import { hexOf, lowerHex, Refusal } from '@intafaced/feature-kit';
 import type { Purchase, Signed, ToSign } from '@intafaced/get-paid-contract';
 import { FIND_LASTS_SECONDS, findData, MOST_MONTHS } from '@intafaced/get-paid-contract';
+import { MOST_AT_ONCE } from '@intafaced/money-contract';
 import type { Address, Hex } from 'viem';
 import { nowOf, type App } from './app.js';
 import { transact, type Db } from './db.js';
@@ -11,6 +12,7 @@ import { addressWaits, HOUR, monthsFrom } from './months.js';
 import { signedBy } from './network.js';
 import { madeBefore } from './offers.js';
 import { notFrozen, ownersOf, walletOf, type Buyer, type Who } from './people.js';
+import { saidNo, unseen } from './promises.js';
 import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
 import {
   caseOf,
@@ -344,7 +346,15 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
   if (isTooLate(before, time)) throw tooLate();
   const good = await fitting(fromTheFirst(rows, signatures), signatures, (p) => app.network.payData(termsOf(p)));
   // Asked only once the signature has shown whose wallet it is: whether an account is frozen is nobody else's to learn.
-  await notFrozen(app, buyer.userId === null ? await ownersOf(app, wallet) : [buyer.userId]);
+  const owners = buyer.userId === null ? await ownersOf(app, wallet) : [buyer.userId];
+  await notFrozen(app, owners);
+  // Another part of the app pays from the wallet of an account too, so whoever uses theirs here without signing in promises it all the same.
+  const [payer = null] = owners;
+  if (payer !== null && before.member.by_address)
+    throw new Refusal('get_paid.no_exchange', 'This is the wallet of your account. Pay from it there.');
+  const { promises } = app;
+  if (payer !== null && promises?.told === false) throw unseen();
+  const questions = new Set<bigint>();
   const said = (p: PaymentRow | undefined) => p && JSON.stringify(app.network.payData(termsOf(p)));
   await withMoney(app, wallet, async (tx, enough) => {
     await oneAtATime(tx, `offer:${before.offer.id}`);
@@ -374,10 +384,27 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
           .map((p) => BigInt(p.units)),
       ),
     );
+    /** The open question of either kind, and how many are in it. */
+    const nexts = new Map<boolean, { no: bigint; count: number }>();
     for (const p of left) {
+      const was = now.payments.find((q) => q.id === p.id);
+      let no: bigint | null = null;
+      if (promises !== null && payer !== null) {
+        if (was?.asks && was.take_no !== null) no = was.take_no;
+        else {
+          // What had its yes before is asked for less by itself: whatever becomes of that, the others don't hang on it.
+          const isLess = was?.promise_no != null;
+          const last = nexts.get(isLess);
+          const next = last && last.count < MOST_AT_ONCE ? last : { no: await promises.next(tx), count: 0 };
+          nexts.set(isLess, { ...next, count: next.count + 1 });
+          no = next.no;
+        }
+        questions.add(no);
+      }
       const [done] = await tx`
         UPDATE payments SET was_units = CASE WHEN signature IS NOT NULL AND units <> ${p.units} THEN was_units || units ELSE was_units END, units = ${p.units},
-          signature = ${good.get(p.id) ?? null}, signed_at = now(), sent_at = CASE WHEN problem IS NULL THEN sent_at END
+          signature = ${good.get(p.id) ?? null}, signed_at = now(), sent_at = CASE WHEN problem IS NULL THEN sent_at END,
+          by_user = ${payer}, asks = ${no !== null}, take_no = ${no}, no_code = NULL
         WHERE id = ${p.id} AND outcome IS NULL AND seen IS NULL AND stop_asked_at IS NULL AND dead_at IS NULL RETURNING id`;
       if (!done) throw over('It changed at this very moment. Look at it again.');
     }
@@ -385,7 +412,13 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
     if (isNew && first.covers_from !== null && first.covers_from > time && first.covers_from > now.member.free_until)
       await tx`UPDATE members SET free_until = ${first.covers_from} WHERE id = ${now.member.id}`;
   });
-  return answer(app, buyer, id);
+  for (const no of questions) await promises?.ask(no, true);
+  const after = await whole(app, buyer, id);
+  // The answer was a no, here or in a round that was faster.
+  const no = after.payments.find((p) => good.has(p.id) && p.signature === null && p.no_code !== null);
+  const refusal = questions.size > 0 && no ? saidNo(no.no_code) : null;
+  if (refusal !== null) throw refusal;
+  return purchaseOf(app, after);
 }
 
 /** Everything of it that somebody could still take. What is there already stays: it paid for the time they had. */
