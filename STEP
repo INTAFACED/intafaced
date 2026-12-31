@@ -1,13 +1,10 @@
 t = await home('phone'); const page=t.page;
-const held=async()=>{const b=await kit.venueBook(user); return JSON.stringify(b.orders.map(o=>({trigger:o.trigger.price,trail:o.trigger.trail})))};
-await t.go('/markets/btc').catch(async()=>{ await page.goto('https://app.local-test.invalid/markets/btc') });
-await page.waitForTimeout(2500);
-const txt=async()=> (await page.locator('body').innerText()).replace(/\s+/g,' ');
-print('coin', (await txt()).slice(0,500));
-const b=page.getByRole('button',{name:/auto-sell/i}).filter({visible:true});
-print('buttons', JSON.stringify(await b.allInnerTexts()));
-await t.snap('p-coin');
-await b.first().tap(); await page.waitForTimeout(1500);
 const s=page.getByRole('dialog').last();
-print('sheet', (await s.innerText()).replace(/\s+/g,' ').slice(0,700));
-await t.snap('p-form');
+await page.waitForTimeout(500);
+print('coin page', (await s.innerText()).replace(/\s+/g,' ').slice(0,900));
+await t.snap('p-coin');
+const b=s.getByRole('button',{name:/auto-sell/i}).filter({visible:true});
+print('buttons', JSON.stringify(await b.allInnerTexts()));
+if (await b.count()) { await b.first().scrollIntoViewIfNeeded(); await b.first().tap(); await page.waitForTimeout(1800);
+const f=page.getByRole('dialog').last();
+print('form', (await f.innerText()).replace(/\s+/g,' ').slice(0,900)); await t.snap('p-form'); }
