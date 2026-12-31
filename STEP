@@ -1,7 +1,1 @@
-const out = [], side = async (n = 900) => (await page.locator('.ai-side').innerText()).replace(/\n+/g, ' | ').slice(0, n), main = async (n = 700) => (await page.locator('.ai-main').innerText()).replace(/\n+/g, ' | ').slice(0, n);
-const check=page.getByRole('button', { name: 'Check it before it trades' });if(!await check.count()){print('check unavailable',await side());return;} await check.click(); await page.waitForTimeout(5000); await t.snap('v10-checked'); out.push('checked ' + (await side(900)).slice(240));
-const hold = async () => { const h = page.locator('.ai-side button', { hasText: /^Hold to let it trade/ }).last(); await h.waitFor({ timeout: 12000 }); await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up(); };
-await hold(); await page.waitForTimeout(9000); await t.snap('v10-held'); out.push('held ' + (await side(1300)).slice(240)); 
-if (await page.locator('.ai-side button', { hasText: /^Hold to let it trade/ }).count()) { await hold(); await page.waitForTimeout(14000); }
-await page.waitForTimeout(8000); await t.snap('v10-runs'); out.push('main ' + (await main())); out.push('side ' + (await side(700)));
-print('app',out.join(' ').slice(-850));
+await page.reload();await page.waitForTimeout(5000);print('actions',(await page.locator('.ai button').allTextContents()).join(' | ').slice(0,455));const s=JSON.parse(await globalThis.call('status'));print('requests',s.job?.proposals.map(x=>x.tool),s.job?.state);
