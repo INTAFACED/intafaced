@@ -1,5 +1,6 @@
 t = await home('phone'); const p = t.page, vis = (l) => l.filter({ visible: true }).first();
 const text = () => p.evaluate(() => document.body.innerText.replace(/0x[0-9a-fA-F]{8,}/g, '[address]').replace(/\n+/g, ' | '));
-await kit.wait(2500); print((await p.getByRole('button').filter({ visible: true }).allInnerTexts()).concat(await p.getByRole('tab').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').slice(0, 30)).join(' | ').slice(0, 900));
-await p.evaluate(() => { history.pushState({}, '', '/more/limits'); dispatchEvent(new PopStateEvent('popstate')); }); await kit.wait(4000);
-print(await p.evaluate(() => location.pathname)); print((await text()).slice(0, 900)); await t.snap('phone-limits');
+await t.go('/'); await kit.wait(1500);
+await vis(p.getByRole('button', { name: /^Everything you can do/ })).click(); await kit.wait(2500);
+await vis(p.getByText('What can leave')).click(); await kit.wait(4000);
+print((await text()).slice(-1500)); await t.snap('limits');
