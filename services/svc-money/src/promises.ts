@@ -12,7 +12,17 @@ import {
   type TakeNo,
   type Whose,
 } from '@intafaced/money-contract';
-import { carried, decide, promiseOf, purseOf, unseenPurse, type Kept, type Refused, type Seen } from '@intafaced/money-contract/rules';
+import {
+  carried,
+  decide,
+  promiseOf,
+  purseOf,
+  settledOf,
+  unseenPurse,
+  type Kept,
+  type Refused,
+  type Seen,
+} from '@intafaced/money-contract/rules';
 import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
 import { alsoFor, keptOf, write, type Db, type PromiseRow } from './db.js';
@@ -46,8 +56,9 @@ const oneAtATime = (tx: Db, wallet: string) => tx`SELECT pg_advisory_xact_lock(h
  * What can still leave this wallet, or has left it for good in a block after `after`. That one is the last that is proven to lie under the block whose
  * balance is read, so whatever left for good before it is missing in that balance already.
  */
+const isOpen = (db: Db, after: bigint) => db`(ended IS NULL OR (ended = 'final' AND seen_block > ${after}))`;
 const openOf = (db: Db, wallet: string, after: bigint) => db<PromiseRow[]>`
-  SELECT * FROM promises WHERE wallet = ${wallet} AND (ended IS NULL OR (ended = 'final' AND seen_block > ${after}))`;
+  SELECT * FROM promises WHERE wallet = ${wallet} AND ${isOpen(db, after)}`;
 
 /** A wallet at one block: what it has, and which of its open numbers had been taken by then, each by its `nameOf`. */
 interface Look extends Seen {
@@ -295,7 +306,10 @@ export async function letGo(app: App, room: Room, whose: Whose & { readonly key:
   return read(app, room, whose);
 }
 
-export async function purse(app: App, { userId, wallet: given }: Whose): Promise<Purse> {
+export async function purse(
+  app: App,
+  { userId, wallet: given, numbers }: Whose & { readonly numbers?: readonly string[] },
+): Promise<Purse> {
   const wallet = lowerHex(given);
   const whose = await owned(app.sql, wallet);
   if (whose.owner !== null && whose.owner !== userId) throw no('money.other_owner');
@@ -303,8 +317,25 @@ export async function purse(app: App, { userId, wallet: given }: Whose): Promise
   if (whose.held) return unseenPurse(day);
   try {
     await everybodyHasCarried(app);
-    const seen = await look(app, wallet, []);
-    return purseOf(waiting(app, await openOf(app.sql, wallet, seen.after), seen), seen, day);
+    const nonces = numbers?.map((number) => lowerHex(number)) ?? [];
+    const inTheirs = (nonce: Hex) => ({ room: 'people-pay', wallet, nonce }) as const;
+    const seen = await look(app, wallet, nonces.map(inTheirs));
+    // In one answer of the database, so that a payment promised in this moment is in both or in neither.
+    const rows = await app.sql<(PromiseRow & { readonly open: boolean })[]>`
+      SELECT *, ${isOpen(app.sql, seen.after)} AS open FROM promises
+      WHERE wallet = ${wallet} AND (${isOpen(app.sql, seen.after)} ${nonces.length === 0 ? app.sql`` : app.sql`OR nonce IN ${app.sql(nonces)}`})`;
+    const open = waiting(
+      app,
+      rows.filter((row) => row.open),
+      seen,
+    );
+    const kept = rows.map((row) => keptOf(row, app.network.chainId));
+    return {
+      ...purseOf(open, seen, day),
+      ...(numbers !== undefined && {
+        settled: settledOf(nonces, { gone: (nonce) => seen.gone.has(nameOf(inTheirs(lowerHex(nonce)))), kept, now: seen.now }),
+      }),
+    };
   } catch (err) {
     if (err instanceof Refusal) return unseenPurse(day);
     throw err;

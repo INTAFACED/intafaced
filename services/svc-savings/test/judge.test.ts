@@ -76,14 +76,14 @@ it('what went out by itself before they asked says so, also when it lands late',
   line.ahead = 0n;
   const moves = new Set<string>();
   told.came.push({ moves, alone: true });
-  const first = await w.ok(cal, call.SAVINGS_FILL, { body: { id: randomUUID(), need: '150' } });
+  const first = await w.ok(cal, call.SAVINGS_FILL, { body: { id: randomUUID(), need: '100' } });
   moves.add(first.move?.id ?? '');
   await w.chain.automine(true);
   await w.chain.mine(1);
   await w.look(cal, 'it to land', (seen) =>
     seen.moves.some((move) => move.id === first.move?.id && move.transaction?.hash === sent()[0]?.tx),
   );
-  const second = await w.fill(cal, '150');
+  const second = await w.fill(cal, '300');
   expect(second.state).toBe('there');
   moves.add(second.move?.id ?? '');
   expect(moves.size).toBe(2);
