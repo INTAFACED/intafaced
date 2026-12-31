@@ -291,6 +291,40 @@ it('shows the same six words on the phone', async () => {
   await waits(CODE);
   expect(words(phone.host)).toHaveLength(6);
 });
+// Catches: "Not connected" that only cleared this page, while a reload or the phone still offered to connect it.
+it('says that nothing is connected only after the service ended that invitation, and then no device offers it', async () => {
+  const { list, decide, waits, open } = connecting(),
+    laptop = open();
+  await laptop.draw();
+  await waits(CODE);
+  let answer: (reply: Awaited<ReturnType<AssistantInbox['decide']>>) => void = () => undefined;
+  decide.mockImplementationOnce(() => new Promise((tell) => void (answer = tell)));
+  await laptop.press('They don’t');
+  expect(decide.mock.calls).toEqual([[{ action: 'cancel_invite', id: ID }]]);
+  expect(laptop.says()).not.toContain('Not connected');
+  expect(laptop.host.querySelectorAll('button:not(:disabled)')).toHaveLength(3);
+  await act(async () => answer({ ok: true, job: null }));
+  expect(laptop.says()).toContain('Not connected');
+  expect(laptop.names().some((name) => name.startsWith('They match'))).toBe(false);
+  await act(async () => list.now({ enabled: true, jobs: [] }));
+  const phone = open(true);
+  await phone.draw();
+  for (const one of [laptop, phone]) expect(words(one.host)).toEqual([]);
+});
+it.each([
+  ['unavailable', 'We couldn’t confirm that this connection is off'],
+  ['changed', 'It was connected meanwhile'],
+] as const)('never says “Not connected” where the service answers “%s”', async (reason, words) => {
+  const { decide, waits, open } = connecting(),
+    laptop = open();
+  await laptop.draw();
+  await waits(CODE);
+  decide.mockResolvedValueOnce({ ok: false, reason });
+  await laptop.press('They don’t');
+  expect(laptop.says()).toContain(words);
+  expect(laptop.says()).not.toContain('Not connected');
+  expect(laptop.names()).toContain('They don’t');
+});
 it('offers a new file once the five minutes are over', async () => {
   const { waits, open } = connecting(),
     laptop = open();

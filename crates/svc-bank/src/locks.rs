@@ -44,7 +44,7 @@ fn gates() -> &'static Gates {
 }
 
 pub fn capacity(pool_max: usize) -> usize {
-    (pool_max / 2).max(1)
+    pool_max.max(1)
 }
 
 struct Slot(usize);
@@ -107,12 +107,17 @@ pub fn with_locks<T>(
     let max = pool.max();
     if max < 2 {
         return Err(Refusal::Other(format!(
-            "A session advisory lock needs DATABASE_POOL_MAX >= 2 (got {max}): the body cannot borrow a connection"
+            "A session advisory lock needs DATABASE_POOL_MAX >= 2 (got {max})"
         )));
     }
-    // Whoever is in the middle of something already waits for no slot: the others could be waiting for them.
-    let _slot =
-        (!pool.held_here()).then(|| enter(std::ptr::from_ref(pool) as usize, capacity(max)));
+    // Acquire all namespaces together. Never wait for another slot or a
+    // second session when the caller is already inside a transaction.
+    if pool.held_here() {
+        return Err(Refusal::Other(
+            "A bank lock needs its own session".to_owned(),
+        ));
+    }
+    let _slot = enter(std::ptr::from_ref(pool) as usize, capacity(max));
     let mut conn = pool.get().map_err(|e| Refusal::Other(e.0))?;
     let client = conn.client().map_err(|e| Refusal::Other(e.0))?;
     let mut held: Vec<&str> = Vec::new();
@@ -129,12 +134,23 @@ pub fn with_locks<T>(
             }
         }
     }
-    let out = taken.and_then(|()| body());
+    let out = taken.and_then(|()| conn.lend(body).map_err(|e| Refusal::Other(e.0))?);
     for ns in held.iter().rev() {
-        let _ = client.execute(
-            "SELECT pg_advisory_unlock(hashtext($1), hashtext($2))",
-            &[ns, &key],
-        );
+        let released = conn
+            .client()
+            .ok()
+            .and_then(|c| {
+                c.query_one(
+                    "SELECT pg_advisory_unlock(hashtext($1), hashtext($2))",
+                    &[ns, &key],
+                )
+                .ok()
+            })
+            .is_some_and(|row| row.get::<_, bool>(0));
+        if !released {
+            conn.discard();
+            return Err(Refusal::Other("Bank lock session ended".to_owned()));
+        }
     }
     out
 }
