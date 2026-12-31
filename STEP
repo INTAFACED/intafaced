@@ -1,0 +1,10 @@
+const out=[]; const p=(...a)=>out.push(a.join(' '));
+p(String(await t.long('ETH',1000)).slice(0,70)); p(String(await t.long('BTC',500,{limit:48000,stop:47000})).slice(0,70)); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+await page.goto(new URL('/trade/futures?symbol=ETH-PERP',page.url()).href); await page.waitForTimeout(6000); p('front',page.url());
+p('book',kit.bookLine(await kit.venueBook(user)));
+const dlg=()=>page.evaluate(()=>[...document.querySelectorAll('dialog[open]')].map(x=>x.innerText.replace(/\s*\n\s*/g,' | ')).join(' || ').slice(0,420));
+const find=async(q)=>{ for(let i=0;i<3&&await page.locator('dialog[open]').count();i++){await page.keyboard.press('Escape');await page.waitForTimeout(250);} await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.press('Control+a'); await page.keyboard.insertText(q); await page.waitForTimeout(1300); return q+' => '+(await dlg()).slice(0,230); };
+for(const q of ['move my sell order to 47500','see my real trades','show me my past trades','move my btc buy order to 47500','move my buy order to 47500']) p(await find(q));
+await t.snap('row'); await page.keyboard.press('Enter'); await page.waitForTimeout(2000); p('review',await dlg()); await t.snap('review');
+p('buttons',await page.evaluate(()=>[...document.querySelectorAll('dialog[open] button')].map(b=>b.innerText.replace(/\s+/g,' ')+(b.disabled?'(off)':'')).join(' ; ')));
+return out.join('\n');
