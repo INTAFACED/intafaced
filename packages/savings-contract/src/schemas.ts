@@ -35,7 +35,8 @@ export const signedSchema = z.object({ part: partSchema, signature: signatureSch
  * - `sending`: on its way, and in no block that we know.
  * - `arrived`: in a block. The money is there; the network could still take back its newest blocks, so `final` is false.
  * - `done`: it moved, and nothing can change that.
- * - `not_done`: it didn't happen and never will. `why` says what stood in its way.
+ * - `not_done`: it didn't happen, and we don't send it again. `why` says what stood in its way. While `final` is false, the network has had it and could still
+ *   take it; from then on it never will.
  */
 export const moveSchema = z.object({
   id: idSchema,
