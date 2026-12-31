@@ -1,6 +1,7 @@
-await t.go('/trade/futures/BTC-PERP').catch(async e=>{print(e.message); await page.goto(new URL('/trade/futures?market=BTC-PERP', page.url()).href)});
-await page.waitForTimeout(5000);
-print(page.url());
-print((await page.locator('.orderForm').first().innerText().catch(e=>e.message)).slice(0,900));
-print(await page.locator('.orderForm input').evaluateAll(x=>x.map(i=>[i.getAttribute('aria-label')||i.name||i.id, i.value, i.placeholder])));
-await t.snap('ticket-fresh');
+print(await t.long('BTC', 100, { stop: false }));
+print(await t.close('BTC'));
+await page.reload(); await page.waitForTimeout(6000);
+print((await page.locator('.orderForm').first().innerText()).slice(0,400));
+print(await page.locator('.orderForm input').evaluateAll(x=>x.map(i=>[i.getAttribute('aria-label'), i.value, i.placeholder])));
+print(await page.locator('.orderForm button').evaluateAll(x=>x.map(i=>(i.innerText||i.getAttribute('aria-label')||'').replace(/\n/g,' ')+(i.disabled?' [off]':''))));
+await t.snap('ticket-returning');
