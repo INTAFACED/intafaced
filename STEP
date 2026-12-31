@@ -1,9 +1,13 @@
 const p = P;
-globalThis.say = async () => { const s = await p.locator('body').innerText(); return s.slice(Math.max(s.lastIndexOf('Protect your money'), 0)).replace(/0x[0-9a-fA-F…]+/g,'0x…'); };
-const addrs = [F1.wallet().address, F2.wallet().address, '0x1111111111111111111111111111111111111111'];
-const input = p.getByPlaceholder('@name, or 0x…').first();
-for (const a of addrs) {
-  await input.fill(a); await p.getByRole('button',{name:'Add',exact:true}).first().click(); await p.waitForTimeout(1500);
+const addrs = [F1.wallet().address, F2.wallet().address, '0x1111111111111111111111111111111111111111'], names=['Friend one','Friend two','Friend three'];
+for (let i=0;i<3;i++) {
+  const call = p.getByRole('textbox',{name:'What you call them'});
+  if (!(await call.isVisible())) {
+    await p.getByRole('textbox',{name:/^A friend:/}).fill(addrs[i]);
+    await p.getByRole('button',{name:'Add',exact:true}).first().click(); await p.waitForTimeout(2000);
+  }
+  if (await call.isVisible()) { await call.fill(names[i]); await p.getByRole('button',{name:'Add',exact:true}).and(p.locator(':not([inert] *)')).first().click(); await p.waitForTimeout(2000); }
 }
-await p.getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(6000);
+await p.getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(8000);
 print(await say());
+print(await p.locator('button:visible').evaluateAll(es=>es.filter(e=>!e.closest('[inert]')).slice(-8).map(e=>e.innerText)));
