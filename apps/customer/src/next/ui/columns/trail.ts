@@ -94,6 +94,8 @@ export type Page =
   | { k: 'margin'; id: string; market: MarketId; way?: 'add' | 'take'; amount?: Dec }
   | { k: 'alert'; id: string; market: MarketId; at?: Dec }
   /** `title`: what it is about, where nothing was done. */
+  /** One page for a whole morning, from the parts of one sentence. */
+  | { k: 'morning'; begin: import('../../base/command/morning.ts').Kept }
   | { k: 'told'; words: string; good: boolean; title?: string }
   /**
    * An order that gave no answer: it says so until the engine knows, and then what became of it. Whoever sees it here has heard it.
@@ -138,6 +140,7 @@ const PAGE_ROOM: Readonly<Record<Page['k'], Room | null>> = {
   find: null,
   coin: null,
   told: null,
+  morning: null,
   taken: null,
   swap: null,
   trade: null,

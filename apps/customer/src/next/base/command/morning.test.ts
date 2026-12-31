@@ -61,7 +61,7 @@ function person(more: { positions?: readonly Position[]; mark?: string; high?: n
   const host = partial<Host>({
     here: () => null,
     says: (text) =>
-      /^(?:eth|sol|btc)(?: (?:eth|sol|btc))*(?: 15m)?$/.test(text)
+      /^(?:eth|sol|btc)(?: (?:eth|sol|btc))*(?: 15m| charts)$/.test(text)
         ? partial<Place>({ id: 'said', title: text, now: () => 'charts', go: () => void went.push(text) })
         : null,
   });
@@ -119,11 +119,11 @@ it('says what each part would do, and sets nothing by saying it', () => {
 it('does exactly what stands there with one press, and leaves the page last', async () => {
   const { seen, asks, done, went, lists } = person(),
     ran: [string, Ran][] = [];
-  expect(await setMorning(morningOf(seen, partsOf(WHOLE)), (id, r) => void ran.push([id, r]))).toBe(true);
+  expect(await setMorning(morningOf(seen, partsOf(WHOLE)), (id, r) => void ran.push([id, r]))).toEqual({ good: true, left: true });
   expect(asks).toEqual([{ market: 'BTC-PERP', price: '95000', again: false }]);
   expect(done).toEqual([{ do: 'done', until: NOW + 2 * 3_600_000 }]);
   expect(lists).toEqual([['BTC-PERP', 'ETH-PERP', 'SOL-PERP']]);
-  expect(went).toEqual(['eth sol']);
+  expect(went).toEqual(['eth sol charts']);
   expect(ran.at(-1)![0]).toMatch(/^charts:/);
   expect(ran.every(([, r]) => r.good)).toBe(true);
 });
@@ -132,7 +132,7 @@ it('stays when one of them fails, and says which', async () => {
   const { seen, went, done } = person();
   vi.spyOn(seen.plug.daily!.alerts, 'make').mockRejectedValue(new Error('gone'));
   const ran = new Map<string, Ran>();
-  expect(await setMorning(morningOf(seen, partsOf(WHOLE)), (id, r) => void ran.set(id, r))).toBe(false);
+  expect(await setMorning(morningOf(seen, partsOf(WHOLE)), (id, r) => void ran.set(id, r))).toEqual({ good: false, left: false });
   expect(ran.get('alert me if BTC breaks yesterday’s high')).toMatchObject({ good: false });
   expect(done).toHaveLength(1);
   expect(went).toEqual([]);
@@ -153,7 +153,7 @@ it('holds everything back for a part it can’t read', () => {
 it('sets no alert at a high that is broken, and goes on without it', () => {
   const m = morningOf(person({ mark: '96000' }).seen, partsOf('sol, alert me if btc breaks yesterday’s high'));
   expect(m.lines.find((l) => l.title.includes('yesterday'))).toMatchObject({
-    off: 'BTC is already above yesterday’s high of 95000.',
+    off: 'BTC is already above yesterday’s high of 95,000.',
     skips: true,
   });
   expect(m.holds).toBeNull();

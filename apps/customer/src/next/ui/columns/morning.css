@@ -41,6 +41,7 @@
   }
   & .m-acts {
     display: flex;
+    opacity: 0.75;
     flex: none;
     gap: 4px;
   }

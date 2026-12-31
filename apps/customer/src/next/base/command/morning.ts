@@ -3,9 +3,9 @@
  * would happen. Each part of it is a line that the rest of Search already reads, so an alert here is the alert that is typed alone. Nothing is set until the one
  * press, no part of it ever sends an order, and a part that can't be read holds everything back until it is changed or struck.
  */
-import type { Dec, Live, Market, MarketId } from '../../plug.ts';
+import type { Dec, Draft, Live, Market, MarketId } from '../../plug.ts';
 import { cmp, fromPixel, sign } from '../dec.ts';
-import { percent } from '../format.ts';
+import { percent, price } from '../format.ts';
 import { clockAt, doneLine, limitLine } from './limits.ts';
 import { label } from './markets.ts';
 import { watchLine } from './newer-lines.ts';
@@ -64,8 +64,9 @@ export interface Size {
   readonly market: MarketId;
   readonly name: string;
   readonly says: string;
-  /** The sentence that opens this trade, with its own review. */
+  /** The sentence that opens this trade, and what it is read as. Its own review comes next, never the trade. */
   readonly line: string | null;
+  readonly draft: Draft | null;
 }
 export interface MorningLine {
   /** The same line keeps its name while others change. */
@@ -178,6 +179,7 @@ function sizes(s: Seen, part: string, markets: readonly Market[], i: number): Mo
         name: m.base,
         says: no ?? (v?.value ? `${cash(v.value)} USDC${v.size ? ` · ${v.size} ${m.base}` : ''}` : 'Reading the price…'),
         line: no ? null : line,
+        draft: no ? null : draft,
       };
     }),
   };
@@ -250,7 +252,11 @@ export function yesterdayLine(
   // Broken already: an alert there would ring on the way back, which is another thing than was asked.
   if (side === 'high' ? cmp(mark, at) >= 0 : cmp(mark, at) <= 0)
     return {
-      ...no(`${label(m, names.by)} is already ${side === 'high' ? 'above' : 'below'} yesterday’s ${side} of ${at}.`, [], from),
+      ...no(
+        `${label(m, names.by)} is already ${side === 'high' ? 'above' : 'below'} yesterday’s ${side} of ${price(at, m.priceStep(at))}.`,
+        [],
+        from,
+      ),
       skips: true,
     };
   const row = alertLine(s, names, `alert ${coin} ${at}`);
@@ -266,7 +272,7 @@ function one(s: Seen, part: string, i: number, id: string, markets: readonly Mar
     if (day.from) from.push(day.from);
     return day.row
       ? asLine(day.row, i, id)
-      : { id, part: i, title: day.title, note: part, off: day.off, next: day.next, ...(day.skips && { skips: true as const }) };
+      : { id, part: i, title: day.title, note: '', off: day.off, next: day.next, ...(day.skips && { skips: true as const }) };
   }
   const size = sizes(s, part, markets, i);
   if (size) return size;
@@ -277,8 +283,8 @@ function one(s: Seen, part: string, i: number, id: string, markets: readonly Mar
     return {
       id,
       part: i,
-      title: 'No new trades for a while',
-      note: part,
+      title: `No trades before ${pause[2]}`,
+      note: '',
       off: `It is past ${pause[2]} already.`,
       skips: true,
       next: [`no trades until ${pause[2]}`],
@@ -352,7 +358,7 @@ export function morningOf(s: Seen, parts: readonly string[], struck: ReadonlySet
     const bases = c.markets.map((m) => m.base),
       have = val(s.plug.watchlist.read()),
       fresh = c.markets.filter((m) => !have?.includes(m.id)),
-      place = s.host.says?.(`${bases.join(' ').toLowerCase()}${c.frame ? ` ${c.frame}` : ''}`) ?? null;
+      place = s.host.says?.(`${bases.join(' ').toLowerCase()}${c.frame ? ` ${c.frame}` : ' charts'}`) ?? null;
     if (place && !struck.has(`charts:${part}`))
       lines.push({
         id: `charts:${part}`,
@@ -410,7 +416,10 @@ async function addTo(s: Seen, ids: readonly MarketId[]): Promise<Ran> {
 }
 
 /** One press. The pause goes behind everything that could still fail, and what leaves this page goes last, only when all the rest was set. */
-export async function setMorning(m: Morning, tell: (id: string, ran: Ran) => void): Promise<boolean> {
+export async function setMorning(
+  m: Morning,
+  tell: (id: string, ran: Ran) => void,
+): Promise<{ readonly good: boolean; readonly left: boolean }> {
   const all = m.lines.filter((l) => l.run && l.off === null),
     stay = all.filter((l) => !l.leaves);
   let good = true;
@@ -424,8 +433,9 @@ export async function setMorning(m: Morning, tell: (id: string, ran: Ran) => voi
     good &&= ran.good;
     tell(l.id, ran);
   }
-  if (good) for (const l of all.filter((x) => x.leaves)) tell(l.id, await l.run!());
-  return good;
+  const leave = good ? all.filter((x) => x.leaves) : [];
+  for (const l of leave) tell(l.id, await l.run!());
+  return { good, left: leave.length > 0 };
 }
 
 /** What was set last, in the words it was said with. */
@@ -466,6 +476,6 @@ export function morningRow(s: Seen, text: string): Row | null {
     off: null,
     means: `morning|${JSON.stringify(begin)}`,
     typed: true,
-    acts: [{ id: 'open', title: 'See the page', do: { to: 'go', run: () => morning({ seen: s, begin }) } }],
+    acts: [{ id: 'open', title: 'See the page', do: { to: 'go', run: () => morning(begin, s) } }],
   };
 }

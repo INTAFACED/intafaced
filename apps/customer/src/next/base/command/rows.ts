@@ -126,7 +126,7 @@ export interface Host {
   /** Its own review says what was sent (did.ts), so nothing counts as changed before that. */
   tells?: true;
   /** Opens the page of a whole morning, with these parts of it. Absent where there is no such page. */
-  morning?(open: { readonly seen: Seen; readonly begin: import('./morning.ts').Kept }): void;
+  morning?(begin: import('./morning.ts').Kept, seen: Seen): void;
   /** Puts the cursor in the field that reads a public address, for whoever has no account here. Absent where nothing reads one. */
   own?: (() => void) | undefined;
   /** "Buy solana" means the coin, to own it. On the desk it may as well be the future, so there the line asks. */

@@ -10,8 +10,10 @@ import {
   type Morning,
   type MorningLine,
   type Ran,
+  type Size,
 } from '../../base/command/morning.ts';
 import type { Seen } from '../../base/command/rows.ts';
+import { dollars } from '../../base/dollars.ts';
 import { cover, veil } from '../../base/veil.ts';
 import './morning.css';
 
@@ -24,11 +26,11 @@ export interface MorningOpen {
 export function MorningPage({
   seen,
   begin,
-  find,
+  write,
   close,
 }: MorningOpen & {
-  /** Types this into Search. */
-  find: (line: string) => void;
+  /** Goes on to a trade of this size, which has its own review. */
+  write: (size: Size) => void;
   close: () => void;
 }): JSX.Element {
   const [at, setAt] = useState<Kept>(begin),
@@ -38,6 +40,7 @@ export function MorningPage({
     [state, go] = useState<'open' | 'busy' | 'set'>('open'),
     [, draw] = useReducer((n: number) => n + 1, 0),
     hidden = useSyncExternalStore(veil.watch, veil.on),
+    say = (words: string): string => (hidden ? cover(dollars(words)) : dollars(words)),
     pressed = useRef(false),
     kept = lastOf(seen),
     last = kept.read(),
@@ -82,9 +85,10 @@ export function MorningPage({
     frozen.current = m;
     go('busy');
     kept.keep(at);
-    const good = await setMorning(m, (id, r) => setRan((all) => new Map(all).set(id, r)));
+    const { left } = await setMorning(m, (id, r) => setRan((all) => new Map(all).set(id, r)));
     go('set');
-    if (good) seen.host.told?.('Your morning is set.', true);
+    // The page is gone then, and says nothing any more.
+    if (left) seen.host.told?.('Your morning is set.', true);
   }
   const undo = async (id: string, r: Ran): Promise<void> => {
     if (!r.undo) return;
@@ -116,9 +120,9 @@ export function MorningPage({
             <li key={l.id} data-off={(l.off !== null && !r) || r?.good === false || undefined} data-done={r?.good || undefined}>
               <div className="m-line">
                 <div>
-                  <b>{hidden ? cover(l.title) : l.title}</b>
-                  {l.note && <p>{hidden ? cover(l.note) : l.note}</p>}
-                  {r ? <p role="status">{r.words}</p> : l.off !== null && <p className="m-off">{l.off}</p>}
+                  <b>{say(l.title)}</b>
+                  {l.note && <p>{say(l.note)}</p>}
+                  {r ? <p role="status">{say(r.words)}</p> : l.off !== null && <p className="m-off">{say(l.off)}</p>}
                 </div>
                 {mine && edit?.id !== l.id && (
                   <span className="m-acts">
@@ -126,7 +130,7 @@ export function MorningPage({
                       Change
                     </button>
                     <button type="button" onClick={() => strike(l)} aria-label={`Take out: ${l.title}`}>
-                      Take out
+                      ×
                     </button>
                   </span>
                 )}
@@ -143,9 +147,9 @@ export function MorningPage({
                   {l.sizes.map((x) => (
                     <div key={x.market}>
                       <dt>{x.name}</dt>
-                      <dd>{hidden ? cover(x.says) : x.says}</dd>
+                      <dd>{say(x.says)}</dd>
                       {x.line && state === 'open' && (
-                        <button type="button" onClick={() => find(x.line!)} aria-label={`Write a ${x.name} trade of this size`}>
+                        <button type="button" onClick={() => write(x)} aria-label={`Write a ${x.name} trade of this size`}>
                           Write it
                         </button>
                       )}

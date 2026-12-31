@@ -7,7 +7,7 @@ export function Morning({ open }: { open: MorningOpen }) {
   const { popup } = useShell();
   return (
     <Card title="Your morning">
-      <MorningPage {...open} find={(line) => popup('search', line)} close={() => popup(null)} />
+      <MorningPage {...open} write={({ line }) => line && popup('search', line)} close={() => popup(null)} />
     </Card>
   );
 }
