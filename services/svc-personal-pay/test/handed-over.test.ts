@@ -32,10 +32,32 @@ it.skipIf(process.env.BESIDE_MONEY === '1')(
   'nothing that is signed while it is handed over is missed, whichever copy signs it',
   async () => {
     const [ada, cat] = [await w.person('ada', { dollars: 10 }), await w.person('cat', { dollars: 10 }), await w.person('ben')];
+    const dee = await w.person('dee', { dollars: 10 });
     // Nothing leaves in the meantime.
     await w.chain.automine(false);
     const [first, later, writing] = [await made(ada, '1'), await made(ada, '8'), await made(cat, '7')];
     await w.ok(ada, call.PAYMENT_SIGN, first);
+    // Another part of the app says that it had the very number of one of these first.
+    const taken = await made(dee, '4');
+    await w.ok(dee, call.PAYMENT_SIGN, taken);
+    const [its] = await w.app.sql<
+      { nonce: string; dies: bigint }[]
+    >`SELECT nonce, valid_before AS dies FROM payments WHERE given = ${taken.at.id}`;
+    const order = {
+      userId: dee.id,
+      wallet: dee.wallet.address.toLowerCase(),
+      signedAt: new Date().toISOString(),
+      key: 'order:1',
+      amount: '5',
+      to: `0x${'5e'.repeat(20)}`,
+      toUser: null,
+      nonce: its?.nonce ?? '',
+      validFrom: null,
+      diesAt: new Date(Number(its?.dies ?? 0n) * 1000).toISOString(),
+      what: { kind: 'purchase' as const, title: 'A book', payee: 'shop' },
+      refunds: null,
+    };
+    await money.shop.carry({ rows: [order], last: true });
 
     // An old copy is just writing a signature down when it begins.
     let letGo: () => void = () => undefined;
@@ -68,6 +90,10 @@ it.skipIf(process.env.BESIDE_MONEY === '1')(
       // The new copy signs it, with a yes.
       await w.ok(ada, call.PAYMENT_SIGN, { ...later, by: url });
       await until('the yes', async () => (await purse(ada)).promised, { good: (promised) => promised === '9' });
+      // Only the wallet that the two parts of the app disagree about waits: nobody can say what will leave it.
+      expect((await purse(dee)).free).toBeNull();
+      const more = { id: randomUUID(), to: 'ben', amount: '1', note: '' };
+      expect(await w.ask(dee, call.SENDS_CREATE, { body: more, by: url })).toMatchObject({ status: 503 });
       // And nobody is sent to the old one any more.
       expect((await fetch(`${w.url}/ready`)).status).toBe(503);
     } finally {

@@ -82,7 +82,7 @@ export class Money {
             () => 'nothing yet',
           )
         : `it ended: ${last}`;
-    await until('svc-money to be ready', ready, { good: (said) => said === '200', seconds: 60 });
+    await until('svc-money to be ready', ready, { good: (said) => said === '200', seconds: 180 });
   }
   /** As a power cut ends it. */
   async kill(): Promise<void> {

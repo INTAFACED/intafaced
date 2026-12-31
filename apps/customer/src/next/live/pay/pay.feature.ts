@@ -7,6 +7,7 @@ export default {
   never: [
     'The wallet signs exactly what was read.',
     'One form is one payment, however often it is pressed.',
+    'Nothing says that no money left while a payment that was signed can still go out.',
     'A link’s secret stays behind the # and in no request.',
   ],
   note: 'A repeating payment goes on without the app: it stands in plug.also.',
@@ -27,5 +28,7 @@ export default {
     'apps/customer/src/next/ui/rooms/pay/pay.test.ts',
     'services/svc-personal-pay/test/paying.test.ts',
     'services/svc-personal-pay/test/killed.test.ts',
+    'services/svc-personal-pay/test/beside.test.ts',
+    'services/svc-personal-pay/test/two-nodes.test.ts',
   ],
 } satisfies Feature;
