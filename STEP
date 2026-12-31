@@ -1,7 +1,0 @@
-const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,900)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
-await Promise.all([
-tried('sure', async () => { await page.addStyleTag({ content: '.glass .gr-sure > .press{--bh:32px}' }); await page.waitForTimeout(300); await t.snap('h-sure'); return page.locator('.gr-sure .press').evaluateAll((a) => a.map((e) => [e.getBoundingClientRect().height, e.getBoundingClientRect().top])); }),
-tried('top', async () => { const p = lap.page; await p.goto(weekly); await p.locator('.gp-top').waitFor({ timeout: 20000 }); await p.addStyleTag({ content: '.gp-page .gp-top.calm{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}' }); await p.waitForTimeout(400); await lap.snap('h-top'); }),
-]);
-return out.join('\n');
