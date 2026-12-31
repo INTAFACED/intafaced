@@ -1,16 +1,6 @@
-const out = {};
-for (const n of ["celestia","injective","ethena","filecoin","worldcoin","jupiter","lido","cosmos","algorand","hedera","starknet","polygon","optimism","fartcoin","bittensor"]) {
-  await page.goto(new URL('/lab', page.url()).href);
-  await page.getByRole('textbox', { name: /Your idea/ }).fill(`buy ${n} when it falls 5% in a day, sell when it is up 3%, stop 4%`);
-  await page.getByRole('button', { name: 'Read it back to me' }).click();
-  await page.getByText(/Market:|no such coin|isn’t clear|cannot/).first().waitFor({ timeout: 15000 }).catch(()=>{});
-  const main = await page.locator('body').innerText();
-  out[n] = main.slice(main.indexOf('Pine code') + 10).split('\nWith what')[0].match(/Market: [A-Za-z0-9]+|There is no[^\n]*|Part of this[^\n]*\n[^\n]*/)?.[0] ?? main.slice(main.indexOf('Pine code') + 10, main.indexOf('Pine code') + 100);
-}
-await page.goto(new URL('/markets', page.url()).href);
-await page.waitForTimeout(3000);
-const s = page.getByRole('combobox', { name: /Search/ });
-await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
-await s.fill('TON'); await page.waitForTimeout(2000);
-out.searchTON = (await page.locator('body').innerText()).split('\n').filter(l=>/TON|Toncoin|Gram|GRAM/i.test(l)).slice(0,12);
-return out;
+t = await home('laptop').catch(()=>null) || t;
+await page.goto(new URL('/uc/account?kept=protect', page.url()).href);
+await page.waitForTimeout(6000);
+await t.snap('gh-kept-start');
+const main = await page.locator('body').innerText();
+return { url: page.url().replace(/^https?:\/\/[^/]+/, ''), text: main.slice(0, 2000), press: (await kit.pressable(page)).slice(0, 1500) };
