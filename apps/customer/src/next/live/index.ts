@@ -37,7 +37,7 @@ import { followLater } from './follow-later';
 import type { AloneAsk } from '../plug/alone';
 import { aloneLater } from './alone/later';
 import type { LabGoing } from './lab';
-import { createAlso, ownIdeas, withAlso } from './also';
+import { createAlso, withAlso } from './also';
 import { labLater } from './lab-later';
 import { nextDoor } from './next-door';
 import { replayLater } from './replay-later';
@@ -85,7 +85,7 @@ import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
 import type { Token } from './protected/view';
-import { asksIdeas } from './money/ideas';
+import { asksIdeas, tradesAlone } from './money/ideas';
 import { ideaReads } from './money/ideas-reads';
 import { asksOrdersWallet } from './money/orders-wallet';
 import { asksProtected } from './money/protected';
@@ -631,7 +631,7 @@ const byItself = aloneLater(
     );
   }),
 );
-const also = createAlso({ alone: byItself, fromWallet, pay });
+const also = createAlso({ fromWallet, pay });
 const [leaving, walkAway] = [withAlso(risk.leaving, also), withAlso(risk.walkAway, also)];
 
 const FUEL_MS = 15_000;
@@ -758,7 +758,7 @@ const ownRules = createRules({
     const one = 'value' in now ? now.value.find((each) => each.id === id) : undefined;
     return { base: one?.base ?? coinOf(id), priceStep: (at) => one?.priceStep(at) ?? '0.01', spot: one?.kind === 'spot' };
   },
-  ideas: ownIdeas(byItself),
+  ideas: tradesAlone,
   review: orders.review,
   send: (...one) => lastPicture.sends(() => orders.send(...one)),
   ours: (id) => account.orNull(account.openOrders((one) => one.read()))?.some((one) => one.venueClientOrderId === id) ?? false,

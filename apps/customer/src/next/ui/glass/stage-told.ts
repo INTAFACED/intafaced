@@ -12,7 +12,7 @@ import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { dayIn, dayOf, spanWords, type DayMove } from '../../base/day.ts';
 import { dateWords } from '../columns/locale.ts';
-import { ideasMost } from '../../base/also.ts';
+import { countOf, ideasMost, yoursOf } from '../../base/also.ts';
 import { abs, add, cmp, div, isDec, mul, neg, places, round, sub } from '../../base/dec.ts';
 import { money as grouped } from '../../base/format.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';
@@ -1147,7 +1147,14 @@ function whatNext(plug: Plug, t: string): Asked | null {
 /** What goes on beside the trades of the account: an idea, an order in their own wallet, a payment that repeats. */
 const alsoIn = (plug: Plug): Also | null => known(plug.also?.read());
 const ideaOf = (all: Also['ideas'], one: Also['ideas'][number]): string =>
-  `${all.length > 1 && all.some((x) => x !== one && x.run.coin === one.run.coin) ? `${one.run.name}, on` : 'Your idea on'} ${one.run.coin}`;
+  one.run.what === 'copy'
+    ? all.filter(({ run }) => run.what === 'copy').length > 1
+      ? one.run.name
+      : 'Your copied trader'
+    : `${all.length > 1 && all.some((x) => x !== one && x.run.coin === one.run.coin) ? `${one.run.name}, on` : 'Your idea on'} ${one.run.coin}`;
+/** How several of them are called together. */
+const sortsOf = (some: Also['ideas']): string =>
+  [...new Set(some.map(({ run }) => (run.what === 'copy' ? 'copied traders' : 'ideas')))].sort().reverse().join(' and ');
 /** Whether they ask for everything that is open, and not for the trades, the orders or the alerts alone. */
 export const asksOpen = (t: string): boolean =>
   /\b(what|anything|something|everything|all)\b.*\b(open|running|going on)\b/.test(t) &&
@@ -1168,7 +1175,7 @@ function whatOpen(plug: Plug, t: string): Asked | null {
     pays = also?.pays ?? [],
     count = [
       trades.length && some(trades.length, 'trade'),
-      ideas.length && some(ideas.length, 'idea'),
+      ideas.length && countOf(ideas.map(({ run }) => run)),
       orders.length + wallet.length && some(orders.length + wallet.length, 'order'),
       pays.length && some(pays.length, 'repeated payment'),
     ].filter((one): one is string => !!one),
@@ -1201,7 +1208,7 @@ function whatOpen(plug: Plug, t: string): Asked | null {
         room[1]!,
         ideas,
         (one) => says(ideaOf(ideas, one), holds(one)),
-        (more) => says(`${more} ideas`, 'trade by themselves'),
+        (more, rest) => says(`${more} ${sortsOf(rest)}`, 'trade by themselves'),
       ),
       ...upTo(
         room[2]!,
@@ -1357,7 +1364,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const mine = a ? `Your ${a.symbol} trade` : 'Your trades',
     /** The trades to their exits, and each idea until it stops itself: one figure, only where both are known in full. */
     together = ideasLose !== null && held.length === all.length && !unsafe.length ? add(abs(v), ideasLose) : null,
-    theirIdeas = ideas.length === 1 ? 'your idea' : `your ${ideas.length} ideas`,
+    theirIdeas = yoursOf(ideas.map(({ run }) => run)),
     title =
       together !== null
         ? `From now, ${all.length ? `${all.length === 1 ? 'your trade' : 'your trades'} and ` : ''}${theirIdeas} can lose about ${usd(together, false)} today`
@@ -1444,7 +1451,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         room[4]!,
         limited,
         (one) => gain(`${ideaOf(ideas, one)}, until it stops itself`, neg(one.most!)),
-        (more, rest) => gain(`${more} ideas, until they stop themselves`, neg(tot(rest.map((one) => one.most!)))),
+        (more, rest) => gain(`${more} ${sortsOf(rest)}, until they stop themselves`, neg(tot(rest.map((one) => one.most!)))),
       ),
       ...upTo(
         room[2]!,

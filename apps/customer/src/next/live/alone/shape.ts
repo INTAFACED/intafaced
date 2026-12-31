@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import { add, sign } from '../../base/dec.ts';
 import type { Dec } from '../../plug';
 import type { AloneActs, AloneHeld, AloneNow, AlonePays, AloneResult, AloneRun, AloneTrade } from '../../plug/alone';
+import type { AlsoRun } from '../../plug/also';
 import { tradePercent } from '../trade-percent';
 
 export type RunView = z.output<(typeof STRATEGY_RUNS_LIST)['output']>['runs'][number];
@@ -28,6 +29,28 @@ export const holdsOf = (r: Pick<RunView, 'open'>): readonly AloneHeld[] | null =
 /** Until when the exchange takes its orders. Null: it has no permission. */
 export const permissionOf = (r: Pick<RunView, 'permission'>): AloneRun['permission'] =>
   r.permission ? { until: at(r.permission.until), over: r.permission.isOver, renews: r.permission.mayRenew } : null;
+const limitsOf = ({ limits }: RunView): AloneRun['limits'] => ({
+  open: limits.maxOpen,
+  times: limits.maxLeverage,
+  day: limits.dailyLoss,
+  total: limits.totalLoss,
+});
+/** What a run is beside the trades of the account, an idea or a copy. */
+export const alsoRunOf = (r: RunView): AlsoRun => ({
+  id: r.runId,
+  name: r.name,
+  ...(r.source === 'trader' || r.symbol === null ? { coin: null, what: 'copy' as const } : { coin: coinOf(r.symbol) }),
+  state: r.state,
+  closing: r.isClosing,
+  leaving: r.state === 'over' && r.isOnItsWay,
+  holds: holdsOf(r),
+  limits: limitsOf(r),
+  made: madeOf(r),
+  inAll: r.made?.total ?? r.madeInAll ?? null,
+  began: atOf(r.startedAt),
+});
+const madeOf = ({ made }: RunView): AloneRun['made'] =>
+  made && { today: made.today, total: made.total, worth: made.worth, at: at(made.asOf) };
 /** `all`: every run of theirs, the newest first. Null: it is no idea but follows a trader, and stands where that is (`live/follow/copies.ts`). */
 export const ideaOf = (r: RunView, all: readonly RunView[]): AloneRun | null =>
   r.source === 'trader' || r.symbol === null || r.intervalMs === null || r.orderValue === null
@@ -44,8 +67,8 @@ export const ideaOf = (r: RunView, all: readonly RunView[]): AloneRun | null =>
         each: r.orderValue,
         stop: r.stopPercent,
         test: r.testId,
-        limits: { open: r.limits.maxOpen, times: r.limits.maxLeverage, day: r.limits.dailyLoss, total: r.limits.totalLoss },
-        made: r.made && { today: r.made.today, total: r.made.total, worth: r.made.worth, at: at(r.made.asOf) },
+        limits: limitsOf(r),
+        made: madeOf(r),
         inAll: r.made?.total ?? r.madeInAll ?? null,
         worth: worthOf(r),
         permission: permissionOf(r),

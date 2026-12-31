@@ -5,9 +5,11 @@
 import type { STRATEGY_RUNS_LIST, STRATEGY_RUNS_RESULT } from '@intafaced/contracts/trade-strategy-runs-procedures';
 import type { z } from 'zod';
 import { dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
-import type { Dec } from '../../plug';
+import type { Dec, Live } from '../../plug';
+import type { AlsoRun } from '../../plug/also';
+import { alsoRunOf } from '../alone/shape';
 import { userId, type Reading } from '../services';
-import { derive, has, LOADING, type Answer, type Get, type Store } from '../store';
+import { derive, has, live, LOADING, map, type Answer, type Get, type Store } from '../store';
 import type { Way } from './once';
 import { createPlaceMemory } from './place-memory';
 
@@ -149,6 +151,11 @@ export function madeBy(run: Run, result: Result | null): IdeaMade[] {
     ...row('open', Date.parse(open), left, '0', true),
   ];
 }
+/** Everything that trades by itself for them: their ideas, and each trader they copy. Somebody without one isn't asked every few seconds. */
+export const tradesAlone: Live<readonly AlsoRun[]> = live(
+  (get) => get(userId) ?? '',
+  (get) => map(get(runs), (all) => all.map(alsoRunOf)),
+);
 /** The accounts beside their own that their ideas trade in, in small letters. What lies there is counted and judged as theirs, by its name. */
 export const ideaAccounts: Store<Answer<readonly string[]>> = derive((get) => {
   const now = get(runs);

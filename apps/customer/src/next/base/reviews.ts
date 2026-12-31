@@ -3,10 +3,11 @@
  * say when one of them is met. Every engine takes these sentences from here, so that the same line in ⌘K can't promise one thing in one
  * place and another in the next. It is arithmetic and words only: what is true is read by the engine that asks.
  */
+import { yoursOf } from './also.ts';
 import { waitingSize } from './distance.ts';
 import { coverOf } from './cover.ts';
 import type { Dec, Draft, Order, Position, Preview, Time } from '../plug';
-import type { AloneRun } from '../plug/alone';
+import type { AlsoRun } from '../plug/also';
 import type { RestOrder, Rules } from '../plug/rest';
 import { abs, add, cmp, div, isDec, mul, places, plain, round, sign, sub } from './dec';
 import { clock, money, price } from './format';
@@ -197,16 +198,13 @@ export const doneSaid = (until: Time, now: Time, gone: number, left: readonly st
  * What trades by itself for them. Their own limit for a day ends each of these for good and closes what it holds, also a limit that only warns, because
  * nobody is there to read a warning. `what`: an idea, unless it copies a trader. Null: it can't be read, `loading`: it hasn't been read yet.
  */
-export type Trades = Pick<AloneRun, 'state' | 'holds' | 'inAll' | 'began'> & { readonly what?: 'copy' };
+export type Trades = Pick<AlsoRun, 'state' | 'holds' | 'inAll' | 'began' | 'what'>;
 export type Trading = readonly Trades[] | 'loading' | null;
 const runsOf = (ideas: Trading | undefined): readonly Trades[] =>
   Array.isArray(ideas) ? ideas.filter((one) => one.state === 'running') : [];
 /** "Your idea", "Your 2 ideas and your copied trader". */
 function namesOf(runs: readonly Trades[]): string {
-  const copies = runs.filter((one) => one.what === 'copy').length,
-    ideas = runs.length - copies,
-    many = (n: number, one: string): string => (n === 1 ? `your ${one}` : `your ${some(n, one)}`),
-    all = [ideas > 0 && many(ideas, 'idea'), copies > 0 && many(copies, 'copied trader')].filter(Boolean).join(' and ');
+  const all = yoursOf(runs);
   return all.charAt(0).toUpperCase() + all.slice(1);
 }
 const waitsSay = (runs: readonly Trades[], end: string): string | false =>

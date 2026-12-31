@@ -5,6 +5,7 @@ import type { SignResult } from '../../../features/protocol/plain';
 import type { ApiResult } from '../../../shared/api';
 import type { Known } from '../../plug';
 import type { CopyAsk } from '../../plug/follow-copy';
+import { alsoRunOf, ideaOf, type RunView } from '../alone/shape';
 import type { Reading } from '../services';
 import type { Store } from '../store';
 import { copyOf, createCopies, type CopiesDeps, type CopyBegun } from './copies';
@@ -441,4 +442,26 @@ it('lays the page beside the copy with the reasons', async () => {
       reasons: [{ words: 'Other prices', amount: '-15.59' }],
     }),
   );
+});
+
+// Catches: a copy that trades and is in no list of what trades by itself, so that no review, no risk and no "what's open" names it.
+it('is told beside the ideas as what it is', () => {
+  const run = { ...RUN, limits: { maxOpen: '1000', maxLeverage: '1', dailyLoss: '10', totalLoss: '100' } } as unknown as RunView;
+  expect(ideaOf(run, [run])).toBeNull();
+  expect(alsoRunOf(run)).toEqual({
+    id: ID,
+    name: 'Follows 0xabab…abab',
+    coin: null,
+    what: 'copy',
+    state: 'running',
+    closing: false,
+    leaving: false,
+    holds: [{ side: 'long', size: '0.5', coin: 'ETH', stop: { at: '2700', loss: '150' } }],
+    limits: { open: '1000', times: '1', day: '10', total: '100' },
+    made: { today: '-1', total: '-12.41', worth: '987.59', at: Date.parse('2026-12-31T00:10:00.000Z') },
+    inAll: '-12.41',
+    began: Date.parse('2026-12-31T00:01:00.000Z'),
+  });
+  expect(alsoRunOf({ ...run, source: 'strategy', symbol: 'BTC-PERP' } as RunView)).toMatchObject({ coin: 'BTC' });
+  expect(alsoRunOf({ ...run, source: 'strategy', symbol: 'BTC-PERP' } as RunView)).not.toHaveProperty('what');
 });
