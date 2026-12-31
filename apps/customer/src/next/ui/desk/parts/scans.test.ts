@@ -345,6 +345,17 @@ test('reopening a scan ranks every match but only previews and opens the first t
     missed: ['BTC-PERP', 'FLAT-PERP'],
     unknown: 1,
   });
+  // One stale leader is unknown. The current markets below it can still be charted.
+  const partialFeed = {
+    ...plug,
+    quote: (id: string) =>
+      id === 'D-PERP' ? { ...live(quote()), read: () => ({ is: 'old' as const, value: quote(), at: 0 }) } : plug.quote(id),
+  };
+  expect(scanSample(partialFeed, saved, 3)).toEqual({
+    matched: matched.slice(1).map((id) => expect.objectContaining({ id })),
+    missed: [],
+    unknown: 2,
+  });
   const store = new Store(kinds, null, undefined, () => ids, undefined, 'pro', { w: 5120, h: 1300 });
   expect(store.beside().slice(0, 4)).toEqual(panels);
   const research = vi.spyOn(store, 'research').mockImplementation(() => {}),
