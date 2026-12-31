@@ -1,10 +1,4 @@
-t = await home('laptop'); await page.waitForTimeout(6000);
-await page.getByRole('button',{name:/Your ETH order can.t trade now/}).click(); await page.waitForTimeout(4000);
-await t.snap('look-at-it');
-await page.getByRole('button',{name:'Stop it'}).click(); await page.waitForTimeout(10000);
-const a = (await page.getByRole('dialog').last().innerText().catch(()=>page.locator('body').innerText())).slice(-500);
-await page.getByRole('button',{name:'Close'}).last().click().catch(()=>{}); await page.waitForTimeout(1500);
-await t.go('/'); await page.waitForTimeout(6000);
+t = await home('phone'); await page.waitForTimeout(5000);
 await page.getByRole('button',{name:/Protect your money/}).click(); await page.waitForTimeout(8000);
 await t.snap('protect');
-return JSON.stringify([a, await kit.pressable(page)]) + '\n' + (await page.locator('body').innerText()).slice(-1800);
+return JSON.stringify(await kit.pressable(page)) + '\n' + (await page.locator('body').innerText()).slice(-700);
