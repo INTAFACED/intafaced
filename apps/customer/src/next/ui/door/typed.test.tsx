@@ -30,14 +30,14 @@ const about = (email: string): Door => ({
   minAge: null,
   invite: null,
 });
-const show = async (at: Door, part: DoorPart | undefined = 'new'): Promise<ReturnType<typeof cell<Door>>> => {
+const show = async (at: Door, part: DoorPart | null = 'new'): Promise<ReturnType<typeof cell<Door>>> => {
   const door = cell<Door>({ is: 'known', value: at, at: 0 });
   root = createRoot(document.body.firstElementChild!);
   await act(async () =>
     root.render(
       <DoorSheet
         door={{ door, enter: async () => ({ result: 'done', words: '' }), removal: cell<string | null>() }}
-        part={part}
+        part={part ?? undefined}
         turn={vi.fn()}
         back={null}
         invite={null}
@@ -109,11 +109,21 @@ it('keeps the answers of somebody who closed the form, but never their password,
 // Catches: an address typed under "Sign in" had to be typed again under "Create an account", or stood there for the next person after they were in.
 it('takes the address along from signing in to a new account, and forgets it once they are in', async () => {
   const name: Door = { at: 'name', invite: null, back: null };
-  await show(name, undefined);
+  await show(name, null);
   await type('username', 'a@example.com');
   await close();
   const door = await show(name);
   expect(field('username').value).toBe('a@example.com');
   await act(async () => door.set({ is: 'known', value: { at: 'in', new: true, back: null }, at: 1 }));
   expect(typed).toEqual({ name: '', about: null });
+});
+
+// Catches: a device that a freeze signed out and that asks to sign in without a word of why, or tells whoever holds it whose account it was.
+it('says first that the account was frozen, and nothing about whose it is', async () => {
+  await show({ at: 'name', invite: null, back: null, ended: 'freeze' }, null);
+  const words = document.body.textContent;
+  expect(words).toContain('You’re signed out here');
+  expect(words).toContain('The account was frozen, and that signs out every device. Sign in to go on.');
+  expect(words).not.toMatch(/[$@]/);
+  expect(field('username').value).toBe('');
 });
