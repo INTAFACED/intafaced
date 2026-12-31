@@ -1,4 +1,4 @@
-await t.ask('test an idea');
-await page.waitForTimeout(1500);
-await t.snap('gh-idea-search');
-return { url: page.url().replace(/^https?:\/\/[^/]+/, ''), text: (await page.locator('body').innerText()).slice(0, 1500), press: await kit.pressable(page) };
+await page.getByRole('option', { name: /^Test an idea/ }).click();
+await page.waitForTimeout(3000);
+await t.snap('gh-idea-room');
+return { url: page.url().replace(/^https?:\/\/[^/]+/, ''), text: (await page.locator('body').innerText()).slice(0, 2000), press: (await kit.pressable(page)).slice(0,1500) };
