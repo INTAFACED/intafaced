@@ -29,6 +29,12 @@ export async function moneySays(p) {
   };
 }
 
+/** Money as it stands there now, in its own words. */
+export const moneyWords = async (p) => {
+  const body = await text(p.t.page.locator('body'));
+  return body.slice(Math.max(0, body.indexOf('Everything you have')), body.indexOf('Everything you have') + 900);
+};
+
 /** Waits until the app shows what is there, and says what it doesn't: a list of words, empty when all of it is right. */
 export async function appKnows(p, s, { seconds = 12 } = {}) {
   const { parts } = s;
