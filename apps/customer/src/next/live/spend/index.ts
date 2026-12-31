@@ -151,9 +151,17 @@ export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills
     ...(saved === undefined ? {} : { savings: saved }),
     ...(wallet ? { wallet: own === null ? null : { balance: own, promised: left === null || left > own ? ZERO : own - left } } : {}),
   });
-  // Up to so much of it goes to others before the limit for 24 hours says no: of Spending alone, or of everything together.
+  // Up to so much of it goes to others before the limit for 24 hours says no: of Spending alone, or of everything together. Somebody without Spending has
+  // one too, and hears of it from the wallet's own service. Whoever says less is right.
   const room = dec(spending?.day?.left),
-    out = room === null || now === null ? null : spending?.day?.everything ? now - room : (card ?? ZERO) - room;
+    paid = dec(valueOf(pay)?.today?.left),
+    over = (of: Scaled, left: Scaled | null) => (left === null || left >= of ? ZERO : of - left),
+    out =
+      now === null
+        ? null
+        : !spending || spending.day?.everything
+          ? now - least(now - over(now, room), now - over(now, paid))
+          : over(card ?? ZERO, room) + over(now - (card ?? ZERO), paid);
   const today = now !== null && out !== null && out >= CENT ? written(now - out) : null;
   // Somebody without Spending has none that could be unread.
   const theirs = parts.filter(({ pocket }) => spending || pocket !== 'spending');
