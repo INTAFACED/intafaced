@@ -1,7 +1,4 @@
-const p = (await open('phone')).page;
-await p.getByRole('textbox',{name:'You pay'}).last().fill('25'); await p.getByRole('textbox',{name:/At or below/}).fill('49000'); await p.waitForTimeout(1500);
-const allow = p.getByRole('button',{name:'Allow trading'});
-if (await allow.isVisible().catch(()=>false)) { await allow.click(); await p.waitForTimeout(6000); }
-await p.getByRole('button',{name:/^Review/}).first().click(); await p.waitForTimeout(3000);
-const b = await p.locator('body').innerText(); print(b.slice(-1100));
-await (await open('phone')).snap('second-review');
+await t.go('/money'); await page.waitForTimeout(3000);
+let b = await page.locator('body').innerText(); print(b.slice(0,1800));
+await t.snap('money-with-order');
+print(await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')).filter(x=>/cancel|take back|order|0\.002/i.test(x))));
