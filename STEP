@@ -1,4 +1,4 @@
-const head = (await page.locator('header').first().innerText().catch(()=>'' )) || (await page.locator('body').innerText()).slice(0,200);
-await page.locator('main button', { hasText: /Over since/ }).first().click(); await page.waitForTimeout(2500);
-await t.snap('run-opened');
-return head + '\nfrozenShown:' + (await page.getByRole('button',{name:'Frozen'}).count()) + '\n---\n' + (await page.locator('main button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,300);
+await page.getByRole('button',{name:/Your account/}).first().click(); await page.waitForTimeout(8000);
+await t.snap('account-after-open');
+const x = await page.locator('body').innerText();
+return 'frozenShown:' + (await page.getByRole('button',{name:'Frozen'}).count()) + ' text:'+x.includes('Everything is frozen')+'\n'+x.slice(0,600)+'\n...\n'+x.slice(x.indexOf('Sign-ins and changes'), x.indexOf('Sign-ins and changes')+300);
