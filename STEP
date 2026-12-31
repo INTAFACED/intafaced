@@ -1,2 +1,5 @@
 t = await home('phone');
-return (await t.page.locator('body').innerText()).slice(0,2000);
+await t.page.goto(new URL('/uc/account?kept=protect', t.page.url()).href);
+await t.page.getByText('Make my main key').first().waitFor({ timeout: 20000 }).catch(()=>{});
+await t.snap('protect-phone');
+return (await t.page.locator('body').innerText()).slice(0,2500) + '\n---\n' + await kit.pressable(t.page);
