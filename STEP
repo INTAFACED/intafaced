@@ -1,10 +1,8 @@
 const out=await (async()=>{
 const p=t.page;
-await p.setViewportSize({width:1440,height:900}); await p.goto('https://app.local-test.invalid/money'); await t.draws(150); await kit.wait(8000); await t.snap('open-money-move');
+await p.getByRole('button',{name:/^Pay \$20 now/}).click(); await t.draws(150); await kit.wait(25000); await t.snap('paid-now');
+await p.reload(); await t.draws(150); await kit.wait(15000); await t.snap('paid-now-reload');
 let s=await p.locator('body').innerText();
-const a=s.match(/From\n(Trading|Your wallet)\n[\s\S]{0,120}/)?.[0];
-await p.getByRole('button',{name:/To @trader_e19c3aa87f58.*Not paid/}).click(); await t.draws(90); await kit.wait(3000); await t.snap('open-notpaid-press');
-s=await p.locator('body').innerText();
-return a+'\n===\n'+s.slice(s.indexOf('Back'), s.indexOf('Back')+700)+'\n'+(await kit.pressable(p)).slice(-600)
+return 'notpaid='+s.includes('Not paid')+' | '+ s.match(/Dollars\n\$[\d,.]+/g)+' | '+s.slice(s.indexOf('What moved lately'), s.indexOf('What moved lately')+400)
 
 })(); throw new Error("SAY "+String(out))
