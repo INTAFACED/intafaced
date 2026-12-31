@@ -1,16 +1,20 @@
-const phone = await home('phone');
-const P = phone.page;
-await phone.go('/money'); await P.waitForTimeout(3000);
+let phone = await home('phone');
+let P = phone.page;
 const listNow = async () => { await phone.go('/money'); await P.waitForTimeout(7000); const b = await P.locator('body').innerText(); return b.slice(b.indexOf('To an address'), b.indexOf('Where it lies')).replace(/\n+/g, ' '); };
-const before = await listNow();
+await phone.go('/money'); await P.waitForTimeout(2000);
 await P.getByRole('button', { name: 'Pay', exact: true }).first().click(); await P.waitForTimeout(2000);
 await P.getByRole('textbox', { name: 'They get' }).fill('2');
-await P.getByRole('textbox', { name: 'To', exact: true }).fill('trader_d5a895b22f0e'); await P.waitForTimeout(2000);
-await P.getByRole('button', { name: /@trader_d5a895b22f0e/ }).last().click();
+if (await P.getByRole('textbox', { name: 'To', exact: true }).isVisible()) { await P.getByRole('textbox', { name: 'To', exact: true }).fill('trader_d5a895b22f0e'); await P.waitForTimeout(2000); await P.getByRole('button', { name: /@trader_d5a895b22f0e/ }).last().click(); }
 await P.getByRole('button', { name: 'Every week', exact: true }).click(); await P.waitForTimeout(1000);
 await P.getByRole('button', { name: /^Review/ }).click(); await P.waitForTimeout(6000);
-await phone.snap('phone-review-before-signout');
-const rev = (await P.locator('[role=dialog]').last().innerText()).replace(/\n+/g, ' ').slice(0, 120);
 await P.goto('https://app.local-test.invalid/uc/account'); await P.waitForTimeout(5000);
-await phone.snap('phone-account');
-return { before, rev, press: (await kit.pressable(P)).slice(0, 2500) };
+await P.getByRole('button', { name: 'Sign out', exact: true }).last().click(); await P.waitForTimeout(3000);
+let b = await P.locator('body').innerText();
+const conf = P.getByRole('button', { name: 'Sign out', exact: true });
+if (!/Sign in/.test(b) && await conf.count()) { await conf.last().click(); await P.waitForTimeout(5000); }
+await phone.snap('phone-signed-out');
+const out = (await P.locator('body').innerText()).replace(/\n+/g, ' ').slice(0, 300);
+phone = await home('phone'); P = phone.page;
+const after = await listNow();
+await phone.snap('phone-after-signout');
+return { out, after };
