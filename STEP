@@ -1,29 +1,5 @@
-const forms = page.locator('form.orderForm:visible');
-const vals = async () => { const out = []; for (let i = 0; i < 2; i++) { const f = forms.nth(i); out.push([await f.getByRole('textbox', { name: 'Limit price' }).inputValue(), (await f.locator('[aria-pressed=true],[aria-checked=true],[aria-selected=true]').allInnerTexts()).map(s => s.trim()).join('/')]); } return JSON.stringify(out); };
-const said = async () => (await page.getByText(/(Choose|Open) the BTC-PERP ticket/).allInnerTexts()).join(' / ') || '(no question)';
-const focus = () => page.evaluate(() => { const a = document.activeElement; const fs=[...document.querySelectorAll('form.orderForm')]; return `${a.tagName} ${a.getAttribute('aria-label') || a.closest('label')?.innerText?.split('\n')[0] || a.innerText?.slice(0,30) || ''} in ticket ${fs.findIndex(f=>f.contains(a))+1}`; });
-const rows = page.locator('.depth.asks button.level');
-const book = async (i = 3) => { const r = rows.nth(i); const p = await r.getAttribute('data-price'); await r.click(); await page.waitForTimeout(300); return p; };
-const reviews = () => page.getByRole('dialog').filter({ visible: true }).count();
-for (const [i, v] of [[0, '40000'], [1, '41000']]) { const f = forms.nth(i); await f.getByRole('button', { name: 'Limit', exact: false }).filter({ hasText: /^limit$/i }).click(); await f.getByRole('textbox', { name: 'Limit price' }).fill(v); }
-print('start', await vals());
-print(await page.getByRole('button', { name: 'Order box' }).count());
-const next = page.context().waitForEvent('page', { timeout: 10000 }).catch(() => null);
-await page.locator('.ticket:visible').nth(1).locator('xpath=ancestor-or-self::*[.//button[contains(@aria-label," box")]][1]').getByRole('button', { name: 'Order box' }).last().click(); await page.waitForTimeout(500); await page.getByRole('button', { name: /Own window/ }).click();
-const w = await next; await page.waitForTimeout(2500);
-print('window', !!w, 'here', await forms.count(), 'there', w ? await w.locator('form.orderForm').count() : 0);
-if (w) {
-  const far = w.locator('form.orderForm'), farPrice = () => far.getByRole('textbox', { name: 'Limit price' }).inputValue(), near = () => forms.first().getByRole('textbox', { name: 'Limit price' }).inputValue();
-  print('start here', await near(), 'there', await farPrice());
-  let p = await book(5); print('pressed', p, await said());
-  await far.click({ position: { x: 3, y: 3 } }); await page.waitForTimeout(600);
-  print('click in window: here', await near(), 'there', await farPrice(), await said());
-  p = await book(8); print('pressed', p);
-  await forms.first().click({ position: { x: 3, y: 3 } }); await page.waitForTimeout(600);
-  print('click here: here', await near(), 'there', await farPrice(), await said());
-  p = await book(10); print('pressed', p);
-  await far.getByRole('textbox', { name: 'Limit price' }).focus(); await w.keyboard.press('Enter'); await page.waitForTimeout(600);
-  print('Enter in window: here', await near(), 'there', await farPrice(), await said(), 'reviews', await page.getByRole('dialog').count(), await w.getByRole('dialog').count());
-  await w.screenshot?.();
-  await w.close(); await page.waitForTimeout(1500); print('closed, here', await forms.count());
-}
+t = await home('phone'); page = t.page;
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(4000);
+print('forms', await page.locator('form.orderForm').count(), 'add', await page.locator('[data-add]').count());
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).join(' | ').slice(0,700));
+await t.snap('desk');
