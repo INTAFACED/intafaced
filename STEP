@@ -1,5 +1,7 @@
-const k=page.getByRole('textbox').filter({visible:true}).last(); await k.fill('100'); await page.waitForTimeout(2000);
-const b=(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').slice(0,500);
-await t.snap('frozen-change');
+const c=page.getByRole('button',{name:'Change it'}); const en=await c.isEnabled(); if(en) await c.click(); await page.waitForTimeout(5000);
 const s=await page.evaluate(()=>document.body.innerText);
-return b+'\n'+s.slice(s.indexOf('Stays ready'),s.indexOf('Stays ready')+300);
+await t.snap('frozen-after-change-press');
+await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Open it again/}).first().click(); await page.waitForTimeout(3000); await t.snap('open-again-ask');
+const o=await page.evaluate(()=>document.body.innerText);
+return 'change enabled='+en+'\n'+s.slice(s.indexOf('In savings'),s.indexOf('In savings')+700)+'\n===\n'+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/0x[0-9a-fA-F…]+/g,'[w]').slice(-700);
