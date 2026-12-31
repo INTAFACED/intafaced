@@ -2540,18 +2540,18 @@ function numbersHeld(s: string, understood: string): void {
 /** "The 50": an average or a price. */
 const BARE_LINE = /\bthe (\d{1,3})(?= (?:[.,;|)]|and|or|then|stop|buy|sell|exit|close|on|with|for|line)(?: |$))/g;
 const LEAVES = '(?:sell|exit|close|cover|get out)';
-const SO_LONG = '\\d+ (?:candle|minute|hour|day|week|month)';
+const SO_LONG = '(?:\\d+|an?|one) (?:candle|minute|hour|day|week|month)';
 /** "Hold 3 days, then sell if the RSI is above 50", "sell after 3 days if it is up 2%", "sell when it is up after 3 days". */
 const TIME_AND_RULE = [
   new RegExp(
-    `\\b(?:hold|holding|wait|after)(?: (?:it|for|at least|the|position|trade))* (${SO_LONG})(?: ,)?(?: (?:and|then))* (?:i |we )?${LEAVES}(?: (?:it|only|but))* (?:if|when|once)\\b`,
+    `\\b(?:hold|holding|keep|keeping|wait|after)(?: (?:it|for|at least|the|position|trade))* (${SO_LONG})(?: ,)?(?: (?:and|then))* (?:i |we )?${LEAVES}(?: (?:it|only|but))* (?:if|when|once)\\b`,
   ),
   new RegExp(
-    `\\b(?:hold|holding|wait)(?: (?:it|for|at least))* (${SO_LONG})(?: ,)? (?:and )?then ${LEAVES}(?: it)? at \\d[\\d.]* % (?:profit|gain|up)\\b`,
+    `\\b(?:hold|holding|keep|keeping|wait)(?: (?:it|for|at least))* (${SO_LONG})(?: ,)? (?:and )?then ${LEAVES}(?: it)? at \\d[\\d.]* % (?:profit|gain|up)\\b`,
   ),
   // "If nothing else has ended it" is no rule of its own.
   new RegExp(
-    `\\b${LEAVES}(?: it)? after (${SO_LONG})(?: ,)?(?: (?:and|but|only))* (?:if|when|once)\\b(?![^.,;|]*\\b(?:not|no|still|neither|nothing|stop|target|open)\\b)`,
+    `\\b${LEAVES}(?: it)? (?:after )?(${SO_LONG})(?: later)?(?: ,)?(?: (?:and|but|only))* (?:if|when|once)\\b(?![^.,;|]*\\b(?:not|no|still|neither|nothing|stop|target|open)\\b)`,
   ),
   new RegExp(`\\b${LEAVES}\\b(?:(?! or\\b)[^.;,|])* (?:if|when|once)\\b(?:(?! or\\b)[^.;,|])* after (${SO_LONG})\\b`),
 ];
@@ -2560,7 +2560,7 @@ function eitherEnds(time: string, { rules, settings }: Pick<Said, 'rules' | 'set
   const ways = [rules.exitLong, rules.exitShort].flatMap((e) => (e === undefined ? [] : parts(e, 'or')));
   const isTime = (e: Expr): boolean => 'op' in e && JSON.stringify(e.a).includes('"when":');
   if (!ways.some(isTime)) return null;
-  const long = `${time}${time.startsWith('1 ') ? '' : 's'}`;
+  const long = `${time}${/^(?:1|an?|one) /.test(time) ? '' : 's'}`;
   const target = settings.takeProfitPercent;
   if (target === undefined && ways.every(isTime)) return null;
   const [without, before] =

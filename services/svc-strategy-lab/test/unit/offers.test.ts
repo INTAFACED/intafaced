@@ -354,6 +354,9 @@ describe('an offer that takes a guess names it', () => {
   it('the same doubt is never read past in silence', () => {
     for (const text of [
       'Buy BTC when it falls 5% in a day, sell after 3 days if it is up 2%, stop at 4%',
+      'Buy BTC when it falls 5% in a day, hold it a week and sell if the RSI is above 70, stop at 4%',
+      'Buy BTC when it falls 5% in a day and sell 3 days later if it is up 2%, stop at 4%',
+      'Buy BTC when it falls 5% in a day, keep it 3 days, then sell if it is up 2%, stop at 4%',
       'Buy BTC when it falls 5% in a day. After 3 days sell if up 2%. Stop 4%',
       'Buy BTC when it falls 5% in a day, wait 3 days, then sell at 2% profit, stop at 4%',
     ])
