@@ -321,6 +321,25 @@ const limit = async (who: Human, day: string) => {
   const headers = { ...w.door.says(who.key), 'content-type': 'application/json' };
   expect((await fetch(`${money.url}/v1/day`, { method: 'POST', headers, body: JSON.stringify({ day }) })).status).toBe(200);
 };
+// Catches: a shop that can't give money back because its owner reached the limit on what they pay, and a refund that uses that limit up.
+it('what goes back to a buyer needs no room in the limit of whoever sold it, with an account or without', async () => {
+  const maya = await w.person('maya', 10);
+  await limit(maya, '5');
+  const offer = await w.offer(maya, { amount: '20' });
+  for (const buyer of [await w.person('gil', 20), await w.stranger(20)]) {
+    await w.buy(buyer, offer.code);
+    const list = () => w.ok(maya, call.MORNING_READ).then((m) => m.came.find((c) => c.left === '20'));
+    const payment = await until('it to stand in the list', list, { good: (c) => c !== undefined });
+    await w.chain.finish();
+    const body = { id: randomUUID(), amount: '20', left: '20' };
+    const { toSign } = await w.ok(maya, call.BACKS_CREATE, { params: { id: payment?.id ?? '' }, body });
+    await w.ok(maya, call.BACK_SIGN, await signs(maya, { id: body.id, toSign }));
+    await until('it to be back', () => w.balance(buyer), { good: (has) => has === usd(20) });
+  }
+  expect(await friend(maya, '5.01')).toEqual({ ok: false, code: 'money.over_day' });
+  expect(await friend(maya, '5')).toMatchObject({ ok: true });
+});
+
 /** Signs at 80 while nobody hears the question, and then for 40, because the price has fallen. */
 const cheaper = async (handle: string, day: string, first: 'lost' | 'gone') => {
   const maya = await w.person('maya');

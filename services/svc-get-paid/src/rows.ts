@@ -92,6 +92,9 @@ export interface PaymentRow {
   readonly nonce: Hex;
   readonly request_hash: string;
   readonly signature: Hex | null;
+  readonly signed_at: Date | null;
+  /** It fell due in a freeze. What was signed is good at the token all the same, but nothing of it is sent before they have said yes to it again. */
+  readonly skipped_at: Date | null;
   readonly stop_signature: Hex | null;
   readonly stop_asked_at: Date | null;
   readonly dead_at: Date | null;
@@ -194,6 +197,7 @@ export function payingOf(p: PaymentRow, backs: readonly PaymentRow[] = []): Payi
     willing: OURS.has(p.problem),
     wasSent: p.was_sent,
     excused: p.excused_at !== null,
+    skipped: p.skipped_at !== null,
     seen: p.seen,
     outcome: p.outcome,
   };
@@ -273,7 +277,9 @@ export const isTooLate = (whole: Whole, now: bigint): boolean => {
   return now >= first.covers_from - (isTrial(whole) ? BigInt(whole.offer.free_days) * DAY : 0n);
 };
 /** Signed for more than it costs now. Also when it was tried already: it has one number, so whichever of the two the network takes, it takes no other. */
-const isDearer = (p: PaymentRow, price: bigint): boolean => isIdle(p) && p.signature !== null && BigInt(p.units) > price;
+export const isDearer = (p: PaymentRow, price: bigint): boolean => isIdle(p) && p.signature !== null && BigInt(p.units) > price;
+/** It fell due in a freeze, and they can still say that they want it. */
+export const isSkipped = (p: PaymentRow): boolean => isIdle(p) && p.skipped_at !== null;
 /** The last signed month is the next one, or has come. */
 export const isNearEnd = ({ offer, payments, member }: Whole, now: bigint): boolean =>
   offer.kind === 'member' &&
@@ -284,7 +290,9 @@ export const isNearEnd = ({ offer, payments, member }: Whole, now: bigint): bool
 /** What there is to sign, each at what it costs now. Under the same number as before, so of a lower and a higher price only one can ever be taken. */
 export const toSignOf = (whole: Whole): PaymentRow[] => {
   const price = priceOf(whole);
-  return whole.payments.filter((p) => (isIdle(p) && !isSaid(p)) || isDearer(p, price)).map((p) => ({ ...p, units: price.toString() }));
+  return whole.payments
+    .filter((p) => (isIdle(p) && !isSaid(p)) || isSkipped(p) || isDearer(p, price))
+    .map((p) => ({ ...p, units: price.toString() }));
 };
 
 /** The till knows what became of a card without the network, and a seller who ends their sale meanwhile doesn't undo it. */

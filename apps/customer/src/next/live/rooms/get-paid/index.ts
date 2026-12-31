@@ -44,7 +44,7 @@ import { openSchema } from '@intafaced/money-contract/schemas';
 import type { ZodType } from 'zod';
 import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { ApiResult } from '../../../../shared/api';
-import { beginsAt, toGoOn, wrongToBuy, wrongToGiveBack, wrongToStop, type Read } from '../../../get-paid/may-sign';
+import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToStop, type Read } from '../../../get-paid/may-sign';
 import { freeUsed, INVITE_USED, isAhead, isBought } from '../../../get-paid/words';
 import type { Live, Refused } from '../../../plug';
 import type { Done, GetPaidPart } from '../../../plug/rooms/get-paid';
@@ -223,7 +223,8 @@ export function createGetPaid(
     const signatures = await signAll(toSign, user, wallet);
     if ('refused' in signatures) return signatures;
     does('Sending it');
-    const done = await sure(BUY_SIGN, { id: purchase.id }, { signatures });
+    const payNow = toSign.some(({ id }) => isKeptBack(purchase, id)),
+      done = await sure(BUY_SIGN, { id: purchase.id }, { signatures, ...(payNow ? { payNow } : {}) });
     lookSoon();
     if ('done' in done) deps.moved();
     return done;

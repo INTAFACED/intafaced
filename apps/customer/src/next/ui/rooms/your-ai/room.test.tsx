@@ -3,13 +3,14 @@
 import { act, type ComponentProps, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Known, Live, Plug, Who } from '../../../plug.ts';
+import type { Candle, Known, Live, Plug, Who } from '../../../plug.ts';
 import type { AlonePart, AloneRun } from '../../../plug/alone.ts';
 import type { LabDraft, LabIdea, LabPart, LabResult, LabRow, LabTest } from '../../../plug/lab.ts';
 import type { AssistantInbox, AssistantInvite, AssistantJob } from '../../../plug/person.ts';
 import type { Connector } from '../../../plug/rooms/ai.ts';
 import { still } from '../../../base/known.ts';
 import { day, HouseIs, hour, useKnown, type House } from '../../columns/kit.tsx';
+import { known } from '../../columns/trail.ts';
 import { AsksToRun, type HoldTo } from './ask.tsx';
 import { commandOf, Connect, follow, isUnwanted } from './connect.tsx';
 import { Idea, useTests } from './idea.tsx';
@@ -175,7 +176,9 @@ function trading() {
         <Runs room={room} job={one} lab={lab} phone={false} />
         <Stops entry={room.entry} alone={room.alone} />
         <output>{room.run}</output>
-        {what.asks ? <AsksToRun {...{ inbox, lab, alone, idea, limits, hold }} job={one} testId="first" again={what.again} /> : null}
+        {what.asks ? (
+          <AsksToRun {...{ inbox, lab, alone, idea, limits, hold }} job={one} testId="first" again={what.again} refused={what.refused} />
+        ) : null}
       </>
     );
   };
@@ -204,10 +207,32 @@ it('keeps the funded trading account visible after the job leaves the inbox', as
   runs.now([ran({ id, state: 'waiting', worth: '200', began: null })]);
   const fresh = open();
   await fresh.draw();
-  expect(fresh.says()).toContain('$200 in its account');
+  expect(fresh.says()).toContain('$200.00 in its account');
   await fresh.press('Take it back');
   expect(stop).toHaveBeenCalledWith(id, true);
   expect(bringBack).toHaveBeenCalledWith(id);
+});
+
+// Catches: "$499.628866 in its account" directly above "Bring its $499.62 back" (#21626).
+it('says what lies in an account in cents, as its button does, and names none that holds less than a cent', async () => {
+  const { list, runs, open } = trading(),
+    id = (n: number) => `1234567${n}-1234-8123-9234-123456789abc`;
+  list.now({ enabled: true, canStart: true, jobs: [] });
+  runs.now([
+    ran({ id: id(1), worth: '500.162708' }),
+    ran({ id: id(2), state: 'over', ended: NOW, worth: '499.628866' }),
+    // What stays behind once the whole cents came back.
+    ran({ id: id(3), name: 'Emptied', state: 'over', ended: NOW, worth: '0.008866' }),
+  ]);
+  const page = open();
+  await page.draw();
+  expect(page.says()).toContain('It trades by itself. $500.16 in its account.');
+  expect(page.says()).toContain('It stopped. $499.62 in its account.');
+  expect(page.names()).toContain('Bring its $499.62 back');
+  expect(page.says()).not.toContain('Emptied');
+  await act(async () => runs.now([ran({ id: id(1), state: 'waiting', worth: '199.999999', began: null })]));
+  expect(page.says()).toContain('$199.99 in its account');
+  expect(page.names()).toContain('Take it back');
 });
 
 it('shows both figures anew, and lets a loss trade only after a second press', async () => {
@@ -221,6 +246,56 @@ it('shows both figures anew, and lets a loss trade only after a second press', a
   await laptop.press('Hold to let it trade anyway');
   expect(decide).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'review_run', acknowledged: ['last'] }));
   expect(start).toHaveBeenCalledWith(expect.objectContaining({ id: ID, accepts: 'failed_held_back' }), expect.any(Function));
+});
+
+// Catches: "Whether it trades can't be read" for good, on every device, about a start that was turned down before anything moved (#21631).
+it('says on every device that a refused start didn’t begin, and why', async () => {
+  const { list, runs, start, decide, open } = trading(),
+    words = 'Your open trades can spare up to 2239.85 USDC.',
+    at = '2026-12-31T06:00:00.000Z',
+    laptop = open();
+  start.mockResolvedValue({ is: 'no', words, begun: false });
+  // The service, as it answers: the yes stays, and the refusal stands beside it.
+  decide.mockImplementation(async (input) => {
+    if (input.action === 'review_run') list.now({ enabled: true, canStart: true, jobs: [{ ...job, reviewedTest: 'first' }] });
+    if (input.action === 'start_refused')
+      list.now({ enabled: true, canStart: true, jobs: [{ ...job, reviewedTest: 'first', refused: { at, words: input.words } }] });
+    return { ok: true, job: input.action === 'review_run' ? { ...job, reviewedTest: 'first' } : job };
+  });
+  await laptop.draw();
+  await laptop.press('Check it before it trades');
+  await laptop.press('Hold to let it trade anyway');
+  expect(decide).toHaveBeenLastCalledWith({ action: 'start_refused', id: ID, testId: 'first', words });
+  const phone = open();
+  await phone.draw();
+  for (const one of [laptop, phone]) {
+    expect(one.host.querySelector('output')?.textContent).toBe('not_started');
+    expect(one.says()).not.toContain('can’t be read');
+    expect(one.says().split(words)).toHaveLength(2);
+  }
+  expect(phone.says()).toContain('It didn’t start');
+  expect(phone.names()).toContain('Check it before it trades');
+  // Another device had begun it all the same: its run leads, and the refusal of this one says nothing about it.
+  await act(async () => runs.now([ran({ state: 'waiting', worth: '200', began: null })]));
+  expect(phone.host.querySelector('output')?.textContent).toBe('waiting');
+  expect(phone.says()).not.toContain('It didn’t start');
+  expect(phone.says()).toContain('$200');
+});
+it('says nothing of a refusal where something of the start stands, or nobody knows', async () => {
+  for (const answer of [
+    { is: 'no', words: 'Not now.', begun: true },
+    { is: 'unanswered', words: 'No answer came.' },
+    { is: 'trades', id: ID },
+  ] as const) {
+    const { start, decide, open } = trading(),
+      laptop = open();
+    start.mockResolvedValue(answer);
+    await laptop.draw();
+    await laptop.press('Check it before it trades');
+    await laptop.press('Hold to let it trade anyway');
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(decide.mock.calls.map(([input]) => input.action)).not.toContain('start_refused');
+  }
 });
 
 // Catches: a device that goes on saying that it runs, or offers it anew, after it stopped.
@@ -428,6 +503,118 @@ it('stops looking for a test that the Lab doesn’t have, once its lists were re
   expect(start()?.disabled).toBe(false);
 });
 
+// Catches: "You have already seen what happened on some of these days" as the only answer, over a button that gives it again for ever (#21633).
+it('tests an idea on days they have seen before without a final check, after it said so', async () => {
+  const { decide, confirm, laptop, start, begun } = testing('needs_owner', false),
+    day = 86_400_000,
+    from = NOW - 90 * day;
+  await laptop.draw();
+  await later(65_000);
+  confirm.mockResolvedValueOnce({ ok: false, words: 'You have already seen them.', seen: true });
+  await act(async () => start()?.click());
+  expect(confirm).toHaveBeenLastCalledWith('d1', { days: { from, until: NOW } });
+  expect(laptop.says()).toContain('You have seen some of the last 27 days of BTC before');
+  expect(laptop.says()).toContain('An idea for a coin you haven’t tested can have one');
+  expect(laptop.says()).not.toContain('Closed until you open them');
+  expect(laptop.says()).not.toContain('You can start it again.');
+  expect(start()).toBeUndefined();
+  // Another idea of theirs may keep days closed among the first ones. That is still asked, and what they were told before still holds.
+  confirm.mockResolvedValueOnce({ ok: false, words: 'It would lose them.', loses: [{ id: 'older', name: 'Older', idea: null }] });
+  await laptop.press('Test without a final check');
+  const unkept = { days: { from, until: NOW - 27 * day }, nothingKept: true };
+  expect(confirm).toHaveBeenLastCalledWith('d1', unkept);
+  await laptop.press('Give that up and test');
+  expect(confirm).toHaveBeenLastCalledWith('d1', { ...unkept, givesUp: ['older'] });
+  expect(decide).toHaveBeenCalledWith({ action: 'progress', id: begun.id, stage: 'needs_owner' });
+  // On any other page it is found by those days, and never promises some that can be opened.
+  const other = testing('awaiting_share', false);
+  await other.laptop.draw();
+  expect(other.start()?.disabled).toBe(true);
+  await act(async () =>
+    other.ideas.now([
+      partial<LabIdea>({
+        id: 'i1',
+        name: 'Its words',
+        coin: 'BTC',
+        step: '1h',
+        from,
+        until: NOW - 27 * day,
+        kept: { from: NOW - 27 * day, until: NOW - 27 * day, state: 'none', openedAt: null },
+      }),
+    ]),
+  );
+  expect(other.laptop.says()).toContain('This page shows the answer by itself.');
+  expect(other.laptop.says()).toContain('you have seen them before');
+  expect(other.laptop.says()).not.toContain('Closed');
+});
+// Catches: "Open the last 27 days" where nothing is left to open, and "Nobody has looked at them yet" beside the yes to a run.
+it.each([true, false])('offers the closed days only while they are closed: %s', async (closed) => {
+  const { checked: all, ...rest } = job,
+    why = 'No days were set aside for this one.',
+    { reviewedTest: _, ...fresh } = { ...rest, checked: all!.slice(0, 1) } as AssistantJob,
+    result = partial<LabResult>({
+      net: '40',
+      netPercent: '20',
+      start: '200',
+      end: '240',
+      gross: '41',
+      held: '3',
+      fallPercent: '-2',
+      trades: 12,
+      won: 7,
+      costs: { fee: '1', app: '0', spread: '0', slips: '0', late: '0', funding: '0' },
+      line: [],
+      hold: null,
+      list: [],
+      trust: {
+        verdict: closed ? 'nothing_against_it' : 'not_known',
+        says: 'It made $40 after costs.',
+        checks: closed ? [] : [{ name: 'unseen_days', state: 'not_known', says: why }],
+        luckIn100: 2,
+        realCosts: true,
+      },
+    }),
+    test = still({
+      is: 'known' as const,
+      at: NOW,
+      value: partial<LabTest>({
+        id: 'first',
+        idea: 'i1',
+        kind: 'try',
+        name: 'Average cross',
+        coin: 'BTC',
+        step: '1h',
+        from: NOW - 90 * 86_400_000,
+        until: NOW - 27 * 86_400_000,
+        asRun: { stop: '2', target: null, open: [], each: '50' },
+        madeUp: false,
+        says: [],
+        words: null,
+        state: { is: 'done', result },
+      }),
+    }),
+    none = still<never>({ is: 'loading' }),
+    lab = partial<LabPart>({ test: (id) => (id === 'first' ? test : none), tests: () => none, ideas: none }),
+    inbox = partial<AssistantInbox>({ decide: async () => ({ ok: true, job: fresh }) }),
+    engine = partial<Connector>({}),
+    Page = (): JSX.Element => (
+      <>
+        <Idea {...{ engine, inbox, lab, idea }} job={fresh} tests={useTests(fresh)} run="not_started" phone={false} />
+        <AsksToRun {...{ inbox, lab, idea, limits, hold }} job={fresh} alone={partial<AlonePart>({})} testId="first" again={false} />
+      </>
+    ),
+    laptop = device(Page);
+  await laptop.draw();
+  await laptop.press('Check it before it trades');
+  expect(laptop.names().includes('Open the last 27 days')).toBe(closed);
+  expect([...laptop.host.querySelectorAll('.ai-path li')].map((one) => one.textContent)).toEqual(
+    closed ? ['Idea', 'First test', 'Closed days', 'Trades'] : ['Idea', 'First test', 'Trades'],
+  );
+  expect(laptop.host.querySelector('.ai-path .now')?.textContent).toBe(closed ? 'Closed days' : 'Trades');
+  expect(laptop.says().includes('Nobody has looked at the last 27 days yet')).toBe(closed);
+  expect(laptop.says().split(why)).toHaveLength(closed ? 1 : 3);
+});
+
 // Catches: an empty "Before" after a disconnected assistant's run was stopped, so nobody finds how it ended.
 it('keeps a job that traded in the list after it was disconnected, and nothing of one that never did', () => {
   const over: AssistantJob = { ...job, state: 'ended', proposals: [] },
@@ -483,7 +670,7 @@ it('says under Before that a start which never traded is over, also when only it
   await laptop.draw();
   expect(laptop.host.querySelector('output')?.textContent).toBe('none');
   expect(laptop.says()).toContain('Average cross');
-  expect(laptop.says()).toContain('Over. It never traded, and $100 is still in its account');
+  expect(laptop.says()).toContain('Over. It never traded, and $100.00 is still in its account');
   await act(async () => runs.now([{ ...never, worth: '0' }]));
   expect(laptop.says()).toContain('Over. It never traded and holds no money');
   expect(laptop.says()).not.toContain('can’t be read');
@@ -500,7 +687,10 @@ const prices = partial<ReturnType<Plug['candles']>>({
     }),
     older: async () => false,
   }),
-  candles = vi.fn<Plug['candles']>(() => prices);
+  nothing = partial<ReturnType<Plug['candles']>>({ ...still({ is: 'unknown' as const, why: 'no such market' }), older: async () => false }),
+  // As the exchange: it knows its own names only, and a coin alone isn't one (#21634 asked for "SOL", and no line was ever drawn).
+  forMarket: Plug['candles'] = (market) => (market.endsWith('-PERP') ? prices : nothing),
+  candles = vi.fn<Plug['candles']>(forMarket);
 function connecting() {
   const list = said<{ enabled: boolean; invite?: AssistantInvite; jobs: AssistantJob[] }>({ enabled: true, jobs: [] }),
     save = vi.fn(),
@@ -550,7 +740,8 @@ it.each([false, true])('shows somebody new one thing to ask for, on the real pri
   expect(one.host.querySelectorAll('.ai-days svg')).toHaveLength(1);
   expect(one.host.querySelector('.ai-days .closed svg')).toBeNull();
   await one.press('SOL');
-  expect(candles).toHaveBeenLastCalledWith('SOL', '4h');
+  expect(candles).toHaveBeenLastCalledWith('SOL-PERP', '4h');
+  expect(one.host.querySelectorAll('.ai-days svg')).toHaveLength(1);
   const rule = one.host.querySelector('.ai-rule')?.textContent ?? '',
     ask = one.host.querySelector('.ai-example q')?.textContent ?? '';
   for (const [asked, shows] of [
@@ -564,6 +755,23 @@ it.each([false, true])('shows somebody new one thing to ask for, on the real pri
     expect(rule).toContain(shows);
   }
   expect(one.host.querySelector('.ai-example')?.textContent).not.toMatch(/made|lost|\+|%\s*a trade/);
+});
+// Catches: no price line where the older prices came before the first fresh answer and were dropped, as on a second visit.
+it('asks for the older prices again until the line reaches back to the first day', async () => {
+  const all = known(prices.read()) ?? [],
+    now = said<readonly Candle[]>(all.slice(-240)),
+    older = vi.fn(async () => {
+      if (older.mock.calls.length > 1) now.now(all);
+      return true;
+    });
+  const kept = partial<ReturnType<Plug['candles']>>({ ...now, older });
+  candles.mockImplementation(() => kept);
+  const one = connecting().room(false);
+  await one.draw();
+  await act(async () => undefined);
+  expect(older).toHaveBeenCalledTimes(2);
+  expect(one.host.querySelectorAll('.ai-days svg')).toHaveLength(1);
+  candles.mockImplementation(forMarket);
 });
 it('saves a file, gives the line that starts it, and connects only what shows the six words', async () => {
   const { save, decide, done, waits, open } = connecting(),

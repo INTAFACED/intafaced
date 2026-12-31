@@ -7,14 +7,20 @@ import {
   dayNow,
   leftIn,
   decide,
+  goesBack,
+  joined,
+  NO_WAY,
   NOTHING_SAID,
+  numberOf,
   promiseOf,
   purseOf,
   receiptOf,
+  settledOf,
   takeElsewhere,
   unseenPurse,
   wardOf,
   withDay,
+  type Announced,
   type Elsewhere,
   type Kept,
   type Most,
@@ -24,6 +30,7 @@ import {
 } from './rules.js';
 import {
   carrySchema,
+  givesBackSchema,
   takeSchema,
   type Carry,
   type MoneyPromise,
@@ -59,12 +66,15 @@ export class MemoryMoney {
   /** Every payment number that the token took, and the transfer it made. Null: it was cancelled. */
   private readonly used = new Map<string, Used>();
   private readonly said = new Map<string, Said>();
+  private readonly onSince = new Map<string, number>();
   /** Whose each wallet is, once something was promised from it. */
   private readonly owners = new Map<string, string>();
   /** What was carried and contradicts what stands here. */
   private readonly held = new Map<string, Held & { readonly wallet: string; readonly nonce: string; readonly diesAt: string }>();
   /** What each key was told for good. */
   private readonly refused = new Map<string, TakeNo>();
+  /** What was said to go back, by its own number. */
+  private readonly announced = new Map<string, Announced & { readonly userId: string; readonly wallet: string }>();
   private readonly elsewhere = new Map<string, Elsewhere & { readonly userId: string }>();
   private block = 1_000n;
   private sent = 0;
@@ -149,9 +159,17 @@ export class MemoryMoney {
   /** What the network shows for it now. */
   private look(one: Kept): Kept {
     const used = this.used.get(`${one.wallet} ${one.terms.nonce}`);
-    // Only what was signed for it counts: a wallet can sign the same number for something else.
-    const mine = used?.moved && used.moved.to === one.terms.to && one.signed.includes(used.moved.units) ? used.moved : null;
-    return { ...one, fact: used && mine ? { id: mine.id, at: used.at, block: used.block, units: mine.units } : null };
+    const moved = used?.moved ?? null;
+    if (!used || !moved) return { ...one, fact: null, instead: null };
+    // A wallet can sign the same number for somebody else. To the same one it is this payment, and what moved was signed for it, whoever told us.
+    const { id, to, units } = moved;
+    if (to !== one.terms.to) return { ...one, fact: null, instead: { to, units, at: used.at } };
+    return {
+      ...one,
+      signed: one.signed.includes(units) ? one.signed : [...one.signed, units],
+      fact: { id, at: used.at, block: used.block, units },
+      instead: null,
+    };
   }
   /** What nothing can change any more is written down. */
   private settle(): void {
@@ -186,8 +204,16 @@ export class MemoryMoney {
     return row && this.look(row);
   };
   private readonly all = (): Kept[] => [...this.rows.values()].map((row) => this.look(row));
-  private write(room: Room, row: Omit<Kept, 'room' | 'end' | 'fact' | 'letGo' | 'signed'>): void {
-    this.rows.set(`${room} ${row.terms.key}`, { ...row, room, signed: [toUnits(row.terms.amount)], end: null, letGo: false, fact: null });
+  private write(room: Room, row: Omit<Kept, 'room' | 'end' | 'fact' | 'instead' | 'letGo' | 'signed'>): void {
+    this.rows.set(`${room} ${row.terms.key}`, {
+      ...row,
+      room,
+      signed: [toUnits(row.terms.amount)],
+      end: null,
+      letGo: false,
+      fact: null,
+      instead: null,
+    });
   }
   private add(room: Room, terms: Terms): void {
     const [row, units] = [this.rows.get(`${room} ${terms.key}`), toUnits(terms.amount)];
@@ -213,12 +239,27 @@ export class MemoryMoney {
   }
   private day(userId: string) {
     const said = this.said.get(userId) ?? NOTHING_SAID;
-    return { said, counted: countedOf(this.of(userId), this.beside(userId), this.ms), limit: dayNow(said, this.when) };
+    const numbers = this.of(userId).map((one) => {
+      const back = this.announced.get(`${one.wallet} ${one.terms.nonce}`);
+      return joined([numberOf(one, this.ms), { ...NO_WAY, back: back ? { ...back, diesAt: Number(back.diesAt) * 1000 } : null }]);
+    });
+    return { said, counted: countedOf(numbers, this.beside(userId), this.ms), limit: dayNow(said, this.when) };
   }
   private allows(userId: string) {
     const { said, counted, limit } = this.day(userId);
-    return { off: said.offSince !== null, day: limit, counted, now: this.ms };
+    return { off: said.offSince !== null, onSince: this.onSince.get(userId) ?? null, day: limit, counted, now: this.ms };
   }
+  /** What a payment that was signed with this number brought, and whether nothing can take that back. */
+  private came({ from, nonce }: Announced['came']) {
+    const used = this.used.get(`${from} ${nonce}`);
+    return used?.moved ? { ...used.moved, isSure: used.block <= this.block - FINAL_AFTER } : null;
+  }
+  /** What of an announcement went, or can still go. */
+  private readonly backStill = ({ wallet, nonce, to, units, diesAt }: Announced & { readonly wallet: string }): bigint => {
+    const used = this.used.get(`${wallet} ${nonce}`);
+    if (used) return used.moved?.to === to ? used.moved.units : 0n;
+    return this.time >= diesAt ? 0n : units;
+  };
   private say(userId: string, change: (said: Said) => Said): void {
     this.said.set(userId, change(this.said.get(userId) ?? NOTHING_SAID));
   }
@@ -240,6 +281,7 @@ export class MemoryMoney {
         .filter((one) => one.end === null)
         .map(receipt),
       signed: [],
+      sending: [],
     });
     return {
       receipts: async () => this.of(userId).reverse().map(receipt),
@@ -255,6 +297,7 @@ export class MemoryMoney {
         return open();
       },
       on: async () => {
+        if (this.said.get(userId)?.offSince) this.onSince.set(userId, this.ms);
         this.say(userId, (said) => ({ ...said, offSince: null }));
         return ward();
       },
@@ -328,6 +371,14 @@ export class MemoryMoney {
           known: takes.flatMap(({ key }) => this.at(room, key) ?? []),
           numbers: all.filter((one) => one.wallet === wallet),
           refunded,
+          announced: new Map(
+            takes.flatMap(({ nonce }) => {
+              const one = this.announced.get(`${wallet} ${nonce}`);
+              return one
+                ? [[nonce, { ...one, diesAt: Number(one.diesAt) * 1000, sure: this.came(one.came)?.isSure === true }] as const]
+                : [];
+            }),
+          ),
           seen: this.seen(wallet),
           ward: this.allows(userId),
         });
@@ -378,13 +429,38 @@ export class MemoryMoney {
         const one = this.at(room, key);
         return this.answered(one ? promiseOf(one, this.time) : null);
       },
-      purse: async ({ userId, wallet }): Promise<Purse> => {
+      purse: async ({ userId, wallet, numbers }): Promise<Purse> => {
         if (!this.isTheirs({ userId, wallet })) throw new Error('money.other_owner');
         const held = [...this.held.values()].some((one) => one.wallet === wallet);
         const { said, counted, limit } = this.day(userId);
         const day = { ...leftIn(limit, counted, this.ms), ...(said.offSince !== null && { off: true }) };
         const mine = this.all().filter((one) => one.wallet === wallet);
-        return this.sees && !held ? purseOf(mine, this.seen(wallet), day) : unseenPurse(day);
+        if (!this.sees || held) return unseenPurse(day);
+        const gone = (number: string): boolean => this.used.has(`${wallet} ${number}`);
+        return {
+          ...purseOf(mine, this.seen(wallet), day),
+          ...(numbers !== undefined && { settled: settledOf(numbers, { gone, kept: mine, now: this.time }) }),
+        };
+      },
+      givesBack: async (given) => {
+        const { userId, wallet, nonce, to, amount, diesAt, came } = givesBackSchema.parse(given);
+        if (room !== 'get-paid') throw new Error('money.service_only');
+        if (!this.sees) throw new MoneyUnanswered('the network can’t be seen');
+        const asked = { nonce, to, units: toUnits(amount), diesAt: toSeconds(diesAt), came };
+        const isPromisedElsewhere = this.all().some((it) => it.room !== room && it.wallet === came.from && it.terms.nonce === came.nonce);
+        const is = goesBack(
+          { ...asked, wallet },
+          {
+            before: this.announced.get(`${wallet} ${nonce}`) ?? null,
+            came: this.isTheirs({ userId, wallet }) && !isPromisedElsewhere ? this.came(came) : null,
+            others: [...this.announced.values()]
+              .filter((it) => it.came.from === came.from && it.came.nonce === came.nonce)
+              .map(this.backStill),
+          },
+        );
+        if (typeof is === 'object') return this.answered({ ok: false, code: is.no });
+        if (is === 'fresh') this.announced.set(`${wallet} ${nonce}`, { ...asked, userId, wallet });
+        return this.answered({ ok: true });
       },
     };
   }

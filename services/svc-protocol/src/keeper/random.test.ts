@@ -284,7 +284,7 @@ class Story {
           this.say(`   this round of warnings broke off: ${String(err).split('\n')[0]}`);
         },
         behind: 3n,
-        own: null,
+        own: this.store,
         // A story has some sixty blocks, and a node here lags five.
         again: 8n,
       });
@@ -1677,12 +1677,14 @@ class Story {
     if (live && shown.next?.yours) expect(one.holds(state.next), `${what}: a key of somebody else is called theirs`).toBe(true);
     if (live && same(this.keyHere(one), state.next))
       expect(shown.next?.yours, `${what}: their own key is called somebody else’s`).toBe(true);
-    const named = [state.owner, state.next, state.daily].some((key) => one.holds(key));
+    // Owned by a key of theirs, or on its way to the one that they asked its friends for. A wallet for every day is its owner's to name.
+    const named = [state.owner, state.next].some((key) => one.holds(key));
     if (as === 'theirs') expect(named, `${what}: somebody else’s account is among theirs`).toBe(true);
     if (as === 'helps')
       expect(
-        [...state.guardians, state.heir].some((key) => same(key, one.address)),
-        `${what}: it names them`,
+        [...state.guardians, state.heir].some((key) => same(key, one.address)) ||
+          this.store.rows.some((row) => row.userId === one.user && row.account === account),
+        `${what}: it names them or is on their list`,
       ).toBe(true);
     const said = at.app.protectedWords(shown, (much) => `$${much}`);
     if (said.endsWith('is protected')) expect(holds > 0n && state.guardians.length > 0, `"${said}"`).toBe(true);
@@ -1736,6 +1738,12 @@ class Story {
       const person = this.people.find((one) => one.user === userId)!;
       const found = all.find(({ told }) => warningKey.includes(told.key));
       if (warning === 'left_out' || warning === 'silence') continue;
+      if (warning === 'own_account') {
+        const [, key] = /:own:(0x[0-9a-f]{40}):/.exec(warningKey) ?? [];
+        expect(person.holds(key ?? null), `${person.name} is told that somebody else’s account is theirs`).toBe(true);
+        count('told that it counts as theirs');
+        continue;
+      }
       if (warning === 'unfollowed') {
         expect(
           person === this.ann && this.stopped.has(account),

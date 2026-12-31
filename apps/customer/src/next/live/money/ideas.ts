@@ -10,7 +10,7 @@ import type { AlonePart } from '../../plug/alone';
 import { userId, type Reading } from '../services';
 import { derive, has, LOADING, type Answer, type Get, type Store } from '../store';
 import type { Way } from './once';
-import { createPlaceMemory } from './place-memory';
+import { createPlaceMemory, HAD_NONE, isPast } from './place-memory';
 
 export type Run = z.output<(typeof STRATEGY_RUNS_LIST)['output']>['runs'][number];
 export type Result = z.output<(typeof STRATEGY_RUNS_RESULT)['output']>;
@@ -37,7 +37,7 @@ export const asksIdeasNow = (): void => {
   if (user !== null) reads?.again?.(user);
 };
 
-/** The accounts this browser last knew of. The total of somebody without one must not wait for this read. */
+/** The accounts this browser last knew of. */
 const memory = createPlaceMemory('ideas-at');
 const AWAY = { missing: 'unread', why: 'What your ideas trade with can’t be read right now.' } as const;
 /** The part isn't there at all, so there is nothing of it to read. */
@@ -53,17 +53,13 @@ const runsNow: Store<Answer<readonly Run[]>> = derive((get) => {
   const one: Reading<{ readonly runs: readonly Run[] }> = asked?.data ? asked : get(reads.list(user, false));
   if (one.data) {
     memory.keep(user, [...new Set(one.data.runs.map((run) => low(run.account)))]);
+    if (one.data.runs.length === 0 && isPast({ at: one.at, late: !!one.failure })) return AWAY;
     return { value: one.data.runs, at: one.at, ...(one.failure || one.unsure ? { late: true } : {}) };
   }
   return OFF.has(one.failure?.code ?? '') ? { value: NONE, at: 0 } : one.failure ? AWAY : LOADING;
 });
 /** By what this browser last knew they had none. That is no answer about now. */
 export const hadNoIdea = (user: string): boolean => memory.last(user)?.length === 0;
-/** For the total: somebody without one doesn't wait for this read, nor hears that it failed. */
-const runs: Store<Answer<readonly Run[]>> = derive((get) => {
-  const [user, now] = [get(userId), get(runsNow)];
-  return !has(now) && user !== null && hadNoIdea(user) ? { value: NONE, at: 0 } : now;
-});
 
 export interface InIdeas {
   /** What all of them hold together, in dollars, with what is open at the price of now. */
@@ -79,10 +75,10 @@ function worthOf(here: readonly Run[]): Scaled | null {
   }
   return null;
 }
-/** Null: there is no such account. */
+/** Null: there is no such account, by an answer of now. */
 export function inIdeas(get: Get): Answer<InIdeas> | null {
-  const now = get(runs);
-  if (!has(now)) return now;
+  const [user, now] = [get(userId), get(runsNow)];
+  if (!has(now)) return now.missing === 'unread' && user !== null && hadNoIdea(user) ? { ...now, why: HAD_NONE } : now;
   if (now.value.length === 0) return null;
   if (now.late && Date.now() - now.at > OLD_MS) return AWAY;
   const by = new Map<string, Run[]>();
@@ -154,17 +150,22 @@ const steady = (moves: IdeaMoves): IdeaMoves => {
 };
 /** For the list of what moved. While the ideas don't answer, what their accounts were last is enough to know that money went to one of them. */
 export const ideaMoves: Store<IdeaMoves> = derive((get) => {
-  const [user, now] = [get(userId), get(runs)];
+  const [user, now] = [get(userId), get(runsNow)];
   if (user === null) return NO_MOVES;
   const at = memory.last(user) ?? [];
   if (!has(now) || now.value.length === 0) return steady({ at: has(now) ? [] : at, made: [] });
   return steady({ at, made: now.value.flatMap((one) => (one.startedAt === null ? [] : madeBy(one, get(reads!.result(user, one)).data))) });
 });
-/** Whether it is still read which accounts their ideas trade in, or what those made, and nobody knows it from before. */
+/** What the list of every move lacks while their ideas can't be read. Null: nothing. */
+export const ideasUnlisted = (get: Get): string | null => {
+  const now = get(runsNow);
+  return !has(now) && now.missing === 'unread' ? 'What your ideas made couldn’t be read' : null;
+};
+/** Whether it is still read which accounts their ideas trade in, or what those made. */
 export const readsIdeas = (get: Get): boolean => {
-  const [user, now] = [get(userId), get(runs)];
+  const [user, now] = [get(userId), get(runsNow)];
   if (user === null) return false;
-  if (!has(now)) return now.missing === 'loading' && memory.last(user) === null;
+  if (!has(now)) return now.missing === 'loading';
   return now.value.some((one) => {
     if (one.startedAt === null) return false;
     const said = get(reads!.result(user, one));

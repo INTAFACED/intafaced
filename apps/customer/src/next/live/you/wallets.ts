@@ -88,9 +88,9 @@ const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   fee: 'Nothing changed.',
   not_as_shown: 'Nothing changed.',
   changed: 'Something changed since you pressed. Press again. Nothing changed.',
-  off: 'Nothing changed.',
+  off: 'You stopped payments, so your wallet gives nobody its key. “What can leave” turns them on again. Nothing changed.',
   over_day: 'Nothing changed.',
-  limit_unread: 'Nothing changed.',
+  limit_unread: 'We couldn’t check whether you stopped payments. Nothing changed. Try again in a moment.',
 };
 
 const opensWith = (provider: NonNullable<MadeBefore['provider']>): 'passkey' | 'sign-in' => (provider.noPasskey ? 'sign-in' : 'passkey');

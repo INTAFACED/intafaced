@@ -15,7 +15,7 @@ export type Still = () => Promise<void>;
 export interface Steps {
   readonly still: Still;
   /** False: it must not go out any more. */
-  readonly write: (tx: Hex) => Promise<boolean>;
+  readonly write: (tx: Hex, nonce: bigint) => Promise<boolean>;
   /** The very last question, once it is written down and before anybody has it. False: it stays here, and what was written down is taken back. */
   readonly last?: () => Promise<boolean>;
   /** `refused`: it would fail right now. `network`: nobody took it from us. */
@@ -56,7 +56,7 @@ export class Sender {
       });
       // The network may have been slow to answer, and whoever has the turn by now takes the same number.
       await still();
-      if (!(await write(keccak256(raw)))) return;
+      if (!(await write(keccak256(raw), BigInt(nonce)))) return;
       this.stopAt('written');
       if (last !== undefined && !(await last())) return;
       await client.sendRawTransaction({ serializedTransaction: raw });

@@ -980,7 +980,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         about: ['api', 'key', 'program', 'bot', 'emergency'],
       });
     if (p.traders)
-      one('acting', 'Who may act for you', 'allowed permission trade for me agent session api key app', room(s, 'account', 'keys'));
+      one('acting', 'Who may act for you', 'allowed permission trade for me agent session api key keys app', room(s, 'account', 'keys'));
     for (const t of (p.traders && val(p.traders.read())) ?? [])
       if (can('stop trading for me'))
         o(

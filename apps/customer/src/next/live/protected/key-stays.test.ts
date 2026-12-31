@@ -82,6 +82,8 @@ let engine: ReturnType<typeof createProtected>;
 let user: string;
 /** What our service has: the keys shown for each account, what friends signed for, and what it was told to follow. */
 let keys: Record<string, string[]>;
+/** A key by which our service still has every account as theirs, although another one may own it by now. Null: its last round saw that. */
+let stale: string | null = null;
 let asking: { account: string; overrules: boolean; deadline: number }[];
 /** How often it was asked what a key asked for while it couldn't say. Null: it can. */
 let askedInVain: number | null;
@@ -164,6 +166,12 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
           chainId: CHAIN,
           account,
           keys: keys[account] ?? [],
+          own:
+            stale ??
+            (keys[account] ?? []).find(
+              (one) => one.toLowerCase() === (account === SAFE ? state : more[account]?.state)?.owner?.toLowerCase(),
+            ) ??
+            null,
         })),
       };
     case 'protectedAccount.fill':
@@ -1278,32 +1286,81 @@ describe('whose account it is', () => {
       await known(plug.helps);
       return {
         own: (await known(plug.accounts))[0]?.address ?? null,
-        helps: (await known(plug.helps)).map((one) => (one.guardian ? 'guardian' : 'heir')),
+        helps: (await known(plug.helps)).map((one) => (one.guardian ? 'guardian' : one.heir ? 'heir' : 'on the list')),
       };
     };
   it.each([
     ['open', { open: WALLET, known: WALLET }, ['guardian']],
     ['closed', { open: null, known: WALLET }, ['guardian']],
     ['another one', { open: SHOP, known: WALLET }, ['guardian']],
-    ['not known on this device', { open: null, known: null }, []],
+    ['not known on this device', { open: null, known: null }, ['on the list']],
   ] as const)('is never the friend’s that one signs for, with the wallet %s', async (_, now, helps) => {
     wallets = now;
     state = stateOf(other, other, [WALLET, ...friends.slice(1).map((one) => one.address)]);
     expect(await shown()).toEqual({ own: null, helps });
   });
-  it('is one’s own with its everyday wallet, and never by one’s word alone', async () => {
+  // Catches: an account that somebody made to name this person's wallet or key, and that stands among theirs so that they send money there (1 Jan 2027).
+  it('is one’s own by the key they showed for it that owns it, and by nothing that it names', async () => {
     wallets = { open: null, known: WALLET };
-    state = stateOf(
-      other,
-      WALLET,
-      friends.map((one) => one.address),
-    );
-    expect(await shown()).toEqual({ own: SAFE, helps: [] });
+    const names = stateOf(
+        other,
+        WALLET,
+        friends.map((one) => one.address),
+      ),
+      next = (owner: string) => ({ ...names!, next: { owner, byGuardians: true, overrules: false, from: NOW, until: NOW + 9 } });
+    for (const [now, has] of [
+      [names, []],
+      [next(WALLET), []],
+      [next(SHOP), [SHOP]],
+      [{ ...names!, daily: SHOP }, [SHOP]],
+      [{ ...names!, owner: SHOP }, [other]],
+    ] as const) {
+      [state, keys] = [now, { [SAFE]: [...has] }];
+      engine.again();
+      await vi.waitFor(async () => expect(await shown()).toEqual({ own: null, helps: ['on the list'] }));
+    }
+    [state, keys] = [names, { [SAFE]: [other] }];
+    engine.again();
+    await vi.waitFor(async () => expect(await shown()).toEqual({ own: SAFE, helps: [] }));
+    // Another key owns it since, and our service hasn't seen that yet.
+    [state, stale] = [{ ...names!, owner: SHOP }, other];
+    engine.again();
+    await vi.waitFor(async () => expect(await shown()).toEqual({ own: null, helps: ['on the list'] }));
+    [state, stale, keys] = [names, null, {}];
     wallets = { open: null, known: null };
     expect(await plug.follow(SAFE)).toBe(true);
-    expect(await shown()).toEqual({ own: null, helps: [] });
-    // The pages that bring somebody back know it all the same.
+    await vi.waitFor(async () => expect(await shown()).toEqual({ own: null, helps: ['on the list'] }));
+    // The pages that bring somebody back know it all the same, also when our service has it on no list.
     expect((await known(plug.looked)).map((one) => one.address)).toEqual([SAFE]);
+    watches = false;
+    engine.again();
+    await vi.waitFor(async () => expect(await shown()).toEqual({ own: null, helps: [] }));
+  });
+  // Catches: an account that somebody put onto their list and that no page shows, so that nobody takes it off (1 Jan 2027).
+  it('stands on a page whatever it names, as long as it is on their list, and can be taken off there', async () => {
+    const thief = `0x${'d'.repeat(40)}`,
+      theirs = '0x00000000000000000000000000000000000000dd';
+    for (const names of [
+      stateOf(other, thief, []),
+      stateOf(other, null, [thief, SHOP, other]),
+      { ...stateOf(other, null, [])!, heir: thief },
+      { ...stateOf(other, null, [])!, next: { owner: thief, byGuardians: false, overrules: false, from: NOW, until: NOW + 9 } },
+      stateOf(other, null, []),
+    ]) {
+      more = { [theirs]: { state: names } };
+      keys = { [theirs]: [thief] };
+      engine.again();
+      await known(plug.accounts);
+      await vi.waitFor(async () => {
+        const seen = [
+          ...(await known(plug.accounts)).map((one) => one.address),
+          ...(await known(plug.helps)).map((one) => one.who.address),
+        ];
+        expect(seen).toEqual([theirs]);
+      });
+      expect(await plug.drop(theirs)).toBe(true);
+      expect(more).toEqual({});
+    }
   });
 
   // Catches: a friend whose address was typed wrong and who first hears of it on the bad day.
@@ -1422,6 +1479,7 @@ describe('several accounts of one person', () => {
     await both();
     const other = `0x${'e'.repeat(40)}`;
     [state, more] = [stateOf(other, WALLET, all), { [HERS]: { state: stateOf(NORA, WALLET, all) } }];
+    keys = { [SAFE]: [other], [HERS]: [NORA] };
     expect(await plug.follow(SAFE)).toBe(true);
     await vi.waitFor(async () =>
       expect(await list()).toEqual([
@@ -1454,6 +1512,7 @@ describe('several accounts of one person', () => {
 // Catches: "It is yours again" over a claim that friends were fooled into, and an account that is lost from the page because this browser forgot its key.
 describe('whose key and whose claim it is', () => {
   const thief = `0x${'e'.repeat(40)}`,
+    old = `0x${'a1'.repeat(20)}`,
     next = (owner: string, overrules = false) => ({ owner, byGuardians: true, overrules, from: NOW + 9, until: NOW + 99 }),
     lost = async (after?: ProtectedAccountView['state']) => {
       await known(plug.offer);
@@ -1471,20 +1530,36 @@ describe('whose key and whose claim it is', () => {
     yours = async () => (await known(plug.accounts))[0]?.next?.yours;
 
   it('is theirs only with a key they made, here or on a device that has shown it', async () => {
-    const key = await lost();
+    const key = await lost(stateOf(old, WALLET, []));
+    keys = { [SAFE]: [old] };
     state = { ...state!, next: next(thief) };
     expect(await plug.follow(SAFE)).toBe(true);
     await vi.waitFor(async () => expect(await yours()).toBe(false));
-    keys = { [SAFE]: [thief] };
+    keys = { [SAFE]: [old, thief] };
     expect(await plug.follow(SAFE)).toBe(true);
     await vi.waitFor(async () => expect(await yours()).toBe(true));
-    [keys, state] = [{}, { ...state, next: next(key) }];
+    [keys, state] = [{ [SAFE]: [old] }, { ...state, next: next(key) }];
     expect(await plug.follow(SAFE)).toBe(true);
     await vi.waitFor(async () => expect((await known(plug.accounts))[0]).toMatchObject({ key: 'next', next: { yours: true } }));
   });
+  // Catches: an account that friends bring back, seen on the new phone as somebody else's because no key of theirs was ever shown for it.
+  it('is theirs once friends name the key that they asked them for, and by nobody else’s', async () => {
+    const key = await lost(stateOf(old, WALLET, []));
+    expect(await plug.follow(SAFE)).toBe(true);
+    const asks = await plug.ask(SAFE, 'lost');
+    expect(asks).toMatchObject({ account: SAFE, newKey: key });
+    for (const [named, here] of [
+      [key, [[SAFE, 'next']]],
+      [thief, []],
+    ] as const) {
+      state = { ...state!, next: next(named) };
+      engine.again();
+      await vi.waitFor(async () => expect((await known(plug.accounts)).map((one) => [one.address, one.key])).toEqual(here));
+    }
+  });
   it('asks only enough friends while somebody else’s claim stands', async () => {
-    await lost();
-    state = { ...state!, next: next(thief) };
+    await lost(stateOf(old, WALLET, []));
+    [keys, state] = [{ [SAFE]: [old] }, { ...state!, next: next(thief) }];
     expect(await plug.follow(SAFE)).toBe(true);
     await vi.waitFor(async () => expect(await yours()).toBe(false));
     expect(await plug.ask(SAFE, 'lost')).toHaveProperty('refused', 'protected.claimed');

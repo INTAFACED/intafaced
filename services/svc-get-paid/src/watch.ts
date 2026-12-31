@@ -1,13 +1,13 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { messageOf } from '@intafaced/feature-kit';
+import { messageOf, type Pause } from '@intafaced/feature-kit';
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import { fund, letGo } from './address.js';
 import { staleSeconds, type App } from './app.js';
 import type { Db } from './db.js';
 import { Line } from './line.js';
 import type { Head, Trace } from './network.js';
-import { inTheirAccount } from './people.js';
-import { isGone, termsOf, wholes, type PaymentRow } from './rows.js';
+import { inTheirAccount, isOverdue } from './people.js';
+import { dueAfter, isGone, termsOf, wholes, type PaymentRow } from './rows.js';
 import { settle } from './settle.js';
 
 /** The kill test stops the process here. Only a test sets it. */
@@ -252,7 +252,7 @@ export class Watch {
         WHERE ${open} AND p.kind = 'back' AND NOT p.asks AND p.stop_asked_at IS NULL AND p.dead_at IS NULL AND pay.outcome = 'paid' ORDER BY p.signed_at LIMIT 50`,
       sql<PaymentRow[]>`SELECT p.* FROM payments p WHERE ${open} AND p.kind = 'rest' AND p.dead_at IS NULL ORDER BY p.signed_at LIMIT 50`,
       sql<{ member_id: string }[]>`
-        SELECT p.member_id FROM payments p WHERE ${open} AND p.kind = 'pay' AND NOT p.waits AND NOT p.asks AND p.stop_asked_at IS NULL AND p.dead_at IS NULL AND p.valid_after < ${head.time}
+        SELECT p.member_id FROM payments p WHERE ${open} AND p.kind = 'pay' AND NOT p.waits AND NOT p.asks AND p.skipped_at IS NULL AND p.stop_asked_at IS NULL AND p.dead_at IS NULL AND p.valid_after < ${head.time}
         GROUP BY p.member_id ORDER BY min(p.looked_at) NULLS FIRST, p.member_id LIMIT 200`,
     ]);
     const pays: PaymentRow[] = [];
@@ -278,7 +278,7 @@ export class Watch {
    */
   private async sendAll(head: Head, relayer: PrivateKeyAccount, still: Still): Promise<void> {
     const { sql, network } = this.app;
-    const free = this.asksOnce();
+    const free = this.asksOnce(head);
     for (const p of await this.dueNow(head)) {
       const stops = p.stop_signature;
       const data =
@@ -300,7 +300,7 @@ export class Watch {
             (
               await sql`
                 UPDATE payments SET sent_tx = ${tx}, sent_at = now(), was_sent = was_sent OR ${stops === null} WHERE id = ${p.id} AND outcome IS NULL AND (stop_asked_at IS NOT NULL) = ${stops !== null}
-                  AND (${stops !== null} OR (dead_at IS NULL AND NOT waits AND NOT asks AND units = ${p.units} AND (kind <> 'pay' OR EXISTS (
+                  AND (${stops !== null} OR (dead_at IS NULL AND skipped_at IS NULL AND NOT waits AND NOT asks AND units = ${p.units} AND (kind <> 'pay' OR EXISTS (
                     SELECT 1 FROM members m JOIN offers o ON o.id = m.offer_id
                     WHERE m.id = member_id AND m.stop_asked_at IS NULL AND o.state <> 'ended' AND (o.group_id IS NULL
                         OR (m.seat = 'in' AND m.chat_asked_at > now() - ${2 * staleSeconds(this.app)} * interval '1 second'))))))
@@ -321,33 +321,46 @@ export class Watch {
   }
 
   /**
-   * Nothing leaves somebody who has frozen everything of theirs: no month they signed long ago, and nothing they give back. They are asked for right
-   * before it goes, each time, and when nobody can say it, it stays here too. It goes once they have thawed it, if its time isn't over by then. What
-   * comes to them comes all the same. Once nobody has answered, the others of this round wait as well. That is never called a wallet that is short: a
-   * freeze is written down as `paused`, and nobody having answered as `unasked`.
+   * Nothing leaves somebody while their account is frozen, and nothing that was due by then goes by itself once it is open again: whoever got in may have
+   * signed it. They are asked for right before it goes, each time. When nobody can say it, it waits, and so do the others of this round (`unasked`): that is
+   * never called a wallet that is short. What comes to them comes all the same.
    */
-  private asksOnce(): (p: PaymentRow) => Promise<boolean> {
+  private asksOnce(head: Head): (p: PaymentRow) => Promise<boolean> {
     const { sql, freeze, log } = this.app;
     let silent = false;
     return async (p) => {
-      let frozen: boolean | null = null;
+      let pauses: readonly Pause[] | null = null;
       if (!silent)
-        frozen = await this.payersOf(p)
-          .then((all) => Promise.all(all.map((id) => freeze.frozen(id))))
-          .then(
-            (all) => all.includes(true),
-            (err: unknown) => {
-              silent = true;
-              log.warn({ err: messageOf(err) }, 'nobody says whether an account is frozen');
-              return null;
-            },
-          );
-      if (frozen === false) return true;
-      await sql`
-        UPDATE payments SET sent_at = now(), problem = ${frozen === true ? 'paused' : 'unasked'}, short_since = CASE WHEN ${frozen === true} THEN NULL ELSE short_since END
-        WHERE id = ${p.id} AND outcome IS NULL AND seen IS NULL`;
+        pauses = await this.payersOf(p)
+          .then((all) => Promise.all(all.map((id) => freeze.paused(id))))
+          .catch((err: unknown) => {
+            silent = true;
+            log.warn({ err: messageOf(err) }, 'nobody says whether an account is frozen');
+            return null;
+          });
+      if (pauses === null) {
+        await sql`UPDATE payments SET sent_at = now(), problem = 'unasked' WHERE id = ${p.id} AND outcome IS NULL AND seen IS NULL`;
+        return false;
+      }
+      const due = sinceWhen(p, head);
+      if (!pauses.some((pause) => isOverdue(pause, due))) return true;
+      await this.skip(p);
       return false;
     };
+  }
+  /**
+   * A month waits for a new yes, and what was signed for it stays written down, because the token would still take it. What was to go back, or on from an
+   * address, is given up: it is asked for again as something new.
+   */
+  private async skip(p: PaymentRow): Promise<void> {
+    const { sql } = this.app;
+    // They may have said yes to it again since we looked. The database keeps that moment finer than what was read of it.
+    const same = sql`id = ${p.id} AND date_trunc('milliseconds', signed_at) IS NOT DISTINCT FROM ${p.signed_at} AND outcome IS NULL AND seen IS NULL AND stop_asked_at IS NULL`;
+    if (p.kind === 'pay') await sql`UPDATE payments SET skipped_at = now(), problem = NULL, short_since = NULL WHERE ${same}`;
+    else
+      await sql`
+        UPDATE payments SET dead_at = now(), no_code = 'money.frozen', problem = NULL, short_since = NULL,
+          signature = CASE WHEN was_sent THEN signature END WHERE ${same}`;
   }
   /** The accounts whose money it is. Somebody who didn't sign in can have one all the same, by their wallet. None: only the wallet itself can say no. */
   private async payersOf(p: PaymentRow): Promise<readonly string[]> {
@@ -399,6 +412,15 @@ export class Watch {
   }
 }
 
+/**
+ * When it was due, by our clock: on its day, or when they said yes to it if that was later. A network whose clock runs ahead was there earlier than it says.
+ * For what goes back, or on, it is the yes.
+ */
+function sinceWhen(p: PaymentRow, head: Head): Date {
+  const due = dueAfter(p);
+  const day = due === 0n ? 0 : Math.min(Number(due) * 1000, Date.now() - Number(head.time - due) * 1000);
+  return new Date(Math.max(p.signed_at?.getTime() ?? 0, day));
+}
 /**
  * Another node can answer this time, and be behind. Then it says nothing about now: whoever's next payment is due stays due, and what is there stays there.
  * The network itself is never behind for long. A branch that takes another one's place is as long, and brings its own time.

@@ -144,6 +144,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     frozen: false as boolean | null,
     /** Why svc-money lets nothing leave the wallet now. */
     holds: null as string | null,
+    /** Why nothing goes into Spending: they stopped payments. */
+    stopped: null as string | null,
     /** Somebody lists what leaves the wallet. */
     lists: true,
     /** What else left the wallet, from another device. */
@@ -600,7 +602,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       contract: async () => state.contract,
       verified: async () => state.verified,
       frozen: async () => state.frozen,
-      limit: async () => state.holds,
+      limit: async (of: unknown) => (of === 'to spending' ? state.stopped : state.holds),
       till: async (rows: Parameters<typeof gone>[1]) =>
         state.bank === 'down' ? { refused: 'x', words: 'Spending is away.' } : tillNow(rows),
       credits: async () => (state.bank === 'down' ? null : bank.came),
