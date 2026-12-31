@@ -513,9 +513,7 @@ export function Tape({ m, large, from = '' }: { m: Market; large: boolean; /** O
               tight={tight}
             />
           ))}
-          {prints && !shown?.length && (
-            <div className="pending">{prints.length ? 'None this big yet. They stand here as they come.' : 'Waiting for trades'}</div>
-          )}
+          {prints && !shown?.length && <div className="pending tapeNone">{prints.length ? 'None this big yet' : 'Waiting for trades'}</div>}
         </Buffered>
       </div>
     </>
