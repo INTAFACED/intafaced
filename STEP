@@ -1,6 +1,8 @@
 const ph = await home('phone'); const p = ph.page;
 await p.getByRole('button',{name:/^Bitcoin/}).first().click(); await p.waitForTimeout(2000);
 await p.getByRole('button',{name:'Long',exact:true}).last().click(); await p.waitForTimeout(2000);
-await p.getByText('Target',{exact:true}).first().click(); await p.waitForTimeout(900);
+await p.locator('input[aria-label="Worth"]:visible').fill('2993'); await p.waitForTimeout(600);
+await p.getByText('Target',{exact:true}).first().click(); await p.waitForTimeout(600);
+await p.getByRole('button',{name:'10%',exact:true}).click(); await p.waitForTimeout(900);
 await ph.snap('phone-newform-target');
-return {btns:(await p.getByRole('button').allInnerTexts()).slice(-25), inputs: await p.locator('input:visible').evaluateAll(xs=>xs.map(x=>[x.getAttribute('aria-label'),x.value]))};
+return {add: await p.getByRole('button',{name:'+ Another target'}).count(), btns:(await p.getByRole('button').allInnerTexts()).slice(-12), inputs: await p.locator('input:visible').evaluateAll(xs=>xs.map(x=>[x.getAttribute('aria-label'),x.value]))};
