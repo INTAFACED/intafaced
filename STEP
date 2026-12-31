@@ -1,5 +1,4 @@
-await page.context().grantPermissions(['notifications']).catch(e=>e.message);
-await page.getByRole('button',{name:/What we tell you/}).click(); await page.waitForTimeout(3000);
-await t.snap('24-telling');
-const all=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-return {words: all.slice(all.indexOf('What we tell you'), all.indexOf('What we tell you')+1800)};
+await page.context().grantPermissions(['notifications'], {origin:'https://app.local-test.invalid'}).catch(e=>e.message);
+const before = await page.evaluate(()=>({p: typeof Notification!=='undefined'?Notification.permission:'none', sw: !!navigator.serviceWorker, pm: 'PushManager' in window}));
+let phone=null; try { phone = kit.phone().slice(-5); } catch(e) { phone=e.message; }
+return {before, phone};
