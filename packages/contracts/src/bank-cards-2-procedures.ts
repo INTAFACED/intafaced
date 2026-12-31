@@ -87,7 +87,7 @@ export const BANK_CARDS_PAY_BILL = defineProcedure({
   kind: 'mutation',
   path: 'cards.payBill',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  input: billDetails.extend({ cardId: billId, medium: z.enum(['metal']).optional() }),
+  input: billDetails.extend({ cardId: billId, medium: z.enum(['metal', 'pass', 'passReturn']).optional() }),
   output: billOutput,
   samples: [
     { verdict: 'accept', input: { ...exampleBill, cardId: '22222222-2222-4222-8222-222222222222' } },

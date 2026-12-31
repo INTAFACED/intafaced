@@ -176,6 +176,9 @@ fn realised(amount: &str, accounts: &[(&str, &str)]) -> Read {
 }
 
 impl RealisedSource for Trade {
+    fn can_skip(&self, user: &str, key: &str) -> bool {
+        self.completed(user, key).is_none()
+    }
     fn completed(&self, user: &str, key: &str) -> Option<pay_yourself::realised::Withdrawal> {
         self.1
             .lock()
@@ -946,6 +949,12 @@ fn changing_to_net_excludes_manual_payments_from_before_the_new_rule() {
 }
 
 impl svc_bank::transfers::ports::SecurityLock for Open {
+    fn pauses(&self, _: &str, now: i64) -> Result<svc_bank::transfers::ports::Pauses, Refusal> {
+        Ok(svc_bank::transfers::ports::Pauses {
+            observed: now,
+            periods: vec![],
+        })
+    }
     fn read(&self, _user_id: &str) -> Result<svc_bank::transfers::ports::LockState, Refusal> {
         Ok(svc_bank::transfers::ports::LockState {
             locked: false,
@@ -1473,10 +1482,12 @@ fn a_larger_bill_to_somebody_new_leaves_a_day_after_it_was_set_up() {
 
     // They were paid a day ago. Nothing waits any more.
     set_now("2026-11-19T12:00:00Z");
-    let known = set_up("25000000", "Again", "1500", "2026-11-20");
+    let known = set_up("25000000", "WHOLE", "1500", "2026-11-20");
     assert_eq!(known.get("leavesAt"), None);
     assert_eq!(told().len(), 4);
-    assert_eq!(stages("2026-11-20T00:00:30Z")["Again"], is("paid", ""));
+    assert_eq!(stages("2026-11-20T00:00:30Z")["WHOLE"], is("paid", ""));
+    let different = set_up("26000000", "Again", "1500", "2026-11-21");
+    assert!(different.get("leavesAt").is_some());
 }
 
 #[test]
@@ -2103,4 +2114,111 @@ fn changing_an_overdue_older_cap_keeps_the_first_friday_and_the_next() {
         .automations_deps(clock(), pay_yourself::run_weekly)
         .unwrap();
     assert_eq!(moves(&db, ADA)[0].3, "6.00");
+}
+
+#[test]
+fn a_missed_rent_stays_reserved_through_a_restart_until_its_owner_chooses() {
+    missed_rent("50", "80");
+}
+#[test]
+fn a_missed_large_rent_keeps_the_original_bill_allowance() {
+    missed_rent("1200", "1230");
+}
+fn missed_rent(amount: &str, balance: &str) {
+    use svc_bank::transfers::ports::{MemoryIdentity, Pauses};
+    let Some(db) = db() else { return };
+    set_now("2026-11-17T10:00:00Z");
+    let mut b = bill_bank(&db);
+    let instruction = RENT.replace(r#""50""#, &format!(r#""{amount}""#));
+    bill_funds(&b, balance);
+    call(&b, ADA, "payYourself.bill", &instruction).ok();
+    let due = at("2026-11-20T00:00:00Z").0;
+    let history = MemoryIdentity::default();
+    history.pauses.lock().unwrap().insert(
+        ADA.into(),
+        Pauses {
+            observed: 0,
+            periods: vec![(due, Some(due + 1))],
+        },
+    );
+    b.door = b.door.with_transfers(svc_bank::transfers::Wiring {
+        recipients: Box::new(BillAccount(RecipientStatus::Active)),
+        kyc_gates: Some(Box::new(BillGate(KycCapabilityState::Active))),
+        lock: Box::new(history),
+        extras: Box::new(MemoryIdentity::default()),
+        ..svc_bank::transfers::Wiring::none()
+    });
+    set_now("2026-11-25T10:00:00Z");
+    tick_bills(&b);
+    assert_eq!(field(&rent(&b), "pause"), Json::str((due + 1).to_string()));
+    assert_eq!(field(&rent(&b), "stage"), Json::str("reserved"));
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("30")));
+    let review = instruction.replace(
+        r#""reserve""#,
+        &format!(r#""resume","pause":"{}""#, due + 1),
+    );
+    assert_ne!(call(&b, BOB, "payYourself.bill", &review).0, 200);
+    for changed in [
+        review.replace("Rent", "Other"),
+        review.replace(&format!(r#""{amount}""#), r#""55""#),
+        review.replace(r#""resume""#, r#""resume","account":"changed""#),
+    ] {
+        assert_ne!(call(&b, ADA, "payYourself.bill", &changed).0, 200);
+    }
+    call(&b, ADA, "payYourself.bill", &review).ok();
+    assert_ne!(call(&b, ADA, "payYourself.bill", &review).0, 200);
+    assert_ne!(
+        call(
+            &b,
+            ADA,
+            "payYourself.bill",
+            &review.replace("resume", "release")
+        )
+        .0,
+        200
+    );
+    tick_bills(&b);
+    tick_bills(&b);
+    assert_eq!(field(&rent(&b), "stage"), Json::str("paid"));
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("30")));
+}
+
+#[test]
+fn skipping_a_proposal_unblocks_the_next_week_and_a_late_receipt_still_counts() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-17T10:00:00Z");
+    call(
+        &b,
+        ADA,
+        "payYourself.setRule",
+        r#"{"weekday":"friday","cap":"25","earnings":"share"}"#,
+    )
+    .ok();
+    set_now("2026-11-20T00:00:01Z");
+    b.trade.answers(realised("200", &[(OWNER, "200")]));
+    let tick = || {
+        b.door
+            .automations_deps(clock(), pay_yourself::run_weekly)
+            .unwrap()
+    };
+    tick();
+    let key = moves(&db, ADA)[0].0.clone();
+    let skip = format!(r#"{{"weekday":"friday","cap":"25","skip":"{key}"}}"#);
+    assert_ne!(call(&b, BOB, "payYourself.setRule", &skip).0, 200);
+    for _ in 0..2 {
+        call(&b, ADA, "payYourself.setRule", &skip).ok();
+    }
+    assert!(summary(&b, ADA).compact().contains("skipped"));
+    set_now("2026-11-27T00:00:01Z");
+    b.trade.answers(realised("300", &[(OWNER, "300")]));
+    tick();
+    assert_eq!(moves(&db, ADA).len(), 2);
+    settled(&b, &key, "197", "23.05");
+    tick();
+    assert!(
+        moves(&db, ADA)
+            .iter()
+            .any(|m| m.0 == key && m.2 == "sent" && m.3 == "23.05")
+    );
 }

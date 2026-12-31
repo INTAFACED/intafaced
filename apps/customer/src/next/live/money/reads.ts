@@ -160,14 +160,15 @@ function balancesOn(user: string, address: string, chainId: number, via: string,
   let whole = 0;
   const made = read<{ value: Seen; asOf: string }>(
     key,
-    async () => {
+    async (signal) => {
       // whoever can read it now: a wallet that was closed and opened again is another line to the network
       const by = nodeOf((one) => one.read(), address, chainId);
       const now =
         by === null || by === 'loading'
           ? { ok: false as const }
           : await readWallet(withHead(lineOf(user, address, chainId, by.via), by.node), chainId, address, tokens);
-      if (now.ok) {
+      // a newer one answered first
+      if (now.ok && !signal.aborted) {
         const next = withLast(now, last, tokens);
         if (!next.kept) whole = Date.now();
         last = next.kept ? { ...next, keptAt: whole } : next;
@@ -176,6 +177,8 @@ function balancesOn(user: string, address: string, chainId: number, via: string,
       return { ok: false, reason: 'unreachable', message: 'The network didn’t answer.' };
     },
     everyMs,
+    undefined,
+    Math.min(everyMs, FAILED_MS),
   );
   kept.set(key, made);
   return made;
