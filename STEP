@@ -1,10 +1,11 @@
-await page.getByText('Trailing',{exact:true}).click();
-await page.waitForTimeout(1500);
-await t.snap('05-trailing-ticked');
-const all=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const a=all.slice(all.indexOf('How much loss'), all.indexOf('Slippage'));
-await page.getByRole('button',{name:/Review · long/}).click();
-await page.waitForTimeout(1500);
-await t.snap('06-review-trailing');
-const d=page.locator('dialog[open], [role=dialog]').last();
-return {ticket:a, review:(await d.innerText().catch(()=> 'no dialog')).replace(/\n+/g,' | ').slice(0,1500)};
+let d=page.locator('dialog[open], [role=dialog]').last();
+if (!await d.isVisible().catch(()=>false) || !(await d.innerText()).includes('Order details')) {
+  await page.keyboard.press('Escape').catch(()=>{});
+  await page.getByRole('button',{name:/Review · long/}).click();
+  await page.waitForTimeout(1500);
+  d=page.locator('dialog[open], [role=dialog]').last();
+}
+await d.getByText('Order details').click();
+await page.waitForTimeout(800);
+await t.snap('07-review-details');
+return (await d.innerText()).replace(/\n+/g,' | ').slice(0,2000);
