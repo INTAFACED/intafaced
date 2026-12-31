@@ -1,6 +1,5 @@
 globalThis.P = print;
 {
-const p=O.page; await freeze(O); await keyHere(p); 
-await row(p,'Everyday wallet').click(); await p.waitForTimeout(2000); await box(p).getByRole('button',{name:'Switch it off'}).click(); await p.waitForTimeout(7000); print('OFF LOOK', await say(p,900).then(x=>x.slice(-500))); await hold(p, k(p), /^Hold/); await p.waitForTimeout(14000); await mine(p); print('OFF', (await say(p,1500)).slice(600)); await O.snap('z16-off'); print(await k(p).locator('button').allInnerTexts());
-await row(p,'Everyday wallet').click(); await p.waitForTimeout(2500); print('EVERYDAY', await bx(p), await box(p).locator('button').allInnerTexts());
+const p=O.page; const b=await txs(); await box(p).getByRole('button',{name:/^Use 0x/}).click(); await p.waitForTimeout(7000); print('NAME NEW', (await bx(p)), await say(p,300), b, await txs()); await O.snap('z17-new-refused');
+await mine(p); await back(p,'5');
 }
