@@ -1,7 +1,6 @@
-const sc = page.locator('.panel.scanner').first();
-await sc.getByRole('button',{name:'4h',exact:true}).or(sc.getByRole('tab',{name:'4h',exact:true})).first().click();
-const btns = await sc.locator('.head button, .head select').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.innerText||e.title).replace(/\n/g,' ')));
-await sc.locator('.head button[aria-label*="ondition" i], .head button[aria-label*="scan" i], .head button[title*="ondition" i]').first().click();
-await page.waitForTimeout(1200);
+await page.keyboard.press('Escape');
+await page.locator('.panel.scanner .head').getByRole('button',{name:'Scans and conditions'}).click();
+await page.waitForTimeout(1500);
 await t.snap('conditions');
-return JSON.stringify(btns)+'\n'+(await page.locator('.scanPop:popover-open, [popover]:popover-open').allInnerTexts()).join('|').replace(/\n/g,' ; ').slice(0,900);
+const pop = page.locator('[popover]:popover-open');
+return await pop.first().evaluate(e=>e.innerText.replace(/\n/g,' ; ')+' || '+[...e.querySelectorAll('button,select,input')].map(x=>x.tagName+':'+(x.getAttribute('aria-label')||x.innerText||x.value).replace(/\n/g,' ').slice(0,40)).join(', ')).then(s=>s.slice(0,1500));
