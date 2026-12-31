@@ -1,0 +1,16 @@
+const t0=Date.now();await t.go('/money');await page.waitForTimeout(2500);
+print('MONEY',await page.getByText('Savings',{exact:true}).count());await t.snap('01-money');
+const s=Date.now();await t.out(1000);print('TIME withdrawal accepted',(Date.now()-s)/1000);await t.snap('02-transfer');
+await t.go('/my/savings');const show=page.locator('.sv-there:visible').first();await show.waitFor({timeout:16000});
+await show.filter({hasText:/\$999(\.00)?/}).waitFor({timeout:58000}).catch(()=>{});
+print('RESULT wallet',(Date.now()-s)/1000,await show.innerText());
+const form=page.locator('[data-room=savings] form:visible').first();print('RESULT form',await form.innerText({timeout:9000}));await t.snap('03-savings');
+const input=form.locator('input').first();await input.fill('100');await page.waitForTimeout(850);
+print('RESULT ready',await form.innerText());await t.snap('04-keep');
+const go=form.locator('button[type=submit]').first();
+if((await show.innerText()).includes('$999')&&(await form.innerText()).includes('899')&&await go.isEnabled()){
+const first=Date.now();t.savingsFirst=first;await go.click({timeout:8500});await page.waitForTimeout(1150);await t.snap('05-pending');
+const done=await show.filter({hasText:/\$899(?:\.00)?/}).waitFor({timeout:54000}).then(()=>true,()=>false);
+print('RESULT moved',done,(Date.now()-first)/1000,await show.innerText());await t.snap('06-in');
+print('RESULT options',await page.locator('[data-room=savings] button:visible').allInnerTexts().then(l=>l.map(x=>x.slice(0,90))));
+}
