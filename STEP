@@ -1,9 +1,8 @@
 page.setDefaultTimeout(15000);
-await page.getByRole('button',{name:'Edit BTC exits'}).click();
-const d = page.getByRole('dialog').last();
-await d.getByRole('checkbox',{name:/Trailing/}).or(d.getByLabel('Trailing')).first().click();
-await page.waitForTimeout(600);
-print(await kit.squash(d));
-for (let i=0;i<3;i++){ const b=d.getByRole('button',{name:/^(Review|Confirm)/, disabled:false}).last(); if(!(await b.isVisible().catch(()=>false))) {await page.waitForTimeout(1500); if(!(await b.isVisible().catch(()=>false))) break;} const nm=await b.innerText(); const a=Date.now(); await b.click(); await page.waitForTimeout(3000); print('pressed', nm.replace(/\s+/g,' '), '->', (await kit.squash(d).catch(()=>'closed')).slice(0,500)); if(/^Confirm/.test(nm)) break; }
-await t.snap('trail');
+const d = page.getByRole('dialog').last(); const re={name:/^Let BTC stop follow/, disabled:false};
+await d.getByRole('button',{name:'Review again'}).click({timeout:1500}).catch(()=>{});
+const b=page.getByRole('button',re).last(); await b.waitFor(); const a=Date.now(); await b.click();
+for (let i=0;i<40;i++){ await page.waitForTimeout(250); const k=kit.bookLine(await kit.venueBook(user)); if(/trail|follow/i.test(k)|| !/49879/.test(k)) {print('exchange', Date.now()-a,'ms',k); break;} }
+await page.waitForTimeout(1500); print((await kit.squash(page.getByRole('dialog').last()).catch(()=>'closed')).slice(0,500));
+await page.keyboard.press('Escape'); await page.waitForTimeout(300); await page.keyboard.press('Escape');
 print(kit.bookLine(await kit.venueBook(user)));
