@@ -1,4 +1,11 @@
-await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(6000);
-await t.snap('send-150-review')
-const all = await page.locator('body').innerText(); const i = all.indexOf('Review');
-return JSON.stringify(await kit.pressable(page)).slice(-600) + '\n----\n' + all.split('\n').filter(l=>/limit|day|\$150|leave|review|send|fee/i.test(l)).join('\n').slice(0,1500)
+await t.snap('send-150-review-b')
+await page.getByRole('button',{name:'Back'}).last().click(); await page.waitForTimeout(2000);
+await page.getByRole('textbox',{name:'Amount $'}).last().fill('60'); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(5000);
+await t.snap('send-60-review')
+const hold = page.getByRole('button',{name:/Hold to send/}).last();
+const box = await hold.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.waitForTimeout(12000);
+await t.snap('send-60-done')
+const all = await page.locator('body').innerText();
+return all.split('\n').filter(l=>/limit|day|\$60|\$59|leave|arriv|sent|way|trading|fee|gone|go now/i.test(l)).join('\n').slice(0,1800)
