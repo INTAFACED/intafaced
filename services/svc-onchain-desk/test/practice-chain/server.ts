@@ -99,7 +99,7 @@ const past = new Past(`${file}.past`, FINAL_AFTER + SPARE_STATES);
 /** Put back without what nobody asks for any more, so that it only grows from one start to the next, and with what stood at the blocks before. */
 async function load(kept: Kept): Promise<void> {
   const dump = trimmed(unpacked(kept.state));
-  const known = kept.last !== undefined && past.takeBack(kept.last);
+  const known = false;
   if (!known)
     process.stderr.write('what stood at the blocks before the last one is not there, so it can be asked again in about twelve minutes\n');
   // In one piece and past viem, which would put it all into words once more.
