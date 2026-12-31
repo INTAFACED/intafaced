@@ -13,7 +13,7 @@ globalThis.probe = async (page, css, wide, high) => {
     const out = {};
     const right = document.querySelector('.money .f-right');
     const src = right.querySelector('.vessel.wallet, .vessel');
-    for (const [combo, sums] of [[['ideas','orders'],'$1,250.00'],[['protected','ideas'],'$1,250.00'],[['protected','orders'],'$1,250.00'],[['protected','orders'],'$123,456.78'],[['ideas','orders'],'$123,456.78'],[['protected','ideas','orders'],'$1,250.00'],[['orders'],'$1,250.00']]) {
+    for (const [combo, sums] of [[['ideas','orders'],'$1,250.00'],[['protected','ideas'],'$1,250.00'],[['protected','orders'],'$1,250.00'],[['protected','orders'],'$123,456.78'],[['ideas','orders'],'$123,456.78'],[['protected','ideas','orders'],'$1,250.00'],[['orders'],'$1,250.00'],[['protected','ideas','orders'],'$123,456.78']]) {
       const old = right.querySelector('.aparts'); if (old) old.style.display = 'none';
       const box = document.createElement('div'); box.className = 'aparts';
       for (const k of combo) { const v = src.cloneNode(false); v.removeAttribute('data-end'); v.className = src.className.replace(/\bwallet\b|\bspending\b|\blit\b/g, '') + ' apart ' + k; v.removeAttribute('style');
@@ -36,7 +36,7 @@ globalThis.probe = async (page, css, wide, high) => {
     return out;
   }, css);
 };
-await t.go('/money');
-await page.waitForTimeout(2000);
-print(await page.evaluate(() => document.querySelector('.money .flow')?.outerHTML.replace(/<svg.*?<\/svg>/g,'<svg/>').slice(0, 5000)));
-for (const [w,h] of [[1280,900],[1366,900],[1440,900]]) print(w, JSON.stringify(await probe(page, '', w, h)));
+
+const css="\n@container (max-width: 700px) { .money .m-keys:has(> :nth-child(5)) button { flex: 1 1 auto; } }\n@container vessel (max-width: 192px) { .money .aparts:not(:has(.vessel:nth-child(3))):has(.vessel + .vessel) .v-head { & .face { display: none; } & strong { padding-inline-start: 10px; } } }\n";
+
+for (const [w,h] of [[1200,900],[1280,900],[1320,900],[1366,900],[1410,900],[1425,900],[1440,900],[1710,980],[1920,1080]]) { const r = await probe(page, css, w, h); print(w, JSON.stringify(Object.fromEntries(Object.entries(r).map(([k,v])=>[k,[v.cards??v.w,v.cut]])))); }
