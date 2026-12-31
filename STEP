@@ -1,6 +1,1 @@
-const field = () => page.getByRole('textbox',{name:/of this trade|into this trade/});
-const st = async (w) => { await page.waitForTimeout(3000); print(`${w}: field=${await field().inputValue()} mostPressed=${await page.getByRole('button',{name:'Most',exact:true}).getAttribute('aria-pressed').catch(()=>'none')}`); };
-await page.mouse.move(125,715); await page.mouse.down(); await page.mouse.move(125,700,{steps:5}); await page.mouse.move(125,680,{steps:8}); await page.mouse.up();
-await st('after dragging the line up'); await t.snap('glass-after-drag');
-await kit.price('ETH', 2990); await st('price 2990 after the drag');
-await kit.price('ETH', 3000);
+t = await home('laptop'); print(await t.close('ETH'));
