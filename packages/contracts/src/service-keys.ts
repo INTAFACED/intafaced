@@ -31,6 +31,7 @@ export type ServiceName = (typeof SERVICE_NAMES)[number];
 /** They answer, and call no other service, so they have no key. */
 export const UNSIGNED_SERVICE_NAMES = [
   'svc-follow',
+  'svc-get-paid',
   'svc-indexer',
   'svc-onchain-desk',
   'svc-payout-desk',
