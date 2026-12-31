@@ -1,7 +1,7 @@
 /** The parts of the sheet: the three answers with the money they are made of, one dated line, and a line that opens. */
 import type { JSX, ReactNode, Ref } from 'react';
-import { dayDate, weekdayShort } from '../../../../shared/time.ts';
-import { add, cmp, round, toPixel } from '../../../base/dec.ts';
+import { dayDate, weekdayShort, yearOf } from '../../../../shared/time.ts';
+import { add, round, toPixel } from '../../../base/dec.ts';
 import { useCovered } from '../../../base/veil.ts';
 import type { Dec } from '../../../plug.ts';
 import type { DueBill } from '../../../plug/payday.ts';
@@ -12,7 +12,7 @@ import { ReviewMoney } from './report.tsx';
 /** To the cent below: a cent too many would be one that isn't there. */
 function Big({ of }: { of: Told }): JSX.Element {
   const text = useCovered(of.sum === null ? '' : cash(round(of.sum, 2, 'floor')));
-  if (of.sum === null) return <b className="pd-big says">{of.words}</b>;
+  if (of.sum === null) return <b className={of.figure ? 'pd-big' : 'pd-big says'}>{of.words}</b>;
   const [whole, cents] = text.split('.');
   return (
     <b className={`pd-big${of.short ? ' short' : ''}`}>
@@ -39,26 +39,28 @@ export function Three({ of }: { of: readonly (readonly [name: string, told: Told
     </dl>
   );
 }
-/** Spending as one line: what lies there for each bill, what a bill still waits for, and what is free. Not drawn where a part of it isn't known. */
+/** Spending as one line: what lies there for each bill, what another one still needs of it, what is missing, and what is free. Not drawn where a part of it isn't known. */
 export function Spread({ free, bills }: { free: Dec | null | undefined; bills: readonly DueBill[] | undefined }): JSX.Element | null {
   if (free == null || !bills || bills.some((b) => b.stage === 'checking' || b.stage === 'cancelling')) return null;
   const held = bills.filter((b) => b.stage === 'reserved'),
     waits = bills.filter((b) => b.stage === 'waiting');
   if (!held.length && !waits.length) return null;
-  const need = add('0', ...waits.map((b) => b.amount)),
-    left = Math.max(0, toPixel(free) - toPixel(need));
+  const need = toPixel(add('0', ...waits.map((b) => b.amount))),
+    there = toPixel(free),
+    parts: readonly (readonly [string, number])[] = [
+      ...held.map((b) => ['held', toPixel(b.amount)] as const),
+      ['waits', Math.min(need, there)],
+      ['short', Math.max(0, need - there)],
+      ['', Math.max(0, there - need)],
+    ];
   return (
     <div className="pd-spread" aria-hidden="true">
-      {held.map((b) => (
-        <i key={b.id} className="held" style={{ flexGrow: toPixel(b.amount) }} />
-      ))}
-      {waits.map((b) => (
-        <i key={b.id} className={cmp(free, need) < 0 ? 'waits short' : 'waits'} style={{ flexGrow: toPixel(b.amount) }} />
-      ))}
-      {left > 0 ? <i style={{ flexGrow: left }} /> : null}
+      {parts.map(([is, wide], i) => (wide > 0 ? <i key={i} className={is} style={{ flexGrow: wide }} /> : null))}
     </div>
   );
 }
+/** The year stands there only where its day alone could mean another one. */
+const far = (at: string | number): boolean => Math.abs(new Date(at).getTime() - Date.now()) > 300 * 86_400_000;
 /** When, what, how much, and what can be done about it. */
 export function Row({
   at,
@@ -84,8 +86,8 @@ export function Row({
           when
         ) : (
           <>
-            <b>{dayDate(at)}</b>
-            <small>{weekdayShort(at)}</small>
+            <b>{dayDate(at).replace(/ \d{4}$/, '')}</b>
+            <small>{far(at) ? yearOf(at) : weekdayShort(at)}</small>
           </>
         )}
       </div>

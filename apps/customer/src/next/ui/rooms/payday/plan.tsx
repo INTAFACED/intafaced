@@ -204,7 +204,7 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
         ) : null}
         {source ? (
           <p>
-            {source.startsWith('0x') ? 'Paid from your trading wallet' : 'Pay from'} <bdi>{source}</bdi>
+            {source.startsWith('0x') ? 'Paid from your trading wallet' : 'Pay from'} <bdi title={source}>{brief(source)}</bdi>
           </p>
         ) : null}
         {others.map((owner) => (
@@ -215,7 +215,7 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
             disabled={!!ask}
             onClick={() => start({ kind: 'wallet', owner, weekday: rule.weekday, cap: rule.cap, earnings: rule.earnings ?? 'legacy' })}
           >
-            Pay from {owner}
+            Pay from {brief(owner)}
           </button>
         ))}
         {asked('wallet')}
@@ -439,6 +439,8 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
     </section>
   );
 }
+/** An address by its two ends. Before anything is changed the question shows the whole of it. */
+const brief = (owner: string): string => (/^0x[0-9a-f]{40}$/i.test(owner) ? `${owner.slice(0, 6)}…${owner.slice(-4)}` : owner);
 const Plus = (): JSX.Element => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <path d="M8 3v10M3 8h10" />
