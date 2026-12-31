@@ -1,7 +1,7 @@
 /** What goes on beside the trades of the account, read once for every screen, and the verdict "Can I walk away?" with it. */
 import { alsoOf, alsoWords, bareIdea } from '../base/also';
 import type { Known, Live } from '../plug';
-import type { AlonePart } from '../plug/alone';
+import type { AlonePart, AloneRun } from '../plug/alone';
 import type { Also } from '../plug/also';
 import type { FromWallet } from '../plug/from-wallet';
 import type { Pay } from '../plug/pay';
@@ -15,6 +15,13 @@ interface Parts {
   readonly fromWallet: Pick<FromWallet, 'here' | 'items'>;
   readonly pay: Pick<Pay, 'here' | 'items'>;
 }
+/** Their ideas. Somebody without one isn't asked for them every few seconds: the read of the total, once a minute, says that there is none. */
+export const ownIdeas = ({ runs }: Pick<AlonePart, 'runs'>): Live<readonly AloneRun[]> =>
+  derive<Known<readonly AloneRun[]>>((get) => {
+    const accounts = get(ideaAccounts);
+    return get(userId) === null || (has(accounts) && accounts.value.length === 0) ? { is: 'known', value: NONE, at: 0 } : get(runs);
+  });
+const NONE: readonly AloneRun[] = [];
 const NOTHING: Also = { ideas: [], orders: [], pays: [], unread: [], coming: false };
 export function createAlso({ alone, fromWallet, pay }: Parts): Live<Also> {
   let last: { readonly said: string; readonly value: Also } | null = null;

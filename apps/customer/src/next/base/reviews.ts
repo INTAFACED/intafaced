@@ -6,8 +6,9 @@
 import { waitingSize } from './distance.ts';
 import { coverOf } from './cover.ts';
 import type { Dec, Draft, Order, Position, Preview, Time } from '../plug';
+import type { AloneRun } from '../plug/alone';
 import type { RestOrder, Rules } from '../plug/rest';
-import { abs, add, cmp, div, isDec, mul, places, plain, sign, sub } from './dec';
+import { abs, add, cmp, div, isDec, mul, places, plain, round, sign, sub } from './dec';
 import { clock, money, price } from './format';
 
 const MINUTE = 60_000;
@@ -157,6 +158,7 @@ export interface DoneNow extends Seen {
   was: Time | null;
   /** Nobody may cancel for this person once they have left. */
   alone?: boolean;
+  ideas?: Trading | undefined;
 }
 /** Why it can't be done, or what it does: the first line is the sentence, the others are what goes with it. */
 export function doneSays(x: DoneNow): { refused: string } | { lines: string[] } {
@@ -179,6 +181,7 @@ export function doneSays(x: DoneNow): { refused: string } | { lines: string[] } 
       positions === null
         ? 'Your positions can’t be read right now. They stay as they are.'
         : positions.length > 0 && staysOpen(positions, names),
+      waitsSay(runsOf(x.ideas), moment(until, now)),
       'Stops and targets stay, and you can always close.',
       'It can’t be made shorter. It covers this desk only, not the exchange’s own page.',
     ].filter((one): one is string => Boolean(one)),
@@ -187,6 +190,81 @@ export function doneSays(x: DoneNow): { refused: string } | { lines: string[] } 
 /** What came of it. `left`: what still waits and why, or what filled first, from the exchange's own record. */
 export const doneSaid = (until: Time, now: Time, gone: number, left: readonly string[]): string =>
   said([`No new trades until ${moment(until, now)}.`, gone && `${some(gone, 'waiting order')} cancelled.`, ...left]);
+
+// ---------------------------------------------------------------- what trades by itself, and ends with the day
+
+/**
+ * What trades by itself for them. Their own limit for a day ends each of these for good and closes what it holds, also a limit that only warns, because
+ * nobody is there to read a warning. `what`: an idea, unless it copies a trader. Null: it can't be read, `loading`: it hasn't been read yet.
+ */
+export type Trades = Pick<AloneRun, 'state' | 'holds' | 'inAll' | 'began'> & { readonly what?: 'copy' };
+export type Trading = readonly Trades[] | 'loading' | null;
+const runsOf = (ideas: Trading | undefined): readonly Trades[] =>
+  Array.isArray(ideas) ? ideas.filter((one) => one.state === 'running') : [];
+/** "Your idea", "Your 2 ideas and your copied trader". */
+function namesOf(runs: readonly Trades[]): string {
+  const copies = runs.filter((one) => one.what === 'copy').length,
+    ideas = runs.length - copies,
+    many = (n: number, one: string): string => (n === 1 ? `your ${one}` : `your ${some(n, one)}`),
+    all = [ideas > 0 && many(ideas, 'idea'), copies > 0 && many(copies, 'copied trader')].filter(Boolean).join(' and ');
+  return all.charAt(0).toUpperCase() + all.slice(1);
+}
+const waitsSay = (runs: readonly Trades[], end: string): string | false =>
+  runs.length > 0 &&
+  `${namesOf(runs)} ${runs.length === 1 ? 'opens' : 'open'} nothing before ${end} either, and ${runs.length === 1 ? 'goes on by itself' : 'go on by themselves'} after that.`;
+/** What they hold and what they made, by the same figures as their own page: a loss is never rounded down to less. */
+function nowSays(runs: readonly Trades[]): string {
+  const alone = runs.length === 1,
+    [it, has] = alone ? ['It', 'has'] : ['Together they', 'have'],
+    held = runs.flatMap((one) => one.holds ?? []),
+    holds = held.map((one) => `${coins(one.size)} ${one.coin}${one.side === 'short' ? ' sold short' : ''}`),
+    made = runs.reduce<Dec | null>((all, one) => (all === null || one.inAll === null ? null : add(all, one.inAll)), '0'),
+    cents = made === null ? null : round(made, 2, 'floor'),
+    result =
+      cents === null
+        ? `What ${alone ? 'it' : 'they'} made can’t be read right now.`
+        : `${it} ${has} ${sign(cents) === 0 ? 'made nothing' : `${sign(cents) < 0 ? 'lost' : 'made'} ${usdc(abs(cents))}`} so far.`;
+  if (runs.every((one) => one.holds === null)) return `What ${alone ? 'it holds' : 'they hold'} can’t be read right now. ${result}`;
+  return said([
+    holds.length > 0
+      ? `Right now ${alone ? 'it holds' : 'they hold'} ${list(holds, 4)}.`
+      : `Right now ${alone ? 'it holds' : 'they hold'} nothing.`,
+    runs.some((one) => one.holds === null) && 'What one of them holds can’t be read, so there may be more.',
+    result,
+  ]);
+}
+/**
+ * What a limit for a day does to what trades by itself. `when`: it is passed already, or it comes later. `reachedAt`: when it was reached today. What
+ * began after that isn't ended by it, and opens nothing before the day is over.
+ */
+function endsSay(ideas: Trading | undefined, when: 'now' | 'then' | 'a limit', end: string, reachedAt: Time | null = null): string[] {
+  if (ideas === undefined) return [];
+  if (!Array.isArray(ideas))
+    return [
+      `What your ideas trade ${ideas === null ? 'can’t be read right now' : 'hasn’t been read yet'}. ${
+        when === 'now'
+          ? 'Any that trades closes what it holds now'
+          : `When ${when === 'then' ? 'it' : 'a limit'} is reached, any that trades closes what it holds`
+      } and stops for good.`,
+    ];
+  const runs = runsOf(ideas),
+    later = when === 'now' && reachedAt !== null ? runs.filter((one) => one.began !== null && one.began >= reachedAt) : [],
+    ending = runs.filter((one) => !later.includes(one)),
+    is = ending.length === 1,
+    does = is ? 'closes what it holds and stops for good' : 'close what they hold and stop for good';
+  return [
+    ...(ending.length > 0
+      ? [
+          when === 'now'
+            ? `${namesOf(ending)} ${does.replace(' and ', ' now and ')}.`
+            : `When ${when === 'then' ? 'it' : 'a limit'} is reached, ${namesOf(ending).replace('Your', 'your')} ${does}.`,
+          nowSays(ending),
+          `To let ${is ? 'it' : 'them'} trade again you start ${is ? 'it' : 'each'} anew, and what you start opens nothing before ${end === '' ? 'that day is over' : end}.`,
+        ]
+      : []),
+    ...(later.length > 0 ? [waitsSay(later, end) as string] : []),
+  ];
+}
 
 // ---------------------------------------------------------------- the most to lose in a day
 
@@ -226,8 +304,11 @@ export interface LimitNow extends Seen {
   until: Time;
   /** It counts from the next day only. */
   tomorrow?: boolean;
+  /** When it was reached today. Null: it wasn't, or nobody can say when. */
+  reachedAt?: Time | null;
   /** Nobody may cancel for this person once they have left. */
   alone?: boolean;
+  ideas?: Trading | undefined;
 }
 export function limitSays(x: LimitNow): string[] {
   const { now, most, was, later, lost, until } = x;
@@ -235,23 +316,29 @@ export function limitSays(x: LimitNow): string[] {
     return [
       `${most === null ? 'Without a limit' : `${usdc(most)} is looser than now, so it`} counts from ${moment(later, now)}.`,
       ...(was === null ? [] : [`Until then your limit of ${usdc(was)} holds.`]),
+      ...endsSay(x.ideas, 'a limit', ''),
     ];
   if (most === null) return ['There is no limit on a day any more.'];
+  const stays = `Open positions, fees and funding count. ${
+    x.ideas === undefined
+      ? 'Stops and targets'
+      : !Array.isArray(x.ideas) || runsOf(x.ideas).length > 0
+        ? 'The stops and targets of your own trades'
+        : 'Stops and targets'
+  } stay, and you can always close.`;
   if (x.tomorrow)
     return [
       `Counts from ${moment(until, now)}: when a day’s loss reaches ${usdc(most)}, new trades wait until that day is over.`,
       was === null
         ? 'Nothing changes today. You can still trade, and no order is cancelled.'
         : `Until then your limit of ${usdc(was)} holds.`,
-      'Open positions, fees and funding count. Stops and targets stay, and you can always close.',
+      ...endsSay(x.ideas, was === null ? 'then' : 'a limit', ''),
+      stays,
       'Once it counts, larger or off takes a day.',
     ];
   const waits = going(x)?.length ?? 0;
   const end = moment(until, now);
-  const always = [
-    'Open positions, fees and funding count. Stops and targets stay, and you can always close.',
-    'Smaller counts at once. Larger or off counts a day later.',
-  ];
+  const always = [stays, 'Smaller counts at once. Larger or off counts a day later.'];
   const over = lost !== null && cmp(lost, most) >= 0;
   if (over || x.reached)
     return [
@@ -259,6 +346,7 @@ export function limitSays(x: LimitNow): string[] {
         ? `You lost ${usdc(lost)} today, so new trades stop now, until ${end}.`
         : `You reached your limit today already, so new trades wait until ${end}.`,
       ...(waits > 0 ? [`Cancels ${some(waits, 'waiting order')}.`] : []),
+      ...endsSay(x.ideas, 'now', end, x.reachedAt),
       ...always,
     ];
   const left = (): string => {
@@ -271,12 +359,13 @@ export function limitSays(x: LimitNow): string[] {
     x.alone
       ? 'Orders that wait to open something stay until you cancel them: INTAFACED may not do it for you yet.'
       : 'Orders placed here that wait to open something are cancelled then.',
+    ...endsSay(x.ideas, 'then', end),
     ...always,
   ];
 }
 /** What came of it. */
 export function limitSaid(
-  x: Pick<LimitNow, 'now' | 'lost' | 'until' | 'reached'> & { most: Dec },
+  x: Pick<LimitNow, 'now' | 'lost' | 'until' | 'reached' | 'reachedAt' | 'ideas'> & { most: Dec },
   gone: number,
   left: readonly string[],
 ): string {
@@ -287,8 +376,17 @@ export function limitSaid(
       ? `New trades wait until ${moment(until, now)}.`
       : `Day limit ${usdc(most)}.${lost === null ? '' : ` ${usdc(sub(most, lost))} left today.`}`,
     gone && `${some(gone, 'waiting order')} cancelled.`,
+    over && endsSay(x.ideas, 'now', moment(until, now), x.reachedAt)[0],
     ...left,
   ]);
+}
+/** A limit that only warns about their own trades. What trades by itself it ends all the same. */
+export function warnSays(x: Pick<LimitNow, 'now' | 'lost' | 'until' | 'ideas'> & { most: Dec; later: boolean }): string[] {
+  const { now, lost, until, most, ideas, later } = x,
+    ends = later
+      ? endsSay(ideas, 'a limit', '')
+      : endsSay(ideas, lost !== null && cmp(lost, most) >= 0 ? 'now' : 'then', moment(until, now));
+  return ends.length > 0 ? ['It only warns about your own trades. What trades by itself ends with it.', ...ends] : [];
 }
 
 // ---------------------------------------------------------------- the rule that is met now
