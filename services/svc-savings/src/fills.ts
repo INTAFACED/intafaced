@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
 import { Refusal } from '@intafaced/feature-kit';
 import { toAmount, toUnits } from '@intafaced/money-contract';
-import type { Fill } from '@intafaced/savings-contract';
+import { payWithSavings, type Fill } from '@intafaced/savings-contract';
 import type { App } from './app.js';
 import { countedTo } from './book.js';
 import { movesWhere, onePersonAtATime, transact, type Db, type PersonRow } from './db.js';
@@ -111,7 +111,7 @@ async function decide(app: App, person: PersonRow, { given, need }: { given: str
     );
   }
   const keep = plan === undefined || plan.off_at !== null ? 0n : BigInt(plan.keep);
-  const units = least + keep < can ? least + keep : can;
+  const { out: units } = payWithSavings({ need: least, wallet: 0n, keep, can, worth: position.worth })!;
   // All of it goes by the shares, so that no crumb of one stays behind.
   const everything = units === position.worth;
   return inTurn(async (tx) => put(tx, await write(app, tx, { picture, move: { way: 'out', because: 'payment', units, everything } })));

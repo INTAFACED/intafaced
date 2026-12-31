@@ -61,8 +61,8 @@ export interface PayReviewed {
   readonly fee: Dec | null;
   /** In dollars, what there is to pay with and what is left after all of it. Null: it couldn't be read. */
   readonly have: { before: Dec; after: Dec } | null;
-  /** What comes out of their savings first, because the wallet alone lacks it. Left out: nothing. */
-  readonly saved?: Dec;
+  /** What comes out of their savings for it, because the wallet alone lacks it, and what is left in each after it. Left out: nothing does. */
+  readonly saved?: { readonly out: Dec; readonly wallet: Dec; readonly earning: Dec };
   /** What has to be agreed to by name first, such as a payee who is called something else now. */
   readonly must: readonly { id: string; words: string }[];
   /**

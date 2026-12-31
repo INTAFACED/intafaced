@@ -1,6 +1,6 @@
 /** The pieces of the Pay room, once for the laptop and the phone. */
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { isZero } from '../../../base/dec.ts';
+import { isZero, sub } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -64,7 +64,13 @@ const canSay = (now: PayNow | null, besides: Dec | null): string =>
       (now.most === null
         ? 'Your wallet can’t be read right now. We keep asking.'
         : now.saved
-          ? `From your wallet. ${canUse(now.saved)} of it earns in your savings, and comes back first.`
+          ? splitSays({
+              bills: null,
+              parts: [
+                { pocket: 'wallet', amount: now.most === null ? null : sub(now.most, now.saved) },
+                { pocket: 'savings', amount: now.saved },
+              ],
+            })
           : `From your wallet.${besides && !isZero(besides) ? ` ${cash(besides)} more is in Spending.` : ''}`));
 
 const Go = ({ press, face, title, children }: { press(): void; face: ReactNode; title: ReactNode; children?: ReactNode }): JSX.Element => (

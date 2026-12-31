@@ -42,7 +42,7 @@ const reading: Store<Known<Overview> | null> = derive((get) => {
 export interface InSavings {
   readonly worth: Dec;
 }
-/** Null: there are none. */
+/** Null: nobody needs to hear of them. Somebody who has none finds the way in here once they answer, with nothing in it. */
 export function inSavings(get: Get): Answer<InSavings> | null {
   const [user, now] = [get(userId), get(reading)];
   if (user === null) return null;
@@ -52,7 +52,6 @@ export function inSavings(get: Get): Answer<InSavings> | null {
   if (now.is === 'old' && Date.now() - now.at > OLD_MS) return had ? AWAY : null;
   const { savings } = now.value;
   if (savings === null) return had ? AWAY : null;
-  if (!isIn(now.value)) return null;
   return { value: { worth: savings.worth }, at: now.at, ...(now.is === 'old' ? { late: true } : {}) };
 }
 /** For the list of what moved. While the savings don't answer, where they were last is enough to know that money went there. */
