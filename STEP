@@ -1,5 +1,2 @@
 t = await home('phone');
-await t.snap('phone-home');
-await page.goto(page.url().split('/home')[0] + '/lab');
-await page.waitForTimeout(2000);
-return { url: page.url(), size: page.viewportSize(), press: (await kit.pressable(page)).slice(0,900) };
+return { keys: Object.keys(t), has: !!t.page, p: t.page?.viewportSize?.(), main: page.viewportSize() };
