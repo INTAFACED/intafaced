@@ -29,7 +29,7 @@ import {
 } from '@intafaced/personal-pay-contract';
 import { payWithSavings } from '@intafaced/savings-contract';
 import type { infer as ZodInfer, ZodType } from 'zod';
-import { compare, dec, str, sub, sumOf, ZERO } from '../../../data/decimal';
+import { compare, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import { keccak256Text } from '../../../features/protocol/wallet/address';
 import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import { walletTypedData } from '../../../features/trade/venue-api';
@@ -438,10 +438,12 @@ export function createPay(deps: PayDeps): Pay {
    */
   const free = (get: Get): Dec | null => {
     const o = overview(get);
-    if (!has(o) || get(deps.address) === null) return null;
-    const there = dec(o.value.free ?? null);
+    return has(o) && get(deps.address) !== null ? freeOf(o.value, get) : null;
+  };
+  const freeOf = (o: Overview, get: Get): Dec | null => {
+    const there = dec(o.free ?? null);
     if (there === null) return null;
-    const signed = new Set(itemsOf(o.value, () => null).flatMap((x) => (signedIn(x) ? [x.id] : []))),
+    const signed = new Set(itemsOf(o, () => null).flatMap((x) => (signedIn(x) ? [x.id] : []))),
       out = waiting(get).filter((w) => !signed.has(w.id) && !['not there', 'never left'].includes(itemOfWaiting(get, w).state)),
       left = out.reduce((sum, w) => sub(sum, dec(w.amount) ?? ZERO), there);
     return str(left < ZERO ? ZERO : left);
@@ -462,16 +464,16 @@ export function createPay(deps: PayDeps): Pay {
       links: s.links,
     })),
   );
-  /** What the wallet itself has for a payment, and what can join it from the savings this second. Two answers, and each is a promise of its own service. */
+  /** What the wallet itself has for a payment, and what can join it from the savings this second. */
   const savings = asksSavings(deps),
     /** Null: they have some, and nobody can say how much of it can come. Whoever has none doesn't hear that it can't be read. */
     joins = (get: Get): Dec | null => {
       const user = get(userId);
       if (user === null || !deps.saves || !get(deps.saves)) return '0';
-      const { data, failure } = get(savings.reading(user));
+      const [said, mine] = [get(savings.reading(user)), free(get)];
       // Before the first answer nothing of them is counted, and nobody is told yet that they can't be read.
-      if (!data && !failure) return '0';
-      return savings.canCome(data) ?? (inSavings(get) === null ? '0' : null);
+      if ((!said.data && !said.failure) || mine === null) return '0';
+      return savings.canCome(said, mine) ?? (inSavings(get) === null ? '0' : null);
     };
   /** What has to come out of their savings before so much can go. Null: nothing, or they haven't got it. */
   const comesFirst = (amount: Dec | null): Dec | null => {
@@ -479,16 +481,36 @@ export function createPay(deps: PayDeps): Pay {
     if (mine === null || all === null || n === null || compare(n, dec(all)!) > 0 || compare(n, dec(mine)!) <= 0) return null;
     return str(sub(n, dec(mine)!));
   };
-  /** What it takes out of savings and leaves in each, by the calculation the service moves it by. */
-  const fromSavings = (amount: Dec): Pick<PayReviewed, 'saved'> => {
-    const [mine, user] = [inWallet.read(), userId.read()],
-      of = comesFirst(amount) === null || user === null ? null : savings.reading(user).read().data;
-    if (mine === null || !of?.savings) return {};
-    const [need, wallet, keep, can, worth] = [amount, mine, of.plan?.keep ?? '0', of.savings.canLeaveNow, of.savings.worth].map((x) =>
-        dec(x)!,
-      ),
-      after = payWithSavings({ need: need!, wallet: wallet!, keep: keep!, can: can!, worth: worth! });
-    return after === null ? {} : { saved: { out: str(after.out), cash: str(after.wallet), earning: str(after.earning) } };
+  /**
+   * Both asked anew, for the review of a payment that savings help with: what there is, and what it takes out of savings and leaves in each, by the
+   * calculation the service moves it by. Null: one of them doesn't answer, so nobody could say what the yes would do.
+   */
+  const withSavingsNow = async (amount: Dec, list: Promise<ApiResult<Overview>>): Promise<Pick<PayReviewed, 'have' | 'saved'> | null> => {
+    const [there, wallet] = await Promise.all([savings.ask(), list]),
+      free = wallet.ok ? freeOf(wallet.data, (one) => one.read()) : null;
+    if (!there.ok || !there.data.savings || free === null) return null;
+    const { savings: s, plan, moves } = there.data,
+      can = savings.canCome({ data: there.data, failure: null }, free);
+    if (can === null) return null;
+    const [need, mine, more, all, worth, keep] = [amount, free, can, s.canLeaveNow, s.worth, plan?.keep ?? '0'].map((x) => dec(x)!) as [
+        Scaled,
+        Scaled,
+        Scaled,
+        Scaled,
+        Scaled,
+        Scaled,
+      ],
+      // What already comes out for something else. Once the pool doesn't count it any more, it lies in the wallet.
+      leaving = sumOf(moves.flatMap((one) => (one.way === 'out' && one.state === 'sending' ? [dec(one.amount)!] : []))),
+      coming = leaving <= sub(worth, all) ? leaving : ZERO,
+      after = payWithSavings({ need, wallet: mine, keep, can: more, worth: sub(worth, sub(all, more)), coming }),
+      before = sumOf([mine, more]);
+    return {
+      have: after === null ? null : { before: str(before), after: str(sub(before, need)) },
+      ...(after === null || after.out === ZERO
+        ? {}
+        : { saved: { out: str(after.out), cash: str(after.wallet), earning: str(after.earning) } }),
+    };
   };
   const asSaved = (saved: Dec | null): { saved?: Dec | null } => (saved !== null && dec(saved) === ZERO ? {} : { saved });
   const withSavings = (get: Get): Dec | null => {
@@ -713,7 +735,10 @@ export function createPay(deps: PayDeps): Pay {
     const asked = d.do === 'answer' ? find(d.item) : null;
     if (d.do === 'answer' && !asked) return no('next.gone', 'This isn’t here any more.');
     // Another device may have paid the same person a moment ago, so the list is read anew.
-    const reads = d.do === 'link' ? null : call(overviewSchema, 'GET', '/v1/overview');
+    const takes = totalOf(d),
+      helps = comesFirst(takes) !== null,
+      reads = d.do === 'link' && !helps ? null : call(overviewSchema, 'GET', '/v1/overview'),
+      split = helps && takes !== null && reads ? withSavingsNow(takes, reads) : null;
     let one = await make(user, d, to?.saw);
     // The name is another one than when they last paid it. Who has it now is said here, and agreed to by name before anything is signed.
     if (!one.ok && one.code === NAME_CHANGED) {
@@ -753,6 +778,14 @@ export function createPay(deps: PayDeps): Pay {
     // The same for the name. A new one is agreed to above, and then `to` has it.
     if (to && m.to?.handle.toLowerCase() !== to.handle.toLowerCase())
       return no('next.pay_differs', 'The name that came back is another one. Nothing was signed.');
+    const shared = split && (await split);
+    if (userId.read() !== user) return OTHER;
+    if (split && !shared)
+      return no('next.savings_unread', 'Your savings can’t be read right now. Nothing was sent. Try again in a moment.');
+    if (shared && !shared.have) {
+      again();
+      return no('next.pay_short', 'There is less to pay with than a moment ago. Nothing was sent. Look at the amount again.');
+    }
     const who: Payee | null = to ? { ...to, ...(m.to ? { handle: m.to.handle } : {}) } : m.to,
       most = freeNow.read(),
       total = m.times ? str(dec(m.amount)! * BigInt(m.times.length)) : undefined,
@@ -766,7 +799,7 @@ export function createPay(deps: PayDeps): Pay {
       note: m.note,
       fee: '0',
       have: most === null || after === null || after < ZERO ? null : { before: most, after: str(after) },
-      ...fromSavings(m.amount),
+      ...shared,
       must: mustOf(who),
       ...openTo(who, m, list?.ok ? list.data : null),
       ...(m.times && total ? { times: m.times, total } : {}),

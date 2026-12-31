@@ -1,7 +1,7 @@
 import { overviews } from '@intafaced/savings-contract/examples';
 import { expect, it } from 'vitest';
 import type { SavingsNow } from '../../../plug/rooms/savings.ts';
-import { firstMove, heldSays, nextSays } from './words.ts';
+import { firstMove, heldSays, moveNow, nextSays, reach, stateSays } from './words.ts';
 
 const NOW = Date.parse('2026-12-31T08:04:00Z');
 const next = (from: string, again = false): SavingsNow => ({
@@ -41,4 +41,19 @@ it('promises no move while the account is frozen, and says which of the two it i
   );
   expect(heldSays({ ...overviews.on, plan, held: 'unanswered' })).toMatch(/^We can’t check right now/);
   expect(heldSays({ ...overviews.on, plan, held: null })).toBeNull();
+});
+
+// Catches: "it comes back by itself" right under "None of it can come back right now", and an arrival that looks final while the network can still undo it.
+it('never says two opposite things about what is inside, and says when an arrival isn’t final', () => {
+  const stopping = (why: 'must_sign' | 'lent_out' | 'on_its_way'): SavingsNow => ({
+    ...overviews.stopping,
+    savings: { ...overviews.stopping.savings, canLeaveNow: '0', why },
+  });
+  expect(reach(stopping('must_sign')).line).toMatch(/^None of it can come back/);
+  expect(stateSays(stopping('must_sign'))).not.toMatch(/comes back/);
+  expect(stateSays(stopping('lent_out'))).toMatch(/comes back as soon as it is free/);
+  expect(stateSays(stopping('on_its_way'))).toMatch(/comes back by itself/);
+  const [done] = overviews.on.moves;
+  expect(moveNow({ ...done!, state: 'arrived', final: false })).toMatch(/could still undo it/);
+  expect(moveNow(done!)).not.toMatch(/undo/);
 });

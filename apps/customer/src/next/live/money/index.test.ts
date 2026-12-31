@@ -3174,6 +3174,17 @@ describe('dollars in savings', () => {
       }
     },
   );
+  // Catches: $500 counted twice for as long as the wallet is read as before, because the network took more than two minutes for the move.
+  it('counts a move once that lands minutes after it was decided', async () => {
+    const { said, all, wallet } = await opens(says('0'), '1000');
+    const slow = (state: string): Row => ({ ...move('in', state), at: new Date(Date.now() - 125_000).toISOString() });
+    said.set(says('0', slow('sending')));
+    expect(all()).toBe('2000');
+    said.set(says('800', slow('arrived')));
+    expect(all()).toBe('2000');
+    wallet.set(lies('200'));
+    expect(all()).toBe('2000');
+  });
   // Catches: savings that nobody can read for a minute, shown as money that is gone.
   it('keeps them in the total while they can’t be read, and says so on a page that opens then', async () => {
     const { said, all, money } = await opens(says('800'), '200');
