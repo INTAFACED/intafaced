@@ -1,8 +1,6 @@
 const out=await (async()=>{
-await ph.page.context().close().catch(()=>{});
-await kit.clock('2027-01-07T18:30:00Z'); await kit.wait(45000);
 const p=t.page;
-await p.reload(); await t.draws(120); await kit.wait(8000); await t.snap('after-clock');
+await p.getByRole('button',{name:'Your account',exact:true}).click(); await t.draws(120); await kit.wait(5000); await t.snap('left-frozen');
 return (await p.locator('body').innerText()).slice(0,2000)
 
 })(); throw new Error("SAY "+String(out))
