@@ -115,11 +115,11 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       vouches: memoryVouches(),
       mayHandIn: (who) => (counted.push(who), true),
       whileFrozen: whileFrozen({ freeze: { frozen: async () => frozen }, peopleOf: async () => [] }),
-      whichWallet: whichWallet({ made: async () => ours, all: async () => ours }),
+      whichWallet: whichWallet({ made: async () => [daily.address, ...more], all: async () => [daily.address, ...more] }),
       sends,
     });
-  /** The wallets we made with them. */
-  const ours: Address[] = [daily.address];
+  /** What else we made with them later on. */
+  const more: Address[] = [];
   const look = () => using().look({ chainId: chain.id, account: safe, tokens: [coin] });
   /** The way the app sends: tried first, signed on the person's own device, and handed in here. */
   async function handedIn(by: PrivateKeyAccount, data: Hex): Promise<string> {
@@ -481,7 +481,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     const key = privateKeyToAccount(generatePrivateKey());
     await tester().setBalance({ address: key.address, value: parseEther('1') });
     expect(await handedIn(fresh, call('setDaily', [safe, key.address]))).toBe('brought wallet');
-    ours.push(key.address);
+    more.push(key.address);
     expect(await handedIn(owner, call('setDaily', [safe, key.address]))).toBe('not yours');
     expect(await handedIn(fresh, call('setDaily', [safe, key.address]))).toBe('done');
     // What the everyday key has left is counted out of the contract's own memory, and what it tells one address is never more.
