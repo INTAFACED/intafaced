@@ -737,7 +737,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       order: PersonOrder,
       note = '',
       grave = false,
-      more: Pick<Deed, 'first' | 'about'> = {},
+      more: Pick<More, 'first' | 'about' | 'called'> = {},
     ): void => {
       if (can(order.do)) one(id, title, also, person(s, order, title, grave), note, more);
     };
