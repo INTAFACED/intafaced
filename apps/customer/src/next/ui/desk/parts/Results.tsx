@@ -23,7 +23,18 @@ const factor = (r: TradeResults): string => (r.profitFactor === null ? (r.won ? 
 const average = (of: string | null): string => (of === null ? '–' : cash(of, true));
 
 /** `since`: where nothing older is read, and why. `note`: what this account's results leave out. */
-export function Results({ of, since, note }: { of: Live<readonly Closed[]>; since?: string | undefined; note?: string | undefined }) {
+export function Results({
+  of,
+  since,
+  note,
+  utcDays,
+}: {
+  of: Live<readonly Closed[]>;
+  since?: string | undefined;
+  note?: string | undefined;
+  /** They only say on which UTC day they closed. */
+  utcDays?: boolean;
+}) {
   const p = usePlug(),
     known = useFeed(of),
     [kept, keep] = useStored<View & { market?: MarketId; side?: Side }>('results', FIRST),
@@ -32,7 +43,7 @@ export function Results({ of, since, note }: { of: Live<readonly Closed[]>; sinc
     all = val(known),
     // Once a minute is enough for where "7d" begins.
     minute = useNow(60_000),
-    from = periodStart(period, minute),
+    from = periodStart(period, minute, utcDays),
     markets = useMemo(() => [...new Set((all ?? []).map((one) => one.market))].sort((a, b) => base(a).localeCompare(base(b))), [all]),
     market = kept.market && markets.includes(kept.market) ? kept.market : null,
     side = kept.side ?? null,
@@ -85,12 +96,13 @@ export function Results({ of, since, note }: { of: Live<readonly Closed[]>; sinc
         <Buffered of={known}>
           {!!all && (
             <>
-              {sums.count ? <Sums of={sums} /> : null}
+              {sums.count ? <Sums of={sums} funded={!note} /> : null}
               <Notes
                 count={sums.count}
                 nothing={all.length ? `No ${side ? `${side} ` : ''}trade closed in this selection` : 'No closed trades yet'}
                 from={from}
                 market={market}
+                side={side}
                 untold={own ? p.money?.untold : undefined}
                 cut={own ? p.money?.cut : undefined}
                 oldest={all.reduce((first, one) => Math.min(first, one.closedAt), Infinity)}
@@ -106,9 +118,9 @@ export function Results({ of, since, note }: { of: Live<readonly Closed[]>; sinc
   );
 }
 
-function Sums({ of: r }: { of: TradeResults }) {
+function Sums({ of: r, funded }: { of: TradeResults; /** Their funding is in it. */ funded: boolean }) {
   const facts: readonly (readonly [string, string, string?, string?])[] = [
-    ['Result', cash(r.total, true), tone(r.total), 'Every closed trade together, after fees and funding'],
+    ['Result', cash(r.total, true), tone(r.total), `Every closed trade together, after fees${funded ? ' and funding' : ''}`],
     [
       'Win rate',
       `${pct(r.winRate, 1, false)} `,
@@ -158,6 +170,7 @@ function Notes({
   nothing,
   from,
   market,
+  side,
   untold,
   cut,
   oldest,
@@ -168,6 +181,7 @@ function Notes({
   nothing: string;
   from: number;
   market: MarketId | null;
+  side: Side | null;
   untold: Untold | undefined;
   cut: Live<boolean> | undefined;
   oldest: number;
@@ -180,7 +194,9 @@ function Notes({
   const says = [
     count ? null : nothing,
     count && count < FEW ? `${counted(count, 'trade')}: fewer than ${FEW} say little about the next one` : null,
-    missing ? `${counted(missing, 'more trade')} closed and can’t be counted: the exchange doesn’t list all of it` : null,
+    missing
+      ? `${counted(missing, 'more trade')}${side ? ', long or short,' : ''} closed and can’t be counted: the exchange doesn’t list all of it`
+      : null,
     untold && !read(left) ? 'Whether trades are missing here isn’t known yet' : null,
     read(older) && oldest > from ? `The exchange lists no trade before ${dayDate(oldest)}` : null,
     since,

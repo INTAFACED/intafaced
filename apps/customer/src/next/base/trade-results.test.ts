@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { VenueFill, VenueFundingPayment } from '../../features/trade/venue-api';
 import { walked } from '../live/trades-of.ts';
-import { closedIn, groupsOf, tradeResults } from './trade-results.ts';
+import { closedIn, groupsOf, periodStart, tradeResults } from './trade-results.ts';
 import { add } from './dec.ts';
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 11, 1, 0, minute)).toISOString();
@@ -76,4 +76,18 @@ test('what nobody can say has no figure', () => {
   expect([none.winRate, none.average, none.profitFactor, none.averageWin]).toEqual([null, null, null, null]);
   const one = tradeResults([{ id: 'a', market: 'BTC-PERP', side: 'long', result: '5', closedAt: 1 }]);
   expect([one.winRate, one.profitFactor, one.averageLoss, one.payoff]).toEqual(['1', null, null, null]);
+});
+
+// Catches: a trade of today missing from "Today" west of London, where the lent account only says the UTC day it closed on.
+test('a period begins on the person’s own clock, or with a UTC day where only that is known', () => {
+  const [now, zone] = [Date.UTC(2027, 0, 1, 12), process.env.TZ];
+  try {
+    process.env.TZ = 'America/New_York';
+    const own = (['Today', '7d', 'This month', 'This year'] as const).map((one) => new Date(periodStart(one, now)).toISOString());
+    expect(own).toEqual(['2027-01-01T05:00:00.000Z', '2026-12-25T12:00:00.000Z', '2027-01-01T05:00:00.000Z', '2027-01-01T05:00:00.000Z']);
+    for (const one of ['Today', 'This month', 'This year'] as const) expect(periodStart(one, now, true)).toBe(Date.UTC(2027, 0, 1));
+    expect(periodStart('7d', now, true)).toBe(Date.UTC(2026, 11, 25));
+  } finally {
+    process.env.TZ = zone;
+  }
 });
