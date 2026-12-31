@@ -1,3 +1,3 @@
 try{
-await t.press('P','View Activity');await t.p.waitForTimeout(2200);print((await t.facts('P',null))[2].slice(0,1360));await t.shield('P','48-activity-after');print('SHOP',(await t.facts('S',null))[2].slice(0,420));
+print('HERE',t.p.url().split('?')[0].split('/').slice(3,5),(await t.facts('P',null))[2].slice(0,470));print((await t.p.getByText('View Activity',{exact:true}).evaluateAll(els=>els.map(e=>[e.tagName,e.getAttribute('role'),e.getAttribute('disabled'),e.getBoundingClientRect().width]))));if(await t.p.getByText('View Activity',{exact:true}).isVisible())await t.tap('P','View Activity');await t.p.waitForTimeout(1450);print('TAP',(await t.facts('P',null))[2].slice(0,690));await t.shield('P','49-after-tap');await t.tap('L','Activity');await page.waitForTimeout(1700);print('LAPTOP',(await t.facts('L',null))[2].slice(0,610));await t.shield('L','50-activity');
 }catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
