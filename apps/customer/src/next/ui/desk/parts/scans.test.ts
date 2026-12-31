@@ -343,6 +343,7 @@ test('reopening a scan ranks every match but only previews and opens the first t
   expect(scanSample(plug, saved)).toEqual({
     matched: matched.map((id) => expect.objectContaining({ id })),
     missed: ['BTC-PERP', 'FLAT-PERP'],
+    unknown: 1,
   });
   const store = new Store(kinds, null, undefined, () => ids, undefined, 'scan', { w: 5120, h: 1300 });
   vi.spyOn(store, 'beside').mockReturnValue(panels);
@@ -350,6 +351,7 @@ test('reopening a scan ranks every match but only previews and opens the first t
     tell = vi.spyOn(store, 'tell');
   const place = scanCharts(plug, store, saved, 'Leaders');
   expect(place.now?.()).toContain('First 3 independent charts');
+  expect(place.now?.()).toContain('1 unknown');
   place.go();
   expect(research).toHaveBeenCalledExactlyOnceWith(
     'Leaders',
@@ -361,5 +363,5 @@ test('reopening a scan ranks every match but only previews and opens the first t
   expect(tell).toHaveBeenCalledWith(expect.stringContaining('changed'));
   expect(candles).not.toHaveBeenCalled();
   vi.setSystemTime(T0 + HOUR);
-  expect(scanSample(plug, saved)).toEqual({ matched: [], missed: [] });
+  expect(scanSample(plug, saved)).toEqual({ matched: [], missed: [], unknown: ids.length });
 });

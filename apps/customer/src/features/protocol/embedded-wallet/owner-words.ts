@@ -49,3 +49,24 @@ const TO_WHO_ASKED: Readonly<Record<ClientFailure, (failed: Failed) => string>> 
   busy: () => 'The wallet provider has reached its signing limit. Nothing was signed or sent.',
 };
 export const providerWords = (failed: Failed): string => TO_WHO_ASKED[failed.failure](failed);
+
+/** What a person who pays reads, when nothing of it left. */
+const WHO_PAYS: Readonly<Record<ClientFailure, (waits?: WaitsFor) => string>> = {
+  down: () => 'The service that keeps your wallet didn’t answer. Nothing left. Try again.',
+  passkey: () =>
+    'Your passkey didn’t confirm it. Nothing left. If it isn’t on this device, press again and point the phone that has it at the code your browser shows.',
+  refused: () => 'Your wallet didn’t send it. Nothing left.',
+  busy: () => 'Your wallet is asked too often right now. Nothing left. Try again in a minute.',
+  unsupported: () => 'Your wallet can’t send this. Nothing left.',
+  spent: () => `${spentWords()} Nothing left.`,
+  share_used: () => `${shareUsedWords()} Nothing left.`,
+  chain: () => 'The network turned it down before it was sent. Nothing left.',
+  in_doubt: (waits) => waitsWords(waits),
+  replaced: () =>
+    'Another transaction of your wallet went in instead of this one. Nothing of this one left. Do it again if you still want it.',
+  fee_rose: () => 'The network’s fee went up in that moment. Nothing left. Press again.',
+  real_network: () => 'This wallet sends test money only for now. Nothing left.',
+  fee: () => 'Your wallet has too little ETH there for the network’s fee. Nothing left. Add some, then press again.',
+  not_as_shown: () => 'What came back signed wasn’t what you confirmed, so we didn’t hand it on. Nothing left.',
+};
+export const payWords = (failure: ClientFailure, waits?: WaitsFor): string => WHO_PAYS[failure](waits);

@@ -90,6 +90,15 @@ export function readSharedEmbeddedStatus(
   return awaitWithSignal(flight, signal);
 }
 
+/** The way to our service, there at once and opened when somebody needs it. */
+export const lateDoor = (opened: () => Promise<WalletDoor>): WalletDoor => ({
+  maySign: async (...asked) => (await opened()).maySign(...asked),
+  handedIn: async (...asked) => (await opened()).handedIn(...asked),
+  open: async (...asked) => (await opened()).open(...asked),
+  close: async (...asked) => (await opened()).close(...asked),
+  handIn: async (...asked) => (await opened()).handIn(...asked),
+});
+
 export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
   const plain: NodeRead = async (method, params, chainId) => {
     const ask = protocolEmbeddedWalletReadInputSchema.safeParse({ chainId, method, params });
@@ -98,18 +107,13 @@ export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
     return answer?.ok && answer.data.error === null ? (answer.data.result ?? null) : undefined;
   };
   /** Loaded when somebody signs, so nobody waits for it before the page stands. */
-  const opened = () => import('./wallet-door').then(({ walletDoor }) => walletDoor(api, () => forgetEmbeddedWalletStatus(api)));
-  const door: WalletDoor = {
-    maySign: async (what) => (await opened()).maySign(what),
-    handedIn: async (...asked) => (await opened()).handedIn(...asked),
-    open: async (...asked) => (await opened()).open(...asked),
-    close: async (...asked) => (await opened()).close(...asked),
-    handIn: async (...asked) => (await opened()).handIn(...asked),
-  };
+  const part = () => import('./wallet-door');
+  const opened = () => part().then(({ walletDoor }) => walletDoor(api, () => forgetEmbeddedWalletStatus(api)));
+  const door = lateDoor(opened);
   /** Only whoever is about to send asks for the next number, so what knows the ones that still wait is loaded then. */
   const read: NodeRead = async (method, params, chainId) => {
     if (method !== 'eth_getTransactionCount' || params[1] !== 'pending') return plain(method, params, chainId);
-    const sending = await import('./owner-transaction').catch(() => null);
+    const sending = await part().catch(() => null);
     return sending?.withNumberBack(plain, (...asked) => door.handedIn(...asked).catch(() => null))(method, params, chainId);
   };
   return {

@@ -2,11 +2,11 @@ import { announcedWallet } from '../../features/protocol/embedded-wallet/announc
 import { announce, FIRST_WALLET_RDNS } from '../../features/protocol/embedded-wallet/embedded-provider';
 import {
   createEmbeddedWalletApi,
+  lateDoor,
   runSignRequest,
   type NodeRead,
   type SignRequest,
   type SignResult,
-  type WalletDoor,
 } from '../../features/protocol/plain';
 import { onForgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { firstAddress, type DiscoveredWallet } from '../../shared/eip1193';
@@ -44,13 +44,7 @@ async function letsIn(one: DiscoveredWallet): Promise<boolean> {
 /** What lies on the chain, asked through our service: a wallet that opens with a passkey can't say it itself. */
 const onChain: NodeRead = (...asked) => createEmbeddedWalletApi(api.read()).read(...asked);
 /** Our service hands on what such a wallet signed. */
-const outward: WalletDoor = {
-  maySign: (...asked) => createEmbeddedWalletApi(api.read()).door.maySign(...asked),
-  handedIn: (...asked) => createEmbeddedWalletApi(api.read()).door.handedIn(...asked),
-  open: (...asked) => createEmbeddedWalletApi(api.read()).door.open(...asked),
-  close: (...asked) => createEmbeddedWalletApi(api.read()).door.close(...asked),
-  handIn: (...asked) => createEmbeddedWalletApi(api.read()).door.handIn(...asked),
-};
+const outward = lateDoor(async () => createEmbeddedWalletApi(api.read()).door);
 
 /** The wallet INTAFACED made for this person stands beside the ones their browser brings, as in every other wallet list. */
 async function offer(): Promise<void> {

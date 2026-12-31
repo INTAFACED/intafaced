@@ -34,6 +34,7 @@ export function network(id: number = CHAIN) {
   };
   /** How many of this account were in after each block, and which block that is. One that is replaced never comes back under its name. */
   let made = 0;
+  let sunk = 0;
   const block = (used: number) => ({ used, hash: `0x${(made += 1).toString(16).padStart(64, '0')}` });
   let blocks = [block(0), block(0), block(0), block(0)];
   let old = { mined, waiting, latest: 0, blocks };
@@ -145,6 +146,19 @@ export function network(id: number = CHAIN) {
         waiting.set(hash, raw);
       }
       this.mine();
+    },
+    /** So many of its last blocks are replaced, and what was in them is only in the newest one now. */
+    sinks(deep: number) {
+      const used = blocks.at(-1 - deep)?.used ?? 0;
+      const moved = [...mined].filter(([, raw]) => nonceOf(raw) >= used);
+      blocks = [...blocks.slice(0, -deep), ...Array.from({ length: deep - 1 }, () => block(used)), block(at.latest)];
+      const before = new Map([...mined].filter(([, raw]) => nonceOf(raw) < used));
+      old = { mined: before, waiting: new Map([...waiting, ...moved]), latest: used, blocks: blocks.slice(0, -1) };
+      sunk += 1;
+    },
+    /** How often that happened. */
+    get sunk() {
+      return sunk;
     },
     /** It lost everything that waits. */
     forget() {
