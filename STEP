@@ -1,7 +1,7 @@
-await page.getByRole('button', { name: 'Add the bot' }).first().click(); await page.waitForTimeout(5000); await t.snap('6-chat');
-print(page.context().pages().map((p) => p.url()).join(' | ')); print((await page.locator('body').innerText()).slice(0,900));
-const back = page.getByRole('button', { name: 'Back' }).or(page.getByRole('link', { name: 'Back' })).first(); if (await back.count()) await back.click(); else await page.goBack();
-await page.waitForTimeout(4000); await t.snap('7-connected');
-await page.getByRole('button', { name: 'Let made-up people buy it' }).click();
-const t0 = Date.now(); await page.getByText(/Paid until/).nth(2).waitFor({ timeout: 120000 }).catch((e) => print('no members', String(e).slice(0,200))); print('members after', Date.now()-t0); await page.waitForTimeout(1500); await t.snap('8-people');
-await t.go('/money'); await page.waitForTimeout(2500); await t.snap('9-money-after'); await page.getByText('What do you sell, and for how much?').first().click(); await page.waitForTimeout(4000); await t.snap('10-home'); print((await page.locator('main').last().innerText()).slice(0,1500));
+// a buyer who has no account, in a window of their own
+const link = 'https://app.local-test.invalid/pay/vmCMs8vR5Q3Uwqsu';
+const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true });
+const p2 = await ctx.newPage(); await p2.goto(link).catch((e) => print(String(e).slice(0,200))); await p2.waitForTimeout(6000);
+print('stranger', p2.url(), (await p2.locator('body').innerText()).slice(0,700)); await p2.screenshot({ path: 'x.png' }).catch(() => 0); await ctx.close();
+// the seller looks at what they see
+await page.goto(link); await page.waitForTimeout(6000); await t.snap('11-pay-page'); print('own', page.url(), (await page.locator('body').innerText()).slice(0,900));
