@@ -1,5 +1,5 @@
 const ph=await home('phone'); const T={page:ph.page,snap:(n)=>ph.snap('phone-'+n)}; const LONG=230;
-const FROM=0,TO=8;
+const FROM=8,TO=16;
 const S=[
 ['20910a','Buy SOL when 10 day momentum is positive, stop 3%'],
 ['20939a','Buy SOL when RSI is below 30 and the trend is above 5, stop 3%'],
