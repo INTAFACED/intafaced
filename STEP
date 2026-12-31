@@ -1,6 +1,6 @@
 globalThis.P = print;
-const a = F1.page, q = A2.page; const n0 = signs.length;
-await lookIn(a,'2000'); await hold(a,box(a),/Hold/); await a.waitForTimeout(16000); print('in', await usd(safe));
-const prep = async (p, n) => { await mine(p); await row(p,'Send back').click(); await p.waitForTimeout(1500); await inp(p).fill(n); await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); };
-await chk(print, F1, '6 phone and laptop each take 300 of the 500 at once', async () => { await Promise.all([prep(a,'300'), prep(q,'300')]); await F1.snap('6-both'); await Promise.all([hold(a,box(a),/Hold/), hold(q,box(q),/Hold/)]); await a.waitForTimeout(4000); const c = [await card(a), await card(q)]; await a.waitForTimeout(18000); return [c, 'PHONE', await say(a,420), 'LAPTOP', await say(q,420)]; });
-await mine(a); await mine(q); print('then', await say(a,300), '|', await say(q,300));
+const a = F1.page, q = A2.page; const prep = globalThis.prepB = async (p, n) => { await mine(p); await row(p,'Send back').click(); await p.waitForTimeout(1500); await inp(p).fill(n); await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); };
+print('tx now', Number(await ask('eth_getTransactionCount',[F1.address,'latest'])), Number(await ask('eth_getTransactionCount',[F1.address,'pending'])));
+const w = []; for (const [n,p] of [['phone',a],['laptop',q]]) p.on('request', (r) => { if (/embeddedWallet\.(open|send|close|handedIn|maySign|outcome)|turnkey/.test(r.url()) && r.method()!=='OPTIONS') w.push([Date.now()%100000, n, new URL(r.url()).pathname.split('/').pop()]); });
+await chk(print, F1, '7 the phone alone, a minute later', async () => { await prepB(a,'300'); await hold(a,box(a),/Hold/); await a.waitForTimeout(16000); return (await say(a,300)); });
+await chk(print, F1, '8 both at once again, 100 each', async () => { await Promise.all([prepB(a,'100'), prepB(q,'100')]); await Promise.all([hold(a,box(a),/Hold/), hold(q,box(q),/Hold/)]); await a.waitForTimeout(20000); return ['PHONE', await say(a,300), 'LAPTOP', await say(q,300)]; }); print(w);
