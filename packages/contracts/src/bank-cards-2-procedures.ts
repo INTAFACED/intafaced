@@ -90,3 +90,56 @@ export const BANK_CARDS_PAY_BILL = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
+
+const controls = z.object({
+  perAuthorizationLimit: amountString,
+  purpose: z.string().min(1).max(48).optional(),
+  onlyMerchant: z.string().min(1).max(96).optional(),
+  onlyCategory: z
+    .string()
+    .regex(/^[0-9]{4}$/)
+    .optional(),
+});
+export const BANK_CARDS_CHANGE_LIMITS = defineProcedure({
+  ...base,
+  name: 'bank.cards.changeLimits',
+  kind: 'mutation',
+  path: 'cards.changeLimits',
+  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
+  input: controls.extend({ cardId: z.string().guid(), purpose: z.string().min(1).max(48), previous: controls }),
+  output: cardOutput,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        cardId: '11111111-1111-4111-8111-111111111111',
+        perAuthorizationLimit: '25',
+        purpose: 'Lunch',
+        previous: { perAuthorizationLimit: '100' },
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+export const BANK_CARDS_TILL_READY = defineProcedure({
+  ...base,
+  name: 'bank.cards.tillReady',
+  kind: 'query',
+  path: 'cards.tillReady',
+  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
+  output: z.object({ ready: z.boolean() }),
+});
+
+export const BANK_CARDS_SAMPLE = defineProcedure({
+  ...base,
+  name: 'bank.cards.sample',
+  kind: 'mutation',
+  path: 'cards.sample',
+  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
+  input: z.object({ cardId: z.string().guid(), action: z.enum(['read', 'order', 'send', 'receive', 'activate']) }),
+  output: z.object({ simulated: z.literal(true), state: z.enum(['none', 'ordered', 'sent', 'delivered', 'activated']) }),
+  samples: [
+    { verdict: 'accept', input: { cardId: '11111111-1111-4111-8111-111111111111', action: 'order' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});

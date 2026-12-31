@@ -1,3 +1,4 @@
+import type { PayloadOf } from '@intafaced/events';
 import { createPublicKey, verify } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import {
@@ -9,7 +10,9 @@ import {
   type AssistantReply,
   type AssistantCall,
   type AssistantReview,
+  type AssistantResult,
 } from '@intafaced/contracts/identity-assistant-procedures';
+import { guidance } from './assistant-progress.js';
 import { securityLockHolds } from '../auth/security-lock.js';
 
 const unavailable = { ok: false, reason: 'unavailable' } as const;
@@ -37,6 +40,10 @@ type Row = {
   proposals: unknown;
   last_stamp: string;
   reviewed_test: string | null;
+  run_stopped: unknown;
+  lab_results: unknown;
+  test_progress: string | null;
+  owner_saw_start: boolean;
 };
 function view(row: Row, version: string | null, now: number): AssistantJob {
   const state = row.ended_at ? 'ended' : row.ends_at.getTime() <= now ? 'expired' : version !== row.control_version ? 'locked' : 'open';
@@ -46,6 +53,10 @@ function view(row: Row, version: string | null, now: number): AssistantJob {
     until: row.ends_at.toISOString(),
     state,
     proposals: state === 'open' ? row.proposals : [],
+    ...(state === 'open' && row.test_progress ? { testProgress: row.test_progress } : {}),
+    ...(state === 'open' && row.owner_saw_start ? { ownerSawStart: true } : {}),
+    ...(state === 'open' && row.lab_results ? { results: row.lab_results } : {}),
+    ...(state === 'open' && row.run_stopped ? { stopped: row.run_stopped } : {}),
     ...(state === 'open' && row.reviewed_test && { reviewedTest: row.reviewed_test }),
   });
 }
@@ -63,7 +74,7 @@ async function clock(tx: TransactionSql) {
 
 /** Immutable proposal slots. Only the app may do work with one. There is no general trade or pay call. */
 export function propose(job: AssistantJob, call: AssistantCall, now: number): AssistantReply {
-  if (job.state !== 'open') return unavailable;
+  if (job.state !== 'open' || call.tool === 'hello') return unavailable;
   if (call.tool === 'access' || call.tool === 'status' || call.tool === 'watch') return { ok: true, job };
   const old = job.proposals.find((p) => p.tool === call.tool);
   if (old) return JSON.stringify(old) === JSON.stringify(call) ? { ok: true, job } : { ok: false, reason: 'changed' };
@@ -75,19 +86,37 @@ export function propose(job: AssistantJob, call: AssistantCall, now: number): As
   return { ok: true, job: assistantJob.parse({ ...job, proposals: [...job.proposals, call] }) };
 }
 
+async function waiting(tx: TransactionSql, userId: string, version: string | null) {
+  if (!version) return undefined;
+  const [q] = await tx<{ id: string; ends_at: Date; pairing: string | null }[]>`SELECT id,ends_at,pairing FROM assistant_invites
+    WHERE user_id=${userId} AND control_version=${version} AND ends_at>clock_timestamp()`;
+  return q && { id: q.id, until: q.ends_at.toISOString(), pairing: q.pairing };
+}
+
 export class AssistantJobs {
   constructor(
     private readonly sql: Sql,
     private readonly enabled: boolean,
     private readonly canStart = false,
   ) {}
+  async stopped({ userId, runId, reason, endedAt, exposure }: PayloadOf<'strategyRunEnded'>): Promise<void> {
+    if (!this.canStart || runId[14] !== '8') return;
+    const stopped = { at: new Date(endedAt).toISOString(), reason, ...(exposure ? { exposure } : {}) };
+    await this.sql`UPDATE assistant_jobs SET run_stopped=${this.sql.json(stopped)} WHERE user_id=${userId} AND id=${runId}
+      AND reviewed_test IS NOT NULL AND run_stopped IS NULL AND ended_at IS NULL AND ends_at>clock_timestamp()`;
+  }
   async list(userId: string) {
-    if (!this.enabled) return { enabled: false, jobs: [] };
+    if (!this.enabled) return { enabled: false, jobs: [], invite: undefined };
     return this.sql.begin(async (tx) => {
       const version = await owner(tx, userId);
       const jobs = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} ORDER BY created_at DESC LIMIT 20`;
       const now = await clock(tx);
-      return { enabled: true, canStart: this.canStart, jobs: jobs.map((row) => view(row, version, now)) };
+      return {
+        enabled: true,
+        invite: await waiting(tx, userId, version),
+        canStart: this.canStart,
+        jobs: jobs.map((row) => view(row, version, now)),
+      };
     });
   }
   /** Re-read the current owner and immutable slots on every signing step. The connector cannot reach this method. */
@@ -101,14 +130,65 @@ export class AssistantJobs {
       const job = view(row, version, now);
       const idea = job.proposals.find((p) => p.tool === 'test');
       const limits = job.proposals.find((p) => p.tool === 'prepare_run');
-      if (!job.reviewedTest || !idea || !limits || Date.parse(limits.until) <= now) return null;
+      if (job.stopped || !job.reviewedTest || !idea || !limits || Date.parse(limits.until) <= now) return null;
       return { testId: job.reviewedTest, idea, limits };
     });
   }
-  async decide(userId: string, input: AssistantDecision): Promise<AssistantReply> {
+  async decide(
+    userId: string,
+    input: AssistantDecision,
+    read?: (idea: AssistantReview['idea']) => Promise<AssistantResult | null>,
+  ): Promise<AssistantReply> {
     if (!this.enabled && input.action === 'pair') return unavailable;
+    // Read as the person, outside the lock. Check the same job again after the network round trip.
+    let result: AssistantResult | null = null;
+    if (input.action === 'share_test') {
+      if (!this.enabled || !read) return unavailable;
+      const job = (await this.list(userId)).jobs.find((j) => j.id === input.id && j.state === 'open');
+      const idea = job?.proposals.find((p) => p.tool === 'test');
+      if (!idea) return unavailable;
+      result = await read(idea);
+      if (!result || result.testId !== input.testId) return unavailable;
+    }
     return this.sql.begin(async (tx): Promise<AssistantReply> => {
       const version = await owner(tx, userId);
+      if (input.action === 'invite') {
+        if (!this.enabled || !version) return unavailable;
+        await tx`INSERT INTO assistant_invites(user_id,control_version) VALUES(${userId},${version})
+         ON CONFLICT(user_id) DO UPDATE SET id=excluded.id,ends_at=excluded.ends_at,pairing=NULL,control_version=excluded.control_version`;
+        return { ok: true, job: null, invite: await waiting(tx, userId, version) };
+      }
+      if (input.action === 'stop') await tx`DELETE FROM assistant_invites WHERE user_id=${userId}`;
+      if (input.action === 'progress') {
+        if (!this.enabled || !version) return unavailable;
+        const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${input.id} FOR UPDATE`;
+        if (!row) return unavailable;
+        const job = view(row, version, await clock(tx));
+        if (job.state !== 'open' || job.stopped || !job.proposals.some((p) => p.tool === 'test')) return unavailable;
+        if (input.stage === 'owner_saw_start') {
+          if (!this.canStart || !job.reviewedTest) return unavailable;
+          await tx`UPDATE assistant_jobs SET owner_saw_start=true WHERE id=${job.id}`;
+          return { ok: true, job: { ...job, ownerSawStart: true } };
+        }
+        if (job.results?.length) return unavailable;
+        await tx`UPDATE assistant_jobs SET test_progress=${input.stage} WHERE id=${job.id}`;
+        return { ok: true, job: { ...job, testProgress: input.stage } };
+      }
+      if (input.action === 'share_test') {
+        if (!result || !version) return unavailable;
+        const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${input.id} FOR UPDATE`;
+        if (!row) return unavailable;
+        const job = view(row, version, await clock(tx));
+        if (job.state !== 'open') return unavailable;
+        const results = job.results ?? [];
+        const current = results.find((r) => r.kind === result.kind);
+        if (current) return current.testId === result.testId ? { ok: true, job } : { ok: false, reason: 'changed' };
+        if (result.kind === 'final' && results[0]?.to !== result.from) return { ok: false, reason: 'wrong_order' };
+        if (result.kind === 'try' && job.reviewedTest && job.reviewedTest !== result.testId) return { ok: false, reason: 'changed' };
+        const shared = [...results, result];
+        await tx`UPDATE assistant_jobs SET test_progress=NULL,lab_results=${tx.json(shared)} WHERE id=${job.id}`;
+        return { ok: true, job: { ...job, results: shared } };
+      }
       if (input.action === 'review_run') {
         if (!this.enabled || !this.canStart || !version || input.id[14] !== '8') return unavailable;
         const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${input.id} FOR UPDATE`;
@@ -116,8 +196,9 @@ export class AssistantJobs {
         const now = await clock(tx);
         const job = view(row, version, now);
         const { idea, limits, testId } = input.review;
-        if (job.state !== 'open' || Date.parse(limits.until) <= now) return unavailable;
+        if (job.stopped || job.state !== 'open' || Date.parse(limits.until) <= now) return unavailable;
         if (
+          (job.results?.[0] && job.results[0].testId !== testId) ||
           (job.reviewedTest && job.reviewedTest !== testId) ||
           ![idea, limits].every((slot) => job.proposals.some((old) => JSON.stringify(old) === JSON.stringify(slot)))
         )
@@ -127,12 +208,16 @@ export class AssistantJobs {
       }
       if (input.action !== 'pair') {
         const id = input.action === 'end' ? input.id : null;
-        await tx`UPDATE assistant_jobs SET ended_at=clock_timestamp(),proposals='[]'::jsonb,reviewed_test=NULL
+        await tx`UPDATE assistant_jobs SET ended_at=clock_timestamp(),test_progress=NULL,owner_saw_start=false,proposals='[]'::jsonb,reviewed_test=NULL,run_stopped=NULL,lab_results=NULL
           WHERE user_id=${userId} AND (${id}::uuid IS NULL OR id=${id}) AND ended_at IS NULL`;
         return { ok: true, job: null };
       }
       if (!version) return unavailable;
       const now = await clock(tx);
+      if (input.invite) {
+        const pending = await waiting(tx, userId, version);
+        if (!pending || pending.id !== input.invite || pending.pairing !== input.pairing) return unavailable;
+      }
       const until = Date.parse(input.until);
       if (until - now < 10_000 || until - now > 86_400_000) return { ok: false, reason: 'expired' };
       const [known] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND pairing=${input.pairing}`;
@@ -145,6 +230,7 @@ export class AssistantJobs {
       if (!cap || BigInt(cap.n) >= 20n) return { ok: false, reason: 'limit' };
       const [job] = await tx<Row[]>`INSERT INTO assistant_jobs(user_id,pairing,control_version,ends_at)
         VALUES(${userId},${input.pairing},${version},${new Date(until)}) ON CONFLICT (pairing) DO NOTHING RETURNING *`;
+      if (job) await tx`DELETE FROM assistant_invites WHERE user_id=${userId}`;
       return job ? { ok: true, job: view(job, version, now) } : unavailable;
     });
   }
@@ -153,6 +239,16 @@ export class AssistantJobs {
     const call = readProposal(input);
     if (!call) return unavailable;
     return this.sql.begin(async (tx): Promise<AssistantReply> => {
+      if (call.tool === 'hello') {
+        const [invite] = await tx<{ user_id: string }[]>`SELECT user_id FROM assistant_invites WHERE id=${call.invite}`;
+        if (!invite) return unavailable;
+        const version = await owner(tx, invite.user_id);
+        if (!version || Math.abs(input.at - (await clock(tx))) > 30000) return unavailable;
+        await tx`UPDATE assistant_invites SET pairing=${input.pairing} WHERE id=${call.invite} AND control_version=${version}
+            AND ends_at>clock_timestamp() AND pairing IS NULL`;
+        // The connector learns nothing about the account or whether the invitation exists.
+        return unavailable;
+      }
       const [grant] = await tx<{ user_id: string }[]>`SELECT user_id FROM assistant_jobs WHERE pairing=${input.pairing}`;
       if (!grant) return unavailable;
       const version = await owner(tx, grant.user_id);
@@ -164,7 +260,7 @@ export class AssistantJobs {
       if (job.state !== 'open') return unavailable;
       const proposals = result.ok && result.job ? result.job.proposals : job.proposals;
       await tx`UPDATE assistant_jobs SET last_stamp=${input.at},proposals=${tx.json(proposals)} WHERE id=${row.id}`;
-      return result;
+      return result.ok && result.job ? { ...result, advice: guidance(result.job) } : result;
     });
   }
 }

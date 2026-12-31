@@ -9,7 +9,7 @@ import {
   type UserVenueFill,
   type UserVenue,
 } from '@intafaced/venue-contracts';
-import { bookedNet } from './profit-lock-net.js';
+import { settledNet } from './profit-lock-net.js';
 import type { PreparedActionStore } from './prepared-action-store.js';
 
 const INTERNAL_REALISED_CALLERS: ReadonlySet<string> = new Set(['svc-bank']);
@@ -60,17 +60,9 @@ export async function readRealised(
     let realised: Amount = ZERO;
     if (net) {
       const funding = await venue.fundingPayments?.({ venueId, owner, subAccount: null }, since);
-      if (
-        !funding?.reportedAt ||
-        !read.account ||
-        funding.account !== read.account ||
-        funding.reportedAt < until ||
-        funding.asOf < until ||
-        read.asOf < until
-      )
-        throw new Error('The week is still being read');
-      if (!oldest || funding.reportedAt < oldest) oldest = funding.reportedAt;
-      realised = bookedNet(read.value, funding.value, { quoteOf, asset, from: since, until });
+      const result = settledNet(read, funding, { quoteOf, asset, from: since, until });
+      if (!oldest || result.asOf < oldest) oldest = result.asOf;
+      realised = result.profit;
     } else
       for (const f of read.value) {
         if (f.realisedPnl === null || f.filledAt < since || f.filledAt >= until) continue;
@@ -94,15 +86,59 @@ export async function readRealised(
   };
 }
 
+/** Recover a signed Friday move even when its browser closed before the bank received a reply.
+ * Only the practice exchange can confirm the matching withdrawal and its transaction. */
+export async function completedPayday(
+  stored: Awaited<ReturnType<PreparedActionStore['find']>>,
+  venue: Pick<UserVenue, 'withdrawal'> & { venue: { id: string } },
+  { userId, key }: { userId: string; key: string },
+) {
+  if (!stored || stored.userId !== userId || stored.businessKey !== key || !stored.signature || venue.venue.id !== PRACTICE_VENUE_ID)
+    return null;
+  const { account, intent, nonce } = stored.prepared;
+  if (
+    stored.prepared.venueId !== PRACTICE_VENUE_ID ||
+    account.venueId !== PRACTICE_VENUE_ID ||
+    account.subAccount != null ||
+    intent.kind !== 'withdraw' ||
+    intent.withdrawalKey !== key ||
+    intent.asset !== 'USDC'
+  )
+    return null;
+  const { value: move } = await venue.withdrawal(account, nonce);
+  if (
+    !move ||
+    move.nonce !== nonce ||
+    move.status !== 'done' ||
+    !move.txHash ||
+    move.amount !== intent.amount ||
+    move.asset !== intent.asset ||
+    move.destination?.toLowerCase() !== intent.destination.toLowerCase()
+  )
+    return null;
+  return {
+    userId,
+    moveKey: key,
+    owner: account.owner.toLowerCase(),
+    nonce,
+    amount: formatAmount(move.amount),
+    destination: intent.destination.toLowerCase(),
+    txHash: move.txHash,
+  };
+}
+
 export function registerInternalRealised(
   app: FastifyInstance,
   deps: {
-    realised: Omit<RealisedDeps, 'venue'> & { venue: (() => Promise<RealisedVenue>) | null };
+    realised: Omit<RealisedDeps, 'venue' | 'store'> & {
+      store: Pick<PreparedActionStore, 'ownerSignedAccounts' | 'find'>;
+      venue: (() => Promise<RealisedVenue & Pick<UserVenue, 'withdrawal'>>) | null;
+    };
     secret: string;
     s2s?: { verifier: ServiceVerifier; mode: ServiceAuthMode };
   },
 ): void {
-  app.get<{ Querystring: { userId?: string; asset?: string; since?: string; until?: string; basis?: string } }>(
+  app.get<{ Querystring: { userId?: string; asset?: string; since?: string; until?: string; basis?: string; payday?: string } }>(
     '/internal/venue/realised',
     async (req, reply) => {
       let caller: string | null = null;
@@ -123,6 +159,19 @@ export function registerInternalRealised(
       if (!INTERNAL_REALISED_CALLERS.has(caller))
         return reply.code(403).send({ error: 'this realised read is for svc-bank only', code: 'trade.realised_read_forbidden' });
       const userId = (req.query.userId ?? '').trim();
+      if (req.query.payday !== undefined) {
+        const key = req.query.payday;
+        if (!USER_ID.test(userId) || typeof key !== 'string' || !/^pay-yourself:rule:[0-9a-f-]{36}:[0-9]{1,16}$/.test(key))
+          return reply.code(400).send({ error: 'Check the account and week.' });
+        if (!deps.realised.venue) return reply.code(503).send({ error: 'The venue is unavailable.' });
+        try {
+          const saved = await deps.realised.store.find(userId, key);
+          const proof = await completedPayday(saved, await deps.realised.venue(), { userId, key });
+          return { proof };
+        } catch {
+          return reply.code(503).send({ error: 'The withdrawal could not be checked.' });
+        }
+      }
       const asset = (req.query.asset ?? '').trim();
       const since = new Date(req.query.since ?? '');
       const now = deps.realised.now();

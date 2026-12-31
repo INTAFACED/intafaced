@@ -1125,6 +1125,7 @@ export const strategyRunEnded = defineEvent(
       'end_time',
     ]),
     endedAt: z.string().datetime({ offset: true }),
+    exposure: z.object({ at: z.string().datetime({ offset: true }), state: z.enum(['closed', 'closing', 'unknown']) }).optional(),
   }),
   'A strategy that traded by itself has ended without its person asking for it. svc-trade publishes before it writes that down, republishing until it is written; consumers dedupe on (endKey), so the person is told once per run.',
 );

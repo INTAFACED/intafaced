@@ -50,3 +50,35 @@ it('allows the served practice venue only when the same account has settled thro
   venue.venue.id = 'outside';
   await expect(read()).rejects.toThrow('Practice accounts only');
 });
+
+it('only reports a signed, completed withdrawal for the matching practice account, key, destination and amount', async () => {
+  const { completedPayday } = await import('./internal-realised.js');
+  const { PRACTICE_VENUE_ID: venueId } = await import('@intafaced/venue-contracts');
+  const key = 'pay-yourself:rule:10000000-0000-4000-8000-000000000000:1234';
+  const intent = { kind: 'withdraw', withdrawalKey: key, asset: 'USDC', amount: amount('22.50'), destination: 'spending' };
+  const action = {
+    userId: 'alice',
+    businessKey: key,
+    signature: {},
+    prepared: { venueId, intent, nonce: '12', account: { venueId, owner: 'Alice', subAccount: null } },
+  };
+  const move = { nonce: '12', asset: 'USDC', amount: intent.amount, destination: 'spending', status: 'done', txHash: 'settled' };
+  const check = (patch = {}, who = 'alice', owner = action) =>
+    completedPayday(
+      owner as never,
+      { venue: { id: venueId }, withdrawal: async () => ({ value: { ...move, ...patch } }) as never },
+      { userId: who, key },
+    );
+  expect(await check()).toMatchObject({ owner: 'alice', nonce: '12', amount: '22.5', txHash: 'settled' });
+  expect(await check({}, 'bob')).toBeNull();
+  for (const wrong of [
+    { nonce: '13' },
+    { destination: 'elsewhere' },
+    { amount: amount('22') },
+    { status: 'pending' },
+    { status: 'failed' },
+    { txHash: '' },
+  ])
+    expect(await check(wrong)).toBeNull();
+  expect(await check({}, 'alice', { ...action, businessKey: 'another week' })).toBeNull();
+});
