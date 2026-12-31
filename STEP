@@ -1,12 +1,6 @@
 globalThis.P = print;
 {
-P('heir', HEIR.address.slice(0,8), await txs(HEIR.address), 'gas', await gwei());
-
-}
-{
-const h = HEIR.page; while (Date.now()-tS < 108000) await h.waitForTimeout(2000);
-await h.goto(U+'/uc/account?kept=helped'); await h.waitForTimeout(8000);
-const i = () => h.locator('input[aria-label^="A friend"]'); for (const a of [O.address, F1.address, F2.address]) { await i().fill(a); await h.locator('.k-set').last().getByRole('button',{name:'Add'}).first().click(); await h.waitForTimeout(1200); }
-await h.locator('.k-set').last().getByRole('button',{name:'Look at it once more'}).last().click(); await h.waitForTimeout(8000); await tick(h.locator('.k-set').last()); await hold(h, h, /^Hold/); await h.waitForTimeout(14000); await mine(h); print('HEIR HAS IT', await say(h,200));
+await calm(); await raise(HEIR.page,'5000'); await stopWatch(HEIR,'b1-heir-stops'); P('B1', await txs(HEIR.address));
+await raise(HEIR.page,'5000'); await hangs(HEIR,'30'); setTimeout(()=>void ask('evm_setIntervalMining',[2]), 24000); await stopWatch(HEIR,'b2-heir-stops-while-a-payment-hangs'); P('B2', await txs(HEIR.address), JSON.stringify(await pool()));
 
 }
