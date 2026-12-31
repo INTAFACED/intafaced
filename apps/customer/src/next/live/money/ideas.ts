@@ -7,7 +7,7 @@ import type { z } from 'zod';
 import { dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec, Live } from '../../plug';
 import type { AlsoRun } from '../../plug/also';
-import { alsoRunOf } from '../alone/shape';
+import { alsoRunOf } from '../alone/run';
 import { userId, type Reading } from '../services';
 import { derive, has, live, LOADING, map, type Answer, type Get, type Store } from '../store';
 import type { Way } from './once';

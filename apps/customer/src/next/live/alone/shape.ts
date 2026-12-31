@@ -1,66 +1,16 @@
 /** What the two services say, as the screen's plug takes it. Pure, and every amount stays the service's own. */
-import type { STRATEGY_RUNS_LIST, STRATEGY_RUNS_NOW, STRATEGY_RUNS_RESULT } from '@intafaced/contracts/trade-strategy-runs-procedures';
+import type { STRATEGY_RUNS_NOW, STRATEGY_RUNS_RESULT } from '@intafaced/contracts/trade-strategy-runs-procedures';
 import type { ActingView } from '@intafaced/onchain-desk-contract';
 import type { z } from 'zod';
 import { add, sign } from '../../base/dec.ts';
 import type { Dec } from '../../plug';
-import type { AloneActs, AloneHeld, AloneNow, AlonePays, AloneResult, AloneRun, AloneTrade } from '../../plug/alone';
-import type { AlsoRun } from '../../plug/also';
+import type { AloneActs, AloneNow, AlonePays, AloneResult, AloneRun, AloneTrade } from '../../plug/alone';
 import { tradePercent } from '../trade-percent';
+import { at, atOf, coinOf, holdsOf, isByItself, isUnread, limitsOf, madeOf, permissionOf, worthOf, type RunView } from './run';
 
-export type RunView = z.output<(typeof STRATEGY_RUNS_LIST)['output']>['runs'][number];
 type NowView = z.output<(typeof STRATEGY_RUNS_NOW)['output']>;
 export type ResultView = z.output<(typeof STRATEGY_RUNS_RESULT)['output']>;
 
-const at = (iso: string): number => Date.parse(iso);
-const atOf = (iso: string | null): number | null => (iso === null ? null : at(iso));
-export const coinOf = (symbol: string): string => symbol.replace(/-PERP$/, '');
-
-/** These ends are their own press. Any other one, a new one too, is told to them. */
-const BY_THEM: ReadonlySet<string> = new Set(['user_stop', 'liquidated', 'account_frozen']);
-/** What lies in its account. That is known also while what it made today isn't. */
-export const worthOf = (r: RunView): Dec | null => r.made?.worth ?? r.worth ?? null;
-/** An account goes to the next run once it is empty. So one of them speaks for what lies there: the newest that ever began, or else the newest. */
-export const isUnread = (r: RunView, all: readonly RunView[]): boolean => {
-  const here = all.filter((one) => one.account === r.account);
-  return here.every((one) => worthOf(one) === null) && (here.find((one) => one.startedAt !== null) ?? here[0]) === r;
-};
-/** Null: it can't be read right now. */
-export const holdsOf = (r: Pick<RunView, 'open'>): readonly AloneHeld[] | null =>
-  r.open && r.open.map((one) => ({ side: one.side, size: one.size, coin: coinOf(one.symbol), stop: one.stop }));
-/** Until when the exchange takes its orders. Null: it has no permission. */
-export const permissionOf = (r: Pick<RunView, 'permission'>): AloneRun['permission'] =>
-  r.permission ? { until: at(r.permission.until), over: r.permission.isOver, renews: r.permission.mayRenew } : null;
-const limitsOf = ({ limits }: RunView): AloneRun['limits'] => ({
-  open: limits.maxOpen,
-  times: limits.maxLeverage,
-  day: limits.dailyLoss,
-  total: limits.totalLoss,
-});
-const isByItself = (r: RunView): boolean => r.state === 'over' && r.ended !== null && !BY_THEM.has(r.ended.why);
-/** What a run is beside the trades of the account, an idea or a copy. */
-export const alsoRunOf = (r: RunView, all: readonly RunView[]): AlsoRun => ({
-  id: r.runId,
-  name: r.name,
-  ...(r.source === 'trader' || r.symbol === null ? { coin: null, what: 'copy' as const } : { coin: coinOf(r.symbol) }),
-  state: r.state,
-  closing: r.isClosing,
-  leaving: r.state === 'over' && r.isOnItsWay,
-  holds: holdsOf(r),
-  limits: limitsOf(r),
-  made: madeOf(r),
-  inAll: r.made?.total ?? r.madeInAll ?? null,
-  began: atOf(r.startedAt),
-  ended: atOf(r.stoppedAt),
-  why: r.ended?.words ?? null,
-  worth: worthOf(r),
-  unread: isUnread(r, all),
-  byItself: isByItself(r),
-  permission: permissionOf(r),
-  needsThem: r.needsThem === true,
-});
-const madeOf = ({ made }: RunView): AloneRun['made'] =>
-  made && { today: made.today, total: made.total, worth: made.worth, at: at(made.asOf) };
 /** `all`: every run of theirs, the newest first. Null: it is no idea but follows a trader, and stands where that is (`live/follow/copies.ts`). */
 export const ideaOf = (r: RunView, all: readonly RunView[]): AloneRun | null =>
   r.source === 'trader' || r.symbol === null || r.intervalMs === null || r.orderValue === null

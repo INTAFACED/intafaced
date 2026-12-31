@@ -18,7 +18,7 @@ import type { Dec, Known } from '../../plug';
 import type { AlonePart, AloneStarted, AloneStep } from '../../plug/alone';
 import type { CopyAsk, CopyBeside, FollowCopies, FollowCopy } from '../../plug/follow-copy';
 import { GONE, isLost, OFF_HERE, SILENT, wordsAtStart, wordsOf, type Failure } from '../alone/said';
-import { holdsOf, isUnread, permissionOf, worthOf, type RunView } from '../alone/shape';
+import { holdsOf, isUnread, permissionOf, worthOf, type RunView } from '../alone/run';
 import { AGAIN_MS, createSigning, inOneTab, no, type SigningDeps } from '../alone/signing';
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
