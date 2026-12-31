@@ -15,6 +15,8 @@ interface Plant {
   readonly in?: string;
   readonly from: string;
   readonly by: string;
+  /** It shows only where svc-money is asked too. */
+  readonly beside?: true;
 }
 
 const PEOPLE_PAY: readonly Plant[] = [
@@ -31,12 +33,17 @@ const PEOPLE_PAY: readonly Plant[] = [
     by: 'await lookedAt(app, [row], saw); row.nonce = nonceOf(String(Math.random())); await app.sql `UPDATE payments SET nonce = ${row.nonce} WHERE id = ${row.id} AND signature IS NULL`;',
   },
   { name: 'arrived before a block has it', file: 'views.js', from: ": 'sending'", by: ": 'arrived'" },
-  { name: 'paid for good while the network can still take it back', file: 'watch.js', from: '&& trace.block <= head.finalBlock', by: '' },
+  {
+    name: 'paid for good while the network can still take it back',
+    file: 'watch.js',
+    from: ' && (await this.app.network.isFinal(trace, head))',
+    by: '',
+  },
   {
     name: 'missed for good while it can still be paid',
     file: 'watch.js',
-    from: 'p.valid_before <= head.finalTime',
-    by: 'p.valid_before <= head.time + 3000n',
+    from: 'if (before > head.finalTime)',
+    by: 'if (before > head.time + 3000n)',
   },
   {
     name: 'what nobody could read counts as nothing',
@@ -44,7 +51,7 @@ const PEOPLE_PAY: readonly Plant[] = [
     from: 'network.balance(wallet, head.block).catch(() => null)',
     by: 'network.balance(wallet, head.block).catch(() => 0n)',
   },
-  { name: 'free forgets what is promised', file: 'views.js', from: 'has < held ? 0n : has - held', by: 'has' },
+  { name: 'free forgets what is promised', file: 'views.js', from: 'has < going ? 0n : has - going', by: 'has' },
   {
     name: 'now and then to another wallet',
     file: 'network.js',
@@ -89,6 +96,32 @@ const PEOPLE_PAY: readonly Plant[] = [
     from: "collectedFinal: got(shares.filter((p) => p.outcome === 'paid'))",
     by: 'collectedFinal: got(shares.filter((p) => p.seen !== null))',
   },
+  {
+    name: 'it is sent while everything is frozen',
+    file: 'watch.js',
+    from: 'may: async () => stops !== null || mayLeave(p.from_user, say)',
+    by: 'may: async () => true',
+  },
+  {
+    name: 'a link goes in while everything is frozen',
+    file: 'watch.js',
+    from: 'may: async () => !what.leaves || mayLeave(l.owner, say)',
+    by: 'may: async () => true',
+  },
+  {
+    name: 'one of a group is over, and none of it is sent',
+    beside: true,
+    file: 'promises.js',
+    from: "said.promises.filter((one) => one.state === 'released')",
+    by: "said.promises.filter((_, __, all) => all.some((one) => one.state === 'released'))",
+  },
+  {
+    name: 'a second press never looks whether the first one was written down',
+    beside: true,
+    file: 'links.js',
+    from: 'if (!now?.is_signed)\n                throw err;\n            return waitsAs(now);',
+    by: 'throw err;',
+  },
 ];
 
 const WALLET_PROMISES: readonly Plant[] = [
@@ -101,8 +134,8 @@ const WALLET_PROMISES: readonly Plant[] = [
   {
     name: 'what the other part of the app promised is forgotten',
     file: 'promises.js',
-    from: 'openOf(tx, wallet, seen.block)',
-    by: 'openOf(tx, wallet, seen.block).then((rows) => rows.filter((row) => row.room === room))',
+    from: 'openOf(tx, wallet, seen.after)',
+    by: 'openOf(tx, wallet, seen.after).then((rows) => rows.filter((row) => row.room === room))',
   },
   {
     name: 'off is answered, and new ones are agreed to',
@@ -123,7 +156,13 @@ const WALLET_PROMISES: readonly Plant[] = [
     from: 'AND ended IS NULL ORDER BY id DESC',
     by: "AND ended IS NULL AND room = 'people-pay' ORDER BY id DESC",
   },
-  { name: 'each payment has a day of its own', in: 'money-contract', file: 'rules.js', from: 'used + today > day', by: 'today > day' },
+  {
+    name: 'each payment has a day of its own',
+    in: 'money-contract',
+    file: 'rules.js',
+    from: 'const all = [...counted, ...more];',
+    by: 'const all = [...more];',
+  },
   {
     name: 'a higher limit holds at once',
     in: 'money-contract',
@@ -134,36 +173,46 @@ const WALLET_PROMISES: readonly Plant[] = [
   {
     name: 'somebody reads what others have paid',
     file: 'payers.js',
-    from: 'WHERE user_id = ${userId} AND ended IS DISTINCT FROM',
-    by: "WHERE ${userId} <> '' AND ended IS DISTINCT FROM",
+    from: 'WHERE user_id = ${userId} ${before',
+    by: "WHERE ${userId} <> '' ${before",
   },
   { name: 'nobody waits for what was promised before', file: 'promises.js', from: 'if (missing.length > 0)', by: 'if (false)' },
   {
     name: 'the other part of the app can read it',
     file: 'promises.js',
-    from: 'const [row] = await db `SELECT * FROM promises WHERE room = ${room} AND key = ${key}`',
-    by: 'const [row] = await db `SELECT * FROM promises WHERE key = ${key}`',
+    from: 'WHERE room = ${room} AND key = ${key} AND user_id',
+    by: 'WHERE key = ${key} AND user_id',
   },
   {
     name: 'what nobody could see is shown as nothing',
     file: 'promises.js',
-    from: 'return UNSEEN_PURSE;',
-    by: "return { asOf: null, has: '0', promised: '0', free: '0', later: [] };",
+    from: 'if (err instanceof Refusal)\n            return unseenPurse(day);',
+    by: "if (err instanceof Refusal)\n            return { ...unseenPurse(day), has: '0', promised: '0', free: '0' };",
   },
   {
     name: 'final while the network can still take it back',
     file: 'watch.js',
-    from: 'row.seen_block <= final.number && (await network.taken([row], final)).size > 0',
-    by: 'true',
+    from: 'if (certain.has(name))\n                        await this.ends(row, head.final);',
+    by: 'if (taken.has(name))\n                        await this.ends(row, head.newest);',
   },
   {
     name: 'nobody looks whether its block still stands',
     file: 'watch.js',
-    from: '(await network.stands(row.seen_block, row.seen_block_hash))',
+    from: '(await network.under({ number: row.seen_block, hash: row.seen_block_hash }, newest))',
     by: 'true',
   },
-  { name: 'over while it can still be sent', file: 'watch.js', from: 'row.dies_at <= final.time', by: 'row.dies_at <= final.time + 3000n' },
-  { name: 'over as of the newest block', file: 'watch.js', from: 'row.dies_at <= final.time', by: 'row.dies_at <= final.time + 26n' },
+  {
+    name: 'over while it can still be sent',
+    file: 'watch.js',
+    from: 'late = row.dies_at <= final.time',
+    by: 'late = row.dies_at <= final.time + 3000n',
+  },
+  {
+    name: 'over as of the newest block',
+    file: 'watch.js',
+    from: 'late = row.dies_at <= final.time',
+    by: 'late = row.dies_at <= final.time + 26n',
+  },
   { name: 'paid, whoever got it', file: 'network.js', from: 'lowerHex(next.args.to) === to && ', by: '' },
   {
     name: 'the same key for somebody else',
@@ -201,6 +250,90 @@ const WALLET_PROMISES: readonly Plant[] = [
     from: 'validFrom === null || toSeconds(validFrom) <= time + SOON',
     by: 'validFrom === null',
   },
+  {
+    name: 'only what begins within a minute counts as promised',
+    in: 'money-contract',
+    file: 'rules.js',
+    from: 'const SOON = 43200n;',
+    by: 'const SOON = 60n;',
+  },
+  {
+    name: 'a day ahead is not looked at',
+    in: 'money-contract',
+    file: 'rules.js',
+    from: 'usedAround(all, at) > day',
+    by: 'usedBy(all, at) > day',
+  },
+  {
+    name: 'one of a group is over, so all of it is',
+    in: 'money-contract',
+    file: 'rules.js',
+    from: 'if (ended && !stand)',
+    by: 'if (ended)',
+  },
+  {
+    name: 'not enough is said after one look',
+    file: 'promises.js',
+    from: 'const sameTwice = open.every((row) => seen.gone.has(nameOf(row)) || (left < LOOKS && seen.looked.has(nameOf(row))));',
+    by: 'const sameTwice = true;',
+  },
+  { name: 'a no is forgotten', file: 'promises.js', from: 'await tx `INSERT INTO refused ${tx(rows)} ON CONFLICT DO NOTHING`;', by: '' },
+  { name: 'anybody who knows a key can read it', file: 'promises.js', from: ' AND user_id = ${userId} AND wallet = ${wallet}`', by: '`' },
+  {
+    name: 'anybody can pay out of a wallet',
+    in: 'money-contract',
+    file: 'rules.js',
+    from: 'asked.owner !== null && asked.owner !== userId',
+    by: 'false',
+  },
+  { name: 'anybody can look into a wallet', file: 'promises.js', from: 'whose.owner !== null && whose.owner !== userId', by: 'false' },
+  {
+    name: 'what contradicts holds nothing up',
+    in: 'money-contract',
+    file: 'rules.js',
+    from: 'fresh.length > 0 && asked.held',
+    by: 'false',
+  },
+  { name: 'what contradicts is not in what is free', file: 'promises.js', from: 'if (whose.held)', by: 'if (false)' },
+  {
+    name: 'what contradicts holds a wallet up for ever',
+    file: 'watch.js',
+    from: 'if (row.dies_at <= final.time || taken.has(nameOf(row)))',
+    by: 'if (false)',
+  },
+  {
+    name: 'nobody asks whether it is frozen',
+    file: 'promises.js',
+    from: 'frozen: await app.freeze.frozen(userId), asked',
+    by: 'frozen: false, asked',
+  },
+  {
+    name: 'no answer about a freeze is a yes',
+    file: 'promises.js',
+    from: "throw unseen('it isn’t known whether everything is frozen')",
+    by: 'return { frozen: false, asked }',
+  },
+  { name: 'what was agreed to before goes while it is frozen', file: 'promises.js', from: 'if (frozen)', by: 'if (false)' },
+  {
+    name: 'given back before it is there for good',
+    in: 'money-contract',
+    file: 'rules.js',
+    from: "of.paid.fact === null || of.paid.end !== 'final'",
+    by: 'of.paid.fact === null',
+  },
+  {
+    name: 'given back to whoever',
+    in: 'money-contract',
+    file: 'rules.js',
+    from: '!givesBack({ userId, wallet, terms }, of.paid)',
+    by: 'false',
+  },
+  {
+    name: 'more that was signed as well is not written down',
+    file: 'promises.js',
+    from: "else if (is === 'amount')\n                await alsoFor(tx, { room, terms });",
+    by: "else if (is === 'amount')\n                void terms;",
+  },
 ];
 const OF: Readonly<Record<string, readonly Plant[]>> = { 'people-pay': PEOPLE_PAY, 'wallet-promises': WALLET_PROMISES };
 
@@ -208,6 +341,9 @@ const HERE = fileURLToPath(new URL('.', import.meta.url));
 const { values: v } = parseArgs({
   options: {
     /** Which part they are planted in. */
+    /** The parts of each day, if it isn't the planted one alone. */
+    with: { type: 'string' },
+    from: { type: 'string', default: '1' },
     of: { type: 'string', default: 'people-pay' },
     /** The number of one of them, to play it alone. */
     only: { type: 'string' },
@@ -264,9 +400,11 @@ for (const [i, plant] of plants.entries()) {
       join(HERE, 'play.js'),
       '--first',
       '--part',
+      v.with ?? (plant.beside ? `wallet-promises,${v.of}` : v.of),
+      '--planted',
       v.of,
       '--from',
-      '1',
+      v.from,
       '--days',
       v.days,
       '--at-once',

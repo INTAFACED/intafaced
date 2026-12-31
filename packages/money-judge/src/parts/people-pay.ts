@@ -63,13 +63,15 @@ export const PEOPLE_PAY: PartKind = {
       PERSONAL_PAY_RETRY_SECONDS: '1',
       IDENTITY_URL: people.url,
       PROTOCOL_URL: people.url,
-      ...(money === undefined
-        ? {}
-        : { PERSONAL_PAY_MONEY_URL: money, INTERNAL_SERVICE_SECRET: betweenServices(seed), INTERNAL_SERVICE_BODY_BIND: 'require' }),
+      INTERNAL_SERVICE_SECRET: betweenServices(seed),
+      INTERNAL_SERVICE_BODY_BIND: 'require',
+      ...(money === undefined ? {} : { PERSONAL_PAY_MONEY_URL: money }),
     };
   },
   open: (town, stations) => new PeoplePay(town, stations),
 };
+
+const UNSURE = ['personal_pay.network_unseen', 'personal_pay.freeze_unknown'];
 
 /** How people use paying each other: `services/svc-personal-pay`, by its written calls and as the app signs. */
 export class PeoplePay implements Part {
@@ -86,12 +88,26 @@ export class PeoplePay implements Part {
   ) {
     const { book, people, services } = parts;
     if (services.has('svc-money')) book.asksFirst.add(PART);
+    else book.soon = -1n;
     this.front = new Front(parts, {
       prefix: 'personal_pay',
       stations,
       proof: (who) => people.door.says(who.key),
       nameOf: (who) => who.key,
-      reads: (who, about, said) => book.reads(who, about, said),
+      // Another try of the same payment can be on its way through the service, so these promise nothing.
+      unsure: UNSURE,
+      reads: (who, about, said) => {
+        book.reads(who, about, said);
+        const [isUnsure, isDenied] = [
+          UNSURE.some((code) => said.answer.includes(code)),
+          /nothing (was|has been) (sent|taken)/i.test(said.answer),
+        ];
+        book.must(
+          '4 receipts',
+          !isUnsure || !isDenied,
+          () => `${who.key} hears in ${about} that nothing was sent, and nobody can know: ${said.answer}`,
+        );
+      },
     });
     this.acts = this.does();
   }
@@ -276,14 +292,21 @@ export class PeoplePay implements Part {
       const asked = this.book.world.newest;
       for (const d of deals) [d.signed, d.no, d.handing] = [true, null, d.handing + 1];
       const done = (heard: Heard) => {
+        // It is written down, and whoever keeps the promises hasn't said yes yet: that can still become a no.
+        const text = heard.is === 'yes' ? JSON.stringify(heard.json) : '';
+        const waits = text.includes('"waitsFor":"service"') || text.includes('"state":"unclear"');
         for (const d of deals) {
           d.handing--;
-          if (heard.is === 'yes') d.yes = true;
+          if (heard.is === 'yes' && !waits) d.yes = true;
           // It was true when it was said, unless something else for it was on its way at that moment.
           if (heard.is === 'no' && !d.yes && d.handing === 0) d.no = heard.code;
         }
-        if (heard.is === 'yes') this.book.taken(who, asked, { what: deals[0]?.name ?? 'nothing', deals });
-        this.book.say(`${who.key} signed ${deals[0]?.name}: ${heard.is === 'no' ? heard.code : heard.is}`);
+        if (heard.is === 'yes' && !waits) this.book.taken(who, asked, { what: deals[0]?.name ?? 'nothing', deals });
+        // What became of each, as the answer says it.
+        const states = heard.is === 'yes' ? [...JSON.stringify(heard.json).matchAll(/"state":"(\w+)"/g)].map(([, state]) => state) : [];
+        this.book.say(
+          `${who.key} signed ${deals[0]?.name}: ${heard.is === 'no' ? heard.code : waits ? 'written down' : heard.is} ${states.join(' ')}`.trimEnd(),
+        );
       };
       return this.front.ask(who, record, { ...what, done });
     };
