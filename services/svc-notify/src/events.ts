@@ -647,7 +647,7 @@ export async function subscribeNotificationEvents(
           href: '/money',
           severity: 'action',
           sourceSubject: billToNewPayee.subject,
-          sourceIdempotencyKey: `${payload.billId}:${payload.leavesAt}`,
+          sourceIdempotencyKey: `${payload.billId}:${payload.setUpAt}`,
         }),
       );
     }),

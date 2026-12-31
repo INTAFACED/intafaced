@@ -1209,6 +1209,8 @@ export const billToNewPayee = defineEvent(
     amount: amountSchema,
     assetId: assetIdSchema,
     leavesAt: z.string().datetime({ offset: true }),
+    /** Sent on to somebody else later, the same bill is set up anew and told of again. */
+    setUpAt: z.string().datetime({ offset: true }),
   }),
   'A larger bill was set up for somebody this person never paid before. svc-notify tells the owner at once, while it can still be stopped.',
 );

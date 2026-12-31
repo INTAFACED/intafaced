@@ -1211,9 +1211,9 @@ export interface OwnWallet {
 
 export interface Plug {
   payPlan?: Live<import('./plug/payday.ts').PaydayPlan>;
-  editPayday?(change: import('./plug/payday.ts').PaydayEdit): Promise<boolean | 'day'>;
+  editPayday?(change: import('./plug/payday.ts').PaydayEdit): Promise<import('./plug/payday.ts').PaydayReply>;
   payFills?: Live<readonly Fill[]>;
-  readPayHistory?(address: string, signal: AbortSignal): Promise<import("./plug/payday.ts").PastPay | null>;
+  readPayHistory?(address: string, signal: AbortSignal): Promise<import('./plug/payday.ts').PastPay | null>;
   /** `practice`: play money at real prices. `test`: INTAFACED on a test network. `watching`: somebody's public address, read only. */
   readonly mode: 'practice' | 'test' | 'watching';
 
@@ -1452,4 +1452,6 @@ export interface Plug {
   stopSold?: Live<import('./plug/lines.ts').StopSoldNow>;
   /** Safe-money protection unified with upcoming bills, behind the `one-line` switch: `plug/safe-money.ts`. */
   safeMoney?: import('./plug/safe-money.ts').SafeMoneyPart;
+  /** "You can spend", and what trading could add: `plug/spend.ts`. */
+  spend?: import('./plug/spend.ts').SpendPart;
 }

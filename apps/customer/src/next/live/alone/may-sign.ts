@@ -86,6 +86,15 @@ const above = (said: string): boolean => {
 const LONGEST_MS = 92 * 86_400_000;
 const NOT = 'What your wallet would sign isn’t what you were shown. Nothing was signed.';
 
+/** How much a message moves into an account. Null: it moves nothing there. */
+export function movesInto(typed: TypedData): Dec | null {
+  try {
+    const read = moves.safeParse(JSON.parse(String(typed.message['payload'])));
+    return read.success && read.data.direction === 'into_sub_account' && above(read.data.amount) ? read.data.amount : null;
+  } catch {
+    return null;
+  }
+}
 /** Null: it is exactly that. */
 export function wrongWith(typed: TypedData, allowed: Allowed, by: Signer): string | null {
   const { domain, types, primaryType } = typed,

@@ -26,6 +26,8 @@ pub struct BillToNewPayee {
     pub amount: String,
     pub asset_id: String,
     pub leaves_at: String,
+    /// Sent on to somebody else later, the same bill is set up anew and told of again.
+    pub set_up_at: String,
 }
 
 pub(crate) fn units(s: &str) -> usize {
@@ -87,11 +89,12 @@ impl Notices<'_> {
             && between(&n.name, 128)
             && amount_ok(&n.amount)
             && asset_ok(&n.asset_id)
-            && js_date(&n.leaves_at).is_some();
+            && js_date(&n.leaves_at).is_some()
+            && js_date(&n.set_up_at).is_some();
         self.publish(
             "billToNewPayee",
             "intafaced.bank.bill.new_payee",
-            &format!("bank.bill_new_payee:{}:{}", n.bill_id, n.leaves_at),
+            &format!("bank.bill_new_payee:{}:{}", n.bill_id, n.set_up_at),
             Json::obj([
                 ("billId", Json::str(n.bill_id.clone())),
                 ("userId", Json::str(n.user_id.clone())),
@@ -99,6 +102,7 @@ impl Notices<'_> {
                 ("amount", Json::str(n.amount.clone())),
                 ("assetId", Json::str(n.asset_id.clone())),
                 ("leavesAt", Json::str(n.leaves_at.clone())),
+                ("setUpAt", Json::str(n.set_up_at.clone())),
             ]),
             valid,
         )

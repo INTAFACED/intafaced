@@ -153,9 +153,11 @@ pub(crate) fn tell(d: &Deps<'_>, only: Option<&str>) -> Result<(), Refusal> {
         )
         .map_err(|e| pg(&e))
     })?;
+    let mut out = Ok(());
+    // One notice that doesn't get through holds up no other.
     for row in rows {
         let (id, name, due): (String, String, i64) = (row.get(0), row.get(1), row.get(2));
-        with(d.store(), |c| {
+        let told = with(d.store(), |c| {
             let Some(bill) = read(c, &id)? else {
                 return Ok(());
             };
@@ -169,7 +171,8 @@ pub(crate) fn tell(d: &Deps<'_>, only: Option<&str>) -> Result<(), Refusal> {
                 return Ok(());
             }
             if beyond_free(c, &id)? {
-                let day = Instant(due.max(bill.free_at.saturating_sub(NEW_PAYEE_WAIT_MS)));
+                let set_up = Instant(bill.free_at.saturating_sub(NEW_PAYEE_WAIT_MS));
+                let day = Instant(due.max(set_up.0));
                 let leaves = verdict(c, &id, &bill, day)?.0.unwrap_or(day);
                 d.t.notices()
                     .bill_to_new_payee(&BillToNewPayee {
@@ -179,6 +182,7 @@ pub(crate) fn tell(d: &Deps<'_>, only: Option<&str>) -> Result<(), Refusal> {
                         amount: format_amount(bill.amount),
                         asset_id: "USDC".to_owned(),
                         leaves_at: leaves.iso(),
+                        set_up_at: set_up.iso(),
                     })
                     .map_err(Refusal::Other)?;
             }
@@ -190,7 +194,8 @@ pub(crate) fn tell(d: &Deps<'_>, only: Option<&str>) -> Result<(), Refusal> {
             )
             .map(|_| ())
             .map_err(|e| pg(&e))
-        })?;
+        });
+        out = out.and(told);
     }
-    Ok(())
+    out
 }
