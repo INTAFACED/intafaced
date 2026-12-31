@@ -30,6 +30,7 @@ import { NO_DAYS, snapped, Spark, trendInk, useBars, useTrendBars } from './char
 import { useChartPriority } from './parts/MarketPeek';
 import { useGuest, useOwnTrades } from './parts/TakeOver';
 import { shifted, stopPrice } from './parts/plan';
+import './first-trade.css';
 import { keys } from '../../base/keys';
 
 /** What stands over the markets: that nothing is open only where that is known. */

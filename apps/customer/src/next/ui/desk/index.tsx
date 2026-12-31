@@ -52,6 +52,7 @@ import {
   Shell,
   State,
   Tool,
+  useAccountScope,
   useFeed,
   useMarket,
   useOnline,
@@ -721,7 +722,10 @@ function WorkspaceApp({
   });
   // The desk leads here; what the address says is read in the effect above.
   useEffect(() => follow(), [place.market]);
-  const noticeAccount = useNoticeAccount(p);
+  const noticeAccount = useNoticeAccount(p),
+    scope = useAccountScope();
+  const [match, showMatch] = useState<{ account: typeof noticeAccount; scope: typeof scope; words: string } | null>(null);
+  if (match && (match.account !== noticeAccount || match.scope !== scope)) showMatch(null);
   const [notice, say] = useState<{
       account: typeof noticeAccount;
       words: string;
@@ -735,10 +739,11 @@ function WorkspaceApp({
       good: false,
     }),
     tell = useCallback(
-      (words: string, good = false, hint?: 'ticket', asks?: TicketQuestion) => {
+      (words: string, good = false, hint?: 'ticket' | 'scan', asks?: TicketQuestion) => {
+        if (hint === 'scan') return showMatch({ account: noticeAccount, scope, words });
         say((now) => (now.account === noticeAccount ? { account: noticeAccount, words, good, hint, asks } : now));
       },
-      [noticeAccount],
+      [noticeAccount, scope],
     );
   // A passing message belongs to the account that received it, even while the desk stays mounted.
   if (notice.account !== noticeAccount) say({ account: noticeAccount, words: '', good: false });
@@ -814,6 +819,12 @@ function WorkspaceApp({
       if (ended) return;
       if (event.type === 'keydown' && ((event as KeyboardEvent).repeat || (event as KeyboardEvent).isComposing)) return;
       if (event.type === 'focusin' && !(event.target as Partial<Element> | null)?.closest?.('.orderForm')) return;
+      // Dismissing a background match says nothing about the ticket still waiting for an answer.
+      if (
+        (event.type === 'pointerdown' || (event.type === 'keydown' && ['Enter', ' '].includes((event as KeyboardEvent).key))) &&
+        (event.target as Element | null)?.closest?.('[data-scan-note] button')
+      )
+        return;
       if (!answers(event)) end();
     };
     const changes = [
@@ -1285,6 +1296,12 @@ function WorkspaceApp({
             </div>
             {/* One below the other: what was just pressed never takes the place of an answer nobody has read yet. */}
             <div className="notices">
+              {match && (
+                <div role="status" className="notice good" data-scan-note>
+                  <span>{match.words}</span>
+                  <Tool name="close" label="Dismiss scan notification" click={() => showMatch(null)} />
+                </div>
+              )}
               {notice.words && (
                 <div role={notice.good ? 'status' : 'alert'} className={'notice' + (notice.good ? ' good' : '')}>
                   <span>{dollars(notice.words)}</span>
