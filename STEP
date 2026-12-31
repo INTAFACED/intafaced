@@ -1,7 +1,18 @@
+await page.unrouteAll();
+await page.addInitScript(() => {
+  const real = window.fetch.bind(window); window.__s = { off: false, yes: 0, sign: [] };
+  window.fetch = async (...a) => {
+    const url = String(a[0]?.url ?? a[0]);
+    if (/savings\/v1\/overview/.test(url) && window.__s.off) throw new TypeError('Failed to fetch');
+    if (/savings\/v1\/plans\/[^/]+\/sign/.test(url)) { const r = await real(...a); window.__s.off = true; window.__s.yes ||= Date.now(); window.__s.sign.push(r.status); throw new TypeError('Failed to fetch'); }
+    return real(...a);
+  };
+});
+await page.goto('/money'); await t.settle();
 await t.go('/money'); await t.settle();
 const look = async () => page.evaluate(() => {
   const s = document.body.innerText.replace(/\s+/g, ' ') ;
-  return (s.match(/Everything you have.{0,90}/)?.[0] ?? '-') + ' | ' + (s.match(/Savings .{0,60}/)?.[0] ?? '-') + ' | ' + (s.match(/[^.]{0,60}(couldn’t|can’t) be read[^.]{0,20}/)?.[0] ?? 'no word') + ' | ' + (s.match(/Moved to savings.{0,20}/)?.[0] ?? '');
+  return (s.match(/(Everything you have|Your account Home Markets Money Activity Desk).{0,140}/)?.[0] ?? '-') + ' | ' + (s.match(/Savings .{0,60}/)?.[0] ?? '-') + ' | ' + (s.match(/[^.]{0,60}(couldn’t|can’t) be read[^.]{0,20}/)?.[0] ?? 'no word') + ' | ' + (s.match(/Moved to savings.{0,20}/)?.[0] ?? '');
 });
 print('before', await look());
 await t.snap('money-before');
@@ -11,11 +22,9 @@ await level.waitFor({ timeout: 40000 });
 await level.fill('101');
 const press = page.getByRole('button', { name: 'Switch on', exact: true });
 for (let i = 0; i < 60 && !(await press.isEnabled()); i++) await new Promise((r) => setTimeout(r, 1000));
-let yes = 0, off = false; const seen = [];
-await page.route(/\/api\/savings\/v1\/plans\/[^/]+\/sign/, async (r) => { const a = await r.fetch().catch((e) => null); off = true; yes ||= Date.now(); seen.push('sign ' + a?.status()); await r.abort(); });
-await page.route(/\/api\/savings\/v1\/overview/, (r) => (off ? r.abort() : r.continue()));
+let yes = 0;
 await press.click();
-for (let i = 0; i < 300 && !yes; i++) await new Promise((r) => setTimeout(r, 100));
+for (let i = 0; i < 300 && !yes; i++) { await new Promise((r) => setTimeout(r, 100)); yes = await page.evaluate(() => window.__s.yes); }
 const at = () => ((Date.now() - yes) / 1000).toFixed(0) + 's';
 await t.go('/money');
 let last = '';
@@ -23,6 +32,6 @@ const watch = async (secs, every = 500) => { const end = Date.now() + secs * 100
 await watch(25); await t.snap('money-unread-25s');
 await watch(35); await t.snap('money-unread-60s');
 await t.go('/'); await new Promise((r) => setTimeout(r, 2000)); print('home', at(), await look()); await t.snap('home-unread');
-await t.go('/money'); off = false; await page.unroute(/\/api\/savings\/v1\/overview/); print('readable again', at());
+await t.go('/money'); await page.evaluate(() => { window.__s.off = false; }); print('readable again', at());
 await watch(20); await t.snap('money-again');
-print(seen.join(', '));
+print('sign answered', await page.evaluate(() => window.__s.sign.join()));
