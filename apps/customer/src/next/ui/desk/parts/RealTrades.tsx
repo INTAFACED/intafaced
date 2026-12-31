@@ -3,7 +3,7 @@
  * lost it. A window of its own over a locked desk, with an engine that has nothing of their account here, so nothing can be sent from it and nothing of
  * it is taken for theirs. Results are the ones of Results, and every figure opens its trades.
  */
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { cmp } from '../../../base/dec';
 import { age } from '../../../base/format';
 import { still } from '../../../base/known';
@@ -13,7 +13,25 @@ import { counted } from '../../../base/results-said';
 import { tradeResults } from '../../../base/trade-results';
 import type { RealPast, RealTrade, RealTrades as Real } from '../../../plug/real-trades';
 import { Window } from '../card';
-import { Engine, Pair, Tabs, base, called, cash, clock, day, price, tone, units, usePlug, useShell, useStored } from '../core';
+import {
+  Engine,
+  Pair,
+  Tabs,
+  base,
+  called,
+  cash,
+  clock,
+  day,
+  price,
+  tone,
+  units,
+  usePlug,
+  useShell,
+  useFeed,
+  useStored,
+  val,
+} from '../core';
+import { usePlayed } from '../after';
 import { Table } from './History';
 import { PickBar, Results, usePick } from './Results';
 import './real-trades.css';
@@ -100,8 +118,8 @@ type Sort = (typeof SORTS)[number];
 
 function Told({ past }: { past: RealPast }) {
   const { address, byKey, trades, coming, fundingApart } = past,
-    [tab, turn] = useState<(typeof TABS)[number]>('Results'),
-    [sort, order] = useState<Sort>('Newest first'),
+    [tab, turn] = useStored<(typeof TABS)[number]>('realTab', 'Results'),
+    [sort, order] = useStored<Sort>('realSort', 'Newest first'),
     [, choose] = useStored<object>('results', {}),
     funded = fundingApart !== null,
     all = useMemo(() => still<readonly RealTrade[]>({ is: 'known', value: trades, at: 0 }), [trades]),
@@ -148,7 +166,7 @@ function Told({ past }: { past: RealPast }) {
             {tab === 'Results' ? (
               <Results of={all} since={beside.join(' · ')} note={unfundedOf(past) ?? undefined} list={() => turn('Trades')} />
             ) : (
-              <Trades of={trades} sort={sort} order={order} funded={funded} />
+              <Trades of={trades} sort={sort} order={order} funded={funded} address={address} />
             )}
           </div>
         </>
@@ -174,8 +192,13 @@ function Says({ of, first, show }: { of: Finding; first: boolean; show: (of: Beh
   );
 }
 
-function Trades({ of, sort, order, funded }: { of: readonly RealTrade[]; sort: Sort; order: (next: Sort) => void; funded: boolean }) {
-  const picked = usePick(of),
+function Trades(on: { of: readonly RealTrade[]; sort: Sort; order: (next: Sort) => void; funded: boolean; address: string }) {
+  const { of, sort, order, funded, address } = on;
+  const play = usePlayed(),
+    markets = useFeed(usePlug().markets),
+    // A coin the exchange has dropped has no chart here.
+    listed = useMemo(() => new Set(val(markets)?.map((one) => one.id)), [markets]),
+    picked = usePick(of),
     { shown, period, market, side, only } = picked,
     total = useMemo(() => tradeResults(shown).total, [shown]),
     source = useMemo(() => {
@@ -207,8 +230,24 @@ function Trades({ of, sort, order, funded }: { of: readonly RealTrade[]; sort: S
         cols={['Market', 'Side', 'Size', 'Entry', 'Exit', 'Before costs', 'Fees', 'Funding', 'Result', 'Held', 'Closed']}
         row={(r) => (
           <tr key={r.id}>
-            <td title={called(r.market)}>
-              <b>{base(r.market)}</b>
+            <td title={listed.has(r.market) ? called(r.market) : `${called(r.market)}, not listed any more`}>
+              {listed.has(r.market) ? (
+                <button
+                  aria-label={`Play back ${base(r.market)} ${r.side} on the chart`}
+                  onClick={() =>
+                    play({
+                      ...r,
+                      id: `${address} ${r.id}`,
+                      ended: r.ended ?? 'unknown',
+                      whose: `Public account ${shortOf(address)}${r.funding === null ? ', without funding' : ''}`,
+                    })
+                  }
+                >
+                  <b>{base(r.market)}</b>
+                </button>
+              ) : (
+                <b>{base(r.market)}</b>
+              )}
             </td>
             <td>{r.side}</td>
             <td>{units(r.size)}</td>

@@ -1,4 +1,5 @@
 import { createHmac, randomInt } from 'node:crypto';
+import { GOES_ON } from './store.js';
 import type { GoneAccount, InsertNotificationInput, ListQuery, ListResult, Notification, NotifyStore, SystemNoticeInput } from './store.js';
 import { type ChannelTarget, type DeliveryRecord, type DeliveryStore, type TargetStore } from './channel-store.js';
 import type { DispatchReport, NotificationDispatcher } from './dispatch.js';
@@ -23,6 +24,8 @@ import {
 
 export type CreateNotificationInput = InsertNotificationInput & {
   readonly outOfApp?: boolean;
+  /** Outside the app only while nothing was told of this order yet. */
+  readonly firstOnly?: boolean;
   readonly askedChannels?: readonly OutOfAppChannel[];
   readonly onlyAsked?: boolean;
 };
@@ -185,19 +188,19 @@ export class NotifyService {
       }
       span.setAttribute('intafaced.notify.fanout_enabled', true);
 
-      const { outOfApp = true, askedChannels, onlyAsked, ...rowInput } = input;
+      const { outOfApp: wanted = true, firstOnly, askedChannels, onlyAsked, ...rowInput } = input;
       const categories = this.deps?.categories;
       const inboxHidden = categories ? !(await categories.allows(input.userId, input.kind, 'in_app')) : false;
       span.setAttribute('intafaced.notify.inbox_hidden', inboxHidden);
       const result = await this.store.insert(inboxHidden ? { ...rowInput, inboxHidden } : rowInput);
       span.setAttribute('intafaced.notify.inserted', result.inserted);
-      span.setAttribute('intafaced.notify.out_of_app', outOfApp);
-
       if (!this.deps) return { inserted: result.inserted, notification: result.notification, dispatch: null };
 
       const row = result.notification ?? (await this.store.findBySource(input.userId, input.sourceSubject, input.sourceIdempotencyKey));
       if (!row) return { inserted: result.inserted, notification: result.notification, dispatch: null };
 
+      const outOfApp = wanted && !(firstOnly && row.params[GOES_ON] === true);
+      span.setAttribute('intafaced.notify.out_of_app', outOfApp);
       const dispatch = await this.deps.dispatcher.dispatch(row, {
         outOfApp,
         ...(askedChannels ? { asked: askedChannels } : {}),

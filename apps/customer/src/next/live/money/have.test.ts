@@ -93,6 +93,16 @@ describe('everything a person has', () => {
     expect(have.gaps).toEqual([]);
   });
 
+  // Catches: "Can leave now $0.00" over $600 that lie free, and nobody says which trade or order needs them.
+  it('keeps the exchange’s own reasons beside what may leave, and none for money that never leaves', () => {
+    const because = [{ what: 'order', market: 'ETH-PERP', words: 'Your waiting ETH order can open a trade.' }] as const,
+      of = (more: Partial<Trading>) => at(haveOf(seen({ trading: read(trading({ leaves: '0', because, ...more })) }), NOW), 'trading');
+    expect(of({})).toMatchObject({ mayLeave: '0', because, stuck: [{ words: 'The exchange keeps it back' }] });
+    // also while nobody can say how much
+    expect(of({ leaves: null })).toMatchObject({ because, stuck: [{ why: 'check' }] });
+    expect(of({ stays: true }).because).toBeUndefined();
+    expect(of({ because: [] }).because).toBeUndefined();
+  });
   // Catches: "Partner keeps it back $50" about money that the person set aside for their own rent (red team, 31 Dec 2026).
   it('names a bill and its day, and calls only the rest kept back by the partner', () => {
     // a day of another year has its year written beside it

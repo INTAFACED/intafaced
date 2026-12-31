@@ -14,10 +14,11 @@ interface Of {
   /** Only one is left, for all of it: the screen's own field takes over again. */
   readonly one: (at: string) => void;
 }
+const NO_FIELDS: readonly TargetField[] = [];
 /** The fields of several targets, for every place that sets them. Empty: there is one target or none, and the screen's own field has it. */
 export function useTargets({ offered, side, from, step, first, one }: Of) {
   const [typed, put] = useState<readonly TargetField[]>(first ?? []);
-  const fields = offered ? typed : [];
+  const fields = offered ? typed : NO_FIELDS;
   const to = (next: readonly TargetField[]) => {
     const at = single(next);
     put(at === null ? next : []);

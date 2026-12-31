@@ -430,19 +430,23 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         );
       else
         row(`hold:${w.id}`, `When ${w.words}, ${w.act}`, also, w.mode === 'send' ? 'sends itself' : 'asks you', [
-          act(
-            'change',
-            'Change its price…',
-            ask(`Move what ${base} waits for`, [field('price', 'Price', w.when.price)], (v) => {
-              const n = number(v['price']!, 'price');
-              return 'n' in n
-                ? work(async () => {
-                    const r = await waits.change(w.id, { price: n.n });
-                    return 'refused' in r ? { ...told(r.words, false), field: 'price' } : told('Changed.');
-                  })
-                : n;
-            }),
-          ),
+          ...(w.when.is === 'watch'
+            ? []
+            : [
+                act(
+                  'change',
+                  'Change its price…',
+                  ask(`Move what ${base} waits for`, [field('price', 'Price', w.when.price)], (v) => {
+                    const n = number(v['price']!, 'price');
+                    return 'n' in n
+                      ? work(async () => {
+                          const r = await waits.change(w.id, { price: n.n });
+                          return 'refused' in r ? { ...told(r.words, false), field: 'price' } : told('Changed.');
+                        })
+                      : n;
+                  }),
+                ),
+              ]),
           act('drop', 'Take it away', gone(w.id, 'It doesn’t wait any more.')),
           open,
           ...(w.mode === 'send'

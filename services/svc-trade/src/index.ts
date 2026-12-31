@@ -92,6 +92,7 @@ import { AutoTopUpEnded, busAutoTopUpEnded, endAutoTopUps } from './venue/auto-t
 import { AccountPace, accountPaceSetting } from './venue/account-pace.js';
 import { installRequestLane } from './venue/venue-lane.js';
 import { BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE, VenueBalanceWatch } from './venue/balance-watch.js';
+import { spreadPieces } from './venue/spread-fills.js';
 import { WalletArrivalWatch, walletWatchFromEnv } from './venue/wallet-arrival-watch.js';
 import { ActiveUsers, VENUE_DESK_ACTIVE_MS } from './venue/active-users.js';
 import { SqlBalanceWatchStore } from './venue/balance-watch-store.js';
@@ -241,7 +242,16 @@ const stepUp = createStepUpCheck({
       })
     : null,
 });
-const userVenueWiring = wireUserVenue({ app, sql, bus, stepUp, perks, outS2s, doorS2s });
+const userVenueWiring = wireUserVenue({
+  app,
+  sql,
+  bus,
+  stepUp,
+  perks,
+  outS2s,
+  doorS2s,
+  stopSpreads: async (exit) => venueAlgoRef?.stopSpreads(exit),
+});
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, venueLeft: userVenueWiring.venueLeft });
 const {
   userVenueDoors,
@@ -389,6 +399,7 @@ const venueBalanceWatch = userVenue
       publish: async (userId, change) => {
         await bus.publish('venueBalanceChanged', { ...change, userId }, { idempotencyKey: `${change.changeId}:${userId}` });
       },
+      pieces: (account, since) => spreadPieces(sql, account, since),
       publishFill: async (userId, fill) => {
         marginUseWatch.filled(fill);
         urgentNoticeWatch.filled(fill);

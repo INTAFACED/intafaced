@@ -42,6 +42,15 @@ export interface Stuck {
   /** Of `bills`: the one that is due first. The others are in `parts`. */
   bill?: { name: string; due: Time };
 }
+/** One thing that keeps money from leaving the trading account although it lies free there. */
+export interface Because {
+  /** `unread`: something couldn't be read, so nobody can say how much may leave. */
+  what: 'trade' | 'order' | 'unread';
+  /** Whose trade, or whose waiting orders. Null: more than one market, or the account itself. */
+  market: MarketId | null;
+  /** A whole sentence of the exchange, with the most it may need. Those amounts need not add up to what is kept back: "Your BTC trade has no auto-sell, so up to $600.60 stays behind it." */
+  words: string;
+}
 export interface StuckPart {
   id: string;
   /** "BTC long 10×", "Buy 0.5 ETH at 1,650". */
@@ -71,6 +80,8 @@ export interface Place {
   value: Dec;
   mayLeave: Dec;
   stuck: readonly Stuck[];
+  /** Of the trading account: why less may leave than lies free, the largest first. Missing: nothing more is kept back, or its exchange doesn't say. */
+  because?: readonly Because[];
   /** `unknown`: it couldn't be read, or what could be holds nothing. Its figures are then zero with a line in `gaps`: never show them alone. */
   read: 'known' | 'old' | 'unknown';
   at: Time;
@@ -141,6 +152,8 @@ export interface Way {
   /** Why it doesn't work now, until when, and the step that opens it. Null: it works. */
   /** `closed`: it isn't about this moment. It stays so until something else happens first, so a page that offers the ways leaves it out. */
   off: { words: string; until: Time | null; next?: { words: string; start(): Promise<void> }; closed?: true } | null;
+  /** Out of trading: why no more than `most` may leave, in whole sentences. Missing: nothing but the account itself sets it. */
+  because?: string;
   /** Only from outside. */
   address?: string;
   network?: string; // "Arbitrum"

@@ -104,6 +104,7 @@ function fromSavings(place: Place | undefined, pay: Known<PayNow>): Scaled | nul
   const now = pay.is === 'old' && Date.now() - pay.at >= LATE_MS ? null : valueOf(pay);
   if (now?.off) return place && ZERO;
   if (now?.saved) return dec(now.saved);
+  if (now?.saved === null) return place && null;
   return place && (now && now.most !== null && place.read !== 'unknown' ? ZERO : null);
 }
 

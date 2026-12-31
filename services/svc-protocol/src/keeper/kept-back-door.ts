@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
+import type { NotWith } from './which-wallet.js';
 import type { Held } from './while-frozen.js';
 
 export const KEPT_BACK_PATH = '/internal/protected-account/kept-back';
@@ -19,14 +20,15 @@ const asked = z.object({
     .max(32_768),
 });
 
-/** Whether a call to a protected account has to stay here because somebody froze their account. A wallet that sends without `protectedAccount.send` asks right before it does. */
+/** Whether a call to a protected account has to stay here because somebody froze their account, or because that wallet can't be the
+ * account's yet. A wallet that sends without `protectedAccount.send` asks right before it does. */
 export function registerKeptBackDoor(
   app: FastifyInstance,
   deps: {
     readonly open: boolean;
     readonly secret: string | undefined;
     readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
-    readonly keptBack: (userId: string, call: { chainId: number; from: string; data: string }) => Promise<Held | null>;
+    readonly keptBack: (userId: string, call: { chainId: number; from: string; data: string }) => Promise<Held | NotWith | null>;
   },
 ): void {
   const callerOf = (req: Parameters<typeof verifyServiceRequest>[0]): string | null => {

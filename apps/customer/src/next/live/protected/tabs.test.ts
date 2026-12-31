@@ -179,6 +179,8 @@ function tab(over: Partial<ProtectedDeps> = {}, unread = /^$/) {
   };
   return createProtected({
     made: () => true,
+    paysAhead: () => true,
+    brought: { read: () => false, watch: () => () => undefined },
     on: { read: () => CHAIN, watch: () => () => undefined },
     node: () => null,
     api: () => client,
