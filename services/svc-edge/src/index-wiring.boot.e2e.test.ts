@@ -504,7 +504,7 @@ describe('index.ts: the services beside the app', () => {
   it('the list of what runs names nothing else, and no address of inside', async () => {
     const all = await call(edge, '/api/rooms');
     expect(all.status, all.text).toBe(200);
-    expect(all.body.rooms).toEqual([{ name: 'record', page: 'https://record.test' }, { name: 'lab' }]);
+    expect(all.body.rooms).toEqual([{ name: 'record', page: 'https://record.test' }, { name: 'bank' }, { name: 'lab' }]);
     expect(all.text).not.toContain('127.0.0.1');
   });
 });
