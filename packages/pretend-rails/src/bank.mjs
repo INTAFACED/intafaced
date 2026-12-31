@@ -61,6 +61,7 @@ const server = createServer((req, res) => {
 });
 server.listen(Number(origin.port), '127.0.0.1', () => process.send?.({ ready: true, port: server.address().port }));
 process.on('message', (m) => {
+  if (m?.incoming) return process.send?.({ ok: book.incoming(m.incoming) });
   if (typeof m?.drop === 'string') drop = m.drop;
   if (Number.isSafeInteger(m?.advance) && m.advance >= 0 && m.advance <= 366 * 86400000)
     db.prepare('UPDATE clock SET offset=offset+? WHERE id=1').run(m.advance);

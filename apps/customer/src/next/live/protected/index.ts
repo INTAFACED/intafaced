@@ -55,6 +55,7 @@ import {
   nobodyOf,
   MOVED_ON,
   NOT_SHOWN,
+  elsewhereOf,
   ONLY_SIGNS,
   BEGINS_LATER,
   NOT_KNOWN,
@@ -131,6 +132,12 @@ export interface ProtectedDeps {
   readonly wallet: Store<string | null>;
   /** Whether that one can send, and not only sign. */
   readonly sends: Store<boolean>;
+  /** Whether we made that one with them. It goes through our service, so it is where our service is. */
+  readonly made: (address: string) => boolean;
+  /** The number of the network it is on now. */
+  readonly on: Store<number | null>;
+  /** Who answers for that network right now, without asking the wallet to go there. */
+  readonly node: (address: string, chainId: number) => Node | null;
   readonly sign: (request: SignRequest, chainId: number) => Promise<SignResult>;
   readonly pay: Pay;
   /** The number that the next one out of that wallet takes, and whether something can still go in beside it. */
@@ -201,6 +208,14 @@ const NOT_TAKEN: ReadonlySet<string> = new Set(['protocol.protected_account_call
 const CONTRACTS: Readonly<Record<number, string>> = {};
 const trusted = ({ chainId, keeper }: Ready, written: Readonly<Record<number, string>>): boolean =>
   written[chainId] === undefined ? networkLabel(chainId).cashless : same(written[chainId], keeper);
+/** `slowWait()`. A wait of the contract can't change once it stands, so whoever answers with the same one looks at the same contract. */
+export const SLOW_WAIT = '0x64a991cb';
+/** Whether what a wallet sends arrives where our service looks. Null: its node didn't say. */
+async function isHere(node: Node, { keeper, waits }: Ready): Promise<boolean | null> {
+  const said = await node('eth_call', [{ to: keeper, data: SLOW_WAIT }, 'latest']).catch(() => null);
+  if (typeof said !== 'string' || !/^0x[0-9a-f]*$/i.test(said)) return null;
+  return said.length > 2 && BigInt(said) === BigInt(waits.slow);
+}
 /** What waits, as the call that asked for it. Null: this app doesn't know what it is, and signs nothing it can't name. */
 function callOf(asked: ProtectedAccountView['waiting'][number]['asked'], safe: string): KeeperCall | null {
   switch (asked.what) {
@@ -253,6 +268,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   const whereKey = (user: string) => `next-protected-where:${user}`,
     followedKey = (user: string) => `next-protected-followed:${user}`,
     askingKey = (user: string, chainId: number, key: string) => `next-protected-asking:${user}:${chainId}:${low(key)}`,
+    standsKey = (address: string, { chainId, keeper }: Ready) => `next-protected-stands:${address}:${chainId}:${low(keeper)}`,
     lookKey = (user: string, tokens: readonly string[], chainId: number, account: string) =>
       `next-protected-look:${user}:${chainId}:${low(account)}:${tokens.join()}`;
   const place = derive((get): Answer<Ready | null> => {
@@ -303,14 +319,42 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   });
   /** This person's wallets, also while they aren't open. */
   const wallets = (get: Get): readonly (string | null)[] => [get(wallet), get(deps.everyday)];
+  /** The wallet that is open here is on another network that goes by the same name. Null: it isn't, or nobody knows it yet. */
+  const strays = (get: Get): Refused | null => {
+    const [open, at] = [get(wallet), get(place)];
+    if (open === null || deps.made(open) || !has(at) || !at.value || get(deps.on) !== at.value.chainId) return null;
+    const { value } = at,
+      { chainId } = value,
+      load = async (): Promise<ApiResult<boolean>> => {
+        const node = deps.node(open, chainId),
+          is = node && (await isHere(node, value));
+        return is === null ? { ok: false, reason: 'unreachable', message: UNREAD.words } : { ok: true, data: is };
+      };
+    return get(deps.read(standsKey(open, value), load, WHERE_MS)).data === false ? elsewhereOf(networkLabel(chainId).name) : null;
+  };
+  const sendsHere = (get: Get): boolean => get(deps.sends) && !strays(get);
+  /** Why it can't, once it is known that it can't. */
+  const cantSend = (): Refused => strays((one) => one.read()) ?? ONLY_SIGNS;
   /**
    * The one rule for everything that begins: only with the everyday wallet, open here, and only while it sends. Whoever began with one that signs and
    * nothing more has money in there and no way to it. One that isn't open can't be asked, and nobody guesses. Null: it can begin.
    */
   const notYet = (get: Get): Refused | null => {
-    const open = get(wallet);
-    return open === null || !same(open, get(deps.everyday)) ? NOT_KNOWN : get(deps.sends) ? null : BEGINS_LATER;
+    const open = get(wallet),
+      stray = strays(get);
+    return stray ? stray : open === null || !same(open, get(deps.everyday)) ? NOT_KNOWN : get(deps.sends) ? null : BEGINS_LATER;
   };
+  /** The same asked now, right before something begins or leaves: the wallet goes to that network first, and may have changed since. */
+  async function straysNow(from: string | null): Promise<Refused | null> {
+    const at = place.read();
+    if (from === null || deps.made(from) || !has(at) || !at.value) return null;
+    const { chainId } = at.value,
+      node = await deps.reach(from, chainId),
+      is = node && (await isHere(node, at.value));
+    // The page says it from now on, and not only this answer.
+    if (is === false) deps.again(standsKey(from, at.value));
+    return is ? null : is === false ? elsewhereOf(networkLabel(chainId).name) : UNREAD;
+  }
   /** What shows the main key on this device to our service. Null: it hasn't signed that for whoever is signed in and this contract. */
   const shownHere = (get: Get): KeyShown | null => {
     const [one, at] = [valueOf(get(deps.shown)), get(place)],
@@ -478,6 +522,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       at = place.read();
     if (user === null || !has(at) || !at.value) return;
     const { chainId } = at.value,
+      open = wallet.read(),
       get: Get = (one) => one.read(),
       tokens = known(get, chainId)
         .map((one) => low(one.token ?? NATIVE))
@@ -485,6 +530,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       now = every.read();
     deps.again(
       followedKey(user),
+      ...(open === null || deps.made(open) ? [] : [standsKey(open, at.value)]),
       ...owners(get).map((one) => `next-protected-held:${user}:${chainId}:${one}`),
       ...(shownHere(get) ? [askingKey(user, chainId, here(get)?.address ?? '')] : []),
       ...(has(now) ? now.value.map(({ account }) => lookKey(user, tokens, chainId, account.address)) : []),
@@ -585,6 +631,9 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   async function byWallet({ chainId, from, to, data, value, of, urgent }: Going, gone: () => boolean): Promise<ProtectedOutcome | null> {
     const node = await deps.reach(from, chainId);
     if (!node) return refuse(UNREAD);
+    const stray = await straysNow(from);
+    // A stop never waits for an answer that didn't come. Only a wallet that is surely elsewhere is held back then.
+    if (stray && !(urgent && stray === UNREAD)) return refuse(stray);
     const nonce = await deps.next(from, chainId);
     const waits = nonce === null ? null : await deps.waits(from, chainId, nonce);
     if (nonce === null || waits === null) return refuse(UNREAD);
@@ -620,7 +669,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     );
   };
   type Good = Extract<ProtectedAccountCheck, { is: 'good' }>;
-  const gives = (): boolean => wallet.read() !== null && deps.sends.read();
+  const gives = (): boolean => wallet.read() !== null && sendsHere((one) => one.read());
   /** What the main key gets for the fee. With too little it needs that first. With enough for this one it is filled up after it, and never waited for. */
   const giftOf = ({ has: now, costs }: Good): { readonly much: bigint; readonly first: boolean } => {
     const [got, one] = [BigInt(now), BigInt(costs)],
@@ -669,7 +718,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (!said) return refuse(DEARER);
     const { good, much, first } = said;
     // Before anybody is asked for their face.
-    if (first && !gives()) return refuse(wallet.read() === null ? NO_WALLET : ONLY_SIGNS);
+    if (first && !gives()) return refuse(wallet.read() === null ? NO_WALLET : cantSend());
     const urgent = isUrgent(s),
       next = (now: Good): Coming => ({ from: s.from, chainId, data: s.data, nonce: now.nonce, ahead: now.ahead, urgent });
     const stop = await before(next(good));
@@ -935,7 +984,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       at = place.read();
     if (user === null) return OTHER;
     if (!has(at) || !at.value) return UNREAD;
-    const later = begins(order) ? notYet((one) => one.read()) : null;
+    const later = begins(order) ? (notYet((one) => one.read()) ?? (await straysNow(wallet.read()))) : null;
     if (later) return later;
     const ready = at.value,
       get: Get = (one) => one.read(),
@@ -963,7 +1012,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     }
     const from = told.by === 'main key' ? (key?.address ?? null) : wallet.read();
     if (from === null) return told.by === 'main key' ? NOT_HERE : NO_WALLET;
-    if (told.by === 'everyday wallet' && !deps.sends.read()) return ONLY_SIGNS;
+    if (told.by === 'everyday wallet' && !sendsHere(get)) return cantSend();
     if (order.do === 'protect') {
       // Somebody who made one already gets that one, and never a second one beside it.
       const has_ = await api().held(ready.chainId, from);
@@ -984,7 +1033,11 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (now.data.is === 'refused') return whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order));
     const gas = nativeCurrency(ready.chainId)?.symbol ?? 'coin',
       fee = feeOf(now.data),
-      { much: gift, first } = told.by === 'main key' ? giftOf({ ...now.data, costs: String(fee) }) : { much: 0n, first: false },
+      { much, first } = told.by === 'main key' ? giftOf({ ...now.data, costs: String(fee) }) : { much: 0n, first: false },
+      stray = much > 0n && gives() ? await straysNow(wallet.read()) : null,
+      /** Surely elsewhere. One whose node only didn't answer never keeps somebody from a stop. */
+      away = stray === UNREAD ? null : stray,
+      gift = away && !first ? 0n : much,
       reviewed = Object.assign({} as ProtectedReviewed, {
         order,
         signs: told.by,
@@ -1000,11 +1053,20 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         waits: waitedAlready(order, data) ? null : told.waits,
         until: Date.now() + REVIEW_MS,
       } satisfies Omit<ProtectedReviewed, symbol>);
-    if (gift > 0n && !gives())
+    if (gift > 0n && (away || !gives())) {
+      const closed = wallet.read() === null;
       return no(
         'protected.no_fee',
-        `The main key has nothing to pay the network with. ${wallet.read() === null ? 'Open your everyday wallet here, or send' : 'Your wallet can’t send yet. Send'} ${round(ofUnits(gift, 18), 4, 'ceil')} ${gas} to ${from} on ${networkLabel(ready.chainId).name}.`,
+        `The main key has nothing to pay the network with. ${
+          // Nothing that somebody sends from outside arrives on a network of ours, so there no address is given.
+          ready.fills !== undefined
+            ? closed
+              ? 'Open the wallet we made with you here: it gives that.'
+              : (away ?? cantSend()).words
+            : `${closed ? 'Open your everyday wallet here, or send' : `Your wallet can’t send ${away ? 'it from the network it is on' : 'yet'}. Send`} ${round(ofUnits(gift, 18), 4, 'ceil')} ${gas} to ${from} on ${networkLabel(ready.chainId).name}.`
+        }`,
       );
+    }
     sealed.set(reviewed, {
       order,
       user,
@@ -1109,7 +1171,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       out = 'result' in good ? good : await byKey(key, s, good, step, gone);
     } else {
       if (!same(wallet.read(), s.from)) return refuse(NO_WALLET);
-      if (!deps.sends.read()) return refuse(ONLY_SIGNS);
+      if (!sendsHere((one) => one.read())) return refuse(cantSend());
       step('Your everyday wallet signs it.');
       const turn = await deps.alone(s.from, async () => {
         const good = await asNow(s);
@@ -1289,7 +1351,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
           dollar: tokens.find((one) => one.dollar && once(one.coin))?.coin ?? null,
           everyday,
           everydayHere: same(everyday, get(wallet)),
-          ...(get(wallet) !== null && !get(deps.sends) ? { onlySigns: true as const } : {}),
+          ...(get(wallet) !== null && !sendsHere(get) ? { onlySigns: true as const } : {}),
           ...((later) => (later ? { notYet: later } : {}))(notYet(get)),
           device: canHoldMainKey() ? 'can hold it' : 'can’t',
           byName: get(deps.byName),
@@ -1398,7 +1460,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       const [at, user, get] = [place.read(), userId.read(), ((one) => one.read()) as Get];
       if (user === null) return OTHER;
       if (!has(at) || !at.value) return UNREAD;
-      const later = notYet(get);
+      const later = notYet(get) ?? (await straysNow(wallet.read()));
       if (later) return later;
       const { chainId } = at.value,
         now = await api().look({ chainId, account: address, tokens: [] });
@@ -1473,7 +1535,9 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
           `This account doesn’t name your wallet ${all[0]}. Tell your friend: on the bad day they would count on a wallet that isn’t yours.`,
         );
       // A friend only signs. An heir has to ask for it and take it, so they learn now that they couldn't, while their friend can still name another.
-      const later = state.guardians.some((one) => all.some((x) => same(one, x))) ? null : notYet((one) => one.read());
+      const later = state.guardians.some((one) => all.some((x) => same(one, x)))
+        ? null
+        : (notYet((one) => one.read()) ?? (await straysNow(wallet.read())));
       if (later) return later;
       const kept = await followAs(user, at.value, to.address);
       if (userId.read() !== user) return OTHER;

@@ -106,7 +106,8 @@ fn not_yet() -> Refusal {
 
 /// `free` is what the partner shows, `beside` lies in Spaces or is held for a card. `waiting` was paid in and isn't free yet, `leaving` was
 /// taken out of `free` and hasn't reached the wallet: together they are what the person has here. `seen` is all that was paid in since this bank started, up to block `head`, and
-/// `sent` all that ever left. `open`: an account that holds nothing is opened, so that it reads zero and not as none.
+/// `sent` all that ever left. `open`: nothing is owed to this account. It is opened, so
+/// that it reads zero and not as none, and is never given anything back later.
 pub fn standing(
     partner: &TestPartner,
     rail: Option<&PayInRail>,
@@ -135,7 +136,9 @@ pub fn standing(
         rail.resume(user_id, u64::try_from(since).map_err(|_| not_yet())?);
     }
     if request.get("open") == Some(&Json::Bool(true)) {
-        partner.lock().open_currency(user_id, ASSET, now)?;
+        partner
+            .lock()
+            .fund_nothing(user_id, commitments::FUND, ASSET, now)?;
     }
     for _ in 0..LOOKS {
         let before = out(store, user_id)?;
@@ -143,9 +146,12 @@ pub fn standing(
         let mut aside = Ok(Amount::ZERO);
         let mut saved = Json::Null;
         // Card operations acquire the card book before the funds. Never invert that order.
-        let holds = cards
+        let mut holds = cards
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        holds.adopt(Some(partner), None);
+        // A book that isn't read yet shows nothing, and whoever keeps this answer would keep that nothing.
+        partner.lock().sure()?;
         let read = rail.arriving(user_id, || {
             let state = partner.lock();
             leaving = before

@@ -1,0 +1,114 @@
+import { z } from 'zod';
+import { defineProcedure } from './procedure.js';
+const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
+const read = { ...base, kind: 'query', access: { caller: 'scope', scope: 'bank:read', module: 'bank' } } as const;
+const write = { ...base, kind: 'mutation', access: { caller: 'scope', scope: 'bank:write', module: 'bank' } } as const;
+const id = z.string().guid();
+const unit = z.string().regex(/^[1-9]\d{0,11}$/);
+const destination = z.object({
+  name: z.string().min(1).max(80),
+  country: z.enum(['DE', 'GB', 'US', 'ID']),
+  bank: z.string().max(16),
+  account: z.string().min(1).max(40),
+});
+const currency = z.enum(['EUR', 'GBP', 'USD', 'IDR']);
+const payee = destination.pick({ name: true, country: true }).extend({ id, currency, tail: z.string().length(4) });
+const price = z.object({ payee: id, minor: unit, currency, debit: unit, fee: z.literal('0') });
+const repeats = z.object({ cadence: z.enum(['once', 'weekly', 'monthly']), times: z.string().regex(/^(?:[1-9]|1[0-2])$/) });
+const order = price.extend({
+  ...repeats.shape,
+  id,
+  plan: id,
+  dueMs: z.string(),
+  number: z.string(),
+  stage: z.enum([
+    'waiting',
+    'reserved',
+    'cancelling',
+    'cancelled',
+    'submitting',
+    'accepted',
+    'on_way',
+    'arrived',
+    'stopped',
+    'returned',
+    'review',
+  ]),
+});
+const testId = '11111111-1111-4111-8111-111111111111';
+const receiving = z.object({
+  account: z.string(),
+  reference: z.string(),
+  events: z.array(z.object({ id: z.string(), cents: unit, stage: z.enum(['credited', 'recalled', 'missing', 'different', 'review']) })),
+});
+export const BANK_PAY_RECEIVE = defineProcedure({ ...write, name: 'bank.bankPay.receive', path: 'bankPay.receive', output: receiving });
+export const BANK_PAY_HOME = defineProcedure({
+  ...read,
+  name: 'bank.bankPay.home',
+  path: 'bankPay.home',
+  output: z.object({
+    directory: z.array(destination.extend({ currency })),
+    payees: z.array(payee),
+    orders: z.array(order),
+    receiving: receiving.nullable(),
+  }),
+});
+export const BANK_PAY_ORDERS = defineProcedure({ ...read, name: 'bank.bankPay.orders', path: 'bankPay.orders', output: z.array(order) });
+export const BANK_PAY_SAVE = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.save',
+  path: 'bankPay.save',
+  input: destination.extend({ id }),
+  output: z.object({ match: z.enum(['exact', 'unknown', 'different']), id: id.nullable() }),
+  samples: [
+    { verdict: 'accept', input: { id: testId, name: 'Test Cottage', bank: '000000', country: 'GB', account: '00000001' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+export const BANK_PAY_QUOTE = defineProcedure({
+  ...read,
+  name: 'bank.bankPay.quote',
+  path: 'bankPay.quote',
+  input: price.pick({ payee: true, minor: true }),
+  output: price,
+  samples: [
+    { verdict: 'accept', input: { payee: testId, minor: '400' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+export const BANK_PAY_SCHEDULE = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.schedule',
+  path: 'bankPay.schedule',
+  input: price.extend({ ...repeats.shape, source: z.enum(['new', 'bill']), id, firstMs: z.string().regex(/^[1-9]\d{0,12}$/) }),
+  output: order,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        id: testId,
+        payee: testId,
+        minor: '400',
+        currency: 'GBP',
+        debit: '500',
+        fee: '0',
+        firstMs: '1900000000000',
+        times: '3',
+        source: 'new',
+        cadence: 'monthly',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+export const BANK_PAY_CANCEL = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.cancel',
+  path: 'bankPay.cancel',
+  input: z.object({ id }),
+  output: z.array(order),
+  samples: [
+    { verdict: 'accept', input: { id: testId } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});

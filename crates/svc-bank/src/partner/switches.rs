@@ -131,6 +131,10 @@ pub struct Board {
 }
 
 impl Board {
+    pub fn knows(&self, user_id: &str) -> bool {
+        self.kept.contains_key(user_id)
+    }
+
     pub fn get(&self, user_id: &str) -> Switches {
         self.kept
             .get(user_id)
