@@ -165,3 +165,61 @@ it('says when a link was collected to the two it is about, and how far behind wh
   const { head } = w.app;
   expect((await overview(ida)).standing.settlesIn).toBe(Number((head?.time ?? 0n) - (head?.finalTime ?? 0n)));
 });
+
+/** What asks the network next waits until it is let go. */
+function heldUp() {
+  const { network } = w.app;
+  const asks = network.purse;
+  let letGo: () => void = () => undefined;
+  let isHeld = false;
+  const gate = new Promise<void>((done) => (letGo = done));
+  network.purse = async (wallet) => {
+    network.purse = asks;
+    isHeld = true;
+    await gate;
+    return asks.call(network, wallet);
+  };
+  return { letGo, waits: () => until('it to be held up', () => isHeld, { good: Boolean }) };
+}
+
+// Catches: a signature that is written into something else, which was made under the same id while it was looked at.
+it('a signature counts for exactly what was signed, whatever stands under that id by now', async () => {
+  const [gia, second] = [await w.person('gia', { dollars: 50 }), await w.another()];
+  await w.person('hans');
+  await w.person('ivo');
+  try {
+    const link = (id: string, amount: string) =>
+      w.ok(gia, call.LINKS_CREATE, {
+        body: { id, claimKey: privateKeyToAccount(generatePrivateKey()).address, amount, note: '', openForDays: 7 },
+      });
+    const a = randomUUID();
+    const old = await link(a, '10');
+    const signs = await w.sign(gia, old.toSign);
+    const first = heldUp();
+    const said = w.ask(gia, call.LINK_SIGN, { at: { code: old.link.code }, body: signs });
+    await first.waits();
+    await leave(gia, a);
+    const now = await link(a, '5');
+    first.letGo();
+    const heard = JSON.stringify(await said);
+    expect(now.toSign).toHaveLength(1);
+    expect((await overview(gia)).links.map(({ id, state, amount }) => [id, state, amount])).toEqual([[a, 'to_sign', '5']]);
+    expect(heard).toContain('personal_pay.over');
+
+    const b = randomUUID();
+    const pays = await send(gia, 'hans', '10', b);
+    const next = heldUp();
+    const answer = w.ask(gia, call.PAYMENT_SIGN, pays);
+    await next.waits();
+    await w.ok(gia, call.REVIEW_LEAVE, { at: { id: b }, by: second.url });
+    const other = await w.ok(gia, call.SENDS_CREATE, { body: { id: b, to: 'ivo', amount: '5', note: '' }, by: second.url });
+    next.letGo();
+    const told = JSON.stringify(await answer);
+    expect(await w.payment(gia, b)).toMatchObject({ state: 'to_sign', amount: '5' });
+    expect(told).toContain('personal_pay.over');
+    // And what stands there now takes its own.
+    await w.ok(gia, call.PAYMENT_SIGN, { at: { id: b }, body: await w.sign(gia, other.toSign) });
+  } finally {
+    await second.running.close();
+  }
+});
