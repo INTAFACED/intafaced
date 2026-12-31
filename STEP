@@ -1,9 +1,8 @@
-const c=globalThis.c;
-const u=c.page.url(); const seen=[];
-const re=/\/api\/.*(spend|balance|wallet\.(read|holdings|status))/i;
-await c.page.route(re, r=>{ seen.push(r.request().url().replace(/\?.*/,'').slice(-80)); return r.fulfill({status:503,body:'{}'}); });
-await c.page.goto(u); await c.page.waitForTimeout(30000); await c.snap('buyer-unread');
-const x=(await c.page.locator('body').innerText()).slice(0,500);
-const off=await c.page.getByRole('button',{name:/Hold to pay/}).first().isDisabled().catch(e=>'?');
-await c.page.unroute(re);
-return x+'\ndisabled='+off+'\n'+[...new Set(seen)].slice(0,10).join('\n');
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(5000);
+await t.long('BTC', 200); await page.waitForTimeout(3000); await t.close('BTC'); await page.waitForTimeout(8000);
+await t.go('/money'); await page.waitForTimeout(8000);
+const open = page.getByRole('button',{name:/What your wins can pay for/}).first();
+await open.click().catch(()=>{}); await page.waitForTimeout(8000);
+const h = page.getByText('Pay yourself',{exact:true}).last(); await h.scrollIntoViewIfNeeded().catch(()=>{}); await t.snap('payyourself-history');
+const b=await page.locator('body').innerText(); const i=b.indexOf('Pay yourself');
+return b.slice(i,i+1100);
