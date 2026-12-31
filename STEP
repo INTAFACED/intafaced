@@ -1,12 +1,10 @@
 net.length=0;
-print(await p.locator('.k-set').count());
-await p.getByRole('button',{name:'Send in',exact:true}).last().click(); await p.waitForTimeout(4000);
-print('--- form'); print((await p.locator('.k-in').last().innerText()).slice(0,900));
-const b = p.getByRole('button',{name:'Fill my wallet'}); print('fill buttons', await b.count());
-const old = t.page; 
-await b.last().click(); await p.waitForTimeout(8000);
-print('--- after'); print((await p.locator('.k-in').last().innerText()).slice(0,900));
+const { here } = globalThis; const fs = await import('node:fs');
+const pic = async (n) => { const b = await p.screenshot({ type:'webp', quality:75 }).catch(()=>p.screenshot({type:'jpeg',quality:75})); const files = t.snap; globalThis.pics = {...globalThis.pics,[n]:b}; };
+await p.locator('.k-in input').last().fill('800'); await p.waitForTimeout(500);
+await p.getByRole('button',{name:'Look at it once more'}).last().click(); await p.waitForTimeout(9000);
+print('--- review'); print((await p.locator('.k-in').last().innerText()).slice(0,1200));
 print(await p.locator('.k-in button').allTextContents());
-print(await p.locator('.k-in input').evaluateAll(a=>a.map(x=>x.placeholder+'|'+x.getAttribute('aria-label'))));
+const h = p.locator('.k-in').getByRole('button',{name:/Hold/});
+if (await h.count()) { await h.last().focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter'); await p.waitForTimeout(15000); print('--- sent'); print((await p.locator('.k-set').last().innerText()).slice(0,900)); }
 print(net);
-print((await p.locator('body').innerText()).slice(0,900));
