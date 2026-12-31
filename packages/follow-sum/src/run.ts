@@ -648,7 +648,7 @@ export function run(
   const trade = (one: Mine, to: Amount, { market, middle, like, atMs }: Trade): void => {
     const change = to - one.held;
     const side = change > ZERO ? 'buy' : 'sell';
-    const price = counts.gap ? worse(middle, side, market.gapBps) : middle;
+    const price = worse(middle, side, (counts.gap ? market.gapBps : ZERO) + (like ? (terms.worseBps ?? ZERO) : ZERO));
     const dollars = mul(abs(change), price, 'half-up');
     const exchangeFee = counts.exchangeFee
       ? feeOn(dollars, market.exchangeFeeBps)

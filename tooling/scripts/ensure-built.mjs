@@ -46,25 +46,34 @@ export const ENSURE_BUILT_DONE_ENV = 'INTAFACED_ENSURE_BUILT_DONE';
 
 /** True when `dir` declares a `dist/` entrypoint that has not been built yet. */
 export function isBuildMissing(dir) {
-  const entry = existsSync(join(dir, 'package.json')) && entryOf(manifest(dir));
+  return existsSync(join(dir, 'package.json')) && missingEntry(dir, manifest(dir));
+}
+
+function missingEntry(dir, pkg) {
+  const entry = entryOf(pkg);
   return Boolean(entry && entry.includes('dist/') && !existsSync(join(dir, entry)));
 }
 
 /** Every workspace package that `tasksFor` of `dir` need, directly or through another one, with its folder: from its dependencies and turbo.json. */
 export function builtPackagesOf(dir, tasksFor = ['test', 'typecheck'], repo = REPO) {
+  return scanPackages(dir, tasksFor, repo);
+}
+
+function scanPackages(dir, tasksFor, repo, manifests) {
   const found = new Map();
   const canonical = (p) => (existsSync(p) ? realpathSync(p) : p);
   const visit = (from, own) => {
-    const pkg = manifest(from);
+    const pkg = manifests?.get(from) ?? manifest(from);
+    manifests?.set(from, pkg);
     for (const name of Object.keys({ ...pkg.dependencies, ...(own ? pkg.devDependencies : {}) })) {
       const at = join(from, 'node_modules', name);
       if (!name.startsWith('@intafaced/') || found.has(name) || !existsSync(at)) continue;
       found.set(name, realpathSync(at));
       visit(found.get(name), false);
     }
+    return pkg.name;
   };
-  visit(dir, true);
-  const { name: own } = manifest(dir);
+  const own = visit(dir, true);
   const turboPath = join(repo, 'turbo.json');
   const { tasks = {} } = existsSync(turboPath) ? manifest(repo, 'turbo.json') : {};
   for (const need of tasksFor.flatMap((task) => tasks[`${own}#${task}`]?.dependsOn ?? [])) {
@@ -81,8 +90,16 @@ export function builtPackagesOf(dir, tasksFor = ['test', 'typecheck'], repo = RE
   return found;
 }
 
-const missingBuilds = (dir, tasksFor, repo = REPO) =>
-  [...builtPackagesOf(dir, tasksFor, repo)].filter(([, at]) => isBuildMissing(at)).map(([name]) => name);
+function missingBuilds(dir, tasksFor, repo) {
+  // Reuse manifests only within this scan. After waiting for the lock, read everything afresh.
+  const manifests = new Map();
+  const missing = [];
+  for (const [name, at] of scanPackages(dir, tasksFor, repo, manifests)) {
+    const pkg = manifests.get(at);
+    if (pkg ? missingEntry(at, pkg) : isBuildMissing(at)) missing.push(name);
+  }
+  return missing;
+}
 
 const alive = (pid) => {
   try {

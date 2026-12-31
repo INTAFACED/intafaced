@@ -205,6 +205,40 @@ async function arrive(href: string, who: 'a visitor' | 'signed in'): Promise<voi
 }
 const here = () => location.pathname + location.search + location.hash;
 
+// Catches: Pro's two linked intervals waiting for their chart to mount, or a different market being guessed on a reload.
+it.each(['pro', 'execution', '2'])('starts only the linked chart feeds for layout %s', async (layout) => {
+  await arrive('/trade/futures?from=film&place=positions&layout=' + layout, 'signed in');
+  const { askFirstChart } = await import('./front');
+  const candles = vi.fn<Plug['candles']>(() =>
+    Object.assign(still({ is: 'known' as const, value: [], at: 1 }), { older: async () => false }),
+  );
+  vi.useFakeTimers();
+  try {
+    const desk = { ...plug, candles };
+    askFirstChart(desk);
+    expect(candles.mock.calls).toEqual([['BTC-PERP', '1m', 'chart']]);
+    vi.advanceTimersByTime(0);
+    const steps = layout === '2' ? ['1m'] : ['1m', '15m', '4h'];
+    expect(candles.mock.calls).toEqual(steps.map((step) => ['BTC-PERP', step, 'chart']));
+    candles.mockClear();
+    const kept: Plug['kept'] = <T,>() => ({ ...still<T>({ is: 'known', value: { all: [] } as T, at: 1 }), set: vi.fn() });
+    askFirstChart({ ...desk, kept });
+    vi.advanceTimersByTime(0);
+    expect(candles.mock.calls).toEqual([['BTC-PERP', '1m', 'chart']]);
+    candles.mockClear();
+    askFirstChart(desk);
+    history.replaceState(null, '', DESK);
+    vi.advanceTimersByTime(0);
+    expect(candles.mock.calls).toEqual([['BTC-PERP', '1m', 'chart']]);
+    candles.mockClear();
+    askFirstChart(desk);
+    vi.advanceTimersByTime(0);
+    expect(candles).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 // Catches: an arrival that a reload plays again, another desk than the film's after it, and any change for whoever comes without the film.
 it('whoever comes from the film sits at the desk, and the words are gone from the address', async () => {
   const film = `${DESK}&from=film&place=history&exit=target&layout=2`;

@@ -12,6 +12,7 @@ const nobody: AccountReading = {
   knownFromMs: null,
   role: 'account',
   others: 0,
+  elsewhere: [],
   fills: [],
   open: [],
   openAtMs: 0,
@@ -31,6 +32,8 @@ const gotWith = (theirTrades: string) =>
     untilMs: sum.untilMs,
     follower: { left: $('1300'), closed: 40, stoppedAtMs: null, forcedAtMs: null, worstFall: $('0.2'), worstFallInside: $('0.2') },
     between: { least: $('1290'), most: $('1310') },
+    atTheirs: { least: $('1295'), most: $('1315'), bearsBps: $('73.4') },
+    later: null,
     guessed: null,
     theyMade: $('1.2'),
     theirTrades: $(theirTrades),
@@ -142,6 +145,7 @@ it('settles only what the trades and the money alone decide', () => {
     knownFromMs: null,
     role: 'account',
     others: 0,
+    elsewhere: [],
     openAtMs: untilMs,
     fills: [trade(untilMs - 80 * day), trade(untilMs - day)],
     open: [],
@@ -163,4 +167,11 @@ it('settles only what the trades and the money alone decide', () => {
   expect(why({ worth: [] })).toBe('no_worth');
   expect(why({ fills: [], worth: [] })).toBe('never_used');
   expect(why({ role: 'trading key' })).toBe('trading_key');
+  // Quiet here, and they trade from another account: that one is named, whether this one ever held money or not.
+  const elsewhere = [{ address: `0x${'c'.repeat(40)}`, lastTradeAtMs: untilMs - day }];
+  for (const worth of [reading({}).worth, []])
+    expect(settledAnswer(reading({ fills: [], others: 2, elsewhere, worth }), terms, sum)?.elsewhere).toEqual([
+      { address: `0x${'c'.repeat(40)}`, lastTradeAt: new Date(untilMs - day).toISOString() },
+    ]);
+  expect(settledAnswer(reading({ fills: [] }), terms, sum)).not.toHaveProperty('elsewhere');
 });

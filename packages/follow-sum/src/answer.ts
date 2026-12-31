@@ -29,6 +29,8 @@ export const CANNOT = [
   'no_prices',
   'no_funding',
   'too_few_followed',
+  /** What they traded was on markets where nobody can follow them, but for a fiftieth of it at most. */
+  'not_here',
 ] as const;
 export type Cannot = (typeof CANNOT)[number];
 /**
@@ -120,6 +122,10 @@ export interface Answer {
   readonly theirTrades: Amount;
   /** `least`: at worst for whoever comes at any moment up to that delay. `isGain`: a gain that rests on nothing unknown. */
   readonly delays: readonly { readonly delayMs: number; readonly left: Amount; readonly least: Amount; readonly isGain: boolean }[];
+  /** With every order at the trader's own price: what nobody is quick enough for, and the one thing about it that needs no old price of a moment. */
+  readonly atTheirs: AtTheirs;
+  /** What a little later really cost, by the finest prices there are. Null: too few orders have any. */
+  readonly later: Later | null;
   /** The same trader, joined on other days. Each ends at the same time. */
   readonly starts: readonly { readonly fromMs: number; readonly left: Amount; readonly least: Amount; readonly isGain: boolean }[];
   /** Begun with this much, nine of ten of the trades that make a position larger lead to an order: tried with the same run. Null: no amount was found. */
@@ -133,6 +139,22 @@ export interface Answer {
   readonly heldAtStart: number;
   /** Fewer closed positions than `FEW_CLOSED`: a result, but no reason to believe in it. */
   readonly few: boolean;
+}
+
+export interface AtTheirs {
+  readonly least: Amount;
+  readonly most: Amount;
+  /** By so many basis points each order may come in worse until nothing of the gain is left, `BEARS_MOST` at most. Null: there is no gain at the lower end. */
+  readonly bearsBps: Amount | null;
+}
+/** What the prices of `orders` orders did between the trader's trade and the end of its bar, `seconds` later on average. */
+export interface Later {
+  readonly orders: number;
+  /** The first of them. */
+  readonly fromMs: number;
+  readonly seconds: number;
+  /** For each dollar of them, on average. Above zero: whoever comes then pays more or gets less than the trader. */
+  readonly worseBps: Amount;
 }
 
 /**
@@ -218,6 +240,64 @@ function enoughAlone({ fills, coins, theirMoney }: Ready, terms: Terms): Amount 
   needs.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return needs[Math.ceil((needs.length * 9) / 10) - 1] ?? null;
 }
+const BPS = 10_000n;
+/** Whoever bears more than this much worse prices bears any delay that is meant here. */
+export const BEARS_MOST = 500n * SCALE;
+/** So finely it is looked for, and with so many tries: what is left is nearly a straight line in it. */
+const [BEARS_WITHIN, BEARS_TRIES] = [SCALE / 2n, 8];
+/** Where nothing of the gain is left any more. `leftWith` tells the least that is left when every order comes in that much worse. */
+async function bearsOf(
+  money: Amount,
+  now: { readonly least: Amount; readonly traded: Amount },
+  leftWith: (bps: Amount) => Promise<Amount>,
+) {
+  if (now.least <= money || now.traded === ZERO) return null;
+  let [still, gone]: [{ bps: Amount; left: Amount }, { bps: Amount; left: Amount } | null] = [{ bps: ZERO, left: now.least }, null];
+  let next = div((now.least - money) * BPS, now.traded, 'floor');
+  for (let tried = 0; tried < BEARS_TRIES; tried += 1) {
+    if (still.bps >= BEARS_MOST) return BEARS_MOST;
+    if (gone && gone.bps - still.bps <= BEARS_WITHIN) break;
+    // Never at an end that is known already, or a line that bends leads nowhere.
+    const step: Amount = gone ? (gone.bps - still.bps) / 16n : ZERO;
+    const bps: Amount = min(BEARS_MOST, gone ? max(still.bps + step, min(gone.bps - step, next)) : max(next, still.bps + BEARS_WITHIN));
+    const left = await leftWith(bps);
+    if (left > money) still = { bps, left };
+    else gone = { bps, left };
+    next = gone
+      ? still.bps + ((gone.bps - still.bps) * (still.left - money)) / (still.left - gone.left)
+      : still.bps + div((still.left - money) * BPS, now.traded, 'floor');
+  }
+  return still.bps;
+}
+
+/** The finest prices: a minute for the last days, five for the weeks before. In a longer bar "a little later" could be anything. */
+const LATER_MS = [60_000, 300_000] as const;
+const LATER_ORDERS = 20;
+/** Measured and not guessed: at the end of a bar its price is known. The finest bars are taken alone when they tell of enough orders. */
+export function laterOf({ coins }: Pick<Ready, 'coins'>, orders: readonly Told[]): Later | null {
+  for (const most of LATER_MS) {
+    let [all, cost, seconds, count, fromMs] = [ZERO, ZERO, 0, 0, Number.POSITIVE_INFINITY];
+    for (const { coin, side, dollars, price, atMs } of orders) {
+      const bar = coins.get(coin)?.prices.barAt(atMs, most);
+      if (!bar || price === ZERO) continue;
+      const moved = side === 'buy' ? bar.close - price : price - bar.close;
+      [all, cost] = [all + dollars, cost + (dollars * moved) / price];
+      [seconds, count, fromMs] = [seconds + (bar.endMs - atMs) / 1_000, count + 1, Math.min(fromMs, atMs)];
+    }
+    if (count >= LATER_ORDERS && all > ZERO)
+      return { orders: count, fromMs, seconds: Math.round(seconds / count), worseBps: (cost * BPS * SCALE) / all };
+  }
+  return null;
+}
+/** An order that answers a trade of theirs, at the price they had themselves. */
+interface Told {
+  readonly coin: string;
+  readonly side: 'buy' | 'sell';
+  readonly dollars: Amount;
+  readonly price: Amount;
+  readonly atMs: number;
+}
+
 const AS_ASKED: Partial<Terms> = {};
 const TEN = 10n * SCALE;
 const upToTen = (value: Amount): Amount => ((value + TEN - 1n) / TEN) * TEN;
@@ -279,7 +359,7 @@ export async function answer(
   const all = ready(tape);
   const terms: Terms = { ...asked, fromMs: countedFrom(tape, asked) };
   const { fromMs, untilMs, money } = terms;
-  const go = async (counts: Counts, other: Partial<Terms> = AS_ASKED, way: Omit<Way, 'counts' | 'tell'> = {}): Promise<Run> => {
+  const go = async (counts: Counts, other: Partial<Terms> = AS_ASKED, way: Omit<Way, 'counts'> = {}): Promise<Run> => {
     await pause?.();
     return run(all, { ...terms, ...other }, { counts, ...way });
   };
@@ -315,7 +395,7 @@ export async function answer(
     least > money && UNSURE.every((what) => establishedBy(ways, sinceMs)[what]);
 
   const margins = inTime.some(({ coin }) => isOwn(coin)) ? [false, true] : [false];
-  const sizesOf = (likely: Run): readonly MoneyAs[] => (likely.guessed > 0 ? ['least', 'most'] : ['least']);
+  const sizesOf = (likely: Run): readonly MoneyAs[] => (likely.guessed > 0 ? ['least', 'middle', 'most'] : ['least']);
   /** Where the stops left room for hardly the smallest order, it can have been sent or not. */
   const aSmallOne = ({ cutByStops }: Run): Amount => (cutByStops > 0 && terms.stop ? mul(terms.smallestOrder, terms.stop, 'ceil') : ZERO);
   const leastLeft = (way: Run): Amount =>
@@ -342,6 +422,16 @@ export async function answer(
     return ways;
   };
 
+  /** The other end: every price as it most likely was, and at its best. */
+  const bestOf = async (likely: Run, other: Partial<Terms>): Promise<readonly Run[]> => {
+    const ways: Run[] = [];
+    for (const theirs of sizesOf(likely))
+      for (const isAlone of margins)
+        for (const price of ['likely', 'good'] as const)
+          ways.push(...(await byStops((way) => go({ ...ALL, price }, other, { theirs, isAlone, ...way }), false)));
+    return ways;
+  };
+
   const follower = await go(ALL);
   const otherSize = follower.guessed > 0 ? await go(ALL, AS_ASKED, { theirs: 'most' }) : null;
   /**
@@ -356,12 +446,7 @@ export async function answer(
     const likely = isAsked ? follower : await go(ALL, { delayMs });
     reached.push(...(await worstOf(likely, { delayMs })));
     if (isAsked) {
-      for (const theirs of sizesOf(follower))
-        for (const isAlone of margins)
-          for (const price of ['likely', 'good'] as const) {
-            reached.push(...(await byStops((way) => go({ ...ALL, price }, AS_ASKED, { theirs, isAlone, ...way }), false)));
-          }
-      if (otherSize) reached.push(await go(ALL, AS_ASKED, { theirs: 'middle' }));
+      reached.push(...(await bestOf(follower, AS_ASKED)));
       ways = [...reached];
     }
     if (!delaysMs.includes(delayMs)) continue;
@@ -369,6 +454,26 @@ export async function answer(
     delays.push({ delayMs, left: likely.left, least, isGain: isEarned(reached, least, fromMs) });
   }
   const between = { least: ways.map(leastLeft).reduce(min), most: ways.map(mostLeft).reduce(max) };
+
+  const atOnce = { delayMs: 0 };
+  const told: Told[] = [];
+  const known = new Map(all.fills.map((fill) => [fill.id, fill]));
+  const same = await go(ALL, atOnce, {
+    tell: ({ coin, side, size, fillId }) => {
+      const like = fillId === null ? undefined : known.get(fillId);
+      if (like) told.push({ coin, side, dollars: mul(size, like.price), price: like.price, atMs: like.atMs });
+    },
+  });
+  const waysAt = [...(await worstOf(same, atOnce)), ...(await bestOf(same, atOnce))];
+  const leastAt = waysAt.map(leastLeft).reduce(min);
+  const atTheirs: AtTheirs = {
+    least: leastAt,
+    most: waysAt.map(mostLeft).reduce(max),
+    bearsBps: await bearsOf(money, { least: leastAt, traded: same.traded }, async (worseBps) => {
+      const other = { ...atOnce, worseBps };
+      return (await worstOf(await go(ALL, other), other)).map(leastLeft).reduce(min);
+    }),
+  };
 
   let counts = THEIRS;
   const first = await go(counts);
@@ -402,7 +507,9 @@ export async function answer(
           : follower.fundingUnknown * PART > follower.hoursHeld
             ? 'no_funding'
             : follower.orders === 0
-              ? 'too_few_followed'
+              ? dollarsOf(other.filter((fill) => !isGone(fill))) * HARDLY >= dollarsOf(inTime) * (HARDLY - 1n)
+                ? 'not_here'
+                : 'too_few_followed'
               : isAnySize
                 ? 'no_worth'
                 : null);
@@ -441,6 +548,8 @@ export async function answer(
     steps,
     theirTrades: first.left,
     delays,
+    atTheirs,
+    later: laterOf(all, told),
     starts,
     enough,
     leftOut: sumUp(other),

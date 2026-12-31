@@ -112,6 +112,7 @@ export function List({
     sums = a?.sums,
     /** What the picked days made is what the calendar says of them, to the cent. What fits a search comes to what its lines say. */
     made = useMemo(() => {
+      if (sums?.missingFees) return null;
       if (text) {
         const sum = a?.comesTo ?? null;
         if (look.market || (look.kind !== 'all' && look.kind !== 'trades') || !a?.lines.length || a.more) return sum;
@@ -120,7 +121,8 @@ export function List({
       }
       if (!look.span || look.market || look.kind !== 'all') return sums?.earned ?? null;
       const { from, to } = look.span;
-      return madeIn([...days.values()].filter((d) => d.at >= from && d.at < to)).made;
+      const selected = [...days.values()].filter((d) => d.at >= from && d.at < to);
+      return selected.some((d) => d.missingFees) ? null : madeIn(selected).made;
     }, [look.span, look.market, look.kind, text, days, sums, a]);
   const rows = useMemo(() => rowsOf(a?.lines ?? [], look.kind === 'funding' ? 'hour' : 'day', a?.more).map(rowOf), [a, look.kind]),
     /** Lines that stand together count as one, so who sees all of them hears a number only when the last one is read. */
@@ -273,6 +275,7 @@ export function List({
       if (room) out.push(<Space key={`before ${g.key}`} high={room} />);
       room = 0;
       const d = days.get(g.key),
+        showDay = d && !look.market && !text && (look.kind === 'all' || look.kind === 'trades'),
         lines: ReactNode[] = [];
       let next = g.first;
       for (const i of here) {
@@ -283,7 +286,7 @@ export function List({
           <OneRow
             key={r.key}
             r={r}
-            day={g.rows.length === 1 && !look.market && (look.kind === 'all' || look.kind === 'trades') ? d : undefined}
+            day={!d?.missingFees && g.rows.length === 1 && !look.market && (look.kind === 'all' || look.kind === 'trades') ? d : undefined}
             loose={loose}
             on={open === r.key}
             trade={r.line && tradeOf(r.line)}
@@ -299,7 +302,9 @@ export function List({
               <button type="button" tabIndex={-1} onClick={() => put({ span: daySpan(g.rows[0]!.at), open: null })}>
                 {longDay(g.rows[0]!.at)}
               </button>
-              {d && !look.market && !text && (look.kind === 'all' || look.kind === 'trades') && Number(d.booked) ? (
+              {showDay && d.missingFees ? (
+                <span>Fee unknown</span>
+              ) : showDay && Number(d.booked) ? (
                 <span className={tone(d.cents)}>{cash(d.cents, true)}</span>
               ) : null}
             </h3>

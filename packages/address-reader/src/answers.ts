@@ -293,6 +293,27 @@ export const subAccountsOf = (data: Json): readonly RealSubAccount[] =>
         return { name: str(name, 'a name'), address: addressIn(subAccountUser) };
       });
 
+/**
+ * Which of those hold any money, the one with the most of it first. It is what lies in their futures and their dollars together: good for the order in
+ * which somebody looks at them, and no figure to show.
+ */
+export const fundedOf = (data: Json): readonly string[] =>
+  data === null
+    ? []
+    : arr(data, 'the sub-accounts')
+        .map((raw) => {
+          const { subAccountUser, clearinghouseState, spotState } = obj(raw, 'a sub-account');
+          const futures = amountOf(obj(obj(clearinghouseState, 'a sub-account').marginSummary, 'its money').accountValue, 'its money');
+          const dollars = arr(obj(spotState, 'a sub-account').balances, 'its coins')
+            .map((coin) => obj(coin, 'a coin'))
+            .filter(({ token }) => token === 0)
+            .reduce((all, { total }) => all + amountOf(total, 'its dollars'), ZERO);
+          return { address: addressIn(subAccountUser), money: futures + dollars };
+        })
+        .filter(({ money }) => money > ZERO)
+        .sort((a, b) => (a.money > b.money ? -1 : 1))
+        .map(({ address }) => address);
+
 function addressIn(value: Json | undefined): string {
   const address = readAddress(value);
   if (address === null) throw new Error('venue answer: an address is none');

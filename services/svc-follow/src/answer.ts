@@ -1,5 +1,6 @@
 import type { FollowAnswer, SoFar, Terms } from '@intafaced/follow-contract';
 import {
+  BEARS_MOST,
   countedFrom,
   DAY_MS,
   FEW_CLOSED,
@@ -69,16 +70,19 @@ const CANNOT: Readonly<Record<NonNullable<FollowAnswer['cannot']>, string>> = {
   no_trades: 'They made no trade in this time.',
   no_worth: 'The exchange doesn’t say how much money they had, so nobody can say how large your trades would have been.',
   too_little_known:
-    'They trade so often that the exchange no longer tells of enough of it. Less than two weeks is left, and that says nothing.',
+    'They trade so often that your orders would always come too late. The exchange itself keeps less than two weeks of what they did.',
   missing_trades: 'Too many of their trades are missing from what the exchange still tells.',
   market_gone:
     'Too much of what they traded was on markets the exchange has closed since, and nobody can work out any more how that would have ended for you.',
   no_prices: 'For too much of that time the prices are gone.',
   no_funding: 'What holding their positions cost isn’t known for too much of that time.',
+  not_here: 'They trade on markets that can’t be traded here, so no order of yours could have followed them.',
   too_few_followed: 'None of their trades could have been copied with this much money and these limits.',
   too_many_markets: `They trade on more than ${MARKETS_MOST} markets. Without all of them the answer would be wrong, and reading them takes too long.`,
   source_wrong: 'What the exchange told of them doesn’t fit together.',
 };
+/** That is no missing answer: it is one. */
+const NOT_TO_BE_FOLLOWED: ReadonlySet<NonNullable<FollowAnswer['cannot']>> = new Set(['too_little_known', 'not_here']);
 const TAKES: Readonly<Record<FollowAnswer['steps'][number]['step'], string>> = {
   not_followed: 'what they made with money and markets you can’t follow',
   start: 'positions they had before you came',
@@ -117,7 +121,10 @@ export function cannotAnswer(
     verdict: 'cannot',
     cannot,
     unsure: [],
-    says: ['Nobody can say what following them would have left you.', CANNOT[cannot]],
+    says: [
+      NOT_TO_BE_FOLLOWED.has(cannot) ? 'You can’t follow them.' : 'Nobody can say what following them would have left you.',
+      CANNOT[cannot],
+    ],
     money: terms.money,
     left: null,
     between: null,
@@ -205,6 +212,57 @@ const WHY: Readonly<Record<Unsure, string>> = {
   other_accounts: 'they trade with other accounts beside this one',
   few_trades: 'so few finished trades may just as well be luck',
 };
+/** A part as percent, to the hundredth, cut toward zero: a gain never bears more than it is said to. */
+function fine(bps: Amount): string {
+  const size = (bps < ZERO ? -bps : bps) / SCALE;
+  return size === 0n
+    ? '0.01%'
+    : `${size / 100n}${
+        size % 100n === 0n
+          ? ''
+          : `.${String(size % 100n)
+              .padStart(2, '0')
+              .replace(/0$/, '')}`
+      }%`;
+}
+/** What their own prices would have left, and in the same breath how little of that a later one leaves: never the first half alone. */
+export function atTheirsWords({ atTheirs }: Pick<Answer, 'atTheirs'>, money: Amount): string {
+  const { least, most, bearsBps } = atTheirs;
+  const [mine, ends] = [
+    `your ${dollars(money)} would have become`,
+    dollars(least) === dollars(most) ? dollars(least) : `${dollars(least)} to ${dollars(most)}`,
+  ];
+  if (bearsBps !== null) {
+    const much = bearsBps < SCALE ? `less than ${fine(bearsBps)}` : fine(bearsBps);
+    return `At their exact prices ${mine} ${ends}. ${
+      bearsBps >= BEARS_MOST
+        ? `A part of that gain is left even if your prices, in and out, are ${much} worse on average.`
+        : `That gain is gone if your prices, in and out, are ${much} worse on average.`
+    }`;
+  }
+  return most < money
+    ? `Already a loss at their exact prices: ${mine} ${ends}. Being quicker wouldn’t have saved it.`
+    : `Even at their exact prices nobody can say whether it was a gain: ${mine} ${ends}.`;
+}
+/** Null: nothing was measured, or it moved by less than anybody could read. */
+export function laterWords({ later, atTheirs }: Pick<Answer, 'later' | 'atTheirs'>): string | null {
+  if (later === null) return null;
+  const { orders, fromMs, seconds: after, worseBps } = later;
+  const moved =
+    abs(worseBps) < SCALE
+      ? 'the same to a hundredth of a percent'
+      : `${worseBps > ZERO ? percentUp(worseBps) : fine(worseBps)} ${worseBps > ZERO ? 'worse' : 'better'} for you`;
+  const { bearsBps } = atTheirs;
+  const beside =
+    bearsBps === null || worseBps < SCALE
+      ? ''
+      : worseBps < bearsBps
+        ? ' That is less than the gain can bear.'
+        : ' That is more than the gain can bear.';
+  return `In their last ${many(orders, 'trade')}, since ${day(fromMs)}, the price ${after < 90 ? seconds(after) : `about ${many(Math.round(after / 60), 'minute')}`} later was ${moved} on average.${beside}`;
+}
+/** What stands against somebody is never cut to less. */
+const percentUp = (bps: Amount): string => fine(((bps + SCALE - 1n) / SCALE) * SCALE);
 export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): string[] {
   const { sum } = rests;
   const { follower, between, theyMade, starts, guessed, unsure } = got;
@@ -214,10 +272,12 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
   const days = Math.round((got.untilMs - got.fromMs) / DAY_MS);
   const out: string[] = [];
   // A gain on a handful of trades is no news. That there are so few is.
-  const isLuck = got.few && between.least > money;
+  /** The price of a moment decides it, and what is left of that is a bar of an hour. So what is known better comes first. */
+  const isOpen = between.least <= money && between.most >= money;
+  const isLuck = got.few && (between.least > money || (isOpen && got.atTheirs.least > money));
   const few = `That rests on only ${many(follower.closed, 'finished trade')}. It may just as well be luck.`;
   if (isLuck) out.push(`Too few trades to tell: ${many(follower.closed, 'finished trade')} may just as well be luck.`);
-  const start = `Following them with ${dollars(money)} for ${many(days, 'day')} would have left you`;
+  const start = `Following them ${sum.delayMs ? `${seconds(sum.delayMs / 1_000)} later` : 'at once'} with ${dollars(money)} for ${many(days, 'day')} would have left you`;
   // Where money is left at worst, only a single position can have been closed, and the markets where that can happen are no second reason.
   const isOneForced = follower.forcedAtMs === null && unsure.includes('forced') && between.least > ZERO;
   const why = unsure
@@ -226,6 +286,7 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
   // All of them stand in `unknown`. A sentence with six reasons in it is read by nobody.
   const because = `${why.slice(0, 2).join(', and because ')}${why.length > 2 ? `, and for ${many(why.length - 2, 'more reason')}` : ''}`;
   const ends = `${start} between ${dollars(between.least)} and ${dollars(between.most)} after costs`;
+  if (isOpen) out.push(atTheirsWords(got, money));
   if (got.verdict === 'unclear')
     out.push(
       unsure.length === 0
@@ -238,6 +299,9 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
     out.push(
       `${start} ${dollars(follower.left)} after costs, and between ${dollars(between.least)} and ${dollars(between.most)} by the worst and the best price each of your orders can have got${isGuess ? ' and by how much money stood behind their trades, which nobody knows for sure' : ''}.`,
     );
+  if (!isOpen) out.push(atTheirsWords(got, money));
+  const cost = laterWords(got);
+  if (cost !== null) out.push(cost);
   if (got.few && !isLuck) out.push(few);
   if (theyMade !== null)
     out.push(
@@ -408,19 +472,28 @@ export const isTold = ({ role, fills, worth }: AccountReading): boolean =>
   (role === 'account' || role === 'sub-account') && (fills.length > 0 || worth.length > 0);
 /** Whether the same person has other accounts there, so that what is seen here may be only one half of something. */
 export const hasOthers = ({ role, others }: AccountReading): boolean => role === 'sub-account' || others > 0;
+/** Where they do trade, for an address that is quiet. */
+const elsewhereIn = ({ elsewhere }: AccountReading): Pick<FollowAnswer, 'elsewhere'> =>
+  elsewhere.length > 0
+    ? { elsewhere: elsewhere.map(({ address, lastTradeAtMs }) => ({ address, lastTradeAt: new Date(lastTradeAtMs).toISOString() })) }
+    : {};
 const NOBODY = { 'trading key': 'trading_key', vault: 'vault' } as const;
 /** The answer about somebody of whom their trades and their money alone say that there is none. Null: there may be one. */
 export function settledAnswer(reading: AccountReading, terms: Terms, sum: SumTerms): FollowAnswer | null {
   if (!isTold(reading)) {
     const why = reading.role === 'trading key' || reading.role === 'vault' ? NOBODY[reading.role] : 'never_used';
-    return cannotAnswer(why, terms, sum);
+    return { ...cannotAnswer(why, terms, sum), ...elsewhereIn(reading) };
   }
   const { tape } = tapeOf(reading, [], new Map());
   const cannot = settledBy(tape, sum);
   if (cannot === null) return null;
   const fromMs = countedFrom(tape, sum);
   const cut = cutOff({ fromMs, cannot }, sum);
-  return { ...cannotAnswer(cannot, terms, { fromMs, untilMs: sum.untilMs }), unknown: [...NEVER_KNOWN, ...(cut ? [cut] : [])] };
+  return {
+    ...cannotAnswer(cannot, terms, { fromMs, untilMs: sum.untilMs }),
+    ...elsewhereIn(reading),
+    unknown: [...NEVER_KNOWN, ...(cut ? [cut] : [])],
+  };
 }
 
 const share = ({ dollars, ofDollars }: LeftOut): string => percent(ofDollars === ZERO ? ZERO : (dollars * SCALE) / ofDollars);
@@ -538,6 +611,8 @@ function unknown(got: Answer, { reading, sum, gapsUnknown }: Rests): FollowAnswe
 
 /** What the sum calls otherwise than the answer. */
 const SAID = { other_accounts: 'sub_accounts', left_out: 'markets_left_out' } as const satisfies Partial<Record<Unsure, string>>;
+/** Toward less for a gain, and toward worse for a price. Both only in the eighteenth digit. */
+const partOf = (bps: Amount): string => formatAmount(bps / 10_000n);
 const told = (value: Amount | null): string | null => (value === null ? null : formatAmount(value));
 
 /** The answer as it leaves the service. The sum decides, and here nothing is worked out but the first step and the words. */
@@ -561,6 +636,17 @@ export function answerOf(got: Answer, rests: Rests): FollowAnswer {
     money: terms.money,
     left: formatAmount(follower.left),
     between: { least: formatAmount(between.least), most: formatAmount(between.most) },
+    atTheirs: {
+      least: formatAmount(got.atTheirs.least),
+      most: formatAmount(got.atTheirs.most),
+      bears: got.atTheirs.bearsBps === null ? null : { worse: partOf(got.atTheirs.bearsBps), more: got.atTheirs.bearsBps >= BEARS_MOST },
+    },
+    later: got.later && {
+      orders: got.later.orders,
+      from: new Date(got.later.fromMs).toISOString(),
+      seconds: got.later.seconds,
+      worse: partOf(got.later.worseBps),
+    },
     trader,
     inBitcoin: told(instead(got.untilMs)),
     steps,

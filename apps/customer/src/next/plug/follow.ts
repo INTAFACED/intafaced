@@ -31,6 +31,7 @@ export type FollowCannot =
   | 'no_prices'
   | 'no_funding'
   | 'too_few_followed'
+  | 'not_here'
   | 'too_many_markets'
   | 'source_wrong';
 /** Why nobody is told for sure that it would have been a gain. */
@@ -65,6 +66,8 @@ export interface FollowAnswer {
    */
   readonly verdict: 'more' | 'less' | 'unclear' | 'cannot';
   readonly cannot: FollowCannot | null;
+  /** Accounts of the same person from which they do trade, where this address is quiet. */
+  readonly elsewhere: readonly { readonly address: string; readonly lastTradeAt: Time }[];
   /** Never beside `more`. */
   readonly unsure: readonly FollowUnsure[];
   /** The whole answer in the service's own sentences. */
@@ -72,6 +75,13 @@ export interface FollowAnswer {
   readonly money: Dec;
   /** What would be left. Null: nobody can say. */
   readonly between: FollowRange | null;
+  /**
+   * The same at the trader's own prices, which nobody gets: never shown without `bears`, the part by which each price may be worse until the gain is gone.
+   * `more`: it bears that and more. Null there: at the lower end it is no gain. Null: an older answer.
+   */
+  readonly atTheirs: (FollowRange & { readonly bears: { readonly worse: Dec; readonly more: boolean } | null }) | null;
+  /** Measured on their newest trades: by what part the price was worse so many seconds later, on average. Below zero: better. Null: too few to say. */
+  readonly later: { readonly orders: number; readonly from: Time; readonly seconds: number; readonly worse: Dec } | null;
   readonly trader: FollowTrader;
   readonly inBitcoin: Dec | null;
   /** From `began` down to what is left. */
@@ -153,7 +163,12 @@ export interface FollowRow {
   readonly askedAt: Time;
   readonly state: 'reading' | 'ready' | 'failed';
   readonly percent: number;
-  readonly short: { readonly verdict: FollowAnswer['verdict']; readonly between: FollowRange | null; readonly few: boolean } | null;
+  readonly short: {
+    readonly verdict: FollowAnswer['verdict'];
+    readonly between: FollowRange | null;
+    readonly cannot: FollowCannot | null;
+    readonly few: boolean;
+  } | null;
 }
 /** A refusal in words for a person. `door`: signing in comes first. */
 export interface FollowNo {

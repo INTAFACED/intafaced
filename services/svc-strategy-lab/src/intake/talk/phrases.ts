@@ -7,18 +7,25 @@ import { asWritten } from './plain-text.js';
 
 /** What stops the reading. The words are the person's, as the reader sees them. */
 export class Unclear extends Error {
+  /** The words are all that follows, and not only what is meant. */
+  readonly goesOn: boolean;
+  /** What a reading that goes on all the same makes of it, said to the person. Without one, no such reading may be offered. */
+  readonly guess: string | null;
   constructor(
     readonly words: string,
     why: string,
-    /** The words are all that follows, and not only what is meant. */
-    readonly goesOn = false,
+    { goesOn = false, guess = null }: { readonly goesOn?: boolean; readonly guess?: string | null } = {},
   ) {
     super(why);
+    this.goesOn = goesOn;
+    this.guess = guess;
   }
 }
 
 /** The words are known, and what they say cannot be meant so. Then nobody else's reading of them counts either. */
 export class Doubt extends Unclear {}
+/** A doubt that the words alone show, wherever the reading stops. It says best what is missing, so a person sees this reason. */
+export class Asked extends Doubt {}
 
 /** For whom a condition is worked out: "crosses the 50 EMA" is upwards for whoever buys, and downwards for whoever then sells. */
 export interface Asking {
@@ -158,7 +165,7 @@ function usualIn(s: string): Usual {
     const all = [
       ...s.matchAll(
         new RegExp(
-          `${what}(?: bands?| line| oscillator)?(?: (?:lower|upper|middle|basis|mid)(?: band)?)?${gap}${Array.from({ length: how }, () => N).join(' ?[,/] ?')}`,
+          `${what}(?: bands?| line| oscillator)?(?: (?:lower|upper|middle|basis|mid)(?: band)?)?${gap}${Array.from({ length: how }, () => N).join(' ?[,/] ?')}(?![\\d.]| ?%)`,
           'g',
         ),
       ),
@@ -171,7 +178,10 @@ function usualIn(s: string): Usual {
   };
   const [n = '20', wide = '2'] = found('bollinger', 2) ?? [];
   const [fast = '12', slow = '26', signal = '9'] = found('macd', 3) ?? [];
-  const three = found('stochastic', 3) ?? found('stochastic', 2) ?? found('stochastic', 1) ?? [];
+  // "Exit at stochastic 80" is where it stands, and "the stochastic 14 is below 20" how long it looks back.
+  const isLength =
+    /stochastic(?: oscillator| indicator)? ?(?:\( ?\d+ ?\)|\d+ (?:is|was|goes|crosses|closes|drops|falls|rises|gets|below|above|under|over|[<>]|%? ?[kd]\b|line))/;
+  const three = found('stochastic', 3) ?? found('stochastic', 2) ?? (isLength.test(s) ? found('stochastic', 1) : null) ?? [];
   return {
     bollinger: [n, wide],
     macd: [fast, slow, signal],
@@ -182,6 +192,13 @@ function usualIn(s: string): Usual {
 /** Reads phrases from left to right. A phrase takes all its words or none of them. */
 const GREEN = line.above(line.CLOSE, line.price('open'));
 const RED = line.below(line.CLOSE, line.price('open'));
+/** An average, a band or the VWAP: it has a highest and a lowest of its own. The price's own highest and lowest are no such line. */
+const isLineOfPrice = (e: Expr): boolean => {
+  const said = JSON.stringify(e);
+  return /"fn":"(?!highest|lowest)|vwap/.test(said) && !/"fn":"(?:highest|lowest)"/.test(said);
+};
+/** How a line gets to its highest or lowest. */
+const TO = '(?:drops|falls|sinks|dips|slides|rises|climbs|jumps|goes|gets) (?:back )?to';
 const isExtremeOf = ({ left, right }: Compared): boolean =>
   left.is !== 'price' &&
   'fn' in right.e &&
@@ -270,7 +287,7 @@ export class Phrases {
     return got;
   }
   fail(why: string): never {
-    throw new Unclear(asWritten(this.rest.split(' ').slice(0, 24).join(' ')), why, true);
+    throw new Unclear(asWritten(this.rest.split(' ').slice(0, 24).join(' ')), why, { goesOn: true });
   }
   note(why: string): void {
     if (!this.notes.includes(why)) this.notes.push(why);
@@ -2099,28 +2116,42 @@ export class Phrases {
     });
   }
   /** "200 MA long and short": over it one way, and under it the other. */
-  /** "RSI is at its lowest in 20 candles", "volume is the highest of the last 10 candles", "band width at a 50 candle low". */
+  /**
+   * "RSI is at its lowest in 20 candles", "volume is the highest of the last 10 candles", "band width at a 50 candle low", "the 20 EMA is at
+   * its highest in 50 candles".
+   */
   private ownExtreme(): Cond | null {
     return this.attempt(() => {
+      const spoken = this.last?.left ?? null;
       // "When RSI is the lowest in 50 candles, ... when it is the highest in 50 candles" is the RSI both times.
-      const before = this.last !== null && isExtremeOf(this.last) ? this.last.left : null;
-      const v = this.value() ?? (before !== null && this.has('it (?=is |at |hits |makes |reaches )') ? before : null);
-      if (v === null || v.is === 'price' || 'num' in v.e) return null;
+      const before = this.last !== null && isExtremeOf(this.last) ? spoken : null;
+      const v =
+        this.value() ??
+        (before !== null && this.has('it(?= (?:is|at|hits|makes|reaches|drops|falls|rises|climbs) )') ? before : null) ??
+        // "RSI is below 30 and at its lowest in 20 candles".
+        (this.sees('(?:is )?at (?:its|the) (?:highest|lowest)') ? spoken : null);
+      if (v === null || 'num' in v.e) return null;
+      const isLine = v.is === 'price' && isLineOfPrice(v.e);
+      if (v.is === 'price' && !(isLine && this.sees(`(?:is|hits|makes|reaches|sets|${TO})`))) return null;
       const got =
         this.take(
-          '(?:(?:is|at|hits|makes|reaches|near|on|a|an|the|its|new|fresh) )*<n> (candle|minute|hour|day|week|month) (high|low)(?= (?:[.,;:|)]|and|then|buy|sell|go|long|short|enter|with|stop|while|when))',
+          `(?:(?:is|at|hits|makes|reaches|sets|near|on|a|an|the|its|new|fresh|${TO}) )*<n> (candle|minute|hour|day|week|month) (high|low)(?= (?:[.,;:|)]|and|then|buy|sell|go|long|short|enter|with|stop|while|when))`,
         ) ??
         this.take(
-          '(?:(?:is|at|hits|makes|reaches|the|its) )*(highest|lowest)(?: (?:level|value|reading|point|it has been))? (?:of|in|over|for|within) (?:the )?(?:last |past |previous )?<n> (candle|minute|hour|day|week|month)',
+          `(?:(?:is|at|hits|makes|reaches|sets|the|its|${TO}) )*(highest|lowest)(?: (?:level|value|reading|point|it has been))? (?:of|in|over|for|within|since) (?:the )?(?:last |past |previous )?(?:<n>|a) (candle|minute|hour|day|week|month)`,
         );
       if (got === null) return null;
       if (/\bnear\b/.test(need(got[0]))) return this.fail('"near" names no distance. Say "at its lowest of the last 50 candles"');
       const isFirst = /^\d/.test(need(got[1]));
-      const [n, unit, which] = isFirst ? [need(got[1]), need(got[2]), need(got[3])] : [need(got[2]), need(got[3]), need(got[1])];
+      const [n, unit, which] = isFirst ? [need(got[1]), need(got[2]), need(got[3])] : [got[2] || '1', need(got[3]), need(got[1])];
       const isHigh = which.startsWith('high');
-      const all = line.over(isHigh ? 'highest' : 'lowest', v.e, this.length(n, unit));
-      // "... sell when it is above 55" speaks of the RSI again.
-      this.last = { left: v, right: { e: all, is: v.is }, up: isHigh, crosses: false };
+      const length = this.length(n, unit);
+      if (length === '1') return this.fail('one candle is always at its own lowest and highest. Say of how many candles');
+      const all = line.over(isHigh ? 'highest' : 'lowest', v.e, length);
+      // "... sell when it is above 55" speaks of the RSI again, and "price is above it" of the line.
+      this.last = isLine
+        ? { left: PRICE, right: v, up: isHigh, crosses: false }
+        : { left: v, right: { e: all, is: v.is }, up: isHigh, crosses: false };
       return { is: 'so', e: { op: isHigh ? '>=' : '<=', a: v.e, b: all } };
     });
   }
@@ -2703,6 +2734,8 @@ export class Phrases {
     if (no !== null && no.is === 'compared') return { is: 'not', of: { is: 'compared', c: { ...no.c, crosses: false } } };
     const from = this.at;
     const ways: readonly (() => Cond | null)[] = [
+      // First, because the first of two that read as far is taken: the others know only the price's highest and lowest.
+      () => this.ownExtreme(),
       () => this.between(),
       () => this.reached(),
       () => this.trendLine(),
@@ -2719,7 +2752,6 @@ export class Phrases {
       () => this.touched(),
       () => this.touchedAs(),
       () => this.flips(),
-      () => this.ownExtreme(),
       () => this.turnsFrom(),
       () => this.broken(),
       () => this.sloped(),

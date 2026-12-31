@@ -88,13 +88,16 @@ const lacks = (holds: string, allows: string, needs: string): Said | null =>
       ? { stuck: { is: 'permission', has: allows, needs }, words: null }
       : null;
 
+/** What is in the way of it beside an old price. Only where that is nothing does the next price bring it back. */
+function besidesPrice(p: PlanView, v: WalletView | null): Said | null {
+  const rest = ofPlanNote({ ...p, note: p.note?.replace(OLD, '') || null }, v);
+  return rest.stuck || rest.words ? rest : null;
+}
 export function ofPlanNote(p: PlanView, v: WalletView | null): Said {
   if (p.state === 'settling' && p.kind === 'repeat') return { words: LAST_TRADED };
   if (p.note !== null && OLD.test(p.note)) {
-    const rest = ofPlanNote({ ...p, note: p.note.replace(OLD, '') || null }, v);
-    // Only where nothing else is in its way does the next price bring it back.
-    if (!rest.stuck && !rest.words)
-      return { stuck: { is: 'other' }, words: `${TOO_OLD} It works again by itself as soon as a new price comes.` };
+    const rest = besidesPrice(p, v);
+    if (!rest) return { stuck: { is: 'other' }, words: `${TOO_OLD} It works again by itself as soon as a new price comes.` };
     return { stuck: { is: 'other' }, ...rest, words: `${TOO_OLD} A new price alone doesn’t change that. ${rest.words ?? ''}`.trimEnd() };
   }
   const known = p.note === null ? undefined : PLAN.find(([begins]) => begins.test(p.note!));
@@ -170,20 +173,29 @@ export function notesOf(desk: DeskView, v: WalletView): string[] {
   const waits = v.plans.filter((p) => p.kind === 'stop' && p.state === 'active'),
     // The prices are the market's. So if one stop has none to go by, no other one for the same two coins has.
     none = waits.filter((p) => p.note !== null && OLD.test(p.note)),
-    old = waits.filter((p) => none.some((x) => same(x.sellToken, p.sellToken) && same(x.buyToken, p.buyToken))).length,
+    old = waits.filter((p) => none.some((x) => same(x.sellToken, p.sellToken) && same(x.buyToken, p.buyToken))),
+    // Of those, the ones that a new price is enough for. Whoever also lacks money or permission may not read that it ends by itself.
+    back = old.filter((p) => !besidesPrice(p, v)).length,
     one = waits.length === 1,
-    // They can go by the same price, and then one sentence is enough for all of them.
-    again = [...new Set(waits.flatMap((p) => (p.note === null ? [] : [between(p.note)])).flatMap((x) => (x ? [x] : [])))];
+    who = (n: number): string => (n < waits.length ? `${n} of your ${waits.length} stops` : one ? 'Your stop' : 'Your stops'),
+    // They can go by the same price, and then one sentence is enough for all of them. One that lacks something else isn't among them.
+    again = waits.map((p) => (p.note === null ? null : between(p.note))).filter((when) => when !== null);
   return [
-    ...(old
+    ...(old.length
       ? [
-          `${old < waits.length ? `${old} of your ${waits.length} stops` : one ? 'Your stop' : 'Your stops'} can’t sell right now: the price to go by is too old. That ends by itself as soon as a new one comes.`,
+          `${who(old.length)} can’t sell right now: the price to go by is too old. ${
+            back === old.length
+              ? 'That ends by itself as soon as a new one comes.'
+              : back
+                ? `A new price brings back only ${back} of them. Open each one to see what else is in its way.`
+                : `A new price alone doesn’t change that. Open ${old.length === 1 ? 'it' : 'each one'} to see what else is in its way.`
+          }`,
         ]
       : []),
-    ...again.map(
-      (when) =>
-        `${one ? 'Your stop works' : 'Your stops work'} again. ${when} there was no price new enough to go by, and nothing could be sold.`,
-    ),
+    ...[...new Set(again)].map((when) => {
+      const n = again.filter((x) => x === when).length;
+      return `${who(n)} ${n === 1 ? 'works' : 'work'} again. ${when} there was no price new enough to go by, and ${n === 1 ? 'it' : 'they'} could not sell.`;
+    }),
     ...v.notes.flatMap((note) => {
       const [, amount, symbol, tx] = sold.exec(note) ?? [];
       if (amount)

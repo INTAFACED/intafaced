@@ -4,7 +4,7 @@ import type { Look } from './schemas.js';
  * Three looks as the service answers them, for the screen and its pictures. The traders are made up, and so are their addresses and prices.
  * - `holder`: the trader gained, and whoever followed gained much less.
  * - `scalper`: the trader gained, and whoever followed lost.
- * - `machine`: nobody can say.
+ * - `machine`: nobody can follow them.
  * Written by `services/svc-follow/scripts/write-examples.ts`, and held to the service by its test.
  */
 export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> = {
@@ -32,7 +32,9 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
       cannot: null,
       unsure: [],
       says: [
-        'Following them with $1,000 for 90 days would have left you $1,109.29 after costs, and between $1,026.29 and $1,255.42 by the worst and the best price each of your orders can have got.',
+        'Following them 10 seconds later with $1,000 for 90 days would have left you $1,109.29 after costs, and between $1,026.29 and $1,255.42 by the worst and the best price each of your orders can have got.',
+        'At their exact prices your $1,000 would have become $1,107. That gain is gone if your prices, in and out, are 0.09% worse on average.',
+        'In their last 30 trades, since 13 Dec 2026, the price about 2 minutes later was 0.02% better for you on average.',
         'They themselves made 16.1%, which is $161.88 on your money.',
         'The same money in Bitcoin, bought once and left alone, would have become $1,287.19.',
         'What took the most on the way to you: the exchange’s fee, $36.11.',
@@ -45,6 +47,20 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
       between: {
         least: '1026.29056935723199904',
         most: '1255.420632530623589059',
+      },
+      atTheirs: {
+        least: '1107.005317066517750918',
+        most: '1107.005317066517750918',
+        bears: {
+          worse: '0.000982075995677204',
+          more: false,
+        },
+      },
+      later: {
+        orders: 30,
+        from: '2026-12-13T09:38:13.378Z',
+        seconds: 116,
+        worse: '-0.000251508438855049',
       },
       trader: {
         made: '0.161882060662878763',
@@ -797,7 +813,9 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
       cannot: null,
       unsure: [],
       says: [
-        'Following them with $1,000 for 90 days would have left you $824.85 after costs, and between $629.74 and $985.94 by the worst and the best price each of your orders can have got.',
+        'Following them 10 seconds later with $1,000 for 90 days would have left you $824.85 after costs, and between $629.74 and $985.94 by the worst and the best price each of your orders can have got.',
+        'Already a loss at their exact prices: your $1,000 would have become $827.95. Being quicker wouldn’t have saved it.',
+        'In their last 23 trades, since 27 Dec 2026, the price 29 seconds later was 0.02% worse for you on average.',
         'They themselves made 16%, which is $160.95 on your money.',
         'The same money in Bitcoin, bought once and left alone, would have become $1,287.19.',
         'What took the most on the way to you: the exchange’s fee, $149.99.',
@@ -809,6 +827,17 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
       between: {
         least: '629.744423063053286787',
         most: '985.943592371498310986',
+      },
+      atTheirs: {
+        least: '827.952728755608977286',
+        most: '827.952728755608977286',
+        bears: null,
+      },
+      later: {
+        orders: 23,
+        from: '2026-12-27T00:06:37.517Z',
+        seconds: 29,
+        worse: '0.000184148717607593',
       },
       trader: {
         made: '0.160951227740714465',
@@ -1571,8 +1600,8 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
       cannot: 'too_little_known',
       unsure: [],
       says: [
-        'Nobody can say what following them would have left you.',
-        'They trade so often that the exchange no longer tells of enough of it. Less than two weeks is left, and that says nothing.',
+        'You can’t follow them.',
+        'They trade so often that your orders would always come too late. The exchange itself keeps less than two weeks of what they did.',
       ],
       money: '1000',
       left: null,

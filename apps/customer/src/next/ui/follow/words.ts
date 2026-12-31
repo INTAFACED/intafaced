@@ -67,8 +67,60 @@ export const daysOf = ({ from, until }: Pick<FollowAnswer, 'from' | 'until'>): n
 // ---------------------------------------------------------------- the answer
 
 /** A gain on a handful of trades is no news. That there are so few is, and it comes first. */
-export const isLuck = ({ few, money, between }: Pick<FollowAnswer, 'few' | 'money' | 'between'>): boolean =>
-  few && between !== null && cmp(between.least, money) > 0;
+export const isLuck = ({
+  few,
+  money,
+  between,
+  atTheirs,
+}: Pick<FollowAnswer, 'few' | 'money' | 'between'> & Partial<Pick<FollowAnswer, 'atTheirs'>>): boolean =>
+  few && between !== null && cmp((isOpen({ money, between }) && atTheirs ? atTheirs : between).least, money) > 0;
+/** It ends below their money and above it: the prices of a few seconds decide it, and the trader's own prices are known better. */
+const isOpen = ({ money, between }: Pick<FollowAnswer, 'money' | 'between'>): boolean =>
+  between !== null && cmp(between.least, money) <= 0 && cmp(between.most, money) >= 0;
+/** A part as percent, to the hundredth. `up`: against whoever hopes. */
+const fine = (part: Dec, up = false): string => {
+  const cut = round(mul(abs(part), '100', up ? 'ceil' : 'floor'), 2, up ? 'ceil' : 'floor');
+  return isZero(cut) ? 'less than 0.01%' : `${cut}%`;
+};
+/**
+ * What their own prices would have left, and in the same breath how little of it a later one leaves. Nobody gets those prices, so the first half never
+ * stands without the second, and both have one size. Null: an older answer.
+ */
+export function atTheirsOf({ atTheirs: a, money }: Pick<FollowAnswer, 'atTheirs' | 'money'>): {
+  readonly begins: string;
+  readonly lit: string;
+  readonly ends: string;
+} | null {
+  if (!a) return null;
+  const mine = `your ${dollars(money)} would have become`,
+    lit = rangeWords(a);
+  if (a.bears)
+    return {
+      begins: `At their exact prices ${mine}`,
+      lit,
+      ends: a.bears.more
+        ? `Some of that gain is left even if your prices, in and out, are ${fine(a.bears.worse)} worse on average.`
+        : `That gain is gone if your prices, in and out, are ${fine(a.bears.worse)} worse on average.`,
+    };
+  return cmp(a.most, money) < 0
+    ? { begins: `Already a loss at their exact prices: ${mine}`, lit, ends: 'Being quicker wouldn’t have saved it.' }
+    : { begins: `At their exact prices ${mine}`, lit, ends: 'Not even that says whether it was a gain.' };
+}
+/** The same in one line, for wherever it isn't the head. */
+export const atTheirsWords = (a: FollowAnswer): string => {
+  const said = atTheirsOf(a);
+  return said ? `${said.begins} ${said.lit}. ${said.ends}` : '';
+};
+/** Which side of it they would be on: measured on this trader's newest trades, and never guessed. */
+export function laterWords({ later: l, atTheirs }: Pick<FollowAnswer, 'later' | 'atTheirs'>): string {
+  if (!l) return '';
+  const way = sign(l.worse),
+    after = l.seconds < 90 ? many(l.seconds, 'second') : `about ${many(Math.round(l.seconds / 60), 'minute')}`,
+    bears = atTheirs?.bears;
+  return `In their last ${many(l.orders, 'trade')}, since ${shortDay(l.from)}, the price ${after} later was ${way ? `${fine(l.worse, way > 0)} ${way > 0 ? 'worse' : 'better'} for you` : 'the same'} on average.${
+    bears && way > 0 ? ` That is ${cmp(l.worse, bears.worse) < 0 ? 'less' : 'more'} than the gain can bear.` : ''
+  }`;
+}
 /** Green only where the service says that everything a gain rests on is known. A loss is told as one. */
 export const toneFor = (a: Pick<FollowAnswer, 'few' | 'verdict'>): '' | 'up' | 'down' =>
   a.verdict === 'more' && !a.few ? 'up' : a.verdict === 'less' ? 'down' : '';
@@ -80,16 +132,24 @@ export const toneIn = (a: Pick<FollowAnswer, 'few' | 'verdict'>, made: Dec, gain
   return tone === 'up' && !(gain && isGreen(a)) ? '' : tone;
 };
 
+/** Whoever trades like a machine, or only where nobody can follow: that is an answer, and not a missing one. */
+const isNotToBeFollowed = (cannot: FollowCannot | null): boolean => cannot === 'too_little_known' || cannot === 'not_here';
 /** The first line in three pieces, so that both ends in it can be lit: "Your $1,000 would have become", "$1,014.03 to $1,067.26". */
 export function headOf(a: FollowAnswer): {
   readonly begins: string;
   readonly lit: string;
   readonly tone: '' | 'up' | 'down';
   readonly ends: string;
+  /** The second half of it is as large as the first. */
+  readonly isWhole?: true;
 } {
+  if (isNotToBeFollowed(a.cannot)) return { begins: '', lit: 'You can’t follow them', tone: '', ends: '.' };
+  if (a.elsewhere.length > 0) return { begins: '', lit: 'They trade from another account', tone: '', ends: '.' };
   if (a.verdict === 'cannot' || !a.between)
     return { begins: '', lit: 'Nobody can say', tone: '', ends: 'what following them would have left you.' };
   if (isLuck(a)) return { begins: '', lit: 'Too few trades to tell', tone: '', ends: '' };
+  const theirs = isOpen(a) ? atTheirsOf(a) : null;
+  if (theirs) return { ...theirs, tone: '', isWhole: true };
   return {
     begins: `Your ${dollars(a.money)} would have become`,
     lit: rangeWords(a.between),
@@ -246,6 +306,13 @@ export function reasonsOf(
   return { begins: down ? 'What you would have missed or paid' : 'What you would have been spared', all: pulls };
 }
 
+/** The address is quiet, and the exchange shows others beside it. What they are called there is the trader's own word, and isn't told. */
+export const elsewhereWords = ({ elsewhere }: Pick<FollowAnswer, 'elsewhere'>): readonly [why: string, next: string] => [
+  'From this address they made no trade in this time.',
+  elsewhere.length > 1
+    ? 'The exchange says these belong to the same person, and they trade from there:'
+    : 'The exchange says this one belongs to the same person, and they trade from there:',
+];
 const CANNOT: Readonly<Record<FollowCannot, readonly [why: string, next: string]>> = {
   never_used: [
     'Nobody has ever traded with this address on Hyperliquid.',
@@ -262,8 +329,8 @@ const CANNOT: Readonly<Record<FollowCannot, readonly [why: string, next: string]
     'You would be following somebody whose risk nobody can see.',
   ],
   too_little_known: [
-    'They trade so often that the exchange no longer tells of enough of it. Less than two weeks is left, and that says nothing.',
-    'It looks like a machine. Nobody can copy that many trades in time.',
+    'They trade so often, like a machine, that your orders would always come too late.',
+    'What came of it nobody can say either: the exchange keeps only their newest trades, less than two weeks of them.',
   ],
   missing_trades: [
     'Too many of their trades are missing from what the exchange still tells.',
@@ -275,9 +342,13 @@ const CANNOT: Readonly<Record<FollowCannot, readonly [why: string, next: string]
   ],
   no_funding: ['What holding their positions cost isn’t known for too much of that time.', 'Fewer days may be known in full.'],
   no_prices: ['For too many of their trades the prices of that moment are gone.', 'Fewer days may still have their prices.'],
+  not_here: [
+    'They trade on markets that can’t be traded here, so no order of yours could have followed them.',
+    'Somebody who trades the coins that are listed here can be followed.',
+  ],
   too_few_followed: [
-    'None of their trades could have been copied with this much money.',
-    'Their trades are too small for it, or on markets that nobody can follow. More money may change that.',
+    'None of their trades could have been copied: too small for this much money, or part of a position they were in before you came.',
+    'More money may change that, or joining the trades they have open.',
   ],
   too_many_markets: [
     'They trade on more markets than can be read. Without all of them the answer would be wrong.',
@@ -581,6 +652,8 @@ export const rowTerms = ({ money, days, delaySeconds: s, atStart, size: large, s
 export function rowWords(r: FollowRow): { readonly says: string; readonly tone: '' | 'up' | 'down' } {
   if (r.state === 'reading') return { says: r.percent ? `${r.percent}%` : 'Waiting', tone: '' };
   if (r.state === 'failed') return { says: 'Not read', tone: '' };
+  if (isNotToBeFollowed(r.short?.cannot ?? null)) return { says: 'Can’t be followed', tone: '' };
+  if (r.short?.cannot === 'no_trades') return { says: 'No trades', tone: '' };
   if (!r.short?.between) return { says: 'Nobody can say', tone: '' };
   if (isLuck({ ...r.short, money: r.terms.money })) return { says: 'Too few trades', tone: '' };
   return { says: rangeWords(r.short.between), tone: toneFor(r.short) };

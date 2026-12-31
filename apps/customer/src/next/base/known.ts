@@ -26,7 +26,7 @@ function seenPair(seen: WeakMap<object, WeakSet<object>>, a: object, b: object):
   return false;
 }
 
-function sameValue(a: unknown, b: unknown, seen?: WeakMap<object, WeakSet<object>>): boolean {
+export function sameValue(a: unknown, b: unknown, seen?: WeakMap<object, WeakSet<object>>): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return false;
   const pairs = seen ?? new WeakMap<object, WeakSet<object>>();

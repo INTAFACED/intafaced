@@ -256,6 +256,18 @@
     margin: 0;
   }
 }
+:is(.glass, .ph) .fo-else {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--w2);
+  & li + li {
+    margin-top: 6px;
+  }
+  & .fo-try {
+    margin: 0 8px 0 0;
+  }
+}
 :is(.glass, .ph) .fo-try {
   margin-left: 10px;
   color: var(--w1);
@@ -1230,7 +1242,8 @@
       font-size: 25px;
       line-height: 31px;
     }
-    & h2 b {
+    /* The amount has a line of its own, unless the sentence goes on after it. */
+    & h2:not(.fo-whole) b {
       display: block;
     }
     &.cannot h2 b,

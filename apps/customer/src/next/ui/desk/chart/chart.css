@@ -61,9 +61,6 @@
   & .picked{position:absolute;top:3px;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:2px;padding:2px 4px;background:var(--glass);border:1px solid var(--edge);border-radius:var(--corner);box-shadow:var(--shadow)}
   & .note{position:absolute;z-index:5;height:26px;width:200px;padding:0 9px;font-size:var(--body);color:var(--fg);background:var(--glass);border:1px solid var(--edge);border-radius:var(--corner);outline:none}
   & .plot .markKeys{position:absolute;left:0;top:0}
-  & .replay{position:absolute;left:50%;bottom:38px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:9px;padding:5px 6px 5px 12px;white-space:nowrap;background:var(--glass);border:1px solid var(--edge);border-radius:var(--corner);box-shadow:var(--shadow);font-size:var(--sm)}
-  & .replay b{font-size:var(--body);min-width:58px;text-align:right}
-  & .replay input[type=range]{width:120px;height:14px;accent-color:var(--accent)}
 }
 .summit {
   & .atPointer:has(.pointActions){pointer-events:auto;cursor:default}

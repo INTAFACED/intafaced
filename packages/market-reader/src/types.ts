@@ -73,11 +73,15 @@ export interface MarketReaderEvents {
  * the account somebody just copied, which they see arrive, `owed` is a full hour's funding, which is worked out exactly however late it is
  * read, so it takes a small share of each minute and nobody waits behind it, `replay` is a ten-minute public lookup on its own budget behind everything live,
  * `follow` is months of a trader's past for somebody who asks what following them would have left, a small share of each minute behind all of
- * those, `ahead` is a ten-minute lookup that nobody asked for yet, and `later` is everything else nobody waits for.
+ * those, `lines` is the half hours of every market that lists and scans are made of, which have to be there soon after each start, `ahead` is a
+ * ten-minute lookup that nobody asked for yet, and `later` is everything else nobody waits for.
  */
-export type ReadTurn = 'first' | 'person' | 'past' | 'owed' | 'replay' | 'follow' | 'ahead' | 'later';
+export type ReadTurn = 'first' | 'person' | 'past' | 'owed' | 'replay' | 'follow' | 'lines' | 'ahead' | 'later';
 /** A ten-minute lookup, whether somebody waits for it or not: it reads its own few hours, and leaves the charts people look at alone. */
 export const isLookup = (turn: ReadTurn): boolean => turn === 'replay' || turn === 'ahead';
+
+/** Nobody looks at it now: it keeps its place in the line, and doesn't count as a chart somebody opened. */
+export const isUnseen = (turn: ReadTurn): boolean => turn === 'lines' || turn === 'later';
 
 export interface KeptChart {
   readonly coin: string;

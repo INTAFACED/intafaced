@@ -1045,7 +1045,7 @@ describe('before anybody signs', () => {
             b.token === WETH ? { ...b, account: '0.5', free: '0.5', home: 'free' as const, allowedFromAccount } : b,
           ),
         }),
-      press = async (view: WalletView, { named = [stop.id], placed = true, may = 10n ** 18n, silent = false } = {}) => {
+      press = async (view: WalletView, { named = [stop.id], placed = true, may = 10n ** 18n, silent = false, deaf = false } = {}) => {
         const b = view.balances.find((x) => x.token === WETH)!,
           calls = [
             homeCall({ epoch, wallet: ME as Address, account: ACCOUNT }),
@@ -1061,6 +1061,7 @@ describe('before anybody signs', () => {
           step = { label: 'TEST home', to: desk.contracts.accounts, data: throughAccount(calls), value: '0', onlyIf: null };
         const s = stand({
           view,
+          deaf,
           ofAccount: may,
           placed: silent ? null : placed ? [stop.id] : [],
           answer: (c) => (c.path.endsWith('/withdrawal') ? { ok: true, data: { steps: [step] } } : null),
@@ -1079,6 +1080,9 @@ describe('before anybody signs', () => {
     // Nobody was told that it ends, or nobody can say.
     expect(await press(ended, { placed: false, named: [] })).toMatchObject({ said: { refused: 'next.order_old' }, sent: 0 });
     expect(await press(ended, { silent: true })).toMatchObject({ said: { refused: 'next.unread' }, sent: 0 });
+    // On a phone that never sent anything on this network nobody answers before the wallet has gone there. Then it says the same as everywhere.
+    expect(await press(ended, { placed: false, deaf: true })).toEqual({ said: { ok: true }, sent: 1 });
+    expect(await press(ended, { deaf: true })).toMatchObject({ said: { refused: 'next.stop_first' }, sent: 0 });
     // Once its own time is over it can't trade, whatever the account still agrees to.
     clock.mockReturnValue((stop.endsAt + 1) * 1000);
     expect(await press(ended)).toEqual({ said: { ok: true }, sent: 1 });
@@ -2765,6 +2769,30 @@ describe('what is said of it', () => {
     expect(poor.stuck).toMatchObject({ is: 'money', has: '0' });
     expect(poor.words).toContain('sells nothing');
     expect(poor.words).not.toContain('by itself');
+    // Catches: "That ends by itself" above the list, over stops that lack money or permission too (#20878). Only the own page of each was right.
+    const above = (more: Partial<WalletView['balances'][number]>, ...sells: { sellPerPart?: string; note?: string }[]) =>
+      known(
+        stand({
+          view: {
+            ...running,
+            plans: running.plans.flatMap((p) =>
+              p.kind === 'stop' ? sells.map((x, i) => ({ ...p, note: old.said, id: `0x${String(i + 1).repeat(64)}`, ...x })) : [],
+            ),
+            balances: running.balances.map((b) => ({ ...b, ...more })),
+          },
+        }).it.now.read(),
+      ).notes![0]!;
+    expect(old.notes[0]).toContain('ends by itself');
+    expect(above({}, {}, {})).toContain('ends by itself');
+    for (const none of [{ wallet: '0' }, { allowedForPlans: '0' }])
+      for (const stops of [[{}], [{}, {}]]) {
+        expect(above(none, ...stops)).toContain('A new price alone doesn’t change that');
+        expect(above(none, ...stops)).not.toContain('by itself');
+      }
+    expect(short.notes[0]).not.toContain('by itself');
+    const some = above({ wallet: '1', allowedForPlans: '5' }, { sellPerPart: '1' }, { sellPerPart: '4' });
+    expect(some).toMatch(/^Your stops can’t sell right now.*brings back only 1 of them/);
+    expect(some).not.toContain('by itself');
     const again = of(
       'This stop works again. From 2026-12-30 09:12 UTC to 2026-12-30 11:03 UTC there was no price new enough to go by, so it could not sell.',
     );
@@ -2774,6 +2802,10 @@ describe('what is said of it', () => {
     for (const text of [again.stop.words, again.notes[0]])
       for (const when of ['2026-12-30T09:12Z', '2026-12-30T11:03Z']) expect(text).toContain(minute(when));
     expect(again.notes).toHaveLength(1);
+    // One that lacks something else says only that, and isn't among those that work again.
+    expect(above({}, { note: again.said! }, { note: 'The wallet holds only 0 WETH now, so the next part cannot trade.' })).toMatch(
+      /^1 of your 2 stops works again/,
+    );
     // Over midnight both days are said, within one day only once.
     expect(again.stop.words!.match(/30 Dec|Dec 30/g)).toHaveLength(1);
     expect(of(null)).toMatchObject({ notes: [], stop: { words: null } });
