@@ -1,13 +1,5 @@
 const m = await home('phone'); const p = m.page;
-await p.getByRole('button', { name: 'Go on' }).click().catch(()=>{});
-await p.getByRole('button', { name: /^Your ideas/ }).first().click(); await p.waitForTimeout(4000);
+await p.goto('https://app.local-test.invalid/lab'); await p.waitForTimeout(5000);
 let s = await p.locator('body').innerText();
-const list = s.slice(s.indexOf('What traded by itself'), s.indexOf('What traded by itself')+260);
 await m.snap('lab-frozen');
-await p.getByRole('button', { name: /You froze your account/ }).first().click(); await p.waitForTimeout(3000);
-s = await p.locator('body').innerText();
-const run = s.slice(0,500);
-await p.getByRole('button', { name: 'Bring its $500.00 back' }).click(); await p.waitForTimeout(6000);
-s = await p.locator('body').innerText();
-await m.snap('brought-back-frozen');
-return p.url()+'\n'+list+'\n===\n'+run+'\n===\n'+(s.match(/[^\n]*(back with|It is over|frozen)[^\n]*/gi)||[]).join(' | ');
+return p.url()+'\n'+s.slice(0,900)+'\n'+JSON.stringify(await p.locator('button:visible').allInnerTexts()).slice(0,500);
