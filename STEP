@@ -1,4 +1,5 @@
-await page.getByRole('button', { name: /^Pay somebody/ }).first().click();
-await page.waitForTimeout(8000);
-await t.snap('payroom2');
-return new URL(page.url()).pathname + ' :: ' + (await page.locator('.py-shop-pane').allInnerTexts()).join(' / ');
+await t.go('/home');
+await page.getByText('Everything you can do').first().click();
+await page.waitForTimeout(4000);
+await t.snap('more');
+return (await page.locator('body').innerText()).slice(-3500);
