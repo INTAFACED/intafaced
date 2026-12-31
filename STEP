@@ -1,0 +1,30 @@
+const {person,tool,until,cents}=await import(process.cwd()+'/tooling/life/world.mjs');
+if(t.owner)throw Error('Already set up');
+const p=t.owner=person(t,'buyer');
+await page.goto(kit.PUBLIC+'/money');
+await until('person',async()=>p.id,{seconds:25});
+if((await tool('/set',{owner:p.id,custody:'off'})).status!==200)throw Error('Spending unavailable');
+await until('Spending opens',async()=>(await tool('/standing',{owner:p.id,open:true})).status===200,{seconds:35});
+const grant=await tool('/fund',{owner:p.id,fundId:'life:first',assetId:'USDC',amount:'101'});
+print('Test grant',grant.status,'directory',(await p.read('bankPay.home')).directory.length);
+t.orders=async()=>p.read('bankPay.orders');
+t.books=async(label,free,beside)=>{
+ const s=(await tool('/standing',{owner:p.id})).body;
+ print(label,s.free,s.beside);
+ if(cents(s.free)!==BigInt(free)*10000n||cents(s.beside)!==BigInt(beside)*10000n)throw Error('Check balances');
+};
+t.openBill=async p=>{
+ await p.goto('/money');await p.waitForTimeout(3600);
+ const button=p.locator('.pd-start:visible').first();
+ if(!await button.count()){
+   print('first page:',(await p.locator('body').innerText()).replace(/0x[0-9a-f]+/ig,'wallet').slice(-420));
+   const back=p.getByRole('button',{name:'Back',exact:true}).first();
+   if(await back.count())await back.click();
+ }
+ await button.click({timeout:6000});
+ const plan=p.locator('.pd-plan:visible').first();await plan.waitFor({timeout:14000});
+ const form=plan.locator('details').filter({hasText:'Set aside a bill'}).first();
+ if(!await form.evaluate(e=>e.open))await form.locator('summary').click();
+ await form.getByLabel('Recipient name').waitFor({timeout:16000});return {plan,form};
+};
+await t.books('FUNDED',10100,0);
