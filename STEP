@@ -1,7 +1,1 @@
-const { p, q, o, fig, seen } = globalThis;
-globalThis.buy = async (code, before, button) => { seen.length = 0; await p.goto(o + '/my/get-paid/buy-' + code); await kit.wait(4500); if (before) { await p.getByRole('button', { name: before, exact: true }).click(); await kit.wait(400); }
-const el = p.getByRole('button', { name: button }).first(); const bb = await el.boundingBox(); await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down();
-const t0 = Date.now(); let last = ''; let up = false; while (Date.now() - t0 < 22000) { if (!up && Date.now() - t0 > 2600) { await p.mouse.up(); up = true; } const f = await fig(); if (f !== last) { print(((Date.now() - t0) / 1000).toFixed(1), f); last = f; } await kit.wait(150); }
-print('ANSWERS', JSON.stringify(seen.map(([a, f, h]) => [((a - t0) / 1000).toFixed(1), f, h]))); print((await p.locator('body').innerText()).slice(60, 420)); };
-await globalThis.buy(globalThis.big, null, /^Hold to/);
-await globalThis.buy(globalThis.month, '3 months', 'Hold to join');
+const { p, o } = globalThis; const ph = await home('phone'); const q = ph.page ?? ph; print('W', q.viewportSize?.()?.width); print((await q.locator('body').innerText()).slice(0, 100));
