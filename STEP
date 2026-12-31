@@ -1,7 +1,0 @@
-const p2=b.page; await p2.getByRole('button',{name:'Ask to join'}).click(); await kit.wait(4000);
-print('CHAT',await kit.pressable(p2));
-const bk=p2.getByRole('button',{name:'Back',exact:true}); if(await bk.count()) await bk.click(); await kit.wait(4000);
-print('IN',await p2.locator('body').innerText().then(s=>s.slice(60,700)));
-await p2.getByRole('button',{name:'Stop',exact:true}).click(); await kit.wait(600); print('ASK',await p2.locator('body').innerText().then(s=>s.slice(60,700)));
-await p2.getByRole('button',{name:'Stop it',exact:true}).click(); await kit.wait(9000); print('STOPPED',await p2.locator('body').innerText().then(s=>s.slice(60,800))); await b.snap('stopped');
-await t.go('/my/get-paid'); await kit.wait(2500); print('SELLER',await page.locator('body').innerText().then(s=>s.slice(60,2500))); await page.setViewportSize({width:1710,height:980}); await t.snap('seller-after');
