@@ -1,6 +1,7 @@
 const p = globalThis.mine;
-print((await p.locator('.k-set').first().innerText()).slice(0,1500));
+await p.goto('https://app.local-test.invalid/uc/account?kept=protect'); await p.waitForTimeout(6000);
+const calls = globalThis.calls = []; p.on('request', (r) => { if (/protectedAccount\.(follow|followed|unfollow)/.test(r.url())) calls.push([r.method(), r.url(), r.postData(), Object.keys(r.headers()).join()]); });
 await p.locator('.k-list .y-row', { hasText: 'Everyday wallet' }).click(); await p.waitForTimeout(1500);
 print(await p.locator('.k-in').innerText());
 print(await p.locator('.k-in button').evaluateAll((all)=>all.map((x)=>x.textContent)));
-print(await p.evaluate(()=>Object.keys(localStorage)));
+print(await p.evaluate(()=>Object.keys(localStorage).filter((x)=>/key|protected/.test(x)).map((x)=>x.replace(/[0-9a-f-]{36}/,'<me>'))));
