@@ -347,8 +347,8 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     clientOrderKey: order.exits.length > 0 ? entryKeyOf(base) : base,
     builderFee: null,
   };
-  const together = order.exits.length > 0 ? sentTogether(intent, order.exits, { status, market }) : null;
-  if (order.exits.length > 0 && !together)
+  const together = !draft.spread && order.exits.length > 0 ? sentTogether(intent, order.exits, { status, market }) : null;
+  if (!draft.spread && order.exits.length > 0 && !together)
     return no(
       'next.stop_not_together',
       "The exchange can't take this order together with its stop right now, so it isn't sent without one.",
@@ -398,6 +398,10 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
   const Guard = stopCap(draft.side);
   const brings = (made: Preview): string => {
     const { stops, cover } = made;
+    // However the size was asked for: a stop that follows the price never reads like one that stays.
+    const trail = cover?.trail ?? draft.trail;
+    const from = trail ? 'from' : 'at';
+    const onward = trail ? ` ${trailWords(trail, draft.side, coin)}${order.rests ? ' It begins once the order fills.' : ''}` : '';
     if (draft.size.in === 'risk' && draft.size.atReach === false && lost) {
       const jump = made.stopReach;
       const more =
@@ -405,15 +409,14 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
           ? `If the price jumps past ${shown(stop!)}, you could lose more, about ${cents(jump.makes).replace('-', '')} ${market.quoteAsset} at ${shown(jump.price)}.`
           : `If the price jumps past ${shown(stop!)}, you could lose more.`;
       if (order.lossEntry && different)
-        return `${Guard} at ${shown(stop!)}. At current prices, this order would lose about ${near.replace('-', '')} ${market.quoteAsset} including fees. You could lose more if you enter at the limit or the price jumps past your ${guard}.`;
-      return `${Guard} at ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. ${more}`;
+        return `${Guard} ${from} ${shown(stop!)}. At current prices, this order would lose about ${near.replace('-', '')} ${market.quoteAsset} including fees. You could lose more if you enter at the limit or the price jumps past your ${guard}.${onward}`;
+      return `${Guard} ${from} ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. ${more}${onward}`;
     }
     if (draft.size.in === 'risk' && draft.size.atReach && lost)
-      return `${Guard} at ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. If the price jumps past your ${guard}, you can lose more than ${shown(draft.size.amount)} ${market.quoteAsset}.`;
+      return `${Guard} ${from} ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. If the price jumps past your ${guard}, you can lose more than ${shown(draft.size.amount)} ${market.quoteAsset}.${onward}`;
     if (cover?.trail)
-      return `The added ${shown(cover.adds)} ${coin} gets an ${guard} of its own from ${shown(stop!)}${costs(made)}. ${trailWords(cover.trail, draft.side, coin)}${order.rests ? ' It begins once the order fills.' : ''}`;
-    if (draft.trail)
-      return `${Guard} from ${shown(stop!)}${costs(made)}. ${trailWords(draft.trail, draft.side, coin)}${order.rests ? ' It begins once the order fills.' : ''}`;
+      return `The added ${shown(cover.adds)} ${coin} gets an ${guard} of its own from ${shown(stop!)}${costs(made)}.${onward}`;
+    if (draft.trail) return `${Guard} from ${shown(stop!)}${costs(made)}.${onward}`;
     if (!cover || !stops) return `${Guard} at ${shown(stop!)}${costs(made)}.`;
     const both = { closes: dec(stops.covers) ?? ZERO, of: dec(stops.of) ?? ZERO };
     return `The added ${shown(cover.adds)} ${coin} gets your ${guard} at ${shown(stop!)} too${costs(made)}. ${coverWords(both, coin, order.rests, 'it fills', draft.side)}${cover.still ? ` ${stillWords(guard)}` : ''}`;
@@ -423,7 +426,11 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     words: [
       ...before,
       entry,
-      spread ? '' : stop ? brings(made) : bareWords(made, coin, order.rests, market.quoteAsset, draft.side),
+      stop
+        ? (spread ? 'At full size, ' : '') + brings(made)
+        : spread
+          ? ''
+          : bareWords(made, coin, order.rests, market.quoteAsset, draft.side),
       ...(made.cover?.why ? [made.cover.why] : []),
       ...targets,
       ...sharesSaid(made, order.side, market.quoteAsset),
@@ -613,7 +620,9 @@ function sayGone(all: readonly ExitChange[], side?: Side): string[] {
     const at = all.flatMap((one) =>
       one.kind === 'drop' && one.role === role && replaced(one, all) ? [shown(one.order.trigger!.price)] : [],
     );
-    const [name, are] = at.length > 1 ? [`${nameOf(role, side)}s`, 'are'] : [nameOf(role, side), 'is'];
+    // New ones for a part can stand at the same prices, so these have to be told apart.
+    const old = all.some((one) => one.kind === 'place' && one.role === role && one.size !== undefined) ? 'old ' : '';
+    const [name, are] = at.length > 1 ? [`${old}${nameOf(role, side)}s`, 'are'] : [old + nameOf(role, side), 'is'];
     return at.length === 0 ? [] : [`After that the ${name} at ${at.join(' and ')} ${are} cancelled.`];
   });
 }

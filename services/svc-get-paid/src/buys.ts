@@ -132,7 +132,7 @@ interface Asked {
 }
 export async function buySignedIn(app: App, { who, buyer }: { who: Who; buyer: Buyer }, asked: Pick<Asked, 'id' | 'code' | 'invite'>) {
   const me = await walletOf(app, who);
-  return buy(app, buyer, { ...asked, wallet: me.wallet, name: me.handle ?? 'Somebody' });
+  return buy(app, buyer, { ...asked, wallet: me.wallet, name: me.handle === null ? 'Somebody' : `@${me.handle}` });
 }
 /** Makes the purchase and says what to sign. Nobody has paid anything yet, and nobody is told of it. */
 export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purchase: Purchase; toSign: ToSign[] }> {

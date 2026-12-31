@@ -358,10 +358,9 @@ export function usePlan(m: Market, seat: Seat = '') {
   const theirStop = pos?.side === side ? coverage(pos) : null;
   // Where the stop there is for a part, a new part gets one only from somebody who says so: here, or in the review, which offers it.
   const protect =
-    !spread &&
-    (byLoss ||
-      (protected0 ??
-        (m.kind === 'perp' && !theirStop?.status.startsWith('Partial') && (p.replayAt === undefined || !pos || !!theirStop?.all))));
+    byLoss ||
+    (protected0 ??
+      (m.kind === 'perp' && !theirStop?.status.startsWith('Partial') && (p.replayAt === undefined || !pos || !!theirStop?.all)));
   const oldStop = theirStop?.status === 'After liquidation' ? null : (theirStop?.trigger ?? (theirStop?.all ? pos?.stop?.trigger : null));
   // It may lie before the price this order waits for, or between the orders of a ladder, where it would fire before all of them filled.
   const nextStop = stopFor(oldStop, side, (kind === 'limit' || when != null) && reference && valid(reference) ? reference : null);
@@ -374,7 +373,7 @@ export function usePlan(m: Market, seat: Seat = '') {
         ? stopPrice(m, reference, side)
         : '');
   // Several orders have no one entry for a stop to follow from. A distance typed before the exchange stopped offering it stays typed and isn't sent.
-  const offersTrail = trails && m.kind === 'perp' && !ladder,
+  const offersTrail = !spread && trails && m.kind === 'perp' && !ladder,
     theirTrail = stop === null && !byLoss && theirStop && theirStop.status !== 'After liquidation' ? pos?.stop?.trail : null,
     trail = protect && offersTrail ? ((trail0 === undefined ? theirTrail : trail0) ?? null) : null,
     trailFrom = trail && kind === 'limit' && starts && mark && cmp(starts, mark) < 0 === (side === 'long') ? starts : mark,
@@ -583,7 +582,7 @@ export function usePlan(m: Market, seat: Seat = '') {
                                         (was, one, i) => was ?? stepProblem(`Target ${i + 1}`, one.at),
                                         null,
                                       )
-                                    : targetEnabled
+                                    : !spread && targetEnabled
                                       ? stepProblem('Target', targetValue)
                                       : null))
                                 : null));
@@ -823,6 +822,11 @@ export function usePlan(m: Market, seat: Seat = '') {
     protect,
     protectTo,
     stopValue: trailAt ?? stopValue,
+    /** The same stop for an order at another price: one that was typed or stands on the trade stays, and only the proposed one moves along. */
+    stopAt: (at: Dec): Dec => {
+      const from = startsAt(side, at, quote);
+      return stop ?? stopFor(oldStop, side, at) ?? (byLoss ? stopValue : stopPrice(m, from, side));
+    },
     stopTo,
     trail,
     trailBy,

@@ -4,6 +4,7 @@ import type { Address } from 'viem';
 import type { App } from './app.js';
 import { sees } from './app.js';
 import { transact, type Db } from './db.js';
+import { toAmount } from './money.js';
 import type { Head } from './network.js';
 
 const LONGEST_MS = 8_000;
@@ -40,8 +41,9 @@ async function heldBy(db: Db, wallet: Address, { before, after }: { before: bigi
   return BigInt(row?.units ?? '0');
 }
 class TooLittle extends Refusal {
-  constructor() {
-    super('get_paid.not_enough', 'There isn’t enough in this wallet for it.');
+  /** Only what it takes. What a wallet has left is nobody's to read who merely names it. */
+  constructor(units: bigint) {
+    super('get_paid.not_enough', `It takes $${toAmount(units)} now, and this wallet has less.`);
   }
 }
 /**
@@ -63,7 +65,7 @@ export async function withMoney<T>(
     transact(app.sql, async (tx) => {
       await oneAtATime(tx, `wallet:${wallet}`);
       return work(tx, async (units) => {
-        if (units > 0n && has - (await heldBy(tx, wallet, { before: seenNow(app).time, after: block })) < units) throw new TooLittle();
+        if (units > 0n && has - (await heldBy(tx, wallet, { before: seenNow(app).time, after: block })) < units) throw new TooLittle(units);
       });
     });
   try {

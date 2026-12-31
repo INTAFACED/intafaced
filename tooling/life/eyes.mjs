@@ -1,4 +1,5 @@
 // What the app tells the person, beside what whoever keeps the money says. It reads the page as a person does: by its words.
+import { unexplained } from './adds.mjs';
 import { cents, said, until, wait } from './world.mjs';
 import { text } from './steps.mjs';
 
@@ -17,6 +18,7 @@ export async function moneySays(p) {
   const dollars = amount(body, 'Your wallet Only you have the key \\$[\\d,.]+ Dollars') ?? 0n;
   const at = body.indexOf('Your wallet Only you have the key');
   return {
+    words: body.slice(Math.max(0, body.indexOf('Everything you have')), Math.max(0, body.indexOf('Everything you have')) + 900),
     // Its own words, for whoever has to find out why no amount stands there.
     row: at < 0 ? 'no wallet on the page' : body.slice(at, at + 160),
     all: amount(body, 'Everything you have'),
@@ -29,19 +31,17 @@ export async function moneySays(p) {
   };
 }
 
-/** Money as it stands there now, in its own words. */
-export const moneyWords = async (p) => {
-  const body = await text(p.t.page.locator('body'));
-  return body.slice(Math.max(0, body.indexOf('Everything you have')), body.indexOf('Everything you have') + 900);
-};
-
-/** Waits until the app shows what is there, and says what it doesn't: a list of words, empty when all of it is right. */
-export async function appKnows(p, s, { seconds = 12 } = {}) {
+/**
+ * Waits until the app shows what is there, and says what it doesn't: `wrong` is empty when all of it is right. `words` is the page as it stood while it was
+ * wrong, and `beside` what the caller read at that moment: a page that rights itself later no longer tells why.
+ */
+export async function appKnows(p, s, { seconds = 12, ask = async () => null } = {}) {
   const { parts } = s;
   const free = parts['Spending, free'];
   const own = parts.trading + parts.wallet + parts.savings + parts['on its way'] + free + parts['Spending, set aside'];
   const dust = parts.trading < 1_000_000n;
-  let wrong = ['nothing could be read'];
+  let wrong = ['nothing could be read'],
+    words = '';
   const right = async () => {
     const a = await moneySays(p);
     const tells = [
@@ -57,14 +57,40 @@ export async function appKnows(p, s, { seconds = 12 } = {}) {
     wrong = tells
       .filter(([, app, is]) => !near(app, is))
       .map(([what, app, is]) => `${what}: the app says ${app === null ? 'nothing' : said(app)}, there is ${said(is)}`);
+    words = a.words;
     return !wrong.length;
   };
-  if (await until('the app shows what is there', right, { seconds, every: 1500 }).catch(() => false)) return [];
-  const first = wrong;
+  if (await until('the app shows what is there', right, { seconds, every: 1500 }).catch(() => false)) return { wrong: [] };
+  const first = { wrong, words, beside: await ask().catch((e) => e.message) };
   // A wrong amount that rights itself is another fault than one that stays.
   const from = Date.now();
   const later = await until('the app shows it later', right, { seconds: 60, every: 1500 }).catch(() => false);
-  return [...first, later ? `right after ${Math.round(seconds + (Date.now() - from) / 1000)} s` : `still so after ${seconds + 60} s`];
+  const ended = later ? `right after ${Math.round(seconds + (Date.now() - from) / 1000)} s` : `still so after ${seconds + 60} s`;
+  return { ...first, wrong: [...first.wrong, ended] };
+}
+
+/** What Activity's list doesn't explain of Spending, asked until it does. `there` is false in a version without the list, `wrong` is null when every cent is in it. */
+export async function listKnows(p, ask) {
+  // A version without the list needn't be waited for.
+  const there = await p.read('spending.list').then(
+    () => true,
+    (e) => e.status !== 404,
+  );
+  if (!there) return { there, wrong: null };
+  let wrong = 'the list was never read';
+  const right = async () => {
+    const { rows, more } = await p.read('spending.list');
+    const { free, aside } = unexplained(rows, await ask(), p.id);
+    const lines = rows.map((r) => `${r.kind} ${r.name ?? ''} ${r.stage} ${r.cents}, gone ${r.gone}, waits ${r.waits}`).join(', ');
+    wrong = more
+      ? 'it has more than one page'
+      : `${said(free)} of what isn’t free and ${said(aside)} of what is set aside stand in no line of the list, or in two. The list: ${lines || 'empty'}`;
+    return !more && free === 0n && aside === 0n;
+  };
+  return until('the list explains what is in Spending', right, { seconds: 12, every: 1500 }).then(
+    () => ({ there, wrong: null }),
+    () => ({ there, wrong }),
+  );
 }
 
 /** Every line of Activity, and which of these payments stands there not at all or more than once. */
