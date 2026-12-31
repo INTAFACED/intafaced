@@ -35,11 +35,18 @@ it('two at once: each has its own, and both can be paid', async () => {
   const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
   const ids = [await asks(ada, '250')];
   await stop.here;
+  // Whoever looks at a third one reads how much of the wallet and of what is coming isn't for them.
+  expect(await w.see(ada)).toMatchObject({ free: '0', spokenFor: '250' });
   ids.push(await asks(ada, '250'));
+  expect(await w.see(ada)).toMatchObject({ spokenFor: '500' });
   stop.goOn();
   for (const id of ids) expect(await became(ada, id)).toMatchObject({ state: 'there' });
+  expect(await w.see(ada)).toMatchObject({ free: '500', spokenFor: '500' });
   expect(await w.has(ada)).toBe(usd(500));
-  expect([await w.pay(ada, '250'), await w.pay(ada, '250')]).toEqual([true, true]);
+  expect(await w.pay(ada, '250')).toBe(true);
+  await w.look(ada, 'the first one to be paid', (seen) => seen.spokenFor === '250');
+  expect(await w.pay(ada, '250')).toBe(true);
+  await w.look(ada, 'both to be paid', (seen) => seen.spokenFor === '0');
 });
 it('two at once, and only one of them can be paid: the second is told so', async () => {
   const ben = await w.saver(350, '0');
