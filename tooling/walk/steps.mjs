@@ -5,7 +5,11 @@ import path from 'node:path';
 import { bookLine, fail, go, here, PUBLIC, settlePage, squash, units, venueBook, venueMoney, vis, wait, why } from './kit.mjs';
 
 const recorded = (file) => import(path.join(process.cwd(), 'apps/customer/tests/real-app', file));
-const there = (one, what) => one.waitFor({ timeout: 10_000 }).catch(() => fail(`${what} is not there to press`));
+/** `here.patience`: a busy machine that other people use too says how long a button may take to come. */
+const there = (one, what) =>
+  one
+    .waitFor({ timeout: here.patience ?? 10_000 })
+    .catch((e) => fail(`${what} ${/strict mode/.test(e) ? 'stands there more than once, so none was pressed' : 'is not there to press'}`));
 const HOLD_MS = 1200;
 
 export function everyday(t, user) {
@@ -56,6 +60,14 @@ export function everyday(t, user) {
     if (target) {
       await press(button(form, '+ Target'));
       await box('Target price').fill(String(target));
+    }
+    // In a browser that has not traded yet the form asks for that once, and for our fee, where Review will stand.
+    const ask = form.getByRole('button', { name: /^(Allow trading|Agree to the fee)/ }).first();
+    const busy = form.getByText(/^(Waiting for|Allowing|Agreeing to) /).first();
+    const end = performance.now() + (here.patience ?? 10_000);
+    for (let clear = 0; clear < 2 && performance.now() < end; await wait(300)) {
+      if (await vis(ask)) await press(ask).catch(() => {});
+      clear = (await vis(ask)) || (await vis(busy)) ? 0 : clear + 1;
     }
     return confirmed(front, front.theTrade(page), send, `${side} ${worth ?? 'the suggested size'} of ${coin}`);
   }
