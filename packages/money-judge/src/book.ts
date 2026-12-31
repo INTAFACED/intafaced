@@ -365,9 +365,28 @@ export class Book {
     this.wards.set(who, ward);
     return ward;
   }
+  /** Of svc-money. */
+  power = (): { readonly on: boolean; readonly starts: number } => ({ on: true, starts: 0 });
+  /** Signed while whoever keeps the promises was away, and when that one had started how often. */
+  private readonly unasked = new Map<Deal, number>();
+  /** One of the services hands this to the network now. By then somebody has to have said yes to it. */
+  asked(deal: Deal): void {
+    const starts = this.unasked.get(deal);
+    this.must(
+      '3 free',
+      starts === undefined || starts !== this.power().starts,
+      () => `${deal.name} was sent, and whoever keeps the promises has been away since it was signed`,
+    );
+  }
   /** The signatures for these are about to go in. Gives back those that nobody has agreed to yet. */
   presses(deals: readonly Deal[]): readonly Deal[] {
     const fresh = deals.filter((d) => !d.yes);
+    if (this.asksFirst.size > 0) {
+      const { on, starts } = this.power();
+      for (const d of fresh)
+        if (on) this.unasked.delete(d);
+        else if (!d.signed || d.no !== null) this.unasked.set(d, starts);
+    }
     // What was refused is over, and whoever presses then begins anew.
     for (const d of fresh)
       if (d.pressed === null || d.no !== null) d.pressed = { from: Date.now(), limit: lowest(this.wardOf(d.who).days) };

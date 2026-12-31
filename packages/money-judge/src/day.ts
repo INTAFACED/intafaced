@@ -67,7 +67,19 @@ export async function playDay(options: DayOptions): Promise<Day> {
   await people.listen();
   const folder = mkdtempSync(join(tmpdir(), 'money-judge-'));
   const services = new Map<string, string>();
-  const town: Town = { seed, dice, world, usdc, book, people, services, folder, rounds: () => rounds() };
+  const town: Town = {
+    seed,
+    dice,
+    world,
+    usdc,
+    book,
+    people,
+    services,
+    folder,
+    power: (service) => power(service),
+    rounds: () => rounds(),
+  };
+  book.power = (): { on: boolean; starts: number } => power('svc-money');
 
   const kind = options.network === undefined || options.network === 'any' ? dice.one(['calm', 'ordinary'] as const) : options.network;
   const providers: Provider[] = [];
@@ -122,6 +134,10 @@ export async function playDay(options: DayOptions): Promise<Day> {
     for (const end = Date.now() + most; Date.now() < end; await sleep(4))
       if (stations.every((s, i) => !s.on || (heads[i] ?? 0) >= (from[i] ?? 0) + 2)) return true;
     return false;
+  };
+  const power = (service: string): { on: boolean; starts: number } => {
+    const own = stations.filter((s) => s.name.startsWith(`${service} `));
+    return { on: own.some((s) => s.on), starts: own.reduce((sum, s) => sum + s.starts, 0) };
   };
   /** Whoever asks another service is ready only once that one answers. */
   const starts = async (station: Station): Promise<void> => {

@@ -137,6 +137,7 @@ export class PeoplePay implements Part {
       () => `${deal.name} was due while everything of ${deal.who.key} was frozen, and went without a new yes`,
     );
     this.handed.add(deal);
+    this.book.asked(deal);
   }
   /** When the last answer to a signature for it came. What was asked before that can say how it was before. */
   private readonly answered = new Map<Deal, number>();
