@@ -109,16 +109,14 @@ export const withNumberBack =
     return isSome(waiting) && now() >= waitsUntil(waiting) ? `0x${waiting[0].nonce.toString(16)}` : said;
   };
 
-/** One at a time for a wallet on a network, in all tabs. A second one isn't left waiting: its passkey would be asked for long after its page gave up. */
-const running = new Map<string, string>();
-/** `what`: the very thing that is done. `taken` gets what is done instead, or null when that is in another tab. */
-async function alone<T>(key: string, what: string, work: () => Promise<T>, taken: (by: string | null) => Promise<T>): Promise<T> {
-  const by = running.get(key);
-  if (by !== undefined) return taken(by);
-  running.set(key, what);
+/** What is under way, by this key, in all tabs. A second one isn't left waiting: its passkey would be asked for long after its page gave up. */
+const running = new Set<string>();
+async function alone<T>(key: string, work: () => Promise<T>, taken: () => Promise<T>): Promise<T> {
+  if (running.has(key)) return taken();
+  running.add(key);
   try {
     if (typeof navigator === 'undefined' || !navigator.locks) return await work();
-    return await navigator.locks.request(key, { ifAvailable: true }, async (lock) => (lock ? await work() : await taken(null)));
+    return await navigator.locks.request(key, { ifAvailable: true }, async (lock) => (lock ? await work() : await taken()));
   } finally {
     running.delete(key);
   }
@@ -174,36 +172,42 @@ export async function sendAsOwner(
   asked: WalletTransaction,
 ): Promise<SendResult> {
   const { chainId, nonce, to, data } = asked;
-  const { door } = deps;
   // By the list the whole beta goes by, before anything is read and long before a passkey. Our service holds the same.
   if (!madeWalletSendsOn(chainId)) return NOT_THERE;
   const visit = visitNow();
-  const pressed = { id: crypto.randomUUID(), wallet: address, nonce, call: null };
-  const close: WalletDoor['close'] = (...one) => door.close(...one);
-  const value = quantity(asked.value);
-  const viem = await deps.viem().catch(() => null);
-  if (!viem) return nothingSent(close, { chainId, press: pressed, visit }, 'down');
-  if (!viem.isAddress(to, { strict: false }) || !isHex(data) || value === null || !Number.isSafeInteger(nonce) || nonce < 0)
-    return nothingSent(close, { chainId, press: pressed, visit }, 'refused');
-  const press = { ...pressed, call: callOf(viem, { chainId, to, value, data }) };
   const key = `if.embedded-wallet.send.${walletId}:${chainId}`;
-  const what = `${nonce}:${press.call}`;
+  const value = quantity(asked.value);
+  // The same payment again, in any tab, waits for nothing and says nothing of its own until the one before it has read its answer. So no page can hear
+  // that nothing was sent while the next press of it is on its way out.
   return alone(
-    key,
-    what,
-    () => sendAlone({ ...deps, loaded: viem }, { here: pageOf(key), press, visit, what }, { chainId, to, data, value }),
-    // What another tab sends in this moment may be this very one, and nothing that is under way is closed for a second click.
-    async (by) => (by === null || by === what ? LOST : nothingSent(close, { chainId, press, visit }, 'in_doubt')),
+    `${key}:${nonce}:${to.toLowerCase()}:${value}:${data.toLowerCase()}`,
+    async () => {
+      const pressed = { id: crypto.randomUUID(), wallet: address, nonce, call: null };
+      const nothing = (press: Press, failure: ClientFailure) =>
+        nothingSent((...one) => deps.door.close(...one), { chainId, press, visit }, failure);
+      const viem = await deps.viem().catch(() => null);
+      if (!viem) return nothing(pressed, 'down');
+      if (!viem.isAddress(to, { strict: false }) || !isHex(data) || value === null || !Number.isSafeInteger(nonce) || nonce < 0)
+        return nothing(pressed, 'refused');
+      const press = { ...pressed, call: callOf(viem, { chainId, to, value, data }) };
+      return alone(
+        key,
+        () => sendAlone({ ...deps, loaded: viem }, { here: pageOf(key), press, visit }, { chainId, to, data, value }),
+        () => nothing(press, 'in_doubt'),
+      );
+    },
+    async () => LOST,
   );
 }
 
 async function sendAlone(
   deps: OwnerSendDeps & { readonly loaded: Viem },
-  { here, press, visit, what }: { here: Here; press: Press & { call: string }; visit: number; what: string },
+  { here, press, visit }: { here: Here; press: Press & { call: string }; visit: number },
   { chainId, to, value, data }: { chainId: number; to: Hex; value: bigint; data: Hex },
 ): Promise<SendResult> {
   const { read, door, loaded: viem, wait = later, now = Date.now } = deps;
   const { nonce, call, wallet: address } = press;
+  const what = `${nonce}:${call}`;
   /** Whoever pressed isn't signed in any more, or signed in anew. Nothing is asked or told for them after that. */
   const left = (): boolean => visitNow() !== visit;
   const nothing = (failure: ClientFailure, waits?: WaitsFor) =>

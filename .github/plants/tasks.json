@@ -16,88 +16,12 @@
     "from": 10001
   },
   {
-    "id": "M1",
-    "from": 1,
+    "id": "none",
     "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "    const got = viem.parseTransaction(raw);",
-        "    if (raw) return raw;\n    const got = viem.parseTransaction(raw);"
-      ]
-    ],
     "env": {
       "SURVEY": "1"
-    }
-  },
-  {
-    "id": "M2",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      ["provider-client.ts", "(madeWalletSendsOn(chainId) ? null : NOT_THERE)", "null"],
-      ["owner-transaction.ts", "if (!madeWalletSendsOn(chainId))", "if (chainId < 0)"]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "M3",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      ["owner-transaction.ts", "if (needs === 0n) return nothing('chain');", ""],
-      ["owner-transaction.ts", "const most = MOST_FEE / gas;", "const most = 10n ** 30n;"]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "M4",
-    "from": 1,
-    "stories": 400,
-    "edits": [["leaving.ts", "  visits += 1;\n", ""]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "M5",
-    "from": 1,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "=> here.instead !== hash;", "=> here.instead === '-' + hash;"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "G1",
-    "from": 1,
-    "stories": 400,
-    "edits": [["nothing-sent.ts", "return said?.isOut === false &&", "return said?.isOut !== true &&"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "G2",
-    "from": 1,
-    "stories": 400,
-    "edits": [["nothing-sent.ts", "return said?.isOut === false &&", "return said !== null &&"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "G3",
-    "from": 1,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "(by === null || by === what ? LOST :", "(by === '' ? LOST :"]],
-    "env": {
-      "SURVEY": "1"
-    }
+    },
+    "from": 20001
   },
   {
     "id": "G4",
@@ -115,46 +39,10 @@
     }
   },
   {
-    "id": "G5",
+    "id": "N14",
     "from": 1,
     "stories": 400,
-    "edits": [["owner-transaction.ts", "const DEEP = 3n;", "const DEEP = 0n;"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "G6",
-    "from": 1,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "return (await isTaken()) ? {", "return used !== null ? {"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "F1",
-    "from": 1,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "const all = await open();", "const all = (await open())?.slice(0, 20) ?? null;"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "F2",
-    "from": 1,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "&& (await block()) === first && !left()", "&& !left()"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "F2b",
-    "from": 1,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "if (those.some(({ isIts, receipt }) => isIts && receipt !== null)) return false;", ""]],
+    "edits": [["owner-transaction.ts", "if (now() < waitsUntil(other)) return LOST;", ""]],
     "env": {
       "SURVEY": "1"
     }
@@ -164,174 +52,6 @@
     "from": 1,
     "stories": 400,
     "edits": [["owner-transaction.ts", "return (isOurs || (await isUsedUnder(FAR))) &&", "return"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "F3",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "  const nothing = (failure: ClientFailure, waits?: WaitsFor) =>\n",
-        "  const nothing = async (failure: ClientFailure, waits?: WaitsFor) => all && !all.some((one) => one.nonce === nonce && one.call === call) ? ({ ok: false, failure, nothingSent: true, ...(waits ? { waits } : {}) } as never) :\n"
-      ],
-      ["owner-transaction.ts", "  const all = await open();", "  all = await open();"],
-      [
-        "owner-transaction.ts",
-        "  // The used ones are read before what went in,",
-        "  let all: readonly Handed[] | null = null;\n  // The used ones are read before what went in,"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "F3b",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      ["nothing-sent.ts", "  if (visitNow() !== visit) return LOST;\n", "  if (visitNow() !== visit) return proven(failure, waits);\n"]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "F3c",
-    "from": 1,
-    "stories": 400,
-    "edits": [["nothing-sent.ts", "return said?.isOut === false && visitNow() === visit ?", "return said?.isOut === false ?"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "F5",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      ["provider-client.ts", "(madeWalletSendsOn(chainId) ? null : NOT_THERE)", "null"],
-      [
-        "owner-transaction.ts",
-        "if (!madeWalletSendsOn(chainId)) return NOT_THERE;",
-        "if (!madeWalletSendsOn(chainId)) return (await deps.door.handedIn(chainId, address, 0).catch(() => null)) ? NOT_THERE : LOST;"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "P4",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "await handedIn(chainId, String(params[0]), Number(used));",
-        "await handedIn(chainId, WALLETS.now, Number(used));"
-      ],
-      ["owner-transaction.ts", "/** Whether the person was told here", "const WALLETS = { now: '' };\n/** Whether the person was told here"]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N1",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      [
-        "nothing-sent.ts",
-        "  const said = await close(chainId, press).catch(() => null);",
-        "  const said = { isOut: false };\n  void close;"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N2",
-    "from": 1,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "door.close(...one)", "door.close(one[0], { ...one[1], call: '0x' })"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N3",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      ["owner-transaction.ts", "  if (!all) return nothing('down');", "  if (!all) void 0;"],
-      ["owner-transaction.ts", "const all = await open();", "const all = (await open()) ?? [];"]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N4",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "door.open(chainId, press, Math.min(nonce, Number(used)))",
-        "door.handedIn(chainId, address, Math.min(nonce, Number(used)))"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N5",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "const said = await door.handIn(chainId, press.id, raw).catch(() => ({ is: 'unknown' }) as const);",
-        "const heard = await door.handIn(chainId, press.id, raw).catch(() => ({ is: 'unknown' }) as const);\n      const said = heard.is === 'unknown' ? ({ is: 'no', failure: 'chain' } as const) : heard;"
-      ],
-      [
-        "owner-transaction.ts",
-        "return said.failure === 'fee_rose' ? 'fee_rose' : nothing(said.failure);",
-        "return { ok: false, failure: 'chain', nothingSent: true as never };"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N6",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "{ ok: false, failure: 'replaced', neverComes: true }",
-        "({ ok: false, failure: 'replaced', nothingSent: true } as never)"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N7",
-    "from": 1,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "if (is.one.call === call) return sent(is.one.hash);", "return sent(is.one.hash);"]],
     "env": {
       "SURVEY": "1"
     }
@@ -352,241 +72,21 @@
     }
   },
   {
-    "id": "N9",
-    "from": 1,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "|| !here.sure.has(one.hash)))", "|| false))"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N10",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      [
-        "provider-client.ts",
-        "(await signer().catch(() => null))?.sendTransaction(walletId, transaction, visit) ?? LOST",
-        "(await signer().catch(() => null))?.sendTransaction(walletId, transaction, visit) ?? (UNLOADED as never)"
-      ],
-      [
-        "provider-client.ts",
-        "(await client().catch(() => null))?.sendTransaction(walletId, transaction, visit) ?? LOST",
-        "(await client().catch(() => null))?.sendTransaction(walletId, transaction, visit) ?? (UNLOADED as never)"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N11",
-    "from": 1,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "by === null || by === what ?", "by === null ?"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N12",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      [
-        "test-provider-client.ts",
-        "    const left = (): boolean => visitNow() !== visit;",
-        "    const left = (): boolean => visitNow() < visit;"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N13",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "    left() ? undefined : read(method, params, chainId).catch(() => undefined);",
-        "    read(method, params, chainId).catch(() => undefined);"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N14",
-    "from": 1,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "if (now() < waitsUntil(other)) return LOST;", ""]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N15",
-    "from": 1,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "|| now() < waitsUntil(waits) ||", "||"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N16",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "  if (used === null || next === null) return nothing('down');",
-        "  if (next === null) return nothing('down');"
-      ],
-      [
-        "owner-transaction.ts",
-        "const used = await count('latest');\n  const next",
-        "const used = (await count('latest')) ?? 0n;\n  const next"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N17",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "  if (!raw) return nothing('not_as_shown');\n",
-        "  if (!raw) await door.handIn(chainId, press.id, String(answer.data)).catch(() => null);\n  if (!raw) return nothing('not_as_shown');\n"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N18",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "const dearer = (fee: bigint): bigint => (fee * 9n) / 8n + 1n;",
-        "const dearer = (fee: bigint): bigint => fee;"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N19",
-    "from": 1,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "isIts && receipt !== null)", "isIts && receipt)"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N20",
-    "from": 1,
-    "stories": 400,
-    "edits": [
-      ["owner-transaction.ts", "const held = new Set(handed.filter(isSure).map(({ nonce }) => nonce));", "const held = new Set<number>();"]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "M1",
-    "from": 10001,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "    const got = viem.parseTransaction(raw);",
-        "    if (raw) return raw;\n    const got = viem.parseTransaction(raw);"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "M2",
-    "from": 10001,
-    "stories": 400,
-    "edits": [
-      ["provider-client.ts", "(madeWalletSendsOn(chainId) ? null : NOT_THERE)", "null"],
-      ["owner-transaction.ts", "if (!madeWalletSendsOn(chainId))", "if (chainId < 0)"]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "M3",
-    "from": 10001,
-    "stories": 400,
-    "edits": [
-      ["owner-transaction.ts", "if (needs === 0n) return nothing('chain');", ""],
-      ["owner-transaction.ts", "const most = MOST_FEE / gas;", "const most = 10n ** 30n;"]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "M4",
-    "from": 10001,
-    "stories": 400,
-    "edits": [["leaving.ts", "  visits += 1;\n", ""]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "M5",
-    "from": 10001,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "=> here.instead !== hash;", "=> here.instead === '-' + hash;"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "G1",
-    "from": 10001,
-    "stories": 400,
-    "edits": [["nothing-sent.ts", "return said?.isOut === false &&", "return said?.isOut !== true &&"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "G2",
-    "from": 10001,
-    "stories": 400,
-    "edits": [["nothing-sent.ts", "return said?.isOut === false &&", "return said !== null &&"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
     "id": "G3",
-    "from": 10001,
+    "from": 1,
     "stories": 400,
     "edits": [["owner-transaction.ts", "(by === null || by === what ? LOST :", "(by === '' ? LOST :"]],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "F3b",
+    "from": 1,
+    "stories": 400,
+    "edits": [
+      ["nothing-sent.ts", "  if (visitNow() !== visit) return LOST;\n", "  if (visitNow() !== visit) return proven(failure, waits);\n"]
+    ],
     "env": {
       "SURVEY": "1"
     }
@@ -607,46 +107,10 @@
     }
   },
   {
-    "id": "G5",
+    "id": "N14",
     "from": 10001,
     "stories": 400,
-    "edits": [["owner-transaction.ts", "const DEEP = 3n;", "const DEEP = 0n;"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "G6",
-    "from": 10001,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "return (await isTaken()) ? {", "return used !== null ? {"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "F1",
-    "from": 10001,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "const all = await open();", "const all = (await open())?.slice(0, 20) ?? null;"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "F2",
-    "from": 10001,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "&& (await block()) === first && !left()", "&& !left()"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "F2b",
-    "from": 10001,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "if (those.some(({ isIts, receipt }) => isIts && receipt !== null)) return false;", ""]],
+    "edits": [["owner-transaction.ts", "if (now() < waitsUntil(other)) return LOST;", ""]],
     "env": {
       "SURVEY": "1"
     }
@@ -656,174 +120,6 @@
     "from": 10001,
     "stories": 400,
     "edits": [["owner-transaction.ts", "return (isOurs || (await isUsedUnder(FAR))) &&", "return"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "F3",
-    "from": 10001,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "  const nothing = (failure: ClientFailure, waits?: WaitsFor) =>\n",
-        "  const nothing = async (failure: ClientFailure, waits?: WaitsFor) => all && !all.some((one) => one.nonce === nonce && one.call === call) ? ({ ok: false, failure, nothingSent: true, ...(waits ? { waits } : {}) } as never) :\n"
-      ],
-      ["owner-transaction.ts", "  const all = await open();", "  all = await open();"],
-      [
-        "owner-transaction.ts",
-        "  // The used ones are read before what went in,",
-        "  let all: readonly Handed[] | null = null;\n  // The used ones are read before what went in,"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "F3b",
-    "from": 10001,
-    "stories": 400,
-    "edits": [
-      ["nothing-sent.ts", "  if (visitNow() !== visit) return LOST;\n", "  if (visitNow() !== visit) return proven(failure, waits);\n"]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "F3c",
-    "from": 10001,
-    "stories": 400,
-    "edits": [["nothing-sent.ts", "return said?.isOut === false && visitNow() === visit ?", "return said?.isOut === false ?"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "F5",
-    "from": 10001,
-    "stories": 400,
-    "edits": [
-      ["provider-client.ts", "(madeWalletSendsOn(chainId) ? null : NOT_THERE)", "null"],
-      [
-        "owner-transaction.ts",
-        "if (!madeWalletSendsOn(chainId)) return NOT_THERE;",
-        "if (!madeWalletSendsOn(chainId)) return (await deps.door.handedIn(chainId, address, 0).catch(() => null)) ? NOT_THERE : LOST;"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "P4",
-    "from": 10001,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "await handedIn(chainId, String(params[0]), Number(used));",
-        "await handedIn(chainId, WALLETS.now, Number(used));"
-      ],
-      ["owner-transaction.ts", "/** Whether the person was told here", "const WALLETS = { now: '' };\n/** Whether the person was told here"]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N1",
-    "from": 10001,
-    "stories": 400,
-    "edits": [
-      [
-        "nothing-sent.ts",
-        "  const said = await close(chainId, press).catch(() => null);",
-        "  const said = { isOut: false };\n  void close;"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N2",
-    "from": 10001,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "door.close(...one)", "door.close(one[0], { ...one[1], call: '0x' })"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N3",
-    "from": 10001,
-    "stories": 400,
-    "edits": [
-      ["owner-transaction.ts", "  if (!all) return nothing('down');", "  if (!all) void 0;"],
-      ["owner-transaction.ts", "const all = await open();", "const all = (await open()) ?? [];"]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N4",
-    "from": 10001,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "door.open(chainId, press, Math.min(nonce, Number(used)))",
-        "door.handedIn(chainId, address, Math.min(nonce, Number(used)))"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N5",
-    "from": 10001,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "const said = await door.handIn(chainId, press.id, raw).catch(() => ({ is: 'unknown' }) as const);",
-        "const heard = await door.handIn(chainId, press.id, raw).catch(() => ({ is: 'unknown' }) as const);\n      const said = heard.is === 'unknown' ? ({ is: 'no', failure: 'chain' } as const) : heard;"
-      ],
-      [
-        "owner-transaction.ts",
-        "return said.failure === 'fee_rose' ? 'fee_rose' : nothing(said.failure);",
-        "return { ok: false, failure: 'chain', nothingSent: true as never };"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N6",
-    "from": 10001,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "{ ok: false, failure: 'replaced', neverComes: true }",
-        "({ ok: false, failure: 'replaced', nothingSent: true } as never)"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N7",
-    "from": 10001,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "if (is.one.call === call) return sent(is.one.hash);", "return sent(is.one.hash);"]],
     "env": {
       "SURVEY": "1"
     }
@@ -844,17 +140,132 @@
     }
   },
   {
-    "id": "N9",
+    "id": "G3",
     "from": 10001,
     "stories": 400,
-    "edits": [["owner-transaction.ts", "|| !here.sure.has(one.hash)))", "|| false))"]],
+    "edits": [["owner-transaction.ts", "(by === null || by === what ? LOST :", "(by === '' ? LOST :"]],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "F3b",
+    "from": 10001,
+    "stories": 400,
+    "edits": [
+      ["nothing-sent.ts", "  if (visitNow() !== visit) return LOST;\n", "  if (visitNow() !== visit) return proven(failure, waits);\n"]
+    ],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "G4",
+    "from": 20001,
+    "stories": 400,
+    "edits": [
+      [
+        "owner-transaction.ts",
+        "  const sent = (hash: string): SendResult => {\n    if (left()) return LOST;\n",
+        "  const sent = (hash: string): SendResult => {\n"
+      ]
+    ],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "N14",
+    "from": 20001,
+    "stories": 400,
+    "edits": [["owner-transaction.ts", "if (now() < waitsUntil(other)) return LOST;", ""]],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "F2c",
+    "from": 20001,
+    "stories": 400,
+    "edits": [["owner-transaction.ts", "return (isOurs || (await isUsedUnder(FAR))) &&", "return"]],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "N8",
+    "from": 20001,
+    "stories": 400,
+    "edits": [
+      [
+        "owner-transaction.ts",
+        "  const kept = here.signed.get(what);",
+        "  const kept = null as unknown as ReturnType<typeof here.signed.get>;"
+      ]
+    ],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "G3",
+    "from": 20001,
+    "stories": 400,
+    "edits": [["owner-transaction.ts", "(by === null || by === what ? LOST :", "(by === '' ? LOST :"]],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "F3b",
+    "from": 20001,
+    "stories": 400,
+    "edits": [
+      ["nothing-sent.ts", "  if (visitNow() !== visit) return LOST;\n", "  if (visitNow() !== visit) return proven(failure, waits);\n"]
+    ],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "F1",
+    "from": 20001,
+    "stories": 400,
+    "edits": [["owner-transaction.ts", "const all = await open();", "const all = (await open())?.slice(0, 20) ?? null;"]],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "F2",
+    "from": 20001,
+    "stories": 400,
+    "edits": [["owner-transaction.ts", "&& (await block()) === first && !left()", "&& !left()"]],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "F2b",
+    "from": 20001,
+    "stories": 400,
+    "edits": [["owner-transaction.ts", "if (those.some(({ isIts, receipt }) => isIts && receipt !== null)) return false;", ""]],
+    "env": {
+      "SURVEY": "1"
+    }
+  },
+  {
+    "id": "N19",
+    "from": 20001,
+    "stories": 400,
+    "edits": [["owner-transaction.ts", "isIts && receipt !== null)", "isIts && receipt)"]],
     "env": {
       "SURVEY": "1"
     }
   },
   {
     "id": "N10",
-    "from": 10001,
+    "from": 20001,
     "stories": 400,
     "edits": [
       [
@@ -874,7 +285,7 @@
   },
   {
     "id": "N11",
-    "from": 10001,
+    "from": 20001,
     "stories": 400,
     "edits": [["owner-transaction.ts", "by === null || by === what ?", "by === null ?"]],
     "env": {
@@ -882,118 +293,12 @@
     }
   },
   {
-    "id": "N12",
-    "from": 10001,
+    "id": "M3",
+    "from": 20001,
     "stories": 400,
     "edits": [
-      [
-        "test-provider-client.ts",
-        "    const left = (): boolean => visitNow() !== visit;",
-        "    const left = (): boolean => visitNow() < visit;"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N13",
-    "from": 10001,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "    left() ? undefined : read(method, params, chainId).catch(() => undefined);",
-        "    read(method, params, chainId).catch(() => undefined);"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N14",
-    "from": 10001,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "if (now() < waitsUntil(other)) return LOST;", ""]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N15",
-    "from": 10001,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "|| now() < waitsUntil(waits) ||", "||"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N16",
-    "from": 10001,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "  if (used === null || next === null) return nothing('down');",
-        "  if (next === null) return nothing('down');"
-      ],
-      [
-        "owner-transaction.ts",
-        "const used = await count('latest');\n  const next",
-        "const used = (await count('latest')) ?? 0n;\n  const next"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N17",
-    "from": 10001,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "  if (!raw) return nothing('not_as_shown');\n",
-        "  if (!raw) await door.handIn(chainId, press.id, String(answer.data)).catch(() => null);\n  if (!raw) return nothing('not_as_shown');\n"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N18",
-    "from": 10001,
-    "stories": 400,
-    "edits": [
-      [
-        "owner-transaction.ts",
-        "const dearer = (fee: bigint): bigint => (fee * 9n) / 8n + 1n;",
-        "const dearer = (fee: bigint): bigint => fee;"
-      ]
-    ],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N19",
-    "from": 10001,
-    "stories": 400,
-    "edits": [["owner-transaction.ts", "isIts && receipt !== null)", "isIts && receipt)"]],
-    "env": {
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "N20",
-    "from": 10001,
-    "stories": 400,
-    "edits": [
-      ["owner-transaction.ts", "const held = new Set(handed.filter(isSure).map(({ nonce }) => nonce));", "const held = new Set<number>();"]
+      ["owner-transaction.ts", "if (needs === 0n) return nothing('chain');", ""],
+      ["owner-transaction.ts", "const most = MOST_FEE / gas;", "const most = 10n ** 30n;"]
     ],
     "env": {
       "SURVEY": "1"
@@ -1001,7 +306,7 @@
   },
   {
     "id": "none-real",
-    "from": 30001,
+    "from": 40001,
     "stories": 250,
     "env": {
       "WALLET": "real",
@@ -1010,7 +315,7 @@
   },
   {
     "id": "none-real",
-    "from": 30251,
+    "from": 40251,
     "stories": 250,
     "env": {
       "WALLET": "real",
@@ -1019,7 +324,7 @@
   },
   {
     "id": "none-real",
-    "from": 30501,
+    "from": 40501,
     "stories": 250,
     "env": {
       "WALLET": "real",
@@ -1028,7 +333,7 @@
   },
   {
     "id": "none-real",
-    "from": 30751,
+    "from": 40751,
     "stories": 250,
     "env": {
       "WALLET": "real",
@@ -1037,7 +342,7 @@
   },
   {
     "id": "none-real",
-    "from": 31001,
+    "from": 41001,
     "stories": 250,
     "env": {
       "WALLET": "real",
@@ -1046,7 +351,7 @@
   },
   {
     "id": "none-real",
-    "from": 31251,
+    "from": 41251,
     "stories": 250,
     "env": {
       "WALLET": "real",
@@ -1055,7 +360,7 @@
   },
   {
     "id": "none-real",
-    "from": 31501,
+    "from": 41501,
     "stories": 250,
     "env": {
       "WALLET": "real",
@@ -1064,7 +369,7 @@
   },
   {
     "id": "none-real",
-    "from": 31751,
+    "from": 41751,
     "stories": 250,
     "env": {
       "WALLET": "real",
@@ -1073,7 +378,7 @@
   },
   {
     "id": "none-real",
-    "from": 32001,
+    "from": 42001,
     "stories": 250,
     "env": {
       "WALLET": "real",
@@ -1082,7 +387,7 @@
   },
   {
     "id": "none-real",
-    "from": 32251,
+    "from": 42251,
     "stories": 250,
     "env": {
       "WALLET": "real",
@@ -1091,7 +396,7 @@
   },
   {
     "id": "none-real",
-    "from": 32501,
+    "from": 42501,
     "stories": 250,
     "env": {
       "WALLET": "real",
@@ -1100,7 +405,7 @@
   },
   {
     "id": "none-real",
-    "from": 32751,
+    "from": 42751,
     "stories": 250,
     "env": {
       "WALLET": "real",
@@ -1109,7 +414,7 @@
   },
   {
     "id": "none-real",
-    "from": 33001,
+    "from": 43001,
     "stories": 250,
     "env": {
       "WALLET": "real",
@@ -1118,25 +423,7 @@
   },
   {
     "id": "none-real",
-    "from": 33251,
-    "stories": 250,
-    "env": {
-      "WALLET": "real",
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "none-real",
-    "from": 33501,
-    "stories": 250,
-    "env": {
-      "WALLET": "real",
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "none-real",
-    "from": 33751,
+    "from": 43251,
     "stories": 250,
     "env": {
       "WALLET": "real",
@@ -1145,7 +432,7 @@
   },
   {
     "id": "none-testers",
-    "from": 30001,
+    "from": 40001,
     "stories": 250,
     "env": {
       "WALLET": "testers",
@@ -1154,7 +441,7 @@
   },
   {
     "id": "none-testers",
-    "from": 30251,
+    "from": 40251,
     "stories": 250,
     "env": {
       "WALLET": "testers",
@@ -1163,7 +450,7 @@
   },
   {
     "id": "none-testers",
-    "from": 30501,
+    "from": 40501,
     "stories": 250,
     "env": {
       "WALLET": "testers",
@@ -1172,7 +459,7 @@
   },
   {
     "id": "none-testers",
-    "from": 30751,
+    "from": 40751,
     "stories": 250,
     "env": {
       "WALLET": "testers",
@@ -1181,7 +468,7 @@
   },
   {
     "id": "none-testers",
-    "from": 31001,
+    "from": 41001,
     "stories": 250,
     "env": {
       "WALLET": "testers",
@@ -1190,7 +477,7 @@
   },
   {
     "id": "none-testers",
-    "from": 31251,
+    "from": 41251,
     "stories": 250,
     "env": {
       "WALLET": "testers",
@@ -1199,7 +486,7 @@
   },
   {
     "id": "none-testers",
-    "from": 31501,
+    "from": 41501,
     "stories": 250,
     "env": {
       "WALLET": "testers",
@@ -1208,7 +495,7 @@
   },
   {
     "id": "none-testers",
-    "from": 31751,
+    "from": 41751,
     "stories": 250,
     "env": {
       "WALLET": "testers",
@@ -1217,7 +504,7 @@
   },
   {
     "id": "none-testers",
-    "from": 32001,
+    "from": 42001,
     "stories": 250,
     "env": {
       "WALLET": "testers",
@@ -1226,7 +513,7 @@
   },
   {
     "id": "none-testers",
-    "from": 32251,
+    "from": 42251,
     "stories": 250,
     "env": {
       "WALLET": "testers",
@@ -1235,7 +522,7 @@
   },
   {
     "id": "none-testers",
-    "from": 32501,
+    "from": 42501,
     "stories": 250,
     "env": {
       "WALLET": "testers",
@@ -1244,7 +531,7 @@
   },
   {
     "id": "none-testers",
-    "from": 32751,
+    "from": 42751,
     "stories": 250,
     "env": {
       "WALLET": "testers",
@@ -1253,7 +540,7 @@
   },
   {
     "id": "none-testers",
-    "from": 33001,
+    "from": 43001,
     "stories": 250,
     "env": {
       "WALLET": "testers",
@@ -1262,25 +549,7 @@
   },
   {
     "id": "none-testers",
-    "from": 33251,
-    "stories": 250,
-    "env": {
-      "WALLET": "testers",
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "none-testers",
-    "from": 33501,
-    "stories": 250,
-    "env": {
-      "WALLET": "testers",
-      "SURVEY": "1"
-    }
-  },
-  {
-    "id": "none-testers",
-    "from": 33751,
+    "from": 43251,
     "stories": 250,
     "env": {
       "WALLET": "testers",

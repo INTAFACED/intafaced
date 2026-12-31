@@ -233,13 +233,13 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
   /** What a node says instead of an answer, or in place of a sensible one. */
   const odd = new Map<string, unknown>();
   /** What was in a block long ago isn't found at the first look, and the next one gets this. */
-  let misses: { readonly then: 'it is there' | false | undefined; readonly looks: Map<string, number> } | null = null;
+  let misses: { readonly later: 'it is there' | false | undefined; readonly looks: Map<string, number> } | null = null;
   const missed = (method: string, hash: unknown): { readonly said: unknown } | null => {
     if (!misses || !/ByHash$|Receipt$/.test(method)) return null;
     const look = (misses.looks.get(`${method}:${hash}`) ?? 0) + 1;
     misses.looks.set(`${method}:${hash}`, look);
     if (look === 1) return { said: null };
-    return look === 2 && misses.then !== 'it is there' ? { said: misses.then } : null;
+    return look === 2 && misses.later !== 'it is there' ? { said: misses.later } : null;
   };
   let provider: 'odd' | 'away' | 'honest' = 'honest';
   let turnsAway: ClientFailure | null = null;
@@ -880,6 +880,13 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
         await goesOn(0);
       }
       clock += d.of([1, 6]) * 60_000;
+      // The earlier one is wanted again, on a page that may know of both.
+      const it = presses.find((one) => one.who === 'alice' && one.said === 'lost');
+      if (!it || d.chance(0.4)) return;
+      for (let n = 0; n < 2; n += 1) {
+        void pays(d.of([page, first!]), it);
+        await goesOn(0);
+      }
     },
     'one is without an answer': async () => {
       breaks['the service gets it late']!();
@@ -1005,9 +1012,9 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
       const page = d.of([mobile!, first!]);
       if (page === first) await loads(page);
       if (page.who === null) notices(page);
-      const then = d.of(['it is there', undefined, false] as const);
-      log.push(`  the node doesn’t find what lies deep, and at the next look ${then === 'it is there' ? then : `it says ${then}`}`);
-      misses = { then, looks: new Map() };
+      const later = d.of(['it is there', undefined, false] as const);
+      log.push(`  the node doesn’t find what lies deep, and at the next look ${later === 'it is there' ? later : `it says ${later}`}`);
+      misses = { later, looks: new Map() };
       void pays(page, it);
       await goesOn(0);
       misses = null;
@@ -1111,7 +1118,8 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
       void (isMessage ? writes(page) : pays(page));
       const own = isTest ? MOMENTS.filter((one) => one !== 'the count' && (asksPasskey || one !== 'the passkey')) : MOMENTS;
       const at = d.of(isMessage ? own.filter((one) => /passkey|count|provider/.test(one)) : own);
-      let later = d.of([0, 0, 1, 2, 5]);
+      // What went in is answered at the second of these.
+      let later = d.of(at === 'on its way in' ? [0, 1, 1] : [0, 0, 1, 2, 5]);
       for (let n = 0; n < 60; n += 1) {
         await quiet();
         const next = waiting[0];
