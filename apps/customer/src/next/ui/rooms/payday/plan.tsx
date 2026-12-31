@@ -25,7 +25,7 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
   const [cap, type] = useState('');
   const [basis, choose] = useState<'fixed' | 'share'>('share');
   const [name, label] = useState('');
-  const [amount, price] = useState('');
+  const [amount, setAmount] = useState('');
   const [day, date] = useState('');
   const [ask, review] = useState<PaydayEdit | null>(null);
   const [busy, wait] = useState(false);
@@ -56,7 +56,7 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
     tell('Saved. Checking the test bank for the latest amounts.');
     if (change.kind === 'bill' && change.action === 'reserve') {
       label('');
-      price('');
+      setAmount('');
       date('');
     }
   }
@@ -157,7 +157,7 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
         </label>
         <label>
           Bill in dollars
-          <input disabled={!!ask} value={amount} inputMode="decimal" onChange={(e) => price(e.target.value)} />
+          <input disabled={!!ask} value={amount} inputMode="decimal" onChange={(e) => setAmount(e.target.value)} />
         </label>
         <label>
           Due date (UTC)
