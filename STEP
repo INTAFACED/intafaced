@@ -1,4 +1,9 @@
-await page.locator('select:has(option[value="Side"])').first().selectOption('Side'); await t.draws(20); await t.snap('byside');
-const rows = async () => { const x = await page.locator('body').innerText(); const a = x.indexOf('Deepest fall'); return x.slice(a, a+900).split('\nOrder\nCross')[0]; };
-const btns = await page.locator('button:visible').evaluateAll(els => els.map(e => (e.getAttribute('aria-label')||e.textContent.trim())+' | '+e.className).filter(s => /^\d |^\d+ \||trade|Long|Short/i.test(s)));
-return {t: await rows(), btns};
+const part = async () => { const x = await page.locator('body').innerText(); const a = x.indexOf('Closed trades'); return x.slice(a, a+1400).split('\nOrder\nCross')[0].replace(/\n+/g,' ¦ '); };
+await page.getByRole('button',{name:'Long: show 3 trades'}).click(); await t.draws(30); await t.snap('long-list');
+const long = await part();
+await page.getByText('Results',{exact:true}).first().click(); await t.draws(20);
+const results = await part();
+await page.locator('select:has(option[value="Side"])').first().selectOption({label:'By weekday'}); await t.draws(20);
+await t.snap('weekday');
+const day = await page.locator('button.resultsCount:visible').evaluateAll(els=>els.map(e=>e.getAttribute('aria-label')));
+return {long, results: results.slice(0,900), day};
