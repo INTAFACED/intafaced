@@ -1,9 +1,13 @@
-t = await home('laptop');
-await t.page.getByText('Everything you can do').filter({ visible: true }).first().click(); await kit.wait(4000);
-print(t.page.url());
-const c = t.page.getByText('What can leave').filter({ visible: true });
-print('found', await c.count());
-if (await c.count()) { await c.first().click(); await kit.wait(5000); }
-print(t.page.url());
-print(await t.page.evaluate(() => document.body.innerText.slice(0, 2600)));
-await t.snap('limits-laptop');
+const vis = (l) => l.filter({ visible: true }).first();
+const p = t.page;
+const words = () => p.evaluate(() => document.body.innerText.replace(/^[\s\S]*?Desk\n/, '').slice(0, 1200));
+await vis(p.getByRole('button', { name: '$250', exact: true })).click(); await kit.wait(2500);
+print('--- 250', await words());
+await vis(p.getByRole('button', { name: 'Stop new payments' })).click(); await kit.wait(2500);
+print('--- off', await words()); await t.snap('off-laptop');
+const back = p.getByRole('button', { name: /turn|allow|again/i }).filter({ visible: true });
+print('back buttons', await back.allInnerTexts());
+if (await back.count()) { await back.first().click(); await kit.wait(2500); }
+print('--- on', (await words()).slice(0, 700));
+await vis(p.getByRole('button', { name: '$1,000, the most' })).click(); await kit.wait(2500);
+print('--- higher', (await words()).slice(0, 700)); await t.snap('higher-laptop');
