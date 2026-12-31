@@ -1,0 +1,4 @@
+await t.go('/ideas').catch(async (e) => { print('go: ' + e.message.slice(0,200)); });
+await kit.wait(1500);
+print(page.url()); print((await page.locator('main').last().innerText()).slice(0,900));
+await t.snap('start');
