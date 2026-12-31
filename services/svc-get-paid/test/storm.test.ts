@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/get-paid-contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { storySeeds } from '../../../tooling/vitest/seeds.mjs';
+import { keyHash, ownId } from '../src/ids.js';
 import { toUnits } from '../src/money.js';
 import { until, usd, World, type Human, type Stranger } from './support/world.js';
 
@@ -177,16 +178,18 @@ describe('a storm', () => {
 
       let [came, went] = [0n, 0n];
       const list = await members();
+      /** The leader knows them by another number than they do. */
+      const seenAs = (b: Buyer) => list.find((m) => b.id !== null && m.id === ownId(keyHash(b.who.browser), b.id));
       const said = (b: Buyer) => {
-        const at = list.find((m) => m.id === b.id);
-        return `${story}\nbuyer ${buyers.indexOf(b)}, ${b.id ?? 'who bought nothing'}: ${JSON.stringify(at?.payments ?? list)}`;
+        const pays = seenAs(b)?.payments.map((p) => `${p.n} ${p.state} ${p.back}`);
+        return `${story}\nbuyer ${buyers.indexOf(b)}: ${pays?.join(', ') ?? 'bought nothing'}`;
       };
       for (const b of buyers) {
         const [paid, back] = await Promise.all([
           w.chain.transfers(b.who.wallet.address, maya.wallet.address),
           w.chain.transfers(maya.wallet.address, b.who.wallet.address),
         ]);
-        const mine = list.find((m) => m.id === b.id)?.payments ?? [];
+        const mine = seenAs(b)?.payments ?? [];
         const arrived = mine.filter((p) => p.state === 'paid');
         expect(paid, `${said(b)}\nwhat came from them`).toEqual(arrived.map(() => 19_990_001n));
         const total = (all: readonly bigint[]) => all.reduce((a, c) => a + c, 0n);

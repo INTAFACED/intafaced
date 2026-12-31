@@ -114,14 +114,9 @@ it('a yes that got lost costs nothing: the same press again buys it, once', asyn
 it('a membership holds back only the month that is due, and a lower price holds back less', async () => {
   const maya = await w.person('maya');
   const { offer } = await w.club(maya, { every: 'week', amount: '10' });
-  const eve = { ...(await w.person('eve', 25)), browser: undefined };
+  const eve = await w.person('eve', 25);
   const id = await w.buy(eve, offer.code);
-  const door = (await w.read(eve, id)).seat?.door ?? '';
-  await w.chat('eve'.padEnd(43, 'e'), door, 'open');
-  await until('the doorman to say where', () => w.chat('eve'.padEnd(43, 'e'), door, 'look'), {
-    good: (c) => c.said.some((s) => s.words.includes('/+')),
-  });
-  await w.chat('eve'.padEnd(43, 'e'), door, 'join');
+  await w.join(eve, id);
   await w.until('the first week', eve, id, (p) => p.state === 'on');
   expect(await until('the first one to be seen there', () => purse(eve), { good: (p) => p.free === '15' })).toMatchObject({
     promised: '0',
@@ -151,6 +146,8 @@ it('giving back is promised there too, never more than came, and what is refused
   const [first, second] = [await back('7'), await back('6')];
   await until('it to be given back', () => w.ask(maya, call.BACK_SIGN, first).then(({ status }) => status), { good: (s) => s === 200 });
   expect(await w.no(maya, call.BACK_SIGN, second)).toBe('409 get_paid.more_than_came');
+  // It goes once the payment it came with can't be undone any more.
+  await w.chain.finish();
   await until('it to arrive', () => w.balance(fay), { good: (has) => has === usd(7) });
   await until('nothing to be promised any more', () => purse(maya), { good: (p) => p.free === '3' && p.promised === '0' });
 });
