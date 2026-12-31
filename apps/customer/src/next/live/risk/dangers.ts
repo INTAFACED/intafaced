@@ -301,7 +301,7 @@ function ranked(around: Around): Ranked[] {
       put(1, cost ?? value / 20n, {
         kind: 'weekend',
         market,
-        words: `${name} has no price from outside ${when}. ${cost === null ? 'What a jump of 5% costs can’t be worked out right now' : `A jump of 5% ${way} costs ${loss(cost)}, also past an ${guard}`}.`,
+        words: `${name} has no price from outside ${when}. ${cost === null ? 'What a jump of 5% costs can’t be worked out right now' : `A jump of 5% ${way} costs ${loss(cost)}, also past a ${guard}`}.`,
         cost: cost === null ? null : str(cost),
         when: `if it jumps ${pct(GAP)} ${one.side === 'long' ? 'down' : 'up'}`,
         ...moved(against(one, GAP)),
@@ -345,13 +345,6 @@ function together({ account, equity }: Around, half: (market: MarketId) => Draft
     .map((falls) => ({ falls, ran: moveBy(account, () => percentMove('20', falls)) }))
     .map(({ falls, ran }) => ({ falls, ran, lost: -dec(ran.change)!, fell: ran.closes.some((one) => one.by === 'liquidation') }))
     .sort((a, b) => (a.lost > b.lost ? -1 : 1));
-  const groupWord = (list: readonly VenuePosition[], plural: boolean): string => {
-    const allLong = list.length > 0 && list.every((p) => p.side === 'long');
-    const allShort = list.length > 0 && list.every((p) => p.side === 'short');
-    if (allLong) return plural ? 'auto-sells' : 'auto-sell';
-    if (allShort) return plural ? 'auto-closes' : 'auto-close';
-    return plural ? 'auto-exits' : 'auto-exit';
-  };
   if (worst && worst.lost > ZERO && (worst.fell || worst.ran.unknown.length > 0 || (equity !== null && worst.lost * 5n > equity))) {
     const blind = worst.ran.unknown.length > 0;
     return [
@@ -360,7 +353,7 @@ function together({ account, equity }: Around, half: (market: MarketId) => Draft
         weight: worst.lost,
         kind: 'crash',
         market: null,
-        words: `Everything 20% ${worst.falls ? 'lower' : 'higher'}: ${blind ? 'what that costs can’t be worked out right now, and a liquidation can’t be ruled out' : `${worst.fell ? 'at worst ' : ''}${loss(worst.lost)}${worst.fell ? '. That liquidates you' : `, ${groupWord(positions, true)} included`}`}.`,
+        words: `Everything 20% ${worst.falls ? 'lower' : 'higher'}: ${blind ? 'what that costs can’t be worked out right now, and a liquidation can’t be ruled out' : `${worst.fell ? 'at worst ' : ''}${loss(worst.lost)}${worst.fell ? '. That liquidates you' : `, stop losses included`}`}.`,
         cost: blind ? null : str(worst.lost),
         ...moved(worst.falls ? -SCALE / 5n : SCALE / 5n),
         fix,
@@ -376,7 +369,7 @@ function together({ account, equity }: Around, half: (market: MarketId) => Draft
       weight: net / 10n,
       kind: 'one way',
       market: null,
-      words: `${some(same.length, 'position')} of ${positions.length} win only if prices ${major === 'long' ? 'rise' : 'fall'}. 10% the other way, before ${groupWord(same, true)}: ${loss(net / 10n)}.`,
+      words: `${some(same.length, 'position')} of ${positions.length} win only if prices ${major === 'long' ? 'rise' : 'fall'}. 10% the other way, before stop losses: ${loss(net / 10n)}.`,
       cost: str(net / 10n),
       ...moved(major === 'long' ? -TENTH : TENTH),
       fix,
@@ -469,26 +462,12 @@ export function leavingOf(around: Pick<Around, 'account' | 'equity' | 'fills' | 
   const fired = open.filter((one) => one.fired);
   const part = open.filter(({ cover, fired }) => !fired && cover.kind === 'part');
   const none = open.filter(({ cover, fired }) => !fired && cover.kind !== 'part');
-  const stopEntries = account.positions.flatMap((one) =>
-    exitsOf(one, account)
-      .filter((e) => e.worth !== 'server' && e.by === 'stop')
-      .map(() => one.side),
-  );
-  const stopWord =
-    stopEntries.length > 0 && stopEntries.every((s) => s === 'long')
-      ? 'auto-sell'
-      : stopEntries.length > 0 && stopEntries.every((s) => s === 'short')
-        ? 'auto-close'
-        : 'auto-exit';
-  const noneWord =
-    none.length > 0 && none.every(({ one }) => one.side === 'long')
-      ? 'auto-sell'
-      : none.length > 0 && none.every(({ one }) => one.side === 'short')
-        ? 'auto-close'
-        : 'auto-sell or auto-close';
-  const there = [stops && some(stops, stopWord), targets && some(targets, 'target'), orders && some(orders, 'order')].filter(
-    (one): one is string => Boolean(one),
-  );
+  const noneWord = 'stop loss';
+  const there = [
+    stops && `${stops} ${stops === 1 ? 'stop loss' : 'stop losses'}`,
+    targets && some(targets, 'target'),
+    orders && some(orders, 'order'),
+  ].filter((one): one is string => Boolean(one));
   const words = [
     there.length > 0
       ? `${joined(there)} ${stops + targets + orders === 1 ? 'stays' : 'stay'} at the exchange.`

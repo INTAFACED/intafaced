@@ -568,7 +568,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     expand(true);
     requestAnimationFrame(() => {
       const input = body.current?.querySelector<HTMLInputElement>(
-        '[aria-label="Auto-sell, a price"], [aria-label="Auto-close, a price"], [aria-label="Stop, a price"]',
+        '[aria-label="Stop loss, a price"], [aria-label="Stop loss, a price"], [aria-label="Stop, a price"]',
       );
       input?.focus();
       input?.select();
@@ -1064,8 +1064,8 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                   stopAt !== 'none'
                     ? `If the ${stopNoun(side)} fires, ${far(stopAt, from)}`
                     : end
-                      ? `Without an ${stopNoun(side)}, at its liquidation`
-                      : `Without an ${stopNoun(side)}`
+                      ? `Without a ${stopNoun(side)}, at its liquidation`
+                      : `Without a ${stopNoun(side)}`
                 }
                 warn={stopAt === 'none'}
               >
@@ -1162,9 +1162,9 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             <>
               {stopAt === 'none' ? (
                 end ? (
-                  `Without an ${stopNoun(side)} ${makes(end)} or more at its liquidation`
+                  `Without a ${stopNoun(side)} ${makes(end)} or more at its liquidation`
                 ) : all ? (
-                  `Without an ${stopNoun(side)} all of ${cash(all)} can go`
+                  `Without a ${stopNoun(side)} all of ${cash(all)} can go`
                 ) : null
               ) : s ? (
                 <>

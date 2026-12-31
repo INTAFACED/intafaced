@@ -115,7 +115,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     expect(email.sent).toHaveLength(0);
     expect(sms.sent).toHaveLength(0);
     expect(push.sent[0]?.address).toBe('https://push.example.invalid/alice-device-token');
-    expect(push.sent[0]?.title).toBe('BTC has no auto-sell');
+    expect(push.sent[0]?.title).toBe('BTC has no stop loss');
     expect(push.sent[0]?.body).toBe('BTC’s worst day this year would close your trade, costing $687.');
     expect(push.sent[0]?.href).toBe('/trade/futures?symbol=BTC-PERP&stop=1');
 
@@ -194,13 +194,13 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     expect(push.sent).toHaveLength(4);
     expect(push.sent[0]?.title).toBe('BTC is near liquidation');
     expect(push.sent[0]?.body).toBe('BTC is 4.2% from liquidation. Getting there would cost you $4,189.41.');
-    expect(push.sent[1]?.title).toBe('BTC has no auto-close');
+    expect(push.sent[1]?.title).toBe('BTC has no stop loss');
     expect(push.sent[1]?.body).toBe('A 10% rise would close your BTC trade, costing $500.');
-    expect(push.sent[2]?.title).toBe('BTC auto-sell is partial');
-    expect(push.sent[2]?.body).toBe('BTC auto-sell only covers 40%. Its worst day this year would cost you $320 on the rest.');
-    expect(push.sent[3]?.title).toBe('BTC auto-close comes after liquidation');
-    expect(push.sent[3]?.body).toBe('BTC auto-close comes after liquidation. Its worst day this year would cost you $687.');
-    // Never say "auto-sell" on a short trade.
+    expect(push.sent[2]?.title).toBe('BTC stop loss is partial');
+    expect(push.sent[2]?.body).toBe('BTC stop loss only covers 40%. Its worst day this year would cost you $320 on the rest.');
+    expect(push.sent[3]?.title).toBe('BTC stop loss comes after liquidation');
+    expect(push.sent[3]?.body).toBe('BTC stop loss comes after liquidation. Its worst day this year would cost you $687.');
+    // Never say "stop loss" on a short trade.
     expect(push.sent[1]?.title.toLowerCase()).not.toContain('auto-sell');
     expect(push.sent[3]?.title.toLowerCase()).not.toContain('auto-sell');
     expect(push.sent[3]?.body.toLowerCase()).not.toContain('auto-sell');
@@ -223,26 +223,26 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       [{ danger: 'no_stop', basis: 'ten_pct', side: 'short' }, 'A 10% rise would close your SOL trade, costing $9,878.88.'],
       [
         { danger: 'part_stop', coveredShare: '40%' },
-        'SOL auto-sell only covers 40%. Its worst day this year would cost you $9,878.88 on the rest.',
+        'SOL stop loss only covers 40%. Its worst day this year would cost you $9,878.88 on the rest.',
       ],
       [
         { danger: 'part_stop', coveredShare: '40%', side: 'short' },
-        'SOL auto-close only covers 40%. Its worst day this year would cost you $9,878.88 on the rest.',
+        'SOL stop loss only covers 40%. Its worst day this year would cost you $9,878.88 on the rest.',
       ],
       [
         { danger: 'part_stop', coveredShare: '40%', basis: 'ten_pct' },
-        'SOL auto-sell only covers 40%. A 10% fall would cost you $9,878.88 on the rest.',
+        'SOL stop loss only covers 40%. A 10% fall would cost you $9,878.88 on the rest.',
       ],
       [
         { danger: 'part_stop', coveredShare: '40%', basis: 'ten_pct', side: 'short' },
-        'SOL auto-close only covers 40%. A 10% rise would cost you $9,878.88 on the rest.',
+        'SOL stop loss only covers 40%. A 10% rise would cost you $9,878.88 on the rest.',
       ],
-      [{ danger: 'late_stop' }, 'SOL auto-sell comes after liquidation. Its worst day this year would cost you $9,878.88.'],
-      [{ danger: 'late_stop', side: 'short' }, 'SOL auto-close comes after liquidation. Its worst day this year would cost you $9,878.88.'],
-      [{ danger: 'late_stop', basis: 'ten_pct' }, 'SOL auto-sell comes after liquidation. A 10% fall would cost you $9,878.88.'],
+      [{ danger: 'late_stop' }, 'SOL stop loss comes after liquidation. Its worst day this year would cost you $9,878.88.'],
+      [{ danger: 'late_stop', side: 'short' }, 'SOL stop loss comes after liquidation. Its worst day this year would cost you $9,878.88.'],
+      [{ danger: 'late_stop', basis: 'ten_pct' }, 'SOL stop loss comes after liquidation. A 10% fall would cost you $9,878.88.'],
       [
         { danger: 'late_stop', basis: 'ten_pct', side: 'short' },
-        'SOL auto-close comes after liquidation. A 10% rise would cost you $9,878.88.',
+        'SOL stop loss comes after liquidation. A 10% rise would cost you $9,878.88.',
       ],
     ];
 
@@ -464,7 +464,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       severity: 'action',
       titleKey: 'notify.trade.urgent.no_stop.title_long',
       bodyKey: 'notify.trade.urgent.no_stop.body_worst_day',
-      title: 'BTC has no auto-sell',
+      title: 'BTC has no stop loss',
       body: 'BTC’s worst day this year would close your trade, costing $687.',
       href: '/trade/futures?symbol=BTC-PERP&stop=1',
       locale: 'en',
@@ -800,8 +800,8 @@ describe('one order is one notice', () => {
     expect(await notify.unreadCount(PERSON)).toBe(2);
   });
 
-  // Catches: a short stop-loss fill calling itself "auto-sell" in emails/notifications (`project-state#5690`).
-  it('uses side-aware auto-sell (long) and auto-close (short) titles for stop-loss fills', async () => {
+  // Catches: a short stop-loss fill calling itself "stop loss" in emails/notifications (`project-state#5690`).
+  it('uses side-aware stop loss (long) and stop loss (short) titles for stop-loss fills', async () => {
     const { bus, byOrder } = await inbox();
     await bus.publish('venueOrderFilled', {
       ...filled('long-sl', [fill(1, '0')]),

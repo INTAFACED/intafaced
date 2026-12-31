@@ -100,19 +100,29 @@ test('what a trade had stops being announced the moment its receipt says that it
 });
 
 for (const [where, Page] of BOTH) {
-  // Catches: "ETH is closed" with "Also needs you: ETH has no auto-sell, −$9,961.56" under it, because the dangers are from before the press (beta, phone).
+  // Catches: "ETH is closed" with "Also needs you: ETH has no stop loss, −$9,961.56" under it, because the dangers are from before the press (beta, phone).
   test(`${where}: what a trade without a stop could cost goes with the trade, and an order without an answer stays`, () => {
     const danger = (market: string): Danger =>
-        partial<Danger>({ kind: 'no stop', market, words: 'TEST', title: `${market} has no stop`, cost: '900', fix: protect('63', 'keep', market) }),
+        partial<Danger>({
+          kind: 'no stop',
+          market,
+          words: 'TEST',
+          title: `${market} has no stop`,
+          cost: '900',
+          fix: protect('63', 'keep', market),
+        }),
       dangers = cell<readonly Danger[]>([danger('SOL-PERP'), danger('ETH-PERP')]),
       positions = cell<readonly Position[]>([short(null)]),
       close: Draft = { do: 'close', market: 'SOL-PERP', share: '1', kind: 'market' },
       told = (left: Extract<Outcome, { result: 'accepted' }>['left'], more: Partial<Plug> = {}): void =>
-        show(<Page key={String(left?.size)} draft={close} out={accepted({ filled: '2', price: '59.827', left })} words="TEST" since={SENT} />, {
-          positions,
-          dangers,
-          ...more,
-        });
+        show(
+          <Page key={String(left?.size)} draft={close} out={accepted({ filled: '2', price: '59.827', left })} words="TEST" since={SENT} />,
+          {
+            positions,
+            dangers,
+            ...more,
+          },
+        );
     told(null);
     expect(text()).toContain('SOL is closed');
     expect(text()).not.toContain('SOL-PERP has no stop');
@@ -169,7 +179,7 @@ for (const [where, Page] of BOTH) {
     expect(text()).not.toMatch(/isn’t there|Protected now|leave it alone/);
     later();
     expect(text()).toContain('Your stop isn’t there');
-    expect(text()).toContain('Protected nownothing, it has no auto-close');
+    expect(text()).toContain('Protected nownothing, it has no stop loss');
     expect(text()).not.toContain('auto-sell');
     expect(text()).not.toContain('You can leave it alone');
   });
