@@ -1,7 +1,5 @@
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(4000);
-const hold = page.getByRole('button',{name:/^Hold/}).first();
-const nm = await hold.innerText();
-for (const c of await page.getByRole('checkbox').all()) await c.check().catch(()=>{});
-await hold.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(12000);
-await t.snap('c-linkmade');
-return {nm, a: await words('Desk', 700)};
+await every(); await page.getByRole('button',{name:/^What can leave/}).last().click(); await page.waitForTimeout(5000); await t.snap('c-cango');
+const lim = await words('What can leave', 900);
+await page.getByRole('button',{name:'Stop now'}).click(); await page.waitForTimeout(1500);
+const ask = (await page.locator('button:visible').allInnerTexts()).filter(s=>/stop|yes|keep|cancel/i.test(s));
+return {lim, ask, a: await words('Stop new payments', 500)};
