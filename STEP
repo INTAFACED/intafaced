@@ -1,0 +1,6 @@
+const q = t.page; const vis = (l) => l.filter({ visible: true }).first();
+await t.out(500);
+await vis(q.getByRole('button', { name: /Everything you can do/i })).click(); await kit.wait(1200);
+await vis(q.getByText('What can leave', { exact: true })).click(); await kit.wait(3500);
+print(q.url()); print(await q.evaluate(() => document.querySelector('main')?.innerText.slice(0, 1500) ?? document.body.innerText.slice(0, 1500)));
+await t.snap('r14-laptop');
