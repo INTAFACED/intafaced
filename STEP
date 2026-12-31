@@ -1,4 +1,4 @@
 const p = await open('phone'); const pg = p.page;
-await pg.getByRole('button',{name:/Sell 0\.02 ETH if it falls to/}).last().click({timeout:8000}); await pg.waitForTimeout(5000);
-await p.snap('phone-stop-open');
-return (await pg.getByRole('button').allInnerTexts()).filter(x=>/stop|cancel|hold/i.test(x)).join(' / ') + ' ### ' + (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900);
+await pg.getByRole('button',{name:/^Stop it/}).last().click({timeout:8000}); await pg.waitForTimeout(6000);
+await p.snap('phone-stop-pressed');
+return (await pg.getByRole('button').allInnerTexts()).filter(x=>/stop|cancel|hold/i.test(x)).join(' / ') + ' ### ' + (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600);
