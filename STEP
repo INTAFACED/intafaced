@@ -1,8 +1,21 @@
 const lab = page.locator('main.lab');
-await lab.getByRole('button', { name: 'Yes, test this' }).click();
-for (let i = 0; i < 90; i++) {
-  await page.waitForTimeout(2000);
-  if (await lab.getByRole('button', { name: /^Let it trade/ }).count()) break;
+const sq = (s) => s.replace(/\s+/g, ' ').trim();
+await lab.getByRole('button', { name: /^Let it trade/ }).click();
+const form = lab.locator('form.alone-start');
+await form.waitFor();
+const fill = async (vals) => { const f = form.locator('.alone-fields input'); for (let i = 0; i < vals.length; i++) await f.nth(i).fill(vals[i]); };
+await fill(['1000', '500', '100', '300']);
+for (const b of await form.locator('.alone-asks button[aria-pressed=false]').all()) print('asks:', sq(await b.innerText()));
+for (let n = 0; n < 4; n++) { const b = form.locator('.alone-asks button[aria-pressed=false]').first(); if (!(await b.count())) break; await b.click(); }
+print('SIGNS', sq(await form.locator('.alone-signs').innerText()));
+print('FOOT', sq(await form.locator('footer').innerText()));
+await t.snap('04-first-form');
+await form.locator('button[type=submit]').click();
+const seen = new Set();
+for (let i = 0; i < 200; i++) {
+  if (await form.count()) { const s = sq(await form.locator('.alone-signs li').nth(2).innerText().catch(() => '')); if (s && !seen.has(s)) { seen.add(s); print('LINE', s); } } else break;
+  await page.waitForTimeout(300);
 }
-print((await lab.innerText()).replace(/\n+/g, ' / ').slice(0, 2600));
-await t.snap('03-tested');
+await page.waitForTimeout(6000);
+print(sq(await lab.innerText()).slice(0, 1500));
+await t.snap('05-first-runs');
