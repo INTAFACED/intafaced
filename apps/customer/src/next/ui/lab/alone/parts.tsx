@@ -42,6 +42,7 @@ import {
   meanOf,
   namedOf,
   paceOf,
+  haveWords,
   picksFor,
   roomWords,
   sentence,
@@ -186,7 +187,7 @@ export function Start({
     ),
     now = busy ? SIGNS.indexOf(alone.step ?? 'open_account') : -1,
     hints: Readonly<Record<Field, string>> = {
-      money: room.leaves === null ? '' : `You have ${exact(round(room.leaves, 2, 'floor'), false)} free.`,
+      money: haveWords(room),
       each: tested || (left.includes('size') ? 'You never said this, so the test used a size of its own.' : ''),
       day: said(typed && roomWords(typed.day, typed.each, test), 'Once that much is lost it stops for good, not only for that day.'),
       total: said(typed && roomWords(typed.total, typed.each, test), 'Once that much is lost it stops for good too.'),

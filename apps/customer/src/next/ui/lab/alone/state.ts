@@ -38,7 +38,7 @@ export type View =
 const LOADING = still<never>({ is: 'loading' });
 const EMPTY = { money: '', each: '', day: '', total: '' } as const;
 const fresh = (): Form => ({ id: crypto.randomUUID(), typed: EMPTY, candle: false, knows: false, bigger: null });
-const ANY: Room = { mostEach: null, least: null, leaves: null, times: null };
+const ANY: Room = { mostEach: null, least: null, leaves: null, lies: null, times: null };
 const LOST = 'That didn’t work. Look at what stands here before you press again.';
 
 const broughtBack = (a: Awaited<ReturnType<AlonePart['bringBack']>>): { words: string; good: boolean } =>
@@ -140,15 +140,13 @@ export function useAlone(plug: Plug) {
     if (onForm === null) was.current = null;
     if (tradesNow && !busy) setView({ is: 'run', id: was.current!.id });
   }, [onForm, begunHere, tradesNow, busy]);
+  // Without the list nobody can say whether an account is still free.
+  const lies = list && free;
   /** How much of its money lies in its account already. Null: nobody can say. */
   const goes = (ask: Pick<AloneAsk, 'id' | 'money'>): Goes | null => {
     const asked = goesIn[ask.id],
       stands = list?.find((one) => one.id === ask.id);
-    return asked !== undefined
-      ? goesOf(ask.money, sub(ask.money, asked))
-      : stands
-        ? goesOn(ask.money, stands)
-        : goesNext(ask.money, list && free);
+    return asked !== undefined ? goesOf(ask.money, sub(ask.money, asked)) : stands ? goesOn(ask.money, stands) : goesNext(ask.money, lies);
   };
   const room = (coin: string): Room => {
     const m = markets?.find((one) => one.id === `${coin}-PERP`),
@@ -157,6 +155,7 @@ export function useAlone(plug: Plug) {
       mostEach: m0?.mostEach ?? null,
       least: m && !m.unread?.includes('minValue') ? m.minValue : null,
       leaves: account && !account.unread?.includes('withdrawable') ? account.withdrawable : null,
+      lies,
       times: m && !m.unread?.includes('maxLeverage') ? m.maxLeverage : null,
     };
   };
