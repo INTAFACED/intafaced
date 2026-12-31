@@ -1,5 +1,5 @@
 import { SCALE, parseAmount, type Amount } from '@intafaced/money-math';
-import { BPS, short, type Candle } from '../fx.js';
+import { BPS, need, short, type Candle } from '../fx.js';
 import type { TestSpec } from './work-out.js';
 
 const H = 3_600_000;
@@ -21,7 +21,7 @@ function liquid(rows: ReadonlyMap<number, Candle>, saturday: number) {
       if (!b) return false;
       v += b.v;
     }
-    const close = rows.get(t + 23 * H)!.c;
+    const close = need(rows.get(t + 23 * H)).c;
     volume.push((close * v) / SCALE);
     const before = rows.get(t - H)?.c;
     if (before && before > 0n) {
@@ -30,7 +30,7 @@ function liquid(rows: ReadonlyMap<number, Candle>, saturday: number) {
     }
   }
   volume.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  return changes >= 10 && returns.size > 1 && volume[14]! + volume[15]! >= 2n * LIQUID;
+  return changes >= 10 && returns.size > 1 && need(volume[14]) + need(volume[15]) >= 2n * LIQUID;
 }
 export function weekendPaper({
   bars,
@@ -75,7 +75,7 @@ export function weekendPaper({
       unknown++;
       continue;
     }
-    const close = rows.get(t + 7 * H)!.c;
+    const close = need(rows.get(t + 7 * H)).c;
     net += (money * (side * (((close - o) * SCALE) / o - sum) - (fees * SCALE) / BPS)) / SCALE;
     trades++;
   }
