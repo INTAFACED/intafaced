@@ -34,6 +34,7 @@ export const NO_SERVICES = new Set([
   '@intafaced/ledger-client',
   '@intafaced/market-data',
   '@intafaced/market-reader',
+  '@intafaced/money-contract',
   '@intafaced/money-math',
   '@intafaced/onchain-desk-contract',
   '@intafaced/onchain-desk-solidity',
