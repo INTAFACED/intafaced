@@ -1,11 +1,9 @@
 const p = await home('phone');
 const pg = p.page || page;
-await pg.goto(new URL('/coin/AVAX-PERP', pg.url()).href); await pg.waitForTimeout(8000);
-await p.snap('avax');
-const b = pg.getByRole('button',{name:'Pause the scan'});
-const had = await b.count();
-const text = had ? (await pg.locator('[data-scan]').innerText()) : null;
-if (had) await b.click();
-await pg.waitForTimeout(3000);
-await p.snap('avax-paused');
-return { had, text, after: await pg.locator('[data-scan]').count(), matched: (await kit.phone()).filter(m=>m.kind==='alert.scan.matched').length };
+await pg.goto(new URL('/home', pg.url()).href); await pg.waitForTimeout(6000);
+await pg.keyboard.press('Control+k'); await pg.waitForTimeout(800);
+const box = pg.getByRole('combobox').first();
+if (await box.count()) await box.fill('alerts');
+await pg.waitForTimeout(1500);
+await p.snap('search-alerts');
+return (await pg.getByRole('option').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(0,10);
