@@ -1,6 +1,12 @@
 const P=await import(process.cwd()+'/tooling/life/parts.mjs');const w=t.w,ph=t.ph;
-await ph.page.goto('/home');await ph.page.waitForTimeout(3000);
-await ph.page.getByRole('button',{name:/Everything you can do/}).first().click();await ph.page.waitForTimeout(2500);
-print((await ph.page.getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0,1500));
-await ph.page.getByRole('button',{name:/^Pay/}).last().click();await ph.page.waitForTimeout(7000);
-print(ph.page.url());print(await ph.snap('e-pay'));print((await ph.page.locator('body').innerText()).slice(0,500).replace(/\n+/g,' | '));
+await ph.page.getByRole('button',{name:/^Pay A person/}).first().click();await ph.page.waitForTimeout(7000);
+const can=t.can=async()=>(await ph.page.locator('.py-can').first().innerText({timeout:500}).catch(()=>'none')).replace(/\n+/g,' | ');
+print(ph.page.url());print('phone before:',await can());print(await ph.snap('f-pay'));
+const {randomUUID}=await import('node:crypto');
+const bill=(name,amount)=>({id:randomUUID(),name,amount,dueAt:`${new Date(Date.now()+4*864e5).toISOString().slice(0,10)}T00:00:00.000Z`});
+t.sees=async(what,run)=>{const was=await can();await run();const at=Date.now();for(let i=0;i<200;i++){const is=await can();if(is!==was){print(what+': on the phone '+(Date.now()-at)+' ms after the bank had it:',is);return;}await ph.page.waitForTimeout(80);}print(what+': NOT within 16 s',await can());};
+for(let i=0;i<4;i++){const b=bill('Water '+i,String(10+i));await t.sees('a bill of '+b.amount,()=>w.me.write('payYourself.bill',{action:'reserve',...b}));t.b=b;await ph.page.waitForTimeout(700*i);}
+await t.sees('one bill cancelled',()=>w.me.write('payYourself.bill',{action:'cancel',...t.b}));
+print(await ph.snap('f-after'));
+const tally=t.tally=async n=>{t.reqs.length=0;await ph.page.waitForTimeout(20000);const c={};for(const [,u] of t.reqs)c[u]=(c[u]||0)+1;print('20 s of '+n+':',t.reqs.length,JSON.stringify(c));};
+await tally('Pay');
