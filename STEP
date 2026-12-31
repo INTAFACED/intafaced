@@ -1,3 +1,7 @@
+globalThis.res = [];
+page.on('response', async r => { if (/strategyRuns|wallet-provider\/client\/sign/.test(r.url())) { let b=''; try { b = (await r.text()) } catch {} const m = b.match(/"message":"([^"]{0,300})"|"code":"(quant[^"]*)"|"state":"([^"]*)"/g); globalThis.res.push(new URL(r.url()).pathname.split('/').pop()+' '+r.status()+' '+(m||[]).slice(0,5).join(' ')); } });
+await page.getByRole('button',{name:'Go on'}).first().click();
+await page.waitForTimeout(20000);
 const txt = await page.locator('main, body').first().innerText();
-const i = txt.indexOf('What that means'); 
-return txt.slice(i>=0?i:0, (i>=0?i:0)+1500) + '\n---\n' + (await page.locator('main button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,600);
+await t.snap('goon');
+return JSON.stringify(globalThis.res,null,1) + '\n' + ['over for good','No answer','free','Stop it','trading'].map(w=>w+':'+txt.includes(w)).join(' ') + '\n' + txt.slice(0,800);
