@@ -1,7 +1,7 @@
 const box = page.getByPlaceholder('Name, address or link');
-await box.fill('0x1111111111111111111111111111111111111111 12.34');
+await box.fill('0x1111111111111111111111111111111111111111');
 await page.waitForTimeout(1500);
 await box.press('Enter');
-await page.waitForTimeout(6000);
+await page.waitForTimeout(5000);
 await t.snap('pay-review');
-return (await page.locator('main').last().innerText()).slice(0,900) + '\nDIALOG: ' + (await page.getByRole('dialog').allInnerTexts()).join(' | ').slice(0,1200);
+return (await page.locator('main').last().innerText()).slice(0,900) + '\nBUTTONS: ' + (await page.getByRole('button').allInnerTexts()).join(' / ').slice(0,900);
