@@ -3994,8 +3994,10 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     (await load('./copied')).asksWhich(w.store({ is: 'known', value: null, at: 1 }) as never);
     w.tickers = { 'ETH-USDC': { mark: '1800', last: '1800', changePct: '0', change24h: '0' } };
     alwaysAt('ETH-USDC', '1800');
-    const [money, { moneyWith }] = [await load('./index'), await load('./rooms')];
+    const [money, { moneyWith }] = [await load('./index'), await openStatements()];
     const rooms = moneyWith();
+    // Catches: "Still reading your months…" for ever.
+    expect(rooms.statements.read()).toMatchObject({ is: 'unknown', why: expect.stringContaining('not connected') });
     const said = value<Told>(rooms.activity());
     expect(said.lines).toMatchObject([
       {
