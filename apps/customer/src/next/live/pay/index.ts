@@ -589,12 +589,10 @@ export function createPay(deps: PayDeps): Pay {
       return after && { after, before: after.out === ZERO ? has : sumOf([has, more, spare]) };
     };
     // Whoever was told longest ago that their money is there, and still hasn't paid, gives way when there is too little for both. Who still waits for what
-    // comes out for them doesn't. So does the service.
-    const others = over(spoken, own),
-      forThem = sumOf(
-        there.data.moves.flatMap((m) => (m.way === 'out' && m.because === 'payment' && m.state === 'sending' ? [dec(m.amount)!] : [])),
-      ),
-      one = split(others) ?? split(others < forThem ? others : forThem);
+    // comes out for them doesn't, also with what they take from the wallet, and the service says no to whoever wants it. It doesn't say who of them waits,
+    // so while anything comes out nobody gives way here: rather a no for a moment than a yes that isn't kept.
+    const isLeaving = there.data.moves.some((m) => m.way === 'out' && m.state === 'sending'),
+      one = split(over(spoken, own)) ?? (isLeaving ? null : split(ZERO));
     if (one === null) return { have: null };
     const { after, before } = one;
     return {
