@@ -10,7 +10,6 @@ const LANDS_WITHIN_MS = 10 * 60_000;
  */
 export function closesATrade(act: Act, now: number): boolean {
   if (act.is !== 'typed') return false;
-  const { domain, types, primaryType, message } = act;
-  const close = signedClose({ domain, types, primaryType, message }, act.from);
+  const close = signedClose(act, act.from);
   return close !== null && Number(close.expiresAfter) <= now + LANDS_WITHIN_MS;
 }

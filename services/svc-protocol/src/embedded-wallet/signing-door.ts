@@ -27,9 +27,9 @@ const act = z.discriminatedUnion('is', [
   z.object({
     is: z.literal('typed'),
     from: address,
-    domain: z.record(z.string(), z.unknown()).optional(),
     primaryType: z.string().max(200),
     types: z.record(z.string(), z.unknown()),
+    domain: z.record(z.string(), z.unknown()),
     message: z.record(z.string(), z.unknown()),
   }),
   z.object({ is: z.literal('message') }),

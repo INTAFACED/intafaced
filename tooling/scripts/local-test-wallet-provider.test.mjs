@@ -280,7 +280,7 @@ test('a wallet asks before it signs anything at all, and signs nothing without a
     [() => byTicket('sign', { message: 'hello' }), { is: 'message' }],
     [
       () => byTicket('signtyped', { typedData }),
-      { is: 'typed', from: address, domain: typedData.domain, primaryType: 'TakeBack', types, message: typedData.message },
+      { is: 'typed', from: address, primaryType: 'TakeBack', types, domain: typedData.domain, message: typedData.message },
     ],
     [() => byPasskey('sign', { message: 'hello' }), { is: 'message' }],
     [() => byPasskey('recovery', { passkey: passkey('another').wire }), { is: 'key' }],
@@ -638,6 +638,19 @@ test('an urgent one is asked about like every other', async () => {
   assert.equal((await pay(0, 'cc', true)).status, 200);
 });
 
+// Catches: one payment that counts twice in somebody's day, because its second press is asked about under a number that nobody signs.
+test('one that goes in again is asked about under its own number', async () => {
+  const line = waitingLine();
+  const asked = [];
+  const { pay } = walletAt({ rpc: line.rpc, staysHere: async ({ act }) => (asked.push(act.nonce), null) });
+  line.does('nothing');
+  await pay(0, 'aa');
+  line.does('yes');
+  assert.equal((await pay(1, 'aa')).body.error, 'already_waiting');
+  assert.deepEqual([...new Set(asked)], [0]);
+  assert.equal(line.pool.size, 1);
+});
+
 const transfer = (net) => ({ message: { hyperliquidChain: net } });
 const TYPED = {
   domain: { name: 'HyperliquidSignTransaction', version: '1', chainId: 421614 },
@@ -694,6 +707,15 @@ test('without a passkey a wallet signs only for its owner, and never for the rea
     await refused('the real exchange', 'signtyped', { payload: { typedData: { ...TYPED, ...transfer('Mainnet') } } }),
     'mainnet_refused',
   );
+  // Also with its passkey.
+  const { provider: strict, pk, wallet } = setup();
+  const typed = async (net) => {
+    const payload = { typedData: { ...TYPED, ...transfer(net) } };
+    const { challenge } = strict.challenge({ walletId: wallet.walletId, action: 'signtyped', payload }).body;
+    return strict.act('signtyped', { walletId: wallet.walletId, payload, challenge, assertion: assertion(pk, challenge) });
+  };
+  assert.deepEqual(await typed('Mainnet'), { status: 403, body: { error: 'mainnet_refused' } });
+  assert.equal((await typed('Testnet')).status, 200);
   const kept = ticketFor(provider, me, 'sign', hello);
   time += 60_000;
   await refused('a ticket that is over', 'sign', { ticket: kept });

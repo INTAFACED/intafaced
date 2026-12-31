@@ -1188,6 +1188,11 @@ const wakesLab = (): void => {
 userId.watch(wakesLab);
 wakesLab();
 
+/** The dollars in the trading account, as the exchange says them. */
+function dollarsAt(get: Get) {
+  const rows = account.balances(get);
+  return has(rows) ? rows.value.find((one) => one.asset === 'USDC') : undefined;
+}
 /** The rooms that came later, in one part. None of them is named here: `rooms/index.ts` has the list. */
 const rooms = later(async () => {
   const { createRooms } = await import('./rooms');
@@ -1206,7 +1211,14 @@ const rooms = later(async () => {
     alone: (address, work) => alone(navigator.locks, address, work, true),
     read,
     again: reloadVenueReads,
-    moved: askWallet,
+    // A loan changes the dollars in trading too.
+    moved: () => {
+      askWallet();
+      reloadAllVenueReads();
+    },
+    acting: access.acting,
+    mayLeave: derive((get) => dollarsAt(get)?.free ?? null),
+    lends: derive((get) => dollarsAt(get)?.owed !== undefined),
   });
 });
 

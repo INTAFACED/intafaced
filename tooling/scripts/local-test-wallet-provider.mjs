@@ -164,7 +164,7 @@ export function createTestWalletProvider({
     for (const [one, end] of used) if (end <= now()) used.delete(one);
     if (Number(at) + TICKET_TTL_MS <= now() || used.has(all)) return 'ticket_invalid';
     used.set(all, Number(at) + TICKET_TTL_MS);
-    return namesMainnet(payload?.typedData) ? 'mainnet_refused' : null;
+    return null;
   }
   const givenTo = (ticket) => {
     if (ticket === undefined) return null;
@@ -242,18 +242,20 @@ export function createTestWalletProvider({
     const refused =
       (isBoth || body?.ticket === undefined
         ? checkAssertion({ walletId, action, payload, challenge: body?.challenge, assertion: body?.assertion })
-        : null) ?? (isBoth || body?.ticket !== undefined ? checkTicket({ walletId, action, payload, ticket: body?.ticket }) : null);
+        : null) ??
+      (isBoth || body?.ticket !== undefined ? checkTicket({ walletId, action, payload, ticket: body?.ticket }) : null) ??
+      (action === 'signtyped' && namesMainnet(payload?.typedData) ? 'mainnet_refused' : null);
     if (refused) return { status: 403, body: { error: refused } };
     const w = wallets.get(walletId);
     if (action === 'sendtx') return sendTransaction(w, payload, body.ticket);
-    const { domain, primaryType, types, message } = payload?.typedData ?? {};
+    const { primaryType, types, domain, message } = payload?.typedData ?? {};
     const held = await heldNow(
       w,
       body.ticket,
       action === 'sign'
         ? { is: 'message' }
         : action === 'signtyped'
-          ? { is: 'typed', from: w.address, domain, primaryType, types, message }
+          ? { is: 'typed', from: w.address, primaryType, types, domain, message }
           : { is: 'key' },
     );
     if (held !== null) return kept(held);
@@ -361,9 +363,10 @@ export function createTestWalletProvider({
     let lastNo = '';
     // Frozen since, or nobody could say: then nothing goes out, also not once more.
     let why = null;
-    const mayGoOut = async () => {
+    /** `under`: the number of the one that goes, which isn't the one asked for when an earlier one goes in again. */
+    const mayGoOut = async (under = tx.nonce) => {
       const { chainId, to, data } = tx;
-      why = await heldNow(w, ticket, { is: 'transaction', chainId, from: w.address, to, value: tx.value, data, nonce: tx.nonce });
+      why = await heldNow(w, ticket, { is: 'transaction', chainId, from: w.address, to, value: tx.value, data, nonce: under });
       return why === null;
     };
     /** 'out': the node has it. 'no': it doesn't, and as it is signed it never will. 'open': nobody can say. */
@@ -485,7 +488,7 @@ export function createTestWalletProvider({
         // Nobody knows where that one is. So that very one goes in again, and never a second one beside it.
         const others = list().filter((other) => other.nonce === one.nonce && other.hash !== one.hash && !other.isOver);
         const isTaken = (await Promise.all(others.map(isKnown))).includes(true);
-        const said = isTaken ? (isLate(one) ? 'no' : 'open') : (await mayGoOut()) ? await handIn(one) : 'open';
+        const said = isTaken ? (isLate(one) ? 'no' : 'open') : (await mayGoOut(one.nonce)) ? await handIn(one) : 'open';
         if (said === 'out') change(one, { isOpen: false, isUntold: false });
         if (said !== 'no') return wentBefore(one, 'the same payment may be on its way');
         ends(one);

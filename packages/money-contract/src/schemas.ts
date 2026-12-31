@@ -162,6 +162,20 @@ export type Purse = z.infer<typeof purseSchema>;
 
 /** Something that a wallet is about to sign, and that pays somebody or lets them fetch: a transaction with its own number, an order to the exchange to pay
  * out, or a signature that others hand in. */
+/** A payment that others hand in (EIP-3009). Under its number the token takes one from this wallet, once and between these two seconds. */
+const signatureSchema = z
+  .object({
+    from: z.literal('signature'),
+    wallet: walletSchema,
+    nonce: nonceSchema,
+    to: walletSchema,
+    amount: payAmountSchema,
+    validFrom: secondSchema.nullable(),
+    diesAt: secondSchema,
+  })
+  .strict()
+  .refine(inOrder, 'it ends before it begins');
+export type SignedPayment = z.infer<typeof signatureSchema>;
 export const leavesSchema = z
   .object({
     userId: userSchema,
@@ -177,6 +191,7 @@ export const leavesSchema = z
         amount: payAmountSchema.nullable(),
       })
       .strict()
+      .or(signatureSchema)
       .nullable(),
   })
   .strict();

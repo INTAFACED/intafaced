@@ -19,9 +19,10 @@ export type Act =
   | {
       readonly is: 'typed';
       readonly from: string;
-      readonly domain?: unknown;
       readonly primaryType: string;
       readonly types: Readonly<Record<string, unknown>>;
+      /** Whose contract reads it, and on which network. */
+      readonly domain: Readonly<Record<string, unknown>>;
       readonly message: Readonly<Record<string, unknown>>;
     }
   | { readonly is: 'message' }

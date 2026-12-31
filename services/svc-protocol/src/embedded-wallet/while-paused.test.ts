@@ -67,6 +67,7 @@ const withTypes = (primaryType: string, types: Readonly<Record<string, unknown>>
   from: `0x${'44'.repeat(20)}`,
   primaryType,
   types,
+  domain: {},
   message: {},
 });
 const typed = (primaryType: string, fields: string): Act => withTypes(primaryType, { [primaryType]: field(fields) });
@@ -157,7 +158,7 @@ describe('a trade that only closes', () => {
     for (const over of [{ reduceOnly: false }, { timeInForce: 'GTC' }, { trigger }, { expiresAfter: day }, { expiresAfter: undefined }])
       expect(await asks(closes(over))).toBe('frozen');
     expect(await asks({ ...closes(), from: SHOP } as Act)).toBe('frozen');
-    expect(await asks({ ...closes(), domain: undefined } as Act)).toBe('frozen');
+    expect(await asks({ ...closes(), domain: {} } as Act)).toBe('frozen');
   });
 });
 
