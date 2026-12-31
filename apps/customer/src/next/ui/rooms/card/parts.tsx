@@ -7,7 +7,7 @@ import { HouseIs, Sign, cash } from '../../columns/kit.tsx';
 import { useNumber } from '../../columns/number.ts';
 import { Chips, Letter, Sum, brief, fromMinor } from '../family.tsx';
 import { METALS, Plate, Small, metalOf } from './metal.tsx';
-import { counts, daysOf, isOpen, moneyOf, nameOf, saidOf, stateWords, sumOf, whereWords, type Bought, type CardsNow } from './state.ts';
+import { counts, daysOf, isOpen, moneyOf, nameOf, placesOf, saidOf, spentIn, stateWords, whereWords, type CardsNow } from './state.ts';
 
 export const useMoneyRoom = (): (() => void) => {
   const { leave } = useContext(HouseIs);
@@ -64,7 +64,7 @@ export function Bad({ now }: { now: CardsNow }): JSX.Element | null {
   ) : null;
 }
 
-/** All their cards, small. The one that is open is lit, and the last place makes a new one. */
+/** All their cards, a line each: what it is for and what it may do. The open one is lit. */
 export function Pile({ now, engine, to, making }: { now: CardsNow; engine: CardPart; to(at: string): void; making: boolean }): JSX.Element {
   return (
     <div className="cd-pile" role="group" aria-label="Your cards">
@@ -73,21 +73,61 @@ export function Pile({ now, engine, to, making }: { now: CardsNow; engine: CardP
           <Small engine={engine} metal={metalOf(one.designId)} cold={one.status !== 'active'} />
           <span>
             <b>{nameOf(one)}</b>
-            <small>{one.status === 'frozen' ? 'Frozen' : one.status === 'inactive' ? 'Not active' : `•• ${one.panTail}`}</small>
+            <small>
+              {one.status === 'frozen'
+                ? 'Frozen'
+                : one.status === 'inactive'
+                  ? 'Not active'
+                  : `${whereWords(one, engine.categories)}, up to ${brief(one.perAuthorizationLimit)}`}
+            </small>
           </span>
+          <i>{one.panTail}</i>
         </button>
       ))}
-      <button type="button" className="new" aria-pressed={making} onClick={() => to('new')}>
-        <i className="cm-small none" aria-hidden>
-          <svg viewBox="0 0 16 16">
-            <path d="M8 3.500v9M3.500 8h9" />
-          </svg>
-        </i>
-        <span>
-          <b>One more</b>
-          <small>For one thing</small>
-        </span>
-      </button>
+    </div>
+  );
+}
+/** What went out of it lately. A stretch that isn't known in full isn't shown. */
+export function Lately({ now }: { now: CardsNow }): JSX.Element | null {
+  if (!now.bought?.some(counts)) return null;
+  const all = (
+    [
+      ['Today', 1],
+      ['7 days', 7],
+      ['30 days', 30],
+    ] as const
+  )
+    .flatMap(([words, days]) => {
+      const sum = spentIn(now.bought!, days, now.since);
+      return sum === null ? [] : [[words, sum] as const];
+      // A card a week old has spent in thirty days what it spent in seven: said once.
+    })
+    .filter(([, sum], i, those) => i < 2 || cmp(sum, those[i - 1]![1]) !== 0);
+  return all.length ? (
+    <dl className="cd-lately">
+      {all.map(([words, sum]) => (
+        <div key={words}>
+          <dt>{words}</dt>
+          <dd>{cash(sum)}</dd>
+        </div>
+      ))}
+    </dl>
+  ) : null;
+}
+/** The shops their money went to, longest first. */
+export function Places({ now }: { now: CardsNow }): JSX.Element {
+  const all = placesOf(now.bought ?? []).slice(0, 9),
+    most = Number(all[0]?.amount ?? 1);
+  return (
+    <div className="cd-places">
+      {all.map((one) => (
+        <div key={one.shop}>
+          <i style={{ width: `${Math.max(2, (Number(one.amount) / most) * 100)}%` }} />
+          <b>{one.shop}</b>
+          {one.times > 1 ? <small>{one.times} times</small> : null}
+          <strong>{cash(one.amount)}</strong>
+        </div>
+      ))}
     </div>
   );
 }
@@ -147,12 +187,13 @@ const heading = (at: number): string => {
       ? 'Yesterday'
       : `${weekdayShort(at)}, ${dayHeading(at)}`;
 };
-/** Two weeks, a bar for each day. */
-export function Weeks({ all }: { all: readonly Bought[] }): JSX.Element {
-  const days = daysOf(all, 14),
+/** A bar for each of the last days. */
+export function Weeks({ now, many = 14 }: { now: CardsNow; many?: number }): JSX.Element | null {
+  const days = daysOf(now.bought ?? [], many, now.since),
     most = Math.max(1, ...days.map((day) => day.cents)),
     [on, look] = useState<string | null>(null),
     day = days.find((x) => x.key === on);
+  if (days.length < 2) return null;
   return (
     <div className="cd-weeks" onPointerLeave={() => look(null)}>
       <div aria-hidden>
@@ -169,9 +210,11 @@ export function Weeks({ all }: { all: readonly Bought[] }): JSX.Element {
     </div>
   );
 }
-export function Purchases({ now, most }: { now: CardsNow; most?: number }): JSX.Element {
+/** Each purchase, and under a press what became of it and a card that works only there. */
+export function Purchases({ now, most, to }: { now: CardsNow; most?: number; to(at: string): void }): JSX.Element {
   const all = now.bought ?? [],
-    shown = most ? all.slice(0, most) : all;
+    shown = most ? all.slice(0, most) : all,
+    [open, turn] = useState<string | null>(null);
   let last = '';
   return (
     <div className="list cd-list" data-fresh={now.came.id ?? undefined}>
@@ -182,7 +225,7 @@ export function Purchases({ now, most }: { now: CardsNow; most?: number }): JSX.
         return (
           <div key={one.id} className={`cd-one ${one.state}${one.id === now.came.id ? ' came' : ''}`}>
             {head ? <h3>{head}</h3> : null}
-            <div title={one.says}>
+            <button type="button" aria-expanded={open === one.id} onClick={() => turn(open === one.id ? null : one.id)}>
               <Letter of={one.shop} dim={!counts(one)} />
               <span>
                 <b>{one.shop}</b>
@@ -192,7 +235,19 @@ export function Purchases({ now, most }: { now: CardsNow; most?: number }): JSX.
                 </small>
               </span>
               <strong>{moneyOf(one)}</strong>
-            </div>
+            </button>
+            {open === one.id ? (
+              <div className="cd-body">
+                <p className="rk-note">
+                  {one.says}
+                  {/[.!?]$/.test(one.says) ? '' : '.'}
+                  {one.until ? ` You can ask for it back until ${dayHeading(one.until)}.` : ''}
+                </p>
+                <button type="button" className="m-copy" onClick={() => to(`new/shop/${encodeURIComponent(one.shop)}`)}>
+                  A card only for {one.shop}
+                </button>
+              </div>
+            ) : null}
           </div>
         );
       })}
@@ -205,8 +260,8 @@ export function NoneYet({ now, engine }: { now: CardsNow; engine: CardPart }): J
     active = now.card?.status === 'active';
   useEffect(() => {
     let gone = false;
-    void engine.tillReady?.().then(
-      (is) => void (gone || has(is && !!engine.tryOut)),
+    void engine.tillReady().then(
+      (is) => void (gone || has(is)),
       () => undefined,
     );
     return () => {
@@ -230,7 +285,6 @@ export function NoneYet({ now, engine }: { now: CardsNow; engine: CardPart }): J
     </div>
   );
 }
-export const total = (all: readonly Bought[]): string => cash(sumOf(all));
 
 // ---------------------------------------------------------------- what it may do
 const STEPS = ['20', '50', '100', '250', '500'] as const;
@@ -391,7 +445,7 @@ export function May({ now, engine }: { now: CardsNow; engine: CardPart }): JSX.E
       )}
       {row(
         'name',
-        'You call it',
+        'Its name',
         nameOf(card),
         <>
           <label className="rk-field">
@@ -476,8 +530,10 @@ export function Purposes({ to }: { to(at: string): void }): JSX.Element {
   );
 }
 export function useDraft(at: string, old: PocketCard | null) {
-  const [, which] = at.split('/'),
-    preset = FOR.find((one) => one.is === which)?.draft ?? FOR[3]!.draft,
+  const [, which, there] = at.split('/'),
+    plain = FOR.find((one) => one.is === which)?.draft ?? FOR[3]!.draft,
+    shop = there ? decodeURIComponent(there) : '',
+    preset: Draft = shop ? { ...plain, name: shop.slice(0, 48), where: { ...plain.where, shop } } : plain,
     [draft, set] = useState<Draft>(() =>
       old ? { name: nameOf(old), most: old.perAuthorizationLimit, where: whereOf(old), metal: metalOf(old.designId) } : preset,
     ),
@@ -519,7 +575,7 @@ export function Make({
       }}
     >
       <section>
-        <h3>You call it</h3>
+        <h3>Its name</h3>
         <label className="rk-field">
           <input
             maxLength={48}

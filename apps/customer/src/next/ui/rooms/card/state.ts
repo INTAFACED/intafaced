@@ -1,6 +1,6 @@
 /** What the Card room knows: their cards, what the one that is open can pay with now, and what was bought with it. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { round } from '../../../base/dec.ts';
+import { cmp, round } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
 import type { CardNotice, CardPart, CardReport, CardSettings, PocketCard } from '../../../plug/rooms/card.ts';
 import { dayIn } from '../../../../shared/time.ts';
@@ -64,21 +64,44 @@ export function boughtOf(notices: readonly CardNotice[]): readonly Bought[] {
     };
   });
 }
+/** How many of the newest notices come at once. As many as that, and older ones can be missing. */
+const NOTICES = 50;
+/** From when on every purchase is known. Null: from the first one. */
+export const knownSince = (notices: readonly CardNotice[]): number | null =>
+  notices.length < NOTICES ? null : Number(notices[notices.length - 1]!.at);
 export interface Day {
   readonly key: string;
   readonly at: number;
   readonly cents: number;
 }
 const DAY = 86_400_000;
-/** The last days, today last, for a picture and never for a sum somebody pays. */
-export function daysOf(all: readonly Bought[], many: number, now = Date.now()): readonly Day[] {
-  const by = new Map<string, number>();
-  for (const one of all) if (counts(one)) by.set(dayIn(one.at), (by.get(dayIn(one.at)) ?? 0) + Number(one.amount) * 100);
+const firstDay = (since: number | null): string => (since === null ? '' : dayIn(since + DAY));
+/** The last days, today last. A day that isn't known in full isn't among them. For a picture, never for a sum. */
+export function daysOf(all: readonly Bought[], many: number, since: number | null, now = Date.now()): readonly Day[] {
+  const by = new Map<string, number>(),
+    from = firstDay(since);
+  for (const one of all) if (counts(one)) by.set(dayIn(one.at), (by.get(dayIn(one.at)) ?? 0) + Math.round(Number(one.amount) * 100));
   return Array.from({ length: many }, (_, i) => {
     const at = now - (many - 1 - i) * DAY,
       key = dayIn(at);
-    return { key, at, cents: Math.round(by.get(key) ?? 0) };
-  });
+    return { key, at, cents: by.get(key) ?? 0 };
+  }).filter((day) => day.key >= from);
+}
+/** What the last days came to. Null: not all of them are known. */
+export function spentIn(all: readonly Bought[], days: number, since: number | null, now = Date.now()): Dec | null {
+  const from = dayIn(now - (days - 1) * DAY);
+  return from < firstDay(since) ? null : sumOf(all.filter((one) => dayIn(one.at) >= from));
+}
+export interface Place {
+  readonly shop: string;
+  readonly amount: Dec;
+  readonly times: number;
+}
+/** The shops, the one that got the most first. */
+export function placesOf(all: readonly Bought[]): readonly Place[] {
+  const by = new Map<string, Bought[]>();
+  for (const one of all) if (counts(one)) by.set(one.shop, [...(by.get(one.shop) ?? []), one]);
+  return [...by].map(([shop, its]) => ({ shop, amount: sumOf(its), times: its.length })).sort((a, b) => cmp(b.amount, a.amount));
 }
 export const sumOf = (all: readonly Bought[]): Dec =>
   fromMinor(all.reduce((sum, one) => (counts(one) ? sum + BigInt(one.amount.replace('.', '')) : sum), 0n).toString());
@@ -128,6 +151,7 @@ export function useCards(engine: CardPart, at: string, to: (at: string) => void)
     ),
     notices = report.is?.notices,
     bought = useMemo(() => (notices ? boughtOf(notices) : null), [notices]),
+    since = notices ? knownSince(notices) : null,
     one = useOne();
   /** What came in while somebody looks, and how often: the card gleams, and its line comes in. */
   const seen = useRef<{ card: string | null; ids: ReadonlySet<string> } | null>(null),
@@ -152,6 +176,7 @@ export function useCards(engine: CardPart, at: string, to: (at: string) => void)
     report: report.is ?? undefined,
     reportLost: report.lost !== null,
     bought,
+    since,
     came,
     busy: one.busy,
     bad: one.bad,
@@ -191,7 +216,7 @@ export function useCards(engine: CardPart, at: string, to: (at: string) => void)
     },
     tryOut: () =>
       one.run('try', async () => {
-        await engine.tryOut?.(card!.id);
+        await engine.tryOut(card!.id);
         await read();
       }),
   };

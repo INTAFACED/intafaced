@@ -6,7 +6,24 @@ import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Plate } from './metal.tsx';
-import { Bad, Can, Face, Freeze, Make, May, NoneYet, Pile, Purchases, Purposes, Refused, TELLS, Weeks, total, useDraft } from './parts.tsx';
+import {
+  Bad,
+  Can,
+  Face,
+  Freeze,
+  Lately,
+  Make,
+  May,
+  NoneYet,
+  Pile,
+  Places,
+  Purchases,
+  Purposes,
+  Refused,
+  TELLS,
+  Weeks,
+  useDraft,
+} from './parts.tsx';
 import { counts, useCards } from './state.ts';
 import './card.css';
 
@@ -37,33 +54,38 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
       <Pane className="cd-card" label="Your card">
         <Face now={now} engine={engine} draft={making ? form.draft : null} />
         {making ? (
-          <p className="rk-note cd-new">
+          <p className="rk-note">
             {lost
-              ? 'The new one has another number. Shops that charge the old one by themselves need this one.'
+              ? 'The new one has another number. A shop that charges the old one by itself needs this one.'
               : 'It pays from the same Spending as your others.'}
           </p>
         ) : (
-          <div className="cd-under">
-            <Can now={now} />
-            <Freeze now={now} />
-          </div>
-        )}
-        <Bad now={now} />
-        <Pile now={now} engine={engine} to={to} making={making} />
-      </Pane>
-      <Pane className="cd-bought" label="What was bought">
-        <Title more={bought.length ? `${total(bought)} with this card` : undefined}>What was bought</Title>
-        <Refused now={now} />
-        {bought.length ? (
           <>
-            <Weeks all={bought} />
-            <Purchases now={now} />
+            <div className="cd-under">
+              <Can now={now} />
+              <Freeze now={now} />
+            </div>
+            <Bad now={now} />
+            {bought.length ? (
+              <div className="cd-out">
+                <Lately now={now} />
+                <Weeks now={now} many={30} />
+              </div>
+            ) : null}
+            <May key={now.card.id} now={now} engine={engine} />
           </>
-        ) : (
-          <NoneYet now={now} engine={engine} />
         )}
+      </Pane>
+      <Pane className="cd-bought" label="Purchases">
+        <Title>Purchases</Title>
+        <Refused now={now} />
+        {bought.length ? <Purchases key={now.card.id} now={now} to={to} /> : <NoneYet now={now} engine={engine} />}
       </Pane>
       <div className="cd-side">
+        <Pane label="Your cards">
+          <Title>Your cards</Title>
+          <Pile now={now} engine={engine} to={to} making={making} />
+        </Pane>
         {making ? (
           <Pane className="cd-making" label={lost ? 'A new one for it' : 'One more card'}>
             <Title
@@ -76,17 +98,20 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
               {lost ? 'A new one for it' : 'One more card'}
             </Title>
             <Make now={now} engine={engine} old={lost} shops={shops} {...form} />
+            <Bad now={now} />
           </Pane>
         ) : (
           <>
-            <Pane label="What it may do">
-              <Title>What it may do</Title>
-              <May key={now.card.id} now={now} engine={engine} />
-            </Pane>
             <Pane label="A card for one thing">
               <Title>A card for one thing</Title>
               <Purposes to={to} />
             </Pane>
+            {shops.length > 1 ? (
+              <Pane label="Where it goes">
+                <Title>Where it goes</Title>
+                <Places now={now} />
+              </Pane>
+            ) : null}
           </>
         )}
       </div>
