@@ -174,9 +174,25 @@ describe('a storm', () => {
       // But whoever comes now is let in and charged as if nothing had been: a service that sends nothing any more would look just as calm.
       const late: Buyer = { who: await w.stranger(400), id: null, out: false, door: '' };
       buyers.push(late);
-      await kinds.buys?.(late).then(() => comes(late));
-      await until('somebody new to be in, and charged', () => w.balance(late.who), {
-        good: (has) => has === usd(400) - PRICE,
+      const newcomer = async () => {
+        await w.chain.mine(1);
+        // Right after a start the service may still ask them to wait. They press again.
+        if (late.id === null) await kinds.buys?.(late);
+        const now = late.id === null ? null : await purchase(late);
+        if (now?.seat?.door != null && now.seat.state !== 'in') await comes(late);
+        const page = await w.ok(null, call.PAGE_READ, { params: { code: offer.code } });
+        return {
+          has: await w.balance(late.who),
+          shut: page.shut,
+          state: now?.state,
+          seat: now?.seat?.state,
+          pay: now?.payments[0]?.state,
+          why: now?.payments[0]?.why,
+        };
+      };
+      await until('somebody new to be in, and charged', newcomer, {
+        good: ({ has }) => has === usd(400) - PRICE,
+        everyMs: 200,
         seconds: 60,
         told: () => story,
       });
