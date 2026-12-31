@@ -1,8 +1,9 @@
-await page.getByRole('button',{name:'Sign in again'}).click(); await page.waitForTimeout(2500);
-await page.getByRole('textbox').filter({visible:true}).last().fill(globalThis.who.email);
-await page.getByRole('button',{name:'Passkey',exact:true}).click(); await page.waitForTimeout(8000);
+await page.getByRole('button',{name:/^Savings \$/}).click(); await page.waitForTimeout(3000); await t.snap('frozen-with-money');
 const a=await page.evaluate(()=>document.body.innerText);
-await page.waitForTimeout(100000);
-await t.go('/money'); await page.waitForTimeout(4000); await t.snap('frozen-after-landing');
+await page.getByRole('button',{name:'Switch off, and bring all of it back'}).click(); await page.waitForTimeout(3000); await t.snap('frozen-off-1');
+const more=(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').slice(0,400);
+await page.waitForTimeout(30000); await t.snap('frozen-off-2');
+const b=await page.evaluate(()=>document.body.innerText);
+await t.go('/money'); await page.waitForTimeout(4000);
 const m=await page.evaluate(()=>document.body.innerText);
-return a.slice(a.indexOf('Stopped'),a.indexOf('Stopped')+250)+'\n...'+a.slice(a.indexOf('Sign-ins'),a.indexOf('Sign-ins')+150)+'\n===\n'+m.slice(m.indexOf('Everything'),m.indexOf('Everything')+260)+'\n'+m.slice(m.indexOf('What moved lately'),m.indexOf('What moved lately')+260);
+return a.slice(a.indexOf('In savings'),a.indexOf('In savings')+500)+'\n== '+more+'\n== '+b.slice(b.indexOf('Stays ready')-600,b.indexOf('Try a bad')).slice(0,900)+'\n== '+m.slice(m.indexOf('Everything'),m.indexOf('Everything')+260);
