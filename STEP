@@ -1,3 +1,3 @@
-const p=await home('phone'); await p.page.goto('https://app.local-test.invalid/trade/futures?layout=pro&place=positions'); await p.page.waitForTimeout(6000);
-print(await p.page.evaluate(()=>({panels:document.querySelectorAll('[data-box]').length, deskCharts:document.querySelectorAll('.summit .chart > .tools').length, path:location.pathname, text:document.body.innerText.replace(/\s+/g,' ').slice(0,200)})));
+const p=await open('phone'); await p.page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await p.page.waitForTimeout(7000);
+print(await p.page.evaluate(()=>({panels:document.querySelectorAll('[data-box]').length, toolbars:document.querySelectorAll('.chart > .tools').length, path:location.pathname, text:document.body.innerText.replace(/\s+/g,' ').slice(0,200)})));
 await p.snap('trade');
