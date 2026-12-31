@@ -1,9 +1,29 @@
-await page.getByRole('button',{name:'See my real trades'}).click();
+const r = await (await fetch('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard')).json();
+const rows = r.leaderboardRows.map(x => ({ a: x.ethAddress, m: Object.fromEntries(x.windowPerformances) }));
+// moderately busy: traded this month, volume between 5m and 60m
+const some = rows.filter(x => +x.m.month.vlm > 5e6 && +x.m.month.vlm < 6e7).slice(0, 12);
+const info = async (b) => (await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)})).json();
+let pick, seen;
+for (const c of some) {
+  const f = await info({type:'userFills', user:c.a});
+  if (!Array.isArray(f)) continue;
+  const perps = f.filter(x => !x.coin.startsWith('@') && !x.coin.includes('/'));
+  const longs = perps.filter(x=>x.dir==='Close Long').length, shorts = perps.filter(x=>x.dir==='Close Short').length;
+  if (longs > 30 && shorts > 30 && f.length < 2000) { pick = c.a; seen = {fills:f.length, longs, shorts}; break; }
+  if (!pick && longs > 10 && shorts > 10) { pick = c.a; seen = {fills:f.length, longs, shorts}; }
+}
+globalThis.__addr = pick;
+await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+await page.evaluate(a => navigator.clipboard.writeText(a), pick);
 const box = page.getByLabel('Public address');
-await box.waitFor();
-await t.snap('l02-window');
-await box.fill('0x1234'); await page.getByRole('button',{name:'Show my trades'}).click();
-await page.waitForTimeout(2000);
+await box.fill('');
+await box.focus();
+const t0 = Date.now();
+await page.keyboard.press('Control+V');
 const d = page.getByRole('dialog').last();
-await t.snap('l03-bad');
-return { bad: (await d.innerText()).slice(0,600) };
+await d.locator('.realSays').waitFor({timeout:30000});
+const first = Date.now()-t0;
+await t.snap('l04-first');
+await page.waitForTimeout(8000);
+await t.snap('l05-told');
+return { seen, first, text: (await d.innerText()).replace(/0x[0-9a-f]{4}…[0-9a-f]{4}/gi,'0x…').slice(0,2500) };
