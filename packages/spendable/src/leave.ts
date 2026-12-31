@@ -186,7 +186,8 @@ function readied(sight: Sight, { answer }: Judged, facts: Facts): Readied {
   for (const { what, market } of answer.why) {
     const open = facts.positions.find((one) => one.market === market);
     const words = BARE[what];
-    if (open === undefined || market === null) continue;
+    // It can stand here twice: without a stop, and with an order in the same coin. What it takes along goes once.
+    if (open === undefined || market === null || settled.has(market)) continue;
     const coin = shortName(market);
     const apart = isApart(account, open);
     const amount = apart ? ZERO : mayLose(sight, facts, open);

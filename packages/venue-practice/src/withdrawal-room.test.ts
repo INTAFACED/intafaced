@@ -443,6 +443,41 @@ it('says why less may leave where every trade has its stop, and takes the reason
   });
 });
 
+// Catches: the margin of a trade that stands on its own held back twice, once an order waits in the same coin (#21561).
+it.each([
+  { is: 'without an auto-sell', leverageBps: 10000, stop: false },
+  { is: 'without an auto-sell, at 5×', leverageBps: 50000, stop: false },
+  { is: 'with its auto-sell', leverageBps: 50000, stop: true },
+])('holds back the margin of a trade on its own once, $is, whichever coin an order waits in', async ({ leverageBps, stop }) => {
+  const ok = { accepted: true, definite: true };
+  for (const waits of [
+    [order('buy', { amount: '0.005', price: '40000' })],
+    [order('buy', { symbol: 'HYPE-PERP', amount: '4', price: '50' })],
+    [order('buy', { amount: '0.005', price: '40000' }), order('buy', { symbol: 'HYPE-PERP', amount: '4', price: '50' })],
+  ]) {
+    const w = world({ start: '10000', venueId });
+    const who = customer('own-margin');
+    w.live('BTC', { bid: '50000', ask: '50000' });
+    w.live('HYPE', { bid: '60', ask: '60' });
+    const summary = async () => overWire((await w.venue.accountSummary(who.account)).value);
+    expect(await send(w, who, { kind: 'update_leverage', symbol: BTC, leverageBps, marginMode: 'isolated' })).toMatchObject(ok);
+    expect(await send(w, who, market('buy', { amount: '0.01', price: '50000' }))).toMatchObject(ok);
+    if (stop) expect(await send(w, who, exit('stop_loss', 'sell', { amount: '0.01', at: '47000' }))).toMatchObject(ok);
+    const margin = (await w.venue.positions(who.account)).value[0]?.margin ?? a('0');
+    expect(margin).toBeGreaterThan(a('99'));
+    const alone = await summary();
+    expect(alone.withdrawable).toBe(alone.equity - margin);
+
+    for (const one of waits) expect(await send(w, who, one)).toMatchObject(ok);
+    const { equity, withdrawable = a('0'), heldBack = [] } = await summary();
+    expect(heldBack.map(({ what, symbol }) => [what, symbol]).sort()).toEqual(waits.map(({ symbol }) => ['order', symbol]).sort());
+    // All there is, less the margin and what each order may lose, in whole cents. Nothing else stays, so nothing stays unsaid.
+    const rest = equity - margin - heldBack.reduce((all, { upTo }) => all + (upTo ?? a('0')), a('0'));
+    expect(withdrawable).toBeLessThanOrEqual(rest);
+    expect(withdrawable).toBeGreaterThan(rest - a('0.01'));
+  }
+});
+
 // Catches: all the free money of an account held back because one small order waits, or one small trade has no auto-sell, and nobody told why.
 it('lets all the free money leave beside a small trade and a waiting order, and holds back what they need by name once they need it', async () => {
   const w = world({ start: '10000', venueId });
