@@ -368,7 +368,7 @@ describe('an offer that takes a guess names it', () => {
       expect(() => read(text), text).toThrow(/say whether 50 is a price/);
     // How far up it begins is not how far behind it follows.
     expect(() => read('Buy BTC when it falls 5% in a day, trail the stop once it is up 3%, stop 4%')).toThrow(
-      /from when on the stop follows/,
+      /trailing stop could not be read/,
     );
     expect(read('Buy BTC when it falls 5% in a day, trail by 2% once it is up 5%, stop 4%').strategy.signal.kind).toBe('rules');
     // Two ways out, a level of the RSI and a price that is one ask for nothing.
