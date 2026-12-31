@@ -1,5 +1,4 @@
-const b = page.getByRole('button',{name:/^Hold to send \$2\.50/}).first();
-await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox();
-await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(25000);
-print((await page.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').match(/Arrived.{0,60}|What moved lately.{0,120}/g)?.join(' | '));
+const q = await globalThis.buyer.context().newPage(); globalThis.buyer = q;
+await q.goto(globalThis.payUrl); await q.waitForTimeout(12000);
+print((await q.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').slice(0,1400));
+print(JSON.stringify(await q.locator('button:visible, a:visible, input:visible').evaluateAll(e=>e.map(b=>(b.getAttribute('aria-label')||b.textContent||b.type).replace(/0x[0-9a-fA-F]{6,}/g,'0x…')))));
