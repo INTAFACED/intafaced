@@ -328,8 +328,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = '9a067afa180324d782b687c41695065f9588b3c10bcb9969b9619a0586f719fb';
-const EXPECTED_INPUTS_SHA256 = 'a2c6299135cff64b688a6ff01e505a91eb13b04dcc1fadcc5a30810b4d8319af';
+const EXPECTED_CALLERS_SHA256 = '01e5ad822e85e7a193be3dd14bd8c18d2476801d97af707231164c8eb0a28f1b';
+const EXPECTED_INPUTS_SHA256 = '5264994a941ba3b6a6ef56379ea2767b4852ee798858b9e91d55212c2354391b';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'amm.pairs': '7c31eb100f7966230e736fc8e284ccbbb402d142b7629a3e8bd4988269c65e60',
   buildSessionGrant: '0b1641097fea5ffe5cb64daae37d83320053f57b1eef4fb195c464b781e8f36b',
@@ -370,6 +370,7 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   predictAddress: 'c9390fd3921731e34b1294ec53840125b9dbcdc62cee0ec0bfeb11324458b899',
   'protectedAccount.asking': '99beae147efc4e11f806b7af291623880a4a222768961e22692cfdfead2e25a7',
   'protectedAccount.check': '8b73ddeabba6096ab3963b08c810121a01f2204a1fed4c0eb6a1d5dc775b4209',
+  'protectedAccount.fill': '1b6c517154df8934dd11295127c94fc1d39a4cb49d3482e9aed8e4e0b16bba2e',
   'protectedAccount.follow': 'c3030e5bed39d588bbf88c22c610cad92426231dc60ee1fd54e849ec78650d3a',
   'protectedAccount.followed': 'c349287d8c3dd2eda0cae551c928ec62dcf5fc93fd4df75f6f364724e41475ba',
   'protectedAccount.held': '4d0dc5c67bff1fdb934de09d11f00077c401932b0a65d277d1df55cae91c3c5d',

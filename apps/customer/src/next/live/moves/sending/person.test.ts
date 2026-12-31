@@ -4,6 +4,7 @@ import { APP_CHAIN_ID } from '../../../../features/protocol/plain';
 import type { MoneyDraft } from '../../../plug/money';
 import type { WalletChainState } from '../../money/reads';
 import { pursesFromReads } from './index';
+import { purseFor, type Purse } from './person';
 import { rowOf } from './rows';
 import { DOLLAR, FAST, FRIEND, into, KNOWS, out, OWNER, reviewed, T0, toFriend, world, type Tab } from './sending.testkit';
 
@@ -477,6 +478,25 @@ describe('whatever goes wrong while somebody is paid', () => {
       expect(add(add(w.state.trading, w.state.wallet), add(away, gone))).toBe(start);
     }
   });
+});
+
+// Catches: dollars taken from another network than the one the address stands on, because more of them lie there (31 Dec 2026).
+it('takes a coin from the network that was named, and from no other', () => {
+  const at = (network: string, has: string | null): Purse => ({
+      coin: 'USDC',
+      chainId: network.length,
+      network,
+      token: DOLLAR,
+      decimals: 6,
+      has: has === null ? null : dec(has),
+    }),
+    purses = [at('Arbitrum Sepolia', '900'), at('Base Sepolia', '50')];
+  expect(purseFor(purses, 'USDC', '20')?.network).toBe('Arbitrum Sepolia');
+  expect(purseFor(purses, 'USDC', '20', 'Base Sepolia')?.network).toBe('Base Sepolia');
+  // Not enough there is said as that, and never made up for from elsewhere.
+  expect(purseFor(purses, 'USDC', '60', 'Base Sepolia')?.network).toBe('Base Sepolia');
+  expect(purseFor(purses, 'USDC', '20', 'Base')).toBeNull();
+  expect(purseFor([at('Base Sepolia', null), at('Arbitrum Sepolia', '900')], 'USDC', '20', 'Base Sepolia')).toBeNull();
 });
 
 describe('pursesGlance from shared wallet reads', () => {

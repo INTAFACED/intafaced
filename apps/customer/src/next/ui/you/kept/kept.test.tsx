@@ -1117,7 +1117,14 @@ describe('dollars from the wallet into the account', () => {
     const { review, send, accept } = await open(mine());
     await type('250');
     await press();
-    expect(review).toHaveBeenCalledWith({ do: 'send', asset: 'USDC', amount: '250', from: 'wallet', to: mine().address });
+    expect(review).toHaveBeenCalledWith({
+      do: 'send',
+      asset: 'USDC',
+      amount: '250',
+      from: 'wallet',
+      to: mine().address,
+      network: 'Base Sepolia',
+    });
     expect(document.body.textContent).toContain('I am not in a region');
     expect(document.body.textContent).not.toContain('is a contract');
     expect(hold().disabled || hold().getAttribute('aria-disabled') === 'true').toBe(true);
@@ -1132,6 +1139,39 @@ describe('dollars from the wallet into the account', () => {
     await act(async () => accept());
     expect(document.body.textContent).toContain('It is in, and protected.');
     expect(send).toHaveBeenCalledTimes(1);
+  });
+  // Catches: a wallet nobody can fill where the money isn't real, so that somebody can protect nothing, and dollars offered where there are none to give.
+  it('fills an empty wallet where somebody gives dollars, says that they aren’t real, and nowhere else', async () => {
+    const button = () => [...document.querySelectorAll('button')].find((one) => one.textContent === 'Fill my wallet'),
+      fill = vi.fn(async () => true as const),
+      wallet = async (most: string | null, more: Partial<Offer>) => {
+        await act(async () => root.render(<i />));
+        const ways = most === null ? [] : [{ ...way, most }],
+          plug = partial<Plug>({ money: partial<Money>({ ways: is(ways) }), protected: partial<Protected>({ fill }) });
+        await act(async () =>
+          root.render(
+            <HouseIs.Provider value={partial<House>({ plug })}>
+              <SendIn account={mine()} offer={{ ...offer, ...more }} phone={false} />
+            </HouseIs.Provider>,
+          ),
+        );
+      };
+    for (const most of [null, '0', '2999.99']) {
+      await wallet(most, { walletFill: '3000' });
+      expect([most, !!button()]).toEqual([most, true]);
+      expect(document.body.textContent).toContain('This money isn’t real');
+    }
+    await act(async () => button()!.click());
+    expect(fill).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain('It is in your wallet');
+    for (const [most, more] of [
+      ['3000', { walletFill: '3000' }],
+      [null, {}],
+      ['5', { walletFill: '3000', notYet: { refused: 'x', words: 'TEST' } }],
+    ] as const) {
+      await wallet(most, more);
+      expect(button()).toBeUndefined();
+    }
   });
   // Catches: dollars sent on a network where this account doesn’t stand, where they are lost.
   it('sends nothing on another network', async () => {

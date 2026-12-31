@@ -11,7 +11,7 @@
 import { samePicture } from './account-picture.ts';
 import { questionsOn } from './suggestion.ts';
 import { abs, cmp, mul, sub } from '../dec.ts';
-import type { Draft, Live, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
+import type { Draft, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
 import { visitAt } from '../../places.ts';
 import { ADDRESS, idea } from './lines.ts';
 import { Mine, type Shelf, shelfOf } from './mine.ts';
@@ -169,7 +169,7 @@ export class Command {
   private follows = '';
   private unfollow: (() => void)[] = [];
   /** The same for what an answer is read from, such as the fees of a week: nobody fetches those unless they are watched. */
-  private reads: Live<unknown> | undefined;
+  private reads: Row['from'];
   private unread: (() => void) | undefined;
   private warm: { id: MarketId; off: (() => void)[] } | null = null;
   private asked = 0;
@@ -396,7 +396,7 @@ export class Command {
   rehearse(text: string): void {
     find(this.seen, text);
   }
-  private list(text: string, choose: string | null): void {
+  private list(text: string, choose: string | null, requireChoice = false): void {
     let groups: readonly Group[] = [],
       hint: string | null = null;
     try {
@@ -415,7 +415,7 @@ export class Command {
       groups,
       rows,
       // On a spoken disambiguation ("$50 or $15?"), nothing is preselected so Enter alone cannot pick.
-      at: at >= 0 ? at : isSpokenAsk(rows) ? -1 : rows.length ? 0 : -1,
+      at: at >= 0 ? at : requireChoice || isSpokenAsk(rows) ? -1 : rows.length ? 0 : -1,
       menu: null,
       hint,
     });
@@ -713,7 +713,7 @@ export class Command {
       case 'line':
         this.alternatives = [];
         this.spoken = false;
-        return this.list(d.text, null);
+        return this.list(d.text, d.select ?? null, !!d.select);
       case 'stay': {
         const later = d.run();
         if (d.undo) this.undo = d.undo;
