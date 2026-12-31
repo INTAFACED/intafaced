@@ -1,0 +1,11 @@
+await page.setViewportSize({width:1440,height:900});
+await page.goto('/trade/futures');
+await page.waitForTimeout(3000);
+const pro = page.getByRole('button',{name:'Pro desk'}).or(page.getByRole('link',{name:'Pro desk'})).first();
+if (await pro.isVisible().catch(()=>false)) await pro.click();
+await page.waitForTimeout(3000);
+print(await t.long('BTC', 1000, {stop:false}).catch(e=>String(e).slice(0,300)));
+await page.waitForTimeout(1500);
+await t.snap('desk-1440');
+print(page.url());
+print(await page.evaluate(()=>[...document.querySelectorAll('.summit button')].filter(b=>b.offsetParent).map(b=>(b.className+'|'+(b.getAttribute('aria-label')||b.textContent)).slice(0,50)).join(' ; ')));
