@@ -1,4 +1,3 @@
-await page.keyboard.press('Escape'); await page.getByRole('button',{name:'Your account'}).first().click(); await kit.wait(2000); print((await body()).slice(0,1200)); print(page.url());
-const f=page.getByRole('button',{name:/^Freeze everything/}).first(); 
-if(!(await f.isVisible().catch(()=>false))) { for (const n of ['Safety','Who is in','Your account','Security']) { const b=page.getByRole('link',{name:new RegExp(n)}).or(page.getByRole('button',{name:new RegExp('^'+n)})).first(); if(await b.isVisible().catch(()=>false)){print('pressing',n); await b.click(); await kit.wait(2000); break;} } }
-print(await f.isVisible().catch(()=>false)); print((await body()).slice(0,1500)); await t.snap('l10-account');
+await page.keyboard.press('Escape'); print('money first', await sav());
+await page.getByRole('button',{name:/^Freeze everything/}).first().click(); await kit.wait(1500); await t.snap('l11-freeze'); 
+const pw=page.locator('input[type=password]'); print('asks password', await pw.count()); print((await body()).slice(0,700)); print(await kit.pressable(page));
