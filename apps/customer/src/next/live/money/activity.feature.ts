@@ -34,6 +34,8 @@ export default {
   code: [
     'apps/customer/src/next/live/money/activity.ts',
     'apps/customer/src/next/live/money/months.ts',
+    'apps/customer/src/next/live/money/months-shared.ts',
+    'apps/customer/src/next/live/money/statements.ts',
     'apps/customer/src/next/live/money/spent.ts',
     'crates/svc-bank/src/automations/spent.rs',
     'apps/customer/src/next/live/money/months-spending.ts',
