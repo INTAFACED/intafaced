@@ -1,0 +1,7 @@
+globalThis.body=async(p=page)=>(await kit.squash(p.locator('body'))); await t.out(500);
+await page.goto('/uc/account'); await t.settle(); await page.getByRole('button',{name:/^Add a passkey/}).last().click(); await page.getByLabel('Call it').fill('My laptop'); await page.getByRole('button',{name:'Make my passkey',exact:true}).click(); await kit.wait(2500);
+await page.goto('/money'); await t.settle(); await kit.wait(2500); print('OPEN',(await body()).slice(60,330));
+await page.goto('/uc/account'); await t.settle(); await page.getByRole('button',{name:/^Freeze everything/}).first().click(); await kit.wait(1500); await page.getByRole('button',{name:/^Hold to freeze/}).click({delay:1500}); await kit.wait(3500);
+await home().catch(()=>{}); await kit.wait(1000);
+await page.goto('/money'); await t.settle(); await kit.wait(4000); print('FROZEN MONEY',(await body()).slice(60,420)); await t.snap('money-frozen'); print(((await body()).match(/Your wallet Only.{0,160}/)??[])[0]);
+await page.goto('/my/pay'); await t.settle(); await kit.wait(4000); print('FROZEN PAY',(await body()).slice(60,300)); await t.snap('pay-frozen');
