@@ -11,6 +11,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { coinOf, heldOf } from './coins.js';
 import { firstSetting, type PracticeMarket } from './market.js';
+import type { Loan } from './loans.js';
 
 export const HOUR_MS = 3_600_000;
 export const hourOf = (ms: number): number => Math.floor(ms / HOUR_MS) * HOUR_MS;
@@ -127,6 +128,8 @@ export interface AccountState {
   putIn: Amount;
   /** The coins the person owns here, beside the dollars. No order stands behind them, and none of them is margin. */
   readonly coins: Map<string, Amount>;
+  /** Dollars borrowed on some of these coins. They lie in `cash` and are no money of theirs. Kept in a table of its own (`store.ts`). */
+  loan?: Loan;
   /** The person placed, moved or cancelled something here, or moved money. A leverage or a trading key alone doesn't count. */
   used: boolean;
   seq: number;
@@ -332,9 +335,9 @@ export function coinHoldsOf(s: AccountState): Map<string, Amount> {
   return holds;
 }
 
-/** How much of a coin no resting sale stands on. */
+/** How much of a coin no resting sale stands on, and no loan. */
 export function freeCoin(s: AccountState, coin: string): Amount {
-  let free = heldOf(s.coins, coin);
+  let free = sub(heldOf(s.coins, coin), s.loan?.pledged.get(coin) ?? ZERO);
   for (const { order } of s.orders.values()) if (order.side === 'sell' && coinOf(order.symbol) === coin) free = sub(free, order.remaining);
   return free;
 }

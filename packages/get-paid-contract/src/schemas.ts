@@ -252,6 +252,8 @@ export const purchaseSchema = z.object({
   asks: z.enum(['cheaper', 'again', 'stop']).nullable(),
   /** What their own trading has earned the leader and takes off their next month. */
   off: sumSchema,
+  /** Nothing is signed any more, because their wallet couldn't promise it: what to tell them. They can sign again. */
+  refused: z.string().nullable().optional(),
   seat: seatSchema.nullable(),
   payments: z.array(paymentSchema),
   /** Null: it is paid from a wallet or by card, or nobody has shown yet that the wallet is theirs. */

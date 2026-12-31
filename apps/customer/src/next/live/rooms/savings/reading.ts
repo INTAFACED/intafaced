@@ -20,6 +20,8 @@ export interface SavingsDeps {
 }
 type No = Extract<ApiResult<unknown>, { ok: false }>;
 const LOOKS_MS = 5_000,
+  /** So long the service keeps what it told a payment is there (`spokenFor` in its overview). */
+  PAYING_MS = 120_000,
   /** So long somebody waits for their own money before they hear that it takes longer. A move that didn't happen within three minutes never does. */
   PATIENCE_MS = 60_000,
   LOOK_AGAIN_MS = 700,
@@ -84,13 +86,21 @@ export function asksSavings(deps: SavingsDeps) {
     const beside = sub(sumOf([free, can]), there);
     return str(beside < ZERO ? ZERO : beside < can ? beside : can);
   }
+  /** What each payment asked for lately. The service counts it among what other payments still need, and for the payment itself it isn't one of them. */
+  const needs = new Map<string, { readonly need: Dec; readonly until: number }>();
+  const needOf = (payment: string): Dec => {
+    const one = needs.get(payment);
+    return one && one.until > Date.now() ? one.need : '0';
+  };
   /** For which payment money is being brought back, and under which id. Once it is known what became of it, the next try is a new one. */
   const asking = new Map<string, string>();
   /** So that `need` is free in the wallet before this payment goes out. Null: it is. Whoever asks again before there is an answer never brings it twice. */
   async function bring(payment: string, need: Dec): Promise<Refused | null> {
     const id = asking.get(payment) ?? crypto.randomUUID();
     asking.set(payment, id);
-    const until = Date.now() + PATIENCE_MS;
+    const began = Date.now(),
+      until = began + PATIENCE_MS;
+    needs.set(payment, { need, until: Infinity });
     let one = await sure(() => call(fillSchema, '/v1/fills', { id, need }));
     while (one.ok && one.data.state === 'coming' && Date.now() < until) {
       await wait(LOOK_AGAIN_MS);
@@ -98,6 +108,8 @@ export function asksSavings(deps: SavingsDeps) {
       if (next.ok || !lost(next)) one = next;
     }
     if (one.ok ? one.data.state !== 'coming' : !lost(one)) asking.delete(payment);
+    if (one.ok ? one.data.state === 'not_there' : !lost(one)) needs.delete(payment);
+    else if (one.ok && one.data.state !== 'coming') needs.set(payment, { need, until: began + PAYING_MS });
     if (!one.ok) return refusalOf(one);
     if (one.data.state === 'enough') return null;
     again();
@@ -106,5 +118,5 @@ export function asksSavings(deps: SavingsDeps) {
       ? no('next.savings_slow', 'Your money is still on its way out of your savings. Nothing was paid. Try again in a moment.')
       : no('next.savings_short', 'Your savings couldn’t pay it out just now. Nothing was paid, and nothing is lost. Try again.');
   }
-  return { call, sure, ask, reading, said, again, canCome, bring };
+  return { call, sure, ask, reading, said, again, canCome, bring, needOf };
 }

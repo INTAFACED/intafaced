@@ -10,6 +10,8 @@ export type PracticeRunsRefusal =
   | 'still_open'
   /** Money is on its way to the account or from it, or an hour of funding isn't paid yet. */
   | 'money_on_its_way'
+  /** Something borrowed on it isn't paid back. */
+  | 'still_owed'
   /** Less than everybody starts with, more than there is to start with, or not in whole dollars. */
   | 'not_an_amount'
   /** That account isn't kept here, or it is not this person's. */
@@ -67,7 +69,7 @@ export interface UserVenuePracticeRuns {
   /** More dollars for the one that stands here, while it goes on. `nth`: how many times it got some, which a press names so that it does its thing once. */
   readonly add: { readonly nth: number; readonly least: Amount; readonly most: Amount };
   /** Why the one that stands here can't be left right now. Null: it can. */
-  readonly holds: 'still_open' | 'money_on_its_way' | null;
+  readonly holds: 'still_open' | 'money_on_its_way' | 'still_owed' | null;
   /** Why what was asked for just now wasn't done. */
   readonly refused: PracticeRunsRefusal | null;
 }

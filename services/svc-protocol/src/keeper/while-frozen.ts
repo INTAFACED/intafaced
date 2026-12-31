@@ -79,6 +79,10 @@ const read = (data: Hex): { readonly name: string; readonly args: unknown } | nu
   }
 };
 
+/** Asked of nobody. No everyday wallet at all is what somebody does whose wallet was stolen. */
+const goesAtOnce = ({ name, args }: { readonly name: string; readonly args: unknown }): boolean =>
+  ALWAYS.has(name) || (name === 'setDaily' && daily.safeParse(args).data?.[1] === zeroAddress);
+
 /**
  * While somebody has frozen their account, nothing of ours hands in a call that takes money out of their protected account or loosens it. Asked right
  * before a call goes to the network, and the answer is never kept. What tightens it goes at once and asks nobody. The contract knows nothing of a
@@ -104,6 +108,12 @@ export function whileFrozen({ freeze, peopleOf }: FreezeDeps) {
     }
   }
 
+  /** It takes nothing out and loosens nothing. */
+  async function protects(at: Keeper, data: Hex): Promise<boolean> {
+    const what = read(data);
+    return what !== null && (goesAtOnce(what) || (await tightens(at, what)));
+  }
+
   async function holds(people: readonly string[]): Promise<Held | null> {
     const said = await Promise.all(
       [...new Set(people.map((one) => one.toLowerCase()))].map((one) =>
@@ -124,14 +134,13 @@ export function whileFrozen({ freeze, peopleOf }: FreezeDeps) {
   }
 
   return {
+    protects,
     /** Whether the wallet of this person gives nothing away now. When nobody can say it, that holds too. */
     isHeld: async (person: string): Promise<boolean> => (await holds([person])) !== null,
     /** Null: it may go. `onlyOf`: asked of this person alone, for whoever only tries a call and has shown no key for it. */
     async heldFor(at: Keeper & { readonly chainId: number }, call: Call, onlyOf?: string): Promise<Held | null> {
       const what = read(call.data);
-      if (what && ALWAYS.has(what.name)) return null;
-      // No everyday wallet at all is what somebody does whose wallet was stolen.
-      if (what?.name === 'setDaily' && daily.safeParse(what.args).data?.[1] === zeroAddress) return null;
+      if (what && goesAtOnce(what)) return null;
       let held: Held | null;
       try {
         held = await holds(onlyOf === undefined ? await everybody(at, call, what?.args) : [onlyOf]);
