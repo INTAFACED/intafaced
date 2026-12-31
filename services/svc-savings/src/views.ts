@@ -54,7 +54,8 @@ function holdingOf(app: App, picture: Picture): Holding {
 function stateOf(app: App, picture: Picture): SavingsState {
   const { plan, position, going, mayTake, lowest, head } = picture;
   if (plan === undefined) return 'off';
-  if (plan.off_at !== null) return position.shares > 0n || going.length > 0 ? 'stopping' : 'off';
+  // A crumb of a share that is worth less than the smallest part of a dollar can't come back, and nobody waits for it.
+  if (plan.off_at !== null) return position.worth > 0n || going.length > 0 ? 'stopping' : 'off';
   if (canPut(app, picture)) return 'on';
   // The permits are on their way.
   const isYoung = plan.for_dollars !== null && plan.permit_until > head.newest.time && !(mayTake && position.allowed);

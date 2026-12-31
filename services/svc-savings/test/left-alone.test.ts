@@ -34,5 +34,25 @@ it('money that was enough without savings stays there too, and the page says fro
   await w.rounds(ben);
   expect(await w.runs(ben, 'in')).toBe(1);
   expect(await w.pay(ben, '600')).toBe(true);
-  expect((await w.ok(ben, call.SAVINGS_OFF)).overview.state).toBe('stopping');
+});
+
+// Catches: "you have enough", while a move into savings is decided already and only nobody was told of it yet.
+it('money that is just about to go in isn’t called free', async () => {
+  const cid = await w.saver(1_000);
+  await w.chain.mint(cid.wallet.address, usd(400));
+  await w.look(cid, 'the new money to be seen', (seen) => seen.next !== null);
+  const fill = await w.fillAsItGoesIn(cid, { into: usd(400), need: '600' });
+  expect(fill.state).toBe('there');
+  expect(await w.pay(cid, '600')).toBe(true);
+});
+
+// Catches: savings that say "stopping" for ever, over a crumb that is worth nothing.
+it('emptied by a payment and then switched off, it is off', async () => {
+  const dan = await w.saver(1_000);
+  await w.practice(dan, 'month');
+  await w.look(dan, 'the interest', (seen) => units(seen.savings?.earned ?? '0') > 0n);
+  expect(await w.fill(dan, '900')).toMatchObject({ state: 'there' });
+  expect(await w.pay(dan, '900')).toBe(true);
+  await w.ok(dan, call.SAVINGS_OFF);
+  expect((await w.look(dan, 'it to be off', (seen) => seen.state === 'off')).savings).toMatchObject({ worth: '0', canLeaveNow: '0' });
 });

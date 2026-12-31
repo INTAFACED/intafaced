@@ -76,6 +76,12 @@ const sum = (moves: readonly MoveRow[], way: 'in' | 'out'): bigint =>
   moves.filter((move) => move.way === way).reduce((all, move) => all + BigInt(move.units), 0n);
 export const comingOut = ({ going }: Picture): bigint => sum(going, 'out');
 export const goingIn = ({ going }: Picture): bigint => sum(going, 'in');
+/** Decided, and nobody who keeps the promises knows of it yet: what the wallet has free still counts it. */
+export const unpromised = ({ going }: Picture): bigint =>
+  sum(
+    going.filter((move) => move.promised_at === null),
+    'in',
+  );
 /** What can still be asked of the pool this second, without what is on its way out already. */
 export function canLeave(app: App, picture: Picture): bigint {
   if (!canBring(app, picture)) return 0n;
@@ -83,16 +89,20 @@ export function canLeave(app: App, picture: Picture): bigint {
   return left > 0n ? left : 0n;
 }
 
-/** What the wallet has without what is promised to anybody. Null: nobody can say right now. */
-export async function freeOf(app: App, { user_id: userId, wallet }: PersonRow): Promise<bigint | null> {
+/** What the wallet has without what is promised to anybody, and by which second of the network. Null: nobody can say right now. */
+export async function purseOf(
+  app: App,
+  { user_id: userId, wallet }: PersonRow,
+): Promise<{ readonly free: bigint; readonly at: bigint } | null> {
   try {
-    const { free } = await app.money.purse({ userId, wallet });
-    return free === null ? null : toUnits(free);
+    const { free, asOf } = await app.money.purse({ userId, wallet });
+    return free === null || asOf === null ? null : { free: toUnits(free), at: BigInt(Date.parse(asOf) / 1_000) };
   } catch (err) {
     if (!(err instanceof MoneyUnanswered)) throw err;
     app.log.warn({ err: err.message }, 'what is promised out of a wallet could not be asked');
     return null;
   }
 }
+export const freeOf = async (app: App, person: PersonRow): Promise<bigint | null> => (await purseOf(app, person))?.free ?? null;
 export const openMoves = (db: Db, userId: string) =>
   movesWhere(db, db`WHERE m.user_id = ${userId} AND m.over IS NULL AND r.run IS NULL ORDER BY m.created_at`);

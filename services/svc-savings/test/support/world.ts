@@ -22,7 +22,9 @@ import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 
 import type { z } from 'zod';
 import type { PersonRow } from '../../src/db.js';
 import { readSettings } from '../../src/env.js';
-import { level } from '../../src/moves.js';
+import { fill } from '../../src/fills.js';
+import { pictureOf } from '../../src/holding.js';
+import { level, write } from '../../src/moves.js';
 import type { StopPoint } from '../../src/sender.js';
 import { build, type Running } from '../../src/server.js';
 import { startChain, USD, type Chain } from './chain.js';
@@ -283,6 +285,18 @@ export class World {
     const { network } = this.running.app;
     const logs = await network.happened([], { fromBlock: 0n, toBlock: (await network.head()).newest.number });
     return logs.filter((one) => one.kind === 'run' && one.way === way && one.wallet === lowerHex(who.wallet.address)).length;
+  }
+  /** Asks for money to pay with in the moment between the decision that some goes into savings and the promise that it does. */
+  async fillAsItGoesIn(who: Human, { into, need }: { into: bigint; need: string }): Promise<Fill> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { app } = this.running;
+    const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${who.id}`;
+    const picture = row && (await pictureOf(app, row));
+    if (!picture) throw new Error('nobody is there');
+    const id = randomUUID();
+    await write(app, app.sql, { picture, move: { way: 'in', because: 'level', units: into } });
+    await fill(app, { id: who.id, said: {} }, { id, need });
+    return this.fill(who, need, { id });
   }
   /** Looks after this person's level as often as it takes to begin a wait and to end it. Whatever could move by itself has moved after that. */
   async rounds(who: Human): Promise<void> {
