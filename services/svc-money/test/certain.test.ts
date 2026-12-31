@@ -1,6 +1,8 @@
 import { hexOf, sure } from '@intafaced/feature-kit';
+import { until } from '@intafaced/feature-test-kit';
 import { MoneyUnanswered, toUnits, type MoneyPromise, type TakeAnswer, type Terms } from '@intafaced/money-contract';
 import { Dice, type ProviderOptions } from '@intafaced/pretend-chain';
+import postgres from 'postgres';
 import { afterEach, expect, it } from 'vitest';
 import { Service, type Options } from './support/world.js';
 
@@ -209,6 +211,33 @@ it('however many payments are final, a node that is behind them counts every one
   await expect(door.take({ userId: USER, wallet, takes: [terms(s, '50')] })).rejects.toThrow(MoneyUnanswered);
   aim('fine');
   expect(await door.purse({ userId: USER, wallet })).toMatchObject({ has: '19.75', promised: '0', free: '19.75' });
+});
+
+// Catches: a dollar promised twice, because the first payment became final while the second question waited for its turn.
+it('what becomes final after a wallet was looked at still counts for whoever looked before', async () => {
+  const s = await world();
+  const wallet = s.wallet();
+  s.give(wallet, '10');
+  const first = terms(s, '8');
+  expect((await s.door('people-pay').take({ userId: USER, wallet, takes: [first] })).ok).toBe(true);
+  const db = postgres(s.env.DATABASE_URL ?? '', { max: 2 });
+  try {
+    const turn = await db.reserve();
+    await turn`SELECT pg_advisory_lock(hashtextextended(${`money:${wallet}`}, 0))`;
+    const second = s.door('get-paid').take({ userId: USER, wallet, takes: [terms(s, '8')] });
+    // It has read what the wallet has, and waits.
+    const waits = () => db`SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`;
+    await until('it to wait for its turn', waits, { good: (rows) => rows.length === 1 });
+    await s.pay(wallet, first);
+    await s.network.pass(200);
+    await s.look();
+    expect(await s.door('people-pay').read({ userId: USER, wallet, key: first.key })).toMatchObject({ state: 'final' });
+    await turn`SELECT pg_advisory_unlock(hashtextextended(${`money:${wallet}`}, 0))`;
+    turn.release();
+    expect(await second).toEqual({ ok: false, code: 'money.not_enough' });
+  } finally {
+    await db.end({ timeout: 1 });
+  }
 });
 
 // Catches: a no that somebody acted on, and a yes to the same question that was on its way for longer.

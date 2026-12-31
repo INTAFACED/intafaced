@@ -95,53 +95,61 @@ pub(crate) fn preview(
     with(store, |c| Ok(verdict(c, "", &bill, now)?.0))
 }
 
-/// Asked in a transaction right before a bill's money leaves its pot. What it lets go is written down with it, so two bills can't use the
-/// same room. `Some`: not before then.
-pub(crate) fn let_go(
+/// Serialised with the journal move. The permission itself never marks a payment sent.
+pub(super) fn ready(
     tx: &mut postgres::Transaction<'_>,
     id: &str,
     now: Instant,
-) -> Result<Option<Instant>, Refusal> {
-    let Some(bill) = read(tx, id)? else {
-        return Err(crate::partner::refuse(
-            "bank.validation_failed",
-            "Check the bill and try again.",
-        ));
-    };
+    pauses: &crate::transfers::ports::Pauses,
+    due: i64,
+    reviewed: Option<i64>,
+) -> Result<Option<bool>, Refusal> {
+    let mut bill = read(tx, id)?.ok_or_else(crate::partner::partner_down)?;
+    let setup = bill.free_at - NEW_PAYEE_WAIT_MS;
+    if super::dated::decide(Some(pauses), setup, due, reviewed, now.0)
+        != super::dated::Decision::Ready
+    {
+        return Ok(None);
+    }
+    bill.sent = false;
+    bill.free_at = super::dated::first_day(setup, pauses);
     tx.execute(
         "SELECT pg_advisory_xact_lock(hashtext('bill-new-payee:' || $1))",
         &[&bill.user],
     )
     .map_err(|e| pg(&e))?;
     let (wait, early) = verdict(tx, id, &bill, now)?;
-    if wait.is_none() && !bill.sent {
-        tx.execute(
-            &format!(
-                "UPDATE bank.dated_bills SET sent_at={}, early=$3 WHERE id=$1::text::uuid",
-                at("$2")
-            ),
-            &[&id, &now.0, &early],
-        )
-        .map_err(|e| pg(&e))?;
-    }
-    Ok(wait)
+    Ok(wait.is_none().then_some(early))
+}
+
+pub(super) fn record(
+    tx: &mut postgres::Transaction<'_>,
+    id: &str,
+    now: Instant,
+    early: bool,
+) -> Result<(), Refusal> {
+    tx.execute(&format!("UPDATE bank.dated_bills SET sent_at={}, early=$3 WHERE id=$1::text::uuid AND sent_at IS NULL",at("$2")),&[&id,&now.0,&early]).map_err(|e|pg(&e))?;
+    Ok(())
 }
 
 /// When a bill leaves at the earliest, if that is after its day. Only reads.
 pub(crate) fn later(
     store: &Store,
     id: &str,
-    set_up: Instant,
+    free_at: i64,
     due: Instant,
     now: Instant,
 ) -> Result<Option<Instant>, Refusal> {
     let day = due.0.max(now.0);
-    if set_up.0.saturating_add(NEW_PAYEE_WAIT_MS) <= day {
+    if free_at <= day {
         return Ok(None);
     }
     // Asked for its own day. By then today's room is free again.
     with(store, |c| {
-        read(c, id)?.map_or(Ok(None), |bill| Ok(verdict(c, id, &bill, Instant(day))?.0))
+        read(c, id)?.map_or(Ok(None), |mut bill| {
+            bill.free_at = free_at;
+            Ok(verdict(c, id, &bill, Instant(day))?.0)
+        })
     })
 }
 

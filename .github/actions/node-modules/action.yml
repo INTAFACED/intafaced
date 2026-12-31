@@ -32,7 +32,11 @@ runs:
         KEPT: ${{ inputs.save != 'true' && steps.kept.outputs.cache-hit }}
       run: |
         corepack enable pnpm
-        if [ "$KEPT" != true ]; then pnpm install --frozen-lockfile; fi
+        if [ "$KEPT" != true ]; then
+          # corepack asks once and gives up. A new lockfile sends every machine of a run there at once, and npm hangs up on some (#21225).
+          for wait in 2 5 15; do corepack install && break; sleep "$wait"; done
+          pnpm install --frozen-lockfile
+        fi
     # A third of the files is of no use here: programs built for another C library (musl), and the source maps of packages.
     - if: inputs.save == 'true' && steps.kept.outputs.cache-hit != 'true'
       shell: bash

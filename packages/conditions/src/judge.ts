@@ -3,7 +3,7 @@
  * a condition rings when it was known not to hold and is known to hold now.
  */
 import { WATCH_FRAME_MS, type Watch, type WatchSide } from '@intafaced/contracts/alert-watch';
-import { columns, studyOf, type Candle, type Columns, type Line } from './studies.js';
+import { columns, DEPENDS_ON_START, studyOf, type Candle, type Columns, type Line } from './studies.js';
 
 export type Where = 'below' | 'at_or_above';
 export interface Seen {
@@ -14,8 +14,6 @@ export interface Seen {
   readonly price: number;
 }
 
-/** Some studies add up everything since the first candle a chart happens to hold, so two charts say two numbers and an alert can't match both. */
-const DEPENDS_ON_START: ReadonlySet<string> = new Set(['obv']);
 const DAY = 86_400_000;
 /** So many times its longest length, and a study that remembers everything says what a chart with a year of candles says, to the ninth digit. */
 const MEMORY = 20;
@@ -105,6 +103,17 @@ export function readings(watch: Watch, candles: readonly Candle[]): readonly See
     what = valuesOf(watch.what, c),
     than = valuesOf(watch.than, c);
   return candles.map((one, i) => ({ t: one.t, what: what[i] ?? Number.NaN, than: than[i] ?? Number.NaN, price: one.c }));
+}
+
+/** Every finished candle that turned the condition round, against the one before it: when it would have rung. */
+export function ringsIn(watch: Watch, candles: readonly Candle[]): readonly Seen[] {
+  let was: Where | null = null;
+  return readings(watch, candles).filter((seen) => {
+    const where = whereOf(seen.what, seen.than),
+      rang = rings(watch.way, was, where);
+    was = where;
+    return rang;
+  });
 }
 
 export type Verdict =

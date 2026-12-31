@@ -75,7 +75,7 @@ const trades = live(
   ),
 );
 const person = live<Who>({ as: 'person', name: 'ann', blocked: null });
-const deps = partial<SayDeps>({
+export const deps = partial<SayDeps>({
   markets,
   quotes,
   account: live({ equity: '10000', free: '8000' }),
@@ -98,6 +98,7 @@ const CHANGE = live(
 );
 export const plug = partial<Plug>({
   mode: 'test',
+  trails: live(true),
   who: person,
   markets,
   quotes,
@@ -145,6 +146,7 @@ export const plug = partial<Plug>({
   } as never,
   replay: (() => null) as never,
   since: (() => live('12')) as never,
+  notes: { read: live(partial({ of: new Map(), planned: new Map(), setups: [] })) } as never,
   money: partial<Money>({
     trades,
     gaps: live([]),

@@ -1,3 +1,4 @@
+import { PassRow } from './shop-pass.tsx';
 /** Card on the laptop: the card with what it can spend, what was bought, and what it may do, beside each other. */
 import { useSyncExternalStore, type JSX } from 'react';
 import type { CardPart } from '../../../plug/rooms/card.ts';
@@ -100,6 +101,7 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
           <Title>Purchases</Title>
           <Refused now={now} />
           {bought.length ? <Purchases key={now.card.id} now={now} to={to} /> : <NoneYet now={now} engine={engine} />}
+          <PassRow now={now} engine={engine} />
         </Pane>
       )}
       <div className="cd-side">
@@ -107,6 +109,7 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
           <Pane label="Purchases">
             <Title>Purchases</Title>
             <NoneYet now={now} engine={engine} />
+            <PassRow now={now} engine={engine} />
           </Pane>
         ) : (
           <Pane label="Your cards">

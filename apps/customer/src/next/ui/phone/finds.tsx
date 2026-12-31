@@ -32,6 +32,7 @@ import { Drawn, ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, 
 import { useAskedMove } from '../glass/if-asked.ts';
 import { Track } from '../glass/parts.tsx';
 import { GoIs } from '../glass/read-told.tsx';
+import { useSaid } from '../said.ts';
 import { asksNext, formsOf } from '../glass/stage-ask.ts';
 import { DraftSum, MoneySum, WhatSum } from '../glass/sums.tsx';
 import { turn } from '../glass/tuner-state.ts';
@@ -189,6 +190,7 @@ export function Finds({
     cmd.clear();
     field.current?.blur();
   };
+  useSaid(typed.hint, leave);
   const goes = (to: Page): void => {
     // Whoever chooses one of two goes back to the two of them.
     open(to, 99, undefined, told?.also && to.k === 'coin' ? typed.text : undefined);
@@ -417,6 +419,12 @@ export function Finds({
           <p className="words">{typed.hint ?? (typed.loading ? 'Reading…' : `Try “${suggestion}”.`)}</p>
         </>
       )}
+      {/* A press that didn't count says why, also where rows stand. */}
+      {rows.length && typed.hint ? (
+        <p className="words" role="status">
+          {typed.hint}
+        </p>
+      ) : null}
     </>,
     list,
   );

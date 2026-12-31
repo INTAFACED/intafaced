@@ -6,10 +6,12 @@ import type { ApiClient } from '../../../shared/api';
 import type { Live } from '../../plug';
 import type { More, MoreRoom } from '../../plug/more';
 import type { NextDoor } from '../../plug/next-door';
+import type { Connector } from '../../plug/rooms/ai';
 import type { CardPart } from '../../plug/rooms/card';
-import type { TillPart } from '../../plug/rooms/till';
+import type { GetPaidPart } from '../../plug/rooms/get-paid';
 import type { PayPart } from '../../plug/rooms/pay';
 import type { SavingsPart } from '../../plug/rooms/savings';
+import type { TillPart } from '../../plug/rooms/till';
 import { later, type Later } from '../later';
 import type { pay } from '../moves/sending/pay';
 import type { read } from '../services';
@@ -72,6 +74,17 @@ export const ROOMS: readonly RoomOf[] = [
     needs: ['bank'],
     engine: (deps) => import('./pay').then((m) => m.createPay(deps)),
   }),
+  roomOf<GetPaidPart>({
+    name: 'get-paid',
+    title: 'Get paid',
+    called: ['get paid', 'sell', 'sell something', 'my sales', 'members'],
+    also: 'invoice bill link group membership subscription telegram discord earn checkout customers refund',
+    tells: 'One link for what you sell. Members, invoices and what came in.',
+    sign: 'in',
+    under: 'pay',
+    needs: ['get-paid'],
+    engine: (deps) => import('./get-paid').then((m) => m.createGetPaid(deps)),
+  }),
   roomOf<CardPart>({
     name: 'card',
     title: 'Card',
@@ -82,6 +95,17 @@ export const ROOMS: readonly RoomOf[] = [
     under: 'pay',
     needs: ['bank'],
     engine: (deps) => import('./card').then((m) => m.createCard(deps)),
+  }),
+  roomOf<Connector>({
+    name: 'ai',
+    title: 'Your AI',
+    called: ['your ai', 'my ai', 'assistant', 'connect my ai'],
+    also: 'agent bot program mcp idea test',
+    tells: 'It finds the idea, you see it tested, and your yes lets it trade.',
+    sign: 'link',
+    under: 'keep',
+    needs: [],
+    engine: () => import('./your-ai'),
   }),
   roomOf<SavingsPart>({
     name: 'savings',

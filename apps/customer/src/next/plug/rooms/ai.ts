@@ -15,7 +15,12 @@ export interface Pairing {
   /** Opens an invitation for one assistant. Null: it couldn't be opened. */
   begin(inbox: Pick<AssistantInbox, 'decide'>): Promise<Invitation | null>;
 }
+export type MembershipCheck = { is: 'ready'; page: string } | { is: 'changed' | 'unread' };
 export interface Connector extends Pairing {
+  membershipCheck(
+    more: import('../more.ts').More | undefined,
+    payment: Extract<AssistantProposal, { tool: 'prepare_payment' }>,
+  ): Promise<MembershipCheck>;
   paid(job:AssistantJob, items:readonly import('../pay.ts').PayItem[]):import('../pay.ts').PayItem|null;
   shareReceipt(inbox:AssistantInbox, jobId:string, itemId:string):Promise<boolean>;
   membership(

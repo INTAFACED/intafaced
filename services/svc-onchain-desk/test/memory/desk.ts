@@ -197,12 +197,14 @@ export class MemoryDesk {
       get: (nothing, name) => {
         const what: unknown = name === 'block' ? async (n: bigint | Hex) => chain.block_(n) : Reflect.get(chain, name);
         if (typeof what !== 'function') return what;
-        const once = (input: unknown[]) =>
-          chain
+        const once = async (input: unknown[]) => {
+          await chain.silence;
+          return chain
             .asked(() => (what as (...x: unknown[]) => Promise<unknown>)(...input))
             .catch((err: unknown) => {
               throw err instanceof Error && err.message === 'no such block' ? chainUnavailable(err) : err;
             });
+        };
         // As in the real one: a question that names a block by its hash is asked again when a node does not have it.
         return (...input: unknown[]) =>
           AT_A_BLOCK.has(String(name)) && String(input.at(-1)).length === 66 ? fromAny(() => once(input)) : once(input);
@@ -230,6 +232,7 @@ export class MemoryDesk {
         retrySeconds: 10,
         logsAgainMs: 1,
         relay: true,
+        answersWithinMs: 60_000,
       },
       log: { info: () => undefined, warn: () => undefined },
     };

@@ -3,6 +3,7 @@ import { MoneyUnanswered, toAmount, toInstant, type Terms } from '@intafaced/mon
 import { keccak256, toHex, type Address, type Hex } from 'viem';
 import type { App } from './app.js';
 import { onePersonAtATime, transact, type Db, type MoveRow, type PersonRow, type PlanRow } from './db.js';
+import { heldFor } from './held.js';
 import { canLeave, canPut, openMoves, pictureOf, purseOf, type Picture } from './holding.js';
 
 const runOf = (id: string): Hex => keccak256(toHex(`intafaced/savings/run/${id}`));
@@ -55,8 +56,9 @@ export async function promise(app: App, move: MoveRow): Promise<boolean> {
       return true;
     }
     // They have paid somebody meanwhile, or let nothing leave their wallet. The next look decides anew, after the same wait.
-    const isOff = said.code === 'money.off' || said.code === 'money.frozen';
-    await sql`UPDATE moves SET over = ${isOff ? 'wallet_off' : 'ran_out'} WHERE id = ${move.id} AND promised_at IS NULL`;
+    const why = said.code === 'money.off' ? 'wallet_off' : said.code === 'money.frozen' ? 'frozen' : 'ran_out';
+    const isOff = why !== 'ran_out';
+    await sql`UPDATE moves SET over = ${why} WHERE id = ${move.id} AND promised_at IS NULL`;
     if (isOff || said.code === 'money.not_enough') await sql`UPDATE people SET over_since = NULL WHERE user_id = ${move.user_id}`;
     if (!isOff && said.code !== 'money.not_enough') app.log.warn({ code: said.code, move: move.id }, 'a promise was refused');
   } catch (err) {
@@ -208,6 +210,12 @@ export async function level(app: App, person: PersonRow): Promise<void> {
   const { sql } = app;
   const what = await wish(app, picture, await lastOf(sql, picture.person, picture.plan));
   if (what === null) return;
+  if ('move' in what && what.move.because === 'level') {
+    const held = await heldFor(app, person.user_id);
+    // Once they are back it waits as if the money had just come, and is asked about again.
+    if (held === 'frozen' && what.move.way === 'in') await sql`UPDATE people SET over_since = NULL WHERE user_id = ${person.user_id}`;
+    if (held !== null) return;
+  }
   await transact(sql, async (tx) => {
     await onePersonAtATime(tx, person.user_id);
     if ('over' in what) {

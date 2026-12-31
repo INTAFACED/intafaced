@@ -2088,6 +2088,9 @@ importers:
       '@intafaced/events':
         specifier: workspace:*
         version: link:../../packages/events
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
       '@intafaced/telemetry':
         specifier: workspace:*
         version: link:../../packages/telemetry

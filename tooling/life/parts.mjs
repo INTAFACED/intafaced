@@ -1,6 +1,6 @@
 // What one life with money is made of: its steps in order, each as the person or the world outside takes it. A step says what the sum has to look
 // like before the next one begins, so the run waits for the money and not for a clock.
-import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import {
@@ -178,7 +178,8 @@ export const LIFE = [
   },
   {
     name: 'the shop takes it',
-    tells: { what: 'the shop', dollars: '23.50' },
+    // One purchase is one line. Both times the shop gives back change that line: 23.50 less 8.50 and 2.00.
+    tells: { what: 'the shop', dollars: '13.00' },
     run: (w) => cardAsk(w, 'cleared', `took-${w.ids.buy}`, 23.5, { ask: w.ids.buy, last: true }),
     after: (s) => s.parts['paid by card'] === dollars(23.5),
   },
@@ -287,7 +288,6 @@ export const LIFE = [
   },
   {
     name: 'the shop gives part of it back',
-    tells: { what: 'what the shop gave back', dollars: '8.50' },
     run: (w) => cardAsk(w, 'refund', `back-${w.ids.buy}`, 8.5, { ask: w.ids.buy }),
     after: (s) => s.parts['paid by card'] === dollars(27.75),
   },
@@ -351,7 +351,7 @@ export const LIFE = [
   },
   {
     name: 'what a shop gives back still arrives',
-    tells: { what: 'what came back to the stopped card', dollars: '2.00' },
+    tells: { what: 'what the shop gave back, on its own line', dollars: '10.50' },
     run: (w) => cardAsk(w, 'refund', `late-back-${w.ids.buy}`, 2, { ask: w.ids.buy }),
     after: (s) => s.parts['paid by card'] === dollars(25.75),
   },
@@ -421,9 +421,12 @@ export async function assistant(p, wish) {
     const signature = sign(null, Buffer.from(`assistant-job/v1\n${pairing}\n${at}\n${body}`), privateKey).toString('base64url');
     return says('assistant.ask', { pairing, at, body, signature });
   };
-  const { invite } = await says('assistant.decide', { action: 'invite' });
+  // The file that the owner saves for it carries the secret, and the service hears only its hash.
+  const secret = randomBytes(32).toString('base64url');
+  const claim = createHash('sha256').update(secret).digest('base64url');
+  const { invite } = await says('assistant.decide', { action: 'invite', claim });
   // It knocks with its key, and only the owner's yes to that key opens.
-  await ask({ tool: 'hello', invite: invite.id });
+  await ask({ tool: 'hello', invite: invite.id, secret });
   const opened = await says('assistant.decide', {
     action: 'pair',
     pairing,

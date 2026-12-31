@@ -58,6 +58,9 @@ export interface MoneyDoor {
   /**
    * All of these or none. A no by name is for good: the same keys get it again, whatever comes later, and another try takes other keys. While somebody has
    * frozen everything, something new gets such a no, so nothing of it goes by itself afterwards. What has its yes already gets no answer until they thaw it.
+   *
+   * Asked again after the answer got lost, some of these can be over while others still stand. That is a yes, and each promise says what became of it: one
+   * that is `released` can go nowhere any more.
    */
   take(what: Take): Promise<TakeAnswer>;
   /** What was signed before promises were kept here. */

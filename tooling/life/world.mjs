@@ -8,6 +8,7 @@ import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { cents, said } from './adds.mjs';
+import { partnerRecord } from '../scripts/local-test-partner-record.mjs';
 import { onlyHere, onlyOurs } from './only.mjs';
 
 onlyHere(process.env);
@@ -159,9 +160,7 @@ export const tool = async (route, body) => {
     body: raw,
   });
 };
-const partner = async (owner, route) =>
-  (await asked(`${at(PORTS.bank)}/test-partner${route}`, json({ account: { venueId: 'test-partner-bank', owner, subAccount: null } })))
-    .value;
+const partner = async (owner, route) => (await partnerRecord(route, { venueId: 'test-partner-bank', owner, subAccount: null })).value;
 let venue = null;
 export const exchange = async (owner, route, more = {}) => {
   venue ??= (await asked(`${at(PORTS['test-venue'])}/venue`)).venue.id;
@@ -175,6 +174,17 @@ export const node = async (method, params = []) => {
 };
 export const onChain = async (address) =>
   BigInt(await node('eth_call', [{ to: DOLLAR, data: `0x70a08231${address.slice(2).toLowerCase().padStart(64, '0')}` }, 'latest']));
+/** What somebody's part of the pool is worth, asked of the pool itself: of the addresses that savings use, the one that has shares of theirs. */
+export const inPool = async (places, address) => {
+  const ask = async (to, data) => BigInt((await node('eth_call', [{ to, data }, 'latest'])).replace(/^0x$/, '0x0'));
+  const word = (x) => x.toString(16).replace(/^0x/, '').toLowerCase().padStart(64, '0');
+  let all = 0n;
+  for (const place of places) {
+    const shares = await ask(place, `0x70a08231${word(address)}`).catch(() => 0n);
+    if (shares) all += await ask(place, `0x07a2d13a${word(shares)}`);
+  }
+  return all;
+};
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 /** Every dollar that ever moved on the network to or from this address. */
 export const transfers = async (address) => {
@@ -329,6 +339,8 @@ export function person(t, name, kept = {}) {
     module: trpc,
     pay: room('people-pay'),
     sell: room('get-paid'),
+    saves: room('savings'),
+    wallet: room('money'),
   };
 }
 

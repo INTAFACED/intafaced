@@ -205,7 +205,16 @@ export async function takeSignatures(
   { rows, signatures }: { rows: readonly PaymentRow[]; signatures: readonly Signed[] },
 ): Promise<void> {
   const [first, ...others] = rows.filter((p) => !p.is_signed);
-  const no = first === undefined ? waitsAs(rows) : await writeDown(app, who, { fresh: [first, ...others], signatures });
+  const no =
+    first === undefined
+      ? waitsAs(rows)
+      : await writeDown(app, who, { fresh: [first, ...others], signatures }).catch(async (err: unknown) => {
+          // The press before this one can have written all of it down in the meantime. Then it goes on, whatever this one met.
+          if (!(err instanceof Refusal)) throw err;
+          const now = await paymentsWhere(app.sql, app.sql`p.id IN ${app.sql(rows.map((p) => p.id))}`);
+          if (!now.every((p) => p.is_signed)) throw err;
+          return waitsAs(now);
+        });
   if (no !== null) await app.promises?.take(no);
 }
 /** The question that svc-money hasn't answered yet. */

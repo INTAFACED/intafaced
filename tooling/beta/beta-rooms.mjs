@@ -404,7 +404,7 @@ export function keep(
     sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     clock = Date.now,
     killAfterMs = 15_000,
-    // A practice network writes down what stood at its last 400 blocks when it is stopped, and that alone can take ten seconds.
+    // A practice network makes one more block when it is stopped and writes it down, and on a busy machine that takes a while.
     killNetworkAfterMs = 25_000,
   } = {},
 ) {

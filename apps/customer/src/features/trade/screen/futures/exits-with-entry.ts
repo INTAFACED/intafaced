@@ -8,8 +8,21 @@ import { exitStands, readOrderBack } from './exit-read-back';
 import type { ExitKind } from './ticket-exits';
 import { canonical, exitSource } from './venue-protect-logic';
 
-/** What it is, its price, and how far it follows the price where it does. */
-export type ExitLeg = readonly [ExitKind, string, { readonly by: 'price' | 'percent'; readonly retracement: string }?];
+/** What it is, its price, how far it follows the price where it does, and how much it closes where that isn't all of the entry. */
+export type ExitLeg = readonly [
+  ExitKind,
+  string,
+  ({ readonly by: 'price' | 'percent'; readonly retracement: string } | undefined)?,
+  string?,
+];
+/** The most targets one entry takes. */
+export const MOST_TARGETS = 5;
+/** The name of each exit inside its press. The first target keeps the one it had when there was only one. */
+export const exitLegName = (kind: ExitKind, at = 0): string => (at === 0 ? kind : `t${at + 1}:${kind}`);
+export const EXIT_LEG_NAMES: readonly string[] = [
+  exitLegName('stop_loss'),
+  ...Array.from({ length: MOST_TARGETS }, (_, at) => exitLegName('take_profit', at)),
+];
 
 const ENTRY_LEG = ':entry';
 const SETTLES_MS = 60_000;
@@ -17,7 +30,13 @@ const SETTLES_MS = 60_000;
 export interface SentTogether {
   readonly intent: Extract<VenueIntent, { kind: 'place_orders' }>;
   readonly entryId: string;
-  readonly exits: readonly { readonly kind: ExitKind; readonly trigger: string; readonly worst: string; readonly id: string }[];
+  readonly exits: readonly {
+    readonly kind: ExitKind;
+    readonly trigger: string;
+    readonly worst: string;
+    readonly id: string;
+    readonly amount: string;
+  }[];
 }
 
 type Offer = { readonly status: Pick<VenueUp, 'exitsWithEntry' | 'closeSlippageBps' | 'venue'>; readonly market: VenueMarket };
@@ -47,7 +66,10 @@ export function sentTogether(entry: OrderIntent, exits: readonly ExitLeg[], offe
   if (!signsExitsWithEntry(offer, entry.reduceOnly, exits) || !entry.clientOrderKey.endsWith(ENTRY_LEG)) return null;
   const actionKey = entry.clientOrderKey.slice(0, -ENTRY_LEG.length);
   const side = entry.side === 'buy' ? 'sell' : 'buy';
-  const legs = exits.map(([kind, typed, trail]) => {
+  let targets = 0;
+  const legs = exits.map(([kind, typed, trail, part]) => {
+    const name = kind === 'take_profit' ? exitLegName(kind, targets++) : exitLegName(kind);
+    const amount = part ?? entry.amount;
     const trigger = canonical(typed);
     const worst = exitWorstPrice(side, trigger, market.tickSize, status.closeSlippageBps ?? 0);
     const order: OrderIntent = {
@@ -55,16 +77,16 @@ export function sentTogether(entry: OrderIntent, exits: readonly ExitLeg[], offe
       symbol: entry.symbol,
       side,
       type: 'market',
-      amount: entry.amount,
+      amount,
       price: worst,
       timeInForce: 'IOC',
       reduceOnly: true,
-      clientOrderKey: `${actionKey}:${kind}`,
+      clientOrderKey: `${actionKey}:${name}`,
       parentClientOrderKey: entry.clientOrderKey,
       trigger: { price: trigger, source: 'mark', role: kind, ...(trail ? { trail } : {}) },
       builderFee: null,
     };
-    return { order, exit: { kind, trigger, worst, id: venueClientOrderId(status.venue.id, order.clientOrderKey) } };
+    return { order, exit: { kind, trigger, worst, amount, id: venueClientOrderId(status.venue.id, order.clientOrderKey) } };
   });
   return {
     intent: { kind: 'place_orders', actionKey, orders: [entry, ...legs.map((leg) => leg.order)] },
@@ -87,6 +109,8 @@ export type ExitsNow =
   | {
       readonly is: 'missing';
       readonly missing: ExitKind[];
+      /** Which ones, where several are of one kind. */
+      readonly gone: readonly string[];
       readonly filled: string;
       readonly waits: boolean;
       readonly set: ExitKind[];
@@ -114,7 +138,7 @@ export async function readExitsNow(
   const waits = entry.status === 'open' || entry.status === 'partially_filled';
   if (!waits && parseAmount(filled) <= 0n) return { is: 'nothing' };
   const set: ExitKind[] = [];
-  const missing: { kind: ExitKind; refusal: string | null }[] = [];
+  const missing: { kind: ExitKind; id: string; refusal: string | null }[] = [];
   let unread: ExitKind | null = null;
   const orders = await Promise.all(
     sent.exits.map(({ id }, i) => {
@@ -122,18 +146,18 @@ export async function readExitsNow(
       return leg && !leg.accepted ? leg.refusal.detail : orderOf(id, i + 1).then((order) => ({ order }));
     }),
   );
-  for (const [i, { kind }] of sent.exits.entries()) {
+  for (const [i, { kind, id }] of sent.exits.entries()) {
     const at = orders[i];
-    if (at === undefined || typeof at === 'string') missing.push({ kind, refusal: at ?? null });
+    if (at === undefined || typeof at === 'string') missing.push({ kind, id, refusal: at ?? null });
     else if (typeof at.order !== 'string') {
       if (exitStands(at.order)) set.push(kind);
-      else missing.push({ kind, refusal: null });
-    } else if (at.order === 'none' && Date.now() - sentAt >= SETTLES_MS) missing.push({ kind, refusal: null });
+      else missing.push({ kind, id, refusal: null });
+    } else if (at.order === 'none' && Date.now() - sentAt >= SETTLES_MS) missing.push({ kind, id, refusal: null });
     else unread ??= kind;
   }
   if (missing.length > 0) {
     const refusal = missing.find((one) => one.refusal !== null)?.refusal ?? null;
-    return { is: 'missing', missing: missing.map((one) => one.kind), refusal, filled, waits, set };
+    return { is: 'missing', missing: missing.map((one) => one.kind), gone: missing.map((one) => one.id), refusal, filled, waits, set };
   }
   if (unread) return { is: 'unread', what: unread };
   return { is: waits ? 'waiting' : 'standing', filled, set };

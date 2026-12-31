@@ -122,11 +122,16 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
   await Promise.all([post(clear), post(clear)]);
   assert.equal(seen.filter((x) => x.id === 'D').length, 2);
   await control({ advance: 86400000 });
-  await post({ id: 'E', is: 'refund', ask: 'A', minor: '200' });
+  const receipt = (id) => get('/history?id=' + id);
+  unavailable.add('E');
+  assert.equal((await post({ id: 'E', is: 'refund', ask: 'A', minor: '200' })).status, 503);
+  assert.equal((await receipt('E')).delivered, 0);
+  unavailable.delete('E');
+  await control({ recover: true });
+  assert.equal(JSON.parse((await receipt('E')).result).received, true);
   assert.equal((await get('/statement?day=' + day)).events.length, 4);
   assert.notEqual((await get('/history?id=E')).day, day);
 
-  const receipt = (id) => get('/history?id=' + id);
   assert.equal((await get('/history?id=D')).delivered, 1);
   assert.equal((await get('/history?id=E')).delivered, 1);
   unavailable.add('advice:F');
@@ -194,4 +199,32 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
   assert.equal((await post(tap)).status, 200);
   assert.equal(seen.filter((x) => x.id === 'steel').length, 1);
   assert.equal(JSON.stringify(await receipt('steel')).includes(proof), false);
+
+  const buy = async (id) => {
+    const pass = { id, medium: 'pass', shop: { ...ask.shop, name: 'Station Books', category: '5942' }, minor: '1265' };
+    assert.equal((await post(pass)).status, 200);
+    return { is: 'cleared', id: 'paid-' + id, ask: id, last: true, minor: pass.minor };
+  };
+  const first = await buy('book');
+  await control({ fault: 'late', id: first.id });
+  assert.equal((await post(first)).status, 503);
+  assert.equal((await post({ ...first, minor: '1264' })).status, 503);
+  await control({ fault: 'drop', id: first.id });
+  await assert.rejects(post(first));
+  assert.equal((await post(first)).status, 200);
+  assert.equal(seen.filter((x) => x.id === first.id && x.is === 'cleared').length, 1);
+  const back = { id: 'return-book', ask: 'book', minor: '1265', is: 'refund' };
+  assert.equal((await post(back)).status, 200);
+  assert.equal((await post(back)).status, 200);
+  assert.equal(seen.filter((x) => x.id === back.id).length, 1);
+  for (const fault of ['reject', 'empty']) {
+    const no = await buy('shop-' + fault);
+    await control({ fault, id: no.id });
+    assert.equal((await post(no)).status, 200);
+    assert.equal((await post(no)).status, 200);
+    assert.deepEqual(
+      seen.filter((x) => x.id === no.id).map((x) => x.is),
+      ['released'],
+    );
+  }
 });

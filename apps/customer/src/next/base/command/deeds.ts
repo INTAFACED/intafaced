@@ -479,7 +479,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     one('alert', 'Set a price alert', 'alarm notify tell me when price', { to: 'line', text: 'alert ' });
     for (const a of val(d.alerts.read())?.list ?? []) {
       const m = names.by.get(a.market),
-        at = m ? price(a.price, m.priceStep(a.price)) : a.price,
+        at = a.on ? a.on.says : m ? price(a.price, m.priceStep(a.price)) : a.price,
         base = m ? label(m, names.by) : a.market,
         paused = a.state === 'paused' || a.state === 'stopped';
       const change = async (p: string): Promise<Do> => {
@@ -497,18 +497,22 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         );
       row(
         `alert:${a.id}`,
-        `${base} alert at ${at}`,
+        a.on ? `${base} alert: ${at}` : `${base} alert at ${at}`,
         `price my ${m?.name ?? ''} ${a.note ?? ''} alerts pause delete remove change`,
-        [a.way === 'up' ? 'when it rises' : 'when it falls', state[a.state], a.note].filter(Boolean).join(' · '),
+        [a.on ? null : a.way === 'up' ? 'when it rises' : 'when it falls', state[a.state], a.note].filter(Boolean).join(' · '),
         [
-          act(
-            'change',
-            'Change its price…',
-            ask(`Move the ${base} alert`, [field('price', 'Price', a.price)], (v) => {
-              const n = number(v['price']!, 'price');
-              return 'n' in n ? work(() => change(n.n)) : n;
-            }),
-          ),
+          ...(a.on
+            ? []
+            : [
+                act(
+                  'change',
+                  'Change its price…',
+                  ask(`Move the ${base} alert`, [field('price', 'Price', a.price)], (v) => {
+                    const n = number(v['price']!, 'price');
+                    return 'n' in n ? work(() => change(n.n)) : n;
+                  }),
+                ),
+              ]),
           ...(paused || a.state === 'watching' || a.state === 'blind'
             ? [act('pause', paused ? 'Go on ringing' : 'Pause it', pause(!paused))]
             : []),
@@ -520,7 +524,14 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
               done(d.alerts.remove(a.id), 'The alert is gone.', {
                 words: `removing the ${base} alert`,
                 do: work(async () => {
-                  const r = await d.alerts.make({ market: a.market, price: a.price, note: a.note, again: a.again, until: a.until });
+                  const r = await d.alerts.make({
+                    market: a.market,
+                    price: a.price,
+                    ...(a.on ? { on: a.on } : {}),
+                    note: a.note,
+                    again: a.again,
+                    until: a.until,
+                  });
                   return 'refused' in r ? told(r.words, false) : told('The alert is back.');
                 }),
               }),

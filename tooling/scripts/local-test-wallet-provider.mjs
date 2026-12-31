@@ -55,6 +55,7 @@ export function createTestWalletProvider({
   saved = null,
   onChange = () => {},
   noPasskey = false,
+  mayGo = async () => true,
 }) {
   const ticketKey = saved?.ticketKey ?? random(32).toString('hex');
   const allowed = new Set(origins);
@@ -62,8 +63,11 @@ export function createTestWalletProvider({
   const wallets = new Map();
   const byOwner = new Map();
   const challenges = new Map();
-  const sent = new Map();
+  /** By wallet and network, what was handed in: under which number, what it says, and its hash. Kept, because the network goes on when this one starts again. */
+  const sent = new Map(Object.entries(saved?.sent ?? {}));
+  const turns = new Map();
   const OPEN_PER_WALLET = 8;
+  const KEPT_SENDS = 50;
 
   const publicWallet = (w) => ({ walletId: w.walletId, address: w.address, ownerRef: w.ownerRef, label: 'TEST' });
 
@@ -254,15 +258,38 @@ export function createTestWalletProvider({
     const rpc = nodeFor(tx.chainId);
     if (!rpc) return { status: 503, body: { error: 'chain_unavailable' } };
     // Each network counts a wallet's transactions from zero, so the same number on another one is another transaction.
-    const key = `${w.walletId}:${tx.chainId}:${tx.nonce}`;
-    const done = sent.get(key);
-    if (done) return { status: 200, body: { hash: done, address: w.address, again: true } };
+    const key = `${w.walletId}:${tx.chainId}`;
+    // One at a time, so that two devices never get the same number for two payments.
+    const turn = (turns.get(key) ?? Promise.resolve()).then(() => sendInTurn(w, tx, { key, rpc }));
+    turns.set(key, turn);
+    return turn.finally(() => turns.get(key) === turn && turns.delete(key));
+  }
+
+  /** What the network has counts, under every number. What it lost is over: nobody else holds a copy of it. */
+  async function sendInTurn(w, tx, { key, rpc }) {
+    const says = b64url(sha256([tx.to, tx.data, BigInt(tx.value === '0x' ? '0x0' : tx.value)].join('|').toLowerCase()));
+    const refused = (error, detail = error) => ({ status: 422, body: { error, detail } });
     try {
       if (Number(BigInt(await rpc('eth_chainId', []))) !== tx.chainId) return { status: 400, body: { error: 'wrong_chain' } };
+      const before = sent.get(key) ?? [];
+      const mined = Number(BigInt(await rpc('eth_getTransactionCount', [w.address, 'latest'])));
+      const has = async (one) => one.nonce < mined || (await rpc('eth_getTransactionByHash', [one.hash])) !== null;
+      const there = before.find((one) => one.nonce === tx.nonce);
+      if (there && (await has(there)))
+        return there.says === says
+          ? { status: 200, body: { hash: there.hash, address: w.address, again: true } }
+          : refused('number_used', 'another payment has this number');
+      // The very same payment waits under a later number. Once this number is filled, both would go in.
+      for (const one of before)
+        if (one.nonce > tx.nonce && one.nonce >= mined && one.says === says && (await has(one)))
+          return refused('already_waiting', 'the same payment waits already');
       const call = { from: w.address, to: tx.to, data: tx.data, value: tx.value };
       const gas = BigInt(await rpc('eth_estimateGas', [call]));
       const gasPrice = BigInt(await rpc('eth_gasPrice', []));
       const tip = BigInt(await rpc('eth_maxPriorityFeePerGas', []));
+      // The last thing before it is signed and sent. No answer is a no, and nothing went out.
+      const goes = await mayGo({ userId: w.ownerRef, chainId: tx.chainId, from: w.address, to: tx.to, data: tx.data }).catch(() => false);
+      if (goes !== true) return { status: 409, body: { error: 'kept_back' } };
       const raw = await accounts.privateKeyToAccount(w.privateKey).signTransaction({
         type: 'eip1559',
         chainId: tx.chainId,
@@ -275,10 +302,11 @@ export function createTestWalletProvider({
         maxPriorityFeePerGas: tip,
       });
       const hash = await rpc('eth_sendRawTransaction', [raw]);
-      sent.set(key, hash);
+      sent.set(key, [...before.filter((one) => one.nonce !== tx.nonce), { nonce: tx.nonce, says, hash }].slice(-KEPT_SENDS));
+      onChange();
       return { status: 200, body: { hash, address: w.address, again: false } };
     } catch (err) {
-      return { status: 422, body: { error: 'chain_refused', detail: String(err instanceof Error ? err.message : err).slice(0, 300) } };
+      return refused('chain_refused', String(err instanceof Error ? err.message : err).slice(0, 300));
     }
   }
 
@@ -300,6 +328,7 @@ export function createTestWalletProvider({
     return {
       label: 'TEST',
       ticketKey,
+      sent: Object.fromEntries(sent),
       wallets: [...wallets.values()].map((w) => ({
         walletId: w.walletId,
         ownerRef: w.ownerRef,
@@ -369,6 +398,28 @@ export function walletNodeUrls(raw) {
   return parsed;
 }
 
+/**
+ * What goes to the protected account of this stack is asked about at svc-protocol first: it stays here while its person has frozen their account, or while
+ * nobody can say whether they have. Which contract that is stands in the record of the stack's chain, read each time because a new chain has a new one.
+ */
+export function asksFirst({ chainRecord, url, secret, timeoutMs = 6_000, signs = null }) {
+  return async ({ userId, chainId, from, to, data }) => {
+    const { accountKeeper } = fs.existsSync(chainRecord) ? JSON.parse(fs.readFileSync(chainRecord, 'utf8')) : {};
+    if (!accountKeeper || accountKeeper.toLowerCase() !== to.toLowerCase()) return true;
+    signs ??= (await import(pathToFileURL(path.join(REPO, 'packages', 'contracts', 'dist', 'service-auth.js')).href))
+      .serviceAuthHeadersForBody;
+    const body = JSON.stringify({ userId, chainId, from, data });
+    const res = await fetch(`${url}/internal/protected-account/kept-back`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...signs('local-test-stack', secret, body) },
+      body,
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return res.status === 200 && (await res.json())?.held === null;
+  };
+}
+
 export async function serveTestWalletProvider({
   host,
   port,
@@ -379,6 +430,7 @@ export async function serveTestWalletProvider({
   rpcUrl,
   rpcUrls = {},
   noPasskey = false,
+  asks = null,
 }) {
   refuseTestProviderOutsideTest(appEnv);
   let saved = null;
@@ -396,6 +448,7 @@ export async function serveTestWalletProvider({
     nodes: Object.fromEntries(Object.entries(rpcUrls).map(([id, url]) => [id, chainRpc(url)])),
     saved,
     noPasskey,
+    ...(asks ? { mayGo: asksFirst(asks) } : {}),
     onChange: keep,
   });
   // A page that is open keeps its ticket through a restart.

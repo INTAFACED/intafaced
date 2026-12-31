@@ -13,6 +13,7 @@ import {
   ACCOUNT_LOOK_BEFORE,
   ACCOUNT_LOOK_BOOKS,
   ACCOUNT_LOOK_READ,
+  ACCOUNT_LOOK_TRADES,
   type accountCopyViewSchema,
 } from '@intafaced/contracts/trade-account-copy-procedures';
 import { formatAmount, type Amount } from '@intafaced/ledger-client/money';
@@ -23,6 +24,7 @@ import {
   type AccountFound,
   type AccountReading,
   type AccountTradeBefore,
+  type AccountTrades,
   type AsOf,
   type BorrowedBook,
   type UserVenueAccount,
@@ -140,6 +142,30 @@ const beforeOf = ({ value }: AsOf<AccountBefore | null>) => ({
       made: some(realisedPnl),
       at: filledAt.toISOString(),
     })),
+  },
+});
+const tradesOf = ({ value }: AsOf<AccountTrades | null>) => ({
+  past: value && {
+    address: value.address,
+    byKey: value.byKey,
+    others: [...value.others],
+    state: value.state,
+    failure: value.failure,
+    version: value.version,
+    coming: value.coming,
+    from: value.tradesFrom?.toISOString() ?? null,
+    cut: value.cut,
+    open: value.open,
+    apart: formatAmount(value.apartResult),
+    fundingApart: some(value.fundingApart),
+    coinFills: value.coinFills,
+    trades:
+      value.trades &&
+      value.trades.map(({ symbol, side, filledAt, liquidated, trade, held }) => {
+        const { fills: _, ...told } = tradeOf(trade);
+        const funding = held ? formatAmount(held.heldPaid) : null;
+        return { symbol, side, closedAt: filledAt.toISOString(), liquidated, ...told, funding, fundingWhole: held?.whole ?? false };
+      }),
   },
 });
 const booksOf = ({ value }: AsOf<readonly BorrowedBook[]>) => ({
@@ -298,6 +324,22 @@ export const LENT_LOOKS = [
   { most: 600, inMs: 3_600_000 },
 ] as const;
 const LOOKERS_KEPT = 20_000;
+const TRADES_TOO_OFTEN = {
+  address: '',
+  byKey: false,
+  others: [],
+  state: 'failed',
+  failure: 'too_often',
+  version: 0,
+  coming: null,
+  from: null,
+  trades: [],
+  cut: 0,
+  open: 0,
+  apart: '0',
+  fundingApart: null,
+  coinFills: 0,
+} as const;
 const TOO_OFTEN = { id: '', book: null, state: 'failed', ahead: 0, failure: 'too_often', byKey: false, others: [], found: null } as const;
 
 /** Who asked when. It is kept here for an hour and nowhere else. */
@@ -351,6 +393,15 @@ export function accountLookRouter(door: AccountCopyDoor | null | undefined, look
       async ({ input }) => {
         const venue = await connected(door);
         return beforeOf((await venue.visitorBefore?.(input.visitor, input.reading)) ?? unavailable(venue));
+      },
+      guards,
+    ),
+    trades: mountRecord(
+      ACCOUNT_LOOK_TRADES,
+      async ({ input: { visitor, address, seen }, ctx }) => {
+        const venue = await connected(door);
+        if (address !== null && !lookers.may(ctx.callerIp)) return { past: { ...TRADES_TOO_OFTEN, others: [], trades: [] } };
+        return tradesOf((await venue.visitorTrades?.(visitor, { address, seen })) ?? unavailable(venue));
       },
       guards,
     ),

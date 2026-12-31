@@ -1,3 +1,4 @@
+import { spreads } from './orders/spreads';
 /**
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
  * money has one answer, worked out in one place from the services' own figures. What isn't answered says so and is never empty or zero.
@@ -612,7 +613,7 @@ const savesNow = runsNow('savings'),
       asksSavings({ api: () => api.read(), userId, read: (key, load, everyMs) => read(key, load, everyMs), again: reloadVenueReads }),
     ),
   );
-joinsSavings({ runs: savesNow, said: savingsNow.live((now) => now.said) });
+joinsSavings({ runs: derive((get) => (get(nextDoor).is === 'loading' ? null : get(savesNow))), said: savingsNow.live((now) => now.said) });
 const byItself = countsIdeas(
   aloneLater(
     later(async () => {
@@ -1173,12 +1174,14 @@ const rooms = later(async () => {
 });
 
 const plug: Plug = {
+  spreads,
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
     return practice() ? 'practice' : 'test';
   },
   who,
   trails: derive((get): Known<boolean> => ({ is: 'known', value: get(venueStatus).up?.trailsStops === true, at: 0 })),
+  manyTargets: derive((get): Known<boolean> => ({ is: 'known', value: get(venueStatus).up?.severalTargets === true, at: 0 })),
   markets: reader.tells(market.markets),
   quotes: market.quotes,
   quote: market.quote,
@@ -1301,10 +1304,10 @@ const plug: Plug = {
   },
   rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }, pay.now), ...ownRules },
   ...whileLooking(withVisitors.now, {
-    preview(draft) {
+    preview(draft, detail) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
-      if (coins.isMine(draft)) return risk.withImpact(draft, opensFirst(coins.preview(draft)));
-      return risk.withImpact(draft, opensFirst(orders.preview(draft)));
+      const then = opensFirst(coins.isMine(draft) ? coins.preview(draft) : orders.preview(draft));
+      return detail === 'comparison' ? then : risk.withImpact(draft, then);
     },
     review(draft, along) {
       if (coinStops.isMine(draft)) return coinStops.review(draft);
