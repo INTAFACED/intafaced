@@ -1,7 +1,7 @@
 const pg = p.page;
-const cdp = await p.ctx.newCDPSession(pg); globalThis.cdp = cdp;
-await cdp.send('WebAuthn.enable');
-const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol:'ctap2', ctap2Version:'ctap2_1', transport:'usb', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true } });
+const cdp = globalThis.cdp;
+await cdp.send('WebAuthn.disable'); await cdp.send('WebAuthn.enable');
+const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol:'ctap2', ctap2Version:'ctap2_1', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true } });
 await pg.getByRole('button',{name:'Make my main key'}).click(); await pg.waitForTimeout(8000);
 await p.snap('friends');
 const dlg = pg.getByRole('dialog').last();
