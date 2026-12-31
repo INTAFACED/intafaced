@@ -1,0 +1,6 @@
+print(await t.long('ETH', 1000, { stop: false }));
+print(await t.long('BTC', 600, { limit: 50000, stop: false }));
+print(await t.long('SOL', 20000, { stop: false, leverage: 10 }).catch(e => 'SOL: ' + e.message.slice(0,400)));
+await kit.price('SOL', 90);
+print(await page.locator('body').innerText().then(x => x.slice(0, 2500)));
+await t.snap('after-drop');
