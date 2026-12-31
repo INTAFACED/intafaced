@@ -1,14 +1,27 @@
-const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,500)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
-await tried('cancel', async () => { const b = page.getByRole('button', { name: 'Cancel this order' }); await b.click(); await page.waitForTimeout(4000); return kit.bookLine(await kit.venueBook(user)); });
-await tried('out', () => t.out(200));
-await t.snap('f8-out');
-await tried('pay form', async () => {
-  await page.goto(new URL('/my/pay', page.url()).href); await page.waitForTimeout(6000);
-  const line = page.getByPlaceholder('Name, address or link');
-  await line.fill(globalThis.her + ' 5 cleaning'); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
-  await page.getByRole('button', { name: 'Every week' }).click(); await page.waitForTimeout(1500);
-  await page.getByRole('button', { name: 'Review' }).click(); await page.waitForTimeout(3000); await t.snap('f8-review');
-  return JSON.stringify(await kit.pressable(page)).slice(300, 1500) + ' || ' + (await kit.squash(page.locator('main').last())).slice(0, 700);
-});
-return out.join('\n');
+const charts = async () => page.evaluate(() => [...document.querySelectorAll('.desk.boxes [data-menu^="chart"]')].map((m) => m.dataset.menu).sort()
+  .map((id) => id + '=' + (document.querySelector('.desk.boxes [data-pick="' + id + '"] b')?.textContent ?? '?')).join(' '));
+const opens = async () => { await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await t.settle(); await page.locator('.desk.boxes [data-menu^="chart"]').first().waitFor({ timeout: 30000 }); await page.waitForTimeout(4000); };
+const shut = async (id) => {
+  await page.locator(`.desk.boxes [data-menu="${id}"]`).click();
+  await page.getByRole('button', { name: /^Close/ }).filter({ visible: true }).last().click();
+  await page.waitForFunction((x) => !document.querySelector(`.desk.boxes [data-menu="${x}"]`), id, { timeout: 15000, polling: 100 });
+  await page.waitForTimeout(1500);
+};
+const undo = async () => { await page.getByRole('button', { name: /^Undo/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(2000); };
+await opens();
+print('before: ' + (await charts()));
+await t.snap('1-before');
+await shut('chart2');
+print('chart2 closed: ' + (await charts()));
+await t.snap('2-upper-closed');
+await undo();
+print('undone: ' + (await charts()));
+await shut('chart3');
+print('chart3 closed: ' + (await charts()));
+await undo();
+print('undone: ' + (await charts()));
+await t.snap('3-undone');
+await shut('chart2');
+await opens();
+print('chart2 closed, after a reload: ' + (await charts()));
+await t.snap('4-after-reload');
