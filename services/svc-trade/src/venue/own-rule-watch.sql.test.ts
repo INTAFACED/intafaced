@@ -53,6 +53,31 @@ describe('whose own rules are watched, on Postgres', () => {
     expect((await store.get(who(8)))?.reachedAt).toEqual(NOW);
   });
 
+  it('is everybody whose pause after a loss refuses new trades', async () => {
+    const store = new SqlCoolDownStore(db!.sql);
+    const [blocking, advisory] = [{ mode: 'blocking', minutes: 30 } as const, { mode: 'advisory', minutes: 30 } as const];
+    const rows = [
+      { active: blocking, pending: null },
+      { active: advisory, pending: null },
+      { active: blocking, pending: { terms: null, effectiveAt: later(1) } },
+      { active: blocking, pending: { terms: advisory, effectiveAt: later(-1) } },
+      { active: null, pending: null },
+      // Made strict, or first set, by a change that is due and that nobody wrote into the row since.
+      { active: advisory, pending: { terms: blocking, effectiveAt: later(-1) } },
+      { active: advisory, pending: { terms: blocking, effectiveAt: later(1) } },
+      { active: null, pending: { terms: blocking, effectiveAt: later(-1) } },
+    ];
+    for (const [n, row] of rows.entries())
+      await store.update(who(20 + n), () => ({ ...who(20 + n), ...row, heldUntil: null, createdAt: NOW, updatedAt: NOW }));
+    const found = await store.pausing(VENUE, NOW);
+    expect(found.map(({ owner, minutes }) => [owner, minutes]).sort()).toEqual([
+      [who(20).owner, 30],
+      [who(22).owner, 30],
+      [who(25).owner, 30],
+      [who(27).owner, 30],
+    ]);
+  });
+
   it('is everybody who asked for no new trades until later', async () => {
     const store = new SqlCoolDownStore(db!.sql);
     for (const [n, heldUntil] of [later(60_000), later(-1), null].entries())

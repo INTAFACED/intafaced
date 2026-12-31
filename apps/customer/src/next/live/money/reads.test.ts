@@ -146,9 +146,17 @@ it('shows Spending at sixty seconds when verification succeeds on the same clien
       figure: { state: 'known', source: 'partner', amount: '12', asOf, staleAfterMs: 120_000, reason: null },
     },
   };
+  const dueAt = '2027-01-05T00:00:00.000Z';
+  const pot = (id: string, more: Partial<BankSpace>): BankSpace => ({ ...space, id, kind: 'named', balance: '5', ...more });
+  const all = [
+    space,
+    pot('bill:a', { setAside: { for: 'bill', name: 'Rent', dueAt } }),
+    pot('card-holds:USDC', { setAside: { for: 'card' } }),
+    pot('bank-pay:gone', { balance: '0', setAside: { for: 'bill', name: 'Paid', dueAt } }),
+  ];
   let verified = false;
   const spaces = vi.fn(async () =>
-    verified ? Response.json({ result: { data: [space] } }) : Response.json({ code: 'tier.insufficient' }, { status: 403 }),
+    verified ? Response.json({ result: { data: all } }) : Response.json({ code: 'tier.insufficient' }, { status: 403 }),
   );
   const client = createApiClient({
     fetch: async (url) => (String(url).includes('spaces.list') ? spaces() : Response.json({ result: { data: { held: false } } })),
@@ -166,7 +174,15 @@ it('shows Spending at sixty seconds when verification succeeds on the same clien
     expect(view.read()).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
     expect(spaces).toHaveBeenCalledTimes(2);
-    expect(view.read()).toMatchObject({ value: { coins: [{ asset: 'USDC', amount: '12' }] } });
+    expect(view.read()).toMatchObject({
+      value: {
+        coins: [{ asset: 'USDC', amount: '22' }],
+        aside: [
+          { id: 'bill:a', for: 'bills', bill: { name: 'Rent', due: Date.parse(dueAt) }, coin: { amount: '5' } },
+          { id: 'card-holds:USDC', for: 'card', coin: { amount: '5' } },
+        ],
+      },
+    });
   } finally {
     stop();
   }

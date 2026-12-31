@@ -547,16 +547,17 @@ export class VenueConverts {
     const stored = await door.stored(principal, key);
     if (!stored?.signature) await this.assertFreshOrReadLeg(q);
     if (q.cashLeg) {
+      const intent = orderOf({
+        symbol: q.market,
+        side: q.side,
+        amount: q.size,
+        price: q.limitPrice,
+        timeInForce: 'IOC',
+        clientOrderKey: key,
+      });
+      if (!(await this.cashWent(q))) await door.assertAdmitsNew(principal, { owner, intent }, { convert: true });
       const cashLeg = await this.carryCash(door, principal, { q, leg: q.cashLeg });
-      const prepared = await door.prepare(
-        principal,
-        {
-          owner,
-          signer: orderSigner(agent, owner),
-          intent: orderOf({ symbol: q.market, side: q.side, amount: q.size, price: q.limitPrice, timeInForce: 'IOC', clientOrderKey: key }),
-        },
-        { convert: true },
-      );
+      const prepared = await door.prepare(principal, { owner, signer: orderSigner(agent, owner), intent }, { convert: true });
       return { ...prepared, cashLeg };
     }
     return door.prepare(
@@ -690,6 +691,13 @@ export class VenueConverts {
     for (const q of linked.values()) conversions.push(await this.linkedOf(q, null));
     conversions.sort((a, b) => b.acceptedAt.getTime() - a.acceptedAt.getTime());
     return { conversions, asOf: fills.asOf };
+  }
+
+  /** Once the partner has it, the coin in between is theirs already, and only the rest of the way is left. */
+  private async cashWent(q: ConvertQuote): Promise<boolean> {
+    if (!q.cashLeg?.acceptedAt) return false;
+    const read = await (this.deps.cashLeg ?? NO_CASH_LEG).leg(this.forwarded, cashLegKey(q.owner, q.quoteId));
+    return read !== null && read !== 'unread';
   }
 
   private async carryCash(

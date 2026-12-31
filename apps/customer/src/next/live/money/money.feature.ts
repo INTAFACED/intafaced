@@ -7,6 +7,7 @@ export default {
   never: [
     'A screen shows the plug’s figures and never adds one itself.',
     'Money between two own places counts once.',
+    'What waits for a bill or a card purchase is never told as kept by the bank.',
     'What a stop or margin needs can’t leave unnoticed.',
     'A lost answer is asked about, never sent again.',
   ],

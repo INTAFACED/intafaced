@@ -6,7 +6,7 @@ import type { Refused } from '../../../plug.ts';
 import type { SavingsNow, SavingsPart, TryOut } from '../../../plug/rooms/savings.ts';
 import { cash, when } from '../../columns/kit.tsx';
 import { brief, canUse, Sum, useOne } from '../family.tsx';
-import { earned, firstMove, lossSays, moveNow, moveSays, nextSays, paidBy, rateSays, reach } from './words.ts';
+import { earned, firstMove, heldSays, lossSays, moveNow, moveSays, nextSays, paidBy, rateSays, reach } from './words.ts';
 import './savings.css';
 
 export function useSavings(engine: SavingsPart) {
@@ -50,7 +50,8 @@ export function There({ is, now, old }: { is: Savings; now: SavingsNow; old: num
   const { savings: s, plan } = now,
     says = reach(now),
     loss = lossSays(now),
-    next = nextSays(now);
+    next = nextSays(now),
+    held = heldSays(now);
   return (
     <div className="sv-there">
       <h2>In savings</h2>
@@ -81,6 +82,7 @@ export function There({ is, now, old }: { is: Savings; now: SavingsNow; old: num
           Payments from your wallet are turned off, so nothing goes in. What is inside still comes back when you need it.
         </p>
       ) : null}
+      {held ? <p className="rk-warn">{held}</p> : null}
       {next ? <p className="rk-note">{next}</p> : null}
       {old === null ? null : <p className="rk-warn">No new answer since {when(old)}. We keep asking.</p>}
       <p className="rk-note">
