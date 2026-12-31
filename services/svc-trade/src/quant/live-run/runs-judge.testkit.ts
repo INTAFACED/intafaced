@@ -42,6 +42,7 @@ export const exchangeOf = ({ venue }: SignalWorld) => ({
   transfer: venue.transfer.bind(venue),
   agents: venue.agents.bind(venue),
   liquidations: venue.liquidations.bind(venue),
+  fills: venue.fills.bind(venue),
 });
 export type Exchange = ReturnType<typeof exchangeOf>;
 
