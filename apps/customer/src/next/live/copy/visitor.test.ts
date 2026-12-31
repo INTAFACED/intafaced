@@ -229,7 +229,7 @@ it.each([
   void one.part.read({ address: THERE });
   await pass();
   await one.comesIn();
-  const question = { at: 'read', visiting: true, asks: expect.stringContaining('“Clear” brings it back'), found: { address: THERE } };
+  const question = { at: 'read', visiting: true, asks: expect.stringContaining('never traded on goes'), found: { address: THERE } };
   expect(one.last()).toMatchObject(question);
   expect(own(one.sent)).toEqual([]);
   one.close();

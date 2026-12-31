@@ -49,7 +49,8 @@ export const NO_WALLET = 'Your account here isn’t ready yet. Try again in a mo
 
 export const ASKS = 'You have already traded here. This puts that account aside and opens the copy in its place. “Clear” brings it back.';
 /** They pasted an account before they signed in, and another one may stand here already. */
-export const STANDS_ASKS = 'This puts your current account here aside and opens the copy in its place. “Clear” brings it back.';
+export const STANDS_ASKS =
+  'This opens the copy in place of your current account here. “Clear” brings an account you traded on back. An older copy you never traded on goes: paste its address to see it again.';
 export const CLEAR_ASKS = 'You have traded on this copy. Clearing it takes that back too, and your account from before returns as it was.';
 export const REFUSED: Readonly<Record<'money_on_its_way' | 'read_again', string>> = {
   money_on_its_way: 'Money is on its way to or from your account here. Try again once that has arrived.',

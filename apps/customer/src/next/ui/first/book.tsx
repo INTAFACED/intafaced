@@ -448,7 +448,7 @@ function Acceptance() {
         <p role="alert">{read.refused}</p>
       ) : read?.asks ? (
         <>
-          <small>Your current account here will be set aside. Use Clear to bring it back.</small>
+          <small>{read.visiting ? read.asks : 'Your current account here will be set aside. Use Clear to bring it back.'}</small>
           <button
             type="button"
             className="press"
