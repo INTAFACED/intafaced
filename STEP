@@ -1,5 +1,14 @@
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
-for (let i=0;i<20;i++){ await page.waitForTimeout(3000); const s=await page.locator('body').innerText(); if(/Stop it|running|Hold to|Sign|Allow|Approve/i.test(s) && !/Let it trade\nNot now/.test(s)) break; }
-await t.snap('started');
-const s = await page.locator('body').innerText();
-return s.slice(0,2500) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts());
+await t.go('/money').catch(e=>console.log(e.message));
+await page.getByRole('button', { name: 'Your account' }).first().click();
+await page.waitForTimeout(2000);
+await page.getByText('Freeze everything').first().click();
+await page.waitForTimeout(1500);
+const b = page.getByRole('button', { name: 'Hold to freeze' });
+await b.scrollIntoViewIfNeeded();
+let s = await page.locator('body').innerText();
+const a = s.indexOf('If something is wrong'); const ask = s.slice(a, a+600);
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.waitForTimeout(8000);
+await t.snap('frozen');
+s = await page.locator('body').innerText();
+return ask + '\n=====\n' + page.url() + '\n' + s.slice(0,1500) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0,600);
