@@ -22,7 +22,7 @@ fn select() -> String {
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
-const RETRY_MS: i64 = 15_000;
+pub(super) const RETRY_MS: i64 = 15_000;
 const ACTIVE: &str = "stage NOT IN ('cancelled','returned','stopped','review')";
 #[derive(PartialEq, Eq)]
 struct Order {
@@ -449,7 +449,7 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
     };
     // A busy plan can outlive the readings taken before its lock. Reacquire
     // fresh readings outside the lock. Never repeat an external submission.
-    let mut retries = 2;
+    let started = std::time::Instant::now();
     let (order, ask) = loop {
         let before = load()?;
         if matches!(
@@ -484,8 +484,11 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
             Ok((order, ask))
         })?;
 
-        if !ask && !order.sent && retries > 0 && !checks.observed.current() {
-            retries -= 1;
+        if !ask
+            && !order.sent
+            && !checks.observed.current()
+            && started.elapsed() < std::time::Duration::from_secs(12)
+        {
             continue;
         }
         break (order, ask);
