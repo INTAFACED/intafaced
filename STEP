@@ -1,5 +1,4 @@
-await page.getByRole('button', { name: /^Freeze everything Signs/ }).click(); await page.waitForTimeout(3000);
-const b = page.getByRole('button', { name: /Hold to freeze/ });
-await b.click({ delay: 3000 }); await page.waitForTimeout(10000);
+await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(9000);
+await page.getByRole('button', { name: /^Somebody got in/ }).click(); await page.waitForTimeout(3000);
 const c = (await page.locator('body').innerText());
-return { url: page.url(), c: c.slice(0,600), btns: JSON.stringify(await kit.pressable(page)).slice(-600), userKeys: Object.keys(t.user || {}), newest: typeof t.newestCode };
+return { c: c.slice(c.indexOf('Somebody got into'), c.indexOf('Somebody got into')+500), pw: await page.getByRole('textbox', { name: /password/i }).count(), btns: JSON.stringify(await kit.pressable(page)).slice(-300), type: typeof t.user, ukeys: t.user ? Object.getOwnPropertyNames(Object.getPrototypeOf(t.user)).slice(0,10) : null, keep: typeof t.keep };
