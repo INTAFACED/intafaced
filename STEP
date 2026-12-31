@@ -1,0 +1,9 @@
+await page.getByRole('button',{name:/Test an idea/}).first().click().catch(async()=>{await page.goto('https://app.local-test.invalid/home');await page.getByRole('button',{name:/Test an idea/}).first().click();});
+await page.waitForTimeout(3500); print(page.url());
+print(await page.evaluate(()=>[...document.querySelectorAll('textarea')].filter(e=>e.offsetParent).map(e=>e.placeholder).join('|')));
+const a=page.locator('textarea:visible').first();
+await a.fill('Buy SOL when momentum is above 5, stop 3%');
+print(await page.evaluate(()=>{const a=[...document.querySelectorAll('textarea')].find(e=>e.offsetParent);const f=a.closest('form')||a.parentElement.parentElement;return [...f.querySelectorAll('button')].map(b=>b.innerText+'|'+b.className).join(' ; ')}));
+await a.press('Enter'); await page.waitForTimeout(6000);
+print(page.url(), await page.evaluate(()=>[...document.querySelectorAll('[class*="lab-"]')].filter(e=>e.offsetParent&&!e.parentElement.closest('[class*="lab-"]')).map(e=>e.className+' >> '+e.innerText.replace(/\s+/g,' ').slice(0,700)).join('\n')));
+await t.snap('first');
