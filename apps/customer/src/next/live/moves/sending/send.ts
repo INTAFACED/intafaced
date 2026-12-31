@@ -157,7 +157,7 @@ export interface SendingDeps {
   readonly frozen: () => Promise<boolean | null>;
   /** Why this may not leave their wallet: they stopped payments, or it is more than their limit lets go now. Null: nothing speaks against it, or nobody can
    * say, and the wallet we made asks once more before it signs. */
-  readonly limit: (what: { readonly chainId: number; readonly token: string | null; readonly amount: Dec }) => Promise<string | null>;
+  readonly limit: (of: { readonly chainId: number; readonly token: string | null }, much: Dec) => Promise<string | null>;
   /** What left this wallet on a network. Null: nobody here lists that network. */
   readonly passed: (owner: string, chainId: number) => Promise<readonly Passed[] | null>;
   /** What Spending says this second, less what these moves have taken out of it without an answer. */
@@ -810,7 +810,7 @@ export function createSending(deps: SendingDeps) {
     if (stops) return stops;
     if (token !== null && (dec(fee.amount) ?? ZERO) > facts.gas.has) return no('next.gas_short', STOPS.gas_short);
     const [limit, gate, passed, must] = await Promise.all([
-      deps.limit({ chainId, token, amount: view.arrives! }),
+      deps.limit({ chainId, token }, view.arrives!),
       signingGate(createProtocolApi(api()), owner),
       deps.passed(owner, chainId),
       mustFor(to, coin, network, chainId, rows),

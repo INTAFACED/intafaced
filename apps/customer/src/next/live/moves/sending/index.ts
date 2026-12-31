@@ -295,12 +295,12 @@ async function passedOn(address: string, chainId: number): Promise<readonly Pass
 }
 
 /** The network's own coin and other dollars are stopped by "off" and never by the limit, which counts the app's own dollars. */
-async function limitNow({ chainId, token, amount }: { chainId: number; token: string | null; amount: Dec }): Promise<string | null> {
+async function limitNow({ chainId, token }: { chainId: number; token: string | null }, much: Dec): Promise<string | null> {
   const now = await api.read().scopedRest('money', '/v1/open', openSchema);
   if (!now.ok) return null;
   const { offSince, left, frees } = now.data.ward;
   if (offSince !== null) return OFF;
-  const [asks, may] = [dec(amount), left === null ? null : dec(left)];
+  const [asks, may] = [dec(much), left === null ? null : dec(left)];
   if (token === null || chainId !== APP_CHAIN_ID || asks === null || may === null || left === null || compare(asks, may) <= 0) return null;
   const [first] = frees;
   return limitSays({ left, more: first ? { from: Date.parse(first.from), amount: first.amount } : null });
