@@ -109,7 +109,7 @@ export type PaymentState = z.infer<typeof paymentStateSchema>;
  * Why it isn't on its way although it is signed.
  *
  * - `money`, `service`: it goes on by itself once that is over, until `payBefore`.
- * - `frozen`: its time hasn't come, and whoever pays has frozen their account. What comes due before they are back doesn't go (`heldBack`).
+ * - `frozen`: nothing of it has gone out, and whoever pays has frozen their account. What is due before they are back doesn't go (`heldBack`).
  * - `left_before_freeze`: they froze it after it had been handed to the network. It can't be called back and can still arrive.
  */
 export const waitsForSchema = z.enum(['money', 'service', 'frozen', 'left_before_freeze']);
