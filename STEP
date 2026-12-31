@@ -1,8 +1,7 @@
 const out={};
-await page.getByRole('button',{name:'Take it back'}).first().click(); await page.waitForTimeout(3500);
-out.afterTake = (await page.locator('body').innerText()).match(/Open orders\n?\s*\d+/)?.[0];
-out.line = (await page.locator('body').innerText()).match(/[^\n]*(back|Cancelled)[^\n]*/i)?.[0];
-// the key beside a price in the chart
-await page.mouse.move(500, 420); await page.waitForTimeout(1200);
-await t.snap('desk-chart-hover');
+const vis = async (loc) => { for (let i=0;i<await loc.count();i++) if (await loc.nth(i).isVisible()) return loc.nth(i); return null; };
+const c = await vis(page.getByRole('button',{name:'Cancel all'})); if (c) { await c.click(); await page.waitForTimeout(1500); }
+const conf = await vis(page.getByRole('button',{name:/^(Cancel (all )?\d*.*orders?|Confirm.*)/i}));
+await t.snap('desk-cancel-ask');
+out.dialog = (await page.locator('body').innerText()).match(/Review ·[\s\S]{0,400}/)?.[0];
 return out;
