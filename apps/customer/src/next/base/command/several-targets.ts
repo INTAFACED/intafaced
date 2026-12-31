@@ -3,7 +3,7 @@
  * person: two prices without it are asked about. The engine judges the prices and the parts.
  */
 import type { Aim, Dec, Draft, Position, Said } from '../../plug.ts';
-import { add, cmp, div, sign, sub } from '../dec.ts';
+import { add, cmp, div, mul, sign, sub } from '../dec.ts';
 import { price } from '../format.ts';
 import { evenly, nearestAt } from '../targets.ts';
 import { label, type Shelf } from './markets.ts';
@@ -16,8 +16,10 @@ const PRICE = String.raw`\$?(\d[\d.,]*k?)\b(?!\s?x\b)(\s?(?:%|percent))?`,
   SHARE = String.raw`(?:the\s+)?((?:other\s+)?half|rest|remainder|(?:a|one)\s+third|two\s+thirds|(?:a|one)\s+quarter|three\s+quarters|\d{1,3}(?:\.\d+)?\s?(?:%|percent))`,
   /** "Half at 60,000", "half of my btc at 60,000". */
   PART = String.raw`\b${SHARE}((?:\s+(?:of\s+)?(?!(?:at|and|then|stop|sl)\b)[a-z/-]+){0,4}?)\s*(?:\s(?:at|when it (?:hits|reaches)|once it (?:hits|reaches))|@)\s*${PRICE}`,
+  /** A price and nothing else: "2%", "2 stop", "$1000 usd" and "3x" beside a target are a stop, a size and a leverage. */
+  PLAIN = String.raw`\$?\d[\d.,]*k?\b(?![.,]?\d|\s*(?:%|percent|stop|sl\b|usdc?\b|dollars?|bucks|x\b))`,
   BARE = new RegExp(
-    String.raw`\b(?:targets?|tps?|take[- ]?profits?)(?:\s+(?:for|on)\s+(?:my\s+)?[a-z]+)?(?:\s+(?:at|to|of))?\s+${PRICE}((?:\s*(?:,|and|&|then)+\s*(?:at\s+)?${PRICE})+)`,
+    String.raw`\b(?:targets?|tps?|take[- ]?profits?)(?:\s+(?:for|on)\s+(?:my\s+)?[a-z]+)?(?:\s+(?:at|to|of))?\s+(${PLAIN}(?:(?:\s*(?:,|&)\s*(?:(?:and|then)\s+)?|\s+(?:and|then)\s+)(?:at\s+)?${PLAIN})+)`,
     'i',
   ),
   LEAD =
@@ -46,6 +48,14 @@ const shareIn = (word: string, left: Dec): Dec | null => {
   const n = amountOf(w.replace(/\s?(?:%|percent)$/, ''));
   return n && div(n, '100', 'floor');
 };
+/** Prices of one thing: written the same way, and none of them many times another. */
+function alike(prices: readonly string[]): boolean {
+  const all = prices.map((x) => amountOf(x.replace('$', '')));
+  return (
+    new Set(prices.map((x) => x.startsWith('$'))).size === 1 &&
+    all.every((x) => x !== null && all.every((y) => y !== null && cmp(x, mul(y, '4', 'floor')) <= 0))
+  );
+}
 export function severalTargets(typed: string): Several | null {
   const text = typed
     .trim()
@@ -56,11 +66,13 @@ export function severalTargets(typed: string): Several | null {
   if (parts.length < 2) {
     const bare = BARE.exec(text);
     if (!bare || parts.length) return null;
-    const at = [...bare[0].matchAll(new RegExp(PRICE, 'gi'))].map((x) => x[0]!.trim().replace(/[.,]$/, '')),
+    const at = [...bare[1]!.matchAll(new RegExp(PLAIN, 'gi'))].map((x) => x[0]!.replace(/[.,]+$/, '')),
       each = evenly(at.length),
       even = at.map((x, i) => `${i === at.length - 1 ? 'the rest' : at.length === 2 ? 'half' : `${each[i]}%`} at ${x}`).join(', '),
       coin = /\s(?:for|on)\s+(?:my\s+)?([a-z]+)/i.exec(bare[0])?.[1],
       stem = `${text.slice(0, bare.index)} ${text.slice(bare.index + bare[0].length)}${coin ? ` ${coin}` : ''}`.replace(/\s+/g, ' ').trim();
+    // "Target 60000, 1000" and "target 60000 and $500": the other number is a size.
+    if (!alike(at)) return null;
     return { stem, said: even, aims: [], off: 'How much closes at each?', next: [`${stem} take ${even}`.trim()] };
   }
   const first = parts[0]!,
@@ -84,7 +96,10 @@ export function severalTargets(typed: string): Several | null {
     if (!at || !share) return no('I can’t read one of these numbers.');
     left = sub(left, share);
     if (sign(share) <= 0 || sign(left) < 0) return no('Together that is more than the whole trade.');
-    aims.push({ at, share });
+    // Three times a third is all of it.
+    const rest = sign(left) > 0 && cmp(left, '0.0001') < 0 ? left : '0';
+    left = sub(left, rest);
+    aims.push({ at, share: add(share, rest) });
   }
   return { stem, said, aims, off: null, next: [] };
 }
@@ -126,7 +141,7 @@ export function readTargets(s: Seen, line: string, read: (line: string) => Said)
   return {
     ...base,
     draft: { ...d, target: nearest(d.side, all.aims), targets: all.aims },
-    next: base.next.map((n) => `${n} take ${all.said}`),
+    next: base.next.filter((n) => !/\b(?:target|tp)\b/i.test(n)).map((n) => `${n} take ${all.said}`),
   };
 }
 

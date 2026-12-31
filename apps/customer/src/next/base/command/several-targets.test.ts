@@ -1,6 +1,7 @@
 /** "Take half at 60,000 and the rest at 65,000", on an open trade and on a new one. TEST figures. */
 import { expect, it } from 'vitest';
 import type { Known, Live, Market, Plug, Position, Preview, Quote, Said } from '../../plug.ts';
+import { add } from '../dec.ts';
 import { Command } from './command.ts';
 import { severalTargets } from './several-targets.ts';
 
@@ -102,6 +103,11 @@ it.each([
   expect(row.off).toBeNull();
   expect(row.acts?.[0]?.do).toEqual({ to: 'review', draft: { do: 'protect', market: id, stop: 'keep', target, targets } });
 });
+// Catches: a small piece with no target because three thirds were rounded down.
+it('closes all of it in three thirds', () => {
+  const aims = severalTargets('take a third at 60000, a third at 62000 and a third at 65000')!.aims.map((x) => x.share);
+  expect(add('0', ...aims)).toBe('1');
+});
 it('takes the stop along that was said with them', () =>
   expect(first('take half at 60000 and the rest at 65000, stop 48000', LONG).acts?.[0]?.do).toMatchObject({
     draft: { stop: '48000', targets: HALVES },
@@ -143,5 +149,13 @@ it.each([
   'alert me when half at 60000 and the rest at 65000',
   'what if i take half at 60 and half at 70',
   'long btc 1000 target 60000',
+  'long btc 1000 target 60000, 2% stop',
+  'long btc 1000 target 60000 and 2 percent stop',
+  'tp 60000, 58000 stop',
+  'eth target 120, 5% stop',
+  'long btc target 60000, $1000',
+  'long btc target 60000 and 1000 usd',
+  'long btc target 60000, 1000',
+  'long btc 1000 target 60000, 3x',
   'buy eth at 3000 and btc at 60000',
 ])('“%s” is something else', (text) => expect(severalTargets(text)).toBeNull());
