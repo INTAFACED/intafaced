@@ -1,5 +1,8 @@
-await page.getByRole('button',{name:'Back to desk'}).click({timeout:3000}).catch(()=>{}); await page.waitForTimeout(500);
-await page.getByText(/^Open orders/).first().click(); await page.waitForTimeout(2000); await t.snap('s6');
-await page.getByRole('button',{name:'Pause'}).last().click(); await page.waitForTimeout(3000); await t.snap('s7');
-const a = await t.book(); await page.waitForTimeout(40000); const b = await t.book(); await t.snap('s8');
-return {a,b};
+await page.getByRole('button',{name:'Resume'}).last().click(); await page.waitForTimeout(3000);
+const a = await t.book();
+await page.goto('about:blank'); await page.waitForTimeout(65000);
+const b = await t.book();
+await page.goto('https://app.local-test.invalid/trade'); await page.waitForTimeout(3000);
+let q = await home('phone'); const p = q.page;
+await q.go('/').catch(()=>{}); await p.waitForTimeout(3000); await q.snap('s9');
+return {a,b, press:(await kit.pressable(p)).split('button ').filter(x=>/pause|resume|stop|spread|BTC/i.test(x))};
