@@ -18,10 +18,12 @@ import {
   clockOf,
   count,
   dollars,
+  elsewhereWords,
   endedWords,
   headOf,
   heldWords,
   knownOf,
+  lastWords,
   lateWords,
   many,
   OVER,
@@ -188,12 +190,12 @@ function Picks({
 const EXAMPLE: Readonly<Record<FollowExample, string>> = {
   holder: 'One that gained, and so would you',
   scalper: 'One that gained, and you would have lost',
-  machine: 'One nobody can say anything about',
+  machine: 'One that nobody can follow',
 };
 const SHORT: Readonly<Record<FollowExample, string>> = {
   holder: 'You gain too',
   scalper: 'Only they gain',
-  machine: 'Nobody can say',
+  machine: 'Can’t be followed',
 };
 /** Somebody who knows no trader yet: where an address stands, and on the phone three made-up ones to play with. It names and recommends nobody. */
 export function NoAddress({ follow: f, picks = false }: { follow: Follow; picks?: boolean }): JSX.Element | null {
@@ -304,6 +306,22 @@ function Copy({ answer }: { answer: FollowAnswer }): JSX.Element {
   );
 }
 
+/** Where they do trade, each of them one press away. */
+function Elsewhere({ follow: f, of }: { follow: Follow; of: FollowAnswer['elsewhere'] }): JSX.Element {
+  const now = useNow(60_000);
+  return (
+    <ul className="fo-else">
+      {of.map(({ address, lastTradeAt }) => (
+        <li key={address}>
+          <button type="button" className="fo-try" disabled={f.busy !== null || f.away} onClick={() => f.goOn(address)}>
+            Look at <span className="n">{shortOf(address)}</span>
+          </button>{' '}
+          <span>last trade {lastWords(lastTradeAt, now)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 /** Both ends in one size, and directly under them why their result and yours are apart. */
 export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: FollowLook; answer: FollowAnswer }): JSX.Element {
   const head = headOf(a),
@@ -320,14 +338,16 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
               : []),
           ];
   if (a.verdict === 'cannot' || !a.between) {
-    const [reason, next] = cannotWords(a.cannot);
+    const [reason, next] = a.elsewhere.length > 0 ? elsewhereWords(a) : cannotWords(a.cannot);
     return (
       <div className="fo-answer cannot">
         <h2>
-          <b>{head.lit}</b> {head.ends}
+          <b>{head.lit}</b>
+          {head.ends === '.' ? '.' : ` ${head.ends}`}
         </h2>
         <p className="fo-lead">{reason}</p>
         <p>{next}</p>
+        {a.elsewhere.length > 0 ? <Elsewhere follow={f} of={a.elsewhere} /> : null}
       </div>
     );
   }

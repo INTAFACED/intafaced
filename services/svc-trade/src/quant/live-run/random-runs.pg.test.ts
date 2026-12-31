@@ -204,6 +204,8 @@ class Story {
   private on: SignalWorld['first'];
   /** The money they moved by hand to or from an account of a strategy: from then on its amounts are their own. */
   private readonly byHand = new Set<string>();
+  /** Account and market whose stop couldn't fill: the price jumped past the worst one that it takes. What is open there then has none. */
+  private readonly jumped = new Set<string>();
   /** In some stories months go by, and the permissions of what trades run out. */
   private months: number;
   private readonly midnights = new Map<number, ReadonlyMap<string, number>>();
@@ -779,7 +781,6 @@ class Story {
       this.isLetOut(answer, 'stop everything');
       return false;
     }
-    const stored = new Set(answer.is.runs.map((one) => one.runId));
     // One that began only after the press can be named as still on. Then nobody was told that it is stopped.
     const certain = answer.is.runs.filter((one) => one.isCertain && (traded.has(one.runId) || !one.trades)).map((one) => one.runId);
     await this.judge.stopped(certain, 'they had stopped everything');
@@ -787,7 +788,9 @@ class Story {
     // Whatever could not be read at that moment, an answer means that each of them is stopped.
     for (const one of this.isBusy ? [] : answer.is.runs)
       this.must(!one.trades || one.isOnItsWay, `everything was stopped, and ${short(one.runId)} still trades`);
-    if (positions === 'close') for (const one of before) if (stored.has(one.asked.runId)) one.closes = true;
+    // One that was only being set up has nothing to close. Its person can still sign it afterwards, and then their next word counts.
+    const over = new Set((await this.judge.stored()).filter((one) => one.state === 'stopped').map((one) => one.run_id));
+    if (positions === 'close') for (const one of before) if (over.has(one.asked.runId)) one.closes = true;
     return answer.is.isOff;
   }
 
@@ -995,6 +998,10 @@ class Story {
     const [first, moved] = [PRICES[coin], this.marks.get(coin)! * (1 + by)];
     const mark = Math.max(first / 3, Math.min(first * 2, moved > 1_000 ? Math.round(moved) : Number(moved.toPrecision(4))));
     this.marks.set(coin, mark);
+    for (const place of await this.judge.places())
+      for (const one of (await this.exchange.openOrders(this.judge.at(place))).value)
+        if (one.symbol === `${coin}-PERP` && one.trigger && one.price !== null && compare(a(String(mark)), one.price) !== 0)
+          if (compare(a(String(mark)), one.price) > 0 === (one.side === 'buy')) this.jumped.add(`${place} ${one.symbol}`);
     this.say(`the price of ${coin} is ${mark}`);
     this.w.price(mark, coin);
     this.judge.changed();
@@ -1146,7 +1153,11 @@ class Story {
   private nextScene(): (() => Promise<void>) | undefined {
     if (this.deck.length === 0) {
       this.deck.push(...this.scenes);
-      if (this.alone !== null) this.deck.push(() => this.withoutTrouble(() => this.standsAlone()));
+      if (this.alone !== null)
+        this.deck.push(
+          () => this.withoutTrouble(() => this.standsAlone()),
+          () => this.withoutTrouble(() => this.exchangeTakesOver()),
+        );
       // Each story begins with another one, so a few stories in a row hold them all.
       if (this.first !== null) {
         const [first] = this.deck.splice(this.first % this.deck.length, 1);
@@ -1689,13 +1700,7 @@ class Story {
     const run = await this.startWhole({ ...ROOMY, stopPercent: wide });
     if (run.key === null || run.over !== null) return;
     const place = (await this.judge.stored()).find((one) => one.run_id === run.asked.runId)!.place;
-    if (alone === 'by hand') {
-      const leverageBps = r.one([40, 20, 10, 5])! * 10_000;
-      const intent = { kind: 'update_leverage' as const, symbol: 'BTC-PERP', leverageBps, marginMode: 'isolated' as const };
-      await this.asks(`by hand: ${leverageBps / 10_000}x alone on ${place.slice(0, 6)}`, () => this.w.press(intent, place, this.on));
-      this.judge.theirHand(place);
-      await this.pass(1);
-    }
+    if (alone === 'by hand') await this.standsAloneByHand(place, r.one([40, 20, 10, 5])!);
     const want = r.one(['long', 'short'] as const)!;
     await this.hears(run, want);
     await this.tick(2);
@@ -1712,6 +1717,51 @@ class Story {
       await this.judge.stands();
     }
     await this.tick();
+  }
+
+  private async standsAloneByHand(place: string, leverage: number) {
+    const intent = {
+      kind: 'update_leverage' as const,
+      symbol: 'BTC-PERP',
+      leverageBps: leverage * 10_000,
+      marginMode: 'isolated' as const,
+    };
+    await this.asks(`by hand: ${leverage}x alone on ${place.slice(0, 6)}`, () => this.w.press(intent, place, this.on));
+    this.judge.theirHand(place);
+    await this.pass(1);
+  }
+
+  /**
+   * The price jumps past the stop and past where the exchange closes by force. Where little is left of the money behind the trade the exchange keeps it,
+   * and what was lost beyond that money it covers. What the idea says it made is what its account lost, either way.
+   */
+  private async exchangeTakesOver() {
+    const { r, alone } = this;
+    const run = await this.startWhole(ROOMY);
+    if (run.key === null || run.over !== null) return;
+    const place = (await this.judge.stored()).find((one) => one.run_id === run.asked.runId)!.place;
+    if (alone === 'by hand') await this.standsAloneByHand(place, r.one([40, 20, 10])!);
+    await this.hears(run, r.one(['long', 'short'] as const)!);
+    await this.tick(2);
+    const [held] = await this.judge.open(place);
+    if (!held) return this.count('taken over: opens nothing');
+    if (!held.liquidationPrice.known) return this.count('taken over: never');
+    // What has to stand behind it at that price, as a part of what it is worth. Below two thirds of it the exchange takes all.
+    const least = 1 / (2 * (typeof alone === 'number' ? alone : 40));
+    const beyond = r.one([0.1, 0.5, 0.7, 0.9, 1.5, 3])! * least;
+    const forcedAt = Number(formatAmount(held.liquidationPrice.value));
+    await this.price((forcedAt * (1 + (held.side === 'long' ? -beyond : beyond))) / this.mark - 1);
+    await this.tick(2);
+    const [all, { value: fills }] = [await this.judge.made(place), await this.exchange.fills(this.judge.at(place), new Date(0))];
+    const byTrades = fills.reduce((sum, one) => {
+      const money = mul(one.price, one.amount);
+      return sub(one.side === 'buy' ? sub(sum, money) : add(sum, money), add(one.venueFee, one.builderFee));
+    }, ZERO);
+    if (!(await this.holds(run)))
+      this.count(
+        near(all, byTrades) ? 'taken over: nothing beside' : compare(all, byTrades) > 0 ? 'taken over: covered' : 'taken over: kept',
+      );
+    if (r.is(0.5)) await this.openPages([run]);
   }
 
   /** What an idea left open they close with their own wallet, and not always with the first order they are shown. */
@@ -2023,9 +2073,10 @@ class Story {
       const after = next
         .filter(({ asked }) => stored.some((one) => one.run_id === asked.runId && one.place === place))
         .toSorted((x, y) => x.began!.at - y.began!.at)[0];
-      const { money, net } = answer.is;
+      const { money, net, unexplained } = answer.is;
       const made = sub(after?.began?.made ?? (await this.judge.made(place)), mine.began.made);
       this.must(near(a(net), made), `${short(runId)} made ${formatAmount(made)}, and its page says ${net}`);
+      this.must(near(a(unexplained ?? '0'), ZERO), `the trades of ${short(runId)} leave ${unexplained} of its result without a word`);
       if (mine.stood !== null && !this.byHand.has(place))
         this.must(near(a(money), mine.stood), `${short(runId)} began with ${formatAmount(mine.stood)}, and its page says ${money}`);
       if (after) this.judge.staysSo(runId, 'what its page says', `${money} and ${net}`);
@@ -2078,10 +2129,13 @@ class Story {
     const agents = (await this.w.venue.agents({ ...this.w.main, subAccount: place })).value;
     this.must(agents.length <= 1, `${place.slice(0, 6)} has ${agents.length} permissions at the exchange`);
     const all = await this.judge.open(place);
+    for (const id of this.jumped)
+      if (id.startsWith(`${place} `) && !all.some(({ symbol }) => id === `${place} ${symbol}`)) this.jumped.delete(id);
     if (said.some(({ source }) => source === 'trader')) {
       // A copy adds to what it holds, and each part has its own stop. Together they close all of it.
       const orders = (await this.w.venue.openOrders({ ...this.w.main, subAccount: place })).value;
       for (const { symbol, side, size } of all) {
+        if (this.jumped.has(`${place} ${symbol}`)) continue;
         const closing = orders.filter((one) => one.symbol === symbol && one.trigger && one.side === (side === 'long' ? 'sell' : 'buy'));
         const closed = closing.reduce((sum, one) => add(sum, one.remaining), ZERO);
         this.must(
@@ -2090,7 +2144,7 @@ class Story {
         );
       }
     } else
-      for (const one of positions)
+      for (const one of this.jumped.has(`${place} BTC-PERP`) ? [] : positions)
         this.must(
           stops.some((stop) => stop.side !== (one.side === 'long' ? 'buy' : 'sell') && stop.size === one.size),
           `${one.side} ${one.size} on ${place.slice(0, 6)} has no whole stop`,

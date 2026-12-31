@@ -121,6 +121,7 @@ export class Follows {
 
   /** Why nobody can follow this trader, whatever the past says. Null: somebody can. */
   static never({ answer, soFar, readAt }: Look): string | null {
+    if (answer?.cannot === 'not_here') return 'They trade on markets that can’t be traded here, so a copy of them would do nothing.';
     if (answer?.cannot && NEVER.has(answer.cannot)) return answer.says[0] ?? 'Nobody can follow this address.';
     const daysTo = (from: string, until: string): number => Math.max(1, (Date.parse(until) - Date.parse(from)) / 86_400_000);
     const isTooMany =

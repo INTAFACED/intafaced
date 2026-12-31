@@ -45,6 +45,8 @@ export function notYet(look: FollowLook, now: Time): { readonly words: string; r
 
 /** What the answer holds against them, and the yes it needs by name. Null: it was a sure gain, and the press itself is the yes. */
 export function askFirst(a: FollowAnswer): { readonly says: string; readonly yes: string } | null {
+  if (a.elsewhere.length > 0)
+    return { says: 'They made no trade from this address in this time.', yes: 'I know that they trade from another account' };
   if (a.verdict === 'cannot' || !a.between)
     return { says: 'Nobody can say what following them would have left you.', yes: 'I know that nobody can say' };
   const end = `${dollars(a.money)} would have become ${rangeWords(a.between)}`;

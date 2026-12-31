@@ -50,6 +50,7 @@ const history = (all: readonly RealFill[], { newest, most, keeps = all.length }:
     states: async () => [{ list: '', token: 0, worth: 0n, positions: [], atMs: END }],
     role: async () => ({ is: 'account' }),
     others: async () => [],
+    othersWithMoney: async () => [],
     marginMoves: async () => [],
     money: async () => 'by list',
     spot: async () => [],
@@ -177,6 +178,39 @@ it('looks at what they hold before it reads their trades, and tells all trades u
   expect(body).toMatchObject({ role: 'vault', others: 1, openAtMs: END + 90_000 });
   expect(body.fills.map(({ id }: { id: string }) => id)).toEqual(['before:buy', 'later:buy']);
   expect(JSON.stringify(body)).not.toContain(ADDRESS);
+});
+
+// Catches: an answer about an empty address, while the same person trades from another one that the exchange shows beside it.
+it('names the accounts they trade from only when this one is quiet, those with the most money first', async () => {
+  const at = (n: number): string => `0x${String(n).repeat(40)}`;
+  const mine = history([], { newest: 20, most: 20 }).reads;
+  const trades: Record<string, readonly RealFill[]> = {
+    [at(2)]: [fill(END - 91 * DAY, 'old')],
+    [at(3)]: [fill(END - 3 * DAY, 'a'), fill(END - 2 * DAY, 'b')],
+    [at(5)]: [fill(END - DAY, 'c')],
+  };
+  const asked: string[] = [];
+  const reads: typeof mine = {
+    ...mine,
+    others: async () => [1, 2, 3, 4, 5, 6].map((n) => ({ name: 'secret', address: at(n) })),
+    othersWithMoney: async () => [5, 2, 3, 4, 6, 1].map(at),
+    fills: async (address) => {
+      asked.push(address);
+      return { fromMs: null, lines: trades[address] ?? [] };
+    },
+  };
+  const ask = await door({ addresses: reads });
+  const { body, text } = await ask('account', question);
+  expect(body.elsewhere).toEqual([
+    { address: at(5), lastTradeAtMs: END - DAY },
+    { address: at(3), lastTradeAtMs: END - 2 * DAY },
+  ]);
+  // Five at most cost the exchange's time, and what the trader called them is nobody's business.
+  expect(asked).toEqual([ADDRESS, ...[5, 2, 3, 4, 6].map(at)]);
+  expect(text).not.toContain('secret');
+  // The control: whoever trades here is looked at here.
+  trades[ADDRESS] = [fill(END - DAY, 'here')];
+  expect((await ask('account', question)).body).toMatchObject({ others: 6, elsewhere: [] });
 });
 
 // Catches: a market the exchange has closed since, left out as if nobody could ever have followed there.

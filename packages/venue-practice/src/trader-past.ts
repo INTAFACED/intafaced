@@ -29,7 +29,19 @@ export interface TraderPastOptions {
   readonly addresses:
     | (Pick<
         AddressReader,
-        'fills' | 'fillsByTime' | 'funding' | 'moves' | 'marginMoves' | 'record' | 'states' | 'role' | 'others' | 'money' | 'spot' | 'coins'
+        | 'fills'
+        | 'fillsByTime'
+        | 'funding'
+        | 'moves'
+        | 'marginMoves'
+        | 'record'
+        | 'states'
+        | 'role'
+        | 'others'
+        | 'othersWithMoney'
+        | 'money'
+        | 'spot'
+        | 'coins'
       > & { readonly followed: Pick<AddressReader['followed'], 'now' | 'trades'> })
     | null;
   readonly prices: Pick<MarketReader, 'pastCandles' | 'pastFunding'>;
@@ -116,6 +128,27 @@ async function tradesOf(
   };
 }
 
+/** So many of their other accounts are looked at, those with the most money first, and so many are offered. */
+const [ELSEWHERE_LOOKED, ELSEWHERE_MOST] = [5, 3];
+/**
+ * Which other accounts of the same person traded in this time, where the one that was asked for didn't. The exchange tells everybody which accounts
+ * belong together, and its own list of traders counts them as one, so an address from there can be one from which nobody trades.
+ */
+async function elsewhereOf(
+  reads: NonNullable<TraderPastOptions['addresses']>,
+  address: string,
+  { startMs, opts }: { readonly startMs: number; readonly opts: Opts },
+): Promise<readonly { readonly address: string; readonly lastTradeAtMs: number }[]> {
+  const others = (await reads.othersWithMoney(address, 'follow', opts)).slice(0, ELSEWHERE_LOOKED);
+  const told = await Promise.all(others.map((one) => reads.fills(one, 'follow', opts)));
+  return others
+    .flatMap((one, n) => {
+      const lastTradeAtMs = told[n]?.lines.at(-1)?.atMs;
+      return lastTradeAtMs !== undefined && lastTradeAtMs >= startMs ? [{ address: one, lastTradeAtMs }] : [];
+    })
+    .slice(0, ELSEWHERE_MOST);
+}
+
 const madeOf = (fills: readonly RealFill[]) =>
   fills
     .filter(({ size }) => size !== ZERO)
@@ -196,6 +229,8 @@ async function account({ addresses, dexs }: TraderPastOptions, body: Body, opts:
     addresses.money(address, 'follow', opts),
     addresses.spot(address, 'follow', opts),
   ]);
+  const isQuiet = role.is === 'account' && others.length > 0 && !fills.some(({ atMs }) => atMs >= startMs && atMs < endMs);
+  const elsewhere = isQuiet ? await elsewhereOf(addresses, address, { startMs, opts }) : [];
   const pairs = fills.every(({ coin }) => isFuture(coin)) ? null : (await addresses.coins()).pairs;
   const open = lists.flatMap(({ positions }) => positions.map(({ coin, size }) => ({ coin, size: formatAmount(size) })));
   const funding =
@@ -204,9 +239,10 @@ async function account({ addresses, dexs }: TraderPastOptions, body: Body, opts:
       : await addresses.funding(address, { fromMs: Math.floor(startMs / DAY_MS) * DAY_MS, untilMs: endMs, ...opts }, 'follow');
   return {
     knownFromMs,
-    // Whose key it is stays here, and so do the addresses of the other accounts: only that it is one, and how many there are, is told.
+    // Whose key it is stays here, and so do the addresses of the other accounts of whoever trades from this one.
     role: role.is,
     others: others.length,
+    elsewhere,
     // Those after the end are told as well: only with them does it show whether the last one is there.
     fills: madeOf(fills),
     open,
