@@ -1,5 +1,7 @@
-await t.go('/trade/futures');
-await page.goto(new URL('/trade/futures?layout=pro', page.url()).href); await page.waitForTimeout(9000);
-print(page.viewportSize(), page.url());
-print(await page.evaluate(() => [...document.querySelectorAll('button,[role=button],input,[role=tab]')].filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.textContent||e.getAttribute('placeholder')||'').trim().slice(0,40)).filter(Boolean).slice(0,160).join(' | ')));
-await t.snap('desk');
+print(await t.long('SOL', 100)); print(await t.close('SOL'));
+print(await t.long('ETH', 200));
+await page.goto(new URL('/trade/futures?layout=pro&symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(8000);
+const box = page.getByLabel(/How much can you lose/i);
+await box.fill('15'); print('draft', await box.inputValue(), page.url());
+print(await page.evaluate(()=>[...document.querySelectorAll('[data-panel],[data-box]')].map(e=>(e.dataset.panel||'')+':'+(e.dataset.box||'')+':'+(e.getAttribute('aria-label')||'')).join(', ')));
+print(await page.evaluate(()=>[...document.querySelectorAll('[data-menu]')].map(e=>e.dataset.menu+'='+(e.getAttribute('aria-label')||e.textContent).slice(0,30)).join(', ')));
