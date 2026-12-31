@@ -1,5 +1,4 @@
 const eth = page.locator('section.chart[data-market="ETH-PERP"]').first();
-await eth.getByRole('button',{name:'All intervals'}).click(); await page.waitForTimeout(1500);
-const m = page.getByText('45m',{exact:true}).last(); print(await m.count()); await m.click(); await page.waitForTimeout(8000);
-await t.snap('d-eth45');
-print((await eth.innerText()).replace(/\s+/g,' ').slice(0,200));
+await eth.getByRole('button',{name:'All intervals'}).click(); await page.waitForTimeout(2000);
+await t.snap('d-intervals');
+print(await page.evaluate(()=>[...document.querySelectorAll('[popover]:popover-open, [role=menu], [role=listbox], [role=dialog], .menu, .pop')].filter(e=>e.getBoundingClientRect().width>0).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,500))));
