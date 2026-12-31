@@ -1,4 +1,6 @@
-globalThis.__txt = async (pg) => (await pg.locator('body').innerText()).replace(/\s+/g,' ');
-const l = await home(), p = await home('phone'); await globalThis.__join(p.page);
-await l.page.goto(new URL('/money', l.page.url()).href); await l.page.waitForTimeout(25000);
-print('months:', (await globalThis.__txt(l.page)).match(/Month by month.{0,200}/)?.[0]); await l.snap('8-laptop-money');
+const p = await home('phone'); let i = 0; print(new Date().toISOString());
+await p.page.goto(new URL('/home', p.page.url()).href);
+for (; i < 85; i++) { await p.page.waitForTimeout(6000); if (/\$9,986/.test(await globalThis.__txt(p.page))) break; }
+await p.page.waitForTimeout(4000); const w = p.page.locator('.while').first(); await w.scrollIntoViewIfNeeded();
+print(new Date().toISOString(), (await w.innerText()).replace(/\s+/g,' ')); await p.snap('9-phone-home');
+print('cut off:', await w.evaluate((e) => [...e.querySelectorAll('*')].filter((x) => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).textOverflow === 'ellipsis').map((x) => x.textContent)));
