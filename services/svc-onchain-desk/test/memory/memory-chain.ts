@@ -116,6 +116,8 @@ export class MemoryChain {
   /** Every block there ever was, by its hash: a node on another branch still has those that were replaced. */
   private readonly known = new Map<Hex, Mined>();
   private replaced: Mined | null = null;
+  /** No question is answered before this is over. */
+  silence: Promise<void> | null = null;
   /** What our node says when it is asked for the final block. `branch`: the last block that was replaced. */
   finality: 'fine' | 'fails' | 'hangs' | 'newest' | 'branch' = 'fine';
   /**

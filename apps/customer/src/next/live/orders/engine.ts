@@ -1,3 +1,4 @@
+import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import {
   canonical,
   chooseSigner,
@@ -67,7 +68,7 @@ import {
   uncancelled,
 } from './holds';
 import { asExchange, endsFirst } from './ends';
-import { isCoin, judgeCoin, ofCoin, sameCoinTerms, sellsAtAgreed } from './coin';
+import { isCoin, ofCoin, sellsAtAgreed } from './coin-kind';
 import { keepLine, lookAt, owes, setOn, type KeepStep } from './keep';
 import { bringRarer, isRarer, rarerNow } from './rarer-later';
 import { judgeMargin, marginTo } from './margin';
@@ -538,7 +539,7 @@ export function createOrders(deps: OrdersDeps) {
     const show = (facts: Facts) => {
       known.set(market, facts);
       // Somebody with an order that waits may pull it at any moment.
-      if (facts.orders.length > 0) void bringRarer().catch(() => undefined);
+      if (facts.orders.length > 0 || isCoin(facts)) void bringRarer().catch(() => undefined);
       began.set(market, asked);
       const n = looks.read();
       looks.set({ is: 'known', value: n.is === 'known' ? n.value + 1 : 1, at: Date.now() });
@@ -797,7 +798,8 @@ export function createOrders(deps: OrdersDeps) {
           allow && offer ? { ...problem, words: whyNot?.(allow) ?? problem.words, next: offer(allow) } : problem,
         ),
     });
-    if (isRarer(draft) && !rarerNow()) {
+    const coin = ofCoin(draft, facts);
+    if ((coin || isRarer(draft)) && !rarerNow()) {
       // Its figures stand as soon as the arithmetic is here. A line that dropped is asked again at the next look.
       void bringRarer().then(
         () => looks.set({ is: 'known', value: Date.now(), at: Date.now() }),
@@ -805,8 +807,7 @@ export function createOrders(deps: OrdersDeps) {
       );
       return unread(facts.market.symbol);
     }
-    const coin = ofCoin(draft, facts);
-    if (coin) return offered(judgeCoin(coin, facts));
+    if (coin) return offered(rarerNow()!.judgeCoin(coin, facts));
     if (draft.do === 'close') return judgeClose(draft, facts).preview;
     if (draft.do === 'protect') return judgeProtect(draft, facts).preview;
     if (draft.do === 'margin') return judgeMargin(draft, facts).preview;
@@ -897,7 +898,7 @@ export function createOrders(deps: OrdersDeps) {
     // What it would leave free and set aside is said before a trade is opened, and never as a blank that the next moment fills.
     const needed = unreadOpening(draft, facts);
     if (needed) return no(needed, facts);
-    if (isRarer(draft)) await bringRarer().catch(() => undefined);
+    if (isRarer(draft) || ofCoin(draft, facts)) await bringRarer().catch(() => undefined);
     const planned = planOf(draft, facts, depthFor(draft, market));
     if (!planned.ok) return no(planned.refusal, facts);
     let { plan } = planned;
@@ -1411,7 +1412,7 @@ export function createOrders(deps: OrdersDeps) {
       if (!quote.ok) return refused(notSent({ kind: 'refused', code: quote.code, message: quote.message, beforeWallet: true })!);
       const next = mine.plan.priced(quote.data.value, seen);
       if ('refused' in next) return refused(next);
-      if (!sameCoinTerms(mine.plan, next.preview, quote.data.value, step.intent.side))
+      if (!rarerNow()?.sameCoinTerms(mine.plan, next.preview, quote.data.value, step.intent.side))
         return refused({
           refused: 'next.coin_terms_changed',
           words: `The terms changed. Nothing was sent. ${next.words} Review it again.`,
@@ -2037,6 +2038,20 @@ export function createOrders(deps: OrdersDeps) {
     const { owner } = facts;
     const why = await notFree(step, facts);
     if (why) return turnedDown(why);
+    if (step.spread) {
+      const { TRADE_SPREAD_START } = await import('@intafaced/contracts/trade-spread-procedures');
+      const stopped = note.stops();
+      if (stopped || note.over.aborted) return turnedDown(stopped ?? CHANGED);
+      const request = step.spread;
+      if (owner !== request.owner || !facts.status.venue.practice || withExits || intent.type !== 'market') return turnedDown(CHANGED);
+      note({ by: 'answer', key: request.clientAlgoId });
+      const sent = await api().call(TRADE_SPREAD_START, request);
+      reloadVenueReads(`next-spreads:${owner}`);
+      if (sent.ok) return { is: 'taken', ids: [sent.data.id], filled: '0', price: null, protected: false };
+      if (sent.status && [400, 401, 403, 404, 409, 422].includes(sent.status))
+        return turnedDown({ refused: sent.code ?? 'next.spread', words: sent.message });
+      return { is: 'unanswered' };
+    }
     const sentAt = Date.now();
     const proof = (): Proof => ({
       by: 'order',
@@ -2344,6 +2359,27 @@ export function createOrders(deps: OrdersDeps) {
    */
   async function ask(owner: string, held: Held): Promise<void> {
     const stood = stands(owner);
+    const spread = held.sent.find((proof) => proof.by === 'answer' && proof.key.startsWith('spread-'));
+    if (spread) {
+      const { TRADE_SPREAD_CHANGE } = await import('@intafaced/contracts/trade-spread-procedures');
+      if (stands(owner) !== stood) return;
+      const answer = await api().call(TRADE_SPREAD_CHANGE, { owner, clientAlgoId: spread.key, action: 'settle' });
+      if (!answer.ok || stands(owner) !== stood) return;
+      const received = answer.data.id !== null;
+      const mine = holdBook(owner, box);
+      if (!mine.list().some((row) => row.review === held.review)) return;
+      mine.settle(held, null, {
+        reached: received,
+        words: received
+          ? 'Spread order received. See Open orders or History for fills.'
+          : 'Spread order never started. You can review a new order.',
+      });
+      if (received) mine.sentAgain(held);
+      reloadVenueReads(`next-spreads:${owner}`);
+      tellHolds();
+      moved?.(held.market);
+      return;
+    }
     const found = await findOutAll({ venue: venue(), api: api(), owner }, held);
     if (found.is === 'waiting') return;
     const mine = holdBook(owner, box);
