@@ -1,2 +1,0 @@
-print((await say(5000, 'What moved lately')).slice(0, 800)); print(count(), 'handed in', SENT.length, new Set(SENT).size, 'signed', P.signatures());
-print(await SQL`SELECT chain_id, nonce, tries, hash IS NOT NULL AS sent FROM protocol.wallet_sends ORDER BY opened_at`); await shot('p8');
