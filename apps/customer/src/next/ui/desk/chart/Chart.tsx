@@ -6,7 +6,18 @@ import { alertStateShort, isOpen } from '../../../base/alerts';
 import { wholeOf } from '../../../base/aside';
 import { atThat } from '../../../base/at-price';
 import { aheadAt, atExit, atStop, atTarget, winsAt } from '../../../base/exits.ts';
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { veil } from '../../../base/veil';
@@ -36,6 +47,7 @@ import {
   units,
 } from '../core';
 import { entryOf, madeAt, FrameContext, useFrame, useHands, type BoxProps, type Part } from '../parts';
+import { later } from '../../columns/later';
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
@@ -46,7 +58,7 @@ import { several } from '../protection';
 import { noiseWords, normal, reached, WITHIN, type Within } from './noise';
 import { short } from '../../../base/format';
 import { Stage, type Card, type Setup, type Style } from './stage';
-import { FAVOURITES, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
+import { FAVOURITES, fitting, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
 import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
 import { fit, INKS, nameOf, STUDIES, studyOf, type Used } from './studies';
@@ -81,8 +93,8 @@ const SCALES: readonly [Kind, string][] = [
   ['percent', 'Percent'],
 ];
 const label = (iv: Interval) => (/[dw]$/.test(iv) ? iv.toUpperCase() : iv);
-const useSlot = <T,>(slot: Slot<T>) => useSyncExternalStore(slot.watch, slot.read);
-const Glyph = ({ d, size = 15 }: { d: string; size?: number }) => (
+export const useSlot = <T,>(slot: Slot<T>) => useSyncExternalStore(slot.watch, slot.read);
+export const Glyph = ({ d, size = 15 }: { d: string; size?: number }) => (
   <svg
     width={size}
     height={size}
@@ -1138,7 +1150,7 @@ function Beside({ stage, m }: { stage: Stage; m: Market }) {
 }
 type Of<K extends Card['is']> = Extract<Card, { is: K }>;
 type Spot = { at: React.RefObject<HTMLDivElement | null> };
-const signed = (v: Dec) => cash(v, true);
+export const signed = (v: Dec) => cash(v, true);
 /** Point at any price, and the whole account answers. */
 function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage: Stage } & Spot) {
   const plug = usePlug(),
@@ -1715,11 +1727,10 @@ function Note({ stage, d, done }: { stage: Stage; d: Drawing; done: () => void }
 
 // ---------------------------------------------------------------- a closed trade, played back
 
-/** The interval on which a trade is some thirty to ninety candles long. */
-const fitting = (t: Trade): Interval =>
-  ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '12h', '1d'].find((iv) => (t.closedAt - t.openedAt) / lasts(iv) <= 90) ?? '1w';
 /** Anything on the desk may ask for a replay; the chart that shows the market plays it. */
 export const replay = new Slot<Trade | null>(null);
+/** Only who plays one back needs it, so the desk doesn't download it before it stands. */
+const Replay = later<ComponentProps<typeof import('./Replay').Replay>>(() => import('./Replay').then((m) => m.Replay));
 function Replays({ m, play }: { m: Market; play: (t: Trade) => void }) {
   const plug = usePlug(),
     asked = useSlot(replay),
@@ -1759,108 +1770,3 @@ function Replays({ m, play }: { m: Market; play: (t: Trade) => void }) {
 const nothing = { read: () => EMPTY, watch: () => () => {} },
   EMPTY = { is: 'known' as const, value: [] as readonly Trade[], at: 0 };
 const useTrades = () => val(useFeed(usePlug().trades ?? nothing)) ?? [];
-function Replay({ trade: t, stage, m, close }: { trade: Trade; stage: Stage; m: Market; close: () => void }) {
-  const plug = usePlug(),
-    [at, go] = useState(0),
-    [runs, run] = useState(true),
-    long = t.side === 'long';
-  const lead = (t.closedAt - t.openedAt) * 0.12 + lasts(fitting(t)) * 4,
-    from = t.openedAt - lead,
-    to = t.closedAt + lead * 0.5,
-    now: Time = from + (to - from) * at;
-  const marks = useMemo(() => {
-    const own = (val(plug.fills.read()) ?? []).filter(
-      (f) => f.market === t.market && f.at >= t.openedAt - 1000 && f.at <= t.closedAt + 1000,
-    );
-    return own.length
-      ? own.map((f) => ({ t: f.at, p: toPixel(f.price), side: f.side }))
-      : [
-          { t: t.openedAt, p: Number(t.entry), side: long ? ('buy' as const) : ('sell' as const) },
-          { t: t.closedAt, p: Number(t.exit), side: long ? ('sell' as const) : ('buy' as const) },
-        ];
-  }, [plug, t, long]);
-  useEffect(() => {
-    if (!runs) return;
-    let id = 0,
-      last = performance.now();
-    const step = (n: number) => {
-      const by = (n - last) / 6500;
-      last = n;
-      go((v) => Math.min(1, v + by));
-      id = requestAnimationFrame(step);
-    };
-    id = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(id);
-  }, [runs]);
-  useEffect(() => {
-    if (at >= 1) run(false);
-  }, [at]);
-  const n = useSlot(stage.state);
-  // The trade that is played never changes while it plays; only its moment does.
-  const show = useEffectEvent(() => {
-    stage.play({ until: now, marks, trade: { from: t.openedAt, to: t.closedAt, entry: Number(t.entry), long } }, { from, to });
-  });
-  useEffect(() => show(), [stage, now, n]);
-  useEffect(() => () => stage.play(null), [stage]);
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        close();
-      }
-    };
-    window.addEventListener('keydown', esc, true);
-    return () => window.removeEventListener('keydown', esc, true);
-  }, [close]);
-  const c = stage.candles.findLast((c) => c.t <= now && c.c === c.c),
-    open = now >= t.openedAt && now < t.closedAt,
-    move = c && open ? (c.c / Number(t.entry) - 1) * (long ? 1 : -1) : null;
-  return (
-    <div className="replay" role="group" aria-label="Trade played back">
-      <span>
-        {m.base} {t.side} {units(t.size)}
-      </span>
-      <span className="muted">
-        {day(now)} {clock(now)}
-      </span>
-      {now >= t.closedAt ? (
-        <b className={tone(t.result)}>{signed(t.result)}</b>
-      ) : (
-        <b className={tone(move)}>{move === null ? '' : pct(move)}</b>
-      )}
-      {now >= t.closedAt && (
-        <span className="muted">{t.ended === 'by hand' ? 'closed by hand' : t.ended === 'unknown' ? 'closed' : 'by ' + t.ended}</span>
-      )}
-      <input
-        type="range"
-        aria-label="Moment"
-        min={0}
-        max={1000}
-        value={Math.round(at * 1000)}
-        onKeyDown={(e) => {
-          // Home on the first frame leaves the range at zero and fires no change event. It still means to stop there.
-          if (e.key !== 'Home' && e.key !== 'End') return;
-          e.preventDefault();
-          run(false);
-          go(e.key === 'Home' ? 0 : 1);
-        }}
-        onChange={(e) => {
-          run(false);
-          go(+e.target.value / 1000);
-        }}
-      />
-      <button
-        type="button"
-        className="tool"
-        aria-label={runs ? 'Pause' : 'Play'}
-        onClick={() => {
-          if (at >= 1) go(0);
-          run(!runs);
-        }}
-      >
-        <Glyph size={13} d={runs ? 'M8 5v14M16 5v14' : 'M7 4l12 8-12 8z'} />
-      </button>
-      <Tool name="close" size={12} label="Back to chart" click={close} />
-    </div>
-  );
-}

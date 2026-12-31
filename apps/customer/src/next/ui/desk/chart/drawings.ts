@@ -185,9 +185,8 @@ function done(step: Step, to: Drawings): Drawings {
     } else if (!was) {
       if (!now) all.splice(n, 0, is);
     } else if (now) {
-      const next: Record<string, unknown> = { ...now };
-      for (const k of ['at', 'ink', 'words', 'locked'] as const) if (!sameValue(was[k], is[k])) next[k] = is[k];
-      all[i] = next as unknown as Drawing;
+      const keys = (['at', 'ink', 'words', 'locked'] as const).filter((k) => !sameValue(was[k], is[k]));
+      all[i] = Object.assign({ ...now }, ...keys.map((k) => ({ [k]: is[k] }))) as Drawing;
     }
   }
   return between(to, all).length ? all : to;
