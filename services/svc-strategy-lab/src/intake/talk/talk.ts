@@ -2755,6 +2755,10 @@ export function heldAgainst(
     );
   if (
     (/\btrail\w*\b[^.;|]*\b(?:after|once|when|from)\b[^.;|]* % (?:up|down|profit|in profit|gain)\b/.test(s) ||
+      // "Trail the stop once it is up 3%"
+      /\btrail\w*\b[^.;|]*\b(?:after|once|when)\b(?: [a-z]+){0,4} (?:up|ahead|gains?|gained) (?:by )?\d[\d.]* %(?! (?:in|within|over)\b)/.test(
+        s,
+      ) ||
       /\b(?:once|when|after|as soon as|at)\b(?: [a-z]+){0,5} \d[\d.]* ?%(?: (?:up|down|profit|in|gain|,|then|i|we|start|starts|begin|a|the|to|use|activate))*(?: \d[\d.]* ?%)? trail/.test(
         s,
       )) &&
