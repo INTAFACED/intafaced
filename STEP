@@ -1,7 +1,3 @@
-print(await t.out(300));
-await t.go('/money'); await page.waitForTimeout(4000);
-const amt = page.getByRole('textbox', {name:/amount/i}).first();
-print('amt count', await amt.count());
-await amt.fill('111'); await page.waitForTimeout(3000);
-await t.snap('l-form');
-print((await page.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).join(' | '));
+await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(2500);
+await t.snap('l-review');
+print((await page.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(-14).join(' | '));
