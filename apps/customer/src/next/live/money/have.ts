@@ -69,6 +69,7 @@ export interface Spending {
   readonly stays?: boolean;
   /** What of the coins the person set aside for a bill, or paid with by card before the shop collected it. No partner keeps that back. */
   readonly aside?: readonly Aside[];
+  readonly day?: Place['day'];
 }
 export interface Aside {
   readonly id: string;
@@ -278,6 +279,7 @@ export function haveOf(seen: Seen, now: number): Have {
     at: number,
     on?: readonly string[],
     because?: readonly Because[],
+    day?: Place['day'],
   ) => {
     const shown = stuck.filter((one) => positive(one.amount));
     const held = sumOf(shown.map((one) => dec(one.amount) ?? ZERO));
@@ -294,6 +296,7 @@ export function haveOf(seen: Seen, now: number): Have {
       at,
       ...(on ? { on } : {}),
       ...(because?.length ? { because } : {}),
+      ...(day ? { day } : {}),
       ...aside(where),
     });
   };
@@ -442,6 +445,9 @@ export function haveOf(seen: Seen, now: number): Have {
         stuck.why === 'other' && !own.stays ? setAside(own.aside ?? [], stuck, (coin) => worth('spending', coin).value) : [stuck],
         late ? 'old' : 'known',
         at,
+        undefined,
+        undefined,
+        own.day,
       );
     } else {
       if (seen.spending.missing === 'unread') gap('spending', 'spending', 'Spending couldn’t be read');
