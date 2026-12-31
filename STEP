@@ -18,7 +18,7 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='e39548d6'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 if(globalThis.me) globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-const p=t.page; const f=await W.tool('/fund',{owner:me.id,fundId:'life:x2',assetId:'USDC',amount:'100'}); lap('fund',f.status,f.text.slice(0,200),(await W.tool('/standing',{owner:me.id})).body);
+const p=t.page; const f=await W.tool('/fund',{owner:me.id,fundId:'life:stall1',assetId:'USDC',amount:'100'}); lap('fund',f.status,f.text.slice(0,200),(await W.tool('/standing',{owner:me.id})).body);
 const body=async(n=900)=>(await S.text(p.locator('body'))).slice(0,n);
 const bill={id:S.randomUUID(),shop:'Warung',category:'5814',minor:'1275'}; await w.friend.write('cards.openBill',bill);
 await p.goto('/my/pay/bill/'+bill.id); await t.settle(); 
