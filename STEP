@@ -25,12 +25,8 @@ const press = async (name) => pg.locator('.tellme button').filter({ hasText: nam
 const lead = () => pg.evaluate(() => [...document.querySelectorAll('.sh .lead')].map((e) => e.innerText).join(' || '));
 const coin = async (c) => { await pg.goto(pg.url().replace(/^(https?:\/\/[^/]+).*/, '$1/coin/' + c)); await pg.waitForTimeout(5000); };
 const alertOn = async () => { await pg.getByRole('button', { name: 'Tell me at a price' }).first().click({ timeout: 8000 }); await pg.waitForTimeout(1500); await pg.getByRole('button', { name: /^Set it$|^Set the alert$/ }).first().click({ timeout: 5000 }); await pg.waitForTimeout(3000); };
-if (!(await pg.evaluate(() => /iPhone/.test(navigator.userAgent)))) await standIn(pg, { ua: IOS });
-await coin('ETH'); await alertOn();
-print('said: ' + await lead()); print('asks: ' + JSON.stringify(await tellText(pg))); await p.snap('w5-set');
-await press('Yes, tell me'); await pg.waitForTimeout(800);
-print('steps: ' + JSON.stringify(await tellText(pg))); await p.snap('w5-steps');
-await press('Got it'); await pg.waitForTimeout(600);
-print('after: ' + JSON.stringify(await tellText(pg))); await p.snap('w5-after');
-print('kept: ' + await pg.evaluate(() => JSON.stringify(Object.keys(localStorage).filter((k) => /tell-/.test(k)).map((k) => k.replace(/next\.[^.]+/, 'next.x') + '=' + localStorage[k]))));
-await pg.waitForTimeout(2500);
+// The app opened from the home screen: another browser store, signed in as the same person, at /home.
+const wipe = await pg.evaluate(() => { const n = Object.keys(localStorage).filter((k) => /tell-/.test(k)); n.forEach((k) => localStorage.removeItem(k)); return n.length; });
+await pg.addInitScript(() => { Object.defineProperty(navigator, 'standalone', { get: () => true, configurable: true }); });
+await pg.goto(pg.url().replace(/^(https?:\/\/[^/]+).*/, '$1/home')); await pg.waitForTimeout(9000);
+print('wiped ' + wipe + '; opened from the home screen, now at ' + new URL(pg.url()).pathname + ': ' + JSON.stringify(await tellText(pg))); await p.snap('w6-home');
