@@ -115,10 +115,16 @@ export class Watch {
     ended: 'final' | 'stopped' | null,
   ): Promise<void> {
     const moved = fate.is === 'moved' ? fate : null;
+    // Whoever is paid hears of it once nobody can take it back, together with the end itself. An old one that is only written down now is no news.
     await this.app.sql`
+      WITH its AS (
       UPDATE promises SET seen = ${fate.is}, seen_tx = ${moved?.tx ?? null}, seen_log = ${moved?.log ?? null}, seen_units = ${moved?.units.toString() ?? null}, seen_block = ${fate.block.number},
         seen_block_hash = ${fate.block.hash}, seen_at = ${moved === null ? null : fate.block.time}, ended = ${ended}
-      WHERE id = ${row.id} AND ended IS NULL`;
+      WHERE id = ${row.id} AND ended IS NULL RETURNING *)
+      INSERT INTO notices (key, user_id, kind, units)
+      SELECT 'got:' || room || ':' || key, to_user, CASE WHEN refunds IS NULL THEN 'got' ELSE 'came_back' END, seen_units FROM its
+      WHERE ended = 'final' AND to_user IS NOT NULL AND to_user <> user_id AND seen_at > extract(epoch FROM now()) - 86400
+      ON CONFLICT (key) DO NOTHING`;
   }
 
   /** Not taken as of the newest block, so not as of the final one below it either. */
