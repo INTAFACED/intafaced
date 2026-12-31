@@ -15,6 +15,7 @@
  *   await t.both('/money')                 the room as a picture on the laptop and on the phone
  *   await t.ask('what needs me')           types it into the search and leaves the answer open; also t.safe(8000) in Money
  *   await kit.price('SOL', 144)            only with --own-prices: moves a price, so that a stop goes off, an alert rings, a gain grows
+ *   kit.phone()                            what the phone got: kind, title, body, and `quiet` for whoever hides amounts
  *
  *   walk.mjs run <file.js> [more ...] [--branch <branch>] [--into <folder>]   each file on a machine of its own, all at once
  *
@@ -360,7 +361,9 @@ async function main(argv) {
   }
   if (cmd === 'stop' && rest[0]) return void (stop(rest[0]), console.log(`tester ${rest[0]} is closed`));
   if (cmd === 'run' && rest.length)
-    return void ((await runFiles(rest, { branch, commit, untouched, ownPrices, into: path.resolve(into ?? stamp()) })) || (process.exitCode = 1));
+    return void (
+      (await runFiles(rest, { branch, commit, untouched, ownPrices, into: path.resolve(into ?? stamp()) })) || (process.exitCode = 1)
+    );
   throw new Error(
     "walk.mjs: start [folder] [--branch b | --at commit] | do g<n> <<'JS' … JS | stop g<n> | run <file.js> … [--branch b] [--into folder] [--own-prices]",
   );
