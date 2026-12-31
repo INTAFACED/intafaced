@@ -15,6 +15,23 @@
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas: 'hero ideas' 'past ideas';
 }
+/*
+ * What is said over the picture may be long: a question about another idea's final check, or two warnings. Then the picture keeps a height it can be
+ * read at and the page rolls. What stands at the side fills the height there is and never makes it.
+ */
+@media (min-width: 1201px) {
+  .glass main.lab.answered:not(.failed, .starting, .trading) {
+    overflow: hidden auto;
+    scrollbar-width: none;
+    grid-template-rows: minmax(max-content, 1fr) var(--under, 262px);
+    & .lab-side {
+      contain: size;
+    }
+    & .lab-hero > .lab-chart {
+      min-height: 280px;
+    }
+  }
+}
 /* Without an answer there is nothing to put beside it: no empty boxes with the names of what is missing. */
 @media (min-width: 1201px) {
   .glass main.lab.answered.failed {
@@ -131,6 +148,7 @@
 @media (min-width: 2600px) {
   .glass main.lab.answered {
     grid-template-columns: 520px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 560px;
+    --under: 400px;
     grid-template-rows: minmax(0, 1fr) 400px;
     grid-template-areas: 'ideas hero hero hero side' 'ideas again every other side';
     & .lab-ideas {
@@ -767,14 +785,15 @@
   background: repeating-linear-gradient(118deg, rgba(var(--t3), 0.055) 0 1px, transparent 1px 8px);
 }
 :is(.glass, .ph) .lab-seal {
-  height: 100%;
+  /* It ends above the dates under the picture (20 high), so that what is longer rolls and never lies over them. */
+  height: calc(100% - 22px);
   overflow: hidden auto;
   scrollbar-width: none;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 7px;
-  padding: 12px 12px 26px;
+  padding: 12px 12px 4px;
   font-size: 11.5px;
   line-height: 16px;
   color: var(--w3);
