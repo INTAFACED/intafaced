@@ -190,25 +190,29 @@ pub fn in_tx<T>(
     pool: &Store,
     f: impl FnOnce(&mut Transaction<'_>) -> Result<T, Refusal>,
 ) -> Result<T, Refusal> {
-    let mut conn = pool.pool().map_err(db)?.get().map_err(db)?;
-    let client = conn.client().map_err(db)?;
-    let mut tx = client
-        .build_transaction()
-        .isolation_level(IsolationLevel::ReadCommitted)
-        .start()
-        .map_err(|e| pg(&e))?;
-    let out = f(&mut tx)?;
-    tx.commit().map_err(|e| pg(&e))?;
-    Ok(out)
+    pool.pool()
+        .map_err(db)?
+        .with_session_client(|client| {
+            let mut tx = client
+                .build_transaction()
+                .isolation_level(IsolationLevel::ReadCommitted)
+                .start()
+                .map_err(|e| pg(&e))?;
+            let out = f(&mut tx)?;
+            tx.commit().map_err(|e| pg(&e))?;
+            Ok(out)
+        })
+        .map_err(db)?
 }
 
 pub fn with<T>(
     pool: &Store,
     f: impl FnOnce(&mut postgres::Client) -> Result<T, Refusal>,
 ) -> Result<T, Refusal> {
-    let mut conn = pool.pool().map_err(db)?.get().map_err(db)?;
-    let client = conn.client().map_err(db)?;
-    f(client)
+    pool.pool()
+        .map_err(db)?
+        .with_session_client(f)
+        .map_err(db)?
 }
 
 pub fn find(c: &mut impl GenericClient, space_id: &str) -> Result<Option<Space>, Refusal> {
