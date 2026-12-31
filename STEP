@@ -1,3 +1,3 @@
 t = await home('phone'); page = t.page;
-await page.getByText('Protect your money',{exact:true}).first().click(); await page.waitForTimeout(8000);
-await t.snap('p4'); return { url: page.url(), p: (await kit.pressable(page)).slice(0,1200), h: (await page.locator('h1:visible,h2:visible,h3:visible,p:visible').allInnerTexts()).join(' | ').slice(-1800) };
+await page.getByRole('button',{name:'Make my main key'}).click(); await page.waitForTimeout(10000);
+await t.snap('p5'); return { p: (await kit.pressable(page)).slice(0,1500), h: (await page.locator('h1:visible,h2:visible,h3:visible,p:visible,[role=alert]:visible').allInnerTexts()).join(' | ').slice(-1800), inputs: await page.locator('input:visible').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder||e.type)) };
