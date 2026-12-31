@@ -1,6 +1,5 @@
-const want='This start is over for good';
-const seen=[]; for (let i=0;i<4;i++){ await page.waitForTimeout(20000); seen.push((await page.locator('main, body').first().innerText()).includes(want)); }
-await page.getByText(want).first().scrollIntoViewIfNeeded();
-await t.snap('over-after-100s');
-const txt = await page.locator('main, body').first().innerText(); const i = txt.indexOf(want);
-return JSON.stringify(seen)+'\n'+txt.slice(Math.max(0,i-300),i+200);
+const b = await t.back();
+const p = await home('phone'); globalThis.p = p;
+await p.go('/lab'); await p.page.waitForTimeout(2000);
+await p.snap('lab-p');
+return JSON.stringify(b).slice(0,200) + '\nKEYS ' + Object.keys(p).join(',') + '\n' + (await p.page.locator('body').innerText()).slice(0,1500) + '\n---\n' + (await p.page.locator('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,600);
