@@ -1,5 +1,3 @@
 const o = globalThis.other; const p = o.page;
-const sw = p.locator('[role=switch]:visible').first(); const n = await p.locator('[role=switch]:visible').count();
-const read = async () => (await sw.getAttribute('aria-checked'));
-const was = await read(); if (was !== 'true') await sw.click(); await p.waitForTimeout(5000); await o.snap('g-other-find');
-return { n, was, now: await read(), label: (await sw.getAttribute('aria-label')) };
+await p.locator('button:visible', { hasText: 'Others can find me by it' }).click(); await p.waitForTimeout(6000); await o.snap('g-other-find');
+return { t: (await p.locator('button:visible', { hasText: 'Others can find me by it' }).evaluate(e => e.outerHTML)).replace(/<svg.*?<\/svg>/g,'').slice(0,400) };
