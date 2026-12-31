@@ -1,4 +1,6 @@
-await page.locator('text=At a price >> visible=true').last().click(); await page.waitForTimeout(1500);
-const ins = page.locator('input:visible'); const n = await ins.count(); const out=[n];
-for (let i=0;i<n;i++) out.push(i+':'+(await ins.nth(i).getAttribute('aria-label'))+'|'+(await ins.nth(i).inputValue()));
-await t.snap('atprice'); out.push((await page.locator('body').innerText()).split('It lands in your own wallet').pop()); return out.join('\n')
+await page.locator('input:visible').nth(1).fill('150'); await page.waitForTimeout(4000);
+await page.locator('button:visible', { hasText: /^Review/ }).last().click(); await page.waitForTimeout(8000);
+await t.snap('review'); const b = page.locator('button:visible', { hasText: /Hold to/ }).last(); await b.scrollIntoViewIfNeeded(); const bb = await b.boundingBox();
+const rv = (await page.locator('body').innerText()).split('Usual day').pop().slice(0,900);
+await page.mouse.move(bb.x + bb.width/2, bb.y + bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(10000);
+await t.snap('placed'); return [rv,'--- AFTER', (await page.locator('body').innerText()).split('From its top').pop().slice(-800)].join('\n')
