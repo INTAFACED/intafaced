@@ -1,4 +1,5 @@
-await page.getByRole('textbox',{name:'What for?'}).fill('Coffee'); await t.draws(30); await page.waitForTimeout(2000);
-const b = page.getByRole('button',{name:/^Show code/});
-print('enabled:', await b.isEnabled(), (await page.locator('body').innerText()).replace(/\n/g,' ').slice(100,500));
-await t.snap('till2');
+await page.getByRole('button',{name:/^Show code/}).click(); await t.draws(100); await page.waitForTimeout(8000);
+await t.snap('till-code');
+const h = await page.content();
+const m = (h.match(/\/pay\/[A-Za-z0-9_\-]{10,}/g)||[]);
+print('links in page:', m.length, JSON.stringify(await page.locator('button:visible, a:visible').allInnerTexts()).replace(/\\n/g,' ').slice(-200));
