@@ -2014,6 +2014,9 @@ describe('a service that went away and answers nothing it was asked before', () 
     return { calls, load };
   };
   const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  let hour = 0;
+  // `answered` is told at most every five seconds, also from one of these to the next
+  beforeEach(() => void vi.setSystemTime(Date.now() + (hour += 1) * 3_600_000));
 
   // Catches: a balance that stays old until the call that was lost runs out of time, and the wait after it as well.
   it('asks again beside the call that hangs, two at the most, and the first answer counts', async () => {
