@@ -1,6 +1,8 @@
-t = await home('phone'); const p = t.page;
-await p.getByRole('button',{name:'Activity'}).last().click(); await t.draws(30); await p.waitForTimeout(8000);
-await p.locator('button:visible').filter({hasText:'ETH0 of 1 won'}).or(p.getByRole('button',{name:/^ETH\s*0 of 1/})).first().click(); await t.draws(30); await p.waitForTimeout(1500);
-await p.locator('button:visible').filter({hasText:'by its auto-sell'}).first().click(); await t.draws(30); await p.waitForTimeout(5000); await t.snap('phone-eth-trade');
-const x = (await p.locator('body').innerText()).replace(/\n+/g,' ¦ ');
-const a = x.search(/What it risked|While it was open/); return {has: a, part: x.slice(Math.max(0,a-800), a+500)};
+t = await home();
+const a = await t.long('ETH', 1000, { stop: 2900 });
+const b = await t.long('BTC', 700, { stop: false });
+await t.go('/markets'); await t.draws(20);
+const x = (await t.page.locator('body').innerText()).replace(/\n+/g,' ¦ ');
+await t.snap('two-open');
+const names = await t.page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.textContent.trim()).slice(0,60)));
+return {a,b,x:x.slice(0,300), names: names.filter(s=>/sell|stop|auto|close|ETH|BTC|Ethereum|Bitcoin|Yours/i.test(s)).slice(0,30)};
