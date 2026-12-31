@@ -609,6 +609,26 @@ it('repeats a scan into a fresh preview and only moves its charts on Enter', asy
   expect(went).toEqual([]);
 });
 
+// Catches a second chart being mistaken for a second match, or a trip to Scanner moving the charts.
+it('offers both directions between scan rules and a partial chart preview', async () => {
+  await prepareCharts();
+  vi.spyOn(quotes, 'read').mockReturnValue({ is: 'known', value: { 'ETH-PERP': ranked('80', '20')['ETH-PERP']! }, at: Date.now() });
+  const menu = async (words: string) => {
+    await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })));
+    const action = [...document.querySelectorAll<HTMLElement>('.inkmenu .k-act')].find((e) => e.textContent?.includes(words));
+    expect(action).toBeDefined();
+    await act(async () => action!.click());
+  };
+  await asks('scan Morning Breakouts');
+  const before = bench.store.read().desk;
+  await menu('Preview matches on charts');
+  expect(rows()[0]?.textContent).toMatch(/Chart 2 → ETH .*Chart 3 outside results/);
+  expect(bench.store.read().desk).toEqual(before);
+  await menu('Open scan rules');
+  expect(panels('scanner')[0]?.dataset['scan']).toBe('r');
+  expect(went).toEqual([]);
+});
+
 // Catches an empty preview left waiting for another key after the first live prices arrive.
 it('refreshes a visible scan from the shared market feed and stops when Search closes', async () => {
   await prepareCharts();

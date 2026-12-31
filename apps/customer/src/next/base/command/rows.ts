@@ -77,6 +77,7 @@ export interface Place {
   updates?: Pick<Live<unknown>, 'watch'>;
   previewKey?(): string;
   openScan?(): void;
+  chartPreview?: { text: string; select: string };
   /** Other words that lead here. */
   also?: string;
   /** What it says now, for a setting: "on". */
@@ -2106,6 +2107,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         const watch = t.place.notify;
         act(watch.on ? 'stop-watch' : 'start-watch', watch.title, { to: 'go', run: watch.run }, { also: 'watch alert notify' });
       }
+      if (t.place.chartPreview) act('charts', 'Preview matches on charts', { to: 'line', ...t.place.chartPreview });
       if (t.place.openScan) act('rules', 'Open scan rules', { to: 'go', run: t.place.openScan }, { also: 'scanner edit conditions' });
       break;
     case 'look':

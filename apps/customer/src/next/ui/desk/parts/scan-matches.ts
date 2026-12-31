@@ -65,7 +65,8 @@ export function scanCharts(p: Plug, store: Store, scan: Scan, note: string, onOp
     const { desk, setUp, width } = store.read(),
       ids = store.beside();
     if (!ids.length) return 'Add an independent chart first. Linked charts stay with their group.';
-    const sample = scanSample(p, scan, Math.min(charts.length, ids.length, scan.set.chartLimit ?? Infinity));
+    const slots = Math.min(charts.length, ids.length, scan.set.chartLimit ?? Infinity);
+    const sample = scanSample(p, scan, slots);
     if (typeof sample === 'string') return sample;
     const { matched: rows, unknown } = sample;
     if (!rows.length)
@@ -75,10 +76,12 @@ export function scanCharts(p: Plug, store: Store, scan: Scan, note: string, onOp
     // Keep the same chart numbers as indicator Search, including linked charts before these targets.
     const order = chartIds(desk);
     const targets = rows.map((row, i) => ({ ...row, panel: ids[i]!, chart: charts[i]!, number: order.indexOf(ids[i]!) + 1 }));
+    const unfilled = ids.slice(rows.length, slots).map((panel) => order.indexOf(panel) + 1);
     return {
       targets,
+      unfilled,
       unknown,
-      key: JSON.stringify([setUp.id, width, targets, targets.map(({ panel }) => desk.boxes[panel]?.market), scan.set]),
+      key: JSON.stringify([setUp.id, width, targets, unfilled, targets.map(({ panel }) => desk.boxes[panel]?.market), scan.set]),
     };
   };
   let seen: ReturnType<typeof plan> | undefined;
@@ -105,7 +108,11 @@ export function scanCharts(p: Plug, store: Store, scan: Scan, note: string, onOp
       const names = result.targets.map(({ name, chart, number }) =>
         ['Chart ' + number + ' →', name, chart.step, ...chart.studies.filter((s) => !s.hidden).map(nameOf)].join(' '),
       );
-      return `First ${names.length === 1 ? 'independent chart' : names.length + ' independent charts'} · ${names.join(' · ')} · ${result.unknown ? result.unknown + ' unknown · ' : ''}${note}`;
+      if (result.unfilled.length) {
+        const other = result.unfilled;
+        names.push(`${other.length === 1 ? 'Chart' : 'Charts'} ${other.join(', ')} outside results`);
+      }
+      return `First ${result.targets.length === 1 ? 'independent chart' : result.targets.length + ' independent charts'} · ${names.join(' · ')} · ${result.unknown ? result.unknown + ' unknown · ' : ''}${note}`;
     },
     go: () => {
       const before = read(),

@@ -35,7 +35,7 @@ function arrivals(p: Plug, { scan, missed }: Watch, sample = scanSample(p, scan)
 }
 
 /** Mount once under the desk, so closing Search doesn't stop an opt-in watch. Nothing is saved or sent. */
-export function useScanWatch(p: Plug, note: (s: string) => void) {
+export function useScanWatch(p: Plug, note: (s: string, good?: boolean, hint?: 'scan') => void) {
   const { store } = useBench(),
     { scans, newest } = useScans(),
     [session, set] = useState<Session | null>(null),
@@ -58,7 +58,7 @@ export function useScanWatch(p: Plug, note: (s: string) => void) {
       const names = arrivals(p, watch);
       if (names.length) lines.push(`${watch.scan.name} · ${names.join(', ')}`);
     }
-    if (lines.length) note('New matches · ' + lines.join(' / '));
+    if (lines.length) note('New matches · ' + lines.join(' / '), false, 'scan');
   });
 
   useLayoutEffect(() => check(false), [scans]);
