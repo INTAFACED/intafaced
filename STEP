@@ -1,17 +1,16 @@
-const top = async (p) => (await p.locator('body').innerText()).split('Desk\n').pop().slice(0,260);
 const ph = await home('phone');
-await t.go('/home'); await page.waitForTimeout(4000);
-const laptopBefore = (await top(page)).slice(0,60);
-const seen = new Set();
-for (const p of [page, ph.page]) p.on('request', r => { const u = new URL(r.url()); if (/saving|v1\/plans/i.test(u.pathname)) seen.add(r.method()+' '+u.pathname.replace(/[0-9a-f-]{16,}/g,'…')); });
-
-await ph.page.bringToFront();
-await ph.go('/money'); await ph.page.waitForTimeout(3000);
-const phoneMoney = await top(ph.page);
-await ph.page.getByRole('button',{name:/^Savings/}).first().click();
-await ph.page.waitForTimeout(3000);
-await ph.snap('savings-phone-before');
-await ph.page.getByRole('button',{name:'Switch on'}).click();
-await ph.page.waitForTimeout(12000);
-await ph.snap('savings-phone-on');
-return { laptopBefore, phoneMoney, phone: (await top(ph.page)).slice(0,300), seen:[...seen] };
+await page.bringToFront();
+let asked = 0;
+await page.route('**/api/savings/v1/overview**', async r => { asked++; await new Promise(f => setTimeout(f, 9000)); await r.continue(); });
+await page.reload();
+const seen = [], start = Date.now();
+while (Date.now() - start < 24000) {
+  const x = await page.evaluate(() => { const s = document.body.innerText; const i = s.indexOf('Everything you have'); return i < 0 ? null : s.slice(i + 20, i + 75).replace(/\n+/g,' '); });
+  if (seen.at(-1)?.[1] !== x) { seen.push([Math.round((Date.now()-start)/100)/10, x]); if (x !== null && seen.length < 4) await t.snap('savings-laptop-waiting-' + seen.length); }
+  await page.waitForTimeout(250);
+}
+await page.unroute('**/api/savings/v1/overview**');
+await t.snap('savings-laptop-read');
+await ph.go('/money'); await ph.page.waitForTimeout(5000);
+await ph.snap('savings-phone-money');
+return { asked, seen, phone: (await ph.page.locator('body').innerText()).split('Desk\n').pop().slice(0,400) };
