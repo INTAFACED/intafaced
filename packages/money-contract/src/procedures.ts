@@ -3,6 +3,7 @@ import { defineProcedure } from '@intafaced/contracts/procedure';
 import type { ServiceName } from '@intafaced/contracts/service-keys';
 import {
   carrySchema,
+  dayLeftSchema,
   elsewhereSchema,
   keySchema,
   openSchema,
@@ -198,13 +199,6 @@ export const MONEY_DAY_BACK = defineProcedure({
   samples: [{ verdict: 'accept', input: left }, ...DAY_SAMPLES],
 });
 
-const dayLeft = z.object({
-  limited: z.boolean(),
-  /** So much goes through, and not a cent more. */
-  left: sumSchema.nullable(),
-  /** When more fits again, and how much more than before. */
-  frees: z.array(z.object({ from: z.string().datetime(), amount: sumSchema })),
-});
 /** What is left before anybody asks to move money: for words on a page. It counts and holds nothing, so only the question itself decides. */
 export const MONEY_DAY_READ = defineProcedure({
   ...bank,
@@ -212,7 +206,7 @@ export const MONEY_DAY_READ = defineProcedure({
   path: '/s2s/v1/day/read',
   refusals: CALL,
   input: elsewhereSchema.pick({ userId: true, asset: true }).strict(),
-  output: z.object({ day: dayLeft, bill: dayLeft }),
+  output: z.object({ day: dayLeftSchema, bill: dayLeftSchema }),
   samples: [
     { verdict: 'accept', input: { userId: NINA, asset: 'USDC' } },
     { verdict: 'refuse', input: { userId: NINA, asset: 'EUR' } },

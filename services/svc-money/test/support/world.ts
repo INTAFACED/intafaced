@@ -22,7 +22,7 @@ import {
   type Terms,
 } from '@intafaced/money-contract';
 import type { MoneyWorld, Payer } from '@intafaced/money-contract/laws';
-import { anyMix, CALM, Provider, Usdc, USDC_ABI, World } from '@intafaced/pretend-chain';
+import { anyMix, CALM, Provider, Usdc, USDC_ABI, World, type ProviderOptions } from '@intafaced/pretend-chain';
 import postgres from 'postgres';
 import { encodeFunctionData, type Address } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
@@ -51,9 +51,9 @@ const CANCEL = [
 ] as const;
 
 /** As the beta gives a room its database: one schema, few connections, and no right to anything else. */
-async function itsOwn(url: string): Promise<string> {
+async function itsOwn(url: string, copies: number): Promise<string> {
   const sql = postgres(url, { max: 1, onnotice: () => undefined });
-  await sql`CREATE ROLE svc_money LOGIN PASSWORD 'test' CONNECTION LIMIT 6`;
+  await sql`CREATE ROLE svc_money LOGIN PASSWORD 'test' CONNECTION LIMIT ${sql.unsafe(String(6 * copies))}`;
   await sql`CREATE SCHEMA money AUTHORIZATION svc_money`;
   await sql.end();
   return Object.assign(new URL(url), { username: 'svc_money', password: 'test' }).href;
@@ -62,6 +62,10 @@ async function itsOwn(url: string): Promise<string> {
 export interface Options {
   /** Several nodes behind one address, of which some are wrong: a number for the mix. */
   readonly shaky?: number;
+  /** Which nodes, and what goes wrong with them. */
+  readonly mix?: ProviderOptions;
+  /** So many copies of the service on the same tables. One, if nothing is said. */
+  readonly copies?: number;
   /** Nobody has said yet what they had promised before. */
   readonly notCarried?: boolean;
   /** Other settings of the service. */
@@ -71,6 +75,8 @@ export interface Options {
 /** The real service with a Postgres of its own, asked over HTTP, and the pretend network with Circle's dollars. */
 export class Service implements MoneyWorld {
   running!: Running;
+  /** The others, each with an address of its own. */
+  readonly others: { readonly url: string; readonly running: Running }[] = [];
   private readonly keys = new Map<string, PrivateKeyAccount>();
   private readonly people = new Map<string, string>();
   private constructor(
@@ -84,16 +90,16 @@ export class Service implements MoneyWorld {
     private readonly front: ReturnType<typeof pretendFrontDoor>,
   ) {}
 
-  static async start({ shaky, notCarried = false, env = {} }: Options = {}): Promise<Service> {
+  static async start({ shaky, mix, copies = 1, notCarried = false, env = {} }: Options = {}): Promise<Service> {
     const network = new World({ chainId: 84532, speed: 'brisk', seed: shaky ?? 1 });
     const usdc = new Usdc(network, USD);
     const savings = new PretendSavings(network, usdc);
     await network.blocks(40);
-    const provider = new Provider(network, shaky === undefined ? CALM : { ...anyMix(shaky), seed: shaky });
+    const provider = new Provider(network, mix ?? (shaky === undefined ? CALM : { ...anyMix(shaky), seed: shaky }));
     // It has to be there at the start. What goes wrong goes wrong later.
     provider.calm = true;
     const [node, server, port] = await Promise.all([provider.listen(), startPostgres('money'), freePort()]);
-    const database = await itsOwn(await server.database('money_test'));
+    const database = await itsOwn(await server.database('money_test'), copies);
     const done = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
       cwd: HERE,
       encoding: 'utf8',
@@ -118,6 +124,10 @@ export class Service implements MoneyWorld {
     };
     const service = new Service(network, usdc, savings, provider, database, server, own, front);
     service.running = await service.serve(port);
+    for (let left = copies - 1; left > 0; left--) {
+      const its = await freePort();
+      service.others.push({ url: `http://127.0.0.1:${its}`, running: await service.serve(its) });
+    }
     if (!notCarried) for (const room of ROOMS) await service.door(room).carry({ rows: [], last: true });
     provider.calm = false;
     await service.look();
@@ -137,7 +147,7 @@ export class Service implements MoneyWorld {
     this.running = await this.serve(Number(this.env.HTTP_PORT));
   }
   async stop(): Promise<void> {
-    await this.running.close();
+    await Promise.all([this.running, ...this.others.map(({ running }) => running)].map((one) => one.close()));
     await this.provider.close();
     await this.server.stop();
   }
@@ -148,7 +158,9 @@ export class Service implements MoneyWorld {
   get secret(): string {
     return sure(this.env.INTERNAL_SERVICE_SECRET);
   }
-  door = (room: Room): MoneyDoor => moneyDoor({ url: this.url, service: SERVICE[room], secret: this.secret, timeoutMs: 20_000 });
+  /** `url`: at another copy than the first one. */
+  door = (room: Room, url = this.url, timeoutMs = 20_000): MoneyDoor =>
+    moneyDoor({ url, service: SERVICE[room], secret: this.secret, timeoutMs });
 
   spending = (): DayDoor => dayDoor({ url: this.url, secret: this.secret, timeoutMs: 20_000 });
   someone = (): string => {

@@ -33,7 +33,6 @@ interface Agreed {
   terms: Terms;
   /** Every amount that was agreed to under this number. */
   readonly signed: Terms[];
-  let_go: boolean;
   /**
    * Its money is free for something else as soon as the token shows it, and not a quarter of an hour later. If the network takes such a block back, two
    * can want the same dollar: the token gives it to the first, and the second doesn't go. So nothing is lost, and the judge lets it pass.
@@ -72,13 +71,7 @@ class Story {
   private canGo(one: Agreed, slack: number): boolean {
     const now = this.s.network.seconds;
     const from = one.terms.validFrom === null ? 0 : Number(toSeconds(one.terms.validFrom));
-    return (
-      !one.let_go &&
-      !one.cancelled &&
-      this.gone(one) === null &&
-      Number(toSeconds(one.terms.diesAt)) > now + slack &&
-      from <= now + 60 - slack
-    );
+    return !one.cancelled && this.gone(one) === null && Number(toSeconds(one.terms.diesAt)) > now + slack && from <= now + 60 - slack;
   }
   private open = (wallet: string, slack = 0): bigint =>
     this.agreed.filter((one) => one.wallet === wallet && this.canGo(one, slack)).reduce((sum, one) => sum + this.most(one), 0n);
@@ -127,7 +120,7 @@ class Story {
       // What nobody answered may have been written down all the same. It counts there and isn't signed here, which is on the safe side.
       if (answer?.ok)
         for (const terms of takes)
-          this.agreed.push({ room, userId: who.userId, wallet: who.wallet, terms, signed: [terms], let_go: false, cancelled: false });
+          this.agreed.push({ room, userId: who.userId, wallet: who.wallet, terms, signed: [terms], cancelled: false });
     }
     if (said.some(({ answer }) => answer?.ok)) this.nobodyPromisedTooMuch();
   }
@@ -169,7 +162,7 @@ class Story {
     if (said?.ok) one.signed.push((one.terms = terms));
   }
   private async askAgain(): Promise<void> {
-    const one = this.some((it) => !it.let_go);
+    const one = this.some(() => true);
     if (one === undefined) return;
     const said = await this.take(one.room, one, [one.terms]);
     // Agreed to once is agreed to, until its time is over or the token has taken the number for nothing.
@@ -178,32 +171,17 @@ class Story {
       expect(this.canGo(one, 0), this.story()).toBe(false);
     }
   }
-  /** Nobody signed it after all, so whoever asked lets it go. */
-  private async letGo(): Promise<void> {
-    const one = this.some((it) => this.canGo(it, 0) && it.signed.length === 1);
-    if (one === undefined) return;
-    one.let_go = true;
-    this.told.push(`let go ${one.terms.key}`);
-    for (let left = 4; left > 0; left--) {
-      const said = await this.s
-        .door(one.room)
-        .letGo(one.terms.key)
-        .catch(() => undefined);
-      if (said !== undefined) return expect(said?.state, this.story()).toBe('released');
-    }
-  }
 
   async step(): Promise<void> {
     const { s, dice } = this;
     const what = dice.byWeight(
-      ['buy', 'pay', 'cancel', 'lower', 'again', 'let go', 'pass', 'back', 'restart', 'look'] as const,
-      (it) => ({ buy: 6, pay: 5, cancel: 1, lower: 1, again: 2, 'let go': 1, pass: 2, back: 1, restart: 0.4, look: 4 })[it],
+      ['buy', 'pay', 'cancel', 'lower', 'again', 'pass', 'back', 'restart', 'look'] as const,
+      (it) => ({ buy: 6, pay: 5, cancel: 1, lower: 1, again: 2, pass: 2, back: 1, restart: 0.4, look: 4 })[it],
     );
     if (what === 'buy') return this.buy();
     if (what === 'pay') return this.pay();
     if (what === 'lower') return this.lowerOne();
     if (what === 'again') return this.askAgain();
-    if (what === 'let go') return this.letGo();
     if (what === 'look') return void (await s.running.watch.look().catch(() => undefined));
     if (what === 'cancel') {
       const one = this.some((it) => it.room !== 'save' && this.canGo(it, 20));
@@ -231,11 +209,10 @@ class Story {
     await s.look();
     const facts = new Set<string>();
     for (const one of this.agreed) {
-      const said = await s.door(one.room).read(one.terms.key);
+      const said = await s.door(one.room).read({ userId: one.userId, wallet: one.wallet, key: one.terms.key });
       const [fate, about] = [this.gone(one), `${one.terms.key}\n${this.story()}`];
       const late = Number(toSeconds(one.terms.diesAt)) <= s.network.seconds - 60;
-      if (one.let_go) expect(said?.why, about).toBe('never_signed');
-      else if (fate === 'used') {
+      if (fate === 'used') {
         expect(said?.state, about).toBe('final');
         const id = sure(said?.fact).id;
         expect(facts.has(id), about).toBe(false);
@@ -247,7 +224,9 @@ class Story {
     for (const { userId, wallet, given } of this.wallets) {
       const has = s.usdc.units(hexOf(wallet));
       const receipts = await Promise.all(
-        this.agreed.filter((one) => one.wallet === wallet).map((one) => s.door(one.room).read(one.terms.key)),
+        this.agreed
+          .filter((one) => one.wallet === wallet)
+          .map((one) => s.door(one.room).read({ userId: one.userId, wallet: one.wallet, key: one.terms.key })),
       );
       // Every dollar that left has its receipt, with the amount that really moved.
       expect(given - has, this.story()).toBe(receipts.reduce((sum, one) => sum + (one?.fact ? toUnits(one.fact.amount) : 0n), 0n));

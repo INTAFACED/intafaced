@@ -12,7 +12,7 @@ import {
   purseOf,
   receiptOf,
   takeElsewhere,
-  UNSEEN_PURSE,
+  unseenPurse,
   usedOf,
   wardOf,
   withDay,
@@ -347,12 +347,10 @@ export class MemoryMoney {
       purse: async ({ userId, wallet }): Promise<Purse> => {
         if (!this.isTheirs({ userId, wallet })) throw new Error('money.other_owner');
         const held = [...this.held.values()].some((one) => one.wallet === wallet);
-        return this.sees && !held
-          ? purseOf(
-              this.all().filter((one) => one.wallet === wallet),
-              this.seen(wallet),
-            )
-          : UNSEEN_PURSE;
+        const { counted, limit } = this.day(userId);
+        const day = leftIn(limit, counted);
+        const mine = this.all().filter((one) => one.wallet === wallet);
+        return this.sees && !held ? purseOf(mine, this.seen(wallet), day) : unseenPurse(day);
       },
     };
   }
