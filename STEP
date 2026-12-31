@@ -7,17 +7,25 @@ const book = async (i = 3) => { const r = rows.nth(i); const p = await r.getAttr
 const reviews = () => page.getByRole('dialog').filter({ visible: true }).count();
 for (const [i, v] of [[0, '40000'], [1, '41000']]) { const f = forms.nth(i); await f.getByRole('button', { name: 'Limit', exact: false }).filter({ hasText: /^limit$/i }).click(); await f.getByRole('textbox', { name: 'Limit price' }).fill(v); }
 print('start', await vals());
-let p = await book(5);
-const allow = forms.nth(0).getByRole('button', { name: 'Allow stops' });
-if (await allow.count()) { print('S pressed', p); await allow.click(); await page.waitForTimeout(6000); print('S after Allow stops', await vals(), await said()); }
-const rv = forms.nth(0).getByRole('button', { name: /^Review/ });
-print('R button', await rv.innerText(), await rv.isEnabled());
-p = await book(5); print('R pressed', p, await said()); await rv.click(); await page.waitForTimeout(2000);
-print('R dialog', (await page.getByRole('dialog').filter({ visible: true }).allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 500)); await t.snap('review');
-await page.keyboard.press('Escape'); await page.waitForTimeout(800); print('R after', await vals(), await said());
-p = await book(7); const x = page.getByText(/Choose the BTC-PERP ticket/).locator('xpath=..').getByRole('button');
-print('X pressed', p, 'buttons', await x.count()); await x.first().click(); await page.waitForTimeout(300); await forms.nth(1).click({ position: { x: 3, y: 3 } }); print('X after', await said(), await vals());
-p = await book(9); const b = await forms.nth(1).boundingBox();
-await page.mouse.move(b.x + 4, b.y + 4); await page.mouse.down(); await page.mouse.move(b.x + 80, b.y + 30, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(300);
-print('drag pressed', p, await vals(), await said());
+// side from the chart menu
+const cv = await page.locator('canvas').first().boundingBox();
+await page.mouse.click(cv.x + cv.width * 0.5, cv.y + cv.height * 0.75, { button: 'right' }); await page.waitForTimeout(500);
+const menu = page.locator('.floating.here');
+print('menu', (await menu.innerText()).replace(/\n/g, ' | '));
+await menu.getByRole('menuitem', { name: 'Sell limit here' }).click(); await page.waitForTimeout(400);
+print('G', await said()); await t.snap('side-question');
+await forms.nth(0).click({ position: { x: 3, y: 3 } }); await page.waitForTimeout(400);
+print('G upper took price and side', await vals(), await said());
+await forms.nth(0).getByRole('button', { name: 'Buy / Long' }).click();
+// a position, then Close pressed while a price waits
+await forms.nth(1).getByRole('button', { name: 'Buy / Long' }).click();
+await forms.nth(1).getByRole('button', { name: 'market', exact: false }).filter({ hasText: /^market$/i }).click();
+await page.waitForTimeout(500);
+await forms.nth(1).getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^Confirm buy/ }).click(); await page.waitForTimeout(6000);
+await page.keyboard.press('Escape');
 print(await kit.venueBook(user));
+await forms.nth(1).getByRole('button', { name: 'limit', exact: false }).filter({ hasText: /^limit$/i }).click();
+await page.waitForTimeout(500);
+print('now', await vals(), (await page.locator('.ticket').nth(1).locator('.nearExit button, .cta button, button.cta').allInnerTexts()).join(' / '));
+await t.snap('position');
