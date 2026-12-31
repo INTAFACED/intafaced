@@ -1467,6 +1467,20 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     assert_eq!(seller_balances(), ["9.5"]);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "22.51");
     assert_ne!(checkout(HOLDER, "back", &sale).0, 200);
+    k.lock.0.locks.lock().unwrap().insert(
+        OTHER.to_owned(),
+        svc_bank::transfers::ports::LockState {
+            self_frozen: true,
+            ..Default::default()
+        },
+    );
+    assert_ne!(checkout(OTHER, "back", &sale).0, 200);
+    assert_eq!(seller_balances(), ["9.5"]);
+    assert_eq!(
+        text(&checkout(HOLDER, "read", &books_card).ok(), "state"),
+        "paid"
+    );
+    k.lock.0.locks.lock().unwrap().remove(OTHER);
     assert_eq!(
         text(&checkout(OTHER, "back", &sale).ok(), "state"),
         "checking"

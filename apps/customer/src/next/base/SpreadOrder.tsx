@@ -1,7 +1,7 @@
 import { dayDate, clockTime } from './shared';
 import { useState } from 'react';
 import type { Market, Plug, Spread, SpreadTerms } from '../plug';
-import { FIRST_SPREAD, spreadSize } from './spread';
+import { spreadSize } from './spread';
 import { cmp } from './dec';
 import { money } from './format';
 import './spread.css';
@@ -23,43 +23,37 @@ export function SpreadField({
     value &&
     spreadSize(value, { lot: market.sizeStep, minimum: market.unread?.includes('minValue') ? null : market.minValue, mark, total: size });
   return (
-    <div className="spreadField">
-      <label>
-        <input type="checkbox" checked={!!value} onChange={(e) => change(e.target.checked ? FIRST_SPREAD : null)} />
-        Spread over time
-      </label>
-      {value && (
-        <>
-          <label>
-            <input
-              type="number"
-              aria-label="Minutes"
-              value={value.minutes || ''}
-              min={5}
-              max={180}
-              step={1}
-              onChange={(e) => change({ ...value, minutes: Number(e.target.value) })}
-            />{' '}
-            min
-          </label>
-          <label>
-            <input type="checkbox" checked={value.vary} onChange={(e) => change({ ...value, vary: e.target.checked })} />
-            Vary sizes
-          </label>
-          <div data-own>
-            {info ? (
-              <>
-                {info.pieces} pieces{info.each ? ' · about ' + info.each + ' ' + market.base + ' each' : ''} · minimum {info.smallest}{' '}
-                {market.base} total
-              </>
-            ) : (
-              '5 to 180 whole minutes · waiting for valid terms'
-            )}
-          </div>
-          <div className="warn">No automatic stop on new fills. Stopping leaves the filled trade open.</div>
-        </>
-      )}
-    </div>
+    value && (
+      <>
+        <label>
+          <input
+            type="number"
+            aria-label="Minutes"
+            value={value.minutes || ''}
+            min={5}
+            max={180}
+            step={1}
+            onChange={(e) => change({ ...value, minutes: Number(e.target.value) })}
+          />{' '}
+          min
+        </label>
+        <label>
+          <input type="checkbox" checked={value.vary} onChange={(e) => change({ ...value, vary: e.target.checked })} />
+          Vary sizes
+        </label>
+        <div data-own>
+          {info ? (
+            <>
+              {info.pieces} pieces{info.each ? ' · about ' + info.each + ' ' + market.base + ' each' : ''} · minimum {info.smallest}{' '}
+              {market.base} total
+            </>
+          ) : (
+            '5 to 180 whole minutes · waiting for valid terms'
+          )}
+        </div>
+        <div className="warn">No automatic stop on new fills. Stopping leaves the filled trade open.</div>
+      </>
+    )
   );
 }
 function status(row: Spread, at: number) {

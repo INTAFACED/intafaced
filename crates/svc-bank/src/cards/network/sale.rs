@@ -7,10 +7,15 @@ use crate::{
     door::Ctx,
     errors::Refusal,
     locks::with_lock,
-    partner::{CardStep, refuse},
+    partner::{CardStep, custody::Custody, refuse},
     spaces::space::{pg, with},
 };
-use service_kit::{approvals::random_uuid, json::Json, money::Amount, time::js_date};
+use service_kit::{
+    approvals::random_uuid,
+    json::Json,
+    money::Amount,
+    time::{Instant, js_date},
+};
 use shop::Reply;
 pub(crate) use shop::Shop;
 
@@ -77,17 +82,15 @@ impl Sale {
             CardStep::Refund => format!("shop:{}:credit", self.id),
         }
     }
-    fn shop_step(&self, d: &Deps<'_>, step: CardStep) -> Result<(), Refusal> {
+    fn shop_step(
+        &self,
+        custody: &Custody<'_>,
+        step: CardStep,
+        now: Instant,
+    ) -> Result<(), Refusal> {
         let who = self.seller.as_deref().ok_or_else(unavailable)?;
-        let bank = d.t.custody.bank_for(who).ok_or_else(unavailable)?;
-        bank.card_move(
-            &self.shop_key(step),
-            step,
-            who,
-            "USDC",
-            self.amount(),
-            d.now(),
-        )
+        let bank = custody.bank_for(who).ok_or_else(unavailable)?;
+        bank.card_move(&self.shop_key(step), step, who, "USDC", self.amount(), now)
     }
     fn claim(&self, d: &Deps<'_>, shop: &Shop) -> Result<(), Refusal> {
         let receipt = match shop.send(self, "hold") {
@@ -145,7 +148,7 @@ impl Sale {
             "pay" | "decline" => {
                 let outcome = if self.stage == "pay" {
                     // The buyer's capture funded the network account. Pay out once, before issuing the receipt.
-                    self.shop_step(d, CardStep::Refund)?;
+                    self.shop_step(d.t.custody, CardStep::Refund, d.now())?;
                     "paid"
                 } else {
                     "declined"
@@ -168,7 +171,7 @@ impl Sale {
                 self.advance(d, if held { "return" } else { "paid" })
             }
             "return" => {
-                self.shop_step(d, CardStep::Capture)?;
+                self.shop_step(d.t.custody, CardStep::Capture, d.now())?;
                 issuer.send(Json::obj([
                     ("is", Json::str("refund")),
                     ("id", Json::str(format!("shop-back-{}", self.id))),
@@ -218,6 +221,53 @@ pub(super) fn run(d: &Deps<'_>, issuer: &Receiver) -> Result<(), Refusal> {
         }
     }
     Ok(())
+}
+
+// A slow check on the seller cannot occupy a database slot. Reread the
+// sale under its lock and renew a stale observation outside it.
+fn request_return(
+    d: &Deps<'_>,
+    user: &str,
+    id: &str,
+    code: &str,
+    minor: i64,
+) -> Result<String, Refusal> {
+    for _ in 0..2 {
+        let observed = d.t.custody.observe(user);
+        let stage = with_lock(d.store(), "shop-sale", id, || {
+            let sale = Sale::read(d, id)?;
+            if sale.seller.as_deref() != Some(user) || sale.code != code || sale.minor != minor {
+                return Err(unavailable());
+            }
+            if sale.stage == "paid" {
+                let can_return = with(d.store(), |c| {
+                    c.query_opt("SELECT 1 FROM bank.purchase_status WHERE card_id=$1::text::uuid AND purchase='bill-'||$2::text
+                    AND charged=$3 AND returned=0 AND disputed=0 AND excess=0 AND deadline>$4",
+                    &[&sale.card,&sale.id,&sale.minor,&d.now().0]).map(|r|r.is_some()).map_err(|e|pg(&e))
+                })?;
+                if !can_return {
+                    return Err(unavailable());
+                }
+                if !observed.current() {
+                    return Ok(None);
+                }
+                crate::transfers::ports::assert_security_lock_open(
+                    &observed,
+                    user,
+                    "a return to the buyer",
+                )?;
+                let custody = d.t.custody.observed(&observed);
+                sale.advance(d, "reserve")?;
+                sale.shop_step(&custody, CardStep::Hold, d.now())?;
+                Sale::read(d, id)?.advance(d, "return")?;
+            }
+            Ok(Some(Sale::read(d, id)?.stage))
+        })?;
+        if let Some(stage) = stage {
+            return Ok(stage);
+        }
+    }
+    Err(unavailable())
 }
 
 pub(super) fn answer(
@@ -282,26 +332,7 @@ pub(super) fn answer(
                 c.query_opt("SELECT stage FROM bank.sale_attempts WHERE code=$1 AND buyer=$2 AND card=$3::text::uuid AND minor=$4",&[&code,&user,&id,&minor]).map_err(|e|pg(&e))?.map(|r|r.get::<_,String>(0)).ok_or_else(unavailable)
             })?
         }
-        "back" => with_lock(d.store(), "shop-sale", id, || {
-            let sale = Sale::read(d, id)?;
-            if sale.seller.as_deref() != Some(user) || sale.code != code || sale.minor != minor {
-                return Err(unavailable());
-            }
-            if sale.stage == "paid" {
-                let can_return = with(d.store(), |c| {
-                    c.query_opt("SELECT 1 FROM bank.purchase_status WHERE card_id=$1::text::uuid AND purchase='bill-'||$2::text
-                    AND charged=$3 AND returned=0 AND disputed=0 AND excess=0 AND deadline>$4",
-                    &[&sale.card,&sale.id,&sale.minor,&d.now().0]).map(|r|r.is_some()).map_err(|e|pg(&e))
-                })?;
-                if !can_return {
-                    return Err(unavailable());
-                }
-                sale.advance(d, "reserve")?;
-                sale.shop_step(d, CardStep::Hold)?;
-                Sale::read(d, id)?.advance(d, "return")?;
-            }
-            Ok(Sale::read(d, id)?.stage)
-        })?,
+        "back" => request_return(d, user, id, code, minor)?,
         _ => return Err(unavailable()),
     };
     Ok(Json::obj([(
