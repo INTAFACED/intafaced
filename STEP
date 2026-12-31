@@ -1,1 +1,1 @@
-return Object.keys(t).join(' ')+' | kit: '+Object.keys(kit).join(' ')+' | env globals: '+typeof process;
+return 'user keys: '+Object.keys(t.user||{}).join(' ')+'\nsignIn takes '+kit.signIn.length+' '+kit.comeIn.length;
