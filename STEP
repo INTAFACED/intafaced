@@ -1,5 +1,3 @@
-await page.locator('button:visible').filter({hasText:/^All the money$/}).last().click({timeout:8000}); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Test it anyway'}).click({timeout:8000}); await page.waitForTimeout(1500);
 await page.getByRole('button',{name:'Yes, test this'}).click({timeout:10000}); await page.waitForTimeout(30000);
 await page.getByRole('button',{name:'Let it trade by itself'}).click({timeout:15000}); await page.waitForTimeout(4000);
 for (const [n,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) await page.getByLabel(n).first().fill(v,{timeout:8000});
