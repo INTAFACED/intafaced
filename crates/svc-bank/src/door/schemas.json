@@ -3989,6 +3989,42 @@
     {
       "t": "optional",
       "in": 3
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 12
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [["id", 3]]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["shop", 63],
+        ["category", 476],
+        ["minor", 481]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["shop", 63],
+        ["category", 476],
+        ["minor", 481],
+        ["cardId", 3]
+      ]
     }
   ],
   "inputs": {
@@ -4090,6 +4126,9 @@
     "transfers.sent": 410,
     "transfers.toUser": 428,
     "ramps.partnerSend.quote": 454,
-    "ramps.partnerSend.start": 455
+    "ramps.partnerSend.start": 455,
+    "cards.bill": 482,
+    "cards.openBill": 483,
+    "cards.payBill": 484
   }
 }
