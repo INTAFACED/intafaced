@@ -1,4 +1,4 @@
-import type { Carry, MoneyPromise, Purse, Take } from './schemas.js';
+import type { Carry, Left, MoneyPromise, Purse, Take } from './schemas.js';
 
 /** A clear no: nothing was taken, and nothing may be sent. */
 export const TAKE_NOS = [
@@ -12,6 +12,10 @@ export const TAKE_NOS = [
   /** What it gives back isn't known here, hasn't arrived, or was paid to somebody else. */
   'money.refund_unknown',
   'money.refund_too_much',
+  /** The payer has turned payments from their wallet off. */
+  'money.off',
+  /** More than the payer lets go in 24 hours. */
+  'money.over_day',
   /** Savings go only into the one contract that brings them back. */
   'money.not_there',
 ] as const;
@@ -40,4 +44,26 @@ export interface MoneyDoor {
    */
   letGo(key: string): Promise<MoneyPromise | null>;
   purse(whose: { readonly userId: string; readonly wallet: string }): Promise<Purse>;
+}
+
+export interface DayAnswer {
+  readonly ok: boolean;
+  readonly limited: boolean;
+  /** How much of the day there is after it. Null: there is no limit. */
+  readonly left: string | null;
+  /** After a no: from when on it fits. Null: never, it is more than a whole day. */
+  readonly again: string | null;
+}
+/** What whoever keeps Spending asks, so that one limit holds for the card, the bank, people and the wallet together. */
+export interface DayDoor {
+  /**
+   * Before money leaves Spending, by the key of that move. Not `ok`: nothing may leave. The same key counts once. `happened`: it left while nobody
+   * answered here, so it is counted and not judged. `bill`: money that is set aside for one, which counts for itself.
+   */
+  take(what: Left & { readonly counts: 'day' | 'bill'; readonly happened: boolean }): Promise<DayAnswer>;
+  /**
+   * All that has come back of it so far. Less than was said before changes nothing. A key whose whole amount came back is over: also when this comes
+   * before the question did, so that one that was still on its way counts nothing. Another try takes another key.
+   */
+  back(what: Left): Promise<void>;
 }
