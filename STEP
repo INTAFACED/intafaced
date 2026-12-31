@@ -1,1 +1,6 @@
-print("me", await page.evaluate(()=>location.href))
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+const close = page.getByRole('button',{name:'Close'}); if (await close.count()) await close.first().click().catch(()=>{});
+await page.getByRole('button',{name:/^Desk/}).first().click();
+await t.draws(60);
+await t.snap('c-desk');
+return { url: page.url(), pressable: await kit.pressable(page) };
