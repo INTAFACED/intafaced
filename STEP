@@ -1,5 +1,5 @@
 const l = await home('laptop'); const q = l.page;
-globalThis.HANDLE = 'trader_' ;
 await q.getByText('Everything you can do').first().click(); await q.waitForTimeout(3000);
-await q.getByRole('button',{name:/^Your AI/}).click(); await q.waitForTimeout(6000);
+await q.getByRole('button',{name:/^Your AI/}).click(); await q.waitForTimeout(5000);
+await q.getByRole('button',{name:'Connect your assistant'}).click(); await q.waitForTimeout(6000);
 print(await look(q,1500));
