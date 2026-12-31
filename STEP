@@ -1,7 +1,11 @@
 const out = [];
 for (const [name,f] of [['f1',globalThis.f1],['f2',globalThis.f2]]) {
-  const pg = f.page; await pg.goto(globalThis.link); await pg.waitForTimeout(12000);
-  await f.snap(name+'-asked');
-  out.push(name, (await kit.pressable(pg)).slice(0,700), (await pg.locator('.k-set:visible').allInnerTexts()).join(' | ').replace(/\n+/g,' / ').slice(0,900));
+  const pg = f.page; const press = () => pg.locator('button:not([inert] *):not([inert])').filter({hasText:/I heard them read the same letters|^Hold to sign|^Sign/}).filter({visible:true}).last();
+  await press().click(); await pg.waitForTimeout(4000);
+  const sign = pg.getByRole('button',{name:/^(Hold to|Sign for|Sign)(?! out)/}).filter({visible:true}); 
+  if (await sign.count()) { await sign.last().click({delay:2500}); }
+  await pg.waitForTimeout(15000);
+  await f.snap(name+'-signed');
+  out.push(name, (await pg.locator('.k-set:visible').allInnerTexts()).join(' | ').replace(/\n+/g,' / ').slice(0,900));
 }
 return out.join(' || ');
