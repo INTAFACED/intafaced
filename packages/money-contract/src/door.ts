@@ -32,6 +32,10 @@ export interface MoneyDoor {
   carry(what: Carry): Promise<void>;
   /** Null: there is no such promise of this part of the app. */
   read(key: string): Promise<MoneyPromise | null>;
+  /**
+   * Only for what the part of the app never had a signature for, and never will have under this take: it is gone for good, dropped by whoever would have
+   * signed. The same key can be taken anew afterwards.
+   */
   letGo(key: string): Promise<MoneyPromise | null>;
   purse(whose: { readonly userId: string; readonly wallet: string }): Promise<Purse>;
 }

@@ -32,8 +32,8 @@ export class Watch {
     }
   }
 
-  /** One round. */
-  async look(): Promise<void> {
+  /** One round. Says how many promises could not be read in it: they stay as they were, and hold up none of the others. */
+  async look(): Promise<number> {
     const { app } = this;
     const asked = Date.now();
     const head = await app.network.head();
@@ -47,14 +47,14 @@ export class Watch {
           try {
             await (taken.has(row.nonce) ? this.gone(row, head) : this.notGone(row, head));
           } catch (err) {
-            // The others go on. This one stays as it was, and nothing about it is said to be over.
             missed++;
             app.log.warn({ err, promise: String(row.id) }, 'a promise could not be read');
           }
         }),
       );
     }
-    if (missed === 0) [app.head, app.sawAt] = [head, asked];
+    [app.head, app.sawAt] = [head, asked];
+    return missed;
   }
 
   private async notGone(row: PromiseRow, { final }: Head): Promise<void> {

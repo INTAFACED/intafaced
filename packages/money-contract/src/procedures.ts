@@ -7,7 +7,7 @@ import { carrySchema, keySchema, promiseSchema, purseSchema, takeSchema, userSch
 export const ROOM_OF = { 'svc-personal-pay': 'people-pay', 'svc-get-paid': 'get-paid' } as const satisfies Partial<
   Record<ServiceName, Room>
 >;
-const callers = Object.keys(ROOM_OF) as (keyof typeof ROOM_OF)[];
+const callers: (keyof typeof ROOM_OF)[] = ['svc-personal-pay', 'svc-get-paid'];
 
 const base = { service: 'svc-money', transport: 'http', method: 'POST', access: { caller: 'service', callers } } as const;
 const CALL = { 'money.input_invalid': 'BAD_REQUEST', 'money.service_only': 'UNAUTHORIZED' } as const;

@@ -196,9 +196,7 @@ export class Service implements MoneyWorld {
     if (!this.seen) return;
     for (let left = 60, good = 0; good < 2; left--) {
       if (left === 0) throw new Error('the watch never had a whole round');
-      const before = this.running.app.sawAt;
-      await this.running.watch.look().catch(() => undefined);
-      if (this.running.app.sawAt !== before) good++;
+      if ((await this.running.watch.look().catch(() => null)) === 0) good++;
     }
   }
 }

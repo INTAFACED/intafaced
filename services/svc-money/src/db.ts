@@ -92,6 +92,8 @@ interface Fresh {
 export async function write(db: Db, { room, userId, wallet, terms, signedAt }: Fresh): Promise<boolean> {
   const { key, amount, to, toUser, nonce, validFrom, diesAt, what, refunds } = terms;
   const units = toUnits(amount).toString();
+  // What was let go because nobody had signed it was never anything.
+  await db`DELETE FROM promises WHERE room = ${room} AND key = ${key} AND ended = 'never_signed'`;
   const made = await db`
     INSERT INTO promises (room, key, user_id, wallet, units, signed, pay_to, to_user, nonce, valid_from, dies_at, kind, title, payee, refunds, carried, taken_at)
     VALUES (${room}, ${key}, ${userId}, ${wallet}, ${units}, ARRAY[${units}::numeric], ${to}, ${toUser}, ${hexOf(nonce)},

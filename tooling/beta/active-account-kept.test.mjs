@@ -58,6 +58,9 @@ class Chain {
 class Bank {
   free = 0n;
   beside = 0n;
+  cards = [];
+  spaces = [];
+  resumed = false;
   funded = new Map();
   asked = false;
   credited = new Set();
@@ -86,6 +89,7 @@ class Bank {
     if (this.free < amount || this.beside < -amount) return;
     this.free -= amount;
     this.beside += amount;
+    this.spaces = [['rent', usd(this.beside)]];
   }
   /** The same id again finishes what was begun and takes nothing twice. */
   payOut(id, amount, { lost = false } = {}) {
@@ -106,6 +110,21 @@ class Bank {
     assert.equal(body.owner, this.user);
     const ok = (json = {}) => ({ status: 200, json });
     if (route === '/set') return ok();
+    if (body.restore) {
+      if (this.resumed) return ok();
+      const { amount, spaces, cards, outgoing } = body.restore;
+      this.spaces = spaces;
+      this.cards = cards;
+      this.beside = [...spaces, ...cards].reduce((a, row) => a + units(row[1]), 0n);
+      this.free += units(amount) - this.beside;
+      for (const m of this.moves)
+        if (outgoing.includes(m.id) && !m.sent && !m.at.has(this.id)) {
+          this.free -= m.amount;
+          m.at.add(this.id);
+        }
+      this.resumed = true;
+      return ok();
+    }
     if (route === '/fund') {
       const before = this.funded.get(body.fundId);
       if (before !== undefined && before !== body.amount) return { status: 409, json: { error: 'bank.partner_move_conflict' } };
@@ -114,6 +133,10 @@ class Bank {
       return ok();
     }
     assert.equal(route, '/standing');
+    if (body.since !== undefined && body.since < this.first) {
+      this.first = body.since;
+      this.poll();
+    }
     if (!this.asked) {
       this.asked = true;
       return { status: 409, json: { error: 'bank.partner_unavailable' } };
@@ -121,6 +144,12 @@ class Bank {
     const sum = (rows) => rows.reduce((all, one) => all + one.amount, 0n);
     return ok({
       head: this.read,
+      since: Math.max(this.first, this.read + 2 - CONFIRMATIONS),
+      commitments: {
+        spaces: this.spaces,
+        cards: this.cards,
+        outgoing: this.moves.filter((m) => !m.sent && m.at.has(this.id)).map((m) => m.id),
+      },
       free: usd(this.free),
       beside: usd(this.beside),
       waiting: usd(this.seen(true)),
@@ -261,4 +290,73 @@ test('the grant that an invited person has as well is given once, and not on top
     await w.pass();
     assert.equal(await w.all(), 2_500_000_000n);
   }
+});
+
+test('a restart keeps each Space and each card hold out of free Spending, even on a repeated restore', async (t) => {
+  const w = await world(t);
+  remember(w.state, WALLET, { user: w.user, usd: 0n, spending: 80_000_000n });
+  await w.pass();
+  w.bank.setAside(50_000_000n);
+  await w.pass();
+  w.startBank();
+  await w.pass();
+  assert.equal(w.bank.free, 30_000_000n);
+  assert.deepEqual(w.bank.spaces, [['rent', '50']]);
+  w.bank.cards = [
+    ['card.partner.hold:a', '7.000001'],
+    ['card.partner.hold:b', '2'],
+  ];
+  w.bank.beside += 9_000_001n;
+  w.bank.free -= 9_000_001n;
+  await w.pass();
+  const before = fs.readFileSync(path.join(w.state, 'active-account-kept.json'));
+  w.startBank();
+  await w.pass();
+  fs.writeFileSync(path.join(w.state, 'active-account-kept.json'), before);
+  await w.pass();
+  assert.equal(w.bank.free, 20_999_999n);
+  assert.deepEqual(w.bank.spaces, [['rent', '50']]);
+  assert.deepEqual(w.bank.cards, [
+    ['card.partner.hold:a', '7.000001'],
+    ['card.partner.hold:b', '2'],
+  ]);
+  assert.equal(await w.all(), 80_000_000n);
+});
+
+test('money waiting in both directions stays pending until confirmation or retry', async (t) => {
+  const w = await world(t);
+  remember(w.state, WALLET, { user: w.user, usd: 1_000_000n, spending: 8_000_000n });
+  await w.pass();
+  w.chain.pay(WALLET, spendingOf(w.user), 1_000_000n);
+  w.bank.poll();
+  const id = randomUUID();
+  w.bank.payOut(id, 3_000_000n, { lost: true });
+  await w.pass();
+  w.startBank();
+  await w.pass();
+  assert.equal(w.bank.free, 5_000_000n);
+  assert.equal(w.bank.seen(true), 1_000_000n);
+  assert.ok(w.bank.payOut(id, 3_000_000n));
+  assert.equal(w.bank.free, 5_000_000n);
+  for (let i = 0; i < CONFIRMATIONS; i++) w.chain.mine();
+  await w.pass();
+  assert.equal(await w.all(), 9_000_000n);
+  assert.equal(w.bank.free, 6_000_000n);
+});
+
+test('a total saved before Spaces were recorded still loads once and the next save records the split', async (t) => {
+  const w = await world(t);
+  remember(w.state, WALLET, { user: w.user, usd: 0n, spending: 80_000_000n });
+  await w.pass();
+  const file = path.join(w.state, 'active-account-kept.json');
+  const old = w.kept();
+  delete old.commitments;
+  delete old.since;
+  fs.writeFileSync(file, JSON.stringify({ [WALLET]: old }));
+  w.startBank();
+  await w.pass();
+  assert.equal(w.bank.free, 80_000_000n);
+  w.bank.setAside(50_000_000n);
+  await w.pass();
+  assert.deepEqual(w.kept().commitments.spaces, [['rent', '50']]);
 });

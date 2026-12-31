@@ -312,6 +312,10 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       assert.equal((await door.letGo(turned.key))?.why, 'never_signed');
       assert.equal((await door.letGo(moved.key))?.state, 'arrived');
       assert.equal(await freeOf(door, mine), '6');
+      // Whoever turned round can turn round again, also for another amount.
+      const [now] = await yes(door, from(mine, { ...turned, amount: '6' }));
+      assert.deepEqual([now?.state, now?.why], ['taken', null]);
+      assert.equal(await freeOf(door, mine), '0');
     },
   ],
 ];

@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { overSafeLine } from '@intafaced/db';
+import { moneyDoor } from '@intafaced/money-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { App } from './app.js';
 import { sees } from './app.js';
@@ -7,6 +8,7 @@ import { openDatabase } from './db.js';
 import type { Settings } from './env.js';
 import { Network } from './network.js';
 import { Directory, People, whoReader } from './people.js';
+import { Promises } from './promises.js';
 import { registerRoutes } from './routes.js';
 import { Watch, type StopPoint } from './watch.js';
 
@@ -30,8 +32,14 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   const key = settings.relayerKey ?? (practice ? generatePrivateKey() : null);
   const relayer = key === null ? null : privateKeyToAccount(key);
   if (practice && relayer !== null) await network.practise(relayer.address);
+  const sql = overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX));
+  const { money } = settings;
   const parts = {
-    sql: overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX)),
+    sql,
+    promises:
+      money === null
+        ? null
+        : new Promises({ sql, door: moneyDoor({ ...money, service: 'svc-personal-pay' }), vault: network.vault, log: server.log }),
     network,
     directory: new Directory(settings),
     who: whoReader(settings.trust, env.SERVICE_NAME),

@@ -83,7 +83,8 @@ export function decide(asked: Asked): { readonly fresh: readonly Terms[]; readon
   const back = new Map<string, bigint>();
   for (const terms of takes) {
     const same = known.find((one) => one.terms.key === terms.key);
-    if (same !== undefined) {
+    // One that was let go because nobody had signed it was never anything: the same key can begin anew.
+    if (same !== undefined && same.end !== 'never_signed') {
       const is = again(same, { userId, wallet, terms });
       if (is !== 'same' && is !== 'lower') return { no: is };
       if (released(same)) return { no: 'money.over' };
