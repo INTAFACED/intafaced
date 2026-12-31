@@ -1,3 +1,5 @@
-await page.getByRole('button', { name: 'See its test' }).click(); await page.waitForTimeout(3000);
-await t.snap('phone-test');
+await page.getByRole('button', { name: 'Let it trade anyway' }).click(); await page.waitForTimeout(3000);
+await page.getByText('I know it lost money').filter({ visible: true }).first().click(); await page.waitForTimeout(500);
+for (const [name, v] of [['It gets', '100'], ['One trade is worth', '80'], ['Stop after losing in a day', '30'], ['Stop after losing in all', '30']]) await page.getByRole('textbox', { name }).filter({ visible: true }).first().fill(v);
+await page.waitForTimeout(1500); await t.snap('phone-limits');
 return JSON.stringify(await kit.pressable(page)).slice(0, 1500);
