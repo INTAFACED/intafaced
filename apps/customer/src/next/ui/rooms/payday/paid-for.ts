@@ -11,7 +11,7 @@ type Sent = PaydayPlan['moves'][number];
 export function lastFriday(plan: PaydayPlan) {
   if (!plan.weekly || plan.paydayUnread) return null;
   // The summary is newest first. Never fall back to an older, more flattering week.
-  const sent = plan.moves.find((m) => m.source === 'rule' && m.status !== 'skipped');
+  const sent = plan.moves.find((m) => m.source === 'rule');
   if (!sent?.venueNonce || sent.status !== 'sent' || !sent.owner || !sent.moveKey.startsWith('pay-yourself:rule:')) return null;
   const to = Date.parse(sent.windowTo ?? '');
   const from = Math.max(to - WEEK, Date.parse(sent.windowFrom ?? ''));
@@ -126,7 +126,8 @@ export function paidFor(
       held.push(entry(m, m.amount));
       continue;
     }
-    if (m.state !== 'arrived') return null;
+    // A partly returned purchase can still include a hold in its amount.
+    if (m.state !== 'arrived' || m.waits !== undefined) return null;
     older = add(older, m.amount);
     debits.push(m);
   }
