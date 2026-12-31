@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:/^Get paid/}).first().click(); await t.draws(100);
-await t.snap('getpaid');
-print((await kit.pressable(page)).toString().slice(0,1200));
+await page.getByRole('button',{name:/^One hour with me/}).click(); await t.draws(60);
+await t.snap('offer');
+print((await kit.pressable(page)).toString().slice(0,1500));
+print((await page.locator('body').innerText()).replace(/\n/g,' ').slice(0,900));
