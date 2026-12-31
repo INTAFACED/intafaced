@@ -83,6 +83,12 @@ it('says what it costs and where the exchange would sell, never kinder than it i
     'The exchange is selling coins behind your loan now, to pay it back.',
   );
   expect(sellsSays({ ...owing, sells: { fall: null, price: null } })).toContain('don’t know the price');
+  // Catches: "0% from here" right above the sale.
+  expect(sellsSays({ ...owing, sells: { fall: '0.0019', price: '18000' } })).toMatch(
+    /^If BTC falls below \$18,000, less than 1% from here, /,
+  );
+  const both = { ...owing, coins: [behind, { ...hype, behind: '3' }] };
+  expect(sellsSays({ ...both, sells: { fall: '0.0019', price: null } })).toMatch(/^If they fall even 1% together, /);
   // Two coins behind it: the most that either can lose, rounded up.
   expect(sellsSays({ ...owing, coins: [behind, { ...hype, behind: '3' }], sells: { fall: '0.5', price: null } })).toBe(
     'If they fall 50% together, the exchange sells some of the coins behind your loan, or all of them if it must, to pay it back, for up to 17% less than their price.',
