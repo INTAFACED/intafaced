@@ -1,1 +1,3 @@
-console.log((await page.locator('body').innerText()).slice(0,600));
+const words = await page.locator('body').innerText();
+await t.snap('probe');
+return words.slice(0,600);
