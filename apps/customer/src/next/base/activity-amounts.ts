@@ -63,3 +63,11 @@ export const fillPrice = (value: Dec): string => {
   const rounded = round(value, 6, 'half-up');
   return money(rounded, { places: places(rounded) });
 };
+
+/** It hasn't arrived, and its words don't say so themselves. What is set aside hasn't even left. */
+export const isUnderway = ({ state, words }: Pick<Line, 'state' | 'words'>): boolean =>
+  state === 'on its way' && !/on its way|^Set aside/i.test(words);
+/** What a day made isn't what came in and went out: where both stand under it, its figure says which of them it is. */
+export const isBesideCash = (lines: readonly Pick<Line, 'what'>[]): boolean =>
+  lines.some(({ what }) => what === 'deposit' || what === 'withdrawal' || what === 'transfer');
+export const MADE_BY_TRADING = 'trades and fees';
