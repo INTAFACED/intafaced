@@ -1,4 +1,6 @@
 t = await home('phone'); page = t.page;
+const cdp = await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,hasPrf:true,automaticPresenceSimulation:true}});
 await page.getByText('Protect your money',{exact:true}).first().click(); await page.waitForTimeout(6000);
 await page.getByRole('button',{name:'Make my main key'}).click(); await page.waitForTimeout(12000);
-await t.snap('p6'); return { p: (await kit.pressable(page)).slice(0,1500), h: (await page.locator('h1:visible,h2:visible,h3:visible,p:visible,[role=alert]:visible').allInnerTexts()).join(' | ').slice(-1500), inputs: await page.locator('input:visible').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder||e.type)) };
+await t.snap('p7'); return { p: (await kit.pressable(page)).slice(0,1500), h: (await page.locator('h1:visible,h2:visible,h3:visible,p:visible,[role=alert]:visible').allInnerTexts()).join(' | ').slice(-1500), inputs: await page.locator('input:visible').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder||e.type)) };
