@@ -15,6 +15,7 @@ import type { AsksStill, StillActs } from './still-acts.js';
 import { labTests, type LabTests } from './lab-tests.js';
 import { LiveRunError } from './live-runs.js';
 import { BUILDER, moment, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
+import type { ReviewRead } from './assistant-review.js';
 import { StrategyDoor } from './strategy-door.js';
 import { strategyRunsRouter } from './strategy-runs-router.js';
 
@@ -41,11 +42,19 @@ describe('the door to strategies that trade by themselves', () => {
     w: SignalWorld,
     {
       lab = null,
+      review = null,
       who = w.person,
       isOn = true,
       still = [],
       on = isOn ? w.first : w.process({ signals: false }),
-    }: { lab?: LabTests | null; who?: Principal; isOn?: boolean; still?: AsksStill[]; on?: SignalWorld['first'] } = {},
+    }: {
+      review?: ReviewRead | null;
+      lab?: LabTests | null;
+      who?: Principal;
+      isOn?: boolean;
+      still?: AsksStill[];
+      on?: SignalWorld['first'];
+    } = {},
   ) => {
     const { door, runs, signals, live } = on;
     const everything = new EverythingOff({ byItself: door.byItself, runs, others: [], still });
@@ -55,6 +64,7 @@ describe('the door to strategies that trade by themselves', () => {
       runs: live,
       signals,
       everything,
+      review,
       lab,
       builder: BUILDER,
       asset: 'USDC',
@@ -201,6 +211,70 @@ describe('the door to strategies that trade by themselves', () => {
     servers.push(server);
     return { seen, ask: labTests(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`) };
   };
+
+  it('accepts only the reviewed job, test, end, size and limits, and rechecks on each wallet step', async () => {
+    const w = world();
+    const { ask } = await lab(DONE, { strategy: { ...STRATEGY, strategy: { ...TESTED, interval: '1h' } } });
+    const id = randomUUID();
+    const until = new Date(w.now().getTime() + 3600000).toISOString();
+    const start = asked(w, {
+      runId: id,
+      assistantJob: id,
+      testId: TEST_ID,
+      source: 'strategy',
+      intervalMs: 3600000,
+      endsAt: until,
+      money: '2000',
+      limits: { ...asked(w).limits, maxOrder: '1000' },
+    });
+    let active = true;
+    const read: ReviewRead = async (userId, job) =>
+      active && userId === w.userId && job === id
+        ? {
+            testId: TEST_ID,
+            idea: {
+              tool: 'test',
+              market: 'BTC',
+              interval: '1h',
+              days: 90,
+              rule: 'ema_cross',
+              fast: 20,
+              slow: 50,
+              money: '2000',
+              order: '1000',
+              stopPercent: '1',
+            },
+            limits: {
+              tool: 'prepare_run',
+              maxOpen: '2000',
+              maxLeverage: '5',
+              dailyLoss: '100',
+              totalLoss: '300',
+              ordersPerMinute: 60,
+              until,
+            },
+          }
+        : null;
+    const caller = callerOf(w, { lab: ask, review: read });
+    await expect(callerOf(w, { lab: ask }).start(start)).rejects.toMatchObject({ code: 'CONFLICT' });
+    for (const change of [
+      { money: '2001' },
+      { testId: 'test-2' },
+      { runId: randomUUID() },
+      { endsAt: new Date(w.now().getTime() + 3600001).toISOString() },
+      { limits: { ...start.limits, totalLoss: '301' } },
+    ])
+      await expect(caller.start({ ...start, ...change })).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect((await w.venue.subAccounts(w.main)).value).toEqual([]);
+    const answer = await caller.start(start);
+    if (!answer.sign) throw new Error('expected a signature request');
+    active = false;
+    await expect(caller.start({ ...start, signed: await signed(w, answer.sign) })).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect((await w.venue.subAccounts(w.main)).value).toEqual([]);
+    const next = callerOf(w, { lab: ask, review: read });
+    active = true;
+    expect((await begin(w, next, start, true)).run).toMatchObject({ state: 'running', endsAt: until });
+  });
 
   // Catches: a run from a test that left out the costs, and one from a test that nobody could look at.
   it.each([

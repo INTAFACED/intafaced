@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { matchesReview, type ReviewRead } from './assistant-review.js';
 import type { Principal } from '@intafaced/auth';
 import {
   add,
@@ -105,6 +106,7 @@ export interface StrategyDoorDeps {
   readonly signals: SignalRuns | null;
   /** Null: there is no lab here, so no run takes a test over. */
   readonly lab: LabTests | null;
+  readonly review?: ReviewRead | null;
   /** Whom our fee goes to. Null: there is none. */
   readonly builder: string | null;
   readonly asset: string | null;
@@ -320,6 +322,15 @@ export class StrategyDoor {
     const { signals } = this.deps;
     if (!signals?.isOn || !this.deps.asset)
       return refuse('quant.signal_runs_off', 'strategies that trade by themselves are switched off here; nothing was stored', 409);
+    if (input.assistantJob) {
+      const review = await this.deps.review?.(principal.userId, input.assistantJob).catch(() => null);
+      if (!review || !matchesReview(review, input))
+        return refuse(
+          'quant.live_request_invalid',
+          'this job ended or differs from what you reviewed. Open Your AI and check the proposal',
+          409,
+        );
+    }
     if (input.endsAt && Date.parse(input.endsAt) <= this.deps.now().getTime())
       return refuse('quant.live_request_invalid', 'the end you chose has passed. Review a new end before starting', 409);
     const runId = input.runId.toLowerCase();

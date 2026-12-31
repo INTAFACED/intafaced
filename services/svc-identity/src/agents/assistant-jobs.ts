@@ -8,6 +8,7 @@ import {
   type AssistantProof,
   type AssistantReply,
   type AssistantCall,
+  type AssistantReview,
 } from '@intafaced/contracts/identity-assistant-procedures';
 import { securityLockHolds } from '../auth/security-lock.js';
 
@@ -35,6 +36,7 @@ type Row = {
   control_version: string;
   proposals: unknown;
   last_stamp: string;
+  reviewed_test: string | null;
 };
 function view(row: Row, version: string | null, now: number): AssistantJob {
   const state = row.ended_at ? 'ended' : row.ends_at.getTime() <= now ? 'expired' : version !== row.control_version ? 'locked' : 'open';
@@ -44,6 +46,7 @@ function view(row: Row, version: string | null, now: number): AssistantJob {
     until: row.ends_at.toISOString(),
     state,
     proposals: state === 'open' ? row.proposals : [],
+    ...(state === 'open' && row.reviewed_test && { reviewedTest: row.reviewed_test }),
   });
 }
 async function owner(tx: TransactionSql, userId: string) {
@@ -76,6 +79,7 @@ export class AssistantJobs {
   constructor(
     private readonly sql: Sql,
     private readonly enabled: boolean,
+    private readonly canStart = false,
   ) {}
   async list(userId: string) {
     if (!this.enabled) return { enabled: false, jobs: [] };
@@ -83,16 +87,47 @@ export class AssistantJobs {
       const version = await owner(tx, userId);
       const jobs = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} ORDER BY created_at DESC LIMIT 20`;
       const now = await clock(tx);
-      return { enabled: true, jobs: jobs.map((row) => view(row, version, now)) };
+      return { enabled: true, canStart: this.canStart, jobs: jobs.map((row) => view(row, version, now)) };
+    });
+  }
+  /** Re-read the current owner and immutable slots on every signing step. The connector cannot reach this method. */
+  async review(userId: string, id: string): Promise<AssistantReview | null> {
+    if (!this.enabled || !this.canStart) return null;
+    return this.sql.begin(async (tx) => {
+      const version = await owner(tx, userId);
+      const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${id}`;
+      if (!row || !version) return null;
+      const now = await clock(tx);
+      const job = view(row, version, now);
+      const idea = job.proposals.find((p) => p.tool === 'test');
+      const limits = job.proposals.find((p) => p.tool === 'prepare_run');
+      if (!job.reviewedTest || !idea || !limits || Date.parse(limits.until) <= now) return null;
+      return { testId: job.reviewedTest, idea, limits };
     });
   }
   async decide(userId: string, input: AssistantDecision): Promise<AssistantReply> {
     if (!this.enabled && input.action === 'pair') return unavailable;
     return this.sql.begin(async (tx): Promise<AssistantReply> => {
       const version = await owner(tx, userId);
+      if (input.action === 'review_run') {
+        if (!this.enabled || !this.canStart || !version) return unavailable;
+        const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${input.id} FOR UPDATE`;
+        if (!row) return unavailable;
+        const now = await clock(tx);
+        const job = view(row, version, now);
+        const { idea, limits, testId } = input.review;
+        if (job.state !== 'open' || Date.parse(limits.until) <= now) return unavailable;
+        if (
+          (job.reviewedTest && job.reviewedTest !== testId) ||
+          ![idea, limits].every((slot) => job.proposals.some((old) => JSON.stringify(old) === JSON.stringify(slot)))
+        )
+          return { ok: false, reason: 'changed' };
+        await tx`UPDATE assistant_jobs SET reviewed_test=${testId} WHERE id=${input.id}`;
+        return { ok: true, job: { ...job, reviewedTest: testId } };
+      }
       if (input.action !== 'pair') {
         const id = input.action === 'end' ? input.id : null;
-        await tx`UPDATE assistant_jobs SET ended_at=clock_timestamp(),proposals='[]'::jsonb
+        await tx`UPDATE assistant_jobs SET ended_at=clock_timestamp(),proposals='[]'::jsonb,reviewed_test=NULL
           WHERE user_id=${userId} AND (${id}::uuid IS NULL OR id=${id}) AND ended_at IS NULL`;
         return { ok: true, job: null };
       }
