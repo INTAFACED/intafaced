@@ -1,11 +1,11 @@
-const m = globalThis.m; await m.bringToFront();
-await m.goto('https://app.local-test.invalid/pay/SaOMUHUoL9Dgbt1h'); await m.waitForTimeout(10000);
-const a = await m.locator('body').innerText();
-await page.bringToFront();
-const bars = await page.locator('.gr-month i').count(), lit = await page.locator('.gr-month i:not(.none)').count();
-await page.locator('.gr-month i.none').nth(3).hover(); await page.waitForTimeout(400);
-const empty = await page.locator('.gr-month p').innerText();
-await page.locator('.gr-month i:not(.none)').first().hover(); await page.waitForTimeout(400);
-const full = await page.locator('.gr-month p').innerText();
-await t.snap('gp-after-hover');
-return { member: a.slice(a.indexOf('Network fee'), a.indexOf('What happens')), bars, lit, empty, full };
+await t.go('/my/get-paid').catch(()=>null); await page.waitForTimeout(3000);
+await page.locator('.gr-way', { hasText: 'See it with an example' }).click(); await page.waitForTimeout(9000);
+const ex = { url: page.url(), text: (await page.locator('.gr').first().innerText()).slice(0,500) };
+await page.getByRole('button', { name: '← Get paid' }).click(); await page.waitForTimeout(8000);
+const home = (await page.locator('.gr').first().innerText());
+await t.snap('gp-example');
+await page.locator('.gr-way', { hasText: 'Take a payment' }).click(); await page.waitForTimeout(4000);
+const till = { url: page.url(), text: (await page.locator('body').innerText()).slice(0,500) };
+const ph = await home2();
+return { ex, home: home.slice(0,900), till };
+async function home2(){ return null; }
