@@ -1,4 +1,7 @@
-await page.getByText('Freeze everything').first().click(); await page.waitForTimeout(2500);
-await t.snap('freeze-ask');
-const x = await page.locator('body').innerText(); const i=x.indexOf('Freeze');
-return x.slice(Math.max(0,i-300), i+900) + '\n---\n' + (await page.locator('button:visible').allInnerTexts()).filter(s=>/freeze|cancel|yes|not|hold/i.test(s)).join(' | ');
+globalThis.fres=[];
+page.on('response', async r => { if (/freeze/i.test(r.url())) { let b=''; try{b=await r.text()}catch{} globalThis.fres.push(new URL(r.url()).pathname.split('/').pop()+' '+r.status()+' '+b.replace(/"[A-Za-z0-9_\-\.]{40,}"/g,'"…"').slice(0,150)); } });
+const h = page.getByRole('button',{name:'Hold to freeze'});
+await h.scrollIntoViewIfNeeded(); const bb = await h.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
+await page.waitForTimeout(6000);
+await t.snap('frozen');
+return JSON.stringify(globalThis.fres)+'\nurl '+new URL(page.url()).pathname+'\n'+(await page.locator('body').innerText()).slice(0,1200)+'\n---\n'+(await page.locator('button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,400);
