@@ -28,8 +28,12 @@ export class FreezeLinkError extends Error {
 
 export type SelfFreezeRow = { id: string; reason: 'compromise' | 'temporary' | 'personal'; since: Date; changed: boolean };
 
-export async function endAllAccess(tx: Queryable, userId: string): Promise<{ sessions: number; keys: number }> {
-  return endAccess(tx, userId, { kind: 'freeze' });
+export async function endAllAccess(
+  tx: Queryable,
+  userId: string,
+  more: { opens?: true } = {},
+): Promise<{ sessions: number; keys: number }> {
+  return endAccess(tx, userId, { kind: 'freeze', ...more });
 }
 
 export async function compromiseFreezeHolds(tx: Queryable, userId: string): Promise<boolean> {

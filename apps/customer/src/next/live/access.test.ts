@@ -26,7 +26,7 @@ function stand(
   /** So many times our service gives no answer when it is asked what the wallet is to sign for trading. */
   silent = 0,
   /** What our service says about a freeze, and whether the exchange takes a close from the wallet itself. */
-  freeze: { frozen?: () => boolean | null; ownerSignsCloses?: boolean; startSays?: string } = {},
+  freeze: { frozen?: (ask: boolean | 'anew') => boolean | null; ownerSignsCloses?: boolean; startSays?: string } = {},
 ) {
   const asked: string[] = [];
   const ended: unknown[] = [];
@@ -120,7 +120,7 @@ function stand(
   const person = {
     userId: () => user,
     api: () => api,
-    ...(freeze.frozen ? { frozen: async () => freeze.frozen!() } : {}),
+    ...(freeze.frozen ? { frozen: async (ask: boolean | 'anew') => freeze.frozen!(ask) } : {}),
     watch(change: () => void) {
       watchers.add(change);
       return () => void watchers.delete(change);
@@ -563,21 +563,39 @@ describe('a close goes with the wallet’s own signature', () => {
     const access = await ready({ frozen: () => frozen });
     expect(await access.closesByWallet(true)).toBe(does);
     expect(access.acting().session()?.closesByWallet ?? false).toBe(does);
+    expect(access.acting().session()?.freezeUnread ?? false).toBe(frozen === null);
     expect(access.acting().session()?.live).toBeNull();
   });
   it('never with a key at hand and an account that nobody calls frozen, nor on an exchange that takes no such order', async () => {
     expect(await (await ready({ frozen: () => null })).closesByWallet(false)).toBe(false);
     expect(await (await ready({ frozen: () => true, ownerSignsCloses: false })).closesByWallet(true)).toBe(false);
   });
-  it('once a trading key was refused for the freeze, whatever was read about it before, and not for the next person', async () => {
-    const one = stand({}, [], undefined, undefined, 0, { frozen: () => false, startSays: 'trade.account_frozen_self' });
+  it('once a trading key was refused for the freeze, whatever was read about it before, until our service says it is open, and not for the next person', async () => {
+    let anew: boolean | null = true;
+    const frozen = (ask: boolean | 'anew') => (ask === 'anew' ? anew : false);
+    const freeze = { frozen, startSays: 'trade.account_frozen_self' };
+    const one = stand({}, [], undefined, undefined, 0, freeze);
     const look = one.access.look();
     await vi.waitFor(() => expect(one.waiting).toHaveLength(1), QUICK);
     one.waiting[0]!.answer(false);
     await inTime(look);
     expect([await one.access.closesByWallet(true), await one.access.frozenNow()]).toEqual([false, false]);
     expect(await inTime(one.access.allow('trading'))).toMatchObject({ refused: 'trade.account_frozen_self' });
+    for (const says of [true, null]) {
+      anew = says;
+      expect([await one.access.closesByWallet(true), await one.access.frozenNow()]).toEqual([true, true]);
+    }
+    // An unrelated no in between says nothing about the freeze.
+    freeze.startSays = 'TEST.busy';
+    expect(await inTime(one.access.allow('trading'))).toMatchObject({ refused: 'TEST.busy' });
     expect([await one.access.closesByWallet(true), await one.access.frozenNow()]).toEqual([true, true]);
+    freeze.startSays = 'trade.account_frozen_self';
+    // Opened again, on whichever device: a new trade is asked for as ever, without the page being loaded anew.
+    anew = false;
+    expect([await one.access.closesByWallet(true), await one.access.frozenNow()]).toEqual([false, false]);
+    expect(await inTime(one.access.allow('trading'))).toMatchObject({ refused: 'trade.account_frozen_self' });
+    anew = true;
+    expect(await one.access.closesByWallet(true)).toBe(true);
     const stop = one.access.start();
     one.signedIn(false);
     expect(one.access.acting().session()?.closesByWallet).toBeUndefined();

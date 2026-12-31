@@ -148,14 +148,7 @@ impl Bank {
             ("payees", payees),
             ("invoices", invoices),
             ("orders", orders::list(d, user)?),
-            (
-                "receiving",
-                if online {
-                    incoming::view(d, user)?
-                } else {
-                    Json::Null
-                },
-            ),
+            ("receiving", incoming::view(d, user)?),
             ("monthlyBills", Json::Bool(online && d.monthly_bills)),
         ]))
     }
@@ -227,11 +220,6 @@ impl Bank {
             .filter(|p| p.kid.is_none() && p.sub_account.is_none() && !p.sid.is_empty())
             .ok_or_else(unavailable)?;
         let user = p.user_id.as_str();
-        if ctx.call.path == "bankPay.cancel"
-            && let Some(answer) = monthly::cancel(d, user, ctx)
-        {
-            return answer;
-        }
         if d.t.custody.bank_for(user).is_none() {
             if let Some(answer) = offline(d, ctx) {
                 return answer;
@@ -260,7 +248,8 @@ impl Bank {
             }
             "bankPay.cancel" => {
                 super::dated::may_cancel(d, user)?;
-                orders::cancel(self, d, user, v("id"))
+                monthly::cancel(Some(self), d, user, ctx)
+                    .unwrap_or_else(|| orders::cancel(Some(self), d, user, v("id")))
             }
             _ => Err(invalid()),
         }
@@ -528,14 +517,20 @@ pub(crate) fn offline(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusa
         .user_id
         .as_str();
     if ctx.call.path == "bankPay.cancel" {
-        return monthly::cancel(d, user, ctx);
+        if d.t.custody.bank_for(user).is_none() {
+            return Some(Err(unavailable()));
+        }
+        if let Err(e) = super::dated::may_cancel(d, user) {
+            return Some(Err(e));
+        }
+        return monthly::cancel(None, d, user, ctx);
     }
     if !matches!(ctx.call.path, "bankPay.home" | "bankPay.orders") {
         return None;
     }
     match with(d.store(), |c| {
         c.query_opt(
-            "SELECT 1 FROM bank.bank_plans WHERE user_id=$1 AND monthly_zone IS NOT NULL LIMIT 1",
+            "SELECT 1 FROM bank.bank_plans WHERE user_id=$1 AND monthly_zone IS NOT NULL UNION ALL SELECT 1 FROM bank.receiving_accounts WHERE user_id=$1 LIMIT 1",
             &[&user],
         )
         .map_err(|e| pg(&e))

@@ -90,7 +90,10 @@ function FromDiscord(): JSX.Element {
 
 function ByLink(): JSX.Element {
   const p = usePayPage(codeOf(location.pathname)),
-    { page, nothing, unread, bought } = p.now,
+    { page: its, nothing, unread, bought } = p.now,
+    // What somebody bought says itself how much of it is free.
+    page =
+      its !== null && bought !== null && !['over', 'to_sign'].includes(bought.state) ? { ...its, freeDays: bought.freeDays ?? 0 } : its,
     [chat, open] = useState<string | null>(null),
     [picked, pick] = useState(AT_FIRST),
     months = page?.kind === 'member' ? Math.min(picked, page.months) : 1,
@@ -114,8 +117,8 @@ function ByLink(): JSX.Element {
     waited.current = waits;
   }, [waits]);
   useEffect(() => {
-    if (page) document.title = `${page.title}, ${sum(page.amount)}${page.every ? ` ${PER[page.every]}` : ''}`;
-  }, [page]);
+    if (its) document.title = `${its.title}, ${sum(its.amount)}${its.every ? ` ${PER[its.every]}` : ''}`;
+  }, [its]);
   return (
     <Pool calm={0.8}>
       <div ref={top} className="glass surfaceControls gp-page" data-rolls="">
@@ -426,7 +429,9 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
       : bought.state === 'door'
         ? 'One step left'
         : bought.state === 'short'
-          ? 'This one isn’t paid'
+          ? asks === 'cheaper'
+            ? 'It costs less now'
+            : 'This one isn’t paid'
           : bought.state === 'ends'
             ? 'Stopped'
             : bought.state === 'paused'
@@ -463,7 +468,14 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
           Use another {CHAT[seat.chat]} account
         </button>
       ) : null}
-      {asks === 'cheaper' ? (
+      {asks === 'skipped' ? (
+        <Ask
+          words="Pay it now to stay in."
+          does={`Pay ${sum(bought.amount)} now`}
+          off={doing !== null || payer === null}
+          press={() => void p.renew(1)}
+        />
+      ) : asks === 'cheaper' ? (
         <Ask
           words={`It costs less now: ${sum(bought.amount)}. Sign the lower price for what you signed before, and the higher one is never taken. Nothing is added.`}
           does="Sign the lower price"
@@ -480,7 +492,7 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
       ) : asks === 'stop' ? (
         <Ask words="You left the group, so nothing new is charged." does="Stay a member" off={doing !== null} press={() => void p.stay()} />
       ) : null}
-      {payer === null && (asks === 'cheaper' || asks === 'again' || loose) ? (
+      {payer === null && (asks === 'skipped' || asks === 'cheaper' || asks === 'again' || loose) ? (
         <div className="gp-wallets">
           {wallets.map((w) => (
             <button key={w.info.uuid} type="button" className="press quiet" disabled={doing !== null} onClick={() => void p.choose(w)}>

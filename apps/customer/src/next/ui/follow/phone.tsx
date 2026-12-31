@@ -32,7 +32,7 @@ import { Begin, Offer, Runs } from './copy.tsx';
 import { useCopy } from './copy-state.ts';
 import { COPY_TITLE } from './copy-words.ts';
 import { useFollow } from './state.ts';
-import { AHEAD, DRAWN, factsOf, slowerWords } from './words.ts';
+import { AHEAD, DRAWN, ELSEWHERE, factsOf, slowerWords } from './words.ts';
 import './follow.css';
 
 export interface FollowPhoneProps {
@@ -86,7 +86,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
       <Way back={back} />
       <Pane className="fo-top">
         <Ask follow={f} phone />
-        <NoAddress follow={f} picks toDrawn={drawn ? () => list.current?.scrollIntoView({ block: 'start' }) : undefined} />
+        <NoAddress follow={f} picks drawn={drawn} toAll={() => list.current?.scrollIntoView?.({ block: 'start' })} />
       </Pane>
       <Pane className="fo-hero">
         {now ? <Whose follow={f} look={now} /> : null}
@@ -146,6 +146,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
         <div ref={list}>
           <Part name={DRAWN}>
             <Drawn follow={f} of={drawn} />
+            <p className="words">{ELSEWHERE}</p>
           </Part>
         </div>
       ) : null}

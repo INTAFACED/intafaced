@@ -6,9 +6,10 @@ import { coverOf } from '../../../base/cover.ts';
 import { round, sub } from '../../../base/dec.ts';
 import { NOT_YET, still } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
-import type { Dec, Plug } from '../../../plug.ts';
+import type { Account, Dec, Known, Plug, Position } from '../../../plug.ts';
 import type { AloneAsk, AlonePart, AloneResult, AloneRun, AloneStep } from '../../../plug/alone.ts';
 import type { LabTest } from '../../../plug/lab.ts';
+import type { FromTrading } from '../../../plug/spend.ts';
 import { useKept } from '../../columns/kept.ts';
 import { baseOf, known } from '../../columns/trail.ts';
 import { whyOf } from '../parts.tsx';
@@ -56,6 +57,24 @@ const broughtBack = (a: Awaited<ReturnType<AlonePart['bringBack']>>): { words: s
 /** The last ask, from Search or from a message, that was answered. This file often loads because of the first one, so it starts before any: that one still opens its page. */
 let came: ReturnType<typeof aloneAsked.last> = null;
 
+/** What can go to an idea now, and why that is less than a new trade could use. The form in the Lab and the yes in Your AI say the same. */
+export function leavesOf(
+  plug: Plug,
+  account: Account | null,
+  open: readonly Position[] | null,
+  told: Known<FromTrading | null>,
+): Pick<Room, 'leaves' | 'held'> {
+  const leaves = account && !account.unread?.includes('withdrawable') ? account.withdrawable : null;
+  return {
+    leaves,
+    held: heldWords(leaves, {
+      free: account?.free ?? null,
+      open: open?.length ?? 0,
+      bare: (open ?? []).filter((one) => coverOf(one).is === 'none').map(({ market, side }) => ({ name: baseOf(plug, market), side })),
+      told,
+    }),
+  };
+}
 export function useAlone(plug: Plug) {
   const part = plug.alone,
     may = useLive(part?.may ?? NOT_YET),
@@ -154,18 +173,11 @@ export function useAlone(plug: Plug) {
   };
   const room = (coin: string): Room => {
     const m = markets?.find((one) => one.id === `${coin}-PERP`),
-      m0 = known(may),
-      leaves = account && !account.unread?.includes('withdrawable') ? account.withdrawable : null;
+      m0 = known(may);
     return {
       mostEach: m0?.mostEach ?? null,
       least: m && !m.unread?.includes('minValue') ? m.minValue : null,
-      leaves,
-      held: heldWords(leaves, {
-        free: account?.free ?? null,
-        open: open?.length ?? 0,
-        bare: (open ?? []).filter((one) => coverOf(one).is === 'none').map(({ market, side }) => ({ name: baseOf(plug, market), side })),
-        told,
-      }),
+      ...leavesOf(plug, account, open, told),
       lies,
       times: m && !m.unread?.includes('maxLeverage') ? m.maxLeverage : null,
     };

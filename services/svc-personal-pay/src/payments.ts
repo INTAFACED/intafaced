@@ -11,7 +11,7 @@ import { signedBy } from './network.js';
 import { askee, nameChanged, otherPerson, payee, remember, walletOf, type Row, type Who } from './people.js';
 import { onePersonAtATime, seenNow, withMoney } from './purse.js';
 import { isHeld, isStill, paymentId, paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
-import { billOf, DAY_MS, MOST_REMINDERS, nextReminder, paymentOf, type BillRow } from './views.js';
+import { billOf, DAY_MS, MOST_REMINDERS, nextReminder, paymentOf, readBy, type BillRow } from './views.js';
 
 export type Wallet = Row & { readonly wallet: Address };
 /** A payment that is made now is over after an hour: nobody is surprised by one from yesterday. */
@@ -109,7 +109,8 @@ async function iPay(app: App, who: Who, id: string): Promise<PaymentView> {
   if (row.from_user !== who.id || (row.repeat_id !== null && row.held_at === null)) throw notFound();
   return row;
 }
-const answer = async (app: App, who: Who, id: string): Promise<Payment> => paymentOf(app, await mine(app, who, id), { me: who.id });
+const seen = (app: App, who: Who, row: PaymentView): Promise<Payment> => readBy(app, who.id, (reader) => paymentOf(app, row, reader));
+export const answer = async (app: App, who: Who, id: string): Promise<Payment> => seen(app, who, await mine(app, who, id));
 
 type Words = { payment: Payment; paidTo: Address; toSign: ToSign[] };
 export async function createSend(
@@ -156,7 +157,7 @@ export async function wordsFor(
   { id, again = false, saw, savingsFirst }: { id: string; again?: boolean; saw?: string | undefined; savingsFirst?: boolean | undefined },
 ): Promise<Words> {
   const row = await fromTheirWallet(app, who, await iPay(app, who, id));
-  const [payment, paidTo] = [paymentOf(app, row, { me: who.id }), row.to_wallet];
+  const [payment, paidTo] = [await seen(app, who, row), row.to_wallet];
   // Made before, and signed or over by now: the answer to the same call again is what became of it.
   if (row.is_signed || (again && row.outcome !== null)) return { payment, paidTo, toSign: [] };
   open(app, row);

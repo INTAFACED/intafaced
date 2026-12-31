@@ -26,6 +26,7 @@ const NAMES: Record<Paid['kind'], string> = {
   refund: 'Money you give back',
   saving: 'Into your savings',
   signed: 'Signed by your wallet',
+  sent: 'Sent from your wallet',
 };
 export const nameOf = (one: Paid): string => one.title || NAMES[one.kind];
 
@@ -184,13 +185,17 @@ function Another({ ward, engine }: { ward: Ward; engine: LimitsPart }): JSX.Elem
 }
 
 const WHERE = (one: Paid, now: Time): string =>
-  one.state === 'later' && one.from !== null
-    ? `Can’t go before ${said(one.from, now)}`
-    : one.until !== undefined
-      ? `Can go until ${said(one.until, now)}`
-      : 'On its way';
+  one.kind === 'sent'
+    ? 'Not seen on the network yet'
+    : one.state === 'later' && one.from !== null
+      ? `Can’t go before ${said(one.from, now)}`
+      : one.until !== undefined
+        ? `Can go until ${said(one.until, now)}`
+        : 'On its way';
+/** Nobody but the wallet knows what it is for, so its name is what the wallet did. */
+const isBare = ({ kind }: Paid): boolean => kind === 'signed' || kind === 'sent';
 /** The name of a payment is who gets it, unless it has one of its own. */
-const besideOf = (one: Paid): boolean => one.payee !== null && (one.title !== '' || one.kind === 'signed');
+const besideOf = (one: Paid): boolean => one.payee !== null && (one.title !== '' || isBare(one));
 export function Open({ engine, head }: LimitsNow): JSX.Element {
   const now = useLive(engine.open),
     at = Date.now();
@@ -202,12 +207,12 @@ export function Open({ engine, head }: LimitsNow): JSX.Element {
           <ul className="lm-open">
             {now.value.map((one) => (
               <li key={one.id}>
-                <Letter of={one.kind === 'signed' ? nameOf(one) : (one.payee ?? nameOf(one))} />
+                <Letter of={isBare(one) ? nameOf(one) : (one.payee ?? nameOf(one))} />
                 <span>
                   <b>{nameOf(one)}</b>
                   <small>
                     {besideOf(one) ? `${one.payee}, ` : ''}
-                    {besideOf(one) ? WHERE(one, at).replace(/^C/, 'c').replace(/^O/, 'o') : WHERE(one, at)}
+                    {besideOf(one) ? WHERE(one, at).replace(/^C/, 'c').replace(/^O/, 'o').replace(/^N/, 'n') : WHERE(one, at)}
                   </small>
                 </span>
                 <em>{cash(one.amount)}</em>
@@ -235,12 +240,12 @@ export function Off({ engine, head }: LimitsNow): JSX.Element | null {
       {head(offSince === null ? 'Stop new payments' : 'New payments are stopped')}
       <p className="rk-note">
         {offSince === null
-          ? 'Nobody can send money from your wallet in this app, not even you, until you turn it back on. What you signed before still goes.'
-          : `Since ${said(offSince, Date.now())}. Nobody can send money from your wallet in this app. What you signed before still goes.`}
+          ? 'Nobody can send or swap money from your wallet in this app, not even you, until you turn it back on. What you signed before still goes.'
+          : `Since ${said(offSince, Date.now())}. Nobody can send or swap money from your wallet in this app. What you signed before still goes.`}
       </p>
       <p className="rk-note">
-        Nor can they send any from trading. Your card goes on, and so does trading itself: freezing your account stops them too. A wallet
-        you brought yourself can still pay a seller.
+        Nor can they send any from trading, move any into Spending or take the key of your wallet. Your card goes on with what is in
+        Spending, and so does trading itself: freezing your account stops them too. A wallet you brought yourself can still pay a seller.
       </p>
       <button
         type="button"

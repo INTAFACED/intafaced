@@ -7,7 +7,7 @@ import { Line, Title } from '../phone/home.tsx';
 import { Pane } from '../phone/pool.tsx';
 import { useAsksMe, usePay } from './here.ts';
 import { hasPaid, letterOf, moneyOf, needsMe, needsWords, saysOf, STATE } from './words.ts';
-import './pay.css';
+import './lines.css';
 
 export const Face = ({ of, state }: { of: Pick<Payee, 'handle'> | null; state?: 'good' | undefined }): JSX.Element => (
   <span className={`pay-face${state ? ` ${state}` : ''}`} aria-hidden>

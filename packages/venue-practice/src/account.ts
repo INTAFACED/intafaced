@@ -181,6 +181,8 @@ export const settingOf = (s: AccountState, m: PracticeMarket): { x: number; mode
 
 /** What futures have made on this account, with everything the open ones would bring now. */
 export const madeOf = (s: AccountState, equity: Amount): Amount => sub(sub(equity, s.granted), s.putIn);
+/** What of it is theirs: borrowed dollars stand behind trades like any other, and are owed. */
+export const ownOf = (s: AccountState, equity: Amount): Amount => sub(equity, s.loan?.owed ?? ZERO);
 
 export const isWaiting = (o: PlacedOrder): boolean => o.order.trigger?.state === 'waiting';
 

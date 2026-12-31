@@ -468,6 +468,9 @@ export const explained = derive((get): boolean | 'loading' => {
   return driftNow(cameIn(lists.value.moved), seen.value.holdings, held.value, all.value, worth) !== null;
 });
 const reached = kept(({ moved, passages }: Pick<Listed, 'moved' | 'passages'>) => cameBefore(moved, passages));
+/** What is borrowed on their coins, below zero. */
+const owedIn = (places: Have['places']): Scaled =>
+  sumOf(places.flatMap((one) => one.stuck.flatMap(({ why, amount }) => (why === 'loan' ? [dec(amount) ?? ZERO] : []))));
 function groundNow(key: string, firstOnly: boolean) {
   const [range, asked] = key.split(' ') as [Range, Of];
   /** `one`: the account's own worth counts all its dollars. */
@@ -500,7 +503,9 @@ function groundNow(key: string, firstOnly: boolean) {
       (one) => one.where !== null && one.amount === null && !one.id.startsWith('leaves-') && !stands?.without.includes(one.id),
     );
     const unread = hidden.map((one) => `${one.words}, so it isn’t counted here.`);
-    const equity = dec(account.worthNow(now.value));
+    // The exchange counts borrowed dollars into its worth, for they stand behind trades. Theirs is what is left without them.
+    const [gross, owes] = [dec(account.worthNow(now.value)), owedIn(seen.value.places)];
+    const equity = gross === null ? null : add(gross, owes);
     if (
       equity === null ||
       (!atExchange(of) && everything === null) ||

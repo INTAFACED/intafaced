@@ -1,3 +1,4 @@
+import type { Change } from './changed.js';
 import type { Dice, Usdc, World } from '@intafaced/pretend-chain';
 import type { Book, Deal } from './book.js';
 import type { Front } from './front.js';
@@ -31,6 +32,8 @@ export interface Act {
 export interface Part {
   readonly front: Pick<Front<never>, 'faults' | 'late' | 'calls' | 'arrive'>;
   readonly acts: readonly Act[];
+  /** People pay nothing by it themselves on this day: the other parts do. */
+  readonly isQuiet?: boolean;
   /** Once, as soon as it runs. */
   begins(): Promise<void>;
   /** After each step: some of what it says is read, and held against the book. */
@@ -56,13 +59,12 @@ export interface PartKind {
   readonly service: string;
   /** Services that it asks, if they are part of the day. They begin before it. */
   readonly asks?: readonly string[];
-  /**
-   * It refuses a network that is ahead of the clock on the wall. In a story months go by within seconds, so the network of its days begins so many seconds
-   * before today, and stays behind. The service itself is played as it is built.
-   */
-  readonly begins?: (dice: Dice) => number;
   /** Money goes back by it too, and a round in which none did says nothing. */
   readonly givesBack?: boolean;
+  /**
+   * One line of the built service that is shut outside of our own practice network, and that a day has to have open. Everything else is played as it is built.
+   */
+  readonly opens?: Change & { readonly name: string };
   /** What this service is started with. `node`: where it finds the network. */
   settings(town: Town, node: string): Readonly<Record<string, string>>;
   open(town: Town, stations: readonly Station[]): Part;

@@ -37,7 +37,22 @@ import type { Standing } from './orders/engine';
 import type { Risked } from './risk/margin';
 import { byOrder } from './orders/record';
 import { feeOfFill } from './rest/fees';
-import { answered, api, asking, firstStep, listing, me, owner, probably, read, signIn, userId, venue, venueStatus } from './services';
+import {
+  answered,
+  api,
+  asking,
+  endedByFreeze,
+  firstStep,
+  listing,
+  me,
+  owner,
+  probably,
+  read,
+  signIn,
+  userId,
+  venue,
+  venueStatus,
+} from './services';
 import { all, derive, has, live, LOADING, map, perKey, perObject, type Answer, type Get } from './store';
 import { dollarFee } from './trades-of';
 
@@ -204,7 +219,7 @@ export const who = live<Who>(
     if (!session) {
       if (get(asking)) return LOADING;
       if (restoreFailed) return { missing: 'unread', why: 'We could not check whether you are signed in.' };
-      return { value: { as: 'visitor', name: null, blocked: 'Sign in to trade.' }, at };
+      return { value: { as: 'visitor', name: null, blocked: 'Sign in to trade.', ...(get(endedByFreeze) ? { ended: 'freeze' } : {}) }, at };
     }
     const own = get(me);
     const { up, closed } = get(venueStatus);

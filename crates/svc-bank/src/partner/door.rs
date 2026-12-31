@@ -22,7 +22,7 @@ const POTS: [&str; 2] = [BILL, TRANSFER];
 const DAY_MS: i64 = 86_400_000;
 
 /// The purchase that a card's move belongs to, by the name the move carries.
-fn purchase(key: &str) -> Option<&str> {
+pub(super) fn purchase(key: &str) -> Option<&str> {
     // A hold that ran out comes back as `TEST-card-partner:card.partner.hold:<id>:expired`.
     let key = key
         .strip_prefix("TEST-card-partner:")

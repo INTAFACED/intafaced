@@ -112,7 +112,7 @@ export type Door =
    */
   | { at: 'link'; for: 'prove email' | 'freeze' | 'new password' | 'get back in'; words: string; dead: string | null }
   /** Typing a name. `back` is where they were: they land there again. `said`: why they are here again, such as a step that ran out. */
-  | { at: 'name'; invite: Invite | null; back: string | null; said?: string; /** What is said is good news. */ good?: true }
+  | { at: 'name'; invite: Invite | null; back: string | null; said?: string; /** What is said is good news. */ good?: true; /** A freeze signed this device out. */ ended?: 'freeze' }
   /** The same words for a new and a known address: never say which it is. */
   | { at: 'code'; sentTo: string; againAt: Time; until: Time; tip?: string }
   | { at: 'password'; name: string }

@@ -5,8 +5,8 @@ import { PRACTICE_POOL_ABI } from '@intafaced/savings-pool';
 import { encodeFunctionData } from 'viem';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Judge, toldOf, type Told } from './support/judge.js';
-import { Line } from './support/line.js';
-import { SHOP, until, World } from './support/world.js';
+import { beginOf, Line, only } from './support/line.js';
+import { SHOP, until, usd, World } from './support/world.js';
 
 /** The judge of the stories is judged here: something is wrong that the page and the pool agree on, and it has to say so. */
 let w: World, judge: Judge, line: Line;
@@ -55,16 +55,31 @@ it('what goes in after they were told that it is off is no secret', async () => 
   expect(await says(told)).toEqual([]);
 });
 
+// Catches: a judge that looks away once the account is open again.
+it('what goes in or comes back by itself right after they opened their account is no secret', async () => {
+  const dee = await w.saver(500, '100');
+  const told = toldOf(dee);
+  told.quiet.push({ at: Date.now() - 60_000, to: Date.now() });
+  const said = await says(told);
+  expect(said).toHaveLength(1);
+  expect(said[0]).toMatch(/^something was sent in by itself \d+ ms after they opened the account again$/);
+  told.quiet.splice(0, 1, { at: Date.now() - 120_000, to: Date.now() - 60_000 });
+  expect(await says(told)).toEqual([]);
+});
+
 // Catches: "for your payment" about money that went out by itself before, to fill up what stays ready, and landed late under the number of the payment. Two
 // that were both sent for the payment are two.
 it('what went out by itself before they asked says so, also when it lands late', async () => {
   const cal = await w.saver(500, '100');
   const told = toldOf(cal);
   await w.chain.automine(false);
+  // What fills up their level can be sent as soon as the payment is promised. Held back until that is in a block, it never lands in the same one.
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'), ...only(cal, usd(80)));
   const paid = w.pay(cal, '80');
   await until('the payment to wait', () => w.chain.waiting(), { good: (count) => count > 0 });
   await w.chain.mine(1);
   expect(await paid).toBe(true);
+  stop.goOn();
   const sent = () => line.handed.filter((one) => one.way === 'out' && lowerHex(one.who) === lowerHex(cal.wallet.address));
   await until('what stays ready to be on its way', () => sent().length, { good: (count) => count === 1 });
   // A wrong time in the newest block: it is given up, and can still land.
@@ -73,14 +88,14 @@ it('what went out by itself before they asked says so, also when it lands late',
   line.ahead = 0n;
   const moves = new Set<string>();
   told.came.push({ moves, alone: true });
-  const first = await w.ok(cal, call.SAVINGS_FILL, { body: { id: randomUUID(), need: '150' } });
+  const first = await w.ok(cal, call.SAVINGS_FILL, { body: { id: randomUUID(), need: '100' } });
   moves.add(first.move?.id ?? '');
   await w.chain.automine(true);
   await w.chain.mine(1);
   await w.look(cal, 'it to land', (seen) =>
     seen.moves.some((move) => move.id === first.move?.id && move.transaction?.hash === sent()[0]?.tx),
   );
-  const second = await w.fill(cal, '150');
+  const second = await w.fill(cal, '300');
   expect(second.state).toBe('there');
   moves.add(second.move?.id ?? '');
   expect(moves.size).toBe(2);

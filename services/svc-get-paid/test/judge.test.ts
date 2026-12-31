@@ -72,6 +72,7 @@ function live(seed: number): readonly Taken[] {
       willing: true,
       wasSent: false,
       excused: false,
+      skipped: false,
       seen: null,
       outcome: null,
     })),
@@ -103,13 +104,23 @@ function live(seed: number): readonly Taken[] {
     if (!funded && waitsUntil !== null && w.has >= PRICE && w.now < waitsUntil && !w.stopAsked && w.offer !== 'ended' && chance(0.5)) {
       funded = true;
       const late = w.now - START;
-      w.payments = w.payments.map((p) => ({ ...p, covers: { from: p.covers!.from + late, until: p.covers!.until + late } }));
+      // The later ones move with it, as `rows.ts` reads them.
+      w.payments = w.payments.map((p, i) => {
+        const covers = { from: p.covers!.from + late, until: p.covers!.until + late };
+        return i === 0 ? { ...p, covers } : { ...p, covers, validAfter: covers.from - 1n, validBefore: covers.from + grace };
+      });
     }
     if (asks) {
       if (step === 0) w.payments = w.payments.map((p) => ({ ...p, asks: p.signed }));
       else if (chance(0.3)) w.payments = w.payments.map((p) => ({ ...p, asks: false }));
       else if (chance(0.05)) w.payments = w.payments.map((p) => (p.asks ? { ...p, asks: false, signed: false } : p));
     }
+    // Their account is frozen for a while, and whatever was due by then waits for a new yes. Some of them give it. Nothing goes from an empty address, so
+    // nothing of that is held back.
+    if (seed % 7 === 0 && (waitsUntil === null || funded) && chance(0.1))
+      w.payments = w.payments.map((p) =>
+        p.signed && !p.asks && p.validAfter < w.now && p.seen === null && p.outcome === null ? { ...p, skipped: true } : p,
+      );
     const it: Case = { ...w, kind: 'member', seatAt: null, freeUntil, waitsUntil: funded ? null : waitsUntil, grace, trust };
     const v = judge(it);
     if (it.waitsUntil !== null && !w.payments.some(landed)) {
@@ -140,12 +151,17 @@ function live(seed: number): readonly Taken[] {
       const says = `seed ${seed}, step ${step}, payment ${id}`;
       must(p.signed && !p.dead && !p.stopAsked && p.seen === null && p.outcome === null, says);
       must(p.validAfter < w.now && w.now < p.validBefore, says);
+      must(p.n === 1 || p.covers!.from <= w.now, `${says}: before the time it is for`);
       must(!p.asks, `${says}: nobody has agreed to it`);
       must(p.units <= w.units, `${says}: more than it costs`);
       must(v.mayBeIn && !v.dies.has(id) && !v.held.has(id), says);
       must(!group || (w.seat === 'in' && w.door === true && w.seatSeen), `${says}: charged outside`);
       must(!paid.some((c) => c.from < p.covers!.until && p.covers!.from < c.until), `${says}: the same month twice`);
     }
+    for (const p of w.payments)
+      if (p.skipped && p.seen === null && p.outcome === null)
+        must(!v.send.has(p.id) && !v.excuses.has(p.id), `seed ${seed}, payment ${p.id}: goes after a freeze`);
+    if (chance(0.3)) w.payments = w.payments.map((p) => (p.skipped && !p.dead && !v.dies.has(p.id) ? { ...p, skipped: false } : p));
     // While the network can't be seen, nothing is sent, nothing dies and nobody is judged.
     const blind = judge({ ...it, now: null });
     must(blind.send.size + blind.dies.size === 0 && !blind.mayBeIn && blind.state === 'unclear', `seed ${seed}: judged blind`);
@@ -195,6 +211,7 @@ const PAY: Paying = {
   willing: true,
   wasSent: false,
   excused: false,
+  skipped: false,
   seen: null,
   outcome: null,
 };
@@ -218,6 +235,20 @@ it('a payment that is dead is never sent again, however much money comes', () =>
   expect([...judge(CASE).send]).toEqual(['1']);
   const v = judge({ ...CASE, payments: [{ ...PAY, dead: true }] });
   expect([v.send.size, v.mayBeIn, v.state]).toEqual([0, false, 'over']);
+});
+// Catches: somebody who is in already and is told to open the chat, and who is out some days later without a word about the price.
+it('signed for more than it costs now, it waits for the lower price and not for the door', () => {
+  const free = { ...CASE, freeUntil: START + 86_400n, now: START + 86_460n };
+  const [due] = monthsFrom(START + 86_400n, 'week', { count: 1, first: false });
+  const pay = { ...PAY, covers: { from: due!.from, until: due!.until }, validAfter: due!.validAfter, validBefore: due!.validBefore };
+  const cheaper = { ...free, units: PRICE / 2n, payments: [pay] };
+  const v = judge(cheaper);
+  expect([v.state, v.held.get('1'), v.mayBeIn]).toEqual(['short', 'price', true]);
+  expect(judge({ ...cheaper, seat: 'none' }).state).toBe('short');
+  expect(judge({ ...cheaper, payments: [{ ...pay, units: PRICE / 2n }] }).state).toBe('going');
+  // Not in yet, and the chat that can't say whether they are.
+  expect(judge({ ...free, payments: [pay], seat: 'none' }).state).toBe('door');
+  expect(judge({ ...free, payments: [pay], seatSeen: false }).state).toBe('paused');
 });
 it.each(['once', 'member'] as const)(
   '%s: what had arrived before they said stop isn’t sent again once the network takes it back',

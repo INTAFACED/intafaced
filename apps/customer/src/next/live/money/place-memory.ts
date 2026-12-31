@@ -1,6 +1,6 @@
 /**
- * What this browser last knew of a place that not everybody has: its addresses, or its name. Somebody without one must not wait for its read, nor hear
- * that it failed; somebody who has one must. Null: it never knew. Empty: there was none.
+ * What this browser last knew of a place that not everybody has: its addresses, or its name. Null: it never knew. Empty: there was none. That is of before:
+ * since then money can have gone there from another device, so a total never takes it for an answer. It waits for the read, and names one that failed.
  */
 export interface PlaceMemory {
   last(user: string): readonly string[] | null;
@@ -10,6 +10,12 @@ export interface PlaceMemory {
   /** "There was none" isn't so any more, and nobody knows yet what is. Whoever opens the page then has to wait for its read, or hear that it failed. */
   maybe(user: string): void;
 }
+/** Beside a place that couldn't be read, for somebody who had none: it is most likely still so, and nobody can say it. */
+export const HAD_NONE = 'There was none when we last looked.';
+/** So long an answer that there is none stands while the read of now fails. After that it is one of before. */
+const NONE_STANDS_MS = 2 * 60_000;
+export const isPast = ({ at, late }: { readonly at: number; readonly late?: boolean }): boolean =>
+  late === true && at > 0 && Date.now() - at > NONE_STANDS_MS;
 export function createPlaceMemory(name: string): PlaceMemory {
   const known = new Map<string, readonly string[]>();
   const nameOf = (user: string): string => `if.next.${name}.${user}`;

@@ -114,6 +114,8 @@ const button = (at: HTMLElement, words: string) => [...at.querySelectorAll('butt
 
 beforeEach(() => {
   keepInvite(CODE, null);
+  // The page also keeps it in memory, for a browser that keeps nothing.
+  rememberBought(CODE, null);
   localStorage.clear();
   localStorage.setItem('if.getpaid.addresses', '[]');
   asked.length = 0;
@@ -247,8 +249,8 @@ test('when the answer to that is lost, whichever of the two keys holds opens it'
 });
 
 /** Three months for this wallet, ready to be signed. */
-async function toSign(wallet: string, inDays = 0) {
-  const now = Math.floor(Date.now() / 1000) + inDays * 86_400;
+async function toSign(wallet: string, inDays = 0, since = Date.now()) {
+  const now = Math.floor(since / 1000) + inDays * 86_400;
   const fields = { from: 'address', to: 'address', value: 'uint256', validAfter: 'uint256', validBefore: 'uint256', nonce: 'bytes32' };
   return Promise.all(
     [0, 1, 2].map(async (i) => {
@@ -377,6 +379,40 @@ test.each([
   expect(at.textContent).not.toContain('The moment you are in');
 });
 
+// Catches: somebody who reads "7 days free", had them before, and is charged at once by the same press.
+test('whoever had their free days here reads that the first payment goes now, before anything is signed', async () => {
+  const month = page({ every: 'month', freeDays: 7 });
+  const since = Date.now();
+  let signed = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, { method, body = '{}' }: { method: string; body?: string }) => {
+      const says = JSON.parse(body);
+      if (path.endsWith('/dollars')) return new Response(JSON.stringify({ has: '600' }));
+      if (path.endsWith('/sign')) signed++;
+      if (path.includes('/pages/') && method === 'GET') return new Response(JSON.stringify(month));
+      const all = await toSign(says.wallet ?? WALLET, 0, since);
+      const made = purchase({ id: says.id ?? ID, every: 'month', freeDays: 0, state: 'to_sign', payments: all.map((a) => a.pays) });
+      return new Response(
+        JSON.stringify(path.endsWith('/buys') ? { purchase: made, toSign: all.map((a) => a.sign) } : { ...made, state: 'on' }),
+      );
+    }),
+  );
+  history.replaceState(null, '', `/pay/${CODE}`);
+  const at = document.createElement('div');
+  document.body.append(at);
+  root = createRoot(at);
+  await act(async () => root?.render(<PayPage />));
+  await sees(() => expect(at.textContent).toContain('Free at first7 days'));
+  await press(at, 'Use a wallet made here, with $600 in it');
+  await sees(() => expect(button(at, 'Sign and join')).toBeDefined());
+  await press(at, 'Sign and join');
+  await sees(() => expect(at.textContent).toContain('You had your free days here already, so the first $50 goes now.'));
+  expect([signed, at.textContent?.includes('Free at first')]).toEqual([0, false]);
+  await press(at, 'Sign and join');
+  await sees(() => expect(signed).toBe(1));
+});
+
 // Catches: a wallet that signs a price, or a month, that the page never showed.
 test.each([
   ['the price rises at this moment', { amount: '80', cheaper: false, done: false }],
@@ -384,6 +420,7 @@ test.each([
   ['the lower price was signed by the press before', { amount: '50', cheaper: true, done: true }],
 ])('going on when %s signs nothing else than was shown', async (_, { amount, cheaper, done }) => {
   const sent: string[][] = [];
+  const since = Date.now();
   let [wallet, asked] = ['', false];
   const of = (all: Awaited<ReturnType<typeof toSign>>, more: Partial<Purchase>) =>
     purchase({
@@ -401,7 +438,7 @@ test.each([
         return new Response(JSON.stringify({ has: '600' }));
       }
       if (path.includes('/pages/')) return new Response(JSON.stringify(page({ every: 'month' })));
-      const all = await toSign(wallet || WALLET);
+      const all = await toSign(wallet || WALLET, 0, since);
       // The next one was signed at a higher price before, and the two after it by nobody.
       if (cheaper && all[0]) all[0].pays = payment({ ...all[0].pays, amount: '60', state: 'planned' });
       if (path.endsWith('/sign')) sent.push(says.signatures.map((s: { id: string }) => s.id));
@@ -651,6 +688,7 @@ test('in free days nothing has arrived yet, and the address stands there with th
   rememberBought(CODE, { id: ID, key: KEY });
   const free = purchase({
     every: 'month',
+    freeDays: 7,
     next: { at: '2027-01-07T05:00:00.000Z', amount: '50', soon: false },
     payments: [payment({ state: 'planned' })],
     address: there(address, { until: null }),

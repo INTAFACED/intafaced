@@ -106,7 +106,9 @@ function fromSavings(place: Place | undefined, pay: Known<PayNow>): Scaled | nul
   if (now?.off) return place && ZERO;
   if (now?.saved) return dec(now.saved);
   if (now?.saved === null) return place && null;
-  return place && (now && now.most !== null && place.read !== 'unknown' ? ZERO : null);
+  // What they had when they last answered isn't gone because nobody says it now.
+  const isUnsaid = place?.read === 'unknown' || (place?.read === 'old' && (dec(place.value) ?? ZERO) > ZERO);
+  return place && (now && now.most !== null && !isUnsaid ? ZERO : null);
 }
 
 /**
@@ -227,7 +229,15 @@ export function createSpend({
   const asked = (get: Get) => {
     const about = around(get);
     const own = about && reading(get, about);
-    return own ? { own, out: outOf(valueOf(get(ways)), withdrawable(get)), days: valueOf(get(worstDay)) } : undefined;
+    // A loan stands on the coins behind it and on nothing else: a forced sale takes those and never a dollar, so it holds none back here. What it is and
+    // that it goes on says "Can I walk away?".
+    return own
+      ? {
+          own: own.loans === null ? own : { ...own, loans: '0' },
+          out: outOf(valueOf(get(ways)), withdrawable(get)),
+          days: valueOf(get(worstDay)),
+        }
+      : undefined;
   };
   const trading = derive((get): Known<FromTrading | null> => {
     if (get(mine) === null) return NOBODY;

@@ -11,6 +11,7 @@ import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/ma
 import { ordinaryIn } from '../../base/command/everyday.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, priceWord, readsAsDollars, unclearDollars } from '../../base/command/numbers.ts';
 import { overTime, spreads } from '../../base/command/over-time.ts';
+import { isSale, ownSale, ownThing } from '../../base/command/own-sale.ts';
 import { ordinary } from '../../base/command/ordinary.ts';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
@@ -343,8 +344,17 @@ function payOf(plug: Plug, words: string): Opens | null {
  */
 export function formsOf(plug: Plug, words: string): readonly Opens[] {
   // "Tell me when ETH's RSI is below 30" is no alert at a price of 30, and "trail eth 2%" no stop at 2.
-  if ((spreads({ plug }) && overTime(inOurWords(words))) || asksWatch(words) || (trails(words) && known(plug.trails?.read()) === true))
+  const { calls, said } = marketsOf(plug),
+    own = ownSale(words, (w) => !!(calls.get(w) ?? said.get(w))?.length);
+  if (
+    ((spreads({ plug }) || own) && overTime(inOurWords(words))) ||
+    asksWatch(words) ||
+    (trails(words) && known(plug.trails?.read()) === true)
+  )
     return [];
+  // "Sell my long" is no coin, and a risk is no size of a sale: the line says what it can be.
+  if (/^(?:please )?(?:close|exit|get out of) (?:my |the )(?:longs?|shorts?)$/i.test(words.trim())) return [];
+  if ((ownThing(words) ?? { is: 'coin' }).is !== 'coin' || (isSale(words) && /\brisk\w*\b/i.test(words))) return [];
   // The line says that there are none. "Longs" is no market to look for.
   if (
     /^(?:close|exit) (?:all |every )?(?:of )?(?:my |the )?(?:longs|shorts)\b/i.test(words.trim()) &&
@@ -353,11 +363,9 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
     return [];
   if (unclearDollars(words)) return [];
   // "Buy 200 of bitcoin and sell if it falls 3%": the line carries where it ends or asks for it, and a form would leave that out.
-  if (LEAVES.test(words)) {
-    const { calls, said } = marketsOf(plug);
-    if (ordinary(words, (w) => calls.has(w) || said.has(w))) return [];
-  }
-  const all = formsIn(plug, words);
+  if (LEAVES.test(words) && ordinary(words, (w) => calls.has(w) || said.has(w))) return [];
+  // Who sells what is theirs is never offered more of a short.
+  const all = formsIn(plug, words).filter((f) => !own || f.deed !== 'short');
   // No form fills in one dollar for "1.000" where a thousand may be meant: the line itself asks which.
   return all.length && readsAsDollars(words, (line) => formsIn(plug, line).map(({ page }) => dollarsIn(page))) ? [] : all;
 }

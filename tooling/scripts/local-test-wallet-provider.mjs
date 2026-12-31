@@ -253,7 +253,7 @@ export function createTestWalletProvider({
       w,
       body.ticket,
       action === 'sign'
-        ? { is: 'message' }
+        ? { is: 'message', bytes: Buffer.byteLength(String(payload?.message ?? '')) }
         : action === 'signtyped'
           ? { is: 'typed', from: w.address, primaryType, types, domain, message }
           : { is: 'key' },

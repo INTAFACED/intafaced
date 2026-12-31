@@ -1,6 +1,6 @@
 /** What somebody does in this room, the same on the desktop and on the phone. Only a press reads, tests or opens anything. */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { labMarket, labRuns } from '../../base/lab-of.ts';
+import { labMarket, labRuns, labWords } from '../../base/lab-of.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { still } from '../../base/still.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -164,6 +164,25 @@ export function useLab(plug: Plug, lab: LabPart, door: () => void, leaves: () =>
       setDraft,
     );
   }
+  /** An idea they pressed in another room: it stands in the field like one of the lab's own, and theirs is one press away. Reading it tests nothing. */
+  const pressed = useSyncExternalStore(labWords.watch, labWords.read, labWords.read),
+    bring = useRef<(words: string) => void>(() => undefined),
+    /** The last one that came so: it isn't something they wrote. */ brought = useRef('');
+  useEffect(() => {
+    bring.current = (words) => {
+      const own = at || !text.trim() ? null : text === brought.current ? wrote : { text, settings, no };
+      brought.current = words;
+      stop.current?.abort();
+      fresh(words);
+      setWrote(own);
+      if (as === 'person') read(words, {});
+    };
+  });
+  useEffect(() => {
+    if (!pressed || as === undefined) return;
+    labWords.say('');
+    bring.current(pressed);
+  }, [pressed, as]);
   function sayYes(more: More = {}): void {
     if (!draft || busy) return;
     stop.current = new AbortController();

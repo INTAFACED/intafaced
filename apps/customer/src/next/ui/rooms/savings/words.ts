@@ -39,7 +39,14 @@ export function reach(now: SavingsNow): { readonly line: string; readonly warn: 
     case 'on_its_way':
       return { line: 'A part is on its way to your wallet.', warn: false };
     case 'must_sign':
-      return { line: `${can}, because your last yes has run out. Switch it on again and it moves by itself.`, warn: true };
+      return {
+        line: `${can}, because your last yes has run out. ${
+          now.state === 'stopping'
+            ? 'Switch it on once more, and then off: all of it comes back.'
+            : 'Switch it on again and it moves by itself.'
+        }`,
+        warn: true,
+      };
   }
 }
 const WAY: Readonly<Record<Move['way'], Readonly<Record<Move['because'], string>>>> = {

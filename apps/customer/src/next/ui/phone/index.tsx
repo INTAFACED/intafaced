@@ -21,7 +21,7 @@ import { buildNext, thinLine } from '../../base/free.ts';
 import { recordedAt, recordedOnPhone } from '../../base/recorded.ts';
 import { isOwn } from '../../places.ts';
 import type { MarketId, Plug } from '../../plug.ts';
-import { askChart } from '../columns/chart.tsx';
+import { askChart } from '../columns/ask-chart.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { later, useIntent, Waits } from '../columns/later.tsx';

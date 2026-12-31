@@ -2,7 +2,7 @@ import type { IncomingHttpHeaders } from 'node:http';
 import { EDGE_PRINCIPAL_HEADER, EDGE_SIGNATURE_HEADER } from '@intafaced/contracts/edge';
 import { IDENTITY_ME } from '@intafaced/contracts/identity-handles';
 import { PROTOCOL_EMBEDDED_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
-import { fieldOf, lowerHex, person, Refusal, signedInReader } from '@intafaced/feature-kit';
+import { fieldOf, lowerHex, person, Refusal, signedInReader, type Pause } from '@intafaced/feature-kit';
 import { BUYER_KEY_HEADER, buyerKeySchema } from '@intafaced/get-paid-contract';
 import type { Address } from 'viem';
 import type { z } from 'zod';
@@ -115,10 +115,27 @@ export const ownersOf = ({ wallets }: Pick<App, 'wallets'>, wallet: Address): Pr
   wallets.ownersOf(wallet).catch(() => {
     throw unseen();
   });
+/**
+ * What the wallet of an account pays for stands in that account, however it was signed: its owner sees it there, can stop it, and it counts among
+ * everything else that leaves the wallet.
+ */
+export async function inTheirAccount({ sql, promises }: Pick<App, 'sql' | 'promises'>, wallet: Address, [owner]: readonly string[]) {
+  if (owner === undefined) return;
+  const theirs = await sql<{ id: string }[]>`
+    UPDATE members m SET user_id = ${owner} WHERE m.wallet = ${wallet} AND m.user_id IS NULL
+      AND EXISTS (SELECT 1 FROM payments p WHERE p.member_id = m.id AND p.kind = 'pay' AND p.signature IS NOT NULL) RETURNING id`;
+  if (theirs.length === 0) return;
+  await sql`
+    UPDATE payments SET by_user = ${owner} WHERE member_id IN ${sql(theirs.map((m) => m.id))} AND kind = 'pay' AND by_user IS NULL
+      AND signature IS NOT NULL AND outcome IS NULL`;
+  promises?.tellSoon();
+}
 /** Whoever froze everything of theirs signs nothing new away, so nothing of it goes by itself once they have thawed it. */
 export async function notFrozen({ freeze }: Pick<App, 'freeze'>, accounts: readonly string[]): Promise<void> {
-  const frozen = await Promise.all(accounts.map((id) => freeze.frozen(id))).catch(() => {
+  const pauses = await Promise.all(accounts.map((id) => freeze.paused(id))).catch(() => {
     throw unseen();
   });
-  if (frozen.includes(true)) throw new Refusal('get_paid.frozen', 'Your account is frozen, so nothing was sent.');
+  if (pauses.some(({ now }) => now)) throw new Refusal('get_paid.frozen', 'Your account is frozen, so nothing was sent.');
 }
+/** What fell due in a freeze, or before one ended, never goes by itself afterwards: whoever got in may have signed it. */
+export const isOverdue = ({ now, changedAt }: Pause, due: Date): boolean => now || (changedAt !== null && changedAt >= due);

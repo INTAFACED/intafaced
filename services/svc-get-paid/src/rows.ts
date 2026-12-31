@@ -4,7 +4,7 @@ import type { App } from './app.js';
 import { nowOf, staleSeconds } from './app.js';
 import type { Db } from './db.js';
 import { judge, type Case, type Paying, type SeatIs, type Verdict } from './judge.js';
-import { addressWaits, LASTS } from './months.js';
+import { addressWaits, DAY, isForLater, LASTS } from './months.js';
 import type { Terms } from './network.js';
 
 export interface GroupRow {
@@ -92,6 +92,9 @@ export interface PaymentRow {
   readonly nonce: Hex;
   readonly request_hash: string;
   readonly signature: Hex | null;
+  readonly signed_at: Date | null;
+  /** It fell due in a freeze. What was signed is good at the token all the same, but nothing of it is sent before they have said yes to it again. */
+  readonly skipped_at: Date | null;
   readonly stop_signature: Hex | null;
   readonly stop_asked_at: Date | null;
   readonly dead_at: Date | null;
@@ -117,6 +120,8 @@ export interface PaymentRow {
   /** The question to svc-money that is open, and the one that had its yes. */
   readonly take_no: bigint | null;
   readonly promise_no: bigint | null;
+  /** The amount that the open question names. The price can have fallen since, and then it is asked for less once this one has its answer. */
+  readonly asked_units: string | null;
   readonly no_code: string | null;
   readonly created_at: Date;
 }
@@ -162,6 +167,13 @@ const OURS: ReadonlySet<string | null> = new Set([null, 'network', 'unasked']);
 /** It is certain that this money never moves. */
 export const isGone = (p: Pick<PaymentRow, 'outcome'>): boolean => p.outcome === 'stopped' || p.outcome === 'missed';
 
+/**
+ * From when on it is taken, a second before its first day. Where the money for the first month came late, the later ones move with it, while what was signed
+ * for them names the days of before: that one can be taken earlier, and never is.
+ */
+export const dueAfter = ({ covers_from, valid_after }: Pick<PaymentRow, 'covers_from' | 'valid_after'>): bigint =>
+  covers_from !== null && covers_from - 1n > valid_after ? covers_from - 1n : valid_after;
+
 export function payingOf(p: PaymentRow, backs: readonly PaymentRow[] = []): Paying {
   const back = backs.filter((b) => b.back_of === p.id && isIn(b)).reduce((sum, b) => sum + cameUnits(b), 0n);
   return {
@@ -173,7 +185,7 @@ export function payingOf(p: PaymentRow, backs: readonly PaymentRow[] = []): Payi
       p.covers_from === null || p.covers_until === null || (isIn(p) && back >= cameUnits(p))
         ? null
         : { from: p.covers_from, until: p.covers_until },
-    validAfter: p.valid_after,
+    validAfter: dueAfter(p),
     validBefore: p.valid_before,
     signed: isSaid(p),
     stopAsked: p.stop_asked_at !== null,
@@ -185,6 +197,7 @@ export function payingOf(p: PaymentRow, backs: readonly PaymentRow[] = []): Payi
     willing: OURS.has(p.problem),
     wasSent: p.was_sent,
     excused: p.excused_at !== null,
+    skipped: p.skipped_at !== null,
     seen: p.seen,
     outcome: p.outcome,
   };
@@ -226,7 +239,12 @@ export function caseOf(whole: Whole, now: bigint | null, heardIn = Infinity): Ca
     seatAt: member.seat_at,
     freeUntil: member.free_until,
     stopAsked: member.stop_asked_at !== null,
-    payments: payments.map((p) => payingOf(p, backs)),
+    payments: payments.map((p) => {
+      const paying = payingOf(p, backs);
+      // A later month is taken as long after its first day as any other, however long what was signed for it lasts.
+      const last = offer.kind === 'member' && p.n > 1 && p.covers_from !== null ? p.covers_from + grace : paying.validBefore;
+      return last < paying.validBefore ? { ...paying, validBefore: last } : paying;
+    }),
     waitsUntil: isUnfunded(whole) && payments[0] ? payments[0].valid_before - addressWaits(offer.every).more : null,
     grace,
     trust,
@@ -236,31 +254,45 @@ export function caseOf(whole: Whole, now: bigint | null, heardIn = Infinity): Ca
 /** Somebody looked at what to sign and signed nothing of it, so they have bought nothing. */
 export const isUnsigned = ({ payments }: Pick<Whole, 'payments'>): boolean =>
   payments.every((p) => !isSaid(p) && p.seen === null && p.outcome !== 'paid');
+/** Its first payment was made out for after free days. Its own dates say so. Whoever was brought had theirs with their leader. */
+export const isTrial = ({ member, offer, payments: [first] }: Pick<Whole, 'member' | 'offer' | 'payments'>): boolean =>
+  first !== undefined && offer.kind === 'member' && !member.brought && beginsLater(offer, first);
+/** By what was signed, because the days themselves move with money that comes late. */
+const beginsLater = (offer: OfferRow, { valid_after, valid_before }: PaymentRow): boolean =>
+  isForLater(offer.every ?? 'month', { covers_from: valid_after + 1n, valid_before });
 /** Nothing has become of it yet, and nobody has stopped it. */
 const isIdle = (p: PaymentRow): boolean => p.stop_asked_at === null && p.dead_at === null && p.outcome === null && p.seen === null;
 /**
  * What they read isn't there to be signed any more. Nobody signed anything of it, and its first payment can't be made now: whoever signs the later ones
  * would begin with one that is weeks away. Or it ran out before they signed the next months, and those would never let them in again. Either way they open
- * the link again and begin today.
+ * the link again and begin today. The same where its days have begun to run: free days begin with a yes, and a payment for a day to come is agreed to
+ * before that day.
  */
 export const isTooLate = (whole: Whole, now: bigint): boolean => {
   if (!isUnsigned(whole)) return judge(caseOf(whole, now)).state === 'over';
   const [first] = whole.payments;
-  return first !== undefined && (!isIdle(first) || first.valid_before <= now);
+  if (first === undefined) return false;
+  if (!isIdle(first) || first.valid_before <= now) return true;
+  if (first.covers_from === null || !beginsLater(whole.offer, first)) return false;
+  return now >= first.covers_from - (isTrial(whole) ? BigInt(whole.offer.free_days) * DAY : 0n);
 };
 /** Signed for more than it costs now. Also when it was tried already: it has one number, so whichever of the two the network takes, it takes no other. */
-const isDearer = (p: PaymentRow, price: bigint): boolean => isIdle(p) && p.signature !== null && BigInt(p.units) > price;
+export const isDearer = (p: PaymentRow, price: bigint): boolean => isIdle(p) && p.signature !== null && BigInt(p.units) > price;
+/** It fell due in a freeze, and they can still say that they want it. */
+export const isSkipped = (p: PaymentRow): boolean => isIdle(p) && p.skipped_at !== null;
 /** The last signed month is the next one, or has come. */
 export const isNearEnd = ({ offer, payments, member }: Whole, now: bigint): boolean =>
   offer.kind === 'member' &&
   offer.state !== 'ended' &&
   member.stop_asked_at === null &&
   payments.some(isSold) &&
-  payments.filter((p) => isIdle(p) && p.signature !== null && p.valid_after >= now).length <= 1;
+  payments.filter((p) => isIdle(p) && p.signature !== null && dueAfter(p) >= now).length <= 1;
 /** What there is to sign, each at what it costs now. Under the same number as before, so of a lower and a higher price only one can ever be taken. */
 export const toSignOf = (whole: Whole): PaymentRow[] => {
   const price = priceOf(whole);
-  return whole.payments.filter((p) => (isIdle(p) && !isSaid(p)) || isDearer(p, price)).map((p) => ({ ...p, units: price.toString() }));
+  return whole.payments
+    .filter((p) => (isIdle(p) && !isSaid(p)) || isSkipped(p) || isDearer(p, price))
+    .map((p) => ({ ...p, units: price.toString() }));
 };
 
 /** The till knows what became of a card without the network, and a seller who ends their sale meanwhile doesn't undo it. */

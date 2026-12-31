@@ -404,6 +404,11 @@ export class PracticeStore {
     return { loan: { pledged, owed, charged: BigInt(text(r, 'charged')), through: whole(r, 'through') } };
   }
 
+  /** How often the person or a forced sale changed the loan. Every such change has an entry, and no entry ever goes. */
+  loanChanges(no: number): number {
+    return whole(this.row("SELECT COUNT(*) AS many FROM loan_entries WHERE account = ? AND ref NOT LIKE 'interest:%'", no), 'many');
+  }
+
   private owedByEntries(no: number): Amount {
     return this.rows('SELECT amount FROM loan_entries WHERE account = ?', no).reduce((sum, r) => add(sum, BigInt(text(r, 'amount'))), ZERO);
   }

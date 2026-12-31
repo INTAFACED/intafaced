@@ -22,6 +22,7 @@ import { watchSharedTrades } from '../../shared/shared-trade';
 import { visitAt } from '../places';
 import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
+import { toldAtTheDoor } from '../base/ended-by-freeze';
 import { oneLineOn } from '../base/one-line';
 import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
 import { earlierAlerts } from './alert-refresh';
@@ -98,6 +99,7 @@ import { asksProtected } from './money/protected';
 import { watchPayLinks } from './pay/link';
 import { createRest } from './rest';
 import { startCandlesKept } from './candles-kept';
+import { frozenNow } from './frozen-now';
 import { createLastPicture, liesOf, ofNow, tradesOf } from './last-picture';
 import { startListsKept } from './lists-kept';
 import { createRemembered } from './remembered';
@@ -109,13 +111,16 @@ import { createComing } from './say/coming';
 import { seenNow, type SayDeps } from './say/seen-now';
 import {
   answered,
-  beginAsVisitor,
   api,
+  beginAsVisitor,
+  endedByFreeze,
   firstStep,
+  freezesHere,
   made as madeNow,
   madeWallet,
   owner,
   read,
+  type Reading,
   signIn,
   statusRead,
   userId,
@@ -123,7 +128,6 @@ import {
   venueStatus,
   wallet,
   walletNow,
-  type Reading,
 } from './services';
 import { sharedLater } from './shared-link';
 import { derive, has, lazyLive, LOADING, map, perKey, type Answer, type Get, type Store } from './store';
@@ -326,7 +330,7 @@ const who: Live<Who> = derive((get): Known<Who> => {
         },
       };
     }
-    if (one === 'unread') return { ...now, value: { ...now.value, blocked: 'Still looking for your wallet.' } };
+    if (one === 'unread') return { ...now, value: { ...now.value, blocked: 'Still looking for your wallet.', noWalletYet: true } };
     return {
       ...now,
       value: {
@@ -1088,26 +1092,25 @@ const acts = later(async () => {
     userId,
     changed: () => reloadVenueReads('venue-markets', `next-me:${userId.read()}`),
     settings: settings.set,
+    freezesHere,
     person: now,
   });
 });
 const you = personLater(person, acts, { api: () => api.read(), userId, own, settings });
-const FROZEN_WITHIN_MS = 3_000;
-/** Whether their account is frozen, as the signs at the name read it. `ask`: waits for that answer. Null: nobody could say. */
-function isFrozen(ask: boolean): Promise<boolean | null> {
-  const said = (): boolean | null => {
+const isFrozen = frozenNow({
+  userId: () => userId.read(),
+  said: () => {
     const now = you.standing.read();
     return 'value' in now ? now.value.is === 'frozen' : null;
-  };
-  if (!ask || said() !== null) return Promise.resolve(said());
-  let stop = () => {};
-  return new Promise<boolean | null>((resolve) => {
-    const hear = () => said() !== null && resolve(said());
-    setTimeout(() => resolve(said()), FROZEN_WITHIN_MS);
-    stop = you.standing.watch(hear);
-    hear();
-  }).finally(() => stop());
-}
+  },
+  watch: (hear) => you.standing.watch(hear),
+  ask: async (signal) => {
+    const it = await import('@intafaced/contracts/identity-auth-procedures');
+    const now = await api.read().call(it.IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined, { signal });
+    return now.ok ? now.data.frozen : null;
+  },
+  again: () => person.here()?.behind.reads.freeze.again(),
+});
 /** How the desk looked last, for the first moment of the next visit. */
 const lastPicture = createLastPicture({
   userId,
@@ -1403,7 +1406,11 @@ const plug: Plug = {
 const door = createDoor({
   api: () => api.read(),
   signedIn: () => userId.read() !== null,
-  watch: userId.watch,
+  watch(onChange) {
+    const stops = [userId.watch(onChange), endedByFreeze.watch(onChange)];
+    return () => stops.forEach((stop) => stop());
+  },
+  endedByFreeze: () => toldAtTheDoor() || endedByFreeze.read(),
   arrive: pageSession.commit,
   look: () => pageSession.retryRestore(),
   wallet: () => ownWallet(api.read(), madeOne, () => pick(true)),

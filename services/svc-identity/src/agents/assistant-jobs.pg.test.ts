@@ -460,6 +460,21 @@ if (await postgresAvailable(url)) {
     expect(await local.review(b.id, id)).toBeNull();
     expect(await local.review(a.id, id)).toEqual(selected);
     expect((await local.decide(a.id, { ...yes, review: { ...review, testId: 'version-8' } }, checked)).ok).toBe(false);
+    // Catches: a start that was turned down and reads on every other device, for good, as one that may trade (#21631).
+    const words = 'Your open trades can spare up to 2239.85 USDC.';
+    const no = { action: 'start_refused', id, testId: review.testId, words } as const;
+    expect((await local.decide(b.id, no)).ok).toBe(false);
+    expect((await local.decide(a.id, { ...no, testId: 'version-8' })).ok).toBe(false);
+    expect(await local.review(a.id, id)).toEqual(selected);
+    expect((await local.decide(a.id, no)).ok).toBe(true);
+    const turnedDown = (await local.list(a.id)).jobs.find((j) => j.id === id);
+    expect(turnedDown).toMatchObject({ state: 'open', reviewedTest: review.testId, refused: { words } });
+    // Another device may be starting that very run, so the yes still holds. The assistant learns nothing of the reason.
+    expect(await local.reviewNow(a.id, id)).toEqual(selected);
+    expect(JSON.stringify(await local.ask(proof({ tool: 'status' })))).not.toContain('can spare');
+    // With the next yes the old reason is gone.
+    expect((await local.decide(a.id, confirmed, checked)).ok).toBe(true);
+    expect((await local.list(a.id)).jobs.find((j) => j.id === id)?.refused).toBeUndefined();
     const endedAt = new Date().toISOString();
     const event = {
       userId: a.id,

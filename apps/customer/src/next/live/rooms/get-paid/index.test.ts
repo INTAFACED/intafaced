@@ -70,7 +70,7 @@ async function sale(change: { to?: string; value?: string; inDays?: number } = {
       why: null,
       final: false,
       startsAt: iso(at),
-      payBefore: iso(at + (i === 0 ? 3_600_000 : 3 * DAY)),
+      payBefore: iso(at + (i === 0 && !change.inDays ? 3_600_000 : 3 * DAY)),
       covers: null,
       transaction: null,
       paidAt: null,
@@ -100,7 +100,7 @@ async function sale(change: { to?: string; value?: string; inDays?: number } = {
           to: change.to ?? LEADER,
           value: change.value ?? '50000000',
           validAfter: String(seconds(at) - 1),
-          validBefore: String(seconds(at + (i === 0 ? 3_600_000 : 3 * DAY))),
+          validBefore: String(seconds(at + (i === 0 && !change.inDays ? 3_600_000 : 3 * DAY))),
           nonce: await numberOf(IDS[i]!),
         },
       },
@@ -200,6 +200,36 @@ it('signs nothing more when what comes back was signed by the press before', asy
   expect(signed).toHaveLength(0);
 });
 
+// Catches: somebody who reads "7 days free", had them before, and is charged at once by the same press.
+it('whoever had their free days here hears it before anything is signed, and pays now with the next press', async () => {
+  const { page, purchase, toSign } = await sale();
+  const { part, signed } = room((path) => ok(path.endsWith('/sign') ? { ...purchase, state: 'on' } : { purchase, toSign }));
+  const how = { months: 1, opened: 7 };
+  expect(await part.buy({ ...page, freeDays: 7 }, how)).toMatchObject({
+    refused: 'next.free_used',
+    words: expect.stringContaining('the first $50 goes now'),
+  });
+  expect(signed).toHaveLength(0);
+  expect(await part.buy(page, how)).toMatchObject({ done: { state: 'on' } });
+  expect(signed).toHaveLength(1);
+});
+
+// Catches: a lower price that can't be signed just when it is due, or while free days that are longer than a month still run.
+it.each([
+  [-2, 'next.differs', 'on'],
+  [60, 'next.differs', 'on'],
+  [-4, 'next.differs', 'next.differs'],
+])('the lower price of a first payment %i days from now is signed for the day that they read', async (inDays, other, same) => {
+  const { page, purchase, toSign } = await sale({ inDays });
+  const now = { ...purchase, state: 'on' as const, asks: 'cheaper' as const, payments: [...purchase.payments] };
+  now.payments[0] = { ...now.payments[0]!, state: 'planned' };
+  const { part } = room((path) => ok(path.includes('/pages/') ? page : path.endsWith('/sign') ? now : { purchase: now, toSign }));
+  const [first, second] = now.payments;
+  const shown = { ...now, payments: [{ ...first!, startsAt: iso(Date.parse(first!.startsAt) + DAY) }, second!] };
+  expect(await part.renew(shown, 1)).toMatchObject({ refused: other });
+  expect(await part.renew(now, 1)).toMatchObject(same === 'on' ? { done: { state: 'on' } } : { refused: same });
+});
+
 // Catches: a month that nobody chose, signed along with the lower price.
 it('a lower price is signed for the months that were signed before, and for no other', async () => {
   const { page, purchase, toSign } = await sale();
@@ -212,6 +242,19 @@ it('a lower price is signed for the months that were signed before, and for no o
   const after = room(() => ok({ purchase: now, toSign: toSign.slice(1) }));
   expect(await after.part.renew(now, 3)).toMatchObject({ done: { state: 'on' } });
   expect(after.signed).toHaveLength(0);
+});
+
+// Catches: what a freeze kept back, paid by a press that never said so, or together with months that nobody chose.
+it('what a freeze kept back is signed alone, and says that they want it now', async () => {
+  const { page, purchase, toSign } = await sale();
+  const now = { ...purchase, state: 'short' as const, asks: 'skipped' as const, payments: [...purchase.payments] };
+  now.payments[0] = { ...now.payments[0]!, why: 'frozen' };
+  const { part, signed, asked } = room((path) =>
+    ok(path.includes('/pages/') ? page : path.endsWith('/sign') ? { ...now, state: 'on' } : { purchase: now, toSign }),
+  );
+  expect(await part.renew(now, 3)).toMatchObject({ done: { state: 'on' } });
+  expect(signed).toHaveLength(1);
+  expect(asked.find((a) => a.path.endsWith('/sign'))?.body).toMatchObject({ payNow: true });
 });
 
 // Catches: a payment turned down, or agreed to, by a price that isn't asked any more.

@@ -30,7 +30,7 @@ function useDecision() {
           clockTime(answer.retryAt, undefined, { seconds: true }) +
           ' or put the money back.',
       );
-    else tell(answer === 'day' ? 'This exceeds today’s limit. Review it again later or return the money to Spending.' : failure);
+    else tell(answer === 'day' ? 'This exceeds today’s limit. Review it again later or take the money back.' : failure);
     active.current = false;
     wait(false);
   }
@@ -103,7 +103,7 @@ export function MissedPayment({
         choice ? null : (
           <>
             <button type="button" className="press quiet" onClick={() => ask('release')}>
-              Return to Spending
+              Take it back
             </button>
             <button type="button" className="press" disabled={!recipient} onClick={() => ask('resume')}>
               Pay now

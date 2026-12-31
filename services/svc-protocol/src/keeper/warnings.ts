@@ -29,8 +29,10 @@ export interface Followed {
   readonly createdAt: Date;
   /** Keys that this person showed they hold, by a signature. A main key stands nowhere else with them. */
   readonly keys: readonly Address[];
-  /** By which of them we take it for their own, and since when they know that. */
-  readonly own: { readonly key: Address; readonly since: Date } | null;
+  /** The key that owns it and that they showed for this very account, so it is theirs. Null: they never said so, or another key owns it by now. */
+  readonly own: Address | null;
+  /** How often it was theirs and then wasn't any more. */
+  readonly ownEnded: number;
 }
 
 export interface FollowStore {
@@ -66,6 +68,8 @@ const accountState = z.object({
   lastSeen: z.coerce.number().int(),
   silence: z.coerce.number().int(),
   heirFrom: z.coerce.number().int(),
+  /** Goes up with every new owner, and never down. */
+  claims: z.coerce.string(),
 });
 export type AccountState = Readonly<z.infer<typeof accountState>>;
 const args = z.record(z.string(), z.unknown());
@@ -90,7 +94,10 @@ const CHANGES_WHO = ['Made', 'GuardiansSet', 'HeirSet', 'Cleared', 'Left'];
 const events = abi.filter((one) => one.type === 'event' && [...TOLD, ...CHANGES_WHO].includes(one.name));
 
 /** Whether an account names one of these: its key, the next one, the wallet for every day, a friend or the heir. */
-export function isIn({ owner, daily, next, heir, guardians }: AccountState, who: readonly string[]): boolean {
+export function isIn(
+  { owner, daily, next, heir, guardians }: Pick<AccountState, 'owner' | 'daily' | 'next' | 'heir' | 'guardians'>,
+  who: readonly string[],
+): boolean {
   const named = new Set([owner, daily, next, heir, ...guardians].filter((one) => one !== zeroAddress).map((one) => one.toLowerCase()));
   return who.some((one) => named.has(one.toLowerCase()));
 }
@@ -216,7 +223,7 @@ export interface WarningDeps {
   readonly publish: (warning: Warning) => Promise<void>;
   readonly onError: (err: unknown, chainId: number) => void;
   /** Null: no account is taken for anybody's own, so nobody is told of one. */
-  readonly own: Pick<OwnAccounts, 'note'> | null;
+  readonly own: Pick<OwnAccounts, 'note' | 'forget'> | null;
   /** Stays this many blocks behind, so that a block the network takes back is not told. */
   readonly behind?: bigint;
   /** Reads this many blocks again each round, and says what wasn't said yet: a node that lags gives no events and no error. */
@@ -291,6 +298,8 @@ export class ProtectedAccountWarnings {
     ).catch((why: unknown) => ({ why }));
     let broke: { readonly why: unknown } | null = failed;
 
+    /** Something happened there a moment ago, so whose it is gets looked at now, and not at the next round about a silence. */
+    const moved = new Set(changed);
     // Whoever an event took out of the account has heard of it, and hears no more. As it was at that block, so that nobody goes before their last word.
     const out = new Set<Followed>();
     for (const account of new Set(rows.map((row) => row.account))) {
@@ -332,11 +341,10 @@ export class ProtectedAccountWarnings {
       left = new Set<string>();
     for (const row of rows) {
       const one = `${row.userId}:${row.account}`;
-      if (out.has(row) || !(due || again?.has(one))) continue;
+      if (out.has(row) || !(due || again?.has(one) || moved.has(row.account.toLowerCase()))) continue;
       try {
         const now = await chain.account(keeper, row.account);
-        // Also one from before we told anybody, and one whose word wasn't taken when they followed it.
-        await this.tellOwn(row, now.owner);
+        if (row.own !== null && row.own !== now.owner) await this.deps.own?.forget(row, row.own);
         const word = isIn(now, await this.held(row)) ? silenceWord(now, head.at) : null;
         if (!word || word.said === row.silenceSaid) continue;
         await this.say(row, word.said, { warning: 'silence', from: word.from });
@@ -421,13 +429,9 @@ export class ProtectedAccountWarnings {
     return failed;
   }
 
-  /** With the key by which we take it for theirs, also where newer ones took its place: whatever counts as theirs has to stand on their page as theirs. */
+  /** All of it, whoever owns what by now: what no page shows, nobody takes off their list. */
   followed = async (userId: string) => ({
-    accounts: (await this.deps.store.of(userId)).map(({ chainId, account, keys, own }) => ({
-      chainId,
-      account,
-      keys: own && !keys.includes(own.key) ? [own.key, ...keys] : [...keys],
-    })),
+    accounts: (await this.deps.store.of(userId)).map(({ chainId, account, keys, own }) => ({ chainId, account, keys: [...keys], own })),
   });
 
   /** `shown`: a key of theirs that nothing else here knows of, such as the main key. What it signed names this person, so nobody else can bring it. */
@@ -449,9 +453,8 @@ export class ProtectedAccountWarnings {
       throw refusal('NOT_FOUND', 'protocol.protected_account_unknown', 'no protected account has that address.');
     const known = withAllKeys(await this.deps.store.of(userId)).find((one) => one.chainId === chainId)?.keys ?? [];
     const proven = shown && (await keyOf(shown, { chainId, keeper, person: userId }));
-    // One that they showed for another account counts here as well, and is kept with this one: the other can leave their list. One that this account
-    // doesn't name has nothing to do with it: kept here it would pass for theirs on the day somebody else brings it in.
-    const key = [...(proven ? [proven] : []), ...known].find((one) => isIn(state, [one])) ?? null;
+    // Kept only with the account they showed it for, and only if that one names it: anywhere else it would pass for theirs on somebody else's word.
+    const key = proven && isIn(state, [proven]) ? proven : null;
     // Everybody may read what stands on the chain. Being warned of it, day by day, is for those whose account it is and for those it names.
     if (!isIn(state, await this.held({ userId, keys: known })) && key === null)
       throw refusal('FORBIDDEN', 'protocol.protected_account_not_in_it', 'this account names no wallet and no key of theirs.');
@@ -461,55 +464,37 @@ export class ProtectedAccountWarnings {
     const row = { userId, chainId, account, seenBlock, sinceBlock: made ?? head.block, key };
     if (!(await this.deps.store.add(row, PROTECTED_ACCOUNTS_FOLLOWED)))
       throw refusal('PRECONDITION_FAILED', 'protocol.protected_accounts_full', 'you follow as many accounts as one person can.');
-    if (key !== null)
-      // Following stands without it. Until they could be told, what they send there counts as a payment, and a later round tells them.
-      await this.tellOwn({ ...row, keys: [key] }, state.owner).catch((err: unknown) => {
+    if (key !== null && key === state.owner)
+      // Following stands without it. Until they could be told, what they send there counts as a payment, and their page asks for the key again.
+      await this.nowOwn(row, state).catch((err: unknown) => {
         this.deps.onError(err, chainId);
       });
   }
 
-  /** Its owner is a key they showed, for this account or another one, so it is their own. Said first and noted after: nothing counts as theirs that they never heard of. */
-  private async tellOwn(at: Pick<Followed, 'userId' | 'chainId' | 'account' | 'keys'>, owner: Address): Promise<void> {
-    if (!at.keys.includes(owner)) return;
+  /**
+   * They showed the key that owns it, for this very account, so it is their own. That alone makes it so: whatever an account names by itself is its
+   * owner's to choose. Said first and noted after, so nothing counts as theirs that they never heard of. Once another key owns it that ends (`look`), and
+   * whoever gets it back shows their key again: a new word and a new day.
+   */
+  private async nowOwn(at: Pick<Followed, 'userId' | 'chainId' | 'account'>, { owner, claims }: AccountState): Promise<void> {
     const followed = (await this.deps.store.of(at.userId)).find((one) => one.chainId === at.chainId && one.account === at.account);
-    if (!followed) return;
-    if (this.deps.own === null || followed.own?.key === owner) return;
+    if (!followed || this.deps.own === null || followed.own === owner) return;
     const from = new Date(Date.now() + OWN_AFTER_HOURS * HOUR * 1000).toISOString();
-    // A key that comes back after another one is a new word: under the old name nobody would hear it.
-    const again = followed.own ? `:${followed.own.since.getTime()}` : '';
-    await this.say(at, `own:${owner.toLowerCase()}:${followed.createdAt.getTime()}${again}`, { warning: 'own_account', from });
+    // A key that comes back after another one, or after they said that it isn't theirs, is a new word: under the old name nobody would hear it.
+    const { createdAt, ownEnded } = followed;
+    await this.say(at, `own:${owner.toLowerCase()}:${createdAt.getTime()}:${claims}:${ownEnded}`, { warning: 'own_account', from });
     await this.deps.own.note(at, owner);
   }
 
-  /** Only where it is on their list still: whatever they took off a moment ago finds no room, and doesn't come back by this. */
-  private keep = ({ userId, chainId, account, seenBlock }: Followed, key: Address): Promise<boolean> =>
-    this.deps.store.add({ userId, chainId, account, seenBlock, sinceBlock: seenBlock, key }, 0);
-
-  /**
-   * What they showed for an account that goes stays with each other one that names it now: the page asks for a key once, and that one may be known by
-   * nothing else. With no others, or a key of somebody who put an account of their own onto this list would stand with the person's real one for good.
-   */
-  private async handOn(gone: Followed): Promise<void> {
-    const others = (await this.deps.store.of(gone.userId)).filter((one) => one.chainId === gone.chainId && one.account !== gone.account),
-      lacks = others.filter((one) => gone.keys.some((key) => !one.keys.includes(key)));
-    if (lacks.length === 0) return;
-    const place = (await this.deps.places()).find((one): one is Ready => one.chainId === gone.chainId && one.state === 'ready');
-    if (!place) throw new Error('nobody can say which of their accounts names that key');
-    const chain = this.deps.open(gone.chainId);
-    for (const one of lacks) {
-      // Whoever is only named as the next owner isn't in it yet, and anybody's friends can name anybody.
-      const state = { ...(await chain.account(getAddress(place.keeper), one.account)), next: zeroAddress };
-      for (const key of gone.keys) if (!one.keys.includes(key) && isIn(state, [key])) await this.keep(one, key);
-    }
-  }
-
+  /** Whoever takes it off their list says that it isn't theirs, so that ends first, whatever else fails. No network has to answer. */
   async unfollow(userId: string, chainId: number, account: Address): Promise<void> {
     const row = (await this.deps.store.of(userId)).find((one) => one.chainId === chainId && one.account === account);
-    if (row) await this.leave(row, 'unfollowed');
+    if (!row) return;
+    if (row.own !== null) await this.deps.own?.forget(row, row.own);
+    await this.leave(row, 'unfollowed');
   }
-  /** Said first and done after: whoever isn't warned any more knows it. */
+  /** Said first and done after: whoever isn't warned any more knows it. What they showed for this one goes with it, and to no other. */
   private async leave(row: Followed, warning: 'left_out' | 'unfollowed'): Promise<void> {
-    await this.handOn(row);
     await this.say(row, `${warning}:${row.createdAt.getTime()}`, { warning, from: null });
     await this.deps.store.remove(row);
     // Their others on that network leaned on what they showed for this one, so somebody looks whether each still names them.
@@ -518,11 +503,11 @@ export class ProtectedAccountWarnings {
   }
 }
 
-/** A key that somebody showed for one account is theirs at every other one of that network too. */
+/** Who hears of an account: a key that somebody showed for one is looked for in their others there too, while that one is on their list. It gives nothing. */
 const withAllKeys = (rows: readonly Followed[]): readonly Followed[] => {
   const of = ({ userId, chainId }: Followed): string => `${chainId}:${userId}`,
     all = new Map<string, Set<Address>>();
-  for (const row of rows) all.set(of(row), new Set([...(all.get(of(row)) ?? []), ...row.keys]));
+  for (const row of rows) all.set(of(row), new Set([...(all.get(of(row)) ?? []), ...row.keys, ...(row.own ? [row.own] : [])]));
   return rows.map((row) => ({ ...row, keys: [...(all.get(of(row)) ?? [])] }));
 };
 

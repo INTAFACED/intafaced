@@ -4,6 +4,7 @@ import type { App } from './app.js';
 import { paymentOf, type PromiseRow } from './db.js';
 import { proven, proveOn } from './network-state.js';
 import { nameOf, type Block, type Head, type Numbered } from './network.js';
+import type { RefundRow } from './refunds.js';
 
 const AT_ONCE = 100;
 interface HeldRow extends Numbered {
@@ -73,8 +74,9 @@ export class Watch {
       );
     }
     await this.held(head.final);
-    missed += await this.signatures(head.final);
-    missed += await this.sends(head.final);
+    missed += await this.refunds(head.final);
+    missed += await this.signatures(head);
+    missed += await this.sends(head);
     [app.head, app.sawAt] = [head, asked];
     return missed;
   }
@@ -118,10 +120,14 @@ export class Watch {
     ended: 'final' | 'stopped' | null,
   ): Promise<void> {
     const moved = fate.is === 'moved' ? fate : null;
+    const instead = fate.is === 'stopped' ? fate.instead : null;
+    const units = moved?.units.toString() ?? null;
     // Whoever is paid hears of it once nobody can take it back, together with the end itself. An old one that is only written down now is no news.
     await this.app.sql`
       WITH its AS (
-      UPDATE promises SET seen = ${fate.is}, seen_tx = ${moved?.tx ?? null}, seen_log = ${moved?.log ?? null}, seen_units = ${moved?.units.toString() ?? null}, seen_block = ${fate.block.number},
+      UPDATE promises SET seen = ${fate.is}, seen_tx = ${moved?.tx ?? null}, seen_log = ${moved?.log ?? null}, seen_units = ${units}, seen_block = ${fate.block.number},
+        signed = CASE WHEN ${units}::numeric = ANY (signed) OR ${units}::numeric IS NULL THEN signed ELSE array_append(signed, ${units}::numeric) END,
+        other_to = ${instead?.to ?? null}, other_units = ${instead?.units.toString() ?? null}, other_at = ${instead === null ? null : fate.block.time},
         seen_block_hash = ${fate.block.hash}, seen_at = ${moved === null ? null : fate.block.time}, ended = ${ended}
       WHERE id = ${row.id} AND ended IS NULL RETURNING *)
       INSERT INTO notices (key, user_id, kind, units)
@@ -136,24 +142,34 @@ export class Watch {
     // A node that is behind the block where it moved says nothing about it.
     if (!late && (row.seen_block === null || newest.number < row.seen_block)) return;
     await this.app.sql`
-      UPDATE promises SET seen = NULL, seen_tx = NULL, seen_log = NULL, seen_units = NULL, seen_block = NULL, seen_block_hash = NULL, seen_at = NULL, ended = ${late ? 'ran_out' : null}
+      UPDATE promises SET seen = NULL, seen_tx = NULL, seen_log = NULL, seen_units = NULL, seen_block = NULL, seen_block_hash = NULL, seen_at = NULL,
+        other_to = NULL, other_units = NULL, other_at = NULL, ended = ${late ? 'ran_out' : null}
       WHERE id = ${row.id} AND ended IS NULL`;
   }
 
-  /** What became of a wallet's own transactions: once its number is gone for good, exactly what left under it counts, from when it left. */
-  private async sends(final: Block): Promise<number> {
+  /**
+   * What became of a wallet's own transactions: once its number is gone for good, exactly what left under it counts, from when it left. Until then it is only
+   * kept whether the newest block shows it.
+   */
+  private async sends({ newest, final }: Head): Promise<number> {
     const { sql, network, log } = this.app;
-    const open = await sql<{ wallet: Address; number: bigint; after_block: bigint }[]>`
-      SELECT wallet, number, after_block FROM sends WHERE went IS NULL ORDER BY at`;
+    const open = await sql<{ wallet: Address; number: bigint; after_block: bigint; pay_to: (string | null)[] }[]>`
+      SELECT wallet, number, min(after_block) AS after_block, array_agg(DISTINCT pay_to) AS pay_to FROM sends WHERE went IS NULL
+      GROUP BY wallet, number ORDER BY min(at)`;
     let missed = 0;
     // All of them in each round: one that never goes out holds up nobody else's.
     for (let i = 0; i < open.length; i += AT_ONCE)
       await Promise.all(
-        open.slice(i, i + AT_ONCE).map(async ({ wallet, number, after_block }) => {
+        open.slice(i, i + AT_ONCE).map(async ({ wallet, number, after_block, pay_to }) => {
           try {
-            const went = await network.wentUnder({ wallet, number }, after_block, final);
+            const to = pay_to.flatMap((one) => one ?? []);
+            const went = await network.wentUnder({ wallet, number, to: to.length === pay_to.length ? to : null }, after_block, final);
             if (went !== null)
               await sql`UPDATE sends SET went = ${went.units.toString()}, went_at = ${went.at} WHERE wallet = ${wallet} AND number = ${number} AND went IS NULL`;
+            else {
+              const seen = await network.hasSent({ wallet, number }, newest);
+              await sql`UPDATE sends SET seen = ${seen} WHERE wallet = ${wallet} AND number = ${number} AND went IS NULL AND seen <> ${seen}`;
+            }
           } catch (err) {
             missed++;
             log.warn({ err }, 'what a wallet sent could not be read');
@@ -164,24 +180,26 @@ export class Watch {
   }
 
   /** What a wallet signed for others to hand in: what really left under its number and when, or that nobody handed it in while it was good. */
-  private async signatures(final: Block): Promise<number> {
+  private async signatures({ newest, final }: Head): Promise<number> {
     const { sql, network, log } = this.app;
     const open = await sql<{ wallet: Address; nonce: Hex; dies_at: bigint }[]>`
-      SELECT wallet, nonce, dies_at FROM signatures WHERE over_at IS NULL AND went IS NULL ORDER BY dies_at`;
+      SELECT wallet, nonce, min(dies_at) AS dies_at FROM signatures WHERE over_at IS NULL AND went IS NULL GROUP BY wallet, nonce ORDER BY 3`;
     let missed = 0;
     for (let i = 0; i < open.length; i += AT_ONCE) {
       const some = open.slice(i, i + AT_ONCE).map((one) => ({ ...one, room: 'people-pay' as const }));
-      const taken = await network.taken(some, final);
+      const [taken, now] = await Promise.all([network.taken(some, final), network.taken(some, newest)]);
       await Promise.all(
         some.map(async (one) => {
           const it = sql`wallet = ${one.wallet} AND nonce = ${one.nonce} AND over_at IS NULL AND went IS NULL`;
           if (!taken.has(nameOf(one))) {
-            if (one.dies_at <= final.time) await sql`UPDATE signatures SET over_at = now() WHERE ${it} AND dies_at = ${one.dies_at}`;
+            const seen = now.has(nameOf(one));
+            await sql`UPDATE signatures SET seen = ${seen} WHERE ${it} AND seen <> ${seen}`;
+            if (one.dies_at <= final.time) await sql`UPDATE signatures SET over_at = now() WHERE ${it} AND dies_at <= ${final.time}`;
             return;
           }
           try {
-            const { units, at } = await network.wentWith(one, final);
-            await sql`UPDATE signatures SET went = ${units.toString()}, went_at = ${at} WHERE ${it}`;
+            const { units, to, at } = await network.wentWith(one, final);
+            await sql`UPDATE signatures SET went = ${units.toString()}, went_to = ${to}, went_at = ${at} WHERE ${it}`;
           } catch (err) {
             missed++;
             log.warn({ err }, 'what a wallet signed could not be read');
@@ -189,6 +207,37 @@ export class Watch {
         }),
       );
     }
+    return missed;
+  }
+
+  /** What was said to go back: whether nothing can take back what it came with, and whether it went, or never will. */
+  private async refunds(final: Block): Promise<number> {
+    const { sql, network, log } = this.app;
+    const open = await sql<RefundRow[]>`SELECT * FROM refunds WHERE over_at IS NULL AND (went IS NULL OR NOT sure) ORDER BY dies_at`;
+    let missed = 0;
+    for (let i = 0; i < open.length; i += AT_ONCE)
+      await Promise.all(
+        open.slice(i, i + AT_ONCE).map(async (row) => {
+          const it = sql`wallet = ${row.wallet} AND nonce = ${row.nonce} AND over_at IS NULL`;
+          const own = { room: 'get-paid', wallet: row.wallet, nonce: row.nonce } as const;
+          try {
+            if (!row.sure) {
+              const came = await network.brought({ from: row.came_from, nonce: row.came_nonce }, final);
+              if (came?.to === row.wallet && came.units === BigInt(row.came_units)) await sql`UPDATE refunds SET sure = true WHERE ${it}`;
+            }
+            if (row.went !== null) return;
+            if ((await network.taken([own], final)).has(nameOf(own))) {
+              const { units, to, at } = await network.wentWith(own, final);
+              if (to === row.pay_to && units <= BigInt(row.units))
+                await sql`UPDATE refunds SET went = ${units.toString()}, went_at = ${at} WHERE ${it}`;
+              else await sql`UPDATE refunds SET over_at = now() WHERE ${it}`;
+            } else if (row.dies_at <= final.time) await sql`UPDATE refunds SET over_at = now() WHERE ${it}`;
+          } catch (err) {
+            missed++;
+            log.warn({ err }, 'what goes back could not be read');
+          }
+        }),
+      );
     return missed;
   }
 
