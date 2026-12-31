@@ -825,7 +825,7 @@ it.each(strategyRunEnded.schema.shape.reason.options)(
       await bus.publish('strategyRunEnded', { ...ended, endKey, ...(state ? { exposure: { at, state } } : {}) });
       const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false }),
         { bodyKey } = items.find((one) => one.sourceIdempotencyKey === endKey)!,
-        said = (en as Record<string, string>)[bodyKey]!;
+        said = new Map<string, string>(Object.entries(en)).get(bodyKey) ?? '';
       expect(/is being closed/.test(said), said).toBe(state === 'closing');
       expect(/Look at (it|this one) to see whether/.test(said), said).toBe(state === 'unknown' || state === null);
       expect(said).not.toMatch(/\b(run|runs|strategy|strategies)\b(?! it)/i);
