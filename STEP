@@ -1,4 +1,4 @@
-await page.getByText('Ethereum',{exact:true}).last().click(); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/^Ethereum 0\.01/}).first().click(); await page.waitForTimeout(5000);
 let x = await page.locator('body').innerText(); print(page.url().replace(/.*invalid/,''), x.slice(0,700).replace(/\n+/g,' / '));
 print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(0,30).join(' | '));
 await t.snap('eth');
