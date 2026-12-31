@@ -540,12 +540,13 @@
       height: var(--bh);
     }
     & > .press {
+      --bh: 32px;
       width: auto;
       padding-inline: 16px;
     }
   }
 }
-.ph .rm .cd-back-form > div > * {
+.ph .rm .cd-back-form > div > :is(.press, .m-copy) {
   --bh: 40px;
   --bf: 14px;
 }

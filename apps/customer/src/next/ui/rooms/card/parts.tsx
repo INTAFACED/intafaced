@@ -7,7 +7,7 @@ import { HouseIs, Sign, cash } from '../../columns/kit.tsx';
 import { useNumber } from '../../columns/number.ts';
 import { Chips, Letter, Sum, brief, fromMinor } from '../family.tsx';
 import { Collect, useCollection } from './collect.tsx';
-import { MoneyBack, PhoneToo } from './trouble.tsx';
+import { MoneyBack, PhoneToo, seen } from './trouble.tsx';
 import { METAL, Plate, Small } from './metal.tsx';
 import {
   backOf,
@@ -24,8 +24,6 @@ import {
   type CardsNow,
 } from './state.ts';
 
-/** What opens at the foot of a pane comes into view by itself, so nobody opens it and sees nothing. */
-const seen = (at: HTMLElement | null): void => at?.scrollIntoView?.({ block: 'nearest' });
 export const useMoneyRoom = (): (() => void) => {
   const { leave } = useContext(HouseIs);
   return () => leave?.({ room: 'money', part: 'add' });
