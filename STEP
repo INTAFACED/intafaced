@@ -1,12 +1,8 @@
-const P=await import(process.cwd()+'/tooling/life/parts.mjs');const w=t.w,ph=t.ph;
-await ph.page.getByRole('button',{name:/^Pay A person/}).first().click();await ph.page.waitForTimeout(7000);
-const can=t.can=async()=>(await ph.page.locator('.py-can').first().innerText({timeout:500}).catch(()=>'none')).replace(/\n+/g,' | ');
-print(ph.page.url());print('phone before:',await can());print(await ph.snap('f-pay'));
-const {randomUUID}=await import('node:crypto');
-const bill=(name,amount)=>({id:randomUUID(),name,amount,dueAt:`${new Date(Date.now()+4*864e5).toISOString().slice(0,10)}T00:00:00.000Z`});
-t.sees=async(what,run)=>{const was=await can();await run();const at=Date.now();for(let i=0;i<200;i++){const is=await can();if(is!==was){print(what+': on the phone '+(Date.now()-at)+' ms after the bank had it:',is);return;}await ph.page.waitForTimeout(80);}print(what+': NOT within 16 s',await can());};
-for(let i=0;i<4;i++){const b=bill('Water '+i,String(10+i));await t.sees('a bill of '+b.amount,()=>w.me.write('payYourself.bill',{action:'reserve',...b}));t.b=b;await ph.page.waitForTimeout(700*i);}
-await t.sees('one bill cancelled',()=>w.me.write('payYourself.bill',{action:'cancel',...t.b}));
-print(await ph.snap('f-after'));
-const tally=t.tally=async n=>{t.reqs.length=0;await ph.page.waitForTimeout(20000);const c={};for(const [,u] of t.reqs)c[u]=(c[u]||0)+1;print('20 s of '+n+':',t.reqs.length,JSON.stringify(c));};
-await tally('Pay');
+const w=t.w,ph=t.ph,can=t.can;
+await page.goto('/my/savings');await page.waitForTimeout(6000);
+print(page.url(),(await page.locator('body').innerText()).slice(0,900).replace(/\n+/g,' | '));print(await t.snap('g-savings'));
+const f=page.getByRole('textbox',{name:/Stays ready/}).first();await f.fill('100');await page.waitForTimeout(800);
+const go=page.getByRole('button',{name:/^Switch on/}).first();print('press',await go.isEnabled());await go.click();
+const seen=[];let last='';const t0=Date.now();
+while(Date.now()-t0<120000){const is=await can();if(is!==last){seen.push(((Date.now()-t0)/1000).toFixed(1)+'s '+is);last=is;}await ph.page.waitForTimeout(100);}
+print(seen.join('\n'));print(await t.snap('g-after'));print((await page.locator('body').innerText()).slice(0,900).replace(/\n+/g,' | '));
