@@ -1,7 +1,7 @@
 const b = page.getByRole('button',{name:'BTC, change market or group',exact:true});
-await b.click(); await t.draws(20); await b.click(); await t.draws(20);
-print('second', await b.getAttribute('aria-expanded'), JSON.stringify(await page.locator('input:visible').evaluateAll(e=>e.map(i=>i.type+':'+(i.placeholder||i.getAttribute('aria-label'))))));
-print(await b.evaluate(e=>e.outerHTML.slice(0,500)));
-const r = await b.boundingBox();
-print(await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.outerHTML.slice(0,300),[r.x+r.width/2,r.y+r.height/2]));
-await t.snap('picker3');
+const id = await b.getAttribute('popovertarget');
+const q = () => page.evaluate(id=>{const e=document.getElementById(id); return e? {open:e.matches(':popover-open'), rect:e.getBoundingClientRect().toJSON(), text:e.textContent.slice(0,300)} : null}, id);
+print('before', JSON.stringify(await q()));
+await b.focus(); await page.keyboard.press('Enter'); await t.draws(30);
+print('after enter', JSON.stringify(await q()));
+await t.snap('picker4');
