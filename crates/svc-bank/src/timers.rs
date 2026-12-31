@@ -23,7 +23,10 @@ fn pay_in_wired(env: &BankEnv) -> bool {
 }
 
 pub fn till_enabled(env: &BankEnv) -> bool {
-    env.str("RAIL_ISSUER") == Some("stand-in") && env.str("RAIL_ISSUER_URL").is_some()
+    let raw = |k: &str| env.raw.get(k).map(String::as_str);
+    matches!(raw("APP_ENV"), Some("dev" | "test"))
+        && raw("RAIL_ISSUER") == Some("stand-in")
+        && raw("RAIL_ISSUER_URL").is_some_and(|v| !v.is_empty())
 }
 pub fn bank_enabled(env: &BankEnv) -> bool {
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
@@ -93,5 +96,33 @@ pub fn every(
         if let Err(e) = job() {
             failed(&e);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn till_worker_uses_the_same_raw_settings_as_the_receiver() {
+        let mut env = BankEnv {
+            json: service_kit::json::Json::Null,
+            raw: Default::default(),
+        };
+        let starts = |e: &BankEnv| {
+            timers(e)
+                .iter()
+                .any(|t| t.name == "Test till" && t.every.is_some())
+        };
+        assert!(!starts(&env));
+        for (k, v) in [
+            ("APP_ENV", "test"),
+            ("RAIL_ISSUER", "stand-in"),
+            ("RAIL_ISSUER_URL", "http://127.0.0.1:14526"),
+        ] {
+            env.raw.insert(k.into(), v.into());
+        }
+        assert!(starts(&env));
+        env.raw.insert("APP_ENV".into(), "production".into());
+        assert!(!starts(&env));
     }
 }

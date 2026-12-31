@@ -575,6 +575,34 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     assert_ne!(pay(OTHER, "1299").0, 200);
     assert_ne!(pay(HOLDER, "1399").0, 200);
     assert_eq!(text(&check(HOLDER), "state"), "open");
+    // While the first attempt is awaiting the issuer, only that buyer
+    // and the seller see it. A confirmed refusal lets another card try.
+    let other_card = issue(
+        &k,
+        CardAsk {
+            user: Some(OTHER),
+            asset: Some("USDC"),
+            ..Default::default()
+        },
+    );
+    let pay_other = || {
+        let mut terms = request("1299", false);
+        if let Json::Object(fields) = &mut terms {
+            fields.push(("cardId".into(), Json::str(&other_card)))
+        }
+        call(&k, OTHER, CUSTOMER, "cards.payBill", &terms)
+    };
+    set_status(&k, &other_card, "frozen");
+    assert_ne!(pay_other().0, 200);
+    assert_eq!(text(&check(HOLDER), "state"), "open");
+    set_status(&k, &other_card, "active");
+    assert_eq!(text(&pay_other().ok(), "state"), "checking");
+    assert_ne!(pay(HOLDER, "1299").0, 200);
+    // A refusal already written to the bank counts before any advice arrives.
+    k.db.client().execute("INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,reason,at_ms,hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed,done)
+      VALUES('bill-'||$1::text,$2::text::uuid,'bill-'||$1::text,'{}','ask','insufficient',1,0,0,0,0,0,0,0,0,0,0,0,true,true)",&[&id,&other_card]).unwrap();
+    assert_eq!(text(&check(OTHER), "state"), "declined");
+    assert_eq!(text(&check(HOLDER), "state"), "open");
     let door = &k.door;
     std::thread::scope(|s| {
         s.spawn(|| {
@@ -609,10 +637,16 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
             }
         });
         // The server can answer every caller before the issuer calls back.
-        for _ in 0..16 {
-            let initial = pay(HOLDER, "1299").ok();
-            assert_eq!(text(&initial, "state"), "checking");
-        }
+        let start = std::sync::Barrier::new(16);
+        std::thread::scope(|requests| {
+            for _ in 0..16 {
+                requests.spawn(|| {
+                    start.wait();
+                    let initial = pay(HOLDER, "1299").ok();
+                    assert_eq!(text(&initial, "state"), "checking");
+                });
+            }
+        });
         k.door.run_till_jobs().unwrap();
         k.door.run_till_jobs().unwrap();
     });
@@ -633,7 +667,7 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     assert_eq!(
         row(
             &k,
-            "SELECT body::jsonb#>>'{shop,online}' FROM bank.card_notices WHERE notice='ask'"
+            "SELECT body::jsonb#>>'{shop,online}' FROM bank.card_notices WHERE notice='ask' AND hold>0"
         )[0]
         .as_deref(),
         Some("false")
@@ -683,5 +717,60 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     assert_eq!(text(&pay(HOLDER, "1299").ok(), "state"), "partially_paid");
     k.db.client().execute("UPDATE bank.card_notices SET charged=1299,closed=true,returned=1299 WHERE notice='cleared'",&[]).unwrap();
     assert_eq!(text(&check(HOLDER), "state"), "refunded");
+    let second = uuid();
+    let make = |with_card: bool| {
+        let mut v = request("1299", with_card);
+        if let Json::Object(fields) = &mut v {
+            if let Some((_, value)) = fields.iter_mut().find(|(key, _)| key == "id") {
+                *value = Json::str(&second)
+            }
+        }
+        v
+    };
+    set_status(&k, &card, "active");
+    call(&k, OTHER, CUSTOMER, "cards.openBill", &make(false)).ok();
+    assert_eq!(
+        text(
+            &call(&k, HOLDER, CUSTOMER, "cards.payBill", &make(true)).ok(),
+            "state"
+        ),
+        "checking"
+    );
+    k.db.client().execute("UPDATE bank.test_bills SET expires_at=now()-interval '10 minutes' WHERE id=$1::text::uuid",&[&second]).unwrap();
+    k.door.run_till_jobs().unwrap();
+    assert_eq!(
+        text(
+            &call(&k, HOLDER, CUSTOMER, "cards.payBill", &make(true)).ok(),
+            "state"
+        ),
+        "expired"
+    );
+    let waiting: bool =
+        k.db.client()
+            .query_one(
+                "SELECT next_try IS NULL FROM bank.test_bills WHERE id=$1::text::uuid",
+                &[&second],
+            )
+            .unwrap()
+            .get(0);
+    assert!(waiting);
+    // A prepared instruction is not a confirmed hold in customer activity.
+    k.db.client().execute("INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,at_ms,hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed)
+      VALUES('pending',$1::text::uuid,'pending','{\"minor\":\"2000\"}','ask',1,2000,0,0,0,0,2000,0,0,0,0,0,false)",&[&card]).unwrap();
+    let detail = call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "cards.partnerHeld",
+        &Json::obj([("cardId", Json::str(&card)), ("limit", Json::int(5))]),
+    )
+    .ok();
+    let Some(Json::Array(notices)) = detail.get("notices") else {
+        panic!("activity missing")
+    };
+    let latest = notices.first().unwrap();
+    assert_eq!(text(latest, "held"), "0");
+    assert_eq!(latest.get("received"), Some(&Json::Bool(false)));
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.01");
     assert_eq!(k.held("USDC"), "0");
 }
