@@ -1,10 +1,17 @@
 const body = async () => (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x~').replace(/\n+/g,' / ');
-if (!(await page.getByRole('tab', { name: 'From my wallet' }).count())) { await page.locator('button:visible').filter({ hasText: /^Buy$/ }).last().click(); await page.waitForTimeout(3000); }
-await page.getByRole('tab', { name: 'From my wallet' }).click(); await page.waitForTimeout(3000);
-await page.getByRole('tab', { name: 'Regularly' }).click();
-await page.getByRole('textbox').filter({ visible: true }).last().fill('13'); await page.waitForTimeout(3000);
-await page.getByRole('button', { name: /^Review/ }).last().click(); await page.waitForTimeout(7000);
-const h = page.getByRole('button', { name: /^Hold to/ });
-print('hold', await h.count() ? await h.first().innerText() : 'none'); await t.snap('laptop-review');
-if (await h.count()) { await h.first().click({ delay: 2500 }); await page.waitForTimeout(18000); }
-print((await body()).slice(-700)); await t.snap('laptop-started');
+const home0 = async () => { await t.go('/money').catch(()=>{}); await page.waitForTimeout(2000); await t.go('/').catch(()=>{}); await page.waitForTimeout(3000); };
+await home0();
+const count = async () => (await page.locator('button:visible').filter({ hasText: /Wallet orders/ }).allInnerTexts()).join(' ').replace(/\n+/g,' ');
+print('before', await count());
+await page.locator('button:visible').filter({ hasText: /Wallet orders/ }).first().click(); await page.waitForTimeout(3000);
+print((await body()).split('pay the network').pop().slice(0,260));
+for (const name of [/Buy ETH for \$13/, /Buy ETH for \$12/, /Sell 1 ETH if it falls/]) {
+  try {
+    await page.locator('button:visible').filter({ hasText: name }).last().click({ timeout: 8000 }); await page.waitForTimeout(2000);
+    await page.getByRole('button', { name: 'Stop it' }).first().click({ timeout: 8000 }); await page.waitForTimeout(9000);
+    print(String(name), 'Stopped' , /Stopped/.test(await body()));
+    await home0(); await page.locator('button:visible').filter({ hasText: /Wallet orders|Order from your own/ }).first().click({ timeout: 8000 }); await page.waitForTimeout(2500);
+  } catch (e) { print(String(name), 'ERR', e.message.slice(0,90)); break; }
+}
+print((await body()).split('pay the network').pop().slice(0,400));
+await t.snap('stopped');
