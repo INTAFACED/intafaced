@@ -199,7 +199,9 @@ async function seatOf(app: App, { member, group }: Whole, verdict: Verdict): Pro
   if (member.seat === 'in' || member.seat === 'refused') return { ...base, state: member.seat, door: null };
   if (member.seat !== 'left' && !verdict.mayBeIn) return { ...base, state: 'out', door: null };
   const known = member.account !== null;
-  const door = !verdict.mayBeIn ? null : known ? group.link : ((await chat?.door(member.door).catch(() => null)) ?? null);
+  // Where they ask in the chat itself, its own link does once they are known. Otherwise only their yes brings them in, each time anew.
+  const byLink = known && !chat?.comes;
+  const door = !verdict.mayBeIn ? null : byLink ? group.link : ((await chat?.door(member.door).catch(() => null)) ?? null);
   return { ...base, state: member.seat === 'left' ? 'left' : known ? 'ask' : 'link', door };
 }
 
@@ -226,7 +228,7 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
       if (running && !isByCard(w)) can.push('stop');
       if (cheaper || again) can.push('renew');
       if (running && member.seat === 'left') can.push('stay');
-      if (running && seat?.state === 'ask') can.push('door');
+      if (running && (seat?.state === 'ask' || (seat?.state === 'left' && seat.door !== null))) can.push('door');
       return {
         id: member.given,
         code: offer.code,

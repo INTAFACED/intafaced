@@ -108,7 +108,8 @@ describe('a group in Discord', () => {
     await w.rounds(5);
     expect((await w.read(sam, id)).payments[1]).toMatchObject({ state: 'held', why: 'left' });
     expect(await w.balance(maya)).toBe(usd(50));
-    await w.sayYes(sam.browser, door);
+    // The door that stands on their page now, and no other.
+    await w.sayYes(sam.browser, (await w.read(sam, id)).seat?.door ?? '');
     await w.until('them to be back and charged', sam, id, (p) => p.payments[1]?.state === 'arrived');
     expect(await has(at, account)).toBe('the role');
   });
@@ -147,8 +148,9 @@ describe('a group in Discord', () => {
     // Back by anybody's invitation before it was noticed: they are there without the rooms, and their own door opens them.
     await w.chat(sam.browser, door, 'leave');
     await w.chat(sam.browser, door, 'join');
-    await w.until('it to be noticed', sam, id, (p) => p.seat?.state === 'left' && p.seat.door !== null);
-    await w.sayYes(sam.browser, door);
+    const left = await w.until('it to be noticed', sam, id, (p) => p.seat?.state === 'left');
+    expect(left.can).toContain('door');
+    await w.sayYes(sam.browser, left.seat?.door ?? '');
     await w.until('the rooms to open', sam, id, (p) => p.seat?.state === 'in');
     // Back by their own door before it was noticed.
     await w.chat(sam.browser, door, 'leave');
