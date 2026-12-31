@@ -115,8 +115,9 @@ function live(seed: number): readonly Taken[] {
       else if (chance(0.3)) w.payments = w.payments.map((p) => ({ ...p, asks: false }));
       else if (chance(0.05)) w.payments = w.payments.map((p) => (p.asks ? { ...p, asks: false, signed: false } : p));
     }
-    // Their account is frozen for a while, and whatever was due by then waits for a new yes. Some of them give it.
-    if (seed % 7 === 0 && chance(0.1))
+    // Their account is frozen for a while, and whatever was due by then waits for a new yes. Some of them give it. Nothing goes from an empty address, so
+    // nothing of that is held back.
+    if (seed % 7 === 0 && (waitsUntil === null || funded) && chance(0.1))
       w.payments = w.payments.map((p) =>
         p.signed && !p.asks && p.validAfter < w.now && p.seen === null && p.outcome === null ? { ...p, skipped: true } : p,
       );

@@ -204,7 +204,7 @@ export function judge(c: Case): Verdict {
       mayBeIn: false,
       send: new Set(),
       held: new Map(waits ? [[one.id, member && one.units > c.units ? ('price' as const) : ('funds' as const)]] : []),
-      dies: new Set(waits ? [] : payments.filter(alive).map((p) => p.id)),
+      dies: new Set(waits ? [] : payments.filter(isOpen).map((p) => p.id)),
       excuses: new Set(),
       next: null,
       later: new Map(),
