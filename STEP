@@ -1,7 +1,6 @@
-globalThis.res = [];
-page.on('response', async r => { if (/strategyRuns|wallet-provider\/client\/sign/.test(r.url())) { let b=''; try { b = (await r.text()) } catch {} const m = b.match(/"message":"([^"]{0,300})"|"code":"(quant[^"]*)"|"state":"([^"]*)"/g); globalThis.res.push(new URL(r.url()).pathname.split('/').pop()+' '+r.status()+' '+(m||[]).slice(0,5).join(' ')); } });
-await page.getByRole('button',{name:'Go on'}).first().click();
-await page.waitForTimeout(20000);
-const txt = await page.locator('main, body').first().innerText();
-await t.snap('goon');
-return JSON.stringify(globalThis.res,null,1) + '\n' + ['over for good','No answer','free','Stop it','trading'].map(w=>w+':'+txt.includes(w)).join(' ') + '\n' + txt.slice(0,800);
+const want='This start is over for good';
+const seen=[]; for (let i=0;i<4;i++){ await page.waitForTimeout(20000); seen.push((await page.locator('main, body').first().innerText()).includes(want)); }
+await page.getByText(want).first().scrollIntoViewIfNeeded();
+await t.snap('over-after-100s');
+const txt = await page.locator('main, body').first().innerText(); const i = txt.indexOf(want);
+return JSON.stringify(seen)+'\n'+txt.slice(Math.max(0,i-300),i+200);
