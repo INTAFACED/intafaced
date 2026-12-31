@@ -50,7 +50,8 @@ import { accountScope, keeper, noticeScope } from './kept';
 import { setupSoon } from './setup/soon';
 import { createLists, readLists } from './lists';
 import { createSaid } from './lines/said';
-import { createSafeMoneyPart, createSafeMoneyRemote, readSafeMoney } from './lines/safe';
+import { createSafeMoneyPart, createSafeMoneyRemote } from './lines/safe';
+import { safeMoneyKey, safeMoneyReading } from './lines/safe/reading';
 import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
@@ -875,8 +876,6 @@ const riskScope = accountScope({
   },
 });
 const lastRisk = keeper(riskScope, { visitor: false })<string | null>('last-risk', null);
-const SAFE_MONEY_MS = 15_000;
-const safeMoneyKey = (user: string) => `next-safe-money:${user}`;
 const safeMoneyUser = derive((get): string | null => {
   const id = get(userId);
   if (id === null) return null;
@@ -887,14 +886,7 @@ const safeMoneyUser = derive((get): string | null => {
 const safeMoneyRemote = createSafeMoneyRemote({
   api: () => api.read(),
   userId: safeMoneyUser,
-  read: perKey((user) =>
-    derive((get) =>
-      told(
-        get(read(safeMoneyKey(user), (signal) => readSafeMoney(api.read(), signal), SAFE_MONEY_MS)),
-        'Your safe money and bills can’t be read right now.',
-      ),
-    ),
-  ),
+  read: perKey((user) => derive((get) => told(get(safeMoneyReading(user)), 'Your safe money and bills can’t be read right now.'))),
   again: (user) => reloadVenueReads(safeMoneyKey(user)),
 });
 const bills = safeMoneyRemote.bills;
