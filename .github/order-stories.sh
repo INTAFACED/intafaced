@@ -24,7 +24,7 @@ JNYDwEN6Jl83
 PEM
 cd apps/customer
 T=src/next/live/from-wallet/order-stories.test.ts; V="node node_modules/vitest/vitest.mjs run $T --testTimeout=1200000"
-export FREEZES=1; N=40
+export FREEZES=1; N=400
 [ "$MACHINE" = 5 ] && { export PLANT='asks nobody'; N=60; BASE=45000000; }; [ "$MACHINE" = 6 ] && { export PLANT='keeps an answer'; N=60; BASE=45000000; }
 for k in 1 2 3; do
   S=$(( ${BASE:-45000000} + MACHINE * 10000 + k * 3000 )); [ "$MACHINE" = 6 ] && [ "$k" = 3 ] && export PLANT='old tickets'
