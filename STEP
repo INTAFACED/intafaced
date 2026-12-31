@@ -1,10 +1,6 @@
-const out=[]; const bank=[];
-page.on('response', r=>{ if (/bankPay/i.test(r.url())) bank.push(r.status()+' '+r.url().split('/').pop().slice(0,80)); });
-await page.getByRole('tab',{name:'Home'}).click(); await t.draws(20);
-await page.getByRole('button',{name:/Everything you can do/}).first().click(); await t.draws(15); await page.getByRole('button',{name:/^Pay A person/}).first().click(); await t.draws(100); await page.waitForTimeout(10000); await t.snap('pay-bank');
-let s=await page.locator('body').innerText(); out.push('PAY '+s.split('Desk')[1].slice(0,2500));
-await page.getByRole('tab',{name:'Money'}).click(); await t.draws(60);
-await page.getByRole('button',{name:/What your wins can pay for/}).first().click().catch(e=>out.push(e.message.slice(0,200))); await t.draws(100); await page.waitForTimeout(8000); await t.snap('payday');
-s=await page.locator('body').innerText(); out.push('PAYDAY '+page.url()+' '+s.split('Desk')[1].slice(0,2500));
-out.push('bank answers: '+JSON.stringify(bank.slice(0,8)));
+const out=[];
+await page.getByRole('tab',{name:'Home'}).click(); await t.draws(40);
+for (const c of ['BTC','ETH']) { try { await t.close(c,{half:false}); out.push(c+' closed'); } catch(e) { out.push(c+' '+e.message.slice(0,300)); } }
+await page.getByRole('tab',{name:'Home'}).click(); await t.draws(40);
+out.push(JSON.stringify(await kit.pressable(page)).slice(-1500));
 return out.join('\n');
