@@ -1,5 +1,5 @@
-await t.go('/your-ai');
-await page.waitForTimeout(3000);
+await t.go('/your-ai').catch(e => console.log('go', e.message.slice(0,800)));
+await page.waitForTimeout(4000);
 await t.snap('ai-start');
-console.log((await page.locator('main').innerText().catch(async()=>await page.locator('body').innerText())).slice(0,3000));
-console.log(kit.pressable ? await kit.pressable(page) : '');
+console.log(page.url());
+console.log((await page.locator('body').innerText()).slice(0,3000));
