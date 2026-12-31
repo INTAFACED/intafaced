@@ -67,18 +67,19 @@ export interface Asked<T> {
 }
 /** Asks now, again every so often while the page is seen, and at once when `again` is called. An answer that doesn't come leaves the last one standing, and `lost` says since when. */
 export function useAsked<T>(ask: () => Promise<T>, everyMs: number | null): Asked<T> {
-  const [is, set] = useState<T | undefined>(undefined),
-    [lost, lose] = useState<number | null>(null),
+  // Each answer keeps its question, so that the card before this one never answers for it.
+  const [got, set] = useState<{ to: unknown; is: T } | null>(null),
+    [lost, lose] = useState<{ to: unknown; at: number } | null>(null),
     turn = useRef(0),
     again = useCallback(async (): Promise<void> => {
       const mine = ++turn.current;
       try {
         const next = await ask();
         if (turn.current !== mine) return;
-        set(() => next);
+        set({ to: ask, is: next });
         lose(null);
       } catch {
-        if (turn.current === mine) lose((was) => was ?? Date.now());
+        if (turn.current === mine) lose((was) => (was?.to === ask ? was : { to: ask, at: Date.now() }));
       }
     }, [ask]);
   useEffect(() => {
@@ -100,10 +101,15 @@ export function useAsked<T>(ask: () => Promise<T>, everyMs: number | null): Aske
       document.removeEventListener('visibilitychange', seen);
     };
   }, [again, everyMs]);
-  return { is, lost, again };
+  return { is: got?.to === ask ? got.is : undefined, lost: lost?.to === ask ? lost.at : null, again };
 }
 /** One press at a time, and what it says when it didn't go. */
-export function useOne(): { busy: string | null; bad: string | null; hush(): void; run(name: string, work: () => Promise<unknown>, else_?: string): Promise<boolean> } {
+export function useOne(): {
+  busy: string | null;
+  bad: string | null;
+  hush(): void;
+  run(name: string, work: () => Promise<unknown>, else_?: string): Promise<boolean>;
+} {
   const [busy, wait] = useState<string | null>(null),
     [bad, fail] = useState<string | null>(null),
     on = useRef(false);

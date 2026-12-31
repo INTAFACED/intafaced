@@ -1,0 +1,204 @@
+/** What the Card room knows: their cards, what the one that is open can pay with now, and what was bought with it. */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { round } from '../../../base/dec.ts';
+import type { Dec } from '../../../plug.ts';
+import type { CardNotice, CardPart, CardReport, CardSettings, PocketCard } from '../../../plug/rooms/card.ts';
+import { dayIn } from '../../../../shared/time.ts';
+import { cash } from '../../columns/kit.tsx';
+import { brief, canUse, fromMinor, useAsked, useOne } from '../family.tsx';
+
+export const nameOf = (card: PocketCard): string => card.purpose?.trim() || 'Everyday';
+export const isOpen = (card: PocketCard): boolean => card.status !== 'closed';
+
+/** One purchase, told from the newest thing that is known of it. */
+export interface Bought {
+  readonly id: string;
+  readonly shop: string;
+  readonly at: number;
+  readonly state: CardNotice['state'];
+  /** What it comes to now. Of a refused one: what was asked. */
+  readonly amount: Dec;
+  readonly says: string;
+  readonly repair: CardNotice['repair'];
+  /** Until when they can ask for it back. Null: nobody said so, or it is over. */
+  readonly until: number | null;
+}
+const WORDS: Record<CardNotice['state'], string> = {
+  approved: 'On its way to the shop',
+  collected: '',
+  refused: 'Refused',
+  returned: 'Money back',
+  released: 'Let go, nothing was taken',
+  checking: 'Not certain yet',
+  review: 'Another amount than agreed, being looked at',
+  disputed: 'You asked for it back',
+  won: 'You got it back',
+  lost: 'It stayed with the shop',
+};
+export const stateWords = (one: Bought): string => WORDS[one.state];
+const COUNTS: ReadonlySet<CardNotice['state']> = new Set(['approved', 'collected', 'review', 'disputed', 'lost']);
+/** Whether money of theirs is with the shop, or on its way there. */
+export const counts = (one: Bought): boolean => COUNTS.has(one.state);
+
+/** One line for each purchase. The notices come newest first, and that order counts: two of them can carry the same millisecond. A line stands where it was bought and says what became of it. */
+export function boughtOf(notices: readonly CardNotice[]): readonly Bought[] {
+  const all = new Map<string, { now: CardNotice; first: CardNotice; shop: string | null }>();
+  for (const one of notices) {
+    const was = all.get(one.purchase);
+    // Set again, so that it stands where its first notice does.
+    all.delete(one.purchase);
+    all.set(one.purchase, { now: was?.now ?? one, first: one, shop: was?.shop ?? one.merchant });
+  }
+  return [...all.values()].map(({ now: one, first, shop }) => {
+    const with_ = BigInt(one.held) + BigInt(one.charged) - BigInt(one.returned),
+      until = Number(one.deadline);
+    return {
+      id: one.purchase,
+      shop: shop ?? 'A shop without a name',
+      at: Number(first.at),
+      state: one.state,
+      amount: fromMinor(COUNTS.has(one.state) && with_ > 0n ? with_.toString() : one.minor),
+      says: one.description,
+      repair: one.repair,
+      until: until > Date.now() && one.state === 'collected' ? until : null,
+    };
+  });
+}
+export interface Day {
+  readonly key: string;
+  readonly at: number;
+  readonly cents: number;
+}
+const DAY = 86_400_000;
+/** The last days, today last, for a picture and never for a sum somebody pays. */
+export function daysOf(all: readonly Bought[], many: number, now = Date.now()): readonly Day[] {
+  const by = new Map<string, number>();
+  for (const one of all) if (counts(one)) by.set(dayIn(one.at), (by.get(dayIn(one.at)) ?? 0) + Number(one.amount) * 100);
+  return Array.from({ length: many }, (_, i) => {
+    const at = now - (many - 1 - i) * DAY,
+      key = dayIn(at);
+    return { key, at, cents: Math.round(by.get(key) ?? 0) };
+  });
+}
+export const sumOf = (all: readonly Bought[]): Dec =>
+  fromMinor(all.reduce((sum, one) => (counts(one) ? sum + BigInt(one.amount.replace('.', '')) : sum), 0n).toString());
+
+export interface CardSaid {
+  readonly figure: string;
+  readonly under: string;
+}
+/** The first figure of the room: what Spending has, and how much of it goes at once. */
+export function saidOf(card: PocketCard, report: CardReport | undefined, lost: boolean): CardSaid {
+  if (!report)
+    return {
+      figure: lost ? '–' : '…',
+      under: lost ? 'What this card can pay with can’t be read right now. We keep asking.' : 'Reading what it can pay with',
+    };
+  if (report.spending === null) return { figure: '–', under: 'What this card can pay with can’t be read right now. We keep asking.' };
+  if (card.status === 'frozen')
+    return { figure: canUse('0'), under: `Frozen, so nothing goes. ${canUse(report.spending)} waits in Spending.` };
+  if (card.status !== 'active') return { figure: canUse('0'), under: 'This card doesn’t pay any more.' };
+  const most = report.available === null ? null : canUse(report.available);
+  return {
+    figure: canUse(report.spending),
+    under:
+      most === null
+        ? 'How much goes at once can’t be read right now.'
+        : most === canUse(report.spending)
+          ? 'All of it can go in one purchase.'
+          : `Up to ${brief(round(report.available!, 2, 'floor'))} in one purchase.`,
+  };
+}
+
+const LIST_MS = 15_000,
+  REPORT_MS = 3_000;
+export function useCards(engine: CardPart, at: string, to: (at: string) => void) {
+  const list = useAsked(
+      useCallback(() => engine.list(), [engine]),
+      LIST_MS,
+    ),
+    all = list.is,
+    open = useMemo(() => (all ?? []).filter(isOpen), [all]),
+    asked = at.split('/')[0]!,
+    card = all?.find((one) => one.id === asked) ?? open[0] ?? all?.[0] ?? null,
+    id = card?.id ?? null,
+    report = useAsked(
+      useCallback(async (): Promise<CardReport | null> => (id ? engine.report(id) : null), [engine, id]),
+      REPORT_MS,
+    ),
+    notices = report.is?.notices,
+    bought = useMemo(() => (notices ? boughtOf(notices) : null), [notices]),
+    one = useOne();
+  /** What came in while somebody looks, and how often: the card gleams, and its line comes in. */
+  const seen = useRef<{ card: string | null; ids: ReadonlySet<string> } | null>(null),
+    [came, count] = useState<{ n: number; id: string | null }>({ n: 0, id: null });
+  useEffect(() => {
+    if (!bought) return;
+    const ids = new Set(bought.map((x) => x.id)),
+      was = seen.current;
+    seen.current = { card: id, ids };
+    if (!was || was.card !== id) return;
+    const fresh = bought.find((x) => !was.ids.has(x.id));
+    if (fresh) count(({ n }) => ({ n: n + 1, id: fresh.id }));
+  }, [bought, id]);
+  const read = async (): Promise<void> => {
+    await Promise.all([list.again(), report.again()]);
+  };
+  return {
+    all,
+    open,
+    card,
+    lost: list.lost !== null,
+    report: report.is ?? undefined,
+    reportLost: report.lost !== null,
+    bought,
+    came,
+    busy: one.busy,
+    bad: one.bad,
+    hush: one.hush,
+    first: () =>
+      one.run('first', async () => {
+        await engine.first();
+        await read();
+      }),
+    freeze: (on: boolean) =>
+      one.run(on ? 'freeze' : 'unfreeze', async () => {
+        await engine.change(card!.id, on ? 'frozen' : 'active');
+        await read();
+      }),
+    close: () =>
+      one.run('close', async () => {
+        await engine.change(card!.id, 'closed');
+        await read();
+      }),
+    settle: (next: Partial<CardSettings>) =>
+      one.run('settings', async () => {
+        await engine.settings(card!, {
+          purpose: nameOf(card!),
+          perAuthorizationLimit: card!.perAuthorizationLimit,
+          onlyMerchant: card!.onlyMerchant ?? null,
+          onlyCategory: card!.onlyCategory ?? null,
+          ...next,
+        });
+        await read();
+      }),
+    make: async (draft: Parameters<CardPart['issue']>[0]) => {
+      const ok = await one.run('make', async () => {
+        await engine.issue(draft);
+        await list.again();
+      });
+      if (ok) to(draft.cardId);
+    },
+    tryOut: () =>
+      one.run('try', async () => {
+        await engine.tryOut?.(card!.id);
+        await read();
+      }),
+  };
+}
+export type CardsNow = ReturnType<typeof useCards>;
+export const whereWords = (card: PocketCard, categories: CardPart['categories']): string =>
+  card.onlyMerchant ??
+  (card.onlyCategory ? (categories.find((x) => x.code === card.onlyCategory)?.name ?? 'One kind of shop') : 'Any shop');
+export const moneyOf = (one: Bought): string =>
+  one.state === 'returned' || one.state === 'won' ? `+${cash(one.amount)}` : cash(one.amount);

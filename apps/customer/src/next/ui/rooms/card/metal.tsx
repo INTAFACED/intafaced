@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type JSX, type PointerEvent, type RefObject } from 'react';
 import type { CardPart, Metal, PocketCard } from '../../../plug/rooms/card.ts';
 import { Mark } from '../../columns/mark.tsx';
+import './metal.css';
 
 export const METALS: readonly (readonly [Metal, string, string])[] = [
   ['dragon', 'Dragon', 'Black steel'],
@@ -77,7 +78,13 @@ function useLight(el: RefObject<HTMLElement | null>, off: boolean) {
       at.current.to = 0;
       go();
     };
-  return { onPointerMove: move, onPointerDown: move, onPointerLeave: leave, onPointerUp: (e: PointerEvent) => e.pointerType !== 'mouse' && leave(), onPointerCancel: leave };
+  return {
+    onPointerMove: move,
+    onPointerDown: move,
+    onPointerLeave: leave,
+    onPointerUp: (e: PointerEvent) => e.pointerType !== 'mouse' && leave(),
+    onPointerCancel: leave,
+  };
 }
 
 export function Plate({

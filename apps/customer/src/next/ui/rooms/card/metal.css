@@ -150,8 +150,7 @@
 /* Frozen: the light goes out of the metal from the edges inwards, and what is cut into it stands there grey. */
 .cm-ice {
   background:
-    radial-gradient(120% 130% at 50% 45%, rgba(8, 12, 13, 0.3), rgba(6, 9, 10, 0.78) 78%),
-    linear-gradient(rgba(120, 142, 146, 0.1) 0 0);
+    radial-gradient(120% 130% at 50% 45%, rgba(8, 12, 13, 0.3), rgba(6, 9, 10, 0.78) 78%), linear-gradient(rgba(120, 142, 146, 0.1) 0 0);
   opacity: 0;
   transition: opacity 0.6s cubic-bezier(0.22, 0.8, 0.24, 1);
 }
