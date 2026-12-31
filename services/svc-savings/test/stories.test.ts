@@ -10,6 +10,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { storySeeds } from '../../../tooling/vitest/seeds.mjs';
 import { Judge, toldOf, type Told } from './support/judge.js';
+import { Line } from './support/line.js';
 import { units, until, usd, World, type Human } from './support/world.js';
 
 /**
@@ -29,18 +30,23 @@ const ABOUT = [
 const FAILED: readonly number[] = [];
 const SEEDS = storySeeds({ count: Number(process.env.RUNS ?? 2), from: process.env.SEED, failed: FAILED, about: ABOUT });
 const [PEOPLE, STEPS] = [3, 9];
-/** So long the longest wait there is can take: a move that never happens is over after 20 seconds, and what was promised for it 15 later. */
-const REST_S = 120;
+/** So long the longest wait there is can take: a move that never happens is over after 20 seconds, or after 80 where a wrong time was believed. */
+const REST_S = 180;
 
-let w: World, judge: Judge, lossy: string;
+let w: World, judge: Judge, lossy: string, line: Line;
 beforeAll(async () => {
   w = await World.create({ SAVINGS_MOVE_SECONDS: '20', SAVINGS_PAYING_SECONDS: '1' }, 2);
+  line = await Line.to(w.chain.url);
+  w.env.SAVINGS_RPC_URL = line.url;
   await w.start();
   lossy = await w.losingAnswers();
   if (w.running === null) throw new Error('nothing runs');
   judge = new Judge(w, w.running.app.network.savings);
 });
-afterAll(() => w?.stop());
+afterAll(async () => {
+  await w?.stop();
+  line?.end();
+});
 
 /**
  * How long somebody thinks, and how long bad weather lasts: until our service has looked at the network so many times more. So a story is about as long for
@@ -205,27 +211,55 @@ class Story {
     if (this.chance(0.75)) await this.collects(told, terms.nonce);
     return true;
   }
+  /** So that this much is free in their wallet. What the service says became of it. */
+  private async brings({ who, came }: Told, need: bigint): Promise<string> {
+    const id = randomUUID();
+    const mine = { isNo: false };
+    // The same id again is the same question, so it says what became of it as well.
+    const once = async () => {
+      const one = await this.asks(who, call.SAVINGS_FILL, { body: { id, need: toAmount(need) } });
+      if ('is' in one && one.is.move !== null && !came.includes(mine)) came.push(mine);
+      return one;
+    };
+    const fill = await until('the money to come', once, { good: (one) => 'no' in one || one.is.state !== 'coming', seconds: 90 });
+    const said = 'no' in fill ? fill.no : fill.is.state;
+    mine.isNo = said === 'not_there';
+    if ('no' in fill && !['savings.pool_short', 'savings.not_enough', 'savings.must_sign'].includes(fill.no))
+      this.bad(who, [`money for a payment was refused: ${fill.no}`]);
+    return said;
+  }
   /** As the app pays when the wallet alone has too little. */
   private async paysFromBoth(told: Told): Promise<void> {
-    const { who, asked } = told;
+    const { who } = told;
     const { free, savings } = await this.knows(who);
     const need = units(free) + this.partOf(savings.canLeaveNow);
     if (need === 0n) return;
-    const [id, before] = [randomUUID(), this.replaced];
-    asked.set(id, need);
-    // The same id again is the same question, so it says what became of it as well.
-    const fill = await until('the money to come', () => this.asks(who, call.SAVINGS_FILL, { body: { id, need: toAmount(need) } }), {
-      good: (one) => 'no' in one || one.is.state !== 'coming',
-      seconds: 90,
-    });
-    const said = 'no' in fill ? fill.no : fill.is.state;
+    const before = this.replaced;
+    const said = await this.brings(told, need);
     this.say(`${who.key} needs ${toAmount(need)}, has ${free} and ${savings.canLeaveNow} inside: ${said}`);
-    if ('no' in fill && !['savings.pool_short', 'savings.not_enough', 'savings.must_sign'].includes(fill.no))
-      return this.bad(who, [`money for a payment was refused: ${fill.no}`]);
     if (said !== 'there' && said !== 'enough') return;
     // "It said that the money is there, so I can pay with it."
     if (!(await this.pays(told, toAmount(need))) && before === this.replaced)
       this.bad(who, [`$${toAmount(need)} was said to be ${said}, and the payment was refused`]);
+  }
+  /** Two windows, each with a payment of its own, and together no more than they have. */
+  private async paysInTwoWindows(told: Told): Promise<void> {
+    const { who } = told;
+    const { free, savings } = await this.knows(who);
+    const all = units(free) + units(savings.canLeaveNow);
+    const one = this.partOf(toAmount(all));
+    const needs = [one, this.partOf(toAmount(all - one))].filter((need) => need > 0n);
+    const before = this.replaced;
+    const said = await Promise.all(needs.map((need) => this.brings(told, need)));
+    this.say(
+      `${who.key} needs ${needs.map(toAmount).join(' and ')} at once, has ${free} and ${savings.canLeaveNow} inside: ${said.join(', ')}`,
+    );
+    const areBothThere = said.every((its) => its === 'there');
+    for (const [i, need] of needs.entries()) {
+      if (said[i] !== 'there' && said[i] !== 'enough') continue;
+      if (!(await this.pays(told, toAmount(need))) && areBothThere && before === this.replaced)
+        this.bad(who, [`$${toAmount(need)} was said to be there for one of two payments, and it was refused`]);
+    }
   }
   private async freezes({ who, still }: Told): Promise<void> {
     const last = still.at(-1);
@@ -263,8 +297,9 @@ class Story {
       else if (x < 0.27) await this.switchesOn(told, this.dollars(0, 500));
       else if (x < 0.37) await this.switchesOff(told);
       else if (x < 0.5) await this.pays(told, toAmount(this.partOf((await this.knows(who)).free)));
-      else if (x < 0.69) await this.paysFromBoth(told);
-      else if (x < 0.8) await this.freezes(told);
+      else if (x < 0.62) await this.paysFromBoth(told);
+      else if (x < 0.71) await this.paysInTwoWindows(told);
+      else if (x < 0.81) await this.freezes(told);
       else if (x < 0.88) {
         const what = this.among(['month', 'dry', 'calm', 'loss'] as const);
         await this.asks(who, call.SAVINGS_TRY, { body: { what } });
@@ -316,12 +351,17 @@ class Story {
         await child.gone;
         this.say(wasCut ? `the power was cut once something was ${point}` : 'the service was ended at once');
         await w.start();
-      } else if (x < 0.77) {
+      } else if (x < 0.72) {
+        this.say(`the newest block says a wrong time for ${long} looks`);
+        line.ahead = 60n;
+        await looks(long);
+        line.ahead = 0n;
+      } else if (x < 0.8) {
         this.say(`nobody can say for ${long} looks who is frozen`);
         w.identity.silent = true;
         await looks(long);
         w.identity.silent = false;
-      } else if (x < 0.88) {
+      } else if (x < 0.9) {
         this.say('two services side by side');
         const { running, url } = await w.another();
         this.other = url;

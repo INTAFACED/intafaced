@@ -29,12 +29,21 @@ export interface Told {
   readonly who: Human;
   /** Their account stands still from this block on. `may`: what was on its way in that very moment, which nobody can call back. */
   readonly still: { from: bigint; to: bigint | null; may: ReadonlySet<string> }[];
-  /** Every id they asked money under, and how much. */
-  readonly asked: Map<string, bigint>;
+  /** Each time money was to come out for a payment of theirs, in their order, and whether they were told that it won't. */
+  readonly came: { isNo: boolean }[];
   /** Payments that were promised to somebody, by their number. */
   readonly paid: Map<Hex, { readonly amount: string; readonly diesAt: bigint }>;
 }
-export const toldOf = (who: Human): Told => ({ who, still: [], asked: new Map(), paid: new Map() });
+export const toldOf = (who: Human): Told => ({ who, still: [], came: [], paid: new Map() });
+/** How many were asked for in the place of one that they had been told no about. */
+function askedAgain(came: Told['came']): number {
+  let [open, again] = [0, 0];
+  for (const { isNo } of came) {
+    if (open > 0) [open, again] = [open - 1, again + 1];
+    if (isNo) open++;
+  }
+  return again;
+}
 
 /**
  * Says what became of a person's money. It asks the network, and holds against it what the page said. None of it comes from how the service works: each rule
@@ -83,9 +92,11 @@ export class Judge {
     const runs = new Set(all.map((one) => `${one.way} ${one.run}`));
     if (runs.size !== all.length) wrong.push('the same move went out twice');
     const byTx = new Map(seen.moves.flatMap((move) => (move.transaction ? [[lowerHex(move.transaction.hash), move] as const] : [])));
-    // "I asked once, and it came once", however often the question had to be sent.
+    // "I asked once, and it came once", however often the question had to be sent. "They said no, so I asked again" is once as well.
     const forMe = all.filter((one) => one.way === 'out' && byTx.get(one.tx)?.because === 'payment').length;
-    if (forMe > told.asked.size) wrong.push(`money came back ${forMe} times for ${told.asked.size} payments`);
+    const again = askedAgain(told.came);
+    if (forMe > told.came.length - again)
+      wrong.push(`money came back ${forMe} times for ${told.came.length} payments, ${again} of them a second try`);
     // "Nothing leaves my wallet but what I pay and what I save."
     const left = await read.getLogs({ address: USD, event: MOVED, args: { from: who.wallet.address }, strict: true, fromBlock: 0n });
     for (const { args, transactionHash } of left) {
