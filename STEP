@@ -1,1 +1,5 @@
-return { u: page.url(), text: (await page.locator('body').innerText()).slice(0,1500), press: await kit.pressable(page) };
+await page.getByRole('textbox', { name: /Your idea/ }).fill('buy arb if it is down more than 3% at 8 in the morning, stop 3%');
+await page.getByRole('button', { name: 'Read it back to me' }).click();
+await page.waitForTimeout(5000);
+await t.snap('one');
+return { u: page.url(), text: (await page.locator('main, body').first().innerText()).slice(0,2500), press: await kit.pressable(page) };
