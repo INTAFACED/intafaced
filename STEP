@@ -1,0 +1,15 @@
+const b = globalThis.b = await kit.another(); const p=b.page, u=b.user;
+let auth=null; p.on('request', r=>{const h=r.headers()['authorization']; if(h&&/\/api\//.test(r.url())) auth=h;});
+await b.long('ETH', 500, { stop: false }); print(await b.long('BTC', 300, { limit: 59000, stop: 57000 }));
+for(let i=0;i<20&&!auth;i++) await p.waitForTimeout(500);
+const eth=(await kit.venueBook(u)).positions.find(x=>x.symbol==='ETH-PERP');
+const r=await p.evaluate(async([body,auth])=>{const r=await fetch('/api/v1/venue/protections',{method:'POST',headers:{authorization:auth,'content-type':'application/json'},body:JSON.stringify(body)});return r.status+' '+(await r.text()).slice(0,60)},[{owner:u,symbol:'ETH-PERP',kind:'stop_market',side:'sell',quantity:eth.size,triggerPrice:'2900',triggerSource:'index',clientOrderId:'watched-by-us-2'},auth]);
+print('stop we watch', r);
+print('BEFORE THE FREEZE', kit.bookLine(await kit.venueBook(u)));
+await b.snap('trade-before');
+await p.goto(kit.PUBLIC+'/uc/account'); await p.getByRole('button',{name:/^Freeze everything/}).first().click();
+await p.locator('input[type=password]').first().fill(b.who.password);
+const hold=p.getByRole('button',{name:/^Hold to freeze/}); const box=await hold.boundingBox(); await p.mouse.move(box.x+box.width/2,box.y+box.height/2);
+const at=Date.now(); await p.mouse.down(); await p.waitForTimeout(1600); await p.mouse.up();
+for (let i=0;i<14;i++){ await p.waitForTimeout(1000); const k=await kit.venueBook(u); if(k.orders.some(o=>o.symbol==='ETH-PERP')||i===13){ print('AFTER THE FREEZE, '+(Date.now()-at)+' ms', kit.bookLine(k)); print(k.orders.map(o=>({symbol:o.symbol,side:o.side,remaining:o.remaining,trigger:o.trigger?.price,source:o.trigger?.source,reduceOnly:o.reduceOnly}))); break; } }
+await b.snap('frozen'); print((await kit.squash(p.locator('body'))).slice(0,500));
