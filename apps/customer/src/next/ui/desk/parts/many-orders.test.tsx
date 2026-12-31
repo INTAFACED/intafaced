@@ -120,10 +120,11 @@ test('the book marks one’s own limit prices of this market, and a tick reads n
     tick = (from: number) => act(async () => book.set({ is: 'known', at: from, value: depth(from) }));
   await show({ book: () => book }, <Book m={markets[3]!} />);
   await tick(1001);
-  expect(own()).toEqual(['1001', '1002', '1003', '1000']);
+  // All of them buy: a row of asks at the same price is somebody else's.
+  expect(own()).toEqual(['1000']);
   looks = 0;
   await tick(1024);
-  expect(own()).toEqual(['1024', '1023', '1022', '1021']);
+  expect(own()).toEqual(['1023', '1022', '1021']);
   await tick(1031);
   expect(own()).toEqual([]);
   expect(looks).toBe(0);
@@ -131,7 +132,66 @@ test('the book marks one’s own limit prices of this market, and a tick reads n
   orders = orders.filter((o) => o.price !== '1022');
   await show({ book: () => book }, <Book m={markets[3]!} />);
   await tick(1024);
-  expect(own()).toEqual(['1024', '1023', '1021']);
+  expect(own()).toEqual(['1023', '1021']);
+});
+
+// Catches: of several own orders in one row of the book only one can be seen, or a cancel there takes another one or all of them (project-state#6017).
+test('several own orders in one row are each seen, and each is cancelled by itself', async () => {
+  const one = (id: string, side: 'buy' | 'sell', price: string, more: Partial<Order> = {}) =>
+    partial<Order>({
+      id,
+      market: IDS[3]!,
+      side,
+      kind: 'limit',
+      size: '2',
+      filled: '0',
+      price,
+      trigger: null,
+      closesOnly: false,
+      at: 0,
+      ...more,
+    });
+  orders = [
+    one('a', 'buy', '1000'),
+    one('b', 'buy', '1000', { filled: '0.5' }),
+    // Finer than the rows: a bid stands in the row under it and an ask in the row above it.
+    one('c', 'buy', '999.4'),
+    one('d', 'sell', '1000.4'),
+    // Not in the book yet.
+    one('e', 'buy', '1000', { waitsFor: 'a' }),
+    one('f', 'buy', '1000', { market: IDS[4]! }),
+  ];
+  const depth = partial<Depth>({
+    asks: ['1001', '1002'].map((price) => ({ price, size: '9' })),
+    bids: ['1000', '999'].map((price) => ({ price, size: '9' })),
+  });
+  await show({ book: () => known(depth) }, <Book m={markets[3]!} />);
+  const at = (price: string) =>
+      document.querySelector(`[data-price="${price}"]`)!.parentElement!.querySelector<HTMLButtonElement>('.ownHere')!,
+    press = (button: HTMLButtonElement) => act(async () => button.click());
+  await press(at('999'));
+  await press(at('1001'));
+  expect(review.mock.calls.map(([draft]) => draft)).toEqual([
+    { do: 'cancel', orders: ['c'], market: IDS[3] },
+    { do: 'cancel', orders: ['d'], market: IDS[3] },
+  ]);
+  review.mockClear();
+  expect(at('1000').textContent).toBe('2');
+  // This DOM has no popovers of its own.
+  const panel = at('1000').parentElement!.querySelector<HTMLElement>('.ownPop')!,
+    open = async () =>
+      act(async () => {
+        panel.hidePopover = () => {};
+        panel.dispatchEvent(Object.assign(new Event('toggle'), { newState: 'open' }));
+      });
+  await open();
+  expect([...panel.querySelectorAll('.ownLine')].map((line) => line.textContent)).toEqual(['▲1,0002', '▲1,0001.5 / 2']);
+  await press(panel.querySelector<HTMLButtonElement>('[aria-label="Cancel Buy 1.5 C3 at 1,000, of 2"]')!);
+  await press([...panel.querySelectorAll('button')].find((b) => b.textContent === 'Cancel all 2')!);
+  expect(review.mock.calls.map(([draft]) => draft)).toEqual([
+    { do: 'cancel', orders: ['b'], market: IDS[3] },
+    { do: 'cancel', orders: ['a', 'b'], market: IDS[3] },
+  ]);
 });
 
 // Catches: choosing among a thousand orders compares each with each (#19958), or cancels one that has gone since or was never chosen.

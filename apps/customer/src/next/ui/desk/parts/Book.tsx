@@ -1,8 +1,8 @@
 import { dayOf } from '../../../base/day';
 import { NyMark } from '../../../base/day-words';
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { Dec, Market, MarketId, Level, Order, Print } from '../../../plug';
-import { add, cmp, sub, mul, toPixel } from '../../../base/dec';
+import type { Dec, Market, Level, Print } from '../../../plug';
+import { add, cmp, sub, mul, plain, toPixel } from '../../../base/dec';
 import { short } from '../../../base/format';
 import {
   Age,
@@ -24,8 +24,11 @@ import {
   usePlug,
   useQuote,
   useShell,
+  useStored,
   val,
 } from '../core';
+import { OwnHere, ownHere, ownSays } from './own-here';
+import { FROM, fromOf, useBigger } from './tape-from';
 import { PriceStudy, usePricePoint } from './PriceStudy';
 import { Head } from '../look';
 import { fit, useFinish, whole } from '../look/finish';
@@ -76,30 +79,13 @@ function sizeIn(room: number, size: Dec, most: number): string {
   }
   return short(size);
 }
-const NO_PRICES: ReadonlySet<Dec> = new Set();
-/** The prices of one's own limit orders by market, read once for each list of orders: both sides of the book ask for them on every tick. */
-const limitIndex = new WeakMap<readonly Order[], Map<MarketId, Set<Dec>>>();
-function limitPrices(all: readonly Order[] | undefined, market: MarketId): ReadonlySet<Dec> {
-  if (!all?.length) return NO_PRICES;
-  let byMarket = limitIndex.get(all);
-  if (!byMarket) {
-    byMarket = new Map();
-    for (const o of all) {
-      if (o.kind !== 'limit' || !o.price) continue;
-      const prices = byMarket.get(o.market);
-      if (prices) prices.add(o.price);
-      else byMarket.set(o.market, new Set([o.price]));
-    }
-    limitIndex.set(all, byMarket);
-  }
-  return byMarket.get(market) ?? NO_PRICES;
-}
 const Ladder = memo(function Ladder({
   rows,
   max,
   narrow,
   tight,
   ask = false,
+  step,
   m,
 }: {
   rows: Depth;
@@ -108,6 +94,8 @@ const Ladder = memo(function Ladder({
   /** How wide the box is when the price is long and the box narrow, otherwise 0. */
   tight: number;
   ask?: boolean;
+  /** What the rows are joined to. */
+  step: Dec | undefined;
   m: Market;
 }) {
   const { at } = useShell(),
@@ -119,33 +107,45 @@ const Ladder = memo(function Ladder({
       narrow
         ? sizeIn(tight ? (tight - LADDER_REST) / FIGURE - figures(price(l.price, m)) : 7.5, l.size, decimals(l.size, 7, fine))
         : number(l.size, fine);
-  const own = limitPrices(val(orders), m.id);
+  const mine = val(orders),
+    own = useMemo(() => ownHere(mine, m.id, ask ? 'sell' : 'buy', step), [mine, m.id, ask, step]);
   return (
     <div className={'depth ' + (ask ? 'asks' : 'bids')} aria-label={ask ? 'Asks' : 'Bids'}>
-      {rows.map((l) => (
-        <button
-          disabled={p.mode === 'watching'}
-          key={l.price}
-          data-price={l.price}
-          className={'level' + (own.has(l.price) ? ' ownOrder' : '')}
-          onClick={() => at(l.price, m.id)}
-          title={
-            p.mode === 'watching'
-              ? 'View only'
-              : (own.has(l.price) ? 'Your order · ' : '') +
-                (ask ? 'Ask' : 'Bid') +
-                ' · Limit at ' +
-                l.price +
-                // Where the row has no room for all of it.
-                (sized(l) !== number(l.size, fine) ? ` · ${number(l.size, fine)} ${m.base}` : '')
-          }
-        >
-          <i style={{ width: Math.min(100, (toPixel(l.total) / Math.max(max, 1e-12)) * 100) + '%' }} />
-          <span className={ask ? 'neg' : 'pos'}>{price(l.price, m)}</span>
-          <span>{sized(l)}</span>
-          <span>{long ? short(l.total) : number(l.total, narrow ? decimals(l.total, 6, Math.min(3, fine)) : Math.min(3, fine))}</span>
-        </button>
-      ))}
+      {rows.map((l) => {
+        const here = own.size ? own.get(plain(l.price)) : undefined,
+          row = (
+            <button
+              disabled={p.mode === 'watching'}
+              key={l.price}
+              data-price={l.price}
+              className={'level' + (here ? ' ownOrder' : '')}
+              onClick={() => at(l.price, m.id)}
+              title={
+                (here ? ownSays(here, m) + ' · ' : '') +
+                (p.mode === 'watching'
+                  ? 'View only'
+                  : (ask ? 'Ask' : 'Bid') +
+                    ' · Limit at ' +
+                    l.price +
+                    // Where the row has no room for all of it.
+                    (sized(l) !== number(l.size, fine) ? ` · ${number(l.size, fine)} ${m.base}` : ''))
+              }
+            >
+              <i style={{ width: Math.min(100, (toPixel(l.total) / Math.max(max, 1e-12)) * 100) + '%' }} />
+              <span className={ask ? 'neg' : 'pos'}>{price(l.price, m)}</span>
+              <span>{sized(l)}</span>
+              <span>{long ? short(l.total) : number(l.total, narrow ? decimals(l.total, 6, Math.min(3, fine)) : Math.min(3, fine))}</span>
+            </button>
+          );
+        return here ? (
+          <div className="ownRow" key={l.price}>
+            {row}
+            <OwnHere orders={here} m={m} />
+          </div>
+        ) : (
+          row
+        );
+      })}
     </div>
   );
 });
@@ -301,7 +301,7 @@ export function Book({ m }: { m: Market }) {
                 if (!e.currentTarget.contains(e.relatedTarget) && !e.currentTarget.matches(':hover')) freeze(null);
               }}
             >
-              <Ladder rows={asks} max={max} narrow={narrow} tight={tight} ask m={m} />
+              <Ladder rows={asks} max={max} narrow={narrow} tight={tight} ask step={step} m={m} />
               <div className="mid">
                 <b className={q?.last && q.tradesOf !== undefined ? 'before' : way}>
                   {shownQuote.is === 'loading' ? '…' : q?.last ? price(q.last, m) : q ? 'Mark ' + price(q.mark, m) : m.base}
@@ -329,7 +329,7 @@ export function Book({ m }: { m: Market }) {
                   )}
                 </small>
               </div>
-              <Ladder rows={bids} max={max} narrow={narrow} tight={tight} m={m} />
+              <Ladder rows={bids} max={max} narrow={narrow} tight={tight} step={step} m={m} />
             </div>
             {extra > 0 && (
               <div className="bookRest">
@@ -429,7 +429,7 @@ const Trade = memo(function Trade({
     </button>
   );
 });
-export function Tape({ m, large }: { m: Market; large: boolean }) {
+export function Tape({ m, large, from = '' }: { m: Market; large: boolean; /** Only trades worth so many dollars. */ from?: Dec }) {
   const p = usePlug(),
     source = useMemo(() => p.prints(m.id), [p, m.id]);
   const study = usePricePoint();
@@ -452,6 +452,7 @@ export function Tape({ m, large }: { m: Market; large: boolean }) {
     const at = s.value.findIndex((row, i) => i > 0 && s.value[i - 1]!.at - row.at > 5 * 60_000 && (!saved || saved.has(row.id)));
     return at < 0 ? -Infinity : s.value[at]!.at;
   }, [s, saved]);
+  const bigger = useBigger(source, from);
   const sizes = useMemo(() => prints?.map((t) => toPixel(t.size)).sort((a, b) => b - a), [prints]);
   const cut = sizes?.[Math.floor(sizes.length / 4)] ?? 0;
   const ref = useRef<HTMLDivElement>(null),
@@ -462,12 +463,15 @@ export function Tape({ m, large }: { m: Market; large: boolean }) {
   const L = useFinish().level,
     { row, rows } = fit(h, h > 700 ? L + 2 : L);
   const [limit, extend] = useState(40),
-    [scope, setScope] = useState(`${m.id}|${large}`);
-  if (scope !== `${m.id}|${large}`) {
-    setScope(`${m.id}|${large}`);
+    [scope, setScope] = useState(`${m.id}|${large}|${from}`);
+  if (scope !== `${m.id}|${large}|${from}`) {
+    setScope(`${m.id}|${large}|${from}`);
     if (limit !== 40) extend(40);
   }
-  const shown = useMemo(() => (large ? prints?.filter((t) => toPixel(t.size) >= cut) : prints), [prints, large, cut]);
+  const shown = useMemo(() => {
+    const some = bigger ?? prints;
+    return large ? some?.filter((t) => toPixel(t.size) >= cut) : some;
+  }, [prints, bigger, large, cut]);
   const cap = Math.max(limit, rows + 16);
   // Other rows, another height: the newest stays whole at the top. Whoever has scrolled down to read stays where they are.
   useLayoutEffect(() => {
@@ -509,21 +513,42 @@ export function Tape({ m, large }: { m: Market; large: boolean }) {
               tight={tight}
             />
           ))}
-          {prints && !prints.length && <div className="pending">Waiting for trades</div>}
+          {prints && !shown?.length && (
+            <div className="pending">{prints.length ? 'None this big yet. They stand here as they come.' : 'Waiting for trades'}</div>
+          )}
         </Buffered>
       </div>
     </>
   );
 }
+const TapeFrom = ({ from, keep }: { from: Dec; keep: (from: Dec) => void }) => (
+  <select
+    className={'tapeFrom' + (from ? ' active' : '')}
+    aria-label="Smallest trade shown"
+    title="Smallest trade shown"
+    value={from}
+    onChange={(e) => keep(e.target.value)}
+  >
+    {FROM.map(([v, says]) => (
+      <option key={v} value={v}>
+        {says}
+      </option>
+    ))}
+  </select>
+);
 export function Trades({ m }: { m: Market }) {
   const [tape, setTape] = useState('Trades'),
+    [kept, keep] = useStored('tape-from', ''),
+    from = fromOf(kept),
     tabs = useFrame()?.tabs;
   return (
     <section className="panel prints">
       <Head name={<Tabs items={['Trades', 'Large']} value={tape} onChange={setTape} />}>
+        {!tabs && <TapeFrom from={from} keep={keep} />}
         {tabs && (
           <>
             <i className="grow" />
+            <TapeFrom from={from} keep={keep} />
             <button
               aria-pressed={tape === 'Large'}
               className={tape === 'Large' ? 'active' : ''}
@@ -534,7 +559,7 @@ export function Trades({ m }: { m: Market }) {
           </>
         )}
       </Head>
-      <Tape m={m} large={tape === 'Large'} />
+      <Tape m={m} large={tape === 'Large'} from={from} />
     </section>
   );
 }
