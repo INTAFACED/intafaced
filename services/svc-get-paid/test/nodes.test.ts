@@ -21,6 +21,12 @@ afterAll(async () => {
   nodes.stop();
 });
 
+/** The service goes on asking, whatever it is told. */
+const asksAgain = (times: number) => {
+  const before = nodes.heads;
+  return until('the service to ask again', () => nodes.heads, { good: (n) => n >= before + times });
+};
+
 describe('several nodes behind one address', () => {
   it('a payment that is gone from the chain is never certain, however long one of them still shows it', async () => {
     const maya = await w.person('maya');
@@ -44,33 +50,45 @@ describe('several nodes behind one address', () => {
     expect(await w.chain.transfers(sam.wallet.address, maya.wallet.address)).toEqual([usd(50)]);
   });
 
-  it('one that is behind doesn’t turn the time back, and takes nothing back that is there', async () => {
+  it('one that is behind says nothing about now, and takes nothing back that is there', async () => {
     const maya = await w.person('maya');
     const offer = await w.offer(maya);
     const sam = await w.stranger(50);
     const id = await w.buy(sam, offer.code);
     await w.until('it to be there', sam, id, (p) => p.payments[0]?.state === 'arrived');
     await w.wait(3_600n);
-    const { time = 0n, final } = w.app.head ?? {};
+    const { time, final } = w.app.head ?? {};
     nodes.behind = 3;
-    await w.rounds(3);
-    expect([(w.app.head?.time ?? 0n) >= time, (w.app.head?.final.number ?? 0n) >= (final?.number ?? 0n)]).toEqual([true, true]);
-    expect((await w.read(sam, id)).payments[0]?.state).toBe('arrived');
-    // So far behind that it doesn't have what is final: then it says nothing about now.
-    nodes.behind = FINAL_AFTER + 2;
-    const asksAgain = (times: number) => {
-      const before = nodes.heads;
-      return until('the service to ask again', () => nodes.heads, { good: (n) => n >= before + times });
-    };
     // A round that had begun before may still end well.
     await asksAgain(4);
     const { sawAt } = w.app;
     await asksAgain(6);
-    expect(w.app.sawAt).toBe(sawAt);
+    // It has said nothing about now, and nothing that was known is unknown.
+    expect(w.app).toMatchObject({ sawAt, head: { time, final } });
+    expect((await w.read(sam, id)).payments[0]?.state).toBe('arrived');
     nodes.behind = 0;
     await w.finish();
     await w.until('it to be certain', sam, id, (p) => p.payments[0]?.state === 'paid');
     expect(await w.balance(maya)).toBe(usd(50));
+  });
+
+  it('a branch that takes another one’s place brings its own time, and whoever buys then is charged then', async () => {
+    const maya = await w.person('maya');
+    const offer = await w.offer(maya);
+    await w.wait(7n * 86_400n);
+    const { time = 0n } = w.app.head ?? {};
+    // The week was in the blocks that are gone.
+    await w.chain.replace(FINAL_AFTER / 2);
+    const { timestamp } = await w.chain.read.getBlock();
+    await until('the service to see its time', () => w.app.head?.time ?? 0n, {
+      good: (now) => (timestamp < time ? now < time : now >= time),
+    });
+    const { offer: club } = await w.club(maya, { every: 'week' });
+    const [sam, kim] = await Promise.all([w.stranger(50), w.stranger(50)]);
+    const [once, week] = await Promise.all([w.buy(sam, offer.code), w.buy(kim, club.code)]);
+    await w.join(kim, week);
+    await w.until('one payment', sam, once, (p) => p.payments[0]?.state === 'arrived');
+    await w.until('the first week', kim, week, (p) => p.payments[0]?.state === 'arrived');
   });
 
   it('a yes counts for the days that were read, and never for others that took their place meanwhile', async () => {

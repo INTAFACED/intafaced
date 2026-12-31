@@ -13,7 +13,12 @@ import { until, usd, World, type Human, type Stranger } from './support/world.js
  * RUNS sets how many, and SEED where to begin. A failure names its seed: SEED=<it> RUNS=1 repeats it. STEPS makes each of them longer.
  */
 const ABOUT = ['services/svc-get-paid', 'packages/get-paid-contract', 'packages/feature-kit'];
-const SEEDS = storySeeds({ count: Number(process.env.RUNS ?? 8), from: process.env.SEED, failed: [605311], about: ABOUT });
+const SEEDS = storySeeds({
+  count: Number(process.env.RUNS ?? 8),
+  from: process.env.SEED,
+  failed: [605311, 525306303, 525306304],
+  about: ABOUT,
+});
 const STEPS = Number(process.env.STEPS ?? 24);
 const WEEK = 7n * 86_400n;
 
