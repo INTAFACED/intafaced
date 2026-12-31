@@ -195,7 +195,7 @@ impl Bill {
             && !self.held(bank, now)
         {
             let reserve = self.request("reserve", main, pot);
-            bank.pay_dated(tx, &reserve, now, false, false)?;
+            bank.pay_dated(tx, &reserve, now, crate::partner::door::Allowance::Daily)?;
         }
         let Some(receipt) = dated::dispatch(
             tx,
@@ -473,7 +473,7 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
                 }
                 if action == "resume" {
                     let transfer = if b.routed {
-                        let goes_now = crate::automations::bank::orders::GOES_NOW;
+                        let goes_now = crate::automations::bank::orders::goes_now();
                         tx.query_opt(&format!("SELECT {goes_now} FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id JOIN bank.dated_bills b ON b.id=o.id WHERE o.id=$1::text::uuid AND p.user_id=$2 AND p.payee::text=$3 AND b.payee=t.token AND b.amount=p.debit::numeric/100 AND o.due_ms=$4 AND o.stage IN ('waiting','reserved') FOR UPDATE OF o"),&[&id,&user,&text(input,"account"),&due.0]).map_err(|e|pg(&e))?.ok_or_else(changed)?.get(0)
                     } else {
                         if !text(input, "account").is_empty() {

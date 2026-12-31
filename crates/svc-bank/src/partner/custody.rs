@@ -275,8 +275,7 @@ impl Held<'_> {
         tx: &mut postgres::Transaction<'_>,
         req: &MoveRequest,
         now: Instant,
-        early: bool,
-        reviewed: bool,
+        allowance: Allowance,
     ) -> Result<Move, Refusal> {
         // The plan and the dispatch transaction can already occupy both connections.
         let kinds = tx
@@ -288,17 +287,7 @@ impl Held<'_> {
             .map_err(|e| StoreError::from(&e));
         stopped(kinds, "bank_move").map_err(|(e, _)| e)?;
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
-        self.leave(
-            req,
-            if early {
-                Allowance::DatedToday
-            } else if reviewed {
-                Allowance::ReviewedBill
-            } else {
-                Allowance::Daily
-            },
-            now,
-        )
+        self.leave(req, allowance, now)
     }
 
     /// To a place of the owner's own outside the bank, a trading account for example: everything is asked but the day's allowance.

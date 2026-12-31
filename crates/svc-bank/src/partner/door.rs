@@ -142,6 +142,7 @@ pub(crate) const OVER_THE_DAY: &str = "bank.personal_transfer_daily_limit_exceed
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Allowance {
     DatedToday,
+    TransferToday,
     ReviewedBill,
     Daily,
     /// To the owner's own place outside the bank. It is counted, never refused.
@@ -242,7 +243,10 @@ impl State {
         if !matches!(way, Way::Stays | Way::Back) && self.book.by_key(&req.key).is_none() {
             self.known(&req.from.user_id)?;
             // Whoever hasn't got the money is told that first, by the move itself.
-            if matches!(allowance, Allowance::DatedToday | Allowance::ReviewedBill) {
+            if matches!(
+                allowance,
+                Allowance::DatedToday | Allowance::TransferToday | Allowance::ReviewedBill
+            ) {
                 let (count, tag) = if allowance == Allowance::ReviewedBill
                     && req
                         .from
