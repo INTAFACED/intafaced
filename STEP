@@ -1,19 +1,2 @@
-const body = async () => (await page.locator('body').innerText()).replace(/\n+/g,' / ').split('Desk /').pop().split('Try a bad day')[0];
-const now = () => new Date().toISOString().slice(11,19);
-const log = [];
-const state = async (label) => { log.push(label+' '+now()+': '+(await body())); };
-await state('settled');
-for (let i=1;i<=3;i++) {
-  await page.getByRole('button',{name:/^Switch off/}).click(); await page.waitForTimeout(1500);
-  const confirm = page.getByRole('button',{name:/^(Yes|Switch off)/});
-  if (await page.getByRole('button',{name:'Switch on'}).count()===0 && i===1) { await state('after press off'); log.push(await kit.pressable(page)); }
-  const t0=Date.now();
-  await page.getByRole('button',{name:'Switch on'}).waitFor({timeout:90000}).catch(e=>log.push('no switch on button after 90s'));
-  await state(`off#${i} (${Math.round((Date.now()-t0)/1000)}s)`); if(i===1) await t.snap('off');
-  await page.getByRole('button',{name:'Switch on'}).click();
-  const t1=Date.now();
-  await page.waitForTimeout(2000); await state(`on#${i} +2s`);
-  if (i<3) { await page.waitForTimeout(25000); await state(`on#${i} +27s`); }
-}
-await page.waitForTimeout(30000); await state('final'); await t.snap('on-again');
-return log.join('\n----\n');
+await t.go('/money'); await page.getByRole('button',{name:/^Pay somebody/}).click(); await page.waitForTimeout(4000); await t.snap('pay');
+return page.url()+'\n'+(await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1500)+'\n'+(await kit.pressable(page));
