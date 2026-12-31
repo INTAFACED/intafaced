@@ -253,6 +253,8 @@ it('reviews a smaller payday from the same wallet only until a signature is stor
   expect(sends).not.toHaveBeenCalled();
   const signature = await sign(second.prepared);
   expect((await door.submit(person, second.actionKey, signature)).outcome).toMatchObject({ accepted: true });
+  // The first device has only the weekly reference after it loses the reply.
+  expect(await door.settleUnanswered(person, key)).toMatchObject({ state: 'accepted' });
   await expect(ask('17')).rejects.toMatchObject({ code: 'idempotency.conflict' });
   expect((await door.submit(person, second.actionKey, signature)).replayed).toBe(true);
   expect(sends).toHaveBeenCalledTimes(1);
