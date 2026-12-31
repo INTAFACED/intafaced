@@ -8,6 +8,7 @@ import { Look } from './look.js';
 import { A_DAY, GONE, leftToday, most } from './allowance.js';
 import { aDayOlder } from './around.js';
 import { dollars, type Card, type Dated, type Somebody, type Wire } from './people.js';
+import { Paydays } from './paydays.js';
 import { SCENES } from './scenes.js';
 import { DAY_MS, pause, Story, type Wrong } from './story.js';
 import { BankTown } from './town.js';
@@ -61,6 +62,11 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
   const book = postgres(options.database, { max: 1, onnotice: () => undefined });
   const counts = money === undefined ? null : postgres(money.database, { max: 1, onnotice: () => undefined });
 
+  const paydays = new Paydays(story, async (user) => {
+    const rows = await book`UPDATE bank.pay_yourself_rules SET next_run_at = now()
+      WHERE user_id = ${user} AND earnings <> 'paused' AND next_run_at > now() RETURNING id`;
+    return rows.length > 0;
+  });
   /** Now and then somebody has more than may leave in a day, and what they do comes near its edge. */
   const isRich = town.rail !== null && dice.chance(0.45);
   const cards = (): readonly Card[] =>
@@ -263,6 +269,14 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
       },
     },
     { weight: 6, does: passes },
+    { weight: 5, does: async () => paydays.earns(story.who()) },
+    { weight: 3, does: () => paydays.wants(story.who()) },
+    { weight: 5, does: () => paydays.comes(story.who()) },
+    { weight: 5, does: () => paydays.takesOut(story.who()) },
+    { weight: 4, does: () => paydays.exchangeWorks() },
+    { weight: 2, does: () => paydays.skips(story.who()) },
+    { weight: 3, does: async () => paydays.sendsIn(story.who()) },
+    { weight: 3, does: () => paydays.reads(story.who()) },
     { weight: money === undefined ? 0 : 7, does: () => fromWallet() },
     { weight: money === undefined ? 0 : 7, does: () => bothWays() },
     { weight: 9, does: wires },
@@ -393,6 +407,7 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
     town.bank.plan(null);
     town.wallets?.station.plan(null);
     await story.starts();
+    await paydays.settles(story.stays);
     await settles(story, { look, night }, async (notice) => {
       const rows = await book`SELECT reason FROM bank.card_notices WHERE purchase = ${notice} ORDER BY seq LIMIT 1`.catch(() => null);
       return rows === null ? 'nobody could read why' : String(rows[0]?.['reason'] ?? 'no reason');
@@ -484,11 +499,7 @@ async function settles(
   why: (notice: string) => Promise<string>,
 ): Promise<void> {
   const town = story.at;
-  const until = async (what: string, is: () => Promise<boolean>, most = 12_000): Promise<boolean> => {
-    for (const end = Date.now() + most; Date.now() < end; await pause(200)) if (await is()) return true;
-    story.wrong('6 settles', `it stays that ${what}`, what.replace(/\d+/g, ''));
-    return false;
-  };
+  const until = story.stays;
   story.opensAll();
   await until('not everybody has their money back after a start', async () => (await story.keeps(), town.isWhole));
   await look.all();

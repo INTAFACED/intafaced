@@ -179,7 +179,7 @@ export class Story implements Listens {
   }
 
   // ---- what people do in the app
-  private async app(who: Somebody, path: string, input: Readonly<Record<string, unknown>>): Promise<Answer | null> {
+  async app(who: Somebody, path: string, input: Readonly<Record<string, unknown>>): Promise<Answer | null> {
     const number = ++this.calls;
     const isFirst = ++this.asking === 1 && this.flying === 0;
     const { heard } = this;
@@ -197,7 +197,7 @@ export class Story implements Listens {
     return isLost ? null : said;
   }
   /** A yes is a yes. A clear refusal of money that is in nobody's book yet is a no. Whatever else came leaves it open. */
-  private static took(said: Answer | null): boolean | null {
+  static took(said: Answer | null): boolean | null {
     if (said === null) return null;
     if (said.status === 200) return true;
     return said.status >= 500 || /unavailable|outcome|unclear|pending/.test(said.code ?? '') ? null : false;
@@ -763,6 +763,13 @@ export class Story implements Listens {
     if (why !== null && this.calm && this.at.bank.on) await pause(200);
   }
 
+  /** Asks until it is so. What never is stays wrong. */
+  readonly stays = async (what: string, is: () => Promise<boolean>, most = 12_000): Promise<boolean> => {
+    for (const end = Date.now() + most; Date.now() < end; await pause(200)) if (await is()) return true;
+    this.wrong('6 settles', `it stays that ${what}`, what.replace(/\d+/g, ''));
+    return false;
+  };
+
   // ---- the look
   /** All that somebody can have free now, by what came and went. */
   free(who: Somebody): Set<bigint> {
@@ -774,6 +781,7 @@ export class Story implements Listens {
     };
     const maybe = (took: boolean | null, cents: bigint): readonly bigint[] => (took === null ? [0n, cents] : took ? [cents] : [0n]);
     for (const one of who.funds) adds(maybe(one.took, one.cents));
+    for (const one of who.arrivals) adds(maybe(one.took, one.cents));
     for (const one of who.spends) adds(maybe(one.took, -one.cents));
     for (const one of who.sends) adds(maybe(one.took, -one.cents));
     for (const one of this.people.flatMap((other) => other.sends)) if (one.to === who) adds(maybe(one.took, one.cents));

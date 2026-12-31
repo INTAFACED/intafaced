@@ -5,8 +5,10 @@ import { isRecord } from '@intafaced/contracts/guards';
 import { freePort } from '@intafaced/feature-test-kit';
 import { z } from 'zod';
 import { Station } from '../power.js';
-import { identity, ledger, network, TOKEN, type Identity } from './around.js';
+import { identity, ledger, network, TOKEN, type Identity, type PretendNetwork } from './around.js';
 import { asPerson } from './signer.testkit.js';
+import { Exchange } from './exchange.js';
+import type { Somebody } from './people.js';
 import { StandIn } from './stand-in.js';
 import { Wallets } from './wallets.js';
 import { asBank, asService, asShop, at, door, keys, parsed, type Door, type Keys, type Said } from './wires.js';
@@ -43,6 +45,7 @@ export type ShopNotice = Notice & {
 /** What happens to one notice between the issuer and the bank. */
 export type Post = 'goes' | 'is lost' | 'its answer is lost' | 'comes twice';
 export interface Listens {
+  readonly people: readonly Somebody[];
   /** How this notice travels. */
   post(notice: Notice): Post;
   /** The bank is asked now. The answer comes to `said`: null where nobody knows what it did. */
@@ -97,6 +100,8 @@ export class BankTown {
       readonly issuer: Door;
       readonly rail: Door;
       readonly rest: readonly Door[];
+      readonly chain: PretendNetwork;
+      readonly exchange: Exchange;
       /** Null: Spending is all that these people have. */
       readonly wallets: Wallets | null;
     },
@@ -139,7 +144,8 @@ export class BankTown {
     const secrets = keys();
     const has = (name: string): boolean => readdirSync(join(options.root, 'crates/svc-bank/migrations')).some((one) => one.endsWith(name));
     const [issuerPort, bankPort, railPort] = [await freePort(), await freePort(), has('_bank_bill_receipts.sql') ? await freePort() : null];
-    const [who, books, chain] = await Promise.all([identity(), ledger(), network()]);
+    const [who, books, chain] = await Promise.all([identity(), ledger(), network(listens)]);
+    const { exchange, door: trade } = await Exchange.open(listens.people, chain, listens);
     const secret = join(options.folder, 'issuer.secret');
     writeFileSync(secret, secrets.issuer, { mode: 0o600 });
     writeFileSync(join(options.folder, 'rail.secret'), secrets.rail, { mode: 0o600 });
@@ -209,7 +215,7 @@ export class BankTown {
       INTERNAL_SERVICE_BODY_BIND: 'accept-both',
       LEDGER_URL: books.url,
       IDENTITY_URL: who.url,
-      TRADE_URL: 'http://127.0.0.1:1',
+      TRADE_URL: trade.url,
       BANK_ACCOUNT_CURRENCIES: 'USDT,USDC,BTC,ETH',
       BANK_SPACE_LIMIT: '5',
       BANK_SPACE_UNLOCK_WAIT_HOURS: '24',
@@ -235,7 +241,7 @@ export class BankTown {
     };
     town = new BankTown(
       options,
-      { keys: secrets, identity: who, post, issuer: toIssuer, rail: toRail, rest: [books, chain, toMoney], wallets },
+      { keys: secrets, identity: who, post, issuer: toIssuer, rail: toRail, rest: [books, trade, toMoney], chain, exchange, wallets },
       { issuer: issuerPort, rail: railPort, bank: bankPort, env },
     );
     return town;
@@ -244,6 +250,12 @@ export class BankTown {
     return this.doors.identity;
   }
 
+  get chain(): PretendNetwork {
+    return this.doors.chain;
+  }
+  get exchange(): Exchange {
+    return this.doors.exchange;
+  }
   get wallets(): Wallets | null {
     return this.doors.wallets;
   }
@@ -322,6 +334,12 @@ export class BankTown {
     this.kept = loop;
     return loop;
   }
+  /** One of the bank's own rounds, now. Null: no answer. */
+  job(path: string, what: unknown): Promise<Said | null> {
+    const body = JSON.stringify(what);
+    const headers = { 'content-type': 'application/json', ...asService(this.doors.keys, 'svc-ops', body) };
+    return this.bank.on ? reach(`${this.bank.url}${path}`, { method: 'POST', headers, body }) : Promise.resolve(null);
+  }
   /** Somebody whose account the beta's own loop looks after. */
   async remembers(user: string, wallet: string, spending: bigint): Promise<void> {
     (await this.loop()).remember(this.options.folder, wallet, { user, usd: 0n, spending });
@@ -359,8 +377,8 @@ export class BankTown {
     this.rail?.kill();
     await this.bank.stop();
     await this.wallets?.close();
-    const { identity: who, post, issuer, rail, rest } = this.doors;
-    await Promise.all([who, post, issuer, rail, ...rest].map((one) => one.close()));
+    const { identity: who, post, issuer, rail, chain, rest } = this.doors;
+    await Promise.all([who, post, issuer, rail, chain, ...rest].map((one) => one.close()));
   }
 }
 /** Null: nobody answered in time, or the line broke. */

@@ -2,6 +2,7 @@ import { parseScaledDecimal } from '@intafaced/contracts/compact-decimals';
 import type { Purchase } from './purchase.js';
 import { Setting } from './past.js';
 import type { ShopNotice } from './town.js';
+import type { Arrival } from './exchange.js';
 import type { Paid } from './wallets.js';
 
 /** Money that came or went under a key of its own. `took` is null until somebody heard what became of it. */
@@ -121,6 +122,8 @@ export interface Visit {
 }
 export class Somebody {
   readonly funds: Moved[] = [];
+  /** What was sent to their Spending over the network, by themselves or by the exchange. */
+  readonly arrivals: Arrival[] = [];
   readonly spends: Moved[] = [];
   /** Out of their wallet, to people and by links. */
   readonly pays: Paid[] = [];
