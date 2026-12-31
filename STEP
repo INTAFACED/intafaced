@@ -1,0 +1,9 @@
+for (const c of ['BTC','ETH','SOL']) { print(await t.long(c, 1000)); print(await t.close(c)); print(await t.short(c, 700)); print(await t.close(c)); }
+await page.goto('/trade/BTC-PERP').catch(()=>{});
+await page.waitForTimeout(5000);
+print(page.url());
+print(await page.evaluate(() => [...document.querySelectorAll('.historyNav button')].map(b=>b.textContent).join('|')));
+await page.locator('.historyNav button', { hasText: 'Results' }).first().click();
+await page.waitForTimeout(3000);
+await t.snap('desk-results');
+print(await page.locator('.results').first().innerText());
