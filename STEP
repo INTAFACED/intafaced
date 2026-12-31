@@ -1,3 +1,9 @@
-const o = await kit.another();
-globalThis.buyer = o;
-return typeof o + ' ' + Object.keys(o||{}).join(' ')
+const u = globalThis.buyer;
+if (!u) return 'buyer gone';
+const p = u.page;
+await p.goto('https://app.local-test.invalid/my/limits'); await p.waitForTimeout(6000);
+await u.snap('buyer-limits');
+const a = (await p.locator('body').innerText()).slice(0,900);
+await p.goto('https://app.local-test.invalid/my/get-paid/buy-8qzGjYRwmnzryl4t'); await p.waitForTimeout(6000);
+await u.snap('buyer-120');
+return a+'\n=== buy\n'+(await p.locator('body').innerText()).slice(0,1200)+'\n---\n'+await kit.pressable(p)
