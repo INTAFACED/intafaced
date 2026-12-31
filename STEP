@@ -1,19 +1,9 @@
-const life = `${process.cwd()}/tooling/life`;
-const { begin } = await import(`${life}/parts.mjs`);
-const { tool, terminal } = await import(`${life}/world.mjs`);
-const { randomUUID } = await import('node:crypto');
-const w = (globalThis.shared ??= await begin(t, kit));
-const p = w.friend;
-const tag = randomUUID().slice(0, 6);
-await tool('/fund', { owner: p.id, fundId: `burst:${tag}`, assetId: 'USDC', amount: '3000' });
-const card = (await p.write('cards.issue', { cardId: randomUUID(), assetId: 'USDC', cardType: 'virtual', perAuthorizationLimit: '1000' })).id;
-w.friendCard = card;
-const shop = { name: 'Cafe', category: '5812', country: 'US', online: true };
-const ask = async (much) => {
-  const t0 = Date.now();
-  const r = await terminal({ is: 'ask', id: `b-${randomUUID()}`, card, minor: String(much * 100), currency: 'USD', shop });
-  return `${much}: ${r.body?.approved ? 'yes' : 'no'} ${Date.now() - t0} ms ${r.body?.approved ? '' : JSON.stringify(r.body).slice(0, 220)}`;
-};
-print('alone', await ask(10));
-print('alone', await ask(10));
-for (const n of [2, 4, 8]) print(`${n} at once\n  ${(await Promise.all(Array.from({ length: n }, () => ask(10)))).join('\n  ')}`);
+const { execFileSync } = await import('node:child_process');
+const fs = await import('node:fs');
+const found = execFileSync('find', ['/home/runner', '-name', 'service.log', '-path', '*money*', '-not', '-path', '*/node_modules/*'], { encoding: 'utf8' }).trim().split('\n');
+print(found.join(' '));
+const lines = fs.readFileSync(found[0], 'utf8').split('\n').filter((l) => l.includes('day/take') || /"level":(40|50)/.test(l) || l.includes('statusCode'));
+const seen = {};
+for (const l of lines) { try { const j = JSON.parse(l); const k = `${j.level} ${j.msg} ${j.res?.statusCode ?? ''} ${j.err?.message ?? j.code ?? ''}`; (seen[k] ??= []).push(Math.round(j.responseTime ?? 0)); } catch {} }
+for (const [k, v] of Object.entries(seen)) print(v.length, k, 'ms', v.sort((a, b) => a - b).slice(-5).join(','));
+print(lines.filter((l) => /"level":(40|50)/.test(l)).slice(-3).join('\n'));
