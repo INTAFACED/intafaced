@@ -1,6 +1,7 @@
-const t2 = await home('phone');
-await t2.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
-await t2.page.waitForTimeout(6000);
-print((await t2.page.locator('body').innerText()).slice(0, 2500));
-print(await t2.page.locator('button:visible').allInnerTexts());
-print(await t2.page.locator('input:visible').evaluateAll(es => es.map(e => [e.type, e.getAttribute('aria-label'), e.placeholder, e.id, e.labels?.[0]?.innerText])));
+const t2 = await home('phone'); const p = t2.page;
+await p.getByRole('button',{name:'Make my main key'}).click();
+await p.waitForTimeout(8000);
+const d = p.locator('[role=dialog]').last();
+print((await d.innerText().catch(async()=>p.locator('main').innerText())).slice(0, 1800));
+print(await p.locator('button:visible').allInnerTexts());
+print(await p.locator('input:visible, textarea:visible').evaluateAll(es => es.map(e => [e.type, e.getAttribute('aria-label'), e.placeholder, e.labels?.[0]?.innerText])));
