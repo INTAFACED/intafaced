@@ -1,5 +1,9 @@
 const r=[];
-const run = async (f)=>r.push(await f().then(x=>JSON.stringify(x).slice(0,120)).catch(e=>'ERR '+e.message.slice(0,200)));
-await run(()=>t.long('HYPE',200,{stop:false})); await run(()=>t.close('HYPE'));
-await run(()=>t.long('XRP',200,{stop:false})); await run(()=>t.short('XRP',500,{stop:false})); await run(()=>t.close('XRP'));
+r.push(await t.long('SOL',300,{stop:false}).then(x=>'ok').catch(e=>e.message.slice(0,200)));
+await page.getByRole('button',{name:'Done'}).click().catch(()=>{});
+const rev = page.getByRole('button',{name:'Reverse SOL'});
+if (!(await rev.count())) { await t.go('/home').catch(()=>{}); await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(5000); }
+await rev.click(); await page.waitForTimeout(2500);
+await t.snap('k9-reverse');
+r.push((await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.innerText||'').replace(/\s+/g,' ').trim()))).filter(Boolean).slice(-4));
 return r;
