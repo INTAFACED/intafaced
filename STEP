@@ -1,7 +1,15 @@
-await t.go('/lab'); await page.waitForTimeout(3000);
-const nw = page.getByRole('button',{name:'New idea'}); if (await nw.isVisible().catch(()=>false)) await nw.click();
-await page.getByRole('textbox').first().fill('Buy BTC on the 1 hour chart when the price is above 1000, sell when the price is below 500, stop at 5%');
-await page.getByRole('button',{name:'Read it back to me'}).first().click(); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:'Yes, test this'}).first().click(); await page.waitForTimeout(45000);
-let b = await page.locator('body').innerText(); print(b.slice(b.indexOf('New idea'), b.indexOf('New idea')+600));
-print(await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')+(e.disabled?' (off)':'')).filter(x=>x.length<60)));
+const startHere = async (p) => {
+  await p.getByRole('button',{name:'Let it trade by itself'}).first().click(); await p.waitForTimeout(3000);
+  const k = p.getByRole('button',{name:'I know that is too little to go by'}); if (await k.isVisible().catch(()=>false) && (await k.getAttribute('aria-pressed'))!=='true') await k.click();
+  await p.waitForTimeout(1000);
+  await p.getByRole('textbox',{name:/It gets/}).fill('100');
+  await p.getByRole('textbox',{name:/One trade is worth/}).fill('50');
+  await p.getByRole('textbox',{name:/in a day/}).fill('20');
+  await p.getByRole('textbox',{name:/in all/}).fill('40');
+  await p.waitForTimeout(2000);
+  await p.getByRole('button',{name:'Let it trade',exact:true}).click(); await p.waitForTimeout(12000);
+};
+const runText = async (p) => { const b = await p.locator('body').innerText(); const i = b.indexOf('Back'); return b.slice(i, i+650); };
+await startHere(page); print(await runText(page));
+print(await kit.clock('2026-12-31 06:00:30'));
+await page.waitForTimeout(60000); print(await runText(page));
