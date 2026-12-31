@@ -367,8 +367,8 @@ const statements = part((get): Answer<readonly Statement[]> => {
   if (!has(lists) || !has(seen) || seen.value.copied || (bank === null && !usesSpending(lists.value.moved))) return told;
   // what lies there now is in no total while it can't be read, and zero isn't what lies there
   if (bank !== null && !has(bank)) return bank.missing === 'loading' ? LOADING : told;
-  // without one of the lists, a move out of the person's own trading would read as money from somebody else
-  if (lists.value.gaps.length > 0 || seen.value.gaps.some(({ id }) => id === 'between')) return told;
+  // without one of the lists, a move out of the person's own trading would read as money from somebody else. The picture can be of the moment before
+  if (lists.value.gaps.length > 0 || seen.value.gaps.some(({ id }) => id === 'between' || id === 'spending')) return told;
   const { now, at } = spendingThen(get, told.value);
   if (!has(now)) return now.missing === 'loading' ? LOADING : told;
   return { ...told, value: whole({ months: told.value, said: now.value, at, moved: lists.value.moved, holdings: seen.value.holdings }) };
