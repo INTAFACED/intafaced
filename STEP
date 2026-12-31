@@ -1,0 +1,5 @@
+await t.go('/trade/futures');
+await page.goto(new URL('/trade/futures?layout=pro', page.url()).href); await page.waitForTimeout(9000);
+print(page.viewportSize(), page.url());
+print(await page.evaluate(() => [...document.querySelectorAll('button,[role=button],input,[role=tab]')].filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.textContent||e.getAttribute('placeholder')||'').trim().slice(0,40)).filter(Boolean).slice(0,160).join(' | ')));
+await t.snap('desk');
