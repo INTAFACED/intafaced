@@ -1,5 +1,4 @@
 page.setDefaultTimeout(5000);
-await page.getByRole('button', { name: 'Sell', exact: true }).first().click(); await page.waitForTimeout(1500);
-const f = page.getByRole('tab', { name: 'From my wallet' }); if (await f.count()) await f.first().click(); await page.waitForTimeout(2500);
-await t.snap('l-sell');
-print((await page.getByRole('tab').allInnerTexts()).join(','), ' || ', (await page.locator('[role=dialog]').first().getByRole('button').allInnerTexts()).join(',').replace(/\n/g,' '));
+await page.getByRole('tab', { name: 'If it falls' }).click(); await page.waitForTimeout(800);
+const boxes = page.getByRole('textbox'); print(await boxes.evaluateAll((a) => a.map((e) => (e.getAttribute('aria-label') || e.labels?.[0]?.innerText || e.id))));
+await t.snap('l-stop');
