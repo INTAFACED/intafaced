@@ -4,7 +4,17 @@ import { holdingOf } from '../../../base/also-said.ts';
 import { stopNoun, stopNouns } from '../../../base/stop-words.ts';
 import { centsTo } from '../../../base/total.ts';
 import type { Dec, Known, Side, Time } from '../../../plug.ts';
-import type { AloneActs, AloneAsk, AloneNow, AloneResult, AloneRun, AloneStep, AloneTrade, LeftOpen } from '../../../plug/alone.ts';
+import type {
+  AloneActs,
+  AloneAsk,
+  AloneNow,
+  AlonePays,
+  AloneResult,
+  AloneRun,
+  AloneStep,
+  AloneTrade,
+  LeftOpen,
+} from '../../../plug/alone.ts';
 import type { LabResult, LabRow, LabStep, LabTest, LabTrade } from '../../../plug/lab.ts';
 import type { Rules } from '../../../plug/rest.ts';
 import type { FromTrading } from '../../../plug/spend.ts';
@@ -810,3 +820,21 @@ export function unexplainedWords({ unexplained }: Pick<AloneResult, 'unexplained
   const [way, much] = [sign(unexplained) > 0 ? 'more' : 'less', exact(abs(unexplained), false)];
   return `Its account made ${much} ${way} than its trades and what is open now come to. The sum above is what the account really made.`;
 }
+
+/** What pays by itself and is no trade: who gets it, when, and where they end it. */
+export const paySays = ({ amount, every, to, stopping, later }: AlonePays): string => {
+  const [sum, who] = [exact(amount, false), to ?? 'somebody'];
+  if (later) {
+    const again = later.more === 0 ? '' : ` and ${later.more} more ${later.more === 1 ? 'time' : 'times'} after that`;
+    return `${sum} to ${who}${later.what ? ` for “${later.what}”` : ''}, signed for ${shortDay(later.from)}${again}. You end it where you bought it.`;
+  }
+  return `${sum} every ${every ?? 'time'} to ${who}. ${stopping ? 'You stopped it, and one last payment may still go out.' : 'It ends where you pay people.'}`;
+};
+export const stillPays = (pays: readonly AlonePays[]): string => {
+  const [repeats, signed] = [pays.filter((one) => !one.later).length, pays.some((one) => one.later)];
+  if (signed)
+    return repeats
+      ? 'Payments that repeat go on, and what you signed for later still goes out.'
+      : 'What you signed for later still goes out.';
+  return `${repeats === 1 ? 'A payment that repeats goes' : 'Payments that repeat go'} on.`;
+};

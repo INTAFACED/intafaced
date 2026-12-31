@@ -172,6 +172,9 @@ importers:
       '@intafaced/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@intafaced/money-contract':
+        specifier: workspace:*
+        version: link:../../packages/money-contract
       '@intafaced/money-math':
         specifier: workspace:*
         version: link:../../packages/money-math
@@ -1682,6 +1685,9 @@ importers:
       '@intafaced/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@intafaced/events':
+        specifier: workspace:*
+        version: link:../../packages/events
       '@intafaced/feature-kit':
         specifier: workspace:*
         version: link:../../packages/feature-kit
@@ -2052,6 +2058,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@intafaced/events':
+        specifier: workspace:*
+        version: link:../../packages/events
       '@intafaced/feature-test-kit':
         specifier: workspace:*
         version: link:../../packages/feature-test-kit
@@ -2174,6 +2183,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@intafaced/events':
+        specifier: workspace:*
+        version: link:../../packages/events
       '@intafaced/feature-test-kit':
         specifier: workspace:*
         version: link:../../packages/feature-test-kit
@@ -2311,6 +2323,9 @@ importers:
       '@intafaced/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@intafaced/conditions':
+        specifier: workspace:*
+        version: link:../../packages/conditions
       '@intafaced/config':
         specifier: workspace:*
         version: link:../../packages/config

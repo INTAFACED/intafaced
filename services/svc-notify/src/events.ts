@@ -3,6 +3,7 @@ import {
   agentActionRejected,
   personalTransferPosted,
   billToNewPayee,
+  moneyNotice,
   payDepositCreditPosted,
   coreOpsReconciliationAlertAccepted,
   coreOpsReconciliationAlertOpened,
@@ -61,6 +62,11 @@ import { DEPOSIT_CREDITED_BODY_KEY, DEPOSIT_CREDITED_KIND, DEPOSIT_CREDITED_TITL
 import type { CreateResult, NotifyService } from './notify-service.js';
 import type { Severity } from './store.js';
 
+/** Never rounded, and never fewer than two places. */
+const inDollars = (amount: string): string => {
+  const cents = /\.\d$/.test(amount) ? `${amount}0` : amount.includes('.') ? amount : `${amount}.00`;
+  return cents.replace(/\B(?=(\d{3})+\.)/g, ',');
+};
 const VENUE_DEPOSIT_KIND = 'trade.venue.deposit';
 const VENUE_DEPOSIT_AMOUNT = /^(?!0+(?:\.0+)?$)\d+(?:\.\d+)?$/;
 
@@ -656,6 +662,29 @@ export async function subscribeNotificationEvents(
           severity: 'action',
           sourceSubject: billToNewPayee.subject,
           sourceIdempotencyKey: `${payload.billId}:${payload.setUpAt}`,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'moneyNotice', moneyNotice.subject, 'notify-money-notice', async ({ noticeKey, userId, kind, amount, holdsFrom }) => {
+      const guards = kind === 'higher_limit' || kind === 'payments_on';
+      const named = guards ? `money.guard.${kind}` : `money.${kind}`;
+      nakIfRetryable(
+        await notify.create({
+          userId,
+          kind: named,
+          titleKey: `notify.${named}.title`,
+          bodyKey: kind === 'higher_limit' && amount === null ? 'notify.money.guard.no_limit.body' : `notify.${named}.body`,
+          params: {
+            ...(amount === null ? {} : { amount: inDollars(amount) }),
+            ...(holdsFrom === null ? {} : { holdsFrom: holdsFrom.slice(0, 16).replace('T', ' ') }),
+          },
+          href: guards ? '/my/limits' : '/money/activity',
+          severity: guards ? 'action' : 'info',
+          sourceSubject: moneyNotice.subject,
+          sourceIdempotencyKey: noticeKey,
         }),
       );
     }),

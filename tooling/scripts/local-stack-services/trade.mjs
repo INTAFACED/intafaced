@@ -138,6 +138,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
           TRADE_LAB_URL: edgeRooms().LAB_URL ?? '',
           TRADE_ONCHAIN_DESK_URL: edgeRooms().ONCHAIN_DESK_URL ?? '',
           TRADE_PERSONAL_PAY_URL: edgeRooms().PERSONAL_PAY_URL ?? '',
+          TRADE_MONEY_URL: edgeRooms().MONEY_URL ?? '',
           TRADE_USER_VENUE_ORDERS_PAGE_MAX:
             process.env.LOCAL_STACK_USER_VENUE_ORDERS_PAGE_MAX === 'off' ? '' : testValue('TRADE_USER_VENUE_ORDERS_PAGE_MAX'),
           // A fee paid in practice money is never INTAFACED's money, so none of it reaches the ledger.

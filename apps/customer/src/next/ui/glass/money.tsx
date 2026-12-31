@@ -66,7 +66,7 @@ function useMedia(m: MediaQueryList): boolean {
 }
 const HOME: Col = { lane: 'home', at: 0, pick: null, span: 1, rows: 26, next: null, from: null };
 
-export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
+export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element {
   const house = useContext(HouseIs),
     plug = usePlug(),
     last = trail.at(-1),
@@ -103,7 +103,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
   const wide = useMedia(WIDE),
     vast = useMedia(VAST),
     /** Three months side by side fill the widest screen. With fewer, the years stand beside them. */
-    months = useKnown(plug.money?.statements)?.length ?? 0,
+    months = useKnown(ahead ? plug.money?.preparedStatements : plug.money?.statements)?.length ?? 0,
     /** Nothing of theirs has moved yet. */
     quiet = useKnown(plug.money?.activity({ what: 'money' }))?.lines.length === 0;
   const form = !side || FILLS.has(side.k),
@@ -131,12 +131,12 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
         {vast ? (
           <div className="m-under">
             {quiet ? <Lately /> : null}
-            <Months each />
+            <Months each ahead={!!ahead} />
             {months < 3 ? <Years /> : null}
           </div>
         ) : (
           <>
-            <Months taxes={!wide} />
+            <Months taxes={!wide} ahead={!!ahead} />
             {wide ? <Years /> : null}
           </>
         )}

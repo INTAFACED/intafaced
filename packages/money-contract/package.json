@@ -21,6 +21,10 @@
     "./laws": {
       "types": "./dist/laws.d.ts",
       "default": "./dist/laws.js"
+    },
+    "./schemas": {
+      "types": "./dist/schemas.d.ts",
+      "default": "./dist/schemas.js"
     }
   },
   "scripts": {

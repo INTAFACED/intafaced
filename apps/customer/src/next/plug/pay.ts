@@ -173,6 +173,8 @@ export interface PayNow {
   saved?: Dec | null;
   /** Signed away in links and payments that are due, and still in the wallet. `most` is without it. Left out: nothing is. */
   promised?: Dec;
+  /** What their limit for 24 hours lets go now, whatever the wallet has, and when more of it fits. Left out: nobody has said that there is one. */
+  today?: { left: Dec; more: { from: Time; amount: Dec } | null };
   /** The network its dollars lie on. Those on another one can't be paid by name. */
   chainId?: number;
   /** Why nothing can go now. Null: it can. */

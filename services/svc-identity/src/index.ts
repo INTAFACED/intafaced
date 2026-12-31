@@ -188,7 +188,7 @@ import { parseWaveSize, WaitlistService } from './waitlist/waitlist-service.js';
 import { registerAffiliateProducerAccrue } from './affiliates/producer-accrue.js';
 import { registerBusinessDirectoryRoutes, sqlBusinessDirectory } from './business-directory.js';
 import { registerHolderNameCheck } from './holder-name-check.js';
-import { bankFreezes, registerBankFreezes } from './auth/bank-freezes.js';
+import { accountPause, bankFreezes, registerBankFreezes } from './auth/bank-freezes.js';
 import { registerSelfFreezeRead } from './self-freeze-read.js';
 import { createNavigatorSessionStore } from './agents/navigator-session-store.js';
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
@@ -1134,6 +1134,15 @@ app.get<{ Params: { sessionId: string } }>('/internal/sessions/:sessionId', asyn
   return row;
 });
 
+app.get<{ Params: { sessionId: string } }>('/internal/sign-ins/:sessionId', async (req, reply) => {
+  if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
+    return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
+  }
+  const { sessionId } = req.params;
+  const found = z.string().guid().safeParse(sessionId).success ? await placeDoor.signInOf(sessionId) : null;
+  return found ?? reply.code(404).send({ error: 'session not found', code: 'identity.session_not_found' });
+});
+
 app.get<{ Params: { userId: string } }>('/internal/account/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1251,6 +1260,7 @@ registerSelfFreezeRead(app, {
   readSecret: env.IDENTITY_FREEZE_READ_SECRET,
   s2s: doorS2s,
   stateOf: (userId) => auth.selfFreezeState(userId),
+  pauseOf: (userId) => accountPause(sql, userId),
 });
 
 app.get<{ Params: { userId: string }; Querystring: { rail?: string; assetId?: string } }>(

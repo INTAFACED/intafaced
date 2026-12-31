@@ -385,18 +385,25 @@ describe('everything that trades for a person by itself, stopped at once', () =>
     const [toSign, active, stopping, stopped] = repeats;
     if (!toSign || !active || !stopping || !stopped) throw new Error('the payments have lost their examples');
     const pays = (...all: (typeof repeats)[number][]) => ({ ...emptyOverview, repeats: all });
-    const rooms = (wallets: unknown, payments: unknown) => {
+    const rooms = (wallets: unknown, payments: unknown, signed: unknown = { open: [] }) => {
       const asked: unknown[] = [];
       const answer = async (url: string | URL | Request, init?: RequestInit) => {
-        const isWallets = String(url) === 'http://wallets.test/v1/acting';
-        if (!isWallets && String(url) !== 'http://payments.test/v1/overview') throw new Error(`TEST: nothing at ${String(url)}`);
+        const all = new Map([
+          ['http://wallets.test/v1/acting', wallets],
+          ['http://payments.test/v1/overview', payments],
+          ['http://money.test/v1/open', signed],
+        ]);
+        if (!all.has(String(url))) throw new Error(`TEST: nothing at ${String(url)}`);
         asked.push(init?.headers);
-        const said = isWallets ? wallets : payments;
+        const said = all.get(String(url));
         if (said === 'silent') throw new Error('TEST: no answer');
         // A refusal is no answer, whatever it carries.
         return typeof said === 'number' ? Response.json({ ...acting.offNow, ...pays() }, { status: said }) : Response.json(said);
       };
-      return { asked, still: asksStill({ wallets: 'http://wallets.test/', payments: 'http://payments.test' }, answer) };
+      return {
+        asked,
+        still: asksStill({ wallets: 'http://wallets.test/', payments: 'http://payments.test', signed: 'http://money.test' }, answer),
+      };
     };
     const wallet = acting.on.wallets[0];
     const bought = { kind: 'wallet_orders', wallet: wallet?.wallet, orders: [wallet?.runs[0]?.id], ofOtherApps: [] };
@@ -409,6 +416,20 @@ describe('everything that trades for a person by itself, stopped at once', () =>
       isStopping,
     });
     const known = { ...acting.offNow.wallets[0], known: true };
+    const month = (n: string, day: string) => ({
+      id: `get-paid/${n}`,
+      room: 'get-paid',
+      state: 'later',
+      amount: '49',
+      validFrom: `${day}T12:00:00.000Z`,
+      what: { kind: 'membership', title: 'A course', payee: 'sam' },
+    });
+    /** What Pay names itself, what goes into savings, and one that is going now. */
+    const notTheirs = [
+      { ...month('4', '2027-01-04'), room: 'people-pay' },
+      { ...month('5', '2027-01-04'), room: 'save' },
+      { ...month('6', '2027-01-04'), state: 'taken' },
+    ];
 
     it.each([
       { is: 'a wallet that buys each week', wallets: acting.on, payments: pays(), trades: true, still: [bought], unread: [] },
@@ -465,6 +486,26 @@ describe('everything that trades for a person by itself, stopped at once', () =>
         unread: ['payment'],
       },
       {
+        is: 'the next months of a membership, signed ahead',
+        wallets: acting.offNow,
+        payments: pays(),
+        signed: { open: [month('3', '2027-03-31'), month('1', '2027-01-31'), month('2', '2027-02-28'), ...notTheirs] },
+        trades: false,
+        still: [
+          { kind: 'signed', id: 'get-paid/1', title: 'A course', to: 'sam', amount: '49', from: '2027-01-31T12:00:00.000Z', more: 2 },
+        ],
+        unread: [],
+      },
+      {
+        is: 'payments signed ahead that nobody can read',
+        wallets: acting.offNow,
+        payments: pays(),
+        signed: 503,
+        trades: false,
+        still: [],
+        unread: ['signed'],
+      },
+      {
         is: 'so many payments that an older one may be missing',
         wallets: acting.offNow,
         payments: pays(...Array.from({ length: 50 }, () => stopped)),
@@ -472,10 +513,10 @@ describe('everything that trades for a person by itself, stopped at once', () =>
         still: [],
         unread: ['payment'],
       },
-    ])('is never "off" with $is', async ({ wallets, payments, trades, still, unread }) => {
+    ])('is never "off" with $is', async ({ wallets, payments, signed, trades, still, unread }) => {
       const w = world();
       const run = await w.start();
-      const { still: asks } = rooms(wallets, payments);
+      const { still: asks } = rooms(wallets, payments, signed);
       const seen = await off(w, [], asks).stop(w.person, { closes: true });
       expect(seen).toMatchObject({ isOff: false, tradesNothing: !trades, runs: [{ runId: run.runId, trades: false }] });
       expect(seen.stillActs).toEqual(still);
@@ -494,9 +535,9 @@ describe('everything that trades for a person by itself, stopped at once', () =>
         stillActs: [],
         unread: [],
       });
-      expect(asked).toEqual([AS_PERSON, AS_PERSON, AS_PERSON, AS_PERSON]);
+      expect(asked).toEqual(Array.from({ length: 6 }, () => AS_PERSON));
       // Where neither service runs, nothing was ever begun there.
-      expect(asksStill({ wallets: '', payments: ' ' })).toEqual([]);
+      expect(asksStill({ wallets: '', payments: ' ', signed: '' })).toEqual([]);
     });
   });
 
