@@ -312,15 +312,17 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       ? { key: one.key, signature: one.signature }
       : null;
   };
-  /** What this device asked, and what its key asked and this browser forgot. The newest for each account. */
-  const asks = derive((get): readonly Request[] => {
+  /** What this device asked, and what its key asked and this browser forgot. The newest for each account. `whole`: nothing of it went unread. */
+  const askedAll = derive((get): { readonly list: readonly Request[]; readonly whole: boolean } => {
     const kept = valueOf(get(deps.requests)) ?? [],
-      [user, at, shown] = [get(userId), get(place), shownHere(get)];
-    if (user === null || !shown || !has(at) || !at.value) return kept;
+      [user, at, shown] = [get(userId), get(place), shownHere(get)],
+      unread = { list: kept, whole: false };
+    // Without a key here there is nothing that our service could know of it.
+    if (user === null || !shown || !has(at) || !at.value) return { list: kept, whole: here(get) === null };
     const { chainId } = at.value,
       load = () => api().asking(chainId, shown),
       found = answer(get(deps.read(askingKey(user, chainId, shown.key), load, FOLLOWED_MS)));
-    if (!has(found)) return kept;
+    if (!has(found)) return unread;
     const all = [
       ...kept,
       ...found.value.requests.map(({ account, overrules, deadline }): Request => ({
@@ -331,8 +333,9 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         until: deadline,
       })),
     ].toSorted((a, b) => b.until - a.until);
-    return all.filter((one, i) => all.findIndex((x) => same(x.account, one.account)) === i);
+    return { list: all.filter((one, i) => all.findIndex((x) => same(x.account, one.account)) === i), whole: !found.late };
   });
+  const asks = derive((get): readonly Request[] => get(askedAll).list);
   /** `keys`: those they showed for this account. */
   const mineNow = (get: Get, account: string, keys: readonly string[]): Mine => {
     const key = here(get)?.address ?? null,
@@ -1495,8 +1498,9 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       return request;
     },
     mine: derive((get): Known<readonly Request[]> => {
-      const now = get(deps.requests);
-      return 'value' in now ? { ...now, value: get(asks) } : now;
+      const now = get(deps.requests),
+        { list, whole } = get(askedAll);
+      return 'value' in now ? { is: whole ? now.is : 'old', value: list, at: now.at } : now;
     }),
     draft: deps.draft,
     paying,
