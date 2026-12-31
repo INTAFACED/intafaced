@@ -1,1 +1,0 @@
-await page.getByText("Confirm final check").click(); await page.waitForTimeout(4700);print((await page.locator("body").innerText()).slice(580,1080));await page.getByText("Final check ·",{exact:false}).scrollIntoViewIfNeeded({timeout:1800});await t.snap("checked");
