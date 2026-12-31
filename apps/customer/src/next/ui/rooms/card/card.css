@@ -533,9 +533,21 @@
   }
   & > div {
     display: flex;
-    align-items: center;
     gap: 7px;
+    --bh: 32px;
+    & > * {
+      flex: none;
+      height: var(--bh);
+    }
+    & > .press {
+      width: auto;
+      padding-inline: 16px;
+    }
   }
+}
+.ph .rm .cd-back-form > div > * {
+  --bh: 40px;
+  --bf: 14px;
 }
 .cd-most {
   display: flex;
