@@ -44,7 +44,7 @@ const BACKED = form(PUT, ' ', SUM, String.raw`(?: (?:on|in|into|behind|that))*\s
   /** Said with where it ends: "buy 200 dollars of eth and sell when it hits 110". */ UNTIL = form(
     '(?:go |open (?:a |an )?)?(long|short|buy) (?:me )?(?:',
     SUM,
-    ' (?:worth )?(?:of |in |into |on )?)?',
+    ' (?:worth )?(?:(of|in|into|on) )?)?',
     COIN,
     TAIL,
   ),
@@ -55,7 +55,7 @@ const BACKED = form(PUT, ' ', SUM, String.raw`(?: (?:on|in|into|behind|that))*\s
   ),
   DIP = form('(?:buy|get|catch) (?:the |this |a )?(?:dip|pullback|drop) (?:on|in|of) ', COIN, TAIL),
   AFFORD = new RegExp(
-    String.raw`^(?:(?:can|could) i (?:still )?afford|do i have (?:enough )?(?:money )?for|is there room for) (?:to (?:buy|put|add) )?${SUM} (?:more )?(?:(on|in|into) |of )?${COIN}(?: (long|short))?[\s?.!]*$`,
+    String.raw`^(?:(?:can|could) i (?:still )?afford|do i have (?:enough )?(?:money )?for|is there room for) (?:to (?:buy|put|add) )?${SUM} (?:more )?(?:(on|in|into|of) )?${COIN}(?: (long|short))?[\s?.!]*$`,
     'i',
   ),
   TWO = /^((?:close|exit|flatten|sell)\b[^,;]*?)[\s,;]+(?:and|then)\s+(?:then\s+)?(?:go\s+)?((?:long|short|buy)\s.*\d.*)$/i;
@@ -147,6 +147,8 @@ function behind(side: Side, tail: Tail): string | null {
     .join('');
 }
 const together = (front: string, more: string | null): string | null => (more === null ? null : front + more);
+/** "2 btc": there the number counts coins, and it stays before them. Behind them, two coins somebody can't pay for would be read as $2. */
+const counted = (coin: string, sum: string): string => (sum.startsWith('$') ? `${coin} ${sum}` : `${sum} ${coin}`);
 /** What that much of their own holds at so many times. */
 function held(own: string, lev: string): Dec | null {
   const sum = amountOf(own.replace('$', ''));
@@ -193,10 +195,10 @@ export function ordinary(typed: string, isCoin: (word: string) => boolean): Ordi
     return ask('size', 'Which trade? Type it with its stop, and it says what you could lose and what that leaves.', []);
   let hit = AFFORD.exec(text);
   if (hit) {
-    // "Another 1000 on btc" is money. In "2 btc" the number stays before the coin, where it counts coins: behind it, it could be read as $2.
+    // "Another 1000 on btc" is money.
     const coin = known(hit[4]),
       sum = dollars(hit[1]!, hit[2] ?? hit[3]),
-      what = sum.startsWith('$') ? `${coin} ${sum}` : `${sum} ${coin}`,
+      what = hit[3] ? `${coin} ${sum}` : counted(coin ?? '', sum),
       side = hit[5]?.toLowerCase() ?? 'long';
     // What it can cost depends on where it ends, and only they know that.
     return coin
@@ -209,7 +211,11 @@ export function ordinary(typed: string, isCoin: (word: string) => boolean): Ordi
   }
   if (/\?\s*$/.test(text)) return null;
   // "The stop to where I got in" is the stop to entry.
-  if (/\bstop\b/i.test(text) && /\bwhere i (?:got in|entered|bought|came in|started)\b/i.test(text))
+  if (
+    /\bstop\b/i.test(text) &&
+    /\bwhere i (?:got in|entered|bought|came in|started)\b/i.test(text) &&
+    !/\b(?:if|when|whenever|once|as soon as)\b/i.test(text)
+  )
     return line(
       text
         .replace(/\bwhere i (?:got in|entered|bought|came in|started)\b/i, 'entry')
@@ -243,19 +249,24 @@ export function ordinary(typed: string, isCoin: (word: string) => boolean): Ordi
       // A bare number behind the coin is asked about: "100 sol" would be a hundred of them.
       return more === null ? null : line(`buy ${coin} ${sum}${more}`);
     }
-    const [up, down] = (['long', 'short'] as const).map((side) => {
+    const next = (['long', 'short'] as const).map((side) => {
       const more = behind(side, { ...tail, lev: null });
-      return more === null ? null : `${side} ${coin} ${sum}${tail.lev ? ` ${tail.lev}x` : ''}${more}`;
+      // With a leverage the line still has to ask whose money the sum is, so it says no more than that.
+      return more === null
+        ? null
+        : tail.lev && tail.lev !== '1'
+          ? `put ${sum} on ${coin} going ${side === 'long' ? 'up' : 'down'}${more} ${tail.lev}x`
+          : `${side} ${coin} ${sum}${more}`;
     });
-    return ask('market', `Should ${hit[3]!} go up or down?`, [up ?? null, down ?? null]);
+    return ask('market', `Should ${hit[3]!} go up or down?`, next);
   }
   if (/\b(?:if|when|once|as soon as)\b/i.test(text) && (hit = UNTIL.exec(text))) {
-    const coin = known(hit[4]),
+    const coin = known(hit[5]),
       side: Side = hit[1]!.toLowerCase() === 'short' ? 'short' : 'long',
-      tail = tailOf(hit[5]!),
+      tail = tailOf(hit[6]!),
       sum = hit[2] ? dollars(hit[2], hit[3]) : tail?.sum;
     if (!coin || !tail || !tail.ends.length || tail.own || (hit[2] && tail.sum)) return null;
-    const front = `${hit[1]!.toLowerCase()} ${coin}${sum ? ` ${sum}` : ''}`,
+    const front = `${hit[1]!.toLowerCase()} ${hit[2] && !hit[4] ? counted(coin, sum!) : `${coin}${sum ? ` ${sum}` : ''}`}`,
       made = (t: Tail): string | null => together(front, behind(side, t)),
       open = there(tail, made),
       whole = made(tail);

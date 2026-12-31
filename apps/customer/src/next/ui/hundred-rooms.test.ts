@@ -66,7 +66,7 @@ it('never makes coins of a sum that is put into a coin', () => {
       problems: [{ words: expect.stringMatching(/^(?:Dollars or coins\?|Where is the stop\?)/) }],
     });
   // More coins than the account can carry stay coins: never a trade of $2,000 that seems to answer it.
-  for (const line of plug.say('can I afford 2000 btc?', null).next)
+  for (const line of [...plug.say('can I afford 2000 btc?', null).next, 'buy 2000 btc and get me out if it drops 3%'])
     expect(plug.say(line, null)).not.toMatchObject({ draft: { size: { in: 'quote' } } });
   expect(plug.say('put 100000 in sol no stop', null).draft).toMatchObject({ size: { in: 'quote', amount: '100000' } });
 });
