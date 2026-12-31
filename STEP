@@ -1,1 +1,0 @@
-print('accept in the pause', (await rest('/convert/quote',{owner:user,from:'USDC',to:'BTC',amount:'100',quoteKey:'pause-try-2'})).slice(0,60)); print((await rest('/convert/accept',{owner:user,quoteId:'pause-try-2'})).slice(0,500)); print(await bal());
