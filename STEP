@@ -11,11 +11,8 @@ const read = async (s, pic) => {
   let a = all.indexOf('as Pine code'); let b = all.indexOf('With what', a); if (b < 0) b = all.indexOf('day by day', a) - 20;
   return '>>> ' + s + '\n' + all.slice(a + 12, b > 0 ? b : a + 1500).replace(/\n{2,}/g, '\n').slice(0, 1400);
 };
-const out = [];
-for (const pick of ['3%','10%']) {
-  await read("Buy SOL when the RSI is below 30, risk 2%");
-  await page.getByRole('button', { name: pick, exact: true }).click(); await t.draws(60); await page.waitForTimeout(2500); await t.snap('pick'+pick.replace('%',''));
-  const all = await page.locator('body').innerText(); const a = all.indexOf('as Pine code');
-  out.push('picked '+pick+'\n'+all.slice(a+12, all.indexOf('With what', a) > 0 ? all.indexOf('With what', a) : a+1200));
-}
-return out.join('\n\n');
+// one tap on the offered answer, on the laptop first
+await read("buy ETH when it is above 3000, stop 3");
+await page.getByRole('button', { name: /Nearly your idea/ }).click(); await t.draws(60); await page.waitForTimeout(3000); await t.snap('tap');
+const all = await page.locator('body').innerText(); const a = all.indexOf('as Pine code');
+return 'LAPTOP after tap\n'+all.slice(a+12, all.indexOf('With what', a)>0?all.indexOf('With what', a):a+900);
