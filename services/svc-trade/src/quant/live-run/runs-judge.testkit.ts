@@ -130,6 +130,10 @@ export class RunsJudge {
   readonly chosen = new Map<string, Chosen>();
   /** Which ideas of the same test somebody had seen when they started one more. */
   readonly saw = new Map<string, ReadonlySet<string>>();
+  /** Whom each copy follows, by their address, whatever the service made of it. */
+  readonly trader = new Map<string, string>();
+  /** When their person last said that a copy is to close what it holds. */
+  readonly saidClose = new Map<string, number>();
   /** The person's own limit for the day. */
   limit: Amount | null = null;
 
@@ -699,6 +703,22 @@ export class RunsJudge {
 
   // At any quiet moment
 
+  /** The copies of the same trader that began before this one and may still send something: they are on, still close, or an order has no answer yet. */
+  private sendBefore(run: Stored, all: readonly Stored[]): readonly Stored[] {
+    return all.filter((one) => {
+      const isBefore =
+        one.run_id !== run.run_id && one.created_at <= run.created_at && this.trader.get(one.run_id) === this.trader.get(run.run_id);
+      if (!isBefore || isOn(one)) return isBefore;
+      // Told once more to close after the new one began, it can have something to send again.
+      return (one.wants_flat || !one.is_answered) && (this.saidClose.get(one.run_id) ?? 0) <= run.created_at.getTime();
+    });
+  }
+  /** Whether another copy of this trader may still send something. Only then may a new one be refused for it. */
+  async isStillSent(trader: string): Promise<boolean> {
+    const all = (await this.stored()).filter((one) => this.trader.get(one.run_id) === trader);
+    return all.some((one) => isOn(one) || one.wants_flat || !one.is_answered);
+  }
+
   /** Of one test, or of one trader. */
   async isSame(run: string, id: string | null): Promise<boolean> {
     const rows = await this.of.sql`
@@ -722,6 +742,13 @@ export class RunsJudge {
         knows(one, other) || knows(other, one),
         `one press started ${short(one)} and ${short(other)} of the same test, or of the same trader`,
       );
+    const copies = (await this.stored()).filter((one) => this.trader.has(one.run_id));
+    for (const run of copies.filter(isOn))
+      for (const before of this.sendBefore(run, copies))
+        this.must(
+          false,
+          `${short(run.run_id)} and ${short(before.run_id)} follow the same trader, and both may still send (the first is ${before.state}${before.wants_flat ? ', closes' : ''}${before.is_answered ? '' : ', an order has no answer'})`,
+        );
     // What is open on an account belongs to the last one that traded there.
     const last = new Map((await this.stored()).filter((one) => one.started_at !== null).map((one) => [one.place, one.run_id]));
     for (const [place, run] of last) await this.stopComesFirst(run, place);
@@ -843,6 +870,7 @@ export class RunsJudge {
   }
 }
 
+const isOn = ({ state }: Stored): boolean => ['signing', 'running', 'unknown'].includes(state);
 export const sizeOf = (value: Amount): Amount => (isNegative(value) ? sub(ZERO, value) : value);
 const riskOf = (size: Amount, from: Amount, stop: Amount): Amount => mul(size, compare(from, stop) > 0 ? sub(from, stop) : sub(stop, from));
 /** What one trade of an idea can lose down to its stop, about. */

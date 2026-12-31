@@ -456,7 +456,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     hangs.current?.();
     const run = (came: Entry | null): void => {
       // They went on to the search while the desk was on its way: what they write goes along with them.
-      const line = came ? searchLine() : null;
+      const line = came && !at.deskSearch ? searchLine() : null;
       if (line !== null) came?.cancel();
       const entry = line === null ? came : (opening.current = listenForSearch(line)),
         through = door || doorIs.current,
@@ -474,12 +474,13 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       if (!between.current?.go(shown || entry?.hasSide() ? null : way, change, there)) change();
     };
     // When the target module is already in memory, commit synchronously inside the press with zero microtask wait.
+    const search = is === 'desk' && at.deskSearch ? listenForSearch(at.deskSearch) : null;
     if (here[target]) {
-      opening.current = null;
-      run(null);
+      opening.current = search;
+      run(search);
       return;
     }
-    const entry = standing?.is === 'home' && !doorIs.current && !door && is === 'desk' ? listenForSide() : null;
+    const entry = search ?? (standing?.is === 'home' && !doorIs.current && !door && is === 'desk' ? listenForSide() : null);
     opening.current = entry;
     // Its files hang: the page starts again where they were going, as when they are gone.
     hangs.current = whenStuck(step);

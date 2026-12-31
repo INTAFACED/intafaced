@@ -8,8 +8,11 @@ import type { Known, Plug, Who } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AlonePart, AloneResult, AloneRun, AloneStarted } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
 import type { Lab } from '../state.ts';
-import { AloneList, Everything, RunHead, RunTrades, Start, StopIt, Unexplained } from './parts.tsx';
+import { AloneList, Everything, Limits, RunHead, RunTrades, Start, StopIt, Unexplained } from './parts.tsx';
 import { useAlone } from './state.ts';
+import { copyHead } from '../../follow/copy-words.ts';
+import { abs, add, cmp, neg, sign, sub } from '../../../base/dec.ts';
+import type { FollowCopy } from '../../../plug/follow-copy.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -249,6 +252,68 @@ it('says what the exchange covered or kept when it closed a trade by force, and 
   expect(await of({ unexplained: '-0.35' })).toContain('Its account made $0.35 less than its trades and what is open now come to.');
   expect(await of({ unexplained: '2' })).toContain('Its account made $2.00 more than');
 });
+
+// Catches: "It lost $2.66 on $1,000" beside "Bring its $997.33 back": a loss that reads a cent smaller than it is, and figures that don't add up.
+it('writes what it made and what it brings back so that both come to what it got, whatever the amount', async () => {
+  const dollarsIn = (words: string): string => {
+      const [, minus = '', many = '0'] = /([−-]?)\$([\d,]+(?:\.\d+)?)/.exec(words) ?? [];
+      return `${minus && '-'}${many.replaceAll(',', '')}`;
+    },
+    said = (words: string): string => (words.includes('lost') ? neg(dollarsIn(words)) : dollarsIn(words)),
+    texts = (all: string): string[] => [...box.querySelectorAll(all)].map((one) => one.textContent ?? ''),
+    // From nothing to some hundred dollars, two of three are losses, and each has another end behind the cent.
+    amounts = Array.from({ length: 200 }, (_, i) => {
+      const millionths = String((i * 7_919 + 41) % 1_000_000).padStart(6, '0');
+      return `${i % 3 ? '-' : ''}${(i * i) % 611}.${millionths}`;
+    });
+  amounts.push('-2.664', '-0.375', '-0.000001', '0.000001', '-0.004999', '0.009999', '-0.01', '0.01', '-0.005', '0.005', '0', '-2', '3');
+  for (const inAll of amounts) {
+    const worth = add('1000', inAll),
+      run = { ...RUN, inAll, worth, made: { today: inAll, total: inAll, worth, at: 1 } },
+      // Three trades that come to it, and none of them in whole cents.
+      nets = ['-1.003333', add(inAll, '3.34'), '-2.336667'],
+      result = partial<AloneResult>({
+        money: '1000',
+        net: inAll,
+        until: 2,
+        trades: nets.map((net, n) => ({ n, side: 'long' as const, inAt: 1, outAt: 2, net, percent: null })),
+      });
+    await show(<Written run={run} result={result} />);
+    const made = said(box.querySelector('h2')!.textContent!.split(' on ')[0]!),
+      is = (figure: string, what: string): void => expect(cmp(figure, what), `${inAll}: ${figure}, not ${what}`).toBe(0);
+    is(dollarsIn(buttons().find((one) => one.startsWith('Bring its'))!), add('1000', made));
+    // Never better than it is, and off by less than a cent.
+    expect(cmp(made, inAll) <= 0 && cmp(sub(inAll, made), '0.01') < 0, `${inAll} reads ${made}`).toBe(true);
+    is(dollarsIn(texts('.its-line b').at(-1)!), made);
+    for (const lost of texts('.alone-limits .n')) is(dollarsIn(lost), sign(made) < 0 ? abs(made) : '0');
+    is(add('0', ...texts('.lab-trades td:last-child').map(dollarsIn)), made);
+    // The page of a copied trader says it in words of its own.
+    const head = copyHead(
+      partial<FollowCopy>({
+        state: 'over',
+        began: 1,
+        made: { total: inAll },
+        terms: partial<FollowCopy['terms']>({ money: '1000' }),
+      }),
+    );
+    is(said(head.lit), made);
+    expect(head.tone, inAll).toBe(['down', '', 'up'][sign(made) + 1]);
+  }
+});
+function Written({ run, result }: { run: AloneRun; result: AloneResult }): JSX.Element {
+  const alone = useAlone(plugWith({ runs: still(known([run])) }));
+  return (
+    <>
+      <RunHead run={run} result={result} />
+      <Limits run={run} />
+      <RunTrades result={result} isOver />
+      <StopIt alone={alone} run={run} lab={partial<Lab>({})} />
+      <div className="its-line">
+        <AloneList alone={alone} />
+      </div>
+    </>
+  );
+}
 
 const TEST = partial<LabTest>({
   id: 't',

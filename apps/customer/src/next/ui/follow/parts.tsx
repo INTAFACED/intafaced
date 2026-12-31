@@ -7,17 +7,32 @@ import type { FollowCopies } from '../../plug/follow-copy.ts';
 import { useOnLayout } from '../columns/kept.ts';
 import { known } from '../columns/trail.ts';
 import { useSize } from '../columns/kit.tsx';
-import type { FollowAnswer, FollowCannot, FollowExample, FollowLook, FollowSoFar, FollowState } from '../../plug/follow.ts';
+import type {
+  FollowAnswer,
+  FollowCannot,
+  FollowDrawn,
+  FollowExample,
+  FollowLook,
+  FollowPart,
+  FollowSoFar,
+  FollowState,
+} from '../../plug/follow.ts';
 import { moneyWrong, type Follow } from './state.ts';
 import {
   AHEAD,
   aheadOf,
+  allDrawnWords,
   apartWords,
+  atTheirsWords,
+  laterWords,
+  rangeWords,
   cannotWords,
   certainWords,
   clockOf,
   count,
   dollars,
+  DRAWN,
+  drawnWords,
   elsewhereWords,
   endedWords,
   headOf,
@@ -198,11 +213,24 @@ const SHORT: Readonly<Record<FollowExample, string>> = {
   machine: 'Can’t be followed',
 };
 /** Somebody who knows no trader yet: where an address stands, and on the phone three made-up ones to play with. It names and recommends nobody. */
-export function NoAddress({ follow: f, picks = false }: { follow: Follow; picks?: boolean }): JSX.Element | null {
+export function NoAddress({
+  follow: f,
+  picks = false,
+  toDrawn,
+}: {
+  follow: Follow;
+  picks?: boolean;
+  toDrawn?: () => void;
+}): JSX.Element | null {
   if (!f.example) return null;
   return (
     <div className="fo-where">
       <p>{WHERE}</p>
+      {toDrawn ? (
+        <button type="button" className="press quiet" onClick={toDrawn}>
+          {DRAWN}
+        </button>
+      ) : null}
       {picks ? (
         <>
           <p>Or see what you get, on traders we made up:</p>
@@ -254,6 +282,15 @@ export function Acts({ follow: f, look }: { follow: Follow; look: FollowLook }):
   const [sure, ask] = useState(false),
     answer = look.state.is === 'ready' ? look.state.answer : null;
   if (f.example) return null;
+  if (look.isDrawn)
+    return (
+      <div className="fo-acts">
+        {answer ? <Copy answer={answer} /> : null}
+        <button type="button" className="press quiet" disabled={f.busy !== null || f.away} onClick={() => f.goOn(look.address)}>
+          Look at them yourself
+        </button>
+      </div>
+    );
   return (
     <div className="fo-acts">
       {sure ? (
@@ -326,6 +363,7 @@ function Elsewhere({ follow: f, of }: { follow: Follow; of: FollowAnswer['elsewh
 export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: FollowLook; answer: FollowAnswer }): JSX.Element {
   const head = headOf(a),
     why = reasonsOf(a, look.terms),
+    beside = [head.isWhole ? '' : atTheirsWords(a), laterWords(a)].filter(Boolean).join(' '),
     /** A reason they can change is one press away from being tried. */ tries =
       f.example || !why
         ? []
@@ -353,13 +391,26 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
   }
   return (
     <div className="fo-answer">
-      <h2>
+      <h2 className={head.isWhole ? 'fo-whole' : undefined}>
         {head.begins} <b className={`n ${head.tone}`}>{head.lit}</b>
+        {head.isWhole ? `. ${head.ends}` : null}
       </h2>
       <p className="fo-lead">
         {isLuck(a) ? null : (
           <>
-            That is <b className="n">{partWords(a.between, a.money)}</b>.{' '}
+            {head.isWhole ? (
+              <>
+                {lateWords(look.terms.delaySeconds)} it is{' '}
+                <b className="n">
+                  {rangeWords(a.between)} ({partWords(a.between, a.money)})
+                </b>
+                .
+              </>
+            ) : (
+              <>
+                That is <b className="n">{partWords(a.between, a.money)}</b>.
+              </>
+            )}{' '}
           </>
         )}
         {verdictWords(a)} {endedWords(a)}
@@ -367,6 +418,7 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
           ? ` It rests on only ${many(a.orders.closed, 'finished trade')}, so it may just as well be luck.`
           : ''}
       </p>
+      {beside ? <p>{beside}</p> : null}
       <p>
         {theirsWords(a.trader)}{' '}
         {usedUp(a) ? (
@@ -677,6 +729,50 @@ export function Quiet({ copies }: { copies: FollowCopies | undefined }): JSX.Ele
   const may = known(useLive(copies?.may ?? NOT_YET)),
     all = known(useLive(copies?.all ?? NOT_YET));
   return <p className="fo-quiet">{may || all?.length ? QUIET_FOLLOWS : QUIET}</p>;
+}
+/** So many lines stand there at first, and one press shows the rest. */
+const FIRST_DRAWN = 12;
+/** Real traders that nobody picked. A press opens the answer about one, and nothing is followed from here. */
+export function Drawn({ follow: f, of }: { follow: Follow; of: FollowDrawn }): JSX.Element {
+  const [all, show] = useState(false),
+    days = of.rows.map(({ readAt }) => readAt),
+    [first, last] = [shortDay(Math.min(...days)), shortDay(Math.max(...days))];
+  return (
+    <>
+      {allDrawnWords(of).map((one) => (
+        <p key={one} className="words">
+          {one}
+        </p>
+      ))}
+      <h3>$1,000 at their exact prices, which nobody gets. Read {first === last ? first : `${first} to ${last}`}</h3>
+      <ul className="fo-looks">
+        {of.rows.slice(0, all ? undefined : FIRST_DRAWN).map((one) => {
+          const { says, more, tone } = drawnWords(one);
+          return (
+            <li key={one.id}>
+              <button type="button" className="item" aria-current={one.id === f.at ? 'true' : undefined} onClick={() => f.open(one.id)}>
+                <b className="n">{shortOf(one.address)}</b>
+                <span className={`fo-both ${tone}`}>
+                  <span className="n">{says}</span>
+                  <span>{more}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {!all && of.rows.length > FIRST_DRAWN ? (
+        <button type="button" className="press quiet" onClick={() => show(true)}>
+          Show all {of.rows.length}
+        </button>
+      ) : null}
+    </>
+  );
+}
+/** Those that are read. Null: there are none, or nobody knows yet, and then nothing speaks of them. */
+export function useDrawn(part: FollowPart): FollowDrawn | null {
+  const drawn = known(useLive(part.drawn ?? NOT_YET));
+  return drawn?.rows.length ? drawn : null;
 }
 /** A list that scrolls begins at its first line when another trader opens. */
 export function useTop(of: string | null): React.RefObject<HTMLElement | null> {

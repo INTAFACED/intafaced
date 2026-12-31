@@ -35,6 +35,7 @@ import {
   knowOf,
   lossOf,
   madeOf,
+  madeCents,
   madeZero,
   mayStop,
   onlyLeaving,
@@ -48,6 +49,7 @@ import {
   SIGNS,
   STEP_MS,
   testedOf,
+  tradesInCents,
   typedAs,
   unexplainedWords,
   whyNot,
@@ -91,13 +93,14 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
           {run.inAll !== null ? (
             <>
               , and {sign(run.inAll) < 0 ? 'lost' : 'made'}{' '}
-              <b className={madeOf(run.inAll, null, false).tone}>{exact(abs(run.inAll), false)}</b>
+              <b className={madeOf(run.inAll, null, false).tone}>{exact(abs(madeCents(run.inAll)), false)}</b>
             </>
           ) : null}
           .{run.permission?.over ? ' Its permission to trade has ended.' : ''}
         </span>
       </div>
     );
+  if (alone.inAssistant?.(test.id)) return <p className="alone-offer">Continue in Your AI to keep the end time and limits you chose.</p>;
   if (no) return <p className="alone-offer no">{no}</p>;
   if (alone.may.is === 'loading') return null;
   if (!may) return <p className="alone-offer no">Whether it can trade by itself can’t be read right now.</p>;
@@ -401,6 +404,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
     done = isDone(run),
     head = madeOf(made ?? '0', result && closedOf(result).length, done),
     last = run.signals[0],
+    recorded = run.signals.find((s) => s.quote)?.quote,
     first = run.began && !last ? firstLook(run.began, run.candleMs) : null,
     began = run.began ? ` since ${when(run.began)}` : '',
     // Their own limit holds for every idea of theirs, so the one it ended also says when another may trade.
@@ -424,7 +428,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
           <>
             {head.begins}{' '}
             <b className={head.tone}>
-              {sign(made) < 0 ? 'lost' : 'made'} {exact(abs(made), false)}
+              {sign(made) < 0 ? 'lost' : 'made'} {exact(abs(madeCents(made)), false)}
             </b>
             {on}.
           </>
@@ -465,6 +469,20 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
           {may?.renews ? <b>The exchange lets it trade only until {when(may.until)}.</b> : null}
         </p>
       )}
+      {recorded ? (
+        <details>
+          <summary>Last opening price check</summary>
+          <p>
+            Signal received {when(recorded.signal)}. Price read {recorded.seen - recorded.signal} ms later.
+            {recorded.stale ? ' The quote was too old.' : ''} Source time {when(recorded.source)}.
+          </p>
+          <p>
+            Best bid {recorded.bid ? recorded.bid.size + ' at $' + recorded.bid.price : 'unavailable'}. Best offer{' '}
+            {recorded.ask ? recorded.ask.size + ' at $' + recorded.ask.price : 'unavailable'}. This is what the server saw. It doesn’t prove
+            a fill.
+          </p>
+        </details>
+      ) : null}
     </div>
   );
 }
@@ -596,7 +614,7 @@ function Holds({ run }: { run: AloneRun }): JSX.Element {
 }
 /** What is used of each limit, drawn and said. */
 export function Limits({ run }: { run: AloneRun }): JSX.Element {
-  const lost = (of: Dec | undefined): Dec | null => (of === undefined ? null : sign(of) < 0 ? abs(of) : '0'),
+  const lost = (of: Dec | undefined): Dec | null => (of === undefined ? null : sign(of) < 0 ? abs(madeCents(of)) : '0'),
     line = (name: string, of: Dec | null, most: Dec): JSX.Element => {
       const part =
         of === null || isZero(most) ? 0 : Math.min(100, Number(round(mul(div(of, most, 'half-up'), '100', 'half-up'), 1, 'half-up')));
@@ -669,6 +687,8 @@ export function LeftOut({ result }: { result: AloneResult | null }): JSX.Element
 export function RunTrades({ result, isOver }: { result: AloneResult | null; isOver: boolean }): JSX.Element {
   if (!result?.trades.length)
     return <p className="words">{!result ? 'This can’t be read right now.' : isOver ? 'It made no trade.' : 'No trade yet.'}</p>;
+  const rows = [...result.trades].reverse(),
+    cents = tradesInCents(rows.map(({ net }) => net ?? '0'));
   return (
     <table className="lab-trades">
       <thead>
@@ -680,7 +700,7 @@ export function RunTrades({ result, isOver }: { result: AloneResult | null; isOv
         </tr>
       </thead>
       <tbody>
-        {[...result.trades].reverse().map((one) => (
+        {rows.map((one, i) => (
           <Fragment key={one.n}>
             <tr>
               <td>
@@ -688,7 +708,7 @@ export function RunTrades({ result, isOver }: { result: AloneResult | null; isOv
               </td>
               <td>{long(Math.max(0, (one.outAt ?? result.until) - one.inAt))}</td>
               <td>{one.outAt === null ? 'still open' : one.percent === null ? '' : pct(one.percent, 2)}</td>
-              <td className={one.net ? toneOf(one.net) : ''}>{one.net ? exact(one.net) : ''}</td>
+              <td className={toneOf(cents[i]!)}>{one.net ? exact(cents[i]!) : ''}</td>
             </tr>
             {one.settled ? (
               <tr className="forced">
@@ -775,7 +795,9 @@ export function StopIt({ alone, run, lab }: { alone: Alone; run: AloneRun; lab: 
           {alone.busy === on ? 'Waiting for your wallet' : 'Let it go on'}
         </button>
       ) : null}
-      {goesOn ? (
+      {goesOn && alone.inAssistant?.(test) ? (
+        <span>Continue in Your AI to keep the end time and limits you chose.</span>
+      ) : goesOn ? (
         <button
           type="button"
           className="press"
@@ -857,7 +879,7 @@ export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
       <span className="n">
         {run.state === 'waiting' ? null : run.inAll !== null ? (
           // A line doesn't know how many trades stand behind it, so a gain has its colour only on its own page.
-          <b className={madeOf(run.inAll, null, false).tone}>{exact(run.inAll)}</b>
+          <b className={madeOf(run.inAll, null, false).tone}>{exact(madeCents(run.inAll))}</b>
         ) : run.state === 'over' && !run.unread ? (
           // Its account went to a newer one. Its own page counts it from its trades.
           <small>{run.began === null ? 'Never traded' : 'See what it made'}</small>

@@ -19,7 +19,7 @@ export function useCopy(part: FollowPart, f: Follow) {
     may = known(useLive(copies?.may ?? NOT_YET)),
     all = known(useLive(copies?.all ?? NOT_YET)) ?? [],
     clock = useNow(60_000),
-    look: FollowLook | null = f.example || f.begins ? null : f.now,
+    look: FollowLook | null = f.example || f.begins || f.now?.isDrawn ? null : f.now,
     answer: FollowAnswer | null = look?.state.is === 'ready' ? look.state.answer : null,
     /** Whose page about whom this is. What was pressed or said on another one counts for nothing here. */ at = `${who} ${look?.id ?? ''}`;
   const [opened, setOpened] = useState<{ at: string; view: View } | null>(null),

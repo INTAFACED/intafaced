@@ -162,9 +162,9 @@ export interface Somebody {
 /** What a person is about to do. `amount` is what leaves, fee included. `all` is the way's `most`, worked out again at the review. */
 export type MoneyDraft =
   /** Between two of their own places. A deposit from the wallet is wallet to trading; a withdrawal is trading to wallet. */
-  | { do: 'move'; asset: string; amount: Dec | 'all'; from: Where; to: Where }
-  /** To another person. It can't be undone. */
-  | { do: 'send'; asset: string; amount: Dec | 'all'; from: Where; to: string; note?: string };
+  | { do: 'move'; asset: string; amount: Dec | 'all'; from: Where; to: Where; payday?: string }
+  /** To another person. It can't be undone. `network`: by its name, where the address takes it on that one only. */
+  | { do: 'send'; asset: string; amount: Dec | 'all'; from: Where; to: string; note?: string; network?: string };
 
 export interface MoneyProblem {
   field: 'amount' | 'asset' | 'from' | 'to' | 'account';

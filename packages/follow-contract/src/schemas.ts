@@ -173,6 +173,17 @@ export const answerSchema = z.object({
   left: amount.nullable(),
   /** The least and the most, by the worst and the best price each order can have got and by all that nobody knows. Never show `left` without them. */
   between: z.object({ least: amount, most: amount }).nullable(),
+  /**
+   * The same with every order at the trader's own price, both ends, after every cost. Nobody is that quick, so never show it without `bears`: by what part
+   * each price may be worse until nothing of the gain is left, at the lower end. `more`: it was tried no further, and it bears that and more. Null: at the
+   * lower end it is no gain. Absent: an older answer.
+   */
+  atTheirs: z.object({ least: amount, most: amount, bears: z.object({ worse: amount, more: z.boolean() }).nullable() }).optional(),
+  /**
+   * Measured on their newest `orders` trades with prices of a minute or five: by what part the price was worse for whoever came `seconds` later, on
+   * average. Below zero: better. Null: too few have such prices.
+   */
+  later: z.object({ orders: count, from: instantSchema, seconds: count, worse: amount }).nullable().optional(),
   trader: z.object({
     /** What they made themselves by the exchange's own record, as a part of what they had. Null: it doesn't say. */
     made: amount.nullable(),
@@ -279,6 +290,8 @@ export const lookSchema = z.object({
   readAt: instantSchema.nullable(),
   /** Why nobody can follow this trader, whatever the terms, in words. Null: somebody can. Absent while it is being read. */
   notToFollow: z.string().nullable().optional(),
+  /** One of the traders that were drawn by lot. It belongs to nobody, so nobody can delete it, and following one begins with a look of one's own. */
+  isDrawn: z.boolean().optional(),
 });
 export type Look = z.infer<typeof lookSchema>;
 

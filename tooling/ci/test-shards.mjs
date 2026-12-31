@@ -34,6 +34,7 @@ export const NO_SERVICES = new Set([
   '@intafaced/ledger-client',
   '@intafaced/market-data',
   '@intafaced/market-reader',
+  '@intafaced/money-contract',
   '@intafaced/money-math',
   '@intafaced/onchain-desk-contract',
   '@intafaced/onchain-desk-solidity',
@@ -45,6 +46,7 @@ export const NO_SERVICES = new Set([
   '@intafaced/pretend-venue',
   '@intafaced/safe-regex',
   '@intafaced/service-kit',
+  '@intafaced/spendable',
   '@intafaced/svc-edge',
   '@intafaced/strategy-lab-contract',
   // These start a Postgres of their own (packages/feature-test-kit), and svc-personal-pay and svc-onchain-desk an Anvil as well.
@@ -99,10 +101,10 @@ export function testPackages(root = process.cwd(), seconds = readSeconds(root)) 
       if (!existsSync(file)) continue;
       const pkg = JSON.parse(readFileSync(file, 'utf8'));
       if (!pkg.scripts?.test) continue;
-      found.push({ name: pkg.name, files: 1 + countTestFiles(join(root, g, d)) });
+      found.push({ name: pkg.name, weight: seconds[pkg.name] ?? (1 + countTestFiles(join(root, g, d))) * UNMEASURED_FILE_SECONDS });
     }
   }
-  return found.map((p) => ({ name: p.name, weight: seconds[p.name] ?? p.files * UNMEASURED_FILE_SECONDS }));
+  return found;
 }
 
 export const SPLIT = splitOf(Object.fromEntries(testPackages(ROOT).map((p) => [p.name, p.weight])));

@@ -3,6 +3,7 @@
  *
  * What a start signs, one after the other, stands in signing.ts.
  */
+import { IDENTITY_ASSISTANT_DECIDE } from '@intafaced/contracts/identity-assistant-procedures';
 import {
   STRATEGY_RUNS_BRING_BACK,
   STRATEGY_RUNS_LIST,
@@ -173,6 +174,8 @@ export function createAlone(deps: AloneDeps): AlonePart {
     const isBegun = asks().some((one) => one.id === ask.id);
     // Another tab may have begun one for this test since this form was opened. Its number stays the only one, or its money would have no way on.
     deps.asks.look();
+    if (!ask.assistant && (ask.id[14] === '8' || asks().some((one) => one.id === ask.id && one.assistant)))
+      return no('Continue in Your AI to keep the end time and limits you chose.', true);
     const other = asks().find((one) => one.test === ask.test && one.id !== ask.id);
     const beside = besideOf(ask),
       whole: AloneAsk = beside.length > 0 ? { ...ask, beside } : ask;
@@ -214,6 +217,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
         call: (owner, signed) =>
           api().call(STRATEGY_RUNS_START, {
             runId: ask.id,
+            ...(ask.assistant && { assistantJob: ask.id, endsAt: ask.assistant.until }),
             owner,
             name: ask.name,
             symbol: `${ask.coin}-PERP`,
@@ -235,7 +239,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
               maxLeverage: ask.limits.times,
               dailyLoss: ask.limits.day,
               totalLoss: ask.limits.total,
-              ordersPerMinute: PACE,
+              ordersPerMinute: ask.assistant?.ordersPerMinute ?? PACE,
               markets: [`${ask.coin}-PERP`],
             },
             signed,
@@ -459,7 +463,22 @@ export function createAlone(deps: AloneDeps): AlonePart {
       if (done.ok) drop(id);
       return done;
     },
-    stopAll: (closes) => off(() => api().call(STRATEGY_RUNS_STOP_ALL, { positions: closes ? 'close' : 'keep' })),
+    async stopAll(closes) {
+      // A slow inbox must never delay asking the exchange to stop.
+      const owner = userId.read();
+      const trading = off(() => api().call(STRATEGY_RUNS_STOP_ALL, { positions: closes ? 'close' : 'keep' }));
+      const drafts = api()
+        .call(IDENTITY_ASSISTANT_DECIDE, { action: 'stop' })
+        .then((answer) => answer.ok && answer.data.ok)
+        .catch(() => false);
+      const [stopped, cleared] = await Promise.all([trading, drafts]);
+      if (owner !== userId.read()) return { ok: false, words: OTHER };
+      if (cleared) return stopped;
+      return {
+        ok: false,
+        words: (stopped.ok ? '' : stopped.words + ' ') + 'Couldn’t confirm that your AI disconnected. Check Keys in your account.',
+      };
+    },
     async endWallet(elsewhere) {
       const done = await deps.endWallet(elsewhere).catch((): Refused => ({ refused: 'next.failed', words: SILENT }));
       refresh();

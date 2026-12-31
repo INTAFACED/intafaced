@@ -8,6 +8,7 @@ import { testBanner } from './deployment/test-banner.mjs';
 import { copyLanguages } from './scripts/copy-languages.mjs';
 import { copyCoins } from '../../packages/ui/vite-coins.mjs';
 import { stripContracts } from './scripts/strip-contracts.mjs';
+import { stripJsonSchema } from './scripts/strip-json-schema.mjs';
 
 export function assertLocalTestBuildAllowed(mode: string, env: Record<string, string | undefined>): void {
   if (mode !== 'production') return;
@@ -191,6 +192,7 @@ export default defineConfig(({ mode }) => {
       copyLanguages(),
       copyCoins(),
       stripContracts(env),
+      stripJsonSchema(),
       noNodeBuiltins(),
       noAccountReader(),
       noDuplicateModules(),

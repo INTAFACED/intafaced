@@ -26,6 +26,37 @@ const cameWords = (account: Account): string =>
         ? 'It is in. No friend can bring you back yet, so name some.'
         : 'It is in.';
 const wrong = (words: string): Refused => ({ refused: 'next.send_in', words });
+/** Nobody can buy dollars where the money isn't real, so whoever wants to see how this works gets some. That it isn't real is said right there. */
+function Fill({ upTo }: { upTo: Dec }): JSX.Element | null {
+  const part = usePlug().protected,
+    [busy, setBusy] = useState(false),
+    [said, say] = useState<Refused | 'done' | null>(null);
+  if (!part) return null;
+  const fill = async (): Promise<void> => {
+    setBusy(true);
+    say(null);
+    const out = await part.fill();
+    setBusy(false);
+    say(out === true ? 'done' : out);
+  };
+  return (
+    <>
+      <p className="y-say">You can fill your wallet up to ${many(upTo)} and see how this works. This money isn’t real.</p>
+      {said === 'done' ? (
+        <p className="y-say" role="status">
+          It is in your wallet. It shows here in a moment.
+        </p>
+      ) : said ? (
+        <p className="y-wrong" role="alert">
+          {said.words}
+        </p>
+      ) : null}
+      <Press quiet off={busy} press={() => void fill()}>
+        {busy ? 'One moment…' : 'Fill my wallet'}
+      </Press>
+    </>
+  );
+}
 export function SendIn({ account, offer, phone }: { account: Account; offer: Offer; phone: boolean }): JSX.Element | null {
   const { money, protected: part } = usePlug(),
     ways = useKnown(money?.ways) ?? [],
@@ -37,7 +68,14 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
     [busy, setBusy] = useState(false),
     [move, follow] = useState<string | null>(null),
     here = useRef(true),
-    draft: MoneyDraft = { do: 'send', asset, amount, from: 'wallet', to: account.address },
+    draft: MoneyDraft = {
+      do: 'send',
+      asset,
+      amount,
+      from: 'wallet',
+      to: account.address,
+      ...(account.network ? { network: account.network } : {}),
+    },
     review = seen && JSON.stringify(seen.draft) === JSON.stringify(draft) ? seen.is : null,
     must = useMust(draft, review),
     // Whose address it is and what stands there is known here: the network itself said so. Everything else is asked as always.
@@ -70,7 +108,14 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
         <NotYet why={offer.notYet} />
       </>
     );
-  if (!money || !part || !way?.most || way.off) return came;
+  const fill = offer.walletFill && (!way?.most || cmp(way.most, offer.walletFill) < 0) ? <Fill upTo={offer.walletFill} /> : null;
+  if (!money || !part || !way?.most || way.off)
+    return (
+      <>
+        {came}
+        {fill}
+      </>
+    );
   const typed = /^\d{1,18}(\.\d{1,18})?$/.test(amount) && !/^0+(\.0+)?$/.test(amount),
     much = typed && cmp(amount, way.most) > 0;
   const look = async (): Promise<void> => {
@@ -147,6 +192,7 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
           {busy ? 'One moment…' : 'Look at it once more'}
         </Press>
       )}
+      {review || move ? null : fill}
     </div>
   );
 }

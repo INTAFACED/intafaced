@@ -257,6 +257,37 @@ afterEach(async () => {
   await act(async () => root.unmount());
 });
 
+test('the exact price and its click follow the selected listing before and after quick look', async () => {
+  const future = market('ETH', 'Ethereum');
+  const coin: Market = { ...future, id: 'ETH-USDC', kind: 'spot' };
+  const list = vi.spyOn(plug.markets, 'read').mockImplementation(live([...markets, future, coin]).read);
+  const quotes = vi.spyOn(plug, 'quote').mockImplementation((id) => live(partial<Quote>({ mark: id === coin.id ? '3123.45' : '3100.00' })));
+  const go = vi.spyOn(shell as { go: (room: string, id: string) => void }, 'go');
+  try {
+    await hide(true);
+    await type('eth');
+    const card = () => document.querySelector<HTMLButtonElement>('.pricecard')!;
+    expect(card().textContent).toContain('Perpetual');
+    await act(async () => {
+      field().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    });
+    expect(document.querySelector('[aria-selected=true] .k-title')?.textContent).toBe('ETH coin');
+    expect(card().textContent).toContain('Spot');
+    expect(card().textContent).toContain('3,123.45');
+    const selected = card();
+    quickLook = coin;
+    await type('eth');
+    expect(card()).toBe(selected);
+    expect(seen()).not.toMatch(OWN);
+    await act(async () => card().click());
+    expect(go).toHaveBeenCalledWith('desk', coin.id);
+  } finally {
+    list.mockRestore();
+    quotes.mockRestore();
+    go.mockRestore();
+  }
+});
+
 // Catches the exact quote vanishing when the delayed chart arrives, including when it arrives before the last letter.
 test('the matching quick look keeps the public price and its selected range while balances stay hidden', async () => {
   await hide(true);

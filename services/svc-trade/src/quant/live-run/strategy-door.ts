@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { matchesReview, type ReviewRead } from './assistant-review.js';
 import type { Principal } from '@intafaced/auth';
 import {
   add,
@@ -46,7 +47,7 @@ import type { StoredVenueAction } from '../../venue/prepared-action-store.js';
 import type { EverythingNow, EverythingOff } from './everything-off.js';
 import type { LabTests, NotNamed, Tested, TestStands } from './lab-tests.js';
 import { ALERT_PATH, alertMessage, newAlertKey } from './alerts.js';
-import { LiveRunError, type LiveRunCode, type LiveRuns } from './live-runs.js';
+import { COPY_STILL_CLOSING, LiveRunError, type LiveRunCode, type LiveRuns } from './live-runs.js';
 import { copiedOf, didForTrades, tradesOf, type DidForTrade } from './run-result.js';
 import type { RunLimits } from './run-limits.js';
 import { holdsPermission, isPermissionEnding } from './run-permission.js';
@@ -134,6 +135,7 @@ export interface StrategyDoorDeps {
   readonly lab: LabTests | null;
   /** Null or left out: nobody can be followed here. */
   readonly follows?: AskStands | null;
+  readonly review?: ReviewRead | null;
   /** Whom our fee goes to. Null: there is none. */
   readonly builder: string | null;
   readonly asset: string | null;
@@ -363,12 +365,28 @@ export class StrategyDoor {
     const { signals } = this.deps;
     if (!signals?.isOn || !this.deps.asset)
       return refuse('quant.signal_runs_off', 'strategies that trade by themselves are switched off here; nothing was stored', 409);
+    // Version 8 belongs to jobs, including before the first signature has left the wallet.
+    const job = input.source === 'trader' ? undefined : input.assistantJob;
+    if ((input.runId[14] === '8') !== Boolean(job))
+      return refuse('quant.live_request_invalid', 'open the original proposal in Your AI to continue this run', 409);
+    if (input.source !== 'trader' && job) {
+      const review = await this.deps.review?.(principal.userId, job).catch(() => null);
+      if (!review || !matchesReview(review, input))
+        return refuse(
+          'quant.live_request_invalid',
+          'this job ended or differs from what you reviewed. Open Your AI and check the proposal',
+          409,
+        );
+    }
+    if (input.source !== 'trader' && input.endsAt && Date.parse(input.endsAt) <= this.deps.now().getTime())
+      return refuse('quant.live_request_invalid', 'the end you chose has passed. Review a new end before starting', 409);
     const runId = input.runId.toLowerCase();
     let run = await this.deps.runs.find(principal.userId, runId);
     // One press on two devices is one start. What decides is the step that stores it; this only saves a signature.
     const stands = run ? null : await signals.store.ofSame({ ...input, userId: principal.userId, runId });
     const alreadyFollowed = input.source === 'trader' ? { alreadyFollowed: true } : {};
-    if (stands !== null) return { run: await this.get(principal, stands), sign: null, test: null, ...alreadyFollowed };
+    if (stands?.isOver) return refuse(...COPY_STILL_CLOSING);
+    if (stands) return { run: await this.get(principal, stands.runId), sign: null, test: null, ...alreadyFollowed };
     // Before the first step too: no account opens and no fee is agreed to for somebody who froze theirs.
     if (!run || run.state === 'signing') await this.deps.live.assertNotFrozen(principal, 'a start');
     const { told, asked } =
@@ -439,7 +457,7 @@ export class StrategyDoor {
     input: IdeaStart,
     { signals, run, forwarded }: { signals: SignalRuns; run: LiveRunRecord | null; forwarded: AskedAs['forwarded'] },
   ): Promise<{ readonly told: Told; readonly asked: Asked }> {
-    const { runId, owner, money, name, symbol, intervalMs, orderValue, stopPercent, source, testId, beside, limits } = input;
+    const { runId, owner, money, name, symbol, intervalMs, orderValue, stopPercent, source, testId, beside, limits, endsAt } = input;
     // A start can end between the run and the strategy it follows. The next one brings it, before anybody signs.
     const lacksIt = run?.state === 'signing' && source === 'strategy' && (await signals.store.strategy(run)) === null;
     const tested = !run || lacksIt ? await this.mayTakeOver(input, forwarded) : null;
@@ -452,7 +470,7 @@ export class StrategyDoor {
         owner: owner.toLowerCase(),
         money,
         symbol,
-        signal: { name, symbol, intervalMs, orderValue, stopPercent, source, testId, beside, limits },
+        signal: { name, symbol, intervalMs, orderValue, stopPercent, source, testId, beside, limits, ...(endsAt && { endsAt }) },
       },
     };
   }
@@ -488,7 +506,8 @@ export class StrategyDoor {
     const other = run
       ? null
       : await signals.store.ofSame({ source, followId, trader: shown.trader, userId: principal.userId, runId: runId.toLowerCase() });
-    if (other !== null) return { told: { ...NOTHING_TOLD, stands: other }, asked: asOf(shown, most) };
+    if (other?.isOver) return refuse(...COPY_STILL_CLOSING);
+    if (other) return { told: { ...NOTHING_TOLD, stands: other.runId }, asked: asOf(shown, most) };
     const needsYes = yes?.followId !== followId || !saysYesTo(yes, shown);
     return { told: { ...NOTHING_TOLD, needsYes, follow: { follow: { followId, ...shown, needsYes } } }, asked: asOf(shown, most) };
   }
@@ -934,6 +953,7 @@ export class StrategyDoor {
       traderAddress: isTrader ? terms.trader : null,
       ...(did && { did: did.map((one) => ({ ...one, size: one.size === null ? null : formatAmount(one.size) })) }),
       ...(isTrader && { sees: state === 'running' ? signals.sees(r) : null }),
+      ...(!isTrader && terms.endsAt && { endsAt: terms.endsAt.toISOString() }),
       alertKeySince: alertKeySince?.toISOString() ?? null,
       account: r.subAccount,
       limits: limitsOut(limits.limits),
@@ -948,7 +968,12 @@ export class StrategyDoor {
       madeInAll: madeInAll === null ? null : formatAmount(madeInAll),
       startedAt: r.startedAt?.toISOString() ?? null,
       stoppedAt: r.stoppedAt?.toISOString() ?? null,
-      signals: asked.map(({ candle, target, outcome }) => ({ candle: candle.toISOString(), target, outcome })),
+      signals: asked.map(({ candle, target, outcome, quote }) => ({
+        candle: candle.toISOString(),
+        target,
+        outcome,
+        ...(quote && { quote }),
+      })),
       log: events
         .slice(-LAST_WORDS)
         .toReversed()

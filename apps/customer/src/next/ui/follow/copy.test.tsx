@@ -362,7 +362,14 @@ it('says what became of each of their last trades, also of one it left alone', (
   expect(more(did({ side: 'buy', size: '0.0033', words: 'your limit for one market is reached' }))).toBe(
     'yours bought 0.0033, less than their part: your limit for one market is reached',
   );
-  // Nobody has an answer from the exchange, or nobody can read what it did.
+  // Nobody has an answer from the exchange, or nobody can read what it did. Then nobody knows either whether something opened.
+  for (const [now, says] of [
+    [{ size: null }, 'what yours did can’t be read right now'],
+    [{ isOnItsWay: true }, 'yours is on its way'],
+  ] as const)
+    expect(more(did({ ...now, words: 'your limit for one market is reached' }))).toBe(
+      `${says}, held back by your limits: your limit for one market is reached`,
+    );
   expect(more(did({ isOnItsWay: true }))).toBe('yours is on its way');
   expect(more(did({ size: null }))).toBe('what yours did can’t be read right now');
   // Nothing is known to have happened: that is what it says, and no position.

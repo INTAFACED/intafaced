@@ -137,6 +137,133 @@ describe('a run that follows a trader', () => {
     await isAdded(w, run);
   });
 
+  // Catches: a part that is closed twice, because one process still goes by the size from before the other one closed it.
+  it('closes a part once when the other process closed it between two of its reads', async () => {
+    const { w, trader, looks, run } = await follows();
+    trader.holds('BTC', '0.08');
+    await looks();
+    trader.holds('BTC', '0.04');
+    const other = w.process();
+    const [reached, goesOn] = [moment(), moment()];
+    const answeredOf = other.store.answeredOf.bind(other.store);
+    const waits = vi.spyOn(other.store, 'answeredOf').mockImplementationOnce(async (...of) => {
+      reached.now();
+      await goesOn.is;
+      return answeredOf(...of);
+    });
+    w.wait(3_000);
+    const late = other.runs.tick();
+    await reached.is;
+    await w.first.runs.tick();
+    expect((await w.look(run.subAccount)).held).toEqual({ BTC: '0.04' });
+    w.wait(1_200);
+    goesOn.now();
+    await late;
+    waits.mockRestore();
+    expect((await looks(3, other)).held).toEqual({ BTC: '0.04' });
+    expect(w.orders('place_order')).toEqual({ left: 1, different: 1 });
+  });
+
+  // Catches: an entry that filled while its stop was refused, and that stands without one until somebody looks again.
+  it('closes at once what the exchange filled without taking its stop', async () => {
+    const { w, trader, run } = await follows({ stop: '0.7777' });
+    trader.holds('BTC', '0.03');
+    // The stop is just inside of what the exchange takes when the order is made ready, and just outside when it arrives.
+    w.wire.submit = async ({ intent }, forward) => {
+      if (intent.kind === 'place_orders') w.price(10_010, 'BTC');
+      return forward();
+    };
+    w.wait(3_000);
+    await w.first.runs.tick();
+    w.wire.submit = null;
+    expect(w.orders('place_orders').left).toBe(1);
+    expect((await w.look(run.subAccount)).held).toEqual({});
+    expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'unprotected' });
+    await isAdded(w, run);
+  });
+
+  // Catches: a small part whose own stop the exchange refuses once its price is met, because it is less than its smallest order and not all that is held.
+  it('opens no part whose stop would be too small to be taken once it is met', async () => {
+    const { w, trader, run, looks } = await follows();
+    // $10.50 today, and $8.51 where its stop may sell.
+    trader.holds('BTC', '0.00105');
+    await looks();
+    trader.holds('BTC', '0.05');
+    const { held, stopsOf } = await looks(2);
+    expect([held, stopsOf('BTC')]).toEqual([{ BTC: '0.05' }, ['0.05 at 9000']]);
+    expect((await w.said(run)).join(' ')).toMatch(
+      /not copied, your part of it would be less than the smallest order of this market once its stop is met/,
+    );
+    // Straight through the stop, and nobody looks.
+    w.price(8_990, 'BTC');
+    expect((await w.look(run.subAccount)).held).toEqual({});
+    // What they sell short is worth more at its stop, so the smallest order of today is enough.
+    trader.holds('ETH', '-0.00105');
+    expect((await looks(2)).held).toEqual({ ETH: '-0.00105' });
+    trader.holds('ETH', '0');
+    expect((await looks(2)).held).toEqual({});
+    expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
+    await isAdded(w, run);
+  });
+
+  /** Shares the account: ALT. Only its own money stands behind each of the other two. */
+  const APART = [
+    { coin: 'ALT', maxLeverage: 20, onlyIsolated: false },
+    { coin: 'ONE', maxLeverage: 2, onlyIsolated: true },
+    { coin: 'TWO', maxLeverage: 2, onlyIsolated: true },
+  ].map((one) => ({ ...one, dex: null, szDecimals: 5, marginTiers: [{ from: '0', maxLeverage: one.maxLeverage }] }));
+  const beside = async () => {
+    const trader = madeUpTrader();
+    const w = signalWorld(db.sql, { coins: APART.map(({ coin }) => coin), trader });
+    worlds.push(w);
+    w.venue.list(APART);
+    for (const { coin } of APART) w.price(100, coin);
+    const run = await w.follows(trader.followId, { money: '1000', mostPerMarket: '1', mostLeverage: '3', mostLoss: '0.5', stop: '0.1' });
+    const looks = async (times = 1) => {
+      for (let n = 0; n < times; n += 1) {
+        w.wait(3_000);
+        await w.first.runs.tick();
+      }
+      return w.look(run.subAccount);
+    };
+    const forced = async () => (await w.venue.liquidations({ ...w.main, subAccount: run.subAccount }, new Date(0))).value;
+    return { w, trader, run, looks, forced };
+  };
+
+  // Catches: money set aside for one trade that is taken from behind another one, which the exchange then closes by force before its stop.
+  it('sets aside no money that has to stay behind what is open', async () => {
+    const { w, trader, run, looks, forced } = await beside();
+    trader.holds('ALT', '9');
+    await looks();
+    trader.holds('ONE', '9');
+    trader.holds('TWO', '8.8');
+    const { held, stopsOf } = await looks(3);
+    expect([held.ALT, stopsOf('ALT')]).toEqual(['9', ['9 at 90']]);
+    expect(Number(held.ONE ?? 0)).toBeGreaterThan(1);
+    expect((await w.said(run)).join(' ')).toMatch(/copied smaller, it would set aside \$[\d.]+ of the money behind your other positions/);
+    w.price(90.05, 'ALT');
+    expect((await looks()).held.ALT).toBe('9');
+    w.price(89.9, 'ALT');
+    expect((await looks()).held.ALT).toBeUndefined();
+    expect(await forced()).toEqual([]);
+  });
+
+  // Catches: what a trade made that only its own money stands behind, counted as money behind all the others.
+  it('counts what such a trade made as money behind nothing else', async () => {
+    const { w, trader, run, looks, forced } = await beside();
+    trader.holds('ONE', '9');
+    trader.holds('TWO', '9.6');
+    await looks(2);
+    w.price(120, 'ONE');
+    trader.holds('ALT', '6');
+    const { held } = await looks(2);
+    expect(Number(held.ALT ?? 0)).toBeLessThan(5);
+    expect((await w.said(run)).join(' ')).toMatch(/the exchange could close this position before its stop does/);
+    w.price(90.05, 'ALT');
+    expect((await looks()).held.ALT).toBe(held.ALT);
+    expect(await forced()).toEqual([]);
+  });
+
   // Catches: the copy that buys back at once what its own stop has just sold, and a stop left over from a position that is gone.
   it('stays out after its own stop until they trade again', async () => {
     const { w, trader, looks, run } = await follows();
@@ -208,8 +335,9 @@ describe('a run that follows a trader', () => {
     expect((await words()).at(-1)).toMatch(/^copied: BTC-PERP: copied smaller, /);
     trader.holds('BTC', '0');
     expect((await looks(2)).held).toEqual({});
-    trader.holds('ETH', '0.001');
-    expect((await looks()).held).toEqual({ ETH: '0.001' });
+    // The smallest one whose stop the exchange still takes: $12.40 today, $10.04 where that may sell.
+    trader.holds('ETH', '0.00124');
+    expect((await looks()).held).toEqual({ ETH: '0.00124' });
     expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
   });
 
@@ -416,6 +544,33 @@ describe('a run that follows a trader', () => {
     expect(await says(0)).toEqual([]);
     expect(await says(after * 1_000 - 285_000)).toHaveLength(1);
     expect(await says(after * 1_000 - (isNew ? 289_999 : 299_999))).toHaveLength(1);
+  });
+
+  // Catches: the same after its permission was over for a while, when nothing says any more since when they aren't seen.
+  it('counts the five minutes on through restarts also after a rest', async () => {
+    const { w, trader, looks, run } = await follows();
+    trader.holds('BTC', '0.03');
+    await looks();
+    const candles = vi.spyOn(w.venue, 'candles').mockImplementation(async (_symbol, _step, ask) => {
+      const price = a('10000');
+      const openAt = new Date((typeof ask === 'object' && ask.openBefore ? ask.openBefore : w.now()).getTime() - 60 * 60_000);
+      const one = { openAt, openPrice: price, highPrice: price, lowPrice: price, closePrice: price, baseVolume: a('1') };
+      return { venueId: 'practice', asOf: w.now(), value: [one] };
+    });
+    for (let day = 0; day < 91; day += 1) {
+      w.wait(DAY);
+      await w.first.runs.tick();
+    }
+    trader.state.isSilent = true;
+    const asked = await w.first.runs.renew(w.person, run.runId, null);
+    await w.first.runs.renew(w.person, run.runId, { actionKey: asked!.actionKey, signature: await w.sign(asked!.prepared) });
+    for (const minute of [1, 2, 3, 4]) {
+      const { held } = await looks(20, w.process());
+      expect({ minute, held }).toEqual({ minute, held: { BTC: '0.03' } });
+    }
+    expect((await looks(25, w.process())).held).toEqual({});
+    expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'trader_unread' });
+    candles.mockRestore();
   });
 
   // Catches: a restart that ends a copy although its trader was seen just before it.

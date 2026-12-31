@@ -432,6 +432,38 @@ it('answers nothing while a trade is missing, and then lets go of that market an
   expect(copy.says?.wants.find(({ market }) => market === 'BTC')?.why).toBe('missed');
 });
 
+// Catches: a trade sold at the market because the first answer after a silence came a moment before the list of trades: the silence itself counted as if
+// nobody could explain it. And one that is never given up, because each restart begins to count anew.
+it('counts from when a trade is first missing, not from the silence before it, and through a restart', async () => {
+  const copy = new Copy(await begun(), follows());
+  await copy.step();
+  later(5);
+  world.trade('BTC', '20');
+  later(5);
+  await copy.step();
+  world.trade('BTC', '10');
+  world.hides = 1;
+  later(300);
+  await expect(copy.look()).rejects.toThrow(Unread);
+  world.hides = 0;
+  later(2);
+  await copy.step();
+  // Still theirs, and nothing more: what they added minutes ago isn't followed any more.
+  expect(copy.has('BTC')).toBe('2');
+  world.trade('BTC', '10');
+  world.hides = 1;
+  later(300);
+  for (const seconds of [0, 8, 8]) {
+    later(seconds);
+    copy.service = follows();
+    await expect(copy.look()).rejects.toThrow(Unread);
+  }
+  later(5);
+  copy.service = follows();
+  await copy.step();
+  expect([copy.has('BTC'), copy.says?.wants.find(({ market }) => market === 'BTC')?.why]).toEqual(['0', 'missed']);
+});
+
 // Catches: a way out in one market held up because a trade in another one, given up long ago, is told late and taken for a new one.
 it('goes on in the other markets when a missing trade is told after all', async () => {
   const copy = new Copy(await begun(), follows());
@@ -442,7 +474,9 @@ it('goes on in the other markets when a missing trade is told after all', async 
   await copy.step();
   world.trade('BTC', '20');
   world.hides = 1;
-  later(25);
+  later(5);
+  await copy.look();
+  later(21);
   await copy.step();
   expect(copy.has('SOL')).toBe('2');
   world.hides = 0;

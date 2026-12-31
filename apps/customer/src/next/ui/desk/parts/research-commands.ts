@@ -2,6 +2,7 @@ import type { Place } from '../../../base/command';
 import type { Plug } from '../../../plug';
 import type { Store } from '../boxes/store';
 import { settingsHere } from './scan-charts';
+import { scannerFeed } from './scanner-feed';
 import { scanCharts } from './scan-matches';
 import type { useScanWatch } from './scan-watch';
 import { alike, BTC_LEADERS, called, type Scan, type useScans } from './scans';
@@ -15,7 +16,7 @@ const request =
 
 export function watchAction(scan: Scan, alerts: Watch) {
   const on = alerts.watching(scan);
-  return { title: on ? 'Stop watching for new matches' : 'Notify me of new matches on this desk', run: () => alerts.toggle(scan) };
+  return { on, title: on ? 'Stop watching for new matches' : 'Notify me of new matches on this desk', run: () => alerts.toggle(scan) };
 }
 
 /** Named destinations so a short word always rebuilds the preview against current prices. */
@@ -44,18 +45,19 @@ export function researchPlaces(
     return one;
   };
   const previous = called(saved.newest(), name);
-  const off = previous && !alike(previous.set, BTC_LEADERS) ? 'Another scan has this name. Rename it before saving the preset.' : undefined;
+  const off =
+    previous?.set.unsupported ??
+    (previous && !alike(previous.set, BTC_LEADERS) ? 'Another scan has this name. Rename it before saving the preset.' : undefined);
   const active = previous && alerts.watching(previous);
   const start = () => {
     const one = keep();
     if (one && !alerts.watching(one)) alerts.toggle(one);
   };
-  const chartRun = () => {
-    const charts = previous?.charts ?? settingsHere(store);
-    return charts && scanCharts(p, store, { name, id: 'preset-btc', set: BTC_LEADERS, charts }, rules, start);
+  const openRules = () => {
+    const one = keep();
+    if (one) open(one);
   };
-  let planned: Place | undefined;
-  const plan = () => (planned ??= chartRun());
+  const plan = scanCharts(p, store, previous ?? { name, id: 'preset-btc', set: BTC_LEADERS }, rules, start);
   return [
     {
       id: 'btc-leaders-open',
@@ -65,10 +67,7 @@ export function researchPlaces(
       also: 'scanner outperforming btc rising volume rsi',
       now: () => rules,
       off,
-      go: () => {
-        const one = keep();
-        if (one) open(one);
-      },
+      go: openRules,
     },
     {
       id: active ? 'btc-leaders-stop' : 'btc-leaders-notify',
@@ -81,17 +80,32 @@ export function researchPlaces(
     },
     {
       id: 'btc-leaders-run',
+      previewOnRepeat: 'btc leaders charts and notify',
+      ...(!off ? { openScan: openRules } : {}),
+      get updates() {
+        return scannerFeed(p);
+      },
+      previewKey: () => JSON.stringify([active, previous?.id, off ?? plan.previewKey?.()]),
       title: 'BTC leaders · Top 3 charts and notify',
       kind: 'setting',
       whole: ['btc leaders charts and notify', 'btc leaders top 3 and notify'],
       matches: (text) => request.test(text),
       get off() {
-        if (off) return off;
-        const result = plan();
-        return result ? result.off : 'Add an independent chart first.';
+        return off ?? plan.off;
       },
-      now: () => [previous ? '' : 'Save scan', plan()?.now?.() ?? rules, 'Watch new matches on this desk'].filter(Boolean).join(' · '),
-      go: () => plan()?.go(),
+      // The trader can still watch for the first arrival when there is nothing to chart.
+      ...(!off && !active ? { notify: { title: 'Watch BTC leaders without changing charts', run: start } } : {}),
+      now: () =>
+        [
+          active ? 'Watching on this desk' : previous ? '' : 'Save scan',
+          off ? rules : (plan.now?.() ?? rules),
+          active || off ? '' : plan.off ? 'Type “watch btc leaders” to watch without charts' : 'Watch new matches on this desk',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      go: () => {
+        if (!off) plan.go();
+      },
     },
   ];
 }

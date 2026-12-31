@@ -133,6 +133,7 @@ function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS, browser: 
       const sign = steps[world.at] ?? null;
       return { ok: true, data: { run: world.at === 0 ? null : view(input['runId'], sign ? 'waiting' : 'running'), sign } };
     }
+    if (record.path === 'assistant.decide') return { ok: true, data: { ok: true, job: null } };
     return { ok: true, data: world.ours };
   };
   const alone = createAlone({
@@ -218,6 +219,7 @@ it('says that everything is off only when the wallet has ended its own buys too'
   const stop = one.alone.now.watch(() => undefined);
   await vi.waitFor(() => expect(now(one)?.wallets).toEqual([{ wallet: OWNER, here: true, count: 1, elsewhere: 0 }]));
   expect(await one.alone.stopAll(true)).toEqual({ ok: true });
+  expect(one.calls).toContainEqual({ path: 'assistant.decide', input: { action: 'stop' } });
   await vi.waitFor(() => expect(one.calls.at(-1)!.path).toBe('strategyRuns.now'));
   expect(now(one)?.off).toBe(false);
   // Its service falls silent: the front door names it no more, and the wallet goes on buying.
@@ -298,6 +300,21 @@ it('makes one of it, however often an answer gets lost', async () => {
 });
 
 // Catches: the same idea begun a second time in another tab, because that one went on showing it as not begun.
+it('refuses a Lab resume without the job terms before the first wallet signature, keeping the original for Your AI', async () => {
+  const original = { ...ASK, assistant: { until: '2027-01-01T00:00:00.000Z', ordersPerMinute: 2 }, limits: { ...ASK.limits, open: '300' } };
+  const browser = { asks: [original] };
+  const tab = tradesOf(STEPS, browser);
+  expect(await tab.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no', begun: true, words: expect.stringContaining('Your AI') });
+  expect(tab.calls.filter((c) => c.path === 'strategyRuns.start')).toHaveLength(0);
+  expect(browser.asks).toEqual([original]);
+  expect((await tab.alone.start(original, () => undefined)).is).toBe('trades');
+  expect(tab.calls.find((c) => c.path === 'strategyRuns.start')?.input).toMatchObject({
+    assistantJob: ASK.id,
+    endsAt: original.assistant.until,
+    limits: { maxOpen: '300', ordersPerMinute: 2 },
+  });
+});
+
 it('shows in every tab at once what was begun in one of them, and asks what trades now', async () => {
   vi.stubGlobal('window', new EventTarget());
   try {
@@ -783,4 +800,11 @@ it('signs nothing but what was read, and only for play money', async () => {
   const dear = tradesOf([open, toSign('app_fee', ACCOUNT, { kind: 'approve_builder_fee', builder: FEE, maxFeeBps: '9' })]);
   expect(await dear.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no' });
   expect(dear.signs).toHaveLength(1);
+});
+
+it('asks trading to stop even when the assistant cannot confirm disconnection', async () => {
+  const one = tradesOf();
+  one.world.answers = (path) => (path === 'assistant.decide' ? { ok: true, data: { ok: false, reason: 'unavailable' } } : undefined);
+  expect(await one.alone.stopAll(false)).toMatchObject({ ok: false, words: expect.stringContaining('Keys') });
+  expect(one.calls).toContainEqual({ path: 'strategyRuns.stopEverything', input: { positions: 'keep' } });
 });

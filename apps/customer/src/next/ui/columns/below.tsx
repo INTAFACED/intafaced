@@ -6,8 +6,8 @@ import { stopNoun } from '../../base/stop-words.ts';
 import type { Dec, MarketId } from '../../plug.ts';
 import { listed } from './cents.ts';
 import { SoonRow, useSoon } from './home.tsx';
-import { Away, Fact, Face, Part, Row, Sign, cash, day, marketsBy, priced, tone, useKnown, usePlug, when, Left } from './kit.tsx';
-import { outcomeOf } from './outcome.ts';
+import { Away, Fact, Face, Part, Row, Sign, cash, day, marketsBy, priced, tone, useKnown, usePlug, Left } from './kit.tsx';
+import { outcomeOf, whenEnded } from './outcome.ts';
 import { useNoMoves } from './state.tsx';
 import { baseOf, idOf, otherNeeds } from './trail.ts';
 import { useKept } from './kept.ts';
@@ -158,7 +158,7 @@ export function Moves({ name = 'Money you moved' }: { name?: string }): JSX.Elem
           warn={!!m.needs && !m.endedAt}
           face={<Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' || m.kind === 'receive' ? 'in' : 'between'} />}
           name={outcomeOf(m).line}
-          c={m.endedAt ? when(m.endedAt) : m.expected ? <Left to={m.expected} /> : ''}
+          c={m.endedAt ? whenEnded(m) : m.expected ? <Left to={m.expected} /> : ''}
         />
       ))}
       {!all.length ? <p className="empty">{none}</p> : null}
@@ -167,7 +167,8 @@ export function Moves({ name = 'Money you moved' }: { name?: string }): JSX.Elem
 }
 /** What went between you and one person before. */
 export function Between({ to, name }: { to: string; name: string | null }): JSX.Element {
-  const a = useKnown(usePlug().money?.activity({ what: 'money', text: name ?? to })),
+  // By their address. A search for "Ann" finds Anna too, and one for "May" everything of that month.
+  const a = useKnown(usePlug().money?.activity({ what: 'money', text: to })),
     lines = a?.lines.slice(0, 12) ?? [];
   if (!lines.length) return <Moves />;
   return (

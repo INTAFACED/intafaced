@@ -48,8 +48,10 @@ export interface Exposure {
   readonly symbol: string;
   readonly notional: Amount;
   readonly lossAtStop: Amount;
-  /** Money that stands behind this alone and behind nothing else. Left out: all of the account does. */
+  /** Money that stands behind this alone and behind nothing else, with what it made. Left out: it shares the account with every other such one. */
   readonly setAside?: Amount;
+  /** The largest leverage the exchange offers on its market. Left out: nobody knows it, so all of its worth has to stay behind it. */
+  readonly marketLeverage?: Amount;
 }
 
 export interface RunFigures {
@@ -79,7 +81,6 @@ export interface Reserved {
 }
 
 export interface Opening extends Exposure {
-  /** The largest leverage the exchange offers on this market. A stop beyond the exchange's own closing price protects nothing. */
   readonly marketLeverage: Amount;
   /** How much the run may hold in one market, in dollars. Left out: only `maxOpen` holds. */
   readonly mostInMarket?: Amount;
@@ -99,6 +100,20 @@ const lost = (result: Amount): Amount => (isNegative(result) ? sub(ZERO, result)
 const totalOf = (all: readonly Exposure[], of: 'notional' | 'lossAtStop'): Amount => all.reduce((sum, one) => add(sum, one[of]), ZERO);
 const dollars = (value: Amount): string => `$${formatAmount(value)}`;
 const room = (limit: Amount, used: Amount): Amount => most(sub(limit, used), ZERO);
+
+const ONE = parseAmount('1');
+/**
+ * Whether what shares the account still has enough behind it once every one of its stops was met, so that a stop always comes before the exchange
+ * closes by force. The exchange does that at half of what the largest leverage of a market asks for, and here all of it stays. Money that is set
+ * aside for one position, and what that one made, is behind none of the others.
+ */
+function sharedHolds(equity: Amount, all: readonly Exposure[]): boolean {
+  const shared = all.filter((one) => one.setAside === undefined);
+  if (shared.length === 0) return true;
+  const behind = all.reduce((left, one) => sub(left, one.setAside ?? ZERO), equity);
+  const kept = shared.reduce((sum, one) => add(sum, div(one.notional, one.marketLeverage ?? ONE, 'ceil')), ZERO);
+  return compare(sub(behind, totalOf(shared, 'lossAtStop')), kept) >= 0;
+}
 
 /** Why this order may not open, or null. Whatever only makes a position smaller is never asked about. */
 export function openingRefusal(
@@ -138,11 +153,13 @@ export function openingRefusal(
       'margin',
       `in ${order.symbol} only the money set aside for a trade stands behind it, and the exchange would close it by force ${alone.forcedAt === null ? 'at a price nobody can say' : `at ${dollars(alone.forcedAt)}`}, too close to its stop at ${dollars(alone.stop)}: use a closer stop, or less leverage there`,
     );
-  const together = open.filter((one) => one.setAside === undefined);
-  const behind = open.reduce((left, one) => sub(left, one.setAside ?? ZERO), run.equity);
-  const atRisk = add(totalOf(together, 'lossAtStop'), order.lossAtStop);
-  if (!alone && compare(sub(behind, atRisk), div(notional, order.marketLeverage, 'ceil')) < 0)
-    return refuse('margin', 'the exchange could close this position before its stop does: use less leverage or a closer stop');
+  if (!sharedHolds(run.equity, [...open, order]))
+    return refuse(
+      'margin',
+      order.setAside === undefined
+        ? 'the exchange could close this position before its stop does: use less leverage or a closer stop'
+        : `it would set aside ${dollars(order.setAside)} of the money behind your other positions, and the exchange could close one of them before its stop does`,
+    );
   for (const [code, limit, result, word] of [
     ['daily_loss', limits.dailyLoss, run.day, 'today'],
     ['total_loss', limits.totalLoss, run.total, 'in total'],

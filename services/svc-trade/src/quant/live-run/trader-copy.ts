@@ -66,7 +66,8 @@ export interface CopyHands {
   readonly limits: () => Promise<RunLimits>;
   /** `left`: what new stops may still lose. Null: one of the limits can't be read, and then only ways out go on. */
   readonly room: () => Promise<{ readonly worth: Amount; readonly left: Amount | null }>;
-  readonly closes: (position: UserVenuePosition, actionKey: string) => Promise<void>;
+  /** `size`: how much of the position goes, counted from the size it had when that was decided. */
+  readonly closes: (position: UserVenuePosition, size: Amount, actionKey: string) => Promise<void>;
   /** Null: the run may open nothing right now. */
   readonly opens: ((step: Opens, actionKey: string) => Promise<CopyOpened>) | null;
   readonly ends: (why: Ends | LiveRunEndReason) => Promise<unknown>;
@@ -124,6 +125,13 @@ export class TraderCopy {
     this.written.set(r.runId, seen?.getTime() ?? null);
     if (seen && !this.unseen.has(r.runId)) this.unseen.set(r.runId, { at: seen.getTime(), isFlat: false });
   }
+  /** After a rest nothing stands there. While nobody answers, the first question since then is written down in its place, or a restart would begin anew. */
+  private async beginsCounting(r: LiveRunRecord): Promise<void> {
+    const since = this.unseen.get(r.runId);
+    if (!since || since.isFlat || this.told.has(r.runId) || this.written.get(r.runId) !== null) return;
+    await this.deps.store.noteTraderSeen(r, new Date(since.at));
+    this.written.set(r.runId, since.at);
+  }
 
   /** The same rule by which `traderSteps` opens nothing any more, for whoever is told that. Null: there is no answer here, and then nothing opens either. */
   sees({ runId }: Pick<LiveRunRecord, 'runId'>): { readonly upTo: string; readonly opens: boolean } | null {
@@ -174,7 +182,7 @@ export class TraderCopy {
     if (step.does === 'close') {
       const position = open.find((one) => one.symbol === step.symbol);
       if (!position) return false;
-      await hands.closes({ ...position, size: step.size }, actionKey);
+      await hands.closes(position, step.size, actionKey);
       const now = (await hands.open()).find((one) => one.symbol === step.symbol);
       const isDone = now?.size !== position.size;
       if (isDone) await hands.log('copied', stepWords(step));
@@ -250,6 +258,7 @@ export class TraderCopy {
     if (last && !last.isPast && (last.isOpen || at - last.at < ASK_AGAIN_MS)) return;
     if (open.length > 0) await this.goesOnCounting(r);
     if (this.unseen.get(r.runId)?.isFlat !== false) this.unseen.set(r.runId, { at, isFlat: open.length === 0 });
+    if (open.length > 0) await this.beginsCounting(r);
     const { asks } = this.deps;
     if (!asks) return hands.noAnswer(new Unreadable('nobody here can say what a trader holds'));
     const held = heldIn(open);
