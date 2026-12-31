@@ -1,1 +1,5 @@
-const to=form().getByRole('textbox',{name:'To',exact:true}); await to.fill('@'+W.handle); await to.press('Enter'); await kit.wait(1500); print('TO',await words(page)); const f=form().locator('.pay-found button').first(); if(await f.isVisible().catch(()=>false)) await f.click(); await kit.wait(500); await form().getByPlaceholder('Say what it is for').fill('before').catch(()=>{}); const bad=await fillGo(page,1); print(bad); await kit.wait(2500); print('REVIEW',await words(page)); await t.snap('x-review'); print(await hold(page));
+globalThis.run=async(n,f)=>{const s=Date.now(); print(n,String(await f().catch(no)).slice(0,430),((Date.now()-s)/1000).toFixed(0)+' s');};
+await run('WEEKLY',()=>payGo('name',0.4,'weekly',{often:'Every week'}));
+print('BOOK',kit.bookLine(await kit.venueBook(user)));
+print('PHONE PAY',(await at('/my/pay',4000,q)).slice(0,500)); await PH.snap('3-phone-pay-before');
+print('PHONE REVIEW',await qpay(0.4,'open sheet',{review:true}).catch(no)); await PH.snap('4-phone-open-sheet');
