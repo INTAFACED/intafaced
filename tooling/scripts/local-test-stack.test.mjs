@@ -664,6 +664,7 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
     assert.deepEqual(counted(PLAN_SECRETS, chain, {}), {}, 'a wallet asks no count that isn’t running');
     // Catches: a shared process that hears that address only once the TEST chain is up, and goes down halfway with every part that has started.
     const { collectPlannedHostUnits } = await import('./local-test-stack.mjs');
+    process.env.LOCAL_STACK_ROOMS = 'all';
     const known = collectPlannedHostUnits(PLAN_SECRETS).filter(({ name }) => !['trade', 'edge'].includes(name));
     assert.ok(known.some(({ env }) => Object.values(env).includes(address)));
   } finally {
