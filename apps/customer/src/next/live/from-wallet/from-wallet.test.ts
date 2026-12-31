@@ -1884,6 +1884,14 @@ describe('an order whose owner signs out before its last step', () => {
     expect(b.all()).toBe(1);
     expect(back.pay).not.toHaveBeenCalled();
   });
+  // Catches: "nothing was sent" to whoever goes on with an order of which something went out before.
+  it('says only that nothing more was sent when it can’t go on', async () => {
+    const { b, r, back } = await leaves(weekly);
+    b.chain.gas = 0n;
+    const no = await back.it.act(r.id, 'go on');
+    expect(no).toMatchObject({ words: expect.stringMatching(/othing more was sent/) });
+    expect(no).not.toHaveProperty('words', expect.stringMatching(/othing was sent/));
+  });
   // Catches: one that is lost for good because its owner turned the wallet down when they went on with it.
   it('stays when the wallet is turned down, and can be gone on with again', async () => {
     const { b, r, back, card } = await leaves(weekly);
