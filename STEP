@@ -1,3 +1,3 @@
 try{
-t.observed=[];t.observe=async resp=>{if(!resp.url().includes('/v1/days/'))return;const d=await resp.json().catch(()=>null);if(d?.day)t.observed.push([d.day,d.earned,d.opens?.wallet,d.opens?.worth,d.closes?.wallet,d.closes?.worth,d.closes?.putIn]);};page.on('response',t.observe);print('now',await t.words(t),await t.words(t.mobile));await t.snap("savings");await t.mobile.snap('savings');print('clock',new Date().toISOString());
+t.steady=async target=>{await target.page.locator('.cash-day:visible').first().hover();await target.page.locator('.cash-day:visible').filter({hasText:'Free cash now'}).first().waitFor({timeout:21000}).catch(()=>{});return t.words(target)};print(await Promise.all([t.steady(t),t.steady(t.mobile)]));print(t.observed.slice(-2));await Promise.all([t.snap("savings-ready"),t.mobile.snap('savings-ready')])
 }catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
