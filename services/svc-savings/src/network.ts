@@ -200,6 +200,9 @@ export class Network {
       blockHash: at.hash,
       requireCanonical: true,
     });
+  /** The same at any block there ever was. Before these dollars were made, nobody had any. */
+  hadThen = async (who: Address, at: Block): Promise<bigint> =>
+    (await this.isThere(lowerHex(this.at.token), at)) ? this.has(who, at) : 0n;
   /** Our contract may take dollars out of their wallet, as their plan says. */
   mayTake = async (who: Address, at: Pick<Block, 'hash'>): Promise<boolean> =>
     (await this.client.readContract({

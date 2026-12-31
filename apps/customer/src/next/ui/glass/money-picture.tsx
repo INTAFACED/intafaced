@@ -309,7 +309,11 @@ const Coin = memo(function Coin({ asset, where, size }: { asset: string; where: 
   );
 });
 
-const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = { positions: 'Behind trades', orders: 'Behind orders' };
+const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = {
+  positions: 'Behind trades',
+  orders: 'Behind orders',
+  loan: 'Borrowed',
+};
 /** Its coins on one side, and on the other what holds its dollars: every trade and every order with what stands behind it. */
 function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: string }): JSX.Element {
   const plug = usePlug(),
@@ -391,7 +395,9 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
               {frozen
                 ? 'Your account is frozen.'
                 : Number(p.value)
-                  ? 'All of it can trade or leave at once.'
+                  ? may?.label === 'Can move now'
+                    ? 'All of it can trade or move to your wallet at once.'
+                    : 'All of it can trade or leave at once.'
                   : 'Money here can trade at once.'}
             </p>
             <nav className="do" aria-label="Your trading account">

@@ -65,6 +65,7 @@ import {
   isReversal,
   cancelsTakenTogether,
   tradesSignedByOf,
+  closesAtOnce,
   fastWithdrawalRefusal,
   withdrawalChainOf,
   type PreparedVenueAction,
@@ -734,6 +735,19 @@ const lapsesAt = ({ expiresAtMs, signedExpiryMs }: PreparedVenueAction): number 
   return signedExpiryMs === undefined ? expiresAtMs + NONCE_WINDOW_MARGIN_MS : signedExpiryMs + SIGNED_EXPIRY_MARGIN_MS;
 };
 
+/**
+ * The owner's wallet signs this one order itself, and it only closes: no newer proof that the wallet is theirs is needed than that very signature, which is
+ * checked before anything leaves. Only where they proved it before, so nobody asks for another person's. A frozen account couldn't give a new proof.
+ */
+const provesItself = (
+  { signer, owner, intent }: { readonly signer?: VenueSigner; readonly owner: string; readonly intent: VenueIntent },
+  why: unknown,
+): boolean =>
+  why instanceof UserVenueDoorError &&
+  why.code === 'trade.wallet_connection_expired' &&
+  signer?.role === 'owner' &&
+  signer.address.toLowerCase() === owner.toLowerCase() &&
+  closesAtOnce(intent);
 const expired = ({ signedExpiryMs }: PreparedVenueAction, at: number): boolean => signedExpiryMs !== undefined && at >= signedExpiryMs;
 
 const withdrawnOutcome = (row: StoredVenueAction): VenueSubmitOutcome | null =>
@@ -1558,6 +1572,7 @@ export class UserVenueDoor {
       severalTargets: takesSeveralTargets(venue.venue) && this.deps.closeSlippageBps != null,
       entersOnTrigger: takesTriggerEntry(venue.venue),
       tradesSignedBy: tradesSignedByOf(venue.venue),
+      ownerSignsCloses: venue.venue.ownerSignsCloses === true,
       withdrawalChainId: withdrawalChainOf(venue.venue),
       withdrawalNetworks: venue.venue.withdrawalNetworks ?? [],
       scheduledCancel: venue.venue.scheduledCancel
@@ -3143,6 +3158,16 @@ export class UserVenueDoor {
     }
   }
 
+  /** Only where a key signs every cancel and the wallet only does when all have ended. No answer counts as frozen: then a stop stays. */
+  private async mayBeFrozen(userId: string, { venue }: Awaited<ReturnType<UserVenueDoor['venue']>>, intent: VenueIntent): Promise<boolean> {
+    const read = this.deps.tradingRestriction;
+    if (!read || venue.ownerSignsCloses !== true || (intent.kind !== 'cancel_order' && intent.kind !== 'cancel_orders')) return false;
+    return read.read(userId).then(
+      (gates) => gates.selfFrozen,
+      () => true,
+    );
+  }
+
   private businessKey(intent: VenueIntent, actionKey: string | null | undefined): string {
     let key: string | null | undefined;
     if (intent.kind === 'place_order') key = intent.clientOrderKey;
@@ -3220,11 +3245,14 @@ export class UserVenueDoor {
     userId: string;
     owner: string;
     intent: VenueIntent;
+    signer?: VenueSigner;
     caller?: DoorCaller;
   }): Promise<void> {
     if (!requiresLiveWalletConnection(req.intent, req.caller)) return;
     if (this.deps.walletConnection) {
-      await this.deps.walletConnection.assertLive(req.userId, req.owner);
+      await this.deps.walletConnection.assertLive(req.userId, req.owner).catch((err: unknown) => {
+        if (!provesItself(req, err)) throw err;
+      });
       if (req.intent.kind === 'withdraw') {
         const destination = (req.intent.destination ?? '').trim().toLowerCase();
         if (!ADDRESS_RE.test(destination)) invalid('destination must be a wallet address (0x and 40 hex)');
@@ -3344,9 +3372,9 @@ export class UserVenueDoor {
       if (gates.selfFrozen && !(held === 'entry' && (await this.changesWhatCloses(account, intent)))) {
         throw new UserVenueDoorError(
           isAgentGrant
-            ? 'you froze this account, so no agent permission can be given; your funds stay in your own wallet and venue account, which only your wallet controls'
+            ? 'your account is frozen, so this browser can’t be allowed to trade. You can still close a trade and take back an order that waits. Your money stays in your wallet and your trading account'
             : isMoney
-              ? 'your account is frozen, so no money moves, to any address. Nothing was sent. It goes again once you open your account'
+              ? 'your account is frozen, so no money moves, to any address. Nothing was sent. You can send it again once your account is open'
               : held !== null
                 ? 'your account is frozen, so nothing changes that could open a trade or weaken one. Nothing was sent. You can still take orders back and close what is open'
                 : 'you froze this account, so no new order is placed; your funds stay in your own wallet and venue account, which only your wallet controls',
@@ -3534,7 +3562,7 @@ export class UserVenueDoor {
 
     if (!parallelAdmission) {
       if (req.signer.role === 'agent') await this.assertSessionKeyOfThisSignIn(principal, req.signer.address);
-      await this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, caller });
+      await this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, signer: req.signer, caller });
       if (intent.kind === 'usd_send') intent = { ...intent, destination: await this.ownPqAccount(ownerAddress, intent.destination) };
       // Before their confirmation is used up. What was signed before may be on its way, and only its own answer says what became of it.
       if (movesMoneyAway(intent) && !(await this.deps.store.find(principal.userId, key))?.signature)
@@ -3563,7 +3591,7 @@ export class UserVenueDoor {
       }
     } else {
       sessionCheck = req.signer.role === 'agent' ? this.assertSessionKeyOfThisSignIn(principal, req.signer.address) : null;
-      walletCheck = this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, caller });
+      walletCheck = this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, signer: req.signer, caller });
       existingRead = this.deps.store.find(principal.userId, key);
       identityCheck = addsExposure(intent) ? this.assertIdentityAdmits(principal.userId, { account: null, intent }) : null;
       sessionCheck?.catch(() => undefined);
@@ -3665,7 +3693,10 @@ export class UserVenueDoor {
         : venue.venue.practice && venue.venue.protectsEachFill && group && group.entry.timeInForce !== 'IOC';
       if (protect) finalIntent = { ...finalIntent, protectEachFill: true };
     }
-    if (!existing?.signature && req.removesStop !== true && !opts.agentAccount && !isApiKeyPrincipal(principal))
+    // In a frozen account a yes to that isn't enough: whoever froze it may not be the one who presses.
+    const mayBare =
+      req.removesStop === true && !(signer.role === 'owner' && (await this.mayBeFrozen(principal.userId, venue, finalIntent)));
+    if (!existing?.signature && !mayBare && !opts.agentAccount && !isApiKeyPrincipal(principal))
       await this.assertStopKept(venue, account, {
         userId: principal.userId,
         intent: finalIntent,
@@ -4238,7 +4269,7 @@ export class UserVenueDoor {
   /**
    * What became of a move between somebody's accounts that was signed. A second copy only ever hears that it was sent before, so the exchange's own
    * list says it: what stands there was made, and what doesn't when it can't go through any more never will be. The answer is stored, and nothing
-   * else frees the account that the move is about (`usesOf`). The permission of a strategy is asked about in the same way.
+   * else frees the account that the move is about (`usesOf`). The permission of a strategy, and the end of one, is asked about in the same way.
    */
   async answerOfMove(principal: Principal, actionKey: string): Promise<'made' | 'refused' | 'open'> {
     const { store, now } = this.deps;
@@ -4251,14 +4282,15 @@ export class UserVenueDoor {
       return state === 'accepted' ? 'made' : state === 'refused' ? 'refused' : 'open';
     }
     const { venueId, account, nonce, intent } = row.prepared;
-    if (intent.kind !== 'sub_account_transfer' && intent.kind !== 'approve_agent') return 'open';
+    if (intent.kind !== 'sub_account_transfer' && intent.kind !== 'approve_agent' && intent.kind !== 'revoke_agent') return 'open';
     const asked = now();
     try {
       const venue = await this.venue();
       if (venueId !== venue.venue.id || !hasSubAccountReads(venue)) return 'open';
-      if (intent.kind === 'approve_agent') {
+      if (intent.kind !== 'sub_account_transfer') {
         const { value: agents, asOf } = await venue.agents(account, true);
-        if (!agents.some(({ address }) => address.toLowerCase() === intent.agentAddress.toLowerCase()))
+        const isListed = agents.some(({ address }) => address.toLowerCase() === intent.agentAddress.toLowerCase());
+        if (isListed !== (intent.kind === 'approve_agent'))
           return (await this.lapsedUnanswered(principal.userId, row, asked)) ? 'refused' : 'open';
         const stands = { definite: true, accepted: true, venueRef: null, order: null, asOf } as const;
         await store.recordOutcome(principal.userId, actionKey, stands, asOf);
@@ -4802,6 +4834,7 @@ export class UserVenueDoor {
             userId: principal.userId,
             owner: row.prepared.account.owner,
             intent: row.prepared.intent,
+            signer: row.prepared.signer,
             caller,
           }),
           this.assertIdentityAdmits(principal.userId, row.prepared),

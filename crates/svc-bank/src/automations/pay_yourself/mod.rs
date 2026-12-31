@@ -342,23 +342,25 @@ pub fn summary(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
     };
     let credits = rail.map_or_else(Vec::new, |r| credits(d, r, user_id));
     let rule = with(d.store(), |c| rule(c, user_id))?;
-    let wallets = rule
-        .as_ref()
-        .map(|r| weekly::wallets(d, r))
-        .unwrap_or_default();
+    let wallets = rule.as_ref().and_then(|r| weekly::wallets(d, r));
     let unread = rule.as_ref().is_some_and(|r| {
         r.earnings != "paused"
             && d.now().0 > r.created_at.0
-            && (wallets.is_empty()
-                || r.earning_owner
-                    .as_ref()
-                    .is_some_and(|w| !wallets.contains(w)))
+            && wallets
+                .as_ref()
+                .is_none_or(|list| r.earning_owner.as_ref().is_some_and(|w| !list.contains(w)))
     });
     Ok(Json::obj([
         ("paydayUnread", Json::Bool(unread)),
         (
             "paydayWallets",
-            Json::Array(wallets.into_iter().map(Json::str).collect()),
+            Json::Array(
+                wallets
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(Json::str)
+                    .collect(),
+            ),
         ),
         ("payIn", pay_in),
         ("partnerFee", partner_fee),
@@ -600,7 +602,7 @@ pub fn set_rule(
         if current.weekday != iso
             || current.earnings != basis
             || current.cap != cap
-            || !weekly::wallets(d, &current).contains(&owner)
+            || !weekly::wallets(d, &current).is_some_and(|list| list.contains(&owner))
         {
             return Err(validation("Choose a wallet listed for this payday."));
         }
@@ -613,7 +615,7 @@ pub fn set_rule(
             if rule(tx,user_id)?.as_ref()!=Some(&current) || !tx.query("SELECT id FROM bank.pay_yourself_moves WHERE user_id=$1 AND source='rule' AND status='prepared' AND skipped_at IS NULL LIMIT 1",&[&user_id]).map_err(|e|pg(&e))?.is_empty() {
                 return Err(validation("Check the current payday before changing wallets."));
             }
-            let rows=tx.query(&format!("UPDATE bank.pay_yourself_rules SET earning_owner=$2 WHERE user_id=$1 RETURNING {}",rule_cols()),&[&user_id,&owner]).map_err(|e|pg(&e))?;
+            let rows=tx.query(&format!("UPDATE bank.pay_yourself_rules SET earning_owner=$2,retry_at=NULL WHERE user_id=$1 RETURNING {}",rule_cols()),&[&user_id,&owner]).map_err(|e|pg(&e))?;
             rows.first().map(rule_of).unwrap_or_else(|| Err(unset()))
         });
     }
@@ -644,9 +646,11 @@ pub fn set_rule(
                 ],
             )
             .map_err(|e| pg(&e))?;
-        rows.first()
-            .map(rule_of)
-            .unwrap_or_else(|| Err(Refusal::Other("the rule was not kept".to_owned())))
+        rows.first().map(rule_of).unwrap_or_else(|| {
+            Err(validation(
+                "Choose a fixed amount or a share for your weekly rule.",
+            ))
+        })
     })
 }
 
@@ -674,23 +678,34 @@ pub fn run_weekly(d: &Deps<'_>) -> Result<(), Refusal> {
 
 pub fn run_due(d: &Deps<'_>, limit: i64) -> Result<RunDue, Refusal> {
     let now = d.now();
-    let due: Vec<Rule> = with(d.store(), |c| {
+    // Claim a short turn before asking Trading. A slow or unreadable result
+    // keeps its original window, behind everyone still waiting for a turn.
+    let due = with(d.store(), |c| {
         c.query(
             &format!(
-                "SELECT {} FROM bank.pay_yourself_rules WHERE earnings!='paused' AND next_run_at <= {} AND NOT EXISTS (SELECT 1 FROM bank.pay_yourself_moves m WHERE m.user_id=bank.pay_yourself_rules.user_id AND m.status='prepared' AND m.skipped_at IS NULL) ORDER BY next_run_at, id LIMIT $2",
+                "UPDATE bank.pay_yourself_rules SET retry_at={now} + interval '30 seconds'
+                 WHERE id IN (SELECT id FROM bank.pay_yourself_rules r
+                  WHERE earnings!='paused' AND next_run_at <= {now}
+                  AND (retry_at IS NULL OR retry_at <= {now})
+                  AND NOT EXISTS (SELECT 1 FROM bank.pay_yourself_moves m
+                    WHERE m.user_id=r.user_id AND m.status='prepared' AND m.skipped_at IS NULL)
+                  ORDER BY retry_at NULLS FIRST,next_run_at,id LIMIT $2 FOR UPDATE SKIP LOCKED)
+                 RETURNING {}",
                 rule_cols(),
-                at("$1")
+                now = at("$1")
             ),
             &[&now.0, &limit],
         )
-        .map_err(|e| pg(&e))?
-        .iter()
-        .map(rule_of)
-        .collect()
+        .map_err(|e| pg(&e))
     })?;
     let mut out = RunDue::default();
-    for rule in due {
-        weekly::prepare(d, &rule, &mut out)?;
+    for row in due {
+        if rule_of(&row)
+            .and_then(|r| weekly::prepare(d, &r, &mut out))
+            .is_err()
+        {
+            out.unread += 1;
+        }
     }
     Ok(out)
 }

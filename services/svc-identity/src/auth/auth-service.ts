@@ -235,6 +235,7 @@ export class AuthError extends Error {
       | 'auth.session_invalid'
       | 'auth.session_reused'
       | 'auth.session_idle'
+      | 'auth.session_ended_by_freeze'
       | 'auth.not_found'
       | 'auth.kyc_not_pending'
       | 'auth.kyc_self_review'
@@ -568,6 +569,7 @@ const RefreshRow = z.object({
   rotated_at: z.date().nullable(),
   successor_id: z.string().nullable(),
   successor_refresh: z.string().nullable(),
+  ended_by_freeze: z.boolean(),
   device: z.string().nullable(),
   family_id: z.string(),
   ip: z.string().nullable(),
@@ -1896,7 +1898,7 @@ export class AuthService {
         if (!owner) throw new AuthError('Session not found', 'auth.session_invalid');
         await tx`SELECT id FROM users WHERE id = ${owner.user_id} FOR UPDATE`;
         const rows = RefreshRow.array().parse(
-          await tx`SELECT s.id, s.user_id, s.revoked, s.mfa, s.expires_at, u.status AS user_status, s.rotated_at, s.successor_id, s.successor_refresh, s.device, s.family_id, s.ip, s.user_agent, s.trusted_device_id, u.idle_signout_seconds, floor(extract(epoch FROM now() - coalesce(s.active_at, s.last_used_at, s.created_at)))::int AS idle_for, coalesce(s.active_at, s.last_used_at, s.created_at) AS active_since FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.refresh_hash = ${hash} FOR UPDATE OF s, u`,
+          await tx`SELECT s.id, s.user_id, s.revoked, s.mfa, s.expires_at, u.status AS user_status, s.rotated_at, s.successor_id, s.successor_refresh, s.ended_by_freeze, s.device, s.family_id, s.ip, s.user_agent, s.trusted_device_id, u.idle_signout_seconds, floor(extract(epoch FROM now() - coalesce(s.active_at, s.last_used_at, s.created_at)))::int AS idle_for, coalesce(s.active_at, s.last_used_at, s.created_at) AS active_since FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.refresh_hash = ${hash} FOR UPDATE OF s, u`,
         );
         const session = rows[0];
         if (!session) throw new AuthError('Session not found', 'auth.session_invalid');
@@ -1927,6 +1929,8 @@ export class AuthService {
             };
           }
           if (!session.rotated_at && !session.successor_id) {
+            // Only what the holder of this very sign-in may know: that a freeze ended it, not whose it was or whether it still stands.
+            if (session.ended_by_freeze) throw new AuthError('Signed out by a freeze', 'auth.session_ended_by_freeze');
             throw new AuthError('Session not found', 'auth.session_invalid');
           }
           await endAccess(tx, session.user_id, { kind: 'assistant' });

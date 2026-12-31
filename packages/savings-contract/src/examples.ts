@@ -2,7 +2,7 @@
  * EXAMPLE ANSWERS, for a screen that is built before the service runs and for tests. Each one parses as the answer of its call. The money, the
  * transactions and the signatures are made up, and nothing in the product may show them.
  */
-import type { Fill, Holding, Move, Overview, SignPart, ToSign } from './schemas.js';
+import type { DayPoint, Fill, Holding, Move, Overview, SavingsDay, SignPart, ToSign } from './schemas.js';
 
 const T0 = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
 const at = (minutes: number) => new Date(Date.parse(T0) + minutes * 60_000).toISOString();
@@ -108,6 +108,24 @@ export const overviews = {
     moves: [],
   },
 } as const satisfies Readonly<Record<string, Overview>>;
+
+const DAY = T0.slice(0, 10);
+const opens: DayPoint = {
+  block: '900',
+  at: new Date(Date.parse(DAY) - 2_000).toISOString(),
+  wallet: '1000',
+  worth: '0',
+  putIn: '0',
+  takenOut: '0',
+  earned: '0',
+};
+const closes: DayPoint = { block: '1200', at: T0, wallet: '200', worth: '802.181243', putIn: '800', takenOut: '0', earned: '2.181243' };
+export const days = {
+  /** $800 went from the wallet into savings, and earned $2.18 there. */
+  today: { day: DAY, opens, closes, earned: '2.181243' },
+  /** The network can't say what was there as the day began. */
+  unread: { day: DAY, opens: null, closes, earned: null },
+} as const satisfies Readonly<Record<string, SavingsDay>>;
 
 const out = (state: Move['state'], more: Partial<Move> = {}) => move(7, state, { way: 'out', because: 'payment', amount: '500', ...more });
 const fill = (n: number, state: Fill['state'], moved: Move | null): Fill => ({ id: id(100 + n), need: '500', state, move: moved });

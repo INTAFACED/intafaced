@@ -2124,6 +2124,9 @@ importers:
       '@intafaced/onchain-desk-contract':
         specifier: workspace:*
         version: link:../../packages/onchain-desk-contract
+      '@intafaced/savings-pool':
+        specifier: workspace:*
+        version: link:../../packages/savings-pool
       '@intafaced/telemetry':
         specifier: workspace:*
         version: link:../../packages/telemetry

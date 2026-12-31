@@ -3603,19 +3603,24 @@ describe('dollars in savings', () => {
     const goesIn = () => [...w.readings].find(([key]) => key.startsWith('next-wallet:'))![1].set(lies('200'));
     /** The total, and which places it says it couldn't read. */
     const shown = () => [value<{ everything?: string }>(money.drawnAccount).everything, ...value<Row[]>(money.gaps).map((one) => one.id)];
+    /** The sum of now, which the months and the lines are made from, and how the savings stand in their own row. */
+    const stands = () => [
+      value<{ everything: string | null }>(money.have).everything,
+      value<Row[]>(money.places).find((one) => one.where === 'savings')?.read,
+    ];
     // Asked for once, as by a page that opens.
     money.ownAccount.read();
     await look();
     const pressed = () => room.on({ keep: '200', most: '10000' });
     const inside = { ...says('800').value, dollars, plan };
-    return { pressed, service, look, shown, goesIn, taken, lost, on: { ...off, plan }, inside };
+    return { pressed, service, look, shown, stands, goesIn, taken, lost, on: { ...off, plan }, inside };
   }
   // Catches: $800 less than they have and not a word about it for half a minute, after they switched savings on and the savings stopped answering: what
-  // they said before that still counted.
+  // they said before that still counted. And under the right total a "You have now" that is $800 lower, beside savings of "$0.00".
   it.each(['is lost', 'comes'])(
     'leaves nothing out in silence from the yes until savings are read again, when its answer %s',
     async (answer) => {
-      const { pressed, service, look, shown, goesIn, taken, lost, on, inside } = await switchesOn();
+      const { pressed, service, look, shown, stands, goesIn, taken, lost, on, inside } = await switchesOn();
       expect(shown()).toEqual(['2000']);
       const done = pressed();
       await vi.waitFor(() => expect(taken).toHaveBeenCalled());
@@ -3627,6 +3632,7 @@ describe('dollars in savings', () => {
       service.overview = lost;
       await look();
       expect(shown()).toEqual(['2000', 'savings']);
+      expect(stands()).toEqual([null, 'unknown']);
       for (let tries = 1; tries <= (answer === 'comes' ? 1 : 4); tries += 1) {
         await vi.waitFor(() => expect(taken).toHaveBeenCalledTimes(tries));
         service.ends!(answer === 'comes' ? { ok: true, data: on } : lost);
@@ -3637,6 +3643,7 @@ describe('dollars in savings', () => {
       service.overview = { ok: true, data: inside };
       await look();
       expect(shown()).toEqual(['2000']);
+      expect(stands()).toEqual(['2000', 'known']);
     },
   );
   // Catches: a total that waits for ever, or a word about savings, for somebody whose yes was turned down.

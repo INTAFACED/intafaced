@@ -24,11 +24,16 @@ export const HL_TESTNET_TAKES_IN = Object.freeze({
   to: '0x08cfc1b6b2dcf36a1480b99353a354aa8ac56f89',
 });
 
-/** Where svc-money runs, a wallet we made asks it before it signs a payment. What goes to trading or into their Spending is no payment. */
+/** Where svc-money runs, a wallet we made asks it before it signs a payment. What goes to trading, into their Spending or into their savings is no payment. */
 export function counted({ moneyRooms }, chain, { MONEY_URL } = edgeRooms()) {
   if (!MONEY_URL || !moneyRooms || !chain?.usdToken) return {};
   const here = { chainId: TEST_CHAIN_ID, token: chain.usdToken };
-  const dollars = { ...here, trading: [{ ...here, to: TEST_VENUE_DEPOSIT_ADDRESS }, HL_TESTNET_TAKES_IN], spending: 'TEST' };
+  const dollars = {
+    ...here,
+    trading: [{ ...here, to: TEST_VENUE_DEPOSIT_ADDRESS }, HL_TESTNET_TAKES_IN],
+    spending: 'TEST',
+    savings: 'TEST',
+  };
   return { PROTOCOL_MONEY_URL: MONEY_URL, PROTOCOL_MONEY_SECRET: moneyRooms, PROTOCOL_DOLLARS: JSON.stringify(dollars) };
 }
 

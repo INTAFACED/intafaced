@@ -772,3 +772,34 @@ dialog.pd-sheet .pd-way .pd-row {
 .pd-inline details {
   scroll-margin-top: 64px;
 }
+/* ---- a bill that comes every month */
+/* The first and the next one, each with its day and its amount, before anybody says yes to all of them. */
+.pd-months {
+  display: grid;
+  margin: 2px 0;
+  & > div {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    gap: 0 10px;
+    padding: 7px 0;
+    border-top: 0.7px solid rgba(var(--t3), 0.13);
+  }
+  & > div:last-child {
+    border-bottom: 0.7px solid rgba(var(--t3), 0.13);
+  }
+  & dt {
+    color: var(--w3);
+  }
+  & dd {
+    margin: 0;
+    color: var(--w1);
+  }
+  & dd:last-child {
+    font-weight: 560;
+  }
+}
+.pd-does {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}

@@ -12,6 +12,9 @@ const sum = BigInt('0x' + createHash('sha256').update(`assistant-pairing/v1\n${i
 const match = [55n, 44n, 33n, 22n, 11n, 0n].map((bits) => words[Number((sum >> bits) & 2047n)]).join(' ');
 const hello = () => ask({ tool: 'hello', invite, secret });
 const answer = (data, isError = false) => ({ content: [{ type: 'text', text: JSON.stringify(data) }], isError });
+// A login that only a browser can pass stands in front of this address. It is never followed: nothing signed goes anywhere else.
+const SHUT =
+  'This address lets in only a browser that has signed in, so no assistant can connect to it. Nothing is wrong on this computer.';
 let last = 0;
 async function ask(call) {
   const body = JSON.stringify(call);
@@ -20,12 +23,13 @@ async function ask(call) {
   const signature = sign(null, Buffer.from(`assistant-job/v1\n${pairing}\n${at}\n${body}`), privateKey).toString('base64url');
   const reply = await fetch(new URL('/api/identity/trpc/assistant.ask', origin), {
     method: 'POST',
-    redirect: 'error',
+    redirect: 'manual',
     credentials: 'omit',
     signal: AbortSignal.timeout(10000),
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ pairing, at, body, signature }),
   });
+  if (reply.status >= 300 && reply.status < 400) throw new Error(SHUT);
   if (!reply.ok) throw new Error('Could not reach the job.');
   const data = (await reply.json()).result?.data;
   if (typeof data?.ok !== 'boolean' || (data.ok && data.job?.pairing !== pairing)) throw new Error('Could not read the job.');
@@ -63,8 +67,8 @@ async function handle({ method, params }) {
       });
     }
     return answer({ ...data, spendAuthority: '0', authority: 'drafts_only' }, !data.ok);
-  } catch {
-    return answer({ error: 'No answer. Check this job in the app.' }, true);
+  } catch (error) {
+    return answer({ error: error?.message === SHUT ? SHUT : 'No answer. Check this job in the app.' }, true);
   }
 }
 process.stderr.write('Your connection words: ' + match + '\n');

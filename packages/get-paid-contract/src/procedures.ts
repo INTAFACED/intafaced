@@ -25,6 +25,7 @@ import {
   purchaseSchema,
   purchaseToSignSchema,
   refSchema,
+  movedSchema,
   saleSchema,
   signaturesSchema,
   signatureSchema,
@@ -224,6 +225,16 @@ export const SALE_READ = defineProcedure({
   access: signedIn,
   refusals: { ...WHO, ...NOT_FOUND },
   output: saleSchema,
+});
+/** What their newest transactions were, sold and bought, however long ago. */
+export const MOVED_READ = defineProcedure({
+  ...base,
+  name: 'get_paid.moved.read',
+  method: 'GET',
+  path: '/v1/moved',
+  access: signedIn,
+  refusals: WHO,
+  output: z.object({ moved: z.array(movedSchema) }),
 });
 export const MEMBERS_READ = defineProcedure({
   ...base,

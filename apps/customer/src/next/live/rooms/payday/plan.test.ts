@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { edit } from './plan.ts';
+import { edit, previewBill } from './plan.ts';
 const { call, read, reload } = vi.hoisted(() => ({ call: vi.fn(), read: vi.fn(), reload: vi.fn() }));
 vi.mock('../../services', () => ({ userId: { read }, api: { read: () => ({ call }) } }));
 vi.mock('../../../../features/trade/venue/shared-read', () => ({ reloadVenueReads: reload }));
@@ -79,4 +79,27 @@ it('shows only the time returned for the original account and bill when Pay now 
   expect(await edit('ann', bill)).toBe('day');
   call.mockResolvedValueOnce({ ok: true, data: { ...bill, stage: 'checking', bankRouted: true } });
   expect(await edit('ann', { ...bill, action: 'resume' })).toBe(true);
+});
+
+it('asks only for a timing estimate and discards it if the amount or person changed', async () => {
+  const row = { ...bill, stage: 'waiting', receipt: null, wait: { reason: 'day', limit: '1000' } };
+  call.mockResolvedValue({ ok: true, data: row });
+  expect(await previewBill('ann', bill)).toEqual(row);
+  expect(call.mock.calls[0]?.[1]).toEqual({ action: 'preview', id: bill.id, name: bill.name, amount: bill.amount, dueAt: bill.dueAt });
+  expect(await previewBill('ann', { ...bill, amount: '60' })).toBeNull();
+  read.mockReturnValueOnce('ann').mockReturnValue('bo');
+  expect(await previewBill('ann', bill)).toBeNull();
+  expect(reload).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['bank.extra_controls_pending', 'controls'],
+  ['bank.personal_transfer_daily_limit_exceeded', 'day'],
+  ['bank.security_locked', 'locked'],
+  ['bank.account_frozen_self', 'frozen'],
+  ['bank.validation_failed', 'date'],
+])('distinguishes %s from a lost preview', async (code, refused) => {
+  call.mockResolvedValueOnce({ ok: false, code });
+  expect(await previewBill('ann', bill)).toEqual({ id: bill.id, dueAt: bill.dueAt, refused });
+  expect(reload).not.toHaveBeenCalled();
 });

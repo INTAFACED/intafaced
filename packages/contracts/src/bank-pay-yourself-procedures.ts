@@ -59,6 +59,13 @@ const datedBill = z.object({
   receipt: z.string().nullable(),
   /** Why it still waits although the money is there: today's allowance is used up, tomorrow it is set aside. */
   why: z.literal('day').optional(),
+  wait: z
+    .object({
+      reason: z.enum(['day', 'firstDay', 'spending', 'frozen', 'bank', 'sent', 'checking']),
+      fromMs: z.string().optional(),
+      limit: z.enum(['1000', '5000']).optional(),
+    })
+    .optional(),
   /** A larger bill to somebody never paid before leaves later than its day: a day after it was set up. */
   leavesAt: z.string().optional(),
 });
@@ -152,7 +159,7 @@ export const BANK_PAY_YOURSELF_BILL = defineProcedure({
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
   input: z
     .object({
-      action: z.enum(['reserve', 'cancel', 'resume', 'release']),
+      action: z.enum(['reserve', 'cancel', 'resume', 'release', 'preview']),
       pause: z.string().min(1).max(40).optional(),
       account: z.string().min(1).max(36).optional(),
       id: z.string().min(1).max(36),
