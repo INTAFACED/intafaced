@@ -779,7 +779,9 @@ it.each(strategyPermissionEnds.schema.shape.when.options)('tells them once that 
     await bus.publish('strategyPermissionEnds', { ...ends, when, noticeKey: `strategy-permission:${runId}:0:${when}` });
   expect(create.mock.calls.map(([input]) => input.outOfApp)).toEqual([true, true]);
   const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false });
-  expect(items).toMatchObject([{ titleKey: `notify.trade.strategy_run.permission.title_${when}`, params: { name: 'TEST trend' } }]);
+  expect(items).toMatchObject([
+    { titleKey: `notify.trade.strategy_run.permission.title_${when}`, params: { name: 'TEST trend' }, href: `/lab?run=${runId}` },
+  ]);
   for (const key of [items[0]!.titleKey, items[0]!.bodyKey]) expect(Object.keys(en)).toContain(key);
 });
 
@@ -798,9 +800,36 @@ it.each(strategyRunEnded.schema.shape.reason.options)(
     expect(create.mock.calls.map(([input]) => input.outOfApp)).toEqual([true, true]);
     const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false });
     expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ titleKey: 'notify.trade.strategy_run.ended.title', params: { name: 'TEST trend' } });
+    expect(items[0]).toMatchObject({
+      titleKey: 'notify.trade.strategy_run.ended.title',
+      params: { name: 'TEST trend' },
+      href: `/lab?run=${runId}`,
+    });
     expect(Object.keys(en)).toContain(items[0]?.bodyKey);
     expect(en['notify.trade.strategy_run.ended.title']).toContain('{name}');
+  },
+);
+
+// Catches: "What it held is being closed" about one that held nothing, and "run" or "strategy" to somebody who tested an idea or copies a trader.
+it.each(strategyRunEnded.schema.shape.reason.options)(
+  'says that something is being closed only while something is (%s)',
+  async (reason) => {
+    const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
+    const bus = new MemoryEventBus('svc-trade');
+    await subscribeNotificationEvents(bus, notify);
+    const runId = '0d8d6c1e-1111-4111-8111-111111111111',
+      at = '2026-12-30T03:00:00.000Z',
+      ended = { userId: PERSON, runId, name: 'TEST trend', symbol: 'BTC-PERP', reason, endedAt: at };
+    for (const state of ['closing', 'closed', 'unknown', null] as const) {
+      const endKey = `strategy-run-ended:${state}`;
+      await bus.publish('strategyRunEnded', { ...ended, endKey, ...(state ? { exposure: { at, state } } : {}) });
+      const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false }),
+        { bodyKey } = items.find((one) => one.sourceIdempotencyKey === endKey)!,
+        said = (en as Record<string, string>)[bodyKey]!;
+      expect(/is being closed/.test(said), said).toBe(state === 'closing');
+      expect(/Look at (it|this one) to see whether/.test(said), said).toBe(state === 'unknown' || state === null);
+      expect(said).not.toMatch(/\b(run|runs|strategy|strategies)\b(?! it)/i);
+    }
   },
 );
 
