@@ -102,6 +102,7 @@ const HEALTH_ROWS: readonly HealthRowSpec[] = [
   unwired('lab', 'Strategy lab', null),
   unwired('follow', 'Follow a trader', null),
   unwired('personal-pay', 'Payments between people', null),
+  unwired('get-paid', 'Get paid', null),
   unwired('onchain-desk', 'On-chain orders', null),
 ];
 

@@ -10,7 +10,7 @@ use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
 
-const FUND: &str = "active-account:v1";
+pub(super) const FUND: &str = "active-account:v1";
 
 pub(super) fn save(book: &Book, holds: &CardHoldBook, user: &str, orders: &Out) -> Json {
     let dollars = |a| Json::str(format_amount(a));
@@ -188,7 +188,7 @@ pub(super) fn restore(
         return Err(not_yet());
     }
     if total.is_zero() {
-        state.open_currency(user, ASSET, now)?;
+        state.fund_nothing(user, FUND, ASSET, now)?;
         return Ok(Json::Bool(true));
     }
     // All destinations must fit before funding makes the restore final.

@@ -350,6 +350,7 @@ services:
       LAB_URL: ${LAB_URL:-}
       FOLLOW_URL: ${FOLLOW_URL:-}
       PERSONAL_PAY_URL: ${PERSONAL_PAY_URL:-}
+      GET_PAID_URL: ${GET_PAID_URL:-}
       ONCHAIN_DESK_URL: ${ONCHAIN_DESK_URL:-}
       EDGE_PAGE_ROOMS: ${EDGE_PAGE_ROOMS:-}
     ports: ['127.0.0.1:4000:4000']
@@ -1055,6 +1056,30 @@ services:
     volumes:
       - ${SETTINGS_DIR:-./.env.d}/svc-personal-pay:/run/personal-pay:ro
     expose: ['4038']
+    healthcheck: *healthcheck
+    depends_on:
+      <<: *needs-schema
+
+  # People are paid by a link: once, by invoice, or every month with a place in a group. It keeps no money: each payment is signed in the buyer's
+  # wallet, and the token takes it once. Only the app's front door asks it. Its network and its chats are in .env.d/svc-get-paid.env.
+  # OFF BY DEFAULT: it starts only under `--profile get-paid`, and it refuses every network but a test one.
+  svc-get-paid:
+    <<: *app
+    container_name: intafaced-svc-get-paid
+    profiles: ['get-paid']
+    command: ['node', 'services/svc-get-paid/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-get-paid.env', required: false }]
+    environment:
+      <<: [*service-env, *edge-verify]
+      SERVICE_NAME: svc-get-paid
+      HTTP_PORT: '4064'
+      DATABASE_URL: postgres://svc_get_paid:${SVC_GET_PAID_DB_PASSWORD:-svc_get_paid}@postgres:5432/intafaced
+      IDENTITY_URL: http://svc-identity:4002
+      PROTOCOL_URL: http://svc-protocol:4012
+    # keys.json, which pays the network's fees and opens the doorman's chats, in .env.d/svc-get-paid/.
+    volumes:
+      - ${SETTINGS_DIR:-./.env.d}/svc-get-paid:/run/get-paid:ro
+    expose: ['4064']
     healthcheck: *healthcheck
     depends_on:
       <<: *needs-schema

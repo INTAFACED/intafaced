@@ -15,9 +15,9 @@ const market = z.enum(['BTC', 'ETH', 'SOL', 'HYPE']);
 const test = z.strictObject({
   tool: z.literal('test'),
   market,
-  interval: z.literal('1h'),
-  days: z.literal(90),
-  rule: z.enum(['ema_cross', 'sma_cross']),
+  interval: z.enum(['1h', '1m']),
+  days: z.union([z.literal(90), z.literal(2)]),
+  rule: z.enum(['ema_cross', 'sma_cross', 'sma_above_hold']),
   fast: z.int().min(2).max(100),
   slow: z.int().min(3).max(200),
   money: amount,
@@ -38,6 +38,14 @@ const pay = z.strictObject({
   handle: z.string().regex(/^[a-zA-Z0-9_]{3,30}$/),
   amount,
   asset: z.literal('USDC'),
+  membership: z
+    .strictObject({
+      code: z.string().regex(/^[A-Za-z0-9_-]{12,40}$/),
+      every: z.enum(['month', 'week', 'minute']),
+      freeDays: z.int().min(0).max(90),
+      chat: z.enum(['telegram', 'discord']),
+    })
+    .optional(),
 });
 export const assistantProposal = z.discriminatedUnion('tool', [test, run, pay]);
 export const assistantCall = z.union([
