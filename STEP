@@ -1,0 +1,13 @@
+const out = [];
+const tried = async (what, f, p = t) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1700)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 400)); await p.snap('fail-' + what.replace(/\W+/g, '-')); } };
+const hold = async (p, name) => { const b = p.getByRole('button', { name }).filter({ visible: true }).first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(2600); await p.mouse.up(); };
+const enter = async (p) => { await p.goto(kit.PUBLIC + '/login?redirect=/uc/account'); await p.waitForTimeout(3500); await p.getByLabel('Email, phone or handle').first().fill(globalThis.me_); await p.getByRole('button', { name: 'Passkey', exact: true }).click(); await p.waitForTimeout(5000); const on = p.getByRole('button', { name: /^(Go on|Continue)/ }); if (await on.count()) await on.first().click(); await p.waitForTimeout(5000); };
+const books = async (label) => { const s = (await W.tool('/standing', { owner: me.id })).body; out.push(label + ': free ' + s.free + ', beside ' + s.beside); };
+const vis = (p, name) => p.getByRole('button', { name }).filter({ visible: true }).first();
+globalThis.ph = await home('phone');
+await page.setViewportSize({ width: 1710, height: 980 }).catch(() => {});
+await Promise.all([[page, t], [ph.page, ph]].map(([p, k], i) => tried(i ? 'phone' : 'laptop', async () => {
+  await p.goto(kit.PUBLIC + '/my/ai'); await p.waitForTimeout(8000); if (i) { await p.mouse.wheel(0, 900); await p.waitForTimeout(600); } await k.snap('ai-line'); const n = await p.locator('.ai-days svg').count();
+  await vis(p, 'SOL').click(); await p.waitForTimeout(4000); await k.snap('ai-line-sol'); return [n, await p.locator('.ai-days svg').count()]; }, k)));
+await tried('wide', async () => { await page.setViewportSize({ width: 2560, height: 720 }); await page.waitForTimeout(1500); await t.snap('ai-wide'); await page.setViewportSize({ width: 1710, height: 980 }); });
+return out.join('\n');
