@@ -1,8 +1,0 @@
-await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(12000);
-const other = ((await page.locator('body').innerText()).match(/@(trader_[0-9a-f]+)/) || [])[1];
-const p = globalThis.u.page; await p.bringToFront();
-const i = p.getByRole('textbox', { name: 'Who or what you pay' });
-await i.fill(other + ' 200'); await p.waitForTimeout(7000); await i.press('Enter'); await p.waitForTimeout(8000);
-const c = await p.locator('body').innerText();
-await p.screenshot({ path: '/tmp/look-21426/gh3/frozen-phone.png', timeout: 15000 }).catch(()=>console.log('noshot'));
-return { other: !!other, top: c.slice(c.indexOf('You can'), c.indexOf('You can') + 100), says: c.match(/Your limit[^\n]*/)?.[0] ?? null, review: await p.getByRole('button', { name: 'Review', exact: true }).isDisabled().catch(()=>null), wide: await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]) };
