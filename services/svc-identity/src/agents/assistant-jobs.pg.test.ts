@@ -74,6 +74,27 @@ if (await postgresAvailable(url)) {
   >`INSERT INTO users(handle,email,password_hash) VALUES('first_ai','one@example.test','none'),('other_ai','two@example.test','none') RETURNING id`;
   if (!a || !b) throw new Error('Expected two owners');
   const pair = (pairing: string) => ({ action: 'pair' as const, pairing, until: new Date(Date.now() + 3600000).toISOString() });
+  it('permits only a matching, signed invitation that the owner has confirmed, once and before Stop', async () => {
+    const c = connector(),
+      other = connector();
+    const invitation = await jobs.decide(a.id, { action: 'invite' });
+    if (!invitation.ok || !invitation.invite) throw new Error('missing invitation');
+    const invite = invitation.invite.id;
+    const hello = { tool: 'hello', invite };
+    await jobs.ask(c.proof(hello));
+    await jobs.ask(other.proof(hello));
+    expect((await jobs.list(a.id)).invite?.pairing).toBe(c.pairing);
+    expect((await jobs.ask(c.proof(test))).ok).toBe(false);
+    expect((await jobs.decide(a.id, { ...pair(other.pairing), invite })).ok).toBe(false);
+    expect((await jobs.decide(b.id, { ...pair(c.pairing), invite })).ok).toBe(false);
+    expect((await jobs.decide(a.id, { ...pair(c.pairing), invite })).ok).toBe(true);
+    expect((await jobs.ask(c.proof(test))).ok).toBe(true);
+    const next = await jobs.decide(a.id, { action: 'invite' });
+    if (!next.ok || !next.invite) throw new Error('missing next');
+    await jobs.ask(other.proof({ tool: 'hello', invite: next.invite.id }));
+    await jobs.decide(a.id, { action: 'stop' });
+    expect((await jobs.decide(a.id, { ...pair(other.pairing), invite: next.invite.id })).ok).toBe(false);
+  });
   it('shares numbers with one pairing only, checks ownership before the Lab read and checks again afterwards', async () => {
     const { pairing, proof } = connector();
     const grant = await jobs.decide(a.id, pair(pairing));
@@ -91,6 +112,16 @@ if (await postgresAvailable(url)) {
       realCosts: true,
       verdict: 'lost_money',
     } as const;
+    const stage = { action: 'progress', id, stage: 'waiting_for_lab' } as const;
+    expect((await jobs.ask(proof(stage))).ok).toBe(false);
+    expect((await jobs.decide(b.id, stage)).ok).toBe(false);
+    expect((await jobs.decide(a.id, stage)).ok).toBe(true);
+    expect(await jobs.ask(proof({ tool: 'status' }))).toMatchObject({
+      ok: true,
+      job: { testProgress: 'waiting_for_lab' },
+      advice: { resume: 'status', repeatTest: false },
+    });
+    expect((await jobs.decide(a.id, { ...stage, stage: 'owner_saw_start' })).ok).toBe(false);
     const input = { action: 'share_test', id, testId: result.testId } as const;
     expect((await jobs.ask(proof(input))).ok).toBe(false);
     expect(
