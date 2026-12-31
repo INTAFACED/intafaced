@@ -1,0 +1,9 @@
+await t.long('BTC', 1500, { stop: true });
+await t.go('/money');
+await page.waitForTimeout(6000);
+await t.snap('m1-long');
+console.log(await page.locator('.m-total').innerText());
+const b = page.getByRole('button', { name: 'Bring it over' });
+console.log('bring', await b.count());
+if (await b.count()) { await b.first().click(); await page.waitForTimeout(2500); await t.snap('m2-form');
+ console.log((await page.locator('.m-hand').first().innerText()).slice(0,900)); }
