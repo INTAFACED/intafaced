@@ -883,7 +883,7 @@ export class SignalRuns {
 
   private async plan(
     venue: UserVenue,
-    { symbol, side, of, stopPercent }: Wish,
+    { symbol, side, of, stopPercent, inMarket }: Wish,
     { account, open }: { readonly account: UserVenueAccount; readonly open: readonly OpenPosition[] },
   ) {
     const there = open.find((one) => one.symbol === symbol);
@@ -904,6 +904,11 @@ export class SignalRuns {
       return { why: `${'size' in of ? 'your part of it' : formatAmount(of.dollars)} is less than the smallest order of this market` };
     const exitSide = side === 'buy' ? ('sell' as const) : ('buy' as const);
     const stop = at(mul(stopPercent, HUNDRED), exitSide);
+    const exitPrice = stopWorstPrice(exitSide, { from: stop, tick: market.tickSize, closeSlippageBps: this.deps.closeSlippageBps });
+    // The exchange judges the size of a stop once it goes off, and takes less than its smallest order only for all of a position. Whoever opens
+    // in parts gets a stop for each.
+    if (inMarket !== null && market.minOrderNotional !== null && compare(mul(size, exitPrice, 'floor'), market.minOrderNotional) < 0)
+      return { why: 'your part of it would be less than the smallest order of this market once its stop is met' };
     const [entry, exit, setting] = await Promise.all([
       this.feeBps(venue, account)(symbol, side),
       this.feeBps(venue, account)(symbol, exitSide),
@@ -925,7 +930,7 @@ export class SignalRuns {
       price,
       stop,
       exitSide,
-      exitPrice: stopWorstPrice(exitSide, { from: stop, tick: market.tickSize, closeSlippageBps: this.deps.closeSlippageBps }),
+      exitPrice,
       marketLeverage: leverageOf(market.maxLeverageBps),
     };
   }
