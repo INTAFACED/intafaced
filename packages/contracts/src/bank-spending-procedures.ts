@@ -17,7 +17,8 @@ export const spendingRowSchema = z.object({
   gone: cents,
   /** How much of it is held or set aside for it. That is still in Spending, and in its balance. */
   waits: cents,
-  stage: z.enum(['held', 'set_aside', 'on_way', 'paid', 'partly_returned', 'returned', 'released', 'review']),
+  /** `cancelled`: somebody called it off before it left. `released`: the shop or the bank didn't take it. */
+  stage: z.enum(['held', 'set_aside', 'on_way', 'paid', 'partly_returned', 'returned', 'released', 'cancelled', 'review']),
   /** The number of the invoice that it pays. */
   reference: z.string().nullable(),
 });

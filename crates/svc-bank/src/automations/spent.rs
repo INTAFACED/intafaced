@@ -34,7 +34,7 @@ SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, ce
     (b.amount*100)::int8,
     CASE WHEN coalesce(o.stage,b.stage) IN ('returned','stopped','cancelled','reserved','cancelling') THEN 0 ELSE (b.amount*100)::int8 END,
     CASE WHEN coalesce(o.stage,b.stage) IN ('reserved','cancelling') THEN (b.amount*100)::int8 ELSE 0 END,
-    CASE coalesce(o.stage,b.stage) WHEN 'reserved' THEN 'set_aside' WHEN 'cancelling' THEN 'set_aside' WHEN 'cancelled' THEN 'released'
+    CASE coalesce(o.stage,b.stage) WHEN 'reserved' THEN 'set_aside' WHEN 'cancelling' THEN 'set_aside' WHEN 'cancelled' THEN 'cancelled'
       WHEN 'stopped' THEN 'released' WHEN 'arrived' THEN 'paid' WHEN 'paid' THEN 'paid' WHEN 'returned' THEN 'returned'
       WHEN 'review' THEN 'review' ELSE 'on_way' END,
     (SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan)

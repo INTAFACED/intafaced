@@ -276,6 +276,8 @@ export interface Move {
   unread?: true;
   /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. */
   returned?: true;
+  /** So much of `amount` is held or set aside where it comes from, and still counts there. */
+  waits?: string;
   /** It arrived in trading while another account of theirs stood there. The one that stands there now never got it. */
   elsewhere?: true;
   /** Where the money is this moment, and the sentence that says so. Never empty, also when something went wrong. */

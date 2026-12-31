@@ -110,7 +110,15 @@ fn each_payment_is_one_line_from_its_hold_to_its_refund_and_only_its_owner_sees_
     bill(HOLDER, "Power", "waiting");
     bill(HOLDER, "Water", "paid");
     bill(HOLDER, "Gas", "cancelled");
+    bill(HOLDER, "Phone", "cancelled");
     bill(OTHER, "Somebody’s rent", "paid");
+    // Money was set aside for this one before it was called off. For the other one, none ever was.
+    k.db.client()
+        .batch_execute(&format!(
+            "INSERT INTO bank.partner_moves(seq,key,id,kind,from_user,to_user,to_space,asset,amount,moved_at_ms)
+             SELECT 1000000,'phone','phone','move','{HOLDER}','{HOLDER}','bill:'||id,'USDC',210.05,0 FROM bank.dated_bills WHERE label='Phone'"
+        ))
+        .unwrap();
     k.db.client()
         .batch_execute(&format!(
             "INSERT INTO bank.receiving_accounts(user_id,owner) VALUES('{HOLDER}',gen_random_uuid());
@@ -131,6 +139,7 @@ fn each_payment_is_one_line_from_its_hold_to_its_refund_and_only_its_owner_sees_
             // Asked for back, and still there.
             ["arrival", "null", "700", "-700", "0", "review"],
             ["arrival", "null", "800", "0", "0", "review"],
+            ["bill", "Phone", "21005", "0", "0", "cancelled"],
             ["bill", "Rent", "21005", "0", "21005", "set_aside"],
             ["bill", "Water", "21005", "21005", "0", "paid"],
         ]

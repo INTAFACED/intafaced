@@ -1,0 +1,183 @@
+//! The same decision for a dated transfer and a practice bill. A committed
+//! payment is recovered from its journal before considering any new action.
+use super::Deps;
+use crate::errors::Refusal;
+use crate::partner::{MoveRequest, NEW_PAYEE_WAIT_MS, custody::Held};
+use crate::transfers::ports::{Pauses, assert_holds_open};
+use service_kit::{json::Json, money::Amount};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Decision {
+    Ready,
+    Wait,
+    Unknown,
+    Missed(i64),
+    Expired,
+}
+
+pub(super) fn may_cancel(d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
+    let state = d.t.w.lock.read(user)?;
+    if state.locked || !state.self_frozen {
+        assert_holds_open(&state, "cancelling a scheduled payment")?;
+    }
+    Ok(())
+}
+
+pub(super) fn may_send(d: &Deps<'_>, user: &str, amount: Amount) -> Result<(), Refusal> {
+    super::pay_yourself::bills::may_send(d, user, amount)
+}
+
+/// Elapsed time excludes all pauses. A later pause cannot extend an already finished wait.
+pub(super) fn first_day(setup: i64, pauses: &Pauses) -> i64 {
+    let mut end = setup.saturating_add(NEW_PAYEE_WAIT_MS);
+    let mut seen = setup;
+    for &(start, until) in &pauses.periods {
+        if start >= end {
+            break;
+        }
+        let stop = until.unwrap_or(pauses.observed);
+        let began = seen.max(start);
+        if stop > began {
+            end = end.saturating_add(stop - began);
+        }
+        seen = seen.max(stop);
+    }
+    end
+}
+
+pub(super) fn decide(
+    history: Option<&Pauses>,
+    setup: i64,
+    due: i64,
+    reviewed: Option<i64>,
+    now: i64,
+) -> Decision {
+    let Some(h) = history else {
+        return Decision::Unknown;
+    };
+    for &(start, end) in h.periods.iter().rev() {
+        let Some(end) = end else {
+            return Decision::Wait;
+        };
+        if start <= due && due < end && reviewed.is_none_or(|at| at < end) {
+            return Decision::Missed(end);
+        }
+    }
+    if now < due {
+        return Decision::Ready;
+    }
+    if h.observed < due {
+        return Decision::Wait;
+    }
+    let close = reviewed
+        .unwrap_or(due)
+        .saturating_add(NEW_PAYEE_WAIT_MS)
+        .max(first_day(setup, h).saturating_add(3_600_000));
+    if now >= close {
+        Decision::Expired
+    } else {
+        Decision::Ready
+    }
+}
+
+pub(super) fn status(
+    d: &Deps<'_>,
+    user: &str,
+    setup: i64,
+    due: i64,
+    reviewed: Option<i64>,
+) -> Decision {
+    let now = d.now().0;
+    decide(
+        d.t.w.lock.pauses(user, now).ok().as_ref(),
+        setup,
+        due,
+        reviewed,
+        now,
+    )
+}
+
+pub(super) fn explain(view: &mut Json, decision: Decision) {
+    if let Json::Object(fields) = view {
+        let why = match decision {
+            Decision::Missed(end) => end.to_string(),
+            Decision::Wait => "paused".to_owned(),
+            Decision::Unknown => "unknown".to_owned(),
+            _ => return,
+        };
+        fields.push(("pause".to_owned(), Json::str(why)));
+    }
+}
+pub(super) fn dispatch(
+    tx: &mut postgres::Transaction<'_>,
+    d: &Deps<'_>,
+    held: &Held<'_>,
+    id: &str,
+    request: &MoveRequest,
+    due: i64,
+    reviewed: Option<i64>,
+) -> Result<Option<String>, Refusal> {
+    let user = &request.from.user_id;
+    if let Some(m) = held.move_by_key(&request.key) {
+        if m.amount != request.amount || m.from != request.from || m.to != request.to {
+            return Err(crate::partner::partner_down());
+        }
+        super::new_payee::record(tx, id, m.moved_at, false)?;
+        return Ok(Some(m.id));
+    }
+    may_send(d, user, request.amount)?;
+    let now = d.now();
+    let pauses = d.t.w.lock.pauses(user, now.0)?;
+    let Some(early) = super::new_payee::ready(tx, id, now, &pauses, due, reviewed)? else {
+        return Ok(None);
+    };
+    let posted = held
+        .pay_dated(request, now, early, reviewed.is_some())
+        .or_else(|err| {
+            held.move_by_key(&request.key)
+                .filter(|m| {
+                    m.from == request.from && m.to == request.to && m.amount == request.amount
+                })
+                .ok_or(err)
+        })?;
+    super::new_payee::record(tx, id, posted.moved_at, early)?;
+    Ok(Some(posted.id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_freeze_pauses_the_wait_even_when_the_recipient_was_changed_later() {
+        let hour = 3_600_000;
+        let history = Pauses {
+            observed: 40 * hour,
+            periods: vec![(8 * hour, Some(11 * hour)), (30 * hour, Some(31 * hour))],
+        };
+        assert_eq!(first_day(0, &history), 27 * hour);
+        assert_eq!(first_day(5 * hour, &history), 33 * hour);
+        assert_eq!(first_day(12 * hour, &history), 37 * hour);
+    }
+    #[test]
+    fn a_worker_can_miss_every_pause_but_not_the_due_instant() {
+        let h = Pauses {
+            observed: 500,
+            periods: vec![(20, Some(21)), (100, Some(150)), (200, Some(300))],
+        };
+        assert_eq!(decide(Some(&h), 1, 20, None, 500), Decision::Missed(21));
+        assert_eq!(decide(Some(&h), 1, 20, Some(500), 500), Decision::Ready);
+        assert_eq!(decide(Some(&h), 1, 150, None, 500), Decision::Ready);
+        assert_eq!(decide(Some(&h), 1, 700, None, 500), Decision::Ready);
+        assert_eq!(decide(None, 1, 700, None, 500), Decision::Unknown);
+        assert_eq!(first_day(1, &h), 1 + NEW_PAYEE_WAIT_MS + 151);
+        assert_eq!(first_day(130, &h), 130 + NEW_PAYEE_WAIT_MS + 120);
+        assert_eq!(
+            decide(Some(&h), 1, 20, None, 500 + 2 * NEW_PAYEE_WAIT_MS),
+            Decision::Missed(21)
+        );
+        assert_eq!(
+            decide(Some(&h), 1, 150, None, 500 + 2 * NEW_PAYEE_WAIT_MS),
+            Decision::Expired
+        );
+    }
+}

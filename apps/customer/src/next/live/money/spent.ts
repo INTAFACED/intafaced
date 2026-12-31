@@ -54,6 +54,7 @@ function wordsOf({ row, who, sum }: Told): string {
     partly_returned: `Paid ${who}`,
     returned: `${sum} came back from ${who}`,
     released: `${sum} wasn’t taken by ${who}`,
+    cancelled: `${sum} for ${who} was called off`,
   };
   return said[row.stage] ?? `Payment to ${who}`;
 }
@@ -65,6 +66,7 @@ function moreOf({ row, back }: Told): string {
     set_aside: 'it goes on its day',
     partly_returned: `${back} came back`,
     released: 'it is free again',
+    cancelled: 'it is free again',
     review: 'the bank is looking into it',
   };
   return [HOW[row.kind], row.reference && `reference ${row.reference}`, also[row.stage]].filter(Boolean).join(', ');
@@ -84,7 +86,7 @@ export const spentOf = perObject((row: SpendingRow): Moved => {
     state:
       ON_ITS_WAY.has(row.stage) && !isAskedBack(row)
         ? 'on its way'
-        : row.stage === 'released' || (isIn && row.stage === 'returned')
+        : row.stage === 'released' || row.stage === 'cancelled' || (isIn && row.stage === 'returned')
           ? 'failed'
           : 'done',
     words: wordsOf(told),
@@ -124,6 +126,7 @@ export function spentMove(one: Moved, row: SpendingRow): Move {
       ? ['came back', 'outside', 'The bank it came from took it back', [began, done('Taken back')]]
       : ['came back', 'spending', 'All of it is back in Spending', [began, done('Paid'), done('Came back')]],
     released: ['came back', 'spending', 'It never left Spending', [began, done('Free again')]],
+    cancelled: ['stopped', 'spending', 'It was called off and never left Spending', [began, done('Called off')]],
     review: isAskedBack(row)
       ? ['arrived', 'spending', 'In Spending. The bank it came from asks for it back', [began, done('Reached Spending', one.at)]]
       : ['asking', 'not known', 'The bank is looking into it', [began, next('The bank answers')]],
@@ -145,6 +148,7 @@ export function spentMove(one: Moved, row: SpendingRow): Move {
     state,
     late: false,
     ...(row.stage === 'returned' ? { returned: true as const } : {}),
+    ...(row.waits === '0' ? {} : { waits: str(inUnits(row.waits)) }),
     now: { where, words: `${words}.` },
     steps,
     expected: null,

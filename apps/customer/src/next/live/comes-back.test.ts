@@ -3,7 +3,7 @@
  * Our services go away and come back while somebody has the desk open (intafaced#21106). All they have stands again as of now by itself, and until then
  * nothing of before says that it is of now.
  */
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { services, session, type Away, type Part } from './outage.testkit';
 
 const WITHIN_S = 15;
@@ -19,6 +19,8 @@ interface Case {
   readonly later?: { readonly parts: readonly Part[]; readonly seconds: number };
   /** So long after it is back the service still says that its exchange isn't there. */
   readonly unready?: number;
+  /** The sign-in ends while they are away. */
+  readonly expires?: true;
 }
 // `silent` is the hard one: what was asked before they came back is never answered, and each such call used to hold the next one up.
 const cases: Case[] = [
@@ -28,6 +30,7 @@ const cases: Case[] = [
   ]),
   { how: 'refused', seconds: 300, line: true },
   { how: 'door', seconds: 60, unready: 20 },
+  { how: 'silent', seconds: 300, expires: true },
   { how: 'silent', seconds: 60, later: { parts: ['trade'], seconds: 23 } },
 ];
 
@@ -37,6 +40,8 @@ const show = (visible: boolean) => {
   document.dispatchEvent(new Event('visibilitychange'));
 };
 const ends: (() => void)[] = [];
+// The first time the app's code is loaded takes half a minute on a busy machine, which is no part of what is measured here.
+beforeAll(async () => void (await Promise.all([import('./money'), import('./account'), import('./market')])), 180_000);
 beforeEach(() => {
   vi.resetModules();
   localStorage.clear();
@@ -55,7 +60,7 @@ afterEach(() => {
 const named = (one: Case) => [JSON.stringify(one).replace(/[{}"]/g, ''), one] as const;
 it.each(cases.map(named))(
   'what somebody has is of now again within 15 seconds: %s',
-  async (_, { how, seconds, behind, line = false, later, unready = 0 }) => {
+  async (_, { how, seconds, behind, line = false, later, unready = 0, expires }) => {
     const ours = services();
     ours.begin(line);
     const { pageSession } = await import('../../features/session/page-session');
@@ -65,7 +70,7 @@ it.each(cases.map(named))(
     const { drawnAccount } = await import('./money');
     const { quote } = await import('./market');
     const { venueStatus } = await import('./services');
-    pageSession.commit(session());
+    pageSession.commit(expires ? session('TEST', new Date(Date.now() + 130_000).toISOString()) : session());
 
     const shown = {
       account: account.account,
@@ -113,6 +118,7 @@ it.each(cases.map(named))(
       await vi.advanceTimersByTimeAsync(later.seconds * 1_000);
     }
     ours.now.available = unready === 0;
+    if (expires) ours.endsSignIns();
     ours.comesBack();
     await vi.advanceTimersByTimeAsync(unready * 1_000);
     ours.now.available = true;

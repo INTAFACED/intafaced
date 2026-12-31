@@ -54,6 +54,14 @@ describe('what was paid from Spending', () => {
     [{ stage: 'partly_returned', gone: '300' }, 'done', 'Paid Corner Café', 'By card, $1.50 came back', '-3', 'arrived'],
     [{ stage: 'returned', gone: '0' }, 'done', '$4.50 came back from Corner Café', 'By card', null, 'came back'],
     [{ stage: 'released', gone: '0' }, 'failed', '$4.50 wasn’t taken by Corner Café', 'By card, it is free again', null, 'came back'],
+    [
+      { kind: 'bill', name: 'Rent', cents: '12000', gone: '0', stage: 'cancelled' },
+      'failed',
+      '$120.00 for Rent was called off',
+      'A bill, from Spending, it is free again',
+      null,
+      'stopped',
+    ],
     [{ stage: 'review' }, 'on its way', 'Payment to Corner Café', 'By card, the bank is looking into it', '-4.5', 'asking'],
     [{ name: null }, 'done', 'Paid a shop', 'By card', '-4.5', 'arrived'],
     [
@@ -125,7 +133,7 @@ describe('what was paid from Spending', () => {
 
   // Catches: a payment that is still held or set aside, told as paid.
   it('says "paid" and "received" only once it is', () => {
-    for (const stage of ['held', 'set_aside', 'on_way', 'review', 'released', 'returned'] as const)
+    for (const stage of ['held', 'set_aside', 'on_way', 'review', 'released', 'cancelled', 'returned'] as const)
       expect(`${line({ stage }).one.words} ${line({ stage }).one.more}`).not.toMatch(/\bpaid\b|\breceived\b/i);
   });
   it('is the same line from its hold to its refund', () => {
