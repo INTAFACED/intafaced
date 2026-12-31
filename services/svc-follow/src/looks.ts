@@ -273,10 +273,10 @@ export class Looks {
       await store.progress(look.id, 40 + Math.floor((55 * (at + 1)) / wanted.length));
     }
     const bitcoin = await this.bars({ coin: 'BTC', bar: '1h', fromMs: terms.fromMs - 3 * HOUR_MS, untilMs: terms.untilMs }, look);
-    const { tape: first, gapsUnknown, stopFails } = tapeOf(reading, markets, bars, terms.stop);
+    const { tape: first, gapsUnknown, stopFails } = tapeOf(reading, { markets, bars, stop: terms.stop });
     const told = await this.rates(look, kept, await untoldDays(first, terms, { delaysMs: DELAYS_MS, pause }));
     if (told === undefined) return;
-    const { tape } = tapeOf(told, markets, bars, terms.stop);
+    const { tape } = tapeOf(told, { markets, bars, stop: terms.stop });
     const got = await answer(tape, terms, { delaysMs: DELAYS_MS, pause, isWhole: !hasOthers(told) });
     await this.done(look, {
       answer: answerOf(got, { tape, reading: told, terms: look.terms, sum: terms, gapsUnknown, stopFails, bitcoin }),

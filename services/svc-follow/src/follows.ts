@@ -80,8 +80,13 @@ const FOLLOWED_MS = 15 * 60_000;
 export const FULL = 'So many traders are followed here right now that a copy of one more would come too late. Try again later.';
 /** Without the zeros the table fills up with. */
 const exact = (text: string): string => formatAmount(parseAmount(text));
+/** What of a finished look somebody follows by. */
+interface Followable extends Pick<Look, 'id' | 'address' | 'terms'> {
+  readonly answer: Pick<NonNullable<Look['answer']>, 'verdict' | 'unknown' | 'says'> | null;
+}
 /** Whether it rests on so few finished trades that it may be luck. */
-export const isFew = ({ answer }: Pick<Look, 'answer'>): boolean => answer?.unknown.some(({ what }) => what === 'few_trades') ?? false;
+export const isFew = ({ answer }: Pick<Followable, 'answer'>): boolean =>
+  answer?.unknown.some(({ what }) => what === 'few_trades') ?? false;
 const plain = (value: unknown): postgres.JSONValue => JSON.parse(JSON.stringify(value));
 
 /**
@@ -144,7 +149,7 @@ export class Follows {
   }
 
   /** The same `id` again changes nothing. `different`: it stands for another answer or person. `full`: `isFull`. */
-  async make(person: string, id: string, look: Look): Promise<Follow | 'different' | 'too_many' | 'full'> {
+  async make(person: string, id: string, look: Followable): Promise<Follow | 'different' | 'too_many' | 'full'> {
     const { sql } = this.options;
     const { answer } = look;
     if (!answer) throw new Error('a look without an answer can’t be followed');

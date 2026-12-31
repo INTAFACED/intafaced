@@ -281,7 +281,8 @@ export function createCopies(deps: CopiesDeps): FollowCopies {
     if (userId.read() !== user) return no('Another account is open now. Nothing was started.');
     if (!list.ok) return no('Nobody can say right now whether you follow them already, so nothing was started. Try again in a moment.');
     const one = list.data.runs.find(
-      (r) => r.source === 'trader' && r.state !== 'over' && r.runId !== ask.id && r.name === nameOf(ask.look.address.toLowerCase()),
+      // The whole address: two traders can begin and end alike.
+      (r) => r.source === 'trader' && r.state !== 'over' && r.runId !== ask.id && sameText(r.traderAddress ?? '', ask.look.address),
     );
     if (!one) return null;
     return no(standsWords(one.state));

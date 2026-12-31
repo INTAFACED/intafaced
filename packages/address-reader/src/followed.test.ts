@@ -334,16 +334,19 @@ it('sees each of twenty within the ten seconds a copy may take, though a look ta
   exchange.tellsAfterMs = 1_100;
   const all = Array.from({ length: 20 }, (_, n) => who(n + 1));
   const [asOf, seenAt] = [new Map<string, number>(), new Map<string, number>()];
-  let isOver = false;
-  const asks = all.map(async (one) => {
-    while (!isOver) {
-      const { atMs, open } = await reader.followed.now(one);
-      asOf.set(one, atMs);
-      if (open.length > 0 && !seenAt.has(one)) seenAt.set(one, Date.now());
-      await new Promise((go) => setTimeout(go, 1_000));
-    }
-  });
-  await pass(30_000);
+  const asked = new Map<string, Promise<void>>();
+  const see = async (one: string): Promise<void> => {
+    const { atMs, open } = await reader.followed.now(one);
+    asOf.set(one, atMs);
+    if (open.length > 0 && !seenAt.has(one)) seenAt.set(one, Date.now());
+    asked.delete(one);
+  };
+  /** Each copy asks once a second, and never again before its last question was answered. */
+  const second = async (): Promise<void> => {
+    for (const one of all) if (!asked.has(one)) asked.set(one, see(one));
+    await pass(1_000);
+  };
+  for (let n = 0; n < 30; n += 1) await second();
   let oldest = 0;
   const tradedAt = new Map<string, number>();
   for (let n = 0; n < 120; n += 1) {
@@ -351,12 +354,11 @@ it('sees each of twenty within the ten seconds a copy may take, though a look ta
       exchange.trade(all[n / 3]!, 1);
       tradedAt.set(all[n / 3]!, Date.now());
     }
-    await pass(1_000);
+    await second();
     for (const one of all) oldest = Math.max(oldest, Date.now() - asOf.get(one)!);
   }
-  isOver = true;
   await pass(20_000);
-  await Promise.all(asks);
+  await Promise.all(asked.values());
   expect(oldest).toBeLessThan(10_000);
   expect(Math.max(...all.map((one) => seenAt.get(one)! - tradedAt.get(one)!))).toBeLessThan(9_000);
   expect(exchange.mostListened).toBe(10);
