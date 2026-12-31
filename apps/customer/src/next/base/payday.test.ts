@@ -3,7 +3,7 @@ import type { PastPay } from '../plug/payday.ts';
 import { earned, replayPay, type Budget } from './payday.ts';
 
 const at = (day: string) => Date.parse(day + 'T00:00:00Z');
-const plan: Budget = { fee: '1', starts: '5', rent: '100', day: 31, amount: '50', rule: 'percent' };
+const plan: Budget = { fee: '1', startingCash: '5', rent: '100', day: 31, amount: '50', rule: 'percent' };
 const trade = (day: string, result: string) => ({ market: 'BTC', openedAt: at(day) - 100, closedAt: at(day), result });
 const past: PastPay = {
   from: at('2026-01-02'),

@@ -8,7 +8,7 @@ export function Payday(): JSX.Element | null {
   const plug = usePlug();
   const scope = useKnown(plug.noticeScope);
   const [show, set] = useState(false);
-  if (!plug.readPayHistory && !plug.seen?.activity) return null;
+  if (!plug.readPayHistory && !plug.payFills) return null;
   return (
     <>
       <button type="button" className="pd-start" aria-haspopup="dialog" onClick={() => set(true)}>

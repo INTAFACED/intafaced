@@ -136,15 +136,15 @@ function Plan({ past, outside }: { past: PastPay; outside: boolean }): JSX.Eleme
   const [assumed, setFee] = useState<string | null>(null);
   const fee = assumed ?? observed ?? '1';
   const [name, rename] = useState('Rent');
-  const [rent, cost] = useState('1000');
-  const [starts, set] = useState('1000');
+  const [rent, cost] = useState('');
+  const [startingCash, set] = useState('0');
   const [day, due] = useState('1');
   const [rule, choose] = useState<Budget['rule']>('percent');
   const [amount, pay] = useState('25');
   const ok =
     name.trim() &&
     valid(fee) &&
-    valid(starts) &&
+    valid(startingCash) &&
     valid(rent) &&
     cmp(rent, '0') > 0 &&
     valid(amount) &&
@@ -152,7 +152,7 @@ function Plan({ past, outside }: { past: PastPay; outside: boolean }): JSX.Eleme
     (rule === 'dollars' || cmp(amount, '100') <= 0);
   return (
     <>
-      <p>Edit the example amounts to match your bill and the cash you had at the start.</p>
+      <p>Enter your monthly bill and how much you had set aside at the start.</p>
       <div className="pd-grid">
         <label>
           Monthly bill
@@ -174,7 +174,7 @@ function Plan({ past, outside }: { past: PastPay; outside: boolean }): JSX.Eleme
         </label>
         <label>
           Starting cash ($)
-          <input inputMode="decimal" value={starts} onChange={(e) => set(e.target.value)} />
+          <input inputMode="decimal" value={startingCash} onChange={(e) => set(e.target.value)} />
         </label>
         <label>
           Every Friday
@@ -192,11 +192,13 @@ function Plan({ past, outside }: { past: PastPay; outside: boolean }): JSX.Eleme
           <input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} />
         </label>
       </div>
-      {ok ? (
+      {!rent ? (
+        <p>Enter a bill amount to see your first shortfall.</p>
+      ) : ok ? (
         <Report
           name={name.trim()}
           past={past}
-          result={replayPay(past, Date.now(), { fee, starts, rent, rule, amount, day: Number(day) })}
+          result={replayPay(past, Date.now(), { fee, startingCash, rent, rule, amount, day: Number(day) })}
           outside={outside}
         />
       ) : (

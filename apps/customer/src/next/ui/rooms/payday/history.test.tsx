@@ -14,7 +14,7 @@ it('shows both bill outcomes, clears them for a public reading and returns to my
   const el = document.createElement('div');
   document.body.append(el);
   const root = createRoot(el);
-  vi.setSystemTime(new Date('2026-04-01T12:00:00Z'));
+  vi.setSystemTime(new Date('2026-04-05T12:00:00Z'));
   const closedAt = Date.parse('2026-01-10T12:00:00Z');
   const plug = partial<Plug>({
     readPayHistory: vi.fn(),
@@ -40,6 +40,12 @@ it('shows both bill outcomes, clears them for a public reading and returns to my
         </HouseIs.Provider>,
       ),
     );
+    expect(el.textContent).not.toContain('Rent · first shortfall');
+    const bill = el.querySelectorAll('input')[1]!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(bill, '500');
+      bill.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     expect(el.textContent).toContain('Rent · first shortfall');
     expect(el.textContent).toContain('With paydayNone');
     expect(el.textContent).toContain('$2,000.00');
@@ -47,7 +53,7 @@ it('shows both bill outcomes, clears them for a public reading and returns to my
     expect(el.textContent).not.toContain('first shortfall');
     expect(plug.readPayHistory).not.toHaveBeenCalled();
     await act(async () => el.querySelectorAll('nav button')[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-    expect(el.textContent).toContain('Rent · first shortfall');
+    expect(el.textContent).toContain('Enter a bill amount');
     await act(async () => el.querySelector('header button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(close).toHaveBeenCalled();
   } finally {

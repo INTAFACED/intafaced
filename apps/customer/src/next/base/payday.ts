@@ -6,7 +6,7 @@ const DAY = 86_400_000;
 
 export interface Budget {
   fee: Dec;
-  starts: Dec;
+  startingCash: Dec;
   rent: Dec;
   day: number;
   rule: 'dollars' | 'percent';
@@ -39,7 +39,7 @@ export function replayPay(past: PastPay, now: Time, plan: Budget) {
   const withdrawals = past.withdrawals.filter((m) => m.at >= start && m.at < today).map((m) => ({ ...m, markets: openAt(past, m.at) }));
   let net = '0',
     high = '0',
-    without = plan.starts,
+    without = plan.startingCash,
     withPay = without;
   let week = start;
   const periods = [];
