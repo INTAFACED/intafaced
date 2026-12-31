@@ -1,3 +1,3 @@
-await page.locator('button:visible', { hasText: 'Go on in Pay' }).click(); await page.waitForTimeout(12000); await t.snap('g-review');
-globalThis.payUrl = page.url();
-return { url: page.url().replace(/^https?:\/\/[^/]+/,'').replace(/[0-9a-f-]{20,}/,'<job>'), text: (await page.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').slice(0,1500) };
+t = await home('phone'); const ph = t.page; await goAi(t, ph); await ph.waitForTimeout(3000);
+await ph.locator('button:visible', { hasText: 'Go on in Pay' }).click(); await ph.waitForTimeout(12000); await t.snap('g-review');
+return { url: ph.url().replace(/^https?:\/\/[^/]+/,'').replace(/[0-9a-f-]{20,}/,'<job>'), text: (await ph.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').slice(0,600) };
