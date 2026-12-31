@@ -6,7 +6,7 @@ import type { BankHome, BankOrder, BankPart } from '../../../plug/rooms/bank.ts'
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { cash, usePlug } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
-import { useAsked, useOne } from '../family.tsx';
+import { fromMinor, useAsked, useOne } from '../family.tsx';
 import { datesOf, readInvoice, receiptLine, recentPayment } from '../pay/received-invoice.ts';
 import { againOf, billStillFits, fromPast, namedReview, pastAccounts, prepareBill, type BillAgain, type BillSeed } from './named-bill.ts';
 import { EveryMonth } from './every-month.tsx';
@@ -51,6 +51,9 @@ export function BankLine({
     later = desk.home.orders.some(
       (o) => o.plan === order.plan && (o.stage !== 'cancelled' || order.monthly?.stopped) && Number(o.dueMs) > Number(order.dueMs),
     ),
+    skipped =
+      order.monthly?.nextMs &&
+      desk.home.orders.some((o) => o.plan === order.plan && o.stage === 'cancelled' && o.dueMs === order.monthly?.nextMs),
     next = again && againOf(order, again.label, Date.now(), shownZone());
   const [ask, review] = useState(false),
     act = useOne();
@@ -97,7 +100,14 @@ export function BankLine({
           </button>
         )
       ) : null}
-      <EveryMonth order={order} bank={desk.bank} name={order.billLabel ?? 'this bill'} frozen={frozen} last={!later} refresh={refresh} />
+      <EveryMonth
+        order={skipped && order.monthly ? { ...order, monthly: { ...order.monthly, nextMs: null } } : order}
+        bank={desk.bank}
+        name={order.billLabel ?? 'this bill'}
+        frozen={frozen}
+        last={!later && (order.stage !== 'cancelled' || !!order.monthly?.stopped)}
+        refresh={refresh}
+      />
       {next ? (
         <button type="button" className="press quiet" onClick={() => again.fill(next)}>
           Same again for {dayDate(next.day + 'T12:00:00Z', 'UTC')}
@@ -303,8 +313,13 @@ export function BillAccount({
               ))}
             </dl>
             <p>
-              {onThe(Number(fields.due.slice(8)))}, until you stop it. You can skip a month. The first one is set aside now, each later one
-              once the one before it was due.
+              {onThe(Number(fields.due.slice(8)))}, until you stop it. You can skip a month.{' '}
+              {checked.preview.missing
+                ? `Spending is $${fromMinor(checked.preview.missing)} short. The first bill waits for the full amount.`
+                : cmp(checked.debit, checked.room.left) > 0
+                  ? 'The first bill waits for room in your daily limit.'
+                  : 'The first bill is set aside now.'}{' '}
+              Each later bill can be set aside once the previous one was due.
             </p>
           </>
         ) : null}
