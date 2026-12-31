@@ -1,3 +1,6 @@
 t = await home('phone'); const p = t.page; 
-await p.getByRole('button',{name:'Set a target'}).first().click(); await p.waitForTimeout(1500); await t.snap('p4');
+await p.getByRole('button',{name:/BTC.*Long/}).first().click(); await p.waitForTimeout(1200);
+await p.getByRole('button',{name:'Set a target'}).first().click(); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:/\+ (Another )?[Tt]arget|\+ Another target/}).first().click({timeout:5000}).catch(()=>{}); await p.waitForTimeout(600);
+await t.snap('p4');
 return (await kit.pressable(p)).slice(0,900);
