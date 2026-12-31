@@ -1,6 +1,9 @@
-const l = await home('laptop'); globalThis.L = l; const p = l.page;
-await p.getByText('Protected money').first().click(); await p.waitForTimeout(5000);
-await p.getByRole('button',{name:'I lost my main key'}).click(); await p.waitForTimeout(6000);
-await l.snap('lost-before');
-const s=(await p.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x…'); print(s.slice(-1800));
-print('says wallet goes on:', s.includes('Your everyday wallet goes on'));
+const keep = await (await home('laptop')).keep();
+const n = await kit.openTester({ size:'phone', state: keep.state, shotName: (x)=>`new-phone-${x}.webp` });
+const p = await n.ctx.newPage(); p.setDefaultTimeout(20000);
+const cdp = await n.ctx.newCDPSession(p);
+await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.addVirtualAuthenticator', {options:{protocol:'ctap2', ctap2Version:'ctap2_1', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true}});
+n.page = p; globalThis.N = n; globalThis.P2 = p;
+await p.goto(kit.PUBLIC + '/home'); await p.waitForTimeout(8000);
+const s = await p.locator('body').innerText(); print(s.slice(0,400));
