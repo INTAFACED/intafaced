@@ -337,7 +337,7 @@ const QUARTER = 900n,
 export function aheadOf(judged: readonly { w: Whole; v: Verdict }[], now: bigint): Ahead {
   const until = now + BigInt(AHEAD_DAYS) * 86_400n;
   const days = new Map<bigint, { units: bigint; count: number }>();
-  const goes: (Ahead['goes'][number] & { readonly end: bigint })[] = [];
+  const goes: { readonly end: bigint; readonly one: Ahead['goes'][number] }[] = [];
   for (const { w, v } of judged) {
     if (w.offer.kind !== 'member' || !['on', 'going', 'door', 'short', 'ends'].includes(v.state)) continue;
     const stopped = v.state === 'ends';
@@ -354,22 +354,24 @@ export function aheadOf(judged: readonly { w: Whole; v: Verdict }[], now: bigint
     // Whoever has something signed goes when the last of it is over, and that is beyond what is shown or isn't certain.
     if ((stopped || signed.length === 0) && v.paidUntil !== null && v.paidUntil > now && v.paidUntil <= until)
       goes.push({
-        member: w.member.id,
-        offer: w.offer.given,
-        name: w.member.name,
-        at: iso(v.paidUntil),
-        why: stopped ? 'stopped' : 'unsigned',
         end: v.paidUntil,
+        one: {
+          member: w.member.id,
+          offer: w.offer.given,
+          name: w.member.name,
+          at: iso(v.paidUntil),
+          why: stopped ? 'stopped' : 'unsigned',
+        },
       });
   }
-  goes.sort((a, b) => (a.end === b.end ? (a.member < b.member ? -1 : 1) : a.end < b.end ? -1 : 1));
+  goes.sort((a, b) => (a.end === b.end ? (a.one.member < b.one.member ? -1 : 1) : a.end < b.end ? -1 : 1));
   const all = [...days].sort(([a], [b]) => (a < b ? -1 : 1));
   return {
     until: iso(until),
     amount: toAmount(sumOf(all.map(([, d]) => d.units))),
     count: all.reduce((n, [, d]) => n + d.count, 0),
     days: all.map(([at, d]) => ({ at: iso(at), amount: toAmount(d.units), count: d.count })),
-    goes: goes.slice(0, MOST_GO).map(({ end: _, ...one }) => one),
+    goes: goes.slice(0, MOST_GO).map(({ one }) => one),
     more: Math.max(0, goes.length - MOST_GO),
   };
 }
