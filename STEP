@@ -1,11 +1,5 @@
 const u = globalThis.buyer, p = u.page;
-await p.goto('https://app.local-test.invalid/my/limits'); await p.waitForTimeout(6000);
-await p.getByRole('button',{name:'Stop now'}).click(); await p.waitForTimeout(1500);
-const more = await kit.pressable(p);
-if (/button "(Yes|Stop payments|Stop new payments|Stop all)/.test(more)) await p.getByRole('button',{name:/Yes|Stop payments|Stop new payments|Stop all/}).first().click();
-await p.waitForTimeout(3000);
-await u.snap('buyer-stopped');
-const a = (await p.locator('body').innerText()).slice(80,1300);
-await p.goto('https://app.local-test.invalid/my/get-paid/buy-HSRVBZBfFl5Xt2ZL'); await p.waitForTimeout(7000);
-await u.snap('buyer-weekly');
-return a+'\n=== weekly\n'+(await p.locator('body').innerText()).slice(80,800)+'\n---\n'+await kit.pressable(p)
+const h = p.getByRole('button',{name:'Hold to join'});
+const c = await h.boundingBox(); await p.mouse.move(c.x+c.width/2, c.y+c.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(7000);
+await u.snap('buyer-stopped-join');
+return (await p.locator('body').innerText()).slice(80,800)
