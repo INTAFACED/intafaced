@@ -504,7 +504,22 @@ export class WalletPromises implements Part {
         const now = deals.filter((d) => d.validAfter <= by).reduce((sum, d) => sum + d.units, 0n);
         return town.usdc.units(deal.who.address, block) - book.mayOwe(deal.who, block, { by, but: deals }) < now;
       });
-      book.must('3 free', short, () => `${name} was refused, and ${deal.who.key} had enough at every block since`);
+      const seen = blocks.map((block) => ({
+        block,
+        has: town.usdc.units(deal.who.address, block),
+        owes: book.mayOwe(deal.who, block, { by, but: deals }),
+      }));
+      const [least] = seen.toSorted((a, b) => Number(a.has - a.owes - (b.has - b.owes)));
+      const others = book.deals
+        .filter((d) => d.who === deal.who && !deals.includes(d))
+        .map((d) => `${d.name} ${usd(d.units)} from ${d.validAfter}`);
+      book.must(
+        '3 free',
+        short,
+        () =>
+          `${name} was refused, and ${deal.who.key} had enough at every block since: at the least ${usd(least?.has ?? 0n)} less ` +
+          `${usd(least?.owes ?? 0n)} in block ${least?.block.number} of ${blocks.length}, by ${by}. Others: ${others.join(', ')}`,
+      );
       return;
     }
     if (code === 'money.over') {

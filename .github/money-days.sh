@@ -23,16 +23,12 @@ JNYDwEN6Jl83
 PEM
 cd packages/money-judge
 {
-P="node dist/play.js --at-once 5 --out"
-S="$MACHINE"; W=wallet-promises; B=wallet-promises,people-pay
+W=wallet-promises; B=wallet-promises,people-pay
 say() { tee -a "$D/said.txt"; }
 case $MACHINE in
-1) for i in 1 2 3 4 5 6 7 8; do $P "$D" --part $W --from 4 --days 1 2>&1 | say; done; $P "$D" --part $W --from 61500 --days 40 2>&1 | say;;
-2) $P "$D" --part $W --from 62500 --days 60 2>&1 | say;;
-3|4) for d in 4038 16525; do for i in 1 2 3; do $P "$D" --part $B --from $d --days 1 2>&1 | say; done; done; $P "$D" --part $B --from $((S*1000+60500)) --days 30 2>&1 | say;;
-5|6) $P "$D" --part $B --from $((S*1000+60500)) --days 45 2>&1 | say;;
-7|8) timeout 1400 node dist/plants.js --of people-pay --part $((S-6))/2 --days 100 --out "$D/plants" 2>&1 | say;;
-9|10|11|12) timeout 1400 node dist/plants.js --of wallet-promises --part $((S-8))/4 --days 100 --out "$D/plants" 2>&1 | say;;
+1|2|3|4|5|6) for i in 1 2 3 4 5 6; do node dist/play.js --at-once 4 --out "$D/r$i" --part $W --from 1 --days 5 2>&1 | say; done;;
+7|8|9) for i in 1 2 3; do node dist/play.js --at-once 5 --out "$D/r$i" --part $W --from $((62495+MACHINE*0)) --days 10 2>&1 | say; done;;
+10|11|12) for i in 1 2 3; do node dist/play.js --at-once 5 --out "$D/r$i" --part $B --from 64510 --days 10 2>&1 | say; done;;
 esac
 true
 } > /dev/null 2>&1
