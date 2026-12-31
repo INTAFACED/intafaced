@@ -1,7 +1,7 @@
 try{
-t.readInputs=async p=>p.locator('input:visible').evaluateAll(xs=>xs.filter(x=>x.type==='text'&&x.labels?.length).map(x=>[x.labels[0].innerText.slice(0,24),x.value.slice(0,33)]));
-print('PARSED',await t.readInputs(t.p));
-t.completeBill=async amount=>{for(const [label,value] of [['Pay to','Test Apartment'],['Account or IBAN','0000000001'],['Bank code','000000000'],['Total with currency',amount],['Due date','2027-01-02'],['Reference',amount==='USD 160.00'?'RENT-POWER-734':'LIGHTS-317']]){const e=t.p.getByLabel(label,{exact:true}).first();if((await e.inputValue({timeout:2200}))!==value)await e.fill(value)}};
-await t.completeBill('USD 160.00');await t.shield('P','36-power-correct');await t.press('P','Check account with bank');await t.p.waitForTimeout(1100);print('BANK',(await t.facts('P',null))[2].slice(-730));await t.shield('P','37-power-checked');
-if(!t.cancelled&&((await t.plan('L')).includes('Cancel this bill to Test Apartment?'))){t.cancelled=Date.now();await t.press('L','Confirm cancellation');await page.waitForTimeout(2700);await t.photo('L','38-released');print('RELEASE',(await t.plan('L')).slice(0,575),await t.sums('L'))}else print('CHECK CANCEL',(await t.plan('L')).slice(0,415))
+if(t.cancelled||!(await t.plan('L')).includes('Set aside in Spending.'))throw Error('Check reservation');
+await t.press('L','Cancel bill');await page.waitForTimeout(350);if(!(await t.plan('L')).includes('Cancel this bill to Test Apartment?'))throw Error('Check landlord');
+t.cancelled=Date.now();await t.press('L','Confirm cancellation');await page.waitForTimeout(2800);await t.photo('L','38-released');print('AFTER',(await t.plan('L')).slice(0,448),await t.sums('L'));
+await t.views.P.go('/my/pay');await t.p.getByText('$951.00',{exact:true}).filter({visible:true}).first().waitFor({timeout:23000});print('PHONE',(await t.facts('P',null))[2].slice(0,147));await t.shield('P','39-all-free');
+print('SET',await page.getByText('Set aside a bill',{exact:true}).count());
 }catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
