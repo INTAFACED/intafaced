@@ -768,3 +768,7 @@ dialog.pd-sheet .pd-way .pd-row {
 .pd-sheet .pd-line > span {
   min-width: 0;
 }
+/* On the phone the room's name floats over the top: a part that is scrolled to stops below it. */
+.pd-inline details {
+  scroll-margin-top: 64px;
+}
