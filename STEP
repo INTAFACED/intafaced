@@ -1,7 +1,5 @@
-const sel = page.locator('select.tapeFrom');
-const vals = async () => { const s = await page.locator('.panel.prints').first().innerText(); return [...s.matchAll(/(\d{2},\d{3})\s+([\d.]+)\s+\d\d:\d\d:\d\d/g)].map(m=>Math.round(Number(m[1].replace(',',''))*Number(m[2]))); };
-await sel.selectOption('5000'); await page.waitForTimeout(40000);
-const a = await vals(); await t.snap('tape-5k-after');
-await page.reload(); await page.waitForTimeout(9000);
-const kept = await sel.inputValue().catch(e=>e.message.slice(0,100));
-return 'rows '+a.length+' min $'+Math.min(...a)+' max $'+Math.max(...a)+' | after reload choice='+kept;
+await page.locator('select.tapeFrom').selectOption('');
+await page.getByRole('button',{name:'Add a box'}).click();
+await page.waitForTimeout(1000);
+await t.snap('add-box');
+return await kit.pressable(page).then(s=>s.slice(0,200)) + '\n' + (await page.locator('[popover]:popover-open, [role=dialog]:visible, [role=menu]:visible').allInnerTexts()).join(' | ').replace(/\n/g,' ; ').slice(0,1500);
