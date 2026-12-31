@@ -7,15 +7,14 @@ export function billsForReview(existing: Known<readonly Bill[]>, plan: Known<Pay
   if (!('value' in existing) || !('value' in plan) || !plan.value.weekly) return existing;
   const value = [...existing.value];
   for (const bill of plan.value.bills ?? []) {
-    if (bill.stage === 'paid' || bill.stage === 'cancelled') continue;
+    // One being checked or cancelled says nothing certain about its money: it adds no payment to cover, and their own reminder stays as it is.
+    if (bill.stage === 'paid' || bill.stage === 'cancelled' || bill.stage === 'checking' || bill.stage === 'cancelling') continue;
     const dueAt = Date.parse(bill.dueAt);
     if (!Number.isFinite(dueAt)) continue;
     const locked = plan.is === 'known' && bill.stage === 'reserved';
     const same = value.findIndex(
       (b) => b.dueAt === dueAt && b.name === bill.name && cmp(b.amount, bill.amount) === 0 && !b.id.startsWith('dated:'),
     );
-    // A release or receipt check never adds a new payment to cover. Keep any separate reminder.
-    if (same === -1 && (bill.stage === 'checking' || bill.stage === 'cancelling')) continue;
     const row = {
       id: 'dated:' + bill.id,
       name: bill.name,
