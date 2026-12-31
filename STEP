@@ -1,29 +1,11 @@
 const { A } = kit.here, a = A.page;
-await a.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
-await a.waitForTimeout(4000);
-// The set on another chart: two presses.
-const eth = a.locator('[data-market="ETH-PERP"]').filter({ has: a.locator('canvas') }).first();
-await eth.getByRole('button', { name: 'Indicators and comparisons' }).click();
-await a.waitForTimeout(400);
-await a.getByRole('group', { name: 'Your sets' }).getByRole('button', { name: /^breakout/ }).click();
-await a.waitForTimeout(800);
-await A.snap('5-on-another');
-await a.keyboard.press('Escape');
-// A key of their own.
-await a.keyboard.press(',');
-await a.getByRole('button', { name: 'Trading keys' }).click();
-await a.waitForTimeout(800);
-print('keys', (await a.getByRole('dialog').innerText()).slice(0, 500));
-const change = a.getByRole('button', { name: 'Change keys' });
-if (await change.count()) await change.click();
-await a.waitForTimeout(800);
-await a.getByRole('dialog').getByRole('button', { name: /Buy at market/ }).first().click();
+await a.getByRole('dialog').getByRole('button', { name: 'B', exact: true }).click();
 await a.keyboard.press('y');
 await a.waitForTimeout(600);
 await A.snap('6-keys');
-await a.keyboard.press('Escape'); await a.keyboard.press('Escape');
+await a.keyboard.press('Escape'); await a.waitForTimeout(300); await a.keyboard.press('Escape');
 await a.waitForTimeout(500);
-await a.locator('header, nav, .summit').first().getByRole('button', { name: /^(Add|Add a box|Add box)/ }).first().click().catch((e) => print('no add', String(e).slice(0, 200)));
+print('buttons', (await a.getByRole('button').evaluateAll((all) => all.filter((b) => b.offsetParent).map((b) => (b.getAttribute('aria-label') || b.innerText).trim().slice(0, 30)))).slice(0, 30).join(' | '));
+await a.locator('.summit').getByRole('button', { name: /Add/ }).first().click();
 await a.waitForTimeout(700);
 await A.snap('7-add');
-print('buttons', (await a.getByRole('button').evaluateAll((all) => all.filter((b) => b.offsetParent).map((b) => (b.getAttribute('aria-label') || b.innerText).trim().slice(0, 30)))).filter((x) => /scan|market|add|desk/i.test(x)).join(' | '));
