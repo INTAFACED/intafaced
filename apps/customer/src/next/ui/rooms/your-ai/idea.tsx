@@ -1,7 +1,7 @@
 /** One job of their assistant: the rule in its parts, the days as a picture, what it made after costs, and what it asks for. */
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { NOT_YET } from '../../../base/known.ts';
-import { useLive } from '../../../base/use-live.ts';
+import { useLive, useNow } from '../../../base/use-live.ts';
 import { abs, neg } from '../../../base/dec.ts';
 import type { Known, Step } from '../../../plug.ts';
 import type { AssistantInbox, AssistantJob } from '../../../plug/person.ts';
@@ -199,9 +199,13 @@ export function Idea({ engine, inbox, job, lab, run, phone, idea, tests }: JobPr
   );
 }
 
+/** The Lab's lists are read once a minute, and at once by the page whose own test began. */
+const LISTS_MS = 65_000;
+const AT_ONCE_MS = 5_000;
 /**
  * A test that was begun before this page was loaded, found again in the Lab by what it tests. Nobody starts it a second time by accident, because each
- * start counts as one more try. `is`: `looking` until the Lab has said it, `lost` when it can't be read.
+ * start counts as one more try. `is`: `looking` until the Lab has said it, `lost` when it can't be read, `there` while the page that started it still
+ * waits for the Lab: only that one knows how far it is, and every other device just that it waits.
  */
 function useBegun(engine: Connector, job: AssistantJob, lab: LabPart, idea: TestIdea, draft: LabDraft | null) {
   const asked = !!job.testProgress,
@@ -225,7 +229,14 @@ function useBegun(engine: Connector, job: AssistantJob, lab: LabPart, idea: Test
     on = 'value' in goes && goes.value,
     asks = useMemo(() => (draft && !on ? { words: engine.sentence(idea), says: draft.says } : null), [draft, on, engine, idea]),
     first = useSame(lab, of ? rowsOf(rows, 'try') : [], asks),
-    read = of ? rows : ideas;
+    read = of ? rows : ideas,
+    stage = job.testProgress,
+    now = useNow(5_000),
+    [last, hear] = useState(() => ({ id: job.id, stage, on, /** This page waited for it itself. */ went: on, at: Date.now() })),
+    // What the lists said before the last news of this test says nothing about it.
+    isRead = read.is === 'known' && now - last.at >= (last.went ? AT_ONCE_MS : LISTS_MS);
+  if (last.id !== job.id || last.stage !== stage || last.on !== on)
+    hear({ id: job.id, stage, on, went: on || (last.went && last.id === job.id && last.stage === stage), at: Date.now() });
   return {
     first: first.id,
     is: !asked
@@ -236,7 +247,11 @@ function useBegun(engine: Connector, job: AssistantJob, lab: LabPart, idea: Test
           ? 'looking'
           : read.is === 'unknown' || first.is === 'unread'
             ? 'lost'
-            : 'gone',
+            : stage === 'waiting_for_lab' && !last.went
+              ? 'there'
+              : stage !== 'needs_owner' && !isRead
+                ? 'looking'
+                : 'gone',
   } as const;
 }
 function Untested({
@@ -249,13 +264,16 @@ function Untested({
 }: Pick<JobProps, 'engine' | 'inbox' | 'job' | 'lab'> & { idea: TestIdea; tests: Tests }): JSX.Element {
   const [draft, set] = useState<LabDraft | null>(null),
     [loses, warn] = useState<readonly LabLoser[]>([]),
+    [sure, ask] = useState(false),
     one = useOne(),
     asked = useRef(''),
     span = idea.days * DAY,
     { open } = daysOf(idea),
     begun = useBegun(engine, job, lab, idea, draft),
     waits = useKnown(lab.waits),
-    /** It was started before, and either goes on or nobody knows yet. */ held = begun.is !== null && begun.is !== 'gone' && !one.busy;
+    /** It was started before, and either goes on or nobody knows yet. */ held = begun.is !== null && begun.is !== 'gone' && !one.busy,
+    /** That page may be closed for good, so there is a way on from here, by a second press. */
+    there = begun.is === 'there' && !one.busy && !loses.length;
   useEffect(() => {
     if (!begun.first || one.busy === 'begin') return;
     tests.tried(begun.first);
@@ -341,12 +359,26 @@ function Untested({
               ? 'You started this test before. Looking for it in the Lab.'
               : begun.is === 'lost'
                 ? 'You started this test before, and the Lab can’t be read right now. Nothing is lost.'
-                : 'You started this test before, and the Lab has no answer from it. You can start it again.'}
+                : begun.is === 'there'
+                  ? `This test still waits for the Lab where you started it. Keep the app open there: the first past prices of ${idea.market} can take minutes. The answer comes here by itself.`
+                  : 'You started this test before, and the Lab has no answer from it. You can start it again.'}
         </p>
       ) : null}
+      {there && draft && sure ? <p className="rk-note">If it still goes on there, starting it here can count as one more try.</p> : null}
       <div className="ai-presses">
-        {draft ? (
-          <button type="button" className="press" disabled={!!one.busy || held} onClick={() => begin(draft)}>
+        {there && draft ? (
+          <>
+            <button type="button" className="press quiet" onClick={() => (ask(!sure), sure && begin(draft))}>
+              {sure ? 'Start it here now' : 'Start it here instead'}
+            </button>
+            {sure ? (
+              <button type="button" className="press quiet" onClick={() => ask(false)}>
+                Cancel
+              </button>
+            ) : null}
+          </>
+        ) : draft ? (
+          <button type="button" className="press" disabled={!!one.busy || (held && !loses.length)} onClick={() => begin(draft)}>
             {one.busy === 'begin' ? 'Starting the test' : loses.length ? 'Give that up and test' : `Test the first ${dayWords(open)}`}
           </button>
         ) : (
