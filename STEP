@@ -1,8 +1,7 @@
 globalThis.P = print;
-const f = F1.page; const n0 = signs.length;
-await cutOn(f,'protectedAccount\\.vouch(\\?|$)');
-await hold(f, f, /Hold to give/); await f.waitForTimeout(6000); let c = await card(f); print('ANA', 'card', c, await fs(F1)); await F1.snap('2');
-if (c) { await hold(f, f, /Hold to give/); await f.waitForTimeout(8000); print('ANA again', await fs(F1)); } print('lost', await cutOff(f), signs.slice(n0)); await F1.snap('3'); print(await btns(f).then(x=>x.slice(-200)));
-const g = F2.page; const w = g.waitForRequest((r)=>/protectedAccount\.vouch(\?|$)/.test(r.url()), { timeout: 40000 }).catch(()=>null);
-await hold(g, g, /Hold to give/); await g.waitForTimeout(3000); if (await card(g)) { print('BEN had the card'); hold(g, g, /Hold to give/).catch(()=>{}); } const got = await w; await g.goto('about:blank').catch(()=>{}); await g.waitForTimeout(2500); await g.keyboard.up('Enter').catch(()=>{}); await g.goto(link); await g.waitForTimeout(7000); print('BEN page gone while signing', !!got, await fs(F2), signs.slice(n0)); await F2.snap('1');
-await N.page.waitForTimeout(3000); print('NEW PHONE', await say(N.page, 500)); await N.snap('3-signed');
+const r = N.page; const n0 = signs.length; const names = []; r.on('request', (q) => { if (q.method()==='POST' && /protectedAccount|embeddedWallet|turnkey/.test(q.url())) names.push(new URL(q.url()).pathname.split('/').pop()); });
+await k(r).getByRole('button',{name:'Hand it in'}).last().click(); await r.waitForTimeout(8000);
+print('LOOK', await say(r, 1500)); await N.snap('4-hand-in');
+await cutOn(r,'embeddedWallet\\.send', 1); await hold(r, k(r), /Hold to hand it in/); await r.waitForTimeout(5000); const c = await card(r); print('card', c, await say(r,500));
+if (c) { const b = k(r).getByRole('button',{name:'Hand it in'}); if (await b.count()) { await b.last().click(); await r.waitForTimeout(8000); } await hold(r, k(r), /Hold to hand it in/); }
+await r.waitForTimeout(18000); globalThis.t0 = Date.now(); print('lost', await cutOff(r), 'asked', names, signs.slice(n0)); print('AFTER', await say(r, 900)); await N.snap('5-waiting');
