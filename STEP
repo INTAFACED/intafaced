@@ -1,7 +1,2 @@
 globalThis.P = print;
-const h = HEIR.page, n0 = signs.length; const f = h.locator('.k-set input[aria-label^="A friend"]').last();
-for (const a of [F1.address, F2.address, '0x'+'4b'.repeat(20)]) { await f.fill(a); await h.locator('.k-set').getByRole('button',{name:'Add'}).first().click(); await h.waitForTimeout(1500); }
-await h.getByRole('button',{name:'Look at it once more'}).last().click(); await h.waitForTimeout(8000); print('LOOK', (await fs(HEIR,4000)).slice(-1300)); print((await h.locator('.k-set button').allInnerTexts())); await HEIR.snap('8-take-look');
-const w = h.waitForRequest((q)=>/embeddedWallet\.send/.test(q.url()), { timeout: 40000 }).catch(()=>null); hold(h, h, /^Hold/).catch(()=>{}); const got = await w; await h.goto('about:blank').catch(()=>{}); await h.waitForTimeout(3000); await h.keyboard.up('Enter').catch(()=>{});
-await mine(h); print('page gone while taking', !!got, '|', await say(h, 900)); await HEIR.snap('9-mine'); print('signs', signs.slice(n0));
-print('THIEF', await thief(keys.get(O.address.toLowerCase()), '0x'+'bad0'.repeat(10), 0.01)); await mine(N.page); print('OWNER AFTER', await say(N.page, 700)); await N.snap('12-gone');
+const r = N.page; await r.goto(U+'/uc/account'); await r.waitForTimeout(8000); print((await r.locator('body').innerText()).slice(0,900).replace(/\n+/g,' / ')); await r.goto(U+'/uc/account?kept=protect'); await r.waitForTimeout(7000); print('PAGE', await say(r, 500)); await r.goto(U+'/uc/account?kept=kept+money'); await r.waitForTimeout(7000); print('MONEY', await say(r, 500));
