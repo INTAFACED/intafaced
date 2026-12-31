@@ -192,3 +192,33 @@ export const fillSchema = z.object({
   move: moveSchema.nullable(),
 });
 export type Fill = z.infer<typeof fillSchema>;
+
+/** A day by the clock of UTC. */
+export const dayOnlySchema = z.iso.date();
+/** Wallet and savings at one block, both as the network itself says them. */
+export const dayPointSchema = z.object({
+  block: z.string().regex(/^\d+$/),
+  at: instantSchema,
+  /** The dollars that lie in the wallet itself, promised or not. */
+  wallet: sumSchema,
+  worth: sumSchema,
+  /** These three count from the beginning up to this block. */
+  putIn: sumSchema,
+  takenOut: sumSchema,
+  earned: gainSchema.nullable(),
+});
+export type DayPoint = z.infer<typeof dayPointSchema>;
+/**
+ * What a statement of one day begins and ends with. Null: nobody can say, and it is never nothing. Without savings they are zero, and the wallet is
+ * read all the same.
+ */
+export const daySchema = z.object({
+  day: dayOnlySchema,
+  /** At the last block before the day began, which is where the day before ends. A network that began later is read at its first block. */
+  opens: dayPointSchema.nullable(),
+  /** At the last block of the day, and of today at the newest one we have read. What moved after `at` isn't in it yet. */
+  closes: dayPointSchema.nullable(),
+  /** What savings earned between the two. Below zero after a loss. */
+  earned: gainSchema.nullable(),
+});
+export type SavingsDay = z.infer<typeof daySchema>;

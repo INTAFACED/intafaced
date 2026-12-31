@@ -25,6 +25,7 @@ const NAMES: Record<Paid['kind'], string> = {
   membership: 'A membership',
   refund: 'Money you give back',
   saving: 'Into your savings',
+  signed: 'Signed by your wallet',
 };
 export const nameOf = (one: Paid): string => one.title || NAMES[one.kind];
 
@@ -74,7 +75,9 @@ function Used({ ward }: { ward: Ward }): JSX.Element {
     return (
       <div className="lm-now">
         <Sum>No limit</Sum>
-        <p className="rk-note">{sign(ward.wentOut) > 0 ? `${cash(ward.wentOut)} went in the last 24 hours.` : 'Set one below.'}</p>
+        <p className="rk-note">
+          {sign(ward.wentOut) > 0 ? `${cash(ward.wentOut)} went or can still go within 24 hours.` : 'Set one below.'}
+        </p>
       </div>
     );
   const part = Math.min(1, toPixel(ward.wentOut) / toPixel(ward.day));
@@ -87,7 +90,7 @@ function Used({ ward }: { ward: Ward }): JSX.Element {
       </div>
       <p className="rk-note">
         {sign(ward.wentOut) > 0
-          ? `${cash(ward.wentOut)} of your ${brief(ward.day)} a day is used.`
+          ? `${cash(ward.wentOut)} of your ${brief(ward.day)} a day is used or promised.`
           : `Up to ${brief(ward.day)} in any 24 hours. Nothing has gone yet.`}
         {first
           ? ` ${cmp(first.amount, ward.wentOut) === 0 ? 'It is free again' : `${cash(first.amount)} more can go`} ${sameDay(first.from, now) ? 'at ' : ''}${said(first.from, now)}.`
@@ -181,7 +184,13 @@ function Another({ ward, engine }: { ward: Ward; engine: LimitsPart }): JSX.Elem
 }
 
 const WHERE = (one: Paid, now: Time): string =>
-  one.state === 'later' && one.from !== null ? `Can’t go before ${said(one.from, now)}` : 'On its way';
+  one.state === 'later' && one.from !== null
+    ? `Can’t go before ${said(one.from, now)}`
+    : one.until !== undefined
+      ? `Can go until ${said(one.until, now)}`
+      : 'On its way';
+/** The name of a payment is who gets it, unless it has one of its own. */
+const besideOf = (one: Paid): boolean => one.payee !== null && (one.title !== '' || one.kind === 'signed');
 export function Open({ engine, head }: LimitsNow): JSX.Element {
   const now = useLive(engine.open),
     at = Date.now();
@@ -193,12 +202,12 @@ export function Open({ engine, head }: LimitsNow): JSX.Element {
           <ul className="lm-open">
             {now.value.map((one) => (
               <li key={one.id}>
-                <Letter of={one.payee ?? nameOf(one)} />
+                <Letter of={one.kind === 'signed' ? nameOf(one) : (one.payee ?? nameOf(one))} />
                 <span>
                   <b>{nameOf(one)}</b>
                   <small>
-                    {one.payee && one.title ? `${one.payee}, ` : ''}
-                    {one.payee && one.title ? WHERE(one, at).replace(/^C/, 'c').replace(/^O/, 'o') : WHERE(one, at)}
+                    {besideOf(one) ? `${one.payee}, ` : ''}
+                    {besideOf(one) ? WHERE(one, at).replace(/^C/, 'c').replace(/^O/, 'o') : WHERE(one, at)}
                   </small>
                 </span>
                 <em>{cash(one.amount)}</em>

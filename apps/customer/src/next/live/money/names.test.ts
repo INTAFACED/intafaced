@@ -3,6 +3,7 @@ import { ADDRESS_WATCHES_NAMESPACE, type AddressWatchesValue } from '@intafaced/
 import type { Answer, Store } from '../store';
 import { ago, hash, iso, month, none, NOW, passed } from './month.testkit';
 import { YOUR_LINK } from '../../base/pay-link-names';
+import { soldIn } from '../rooms/get-paid/moved';
 import { betweenIn, movedOf, namedIn, type Left } from './moved';
 import { movesOf, peopleOf } from './moves';
 import { createNames, type NamesRecord } from './names';
@@ -116,9 +117,10 @@ describe('what a person calls somebody', () => {
         { [hash('a')]: '@bee', [hash('c')]: YOUR_LINK },
       );
     expect(moved.map((one) => `${one.words}|${one.more}`).sort()).toEqual([
-      'USDC received from your link|From your link',
-      'USDC sent to @bee|To @bee',
-      'USDC sent to your link|To your link',
+      // Catches: "Sent to @bee" with "To @bee" beside it once more.
+      'USDC received from your link|null',
+      'USDC sent to @bee|null',
+      'USDC sent to your link|null',
       `USDC sent|To ${ANNA.slice(0, 6)}…${ANNA.slice(-4)}`,
     ]);
     expect(movesOf(moved, NOW).find((one) => one.kind === 'receive')).toMatchObject({ from: { where: 'outside', name: YOUR_LINK } });
@@ -133,5 +135,35 @@ describe('what a person calls somebody', () => {
     );
     expect(later.map((one) => one.words).sort()).toEqual(['USDC received from a link', 'USDC sent to your link']);
     expect(peopleOf(later)).toEqual([]);
+  });
+
+  // Catches: buyer and seller who read an address where the other reads what was bought, and a name nobody said that hides the address.
+  it('says what was sold and bought by a link, and with whom', () => {
+    const moved = betweenIn(
+      movedOf({
+        ...none,
+        passed: [
+          passed('in', 'USDC', '5', 4, hash('a'), { with: BEN }),
+          passed('out', 'USDC', '2', 3, hash('b'), { with: BEN }),
+          passed('out', 'USDC', '9', 2, hash('c'), { with: ANNA }),
+          passed('in', 'USDC', '1', 1, hash('d'), { with: ANNA }),
+        ],
+      }),
+      soldIn([
+        { hash: hash('a').toUpperCase().replace('0X', '0x'), did: 'sold', who: '@sam', for: 'Field guide' },
+        { hash: hash('b'), did: 'gave_back', who: '@sam', for: 'Field guide' },
+        { hash: hash('c'), did: 'bought', who: null, for: 'Trading group' },
+        { hash: hash('d'), did: 'got_back', who: '@maya', for: 'Trading group' },
+        { hash: hash('d'), did: 'sold', who: '@maya', for: 'One hour' },
+      ]),
+    );
+    const of = `${ANNA.slice(0, 6)}…${ANNA.slice(-4)}`;
+    expect(moved.map((one) => `${one.words}|${one.more}`).sort()).toEqual([
+      'Gave back for Field guide|To @sam',
+      'Got paid for Field guide|From @sam',
+      `Paid for Trading group|To ${of}`,
+      `USDC received|From ${of}`,
+    ]);
+    expect(movesOf(moved, NOW).filter((one) => one.kind === 'receive')).toHaveLength(2);
   });
 });

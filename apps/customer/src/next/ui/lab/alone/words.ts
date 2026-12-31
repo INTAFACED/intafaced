@@ -557,7 +557,9 @@ export function besideWords(
     diff = cmp(round(mine, 2, 'half-up'), round(its, 2, 'half-up'));
   if (n >= SOON && cmp(all, lane.low) < 0)
     return { tone: 'down', words: `Much worse than its test: ${pace}. Its test would have a stretch that bad once in 20 times at most.` };
-  if (n < ENOUGH) return { tone: '', words: `After ${countOf(n, 'trade')}: ${pace}.` };
+  // The headline over it begins with that doubt only where it made something (`madeOf`).
+  if (n < ENOUGH)
+    return { tone: '', words: `After ${countOf(n, 'trade')}: ${pace}.${sign(all) < 0 ? ' That is too few to judge it by.' : ''}` };
   if (diff === 0) return { tone: '', words: `As good as its test: ${pct(mine, 2)} a trade.` };
   return diff > 0 ? { tone: 'up', words: `Ahead of its test: ${pace}.` } : { tone: 'down', words: `Behind its test: ${pace}.` };
 }
@@ -688,6 +690,19 @@ export interface Kind {
 }
 /** Stopped while an order of it was under way. Until that order has an answer it may still open something. */
 const LEAVING = 'stopped, and its last order has no answer yet';
+/** Taken back before it traded, and what they had signed for it came all the same or still can. Null: nothing like that. `run` is over and holds nothing. */
+export function leftOf(run: Pick<AloneRun, 'left' | 'worth' | 'unread'>): string | null {
+  const { left, worth, unread } = run;
+  if (!left) return null;
+  if (left.arrives) return 'taken back, and what you signed for it has no answer yet';
+  const lies = worth === null ? null : round(worth, 2, 'floor'),
+    has = [
+      lies !== null && sign(lies) > 0 ? `${exact(lies, false)} waits in its account` : '',
+      lies === null && unread ? 'what waits in its account can’t be read' : '',
+      left.permission ? 'the exchange still lists its permission' : left.permission === null ? 'its permission can’t be read' : '',
+    ].filter(Boolean);
+  return ['never traded', ...has].join(', and ');
+}
 /** What acts, by its kind: "2 repeated buys". Ideas have names, so each of them has a line of its own (`namedOf`). */
 export const kindsOf = (now: AloneNow): readonly Kind[] =>
   (Object.keys(KIND) as AloneActs['kind'][]).flatMap((kind) => {
@@ -722,15 +737,17 @@ const waits = (runs: readonly AloneRun[], one: AloneActs): boolean =>
 /** Trades that outlived their idea because somebody kept them. They open nothing, so everything is off, and still they can win or lose. */
 export const keptOf = (runs: readonly AloneRun[]): readonly { id: string; name: string; state: string }[] =>
   runs.flatMap((run) =>
-    run.state === 'over' && !run.closing && run.holds?.length
-      ? [
-          {
-            id: run.id,
-            name: run.name,
-            state: `opens nothing any more, and ${run.needsThem ? 'only your wallet can close' : 'you kept'} ${holdingOf(run.holds)}`,
-          },
-        ]
-      : [],
+    run.state === 'over' && run.left && !run.left.arrives
+      ? [{ id: run.id, name: run.name, state: leftOf(run)! }]
+      : run.state === 'over' && !run.closing && run.holds?.length
+        ? [
+            {
+              id: run.id,
+              name: run.name,
+              state: `opens nothing any more, and ${run.needsThem ? 'only your wallet can close' : 'you kept'} ${holdingOf(run.holds)}`,
+            },
+          ]
+        : [],
   );
 /** Ideas by their names, with what each still does. What is on its way out is said as that. */
 export const namedOf = (now: AloneNow, runs: readonly AloneRun[]): readonly { id: string; name: string; state: string }[] =>
@@ -746,7 +763,7 @@ export const namedOf = (now: AloneNow, runs: readonly AloneRun[]): readonly { id
           one.state === 'closing'
             ? `opens nothing any more${has ? `, and is closing ${has}` : ', and closes what it holds'}`
             : one.state === 'leaving'
-              ? LEAVING
+              ? ((run && leftOf(run)) ?? LEAVING)
               : one.state === 'needs'
                 ? `opens nothing any more, and still holds ${has || 'its trade'}`
                 : one.state === 'unsure'
@@ -772,7 +789,10 @@ export function headOf(now: AloneNow, runs: readonly AloneRun[] = []): string {
   if (left.length && !now.unread.length)
     return left.length === 1 ? 'One idea waits for your wallet.' : `${left.length} ideas wait for your wallet.`;
   if (now.unread.length || !now.acts.length) return 'Not everything can be checked right now.';
-  return now.acts.some((one) => one.state === 'leaving') ? 'Stopped, and one order is still under way.' : 'Stopped, and still closing.';
+  const leaving = now.acts.filter((one) => one.state === 'leaving');
+  if (leaving.length && leaving.every((one) => runs.find((r) => r.id === one.id)?.left))
+    return 'Stopped, and something you signed is still under way.';
+  return leaving.length ? 'Stopped, and one order is still under way.' : 'Stopped, and still closing.';
 }
 /** A press of ours can still end something of it. */
 const isOurs = (one: AloneActs): boolean => one.wallet === null && one.state !== 'closing' && one.state !== 'needs';
@@ -791,6 +811,11 @@ export function onlyLeaving(now: AloneNow, runs: readonly AloneRun[]): { readonl
   if (!left.length || now.unread.length || left.some((one) => one.state !== 'leaving')) return null;
   const ideas = left.map((one) => (one.kind === 'strategy' ? runs.find((r) => r.id === one.id) : undefined)),
     all = (closing: boolean): boolean => ideas.every((one) => one?.closing === closing);
+  if (ideas.every((one) => one?.left))
+    return {
+      says: 'You had signed for it before it was taken back, so it may still arrive. It trades nothing, and this page names it until that is settled.',
+      closes: false,
+    };
   return {
     says: all(true)
       ? 'That order left before it was stopped. Whatever it still opens is closed at once.'

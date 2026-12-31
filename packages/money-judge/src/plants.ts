@@ -279,7 +279,7 @@ const WALLET_PROMISES: readonly Plant[] = [
     name: 'a day ahead is not looked at',
     in: 'money-contract',
     file: 'rules.js',
-    from: 'usedAround(all, at) > day',
+    from: 'usedAround(all, at, last) > day',
     by: 'usedBy(all, at) > day',
   },
   {

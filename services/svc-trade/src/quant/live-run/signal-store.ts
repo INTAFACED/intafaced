@@ -345,6 +345,12 @@ export class SignalStore {
     return Boolean(one);
   }
 
+  /** Those runs of a person that got as far as their terms. One whose start ended before that has asked nobody for a signature. */
+  async begun(userId: string): Promise<ReadonlySet<string>> {
+    const rows = await this.sql<{ run_id: string }[]>`SELECT run_id::text FROM trade.quant_signal_runs WHERE user_id = ${userId}`;
+    return new Set(rows.map((one) => one.run_id));
+  }
+
   async terms({ userId, runId }: RunKey): Promise<SignalTerms | null> {
     const rows = TermsRow.array().parse(
       await this.sql`

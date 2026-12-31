@@ -43,3 +43,10 @@ export function useFrozen(plug: Plug): boolean {
     is = usePart(stands && plug.person ? plug.person.standing : NOT_YET, (s) => s.is === 'frozen');
   return 'value' in is && is.value;
 }
+
+/** The same for the first figure of a room about paying, which waits for it: null until somebody has said, since a freeze makes that figure nothing. */
+export function useFreeze(plug: Plug): boolean | null {
+  const person = plug.person,
+    is = usePart(person?.standing ?? NOT_YET, (s) => s.is === 'frozen');
+  return person && is.is === 'loading' ? null : 'value' in is && is.value;
+}

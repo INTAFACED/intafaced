@@ -1,9 +1,21 @@
-/** The limit for 24 hours, where it lets less go than somebody has. It is said beside "You can spend", in the same words everywhere. */
-import { isZero } from './dec.ts';
-import type { Dec } from '../plug.ts';
+/** The limit for 24 hours, where it lets less go than somebody has. The figure is then what can go now, and this stands under it. */
+import { cmp, isZero, sub } from './dec.ts';
+import { moment } from './moment.ts';
+import type { Dec, Time } from '../plug.ts';
 
-/** `shown`: that amount as the screen writes it. */
-export const limitSays = (today: Dec, shown: string): string =>
-  isZero(today)
-    ? 'None of it can be paid right now: your limit for 24 hours is used up.'
-    : `${shown} of it can be paid now. Your limit for 24 hours keeps the rest.`;
+export interface Limited {
+  /** What there is, and what of it can go now. */
+  readonly all: Dec;
+  readonly now: Dec;
+  /** When more of it can go, and how much more. Null: nobody can say. */
+  readonly more: { readonly from: Time; readonly amount: Dec } | null;
+}
+/** `shown`: an amount as the screen writes it. */
+export function limitSays({ all, now, more }: Limited, shown: (amount: Dec) => string, at = Date.now()): string {
+  const isUsed = isZero(now),
+    from = more && moment(more.from, at),
+    begins = `${shown(all)} is there in all. Your limit for 24 hours ${isUsed ? 'is used up' : 'keeps the rest'}`;
+  if (more === null) return `${begins}${isUsed ? '' : ' for now'}.`;
+  if (cmp(more.amount, sub(all, now)) < 0) return `${begins}. ${shown(more.amount)}${isUsed ? '' : ' more'} can go from ${from}.`;
+  return isUsed ? `${begins}. All of it can go from ${from}.` : `${begins} until ${from}.`;
+}

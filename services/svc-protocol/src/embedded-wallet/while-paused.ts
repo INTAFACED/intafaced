@@ -2,6 +2,7 @@ import type { Pause, PauseReader, SignInReader } from '@intafaced/feature-kit';
 import { z } from 'zod';
 import type { Held } from '../keeper/while-frozen.js';
 import type { NotWith } from '../keeper/which-wallet.js';
+import { closesOrTakesBack } from './closes-a-trade.js';
 import type { Stopped } from './what-leaves.js';
 
 export interface Transaction {
@@ -25,7 +26,8 @@ export type Act =
       readonly domain: Readonly<Record<string, unknown>>;
       readonly message: Readonly<Record<string, unknown>>;
     }
-  | { readonly is: 'message' }
+  /** A sentence. How many bytes it has, as they are signed. */
+  | { readonly is: 'message'; readonly bytes: number }
   | { readonly is: 'key' };
 /** What somebody who is signed in was given instead of a passkey: when, and in which session. */
 export interface Ticket {
@@ -114,6 +116,8 @@ export function whilePaused(deps: {
   readonly isLent?: boolean;
   /** The contract for protected accounts on that network. It has a rule of its own for what goes there. */
   readonly keeperOn: (chainId: number) => string | undefined;
+  /** Whether a call to that contract takes nothing out and loosens nothing. */
+  readonly tightens: (call: { readonly chainId: number; readonly data: string }) => Promise<boolean>;
   readonly keptBack: (userId: string, call: { chainId: number; from: string; data: string }) => Promise<Held | NotWith | null>;
   /** What its person has said about payments, and their limit for a day. Asked last, because the answer counts it. What pays nobody it tells at once. */
   readonly pays: (userId: string, act: Act) => Promise<Stopped | null>;
@@ -131,10 +135,13 @@ export function whilePaused(deps: {
       if (known !== null && known.changedAt !== null && ticket.at <= known.changedAt) return 'old ticket';
       if (signIn !== 'unanswered' && (!signIn?.isOpen || signIn.userId !== userId)) return 'signed out';
     }
+    // A stop waits for nobody. Everything else there does, as long as nobody can say whether whoever was given this ticket is still signed in with it.
+    const isOpen = ticket === null || (known !== null && signIn !== 'unanswered');
+    if (act.is === 'transaction' && toKeeper(act) && !isOpen && !(await deps.tightens(act).catch(() => false))) return 'unanswered';
     if (act.is === 'transaction' && toKeeper(act)) return (await deps.keptBack(userId, act)) ?? deps.pays(userId, act);
     if (takesBack(act) || (deps.isLent === true && paysLoanBack(act))) return null;
     if (known === null || signIn === 'unanswered') return 'unanswered';
-    if (known.now) return 'frozen';
+    if (known.now) return closesOrTakesBack(act, (deps.now ?? Date.now)()) ? null : 'frozen';
     const isFresh = signIn !== null && (deps.now ?? Date.now)() - Date.parse(signIn.since) <= FRESH_MS;
     return act.is === 'key' && !isFresh ? 'sign in again' : deps.pays(userId, act);
   };

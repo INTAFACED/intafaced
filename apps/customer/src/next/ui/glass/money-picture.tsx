@@ -395,7 +395,9 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
               {frozen
                 ? 'Your account is frozen.'
                 : Number(p.value)
-                  ? 'All of it can trade or leave at once.'
+                  ? may?.label === 'Can move now'
+                    ? 'All of it can trade or move to your wallet at once.'
+                    : 'All of it can trade or leave at once.'
                   : 'Money here can trade at once.'}
             </p>
             <nav className="do" aria-label="Your trading account">

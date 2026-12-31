@@ -80,6 +80,15 @@ describe.each([
     await notes.forget(mine, word(1));
     expect(await notes.from(mine, 0)).toEqual([]);
   });
+  // Catches: a payment that one of two devices handed in, forgotten because the other one was turned away, and then paid once more under the next number.
+  it('forgets none that came more than once', async () => {
+    const notes = make();
+    await notes.note(mine, one(1, 0, 500), none);
+    await notes.note(mine, one(1, 0, 500), none);
+    await notes.forget(mine, word(1));
+    expect(await notes.from(mine, 0)).toHaveLength(1);
+    expect(await notes.note(mine, one(2, 1, 500), none)).toBe('twin');
+  });
 });
 
 // Catches: two devices at the same moment, each of which is told that nothing like it is out.

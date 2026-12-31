@@ -271,7 +271,7 @@ export const purchaseSchema = z.object({
    * - `door`: signed, and charged once they are in.
    * - `going`: the money is on its way.
    * - `on`: paid, or free for now.
-   * - `short`: this month isn't paid yet, and they are still in until `outAt`.
+   * - `short`: this month isn't paid yet, and they are still in until `outAt`. With `asks: 'cheaper'` it only waits for the lower price to be signed.
    * - `paused`: signed, and kept back though the money is there: their account is frozen, or something can't be asked right now. They are still in.
    * - `ends`: they said stop. They stay until `paidUntil`.
    * - `over`: nothing goes any more.
@@ -285,6 +285,8 @@ export const purchaseSchema = z.object({
   asks: z.enum(['cheaper', 'again', 'stop']).nullable(),
   /** What their own trading has earned the leader and takes off their next month. */
   off: sumSchema,
+  /** So many days are free before its first payment. They are given once, so it can be none where the page still says some. */
+  freeDays: z.number().int().min(0).optional(),
   /** Nothing is signed any more, because their wallet couldn't promise it: what to tell them. They can sign again. */
   refused: z.string().nullable().optional(),
   seat: seatSchema.nullable(),
@@ -429,6 +431,19 @@ export type Came = z.infer<typeof cameSchema>;
 /** One sale, or anything else that is sold by a link, with every payment of it, however long ago. */
 export const saleSchema = z.object({ offer: offerSchema, came: z.array(cameSchema) });
 export type Sale = z.infer<typeof saleSchema>;
+
+/**
+ * What a transaction of theirs was, so that a list of what moved in their wallet says a name and not only an address. `did`: `sold` and `bought` are the
+ * payment, `gave_back` and `got_back` what went back of one, each as whoever asks sees it.
+ */
+export const movedSchema = z.object({
+  hash: z.string(),
+  did: z.enum(['sold', 'bought', 'gave_back', 'got_back']),
+  /** Who stands at the other end. Null: nobody has said a name. */
+  who: z.string().nullable(),
+  for: z.string(),
+});
+export type MovedFor = z.infer<typeof movedSchema>;
 
 /** What a card counts in: whole cents. */
 const centsSchema = z.string().regex(/^(0|[1-9]\d{0,11})(\.\d{1,2})?$/, 'not whole cents');

@@ -34,6 +34,8 @@ export default {
     'apps/customer/src/next/live/you/you.test.ts',
     'apps/customer/src/next/ui/you/left.test.ts',
     'services/svc-identity/src/auth/self-freeze.pg.test.ts',
+    'services/svc-protocol/src/embedded-wallet/while-paused.test.ts',
+    'services/svc-trade/src/venue/close-while-frozen.test.ts',
     'apps/customer/tests/real-app/next-frozen.pw.mjs',
   ],
 } satisfies Feature;

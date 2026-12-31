@@ -3,7 +3,9 @@ import { defineProcedure, type Refusals } from './procedure.js';
 
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' } as const;
-const WRITE = { caller: 'scope', scope: 'trade:write', check: 'venueTradeClear' } as const;
+/** Only the person loosens their own limit. A program's key may make it stricter where a call says so. */
+const WRITE = { caller: 'scope', scope: 'trade:write', keys: 'never', check: 'venueTradeClear' } as const;
+const TIGHTEN = { ...WRITE, keys: 'only_tighter' } as const;
 
 const owner = z.string().max(64);
 
@@ -60,7 +62,7 @@ export const TRADE_LIMIT_SET = defineProcedure({
   name: 'trade.tradeLimit.set',
   kind: 'mutation',
   path: 'tradeLimit.set',
-  access: WRITE,
+  access: TIGHTEN,
   refusals: refuse({ ...COMMON, 'trade.trade_limit_field_invalid': 'BAD_REQUEST' }),
   input: z.object({ owner, perHour: z.number().nullable(), perDay: z.number().nullable(), mode: z.enum(TRADE_LIMIT_MODES).optional() }),
   output: tradeLimitViewSchema,

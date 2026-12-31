@@ -212,7 +212,13 @@ export function judge(c: Case): Verdict {
     const due = payments.find((p) => send.has(p.id));
     if (!member) return paid.length > 0 ? 'on' : due === undefined ? 'over' : due.paused ? 'paused' : 'going';
     if (paidUntil !== null && paidUntil > at) return c.stopAsked || over ? 'ends' : 'on';
-    if (promise && mayBeIn) return held.has(promise.id) ? 'door' : promise.paused ? 'paused' : 'going';
+    if (promise && mayBeIn) {
+      const why = held.get(promise.id);
+      // They signed more than it costs now, so nothing goes until they have signed the lower price, wherever they stand.
+      if (why === 'price') return 'short';
+      if (why !== undefined) return why === 'door' && c.seat === 'in' ? 'paused' : 'door';
+      return promise.paused ? 'paused' : 'going';
+    }
     // Between two months the next one is on its way. What we keep back ourselves, or what a freeze keeps back, is never called a wallet that is short.
     if (mayBeIn) {
       if (due) return due.paused ? 'paused' : due.shortSince === null ? 'going' : 'short';

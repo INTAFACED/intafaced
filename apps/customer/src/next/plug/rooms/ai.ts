@@ -12,6 +12,8 @@ export interface Invitation {
 export interface Pairing {
   /** The six words the person compares with what their assistant shows, for this invitation and this whole key. */
   matching(invite: string, pairing: string): string;
+  /** Whether a program without a browser gets through to us. `shut`: a sign-in of its own stands in front of this address. `unread`: nobody could say. */
+  way(): Promise<'open' | 'shut' | 'unread'>;
   /** Opens an invitation for one assistant. Null: it couldn't be opened. */
   begin(inbox: Pick<AssistantInbox, 'decide'>): Promise<Invitation | null>;
 }
