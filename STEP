@@ -16,12 +16,14 @@ const crash = async (A, w) => {
 };
 const small = (p) => p.evaluate(() => { let out = []; for (const [k, v] of Object.entries(localStorage)) if (k.endsWith('desk:boxes')) { const s = JSON.parse(v).all.find((x) => x.id === 'open'); const x = s?.at?.laptop; if (x) out.push(['chart2', 'chart3'].map((i) => `${i}=${x.boxes[i]?.market ?? '-'}`).join(' ')); } return out.join(' ; ') || 'nothing kept'; });
 const pos = async (p) => ((await desk(p)).match(/(ETH|ZEC) 15m box@947,\d+/g) ?? []).join(' ');
-for (const n of [1, 2]) {
-  await leaveViewer(); let A = await openA();
-  print(n, 'before:', await pos(A), '| kept', await small(A));
-  let w = await popOut(A, 'ETH 15m box');
-  print(n, 'while out:', await pos(A), '| kept', await small(A), '| window says', (await w.locator('body').innerText()).replace(/\n/g, ' ').slice(0, 12));
-  await w.close({ runBeforeUnload: true }); await sleep(3000);
-  print(n, 'closed:', await pos(A), '| kept', await small(A));
-  await A.close(); await view(`p${n}-after`); print(n, 'loaded again:', await pos(page), '| kept', await small(page));
-}
+await leaveViewer(); let A = await openA();
+let w = await popOut(A, 'ETH 15m box');
+await w.getByRole('button', { name: 'All intervals' }).click(); await sleep(800);
+print('menu:', await w.evaluate(() => [...document.querySelectorAll('[role^=menuitem],[role=option]')].map((e) => e.innerText.replace(/\n/g, ' ')).join(' | ').slice(0, 300)));
+await w.getByRole('menuitemradio', { name: /^4 ?h/i }).or(w.getByRole('menuitem', { name: /^4 ?h/i })).or(w.getByRole('option', { name: /^4 ?h/i })).first().click();
+await sleep(1500); print('window now:', (await w.locator('body').innerText()).replace(/\n/g, ' ').slice(0, 30));
+await w.getByRole('button', { name: /, change market or group/ }).click(); await sleep(800);
+await w.keyboard.type('SOL'); await sleep(800); await w.keyboard.press('Enter'); await sleep(1500);
+print('window now:', (await w.locator('body').innerText()).replace(/\n/g, ' ').slice(0, 30));
+await crash(A, w);
+await view('c3-changed-chart-back');
