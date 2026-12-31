@@ -147,7 +147,7 @@ export class Store {
     return this.main;
   }
   /** On somebody else's account: what was picked for a small chart since, by desk and box. It never reaches the person's own layouts. */
-  private lent: Map<string, Map<Id, MarketId>> | null = null;
+  lent: Map<string, Map<Id, MarketId>> | null = null;
   readonly kinds: Kinds;
   kept: Kept | null;
   private topOf: () => readonly MarketId[];
@@ -296,7 +296,7 @@ export class Store {
       });
     return { tree: id ? show(desk.tree, id) : desk.tree, boxes };
   }
-  private picks(desk: string): Map<Id, MarketId> {
+  picks(desk: string): Map<Id, MarketId> {
     const all = this.lent ?? new Map<string, Map<Id, MarketId>>(),
       one = all.get(desk) ?? new Map<Id, MarketId>();
     all.set(desk, one);
@@ -396,16 +396,6 @@ export class Store {
   }
   get rect(): Rect {
     return { x: 0, y: 0, ...this.now.area };
-  }
-  /** A desk that was said: one place for it, so that trying ten of them leaves no ten behind. */
-  said(name: string, said: Desk): void {
-    // Whoever says a market chose it.
-    const boxes = Object.entries(said.boxes).map(([id, b]) => [id, b.link === 0 && b.market ? { ...b, hand: true as const } : b] as const),
-      desk: Desk = { ...said, boxes: Object.fromEntries(boxes) };
-    if (this.lent) for (const [id, b] of Object.entries(desk.boxes)) if (b.link === 0 && b.market) this.picks('said').set(id, b.market);
-    const { desks, width } = this.now,
-      old = desks.all.filter((s) => s.id !== 'said');
-    this.commit({ ...desks, on: 'said', all: [...old, { id: 'said', name, made: null, at: { [width]: desk } }] }, name, { say: true });
   }
   /** One temporary copy, with the same ticket, tabs and groups. Only a deliberate Save as keeps it. */
   research(name: string, targets: readonly { panel: Id; id: MarketId; chart: object }[]): void {
@@ -525,7 +515,7 @@ export class Store {
     if (back.charts) back.charts.left = this.charted().left;
   }
   /** What the small charts show now. */
-  private charted(): { -readonly [K in keyof ChartsWere]: ChartsWere[K] } {
+  charted(): { -readonly [K in keyof ChartsWere]: ChartsWere[K] } {
     const { desk, desks } = this.now,
       all = asKept(desk).boxes;
     return {
@@ -747,28 +737,6 @@ export class Store {
     return groups(tree)
       .map((g) => g.on)
       .filter((id) => boxes[id]?.kind === 'chart' && boxes[id].link === 0);
-  }
-  /** These markets on the charts beside the main one, from the first. Every other chart goes on showing what it shows. One step to undo. */
-  showBeside(to: readonly MarketId[], why: string): void {
-    const { desks, desk, width, setUp } = this.now,
-      next = new Map(this.beside().flatMap((id, i) => (to[i] ? [[id, to[i]] as const] : [])));
-    if (!next.size) return;
-    const charts = this.charted(),
-      picks = this.lent ? this.picks(setUp.id) : null;
-    const boxes = Object.fromEntries(
-      Object.entries(desk.boxes).map(([id, b]) => {
-        const market = next.get(id) ?? b.market;
-        if (b.kind !== 'chart' || b.link !== 0 || !market) return [id, b];
-        picks?.set(id, market);
-        // Without a hand of its own the desk would give one that shows the same another market.
-        return [id, { ...itsOwn(b), market, ...(to.includes(market) ? { hand: true as const } : {}) }];
-      }),
-    );
-    // On somebody else's account the picks hold it all, and the person's own layout stays as it is.
-    this.commit(picks ? desks : save(desks, width, { ...desk, boxes }), why, { say: true });
-    charts.left = this.charted().left;
-    this.past.at(-1)!.charts = charts;
-    if (this.now.full) this.set({ full: null });
   }
   /** Whether another box, here or in a window of its own, already goes with this group. `showing`: one that shows the group's market. */
   joined(link: Link, but: Id | null, showing = false): boolean {

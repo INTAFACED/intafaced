@@ -3,6 +3,7 @@ import type { Known } from '../../../plug.ts';
 import { charts as chartsOf, first, type Kinds, READY } from './desks.ts';
 import { groups, ids } from './layout.ts';
 import { besideWords } from './say.ts';
+import { showBeside } from './asked.ts';
 import { Store } from './store.ts';
 
 // Which desk stands when somebody opens the page: "Open charts" for whoever kept nothing, for everybody else the one they left.
@@ -406,7 +407,7 @@ test('named markets take the first charts beside the main one, nothing else chan
   expect(shown(store)).toEqual(['front', 'ETH', 'ZEC', 'SOL']);
   expect(store.beside()).toEqual(['chart2', 'chart3', 'chart4']);
   // SOL already stands on the last one: it stays there.
-  store.showBeside(['SOL', 'GOLD'], 'TEST');
+  showBeside(store, ['SOL', 'GOLD'], 'TEST');
   expect(shown(store)).toEqual(['front', 'SOL', 'GOLD', 'SOL']);
   const after = store.read().desk;
   expect(after.tree).toEqual(before.tree);
@@ -430,7 +431,7 @@ test('a chart nobody named keeps its market, though the desk itself would find i
   const store = charts(account(null), () => twenty);
   store.face('BTC');
   store.open('majors');
-  store.showBeside(['GOLD'], 'TEST');
+  showBeside(store, ['GOLD'], 'TEST');
   expect(shown(store)).toEqual(['front', 'GOLD', 'ZEC', 'SOL']);
   store.undo();
   expect(shown(store)).toEqual(['front', 'ETH', 'ZEC', 'SOL']);
@@ -444,7 +445,7 @@ test('on a borrowed account the named markets and the way back stay out of the p
     lent = charts(kept, () => twenty);
   lent.face('BTC', true);
   const was = shown(lent);
-  lent.showBeside(['XRP', 'GOLD'], 'TEST');
+  showBeside(lent, ['XRP', 'GOLD'], 'TEST');
   expect(shown(lent)).toEqual(['front', 'XRP', 'GOLD', was[3]]);
   lent.undo();
   expect(shown(lent)).toEqual(was);
