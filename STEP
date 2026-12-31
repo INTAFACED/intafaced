@@ -1,4 +1,0 @@
-await open('laptop', '/uc/account');
-await kit.rest(page);
-const text = await page.locator('body').innerText();
-return { url: page.url(), perm: await page.evaluate(() => [Notification.permission, typeof PushManager, !!PushManager.prototype.subscribe.toString().includes('sub.options')]), text: text.slice(0, 3000) };
