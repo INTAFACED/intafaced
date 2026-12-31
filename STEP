@@ -1,1 +1,2 @@
-globalThis.body??=async(p=page)=>(await kit.squash(p.locator('body'))); print(page.url()); await page.goto('/money'); await t.settle(); await kit.wait(3500); const b=await body(); print('MONEY', b.slice(40,900)); print('can go left:', b.match(/.{30}can go.{20}/g)); await t.snap('form-frozen');
+await home('phone').catch(()=>{}); const s=await open('phone'), q=s.page; await q.goto('/money'); await kit.wait(5000);
+await q.getByRole('button',{name:'Withdraw',exact:true}).first().click(); await kit.wait(2500); print('PHONE FORM',(await kit.squash(q.locator('body'))).slice(-900)); await s.snap('form-frozen-phone');
