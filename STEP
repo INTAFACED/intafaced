@@ -1,4 +1,7 @@
-await page.getByRole('button', { name: /^Review/ }).click();
-await page.waitForTimeout(5000);
+const boxes = page.locator('textbox, input');
+const a = page.getByRole('textbox', { name: /never sent to this address/ });
+const b = page.getByRole('textbox', { name: /not located in/ });
+const info = [];
+for (const box of [a, b]) info.push(await box.evaluate((e) => ({ tag: e.tagName, type: e.type, label: (e.labels?.[0]?.innerText ?? e.getAttribute('aria-label') ?? '').slice(0, 300), ph: e.placeholder })));
 await t.snap('review1');
-return await kit.pressable(page);
+return info;
