@@ -1,7 +1,9 @@
 /** The pieces of the Pay room, once for the laptop and the phone. */
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
-import { useFrozen } from '../../../base/frozen.ts';
+import { useFreeze, useFrozen } from '../../../base/frozen.ts';
+import { keepsSays } from '../../../base/spend-day.ts';
+import { letThemGo, STOPPED } from '../../../base/stopped.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -25,18 +27,22 @@ export interface Begins {
   /** Money that comes over from Spending or trading first: its review, or the page of what is on its way. */
   bring(page: Page): void;
 }
-/** Said instead of a figure that a freeze makes untrue. The card says the same. */
-/** The first figure of the room: all they can pay with, and what of it goes to a person. */
+/** Holds the line while nobody has said yet whether the account is frozen: no figure is better than one that is gone a second later. */
+const NOTHING_YET = '\u00a0';
+/** The first figure of the room: what they can pay with now. What their limit for 24 hours keeps is named under it, and never counted in it. */
 export function Can(): JSX.Element {
   const plug = usePlug(),
     all = useKnown(plug.spend?.now),
-    frozen = useFrozen(plug);
+    day = useKnown(plug.pay?.now)?.today,
+    frozen = useFreeze(plug);
   if (!all) return <CanSend />;
+  const { now, today } = all,
+    limit = frozen === false ? keepsSays(all, day, canUse) : null;
   return (
     <div className="py-can" aria-live="polite">
-      <h2>You can spend</h2>
-      <Sum>{canUse(frozen ? '0' : all.now)}</Sum>
-      <p className="rk-note">{frozen ? `${FROZEN} ${splitSays(all, true)}` : splitSays(all)}</p>
+      <h2>{limit === null ? 'You can spend' : 'You can spend now'}</h2>
+      <Sum>{frozen === null ? NOTHING_YET : canUse(frozen ? '0' : (today ?? now))}</Sum>
+      <p className="rk-note">{frozen === null ? NOTHING_YET : [frozen ? FROZEN : limit, splitSays(all)].filter(Boolean).join(' ')}</p>
     </div>
   );
 }
@@ -44,16 +50,23 @@ export function Can(): JSX.Element {
 export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
   const plug = usePlug(),
     now = useKnown(plug.pay?.now),
-    frozen = useFrozen(plug),
+    frozen = useFreeze(plug),
     besides = useKnown(plug.spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount ?? null,
     { leave } = useContext(HouseIs),
+    isOff = frozen === false && now?.stopped === true,
+    again = isOff ? letThemGo(leave) : undefined,
     /** Only where it is what holds them back. */
-    today = !frozen && now?.today && now.most !== null && cmp(now.today.left, now.most) < 0 ? now.today : null;
+    today = frozen === false && !isOff && now?.today && now.most !== null && cmp(now.today.left, now.most) < 0 ? now.today : null;
   return (
     <div className="py-can" aria-live="polite">
       <h2>You can send now</h2>
-      <Sum>{now ? canUse(frozen ? '0' : today ? today.left : now.most) : '…'}</Sum>
-      <p className="rk-note">{frozen ? FROZEN : (after ?? canSay(now, besides))}</p>
+      <Sum>{!now ? '…' : frozen === null ? NOTHING_YET : canUse(frozen || isOff ? '0' : today ? today.left : now.most)}</Sum>
+      <p className="rk-note">{frozen === null ? NOTHING_YET : frozen ? FROZEN : isOff ? STOPPED : (after ?? canSay(now, besides))}</p>
+      {again ? (
+        <button type="button" className="m-copy py-add" onClick={() => void again.start()}>
+          {again.words}
+        </button>
+      ) : null}
       {today ? (
         <button type="button" className="m-copy py-add" onClick={() => leave?.({ room: 'more', part: 'limits' })}>
           Your limit for a day
@@ -168,6 +181,8 @@ export function Line({
       else if (one.is === 'name' && whole) done(() => begins.people({ names: [whole] }));
     },
     // The camera goes on looking while the page is drawn anew, so it always hands over to the newest of these.
+    // Then the first figure is what goes from the wallet: nothing, and why.
+    stopped = useKnown(usePlug().pay?.now)?.stopped === true,
     hear = useRef(type),
     read = useCallback((code: string) => {
       look(false);
@@ -178,7 +193,7 @@ export function Line({
   });
   return (
     <>
-      {figure ? isSent(meant) ? <CanSend /> : <Can /> : null}
+      {figure ? isSent(meant) || stopped ? <CanSend /> : <Can /> : null}
       {figure && !camera ? <Empty sent={isSent(meant)} begins={begins} /> : null}
       <div className="py-line">
         <Sign of="find" />
@@ -339,6 +354,7 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
   );
   const home = invoices.is;
   const plug = usePlug(),
+    frozen = useFrozen(plug),
     links = useKnown(plug.pay?.now)?.links,
     hasTill = useKnown(plug.more?.rooms)?.some((one) => one.name === 'till'),
     { leave } = useContext(HouseIs),
@@ -371,7 +387,7 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
             face={mark('out')}
             title={`${home.payees.find((p) => p.id === o.payee)?.name ?? 'Invoice'} · ${o.reference}`}
           >
-            ${fromMinor(o.debit)} · {o.missing ? `$${fromMinor(o.missing)} missing` : receiptLine(o)}
+            ${fromMinor(o.debit)} · {o.missing ? `$${fromMinor(o.missing)} missing` : receiptLine(o, frozen)}
           </Go>
         ))}
       {!invoices.lost && canStartInvoice(home) ? (

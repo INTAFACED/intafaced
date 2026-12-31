@@ -668,6 +668,20 @@ describe('tabs talking over the session channel', () => {
     a.controller.stop();
     b.controller.stop();
   });
+  // Catches: one tab that says the account was frozen, and the one beside it that only finds itself signed out.
+  it('says in every tab that a freeze signed this device out, though our service says it once', async () => {
+    const open = bus();
+    const a = tab(open, (n) => (n === 1 ? ok(session('a1', 60_000)) : refusal(401, 'auth.session_ended_by_freeze')));
+    const b = tab(open, () => refusal(401, 'auth.session_invalid'));
+    b.controller.commit(session('b-own', 900_000));
+    await Promise.all([a.controller.start(), b.controller.start()]);
+    await vi.advanceTimersByTimeAsync(31_050);
+    for (const one of [a, b]) {
+      expect(one.controller.getState()).toMatchObject({ session: null, notice: 'freeze' });
+      expect(one.logout).not.toHaveBeenCalled();
+      one.controller.stop();
+    }
+  });
   it('shares a rotated access token for the same user, so the other tab does not refresh itself', async () => {
     const open = bus();
     const a = tab(open, (n) => (n === 1 ? ok(session('a1', 60_000)) : ok(session('a2-rotated', 900_000))));

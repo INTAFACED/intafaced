@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { still } from '../../base/still.ts';
 import type { Account, Known, Market, Plug, Position } from '../../plug.ts';
 import type { Place } from '../../plug/money.ts';
+import type { PayNow } from '../../plug/pay.ts';
 import type { Standing } from '../../plug/person.ts';
 import type { FromTrading, SpendNow } from '../../plug/spend.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -56,9 +57,11 @@ function draw(
   phone = false,
   sides: readonly Position['side'][] = ['long'],
   person?: Plug['person'],
+  today?: PayNow['today'],
 ): string {
   const plug = partial<Plug>({
     ...(person ? { person } : {}),
+    ...(today ? { pay: partial<NonNullable<Plug['pay']>>({ now: still(known(partial<PayNow>({ today }))) }) } : {}),
     account: still(known(partial<Account>({}))),
     spend: { now: still(now), trading: still(trading), mayLeave: () => true },
     money: partial<NonNullable<Plug['money']>>({ places: still(known([partial<Place>({ where: 'trading', value: '3000' })])) }),
@@ -162,12 +165,28 @@ it('names what is on its way, and leaves it out of the sum', () => {
   expect(text).toContain('You can spend$1,516.40');
   expect(text).toContain('$499.00 is on its way');
 });
-it('says how much of it the limit for 24 hours lets go now, and nothing about it where that is all of it', () => {
+// Catches: a figure of $1,516.40 while $100 can go, or other words for it than Pay has.
+it('puts what can go now in the figure, says the limit or the stop that keeps the rest, and nothing where nothing does', () => {
+  const soon = Date.now() + 2 * 3_600_000;
   for (const phone of [false, true]) {
     expect(draw(known({ ...NOW, today: '100' }), known(TRADING), phone)).toMatch(
-      /^You can spend\$1,516\.40Your 24-hour limit lets \$100\.00 go now(\. )?\$312\.40 in Spending/,
+      /^You can spend now\$100\.00\$1,516\.40 is there in all\. Your limit for 24 hours keeps the rest for now\. ?\$312\.40 in Spending/,
     );
-    expect(draw(known({ ...NOW, today: '0' }), known(TRADING), phone)).toContain('Your 24-hour limit is used up for now');
+    const day = { left: '100', more: { from: soon, amount: '50' } };
+    expect(draw(known({ ...NOW, today: '100' }), known(TRADING), phone, ['long'], undefined, day)).toMatch(
+      /keeps the rest\. \$50\.00 more can go from /,
+    );
+    // Spending has a limit of its own: when the wallet's lets more go says nothing about this sum.
+    expect(draw(known({ ...NOW, today: '412.4' }), known(TRADING), phone, ['long'], undefined, day)).toContain('keeps the rest for now.');
+    expect(draw(known({ ...NOW, today: '0' }), known(TRADING), phone)).toMatch(
+      /^You can spend now\$0\.00.*limit for 24 hours is used up\./,
+    );
+    expect(draw(known({ ...NOW, today: '0', stopped: true }), known(TRADING), phone)).toMatch(
+      /^You can spend now\$0\.00\$1,516\.40 is there in all\. You stopped payments, so nothing goes out\./,
+    );
+    expect(draw(known({ ...NOW, today: '312.4', stopped: true }), known(TRADING), phone)).toMatch(
+      /^You can spend now\$312\.40.*You stopped payments from your wallet, so only Spending pays\./,
+    );
     expect(draw(known(NOW), known(TRADING), phone)).not.toContain('limit');
   }
   // What could go an hour ago says nothing about now.
@@ -185,10 +204,10 @@ it('promises nothing while the account is frozen, and still says where the money
         seen();
         await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
         const text = host.textContent ?? '';
-        if (is === 'open') expect(text).toMatch(/^You can spend\$1,516\.40Your 24-hour limit .*Bring it over/);
+        if (is === 'open') expect(text).toMatch(/^You can spend now\$100\.00.*Your limit for 24 hours .*Bring it over/);
         else
           expect(text).toMatch(
-            /^You can spend\$0\.00Your account is frozen, so nothing goes out(\. )?\$312\.40 in Spending(, )?\$1,204\.00 in your wallet$/,
+            /^You can spend\$0\.00Your account is frozen, so nothing goes out\. ?\$312\.40 in Spending(, )?\$1,204\.00 in your wallet$/,
           );
       }
   } finally {

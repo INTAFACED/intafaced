@@ -189,13 +189,15 @@ export const MONEY_DAY_TAKE = defineProcedure({
   path: '/s2s/v1/day/take',
   refusals: {
     ...CALL,
+    ...NOT_FOUND,
     /** It couldn't be counted in time. The same key asks again. */
     ...UNSEEN,
     'money.key_used': 'CONFLICT',
     /** All of it came back under this key. Another try takes another one. */
     'money.over': 'CONFLICT',
   },
-  input: elsewhereSchema.extend({ counts: z.enum(['day', 'bill']), happened: z.boolean() }).strict(),
+  // A completed move may need its original retry key. Looking for it never reserves anything.
+  input: elsewhereSchema.extend({ counts: z.enum(['day', 'bill']), happened: z.boolean(), lookup: z.literal(true).optional() }).strict(),
   /** Not `ok`: nothing was counted, and nothing may leave. `left`: how much of the day there is after this. `again`: from when on it fits. */
   output: z.object({ ok: z.boolean(), limited: z.boolean(), left: sumSchema.nullable(), again: z.string().datetime().nullable() }),
   samples: [

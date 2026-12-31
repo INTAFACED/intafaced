@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import type { TakeNo } from '@intafaced/money-contract';
 import type { Address, Hex } from 'viem';
 import type { Db } from './db.js';
 import type { Terms } from './network.js';
@@ -45,6 +46,8 @@ export interface PaymentRow {
   readonly asked_signature: Hex | null;
   /** The question that svc-money was asked about it. */
   readonly take_no: bigint | null;
+  /** Why the last signature got no yes and was thrown away. */
+  readonly said_no: TakeNo | null;
   /** By whoever pays, with a yes or without one yet. */
   readonly is_signed: boolean;
   /** When it was kept back because its owner had frozen their account. Its signature was dropped then. */
@@ -81,6 +84,7 @@ export interface LinkRow {
   /** As in a payment. */
   readonly asked_signature: Hex | null;
   readonly take_no: bigint | null;
+  readonly said_no: TakeNo | null;
   readonly is_signed: boolean;
   readonly signed_at: Date | null;
   readonly collect_to: Address | null;

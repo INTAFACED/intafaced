@@ -7,7 +7,6 @@ import './spend.css';
 
 export function PhoneSpend({ said: { label, figure, limit, parts, trading } }: { said: Said }): JSX.Element {
   const open = useOpens(),
-    lines = limit ? [limit, ...parts] : parts,
     [whole, cents] = figure.split('.');
   return (
     <div className="ph-spend">
@@ -20,7 +19,8 @@ export function PhoneSpend({ said: { label, figure, limit, parts, trading } }: {
           </>
         }
       >
-        {lines.length ? lines.map((one) => <span key={one}>{one}</span>) : ' '}
+        {limit ? <span className="kept">{limit}</span> : null}
+        {parts.length ? parts.map((one) => <span key={one}>{one}</span>) : limit ? null : ' '}
       </Lead>
       {trading ? (
         <p className="from">

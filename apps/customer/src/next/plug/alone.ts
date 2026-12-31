@@ -75,7 +75,7 @@ export interface AloneRun {
   readonly state: 'waiting' | 'running' | 'over';
   /** It is over and what it held is still being closed. */
   readonly closing: boolean;
-  /** It is over, and an order that had left before that has no answer yet. So it may still open something. */
+  /** It is over, and an order that had left before that has no answer yet. So it may still open something. One that never traded opens nothing: `left`. */
   readonly leaving: boolean;
   /** Null: it can't be read right now, which doesn't mean that nothing is open. */
   readonly holds: readonly AloneHeld[] | null;
@@ -94,6 +94,8 @@ export interface AloneRun {
    * can give it the next one, from two weeks before the end. Null: it is over, or waits for its first one.
    */
   readonly permission: { readonly until: Time; readonly over: boolean; readonly renews: boolean } | null;
+  /** When it stops by itself, for one that was agreed to with an end of its own. Null: it was started without one. */
+  readonly ends: Time | null;
   /** It is over and can't close what it holds any more, because its permission is gone. Only their own wallet can (`bringBack`). */
   readonly needsThem: boolean;
   /** Money can lie in its account, and nobody can say how much right now. False for one whose account went to a newer one. */
@@ -102,6 +104,11 @@ export interface AloneRun {
   readonly ended: Time | null;
   /** Why it is over, in a sentence. */
   readonly why: string | null;
+  /**
+   * It was taken back before it traded, and something they had signed for it came all the same or still can. `arrives`: no answer yet. `permission`: the
+   * exchange lists the one they gave, which nothing here uses any more. Null: that can't be read. The money there is `worth`. Left out: nothing.
+   */
+  readonly left?: { readonly arrives: 'money' | 'permission' | null; readonly permission: boolean | null };
   /** It is over because this person reached their own limit for a day. Until the next one begins, at 00:00 UTC, no idea of theirs opens anything. */
   readonly ownLimit: boolean;
   /** It is over, and neither they stopped it nor their own frozen account did. */
@@ -195,6 +202,9 @@ export interface AloneNow {
 }
 export type AloneAnswer = { readonly ok: true } | { readonly ok: false; readonly words: string };
 
+/** `gone`: taken back just now. `arrives`: no answer yet. `stays`: the exchange takes none back there. `unread`: nobody can say. */
+export type PermissionNow = 'gone' | 'arrives' | 'stays' | 'unread';
+
 export interface AlonePart {
   /** Ended ideas that Home has nothing more to say about: they put the notice away, or its money came back. Kept in this browser. */
   readonly settled?: Live<readonly string[]> & { add(name: string): void };
@@ -224,11 +234,12 @@ export interface AlonePart {
   /** Lets one go on after its permission ends, with one signature. It changes nothing else about it. */
   renew(id: string): Promise<AloneAnswer>;
   /**
-   * Brings the money of one that is over back to their own account. Null: nothing is there any more. One that can't close its trade itself
+   * Brings the money of one that is over back to their own account, and takes back the permission of one that never traded, which is a signature of its
+   * own. `permission`: what became of that. Null: nothing is there any more. One that can't close its trade itself
    * (`needsThem`) has the wallet close it first, which is a signature of its own. `closes`: they pressed a button that says so.
    */
   bringBack(
     id: string,
     closes?: boolean,
-  ): Promise<{ readonly ok: true; readonly amount: Dec | null } | { readonly ok: false; readonly words: string }>;
+  ): Promise<{ readonly ok: true; readonly amount: Dec | null; readonly permission?: PermissionNow } | { readonly ok: false; readonly words: string }>;
 }

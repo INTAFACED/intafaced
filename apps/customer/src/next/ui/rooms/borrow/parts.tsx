@@ -50,7 +50,9 @@ export function Tells({ children, isSaid = false }: { children?: JSX.Element; is
       <p>Borrow dollars on your BTC or HYPE and spend them, without selling any. Your coins stay yours and go on rising and falling.</p>
       <p className="rk-note">
         You pay interest until you pay back, whenever you like.
-        {isSaid ? null : ' If the coins fall very far, the exchange sells of them to pay it, below their price.'}
+        {isSaid
+          ? null
+          : ' If the coins fall very far, the exchange sells some of those behind your loan, or all if it must, below their price.'}
       </p>
       {children}
     </div>

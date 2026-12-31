@@ -1,9 +1,8 @@
 /** Getting back in: which way is lost, and one card for each. What a stranger may not learn, no card says. */
 import { useId, useState, type JSX, type ReactNode } from 'react';
-import { useLive } from '../../base/use-live.ts';
+import { known, useLive } from '../../base/use-live.ts';
 import type { Door, Person } from '../../plug/person.ts';
-import { hour, when } from '../columns/kit.tsx';
-import { known } from '../columns/trail.ts';
+import { hour, when } from '../../base/locale.ts';
 import type { AtDoor, DoorPart } from './index.tsx';
 import { Digits } from './digits.tsx';
 import { Again, Head, Icon, Main, Refusal, Secret, submit, SAFE, useOrder, type Enter } from './parts.tsx';

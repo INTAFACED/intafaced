@@ -14,10 +14,10 @@ import * as cards from './cards.js';
 import * as offers from './offers.js';
 import { buyerOf, strangerOf, type Buyer } from './people.js';
 import type { Practice } from './practice.js';
-import type { GroupRow, OfferRow } from './rows.js';
+import { NOBODY, type GroupRow, type OfferRow } from './rows.js';
 import type { Trading } from './trading.js';
 import { inTurn } from './turns.js';
-import { morningOf, pageOf, purchaseOf } from './views.js';
+import { morningOf, movedOf, pageOf, purchaseOf } from './views.js';
 
 const DAY_MS = 86_400_000;
 const LONGEST_MS = 366 * DAY_MS;
@@ -77,6 +77,7 @@ export function registerRoutes(
   serve(call.OFFERS_CREATE, ({ req, input }) => offers.createOffer(app, who(req.headers), input));
   serve(call.OFFER_CHANGE, ({ req, params, input }) => offers.changeOffer(app, who(req.headers), { id: idOf(params), change: input }));
   serve(call.SALE_READ, ({ req, params }) => offers.readSale(app, who(req.headers), codeOf(params)));
+  serve(call.MOVED_READ, ({ req }) => movedOf(app, who(req.headers).id));
   serve(call.MEMBERS_READ, ({ req, params }) => offers.membersOf(app, who(req.headers), idOf(params)));
   serve(call.MEMBERS_BRING, ({ req, params, input }) => offers.bring(app, who(req.headers), { id: idOf(params), people: input.people }));
   serve(call.MEMBER_INVITE, ({ req, params }) => offers.inviteAgain(app, who(req.headers), idOf(params)));
@@ -103,7 +104,7 @@ export function registerRoutes(
     buys.buy(app, strangerOf(req.headers), {
       ...input,
       wallet: lowerHex(input.wallet),
-      name: input.name ?? 'Somebody',
+      name: input.name ?? NOBODY,
       code: codeOf(params),
     }),
   );

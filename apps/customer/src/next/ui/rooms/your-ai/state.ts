@@ -90,14 +90,14 @@ const neverOf = (worth: Dec | null): string =>
       : 'Over. It never traded and holds no money';
 /**
  * One line for a job in the list, from what is known now. A review alone never says that something trades. `worth`: what lies in its account, null while
- * nobody can say.
+ * nobody can say. `arrives`: something they had signed for its start still can.
  */
-export function lineOf(job: AssistantJob, run: AssistantRunState, now: number, worth: Dec | null = null): string {
+export function lineOf(job: AssistantJob, run: AssistantRunState, now: number, worth: Dec | null = null, arrives = false): string {
   if (run === 'running') return 'Trades by itself';
   if (run === 'waiting') return 'Waits for your wallet';
   if (run === 'stopping') return 'Stopped, and still closing its trade';
   if (run === 'open') return 'Stopped, and a trade is still open';
-  if (run === 'never') return neverOf(worth);
+  if (run === 'never') return arrives ? 'Taken back, and what you signed has no answer yet' : neverOf(worth);
   if (run === 'closed') return 'Stopped, nothing is open';
   if (run === 'unknown') return 'Whether it trades can’t be read';
   if (job.state === 'locked') return 'Locked';

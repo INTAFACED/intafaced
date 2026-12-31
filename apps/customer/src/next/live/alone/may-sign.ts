@@ -37,6 +37,8 @@ const lets = z.strictObject({
   agentName: z.literal('strategy'),
   validUntil: z.string().datetime(),
 });
+/** It ends a permission and gives none. */
+const ends = z.strictObject({ kind: z.literal('revoke_agent'), agentAddress: ADDRESS });
 /** The one order here: it closes a trade of an idea that is over, at the price of now, and can't open anything. It costs the fee a close always costs. */
 const closes = z.strictObject({
   kind: z.literal('place_order'),
@@ -71,7 +73,8 @@ export type Allowed =
       /** Our fee as it is for every trade: whom it goes to, and the most it may be. */
       readonly fee: { readonly to: string; readonly mostBps: Dec } | null;
     }
-  | { readonly step: 'bring_back'; readonly account: string; readonly amount: Dec };
+  | { readonly step: 'bring_back'; readonly account: string; readonly amount: Dec }
+  | { readonly step: 'take_back'; readonly account: string; readonly agent: string };
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 const upTo = (said: string, most: Dec): boolean => {
@@ -147,6 +150,10 @@ export function wrongWith(typed: TypedData, allowed: Allowed, by: Signer): strin
         return NOT;
       const [ours, may] = [x.builderFee, allowed.fee];
       return !ours || (may && same(ours.builder, may.to) && upTo(ours.feeBps, may.mostBps)) ? null : NOT;
+    }
+    case 'take_back': {
+      const x = is(ends, allowed.account);
+      return x && same(x.agentAddress, allowed.agent) ? null : NOT;
     }
     case 'bring_back': {
       const x = is(moves, '');

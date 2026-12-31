@@ -56,6 +56,7 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   spreads: null,
   fills: null,
   payPlan: null,
+  previewBill: null,
   editPayday: null,
   payFills: null,
   readPayHistory: null,

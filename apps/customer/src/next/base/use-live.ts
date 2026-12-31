@@ -116,3 +116,5 @@ export function useNow(ms = 1000): number {
   }, [ms]);
   return now;
 }
+
+export const known = <T>(k: Known<T> | undefined): T | null => (k && 'value' in k ? k.value : null);

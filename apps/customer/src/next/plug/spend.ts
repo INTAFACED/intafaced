@@ -12,6 +12,8 @@ export interface SpendNow {
   readonly atShop: Dec | null;
   /** What of `now` the limit for 24 hours lets go at this moment. Left out: all of it, or nobody can tell. */
   readonly today?: Dec;
+  /** They stopped payments from their wallet, so `today` is what Spending alone lets go. Left out: they didn't, or nobody can tell. */
+  readonly stopped?: true;
   /** Dollars on their way into one of them. They are no part of `now` until they have arrived. */
   readonly stillComing: Dec;
   /** Dollars in the wallet that the network takes nowhere before its own fee is there. They are no part of `now` either. */
