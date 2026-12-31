@@ -330,6 +330,10 @@ interface Parts {
   readonly more: readonly { readonly name: string; readonly owners: ReadonlySet<NextPage> | null; readonly modules: ReadonlySet<string> }[];
 }
 
+/** Every room that came later (`/my`), as one part: what they share with a page is cut out once, and not once more for each new room. */
+const LATER_ROOM = /\/next\/(?:live|ui)\/rooms\//;
+const OPEN_ROOMS: ReadonlySet<NextPage> = new Set<NextPage>(['home', 'phone']);
+
 function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
   const reach = (from: string, later = false, stop?: (at: string) => boolean) => {
     const seen = new Set<string>();
@@ -392,8 +396,10 @@ function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
     }
   }
   const more = [...otherRoots].map((root) => {
-    const owners = unowned.has(root) ? null : (ownersByRoot.get(root) ?? null);
-    const rawName = root.replace(/^.*\/src\/|(\/index)?\.\w+$/g, '').replaceAll('/', '_');
+    const room = LATER_ROOM.test(root);
+    // The engine of a later room is asked for by Home and Phone, whoever holds the way to it.
+    const owners = room && unowned.has(root) ? OPEN_ROOMS : unowned.has(root) ? null : (ownersByRoot.get(root) ?? null);
+    const rawName = room ? 'rooms' : root.replace(/^.*\/src\/|(\/index)?\.\w+$/g, '').replaceAll('/', '_');
     const name = owners && owners.size === 1 ? `${[...owners][0]}_later` : rawName;
     return { name, owners, modules: reach(root) };
   });

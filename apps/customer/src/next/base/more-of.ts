@@ -1,0 +1,33 @@
+/** The way to the rooms that came later, and to the page that has all of the app in one list. */
+import type { More } from '../plug/more.ts';
+import type { Place } from './command/rows.ts';
+import type { Visit } from './house.ts';
+
+export const EVERYTHING_TITLE = 'Everything you can do';
+const EVERYTHING_CALLED = ['everything', 'all features', 'features', 'what can i do', 'what can i do here', 'menu', 'rooms'];
+
+/** What Search offers of them. A room whose service doesn't run isn't there. */
+export function morePlaces(more: More, visit: (to: Visit) => void): Place[] {
+  const now = more.rooms.read();
+  return [
+    ...('value' in now ? now.value : []).map(({ name, title, called, also, tells }) => ({
+      id: `my-${name}`,
+      title,
+      called,
+      whole: called,
+      also,
+      now: () => tells,
+      kind: 'room' as const,
+      go: () => visit({ room: 'more', part: name }),
+    })),
+    {
+      id: 'my',
+      title: EVERYTHING_TITLE,
+      called: EVERYTHING_CALLED,
+      whole: EVERYTHING_CALLED,
+      now: () => 'Every part of the app, and what it does for you.',
+      kind: 'room',
+      go: () => visit({ room: 'more' }),
+    },
+  ];
+}
