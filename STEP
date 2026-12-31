@@ -1,8 +1,4 @@
-const read=async()=>{
- const a=await t.me.module('identity','read')('assistant.list');
- print('owner view',a.jobs.map(j=>[j.state,j.testProgress,j.results?.length,j.checked?.length,j.proposals.length]),t.trial?.trades);
-};
-await read();
-const list=async resp=>{if(resp.url().includes('/api/lab/')){const j=await resp.json().catch(()=>null);print('lab',resp.status(),j?.state,j?.result?.data?.state)}};
-page.on('response',list);await page.reload();await page.locator('.ai').first().waitFor({timeout:18000});await page.waitForTimeout(6500);page.off('response',list);
-await read();print('choices',await page.locator('.ai button').allTextContents(),(await page.locator('.ai-main').first().innerText()).slice(-310));
+const events=[];
+const log=async resp=>{if(resp.url().includes('/api/lab/')){const j=await resp.json().catch(()=>null);events.push([resp.status(),resp.url().split('/api/lab/')[1].split('?')[0].replace(/[a-z0-9-]{12,}/g,'id'),j?.state,j?.code,j?.reason,j?.trades?.length,j?.data?.network,j?.tests?.map(k=>k.state)])}};
+page.on('response',log);await page.reload();await page.locator('.ai').first().waitFor({timeout:18000});await page.waitForTimeout(10500);page.off('response',log);
+print('lab',events.slice(0,23),'choices',await page.locator('.ai button').allTextContents());
