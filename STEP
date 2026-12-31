@@ -1,15 +1,5 @@
 t = await home('laptop');
-const p = t.page;
-const body = () => p.locator('body').innerText();
-// a link too, signed now
-await t.go('/money'); await p.getByRole('button', { name: /^Pay somebody/ }).click(); await p.waitForTimeout(3000);
-for (let i = 0; i < 3 && !(await p.getByRole('textbox', { name: 'They get $' }).isVisible()); i++) { await p.getByRole('button', { name: 'Back', exact: true }).last().click().catch(()=>{}); await p.waitForTimeout(2000); }
-await p.getByRole('textbox', { name: 'They get $' }).fill('7');
-await p.getByRole('button', { name: 'By link', exact: true }).click(); await p.waitForTimeout(1000);
-await p.getByRole('button', { name: /^Review/ }).click(); await p.waitForTimeout(5000);
-await p.getByRole('button', { name: /^Hold to/ }).click({ delay: 3000 }); await p.waitForTimeout(10000);
-await t.snap('link-made');
-await t.go('/home'); await p.getByRole('button', { name: /^Protect your money/ }).click(); await p.waitForTimeout(3000);
-let b = await body();
-const first = { url: p.url(), text: b.slice(-600), press: (await kit.pressable(p)).slice(-700) };
-return first;
+const a = await t.ask('daily limit');
+await t.page.waitForTimeout(3000);
+await t.snap('ask-limit');
+return { a: String(JSON.stringify(a)).slice(0,500), press: (await kit.pressable(t.page)).slice(-900) };
