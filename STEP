@@ -1,4 +1,10 @@
-t = await home('phone');
-await t.go('/my/get-paid').catch(async e=>{console.log('go', e.message.slice(0,120))});
-await page.waitForTimeout(2000);
-return { url: t.page?.url?.(), keys: Object.keys(t) };
+const p = t.page; await p.waitForTimeout(4000);
+await t.snap('gp-home');
+const home = await p.locator('.gr').first().innerText().catch(()=>p.locator('body').innerText());
+const share = await p.locator('.gr-share').isVisible().catch(()=>null);
+const bars = await p.locator('.gr-month i').count();
+await p.locator('.gr-month i:not(.none)').first().tap().catch(()=>p.locator('.gr-month i:not(.none)').first().click());
+await p.waitForTimeout(400);
+const tap = await p.locator('.gr-month p').innerText().catch(()=>null);
+const wide = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+return { home: home.slice(0,900), share, bars, tap, wide };
