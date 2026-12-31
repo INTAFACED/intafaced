@@ -134,7 +134,7 @@ impl Crowd {
     }
 
     /// One person's turn at one way out. What it answers when it went through.
-    fn go(&self, way: &str, user: &'static str) -> String {
+    fn go(&self, way: &str, user: &'static str, previous: &mut Option<String>) -> String {
         let s = |v: &str| Json::str(v);
         let ask = |path: &str, fields: Vec<(&str, Json)>| {
             call(&self.k, user, CUSTOMER, path, &object(fields)).ok()
@@ -180,24 +180,25 @@ impl Crowd {
                     "debit",
                 );
                 assert_eq!(debit, "1252");
-                text(
-                    &ask(
-                        "bankPay.schedule",
-                        vec![
-                            ("id", s(&id)),
-                            ("payee", s(&self.payee[user])),
-                            ("minor", s("1001")),
-                            ("currency", s("GBP")),
-                            ("fee", s("0")),
-                            ("debit", s(&debit)),
-                            ("cadence", s("once")),
-                            ("times", s("1")),
-                            ("source", s("new")),
-                            ("firstMs", Json::str(system_now().0.to_string())),
-                        ],
-                    ),
-                    "stage",
-                )
+                let mut payment = vec![
+                    ("id", s(&id)),
+                    ("payee", s(&self.payee[user])),
+                    ("minor", s("1001")),
+                    ("currency", s("GBP")),
+                    ("fee", s("0")),
+                    ("debit", s(&debit)),
+                    ("cadence", s("once")),
+                    ("times", s("1")),
+                    ("source", s("new")),
+                    ("firstMs", Json::str(system_now().0.to_string())),
+                ];
+                // Each round deliberately sends the same amount again.
+                if let Some(prior) = previous.as_ref() {
+                    payment.push(("previousPayment", s(prior)));
+                }
+                let receipt = ask("bankPay.schedule", payment);
+                *previous = Some(text(&receipt, "id"));
+                text(&receipt, "stage")
             }
             "spend" => {
                 ask(
@@ -399,9 +400,10 @@ fn many_people_on_every_way_out_are_all_answered_in_time() {
             let (c, start, say) = (c.clone(), start.clone(), say.clone());
             threads.push(std::thread::spawn(move || {
                 start.wait();
+                let mut previous = None;
                 for _ in 0..ROUNDS {
                     let asked = Instant::now();
-                    let answer = c.go(way, user);
+                    let answer = c.go(way, user, &mut previous);
                     say.send((way, user, answer, asked.elapsed())).unwrap();
                 }
             }));

@@ -1,6 +1,16 @@
 import { expect, it, vi } from 'vitest';
 import type { BankHome } from '../../../plug/rooms/bank.ts';
-import { checkInvoice, checkoutIn, dueDay, inspect, priceOf, readInvoice, receiptLine, roomFor } from './received-invoice.ts';
+import {
+  recentPayment,
+  checkInvoice,
+  checkoutIn,
+  dueDay,
+  inspect,
+  priceOf,
+  readInvoice,
+  receiptLine,
+  roomFor,
+} from './received-invoice.ts';
 const original = 'From: Test Cottage\nAccount: 0000 0001\nTotal: GBP 10.01\nDue: 2027-01-15\nInvoice # GB-105';
 const fields = readInvoice(original);
 const home: BankHome = {
@@ -68,4 +78,27 @@ it('checks the full beneficiary id even with the same last four digits, keeps ex
   await expect(checkInvoice(bank, inspect(fields, { ...home, orders: [order] }))).rejects.toThrow();
   await expect(checkInvoice(bank, inspect({ ...fields, account: '99990001' }, home))).rejects.toThrow();
   expect(bank.save).toHaveBeenCalledTimes(1);
+});
+
+it('asks for a new yes for the same amount and recipient within one minute', () => {
+  const one = {
+    id: 'first',
+    plan: 'p',
+    payee: 'one',
+    minor: '1100',
+    currency: 'USD',
+    debit: '1100',
+    fee: '0',
+    number: '1',
+    times: '1',
+    cadence: 'once',
+    stage: 'accepted',
+    dueMs: '60000',
+  } as const;
+  expect(recentPayment([one], one, 120000)).toBe(one);
+  expect(recentPayment([one], one, 120001)).toBeUndefined();
+  expect(recentPayment([one], { ...one, payee: 'two' }, 60001)).toBeUndefined();
+  expect(recentPayment([{ ...one, stage: 'returned' }], one, 60001)).toBeUndefined();
+  const second = { ...one, id: 'second', repeatedFrom: one.id };
+  expect(recentPayment([one, second], one, 60001)).toBe(second);
 });

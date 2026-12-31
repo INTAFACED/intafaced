@@ -6,7 +6,7 @@ import { add, compare, dec, str, sub, sumOf, times, ZERO, type Scaled } from '..
 import { lacks } from '../../base/total';
 import { dayDate } from '../../../shared/time';
 import type { Dec, Draft, Holding, MarketId, Time } from '../../plug';
-import type { Gap, Place, Stuck, StuckPart, Where } from '../../plug/money';
+import type { Because, Gap, Place, Stuck, StuckPart, Where } from '../../plug/money';
 import { has, type Answer } from '../store';
 import { calledHere } from './past';
 import type { InIdeas } from './ideas';
@@ -44,6 +44,8 @@ export interface Trading {
   readonly apart: readonly { readonly asset: string; readonly amount: Dec }[] | null;
   readonly positions: readonly Kept[];
   readonly orders: readonly Kept[];
+  /** Why less may leave than lies free, where the exchange says it. */
+  readonly because?: readonly Because[];
 }
 export interface Network {
   /** Block at which all the listed wallet balances were read. */
@@ -274,6 +276,7 @@ export function haveOf(seen: Seen, now: number): Have {
     read: Place['read'],
     at: number,
     on?: readonly string[],
+    because?: readonly Because[],
   ) => {
     const shown = stuck.filter((one) => positive(one.amount));
     const held = sumOf(shown.map((one) => dec(one.amount) ?? ZERO));
@@ -289,6 +292,7 @@ export function haveOf(seen: Seen, now: number): Have {
       read,
       at,
       ...(on ? { on } : {}),
+      ...(because?.length ? { because } : {}),
       ...aside(where),
     });
   };
@@ -347,7 +351,17 @@ export function haveOf(seen: Seen, now: number): Have {
     if (own.apart === null) gap('vaults', 'trading', 'Whether you have money in a vault couldn’t be read');
     for (const { asset, amount } of own.apart ?? [])
       gap(`vault-${asset}`, 'trading', `${amount} ${asset} in vaults at the exchange isn’t counted`, asset, amount);
-    place('trading', keeper, seen.address, total(rows), stuck, incomplete ? 'unknown' : late ? 'old' : 'known', at);
+    place(
+      'trading',
+      keeper,
+      seen.address,
+      total(rows),
+      stuck,
+      incomplete ? 'unknown' : late ? 'old' : 'known',
+      at,
+      undefined,
+      own.stays ? undefined : own.because,
+    );
   } else {
     if (seen.trading.missing === 'unread') gap('trading', 'trading', 'Your trading account couldn’t be read');
     place('trading', keeper, seen.address, ZERO, [], 'unknown', now);

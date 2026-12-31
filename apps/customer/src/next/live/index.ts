@@ -757,12 +757,18 @@ const waiting = createWaits({
   again: watched.again,
   seen: () => seenNow(typed),
   read: reader.wait,
+  readThen: reader.lookAt,
+  toKeep: reader.keep,
   positions: account.positions,
   holds: (id) => orders.seen(id)?.positions.map(({ symbol, side, size }) => ({ market: symbol, side, size })),
   preview: orders.preview,
   previewAt: orders.previewAt,
   review: orders.review,
   send: (...one) => lastPicture.sends(() => orders.send(...one)),
+  alerts: {
+    make: (ask) => theDay.alerts.make(ask),
+    remove: (id) => theDay.alerts.remove(id),
+  },
   from: [orders.looks],
 });
 const ownRules = createRules({
@@ -822,6 +828,7 @@ const around = later(() =>
     return made;
   }),
 );
+const theDay = daily(around, { userId, lists, swap });
 const saying = reader.say(typed);
 
 /** Another account stands behind this person's address now, so all that was read before is read again. */
@@ -1275,7 +1282,7 @@ const plug: Plug = {
     return said;
   },
   waits: waiting.waits,
-  daily: daily(around, { userId, lists, swap }),
+  daily: theDay,
   person: you,
   replay: replayLater(
     later(() => import('./replay').then(({ createReplay }) => createReplay(() => api.read(), owner))),

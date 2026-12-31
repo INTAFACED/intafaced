@@ -48,6 +48,27 @@ it('names the coin a person sends, never the balance the exchange credits', () =
   expect(JSON.stringify(ways)).not.toContain('USDC-PERP');
 });
 
+// Catches: a withdrawal that only says no, while the exchange has said which order or trade keeps the money.
+it('says beside a no why less may leave trading', () => {
+  const words = 'Your waiting ETH order can open a trade, so up to $303.30 stays behind it.',
+    out = (leaves: string | null) =>
+      waysOf({
+        address: '0xme',
+        exchange: 'Hyperliquid',
+        route: { value: route as never, at: 1 },
+        networks: [{ chainId: 421614, name: 'Test', coins: { value: [], at: 1 }, unread: [], gas: 'ETH' }],
+        leaves,
+        because: [{ what: 'order', market: 'ETH-PERP', words }],
+        stays: false,
+        dollar: 'USDC',
+        terms: { missing: 'loading' },
+        spending: null,
+        into: null,
+      }).find((one) => one.from === 'trading')!;
+  expect(out('0').off?.words).toBe(`No USDC in your trading account can leave now. ${words}`);
+  expect(out('400')).toMatchObject({ off: null, because: words });
+});
+
 // Catches: "$0.00 can go" and "No USDC in your wallet can leave now." for dollars that lie there, because nobody could read them.
 it('says that the dollars in a wallet can’t be read, and never that there are none', () => {
   const out = (coins: Network['coins'], unread: readonly string[] = []) =>

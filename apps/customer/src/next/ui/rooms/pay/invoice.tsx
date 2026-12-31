@@ -6,7 +6,17 @@ import type { BankHome, BankOrder, BankPlan } from '../../../plug/rooms/bank.ts'
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { Chips, Letter, Sum, fromMinor, useAsked, useOne } from '../family.tsx';
-import { checkInvoice, checkoutIn, inspect, keys, readInvoice, receiptLine, roomFor, type InvoiceFields } from './received-invoice.ts';
+import {
+  recentPayment,
+  checkInvoice,
+  checkoutIn,
+  inspect,
+  keys,
+  readInvoice,
+  receiptLine,
+  roomFor,
+  type InvoiceFields,
+} from './received-invoice.ts';
 import './invoice.css';
 
 const labels: InvoiceFields = {
@@ -98,6 +108,10 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
     pending || id !== 'new' ? 8000 : null,
   );
   const home = latest.is;
+  const [repeat, allowRepeat] = useState('');
+  const similar = checked && home ? recentPayment(home.orders, checked.terms, when === 'now' ? Date.now() : checked.due) : undefined;
+  const repeatKey = similar && checked ? [checked.terms.id, when, similar.id].join('/') : '';
+  const needsRepeat = !!similar && repeat !== repeatKey;
   const reading = home ? inspect(fields, home) : null;
   const seller = checkoutIn(source, typeof window === 'undefined' ? '' : window.location.origin);
   const receipt = home?.orders.find((o) => o.reference && o.plan === (pending?.id ?? id)) ?? answer;
@@ -132,11 +146,15 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
   }
   const send = () =>
     void action.run('send', async () => {
-      if (!checked || pending || !home || !reading || reading.existing || (checked.changed && !confirmed)) return;
+      if (!checked || needsRepeat || pending || !home || !reading || reading.existing || (checked.changed && !confirmed)) return;
       if (cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0)
         throw new Error('This is above the amount available today.');
       if (when === 'due' && checked.due <= Date.now()) throw new Error('The due day has arrived. Choose Pay now to continue.');
-      const plan = { ...checked.terms, firstMs: String(when === 'now' ? Date.now() : checked.due) };
+      const plan = {
+        ...checked.terms,
+        ...(similar ? { previousPayment: similar.id } : {}),
+        firstMs: String(when === 'now' ? Date.now() : checked.due),
+      };
       save(plan);
       try {
         const result = await bank.schedule(plan);
@@ -344,9 +362,21 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
                 }
               />
               <Timing checked={checked} when={when} />
+              {similar ? (
+                <label className="rk-warn">
+                  <input type="checkbox" checked={!needsRepeat} onChange={(e) => allowRepeat(e.target.checked ? repeatKey : '')} />
+                  You already arranged {local(similar.currency, similar.minor)} for {checked.destination.name} at {dateOf(similar.dueMs)}.
+                  Send another?
+                </label>
+              ) : null}
               <Hold
                 thumb
-                off={busy || Boolean(changed && !confirmed) || cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0}
+                off={
+                  busy ||
+                  needsRepeat ||
+                  Boolean(changed && !confirmed) ||
+                  cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0
+                }
                 go={send}
               >
                 {when === 'due' ? 'Hold to set aside' : 'Hold to pay'}

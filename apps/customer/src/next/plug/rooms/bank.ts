@@ -28,6 +28,7 @@ export interface BankPlan extends BankPrice,Repeat {
  source:'new'|'bill';
  firstMs:string;
  reference?:string;
+ previousPayment?:string;
  previousInvoice?:string;
  billLabel?:string;
 }
@@ -35,6 +36,7 @@ export interface BankOrder extends BankPrice,Repeat {
  id:string;
  plan:string;
  dueMs:string;
+ repeatedFrom?:string|undefined;
  billLabel?:string|undefined;
  leftMs?:string|undefined;
  arrivedMs?:string|undefined;
