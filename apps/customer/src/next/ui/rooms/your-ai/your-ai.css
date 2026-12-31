@@ -18,11 +18,37 @@
       align-self: start;
     }
   }
+  /* The way in, and beside it what they could ask for: both as tall as the taller one. */
   &.first {
-    grid-template-columns: minmax(0, 660px);
-    justify-content: center;
+    grid-template-columns: minmax(400px, 5fr) minmax(0, 7fr);
+    width: min(100%, 1240px);
+    height: auto;
+    max-height: 100%;
     align-content: center;
+    overflow: hidden auto;
+    & > .ai-before {
+      grid-column: 1 / -1;
+    }
+    /* Six words to compare: nothing else beside them. */
+    &:has(.ai-words) {
+      grid-template-columns: minmax(0, 660px);
+      justify-content: center;
+    }
   }
+}
+.ai:has(.ai-words) > .ai-could {
+  display: none;
+}
+.glass .ai-could .ai-example {
+  padding: 0 18px 18px;
+}
+.ai-example {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.glass .ai-example .ai-days {
+  height: 250px;
 }
 .glass .ai-main {
   display: flex;
