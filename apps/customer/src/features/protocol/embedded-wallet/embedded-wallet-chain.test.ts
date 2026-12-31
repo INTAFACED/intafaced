@@ -62,24 +62,21 @@ it('asks our service what lies on the chain for a wallet that opens with a passk
   expect(read).toHaveBeenLastCalledWith('eth_getBalance', [ADDRESS, 'latest'], 84532);
 });
 
-// Catches: an account opens again, and the wallet of this page still says no to everything until somebody loads it anew.
-it('signs with a new ticket once the one it was announced with has ended', async () => {
+// Catches: an account opens again, or somebody signs in anew, and the wallet of this page still shows the ticket it was announced with.
+it('takes a ticket for each thing it signs, and keeps none', async () => {
   vi.resetModules();
   const { announcedWallet } = await import('./announced-wallet');
-  const asked: unknown[] = [];
+  const shown: unknown[] = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (_url: string, init: { body: string }) => {
-      const { ticket } = JSON.parse(init.body) as { ticket: string };
-      asked.push(ticket);
-      return ticket === 'new'
-        ? new Response(JSON.stringify({ signature: '0x1234', address: ADDRESS }), { status: 200 })
-        : new Response(JSON.stringify({ error: 'ticket_old' }), { status: 403 });
+      shown.push((JSON.parse(init.body) as { ticket: string }).ticket);
+      return new Response(JSON.stringify({ signature: '0x1234', address: ADDRESS }), { status: 200 });
     }),
   );
-  const renew = vi.fn(async () => 'new');
-  const noPasskey = { ...PROVIDER, noPasskey: true } as ProtocolEmbeddedWalletProvider;
-  const one = announcedWallet(noPasskey, { ...WALLET, signerTicket: 'old' }, 'Mine', undefined, undefined, undefined, renew)!;
+  let given = 0;
+  const ticketFor = vi.fn(async (act: string) => `${act} ${(given += 1)}`);
+  const one = announcedWallet({ ...PROVIDER, noPasskey: true }, WALLET, 'Mine', undefined, undefined, undefined, ticketFor)!;
   await one.provider.request({ method: 'eth_requestAccounts' });
   const typed = JSON.stringify({
     domain: { chainId: 84532 },
@@ -89,7 +86,6 @@ it('signs with a new ticket once the one it was announced with has ended', async
   });
   const sign = () => one.provider.request({ method: 'eth_signTypedData_v4', params: [ADDRESS, typed] });
   expect([await sign(), await sign()]).toEqual(['0x1234', '0x1234']);
-  expect(asked).toEqual(['old', 'new', 'new']);
-  expect(renew).toHaveBeenCalledTimes(1);
+  expect(shown).toEqual(['signtyped 1', 'signtyped 2']);
   vi.unstubAllGlobals();
 });
