@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:/Example group/}).last().click(); await kit.wait(1500);
-await page.getByRole('button',{name:'Bring them'}).click(); await kit.wait(800);
-print('BRING',(await page.locator('body').innerText()).slice(-900)); print(await kit.pressable(page)); await t.snap('bring');
-print(await page.locator('textarea, input').evaluateAll((a)=>a.map((x)=>[x.tagName,x.placeholder,x.type,x.getAttribute('aria-label')].join('|'))));
+await page.getByRole('textbox',{name:/One a line/}).fill('@tom 2027-01-14\n@ana 2027-02-14\n@kai 2027-01-20'); 
+await page.getByRole('button',{name:'Bring 3 members'}).click(); await kit.wait(2500);
+print('BROUGHT',(await page.locator('body').innerText()).slice(-1300)); print(await kit.pressable(page)); await t.snap('brought');
+const say=await page.evaluate(()=>[...document.querySelectorAll('a[href*="for="],[data-link]')].map((a)=>a.getAttribute('href'))); print('links',say.length);
+await page.context().grantPermissions(['clipboard-read','clipboard-write']).catch(()=>print('no clipboard'));
