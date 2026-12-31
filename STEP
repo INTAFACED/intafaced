@@ -1,16 +1,17 @@
-const t0=Date.now();await t.go('/money');await page.waitForTimeout(2500);
-print('MONEY',await page.getByText('Savings',{exact:true}).count());await t.snap('01-money');
-const s=Date.now();await t.out(1000);print('TIME withdrawal accepted',(Date.now()-s)/1000);await t.snap('02-transfer');
-await t.go('/my/savings');const show=page.locator('.sv-there:visible').first();await show.waitFor({timeout:16000});
-await show.filter({hasText:/\$999(\.00)?/}).waitFor({timeout:58000}).catch(()=>{});
-print('RESULT wallet',(Date.now()-s)/1000,await show.innerText());
-const form=page.locator('[data-room=savings] form:visible').first();print('RESULT form',await form.innerText({timeout:9000}));await t.snap('03-savings');
-const input=form.locator('input').first();await input.fill('100');await page.waitForTimeout(850);
-print('RESULT ready',await form.innerText());await t.snap('04-keep');
-const go=form.locator('button[type=submit]').first();
-if((await show.innerText()).includes('$999')&&(await form.innerText()).includes('899')&&await go.isEnabled()){
-const first=Date.now();t.savingsFirst=first;await go.click({timeout:8500});await page.waitForTimeout(1150);await t.snap('05-pending');
-const done=await show.filter({hasText:/\$899(?:\.00)?/}).waitFor({timeout:54000}).then(()=>true,()=>false);
-print('RESULT moved',done,(Date.now()-first)/1000,await show.innerText());await t.snap('06-in');
-print('RESULT options',await page.locator('[data-room=savings] button:visible').allInnerTexts().then(l=>l.map(x=>x.slice(0,90))));
+const p=t.page,on=p.getByRole('button',{name:'Switch on',exact:true}).first();
+const form=p.locator('form:visible').filter({has:on}).first(),show=p.locator('.sv-there:visible').first();
+if(t.savingsFirst||!await on.isVisible())throw Error('Check existing state');
+const text=await form.innerText({timeout:5500});
+print('RESULT before',text);await t.snap('03-savings');
+if(!text.includes('$899')||!text.includes('$100'))throw Error('Wrong offer');
+t.savingsFirst=Date.now();await on.click();await p.waitForTimeout(850);await t.snap('04-saving');
+await show.filter({hasText:'$899'}).waitFor({timeout:49000});print('TIME saved',(Date.now()-t.savingsFirst)/1000,await show.innerText());await t.snap('05-saved');
+const m=p.getByText('A month goes by',{exact:true}).first();
+if(await m.isVisible()){
+const start=Date.now();await m.click();await show.filter({hasText:/\$90[1-9]\./}).waitFor({timeout:24000}).catch(()=>{});print('TIME month',(Date.now()-start)/1000,await show.innerText());await t.snap('06-month');
 }
+const b=t.saverFriend=await kit.another('phone','guest');await b.go('/money');
+const mine=b.page.locator('.pay-me:visible').first();t.friendName=(await mine.innerText({timeout:12000})).match(/@[a-zA-Z0-9_]+/)?.[0];
+await b.go('/my/pay');await b.page.waitForTimeout(1800);print('RESULT receiver',!!t.friendName,await b.page.locator('.py-can').allInnerTexts());
+const ph=t.ph=await home('phone');await ph.go('/my/savings');await ph.page.waitForTimeout(2500);print('RESULT phone',await ph.page.locator('.sv-there').allInnerTexts(),await ph.page.locator('button:visible').allInnerTexts().then(a=>a.filter(x=>/month|Switch off/.test(x))));
+await ph.snap('07-phone');
