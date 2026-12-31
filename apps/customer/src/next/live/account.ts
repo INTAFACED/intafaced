@@ -340,10 +340,10 @@ const closes = (order: VenueOrder, position: VenuePosition) => closableSize((dec
 
 /** Every stop and target that rests at the venue for this position, ours or placed elsewhere, each kind with the one the price meets first in front. */
 function guardsOf(position: VenuePosition, orders: readonly VenueOrder[]): Guard[] {
-  const at = (one: VenueOrder) => (one.trigger && dec(one.trigger.price)) ?? ZERO;
+  const reachedAt = (one: VenueOrder) => (one.trigger && dec(one.trigger.price)) ?? ZERO;
   const nearest = (role: keyof typeof KINDS) => (a: VenueOrder, b: VenueOrder) => {
     const up = (role === 'take_profit') === (position.side === 'long');
-    return at(a) === at(b) ? 0 : at(a) < at(b) === up ? -1 : 1;
+    return reachedAt(a) === reachedAt(b) ? 0 : reachedAt(a) < reachedAt(b) === up ? -1 : 1;
   };
   return (['stop_loss', 'take_profit'] as const).flatMap((role) =>
     [...restingExits(position, orders, role)].sort(nearest(role)).flatMap((one): Guard[] => {

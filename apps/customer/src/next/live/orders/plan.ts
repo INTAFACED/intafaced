@@ -618,12 +618,12 @@ function sayExit(one: ExitChange, position: VenuePosition): string {
 function sayGone(all: readonly ExitChange[], side?: Side): string[] {
   return (['stop_loss', 'take_profit'] as const).flatMap((role) => {
     const gone = all.flatMap((one) => (one.kind === 'drop' && one.role === role && replaced(one, all) ? [one.order] : []));
-    const at = [...new Set(gone.map((order) => shown(order.trigger!.price)))];
+    const where = [...new Set(gone.map((order) => shown(order.trigger!.price)))];
     // New ones for a part can stand at the same prices, so these have to be told apart.
     const old = all.some((one) => one.kind === 'place' && one.role === role && one.size !== undefined) ? 'old ' : '';
     const [name, are] = gone.length > 1 ? [`${old}${nameOf(role, side)}s`, 'are'] : [old + nameOf(role, side), 'is'];
     if (gone.length === 0) return [];
-    const prices = at.length > 2 ? `${at.slice(0, -1).join(', ')} and ${at.at(-1)}` : at.join(' and ');
+    const prices = where.length > 2 ? `${where.slice(0, -1).join(', ')} and ${where.at(-1)}` : where.join(' and ');
     // Whoever takes a fixed price for one that followed reads that it stays there now.
     const stays = gone.some(trailOf) && !all.some((one) => one.kind === 'place' && one.role === role && one.trail);
     return [
