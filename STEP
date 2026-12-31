@@ -1,8 +1,4 @@
-const q = globalThis.p2;
-const hold = q.getByRole('button', { name: 'Hold to protect' });
-await hold.focus({ timeout: 8000 });
-await q.keyboard.down('Enter'); await q.waitForTimeout(3500); await q.keyboard.up('Enter');
-await q.waitForTimeout(25000);
-await q.screenshot({ path: '/tmp/walk-886/gh/p2-protected.png' });
-print((await q.locator('body').innerText()).split('\n').filter(x=>/protect|main key|move|wrong|couldn|can’t|stand/i.test(x)).slice(0,15).join(' | '));
-print(JSON.stringify(await q.getByRole('button').allInnerTexts()).slice(0,500));
+await t.go('/'); await page.reload(); await page.waitForTimeout(5000);
+await t.go('/money'); await page.waitForTimeout(6000);
+await t.snap('money-protected');
+print((await page.locator('.money').first().innerText()).replace(/\n+/g,' | ').slice(0,700));
