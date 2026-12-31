@@ -18,7 +18,8 @@ use support::TestDb;
 use svc_bank::db::Store;
 use svc_bank::partner::custody::{Custody, Freeze, FreezeReading};
 use svc_bank::partner::desks::Purchase;
-use svc_bank::partner::journal::{Entry, Journal, Postgres, Unwritten};
+use svc_bank::partner::journal::{Entry, Journal, Postgres, SinceBlock, Unwritten};
+use svc_bank::partner::pay_in::Since;
 use svc_bank::partner::{
     AccountRef, CardStep, Funding, MoveRequest, MovesQuery, PaymentRequest, SendOutRequest, SentTo,
     TestPartner, card_holds_account, card_network_account, payouts_account,
@@ -62,6 +63,26 @@ fn all() -> MovesQuery {
         asset_id: None,
         pay_ins: true,
     }
+}
+
+/// Catches: a payment into Spending that no start of the bank finds, because each looks only from its own first block on.
+#[test]
+fn the_block_a_chain_was_first_looked_at_outlives_the_bank() {
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
+    let ask = |chain: u64, genesis: &str, now: u64| {
+        SinceBlock(Pool::new(&db.url, 1))
+            .first(chain, genesis, now)
+            .unwrap()
+    };
+    assert_eq!(ask(84532, "0x01", 3_000_000_000), 3_000_000_000);
+    assert_eq!(ask(84532, "0x01", 3_000_000_900), 3_000_000_000);
+    // It started anew: nobody has looked at any of it yet. The old one keeps its own block.
+    assert_eq!(ask(84532, "0x02", 40), 0);
+    assert_eq!(ask(84532, "0x02", 90), 0);
+    assert_eq!(ask(84532, "0x01", 90), 3_000_000_000);
+    assert_eq!(ask(31337, "0x03", 7), 7);
 }
 
 #[test]

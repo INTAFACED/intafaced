@@ -307,7 +307,7 @@ impl super::pay_in::Since for SinceBlock {
         client
             .execute(
                 "INSERT INTO bank.pay_in_since (chain_id, genesis, first_block) \
-                 SELECT $1, $2, CASE WHEN EXISTS (SELECT 1 FROM bank.pay_in_since WHERE chain_id = $1) THEN 0 ELSE $3 END \
+                 SELECT $1::bigint, $2, CASE WHEN EXISTS (SELECT 1 FROM bank.pay_in_since WHERE chain_id = $1::bigint) THEN 0 ELSE $3::bigint END \
                  ON CONFLICT (chain_id, genesis) DO NOTHING",
                 &[&whole(chain_id)?, &genesis, &whole(now)?],
             )
