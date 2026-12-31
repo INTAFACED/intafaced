@@ -1,9 +1,7 @@
-const p = t.kp; await p.bringToFront();
-await p.getByRole('textbox',{name:'How much a day'}).fill('200'); await p.waitForTimeout(1000);
-await p.getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(4000);
-let btns = await p.locator('button:visible:not([inert] button)').allInnerTexts().then(a=>a.filter(Boolean)); print(btns);
-const box = p.locator('input[type=checkbox]'); if (await box.count()) await box.first().check({force:true});
-const h = btns.find(x=>/^Hold/.test(x)); if (h) { await t.hold(h); await p.waitForTimeout(25000); }
-const s = await p.locator('body').innerText(); print(s.slice(s.lastIndexOf('Protected money')).slice(0,700));
-await p.goto('https://app.local-test.invalid/uc/account'); await p.waitForTimeout(8000);
-const a = await p.locator('body').innerText(); print(a.split('\n').filter(l=>/limit|waiting|changed|Protected|account/i.test(l)).slice(0,25));
+const count = async (pg, tag, sz) => { await pg.goto('https://app.local-test.invalid/uc/account'); await pg.waitForTimeout(7000);
+ let s = await pg.locator('body').innerText();
+ if (!/limits is waiting/.test(s)) { await pg.getByRole('button',{name:'Your account'}).last().click(); await pg.waitForTimeout(4000); s = await pg.locator('body').innerText(); }
+ const titles = s.split('\n').filter(l=>/(limit|payment|account).*(waiting|changed|is lower|raised|set)|(changed|waiting).*(limit|account)/i.test(l) && l.length<90);
+ print(tag, titles); await sz.snap('list-'+tag); };
+const p = t.kp; await p.bringToFront(); await count(p,'phone',{snap:async n=>{}});
+const l = await open('laptop'); await count(l.page,'laptop',l);
