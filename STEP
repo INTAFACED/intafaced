@@ -1,5 +1,5 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(6000);
-await t.snap('link-review');
-print(await page.locator('button:visible').evaluateAll(es=>es.map(e=>e.innerText.replace(/\n/g,' ')+(e.disabled?' [off]':'')).slice(0,20)));
-print((await page.locator('body').innerText()).slice(0,1200));
+const hold = page.getByRole('button',{name:/Hold to make the link/});
+const b = await hold.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
+await page.waitForTimeout(20000);
+await t.snap('link-made');
+print((await page.locator('body').innerText()).slice(0,1500));
