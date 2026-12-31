@@ -242,7 +242,11 @@ describe('what trading could add', () => {
       'That’s $5.00 more than your trades can spare. The exchange could then close your BTC long before its auto-sell at 90.',
     );
     own = long(200, []);
-    expect(part().behind('5')).toMatchObject({ holds: false, words: expect.stringMatching(/BTC.*The more leaves, the sooner/) as string });
+    expect(part().behind('5')).toMatchObject({ holds: true, words: expect.stringMatching(/^Enough stays/) as string });
+    expect(part().behind('150')).toMatchObject({
+      holds: false,
+      words: expect.stringMatching(/BTC.*The more leaves, the sooner/) as string,
+    });
     own = null;
     expect(part().behind('5')).toBeNull();
   });

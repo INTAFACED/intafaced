@@ -98,6 +98,13 @@ test('only an order waits: nothing open shares the money, and still what it woul
   expect(mayLeave(sight, ALL, amount! + CENT)).toBe(false);
 });
 
+test('beside a trade without a stop, a waiting order for a coin counts as paid', () => {
+  const coin = waits({ coin: 'BTC/USDC', size: parseAmount('0.06'), price: parseAmount('49000') });
+  const [without, beside] = [leaves(lookAt(small, []), ALL), leaves(lookAt(small, [coin]), ALL)];
+  expect(usd(without.amount! - beside.amount!)).toBeCloseTo(0.06 * 49_000 * 1.011, 1);
+  expect(mayLeave(lookAt(small, [coin]), ALL, beside.amount! + CENT)).toBe(false);
+});
+
 test('a sold coin holds back what twice its price would cost, and nothing is said without its price', () => {
   const short: Made = { ...small, trades: [{ ...small.trades[0]!, way: -1, entry: 50_864 }] };
   const [one] = leaves(lookAt(short, []), ALL).kept;
@@ -127,6 +134,21 @@ test('a trade with margin of its own can lose that margin and holds back nothing
   const answer = leaves({ ...sight, account: { ...sight.account, places: [{ ...place!, positions: own }] } }, ALL);
   expect(answer.kept).toEqual([]);
   expect(usd(answer.amount)).toBeCloseTo(10_000 - 60.05, 1);
+});
+
+test('an order that would make an open trade larger also holds back the margin the larger one needs', () => {
+  const sight = lookAt(small, [
+    ...sightOf(small).account.orders,
+    waits({ coin: 'BTC', size: parseAmount('0.01'), price: parseAmount('50000') }),
+  ]);
+  const steps = [
+    { from: 0n, maxLeverage: 40 },
+    { from: parseAmount('700'), maxLeverage: 5 },
+  ];
+  const market = (id: string) => ({ ...sight.look.market(id)!, steps });
+  const [one] = leaves({ ...sight, look: { ...sight.look, market } }, ALL).kept;
+  // What it costs with its fee, and a tenth of both together.
+  expect(usd(one!.amount)).toBeGreaterThan(505.5 + 0.1 * (500 + 596) - 0.0875 * 700);
 });
 
 // The law behind it, in plain numbers that share no line with the sums: whatever leaves, everything goes to its worst and the account still stands.

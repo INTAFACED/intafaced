@@ -6,7 +6,7 @@
  */
 import type { PublicAccount, PublicOrder } from '@intafaced/account-reader';
 import type { Doubt, Missing, Reason } from './night/answer.js';
-import { factsOf, type Facts, type Open, type Sight } from './night/facts.js';
+import { factsOf, outright, type Facts, type Open, type Sight } from './night/facts.js';
 import { judge, nothingMissing, opening, roomOf, WITH_FEE, type How, type Judged } from './night/judge.js';
 import {
   abs,
@@ -256,10 +256,12 @@ function readied(sight: Sight, { answer }: Judged, facts: Facts): Readied {
   if (!nothingMissing(now)) return { amount: ZERO, reason: answer.why[0] ?? null, kept };
   return { sight: then, facts: now, kept, left: now.positions.some((one) => !isApart(account, one)) ? null : leftOf(then.account, now) };
 }
-/** The money of the account that no trade shares. */
-function leftOf({ terms, places }: PublicAccount, facts: Facts): Amount {
+/** The money of the account that no trade shares. What a waiting order for a coin costs can be gone at any moment, so it counts as paid here too. */
+function leftOf({ terms, places, orders }: PublicAccount, facts: Facts): Amount {
   if (terms.marginMode !== 'one for all') return max(ZERO, places.find(({ list }) => list === '')?.equity ?? ZERO);
-  return max(ZERO, (terms.dollars ?? ZERO) - sum(facts.positions.map(({ margin, profit }) => margin - profit)));
+  const buys = orders.filter((o) => !o.closesOnly && o.side === 'buy' && outright(o.coin));
+  const paid = sum(buys.map(({ size, price }) => mul(mul(size, price, 'ceil'), WITH_FEE, 'ceil')));
+  return max(ZERO, (terms.dollars ?? ZERO) - paid - sum(facts.positions.map(({ margin, profit }) => margin - profit)));
 }
 
 /**

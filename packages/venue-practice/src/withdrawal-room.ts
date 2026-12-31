@@ -86,8 +86,15 @@ function heldBackBy({ kept, reason }: Pick<Leaves, 'kept' | 'reason'>): UserVenu
 /** For whoever says it in one line. Null: nothing is known to say. */
 const wordsOf = (by: readonly UserVenueHeldBack[]): string | null => by.map(({ words }) => words).join(' ') || null;
 
+export interface Room {
+  readonly allowed: boolean;
+  /** Null: nobody can tell. */
+  readonly most?: Amount | null;
+  readonly why?: string | null;
+  readonly by?: readonly UserVenueHeldBack[];
+}
 /** `fee`: what paying it out costs; a move to an account of their own costs nothing. Read the very state being debited. No network calls or intervening writes between this judgment and the debit. */
-export function withdrawalRoom(read: Reading, { out, fee: costs }: { readonly out: Amount; readonly fee: Amount }) {
+export function withdrawalRoom(read: Reading, { out, fee: costs }: { readonly out: Amount; readonly fee: Amount }): Room | null {
   const { state, now, market, fee, free } = read;
   if (state.liquidating.size) return null;
   // The exchange knows its own owner-approved keys and separately funded strategies.

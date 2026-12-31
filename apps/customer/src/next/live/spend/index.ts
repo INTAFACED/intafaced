@@ -200,11 +200,13 @@ export function createSpend({
       const now = asked((one) => one.read());
       const amount = dec(out);
       if (!now || amount === null) return null;
-      const { own, days } = now;
+      const { own, days, out: way } = now;
       const walk = walkOf(own, days);
       const { sight, marketOf } = lookAt(own);
       const does = leaving(sight, amount);
       if (does.is === 'unread' || walk.is === 'cant tell') return null;
+      if (does.is === 'missing' && way && !('shut' in way) && mayLeave(sight, way.way, amount))
+        return { holds: true, words: 'Enough stays for all that your open trades and waiting orders can lose.' };
       if (does.is === 'missing' || walk.is === 'not yet')
         return { holds: false, words: `${walk.line} The more leaves, the sooner the exchange closes a trade.` };
       const sides = own.positions.map(({ side }) => side);
