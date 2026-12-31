@@ -1,7 +1,8 @@
 page.setDefaultTimeout(8000);
 const read = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.getByRole('button', { name: 'New idea' }).click(); await page.waitForTimeout(2500);
-await page.locator('textarea').first().fill("Buy BTC on the 1 hour chart when the 14 RSI falls below 25, sell when it rises above 60, stop at 7%"); await page.waitForTimeout(1000);
+const tested = async () => { for (let i = 0; i < 45; i++) { await page.waitForTimeout(1000); if (await page.locator('.lab-next button').count()) break; } await page.waitForTimeout(2000); };
+await page.getByRole('button', { name: 'No, change the words' }).click(); await page.waitForTimeout(2000);
+await page.locator('textarea').first().fill("Buy TAO on the daily chart when the 14 RSI falls below 45, sell when it rises above 55, stop at 8%"); await page.waitForTimeout(1000);
 await page.getByRole('button', { name: 'Read it back to me' }).click(); await page.waitForTimeout(4000);
-await t.snap('l-days'); let y = await read(); print(y.slice(y.indexOf('With what')).slice(0,400));
-print((await page.locator('button:visible, [role=tab]:visible, input:visible, select:visible').evaluateAll((a) => a.map((e) => (e.innerText || e.getAttribute('aria-label') || e.type || '').replace(/\n/g,' ').slice(0,40)))).join(' ; '));
+let y = await read(); print(y.slice(y.indexOf('With what')).slice(0,100));
+await page.getByRole('button', { name: 'Yes, test this' }).click(); await tested(); y = await read(); await t.snap('l-tao-daily'); print(y.slice(y.indexOf('New idea')).slice(0,200), ' KEPT:', (y.match(/Kept back \| [^|]*/)||[''])[0]);
