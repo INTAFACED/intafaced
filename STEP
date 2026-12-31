@@ -10,17 +10,15 @@ const lay = async (p) => {
     return r.fulfill({ status: 200, json: { result: { data: list ? { runs: [stopped] } : now } } });
   });
 };
-await lay(page);
-print(await t.long('BTC', 500));
+const said = async (p) => (await p.locator('body').innerText()).split('\n').filter((l) => /idea|leave|needs you/i.test(l)).join('\n');
+print(await t.close('BTC'));
 await page.goto(new URL('/', page.url()).href);
-await page.waitForTimeout(12000);
-const said = async (p) => (await p.locator('body').innerText()).split('\n').filter((l) => /idea|leave/i.test(l)).join('\n');
-print('LAPTOP HOME: ' + (await said(page)));
-await t.snap('home-laptop');
-for (const q of ['what do i have open', 'how much can i lose']) { try { print(q + ': ' + (await t.ask(q))); await t.snap(q.replaceAll(' ', '-')); } catch (e) { print(q + ' failed ' + String(e).slice(0, 200)); } await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); }
+await page.waitForTimeout(11000);
+print('LAPTOP, no own trade: ' + (await said(page)));
+await t.snap('home-only-idea');
 const ph = await home('phone');
 await lay(ph.page);
-await ph.page.reload();
-await ph.page.waitForTimeout(10000);
-print('PHONE HOME: ' + (await said(ph.page)));
-await ph.snap('home-phone');
+await ph.page.goto(new URL('/', ph.page.url()).href);
+await ph.page.waitForTimeout(11000);
+print('PHONE, no own trade: ' + (await said(ph.page)));
+await ph.snap('home-only-idea');
