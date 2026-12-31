@@ -1,9 +1,3 @@
-await page.mouse.click(60, 600); await page.waitForTimeout(1500);
-await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
-await t.go('/money'); await page.waitForTimeout(3000);
-await t.go('/money'); 
-await page.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(3000);
-await page.getByText('Everything you can do').first().click(); await page.waitForTimeout(3000);
-await page.getByText('A person, an address or a shop’s bill, all from one line.').first().click(); await page.waitForTimeout(10000);
+await page.goto(new URL('/my/pay', page.url()).href); await page.waitForTimeout(15000);
 await t.snap('pay-after');
 print((await page.locator('body').innerText()).slice(0,500));
