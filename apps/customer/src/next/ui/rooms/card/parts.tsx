@@ -184,7 +184,13 @@ export function Refused({ now }: { now: CardsNow }): JSX.Element | null {
         <b>
           {one.shop} was refused, {brief(one.amount)}
         </b>
-        <small>{done ? 'It goes through now. Try it again at the shop.' : one.says}</small>
+        <small>
+          {done
+            ? one.repair === 'limit'
+              ? 'The limit changed. Check what this card can spend before trying again.'
+              : 'The card is unfrozen. Check what it can spend before trying again.'
+            : one.says}
+        </small>
       </span>
       {done ? null : one.repair === 'limit' ? (
         <button
