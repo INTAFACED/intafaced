@@ -33,7 +33,7 @@ export interface FromSaid {
   /** The one stop that would let more come, and its review. */
   readonly free: { readonly words: string; readonly page: Page } | null;
 }
-function partsOf({ parts, stillComing, bills, noFee, promised }: SpendNow): readonly string[] {
+function partsOf({ parts, stillComing, bills, noFee, promised, elsewhere }: SpendNow): readonly string[] {
   const there = parts.filter(({ amount }) => amount !== null && cmp(amount, '0') > 0),
     unread = parts.flatMap(({ pocket, amount }) => (amount === null ? [`${IN[pocket][1]} can’t be read right now`] : []));
   const only = there.length === 1 && !unread.length ? there[0]! : null;
@@ -41,6 +41,7 @@ function partsOf({ parts, stillComing, bills, noFee, promised }: SpendNow): read
     ? [`${cash(bills.amount)} is set aside for ${bills.many === 1 ? `${bills.name} on ${dayOf(bills.due)}` : `${bills.many} bills`}`]
     : [];
   if (promised) aside.push(`${cash(promised)} is promised already, to links and payments that haven’t left yet`);
+  if (elsewhere) aside.push(`${cash(elsewhere)} in your wallet is another coin or on another network, so it can’t pay by name`);
   if (noFee) aside.push(`${cash(noFee)} in your wallet waits for the network’s fee`);
   const soon = cmp(stillComing, '0') > 0 ? [`${cash(stillComing)} is on its way`] : [];
   if (only) return [IN[only.pocket][0].replace(/^i/, 'I'), ...aside, ...soon];

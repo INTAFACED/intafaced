@@ -251,6 +251,9 @@ it('says where the money lies, and names what couldn’t be read', () => {
   expect(splitSays({ bills: null, promised: '80', parts: [{ pocket: 'wallet', amount: '20' }] })).toBe(
     'All of it is in your wallet. $80.00 more is promised already, to links and payments that haven’t left yet.',
   );
+  expect(splitSays({ bills: null, elsewhere: '200', parts: [{ pocket: 'wallet', amount: '100' }] })).toBe(
+    'All of it is in your wallet. $200.00 more in your wallet is another coin or on another network, so it can’t pay by name.',
+  );
   // What the bank laid aside is in none of the figures, so nobody counts the rent as theirs to spend.
   expect(say('0', '12.50', { amount: '800', many: 1, name: 'Rent', due: 0 })).toBe(
     'All of it is in Spending. $800.00 more is set aside for Rent.',
