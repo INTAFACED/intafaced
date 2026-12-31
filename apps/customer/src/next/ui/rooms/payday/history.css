@@ -318,8 +318,10 @@ dialog.pd-sheet {
   & .waits {
     background: repeating-linear-gradient(115deg, rgba(var(--t3), 0.5) 0 1.5px, rgba(var(--t3), 0.12) 1.5px 4px);
   }
-  & .waits.short {
-    background: rgb(from var(--warn) r g b / 0.6);
+  /* What isn't there is an empty place. */
+  & .short {
+    background: none;
+    box-shadow: inset 0 0 0 1px rgba(var(--t3), 0.5);
   }
 }
 /* ---- a line: its day, its name, its amount */
@@ -385,9 +387,10 @@ dialog.pd-sheet {
   display: flex;
   gap: 8px;
 }
-.pd-act .press {
-  --bh: 24px;
-  --bp: 9px;
+.pd-sheet .pd-act .press {
+  --bh: 26px;
+  --bf: 11.5px;
+  --bp: 10px;
 }
 .pd-inline .pd-row {
   grid-template-columns: var(--pd-day) minmax(0, 1fr) auto;
@@ -396,11 +399,11 @@ dialog.pd-sheet {
     grid-column: 2 / -1;
     margin-top: 8px;
   }
-  & .press {
-    --bh: 36px;
-    --bf: 14px;
-    --bp: 14px;
-  }
+}
+.pd-inline .pd-sheet .pd-act .press {
+  --bh: 36px;
+  --bf: 14px;
+  --bp: 14px;
 }
 .pd-what .pd-do,
 .pd-what .press {
@@ -438,7 +441,6 @@ dialog.pd-sheet {
   justify-items: end;
   margin-top: 8px;
   & > .press {
-    --bh: 24px;
     border-color: transparent;
     color: var(--w3);
   }

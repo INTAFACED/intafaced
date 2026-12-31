@@ -1,5 +1,5 @@
 /** The three things somebody opens this sheet for: what comes in, what is promised, and what is left. Nothing is added up that wasn't read. */
-import { clockTime, dayDate, weekdayShort } from '../../../../shared/time.ts';
+import { dayDate, weekdayShort } from '../../../../shared/time.ts';
 import { add, cmp, isZero, sub } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
 import type { DueBill, PaydayPlan } from '../../../plug/payday.ts';
@@ -9,6 +9,8 @@ export interface Told {
   readonly sum: Dec | null;
   /** Stands where the amount would. */
   readonly words: string;
+  /** Those words are a figure themselves, as 25% is. */
+  readonly figure?: true;
   /** Stands before the amount. */
   readonly before?: string;
   /** Under it. `[amount]` parts are written by the one who draws, so that hiding amounts hides them too. */
@@ -37,9 +39,9 @@ export function comesIn(plan: PaydayPlan): Told {
   if (!rule) return { sum: null, words: 'Nothing yet', under: ['You haven’t chosen a Friday'] };
   if (rule.earnings === 'paused') return { sum: null, words: 'Paused', under: ['No Friday pays out until you choose one again'] };
   if (plan.paydayUnread) return { sum: null, words: 'Can’t be checked', under: ['Not all of your trading results can be read'] };
-  const when = `${dayOf(rule.nextRunAt)}, ${clockTime(rule.nextRunAt)}`;
-  if (rule.earnings === 'share') return { sum: null, words: `${rule.cap}%`, under: [`of new wins, counted ${when}`] };
-  return { sum: rule.cap, before: 'Up to ', words: '', under: [`from new wins, counted ${when}`] };
+  const when = dayOf(rule.nextRunAt);
+  if (rule.earnings === 'share') return { sum: null, words: `${rule.cap}%`, figure: true, under: [`of new wins, on ${when}`] };
+  return { sum: rule.cap, before: 'Up to ', words: '', under: [`from new wins, on ${when}`] };
 }
 
 const open = (b: DueBill): boolean => b.stage === 'waiting' || b.stage === 'reserved' || b.stage === 'checking';
@@ -78,10 +80,17 @@ export function leftOver(read: Dec | null | undefined, bills: readonly DueBill[]
     after = sub(free, need);
   if (cmp(after, '0') < 0)
     return { sum: sub(need, free), before: 'Short ', words: '', under: [`in Spending, for ${named(waits)}`], short: true };
-  if (asked.length) return { sum: after, words: '', under: [`in Spending, while ${named(asked)} is being checked`] };
+  if (asked.length)
+    return { sum: after, words: '', under: [`in Spending, while ${named(asked)} ${asked.length === 1 ? 'is' : 'are'} being checked`] };
   return {
     sum: after,
     words: '',
-    under: [isZero(need) ? 'to spend, your bills are already out of it' : `to spend, once ${named(waits)} is set aside`],
+    under: [
+      !isZero(need)
+        ? `to spend, once ${named(waits)} ${waits.length === 1 ? 'is' : 'are'} set aside`
+        : bills.some((b) => b.stage === 'reserved')
+          ? 'to spend, your bills are already out of it'
+          : 'free in Spending',
+    ],
   };
 }
