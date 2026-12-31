@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:/^One hour with me/}).click(); await t.draws(60);
-await t.snap('offer');
+await page.getByRole('textbox',{name:'What you sell, and for how much'}).fill('Test hour 5'); await t.draws(30);
+await page.getByRole('button',{name:'Make the link'}).click(); await t.draws(100); await page.waitForTimeout(5000);
+await t.snap('link-made');
 print((await kit.pressable(page)).toString().slice(0,1500));
-print((await page.locator('body').innerText()).replace(/\n/g,' ').slice(0,900));
+print((await page.locator('body').innerText()).replace(/\n/g,' ').replace(/\/p(ay)?\/[A-Za-z0-9_\-#=.?]{8,}/g,'/p/…').slice(0,900));
