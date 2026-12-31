@@ -1,5 +1,8 @@
-t = await home(); page = t.page;
-await page.keyboard.press('Escape'); await t.go('/'); await page.waitForTimeout(2000);
-const s = page.getByRole('combobox').first(); await s.click(); await s.fill('send 0.009 eth to 0x000000000000000000000000000000000000dEaD'); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900));
-await t.snap('search-send');
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+const d = page.getByRole('dialog').last();
+print((await d.innerText()).replace(/\n+/g,' / ').slice(0,700)); await t.snap('send-review');
+const b = d.getByRole('button', { name: /^(Confirm|Send|Hold)/ }).last();
+print('button', await b.innerText());
+const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(1600); await page.mouse.up();
+await page.waitForTimeout(12000);
+print((await page.getByRole('dialog').allInnerTexts()).join(' ').replace(/\n+/g,' / ').slice(0,700)); await t.snap('sent');
