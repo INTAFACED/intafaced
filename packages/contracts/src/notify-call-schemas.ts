@@ -218,6 +218,8 @@ export const priceAlertOutput = z.object({
   unwatched: alertUnwatchedSpan.nullable().optional(),
   wait: waitSchema.nullable().optional(),
   watch: watchSchema.nullable().optional(),
+  /** The condition of `watch` in the words the phone shows. */
+  says: z.string().optional(),
 });
 
 export const alertLimitsOutput = z.object({

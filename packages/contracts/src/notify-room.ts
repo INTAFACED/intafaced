@@ -91,6 +91,8 @@ export const priceAlertSchema = z.object({
   unwatched: z.object({ from: date, to: date }).nullable().optional(),
   wait: waitSchema.nullable().optional(),
   watch: watchSchema.nullable().optional(),
+  /** The condition of `watch` in the words the phone shows. */
+  says: z.string().optional(),
 });
 
 export const alertEvaluationSchema = z.object({

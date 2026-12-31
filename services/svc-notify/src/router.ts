@@ -38,6 +38,7 @@ import {
   type AlertService,
 } from './alerts/service.js';
 import { NOTIFY_ALERT_TRIGGER_LOG_RETENTION_UNSET } from './alerts/trigger-log.js';
+import { conditionWords } from '@intafaced/conditions';
 import { AlertValidationError } from './alerts/store.js';
 import { AlertWebhookError, NO_WEBHOOK_POLICY } from './alerts/webhook.js';
 import { WatchRuleError, type WatchRule, type WatchRuleService } from './alerts/watch-rules.js';
@@ -266,7 +267,7 @@ function priceAlertToWire(row: PriceAlert) {
     checkedAt: row.checkedAt ? row.checkedAt.toISOString() : null,
     unwatched: row.unwatched ? { from: row.unwatched.from.toISOString(), to: row.unwatched.to.toISOString() } : null,
     ...(row.wait ? { wait: row.wait } : {}),
-    ...(row.watch ? { watch: row.watch } : {}),
+    ...(row.watch ? { watch: row.watch, says: conditionWords(row.watch) } : {}),
   };
 }
 
