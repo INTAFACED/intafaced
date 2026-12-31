@@ -386,6 +386,16 @@
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
       ]
     },
+    "@intafaced/savings-pool#typecheck": {
+      "outputs": [],
+      "dependsOn": ["^build", "@intafaced/personal-pay-vault#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/personal-pay-vault/**",
+        "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
+        "!$TURBO_ROOT$/**/*.tsbuildinfo"
+      ]
+    },
     "@intafaced/svc-identity#typecheck": {
       "outputs": [],
       "dependsOn": [

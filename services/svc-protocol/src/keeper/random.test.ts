@@ -184,7 +184,7 @@ class Story {
   ) {
     const { keeper, coin, app } = at;
     this.about = r.one(['every day', 'lost', 'taken', 'heir']);
-    this.net = new StoryNet({ url: rpcUrl, keeper, coin, r, trouble: r.one([0, 0.3, 1]) });
+    this.net = new StoryNet({ url: rpcUrl, chainId: chain.id, keeper, coin, r, trouble: r.one([0, 0.3, 1]) });
     const names = ['ann', 'hal', 'mal', 'bob', 'cat', 'dan', 'eve'];
     this.people = names.map((name, i) => new Person(name, i + 1, walletOf(r)));
     const [ann, hal, mal, ...friends] = this.people;
@@ -1196,7 +1196,7 @@ describe.skipIf(!reachable)('random stories of protected money', () => {
       );
     };
     globalThis.fetch = planted ? lies : realFetch;
-    const net = new StoryNet({ url: rpcUrl, keeper, coin, r: numbers(1), trouble: 0 });
+    const net = new StoryNet({ url: rpcUrl, chainId: chain.id, keeper, coin, r: numbers(1), trouble: 0 });
     globalThis.fetch = realFetch;
     const send = async (
       by: typeof owner,
