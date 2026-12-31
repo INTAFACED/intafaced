@@ -1,2 +1,2 @@
-await t.snap('protect');
-return (await page.locator('body').innerText()).slice(-1200);
+t = await home('phone'); await page.waitForTimeout(2000);
+return JSON.stringify([Object.keys(t), typeof t.page, t.page && t.page.viewportSize(), page.viewportSize()]);
