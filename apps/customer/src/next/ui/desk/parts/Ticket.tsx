@@ -7,6 +7,7 @@ import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
 import { noStopStatus, stopCap, stopFormLabel, stopNoun } from '../../../base/stop-words.ts';
+import { FIRST_TRAIL, TRAILS, trailBehind } from '../../../base/trail.ts';
 import { impactLine } from '../../../base/draft-impact-words.ts';
 import { oneLineOn } from '../../../base/one-line.ts';
 import { cover, veil } from '../../../base/veil.ts';
@@ -60,6 +61,7 @@ import { usePlan, valid, shifted, type Plan } from './plan';
 import { Band, Count, rungColumns, Rungs } from './Ladder';
 import { Field, Head } from '../look';
 import { Margin } from './Margin';
+import { TrailField } from './TrailField';
 import { UnitPick, type UnitChoice } from './UnitPick';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { ENTER } from '../../../base/keys.ts';
@@ -175,6 +177,7 @@ interface Exit {
   /** Whether it stands above the price. */ up: boolean;
   set(price: string): void;
   field: ReactNode;
+  /** It follows the price: how far behind, instead of where. */ follows?: (percent: string) => void;
 }
 /**
  * The stop and the target under each other. Only while somebody is in one of them, its distances lie under the last one, over figures that
@@ -209,7 +212,13 @@ function ExitFields({
       {exit && from && valid(from) && (
         <div className="chips exitChips" role="group" aria-label={exit.name + ' by distance'}>
           <small>{exit.name}</small>
-          {AWAY.map(([n, above, below]) => (
+          {exit.follows &&
+            TRAILS.map((n) => (
+              <button type="button" key={n} onMouseDown={(e) => e.preventDefault()} onClick={() => exit.follows!(n)}>
+                {n}%
+              </button>
+            ))}
+          {(exit.follows ? [] : AWAY).map(([n, above, below]) => (
             <button
               type="button"
               key={n}
@@ -295,7 +304,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const reason = depth ? 'Book depth' : !smaller ? null : roomy ? 'Price room' : 'Size step';
   // The ticket is a new object at every draw; only push into `link` when the chart-visible draft/preview fields actually change.
   // A ladder that can't be placed at these prices keeps its lines, so that a hand can pull them back.
-  const { stopTo: moveStop, enableTarget, targetTo, kindTo, limitTo, fromTo, toTo } = t,
+  const { pullStop: moveStop, enableTarget, targetTo, kindTo, limitTo, fromTo, toTo } = t,
     wrong = t.ladder && t.turnedDown ? null : t.issue;
   // An incomplete amount or a pending permission hides the chart proposal, not the side button.
   // Hidden Activity tabs unregister until they are shown again.
@@ -363,7 +372,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     expand(true);
     requestAnimationFrame(() => {
       const input = form.current?.querySelector<HTMLInputElement>(
-        '[data-label="Auto-sell price"] input, [data-label="Auto-close price"] input, [data-label="Stop price"] input',
+        '[data-label="Auto-sell price"] input, [data-label="Auto-close price"] input, [data-label="Stop price"] input, [data-label$=" distance"] input',
       );
       input?.focus();
       input?.select();
@@ -393,7 +402,19 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
       name: guardCap,
       up: side === 'short',
       set: t.stopTo,
-      field: <Field label={`${guardCap} price`} step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />,
+      ...(t.trail ? { follows: (away: string) => t.trailBy({ by: 'percent', away }) } : {}),
+      field: t.trail ? (
+        <TrailField
+          m={m}
+          side={side}
+          trail={t.trail}
+          at={t.trailAt}
+          away={(away) => t.trailBy({ by: t.trail!.by, away })}
+          countIn={t.trailUnit}
+        />
+      ) : (
+        <Field label={`${guardCap} price`} step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />
+      ),
     });
   if (!selected && t.targetEnabled)
     exits.push({
@@ -460,6 +481,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     if (!usual) return;
     tab({ market: m.id, after: t.emptied });
     t.protectTo(true);
+    t.trailBy(null);
     t.stopTo(usual.price);
     requestAnimationFrame(() =>
       document
@@ -470,11 +492,11 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     );
   }
   const [picking, pick] = useState(false),
-    { stopTo } = t;
+    { pullStop } = t;
   useEffect(() => {
     if (!byRisk || !picking) return;
     link.stops.set(m.id, (price) => {
-      stopTo(price);
+      pullStop(price);
       pick(false);
     });
     const cancel = (e: KeyboardEvent) => {
@@ -488,7 +510,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
       link.stops.delete(m.id);
       window.removeEventListener('keydown', cancel, true);
     };
-  }, [link, m.id, byRisk, picking, stopTo]);
+  }, [link, m.id, byRisk, picking, pullStop]);
   const label =
     t.when != null && !selected ? (
       'trigger order'
@@ -532,6 +554,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
       t.unitTo(example.unit);
       t.sizeTo(example.amount);
       t.protectTo(true);
+      t.trailBy(null);
       t.stopTo(example.stop);
       t.waitFor(null);
       t.enableTarget(false);
@@ -849,6 +872,12 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
               {guardCap}
             </label>
           )}
+          {!selected && t.protect && t.offersTrail && (
+            <label title={`Your ${stopNoun(side)} follows the price`}>
+              <input type="checkbox" checked={!!t.trail} onChange={(e) => t.trailBy(e.target.checked ? FIRST_TRAIL : null)} />
+              Trailing
+            </label>
+          )}
           {!selected && m.kind === 'perp' && (
             <button
               type="button"
@@ -1130,6 +1159,8 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
               t.next ? null : (
                 does
               )
+            ) : t.trail && !selected ? (
+              `${stopCap(side)} ${t.when != null || t.kind === 'limit' ? 'from the fill' : 'now'} ${price(t.stopValue, m)} · ${trailBehind(t.trail, side, (x) => price(x, m))}`
             ) : t.protect && !selected ? (
               t.when != null || t.kind === 'limit' ? (
                 `${stopCap(side)} waits for a fill`

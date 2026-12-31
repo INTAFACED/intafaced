@@ -88,7 +88,7 @@ export const ROOMS: readonly RoomOf[] = [
     name: 'ai',
     title: 'Your AI',
     called: ['your ai', 'my ai', 'assistant', 'connect my ai'],
-    also: 'claude chatgpt codex program mcp idea test',
+    also: 'agent bot program mcp idea test',
     tells: 'It finds the idea, you see it tested, and your yes lets it trade.',
     sign: 'link',
     under: 'keep',

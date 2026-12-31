@@ -14,6 +14,9 @@
   &.calm {
     height: auto;
     max-width: 1180px;
+    & > .ai-main {
+      align-self: start;
+    }
   }
   &.first {
     grid-template-columns: minmax(0, 660px);
@@ -60,7 +63,7 @@
 .ph .ai-others {
   margin: 0 -10px;
 }
-.ph .ai-presses .press:not(.quiet) {
+.ph .ai-presses .press {
   flex: 1 0 auto;
 }
 .ai-side {
@@ -447,11 +450,6 @@
     color: var(--w3);
   }
 }
-.ai-programs {
-  display: grid;
-  gap: 4px;
-  width: 100%;
-}
 /* Six words that are read aloud and compared, so each has room. */
 .ai-words {
   display: grid;
@@ -507,7 +505,8 @@
 .rm .ai-main:has(.ai-words, .ai-how) > :is(.ai-says, .ai-why) {
   display: none;
 }
-.rm .ai-how code {
+.rm .ai-how q {
+  quotes: none;
   width: 100%;
   padding: 10px 12px;
   border-radius: 10px;

@@ -5,26 +5,12 @@ import type { AssistantInbox } from '../../../plug/person.ts';
 import type { Connector, Invitation } from '../../../plug/rooms/ai.ts';
 import { commandOf } from '../../you/your-ai-connect.tsx';
 import { Copy } from '../../you/kept/copy.tsx';
-import { Sign, hour } from '../../columns/kit.tsx';
+import { hour } from '../../columns/kit.tsx';
 import { Chips, useOne } from '../family.tsx';
 
-const PROGRAMS = [
-  ['claude', 'Claude', 'In Claude Code'],
-  ['chatgpt', 'ChatGPT', 'In Codex, with your account'],
-  ['other', 'Another program', 'Anything that speaks MCP'],
-] as const;
-type Program = (typeof PROGRAMS)[number][0];
-const OPENS: Record<Program, string> = { claude: 'Claude Code', chatgpt: 'Codex', other: 'your program' };
-/** What starts the file they saved, as each program wants it. */
-export function lineFor(by: Program, file: string): string {
-  const name = file.replace(/\.mjs$/, ''),
-    runs = commandOf(file);
-  return by === 'claude'
-    ? `claude mcp add --transport stdio ${name} -- ${runs}`
-    : by === 'chatgpt'
-      ? `codex mcp add ${name} -- ${runs}`
-      : runs;
-}
+/** What they paste to their assistant, which can set the file up for itself. Any that starts tools on this computer understands it. */
+export const askFor = (file: string): string =>
+  `Add a local MCP server called ${file.replace(/\.mjs$/, '')} that runs over stdio. It starts with: ${commandOf(file)} . Then ask it for its connection words and show me all six.`;
 const HOURS = [
   ['1', '1 hour'],
   ['4', '4 hours'],
@@ -34,7 +20,6 @@ const HOUR = 3_600_000,
   /** So long the list may take until it shows an invitation that was just made. */ LISTS_MS = 10_000,
   /** The service allows a day by its own clock. A minute less leaves room for one here that runs ahead. */ MOST = 24 * HOUR - 60_000;
 interface Mine {
-  readonly by: Program;
   readonly invitation: Invitation;
   readonly made: number;
 }
@@ -65,12 +50,12 @@ export function Connect({
   useEffect(() => {
     if (code) document.querySelector('.ai-words')?.scrollIntoView?.({ block: 'nearest' });
   }, [code]);
-  const start = (by: Program): void =>
-    void one.run(by, async () => {
+  const start = (): void =>
+    void one.run('start', async () => {
       tell('');
       const invitation = await engine.begin(inbox);
       if (!invitation) throw new Error('No connection was opened. Try again.');
-      keep({ by, invitation, made: Date.now() });
+      keep({ invitation, made: Date.now() });
       invitation.save();
     });
   const pair = (id: string, pairing: string): void =>
@@ -135,22 +120,14 @@ export function Connect({
             <p className="rk-note" role="status">
               {open
                 ? 'A connection is waiting for your assistant already. Its six words appear here once it starts, or begin a new one.'
-                : 'The five minutes for that file are over. Choose your program again for a new one.'}
+                : 'The five minutes for that file are over. Make a new one.'}
             </p>
           ) : null}
-          <div className="ai-programs">
-            {PROGRAMS.map(([key, name, under]) => (
-              <button key={key} type="button" className="py-hit" disabled={!!one.busy} onClick={() => start(key)}>
-                <i className="rk-dot" aria-hidden>
-                  <Sign of="link" />
-                </i>
-                <span>
-                  <b>{name}</b>
-                  <small>{one.busy === key ? 'Making its file' : under}</small>
-                </span>
-                <Sign of="go" />
-              </button>
-            ))}
+          <div className="ai-presses">
+            <button type="button" className="press" disabled={!!one.busy} onClick={start}>
+              {one.busy === 'start' ? 'Making its file' : open || ranOut ? 'Make a new file' : 'Connect your assistant'}
+            </button>
+            <span className="rk-note">Any assistant that can use tools on this computer (MCP).</span>
           </div>
         </>
       )}
@@ -162,35 +139,41 @@ export function Connect({
     </div>
   );
 }
-function Steps({ by, invitation, until, back }: Mine & { until: number | null; back(): void }): JSX.Element {
-  const line = lineFor(by, invitation.file);
+function Steps({ invitation, until, back }: Mine & { until: number | null; back(): void }): JSX.Element {
+  const words = askFor(invitation.file),
+    line = commandOf(invitation.file);
   return (
     <>
-      <h2>Now on the computer where {OPENS[by]} runs</h2>
+      <h2>Two steps on this computer</h2>
       <ol className="ai-how">
         <li>
-          <b>The file is saved</b>
-          <span className="rk-note">{invitation.file} lies in Downloads. It needs Node 22 or later.</span>
-          <button type="button" className="m-copy" onClick={() => invitation.save()}>
-            Save it again
-          </button>
+          <b>Paste this to your assistant</b>
+          <q>{words}</q>
+          <span className="ai-presses">
+            <Copy key={words} of={words}>
+              Copy it
+            </Copy>
+            <Copy key={line} of={line}>
+              Only the line that starts it
+            </Copy>
+          </span>
+          <span className="rk-note">
+            Its file, {invitation.file}, lies in Downloads and needs Node 22 or later.{' '}
+            <button type="button" className="m-copy" onClick={() => invitation.save()}>
+              Save it again
+            </button>
+          </span>
         </li>
         <li>
-          <b>{by === 'other' ? 'Let your program start it with this line' : 'Run this line in the terminal'}</b>
-          <code>{line}</code>
-          <Copy key={line} of={line}>
-            Copy the line
-          </Copy>
-        </li>
-        <li>
-          <b>Open {OPENS[by]} and ask for its connection words</b>
+          <b>Compare the six words it shows you</b>
           <span className="rk-note" role="status">
-            They appear here as well, by themselves{until === null ? '' : `, until ${hour(until)}`}.
+            They appear here as well, by themselves{until === null ? '' : `, until ${hour(until)}`}. Some assistants have to be opened anew
+            first.
           </span>
         </li>
       </ol>
       <button type="button" className="m-copy" onClick={back}>
-        Another program
+        Begin again
       </button>
     </>
   );

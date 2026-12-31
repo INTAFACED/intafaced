@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLive } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
-import type { Known } from '../../../plug.ts';
-import type { PayItem, Payee, Refused } from '../../../plug/pay.ts';
+import type { Known, Refused } from '../../../plug.ts';
+import type { PayItem, Payee } from '../../../plug/pay.ts';
 import type { AssistantJob } from '../../../plug/person.ts';
 import { useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Page } from '../../columns/trail.ts';
@@ -12,7 +12,7 @@ type Written = Extract<AssistantJob['proposals'][number], { tool: 'prepare_payme
 type Prepared =
   | { readonly is: 'wait' }
   | { readonly is: 'went' }
-  | { readonly is: 'no'; readonly words: string }
+  | { readonly is: 'stays'; readonly words: string }
   | { readonly is: 'opens'; readonly of: Written };
 /** What stands behind that address now. What can't be read is never taken for a payment that is gone, nor for one that hasn't been sent. */
 export function preparedOf(
@@ -23,14 +23,14 @@ export function preparedOf(
 ): Prepared {
   if (!items) return { is: 'wait' };
   if (items.some((one) => one.id === id)) return { is: 'went' };
-  if (inbox.is === 'unknown') return { is: 'no', words: 'What your assistant wrote down can’t be read right now. Nothing was opened.' };
+  if (inbox.is === 'unknown') return { is: 'stays', words: 'What your assistant wrote down can’t be read right now. Nothing was opened.' };
   if (inbox.is !== 'known') return { is: 'wait' };
   const job = inbox.value.jobs.find((one) => one.id === id),
     of = job?.proposals.find((one): one is Written => one.tool === 'prepare_payment');
-  if (!job || !of) return { is: 'no', words: 'Your assistant didn’t write down this payment, or wrote down another one since.' };
+  if (!job || !of) return { is: 'stays', words: 'Your assistant didn’t write down this payment, or wrote down another one since.' };
   if (job.state !== 'open' || Date.parse(job.until) <= now)
-    return { is: 'no', words: 'The connection that wrote this payment down has ended. Nothing was opened.' };
-  if (of.membership) return { is: 'no', words: 'This one is for a group. Open it from Your AI.' };
+    return { is: 'stays', words: 'The connection that wrote this payment down has ended. Nothing was opened.' };
+  if (of.membership) return { is: 'stays', words: 'This one is for a group. Open it from Your AI.' };
   return { is: 'opens', of };
 }
 /** Exactly the person it wrote down, and nobody the name may stand for by now. */
@@ -53,7 +53,7 @@ export function usePrepared(id: string | null, opens: (page: Page) => void): str
     if (!id || !pay || asked.current === id) return;
     const it = preparedOf(id, inbox, items ?? null, Date.now());
     if (it.is === 'wait') return;
-    if (it.is === 'no') return say({ of: id, words: it.words });
+    if (it.is === 'stays') return say({ of: id, words: it.words });
     asked.current = id;
     say(null);
     if (it.is === 'went') return go.current({ k: 'paid', id });

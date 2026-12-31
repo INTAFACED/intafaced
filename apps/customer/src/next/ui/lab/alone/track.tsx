@@ -132,7 +132,7 @@ export function Track({
             <g key={v}>
               <line x1={left} x2={w - right} y1={y(v)} y2={y(v)} className={v === 0 ? 'zero' : 'rule'} />
               <text x={left - 8} y={y(v) + 4} textAnchor="end">
-                {v === 0 ? '$0' : `${v < 0 ? '−' : ''}$${Math.abs(v) < 1 ? Math.abs(v).toFixed(2) : Math.round(Math.abs(v) * 10) / 10}`}
+                {`${v < 0 ? '−' : ''}$${v !== 0 && Math.abs(v) < 1 ? Math.abs(v).toFixed(2) : Math.round(Math.abs(v) * 10) / 10}`}
               </text>
             </g>
           ))}

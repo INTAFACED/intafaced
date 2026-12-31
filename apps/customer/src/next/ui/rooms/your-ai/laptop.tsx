@@ -83,7 +83,7 @@ function Job({ plug, engine, to, room, inbox, job }: Props): JSX.Element {
         ) : idea ? (
           <p className="rk-note">The Lab can’t be reached right now, so its idea can’t be tested.</p>
         ) : (
-          <Tell />
+          <Tell paying={!!payment} />
         )}
       </Pane>
       <div className="ai-side">

@@ -172,9 +172,9 @@ const ASKS = [
   'Prepare $12 to @maya for lunch. I send it myself.',
 ] as const;
 /** Connected, and nothing came yet: what to say to it. */
-export const Tell = (): JSX.Element => (
+export const Tell = ({ paying }: { paying: boolean }): JSX.Element => (
   <div className="ai-tell">
-    <h2>It’s connected. Now tell it what you want</h2>
+    <h2>{paying ? 'It wrote a payment down. What else could it do?' : 'It’s connected. Now tell it what you want'}</h2>
     <ul>
       {ASKS.map((words) => (
         <li key={words}>
@@ -232,7 +232,11 @@ export const useSignedIn = (plug: Plug): boolean | null => {
   return who ? who.as !== 'visitor' : null;
 };
 /** What of its proposals can still be answered. */
-export function whatOf(room: Room, job: AssistantJob, first: string) {
+export function whatOf(
+  room: Pick<Room, 'now' | 'canStart' | 'run' | 'entry'> & { readonly alone: Pick<Alone, 'runs'> },
+  job: AssistantJob,
+  first: string,
+) {
   const [idea, limits, payment] = [ideaOf(job), limitsOf(job), paymentOf(job)],
     open = isOn(job, room.now),
     // It was agreed to, nothing of it is in the list, and nobody saw it trade: the same press finds it or makes it, and never makes two.
