@@ -1,4 +1,5 @@
-import { selfFreezeStateSchema, type SelfFreezeState } from '@intafaced/contracts/identity';
+import type { z } from 'zod';
+import { accountPauseSchema, selfFreezeStateSchema } from '@intafaced/contracts/identity';
 import type { ServiceName, ServiceSigner } from '@intafaced/contracts/service-keys';
 import { serviceCallSigner, type ServiceAuthMode } from '@intafaced/contracts/service-auth-http';
 
@@ -36,8 +37,8 @@ export function freezeReader(at: {
 }): FreezeReader & PauseReader {
   const base = at.url.replace(/\/+$/, '');
   const sign = serviceCallSigner({ service: at.service, audience: 'svc-identity', legacySecret: at.secret, s2s: at.s2s });
-  async function read(userId: string): Promise<SelfFreezeState> {
-    const url = new URL(`${base}/internal/self-freeze/${encodeURIComponent(userId)}`);
+  async function read<T extends { userId: string }>(path: string, userId: string, schema: z.ZodType<T>): Promise<T> {
+    const url = new URL(`${base}/internal/${path}/${encodeURIComponent(userId)}`);
     let said: { status: number; json: unknown };
     try {
       const answer = await fetch(url, {
@@ -50,17 +51,16 @@ export function freezeReader(at: {
       throw new FreezeUnanswered('svc-identity did not say whether the account is frozen');
     }
     if (said.status !== 200) throw new FreezeUnanswered(`svc-identity answered ${said.status} instead of whether the account is frozen`);
-    const { success, data } = selfFreezeStateSchema.safeParse(said.json);
+    const { success, data } = schema.safeParse(said.json);
     if (!success || data.userId.toLowerCase() !== userId.toLowerCase())
       throw new FreezeUnanswered('svc-identity answered something else than whether this account is frozen');
     return data;
   }
   return {
-    frozen: async (userId) => (await read(userId)).frozen,
+    frozen: async (userId) => (await read('self-freeze', userId, selfFreezeStateSchema)).frozen,
     async paused(userId) {
-      const { frozen, paused } = await read(userId);
-      if (!paused) throw new FreezeUnanswered('svc-identity did not say whether the account is paused');
-      return { now: frozen || paused.now, changedAt: paused.changedAt === null ? null : new Date(paused.changedAt) };
+      const { now, changedAt } = await read('account-pause', userId, accountPauseSchema);
+      return { now, changedAt: changedAt === null ? null : new Date(changedAt) };
     },
   };
 }

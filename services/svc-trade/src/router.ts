@@ -1,5 +1,6 @@
 import { TRADE_COIN_FACTS } from '@intafaced/contracts/trade-coin-facts-procedures';
 import { TRADE_DAY_LINES } from '@intafaced/contracts/trade-day-lines-procedures';
+import { TRADE_HOURLY_RSI } from '@intafaced/contracts/trade-hourly-rsi-procedures';
 import { TRADE_MARKET_DAYS } from '@intafaced/contracts/trade-market-days-procedures';
 import { unsetCoinFacts, type CoinFactsReader } from './market-facts/coin-facts.js';
 import { asFactsTrpc } from './market-facts/outside-json.js';
@@ -343,6 +344,7 @@ export function createTradeRouter(
         ({ input }) => (facts?.dayLines ?? NO_DAY_LINES).days(input?.compact ? { compact: true } : undefined),
         tradeRefusal,
       ),
+      hourlyRsi: mountRecord(TRADE_HOURLY_RSI, () => (facts?.dayLines ?? NO_DAY_LINES).hourlyRsi(), tradeRefusal),
       pastPrices: pastPricesProcedure(venues),
       openInterest: openInterestProcedure(venues),
     }),

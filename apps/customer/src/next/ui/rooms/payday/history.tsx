@@ -55,8 +55,8 @@ export default function History({ close, inline = false }: { close(): void; inli
         <Opens
           className="pd-back"
           mark={<Sign of="chart" />}
-          name="Would rent have been covered?"
-          under="Your last 90 days, had you paid yourself every Friday."
+          name="Compare"
+          under="What your last 90 days would have paid, with another share or bill."
         >
           {back}
         </Opens>

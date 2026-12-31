@@ -79,6 +79,7 @@
   { "path": "entryExits.list", "type": "query", "caller": "scope" },
   { "path": "facts.coin", "type": "query", "caller": "public" },
   { "path": "facts.dayLines", "type": "query", "caller": "public" },
+  { "path": "facts.hourlyRsi", "type": "query", "caller": "public" },
   { "path": "facts.marketDays", "type": "query", "caller": "public" },
   { "path": "facts.openInterest", "type": "query", "caller": "public" },
   { "path": "facts.pastPrices", "type": "query", "caller": "scope" },

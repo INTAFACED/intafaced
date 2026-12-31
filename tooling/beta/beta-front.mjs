@@ -96,7 +96,7 @@ import { brotliDecompressSync, createGzip, gunzipSync } from 'node:zlib';
 import { voiceSecurityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { outerLoginKey } from '../scripts/short-way-in.mjs';
 import { FILM_PATH, filmFile, sendFilm } from './beta-film.mjs';
-import { AGAIN_MS, feltEvent, feltFile } from './beta-felt.mjs';
+import { AGAIN_MS, feltEvent, feltFile, withoutLogins } from './beta-felt.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
 import { actorHash, classifyHttpPath } from './beta-rewind-scrub.mjs';
 import { isRewindAllowed, loadOrCreateSalt, rewindOptedIn } from './beta-rewind-store.mjs';
@@ -488,7 +488,7 @@ export function askedEvent(text) {
     return null;
   }
   if (typeof words !== 'string' || words.length > 4 * ASKED_MAX) return null;
-  const said = words
+  const said = withoutLogins(words)
     .toLowerCase()
     .replace(/https?:\S+|\S*@\S*|\b0x[0-9a-f]+/g, '(address)')
     .replace(/[\p{L}\p{N}]{18,}/gu, '(address)')
@@ -497,7 +497,7 @@ export function askedEvent(text) {
     .replace(/\s+/g, ' ')
     .trim();
   // Twelve words can be the ones that open a wallet, and no request is that long.
-  if (said.split(' ').length > 11 || !/\p{L}{2}/u.test(said.replace(/\((?:name|address)\)/g, ''))) return null;
+  if (said.split(/[ +'’-]+/).length > 11 || !/\p{L}{2}/u.test(said.replace(/\((?:name|address)\)/g, ''))) return null;
   return { words: said.slice(0, ASKED_MAX) };
 }
 

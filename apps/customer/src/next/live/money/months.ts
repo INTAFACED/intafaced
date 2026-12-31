@@ -12,8 +12,7 @@ import { utcDay } from '../../../shared/time';
 import { everywhere } from '../../base/locale';
 import type { Dec, Time } from '../../plug';
 import type { Statement } from '../../plug/money';
-import { perObject } from '../store';
-import { changeOf, inCents, type Made, type Moment, type Past } from './past';
+import { changeOf, inCents, type Moment, type Past } from './past';
 
 const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MINUTE = 60_000;
@@ -74,29 +73,7 @@ function told({ id, note, from, to, apart, corrected, coins, made: _m, prices, .
   };
 }
 
-/** What the figures of the moments that are kept were counted with. */
-export interface Pins {
-  /** What trading had made until then, on the exchange's own scale. */
-  readonly made: ReadonlyMap<Time, Scaled>;
-  readonly price: (asset: string, at: Time) => Scaled | null;
-}
-export const NO_PINS: Pins = { made: new Map(), price: () => null };
-export const pinsOf = perObject(({ opening, months }: KeptMonths): Pins => {
-  const [made, prices] = [new Map<Time, Scaled>(), new Map<string, Scaled>()];
-  for (const one of [...(opening ? [{ ...opening, to: opening.at }] : []), ...months]) {
-    const at = Date.parse(one.to);
-    made.set(at, dec(one.made)!);
-    for (const { asset, price } of one.prices) prices.set(`${at} ${asset}`, dec(price)!);
-  }
-  return { made, price: (asset, at) => prices.get(`${at} ${asset}`) ?? null };
-});
-/** The moments that months begin and end with are there for good, also when the exchange's own record has none near them any more. */
-export const pinnedIn = (made: readonly Made[], { made: pinned }: Pins, end: Scaled): readonly Made[] =>
-  pinned.size === 0
-    ? made
-    : [...made.filter((one) => !pinned.has(one.at)), ...[...pinned].map(([at, was]) => ({ at, until: sub(end, was) }))].sort(
-        (a, b) => a.at - b.at,
-      );
+export { pinsOf, pinnedIn } from './months-shared';
 
 export interface Months {
   /** The newest first. */
