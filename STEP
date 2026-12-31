@@ -1,2 +1,4 @@
-const d = page.locator('dialog.pd-sheet'); await t.snap('r3');
-return [page.url(), await d.count(), (await d.first().innerText().catch(()=>'')).slice(0,1500), String(await kit.pressable(page)).slice(0,1200)].join('\n');
+const out = [];
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1500)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
+await Promise.all([page, ph.page].map((p, i) => tried(i ? 'phone' : 'laptop', async () => { const got = []; for (let k = 0; k < 5; k++) { got.push(await p.getByLabel('Recipient name').count() + '/' + await p.getByLabel('Bill in dollars').count()); await p.waitForTimeout(4000); } const seen = await p.evaluate(async () => performance.getEntriesByType('resource').filter((r) => /bank/.test(r.name)).slice(-4).map((r) => [r.name.replace(/https?:..[^/]*/, '').slice(0, 80), r.responseStatus, Math.round(r.duration)])); return [got, seen]; })));
+return out.join('\n');
