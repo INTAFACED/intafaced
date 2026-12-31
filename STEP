@@ -1,8 +1,4 @@
-await page.waitForTimeout(65000);
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('tab', { name: 'People' }).first().click();
-await page.getByRole('textbox', { name: 'They get $' }).fill('5');
-await page.getByRole('textbox', { name: 'To', exact: true }).fill('0x1111111111111111111111111111111111111111');
-await page.waitForTimeout(3000);
-await t.snap('pay-filled');
+await page.getByRole('button', { name: 'To an address' }).click();
+await page.waitForTimeout(1500);
+await t.snap('to-address');
 return await kit.pressable(page);
