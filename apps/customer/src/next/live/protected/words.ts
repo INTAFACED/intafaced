@@ -34,6 +34,10 @@ export const STILL_OUT = no(
   'protocol.protected_account_still_out',
   'You confirmed the same thing before, and it can still go through. So it isn’t sent a second time. Look here again in a minute. If it still hasn’t happened then, do something else with your main key first, and then this once more.',
 );
+export const STILL_OUT_OF_WALLET = no(
+  STILL_OUT.refused,
+  STILL_OUT.words.replace('do something else with your main key', 'send something else from your everyday wallet'),
+);
 /** What our service says too when it hands nothing in for a wallet that can't be the everyday one, or the owner, yet. */
 export const BROUGHT = no('protocol.protected_account_brought_wallet', BROUGHT_LATER);
 export const NO_HEIR_YET = no('protocol.protected_account_heir_later', HEIR_LATER);

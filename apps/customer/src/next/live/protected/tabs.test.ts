@@ -307,7 +307,7 @@ it('goes in the place of one that the network forgot, and never beside it', asyn
   expect(await press()).toBe('unanswered');
   // The one before it is forgotten too, so the next number is lower, and both could go in. Something else may.
   net.wallet = 0;
-  expect(await press()).toBe('next.still_sending');
+  expect(await press()).toBe('protocol.protected_account_still_out');
   expect(numbers).toEqual([1, 1]);
   expect(await press({ ...pay, amount: '2' })).toBe('unanswered');
   expect(numbers).toEqual([1, 1, 0]);

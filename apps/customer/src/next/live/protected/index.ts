@@ -78,6 +78,7 @@ import {
   resting,
   SENDING,
   STILL_OUT,
+  STILL_OUT_OF_WALLET,
   stillSends,
   UNREAD,
   WHOSE_UNREAD,
@@ -676,8 +677,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       return null;
     }
     if (state === 'waiting') return refuse(still);
-    // Each says what frees it: the main key's next one, or the everyday wallet's.
-    if (one.data === data && one.nonce > nonce) return refuse(one.to === undefined ? STILL_OUT : still);
+    if (one.data === data && one.nonce > nonce) return refuse(one.to === undefined ? STILL_OUT : STILL_OUT_OF_WALLET);
     // Its number is still free, so the new one takes that number and only one of the two can ever go in. Beside it nothing else of the wallet may wait.
     if (nonce <= one.nonce) return one.to !== undefined && ahead > 0 ? refuse(still) : null;
     if (state === 'maybe') return refuse(still);
