@@ -1,9 +1,13 @@
-globalThis.ph = await home('phone');
 const t2 = globalThis.ph, p = t2.page;
-await t2.go('/my/pay'); await p.waitForTimeout(6000);
-const box = p.getByPlaceholder('Name, address or link');
-await box.fill(globalThis.cname + ' 1.19 taxi'); await p.waitForTimeout(3000); await box.press('Enter'); await p.waitForTimeout(6000);
-const r = p.getByRole('button', { name: /^Review/ });
-if (await r.count()) { await r.last().click(); await p.waitForTimeout(6000); }
-await t2.snap('pay-review');
-return (await p.locator('body').innerText()).slice(0,700) + '\nBTN ' + (await p.getByRole('button').allInnerTexts()).filter(Boolean).join(' / ').slice(0,300);
+const b = p.getByRole('button', { name: 'Hold to pay' });
+await b.hover(); await p.mouse.down(); await p.waitForTimeout(2000); await p.mouse.up();
+await p.waitForTimeout(30000);
+await t2.snap('pay-sent');
+const a = (await p.locator('body').innerText()).slice(0,400);
+// link on the phone
+await t2.go('/money'); await t2.go('/my/pay'); await p.waitForTimeout(4000);
+await p.getByRole('button', { name: /Money in a link For/ }).click(); await p.waitForTimeout(3000);
+await p.getByRole('textbox').first().fill('1.11'); await p.waitForTimeout(1000);
+await t2.snap('link-form');
+const r = p.getByRole('button', { name: /^(Review|Make)/ });
+return 'SENT\n' + a + '\nBTN ' + (await p.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,8).join(' / ') + ' r=' + await r.count();
