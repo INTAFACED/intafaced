@@ -1,6 +1,9 @@
-const n = async () => (await kit.phone()).filter(m=>m.kind==='alert.scan.matched').length;
-await page.waitForTimeout(230000);
-const at = await page.evaluate(()=>new Date().toTimeString().slice(0,8));
-await kit.price('LINK', 26);
+const scans = async () => (await kit.phone()).filter(m=>m.kind==='alert.scan.matched').map(m=>m.title);
+const li = page.locator('li').filter({hasText:'Movers'}).filter({has: page.locator('.alertCoin')});
+await li.getByRole('button',{name:'Go on'}).click();
+await page.waitForTimeout(90000);
+const afterGoOn = await scans();
+await kit.price('DOT', 8.5);
 await page.waitForTimeout(100000);
-return { movedAt: at, whilePaused: await n() };
+await t.snap('after-go-on');
+return { afterGoOn, afterNew: await scans(), row: await li.innerText() };
