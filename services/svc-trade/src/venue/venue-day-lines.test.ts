@@ -443,3 +443,73 @@ it('keeps the scheduled round on a restart outside practice', async () => {
   await after.tick();
   expect(market.asked.map((one) => one.interval)).toEqual(['30m']);
 });
+
+// Catches: a scan of hundreds of markets waiting behind them all for its benchmark, or taking the first trade for proof of an unchecked hour.
+it('asks for Bitcoin first at the hour and retries on pace until both the close and the new bar have arrived', async () => {
+  const symbols = [...Array.from({ length: 80 }, (_, i) => 'M' + i + '-PERP'), 'BTC-PERP'];
+  const market = exchange(Date.parse('2026-12-01T00:00:00Z'), [], undefined, symbols);
+  const hour = Date.parse('2026-12-24T11:00:00Z');
+  market.now = hour - 60_000;
+  const store = memory();
+  const candles = market.door.marketCandles;
+  const lines = new VenueDayLines({
+    store,
+    now: () => new Date(market.now),
+    paceMs: 1_000,
+    door: {
+      ...market.door,
+      marketCandles: async (read) => {
+        const reply = await candles(read);
+        return market.now === hour + 30_000 ? { ...reply, value: reply.value.slice(0, -1) } : reply;
+      },
+    },
+  });
+  await ticks(lines, 2 * symbols.length);
+  market.asked.length = 0;
+  const latest = async () => (await lines.answer('30m')).lines['BTC-PERP']!;
+  market.knownTo = hour - 1_000;
+  market.now = hour;
+  await lines.tick();
+  expect(market.asked[0]?.symbol).toBe('BTC-PERP');
+  expect(Date.parse((await latest()).readAt)).toBeLessThan(hour);
+  market.knownTo = Infinity;
+  market.now += 29_000;
+  await lines.tick();
+  expect(market.asked.at(-1)?.symbol).not.toBe('BTC-PERP');
+  market.now += 1_000;
+  await lines.tick();
+  expect(Date.parse((await latest()).readAt)).toBe(market.now);
+  expect(Date.parse((await latest()).openAt.at(-1)!)).toBeLessThan(hour);
+  market.now += 30_000;
+  await lines.tick();
+  expect(Date.parse((await latest()).openAt.at(-1)!)).toBe(hour);
+  market.now += 30_000;
+  await lines.tick();
+  expect(market.asked.at(-1)?.symbol).not.toBe('BTC-PERP');
+});
+
+// Catches: repeated attempts at the busiest markets consuming the hour while hundreds of other closes are ready.
+it('still checks the rest of the list promptly when the busiest markets all lack the close', async () => {
+  const symbols = Array.from({ length: 346 }, (_, i) => 'M' + i + '-PERP');
+  const market = exchange(Date.parse('2026-12-01T00:00:00Z'), [], undefined, symbols);
+  const hour = Date.parse('2026-12-24T11:00:00Z');
+  market.now = hour - 60_000;
+  const store = memory();
+  const candles = market.door.marketCandles;
+  const door = {
+    ...market.door,
+    marketCandles: async (read: Parameters<typeof candles>[0]) => {
+      market.knownTo = symbols.indexOf(read.symbol) < 40 ? hour - 1 : Infinity;
+      return candles(read);
+    },
+  };
+  const deps = { store, now: () => new Date(market.now), paceMs: 1000, door };
+  const lines = new VenueDayLines(deps);
+  await ticks(lines, 2);
+  const seed = (await store.all('v')).get(symbols[0]!)!;
+  for (const symbol of symbols) await store.save('v', symbol, seed);
+  const restarted = new VenueDayLines(deps);
+  for (market.now = hour; market.now < hour + 7 * 60_000; market.now += 1_000) await restarted.tick();
+  const all = [...(await store.all('v')).values()];
+  expect(all.filter((line) => Date.parse(line.readAt) >= hour)).toHaveLength(306);
+});

@@ -16,6 +16,7 @@ import {
   Ask,
   Bridge,
   Costs,
+  Drawn,
   Examples,
   Facts,
   Failed,
@@ -26,13 +27,14 @@ import {
   Quiet,
   Reading,
   Starts,
+  useDrawn,
   Whose,
 } from './parts.tsx';
 import { Begin, Offer, Runs } from './copy.tsx';
 import { useCopy } from './copy-state.ts';
 import { COPY_TITLE } from './copy-words.ts';
 import { useFollow, type Follow } from './state.ts';
-import { AHEAD, factsOf, slowerWords } from './words.ts';
+import { AHEAD, DRAWN, factsOf, slowerWords } from './words.ts';
 import './follow.css';
 
 export interface FollowProps {
@@ -80,6 +82,9 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
     whole = a?.between ? a : null,
     anyway = s?.is === 'ready' ? s.anyway : null,
     c = useCopy(part, f),
+    drawn = useDrawn(part),
+    /** Beside one of them, or before anybody of their own lies open. */ isAmongThem =
+      drawn !== null && (f.at === null || now?.isDrawn === true),
     /** The copy, or the yes to one, stands where the pictures of the past do. */ view = c?.view ?? null;
   return (
     <main className={`fo${whole ? ' whole' : ''}${view ? ' copying' : ''}`} data-open data-rolls>
@@ -158,6 +163,11 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
           <Title>Whom you looked at</Title>
           <div className="list">
             <Looks follow={f} copies={part.copies} />
+            {drawn && !isAmongThem ? (
+              <button type="button" className="item fo-example" onClick={() => f.open(null)}>
+                {DRAWN}
+              </button>
+            ) : null}
             {f.rows.length < 3 ? (
               <>
                 <h3>What you get, on made-up traders</h3>
@@ -166,13 +176,21 @@ function Room({ plug, part, door }: { plug: Plug; part: FollowPart; door: () => 
             ) : null}
           </div>
         </Pane>
-        {a ? (
+        {drawn && isAmongThem ? (
+          <Pane className="fo-drawn">
+            <Title>{DRAWN}</Title>
+            <div className="list">
+              <Drawn follow={f} of={drawn} />
+            </div>
+          </Pane>
+        ) : null}
+        {a && !isAmongThem ? (
           <Pane className="fo-unknown">
             <Title>What nobody can know</Title>
             <Fit of={a.unknown} />
           </Pane>
         ) : null}
-        {a?.assumed.length ? (
+        {a?.assumed.length && !isAmongThem ? (
           <Pane className="fo-given">
             <Title>What this rests on</Title>
             <Fit of={a.assumed} />

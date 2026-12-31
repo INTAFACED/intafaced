@@ -4,6 +4,7 @@
  * A start is several signatures. Its number is made with its form and kept in this browser before the first call, and our service answers the same call
  * again with what stands. So a lost answer, a wallet that said no or a reload never leave a second one behind: the same press goes on.
  */
+import { IDENTITY_ASSISTANT_DECIDE } from '@intafaced/contracts/identity-assistant-procedures';
 import {
   STRATEGY_RUNS_BRING_BACK,
   STRATEGY_RUNS_LIST,
@@ -571,7 +572,22 @@ export function createAlone(deps: AloneDeps): AlonePart {
       if (done.ok) drop(id);
       return done;
     },
-    stopAll: (closes) => off(() => api().call(STRATEGY_RUNS_STOP_ALL, { positions: closes ? 'close' : 'keep' })),
+    async stopAll(closes) {
+      // A slow inbox must never delay asking the exchange to stop.
+      const owner = userId.read();
+      const trading = off(() => api().call(STRATEGY_RUNS_STOP_ALL, { positions: closes ? 'close' : 'keep' }));
+      const drafts = api()
+        .call(IDENTITY_ASSISTANT_DECIDE, { action: 'stop' })
+        .then((answer) => answer.ok && answer.data.ok)
+        .catch(() => false);
+      const [stopped, cleared] = await Promise.all([trading, drafts]);
+      if (owner !== userId.read()) return { ok: false, words: OTHER };
+      if (cleared) return stopped;
+      return {
+        ok: false,
+        words: (stopped.ok ? '' : stopped.words + ' ') + 'Couldn’t confirm that your AI disconnected. Check Keys in your account.',
+      };
+    },
     async endWallet(elsewhere) {
       const done = await deps.endWallet(elsewhere).catch((): Refused => ({ refused: 'next.failed', words: SILENT }));
       refresh();

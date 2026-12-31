@@ -82,6 +82,8 @@ For a repeatable research session, put three charts on **Alone**. Type `btc lead
 | [Short word for a result](../../apps/customer/src/next/base/command/rows.ts) | Resolve the saved row ID again. A new scan with the same name has a different ID. A word for the combined preset should preview today’s matches before starting a new watch.                                       |
 | [Watch](../../apps/customer/src/next/ui/desk/parts/scan-watch.ts)            | No watch returns. Switching to another named desk ends it too. The temporary research copy belongs to the original desk. A rename, rule change or deletion ends the old watch.                                     |
 
+If the scan has no saved chart settings, type `name charts` or choose **Actions → Check matches for charts**. Expect the intervals and studies on the visible independent charts now. With none, expect help setting a chart to **Alone**. Unreadable saved settings still block the scan.
+
 For a notice, require a current quote and a miss with every condition readable. One failed condition can exclude a listing even when another reading is missing. That exclusion alone cannot arm a notice. Compare match → gap → match (quiet) with complete miss → gap → match (one notice).
 
 A right result on the target is half the proof. Read these before and after, and compare them field by field:

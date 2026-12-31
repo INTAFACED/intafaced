@@ -19,6 +19,7 @@
     "@intafaced/ledger-client": 2,
     "@intafaced/market-data": 1,
     "@intafaced/market-reader": 2,
+    "@intafaced/money-contract": 1,
     "@intafaced/money-math": 1,
     "@intafaced/onchain-desk-contract": 1,
     "@intafaced/partner-desk-contract": 1,

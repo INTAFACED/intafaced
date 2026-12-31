@@ -31,6 +31,7 @@ pub struct Kept {
 #[derive(Debug, Default)]
 struct Watch {
     owners: HashMap<String, String>,
+    resumed: HashMap<String, u64>,
     kept: Vec<Kept>,
     at: HashMap<String, usize>,
     /// The first block this bank looked at. What was paid in before it, an earlier start of the bank has seen.
@@ -56,6 +57,7 @@ pub struct ReconSnapshot {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Arriving {
     pub head: u64,
+    pub since: u64,
     pub seen: Amount,
     pub waiting: Amount,
 }
@@ -196,9 +198,21 @@ impl PayInRail {
         let mut w = self.watch();
         // money can arrive before this bank has heard of the person, so it looks once more from its first block on
         if w.owners.insert(a.clone(), user_id.to_owned()).is_none() {
-            w.from = w.first;
+            w.from = w.first.into_iter().chain(w.from).min();
         }
         a
+    }
+
+    /// A filled account resumes at the oldest unconfirmed deposit or the next unread block.
+    /// The other addresses in the same poll must still start at their own first block.
+    pub(crate) fn resume(&self, user: &str, since: u64) {
+        let address = self.route(user);
+        let mut w = self.watch();
+        let start = since.min(w.first.unwrap_or(since));
+        if let std::collections::hash_map::Entry::Vacant(slot) = w.resumed.entry(address) {
+            slot.insert(start);
+            w.from = Some(start.min(w.from.unwrap_or(start)));
+        }
     }
 
     /// Asks for the person's address too, so nothing they paid in is missed from here on. `None`: it hasn't looked at every block for them
@@ -224,6 +238,13 @@ impl PayInRail {
         Some((
             Arriving {
                 head: w.head,
+                since: w
+                    .kept
+                    .iter()
+                    .filter(|k| k.user_id == user_id && k.available_at.is_none())
+                    .map(|k| k.block)
+                    .min()
+                    .unwrap_or_else(|| w.head.saturating_add(1)),
                 seen: sum(false)?,
                 waiting: sum(true)?,
             },
@@ -391,6 +412,9 @@ impl PayInRail {
                 }
                 let block =
                     u64::try_from(big(str_of(log, "blockNumber")?)?).map_err(|e| e.to_string())?;
+                if block < w.resumed.get(&to).copied().or(w.first).unwrap_or(from) {
+                    continue;
+                }
                 let k = Kept {
                     key: key.clone(),
                     user_id,
@@ -408,7 +432,7 @@ impl PayInRail {
                 w.kept.push(k);
             }
             // somebody new came in while the chain was asked: the next look starts from the first block for them
-            if w.owners.len() == owners.len() {
+            if w.owners.len() == owners.len() && w.from == Some(from) {
                 w.from = Some(head.saturating_add(1));
             }
         }

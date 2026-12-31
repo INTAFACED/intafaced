@@ -1122,6 +1122,7 @@ export const strategyRunEnded = defineEvent(
       'strategy_failed',
       'day_unread',
       'service_away',
+      'end_time',
     ]),
     endedAt: z.string().datetime({ offset: true }),
   }),

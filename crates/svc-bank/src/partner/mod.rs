@@ -960,6 +960,10 @@ impl State {
         Ok(m)
     }
 
+    pub(crate) fn was_funded(&self, user: &str, id: &str) -> bool {
+        self.funds.contains_key(&format!("{user}|{id}"))
+    }
+
     pub fn fund(&mut self, user_id: &str, f: &Funding, now: Instant) -> Result<Balance, Refusal> {
         let account = AccountRef::main(user_id, &f.asset_id);
         let fund_key = format!("{user_id}|{}", f.fund_id);
