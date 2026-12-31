@@ -1,27 +1,12 @@
-/** How a leader trades: the few lines that whoever thinks of paying them reads, and the page on which a leader shows them or takes them off. */
+/** The page on which a leader shows how they trade, or takes it off. */
 import { useState, useSyncExternalStore, type JSX } from 'react';
-import { useRecordPage } from '../../../get-paid/record-page.ts';
-import { shortOf, tradingSays } from '../../../get-paid/trading-says.ts';
+import { Trades } from '../../../get-paid/trades.tsx';
+import { shortOf } from '../../../get-paid/trading-says.ts';
 import { useLive } from '../../../base/use-live.ts';
-import type { MyTrading, Trading } from '../../../plug/rooms/get-paid.ts';
+import type { MyTrading } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
 import { No, useGo, useHere } from './kit.tsx';
 
-export function Trades({ trading }: { trading: Trading }): JSX.Element {
-  const { head, more } = tradingSays(trading),
-    whole = useRecordPage(trading.record);
-  return (
-    <div className="gr-trades">
-      <b>{head}</b>
-      <p className="rk-note">{more}</p>
-      {whole ? (
-        <a className="m-copy" href={whole} target="_blank" rel="noreferrer">
-          See every trade
-        </a>
-      ) : null}
-    </div>
-  );
-}
 export function TradingPage({ trading }: { trading: MyTrading }): JSX.Element {
   const { engine, Box, to } = useHere(),
     { busy, no, run } = useGo(),
@@ -65,6 +50,9 @@ export function TradingPage({ trading }: { trading: MyTrading }): JSX.Element {
           </p>
         ) : null}
         {shown ? <Trades trading={shown} /> : null}
+        {shown && state === 'shown' && !says ? (
+          <p className="rk-note">Whoever opens a link of yours reads this. It is read again every week.</p>
+        ) : null}
         {says && state !== 'none' ? (
           <p className="rk-note">
             {state === 'reading'
@@ -77,7 +65,7 @@ export function TradingPage({ trading }: { trading: MyTrading }): JSX.Element {
         ) : null}
         {state === 'failed' ? show('Try again') : null}
         {state === 'none' ? null : sure ? (
-          <div className="gr-few">
+          <div className="gr-does">
             <button type="button" className="press quiet" disabled={busy} onClick={() => ask(false)}>
               Leave it on
             </button>
