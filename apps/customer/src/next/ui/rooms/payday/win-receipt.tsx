@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type JSX } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, apportion, cmp } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { veil } from '../../../base/veil.ts';
@@ -55,9 +55,13 @@ function Proof({ story, open }: { story: Story; open: Room['open'] }): JSX.Eleme
   const spend = story.lines.reduce((sum, l) => add(sum, l.part), '0');
   const reserve = story.held.reduce((sum, l) => add(sum, l.part), '0');
   const parts = apportion([spend, reserve, story.free], 1000);
+  const save = useRef<HTMLDivElement>(null);
   const [share, show] = useState(false);
   const [amounts, include] = useState(false);
   const [image, preview] = useState<{ words: string; url: string } | null>(null);
+  useLayoutEffect(() => {
+    if (share) save.current?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+  }, [share]);
   const words = sentence(story.lines, amounts);
   const picture = share && image?.words === words ? image.url : null;
   const prepare = (withAmount: boolean) => {
@@ -70,7 +74,8 @@ function Proof({ story, open }: { story: Story; open: Room['open'] }): JSX.Eleme
     <details
       className="pd-win"
       onToggle={(e) => {
-        if (!e.currentTarget.open) show(false);
+        if (e.currentTarget.open) e.currentTarget.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+        else show(false);
       }}
     >
       <summary>
@@ -117,7 +122,7 @@ function Proof({ story, open }: { story: Story; open: Room['open'] }): JSX.Eleme
           {share ? 'Close picture' : 'Share as a picture'}
         </button>
         {share ? (
-          <div className="pd-win-save">
+          <div className="pd-win-save" ref={save}>
             {picture ? <img src={picture} alt={words} /> : <p role="status">The picture changed or couldn’t be drawn.</p>}
             <label>
               <input type="checkbox" checked={amounts} onChange={(e) => prepare(e.target.checked)} /> Include the amount paid

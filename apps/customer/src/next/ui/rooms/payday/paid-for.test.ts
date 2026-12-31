@@ -95,6 +95,13 @@ describe('What this win paid for', () => {
     expect(paidFor(plan, [...rows, rent], balance, sums)).toBeNull();
     expect(paidFor(plan, [deposit, net, returned], { ...balance, value: '900.01' }, sums)).toBeNull();
   });
+  it('leaves out a mixed hold, a skipped week and ambiguous ordering', () => {
+    const withWait = { ...cafe, waits: '0.01' };
+    expect(paidFor(plan, [deposit, withWait, lights, rent], balance, sums)).toBeNull();
+    const skipped = { ...sent, status: 'skipped' };
+    expect(paidFor({ ...plan, moves: [skipped, sent] }, rows, balance, sums)).toBeNull();
+    expect(paidFor(plan, [deposit, cafe, { ...lights, startedAt: cafe.startedAt }, rent], balance, sums)).toBeNull();
+  });
   it('stops before another deposit and counts a withdrawal ahead of a payment', () => {
     const added = payment('spent:arrival:income', 120_000, '25', { from: { where: 'outside', address: null }, to: { where: 'spending' } });
     expect(paidFor(plan, [...rows, added], { ...balance, value: '156.25', mayLeave: '156.25' }, sums)).toBeNull();
