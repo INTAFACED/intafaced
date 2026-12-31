@@ -1,0 +1,8 @@
+await t.go('/lab').catch((e) => print('go', String(e).slice(0, 200)));
+if (!page.url().includes('/lab')) await page.goto(new URL('/lab', page.url()).href);
+await page.locator('textarea').first().waitFor({ timeout: 30000 });
+await page.locator('textarea').first().fill("Buy BTC on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%");
+await page.waitForTimeout(3000);
+print(await pressable(page).catch(() => ''));
+print((await page.locator('main').innerText()).slice(0, 1800));
+await t.snap('01-idea');
