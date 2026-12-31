@@ -1,5 +1,7 @@
-await page.getByText('On SOL ·').first().click(); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Let it trade anyway'}).click(); await page.waitForTimeout(5000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(100,1500));
+await page.getByText('I know it lost money').click();
+for (const [l,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) await page.getByRole('textbox',{name:new RegExp(l,'i')}).or(page.getByLabel(new RegExp(l,'i'))).first().fill(v);
+await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(25000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(100,900));
 print((await page.getByRole('button').allInnerTexts()).join(' / '));
-await t.snap('start-offer');
+await t.snap('started');
