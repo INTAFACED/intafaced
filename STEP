@@ -1,4 +1,4 @@
 const b = globalThis.b, page = b.page;
-await page.getByRole('textbox',{name:/^Your password/}).pressSequentially(b.who.password).catch(()=>{throw Error('could not type there')});
-const f = page.getByRole('button',{name:'Hold to freeze'}); await f.scrollIntoViewIfNeeded(); await f.hover(); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(9000); print(page.url()); print((await page.locator('body').innerText()).slice(0,2600)); print(await kit.pressable(page));
+try { await kit.signIn(b, b.who); } catch (e) { print('sign in: '+String(e).split('\n')[0].slice(0,160)); }
+await page.waitForTimeout(5000); await page.goto(kit.PUBLIC + '/uc/account'); await page.waitForTimeout(7000);
+print(page.url()); const s = await page.locator('body').innerText(); const i=s.search(/frozen/i); print(s.slice(Math.max(0,i-200),i+2200)); print(await kit.pressable(page)); await b.snap('frozen-account');
