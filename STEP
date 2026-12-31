@@ -1,27 +1,6 @@
-const { spawn } = await import('node:child_process');
-const fs = await import('node:fs'); const path = await import('node:path');
-const dir = path.dirname(globalThis.aiFile), pre = path.join(dir, 'pre.mjs');
-// The test site's name exists only inside the test browser, so the program's requests travel through a page of it.
-fs.writeFileSync(pre, `let n = 0; const w = new Map(); process.on('message', (m) => { w.get(m.id)?.(m); w.delete(m.id); });
-globalThis.fetch = (u, o = {}) => new Promise((ok, no) => { const id = ++n; w.set(id, (m) => m.error ? no(new Error(m.error)) : ok(new Response(m.body, { status: m.status, headers: m.headers })));
-process.send({ id, url: String(u), method: o.method || 'GET', headers: Object.fromEntries(new Headers(o.headers || {})), body: o.body ?? undefined }); });`);
-const relay = await page.context().newPage();
-await relay.goto(new URL('/favicon.ico', page.url()).href).catch(() => {});
-const child = spawn('node', ['--import', pre, globalThis.aiFile], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe', 'ipc'], env: { PATH: process.env.PATH, HOME: dir } });
-globalThis.aiLog = [];
-child.on('message', async (m) => {
-  try {
-    const r = await relay.evaluate(async (q) => { const r = await fetch(q.url, { method: q.method, headers: q.headers, body: q.body, credentials: 'omit' }); return { status: r.status, body: await r.text(), headers: { 'content-type': r.headers.get('content-type') ?? '' } }; }, m);
-    aiLog.push([m.method, new URL(m.url).pathname, r.status]);
-    child.send({ id: m.id, ...r });
-  } catch (e) { aiLog.push(['fail', String(e).slice(0, 200)]); child.send({ id: m.id, error: String(e) }); }
-});
-let buf = '', seq = 0; const waiting = new Map();
-child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line.trim()) continue; const v = JSON.parse(line); waiting.get(v.id)?.(v); waiting.delete(v.id); } });
-globalThis.rpc = (method, params = {}) => new Promise((ok, no) => { const id = ++seq; waiting.set(id, ok); child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); setTimeout(() => no(new Error('no answer')), 30000); });
-globalThis.ai = async (name, args = {}) => ((await rpc('tools/call', { name, arguments: args })).result?.content ?? []).map((c) => c.text).join(' ');
-await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'walk', version: '1' } });
-const words = await ai('access');
-await page.waitForTimeout(9000);
-await t.snap('ai-words');
-return JSON.stringify(aiLog) + ' | answer starts: ' + words.replace(/([a-z]+ ){5}[a-z]+/i, '[words]').slice(0, 200) + '\nBUTTONS ' + (await page.locator('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,60)).filter(Boolean).join(' / ');
+await page.getByRole('button', { name: /They match/ }).click();
+await page.waitForTimeout(7000);
+const tested = await ai('test', { market: 'BTC', interval: '1m', days: 2, rule: 'sma_above_hold', fast: 3, slow: 10, money: '200', order: '50', stopPercent: '5' });
+await page.waitForTimeout(8000);
+await t.snap('ai-job');
+return tested.slice(0, 600) + '\n' + (await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(80, 1600) + '\nBUTTONS ' + (await page.locator('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,60)).filter(Boolean).join(' / ');
