@@ -1,4 +1,7 @@
 t = await home('phone'); const p = t.page;
-await t.draws(20);
-await p.getByRole('button',{name:'Activity'}).or(p.getByRole('link',{name:'Activity'})).last().click(); await t.draws(40); await p.waitForTimeout(8000); await t.snap('phone-activity');
-return (await p.locator('body').innerText()).slice(0,2500).replace(/\n+/g,' ¦ ');
+const say = async () => (await p.locator('body').innerText()).slice(0,900).replace(/\n+/g,' ¦ ');
+await p.getByRole('button',{name:/^ETH/}).filter({hasText:'won'}).first().click(); await t.draws(30); await p.waitForTimeout(1500); await t.snap('phone-eth-list');
+const list = await say();
+await p.getByRole('button',{name:/ETH/}).filter({hasText:'32.01'}).last().click(); await t.draws(30); await p.waitForTimeout(3000); await t.snap('phone-eth-trade');
+const trade = (await p.locator('body').innerText()).replace(/\n+/g,' ¦ ');
+return {list, trade: trade.slice(0,1500)};
