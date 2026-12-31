@@ -1,0 +1,9 @@
+t = await home('phone'); page = t.page; const p=page; const t0=Date.now(); const T=()=>((Date.now()-t0)/1000).toFixed(1)+'s';
+const R=(n)=>p.getByRole('button',{name:n,exact:typeof n==='string'}).last(); const dlg=async(m=900)=>(await p.locator('[role=dialog]').last().innerText()).replace(/\n+/g,' | ').slice(0,m);
+print(T(), p.url()); await t.snap('g-home'); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+await p.goto('https://app.local-test.invalid/coin/BTC'); await R('Long').tap(); await R('Worth').tap(); await p.getByRole('textbox',{name:'Worth'}).fill('200'); await p.waitForTimeout(1500); print(T(),'filled', (await dlg(700))); await t.snap('g-sheet');
+await R('Review').tap(); await R(/^(Allow|Agree|Hold to)/).waitFor(); print(T(),'review',await dlg(1300)); await t.snap('g-review');
+for(let i=0;i<3&&await R(/^(Allow|Agree)/).isVisible();i++){ print('press:',await R(/^(Allow|Agree)/).innerText()); await R(/^(Allow|Agree)/).tap(); await p.waitForTimeout(2500); }
+await R(/^Hold to/).waitFor(); print(T(),'button now', await R(/^Hold to/).innerText()); await t.snap('g-hold');
+await R(/^Hold to/).tap(); await p.waitForTimeout(1200); print(T(),'after a short tap:', await dlg(250)); await t.snap('g-shorttap'); print(kit.bookLine(await kit.venueBook(user)));
+await R(/^Hold to/).click({delay:1500}); await p.waitForTimeout(3000); print(T(),'after the hold:', await dlg(900)); await t.snap('g-sent'); print(kit.bookLine(await kit.venueBook(user)));
