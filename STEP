@@ -1,3 +1,9 @@
-await page.waitForTimeout(20000);
-print(await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')+(e.disabled?' (off)':'')).filter(x=>x.length<60)));
-let b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Back'), b.indexOf('Back')+700));
+await page.getByRole('button',{name:'Bring its $100.00 back'}).click(); await page.waitForTimeout(8000);
+let b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Back'), b.indexOf('Back')+600));
+await t.go('/lab'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/Trades by itself since/}).first().click(); await page.waitForTimeout(3000);
+b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Back'), b.indexOf('Back')+600));
+await page.getByRole('button',{name:'Stop it'}).click(); await page.waitForTimeout(15000);
+await page.getByRole('button',{name:/Bring its .* back/}).click(); await page.waitForTimeout(8000);
+await t.go('/money'); await page.waitForTimeout(4000);
+b = await page.locator('body').innerText(); print(b.slice(0,600));
