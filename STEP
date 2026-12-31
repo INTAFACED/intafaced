@@ -1,1 +1,3 @@
-page = PH; count(); await b(/^Review/).click(tm); await S(2000); print((await say(5000, 'Withdraw People')).slice(0, 700)); await holdIt().catch((e) => print(String(e).slice(0, 100))); await S(16000); print('OUT', (await say(5000, 'What moved lately')).slice(0, 700)); print(count()); await shot('p4');
+page = PH; await PH.context().unrouteAll?.({ behavior: 'ignoreErrors' }).catch(() => {}); count();
+await b('Back').click({ timeout: 3000 }).catch(() => {}); await S(1000); print((await say(5000, 'For your taxes')).slice(0, 400));
+await b(/^(Move|Withdraw|Turn|Swap)$/).click({ timeout: 3000 }).catch(() => {}); print(await PH.evaluate(() => [...document.querySelectorAll('button')].filter((x) => x.offsetParent).slice(-60).map((x) => (x.getAttribute('aria-label') || x.innerText).replace(/\s+/g, ' ').slice(0, 30)).join(' | ')));
