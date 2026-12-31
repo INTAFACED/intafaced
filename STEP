@@ -1,8 +1,9 @@
-const p = page;
-await kit.btn(p,'Go on').click();
-await p.waitForURL((u)=>!u.pathname.startsWith('/login'),{timeout:10000});
+const { state, credentials } = await t.keep();
+const f = await kit.openTester({ size: 'phone', state, credentials });
+const p = f.page;
 await p.goto(kit.PUBLIC + '/my/pay');
-const due = p.locator('.py-next'); await due.waitFor({timeout:12000}).catch(()=>{});
+const due = p.locator('.py-next'); await due.waitFor({timeout:15000}).catch(()=>{});
 await p.waitForTimeout(3000);
-print('laptop:', await kit.squash(due), '||', (await kit.squash(p.locator('.py-main'))).slice(0,140));
-await t.snap('frozen');
+print('phone:', p.url(), await kit.squash(due), '||', (await kit.squash(p.locator('.py-main'))).slice(0,140));
+await due.scrollIntoViewIfNeeded({timeout:2000}).catch(()=>{});
+await f.snap('frozen');
