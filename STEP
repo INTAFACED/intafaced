@@ -7,4 +7,14 @@ globalThis.back = async (p, n) => { const n0 = signs.length, w0 = await usd(O.ad
 globalThis.sendIn = async (p, n) => { const n0 = signs.length, a = await usd(safe); await row(p,'Send in').click().catch(()=>{}); await p.waitForTimeout(1500); await inp(p).fill(n); await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); await tick(box(p)); await hold(p, box(p), /Hold/); await p.waitForTimeout(15000);
  P('SEND IN', n, '->', (await say(p, 260)), '| inside', a, '->', await usd(safe), 'signs', signs.slice(n0).map(x=>x[0])); };
 globalThis.mine = async (p) => { await p.goto(U + '/uc/account?kept=protect'); await p.waitForTimeout(6000); if (!(await k(p).locator('button.y-row',{hasText:'Send in'}).count())) { await p.locator('button:visible',{hasText:/Nothing is protected yet|A stolen everyday wallet|Protected money/}).last().click(); await p.waitForTimeout(3000); } };
-const p = O.page; await mine(p); print(await say(p,900)); print(await k(p).locator('button').allInnerTexts()); await O.snap('12-waiting');
+globalThis.cut = async (p, re, times=1) => { const st = { hit:0, on:true }; const f = async (route) => { if (route.request().method()==='OPTIONS') return route.fallback(); if (!st.on || st.hit >= times) return route.fallback(); st.hit++; const r = await route.fetch().catch(()=>null); st.last = r && [r.status(), new URL(route.request().url()).pathname.split('/').pop()]; await route.abort('connectionreset'); }; await p.route(re, f); st.end = async () => { st.on = false; await p.unroute(re, f); }; return st; };
+globalThis.thief = async (key, to, n) => { const { viem: v, accounts: a } = V; const acc = a.privateKeyToAccount(key); const chain = v.defineChain({ id:84532, name:'x', nativeCurrency:{name:'E',symbol:'E',decimals:18}, rpcUrls:{default:{http:[rpcOurs]}} });
+  try { const hash = await v.createWalletClient({ account: acc, chain, transport: v.http(rpcOurs) }).sendTransaction({ to: keeper, data: v.encodeFunctionData({ abi: v.parseAbi(['function pay(address safe, address token, address to, uint256 amount)']), functionName:'pay', args:[safe, D, to, BigInt(Math.round(n*1e6))] }) }); await new Promise(r=>setTimeout(r,2500)); return (await ask('eth_getTransactionReceipt',[hash]))?.status; } catch (e) { return 'refused: ' + String(e.shortMessage ?? e).slice(0,90); } };
+const p = O.page, n0 = signs.length; const w0 = await usd(O.address);
+await p.reload(); await p.waitForTimeout(500); await mine(p);
+print('THIEF one cent over ->', await thief(keys.get(O.address.toLowerCase()), '0x'+'bad0'.repeat(10), 0.01));
+const c = await cut(p, /embeddedWallet\.send/);
+await k(p).getByRole('button',{name:'It was me, do it now'}).first().click(); await p.waitForTimeout(3000);
+print('PRESSED', await say(p,500)); const h = k(p).getByRole('button',{name:/^Hold/}); if (await h.count()) { await hold(p, k(p), /^Hold/); }
+await p.waitForTimeout(20000); print('ANSWER LOST', c.hit, c.last, '|', await say(p, 700)); await c.end();
+print('moved', await usd(O.address)-w0, 'inside', await usd(safe), 'signs', signs.slice(n0).map(x=>x[0]));
