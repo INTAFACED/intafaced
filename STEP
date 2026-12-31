@@ -1,60 +1,19 @@
-const name='f'
-const fs=await import('node:fs'),dir=process.cwd()+'/apps/customer/dist'
-const p=t.page,errors=[]
-await t.draws(60)
-await p.setViewportSize({width:1920,height:953})
-await p.goto(kit.PUBLIC+'/brand/favicon.svg')
-await p.evaluate(()=>{for(const k of Object.keys(localStorage)) if(k.startsWith('intafaced.next.list.')||k==='intafaced.next.candles')localStorage.removeItem(k)})
-let release
-const block=new Promise(r=>{release=r})
-const asked=[]
-const hold=async route=>{
- const url=new URL(route.request().url())
- const paths=url.searchParams.getAll('ask')
- const intervals=(paths.length?paths:[url.href]).map(s=>new URL(s,locationOrigin)).filter(u=>u.pathname.endsWith('candles')).map(u=>u.searchParams.get('interval'))
- asked.push(...intervals)
- if(intervals.includes('4h'))await block
- await route.continue()
-}
-const locationOrigin=kit.PUBLIC
-const what=/\/api\/v1\/(together|venue\/(?:chart-)?candles)\?/
-await p.route(what,hold)
-const err=e=>errors.push(e.name)
-p.on('pageerror',err)
-const next=dir+'-draw-'+name
-fs.renameSync(dir,dir+'-walk')
-fs.renameSync(next,dir)
-try{
- await p.goto(kit.PUBLIC+'/trade/futures?from=film&layout=pro&place=positions',{waitUntil:'commit'})
- await p.waitForSelector('[data-box=chart1] .ohlc b',{timeout:6000})
- const ticket=p.locator('[data-box=ticket1] input[inputmode=decimal]:enabled:not([readonly])').first()
- await ticket.click()
- await p.keyboard.type('2')
- const plot=p.locator('[data-box=chart1] .plot canvas[tabindex]').first()
- await plot.focus()
- await p.keyboard.press('Control+k')
- await p.locator('dialog[open] input[role=combobox]:focus').first().waitFor({timeout:3000})
- await p.keyboard.press('Escape')
- await p.waitForFunction(()=>document.activeElement?.closest('[data-box=chart1]')&&!document.querySelector('dialog[open]'),null,{timeout:3000})
- const read=()=>p.evaluate(()=>({
-  main:!!document.querySelector('[data-box=chart1] .ohlc b'),
-  waiting:!!document.querySelector('[data-box=chart3] .pending'),
-  priced:!!document.querySelector('[data-box=chart3] .ohlc b'),
-  active:document.activeElement?.closest('[data-box]')?.dataset.box,
-  typed:document.querySelector('[data-box=ticket1] input[inputmode=decimal]')?.value==='2',
-  panels:document.querySelectorAll('[data-box]').length,
-  account:['BTC','ETH','SOL'].every(s=>document.querySelector('[data-box=positions1]')?.innerText.includes(s))
- }))
- const before=await read()
- release()
- await p.waitForSelector('[data-box=chart3] .ohlc b')
- const after=await read()
- print({before,after,asked,errors})
- if(!before.waiting||before.priced||!before.typed||!after.priced||!after.typed||!after.account||after.panels!==15||errors.length)throw Error('blocked interval')
-}finally{
- release()
- await p.unroute(what,hold)
- p.off('pageerror',err)
- fs.renameSync(dir,next)
- fs.renameSync(dir+'-walk',dir)
-}
+const ctx = page.context(), url = new URL('/trade/futures', page.url()).href;
+let bad = 0; const say = (what, ok, more = '') => { if (!ok) bad++; print(ok ? 'PASS' : 'FAIL', what, more); };
+const poll = { polling: 100, timeout: 45000 };
+const settle = async (p) => { await p.waitForFunction(() => document.querySelector('.desk.boxes [data-box] .ticket') && document.querySelector('.box:not([hidden]) .chart canvas[tabindex]'), null, poll); await p.waitForTimeout(1500); for (let i = 0; i < 12 && (await p.evaluate(() => !!document.querySelector('.workArea[inert], .ar'))); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(400); } };
+const tab = async () => { const p = await ctx.newPage(); p.on('pageerror', (e) => say('no page error', false, String(e).slice(0, 160))); await p.goto(url, { waitUntil: 'domcontentloaded' }); await settle(p); return p; };
+const box = '.box:not([hidden]) .chart ';
+const C = '.box:not([hidden]) .chart';
+const face = (p) => p.evaluate((s) => { const b = document.querySelector(s).closest('.box'); return { step: b.querySelector('[aria-label="Candle interval"] [aria-pressed="true"]')?.innerText.trim(), studies: [...new Set([...b.querySelectorAll('[aria-label^="Remove "]')].map((x) => x.getAttribute('aria-label')))].sort().join() }; }, C);
+const study = async (p, word) => { await p.bringToFront(); await p.evaluate((s) => document.querySelector(s).closest('.box').querySelector('button[aria-label="Indicators and comparisons"]').click(), C); await p.waitForFunction(() => document.querySelector('.studies:popover-open input'), null, poll); await p.locator('.studies:popover-open input').fill(word); await p.keyboard.press('Enter'); await p.waitForTimeout(300); await p.evaluate(() => document.querySelector('.studies:popover-open')?.hidePopover()); await p.waitForTimeout(300); };
+const step = async (p, to) => { await p.bringToFront(); await p.evaluate((s) => document.querySelector(s).closest('.box').querySelector('button[aria-label="All intervals"]').click(), C); await p.waitForFunction(() => document.querySelector('[popover]:popover-open input[aria-label="Your own interval"]'), null, poll); await p.locator('[popover]:popover-open input[aria-label="Your own interval"]').fill(to); await p.keyboard.press('Enter'); await p.waitForTimeout(400); };
+const A = await tab(), B = await tab(), began = await face(A); print('begins', JSON.stringify(began));
+await study(A, 'RSI'); const a1 = await face(A); print('A', JSON.stringify(a1)); say('A has its RSI', /RSI|Relative/i.test(a1.studies));
+await step(B, '45m'); const b1 = await face(B); say('B turned to 45m, nothing else moved in it', b1.step === '45m' && b1.studies === began.studies, JSON.stringify(b1));
+say('A stands as it stood', (await face(A)).step === began.step);
+const again = () => Promise.all([A, B].map(async (p) => { await p.reload({ waitUntil: 'domcontentloaded' }); await settle(p); }));
+await again(); for (const [n, p] of [['A', A], ['B', B]]) { const f = await face(p); say(n + ' after a reload: RSI and 45m', f.step === '45m' && f.studies === a1.studies, JSON.stringify(f)); }
+await A.bringToFront(); await A.evaluate(([s, l]) => document.querySelector(s).closest('.box').querySelector(`[aria-label="${l}"]`).click(), [C, a1.studies.split(',').find((x) => /RSI|Relative/i.test(x)) ?? '']).catch((e) => say('A removes RSI', false, String(e).slice(0, 120))); await A.waitForTimeout(400);
+await step(B, '2h'); await again(); const f = await face(B); say('A removed RSI, B went to 2h: both hold', f.step.toLowerCase() === '2h' && f.studies === began.studies, JSON.stringify(f));
+print(bad ? bad + ' FAILED' : 'ALL PASS');
