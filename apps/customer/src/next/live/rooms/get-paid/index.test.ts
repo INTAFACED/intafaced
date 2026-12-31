@@ -62,6 +62,7 @@ async function sale(change: { to?: string; value?: string } = {}) {
     createdAt: iso(now),
     payments: starts.map((at, i) => ({
       id: IDS[i]!,
+      how: 'wallet',
       n: i + 1,
       amount: '50',
       state: 'to_sign',
