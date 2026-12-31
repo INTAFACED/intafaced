@@ -208,6 +208,8 @@ export async function canStillLand(
   // Counted last: whatever our service handed in before that is known to it.
   const sent = await countOf(ask, address, 'pending');
   if (sent === null || (handedIn && !rows)) return null;
+  // Somebody counted one before it that the network doesn't show any more, as when its block was taken back a moment ago. That one can come again.
+  if (taking !== null && BigInt(taking) > sent) return true;
   for (let nonce = used; nonce < sent; nonce += 1n) if (counts(nonce)) return true;
   if ((rows ?? []).some((one) => BigInt(one.nonce) >= used && counts(BigInt(one.nonce)))) return true;
   if (settled >= used) return false;

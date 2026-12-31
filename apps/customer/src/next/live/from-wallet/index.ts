@@ -1297,7 +1297,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     /** Why nothing more may go out. Null: it may. */
     gone: () => Refused | null,
     /** The same, asked of the service each time right before the wallet is: it alone knows what was done on another device. */
-    asks: (nonce: number, node: Node) => Promise<Refused | null> = async () => null,
+    asks: (nonce: number) => Promise<Refused | null> = async () => null,
   ): Promise<Sent> {
     const node = await deps.reach(wallet, desk.chainId);
     if (!node) return { is: 'no', why: NO_NETWORK };
@@ -1337,9 +1337,9 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       const nonce = now.nonce ?? (await deps.next(wallet, desk.chainId));
       if (nonce === null) return { is: 'no', why: unread };
       // Asked last, whatever this browser had kept of it: from here on only the wallet can still say no.
-      const why = gone() ?? (await asks(nonce, node)),
+      const why = gone() ?? (await asks(nonce)),
         over = gone() ?? why;
-      if (over) return over === PUT_AWAY ? stops(over) : { is: 'no', why: over };
+      if (over) return over === PUT_AWAY || over === JUST_CAME ? stops(over) : { is: 'no', why: over };
       if (!right) {
         const said = await stops(
           no('next.order_old', 'Something in your wallet changed since you looked. Nothing more was sent. Review it again.'),
@@ -1487,17 +1487,17 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
    * take back what stood in front of another wallet by then. Null: nothing comes of it any more.
    */
   async function stillComes(
-    node: Node,
     wallet: string,
     chainId: number,
     before: NonNullable<Going['before']>,
-    nonce: number,
+    nonce: number | null = null,
   ): Promise<Refused | null> {
-    const out = await deps.waits(wallet, chainId, nonce);
-    if (out !== false) return out === null ? CANT_TELL : beforeIt(deps.quiet(wallet));
-    // Asked last: whatever was out before that is in by now.
-    const there = await isPlaced(node, before);
-    return there === null ? CANT_TELL : there ? PUT_AWAY : null;
+    const node = deps.node(wallet, chainId),
+      out = await deps.waits(wallet, chainId, nonce),
+      // Asked last: whatever was out before that is in by now.
+      there = node && (await isPlaced(node, before));
+    if (there) return JUST_CAME;
+    return out ? beforeIt(deps.quiet(wallet)) : out === null || there === null ? CANT_TELL : null;
   }
   /** Carries a confirmed order on from wherever it stands, and never makes another one. */
   async function carry(by: Who, first: Going, d: DeskView, say?: (words: string) => void): Promise<WalletOutcome> {
@@ -1517,7 +1517,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       const { instead } = g;
       if (instead !== undefined) {
         // In one step the new one is kept and the old one put away. So one of the two is always found again, and of two devices only one goes on.
-        const stays = await begins(g, d);
+        const said = await begins(g, d),
+          stays = said === PUT_AWAY && g.before ? ((await stillComes(wallet, d.chainId, g.before)) ?? said) : said;
         if (stays) {
           if (left()) return refuse(OTHER);
           drop(g.id);
@@ -1550,18 +1551,21 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
             if (turn === by.turn) g = !last && putAway() ? now : keep(now);
           },
           gone,
-          async (nonce, node) =>
-            (await begins(g, d)) ?? (last && g.before ? await stillComes(node, wallet, d.chainId, g.before, nonce) : null),
+          async (nonce) => (await begins(g, d)) ?? (last && g.before ? await stillComes(wallet, d.chainId, g.before, nonce) : null),
         );
         if (sent.is === 'lost') return nobodyKnows;
         if (sent.is === 'no') {
-          const away = sent.why === PUT_AWAY,
+          // What went in instead of it can be the very one that it went on with, and then nobody hears that they may do it again.
+          const other = last && g.before && /\.replaced$/.test(sent.why.refused) ? await stillComes(wallet, d.chainId, g.before) : null,
+            why = other ?? sent.why,
+            away = why === PUT_AWAY || why === JUST_CAME,
             out = !away && g.steps.some((x) => x.done || x.nonce !== null);
           if (away || (!out && !left() && !g.resumed)) {
             drop(g.id);
             void putsAway(wallet, g.id);
           }
-          return refuse(g.steps.some((x) => x.done) ? nothingMore(sent.why) : sent.why, out ? g.id : undefined);
+          if (why === JUST_CAME) again();
+          return refuse(g.steps.some((x) => x.done) ? nothingMore(why) : why, out ? g.id : undefined);
         }
       }
       if (!g.order) {

@@ -122,7 +122,7 @@ describe('one transaction in its network', () => {
         if (n !== at) return;
         net.takesBack(3);
         net.mine({ ...one, fails: false });
-        net.rests(2);
+        net.rests(3);
       });
       // The new chain is one block longer from here on, so a number alone would do.
       const said = await landed(net.ask, one.hash);
@@ -147,6 +147,13 @@ describe('what became of a number, in a wallet that they brought', () => {
     expect(await asks()).toMatchObject({ is: 'waits', hash: one.hash });
     net.mine(one);
     expect(await asks()).toEqual({ is: 'done', hash: one.hash, block: 6 });
+  });
+  // Catches: "the network knows of no such payment" while something with its number waits there, which can be this very one with a higher fee.
+  it('waits while anything has its number, also under a hash that nobody told us', async () => {
+    const net = network();
+    const one = sent(0);
+    net.queues(sent(0, one));
+    for (const hash of [one.hash, null]) expect(await fateOf(brought(net), callOf(one), { nonce: 0, hash })).toMatchObject({ is: 'waits' });
   });
   // Catches: "it never took effect" about one that went in with a higher fee, which their wallet had given it by itself.
   it('finds the one that their wallet sent anew by itself, however long ago that was', async () => {
@@ -263,6 +270,15 @@ describe('whether the next one may leave', () => {
     expect(await Promise.all([may(net, 0), may(net, 1), may(net, null)])).toEqual([true, true, true]);
     net.forgets();
     expect(await Promise.all([may(net, 0), may(net, null)])).toEqual([false, false]);
+  });
+  // Catches: a second order under the next number, counted while the first one stood in a block that is gone a moment later, and that comes back after it.
+  it('waits where the number before it has nothing any more', async () => {
+    const net = network();
+    net.mine(sent(0, { fails: true }));
+    const next = (await nextOf(net.ask, ME))!;
+    net.takesBack(1);
+    expect([next, await nextOf(net.ask, ME)]).toEqual([1, 0]);
+    expect(await Promise.all([may(net, next), may(net, 0)])).toEqual([true, false]);
   });
   // Catches: a second one beside the first, which was turned down in a block that is then replaced by one in which it goes through.
   it('waits for one that was turned down until its block can’t be taken back', async () => {
