@@ -7,7 +7,7 @@ pnpm feature "trailing stop"     # what it is for, what must never change, where
 pnpm feature live/account.ts     # before you change a file: the features it belongs to, and what they must never lose
 pnpm feature                     # every feature, one line each
 pnpm feature --state protection  # every place that has to agree about it, and who reads or changes it
-pnpm feature --new panel         # every file a new panel, room, action, alert or key touches
+pnpm feature --new panel         # every file a new panel, room, action, alert or key touches, and with `money` whatever moves money
 pnpm feature --guide             # the panels and keys in a person's words, for the guide
 ```
 
@@ -28,6 +28,6 @@ A record is `<name>.feature.ts` beside the code where the feature starts; for a 
 - `changes` and `reads` make the neighbours. Name a state only when a wrong value of it would make this feature wrong.
 - A new place that works out a shared state goes into `feature-map.ts` in the same pull request.
 
-The gate (`pnpm check` and CI) fails for a panel, desk, room, key or action without a record, and for a record that names a file, function, mark or test that is gone. Its message says what to write.
+The gate (`pnpm check` and CI) fails for a panel, desk, room, key, action or service without a record, and for a record that names a file, function, mark or test that is gone. Its message says what to write.
 
 **What it can't see:** a behaviour that changes while every name stays the same. Read the record of what you change, and correct it; the reviewer asks for that.

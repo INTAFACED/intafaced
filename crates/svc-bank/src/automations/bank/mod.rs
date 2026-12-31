@@ -1,7 +1,7 @@
 //! Test transfers use a saved, verified beneficiary. Raw details never go in a
 //! schedule. Amounts are local minor units and USDC cents respectively.
 mod incoming;
-mod orders;
+pub(crate) mod orders;
 mod wire;
 use crate::{
     automations::{Deps, new_payee},
@@ -172,6 +172,10 @@ impl Bank {
                 "dayLeft",
                 Json::str(service_kit::money::format_amount(room)),
             ),
+            (
+                "nowLeft",
+                Json::str(service_kit::money::format_amount(bank.day_room(user, now)?)),
+            ),
         ]);
         if let Some(at) = wait
             && let Json::Object(fields) = &mut preview
@@ -266,6 +270,31 @@ impl Bank {
             return Err(invalid());
         }
         let now = d.now().0;
+        if source == "new"
+            && times == 1
+            && first <= now + DAY
+            && let Err(full) =
+                d.t.custody
+                    .bank_for(user)
+                    .ok_or_else(unavailable)?
+                    .fits_now(
+                        user,
+                        service_kit::money::Amount::from_scaled(i128::from(debit) * orders::CENT),
+                        d.now(),
+                    )
+        {
+            // Asked again for what is written already, it gets the answer to that. Otherwise nothing is written down.
+            let written = with(d.store(), |c| {
+                c.query_opt(
+                    "SELECT 1 FROM bank.bank_plans WHERE id=$1::text::uuid AND user_id=$2",
+                    &[&id, &user],
+                )
+                .map_err(|e| pg(&e))
+            })?;
+            if written.is_none() {
+                return Err(full);
+            }
+        }
         in_tx(d.store(), |tx| {
             if (now - 300000..=now + 366 * DAY).contains(&first) {
                 let created=tx.execute("INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,$6,$7::bigint::smallint,$8,$9) ON CONFLICT DO NOTHING",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&first,&source]).map_err(|e|pg(&e))?;
@@ -316,8 +345,9 @@ impl Bank {
             AND COALESCE((SELECT previous FROM bank.received_invoices WHERE plan=bank.bank_plans.id),'')=$11",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&first,&source,&reference,&previous]).map_err(|e|pg(&e))?.is_none(){return Err(invalid())}
             Ok(())
         })?;
+        let order = orders::first(self, d, user, id);
         let _told = new_payee::tell(d, Some(id));
-        orders::first(self, d, user, id)
+        order
     }
     pub fn run(&self, d: &Deps<'_>) -> Result<(), Refusal> {
         let outgoing = orders::run(self, d).and(new_payee::tell(d, None));
