@@ -583,6 +583,9 @@
   }
 }
 
+.cd-back {
+  padding: 6px 8px 0;
+}
 /* No card can be made now: said where the press would be. */
 .cd-shut {
   display: grid;

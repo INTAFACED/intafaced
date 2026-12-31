@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CardNotice, PocketCard } from '../../../plug/rooms/card.ts';
-import { backOf, boughtOf, counts, daysOf, knownSince, moneyOf, placesOf, saidOf, spentIn, stateWords, sumOf } from './state.ts';
+import { backOf, boughtOf, counts, daysOf, knownSince, lostOf, moneyOf, placesOf, saidOf, spentIn, stateWords, sumOf } from './state.ts';
 import { canUse, fromMinor, toMinor } from '../family.tsx';
 
 const NOW = new Date(2026, 11, 31, 12).getTime(),
@@ -99,6 +99,16 @@ describe('what a card bought', () => {
     expect(spentIn(all, 2, since, NOW)).toBe('37.00');
     expect(spentIn(all, 7, since, NOW)).toBeNull();
     expect(daysOf(all, 14, since, NOW)).toHaveLength(2);
+  });
+});
+describe('a closed card', () => {
+  it('is replaced by itself where no other is open, and never where a new one for something else is chosen', () => {
+    const closed: PocketCard = { ...card, status: 'closed' },
+      now = { all: [closed], open: [] };
+    expect(lostOf('c1', now)).toBe(closed);
+    expect(lostOf('again/c1', { all: [closed, card], open: [card] })).toBe(closed);
+    expect(lostOf('new/trip', now)).toBeNull();
+    expect(lostOf('', { all: [closed, card], open: [card] })).toBeNull();
   });
 });
 describe('what a card can spend', () => {

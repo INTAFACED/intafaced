@@ -35,7 +35,7 @@ export function Can({ now }: { now: CardsNow }): JSX.Element {
     add = useMoneyRoom();
   return (
     <div className="cd-can" aria-live="polite">
-      <h2>You can spend</h2>
+      <h2>This card can spend</h2>
       <Sum>{said.figure}</Sum>
       <p className="rk-note">
         {said.under}
@@ -59,7 +59,7 @@ export const Shut = (): JSX.Element => (
 /** Under the card as long as there is no answer: no amount, and why. */
 export const Unread = ({ lost }: { lost: boolean }): JSX.Element => (
   <div className="cd-can" aria-live="polite">
-    <h2>{lost ? 'Your cards can’t be read right now' : 'You can spend'}</h2>
+    <h2>{lost ? 'Your cards can’t be read right now' : 'This card can spend'}</h2>
     {lost ? null : <Sum>–</Sum>}
     <p className="rk-note">{lost ? 'We keep asking, and they stand here as soon as there is an answer.' : 'Reading your cards'}</p>
   </div>
@@ -157,7 +157,7 @@ export function Places({ now }: { now: CardsNow }): JSX.Element {
           <strong>{cash(one.amount)}</strong>
         </div>
       ))}
-      {isZero(cameBack) ? null : <p className="rk-note">{cash(cameBack)} came back and is already taken off.</p>}
+      {isZero(cameBack) ? null : <p className="rk-note cd-back">{cash(cameBack)} came back and is already taken off.</p>}
     </div>
   );
 }
@@ -286,7 +286,7 @@ export function Purchases({ now, most, to }: { now: CardsNow; most?: number; to(
     </div>
   );
 }
-/** Before the first purchase: where it will stand, and a way to see one arrive. Its price comes from the till. */
+/** Before the first purchase: where it will stand, and a way to see one arrive. The till sells to each person once, so only a first card offers it. */
 export function NoneYet({ now, engine }: { now: CardsNow; engine: CardPart }): JSX.Element {
   if (!now.bought)
     return (
@@ -297,7 +297,7 @@ export function NoneYet({ now, engine }: { now: CardsNow; engine: CardPart }): J
   return (
     <div className="cd-none cd-pad">
       <p>Nothing bought yet. A purchase stands here the second it happens.</p>
-      {now.makes && now.card?.status === 'active' ? (
+      {now.makes && now.card?.status === 'active' && now.all?.length === 1 ? (
         <button type="button" className="press" disabled={!!now.busy} onClick={() => void now.tryOut()}>
           {now.busy === 'try' ? 'Paying' : `Try it at our own till, ${cash(fromMinor(engine.trial().minor))}`}
         </button>

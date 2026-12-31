@@ -245,11 +245,11 @@ export function useCards(engine: CardPart, at: string, to: (at: string) => void)
     },
   };
 }
-/** The closed card that is being replaced. Where every card is closed there is nothing else to do here, so it is asked for by itself. */
+/** The closed card that is being replaced. Where every card is closed that is asked for by itself, unless they choose a new one for something else. */
 export const lostOf = (at: string, now: Pick<CardsNow, 'all' | 'open'>): PocketCard | null =>
   at.startsWith('again/')
     ? (now.all?.find((one) => one.id === at.slice(6)) ?? null)
-    : now.all?.length && !now.open.length
+    : now.all?.length && !now.open.length && !at.startsWith('new/')
       ? (now.all.find((one) => !one.replacedByCardId) ?? now.all[0]!)
       : null;
 export type CardsNow = ReturnType<typeof useCards>;
