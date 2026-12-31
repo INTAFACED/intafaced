@@ -1,2 +1,4 @@
-globalThis.unfreeze=async()=>{ await page.goto('/uc/account'); await t.settle(); await kit.wait(1500); await page.getByRole('button',{name:'Open it again',exact:true}).first().click(); await kit.wait(800); await page.getByRole('button',{name:'Open it',exact:true}).click(); const c=page.getByRole('button',{name:'Confirm with my passkey',exact:true}); await c.waitFor({timeout:10000}); await c.click(); await kit.wait(3000); return (await body()).includes('Your account is frozen')?'STILL FROZEN':'open'; };
-print('OPEN',await unfreeze().catch(no)); globalThis.PH=await home('phone').catch(e=>(print('home',no(e)),PH)); globalThis.q=PH.page; print('PHONE',q.url(),(await body(q)).slice(0,200)); print(log.slice(-6).join('\n'));
+if(!globalThis.heard){ globalThis.heard=q; q.on('response',async r=>{ if(/auth\.refresh/.test(r.url())) log.push(['PHONE',new Date().toISOString().slice(14,23),r.status(),(await r.text().catch(e=>'?'+e)).replace(/eyJ[\w.-]+/g,'…').slice(0,420)].join(' ')); }); }
+log.length=0; await q.goto('/my/pay'); await kit.wait(3000); await freeze().catch(e=>print(no(e)));
+for(let i=0;i<16&&!q.url().includes('redirect');i++) await kit.wait(700);
+print('PHONE +',Date.now()-frozeAt,q.url(),(await body(q)).slice(0,400)); await PH.snap('9-phone-signed-out'); print(log.join('\n'));
