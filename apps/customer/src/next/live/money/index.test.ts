@@ -3147,7 +3147,8 @@ describe('dollars in savings', () => {
   // Catches: $800 less than they have and not a word about it, on a new device or right after they switched it on.
   it('waits for them, and says that they can’t be read, where nobody has said yet that there are none', async () => {
     const { said, all, money } = await opens({ is: 'loading' }, '200');
-    expect(money.ownAccount.read()).toMatchObject({ is: 'loading' });
+    // The account is there, and no total yet.
+    expect(all()).toBeUndefined();
     said.set({ is: 'unknown', why: 'away' });
     expect(value<Row[]>(money.gaps)).toEqual([expect.objectContaining({ of: 'savings' })]);
     said.set(says('800'));
@@ -3158,7 +3159,7 @@ describe('dollars in savings', () => {
     expect(all()).toBe('2000');
     said.set({ is: 'loading' });
     expect(money.drawnAccount.read()).not.toMatchObject({ is: 'known', value: { everything: '1200' } });
-    expect((await import('./savings')).inSavings((one) => one.read())).toMatchObject({ missing: 'loading' });
+    expect((await load('./savings')).inSavings((one: { read(): unknown }) => one.read())).toMatchObject({ missing: 'loading' });
   });
   it('says nothing about savings that can’t be read to somebody who had none', async () => {
     const off = { ...says('0'), value: { ...overviews.off } };

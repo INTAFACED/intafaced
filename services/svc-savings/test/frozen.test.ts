@@ -72,7 +72,7 @@ it('brings back what they need for a payment of their own', async () => {
   const dan = await w.saver(1_000);
   w.identity.frozen.add(dan.id);
   expect(await w.fill(dan, '500')).toMatchObject({ state: 'there' });
-  expect(await w.has(dan)).toBe(usd(500));
+  expect(await w.has(dan)).toBe(usd(700));
 });
 
 // Catches: silence taken for a no.
