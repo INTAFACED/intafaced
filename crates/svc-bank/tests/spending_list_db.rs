@@ -148,4 +148,47 @@ fn each_payment_is_one_line_from_its_hold_to_its_refund_and_only_its_owner_sees_
         rows(&k, OTHER).iter().map(line).collect::<Vec<_>>(),
         [["bill", "Somebody’s rent", "21005", "21005", "0", "paid"]]
     );
+
+    // Called off or handed over: what the bank's own book says of the money, says the list.
+    let (payee, plan) = (uuid(), uuid());
+    k.db.client()
+        .batch_execute(&format!(
+            "INSERT INTO bank.test_payees(id,user_id,token,name,country,tail,currency) VALUES('{payee}','{OTHER}','gb','Cottage','GB','0001','GBP');
+             INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,source,cadence,times,first_ms) VALUES('{plan}','{OTHER}','{payee}',1001,1252,'bill','monthly',5,0)"
+        ))
+        .unwrap();
+    let steps = [
+        ("Never set aside", "cancelling", 0),
+        ("Set aside", "cancelling", 1),
+        ("Left before that", "cancelling", 2),
+        ("Not handed over", "submitting", 1),
+        ("Handed over", "submitting", 2),
+    ];
+    for (n, (label, stage, moves)) in (0_i64..).zip(steps) {
+        let id = uuid();
+        k.db.client()
+            .batch_execute(&format!(
+                "INSERT INTO bank.dated_bills(id,user_id,label,amount,due_at,stage,retry_at,bank_routed) VALUES('{id}','{OTHER}','{label}',12.52,now(),'reserved',now(),true);
+                 INSERT INTO bank.bank_orders(id,plan,occurrence,due_ms,retry_ms,stage) VALUES('{id}','{plan}',{n},0,0,'{stage}');
+                 INSERT INTO bank.partner_moves(seq,key,id,kind,from_user,to_user,to_space,asset,amount,moved_at_ms)
+                 SELECT 1000001+{n}*2+part,'dated-bill:{id}:'||leg,'{id}'||leg,'move','{OTHER}','{OTHER}','bill:{id}','USDC',12.52,0
+                 FROM (VALUES (0,'reserve'),(1,'pay')) legs(part,leg) WHERE part<{moves}"
+            ))
+            .unwrap();
+    }
+    let mut bank: Vec<_> = rows(&k, OTHER)
+        .iter()
+        .map(line)
+        .filter(|l| l[0] == "bank")
+        .collect();
+    bank.sort();
+    assert_eq!(
+        bank,
+        [
+            ["bank", "Handed over", "1252", "1252", "0", "on_way"],
+            ["bank", "Left before that", "1252", "1252", "0", "review"],
+            ["bank", "Not handed over", "1252", "0", "1252", "set_aside"],
+            ["bank", "Set aside", "1252", "0", "1252", "set_aside"],
+        ]
+    );
 }

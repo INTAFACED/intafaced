@@ -13,6 +13,7 @@ const MOST: i64 = 500;
 /// `cents`: what it is about. `gone`: how much of it left Spending. `waits`: how much of it is held or set aside there. That is still the
 /// owner's money and stands in their total (`spaces.list`).
 /// What came in and is asked for back stays in Spending for as long as nothing was taken (`review` in `bank/incoming.rs`).
+/// A bank payment that is being called off or handed over goes by the book too: it may have left already, and calling it off then is the bank's to answer.
 /// A sale goes by the book's own moves (`shop_key` in `cards/network/sale.rs`): what isn't in it yet hasn't come, and hasn't gone back.
 /// A purchase that was only ever refused moved nothing, and neither did a bill whose day hasn't come: they aren't here.
 const SQL: &str = "
@@ -33,14 +34,20 @@ SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, ce
   UNION ALL
   SELECT 'bill:'||b.id, CASE WHEN b.bank_routed THEN 'bank' ELSE 'bill' END, coalesce(b.sent_at,b.set_up_at), b.label, 'USDC',
     (b.amount*100)::int8,
-    CASE WHEN coalesce(o.stage,b.stage) IN ('returned','stopped','cancelled','reserved','cancelling') THEN 0 ELSE (b.amount*100)::int8 END,
-    CASE WHEN coalesce(o.stage,b.stage) IN ('reserved','cancelling') THEN (b.amount*100)::int8 ELSE 0 END,
-    CASE coalesce(o.stage,b.stage) WHEN 'reserved' THEN 'set_aside' WHEN 'cancelling' THEN 'set_aside' WHEN 'cancelled' THEN 'cancelled'
+    CASE WHEN n.stage IN ('returned','stopped','cancelled','reserved') THEN 0 ELSE (b.amount*100)::int8 END,
+    CASE WHEN n.stage='reserved' THEN (b.amount*100)::int8 ELSE 0 END,
+    CASE n.stage WHEN 'reserved' THEN 'set_aside' WHEN 'cancelled' THEN 'cancelled'
       WHEN 'stopped' THEN 'released' WHEN 'arrived' THEN 'paid' WHEN 'paid' THEN 'paid' WHEN 'returned' THEN 'returned'
       WHEN 'review' THEN 'review' ELSE 'on_way' END,
     (SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan)
   FROM bank.dated_bills b LEFT JOIN bank.bank_orders o ON o.id=b.id
-  WHERE b.user_id=$1 AND coalesce(o.stage,b.stage)<>'waiting' AND (coalesce(o.stage,b.stage)<>'cancelled' OR EXISTS (
+    CROSS JOIN LATERAL (SELECT CASE
+      WHEN coalesce(o.stage,b.stage) NOT IN ('cancelling','submitting') THEN coalesce(o.stage,b.stage)
+      WHEN EXISTS (SELECT 1 FROM bank.partner_moves m WHERE m.key='dated-bill:'||b.id||':pay')
+        THEN CASE coalesce(o.stage,b.stage) WHEN 'cancelling' THEN 'review' ELSE 'submitting' END
+      WHEN EXISTS (SELECT 1 FROM bank.partner_moves m WHERE m.key='dated-bill:'||b.id||':reserve') THEN 'reserved'
+      ELSE 'waiting' END AS stage) n
+  WHERE b.user_id=$1 AND n.stage<>'waiting' AND (n.stage<>'cancelled' OR EXISTS (
     SELECT 1 FROM bank.partner_moves m WHERE m.to_user=$1 AND m.to_space IN ('bill:'||b.id,'bank-pay:'||b.id)))
   UNION ALL
   SELECT 'arrival:'||a.bank_id, 'arrival', a.seen_at, NULL, 'USDC', a.cents, CASE WHEN a.stage IN ('credited','review') THEN -a.cents ELSE 0 END, 0,
