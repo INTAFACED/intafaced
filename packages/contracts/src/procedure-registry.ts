@@ -107,6 +107,7 @@ import * as m_notify_inbox_policy from './notify-inbox-policy.js';
 import * as m_notify_notify_procedures from './notify-notify-procedures.js';
 import * as m_notify_procedures from './notify-procedures.js';
 import * as m_notify_reconciliation_alert_feed_procedures from './notify-reconciliation-alert-feed-procedures.js';
+import * as m_notify_scan_procedures from './notify-scan-procedures.js';
 import * as m_notify_status_page_procedures from './notify-status-page-procedures.js';
 import * as m_notify_telegram_procedures from './notify-telegram-procedures.js';
 import * as m_ops_alerts_procedures from './ops-alerts-procedures.js';
@@ -862,6 +863,13 @@ const part_notify_reconciliation_alert_feed_procedures: readonly ProcedureRecord
   m_notify_reconciliation_alert_feed_procedures.NOTIFY_RECONCILIATION_ALERT_FEED_LIST,
 ];
 
+const part_notify_scan_procedures: readonly ProcedureRecord[] = [
+  m_notify_scan_procedures.NOTIFY_WATCHED_SCANS,
+  m_notify_scan_procedures.NOTIFY_WATCH_SCAN,
+  m_notify_scan_procedures.NOTIFY_SET_SCAN_ACTIVE,
+  m_notify_scan_procedures.NOTIFY_REMOVE_SCAN,
+];
+
 const part_notify_status_page_procedures: readonly ProcedureRecord[] = [
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_DEFINITION,
   m_notify_status_page_procedures.NOTIFY_STATUS_PAGE_MAINTENANCE_WINDOWS,
@@ -1483,6 +1491,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_notify_notify_procedures,
   ...part_notify_procedures,
   ...part_notify_reconciliation_alert_feed_procedures,
+  ...part_notify_scan_procedures,
   ...part_notify_status_page_procedures,
   ...part_notify_telegram_procedures,
   ...part_ops_alerts_procedures,

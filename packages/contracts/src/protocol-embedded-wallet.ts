@@ -21,6 +21,9 @@ export const PROTOCOL_EMBEDDED_WALLET_REFUSALS = [
   'wallet.send_twice',
   'wallet.send_frozen',
   'wallet.send_freeze_unread',
+  'wallet.send_off',
+  'wallet.send_over_day',
+  'wallet.send_limit_unread',
 ] as const;
 export type ProtocolEmbeddedWalletRefusal = (typeof PROTOCOL_EMBEDDED_WALLET_REFUSALS)[number];
 

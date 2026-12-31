@@ -34,6 +34,10 @@ export const twiceWords = (waits: WaitsFor | undefined): string =>
   `You sent exactly this ${waits ? `at ${clockTime(waits.since)}` : 'before'}, and it can still go through. Nothing more was sent, or it would go out twice. If it doesn’t move, send something else from this wallet first, and then look here again.`;
 const FROZEN = 'Your account is frozen. Nothing leaves your wallet.';
 const FREEZE_UNREAD = 'We couldn’t check whether your account is frozen, so nothing left your wallet. Try again in a moment.';
+const CHANGED = 'Something changed since you pressed, so nothing left your wallet. Press again.';
+const OFF = 'You stopped payments from your wallet, so nothing left it. “What can leave” turns them on again.';
+const OVER_DAY = 'That is more than your limit for a day lets go now. Nothing left. “What can leave” shows how much still can.';
+const LIMIT_UNREAD = 'We couldn’t check your limit for a day, so nothing left your wallet. Try again in a moment.';
 
 /** Where the wallet is asked like any other in the browser. */
 const TO_WHO_ASKED: Readonly<Record<ClientFailure, (failed: Failed) => string>> = {
@@ -53,6 +57,10 @@ const TO_WHO_ASKED: Readonly<Record<ClientFailure, (failed: Failed) => string>> 
   twice: ({ waits }) => twiceWords(waits),
   frozen: () => FROZEN,
   freeze_unread: () => FREEZE_UNREAD,
+  changed: () => CHANGED,
+  off: () => OFF,
+  over_day: () => OVER_DAY,
+  limit_unread: () => LIMIT_UNREAD,
   sign_in_again: () => 'This needs a fresh sign-in. Nothing was signed or sent.',
   fee_rose: () => 'The network’s fee went up in that moment. Nothing was sent. Try again.',
   chain: () => 'The chain refused this transaction before it was sent. Nothing was sent.',
@@ -82,6 +90,10 @@ const WHO_PAYS: Readonly<Record<ClientFailure, (waits?: WaitsFor) => string>> = 
   twice: twiceWords,
   frozen: () => FROZEN,
   freeze_unread: () => FREEZE_UNREAD,
+  changed: () => CHANGED,
+  off: () => OFF,
+  over_day: () => OVER_DAY,
+  limit_unread: () => LIMIT_UNREAD,
   sign_in_again: () => 'Sign in again first. Nothing left your wallet.',
   fee_rose: () => 'The network’s fee went up in that moment. Nothing left. Press again.',
   real_network: () => 'This wallet sends test money only for now. Nothing left.',

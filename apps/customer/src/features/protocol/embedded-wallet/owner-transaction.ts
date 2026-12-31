@@ -8,7 +8,7 @@ import { callWords } from '@intafaced/contracts/protocol-embedded-wallet';
 import { madeWalletSendsOn } from '@intafaced/contracts/made-wallet-networks';
 import type { ProtocolEmbeddedWalletMaySignInput } from '@intafaced/contracts/protocol-embedded-wallet-send';
 import { isUnder, itself, quantityOf as quantity } from '@intafaced/contracts/in-a-block';
-import { standing, waitsUntil, type Ask, type Handed, type Hex } from './last-sent';
+import { standing, waitsUntil, withRoom, type Ask, type Handed, type Hex } from './last-sent';
 import { onWalletLeaving, visitNow } from './leaving';
 import { LOST, NOT_THERE, nothingSent, type Press } from './nothing-sent';
 import type { ClientFailure, ClientResult, NodeRead, SendResult, WaitsFor, WalletTransaction } from './provider-client';
@@ -488,8 +488,8 @@ async function sendAlone(
   if (needs === null || needs === undefined) return nothing(has === 0n ? 'fee' : 'chain');
   // Nothing that a network does takes no gas: such an answer is no answer.
   if (needs === 0n) return nothing('chain');
-  // The gas is read a block before it is used, so there is a fifth more. The price may double until then, as far as the wallet can pay that.
-  const gas = (needs * 6n) / 5n;
+  // The price may double until it goes in, as far as the wallet can pay that.
+  const gas = withRoom(needs);
   const can = (has - value) / gas;
   /** Whatever has this number gives it up only for more. One that the network has forgotten asks for nothing. */
   const over = (these: readonly Handed[], of: (one: Handed) => bigint): bigint => largest(0n, ...these.map((one) => dearer(of(one))));
@@ -607,7 +607,7 @@ async function sendUrgent(
   if (price === null || price === undefined || has === null || has === undefined) return nothing('down');
   if (has < value) return nothing('fee');
   if (!needs) return nothing(has === 0n ? 'fee' : 'chain');
-  const gas = (needs * 6n) / 5n;
+  const gas = withRoom(needs);
   const [can, most] = [(has - value) / gas, MOST_FEE / gas];
   if (can < price || can === 0n) return nothing('fee');
   if (price > most) return nothing('chain');

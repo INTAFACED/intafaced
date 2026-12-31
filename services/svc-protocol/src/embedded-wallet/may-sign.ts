@@ -67,6 +67,7 @@ export function signatureCounter({
         to: call.to,
         value: toHex(call.value),
         data: call.data,
+        nonce: call.nonce,
       });
     if (isSigned && (await wasCounted(paid, { userId, address, starts }))) return { counted: false };
     const exit = exitOf(call, { chainId, wallet: address, keeper: keeperOn(chainId) });
@@ -100,7 +101,13 @@ export function signatureCounter({
         return spendPaidSignature(paid, { ...at, key: `sign:${input.hash}:${randomUUID()}` });
       }
       const { typed, digest } = typedOf(input.json);
-      await leaves(staysHere, userId, { is: 'typed', primaryType: typed.primaryType, types: { ...typed.types } });
+      await leaves(staysHere, userId, {
+        is: 'typed',
+        from: address,
+        primaryType: typed.primaryType,
+        types: { ...typed.types },
+        message: typed.message,
+      });
       return spendPaidSignature(paid, {
         ...at,
         key: `sign:${digest}:${randomUUID()}`,

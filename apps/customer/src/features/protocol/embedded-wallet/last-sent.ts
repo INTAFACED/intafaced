@@ -6,6 +6,11 @@ import { itself } from '@intafaced/contracts/in-a-block';
 import type { NodeRead } from './provider-client';
 
 export type Hex = `0x${string}`;
+/**
+ * The gas is read against the last block. Whatever goes in before this one can make the same call dearer, and with too little it is undone. So there is half
+ * as much more, and what isn't used isn't paid.
+ */
+export const withRoom = (needs: bigint): bigint => (needs * 3n) / 2n;
 /** One that our service gave to the network, or that this page gave to our service without hearing back. */
 export interface Handed {
   readonly hash: string;

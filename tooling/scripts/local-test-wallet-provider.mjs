@@ -224,11 +224,11 @@ export function createTestWalletProvider({
     if (refused) return { status: 403, body: { error: refused } };
     const w = wallets.get(walletId);
     if (action === 'signtx') return signTransaction(w, payload, body.ticket);
-    const { primaryType, types } = payload?.typedData ?? {};
+    const { primaryType, types, message } = payload?.typedData ?? {};
     const held = await heldNow(
       w,
       body.ticket,
-      action === 'sign' ? { is: 'message' } : action === 'signtyped' ? { is: 'typed', primaryType, types } : { is: 'key' },
+      action === 'sign' ? { is: 'message' } : action === 'signtyped' ? { is: 'typed', from: w.address, primaryType, types, message } : { is: 'key' },
     );
     if (held !== null) return kept(held);
     if (action === 'sign') {
@@ -288,8 +288,9 @@ export function createTestWalletProvider({
     if (on === null) return { status: 503, body: { error: 'chain_unavailable' } };
     if (on !== tx.chainId) return { status: 400, body: { error: 'wrong_chain' } };
     // The last thing before it is signed.
-    const { chainId, to, value = 0n, data = '0x' } = tx;
-    const held = await heldNow(w, ticket, { is: 'transaction', chainId, from: w.address, to, value: `0x${value.toString(16)}`, data });
+    const { chainId, to, value = 0n, data = '0x', nonce = 0 } = tx;
+    const goes = { is: 'transaction', chainId, from: w.address, to, value: `0x${value.toString(16)}`, data, nonce };
+    const held = await heldNow(w, ticket, goes);
     if (held !== null) return kept(held);
     return { status: 200, body: { signed: await accounts.privateKeyToAccount(w.privateKey).signTransaction(tx), address: w.address } };
   }

@@ -717,6 +717,11 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
         freeze_unread: heard.has('freeze_unread'),
         // The testers' provider says it only of the key, which no story takes out.
         sign_in_again: false,
+        // No story here has a limit for a day.
+        off: false,
+        over_day: false,
+        limit_unread: false,
+        changed: heard.has('changed'),
         // The very same thing has another number, and can still go in there.
         twice: heard.has('twice') || [...knows(run), ...ours.notes()].some((one) => one.call === call && one.nonce !== nonce),
         in_doubt: heard.has('in_doubt') || run.beside || knows(run).length > 0 || (pending !== null && pending > BigInt(nonce)),

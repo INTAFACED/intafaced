@@ -6,6 +6,9 @@ import {
   WALLET_SEND_FEE,
   WALLET_SEND_FREEZE_UNREAD,
   WALLET_SEND_FROZEN,
+  WALLET_SEND_LIMIT_UNREAD,
+  WALLET_SEND_OFF,
+  WALLET_SEND_OVER_DAY,
   WALLET_SEND_REAL_NETWORK,
   WALLET_SEND_REFUSED,
   WALLET_SEND_TOO_MANY,
@@ -64,6 +67,11 @@ export async function leaves(staysHere: MayLeave, userId: string, act: Act): Pro
   if (why === 'unanswered' || why === 'unread')
     throw new EmbeddedWalletRefusedError(WALLET_SEND_FREEZE_UNREAD, 'Nobody could say whether the account is frozen. Nothing was sent.');
   if (why === 'frozen') throw new EmbeddedWalletRefusedError(WALLET_SEND_FROZEN, 'This person’s account is frozen. Nothing was sent.');
+  if (why === 'off') throw new EmbeddedWalletRefusedError(WALLET_SEND_OFF, 'This person stopped payments. Nothing was sent.');
+  if (why === 'over day')
+    throw new EmbeddedWalletRefusedError(WALLET_SEND_OVER_DAY, 'That is more than this person’s limit for a day lets go. Nothing was sent.');
+  if (why === 'limit unanswered')
+    throw new EmbeddedWalletRefusedError(WALLET_SEND_LIMIT_UNREAD, 'Nobody could say what the limit for a day leaves. Nothing was sent.');
   throw no('This wallet can’t do that yet.');
 }
 
@@ -156,7 +164,7 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
     const wallet = await theirs(walletOf, userId, by.signer);
     const of = { wallet: wallet.address, chainId };
     const keeper = keeperOn(chainId);
-    const { to, value = 0n, data = '0x' } = parseTransaction(signed);
+    const { to, value = 0n, data = '0x', nonce = 0 } = parseTransaction(signed);
     const feeFor = to ? exitOf({ to, value, data }, { chainId, wallet: of.wallet, keeper })?.feeFor : null;
     const isStop = keeper !== null && value === 0n && to?.toLowerCase() === keeper.toLowerCase() && isUrgent(data);
     const one = signedOf(signed, chainId, isStop || (!!feeFor && (await isOwnKey(userId, chainId, feeFor).catch(() => false))));
@@ -179,7 +187,7 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
     const read = async (method: string, params: unknown[]) => (await ask(method, params)).result;
     const isThere = await known();
     if (!isThere) {
-      await leaves(staysHere, userId, { is: 'transaction', chainId, from: of.wallet, to: to ?? one.to, value: toHex(value), data });
+      await leaves(staysHere, userId, { is: 'transaction', chainId, from: of.wallet, to: to ?? one.to, value: toHex(value), data, nonce });
     }
     // Unread, none of them is over. One that nothing speaks against goes all the same.
     const over = one.urgent ? null : await whatIsOver({ ask: read, sends }, of, one).catch(() => null);
@@ -244,8 +252,8 @@ export function walletSendsAgain({
     for (const { hash, raw, urgent, agoMs } of await sends.kept(of, Number(used))) {
       // Null is the network's own word that it has nothing. No answer is none.
       if ((await ask('eth_getTransactionByHash', [hash])).result !== null) continue;
-      const { to, value = 0n, data = '0x' } = parseTransaction(raw as TransactionSerialized & Hex);
-      const act: Act = { is: 'transaction', chainId, from: of.wallet, to: to!, value: toHex(value), data };
+      const { to, value = 0n, data = '0x', nonce = 0 } = parseTransaction(raw as TransactionSerialized & Hex);
+      const act: Act = { is: 'transaction', chainId, from: of.wallet, to: to!, value: toHex(value), data, nonce };
       const held = await staysHere(userId, act, urgent ? null : { at: new Date(now().getTime() - agoMs), sessionId: sid }).catch(
         () => 'unanswered',
       );

@@ -61,7 +61,7 @@ import { watchPayLinks } from '../pay/link';
 import type { Reading } from '../services';
 import { derive, type Store } from '../store';
 import { createFromWallet, type FromWalletDeps, type Going } from './index';
-import { itemsOf, networkOf, permitsOf } from './items';
+import { itemsOf, networkOf, permitsOf, tradesOf } from './items';
 import { ofUnits, unitsOf } from './steps';
 
 const { desk, quote } = EXAMPLES,
@@ -3185,6 +3185,22 @@ describe('what is said of it', () => {
     // Its money lies ready already.
     const ready = { ...empty, plans: [{ ...p.stop, parts: p.stop.parts.map((x) => ({ ...x, funded: true })) }] };
     expect(of(ready, p.stop.id)?.stuck).toBeUndefined();
+  });
+  // Catches: a trade turned round, an hour made up where nobody has read one, or a pair without dollars told as if it had a price in them (#21397).
+  it('tells each trade as what left and what came in, and says when only once that is known', () => {
+    const { some } = EXAMPLES.trades,
+      told = tradesOf(desk, some);
+    expect(told.list).toMatchObject([
+      { side: 'buy', coin: 'ETH', gives: { asset: 'USDC', amount: '500' }, got: { asset: 'ETH', amount: '0.249803' } },
+      { id: some.trades[1]!.uid, at: some.trades[1]!.at! * 1000, transaction: some.trades[1]!.transaction },
+      { at: null, gives: { amount: '100' } },
+    ]);
+    const [one] = some.trades,
+      turned = { ...one!, sellToken: WETH, buyToken: USDC, sold: '0.2', bought: '400' };
+    expect(tradesOf(desk, { ...some, trades: [turned, { ...one!, buyToken: USDC }], more: true })).toMatchObject({
+      list: [{ side: 'sell', coin: 'ETH', gives: { asset: 'ETH', amount: '0.2' }, got: { asset: 'USDC', amount: '400' } }],
+      more: true,
+    });
   });
   // Catches: a warning of the service that nobody gets to read.
   it('loses none of the sentences the service says about an order or a wallet', () => {

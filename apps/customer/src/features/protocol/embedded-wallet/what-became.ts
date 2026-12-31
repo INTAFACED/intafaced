@@ -5,7 +5,7 @@
  */
 import { callWords } from '@intafaced/contracts/protocol-embedded-wallet';
 import { blockAt, DEEP, isUnder, landed, quantityOf, type AskNetwork, type Block, type Landed } from '@intafaced/contracts/in-a-block';
-import type { Handed } from './last-sent';
+import { withRoom, type Handed } from './last-sent';
 import { lostWords } from './owner-words';
 import type { SendResult } from './provider-client';
 
@@ -276,7 +276,7 @@ export async function offerAhead(
   ]);
   const [price, tip, has, needs] = read.map(quantityOf);
   if (next === null || next <= BigInt(nonce) || !price || !needs || has === null || has === undefined) return null;
-  const can = (has - BigInt(value)) / ((needs * 6n) / 5n);
+  const can = (has - BigInt(value)) / withRoom(needs);
   const most = 4n * price < can ? 4n * price : can;
   if (most <= price) return null;
   const wants = 4n * (tip ?? 0n) || most / 4n;

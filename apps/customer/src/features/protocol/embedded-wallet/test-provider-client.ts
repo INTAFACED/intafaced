@@ -46,7 +46,16 @@ const post: Post = async (path, body) => {
 };
 
 /** Why it stays here. Whatever goes to protected money can also stay for a reason of its own. */
-const HELD: Readonly<Record<string, ClientFailure>> = { frozen: 'frozen', unanswered: 'freeze_unread', 'sign in again': 'sign_in_again' };
+const HELD: Readonly<Record<string, ClientFailure>> = {
+  frozen: 'frozen',
+  unanswered: 'freeze_unread',
+  'sign in again': 'sign_in_again',
+  'old ticket': 'changed',
+  'signed out': 'changed',
+  off: 'off',
+  'over day': 'over_day',
+  'limit unanswered': 'limit_unread',
+};
 const heldBy = (body: unknown): ClientFailure => HELD[String((body as { why?: unknown } | null)?.why)] ?? 'refused';
 
 type Signed = { signature: string; address: string };

@@ -20,6 +20,8 @@ const { values: v } = parseArgs({
     steps: { type: 'string', default: '40' },
     'at-once': { type: 'string', default: '2' },
     nats: { type: 'string', default: 'nats-server' },
+    /** svc-money, built: then everybody has a wallet too, and one day counts for all that leaves them. Only for a bank that asks it. */
+    money: { type: 'string' },
     out: { type: 'string' },
     live: { type: 'boolean', default: false },
     first: { type: 'boolean', default: false },
@@ -52,6 +54,15 @@ const made = spawnSync(program, ['migrate'], {
   },
 });
 if (made.status !== 0) throw new Error(`the tables could not be made:\n${made.stdout}${made.stderr}`);
+const moneyFolder = v.money === undefined ? null : resolve(v.money);
+if (moneyFolder !== null) {
+  const tables = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
+    cwd: moneyFolder,
+    encoding: 'utf8',
+    env: { ...process.env, DATABASE_URL: await server.database('template_money') },
+  });
+  if (tables.status !== 0) throw new Error(`svc-money's tables could not be made:\n${tables.stdout}${tables.stderr}`);
+}
 /** Of one day alone: two days on one server would write into each other's streams. */
 async function mail(): Promise<{ readonly url: string; end(): void }> {
   const store = mkdtempSync(join(tmpdir(), 'money-judge-nats-'));
@@ -77,6 +88,8 @@ const worker = async (): Promise<void> => {
     if (v.first && wrong.length > 0) return;
     const name = `bank_day_${seed}`;
     await admin.unsafe(`CREATE DATABASE ${name} TEMPLATE template_bank`);
+    const its = `money_day_${seed}`;
+    if (moneyFolder !== null) await admin.unsafe(`CREATE DATABASE ${its} TEMPLATE template_money`);
     const post = await mail();
     const scene = scenes[seed - from];
     const day = await playBankDay({
@@ -86,11 +99,13 @@ const worker = async (): Promise<void> => {
       program,
       database: at(name),
       nats: post.url,
+      ...(moneyFolder === null ? {} : { money: { folder: moneyFolder, database: at(its) } }),
       ...(scene === undefined ? {} : { scene }),
       ...(v.live ? { live: (line: string) => void process.stderr.write(`${line}\n`) } : {}),
     });
     post.end();
     await admin.unsafe(`DROP DATABASE ${name} WITH (FORCE)`);
+    if (moneyFolder !== null) await admin.unsafe(`DROP DATABASE ${its} WITH (FORCE)`);
     sum.days++;
     for (const key of ['purchases', 'calls', 'starts', 'looks'] as const) sum[key] += day[key];
     if (day.wrongs.length > 0) wrong.push(day);

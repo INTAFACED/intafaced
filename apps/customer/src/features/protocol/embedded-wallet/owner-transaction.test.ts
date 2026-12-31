@@ -150,7 +150,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       to: TO,
       value: 7n,
       data: '0xa9059cbb0001',
-      gas: 60_000n,
+      gas: 75_000n,
       maxFeePerGas: 2n * 10n ** 9n,
       maxPriorityFeePerGas: 10n ** 8n,
     });
@@ -173,7 +173,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       ['value', { value: 8n }],
       ['data', { data: '0xa9059cbb0002' }],
       ['number', { nonce: 1 }],
-      ['gas', { gas: 60_001n }],
+      ['gas', { gas: 75_001n }],
       ['fee cap', { maxFeePerGas: 2n * 10n ** 9n + 1n }],
       ['tip', { maxPriorityFeePerGas: 10n ** 8n + 1n }],
       ['access list', { accessList: [{ address: TO, storageKeys: [] }] }],
@@ -894,7 +894,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       to: TO,
       value: 5n,
       nonce: 0,
-      gas: 60_000n,
+      gas: 75_000n,
       maxFeePerGas: 2n * 10n ** 9n,
       maxPriorityFeePerGas: 10n ** 8n,
     });
@@ -1018,7 +1018,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
   describe('only our service’s answer proves that nothing went out', () => {
     /** The phone signs with the same wallet and hands it in, and this page hears nothing of it. */
     const phoneSends = async (p: ReturnType<typeof person>, { nonce, value }: { nonce: number; value: bigint }) => {
-      const fees = { gas: 60_000n, maxFeePerGas: 2n * 10n ** 9n, maxPriorityFeePerGas: 10n ** 8n };
+      const fees = { gas: 75_000n, maxFeePerGas: 2n * 10n ** 9n, maxPriorityFeePerGas: 10n ** 8n };
       const tx = { type: 'eip1559', chainId: CHAIN, to: TO, data: '0xa9059cbb0001', nonce, value, ...fees } as const;
       const signed = await accounts.privateKeyToAccount(p.key).signTransaction(tx);
       const call = viem.keccak256(viem.stringToHex(callWords({ chainId: CHAIN, to: TO, value, data: tx.data })));

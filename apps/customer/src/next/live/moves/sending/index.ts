@@ -2,6 +2,7 @@
 import { IDENTITY_AUTH_SELF_FREEZE_STATUS } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { INDEXER_EXPLORER_ADDRESS_SUMMARY } from '@intafaced/contracts/indexer-procedures';
+import { openSchema } from '@intafaced/money-contract/schemas';
 import { has, type Answer, derive, type Get, live, LOADING, perKey } from '../../store';
 import { compare, dec, sub, ZERO } from '../../../../data/decimal';
 import { confirmWithStepUp } from '../../../../features/account/plain';
@@ -19,7 +20,7 @@ import { isContractCode } from '../../../../features/protocol/wallet/transfer';
 import { walletHides } from '../../../../features/protocol/wallet/wallet-networks';
 import { venueApi, type Acting, type VenueUp } from '../../../../features/trade/plain';
 import { reloadAllVenueReads } from '../../../../features/trade/venue/venue-reads';
-import type { Live } from '../../../plug';
+import type { Dec, Live } from '../../../plug';
 import * as account from '../../account';
 import { quotes } from '../../market';
 import { flying, places } from '../../money';
@@ -32,6 +33,7 @@ import { isDollar } from '../../money/past';
 import { withPlace } from '../../money/place-dollars';
 import { askTill, depositRoute, spending, till, wallet, walletReads, type WalletChainState } from '../../money/reads';
 import { refusedAs, type Refusal } from '../../orders/words';
+import { wardSays } from '../../pay/limit-says';
 import { answered, api, owner, read, userId, venueStatus, walletNow } from '../../services';
 import type { Entry } from './book';
 import { books, its, mine } from './own';
@@ -39,7 +41,7 @@ import { soonOf, type Soon } from './pace';
 import { became, landed, next, nodeFor, pay, paysItself } from './pay';
 import type { Known, Purse } from './person';
 import { depositIn, rowOf, type Row } from './rows';
-import { createSending, gone, networkOf, outFacts, type Passed, type Why } from './send';
+import { createSending, gone, networkOf, outFacts, type Passed, type SendingDeps, type Why } from './send';
 import { keeperOf, type InFacts, type OutFacts, type TillFacts } from './ways';
 
 const READING: Why = { why: 'Still being read. One moment.' };
@@ -292,6 +294,13 @@ async function passedOn(address: string, chainId: number): Promise<readonly Pass
   });
 }
 
+/** The network's own coin and other dollars are stopped by "off" and never by the limit, which counts the app's own dollars. */
+async function limitNow(of: Parameters<SendingDeps['limit']>[0], much: Dec): Promise<string | null> {
+  const now = await api.read().scopedRest('money', '/v1/open', openSchema);
+  if (!now.ok) return null;
+  return wardSays(now.data.ward, of === 'trading' || (of.token !== null && of.chainId === APP_CHAIN_ID) ? much : null);
+}
+
 export interface SendingJoins {
   readonly payday?: import('../../../plug/payday.ts').PaydayGuard;
   readonly acting: () => Acting;
@@ -389,6 +398,7 @@ export function joinSending({ payday, acting, status, whileAsked }: SendingJoins
       const now = await api.read().call(IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined);
       return now.ok ? now.data.frozen : null;
     },
+    limit: limitNow,
     passed: passedOn,
     till: async (kept) => {
       const now = await askTill();

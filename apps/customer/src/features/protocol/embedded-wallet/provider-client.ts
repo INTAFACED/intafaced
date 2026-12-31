@@ -55,7 +55,15 @@ export type ClientFailure =
   /** It has too little of the network's own coin. */
   | 'fee'
   /** What the provider signed isn't what the person confirmed. */
-  | 'not_as_shown';
+  | 'not_as_shown'
+  /** They signed out, or the account was frozen or opened again, after they pressed. */
+  | 'changed'
+  /** They stopped payments from their wallet. */
+  | 'off'
+  /** More than their limit for a day lets go now. */
+  | 'over_day'
+  /** Nobody could say either of the two, so nothing goes. */
+  | 'limit_unread';
 
 export type ChainReadMethod = EmbeddedWalletNodeReadMethod;
 

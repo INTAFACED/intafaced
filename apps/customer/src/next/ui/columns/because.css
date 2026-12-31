@@ -51,3 +51,11 @@
     padding: 6px 10px;
   }
 }
+/* In a form it stands right under the sizes it explains. */
+.ph .sh-body > .because {
+  margin: 8px var(--pad, 0) 0;
+  padding-bottom: 0;
+  & :is(button, p) {
+    padding-inline: 0;
+  }
+}

@@ -14,6 +14,10 @@ export const WALLET_SEND_TWICE = 'wallet.send_twice' as const;
 /** Its owner froze their account, or nobody could say whether they did. What only takes something away still goes. */
 export const WALLET_SEND_FROZEN = 'wallet.send_frozen' as const;
 export const WALLET_SEND_FREEZE_UNREAD = 'wallet.send_freeze_unread' as const;
+/** Its owner stopped payments, or it is more than their limit for a day lets go now, or nobody could say either. */
+export const WALLET_SEND_OFF = 'wallet.send_off' as const;
+export const WALLET_SEND_OVER_DAY = 'wallet.send_over_day' as const;
+export const WALLET_SEND_LIMIT_UNREAD = 'wallet.send_limit_unread' as const;
 
 const sendChainId = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const transactionHash = z.string().regex(/^0x[0-9a-fA-F]{64}$/);

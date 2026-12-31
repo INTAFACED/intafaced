@@ -61,6 +61,10 @@ const NO_KEY: Readonly<Record<ClientFailure, string>> = {
   real_network: 'Nothing was made.',
   fee: 'Nothing was made.',
   not_as_shown: 'Nothing was made.',
+  changed: 'Something changed since you pressed. Press again. Nothing was made.',
+  off: 'Nothing was made.',
+  over_day: 'Nothing was made.',
+  limit_unread: 'Nothing was made.',
 };
 const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   passkey:
@@ -83,6 +87,10 @@ const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   real_network: 'Nothing changed.',
   fee: 'Nothing changed.',
   not_as_shown: 'Nothing changed.',
+  changed: 'Something changed since you pressed. Press again. Nothing changed.',
+  off: 'Nothing changed.',
+  over_day: 'Nothing changed.',
+  limit_unread: 'Nothing changed.',
 };
 
 const opensWith = (provider: NonNullable<MadeBefore['provider']>): 'passkey' | 'sign-in' => (provider.noPasskey ? 'sign-in' : 'passkey');

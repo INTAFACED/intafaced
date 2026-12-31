@@ -1,7 +1,7 @@
 import { askTrades, takeBack } from '../../base/command/copied.ts';
 import { resting, withWaits, ifMoved } from '../../base/if-moved.ts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { accountChanged, accountHeard } from '../../../shared/account-stands';
+import { accountChanged, accountHeard, UNCONNECTED } from '../../../shared/account-stands';
 import type { CopyNow } from '../../plug/copy';
 import { cell } from '../cell';
 import { createCopy } from './index';
@@ -709,4 +709,37 @@ it('refreshes a payment into a saved account until it is listed, without another
   await pass(12000);
   expect(sent).toHaveLength(3);
   expect(new Set(sent.map((x) => x.path)).size).toBe(1);
+});
+
+// Catches: "Whether this is a copied account can’t be read right now", asked again for ever, for a wallet that was never connected for trading: nothing of
+// an account can stand there, copied or not (#21397). And after it was connected, a copy that is only heard of minutes later.
+it('knows that no copy stands where the wallet isn’t connected for trading, and asks at once when it is', async () => {
+  const mine = `0x${'d4'.repeat(20)}`;
+  let isConnected = false;
+  const call = vi.fn(async () =>
+    isConnected
+      ? { ok: true, data: { ...none, stands: '2', reading: done, copy } }
+      : {
+          ok: false,
+          reason: 'refused',
+          status: 412,
+          code: UNCONNECTED,
+          message: 'This wallet is not connected to your account. Connect it first.',
+        },
+  );
+  const part = createCopy({
+    api: () => ({ call }) as never,
+    owner: { read: () => ({ address: mine, unknown: false }), watch: () => () => undefined },
+    changed: vi.fn(),
+    coming: vi.fn(),
+    grew: vi.fn(),
+    whole: () => 0,
+  });
+  part.which.watch(() => undefined);
+  await pass(400_000);
+  expect(part.which.read()).toMatchObject({ is: 'known', value: null });
+  isConnected = true;
+  accountHeard(mine, { venueId: 'sim', account: '2', asOf: new Date().toISOString() });
+  await pass(0);
+  expect(part.which.read()).toMatchObject({ is: 'known', value: { account: '2', copy: true } });
 });

@@ -283,6 +283,7 @@ test('the two Move groups agree with the reviewed direction and changing source 
       money,
       account: cell<Account>(),
       holdings: cell([]),
+      positions: cell([]),
       who: cell({ as: 'person' as const, name: null, blocked: null }),
     });
   const side = (name: string, selected: string) => {

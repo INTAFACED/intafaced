@@ -25,6 +25,7 @@
     "@intafaced/db": "workspace:*",
     "@intafaced/events": "workspace:*",
     "@intafaced/feature-kit": "workspace:*",
+    "@intafaced/money-contract": "workspace:*",
     "@intafaced/onchain-desk-contract": "workspace:*",
     "@intafaced/telemetry": "workspace:*",
     "@opentelemetry/api": "^1.10.0",

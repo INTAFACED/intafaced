@@ -167,6 +167,9 @@ export interface SendingDeps {
   readonly verified: () => Promise<boolean | null>;
   /** Whether they froze their account, asked anew. Null: nobody can say, and the wallet we made asks once more before it signs. */
   readonly frozen: () => Promise<boolean | null>;
+  /** Why this may not leave their wallet: they stopped payments, or it is more than their limit lets go now. Null: nothing speaks against it, or nobody can
+   * say, and the wallet we made asks once more before it signs. */
+  readonly limit: (of: 'trading' | { readonly chainId: number; readonly token: string | null }, much: Dec) => Promise<string | null>;
   /** What left this wallet on a network. Null: nobody here lists that network. */
   readonly passed: (owner: string, chainId: number) => Promise<readonly Passed[] | null>;
   /** What Spending says this second, less what these moves have taken out of it without an answer. */
@@ -722,6 +725,9 @@ export function createSending(deps: SendingDeps) {
     if (stops) return stops;
     const { networkFee, beside } = costOf(way)!;
     const signed = str(sub(dec(view.amount)!, beside));
+    // Into their own wallet or Spending it stays theirs.
+    const limit = to === null ? null : await deps.limit('trading', signed);
+    if (limit !== null) return no('next.limit', limit);
     const payday = draft.do === 'move' ? draft.payday : undefined;
     if (payday && (!till || !payday.startsWith('pay-yourself:rule:') || !deps.payday?.allowed(payday, owner, view.amount!)))
       return no('next.payday', 'Check this payday and what can leave trading now.');
@@ -833,11 +839,13 @@ export function createSending(deps: SendingDeps) {
     const stops = stopOf(view);
     if (stops) return stops;
     if (token !== null && (dec(fee.amount) ?? ZERO) > facts.gas.has) return no('next.gas_short', STOPS.gas_short);
-    const [gate, passed, must] = await Promise.all([
+    const [limit, gate, passed, must] = await Promise.all([
+      deps.limit({ chainId, token }, view.arrives!),
       signingGate(createProtocolApi(api()), owner),
       deps.passed(owner, chainId),
       mustFor(to, coin, network, chainId, rows),
     ]);
+    if (limit !== null) return no('next.limit', limit);
     if (gate.kind === 'refused') return GATES[gate.key];
     const terms = gate.kind === 'needed' ? gate.status : null;
     const entry: Entry = {

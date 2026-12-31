@@ -1,11 +1,11 @@
 /** What the service says of orders from a wallet, as the screens know it. */
-import type { BegunView, DeskView, OrderView, PlanView, WalletView } from '@intafaced/onchain-desk-contract';
+import type { BegunView, DeskView, OrderView, PlanView, TradesView, WalletView } from '@intafaced/onchain-desk-contract';
 import { endsWithHome, takenBy } from '@intafaced/onchain-desk-contract/signed';
 import { NETWORK } from '@intafaced/onchain-desk-contract';
 import { parseUnits } from 'viem';
 import { add, compare, dec, ratio, roundScaled, str, ZERO } from '../../../data/decimal';
 import type { Dec } from '../../plug';
-import type { Every, Permit, Put, Sum, WalletAsk, WalletOrder, WalletState } from '../../plug/from-wallet';
+import type { Every, Permit, Put, Sum, WalletAsk, WalletOrder, WalletState, WalletTrade, WalletTrades } from '../../plug/from-wallet';
 import { COUNTING, ofOrderNote, ofPlanNote } from './notes';
 
 /** The app calls a coin by its own name: wrapped ETH is the ETH that a wallet can trade with. */
@@ -307,3 +307,25 @@ export const asideOf = (desk: DeskView, w: WalletView): Put[] =>
         : [];
     return [{ ...named(desk, b.token, b.free), ...(ends.length ? { ends } : {}) }];
   });
+
+/** Each trade by itself, also those of an order that has run for years. One against another coin than dollars is none of this app's. */
+export const tradesOf = (desk: DeskView, { trades, more }: TradesView): WalletTrades => ({
+  list: trades.flatMap((one): WalletTrade[] => {
+    const [gives, got] = [named(desk, one.sellToken, one.sold), named(desk, one.buyToken, one.bought)],
+      buys = gives.asset === DOLLARS;
+    if (buys === (got.asset === DOLLARS)) return [];
+    return [
+      {
+        id: one.uid,
+        at: one.at === null ? null : one.at * 1000,
+        side: buys ? 'buy' : 'sell',
+        coin: buys ? got.asset : gives.asset,
+        gives,
+        got,
+        transaction: one.transaction,
+        proof: proofOf(desk, one.transaction),
+      },
+    ];
+  }),
+  more,
+});

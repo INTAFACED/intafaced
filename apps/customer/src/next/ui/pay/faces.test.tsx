@@ -7,7 +7,7 @@ import type { Known, Live, Plug } from '../../plug.ts';
 import type { Money, Move } from '../../plug/money.ts';
 import type { Me } from '../../plug/person.ts';
 import type { AskDraft, Pay, PayCame, Payee, PayItem, PayOutcome, PayReviewed } from '../../plug/pay.ts';
-import { HouseIs, type House } from '../columns/kit.tsx';
+import { ColIs, HouseIs, type House } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { formsOf } from '../glass/stage-ask.ts';
@@ -20,7 +20,7 @@ import { GlassCollect, GlassPaid, GlassPay, GlassSurePay } from './glass.tsx';
 import { BetweenYou } from './between.tsx';
 import { PhoneAsks } from './lines.tsx';
 import { fullDay, meansOf, openSays } from './words.ts';
-import { PhoneCollect, PhonePaid, PhonePay, PhonePeople, PhoneSurePay } from './phone.tsx';
+import { GoOnPaying, PhoneCollect, PhonePaid, PhonePay, PhonePeople, PhoneSurePay } from './phone.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -966,4 +966,24 @@ test('what the wallet keeps for a payment is enough for that one', async () => {
       else expect(box.textContent).not.toMatch(/Your wallet has/);
     }
   }
+});
+// Catches: money that was brought over for a payment, and nothing that says how to get back to it.
+test.each([
+  ['surepay', 'arrived', 'Go on with your payment'],
+  ['pay', 'moving', 'Back to your payment'],
+  ['place', 'arrived', null],
+] as const)('under a move opened from %s that has %s stands the way back: %s', async (from, state, words) => {
+  const plug = plugOf(undefined);
+  await show(
+    { ...plug, money: partial<Money>({ moves: live([partial<Move>({ id: 'm', state })]) }) },
+    <ColIs.Provider value={{ lane: 'sheet', at: 2, pick: null, span: 1, rows: 34, next: null, from }}>
+      <GoOnPaying id="m" at={2} />
+    </ColIs.Provider>,
+  );
+  if (words === null) {
+    expect(box.querySelector('button')).toBeNull();
+    return;
+  }
+  await press(words);
+  expect(opened).toEqual([null]);
 });
