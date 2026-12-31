@@ -354,8 +354,8 @@ export class Watch {
    */
   private async skip(p: PaymentRow): Promise<void> {
     const { sql } = this.app;
-    // They may have said yes to it again since we looked.
-    const same = sql`id = ${p.id} AND signed_at IS NOT DISTINCT FROM ${p.signed_at} AND outcome IS NULL AND seen IS NULL AND stop_asked_at IS NULL`;
+    // They may have said yes to it again since we looked. The database keeps that moment finer than what was read of it.
+    const same = sql`id = ${p.id} AND date_trunc('milliseconds', signed_at) IS NOT DISTINCT FROM ${p.signed_at} AND outcome IS NULL AND seen IS NULL AND stop_asked_at IS NULL`;
     if (p.kind === 'pay') await sql`UPDATE payments SET skipped_at = now(), problem = NULL, short_since = NULL WHERE ${same}`;
     else
       await sql`

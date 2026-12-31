@@ -109,7 +109,7 @@ export async function backOf(app: App, b: PaymentRow, pay: PaymentRow): Promise<
   const [who] = await app.sql<{ name: string }[]>`SELECT name FROM members WHERE id = ${b.member_id}`;
   // svc-money has to see for itself that the payment is there for good, a moment after we do.
   const waits = pay.outcome !== 'paid' || (b.asks && b.problem === null);
-  const isKept = b.dead_at !== null && b.signature === null && b.seen === null;
+  const isKept = b.no_code === 'money.frozen' && b.dead_at !== null && b.signature === null && b.seen === null;
   const said = isKept
     ? KEPT
     : stateOfPayment(payingOf(b), {
