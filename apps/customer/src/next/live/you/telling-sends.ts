@@ -8,20 +8,18 @@ import {
   verifyTarget,
 } from '../../../features/notifications/screen/notify-api';
 import {
-  askPermission,
   BRAVE_RESTART_NOTE,
   browserHost,
   clearPushOwner,
-  deviceAddress,
   isBraveBrowser,
   isIosNonStandalone,
   pushDeviceGuidance,
   readPermission,
   unsubscribeDevice,
-  waitForVerifyCode,
   writePushOwner,
   type PushHost,
 } from '../../../features/notifications/screen/push-device';
+import { askPermission, deviceAddress, waitForVerifyCode } from '../../../features/notifications/screen/push-setup';
 import type { ApiClient } from '../../../shared/api';
 import type { Answer, Way } from '../../plug/person';
 import { done, failed, refused } from './parts';

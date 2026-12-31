@@ -17,6 +17,7 @@ const PARTS = {
   './orders-wallet': () => import('./orders-wallet'),
   './protected': () => import('./protected'),
   './rooms': () => import('./rooms'),
+  './savings': () => import('./savings'),
   './settled': () => import('./settled'),
   './stands': () => import('./stands'),
   './then': () => import('./then'),

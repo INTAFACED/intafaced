@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
+import { takeByMail } from './by-mail';
 import { takeMailLink } from './mail-links';
 
 const link = (href: string, answer?: unknown) => {
@@ -67,4 +68,17 @@ it('does what the links of Support and of the status mails say', async () => {
     expect(mail.call).toHaveBeenCalledExactlyOnceWith(expect.anything(), { token: 'TEST-c' });
   }
   for (const href of ['/status/unsubscribe', '/support/guest/verify']) expect(link(href).it!.dead).not.toBeNull();
+});
+
+// Catches: a token that stays in the address while the page for it is still on its way, and one that is lost to that page.
+it('takes the token out before the page is here, and hands it on', async () => {
+  for (const href of ['/freeze/confirm/#token=TEST-c', '/confirm-email?token=TEST-c']) {
+    const leave = vi.fn(),
+      call = vi.fn(async () => no('identity.freeze_link_invalid')),
+      from = takeByMail(new URL(href, 'https://app.example'), leave);
+    expect(leave.mock.calls).toEqual([[href.replace(/\/?[?#].*/, '')]]);
+    await takeMailLink(from!, leave, () => ({ call }) as never)!.press();
+    expect(call.mock.calls).toEqual([[expect.anything(), { token: 'TEST-c' }]]);
+  }
+  expect(takeByMail(new URL('https://app.example/home?token=TEST-c'), vi.fn())).toBeNull();
 });

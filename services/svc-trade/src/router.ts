@@ -30,6 +30,7 @@ import { venueOrderLabelsRouter } from './venue/order-labels-router.js';
 import { venueOwnActionsRouter } from './venue/own-actions-router.js';
 import { sharedTradesRouter, type SharedTrades } from './venue/shared-trades.js';
 import { keptMonthsRouter, type KeptMonthsStore } from './statements/kept-months.js';
+import { tradeNotesRouter, type TradeNotesStore } from './venue/trade-notes.js';
 import { venueConvertRouter } from './venue/venue-convert-router.js';
 import type { VenueConverts } from './venue/venue-convert.js';
 import { entryExitsRouter } from './venue/entry-exits-router.js';
@@ -45,6 +46,7 @@ import type { StrategyHaltDesk } from './quant/live-run/halts.js';
 import type { AgentDesk } from './venue/agent-desk.js';
 import { z } from 'zod';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
+import { openInterestProcedure, type OpenInterestDoors } from './venue/open-interest.js';
 import { pastPricesProcedure, type PastPriceDoors } from './venue/past-prices.js';
 import { ownBookDoors } from './own-book-doors.js';
 import { tradeRefusal } from './record-refusal.js';
@@ -233,12 +235,13 @@ export function createTradeRouter(
   tradeLimits?: VenueTradeLimits | null,
   ownAgents?: OwnAgentsDoor | null,
   venueConverts?: VenueConverts | null,
-  venues?: (ActionDoors & PastPriceDoors) | null,
+  venues?: (ActionDoors & PastPriceDoors & OpenInterestDoors) | null,
   sharedTrades?: SharedTrades | null,
   copyClosed?: ((copy: CopyClosed) => Promise<void>) | null,
   keptMonths?: KeptMonthsStore | null,
   practiceRuns?: PracticeRunsDeps | null,
   strategyRuns?: StrategyDoor | null,
+  tradeNotes?: TradeNotesStore | null,
 ) {
   const pauses = async <T>(fn: (desk: PlatformPauseDesk) => Promise<T>): Promise<T> => {
     try {
@@ -307,6 +310,7 @@ export function createTradeRouter(
     entryExits: entryExitsRouter(entryExits),
     sharedTrades: sharedTradesRouter(sharedTrades),
     keptMonths: keptMonthsRouter(keptMonths),
+    notes: tradeNotesRouter(tradeNotes),
     health: publicProcedure.output(inlineSchema2).query(() => ({ ok: true, service: 'svc-trade' as const })),
 
     markets: router({
@@ -333,6 +337,7 @@ export function createTradeRouter(
         tradeRefusal,
       ),
       pastPrices: pastPricesProcedure(venues),
+      openInterest: openInterestProcedure(venues),
     }),
 
     ...ownBookDoors,

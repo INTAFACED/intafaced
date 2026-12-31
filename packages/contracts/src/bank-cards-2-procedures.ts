@@ -42,6 +42,10 @@ const billDetails = z.object({
   minor: z.string().regex(/^[1-9][0-9]{0,11}$/),
 });
 const billOutput = billDetails.extend({
+  heldMinor: z
+    .string()
+    .regex(/^[0-9]+$/)
+    .optional(),
   state: z.enum(['open', 'checking', 'paid', 'refunded', 'partially_refunded', 'partially_paid', 'review', 'declined', 'expired']),
   mine: z.boolean(),
   seller: z.boolean(),

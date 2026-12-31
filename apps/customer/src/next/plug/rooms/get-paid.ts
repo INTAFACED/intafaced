@@ -16,11 +16,12 @@ import type {
   Payment,
   PracticeChat,
   Purchase,
+  Sale,
   Seat,
 } from '@intafaced/get-paid-contract';
 import type { Dec, Live, Refused } from '../../plug';
 
-export type { Back, Came, Chat, Every, Group, Member, Morning, Needs, Offer, Page, Payment, PracticeChat, Purchase, Seat };
+export type { Back, Came, Chat, Every, Group, Member, Morning, Needs, Offer, Page, Payment, PracticeChat, Purchase, Sale, Seat };
 
 export type Done<T> = { readonly done: T } | Refused;
 /** `opened`: when the form was opened. The same form sent again, whatever happened to the answer, is the same link. */
@@ -29,6 +30,8 @@ interface Form {
 }
 export type NewOffer = Form & { readonly title: string; readonly amount: Dec } & (
     | { readonly kind: 'once' }
+    /** At a till: paid once, by whoever is there, within minutes. `shop`: the name over the door, where it isn't their own. */
+    | { readonly kind: 'sale'; readonly shop?: string }
     | { readonly kind: 'member'; readonly every: Every; readonly freeDays?: number; readonly group?: string }
     | {
         readonly kind: 'invoice';
@@ -42,10 +45,14 @@ export type PracticeAct =
   'look' | 'open' | 'open_channel' | 'join' | 'leave' | 'remove_doorman' | 'let_doorman_back' | 'slow' | 'wait' | 'lost' | 'well';
 
 export interface GetPaidPart {
+  /** Who is signed in. Null: nobody. */
+  readonly user: { read(): string | null; watch(tell: () => void): () => void };
   /** What came in since yesterday, what needs them, what they sell and what they buy. Read again every few seconds while somebody looks. */
   readonly morning: Live<Morning>;
   /** Who is in one of their offers, or paid it. */
   members(offer: string): Live<readonly Member[]>;
+  /** One of their links by its code, with every payment of it, however long ago. */
+  sale(code: string): Live<Sale>;
   /** What a link opens, for whoever buys with their account (`/my/get-paid/buy-<code>`). */
   page(code: string): Live<Page>;
   /** What is being done right now, in words for the button that did it. Null: nothing. */
@@ -56,7 +63,10 @@ export interface GetPaidPart {
   urlOf(code: string, invite?: string | null): string;
   make(offer: NewOffer): Promise<Done<Offer>>;
   /** A lower price reaches everybody, a higher one only whoever signs from now on. `closed`: nobody new. `ended`: nobody is charged any more. */
-  change(offer: string, to: { readonly amount: Dec } | { readonly state: 'open' | 'closed' | 'ended' }): Promise<Done<Offer>>;
+  change(
+    offer: string,
+    to: { readonly amount: Dec } | { readonly state: 'open' | 'closed' | 'ended' } | { readonly group: string },
+  ): Promise<Done<Offer>>;
   /** Gives a door through which the leader lets the doorman into their group. The group itself stands in the morning, and says when it is ready. */
   connect(chat: Chat, opened: number): Promise<Done<Group>>;
   /** Members who have paid elsewhere until a day. They are in at once, and charged from then on once they said yes. */

@@ -844,6 +844,36 @@ it('says whether the account can be left alone, and what needs the person', () =
   ]);
   expect(said(stop)).toEqual(['Only what your auto-sells would cost', [expect.stringContaining('if it fills at the stop.')]]);
   expect(said()).toEqual(['Nothing of yours needs you now', undefined]);
+  // Catches: "Nothing of yours needs you now" while Home says that the money of an ended idea waits (#21003).
+  const idea = {
+      id: 'r1',
+      name: 'Buy the dip',
+      coin: 'BTC',
+      why: null,
+      ended: 1,
+      holds: [],
+      closing: false,
+      leaving: false,
+      needsThem: false,
+    },
+    nowOf = (settled: readonly string[], ...all: Danger[]): unknown => {
+      const also = live(partial<Also>({ ended: [{ ...idea, worth: '999.138', unread: false }], ideas: [], unread: [] })),
+        x = asked(
+          plug({
+            also,
+            dangers: live(all),
+            alone: partial<NonNullable<Plug['alone']>>({ settled: { ...live(settled), add: () => undefined } }),
+          }),
+          'what needs me',
+          false,
+        );
+      return [x?.title, x?.topic?.text ?? x?.lines.map((l) => l.words)];
+    };
+  const waits = '“Buy the dip” on BTC ended by itself. $999.13 waits in its account.';
+  expect(nowOf([])).toEqual(['An idea of yours ended', [waits]]);
+  expect(nowOf([], bare)).toEqual(['One thing needs you', ['BTC has no stop', waits]]);
+  // Put away on Home is put away here.
+  expect(nowOf(['r1'])).toEqual(['Nothing of yours needs you now', []]);
 
   // Catches: "$2,090.92 if it falls 50%", "You can go" and "its price has to fall 12%" told as of now while nothing could be read any more, and with that
   // the order without an answer left out, so that somebody sends it again.
@@ -1069,6 +1099,36 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
   });
   it('what can be lost begins with the stop of the coin', () => {
     expect(title(both, 'how much can i lose on xrp')).toBe('From now, your XRP can lose about $1,498.95 at its auto-sell');
+  });
+  // Catches: "$52.56" over coins of $25.74 and $26.81, and "$50.73" over $25.45 and $25.29 (both seen on 31 Dec 2026, play money).
+  it('what coins can lose at their auto-sells is the sum of the lines under it, to the cent', () => {
+    const lose = (...all: string[]) => {
+      const each = all.map((ahead, i) => ({ asset: `C${i}`, ahead }));
+      const said = asked(
+        {
+          ...plug(null, []),
+          holdings: live(each.map(({ asset }) => partial<Holding>({ asset, where: 'trading', amount: '1', value: '500' }))),
+          owned: live(
+            each.map(({ asset, ahead }) =>
+              partial<Owned>({
+                asset,
+                size: '1',
+                value: '500',
+                stopsRead: 'known',
+                stop: partial<Exit>({ trigger: '1', ahead: `-${ahead}` }),
+              }),
+            ),
+          ),
+        },
+        'what can i lose today',
+        false,
+      );
+      return [/about (\S+) at/.exec(said?.title ?? '')?.[1], ...(said?.lines.map((l) => l.text) ?? [])];
+    };
+    expect(lose('25.744', '26.814')).toEqual(['$52.55', '−$25.74', '−$26.81']);
+    expect(lose('25.445', '25.285')).toEqual(['$50.74', '−$25.45', '−$25.29']);
+    // Those that share the last line are in it with the cents they would have alone.
+    expect(lose(...Array<string>(8).fill('1.004'))).toEqual(['$8.00', ...Array<string>(5).fill('−$1.00'), '−$3.00']);
   });
 });
 

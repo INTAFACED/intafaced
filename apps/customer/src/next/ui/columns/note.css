@@ -1,0 +1,122 @@
+/* Why a trade was taken: read, or written, on the page of that trade. */
+:is(.glass, .ph) .n-note {
+  display: grid;
+  gap: 6px;
+  padding: 2px 0;
+  outline: 0;
+  & b {
+    font-size: 12.5px;
+    line-height: 17px;
+    font-weight: 560;
+    color: var(--w1);
+    overflow-wrap: anywhere;
+  }
+  & p {
+    font-size: 12.5px;
+    line-height: 18px;
+    color: var(--w2);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+  & label {
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--w3);
+  }
+  & :is(input, textarea) {
+    width: 100%;
+    padding: 8px 10px;
+    font: inherit;
+    font-size: 13px;
+    line-height: 19px;
+    color: var(--w1);
+    background: rgba(var(--t3), 0.08);
+    border: 0;
+    border-radius: 10px;
+    outline: 0;
+    resize: vertical;
+    user-select: text;
+    cursor: text;
+  }
+  & :is(input, textarea):focus-visible {
+    box-shadow: 0 0 0 1.5px rgba(var(--t3), 0.45);
+  }
+  & ::placeholder {
+    color: var(--w4);
+  }
+  & .n-wrong {
+    color: var(--w1);
+  }
+}
+:is(.glass, .ph) .n-none {
+  font-size: 12px;
+  color: var(--w3);
+}
+:is(.glass, .ph) .n-press {
+  justify-self: start;
+  padding: 4px 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--w2);
+  text-decoration: underline;
+  text-decoration-color: rgba(var(--t3), 0.35);
+  text-underline-offset: 3px;
+  &:hover {
+    color: var(--w1);
+  }
+  &:disabled {
+    color: var(--w4);
+    text-decoration: none;
+  }
+}
+:is(.glass, .ph) .n-save {
+  font-weight: 600;
+  color: var(--w1);
+}
+:is(.glass, .ph) .n-foot {
+  display: flex;
+  justify-content: space-between;
+}
+:is(.glass, .ph) .n-offers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  & button {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 4px 10px;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--w1);
+    background: rgba(var(--t3), 0.1);
+    border-radius: 999px;
+  }
+}
+/* A finger needs more room, and a smaller letter would make the page jump closer. */
+.ph .n-note {
+  margin-inline: var(--pad);
+  & :is(input, textarea) {
+    font-size: 16px;
+    line-height: 22px;
+    padding: 11px 12px;
+  }
+  & :is(b, p) {
+    font-size: 15px;
+    line-height: 21px;
+  }
+}
+.ph .n-press {
+  min-height: 44px;
+  font-size: 14px;
+}
+.ph .n-offers button {
+  min-height: 36px;
+  padding-inline: 13px;
+  font-size: 14px;
+}
+.ph .n-none {
+  margin-inline: var(--pad);
+}

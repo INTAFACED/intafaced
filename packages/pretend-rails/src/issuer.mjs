@@ -70,6 +70,13 @@ async function deliver(row) {
 async function decide(row, fault) {
   const notice = JSON.parse(row.payload);
   if (notice.is !== 'ask') {
+    // A lost stand-in decision can leave the bank unaware of this purchase.
+    // Finish its original advice before sending a release or capture.
+    const purchase = notice.ask && lookup(notice.ask);
+    if (purchase && !purchase.delivered && JSON.parse(purchase.payload).is === 'ask') {
+      await run(purchase.id);
+      if (!lookup(purchase.id).delivered) throw new Error('Purchase decision still pending');
+    }
     const answer = await post(row.payload, 2000);
     if (answer.received !== true && !answer.refused) throw new Error('No receipt');
     db.prepare('UPDATE events SET result=?,delivered=? WHERE id=?').run(JSON.stringify(answer), answer.refused ? -1 : 1, row.id);

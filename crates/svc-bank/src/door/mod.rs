@@ -340,12 +340,10 @@ impl BankDoor {
     }
 
     pub fn run_till_jobs(&self) -> Result<(), crate::errors::Refusal> {
-        if let Some(receiver) = self.issuer_notices.as_ref() {
-            self.cards_deps(self.now(), |d| {
-                crate::cards::network::bill::run(d, receiver)
-            })?;
-        }
-        Ok(())
+        self.cards_deps(self.now(), |d| match self.issuer_notices.as_ref() {
+            Some(receiver) => crate::cards::network::bill::run(d, receiver),
+            None => crate::cards::network::retire(d),
+        })
     }
 
     pub fn run_bank_orders(&self) -> Result<(), crate::errors::Refusal> {

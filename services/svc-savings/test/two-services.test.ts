@@ -6,7 +6,7 @@ import { until, World } from './support/world.js';
 /** Two services of ours at once, as while one takes the place of the other. */
 let w: World;
 beforeAll(async () => {
-  w = await World.create();
+  w = await World.create({}, 2);
   await w.start();
 });
 afterAll(() => w?.stop());
