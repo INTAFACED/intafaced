@@ -1,7 +1,8 @@
 /** The last thing a person changed, wherever they did it: in a form, on a chart or by a sentence. So that "undo" always speaks about that one. */
-import type { Draft, MarketId, Order, Outcome, Plug } from '../../plug.ts';
+import type { Draft, Guard, MarketId, Order, Outcome, Plug } from '../../plug.ts';
 import { isZero } from '../dec.ts';
 import { heldIn } from '../held.ts';
+import { standingAims, waitingAims } from '../targets.ts';
 import { sameTrail } from '../trail.ts';
 import { marketsOf, val, type Undo } from './rows.ts';
 
@@ -26,7 +27,10 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
       p = held(),
       stop = p?.stop?.trigger ?? 'none',
       target = p?.target?.trigger ?? 'none',
-      trail = d.stop === 'keep' ? undefined : p?.stop?.trail;
+      trail = d.stop === 'keep' ? undefined : p?.stop?.trail,
+      aims = p && d.target !== 'keep' ? standingAims(p.size, p.guards) : undefined,
+      at = (p: { guards?: readonly Guard[] } | null | undefined) =>
+        (p?.guards ?? []).flatMap((one) => (one.kind === 'target' ? [one.trigger] : [])).join();
     // A stop that couldn't be read was perhaps there: then nobody offers to take it away again.
     if (!p || (d.stop !== 'keep' && p.read === 'unknown')) return null;
     return {
@@ -38,6 +42,7 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
           market: d.market,
           stop: d.stop === 'keep' ? 'keep' : stop,
           target: d.target === 'keep' ? 'keep' : target,
+          ...(aims && { targets: aims }),
           ...(trail && { trail }),
         },
       },
@@ -45,7 +50,7 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
         const n = held();
         // One that follows the price moves by itself, and that is no change of theirs.
         const moved = trail ? !sameTrail(n?.stop?.trail, trail) : (n?.stop?.trigger ?? 'none') !== stop;
-        return !!n && n.side === p.side && (moved || (n.target?.trigger ?? 'none') !== target);
+        return !!n && n.side === p.side && (moved || (n.target?.trigger ?? 'none') !== target || (!!aims && at(n) !== at(p)));
       },
     };
   }
@@ -79,6 +84,7 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
     const o = val(plug.orders.read())?.find((x) => x.id === d.orders[0]);
     if (!o?.price || o.kind !== 'limit' || o.role || o.trigger || o.waitsFor || !unfilled(o.filled)) return null;
     const trail = val(plug.orders.read())?.find((x) => x.waitsFor === o.id && x.trail)?.trail;
+    const aims = waitingAims(o, val(plug.orders.read()) ?? []);
     return {
       words: 'cancelling the order: it is placed again',
       do: {
@@ -93,6 +99,7 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
           stop: o.stop ?? 'none',
           ...(o.stop && trail ? { trail } : {}),
           target: o.target ?? 'none',
+          ...(aims && { targets: aims }),
           ...(o.closesOnly ? { closesOnly: true } : {}),
         },
       },

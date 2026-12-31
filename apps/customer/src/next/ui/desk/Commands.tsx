@@ -58,7 +58,7 @@ import { scanPlaces, showScan, useScans, type Scan } from './parts/scans';
 import { type ChartChoice, chartPart, Spark, STUDIES, useBars } from './chart';
 import { RowView } from './CommandRow';
 import { useBeside, useDeskWords } from './boxes/words';
-import { WaitCard } from './waits';
+import { WaitCard } from './waits/cards';
 import mark from './mark.svg';
 import { cap } from '../../base/keys.ts';
 

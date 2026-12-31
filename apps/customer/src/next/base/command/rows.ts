@@ -41,6 +41,7 @@ import { KEEPS, lineOf, readFor } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
 import { price, size } from '../format.ts';
 import { lastPress } from '../last-press.ts';
+import { ordinary } from './ordinary.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
@@ -701,8 +702,9 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
 const wants = (names: Shelf, text: string): string => wished(text, (w) => names.calls.has(w) || names.said.has(w));
 
 function lineRow(s: Seen, text: string, names: Shelf): Row | null {
+  const ownWords = ordinary(text, (w) => names.calls.has(w) || names.said.has(w));
   // A question beyond the vocabulary can still be an old price lookup, but never a trade.
-  if (questionsOn(s.plug) && soundsLikeQuestion(text)) return null;
+  if (questionsOn(s.plug) && soundsLikeQuestion(text) && !ownWords) return null;
   const [first = '', ...more] = text.trim().split(/\s+/),
     own = s.mine.word(first),
     asked = own ? text : wants(names, text);
@@ -718,7 +720,7 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     word = own.word;
     missed = f.missing;
     ghost = f.ghost;
-  } else if (!spoken && !soundsLikeATrade(asked)) return null;
+  } else if (!spoken && !ownWords && !soundsLikeATrade(asked)) return null;
   if (missed) {
     const said: Said = {
       draft: null,

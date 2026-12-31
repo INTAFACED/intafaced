@@ -3,6 +3,7 @@ import { NOT_YET } from '../../base/known';
 import type { CopyNow } from '../../plug/copy';
 import type { Wallets } from '../../plug/person';
 import type { RunsNow } from '../../plug/runs';
+import type { TargetField } from '../../base/targets';
 import type { TicketUnit } from '../../base/use-loss-unit';
 import type { Dec, Draft, MarketId, Side, Trail } from '../../plug';
 import { useDeskEvents, useFeed, usePlug, val, type DeskEventState } from './core';
@@ -21,6 +22,8 @@ export interface Typed {
   readonly trail?: Trail | null;
   readonly target: Dec | null;
   readonly targetEnabled: boolean;
+  /** Several targets, each with its percent of the trade. */
+  readonly targets?: readonly TargetField[];
   readonly when: string | null;
   readonly lasts: 'rests' | 'maker only' | 'now or never' | 'time';
   readonly expiry: string;
