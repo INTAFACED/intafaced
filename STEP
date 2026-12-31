@@ -1,3 +1,5 @@
-await page.getByRole('option',{name:/Freeze my account/}).first().click().catch(async()=>{ await page.getByText('Freeze my account').first().click(); });
-await page.waitForTimeout(3000); await t.snap('d-freeze');
-return {a: (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-f]+)?/g,'0x…').slice(-1200), bs:(await page.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,40)).filter(s=>/freez|hold|confirm|yes/i.test(s))};
+await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{}); await page.keyboard.press('Escape');
+const p = await home('phone'), pg=p.page;
+await pg.getByRole('button',{name:/Everything you can do/}).click(); await pg.waitForTimeout(2500);
+await pg.getByRole('button',{name:/^Pay\n|^Pay[A ]/}).filter({hasText:'all from one line'}).first().click(); await pg.waitForTimeout(4000); await p.snap('p-payroom-limit');
+return await W(pg,'You can',200);
