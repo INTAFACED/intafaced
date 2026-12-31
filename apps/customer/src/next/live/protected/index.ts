@@ -143,6 +143,8 @@ export interface ProtectedDeps {
   readonly node: (address: string, chainId: number) => Node | null;
   readonly sign: (request: SignRequest, chainId: number) => Promise<SignResult>;
   readonly pay: Pay;
+  /** Whether `pay` can take the place of what hangs under a number (`urgent`). Until it can, a stop out of the everyday wallet comes right behind it. */
+  readonly paysAhead?: true;
   /** Who answers for that network, after the wallet was asked to go there. */
   readonly reach: (address: string, chainId: number) => Promise<Node | null>;
   readonly alone: <T>(owner: string, work: () => Promise<T>) => Promise<{ done: T } | null>;
@@ -657,12 +659,13 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     const stray = await straysNow(from);
     // A stop never waits for an answer that didn't come. Only a wallet that is surely elsewhere is held back then.
     if (stray && !(urgent && stray === UNREAD)) return refuse(stray);
+    const ahead = urgent && deps.paysAhead === true;
     const [pending, mined] = await Promise.all([
-      urgent ? 0 : readNonce((method, params) => node(method, [...params]), from).catch(() => null),
+      ahead ? 0 : readNonce((method, params) => node(method, [...params]), from).catch(() => null),
       node('eth_getTransactionCount', [from, 'latest']).catch(() => null),
     ]);
     if (pending === null || typeof mined !== 'string' || !/^0x[0-9a-f]+$/i.test(mined)) return refuse(UNREAD);
-    const nonce = urgent ? Number(mined) : pending;
+    const nonce = ahead ? Number(mined) : pending;
     const stop = await before({ from, chainId, data, nonce, ahead: Math.max(0, nonce - Number(mined)), urgent });
     if (stop) return stop;
     const holds = await balanceOf(node, from);
@@ -672,7 +675,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       had = flying(from, chainId).find((one) => one.nonce === nonce);
     fly(flight);
     const paid = await deps
-      .pay({ to, data, value: `0x${value.toString(16)}`, chainId }, from, nonce, urgent ? { urgent: true } : {})
+      .pay({ to, data, value: `0x${value.toString(16)}`, chainId }, from, nonce, ahead ? { urgent: true } : {})
       .catch(() => ({ is: 'lost' }) as const);
     if (paid.is === 'lost') return LOST;
     if (paid.is === 'no') {
@@ -1104,7 +1107,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
               ? meaning({ ...told.call, need: told.call.threshold }, ready.waits.slow)
               : null,
         waits: waitedAlready(order, data) ? null : told.waits,
-        ...(isUrgent({ order }) && now.data.ahead > 0 ? { instead: true as const } : {}),
+        ...(isUrgent({ order }) && now.data.ahead > 0 && (told.by === 'main key' || deps.paysAhead) ? { instead: true as const } : {}),
         until: Date.now() + REVIEW_MS,
       } satisfies Omit<ProtectedReviewed, symbol>);
     if (gift > 0n && (away || !gives())) {

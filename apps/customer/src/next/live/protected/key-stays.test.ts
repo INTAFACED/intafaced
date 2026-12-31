@@ -6,7 +6,7 @@
  * stop, and looks at everything that leaves the engine: each request, each thing that is kept, each word that is logged or shown. The key must be in none of it,
  * and neither may what the passkey answered, because the key can be worked out of that.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, parseTransaction, recoverTransactionAddress, toFunctionSelector } from 'viem';
 import type { ProtectedAccountCheck, ProtectedAccountView } from '@intafaced/contracts/protocol-protected-account-use-procedures';
 import { passkeyDevice } from '../../../features/protocol/protected-account/passkeys.testkit';
@@ -104,6 +104,8 @@ const walletSent: { data: string; nonce: number; urgent: boolean }[] = [];
 let walletSays: Paid | null;
 /** How many of the everyday wallet the network has, with and without what waits. */
 let counts: { latest: number; pending: number };
+/** Whether the everyday wallet can take the place of what hangs in it. */
+let paysAhead: true | undefined = true;
 /** Another tab is at something with the same wallet or key. */
 let isBusy: boolean;
 /** Up to how much one press fills a wallet. Undefined: the network isn't ours, and whoever is outside can send there. */
@@ -363,6 +365,7 @@ beforeEach(() => {
       return walletSays ?? { is: 'sent', hash: `0x${'cd'.repeat(32)}` };
     },
     reach: async () => node,
+    ...(paysAhead ? { paysAhead } : {}),
     alone: async (_, work) => (isBusy ? null : { done: await work() }),
     read,
     again,
@@ -896,6 +899,19 @@ describe('one press is one transaction', () => {
         [1, true],
         [1, true],
       ]);
+    });
+    describe('that can’t take the place of what hangs yet', () => {
+      beforeAll(() => void (paysAhead = undefined));
+      afterAll(() => void (paysAhead = true));
+      // Catches: a stop under a number that is taken, with a fee for which the network never lets it in.
+      it('sends a stop right behind it, and promises nothing else', async () => {
+        await owned();
+        [counts, isBusy, nextCheck] = [{ latest: 1, pending: 3 }, true, { ...good, nonce: 1, ahead: 2 }];
+        const reviewed = await looks(STOP);
+        expect(reviewed.instead).toBeUndefined();
+        expect(await plug.send(reviewed)).toMatchObject({ result: 'done' });
+        expect(walletSent).toMatchObject([{ nonce: 3, urgent: false }]);
+      });
     });
     // Catches: the same payment twice, once the network forgot it together with what was before it.
     it('sends the same payment in its old place or not at all, also after something else went first', async () => {
