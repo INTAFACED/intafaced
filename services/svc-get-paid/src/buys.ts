@@ -1,6 +1,7 @@
 import { hexOf, lowerHex, Refusal } from '@intafaced/feature-kit';
 import type { Purchase, Signed, ToSign } from '@intafaced/get-paid-contract';
 import { FIND_LASTS_SECONDS, findData, MOST_MONTHS } from '@intafaced/get-paid-contract';
+import { MOST_AT_ONCE } from '@intafaced/money-contract';
 import type { Address, Hex } from 'viem';
 import { nowOf, type App } from './app.js';
 import { transact, type Db } from './db.js';
@@ -383,15 +384,21 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
           .map((p) => BigInt(p.units)),
       ),
     );
-    const nexts = new Map<boolean, bigint>();
+    /** The open question of either kind, and how many are in it. */
+    const nexts = new Map<boolean, { no: bigint; count: number }>();
     for (const p of left) {
       const was = now.payments.find((q) => q.id === p.id);
       let no: bigint | null = null;
       if (promises !== null && payer !== null) {
-        // What had its yes before is asked for less by itself: whatever becomes of that, the others don't hang on it.
-        const isLess = was?.promise_no != null;
-        no = was?.asks && was.take_no !== null ? was.take_no : (nexts.get(isLess) ?? (await promises.next(tx)));
-        if (!was?.asks) nexts.set(isLess, no);
+        if (was?.asks && was.take_no !== null) no = was.take_no;
+        else {
+          // What had its yes before is asked for less by itself: whatever becomes of that, the others don't hang on it.
+          const isLess = was?.promise_no != null;
+          const last = nexts.get(isLess);
+          const next = last && last.count < MOST_AT_ONCE ? last : { no: await promises.next(tx), count: 0 };
+          nexts.set(isLess, { ...next, count: next.count + 1 });
+          no = next.no;
+        }
         questions.add(no);
       }
       const [done] = await tx`

@@ -186,6 +186,32 @@ it('a membership holds back only the month that is due, and a lower price holds 
   await until('the second one to be seen there', () => purse(eve), { good: (p) => p.free === '11' });
 });
 
+// Catches: a member with more signed months than fit into one question, whose months are never asked for and never go.
+it('a lower price for more months than one question holds reaches all of them', async () => {
+  const maya = await w.person('maya');
+  const { offer } = await w.club(maya, { every: 'week', amount: '3' });
+  const ned = await w.person('ned', 100);
+  const id = await w.buy(ned, offer.code);
+  await w.join(ned, id);
+  const paid = (weeks: number) => (p: call.Purchase) =>
+    p.payments.filter(({ state }) => ['arrived', 'paid'].includes(state)).length === weeks;
+  await w.until('the first week', ned, id, paid(1));
+  for (let weeks = 2; weeks <= 11; weeks++) {
+    await w.wait(7n * 86_400n);
+    await w.until(`week ${weeks}`, ned, id, paid(weeks));
+  }
+  const more = async () => (await w.ok(ned, call.BUY_WORDS, { params: { id }, body: {} })).toSign;
+  await w.sign(ned, id, await more());
+  await w.ok(maya, call.OFFER_CHANGE, { params: { id: offer.id }, body: { amount: '2' } });
+  const lower = await more();
+  expect(lower).toHaveLength(13);
+  await w.sign(ned, id, lower);
+  await w.wait(7n * 86_400n);
+  await w.until('week 12', ned, id, paid(12));
+  expect((await w.chain.transfers(ned.wallet.address, maya.wallet.address)).slice(-2)).toEqual([usd(3), usd(2)]);
+  expect(await w.app.sql`SELECT 1 FROM payments WHERE asks AND stop_asked_at IS NULL`).toHaveLength(0);
+});
+
 // Catches: more given back than came, what goes back before the payment is there for good, and a refund that is forgotten because the money came later.
 it('giving back is promised there too, once the payment is there for good, and never more than came', async () => {
   const [maya, fay] = [await w.person('maya'), await w.person('fay', 10)];
