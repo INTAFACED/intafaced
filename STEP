@@ -1,9 +1,7 @@
-await page.getByRole('button', { name: /^Done/ }).first().click();
-await page.waitForTimeout(500);
-const m = page.getByText('63,600', { exact: true }).filter({ visible: true }).first();
-const b = await m.boundingBox(); print(b);
-await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
-await page.mouse.move(b.x + b.width / 2, b.y + 20, { steps: 4 }); await page.mouse.move(b.x + b.width / 2, b.y + 46, { steps: 8 }); await page.waitForTimeout(300); await page.mouse.up();
+await page.mouse.move(700, 149); await page.waitForTimeout(200); await page.mouse.down();
+await page.mouse.move(700, 160, { steps: 4 }); await page.mouse.move(700, 174, { steps: 8 }); await page.waitForTimeout(400);
+await page.screenshot({ path: '/tmp/orders-drag.png' }).catch((e) => print(e.message.slice(0, 80)));
+await page.mouse.up();
 await page.waitForTimeout(1800);
 print((await page.getByRole('dialog').first().innerText().catch(() => 'no dialog')).slice(0, 1200));
 await t.snap('desk-dragged');
