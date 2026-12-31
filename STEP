@@ -1,6 +1,7 @@
-await t.go('/'); await page.waitForTimeout(3000);
-print((await page.locator('main').first().innerText()).replace(/\n+/g,' | ').slice(0,900));
-await t.snap('home-laptop');
-const p = await home('phone'); await p.page.waitForTimeout(4000);
-print((await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-await p.snap('home-phone');
+t = await home('laptop'); page = t.page;
+print(await t.long('BTC', 1000, { leverage: 2 }));
+await t.go('/'); await page.waitForTimeout(8000);
+await t.snap('home-pos-laptop');
+const p = await home('phone'); await p.page.waitForTimeout(8000);
+await p.snap('home-pos-phone');
+print((await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,400));
