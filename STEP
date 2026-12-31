@@ -1,25 +1,7 @@
-const room = async () => {
-  await t.go('/home');
-  await page.getByText('Everything you can do').first().click();
-  await page.getByText('A person, an address or a shop’s bill, all from one line.').click();
-  await page.waitForTimeout(7000);
-  const m = await page.locator('body').innerText();
-  const i = m.indexOf('You can spend');
-  return m.slice(i, i + 320).replace(/\n+/g, ' | ');
-};
-const sheet = async () => {
-  await t.go('/home');
-  await page.getByRole('button', { name: 'Pay', exact: true }).first().click();
-  await page.waitForTimeout(5000);
-  const m = await page.locator('body').innerText();
-  const i = m.lastIndexOf('Say how much');
-  return m.slice(i, i + 250).replace(/\n+/g, ' | ');
-};
-const out = {};
-out.room = await room();
-await page.getByText('maya 40 dinner').click();
+const box = page.getByPlaceholder('Name, address or link').first();
+await box.fill('0x1111111111111111111111111111111111111111 200');
+await box.press('Enter');
 await page.waitForTimeout(6000);
 await t.snap('form-unread');
 const m = await page.locator('body').innerText();
-out.form = m.slice(m.indexOf('Activity\n')+9, m.indexOf('Activity\n')+900).replace(/\n+/g,' | ');
-return JSON.stringify(out, null, 1);
+return m.slice(m.indexOf('Activity\n')+9, m.indexOf('Activity\n')+800).replace(/\n+/g,' | ');
