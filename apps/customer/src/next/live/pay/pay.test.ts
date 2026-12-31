@@ -1528,6 +1528,8 @@ describe('what is said of it', () => {
       [kept.id, 'not paid', ['finish']],
     ]);
     expect(its[1]).toMatchObject({ heldBack: true, at: Date.parse(startsAt) });
+    // By this the review of it knows that it is a time of this repeat, and no payment beside it.
+    expect(its[0]!.each![0]!.id).toBe(kept.id);
     expect(its[0]!.each!.slice(0, 2)).toMatchObject([{ state: 'not paid', heldBack: true }, { state: 'planned' }]);
     expect(peopleOf(its)).toMatchObject([{ lastPaid: null }]);
   });

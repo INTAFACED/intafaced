@@ -219,6 +219,17 @@ describe('protected money', () => {
     }
     expect(keptBack).toHaveBeenLastCalledWith(ME, stop);
   });
+  // Catches: protected money that pays a stranger while its person stopped payments.
+  it('is asked about payments as well, after its own rule and only when that lets it go', async () => {
+    keptBack.mockResolvedValueOnce(null);
+    pays.mockResolvedValueOnce('off');
+    expect(await asks(stop)).toBe('off');
+    expect(pays).toHaveBeenLastCalledWith(ME, stop);
+    pays.mockClear();
+    keptBack.mockResolvedValueOnce('frozen');
+    expect(await asks(stop)).toBe('frozen');
+    expect(pays).not.toHaveBeenCalled();
+  });
   it('never lets coins along, nor the same address on another network', async () => {
     pause = { now: true, changedAt: BEGAN };
     expect(await asks(goes({ to: KEEPER, data: '0x1234', value: '0x1' }))).toBe('frozen');

@@ -17,6 +17,7 @@ import {
   lineSchema,
   memberSchema,
   morningSchema,
+  myTradingSchema,
   MOST_BROUGHT,
   MOST_LINES,
   offerSchema,
@@ -109,6 +110,30 @@ export const MORNING_READ = defineProcedure({
   output: morningSchema,
 });
 
+/** A leader shows what they made with the wallet they trade with. That wallet has signed `tradingData` less than ten minutes ago. */
+export const TRADING_SHOW = defineProcedure({
+  ...base,
+  name: 'get_paid.trading.show',
+  method: 'POST',
+  path: '/v1/trading',
+  access: signedIn,
+  refusals: {
+    ...WHO,
+    ...INPUT,
+    ...OVER,
+    'get_paid.names_unavailable': 'SERVICE_UNAVAILABLE',
+    'get_paid.signature_wrong': 'BAD_REQUEST',
+    'get_paid.too_many': 'TOO_MANY_REQUESTS',
+    /** Nobody reads the exchange here. */
+    'get_paid.trading_unset': 'PRECONDITION_FAILED',
+  },
+  input: z.object({ wallet: addressSchema, at: z.number().int().positive(), signature: signatureSchema }).strict(),
+  output: myTradingSchema,
+  samples: [
+    { verdict: 'accept', input: { wallet: WALLET, at: 1_798_700_000, signature: `0x${'11'.repeat(65)}` } },
+    { verdict: 'refuse', input: { wallet: WALLET, at: 1_798_700_000 } },
+  ],
+});
 const offerInput = z
   .object({
     id: idSchema,
@@ -482,6 +507,19 @@ export const BUY_STOP_SIGN = defineProcedure(stoppedMine);
 export const OPEN_BUY_STOP_SIGN = defineProcedure(stoppedTheirs);
 
 /** They left the group and want to stay a member after all: payments go on once they are back in. */
+/** Nobody sees it any more, and what was read for it is deleted. */
+export const TRADING_HIDE = defineProcedure({
+  ...base,
+  name: 'get_paid.trading.hide',
+  method: 'POST',
+  path: '/v1/trading/hide',
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, 'get_paid.trading_unset': 'PRECONDITION_FAILED' },
+  input: nothing,
+  output: myTradingSchema,
+  samples: nothingSamples,
+});
+
 const STAYING = { method: 'POST', input: nothing, output: purchaseSchema, samples: nothingSamples } as const;
 const [stayMine, stayTheirs] = both(
   { name: 'stay', path: '/stay' },

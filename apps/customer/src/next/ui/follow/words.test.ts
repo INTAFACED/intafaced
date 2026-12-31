@@ -6,6 +6,7 @@ import { addressIn } from '../../base/follow-of.ts';
 import { answerOf, lookOf } from '../../live/follow/shape.ts';
 import type { FollowAnswer } from '../../plug/follow.ts';
 import {
+  aheadOf,
   allDrawnWords,
   apartWords,
   atTheirsWords,
@@ -367,6 +368,40 @@ describe('every sentence says what the figure beside it says', () => {
     expect(words(held, 'careful')).toBe('your own limits (at most $1,000 in each market)');
     expect(words(held, 'theirs')).toBe('the most the exchange lets you hold');
     expect(words({ ...held, stoppedAt: at }, 'theirs')).toBe('your loss limit');
+  });
+  // Catches: "Your own limits" under the column of an amount that the sentence above it calls the exchange's limit, with one's own switched off (#21492).
+  it('the column has the name that the sentence gives it', () => {
+    const steps = [{ step: 'limits' as const, amount: '400' }],
+      said = (more: Partial<FollowAnswer>, counts: { limited: number; stopped?: number }, size: 'careful' | 'theirs' = 'theirs') => {
+        const a = { ...strange, steps, ...more, orders: { ...holder.orders!, ...counts } };
+        return [reasonsOf(a, { size })?.all[0]?.words, wayOf(a, { delaySeconds: 10, size }).find((one) => one.key === 'limits')?.name];
+      };
+    expect(said({}, { limited: 9 })).toEqual(['the most the exchange lets you hold', 'The exchange’s limit']);
+    expect(said({}, { limited: 9, stopped: 0 })).toEqual(['the most the exchange lets you hold', 'The exchange’s limit']);
+    expect(said({}, { limited: 9, stopped: 3 })).toEqual([
+      'the most the exchange lets you hold and your stops',
+      'The exchange’s limit and your stops',
+    ]);
+    expect(said({}, { limited: 0, stopped: 3 })).toEqual(['your stops', 'Your stops']);
+    expect(said({ stoppedAt: at }, { limited: 0 })).toEqual(['your loss limit', 'Your loss limit']);
+    expect(said({ stoppedAt: at }, { limited: 9 })).toEqual([
+      'the most the exchange lets you hold and your loss limit',
+      'The exchange’s limit and your loss limit',
+    ]);
+    expect(said({ stoppedAt: at }, { limited: 9, stopped: 3 })).toEqual([
+      'the most the exchange lets you hold, your stops and your loss limit',
+      'The exchange’s limit and yours',
+    ]);
+    // The control: with their own limits on, both say so.
+    expect(said({ stoppedAt: at }, { limited: 9, stopped: 3 }, 'careful')).toEqual([
+      'your own limits (at most $1,000 in each market, your stops, and your loss limit)',
+      'Your own limits',
+    ]);
+  });
+  it('nor are limits that are off announced while it is read', () => {
+    const name = (size: 'careful' | 'theirs') =>
+      aheadOf({ money: '1000', days: 90, delaySeconds: 10, atStart: 'leave', size, stop: null }).find((one) => one.step === 'limits')?.name;
+    expect([name('careful'), name('theirs')]).toEqual(['Your own limits', 'The exchange’s limit and your loss limit']);
   });
   // Catches: ten seconds blamed for a range that the hour, or money that came and left, made.
   it('why the two ends are apart', () => {

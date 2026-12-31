@@ -66,7 +66,7 @@ describe('what a frozen account says', () => {
     ...some,
   });
   const KEPT = 'Not paid: your account was frozen',
-    each = [{ at: Date.now() + 86_400_000, state: 'planned' as const, waits: 'frozen' as const }],
+    each = [{ id: 'c', at: Date.now() + 86_400_000, state: 'planned' as const, waits: 'frozen' as const }],
     weekly = pays({ kind: 'repeat', state: 'runs', every: 'week', waits: 'frozen', may: ['stop'], each });
   delete weekly.heldBack;
   it('says what fell due meanwhile was not paid, and that it goes only when they say so', () => {
@@ -90,7 +90,11 @@ describe('what a frozen account says', () => {
     expect(meansOf(weekly)).toBe('Paused: you froze your account. What comes due while it is frozen isn’t paid later by itself.');
     const due = {
       ...weekly,
-      each: [{ at: 0, state: 'arrived' as const }, { at: 1, state: 'not paid' as const, heldBack: true as const }, ...each],
+      each: [
+        { id: 'a', at: 0, state: 'arrived' as const },
+        { id: 'b', at: 1, state: 'not paid' as const, heldBack: true as const },
+        ...each,
+      ],
     };
     expect(due.each.map((e) => stateOf(e)[0])).toEqual(['Arrived', KEPT, 'Paused']);
     // Before they pay the same person again it is the one that went that counts.
@@ -200,7 +204,7 @@ describe('what goes out in the next days', () => {
     ends: null,
     may: [],
     proof: null,
-    each: [-3, 4, 11, 45].map((d) => ({ at: now + d * day, state: d < 0 ? 'arrived' : 'planned' })),
+    each: [-3, 4, 11, 45].map((d) => ({ id: `${d}`, at: now + d * day, state: d < 0 ? 'arrived' : 'planned' })),
   };
   const bill = (id: string, days: number, stage: 'reserved' | 'waiting' | 'paid' | 'cancelled') => ({
     id,
@@ -237,7 +241,7 @@ describe('what goes out in the next days', () => {
 });
 // Catches: a weekly payment that went out twice and was then stopped, struck out as if nobody had been paid.
 it('strikes an amount only where nothing went out', () => {
-  const each = (...all: PayItem['state'][]) => all.map((state, at) => ({ at, state }));
+  const each = (...all: PayItem['state'][]) => all.map((state, at) => ({ id: `${at}`, at, state }));
   expect(nothingMoved({ state: 'never left' })).toBe(true);
   expect(nothingMoved({ state: 'stopped', each: each('stopped', 'never left') })).toBe(true);
   for (const went of ['arrived', 'on its way', 'unsure'] as const)

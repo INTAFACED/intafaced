@@ -108,6 +108,10 @@ const CHANGE = live(
 );
 export const plug = partial<Plug>({
   mode: 'test',
+  // Questions about the account are read as on the beta. Without it a request passes here that meets another answer there.
+  lines: { on: true, now: live(null), ignore: () => {}, dismiss: () => {} } as never,
+  // The check of the whole account, as it finds one trade with its stop.
+  walkAway: live({ walk: { is: 'go', words: 'You can go', line: '', fix: null } }) as never,
   trails: live(true),
   manyTargets: live(true),
   who: person,
@@ -157,13 +161,14 @@ export const plug = partial<Plug>({
   } as never,
   replay: (() => null) as never,
   since: (() => live('12')) as never,
+  real: { read: () => {} } as never,
   notes: { read: live(partial({ of: new Map(), planned: new Map(), setups: [] })) } as never,
   money: partial<Money>({
     trades,
     gaps: live([]),
     days: () =>
       live([partial({ at: Date.now() - 3_600_000, closed: '40', funding: '0', fees: '0', booked: '40', won: 2, lost: 1 })]) as never,
-    activity: () => live(partial({})) as never,
+    activity: () => live(partial({ lines: [], sums: null, gaps: [], more: false })) as never,
     moves: live([]),
     places: live([
       partial({

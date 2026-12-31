@@ -1632,6 +1632,54 @@ describe('whose money it is', () => {
       vi.useRealTimers();
     }
   });
+  // Catches: "You have now" with what somebody just paid still in it for 15 seconds, beside "Everything you have" without it, because the list of payments
+  // came after the balance (31 Dec 2026).
+  it('ends the month that runs on what lies there now, also while a payment stands in no list yet', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
+    try {
+      account('0xann', 'ann', '1020.5');
+      history('0xann');
+      const lies = (amount: string) => ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [] });
+      w.answers.set('wallet', lies('100'));
+      const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+      w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit }, at: 2 });
+      w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+      const from = '2026-12-17T14:24:00.000Z';
+      w.answers.set('months', ok({ opening: { at: from, value: '100', made: '0', prices: [] }, months: [] }));
+      const passage = (rows: unknown[]) => ok({ network: 'Test', chainId: 84532, from: Date.parse(from), coins: null, rows, costs: [] });
+      w.answers.set('passage', passage([]));
+      const { statements } = (await openStatements()).moneyWith();
+      const { drawnAccount } = await load('./index');
+      const reading = (start: string) => [...w.readings].find(([key]) => key.startsWith(start))![1];
+      const value = <T>(one: { read: () => unknown }) => (one.read() as { value: T }).value;
+      const month = () => value<{ in: string; out: string; corrected?: string; unlisted?: string; end: string }[]>(statements)[0]!;
+      const all = () => value<{ everything: string }>(drawnAccount).everything;
+      expect([month(), all()]).toMatchObject([{ in: '1000', out: '0', end: '1120.5' }, '1120.5']);
+
+      for (const seconds of [1, 10, 14]) {
+        vi.setSystemTime(Date.now() + seconds * 1_000);
+        reading('next-wallet:').set(lies('85'));
+        expect([month(), all()]).toMatchObject([{ in: '1000', out: '0', unlisted: '-15', end: '1105.5' }, '1105.5']);
+        expect(month().corrected).toBeUndefined();
+      }
+      const row = {
+        hash: '0xa',
+        id: 'w',
+        at: Date.now() - 24_000,
+        network: 'Test',
+        asset: 'USDC',
+        amount: '15',
+        way: 'out',
+        with: '0xben',
+        sure: true,
+      };
+      reading('next-passage:').set(passage([{ ...row, failed: false, link: null }]));
+      expect(month()).toMatchObject({ in: '1000', out: '-15', end: '1105.5' });
+      expect([month().unlisted, month().corrected]).toEqual([undefined, undefined]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   // Catches: thirteen coins read one after another, so that a month's line came after half a minute.
   it('asks for the prices of every coin at once', async () => {
     account('0xann', 'ann', '1020.5');

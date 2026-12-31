@@ -19,6 +19,7 @@ import { Directory, People, whoReader } from './people.js';
 import { Practice } from './practice.js';
 import { Promises } from './promises.js';
 import { registerRoutes } from './routes.js';
+import { Trading } from './trading.js';
 import { Watch, type StopPoint } from './watch.js';
 
 export interface Running {
@@ -68,7 +69,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     practice = new Practice(network, giver, env.GET_PAID_TOWN_URL ?? null);
   }
   const sql = overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX));
-  const { moneyUrl: url, secret } = settings;
+  const { moneyUrl: url, secret, recordUrl } = settings;
   const parts = {
     sql,
     promises:
@@ -80,6 +81,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
             settings: env,
             log: server.log,
           }),
+    trading: recordUrl === null ? null : new Trading({ sql, log: server.log, settings: env }, recordUrl),
     network,
     directory: new Directory(settings),
     who: whoReader(settings.trust, env.SERVICE_NAME),
@@ -117,9 +119,10 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
       watch.start();
       doorman.start();
       example.start();
+      app.trading?.start();
     },
     close: async () => {
-      await Promise.all([watch.stop(), doorman.stop(), example.stop()]);
+      await Promise.all([watch.stop(), doorman.stop(), example.stop(), app.trading?.stop()]);
       await app.promises?.stop();
       await server.close();
       await app.sql.end({ timeout: 5 });

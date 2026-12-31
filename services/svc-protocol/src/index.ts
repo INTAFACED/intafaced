@@ -43,6 +43,7 @@ import { keeperPlaces, keepersFromSetting } from './keeper/where.js';
 import { ProtectedAccountWarnings, watchedChain } from './keeper/warnings.js';
 import { postgresFollowStore } from './keeper/warnings.pg.js';
 import { keeperClient } from './keeper/look.js';
+import { ownAccount, postgresOwnAccounts } from './keeper/own-account.js';
 import { protectedAccountUse } from './keeper/use.js';
 import { registerWalletOwners } from './keeper/wallet-owners.js';
 import { freezeFromSetting, whileFrozen } from './keeper/while-frozen.js';
@@ -155,18 +156,28 @@ const keeperNode = (chainId: number): string => {
   return url;
 };
 const followStore = postgresFollowStore(db.sql);
+const ownAccounts = postgresOwnAccounts(db.sql);
 const pauses = freezeFromSetting({
   needed: keepers.size > 0 || embeddedWalletSetting.kind === 'ready',
   url: env.IDENTITY_URL,
   secret: env.INTERNAL_SERVICE_SECRET,
   s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
 });
-const leaves = leavesFromSetting({
-  url: env.PROTOCOL_MONEY_URL,
-  secret: env.PROTOCOL_MONEY_SECRET,
-  dollars: env.PROTOCOL_DOLLARS,
-  s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
-});
+const leaves = {
+  ...leavesFromSetting({
+    url: env.PROTOCOL_MONEY_URL,
+    secret: env.PROTOCOL_MONEY_SECRET,
+    dollars: env.PROTOCOL_DOLLARS,
+    s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
+  }),
+  ownAccount: ownAccount({
+    keyOf: (at) => ownAccounts.keyOf(at),
+    at: (chainId) => {
+      const keeper = keepers.get(chainId);
+      return keeper ? { client: keeperClient(keeperNode(chainId)), keeper } : null;
+    },
+  }),
+};
 const protectedAccountUses = protectedAccountUse({
   places: protectedAccountPlaces,
   open: (chainId) => keeperClient(keeperNode(chainId)),
@@ -201,6 +212,7 @@ const protectedAccountWarnings = new ProtectedAccountWarnings({
   },
   onError: (err, chainId) => app.log.warn({ err, chainId }, 'protected account warnings: the chain could not be read, asked again'),
   behind: 3n,
+  own: ownAccounts,
 });
 const paidSignatureCeiling = paidSignatureCeilingFromSetting(env.PROTOCOL_PAID_SIGNATURES_PER_MONTH);
 const paidSignatureStore = new PostgresPaidSignatureStore(db.sql);
