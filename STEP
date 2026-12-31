@@ -1,3 +1,0 @@
- await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP', { waitUntil: 'commit' }); const t0 = Date.now(); let r;
- while (Date.now() - t0 < 20000) { r = await page.evaluate(() => { const x = [...document.querySelectorAll('.fits tbody tr')]; return [x.filter((y) => y.querySelector('td:last-child')?.innerText.trim()).length, x.length]; }).catch(() => [0, 0]); if (r[1] && r[0] === r[1]) break; await page.waitForTimeout(50); }
- print('What fits filled', r.join(' of '), Date.now() - t0, 'ms');
