@@ -68,7 +68,8 @@ function person(coins: 'wallet' | 'trading' | null, side: 'long' | 'short' | nul
     say: createSay(d),
     waits: {
       ...live([]),
-      look: (line: string, here: string | null) => readWait({ ...seenNow(d)!, now: Date.now(), at: base.preview }, line, here),
+      look: (line: string, here: string | null) =>
+        readWait({ ...seenNow(d)!, now: Date.now(), at: (draft) => base.preview(draft) }, line, here),
     } as never,
   };
 }
