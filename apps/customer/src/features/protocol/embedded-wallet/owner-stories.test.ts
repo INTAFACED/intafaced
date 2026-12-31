@@ -1246,7 +1246,7 @@ describe('whatever happens around a press', () => {
     ['real', 'somebody leaves in the middle of it'],
     ['testers', 'somebody leaves in the middle of it'],
   ] as const)('of the wallet of %s, and always told: %s', { timeout: 60_000 }, async (wallet, opening) => {
-    for (let seed = 1; seed <= 12; seed += 1) {
+    for (let seed = 1; seed <= 40; seed += 1) {
       const { log, faults } = await story(seeded(seed), modules, undefined, true, { opening, wallet });
       expect(faults, log.join('\n')).toEqual([]);
     }

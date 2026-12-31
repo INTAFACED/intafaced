@@ -4,7 +4,8 @@
  * what comes next follows from that: the same one may go in again, and nothing else takes its number, or the next one, while nobody can say.
  */
 import { callWords } from '@intafaced/contracts/protocol-embedded-wallet';
-import { madeWalletSendsOn, type ProtocolEmbeddedWalletMaySignInput } from '@intafaced/contracts/protocol-embedded-wallet-send';
+import { madeWalletSendsOn } from '@intafaced/contracts/made-wallet-networks';
+import type { ProtocolEmbeddedWalletMaySignInput } from '@intafaced/contracts/protocol-embedded-wallet-send';
 import { standing, waitsUntil, type Handed, type Hex } from './last-sent';
 import { onWalletLeaving, visitNow } from './leaving';
 import { LOST, NOT_THERE, nothingSent, type Press } from './nothing-sent';
