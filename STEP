@@ -1,9 +1,8 @@
-await page.getByText('Example group').last().click();
-await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Another price'}).click();
-await page.waitForTimeout(1000);
-const inp = page.locator('input[type=text]:not([placeholder="Am I safe?"])');
-print(await inp.count(), (await page.locator('body').innerText()).slice(-700));
-await inp.last().fill('40');
-await t.snap('l08-price');
-print(JSON.stringify(await page.getByRole('button').allInnerTexts()));
+await page.getByRole('textbox',{name:'The new price'}).fill('40');
+await page.getByRole('button',{name:'Change the price'}).click();
+await page.waitForTimeout(5000);
+await page.getByText('← Get paid').first().click();
+await page.waitForTimeout(5000);
+print((await page.locator('body').innerText()).slice(0,3000));
+await t.snap('l09-lower');
+t = await home('phone');
