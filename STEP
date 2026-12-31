@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:'Let it trade by itself'}).first().click(); await page.waitForTimeout(5000);
-const b = await page.locator('body').innerText(); const i = b.indexOf('Let it trade'); print(b.slice(i, i+2500));
+await page.getByRole('button',{name:'I know that is too little to go by'}).click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(6000);
+const d = await page.getByRole('dialog').last().innerText().catch(async()=> (await page.locator('body').innerText()).slice(-2500)); print(d);
 print(await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')).filter(x=>x.length<60)));
-await t.snap('alone-form');
+await t.snap('alone-form2');
