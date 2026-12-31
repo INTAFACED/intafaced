@@ -1,5 +1,12 @@
-t = await home('phone'); 
-const page2 = t.page;
-await t.go('/my/pay'); await page2.waitForTimeout(6000);
-await t.snap('pay-start');
-return (await page2.locator('main').last().innerText()).slice(0,500) + '\nBTN ' + (await page2.getByRole('button').allInnerTexts()).filter(Boolean).join(' / ').slice(0,300) + '\nINPUTS ' + (await page2.locator('input').evaluateAll(e => e.map(x => x.placeholder || x.getAttribute('aria-label')))).join(' / ');
+const p = t.page;
+const box = p.getByPlaceholder('Name, address or link');
+await box.fill(globalThis.cname + ' 1.23 bus'); await p.waitForTimeout(3000); await box.press('Enter'); await p.waitForTimeout(6000);
+const r = p.getByRole('button', { name: /^Review/ });
+if (await r.count()) { await r.last().click(); await p.waitForTimeout(6000); }
+await t.snap('pay-review');
+const rev = (await p.locator('main').last().innerText()).slice(0,500);
+const b = p.getByRole('button', { name: 'Hold to pay' });
+await b.hover(); await p.mouse.down(); await p.waitForTimeout(2000); await p.mouse.up();
+await p.waitForTimeout(30000);
+await t.snap('pay-sent');
+return 'REVIEW\n' + rev + '\nAFTER\n' + (await p.locator('body').innerText()).slice(0,600);
