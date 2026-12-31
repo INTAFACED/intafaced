@@ -1,10 +1,21 @@
-const T0=Date.now(); const el=()=>((Date.now()-T0)/1000).toFixed(1)+'s'; page.setDefaultTimeout(20000);
-const book=async()=>{const b=await kit.venueBook(user);return b.positions.map(p=>p.side+' '+p.size+' '+p.symbol).join(', ')+' | '+b.orders.map(o=>(o.trigger?.role??o.type)+' '+o.amount+' @'+(o.trigger?.price??o.price)).join(', ')};
-const hit = async (re,ms=8000) => {const a=Date.now();for(;;){const r=await page.evaluate((s)=>{const b=[...document.querySelectorAll('button')].find(x=>x.offsetParent&&!x.disabled&&new RegExp(s).test((x.textContent||'').trim()));b?.click();return b?.textContent??null;},re);if(r||Date.now()-a>ms)return r;await page.waitForTimeout(200);}};
-await t.go('/trade/futures'); await page.waitForTimeout(3000); print('details',await hit('^Details$')); await page.waitForTimeout(500);
-print('target',await hit('^\\+ Target')); await page.waitForTimeout(500); print('target2',await hit('^\\+ Another target')); await page.waitForTimeout(500);
-await page.locator('input:visible').first().fill('20'); await page.waitForTimeout(900); print('review',await hit('^Review')); await page.waitForTimeout(700); print('confirm',await hit('^Confirm')); await page.waitForTimeout(5000);
-print(el(),'OPENED',await book()); await page.keyboard.press('Escape');
-print(String(await t.close('BTC',{half:true})).replace(/\s*\n\s*/g,' | ').slice(0,300)); await page.waitForTimeout(3000); print(el(),'HALVED',await book()); await t.snap('halved');
-print(String(await t.close('BTC')).slice(0,120)); await page.waitForTimeout(2000); print(el(),'CLOSED',await book());
-print('Q',String(await t.ask("set up my morning: ETH and SOL, risk 1% stop 2%, alert me if BTC breaks yesterday's low")).replace(/\s*\n\s*/g,' | ').slice(0,300)); await t.snap('morning');
+const p = await open('phone');
+await p.go('/activity');
+const box = p.page.locator('.real-ask input');
+await box.waitFor({ state: 'visible', timeout: 60000 });
+await box.scrollIntoViewIfNeeded();
+const tell = async (width) => {
+  await p.page.setViewportSize({ width, height: 844 });
+  await box.scrollIntoViewIfNeeded();
+  return box.evaluate((e) => {
+    const s = getComputedStyle(e);
+    const c = document.createElement('canvas').getContext('2d');
+    c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    const gives = e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+    const was = [e.value, e.scrollWidth, e.clientWidth];
+    return JSON.stringify({ at: innerWidth, hint: e.placeholder, name: e.getAttribute('aria-label'), needs: Math.ceil(c.measureText(e.placeholder).width), gives, scroll: was });
+  });
+};
+print(await tell(390));
+print(await p.snap('real-390'));
+print(await tell(360));
+print(await tell(320));
