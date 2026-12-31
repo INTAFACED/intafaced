@@ -1,7 +1,6 @@
-const out = []; const p = globalThis.ph.page;
+const out = [];
 const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1900)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 700)); } };
-await tried('phone sheet', async () => { out.push((await kit.squash(p.getByRole('dialog').last())).slice(0, 900)); });
-await tried('open', async () => { await page.getByRole('button', { name: 'Open it', exact: true }).click(); await page.waitForTimeout(6000); await t.snap('w11-opened'); return (await kit.squash(page.locator('.y-hand').last())).slice(0, 700) + ' || ' + (await kit.squash(page.locator('.y-left-over'))).slice(0, 700); });
-await page.waitForTimeout(5000);
-await tried('page', async () => { await page.goto(new URL('/uc/account', page.url()).href); await page.waitForTimeout(6000); await t.snap('w11-after'); return (await kit.squash(page.locator('.you').first())).slice(0, 900); });
+await tried('open', async () => { await page.getByRole('button', { name: /^Open it again/ }).first().click(); await page.waitForTimeout(2500); await page.getByRole('button', { name: 'Open it', exact: true }).click(); await page.waitForTimeout(3000); await page.getByRole('button', { name: 'Confirm with my passkey' }).click(); await page.waitForTimeout(8000); await t.snap('w12-opened'); return (await kit.squash(page.locator('.y-hand').last())).slice(0, 700); });
+await tried('page', async () => { await page.goto(new URL('/uc/account', page.url()).href); await page.waitForTimeout(6000); await t.snap('w12-after'); return (await kit.squash(page.locator('.you').first())).slice(0, 700); });
+await tried('pay', async () => { await page.goto(new URL('/my/pay', page.url()).href); await page.waitForTimeout(6000); await t.snap('w12-pay'); return (await kit.squash(page.locator('main').last())).slice(0, 700); });
 return out.join('\n');
