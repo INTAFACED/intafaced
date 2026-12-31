@@ -1,10 +1,3 @@
-const inputs = page.getByRole('textbox'); 
-const names = await inputs.evaluateAll(a=>a.map(x=>[x.getAttribute('aria-label')||x.id||x.placeholder, x.value, x.maxLength]))
-const last = page.locator('input[maxlength="4"]').last();
-await last.fill('1111'); await page.waitForTimeout(1500);
-const hold = page.getByRole('button',{name:/Hold to send/}).last();
-await hold.scrollIntoViewIfNeeded(); const box = await hold.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
-await page.waitForTimeout(15000);
-await t.snap('send-60-done2')
-const all = await page.locator('body').innerText();
-return JSON.stringify(names)+'\n'+all.split('\n').filter(l=>/limit|day|\$60|\$59|sent|on its way|arrived|go now|gone|\$40/i.test(l)).join('\n').slice(0,1800)
+await t.go('/home').catch(()=>{}); await t.ask('what can leave'); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(8000);
+await t.snap('limit-after-60')
+return (await page.locator('main').last().innerText()).slice(0,400)
