@@ -360,7 +360,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
   /** So deep that it counts for whoever knows nothing of what is in there. */
   const deepens = () => {
     log.push('  many blocks');
-    for (let blocks = 0; blocks < 64; blocks += 1) chains().forEach((chain) => chain.mine());
+    for (let blocks = 0; blocks < 66; blocks += 1) chains().forEach((chain) => chain.mine());
   };
   const jolt = (p: number) => {
     if (!calm && d.chance(p)) happens(d.chance(0.35) ? d.of(better) : d.of(some));
@@ -1240,17 +1240,17 @@ describe('whatever happens around a press', () => {
     vi.unstubAllGlobals();
   });
 
-  it.each(['real', 'testers'] as const)(
-    'one that is late can’t arrive after somebody was told elsewhere that nothing was sent (%s)',
-    { timeout: 60_000 },
-    async (wallet) => {
-      const opening = 'one is late, and pressed again somewhere else with a passkey that says no';
-      for (let seed = 1; seed <= 12; seed += 1) {
-        const { log, faults } = await story(seeded(seed), modules, undefined, true, { opening, wallet });
-        expect(faults, log.join('\n')).toEqual([]);
-      }
-    },
-  );
+  it.each([
+    ['real', 'one is late, and pressed again somewhere else with a passkey that says no'],
+    ['testers', 'one is late, and pressed again somewhere else with a passkey that says no'],
+    ['real', 'somebody leaves in the middle of it'],
+    ['testers', 'somebody leaves in the middle of it'],
+  ] as const)('of the wallet of %s, and always told: %s', { timeout: 60_000 }, async (wallet, opening) => {
+    for (let seed = 1; seed <= 12; seed += 1) {
+      const { log, faults } = await story(seeded(seed), modules, undefined, true, { opening, wallet });
+      expect(faults, log.join('\n')).toEqual([]);
+    }
+  });
 
   const [from, all, shrink] = [
     Number(process.env['SEED'] ?? 1),
