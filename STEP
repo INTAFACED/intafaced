@@ -1,7 +1,2 @@
-print(await page.getByRole('textbox').evaluateAll(els=>els.map(e=>[e.labels?.[0]?.innerText,e.value,e.placeholder])));
-await page.getByRole('textbox',{name:/It gets/}).fill('100');
-await page.getByRole('textbox',{name:/One trade is worth/}).fill('50');
-await page.getByRole('textbox',{name:/in a day/}).fill('20');
-await page.getByRole('textbox',{name:/in all/}).fill('40');
-await page.waitForTimeout(2000);
-const b = await page.locator('body').innerText(); const i = b.lastIndexOf('It gets'); print(b.slice(i-800, i+1500));
+const b = await page.locator('body').innerText(); print(b.slice(-2500));
+print(await page.getByRole('button',{name:'Let it trade',exact:true}).isEnabled());
