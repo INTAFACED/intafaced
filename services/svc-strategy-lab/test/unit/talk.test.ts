@@ -382,6 +382,57 @@ describe('a sentence read wrongly is worse than one not read', () => {
     'Short ETH when price drops to the 50 EMA, stop 5%',
   ])('asked about, and not guessed: %s', (say) => expect(why(say)).not.toContain('it was read as'));
 
+  // A beta walk on 31 December 2026: "at its lowest" was taken for the price, whoever stood before it (#20876).
+  describe('what stands at its lowest is what was named', () => {
+    const RSI = 'the RSI of the closing price over 14 candles';
+    const low = (n: number) => `${RSI} is at or below the lowest of ${RSI} over ${n} candles`;
+    const high = (n: number) => `${RSI} is at or above the highest of ${RSI} over ${n} candles`;
+    const priceLow = (n: number) => `the closing price is below the lowest low of the ${n} candles before`;
+    const priceHigh = (n: number) => `the closing price is above the highest high of the ${n} candles before`;
+    it.each([
+      ['RSI is at its lowest in 20 candles', low(20)],
+      ['the 14 RSI is at its lowest of the last 30 candles', low(30)],
+      ['RSI (14) is at its lowest level in the last 20 candles', low(20)],
+      ['RSI is at its lowest since 20 candles', low(20)],
+      ['RSI drops to its lowest in 20 candles', low(20)],
+      ['RSI is at its highest in 20 candles', high(20)],
+      ['RSI is below 30 and at its lowest in 20 candles', `(${RSI} is below 30) and (${low(20)})`],
+      ['RSI is at its lowest in 20 candles or price is at its lowest in 50 candles', `(${low(20)}) or (${priceLow(50)})`],
+      ['RSI is at its lowest in 20 candles or the close is at its lowest in 50 candles', `(${low(20)}) or (${priceLow(50)})`],
+      ['RSI is below 30 and price is at its lowest in 20 candles', `(${RSI} is below 30) and (${priceLow(20)})`],
+      ['RSI crosses above 30 with price at its lowest in 20 candles', `(${RSI} crosses above 30) and (${priceLow(20)})`],
+      ['it is at its lowest in 20 candles', priceLow(20)],
+      ['CCI is at a 20 candle low', 'the CCI over 20 candles is at or below the lowest of the CCI over 20 candles over 20 candles'],
+      ['volume is at its highest in 20 candles', 'the volume is at or above the highest of the volume over 20 candles'],
+      [
+        'volume is above average and at its highest in 20 candles',
+        '(the volume is above the simple average of the volume over 20 candles) and (the volume is at or above the highest of the volume over 20 candles)',
+      ],
+    ])('%s', (when, means) => expect(meaning(`Buy SOL when ${when}, stop 3%`)).toContain(`Buy (go long) when ${means}. `));
+    it.each([
+      ['it is at its highest in 20 candles', high(20)],
+      ['it is the highest in 20 candles', high(20)],
+      ['it makes a 20 candle high', high(20)],
+      ['price is at its highest in 20 candles', priceHigh(20)],
+    ])('and sell when %s', (when, means) =>
+      expect(meaning(`Buy SOL when RSI is at its lowest in 20 candles, sell when ${when}, stop 3%`)).toContain(
+        `Leave the long position when ${means}.`,
+      ),
+    );
+    it('an average has a lowest of its own, and "above it" is above the average', () => {
+      const average = 'the exponential average of the closing price over 20 candles';
+      expect(meaning('Buy SOL when the 20 EMA is at its highest in 50 candles and price is above it, stop 3%')).toContain(
+        `(${average} is at or above the highest of ${average} over 50 candles) and (the closing price is above ${average})`,
+      );
+    });
+    it.each(['VWAP', 'the lower Bollinger band', 'the 50 SMA'])('%s is no price', (line) => {
+      const said = meaning(`Buy SOL when ${line} is at its lowest in 20 candles, stop 3%`);
+      expect(said).toMatch(/Buy \(go long\) when (.+) is at or below the lowest of \1 over 20 candles\./);
+      expect(said).not.toContain('the lowest low');
+    });
+    it('one candle is always at its own lowest, so that is asked about', () =>
+      expect(why('Buy SOL when RSI is at its lowest in 1 candle, stop 3%')).toContain('Say of how many candles'));
+  });
   it('the price at the open, the highest low and a closing high are not the usual ones', () => {
     expect(meaning('Buy BTC when the open is above the 6 EMA, stop 5%')).toContain('the opening price is above');
     expect(meaning('Buy BTC when price crosses above the highest low of the last 5 candles, stop 5%')).toContain('the highest low of');

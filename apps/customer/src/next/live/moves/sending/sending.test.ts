@@ -636,8 +636,13 @@ describe('one confirmation puts money in once', () => {
   it('says that the network turned it down, and where the money is', async () => {
     const w = world({ wallet: '80' });
     w.state.reverts = true;
+    // Its block can still be replaced by one where it goes through.
+    w.state.block = 3;
     const tab = w.tab();
     await tab.send(await reviewed(tab, into()));
+    await tab.look();
+    expect(w.row().move).toMatchObject({ state: 'moving' });
+    w.state.block = 4;
     await tab.look();
     expect(w.row().move).toMatchObject({ state: 'came back', now: { where: 'wallet' } });
   });
