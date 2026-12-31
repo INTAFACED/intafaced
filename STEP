@@ -1,27 +1,24 @@
-const go = async (pg, press) => {
-  const cdp = await pg.context().newCDPSession(pg);
-  await pg.evaluate(() => { if (window.__h) return; let hid = false;
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hid ? 'hidden' : 'visible') });
-    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hid });
-    window.__h = (h) => { hid = h; document.dispatchEvent(new Event('visibilitychange')); }; });
-  await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 });
-  const S = new Map(), T = new Map(); let busy = 0;
-  for (let i = 0; i < 3; i++) {
-    await pg.evaluate(() => __h(true)); await pg.waitForTimeout(6500);
-    await cdp.send('Profiler.start'); await pg.evaluate(() => __h(false)); await press(i); await pg.waitForTimeout(1800);
-    const { profile } = await cdp.send('Profiler.stop');
-    const self = new Map(), byId = new Map(profile.nodes.map((n) => [n.id, n])), parent = new Map();
-    for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
-    profile.samples.forEach((id, j) => self.set(id, (self.get(id) ?? 0) + (profile.timeDeltas[j] ?? 0)));
-    const key = (n) => `${n.callFrame.functionName || '-'} ${n.callFrame.url.split('/').at(-1).slice(0, 16)}:${n.callFrame.lineNumber}`;
-    for (const [id, us] of self) { const seen = new Set(); let at = id; const k0 = key(byId.get(id)); S.set(k0, (S.get(k0) ?? 0) + us); if (!/^\((idle|program)/.test(k0)) busy += us;
-      while (at !== undefined) { const k = key(byId.get(at)); if (!seen.has(k)) { seen.add(k); T.set(k, (T.get(k) ?? 0) + us); } at = parent.get(at); } }
-  }
-  print('busy per return', (busy / 3000).toFixed(0) + 'ms');
-  const show = (m, n, f = () => true) => [...m].filter(([k]) => f(k)).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, us]) => `${(us / 3000).toFixed(1)} ${k}`).join('\n');
-  print('SELF\n' + show(S, 14)); print('TOTAL\n' + show(T, 62, (k) => !/vendor/.test(k)));
+const cdp = await page.context().newCDPSession(page); await cdp.send('Network.enable');
+const last = new Map(); let bad = 0, seqGap = 0; const seq = new Map(); let snaps = 0;
+cdp.on('Network.webSocketFrameReceived', (e) => { let m; try { m = JSON.parse(e.response.payloadData); } catch { return; }
+  if (m.ch === 'marks' && m.data?.marks) for (const [s, v] of Object.entries(m.data.marks)) last.set(s, v);
+  if (m.ch === 'book' && m.data) { if (m.data.type === 'snapshot') { snaps++; seq.set(m.market, m.data.sequence); } else if (m.data.type === 'delta') { if (seq.get(m.market) !== m.data.fromSequence) seqGap++; seq.set(m.market, m.data.sequence); } } });
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page);
+await page.evaluate(() => { let hid = false; Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hid ? 'hidden' : 'visible') }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => hid }); window.__h = (h) => { hid = h; document.dispatchEvent(new Event('visibilitychange')); }; });
+const same = async (when) => {
+  // A row may be one message behind for a moment, so it has to agree within 1.5 s.
+  let off = [], rows = 0;
+  for (let i = 0; i < 15; i++) { const shown = await page.evaluate(() => [...document.querySelectorAll('button.watchrow')].map((r) => [r.dataset.goes.slice(5), r.children[2]?.innerText.replace(/,/g, ''), !!r.querySelector('.past')]));
+    rows = shown.filter(([s]) => last.has(s)).length; off = shown.filter(([s, p]) => last.has(s) && Math.abs(+p - +last.get(s)) > +last.get(s) * 6e-5); if (!off.length && rows) break; await page.waitForTimeout(100); }
+  if (off.length || !rows) bad++; print(when, `${rows} prices compared, ${off.length} differ`, JSON.stringify(off.slice(0, 4).map(([s, p]) => [s, p, last.get(s)])));
 };
-const coins = ['ETH', 'SOL', 'BTC'];
-await go(page, async (i) => { await page.locator('button.watchrow', { hasText: new RegExp(`^${coins[i]}`) }).first().click(); });
-const ph = await home('phone'); await kit.settlePage(ph.page); print('=====PHONE');
-await go(ph.page, async () => { await ph.page.getByRole('button', { name: 'Markets', exact: true }).last().tap(); await ph.page.waitForTimeout(900); await ph.page.getByRole('button', { name: 'Home', exact: true }).last().tap(); });
+const past = () => page.locator('button.watchrow .past').count();
+await page.waitForTimeout(4000); await same('at rest');
+for (const s of [3, 8]) { await page.evaluate(() => __h(true)); await page.waitForTimeout(s * 1000); await page.evaluate(() => __h(false)); await page.locator('button.watchrow', { hasText: s === 3 ? /^ETH/ : /^BTC/ }).first().click(); await same(`back after ${s} s, with a press`); }
+await page.context().setOffline(true); await page.waitForTimeout(3000); const o1 = await past(); let o2 = o1; for (let i = 0; i < 45 && !(o2 = await past()); i++) await page.waitForTimeout(1000); await t.snap('offline');
+await page.context().setOffline(false); for (let i = 0; i < 100 && (await past()); i++) await page.waitForTimeout(100);
+print('offline: rows marked old', o1, 'then', o2, 'after the line came back', await past()); await page.waitForTimeout(1500); await same('after the line came back');
+print('book: snapshots', snaps, 'gaps in the sequence', seqGap);
+const fits = page.locator('.fits tbody tr').filter({ has: page.locator('button:enabled') }); const n = await fits.count(); print('What fits rows ready', n);
+if (n) { const row = fits.nth(1); print(await row.innerText().then((x) => x.replace(/\s+/g, ' '))); await row.locator('button').last().click(); await page.waitForTimeout(1500); const f = page.getByRole('form', { name: /^Order for / }).first(); print('ticket', (await f.innerText()).replace(/\s+/g, ' ').slice(0, 900)); await t.snap('fits'); }
+print('bad', bad); if (bad) throw new Error('a price on the screen was not the newest');
