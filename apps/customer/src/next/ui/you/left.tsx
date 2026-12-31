@@ -5,6 +5,7 @@ import { still, NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { CardPart } from '../../plug/rooms/card.ts';
 import type { PayPart } from '../../plug/rooms/pay.ts';
+import type { SavingsPart } from '../../plug/rooms/savings.ts';
 import { HouseIs, usePlug } from '../columns/kit.tsx';
 import { useAsked, useOne } from '../rooms/family.tsx';
 import { Mark } from './bits.tsx';
@@ -52,6 +53,8 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
     // Bills and bank payments are kept by the same service: where it isn't, there are none of either.
     room = useRoom<PayPart>(plug, 'pay', !!plug.payPlan),
     pay = room.part?.bank,
+    savings = useRoom<SavingsPart>(plug, 'savings', frozen),
+    saved = useLive(savings.part?.now ?? (savings.lost ? LOST : NOT_YET)),
     cards = useAsked(
       useCallback(async () => (card.part ? card.part.list() : null), [card.part]),
       frozen ? 15_000 : null,
@@ -93,6 +96,7 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
       alone: frozen && plug.alone ? alone : undefined,
       // Only where it is offered: nobody hears of protected money who can't have any.
       kept: all && 'value' in here && here.value ? kept : undefined,
+      savings: frozen && savings.offered !== false ? saved : undefined,
     },
     frozen,
   );

@@ -807,7 +807,12 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       inTurn(from, urgent, () =>
         byWallet(
           {
-            ...{ chainId, from, to: s.from, data: '0x', value: much, urgent },
+            chainId,
+            from,
+            to: s.from,
+            data: '0x',
+            value: much,
+            urgent,
             // A wallet with too little to fill the key up still gives what this one needs, and keeps the rest for its own fees.
             ...(first ? { else: { value: feeOf(good) - BigInt(good.has), under: much + GIVING_GAS * BigInt(good.maxFeePerGas) } } : {}),
           },

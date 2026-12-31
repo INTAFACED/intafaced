@@ -115,9 +115,11 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       vouches: memoryVouches(),
       mayHandIn: (who) => (counted.push(who), true),
       whileFrozen: whileFrozen({ freeze: { frozen: async () => frozen }, peopleOf: async () => [] }),
-      whichWallet: whichWallet({ made: async () => [daily.address], all: async () => [daily.address] }),
+      whichWallet: whichWallet({ made: async () => [daily.address, ...more], all: async () => [daily.address, ...more] }),
       sends,
     });
+  /** What else we made with them later on. */
+  const more: Address[] = [];
   const look = () => using().look({ chainId: chain.id, account: safe, tokens: [coin] });
   /** The way the app sends: tried first, signed on the person's own device, and handed in here. */
   async function handedIn(by: PrivateKeyAccount, data: Hex): Promise<string> {
@@ -198,7 +200,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
   it('is found at its address, with the waits it was given', async () => {
     const waits = { slow: 60, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100 };
     const look = (at: Address) => keeperPlaces({ keepers: new Map([[chain.id, at]]), nodeOf: () => rpcUrl, dollarsOn: () => new Set() })();
-    expect(await look(keeper)).toEqual([{ state: 'ready', chainId: chain.id, keeper, waits, dollars: [] }]);
+    expect(await look(keeper)).toEqual([{ state: 'ready', chainId: chain.id, keeper, waits, dollars: [], lets: ['heir'] }]);
     expect(await look(coin)).toEqual([{ state: 'other_code', chainId: chain.id }]);
   });
 
@@ -478,6 +480,8 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(await handedIn(fresh, limit)).toBe('done');
     const key = privateKeyToAccount(generatePrivateKey());
     await tester().setBalance({ address: key.address, value: parseEther('1') });
+    expect(await handedIn(fresh, call('setDaily', [safe, key.address]))).toBe('brought wallet');
+    more.push(key.address);
     expect(await handedIn(owner, call('setDaily', [safe, key.address]))).toBe('not yours');
     expect(await handedIn(fresh, call('setDaily', [safe, key.address]))).toBe('done');
     // What the everyday key has left is counted out of the contract's own memory, and what it tells one address is never more.
