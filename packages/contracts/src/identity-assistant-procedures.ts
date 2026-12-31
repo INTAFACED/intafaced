@@ -3,10 +3,14 @@ import { defineProcedure, NO_INPUT } from './procedure.js';
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 const pairing = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-const amount = z
-  .string()
-  .regex(/^(?:0|[1-9]\d{0,14})(?:\.\d{1,6})?$/)
-  .refine((v) => /[1-9]/.test(v));
+// Separate fractions to keep the same positive, six-place check in every client's schema.
+const amount = z.union([
+  z.string().regex(/^[1-9]\d{0,14}(?:\.\d{1,6})?$/),
+  z
+    .string()
+    .max(8)
+    .regex(/^0\.0*[1-9]\d*$/),
+]);
 const market = z.enum(['BTC', 'ETH', 'SOL', 'HYPE']);
 const test = z.strictObject({
   tool: z.literal('test'),
