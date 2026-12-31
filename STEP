@@ -1,5 +1,8 @@
 const p = page;
-await p.getByRole('tab',{name:'Activity'}).click(); await t.draws(30); await p.waitForTimeout(12000); await t.snap('laptop-activity');
-const x = (await p.locator('body').innerText()).replace(/\n+/g,' ¦ ');
-const names = await p.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.textContent.trim()).slice(0,70)));
-return {x: x.slice(0,1800), names: names.filter(s=>/ETH|BTC|won/i.test(s))};
+const read = async () => { const x=(await p.locator('body').innerText()).replace(/\n+/g,' ¦ '); const a=x.search(/What it risked|While it was open/); return a<0?'NO PART; '+x.slice(-600):x.slice(Math.max(0,a-500), a+350); };
+await p.getByRole('button',{name:/ETH long\s*by hand\s*\+\$18\.83/}).or(p.locator('button:visible').filter({hasText:'+$18.83'})).first().click(); await t.draws(30); await p.waitForTimeout(8000); await t.snap('laptop-eth-moved');
+const eth = await read();
+await p.getByRole('button',{name:'Close'}).last().click().catch(async()=>{await p.keyboard.press('Escape')}); await p.waitForTimeout(1500);
+await p.locator('button:visible').filter({hasText:'+$4.66'}).first().click(); await t.draws(30); await p.waitForTimeout(8000); await t.snap('laptop-btc-late-stop');
+const btc = await read();
+return {eth, btc};
