@@ -1,5 +1,6 @@
-await page.getByRole('button',{name:'As soon as it happens'}).click();
-await page.getByRole('button',{name:'Set the alert'}).click(); await page.waitForTimeout(3000);
-await t.snap('typed-level-set');
-const s=(await page.locator('body').innerText()); 
-return s.split('\n').filter(l=>/180\.45|180\.46|Set\.|price above|hear from/i.test(l));
+const li = page.locator('li').filter({hasText:'rises to'});
+await li.getByRole('button',{name:/Change|Edit/}).click(); await page.waitForTimeout(2000);
+const v = await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'),e.value]));
+await t.snap('typed-level-change');
+await page.getByRole('button',{name:'Cancel'}).click();
+return v;
