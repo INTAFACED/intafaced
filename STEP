@@ -1,5 +1,2 @@
-await page.getByRole('button',{name:/Show that it.s your wallet/}).click({timeout:8000}); await page.waitForTimeout(6000);
-await page.getByRole('tab',{name:'Sell'}).or(page.getByRole('radio',{name:'Sell'})).or(page.getByRole('button',{name:'Sell',exact:true})).first().click({timeout:8000});
-await page.waitForTimeout(1500);
-await page.getByText('At a price',{exact:true}).last().click({timeout:8000}); await page.waitForTimeout(2000);
-return (await page.locator('body').innerText()).replace(/\n+/g,' | ').split('It lands in')[1]?.slice(0,900) + ' ### ' + JSON.stringify(await page.locator('input').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>[e.getAttribute('aria-label'),e.labels?.[0]?.innerText])));
+await t.snap('wallet-sell');
+const s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); return s.slice(s.indexOf('From my wallet')-100, s.indexOf('From my wallet')+900) + ' ### ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x).join(' / ').slice(-300);
