@@ -70,7 +70,12 @@ export function restsOf(f: Facts, orders: readonly VenueOrder[]): readonly Rest[
     if (!position || open <= ZERO) return [{ order, open: ZERO, exits: [] }];
     const waits = exitsOf(f, id);
     const exits = ROLES.flatMap((role): Kept[] => {
-      const came = waits.find((one) => kindOf(one.trigger!.role) === nameOf(role));
+      // A target for a part never grows into what the others were for: those that started stay, and none is made larger.
+      const came = waits.find(
+        (one) =>
+          kindOf(one.trigger!.role) === nameOf(role) &&
+          (role === 'stop_loss' || compare(dec(one.amount) ?? ZERO, dec(order.amount) ?? ZERO) >= 0),
+      );
       const at = came?.trigger?.price;
       if (!came || at === undefined) return [];
       const trail = trailOf(came);
