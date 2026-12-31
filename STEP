@@ -1,8 +1,8 @@
-const p = t2.page;
-await p.getByRole('button',{name:'Go on'}).click().catch(()=>{}); await p.waitForTimeout(2000);
-await p.getByRole('button',{name:'Your account'}).click(); await p.waitForTimeout(7000);
-await t2.snap('frozen-account');
-const acct = (await p.locator('body').innerText()).slice(0,4000), ap = (await kit.pressable(p)).slice(0,1500);
-await t2.go('/money'); await p.waitForTimeout(6000);
-await t2.snap('frozen-money');
-return { acct, ap, money:(await p.locator('body').innerText()).slice(0,2500) };
+globalThis.who3 = kit.freshTester();
+globalThis.t3 = await kit.openTester({ size: 'laptop' });
+await kit.signUp(t3, who3);
+const p = t3.page;
+await p.getByRole('button',{name:'Your account'}).click(); await p.waitForTimeout(5000);
+await p.getByRole('button',{name:/^Protect your money/}).click(); await p.waitForTimeout(9000);
+await t3.snap('protect');
+return { txt:(await p.locator('body').innerText()).slice(0,3000), press:(await kit.pressable(p)).slice(0,1500) };
