@@ -30,6 +30,7 @@ import { HOLE, holed, isDollar } from './money/past';
 import { liesApart } from './orders/aside';
 import { firedOf, orderFill } from './orders/guards';
 import { isVenueOrderStatus, type VenueOrderStatus } from './orders/order-status';
+import { trailOf } from './orders/trail';
 import { endedBy } from './orders/words';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Standing } from './orders/engine';
@@ -340,21 +341,23 @@ const closes = (order: VenueOrder, position: VenuePosition) => closableSize((dec
 /** Every stop and target that rests at the venue for this position, ours or placed elsewhere. */
 function guardsOf(position: VenuePosition, orders: readonly VenueOrder[]): Guard[] {
   return (['stop_loss', 'take_profit'] as const).flatMap((role) =>
-    restingExits(position, orders, role).flatMap((one): Guard[] =>
-      one.trigger
+    restingExits(position, orders, role).flatMap((one): Guard[] => {
+      const trail = trailOf(one);
+      return one.trigger
         ? [
             {
               orderId: orderId(one),
               kind: KINDS[role],
               trigger: one.trigger.price,
+              ...(trail ? { trail } : {}),
               ...(one.type === 'limit' ? { limit: one.price } : {}),
               covers: closes(one, position) ?? '0',
               state: 'armed',
               rests: 'exchange',
             },
           ]
-        : [],
-    ),
+        : [];
+    }),
   );
 }
 
@@ -564,6 +567,7 @@ export function orderOf(one: VenueOrder, at: number): Order {
   const market = one.type === 'market';
   const role = one.trigger && one.trigger.role in KINDS ? KINDS[one.trigger.role as keyof typeof KINDS] : null;
   const id = orderId(one);
+  const trail = trailOf(one);
   return {
     id,
     ...(one.venueOrderId && one.venueOrderId !== id ? { venueId: one.venueOrderId } : {}),
@@ -576,6 +580,7 @@ export function orderOf(one: VenueOrder, at: number): Order {
     filled: orderFill(one),
     price: market ? null : one.price,
     trigger: one.trigger?.price ?? null,
+    ...(trail ? { trail } : {}),
     closesOnly: one.reduceOnly,
     at,
     // a trigger that may open something is an entry, whatever the venue calls it

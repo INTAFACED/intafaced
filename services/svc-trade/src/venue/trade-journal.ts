@@ -19,7 +19,14 @@ import {
 } from '@intafaced/ledger-client/money';
 import { coinName } from '@intafaced/contracts/coin-name';
 import type { JournalTradeFigures, ReplayBar, TradeJournal } from '@intafaced/contracts/trade-journal-procedures';
-import { journalTradeComplete, sameFills, type JournalBook, type KeptReplay, type TradeJournalStore } from './trade-journal-store.js';
+import {
+  journalTradeComplete,
+  sameFills,
+  type JournalBook,
+  type KeptReplay,
+  type StoredJournalTrade,
+  type TradeJournalStore,
+} from './trade-journal-store.js';
 import { REPLAY_BARS_BEFORE_ENTRY, TRADE_JOURNAL_MAX_DAYS, TRADE_JOURNAL_MAX_TRADES } from '@intafaced/contracts/trade-journal-procedures';
 import {
   fillChainFrom,
@@ -742,6 +749,19 @@ function settleRecord(
   return settled;
 }
 
+const PRICES_SETTLE_MS = 3_600_000;
+/**
+ * Asking again brings no more prices: the trade went on for longer than one read reaches, or it was first read an hour after its close, when the
+ * exchange lists every minute of it that it ever will.
+ */
+const pricesSettled = ({ trade, storedAt }: StoredJournalTrade): boolean => {
+  const from = bucketOf(new Date(trade.openedAt)) - REPLAY_BARS_BEFORE_ENTRY * MINUTE_MS,
+    closed = Date.parse(trade.closedAt);
+  return (
+    trade.funding !== null && (closed - from >= JOURNAL_CANDLES_PER_READ * MINUTE_MS || storedAt.getTime() - closed >= PRICES_SETTLE_MS)
+  );
+};
+
 export async function workTradeJournal(
   deps: TradeJournalDeps,
   input: TradeJournalInput,
@@ -798,7 +818,7 @@ export async function workTradeJournal(
   const byId = new Map(perpFills.map((f) => [f.fillId, f]));
   const keptComplete = new Map(
     (await deps.store.list(book, since, TRADE_JOURNAL_MAX_TRADES))
-      .filter((r) => journalTradeComplete(r.trade))
+      .filter((r) => journalTradeComplete(r.trade) || pricesSettled(r))
       .map((r) => [r.trade.tradeId, r.trade] as const),
   );
   const candleReads = new Map<string, Promise<readonly VenueCandle[]>>();

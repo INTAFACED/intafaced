@@ -8,7 +8,12 @@ import type { VenuePreview } from '../../../features/trade/venue-api';
 import type { VenueOrder } from '../../../features/trade/plain';
 import { createOrders, type OrdersDeps } from './engine';
 import type { OwedExit } from './guards';
+import { bringRarer } from './rarer-later';
 import { soFar } from './so-far';
+import { trailBegins } from './trail';
+
+// A test about a ladder or a changed order reads its figures at once.
+await bringRarer();
 
 export const OWNER = '0x00000000000000000000000000000000000000a1';
 const ok = <T>(data: T) => ({ ok: true as const, data });
@@ -33,7 +38,7 @@ interface Intent {
   actionKey?: string;
   venueClientOrderId?: string;
   parentClientOrderKey?: string;
-  trigger?: Pick<Trigger, 'price' | 'source' | 'role'> | null;
+  trigger?: Pick<Trigger, 'price' | 'source' | 'role' | 'trail'> | null;
   orders?: Intent[];
   direction?: 'add' | 'remove';
   changeKey?: string;
@@ -74,6 +79,8 @@ export function exchange() {
   const margins = new Map<string, bigint>();
   /** Each change of a margin the exchange took, by its name: the same one again changes nothing. */
   const changed = new Map<string, bigint>();
+  /** Which resting one a new one takes the place of, by the new one's key: our service checks that and passes it on. */
+  const replacing = new Map<string, string>();
   const orders = new Map<string, VenueOrder>();
   const fills: Record<string, unknown>[] = [];
   const took: Took[] = [];
@@ -88,6 +95,8 @@ export function exchange() {
     named: true,
     /** Whether a stop can get another price without becoming another order. The real exchange can't. */
     movesInPlace: false,
+    /** It lets a stop follow the price. */
+    trails: false,
     cancelsPerAction: 20,
     /** The exchange turns down the cancel of this one order, and takes the others that were asked for with it. */
     keeps: null as string | null,
@@ -259,7 +268,8 @@ export function exchange() {
           one.trigger?.role === intent.trigger!.role &&
           amount >= abs(held) &&
           dec(one.remaining)! >= abs(held) &&
-          !intent.clientOrderKey.startsWith(`trigger-move:${one.venueClientOrderId}:`),
+          !intent.clientOrderKey.startsWith(`trigger-move:${one.venueClientOrderId}:`) &&
+          !(one.venueClientOrderId && replacing.get(intent.clientOrderKey) === one.venueClientOrderId),
       );
       if (!intent.parentClientOrderKey && second)
         return refusal('trade.venue_whole_close_taken', 'one for the whole position already rests');
@@ -622,17 +632,36 @@ export function exchange() {
       kind: string;
       side: 'buy' | 'sell';
       quantity: string;
-      triggerPrice: string;
+      triggerPrice?: string;
+      trailingPercent?: string;
+      trailingDistance?: string;
+      replaces?: string;
       clientOrderId: string;
     }) => {
       const key = `protect:${one.clientOrderId}`;
-      const trigger = { price: one.triggerPrice, source: 'mark', role: one.kind };
+      const follows = one.kind === 'trailing_stop';
+      if (one.replaces) replacing.set(key, one.replaces);
+      const gone = one.replaces !== undefined && !orders.has(one.replaces);
+      if (gone)
+        return { ok: false as const, reason: 'refused' as const, code: 'trade.trigger_not_resting', message: 'It is no longer there.' };
+      const trail = follows
+        ? {
+            by: one.trailingPercent ? ('percent' as const) : ('price' as const),
+            retracement: (one.trailingPercent ?? one.trailingDistance)!,
+          }
+        : null;
+      const at = trail
+        ? trailBegins({ by: trail.by, away: trail.retracement }, one.side === 'sell' ? 'long' : 'short', str(price.get(one.symbol)!), {
+            tickSize: '1',
+          })!
+        : one.triggerPrice!;
+      const trigger = { price: at, source: 'mark', role: follows ? 'stop_loss' : one.kind, ...(trail ? { trail } : {}) };
       const intent = {
         kind: 'place_order',
         symbol: one.symbol,
         side: one.side,
         type: 'market',
-        price: one.triggerPrice,
+        price: at,
         amount: one.quantity,
         timeInForce: 'IOC',
         reduceOnly: true,
@@ -754,6 +783,7 @@ export function exchange() {
         builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1' },
         closeSlippageBps: 1000,
         exitsWithEntry: true,
+        ...(state.trails ? { trailsStops: true } : {}),
         cancelsPerAction: state.cancelsPerAction,
       }),
       acting: () => ({
@@ -784,6 +814,15 @@ export function exchange() {
         for (const [child, one] of orders)
           if (one.parentClientOrderId === id && orders.get(id)!.status === 'filled') orders.set(child, { ...one, waitsForEntry: false });
         continue;
+      }
+      const { trail } = o.trigger;
+      if (trail && !o.waitsForEntry) {
+        const next = trailBegins({ by: trail.by, away: trail.retracement }, o.side === 'sell' ? 'long' : 'short', to, { tickSize: '1' })!;
+        const better = o.side === 'sell' ? dec(next)! > dec(o.trigger.price)! : dec(next)! < dec(o.trigger.price)!;
+        if (better) {
+          orders.set(id, { ...o, trigger: { ...o.trigger, price: next } });
+          continue;
+        }
       }
       const level = dec(o.trigger.price)!;
       const falls = (o.side === 'sell') === /stop/.test(o.trigger.role);

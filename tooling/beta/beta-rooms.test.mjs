@@ -449,7 +449,9 @@ test('a room gets the one word it shares with whom it speaks to, and no other wo
     JSON.stringify({ internalService: 'TEST-the-whole-beta', tradePartnerDesk: 'TEST-these-two', moneyRooms: 'TEST-who-pays' }),
   );
   for (const [name, own] of all()) {
-    const word = { desks: 'TEST-these-two', 'people-pay': 'TEST-who-pays', money: 'TEST-who-pays', savings: 'TEST-who-pays' }[name];
+    // `onchain` and `get-paid` ask svc-identity alone with it: whether somebody froze their account.
+    const pays = 'TEST-who-pays';
+    const word = { desks: 'TEST-these-two', 'people-pay': pays, money: pays, savings: pays, onchain: pays, 'get-paid': pays }[name];
     assert.equal(own.INTERNAL_SERVICE_SECRET, word, name);
     assert.equal(own.INTERNAL_SERVICE_BODY_BIND, word && 'require', 'without it the service refuses to start');
     assert.ok(!Object.values(own).includes('TEST-the-whole-beta'));

@@ -101,10 +101,15 @@ async function historyRows(page, who, base, fills, ledger) {
   const pnl = fills.reduce((sum, f) => sum + toUnits(f.realisedPnl ?? '0') - toUnits(f.venueFee) - toUnits(f.builderFee), 0n);
   const volume = issued.reduce((sum, f) => sum + toUnits(f.amount), 0n);
   await expect(record).toHaveCount(1, wait);
-  const cells = record.getByRole('cell');
-  await expect.poll(async () => toUnits(await cells.nth(2).innerText()), wait).toBe(volume);
-  await expect(cells.nth(6)).toHaveText(cash(pnl, true), wait);
-  await expect(cells.nth(8)).toHaveText('by hand', wait);
+  // Heading and cell are read in one go: a column can join the table once the exchange has answered.
+  const under = (head) =>
+    record.evaluate((row, name) => {
+      const at = Array.from(row.closest('table').tHead.rows[0].cells, (c) => c.innerText.trim()).indexOf(name);
+      return at < 0 ? 'no column ' + name : row.cells[at].textContent.trim();
+    }, head);
+  await expect.poll(async () => toUnits(await under('Size')), wait).toBe(volume);
+  await expect.poll(() => under('Result'), wait).toBe(cash(pnl, true));
+  await expect.poll(() => under('Closed by'), wait).toBe('by hand');
   const { ctx, sessions } = await workerApproverSessions();
   const period = { from: new Date(Date.now() - 3_600_000).toISOString(), to: new Date(Date.now() + 600_000).toISOString() };
   const fees = fills.map((f) => [toUnits(f.builderFee)]);

@@ -148,6 +148,8 @@ afterEach(() => {
   return act(async () => root.unmount());
 });
 
+/** No answer of ours, and it says so: what stands nearest to the words follows, and none of it is a figure. */
+const NOTHING = /^(?:Closest to that|I can’t answer that yet)/;
 // Catches: "No matches" on the desk for what every other room answers, or the sum of all fees told to somebody who asked about one coin (#18697).
 test('a question about the own account is answered where no row fits it', async () => {
   for (const text of ['what did I pay in fees this week?', 'fees this week', 'funding this week']) {
@@ -158,7 +160,8 @@ test('a question about the own account is answered where no row fits it', async 
   }
   for (const text of ['what did I pay in fees on eth this week?', 'what does everybody pay in fees']) {
     await type(text);
-    expect(says(), text).toBe('No matches · Clear search');
+    expect(says(), text).toMatch(NOTHING);
+    expect(says(), text).not.toMatch(/\$|7\.25/);
   }
 });
 
@@ -252,7 +255,8 @@ test('"What happened while I was away?" tells what became of it, and what closed
     expect(says()).not.toContain('99');
     own.mode = 'watching';
     await type('what did I miss?');
-    expect(says()).toBe('No matches · Clear search');
+    expect(says()).toMatch(NOTHING);
+    expect(says()).not.toMatch(/since you left|12\.40/);
   } finally {
     Object.assign(own, { mode: 'test', daily, money, fills: undefined, changeSince: undefined, trades: undefined });
   }
@@ -556,9 +560,12 @@ test('a question about the future is never answered with what was, and one about
       'What will I pay in fees this week?',
     ]) {
       await type(words);
-      await vi.waitFor(() => expect(says(), words).toMatch(/Nobody (can tell you that|knows what Ethereum will do)|No matches/), {
-        interval: 1,
-      });
+      await vi.waitFor(
+        () => expect(says(), words).toMatch(/Nobody (can tell you that|knows what Ethereum will do)|I can’t answer that yet/),
+        {
+          interval: 1,
+        },
+      );
       expect(says(), words).not.toMatch(/0\.53|lost|made|in fees/);
     }
     await type('How much will I earn this week?');
@@ -697,7 +704,7 @@ test('neither question is answered on the desk of an account that is only looked
       asksItself = on;
       for (const text of ['Why can’t I withdraw?', 'What is my leverage?']) {
         await type(text);
-        expect(says(), text).toMatch(/No matches|don’t understand|needs your|only/);
+        expect(says(), text).toMatch(/I can’t answer that yet|don’t understand|needs your|only/);
         expect(says(), text).not.toMatch(/600|2\.0 times/);
       }
     }

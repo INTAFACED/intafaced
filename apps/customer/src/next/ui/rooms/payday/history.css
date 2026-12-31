@@ -315,3 +315,24 @@
 .pd-inline .pd-sheet :is(button, input) {
   min-height: 42px;
 }
+
+.pd-sheet .pd-line > button {
+  flex: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.pd-sheet .pd-line > span {
+  min-width: 0;
+}
+.pd-sheet .pd-plan :is(textarea, select) {
+  width: 100%;
+  max-width: 100%;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(var(--t3), 0.08);
+  color: var(--w1);
+  font: inherit;
+}
+.pd-sheet .pd-plan textarea {
+  min-height: 112px;
+}

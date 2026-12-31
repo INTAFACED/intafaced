@@ -31,11 +31,15 @@ it('switched on, earned a month, paid from it, switched off: the cents add up', 
   expect(canLeaveNow).toBe(worth);
 
   // More than the cash: what is missing comes out, and what stays as cash with it.
+  const said = call.payWithSavings({ need: usd(500), wallet: usd(200), keep: usd(200), can: units(canLeaveNow), worth: units(worth) })!;
   expect(await w.pay(ada, '500')).toBe(false);
   expect(await w.fill(ada, '500')).toMatchObject({ state: 'there', move: { way: 'out', because: 'payment', amount: '500' } });
   expect(await w.pay(ada, '500')).toBe(true);
-  expect(await w.has(ada)).toBe(usd(200));
+  // What the review said before the yes is what is there after it. The month goes on earning meanwhile, by less than a cent.
+  expect(await w.has(ada)).toBe(said.wallet);
   const paid = await w.settled(ada, (inside) => inside < usd(310));
+  const more = units(paid.savings?.worth ?? '0') - said.earning;
+  expect(more >= -1n && more < usd(0.01)).toBe(true);
   expect(units(paid.savings?.worth ?? '0') + units(paid.savings?.takenOut ?? '0') - usd(800)).toBe(units(paid.savings?.earned ?? '0'));
 
   const { toSign, overview } = await w.ok(ada, call.SAVINGS_OFF);

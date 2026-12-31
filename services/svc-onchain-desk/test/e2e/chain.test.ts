@@ -254,6 +254,7 @@ describe('wrong settings', () => {
     [{ ONCHAIN_DESK_FEE_RECIPIENT: '' }, 'onchain_desk.fee_unset'],
     [{ ONCHAIN_DESK_FEE_RECIPIENT: localAccount(7).address }, 'onchain_desk.fee_unknown'],
     [{ ONCHAIN_DESK_MAX_OFF_MARKET_BPS: '' }, 'onchain_desk.price_limit_unset'],
+    [{ IDENTITY_URL: '' }, 'onchain_desk.identity_unset'],
     [{ ONCHAIN_DESK_ORDER_BOOK_URL: 'https://api.cow.fi/mainnet' }, 'onchain_desk.order_book_refused'],
     [{ ONCHAIN_DESK_ORDER_BOOK_URL: 'https://api.cow.fi.example/sepolia' }, 'onchain_desk.order_book_refused'],
     [{ ONCHAIN_DESK_OLD_REPEAT_ORDERS: '0x000000000000000000000000000000000000dEaD' }, 'onchain_desk.repeat_order_missing'],

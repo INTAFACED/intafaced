@@ -1,6 +1,6 @@
 import { attachRead, readChanges, readSnapshot, type LiveRead, type Load, type SharedRead, type Subscriber } from './shared-read';
 
-export { asOfOf, clockOf, reloadAllVenueReads, type LiveRead } from './shared-read';
+export { asOfOf, clockOf, reloadAllVenueReads, type LiveRead, type Load } from './shared-read';
 
 /** One read of the venue. Everybody who asks for the same key shares the read. */
 export function venueRead<T>(key: string, load: Load<T>, everyMs: number, live?: LiveRead<T>, retryMs = everyMs, keepsLastAnswer = false) {

@@ -772,7 +772,7 @@ function lists(plug: Plug, t: string): Asked | null {
     b = (m: string): string => baseOf(plug, m);
   if (
     !own &&
-    !/^which (trades?|positions?|orders?)\b|^(open (trades|positions|orders|profit)|win ?rate|pnl|p&l|leverage)$|^(best|worst|biggest|largest) (trade|win|loss)\b/.test(
+    !/^which (trades?|positions?|orders?)\b|^(open (trades|positions|orders|profit)|win ?rate(?: .+)?|pnl|p&l|leverage)$|^(best|worst|biggest|largest) (trade|win|loss)\b/.test(
       t,
     )
   )
@@ -913,20 +913,25 @@ function lists(plug: Plug, t: string): Asked | null {
   if (/\balerts?\b/.test(t)) {
     const no = notRead('alerts', plug.daily?.alerts) ?? (plug.daily?.alerts && notSure('alerts', plug.daily.alerts));
     if (no) return no;
-    const all = (known(plug.daily?.alerts.read())?.list ?? []).filter(
-      (x) => (x.state === 'watching' || x.state === 'blind' || isOpen(x)) && !x.on,
-    );
+    const all = (known(plug.daily?.alerts.read())?.list ?? []).filter((x) => x.state === 'watching' || x.state === 'blind' || isOpen(x));
     return say(
       all.some((x) => x.state === 'blind')
-        ? 'Some price alerts can’t watch right now'
+        ? 'Some alerts can’t watch right now'
         : all.length
-          ? `${some(all.length, 'price alert')} ${all.length === 1 ? 'waits' : 'wait'}`
-          : 'No price alert waits',
+          ? `${some(all.length, 'alert')} ${all.length === 1 ? 'waits' : 'wait'}`
+          : 'No alert waits',
       upTo(
         MOST,
         all,
         (x) =>
-          says(b(x.market), x.state === 'blind' || isOpen(x) ? alertStateLabel(x) : priced(marketsBy(plug).get(x.market) ?? null, x.price)),
+          says(
+            b(x.market),
+            x.state === 'blind' || isOpen(x)
+              ? alertStateLabel(x)
+              : x.on
+                ? x.on.says
+                : priced(marketsBy(plug).get(x.market) ?? null, x.price),
+          ),
         (more) => says(`${more} alerts`, ''),
       ),
       ['What comes next', { k: 'next' }],

@@ -30,6 +30,7 @@ import { venueOrderLabelsRouter } from './venue/order-labels-router.js';
 import { venueOwnActionsRouter } from './venue/own-actions-router.js';
 import { sharedTradesRouter, type SharedTrades } from './venue/shared-trades.js';
 import { keptMonthsRouter, type KeptMonthsStore } from './statements/kept-months.js';
+import { venueFreezeRouter, type FreezeLeft } from './venue/freeze-left.js';
 import { tradeNotesRouter, type TradeNotesStore } from './venue/trade-notes.js';
 import { venueConvertRouter } from './venue/venue-convert-router.js';
 import type { VenueConverts } from './venue/venue-convert.js';
@@ -242,6 +243,7 @@ export function createTradeRouter(
   practiceRuns?: PracticeRunsDeps | null,
   strategyRuns?: StrategyDoor | null,
   tradeNotes?: TradeNotesStore | null,
+  freezeLeft?: FreezeLeft | null,
 ) {
   const pauses = async <T>(fn: (desk: PlatformPauseDesk) => Promise<T>): Promise<T> => {
     try {
@@ -305,6 +307,7 @@ export function createTradeRouter(
     ownAgents: ownAgentsRouter(ownAgents),
     venueOrderLabels: venueOrderLabelsRouter(venueDoor),
     venueOwnActions: venueOwnActionsRouter(venueDoor),
+    venueFreeze: venueFreezeRouter(freezeLeft),
     venueConvert: venueConvertRouter(venueDoor, venueConverts),
     venueAction: venueActionRouter(venues),
     entryExits: entryExitsRouter(entryExits),

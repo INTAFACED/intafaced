@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest';
+import type { Known } from '../../../plug.ts';
+import type { Payee } from '../../../plug/pay.ts';
+import type { AssistantJob, AssistantProposal } from '../../../plug/person.ts';
+import { commandOf } from '../../you/your-ai-connect.tsx';
+import { isThem, preparedOf } from '../pay/prepared.ts';
+import { askFor } from './connect.tsx';
+import { runNow, whatOf } from './room.tsx';
+import { behind, firstOf, ideaOf, lineOf, ruleOf } from './state.ts';
+
+const NOW = Date.parse('2026-12-31T08:00:00Z'),
+  ID = '52a39e5e-45f0-4a08-84d3-184d43e12345',
+  idea: AssistantProposal = {
+    tool: 'test',
+    market: 'SOL',
+    rule: 'ema_cross',
+    interval: '1h',
+    fast: 20,
+    slow: 50,
+    stopPercent: '2',
+    days: 90,
+    money: '500',
+    order: '50',
+  },
+  run: AssistantProposal = {
+    tool: 'prepare_run',
+    maxOpen: '100',
+    maxLeverage: '2',
+    dailyLoss: '10',
+    totalLoss: '25',
+    ordersPerMinute: 4,
+    until: '2027-01-07T08:00:00Z',
+  },
+  pays: AssistantProposal = { tool: 'prepare_payment', handle: 'maya', amount: '8', asset: 'USDC' },
+  forGroup: AssistantProposal = { ...pays, membership: { code: 'abcdefghijklmn', every: 'month', freeDays: 7, chat: 'telegram' } },
+  job = (more: Partial<AssistantJob> = {}): AssistantJob => ({
+    id: ID,
+    pairing: 'x'.repeat(43),
+    state: 'open',
+    until: '2026-12-31T12:00:00Z',
+    proposals: [],
+    ...more,
+  });
+
+describe('the room of your AI', () => {
+  // Catches: an assistant that sets up another file than the one that was just saved, or shows no words to compare.
+  it('tells an assistant how to start the very file that was saved', () => {
+    const words = askFor('intafaced-1a2b.mjs');
+    expect(words).toContain(`called intafaced-1a2b `);
+    expect(words).toContain(commandOf('intafaced-1a2b.mjs'));
+    expect(words).toContain('all six');
+  });
+  // Catches: "nothing is open" or "trades by itself" where nobody could say.
+  it('never says of a run what isn’t known', () => {
+    const one = job({ proposals: [idea, run] });
+    expect(lineOf(one, 'unknown', NOW)).toBe('Whether it trades can’t be read');
+    expect(lineOf(one, 'open', NOW)).toBe('Stopped, and a trade is still open');
+    expect(lineOf(one, 'not_started', NOW)).toBe('Asks to trade by itself');
+    expect(lineOf(job({ proposals: [run], until: '2026-12-31T07:59:59Z' }), 'not_started', NOW)).toBe('Its time is over');
+  });
+  // Catches: "Whether it trades can't be read" over a fresh connection, which hid its test on 31 December.
+  it('knows that nothing trades where nobody agreed to a run, and says unread where somebody did', () => {
+    const unread = { is: 'unknown', why: 'x' } as const;
+    expect(runNow(job({ proposals: [idea, run] }), unread, NOW)).toBe('not_started');
+    for (const more of [{ reviewedTest: 't1' }, { ownerSawStart: true }]) expect(runNow(job(more), unread, NOW)).toBe('unknown');
+  });
+  it('puts a trade that is still open before anything new', () => {
+    const left = job({ id: 'left', state: 'ended' }),
+      fresh = job({ id: 'fresh', proposals: [idea] }),
+      done = job({ id: 'done', state: 'ended' }),
+      runs = { left: 'open', fresh: 'not_started', done: 'closed' } as const,
+      of = (one: AssistantJob) => runs[one.id as keyof typeof runs];
+    expect(firstOf([fresh, done, left], of, NOW)?.id).toBe('left');
+    expect(firstOf([done, fresh], of, NOW)?.id).toBe('fresh');
+    expect(firstOf([done], of, NOW)).toBeUndefined();
+  });
+  it('counts the steps that are behind it, and says its rule as it is', () => {
+    expect(behind({ first: false, last: false }, 'not_started')).toBe(1);
+    expect(behind({ first: true, last: true }, 'not_started')).toBe(3);
+    expect(behind({ first: true, last: false }, 'running')).toBe(4);
+    expect(ruleOf(ideaOf(job({ proposals: [idea] }))!)[0]).toEqual(['Buys SOL', 'when the 20 EMA crosses above the 50']);
+  });
+  // Catches: a button that lets it trade where the service has not opened that.
+  it('offers the start only where the service lets something start', () => {
+    const one = job({ proposals: [idea, run] }),
+      room = (canStart: boolean) =>
+        ({ now: NOW, canStart, run: 'not_started', entry: null, alone: { runs: { is: 'known', at: NOW, value: [] } } }) as const;
+    expect(whatOf(room(false), one, 'test-1')).toMatchObject({ asks: false, shut: true });
+    expect(whatOf(room(true), one, 'test-1')).toMatchObject({ asks: true, shut: false });
+    expect(whatOf(room(true), one, '')).toMatchObject({ asks: false });
+    // What trades already can't be read: it is said, and nothing can begin.
+    const unread = { ...room(true), alone: { runs: { is: 'unknown', why: 'x' } } } as const;
+    expect(whatOf(unread, one, 'test-1')).toMatchObject({ asks: false, shut: true });
+  });
+});
+
+describe('a payment it wrote down, opened in Pay', () => {
+  const known = (one: AssistantJob): Known<{ jobs: AssistantJob[] }> => ({ is: 'known', at: NOW, value: { jobs: [one] } }),
+    asked = job({ proposals: [pays] }),
+    UNREAD = { is: 'unknown', why: 'x' } as const;
+  it('opens as the review of exactly that', () => {
+    expect(preparedOf(ID, known(asked), [], NOW)).toMatchObject({ is: 'opens', of: { handle: 'maya', amount: '8' } });
+  });
+  // Catches: a second payment for one that went already, also after its connection has ended or can't be read.
+  it('shows one that went, and never opens a second', () => {
+    for (const inbox of [known(asked), known(job({ state: 'ended', proposals: [pays] })), UNREAD])
+      expect(preparedOf(ID, inbox, [{ id: ID }], NOW)).toEqual({ is: 'went' });
+    // What went isn't read yet: nothing opens before it is.
+    expect(preparedOf(ID, known(asked), null, NOW)).toEqual({ is: 'wait' });
+  });
+  it('says why it doesn’t open, and takes nothing unread for gone', () => {
+    const why = (inbox: Parameters<typeof preparedOf>[1]) => {
+      const it = preparedOf(ID, inbox, [], NOW);
+      return it.is === 'stays' ? it.words : it.is;
+    };
+    expect(why(UNREAD)).toContain('can’t be read right now');
+    expect(why({ is: 'loading' })).toBe('wait');
+    expect(why(known(job({ state: 'ended', proposals: [pays] })))).toContain('has ended');
+    expect(why(known(job({ until: '2026-12-31T07:00:00Z', proposals: [pays] })))).toContain('has ended');
+    expect(why(known(job({ proposals: [idea] })))).toContain('didn’t write down this payment');
+    expect(why(known(job({ proposals: [forGroup] })))).toContain('for a group');
+  });
+  // Catches: the name went to somebody else since, and the payment opens for them.
+  it('opens only for the very person whose name it wrote down', () => {
+    const maya: Payee = { handle: 'maya', was: null, lastPaid: null };
+    expect(isThem(maya, 'Maya')).toBe(true);
+    for (const other of [
+      null,
+      { refused: 'x', words: 'x' },
+      { ...maya, handle: 'mayo' },
+      { ...maya, other: true as const },
+      { ...maya, was: 'mia' },
+    ])
+      expect(isThem(other, 'maya')).toBe(false);
+  });
+});
