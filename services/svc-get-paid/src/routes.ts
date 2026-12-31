@@ -15,6 +15,7 @@ import * as offers from './offers.js';
 import { buyerOf, strangerOf, type Buyer } from './people.js';
 import type { Practice } from './practice.js';
 import type { GroupRow, OfferRow } from './rows.js';
+import type { Trading } from './trading.js';
 import { inTurn } from './turns.js';
 import { morningOf, pageOf, purchaseOf } from './views.js';
 
@@ -67,6 +68,12 @@ export function registerRoutes(
     const now = Date.now();
     return morningOf(app, me.id, new Date(Number.isFinite(asked) ? Math.min(now, Math.max(now - LONGEST_MS, asked)) : now - DAY_MS));
   });
+  const trading = (): Trading => {
+    if (app.trading === null) throw new Refusal('get_paid.trading_unset', 'Trading records can’t be read here right now.');
+    return app.trading;
+  };
+  serve(call.TRADING_SHOW, ({ req, input }) => trading().show(app, who(req.headers), { ...input, wallet: lowerHex(input.wallet) }));
+  serve(call.TRADING_HIDE, ({ req }) => trading().hide(who(req.headers).id));
   serve(call.OFFERS_CREATE, ({ req, input }) => offers.createOffer(app, who(req.headers), input));
   serve(call.OFFER_CHANGE, ({ req, params, input }) => offers.changeOffer(app, who(req.headers), { id: idOf(params), change: input }));
   serve(call.SALE_READ, ({ req, params }) => offers.readSale(app, who(req.headers), codeOf(params)));

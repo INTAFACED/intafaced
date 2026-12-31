@@ -114,6 +114,25 @@
     color: var(--w1);
   }
 }
+.gp-page .gp-trades {
+  display: grid;
+  gap: 3px;
+  margin: 0 0 14px;
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & small {
+    color: var(--w3);
+    font-size: 12px;
+    line-height: 17px;
+  }
+  & a {
+    width: fit-content;
+    font-size: 12px;
+    color: var(--w2);
+  }
+}
 .gp-page .gp-money {
   width: fit-content;
   margin: -6px 0 14px;

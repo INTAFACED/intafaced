@@ -90,12 +90,43 @@ export const offerSchema = z.object({
 });
 export type Offer = z.infer<typeof offerSchema>;
 
-/** Who is paid, as whoever pays sees it. `since`: when this leader began to get paid here. */
+/**
+ * What a leader made with a wallet that they trade with, from the exchange's own public lists (svc-trader-record). We ask for all of it, so nobody
+ * leaves out a bad month, and it is read again every week.
+ */
+export const tradingSchema = z.object({
+  address: addressSchema,
+  from: instantSchema,
+  to: instantSchema,
+  /** From the first deposit on. False: before `from` the exchange has nothing that can be checked. */
+  whole: z.boolean(),
+  /** Dollars and cents on perps, less every fee, with what is still open at its last price. A loss is below zero. */
+  made: z.string().regex(/^-?\d+\.\d{2}$/),
+  /** Of the whole record, with every trade: `#<this>` on the page of svc-trader-record. */
+  record: z.string().regex(/^[\w-]{1,40}$/),
+  /** Of the made-up leader. */
+  madeUp: z.boolean(),
+});
+export type Trading = z.infer<typeof tradingSchema>;
+/**
+ * The same as its leader sees it. `none`: they show nothing. `failed`: there is nothing to show now, and `says` says why. It is tried again by itself.
+ */
+export const myTradingSchema = z.object({
+  state: z.enum(['none', 'reading', 'shown', 'failed']),
+  /** Their own name, which their trading wallet signs. Null: we don't know it yet. */
+  leader: z.string().nullable(),
+  address: addressSchema.nullable(),
+  says: z.string().nullable(),
+  shown: tradingSchema.nullable(),
+});
+export type MyTrading = z.infer<typeof myTradingSchema>;
+
+/** Who is paid, as whoever pays sees it. `since`: when this leader began to get paid here. `trading`: only on the page of something they sell. */
 export const leaderSchema = z.object({
   handle: z.string().nullable(),
   since: instantSchema,
   wallet: addressSchema,
-  record: z.string().nullable(),
+  trading: tradingSchema.nullable(),
 });
 
 /** Where the money moves, and in which coin. A wallet signs for this and nothing else. */
@@ -301,6 +332,31 @@ export const findData = (it: {
     at: String(it.at),
   },
 });
+/** The same time for a trading wallet's word that it is this leader's. It names them, so nobody else can show it as their own. */
+export const tradingData = (it: { wallet: string; leader: string; at: number; network: Page['network'] }): ToSign['typedData'] => ({
+  domain: { name: 'INTAFACED Get paid', version: '1', chainId: it.network.chainId, verifyingContract: it.network.token },
+  types: {
+    EIP712Domain: [
+      { name: 'name', type: 'string' },
+      { name: 'version', type: 'string' },
+      { name: 'chainId', type: 'uint256' },
+      { name: 'verifyingContract', type: 'address' },
+    ],
+    ShowTrading: [
+      { name: 'what', type: 'string' },
+      { name: 'wallet', type: 'address' },
+      { name: 'leader', type: 'string' },
+      { name: 'at', type: 'uint256' },
+    ],
+  },
+  primaryType: 'ShowTrading',
+  message: {
+    what: 'Show everybody on my page what I made or lost with this wallet. This moves no money.',
+    wallet: it.wallet.toLowerCase(),
+    leader: `@${it.leader}`,
+    at: String(it.at),
+  },
+});
 export const wordsSchema = z.object({ toSign: z.array(toSignSchema) });
 /** Whoever signs the next months before the last ones are over holds both, and takes back or signs anew all of them at once. */
 export const signaturesSchema = z
@@ -458,6 +514,8 @@ export const morningSchema = z.object({
   practice: z.boolean(),
   /** In practice: the code of a made-up leader's page, to see how it is to buy. */
   example: codeSchema.nullable(),
+  /** What this leader shows of their trading. Null: nobody reads the exchange here. */
+  trading: myTradingSchema.nullable(),
   network: networkSchema,
 });
 export type Morning = z.infer<typeof morningSchema>;

@@ -680,10 +680,12 @@ test('the names, ports and roles of the rooms are their own', () => {
   const all = roomsIn(everyService());
   assert.ok(all.length >= 7);
   for (const of of [(r) => r.schema, (r) => r.service, (r) => r.name]) assert.equal(new Set(all.map(of)).size, all.length);
-  // A page under a name of its own, or without one: asked by the app's front door, by other rooms, or by both.
+  // A page under a name of its own, which other rooms may ask too, or without one: asked by the app's front door, by other rooms, or by both.
   const byRooms = (r) => all.some(({ asks = {} }) => Object.values(asks).includes(r.name));
   for (const r of all) {
-    assert.equal([r.host, r.listen, r.door].every(Boolean), !r.edge && !byRooms(r), r.name);
+    const page = [r.host, r.listen, r.door];
+    assert.equal(page.some(Boolean), page.every(Boolean), `${r.name}: all of a page or nothing of one`);
+    assert.equal(page.every(Boolean), !r.edge && (Boolean(r.host) || !byRooms(r)), r.name);
   }
   assert.equal(new Set(all.map((r) => r.host ?? r.edge ?? r.name)).size, all.length);
   const ports = [
