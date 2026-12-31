@@ -7,7 +7,7 @@ import { reloadVenueReads } from '../../../../features/trade/venue/shared-read';
 import type { PaydayEdit } from '../../../plug/payday.ts';
 import { api, userId } from '../../services';
 
-export async function edit(who: string, change: PaydayEdit): Promise<boolean> {
+export async function edit(who: string, change: PaydayEdit): Promise<boolean | 'day'> {
   if (userId.read() !== who) return false;
   try {
     const result =
@@ -20,6 +20,7 @@ export async function edit(who: string, change: PaydayEdit): Promise<boolean> {
             amount: change.amount,
             dueAt: change.dueAt,
           });
+    if (!result.ok && result.code === 'bank.personal_transfer_daily_limit_exceeded') return 'day';
     return result.ok && userId.read() === who;
   } finally {
     // Even a lost reply can mean the bank held or released the money. Read its free balance, never subtract locally.

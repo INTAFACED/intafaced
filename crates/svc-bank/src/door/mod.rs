@@ -255,7 +255,9 @@ impl BankDoor {
     }
 
     pub fn transfers_deps<T>(&self, f: impl FnOnce(&crate::transfers::Deps<'_>) -> T) -> T {
-        let custody = self.partner.custody(&self.store);
+        let custody = self
+            .partner
+            .custody(&self.store, self.transfers.lock.as_ref());
         f(&crate::transfers::Deps {
             store: &self.store,
             ledger: self.spaces.ledger.as_ref(),
@@ -315,7 +317,9 @@ impl BankDoor {
     }
 
     pub fn cards_deps<T>(&self, now: Instant, f: impl FnOnce(&crate::cards::Deps<'_>) -> T) -> T {
-        let custody = self.partner.custody(&self.store);
+        let custody = self
+            .partner
+            .custody(&self.store, self.transfers.lock.as_ref());
         let t = crate::transfers::Deps {
             store: &self.store,
             ledger: self.spaces.ledger.as_ref(),
@@ -356,7 +360,9 @@ impl BankDoor {
         now: Instant,
         f: impl FnOnce(&crate::automations::Deps<'_>) -> T,
     ) -> T {
-        let custody = self.partner.custody(&self.store);
+        let custody = self
+            .partner
+            .custody(&self.store, self.transfers.lock.as_ref());
         let t = crate::transfers::Deps {
             store: &self.store,
             ledger: self.spaces.ledger.as_ref(),
@@ -416,8 +422,13 @@ impl BankDoor {
                 ("ok", Json::Bool(true)),
                 ("service", Json::str("svc-bank")),
             ]))),
-            Slice::Partner => crate::partner::router::answer(&self.partner, &self.store, ctx)
-                .unwrap_or_else(|| Err(not_ported(Slice::Partner))),
+            Slice::Partner => crate::partner::router::answer(
+                &self.partner,
+                &self.store,
+                self.transfers.lock.as_ref(),
+                ctx,
+            )
+            .unwrap_or_else(|| Err(not_ported(Slice::Partner))),
             Slice::PartnerAccount => crate::partner_account::answer(&self.partner_account(), ctx)
                 .unwrap_or_else(|| Err(not_ported(Slice::PartnerAccount))),
             Slice::Spaces => {
@@ -430,6 +441,7 @@ impl BankDoor {
                     &self.spaces,
                     &self.partner,
                     &self.store,
+                    self.transfers.lock.as_ref(),
                     ctx,
                     &freeze,
                 )

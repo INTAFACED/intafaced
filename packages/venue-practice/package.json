@@ -26,6 +26,7 @@
     "@intafaced/address-reader": "workspace:*",
     "@intafaced/ledger-client": "workspace:*",
     "@intafaced/market-reader": "workspace:*",
+    "@intafaced/spendable": "workspace:*",
     "@intafaced/venue-contracts": "workspace:*",
     "@intafaced/venue-hyperliquid": "workspace:*",
     "@intafaced/venue-sim": "workspace:*",
