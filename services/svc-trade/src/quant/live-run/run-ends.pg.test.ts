@@ -73,6 +73,7 @@ const ENDS: Record<Exclude<LiveRunEndReason, 'attempts_exhausted'>, readonly Way
     { what: 'its person reaches their own limit', before: (w) => w.setPersonLimit('5').then(() => undefined), by: looks, isALook: true },
   ],
   strategy_failed: [{ what: 'its strategy went silent', by: writes('strategy_failed') }],
+  end_time: [{ what: 'the chosen end arrived', by: writes('end_time') }],
   service_away: [{ what: 'nobody ran it for more than a day', before: (w) => w.wait(25 * 60 * 60_000), by: looks, isALook: true }],
   unprotected: [{ what: 'its position stood without a stop', by: writes('unprotected') }],
   day_unread: [{ what: 'nobody can say what was made today', by: writes('day_unread') }],
