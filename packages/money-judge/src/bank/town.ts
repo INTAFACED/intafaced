@@ -75,6 +75,7 @@ export class BankTown {
   readonly lasts: boolean;
   /** What the bank's own start has not been given back yet. */
   whole = 0;
+  private gone = Promise.resolve();
   private issuer: ChildProcess | null = null;
   private readonly issuerPort: number;
   private kept: KeptLoop | null = null;
@@ -197,6 +198,7 @@ export class BankTown {
   }
   async startIssuer(): Promise<void> {
     if (this.issuer !== null) return;
+    await this.gone;
     const child = fork(join(this.options.root, 'packages/pretend-rails/src/issuer.mjs'), [], {
       env: {
         PATH: process.env.PATH,
@@ -223,7 +225,10 @@ export class BankTown {
   killIssuer(): void {
     const { issuer } = this;
     this.issuer = null;
-    issuer?.kill('SIGKILL');
+    if (issuer === null) return;
+    // The next one opens the same file, so it begins only once this one has let go of it.
+    this.gone = new Promise((done) => void issuer.once('exit', () => done()));
+    issuer.kill('SIGKILL');
   }
   /** Only whoever started the issuer can set its clock forward or arrange a fault. */
   async tellIssuer(what: Readonly<Record<string, unknown>>): Promise<void> {

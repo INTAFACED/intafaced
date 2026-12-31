@@ -219,12 +219,14 @@ export class Book {
       return [];
     });
   }
-  /** What this person has promised and can still be taken, as this block knows it. */
+  /** What this person has promised and can still be taken, as this block knows it. A number that was put out of use since then promises nothing. */
   owes(who: Human, block: Block, among: readonly Deal[] = this.deals): bigint {
     const now = BigInt(secondOf(block));
     return among
       .filter((d) => d.who === who && d.yes && d.over === null && d.validAfter < now && d.validBefore > now)
-      .filter((d) => d.numbers.every((n) => this.usdc.fate(who.address, n, block) === null))
+      .filter((d) =>
+        d.numbers.every((n) => this.usdc.fate(who.address, n, block) === null && this.usdc.fate(who.address, n) !== 'cancelled'),
+      )
       .reduce((sum, d) => sum + d.units, 0n);
   }
 

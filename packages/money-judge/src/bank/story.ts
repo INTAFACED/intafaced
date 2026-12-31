@@ -177,8 +177,8 @@ export class Story implements Listens {
       this.wrong('3 shut', `${who.name} sent ${dollars(cents)} while the account was shut`, one.key);
     if (said === true || (said === false && again === undefined)) one.took = said;
   }
-  async issues(who: Somebody, again?: Card): Promise<void> {
-    const card = again ?? new Card(randomUUID(), who, BigInt(this.dice.one([2_000, 5_000, 20_000, 60_000])));
+  async issues(who: Somebody, again?: Card, limit = BigInt(this.dice.one([2_000, 5_000, 20_000, 60_000]))): Promise<void> {
+    const card = again ?? new Card(randomUUID(), who, limit);
     if (again === undefined) who.cards.push(card);
     const from = Date.now();
     const said = await this.app(who, 'cards.issue', { cardId: card.id, assetId: USD, perAuthorizationLimit: dollars(card.limit) });
@@ -198,8 +198,8 @@ export class Story implements Listens {
     card.isChanging = false;
   }
   /** They shut everything, or open it again. The bank asks each time, so it holds at once. */
-  shuts(who: Somebody): void {
-    const [set, all, name] = this.dice.chance(0.6)
+  shuts(who: Somebody, freezes = this.dice.chance(0.6)): void {
+    const [set, all, name] = freezes
       ? ([who.frozen, this.at.identity.frozen, 'freezes'] as const)
       : ([who.locked, this.at.identity.locked, 'locks'] as const);
     const to = !set.now;

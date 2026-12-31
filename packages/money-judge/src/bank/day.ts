@@ -6,6 +6,7 @@ import { Dice } from '@intafaced/pretend-chain';
 import postgres from 'postgres';
 import { Look } from './look.js';
 import { dollars, type Card, type Dated } from './people.js';
+import { SCENES } from './scenes.js';
 import { DAY_MS, pause, Story, type Wrong } from './story.js';
 import { BankTown } from './town.js';
 
@@ -16,6 +17,8 @@ export interface BankDayOptions {
   readonly program: string;
   readonly database: string;
   readonly nats: string;
+  /** One of `SCENES` instead of what the dice say. */
+  readonly scene?: string;
   readonly live?: (line: string) => void;
 }
 export interface BankDay {
@@ -91,8 +94,9 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
   const dayComes = async (waits = true): Promise<Dated | null> => {
     const isAhead = (bill: Dated): boolean => bill.took === true && !bill.isOff && Date.parse(bill.due) > Date.now();
     const bills = story.people.flatMap((one) => one.bills.filter(isAhead));
-    if (bills.length === 0) return null;
-    const bill = dice.one(bills);
+    return bills.length === 0 ? null : itsDay(dice.one(bills), waits);
+  };
+  const itsDay = async (bill: Dated, waits: boolean): Promise<Dated | null> => {
     const due = new Date(Math.floor(Date.now() / DAY_MS) * DAY_MS).toISOString();
     try {
       await book`UPDATE bank.dated_bills SET due_at = ${due}, retry_at = now() WHERE id = ${bill.id}`;
@@ -174,17 +178,21 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
       await dice.byWeight(acts, ({ weight }) => weight).does();
   };
 
+  const scene = options.scene === undefined ? undefined : SCENES[options.scene];
+  if (options.scene !== undefined && scene === undefined) throw new Error(`no scene is called ${options.scene}`);
+
   let failure: unknown = null;
   try {
     await town.startIssuer();
     await town.bank.start();
     for (const who of story.people) {
-      await story.funds(who, BigInt(dice.whole(40, 300)) * 100n);
+      await story.funds(who, scene === undefined ? BigInt(dice.whole(40, 300)) * 100n : 10_000n);
       await town.remembers(who.id, who.wallet, 0n);
-      await story.issues(who);
+      await story.issues(who, undefined, scene === undefined ? undefined : 20_000n);
     }
     await story.keeps();
-    for (let i = 1; i <= steps; i++) {
+    await scene?.({ story, look, dayComes: async (bill) => void (await itsDay(bill, false)) });
+    for (let i = 1; scene === undefined && i <= steps; i++) {
       story.step = i;
       if (dice.chance(0.18) && town.bank.on) story.plans(story.cut());
       if (dice.chance(0.03)) {
@@ -301,13 +309,21 @@ async function settles(story: Story, look: Look, why: (notice: string) => Promis
   });
   await look.all();
   // Whoever has a card and money can still buy something with it.
-  for (const card of story.people.flatMap((one) => one.cards)) {
+  const left = story.people.flatMap((one) => one.cards);
+  let isAgain = false;
+  for (const card of left) {
     if (card.took !== true || card.status.now !== 'active' || [...story.free(card.owner)].some((one) => one < 100n)) continue;
     await story.asks(card, 100n, null);
     const visit = story.visits.at(-1);
     if (visit === undefined) continue;
     if (visit.open !== null)
       await until(`${card.owner.name}'s card gives no answer`, async () => (await story.sends(visit), visit.open === null), 4_000);
+    // One line to the database can have broken without anybody using it since. Whoever finds that hears an honest no, and the next try goes through.
+    if (visit.yes !== true && !isAgain && (await why(visit.purchase.id)) === 'bank.partner_reply_lost') {
+      left.push(card);
+      isAgain = true;
+      continue;
+    }
     if (visit.yes !== true)
       story.wrong(
         '6 settles',

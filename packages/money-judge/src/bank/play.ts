@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { freePort, startPostgres, until } from '@intafaced/feature-test-kit';
 import postgres from 'postgres';
 import { playBankDay, type BankDay } from './day.js';
+import { SCENES } from './scenes.js';
 import { isBuilt } from './town.js';
 
 /** Plays days at the bank and says which were wrong. `node dist/bank/play.js --root <checkout> --program <its svc-bank> --from 1 --days 20`. */
@@ -22,6 +23,8 @@ const { values: v } = parseArgs({
     out: { type: 'string' },
     live: { type: 'boolean', default: false },
     first: { type: 'boolean', default: false },
+    /** `all`, or one by its name: known faults instead of random days. */
+    scenes: { type: 'string' },
   },
 });
 const root = resolve(v.root);
@@ -64,7 +67,8 @@ async function mail(): Promise<{ readonly url: string; end(): void }> {
 }
 const admin = postgres(at('postgres'), { max: 1, onnotice: () => undefined });
 if (v.out !== undefined) mkdirSync(v.out, { recursive: true });
-const seeds = Array.from({ length: days }, (_, i) => from + i);
+const scenes = v.scenes === undefined ? [] : v.scenes === 'all' ? Object.keys(SCENES) : [v.scenes];
+const seeds = Array.from({ length: v.scenes === undefined ? days : scenes.length }, (_, i) => from + i);
 const wrong: BankDay[] = [];
 const sum = { days: 0, purchases: 0, calls: 0, starts: 0, looks: 0 };
 const began = Date.now();
@@ -74,6 +78,7 @@ const worker = async (): Promise<void> => {
     const name = `bank_day_${seed}`;
     await admin.unsafe(`CREATE DATABASE ${name} TEMPLATE template_bank`);
     const post = await mail();
+    const scene = scenes[seed - from];
     const day = await playBankDay({
       seed,
       steps,
@@ -81,6 +86,7 @@ const worker = async (): Promise<void> => {
       program,
       database: at(name),
       nats: post.url,
+      ...(scene === undefined ? {} : { scene }),
       ...(v.live ? { live: (line: string) => void process.stderr.write(`${line}\n`) } : {}),
     });
     post.end();
@@ -88,6 +94,7 @@ const worker = async (): Promise<void> => {
     sum.days++;
     for (const key of ['purchases', 'calls', 'starts', 'looks'] as const) sum[key] += day[key];
     if (day.wrongs.length > 0) wrong.push(day);
+    if (scene !== undefined) process.stdout.write(`${scene}: ${day.wrongs.length === 0 ? 'right' : `${day.wrongs.length} wrong`}\n`);
     for (const one of day.wrongs) process.stdout.write(`day ${seed}, step ${one.step}, ${one.rule}: ${one.text}\n`);
     if (v.out === undefined) continue;
     if (day.wrongs.length > 0) writeFileSync(join(v.out, `day-${seed}.txt`), `${day.log.join('\n')}\n\n${day.told}\n`);
