@@ -99,13 +99,13 @@ export async function readRealised(
 export async function completedPayday(
   stored: Awaited<ReturnType<PreparedActionStore['find']>>,
   venue: Pick<UserVenue, 'withdrawal'> & { venue: { id: string } },
-  userId: string,
-  key: string,
+  { userId, key }: { userId: string; key: string },
 ) {
   if (!stored || stored.userId !== userId || stored.businessKey !== key || !stored.signature || venue.venue.id !== PRACTICE_VENUE_ID)
     return null;
   const { account, intent, nonce } = stored.prepared;
   if (
+    stored.prepared.venueId !== PRACTICE_VENUE_ID ||
     account.venueId !== PRACTICE_VENUE_ID ||
     account.subAccount != null ||
     intent.kind !== 'withdraw' ||
@@ -174,7 +174,7 @@ export function registerInternalRealised(
         if (!deps.realised.venue) return reply.code(503).send({ error: 'The venue is unavailable.' });
         try {
           const saved = await deps.realised.store.find(userId, key);
-          const proof = await completedPayday(saved, await deps.realised.venue(), userId, key);
+          const proof = await completedPayday(saved, await deps.realised.venue(), { userId, key });
           return { proof };
         } catch {
           return reply.code(503).send({ error: 'The withdrawal could not be checked.' });

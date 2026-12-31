@@ -60,15 +60,14 @@ it('only reports a signed, completed withdrawal for the matching practice accoun
     userId: 'alice',
     businessKey: key,
     signature: {},
-    prepared: { intent, nonce: '12', account: { venueId, owner: 'Alice', subAccount: null } },
+    prepared: { venueId, intent, nonce: '12', account: { venueId, owner: 'Alice', subAccount: null } },
   };
   const move = { nonce: '12', asset: 'USDC', amount: intent.amount, destination: 'spending', status: 'done', txHash: 'settled' };
   const check = (patch = {}, who = 'alice', owner = action) =>
     completedPayday(
       owner as never,
       { venue: { id: venueId }, withdrawal: async () => ({ value: { ...move, ...patch } }) as never },
-      who,
-      key,
+      { userId: who, key },
     );
   expect(await check()).toMatchObject({ owner: 'alice', nonce: '12', amount: '22.5', txHash: 'settled' });
   expect(await check({}, 'bob')).toBeNull();
