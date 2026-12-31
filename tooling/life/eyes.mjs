@@ -53,8 +53,12 @@ export async function appKnows(p, s, { seconds = 12 } = {}) {
       .map(([what, app, is]) => `${what}: the app says ${app === null ? 'nothing' : said(app)}, there is ${said(is)}`);
     return !wrong.length;
   };
-  await until('the app shows what is there', right, { seconds, every: 1500 }).catch(() => {});
-  return wrong;
+  if (await until('the app shows what is there', right, { seconds, every: 1500 }).catch(() => false)) return [];
+  const first = wrong;
+  // A wrong amount that rights itself is another fault than one that stays.
+  const from = Date.now();
+  const later = await until('the app shows it later', right, { seconds: 60, every: 1500 }).catch(() => false);
+  return [...first, later ? `right after ${Math.round(seconds + (Date.now() - from) / 1000)} s` : `still so after ${seconds + 60} s`];
 }
 
 /** Every line of Activity, and which of these payments stands there not at all or more than once. */
