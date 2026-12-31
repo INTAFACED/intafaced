@@ -13,6 +13,9 @@ import {
   AHEAD,
   aheadOf,
   apartWords,
+  atTheirsWords,
+  laterWords,
+  rangeWords,
   cannotWords,
   certainWords,
   clockOf,
@@ -326,6 +329,7 @@ function Elsewhere({ follow: f, of }: { follow: Follow; of: FollowAnswer['elsewh
 export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: FollowLook; answer: FollowAnswer }): JSX.Element {
   const head = headOf(a),
     why = reasonsOf(a, look.terms),
+    beside = [head.isWhole ? '' : atTheirsWords(a), laterWords(a)].filter(Boolean).join(' '),
     /** A reason they can change is one press away from being tried. */ tries =
       f.example || !why
         ? []
@@ -355,11 +359,24 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
     <div className="fo-answer">
       <h2>
         {head.begins} <b className={`n ${head.tone}`}>{head.lit}</b>
+        {head.isWhole ? `. ${head.ends}` : null}
       </h2>
       <p className="fo-lead">
         {isLuck(a) ? null : (
           <>
-            That is <b className="n">{partWords(a.between, a.money)}</b>.{' '}
+            {head.isWhole ? (
+              <>
+                {lateWords(look.terms.delaySeconds)} it is{' '}
+                <b className="n">
+                  {rangeWords(a.between)} ({partWords(a.between, a.money)})
+                </b>
+                .
+              </>
+            ) : (
+              <>
+                That is <b className="n">{partWords(a.between, a.money)}</b>.
+              </>
+            )}{' '}
           </>
         )}
         {verdictWords(a)} {endedWords(a)}
@@ -367,6 +384,7 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
           ? ` It rests on only ${many(a.orders.closed, 'finished trade')}, so it may just as well be luck.`
           : ''}
       </p>
+      {beside ? <p>{beside}</p> : null}
       <p>
         {theirsWords(a.trader)}{' '}
         {usedUp(a) ? (

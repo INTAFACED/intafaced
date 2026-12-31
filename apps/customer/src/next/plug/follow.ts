@@ -75,6 +75,13 @@ export interface FollowAnswer {
   readonly money: Dec;
   /** What would be left. Null: nobody can say. */
   readonly between: FollowRange | null;
+  /**
+   * The same at the trader's own prices, which nobody gets: never shown without `bears`, the part by which each price may be worse until the gain is gone.
+   * `more`: it bears that and more. Null there: at the lower end it is no gain. Null: an older answer.
+   */
+  readonly atTheirs: (FollowRange & { readonly bears: { readonly worse: Dec; readonly more: boolean } | null }) | null;
+  /** Measured on their newest trades: by what part the price was worse so many seconds later, on average. Below zero: better. Null: too few to say. */
+  readonly later: { readonly orders: number; readonly from: Time; readonly seconds: number; readonly worse: Dec } | null;
   readonly trader: FollowTrader;
   readonly inBitcoin: Dec | null;
   /** From `began` down to what is left. */

@@ -37,6 +37,8 @@ export function answerOf(a: Wire, { mostLoss }: Pick<Look['terms'], 'mostLoss'>)
     says: a.says,
     money: a.money,
     between: a.between,
+    atTheirs: a.atTheirs ?? null,
+    later: a.later ? { ...a.later, from: at(a.later.from) } : null,
     trader: a.trader,
     inBitcoin: a.inBitcoin,
     steps: a.steps,
