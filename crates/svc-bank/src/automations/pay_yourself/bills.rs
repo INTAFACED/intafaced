@@ -1,0 +1,270 @@
+//! The test biller has one destination. The caller supplies neither an account nor a recipient.
+//! A bill's private partner space is not a customer-created space. Only this bill can debit it.
+use super::{Deps, Refusal, amount_of, at, in_tx, pg, text, validation, with};
+use crate::door::Ctx;
+use crate::partner::{AccountRef, MoveRequest, custody::Held, payouts_account};
+use crate::transfers::ports::assert_security_lock_open;
+use service_kit::json::Json;
+use service_kit::money::{Amount, format_amount};
+use service_kit::time::{Instant, zod_datetime};
+
+const ASSET: &str = "USDC";
+const FIELDS: &str = "id::text,user_id,label,amount::text,floor(extract(epoch from due_at)*1000)::int8,stage,receipt";
+const DAY: i64 = 86_400_000;
+
+fn enabled(d: &Deps<'_>) -> bool {
+    d.w.pay_yourself
+        .realised
+        .as_ref()
+        .is_some_and(|s| s.weekly_enabled())
+}
+struct Bill {
+    id: String,
+    user: String,
+    label: String,
+    amount: Amount,
+    due: Instant,
+    stage: String,
+    receipt: Option<String>,
+}
+impl Bill {
+    fn row(r: &postgres::Row) -> Result<Self, Refusal> {
+        Ok(Self {
+            id: r.try_get(0).map_err(|e| pg(&e))?,
+            user: r.try_get(1).map_err(|e| pg(&e))?,
+            label: r.try_get(2).map_err(|e| pg(&e))?,
+            amount: amount_of(r.try_get(3).map_err(|e| pg(&e))?)?,
+            due: Instant(r.try_get(4).map_err(|e| pg(&e))?),
+            stage: r.try_get(5).map_err(|e| pg(&e))?,
+            receipt: r.try_get(6).map_err(|e| pg(&e))?,
+        })
+    }
+    fn pot(&self) -> AccountRef {
+        AccountRef {
+            space_id: Some(format!("bill:{}", self.id)),
+            ..AccountRef::main(&self.user, ASSET)
+        }
+    }
+    fn key(&self, leg: &str) -> String {
+        format!("dated-bill:{}:{leg}", self.id)
+    }
+    fn held(&self, bank: &Held<'_>, now: Instant) -> bool {
+        let read = bank.balance(&self.pot(), now);
+        !read.unavailable && read.as_of == Some(now) && read.amount == Some(self.amount)
+    }
+    fn view(&self, d: &Deps<'_>) -> Json {
+        let stage = if self.stage == "reserved"
+            && !d
+                .t
+                .custody
+                .bank_for(&self.user)
+                .is_some_and(|bank| self.held(&bank, d.now()))
+        {
+            "checking"
+        } else {
+            &self.stage
+        };
+        Json::obj([
+            ("id", Json::str(self.id.clone())),
+            ("name", Json::str(self.label.clone())),
+            ("amount", Json::str(format_amount(self.amount))),
+            ("dueAt", Json::str(self.due.iso())),
+            ("stage", Json::str(stage)),
+            ("receipt", super::opt_str(self.receipt.as_ref())),
+        ])
+    }
+    fn request(&self, leg: &str, from: AccountRef, to: AccountRef) -> MoveRequest {
+        MoveRequest {
+            key: self.key(leg),
+            from,
+            to,
+            amount: self.amount,
+            payees: None,
+        }
+    }
+    fn move_once(bank: &Held<'_>, req: &MoveRequest, now: Instant) -> Result<String, Refusal> {
+        let receipt = bank
+            .move_(req, now)
+            .or_else(|e| bank.move_by_key(&req.key).ok_or(e))?;
+        if receipt.from != req.from || receipt.to != req.to || receipt.amount != req.amount {
+            return Err(validation("The bank cannot confirm this bill."));
+        }
+        Ok(receipt.id)
+    }
+    fn advance(&mut self, bank: &Held<'_>, now: Instant, cancel: bool) -> Result<(), Refusal> {
+        if matches!(self.stage.as_str(), "paid" | "cancelled") {
+            return Ok(());
+        }
+        let main = AccountRef::main(&self.user, ASSET);
+        let payment = self.request("pay", self.pot(), payouts_account(ASSET));
+        if let Some(prior) = bank.move_by_key(&payment.key) {
+            if prior.from != payment.from
+                || prior.to != payment.to
+                || prior.amount != payment.amount
+            {
+                return Err(validation("The bank cannot confirm this bill."));
+            }
+            self.receipt = Some(prior.id);
+            self.stage = "paid".into();
+            return Ok(());
+        }
+        if cancel || self.stage == "cancelling" {
+            let key = self.key("cancel");
+            if bank.move_by_key(&key).is_none()
+                && (matches!(self.stage.as_str(), "reserved" | "cancelling")
+                    || bank.move_by_key(&self.key("reserve")).is_some()
+                    || self.held(bank, now))
+            {
+                self.stage = "cancelling".into();
+                Self::move_once(bank, &self.request("cancel", self.pot(), main), now)?;
+            }
+            self.stage = "cancelled".into();
+            return Ok(());
+        }
+        if self.stage == "waiting" {
+            if !self.held(bank, now) {
+                Self::move_once(bank, &self.request("reserve", main, self.pot()), now)?;
+            }
+            self.stage = "reserved".into();
+            return Ok(());
+        }
+        if self.due.0 <= now.0 && self.held(bank, now) {
+            self.receipt = Some(Self::move_once(bank, &payment, now)?);
+            self.stage = "paid".into();
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
+    if !enabled(d) {
+        return Ok(Json::Array(Vec::new()));
+    }
+    let rows = with(d.store(), |c| {
+        c.query(&format!("SELECT {FIELDS} FROM bank.dated_bills WHERE user_id=$1 ORDER BY (stage IN ('waiting','reserved','cancelling')) DESC,due_at,id LIMIT 100"),&[&user]).map_err(|e|pg(&e))
+    })?;
+    Ok(Json::Array(
+        rows.iter()
+            .map(|r| Bill::row(r).map(|b| b.view(d)))
+            .collect::<Result<Vec<_>, _>>()?,
+    ))
+}
+
+fn may_send(d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
+    crate::transfers::moves::assert_can_send(d.t, user)?;
+    crate::kyc_gates::assert_capability_active(
+        d.t.w.kyc_gates.as_deref(),
+        user,
+        crate::kyc_gates::transfer_capability_for_asset(ASSET),
+        "a bill payment",
+    )
+}
+
+fn step(d: &Deps<'_>, id: &str, user: &str, cancel: bool) -> Result<Bill, Refusal> {
+    let now = d.now();
+    let bank = d.t.custody.bank_for(user).ok_or_else(super::unset)?;
+    in_tx(d.store(), |tx| {
+        let row=tx.query_opt(&format!("SELECT {FIELDS} FROM bank.dated_bills WHERE id=$1::text::uuid AND user_id=$2 FOR UPDATE"),&[&id,&user]).map_err(|e|pg(&e))?.ok_or_else(||validation("Check the bill and try again."))?;
+        let mut bill = Bill::row(&row)?;
+        if matches!(bill.stage.as_str(), "paid" | "cancelled") {
+            return Ok(bill);
+        }
+        // Leave refused legs pending. A requested release must never become another payment on retry.
+        if assert_security_lock_open(d.t.w.lock.as_ref(), user, "a bill payment").is_ok()
+            && (cancel || bill.stage == "cancelling" || may_send(d, user).is_ok())
+        {
+            let _pending = bill.advance(&bank, now, cancel);
+        }
+        // A lost reply is recovered by the same partner key. Back off to give the next bill its turn.
+        let next = if bill.stage == "reserved" && bill.due.0 > now.0 {
+            bill.due.0
+        } else {
+            now.0.saturating_add(30_000)
+        };
+        tx.execute(&format!("UPDATE bank.dated_bills SET stage=$2,receipt=$3,retry_at={} WHERE id=$1::text::uuid",at("$4")),&[&id,&bill.stage,&bill.receipt,&next]).map_err(|e|pg(&e))?;
+        Ok(bill)
+    })
+}
+
+pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+    let p = ctx
+        .principal
+        .filter(|p| p.kid.is_none() && p.sub_account.is_none() && !p.sid.is_empty())
+        .ok_or_else(super::unset)?;
+    if !enabled(d) || d.t.custody.bank_for(&p.user_id).is_none() {
+        return Err(super::unset());
+    }
+    let user = &p.user_id;
+    assert_security_lock_open(d.t.w.lock.as_ref(), user, "a bill payment")?;
+    let input = &ctx.input;
+    let id = text(input, "id");
+    let name = text(input, "name").trim();
+    let due =
+        zod_datetime(text(input, "dueAt"), true).ok_or_else(|| validation("Choose a due date."))?;
+    let amount = amount_of(text(input, "amount"))?;
+    let cancel = text(input, "action") == "cancel";
+    if !cancel {
+        may_send(d, user)?;
+    }
+    if id.len() != 36
+        || !id.bytes().enumerate().all(|(i, c)| {
+            if matches!(i, 8 | 13 | 18 | 23) {
+                c == b'-'
+            } else {
+                c.is_ascii_hexdigit()
+            }
+        })
+        || name.is_empty()
+        || name.chars().count() > 60
+        || name.chars().any(char::is_control)
+        || amount <= Amount::ZERO
+        || amount.scaled() % 10_000_000_000_000_000 != 0
+        || due.0 % DAY != 0
+    {
+        return Err(validation(
+            "Name a bill and enter dollars and cents with a due date.",
+        ));
+    }
+    let now = d.now();
+    let existing = with(d.store(), |c| {
+        if !cancel && due.0 > now.0 && due.0 <= now.0.saturating_add(366 * DAY) {
+            c.execute(&format!("INSERT INTO bank.dated_bills (id,user_id,label,amount,due_at,stage,retry_at) VALUES ($1::text::uuid,$2,$3,$4::text::numeric,{},'waiting',{}) ON CONFLICT(id) DO NOTHING",at("$5"),at("$6")),&[&id,&user,&name,&format_amount(amount),&due.0,&now.0]).map_err(|e|pg(&e))?;
+        }
+        c.query_opt(
+            &format!(
+                "SELECT {FIELDS} FROM bank.dated_bills WHERE id=$1::text::uuid AND user_id=$2"
+            ),
+            &[&id, &user],
+        )
+        .map_err(|e| pg(&e))?
+        .as_ref()
+        .map(Bill::row)
+        .transpose()
+    })?;
+    if !existing.is_some_and(|r| r.label == name && r.due == due && r.amount == amount) {
+        return Err(validation(
+            "Check the bill and choose a future date within a year.",
+        ));
+    }
+    Ok(step(d, id, user, cancel)?.view(d))
+}
+pub fn run(d: &Deps<'_>) -> Result<(), Refusal> {
+    if !enabled(d) {
+        return Ok(());
+    }
+    let rows = with(d.store(), |c| {
+        c.query(&format!("SELECT id::text,user_id FROM bank.dated_bills WHERE stage IN ('waiting','reserved','cancelling') AND retry_at <= {} ORDER BY retry_at,id LIMIT 50",at("$1")),&[&d.now().0]).map_err(|e|pg(&e))
+    })?;
+    let mut ok = true;
+    for r in rows {
+        let id: &str = r.try_get(0).map_err(|e| pg(&e))?;
+        let user: &str = r.try_get(1).map_err(|e| pg(&e))?;
+        if step(d, id, user, false).is_err() {
+            ok = false;
+        }
+    }
+    if !ok {
+        return Err(super::unset());
+    }
+    Ok(())
+}

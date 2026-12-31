@@ -24,6 +24,7 @@ export interface AloneAsk {
   /** Its own number, made when the form was opened: the same press again finds what the first one did. */
   readonly id: string;
   readonly test: string;
+  readonly assistant?: { readonly until: string; readonly ordersPerMinute: number };
   readonly name: string;
   readonly coin: string;
   readonly candleMs: number;

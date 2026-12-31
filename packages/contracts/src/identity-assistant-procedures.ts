@@ -50,18 +50,26 @@ export const assistantProof = z.strictObject({
   signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
 });
 export type AssistantProof = z.infer<typeof assistantProof>;
+export const assistantReview = z.strictObject({
+  testId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+  idea: test,
+  limits: run,
+});
+export type AssistantReview = z.infer<typeof assistantReview>;
 export const assistantJob = z.strictObject({
   id: z.uuid(),
   pairing,
   until: z.iso.datetime(),
   state: z.enum(['open', 'ended', 'expired', 'locked']),
   proposals: z.array(assistantProposal).max(3),
+  reviewedTest: assistantReview.shape.testId.optional(),
 });
 export type AssistantJob = z.infer<typeof assistantJob>;
 const decision = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('pair'), pairing, until: z.iso.datetime() }),
   z.strictObject({ action: z.literal('end'), id: z.uuid() }),
   z.strictObject({ action: z.literal('stop') }),
+  z.strictObject({ action: z.literal('review_run'), id: z.uuid(), review: assistantReview }),
 ]);
 export type AssistantDecision = z.infer<typeof decision>;
 const refusal = z.strictObject({
@@ -78,7 +86,7 @@ export const IDENTITY_ASSISTANT_LIST = defineProcedure({
   access: { caller: 'person', scope: 'identity:read' },
   refusals: {},
   input: NO_INPUT,
-  output: z.strictObject({ enabled: z.boolean(), jobs: z.array(assistantJob) }),
+  output: z.strictObject({ enabled: z.boolean(), canStart: z.boolean().optional(), jobs: z.array(assistantJob) }),
   samples: [{ verdict: 'accept' }, { verdict: 'refuse', input: 42 }],
 });
 export const IDENTITY_ASSISTANT_DECIDE = defineProcedure({

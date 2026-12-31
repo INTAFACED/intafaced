@@ -201,7 +201,8 @@ fn decide(
         return Ok(Some("unlisted"));
     }
     let m = Moves { d, round_up: None };
-    decline_reason(&m, card, cents(e.cents), channel, free)
+    Ok(decline_reason(&m, card, cents(e.cents), channel, free)?
+        .or_else(|| card.shop_refusal(e.merchant, e.category)))
 }
 
 pub(super) fn receive(d: &Deps<'_>, e: &Event<'_>) -> Answer {

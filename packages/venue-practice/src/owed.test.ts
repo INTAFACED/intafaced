@@ -92,6 +92,14 @@ function forgetsTerms(w: World): void {
 }
 
 describe('an owed hour counts as owed from the hour on', () => {
+  it('dates funding history at the earliest unpaid hour until the rate arrives', async () => {
+    const w = await owing('cross');
+    w.now = HOUR + 100;
+    const read = () => w.venue.fundingPayments(ann.account, new Date(0));
+    expect((await read()).reportedAt?.getTime()).toBe(HOUR);
+    await publish(w, '0.0001');
+    expect((await read()).reportedAt?.getTime()).toBeGreaterThan(HOUR);
+  });
   // Catches: somebody who trades with, or takes out, what they already owe, because its published rate isn't read yet.
   it('is in what the account is worth and in what may leave it, before it is paid and by the same amount after', async () => {
     const w = await owing('cross');

@@ -151,6 +151,51 @@ test('what is changed inside its own window survives the crash too', () => {
   expect(back.read().desk.boxes['chart2']?.market).toBe('XRP');
 });
 
+// Catches: Undo wrote the stale chart over its edits (#20943). A crash while it was still away already worked.
+test.each(['close', 'undo'])('%s returns one chart to its place with the choices made in its window', (how) => {
+  const s = page();
+  s.link('chart2', 0, 'ETH');
+  const before = tree(s);
+  expect(s.leave('chart2')).toBe(true);
+  s.set1('@chart2', { chosen: { ...(s.read().away['chart2']!.chosen as object), step: '1m' } }, 'Setting');
+  s.market('@chart2', 'XRP');
+  const check = (desk: Store) => {
+    expect(tree(desk)).toEqual(before);
+    expect(desk.read().desk.boxes['chart2']).toMatchObject({ market: 'XRP', chosen: { step: '1m' } });
+  };
+  check(crash());
+  if (how === 'undo') {
+    expect(s.read().undo).toBe('Own window');
+    s.undo();
+    check(s);
+    check(crash());
+  }
+  s.home('chart2');
+  expect(s.read().away['chart2']).toBeUndefined();
+  check(s);
+  check(crash());
+});
+
+// Catches: Redo of a neighbouring edit replayed the gap left by a window that Undo already closed.
+test('redo of a layout edit while the chart was away keeps the returned chart', () => {
+  const s = page();
+  s.link('chart2', 0, 'ETH');
+  s.leave('chart2');
+  s.market('@chart2', 'XRP');
+  s.close(['book1'], 'Order book');
+  s.undo();
+  expect(has(s, 'book1')).toBe(true);
+  expect(has(s, 'chart2')).toBe(false);
+  s.undo();
+  s.home('chart2');
+  expect(s.read().redo).toBe('Order book closed');
+  s.redo();
+  for (const back of [s, crash()]) {
+    expect(has(back, 'book1')).toBe(false);
+    expect(back.read().desk.boxes['chart2']?.market).toBe('XRP');
+  }
+});
+
 test('a panel somebody closed for good stays closed, whatever is out beside it', () => {
   const s = page();
   s.close(['exposure1'], 'Exposure');
@@ -250,13 +295,14 @@ test('somebody else who signs in never gets the panel of the person before', () 
   expect(crash().read().desk.boxes['chart2']?.market).toBe('XRP');
 });
 
-test('a market picked on a borrowed account stays off the own desk', () => {
+test.each(['close', 'undo'])('a market picked on a borrowed account stays off the own desk after %s', (how) => {
   const s = page();
   s.link('chart2', 0, 'ETH');
   s.face('BTC', true);
   s.leave('chart2');
   s.market('@chart2', 'DOGE');
   expect(onDisk()).not.toContain('DOGE');
+  if (how === 'undo') s.undo();
   s.home('chart2');
   expect(s.read().desk.boxes['chart2']!.market).toBe('DOGE');
   expect(onDisk()).not.toContain('DOGE');
