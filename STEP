@@ -1,5 +1,1 @@
-const p = await t.ask('what needs me'); await t.snap('home-ask'); 
-console.log(Object.keys(t), await page.url());
-await page.keyboard.press('Escape');
-await t.long('BTC', 1000, { limit: 40000, stop: false, send:false }).then(console.log).catch(e=>console.log(String(e).slice(0,1500)));
-await t.snap('first-review');
+console.log('url', page.url()); await t.snap('home-now');
