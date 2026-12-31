@@ -3,7 +3,7 @@ import { IDENTITY_TRADING_RESTRICTION } from '@intafaced/contracts/identity-trad
 import { callHttpRecord } from '@intafaced/contracts/procedure-http';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
-import type { VenueIntent } from '@intafaced/venue-contracts';
+import type { VenueIntent, VenueIntentKind } from '@intafaced/venue-contracts';
 
 export interface IdentityOrderGates {
   readonly restricted: boolean;
@@ -97,3 +97,37 @@ export function addsExposure(intent: VenueIntent): boolean {
   if (intent.kind === 'place_orders') return intent.orders.some((order) => !order.reduceOnly);
   return false;
 }
+
+/**
+ * What waits while somebody has their account frozen, for every kind of action there is. `money`: it takes money out of trading or to another account,
+ * whoever owns that one: after a break-in nobody knows whose an address is. `gives`: it lets somebody else act. `orders`: only what opens something
+ * (`addsExposure`). A sentence: it goes on, and why. A new kind has to be written down here before it can be prepared.
+ */
+export const WHILE_FROZEN: Readonly<Record<VenueIntentKind, 'money' | 'gives' | 'orders' | `goes on: ${string}`>> = {
+  withdraw: 'money',
+  usd_send: 'money',
+  sub_account_transfer: 'money',
+  move_position: 'money',
+  vault_transfer: 'money',
+  staking_transfer: 'money',
+  staking_delegate: 'money',
+  approve_agent: 'gives',
+  place_order: 'orders',
+  place_orders: 'orders',
+  replace_order: 'orders',
+  amend_order: 'goes on: it never makes an order larger (`assertNoRaise`)',
+  move_trigger: 'goes on: a stop has to follow the price',
+  cancel_order: 'goes on: it takes an order back',
+  cancel_orders: 'goes on: it takes orders back',
+  schedule_cancel: 'goes on: it takes orders back',
+  revoke_agent: 'goes on: it ends what somebody else may do',
+  update_leverage: 'goes on: it moves nothing out of the account',
+  update_isolated_margin: 'goes on: money behind a trade stays in the account, and more of it can save the trade',
+  market_margin_transfer: 'goes on: money behind a trade stays in the account, and more of it can save the trade',
+  spot_perps_transfer: 'goes on: it stays in the account, and more of it can save a trade',
+  set_account_mode: 'goes on: it moves nothing out of the account',
+  set_position_mode: 'goes on: it moves nothing out of the account',
+  create_sub_account: 'goes on: it is empty, and no money goes there',
+  approve_builder_fee: 'goes on: only we can take that fee, and only for an order',
+};
+export const movesMoneyAway = ({ kind }: Pick<VenueIntent, 'kind'>): boolean => WHILE_FROZEN[kind] === 'money';

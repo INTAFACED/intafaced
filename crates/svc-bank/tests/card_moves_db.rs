@@ -369,6 +369,31 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
     assert_eq!(local(&event("ask", "A", "2100", false)).status, 409);
     assert_eq!(k.held("USDC"), "20");
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "80");
+    let approved = || {
+        use crate::card_ops_kit::{CUSTOMER, call};
+        let list = call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "cards.list",
+            &Json::obj([("limit", Json::int(200))]),
+        )
+        .ok();
+        let Json::Array(cards) = list else {
+            panic!("missing card list")
+        };
+        let Some(Json::Array(open)) = cards
+            .iter()
+            .find(|one| one.get("id") == Some(&Json::str(&c)))
+            .and_then(|one| one.get("approved"))
+        else {
+            panic!("missing approvals");
+        };
+        open.clone()
+    };
+    assert_eq!(approved().len(), 1);
+    assert_eq!(approved()[0].get("amount"), Some(&Json::str("20.00")));
+    assert_eq!(approved()[0].get("to"), Some(&Json::str("Cafe")));
     // The $20 is still theirs until the shop collects it, so their total stays $100.
     let theirs = || {
         use crate::card_ops_kit::{CUSTOMER, call};
@@ -396,6 +421,14 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         local(&event("ask", "B", "100", false)).body,
         r#"{"approved":false}"#
     );
+    // The shop already received a yes. An account freeze does not cancel it.
+    k.lock.0.locks.lock().unwrap().insert(
+        HOLDER.to_owned(),
+        svc_bank::transfers::ports::LockState {
+            self_frozen: true,
+            ..Default::default()
+        },
+    );
     let first = event("cleared", "C", "1250", false);
     assert_eq!(local(&first).status, 200);
     k.db.client()
@@ -406,6 +439,8 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         .unwrap();
     assert_eq!(local(&first).status, 200);
     assert_eq!(k.held("USDC"), "7.5");
+    assert_eq!(approved()[0].get("amount"), Some(&Json::str("7.50")));
+    k.lock.0.locks.lock().unwrap().remove(HOLDER);
     assert_eq!(theirs(), ["7.5", "80"]);
     assert_eq!(local(&event("cleared", "D", "950", true)).status, 200);
     assert_eq!(k.held("USDC"), "0");
@@ -497,6 +532,22 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         local(&event("ask", "open", "100", false)).body,
         r#"{"approved":true}"#
     );
+    // A hold was written before the answer was committed. On recovery the
+    // owner's current decision wins, and that same answer survives a thaw.
+    let before = event("ask", "before", "100", false);
+    assert_eq!(local(&before).body, r#"{"approved":true}"#);
+    k.db.client()
+        .execute(
+            "UPDATE bank.card_notices SET done=false WHERE event_id='before'",
+            &[],
+        )
+        .unwrap();
+    shut(true, false);
+    assert_eq!(local(&before).body, r#"{"approved":false}"#);
+    assert_eq!(k.held("USDC"), "1.01");
+    shut(false, false);
+    assert_eq!(local(&before).body, r#"{"approved":false}"#);
+    assert_eq!(k.held("USDC"), "1.01");
     // What came before still finishes on a shut account, and its money comes back.
     shut(true, true);
     assert_eq!(

@@ -76,6 +76,7 @@ export interface TestPhoneBill {
   left:string;
 }
 export interface CardPart {
+  readonly approved: import('../../plug').Live<readonly { id: string; to: string; amount: string; since: string }[]>;
   sample(cardId:string,action:SampleAction):Promise<SampleState>;
   /** Isolated exercises with 20 test dollars each. No NFC and no access to Spending. */
   offline():{
