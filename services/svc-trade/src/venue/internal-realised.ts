@@ -54,7 +54,8 @@ export async function readRealised(
   const accounts = net
     ? [...new Set(signed.map((a) => a.owner.toLowerCase()))].map((owner) => ({ owner }))
     : signed.filter((a) => a.subAccount === null);
-  if (net && !accounts.length) throw new Error('The week is still being read');
+  // No signed account means zero earnings. Still check the venue before closing the week.
+  if (net && !accounts.length) await venue.markets(null);
   const quoteOf = new Map<string, string>();
   if (!net && accounts.length > 0) for (const m of (await venue.markets(null)).value) quoteOf.set(m.symbol, m.quoteAsset);
   let total: Amount = ZERO;
