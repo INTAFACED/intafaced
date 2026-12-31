@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { messageOf } from '@intafaced/feature-kit';
 import { change, copyOf, type Change } from './changed.js';
 import { PARTS } from './parts/index.js';
 
@@ -228,7 +229,7 @@ const WALLET_PROMISES: readonly Plant[] = [
     from: 'late = row.dies_at <= final.time',
     by: 'late = row.dies_at <= final.time + 26n',
   },
-  { name: 'paid, whoever got it', file: 'network.js', from: 'lowerHex(next.args.to) === to && ', by: '' },
+  { name: 'paid, whoever got it', file: 'network.js', from: 'return got === to', by: 'return true' },
   {
     name: 'the same key for somebody else',
     in: 'money-contract',
@@ -461,8 +462,20 @@ const GET_PAID: readonly Plant[] = [
   {
     name: 'its seller reads that somebody froze their account',
     file: 'views.js',
-    from: ".map((p) => (p.why === 'paused' ? { ...p, why: null } : p))",
+    from: ".map((p) => (p.why === 'paused' || p.why === 'frozen' ? { ...p, state: p.state === 'to_sign' ? 'held' : p.state, why: null } : p))",
     by: '',
+  },
+  {
+    name: 'what was due in a freeze goes by itself after it',
+    file: 'people.js',
+    from: 'now || (changedAt !== null && changedAt >= due)',
+    by: 'now',
+  },
+  {
+    name: 'whoever signs what a freeze kept back needn’t say that they want it now',
+    file: 'buys.js',
+    from: 'if (!payNow && all.some(',
+    by: 'if (false && all.some(',
   },
   {
     name: 'somebody who stopped is charged for the next month',
@@ -587,7 +600,15 @@ let missed = 0;
 for (const [i, plant] of plants.entries()) {
   if (v.only === undefined ? i % parts !== part - 1 : i !== Number(v.only) - 1) continue;
   const copy = copyOf(service, { modules: plant.in === undefined });
-  change(plant.in === undefined ? copy : modulesWith(copy, plant.in), plant.name, plant);
+  try {
+    change(plant.in === undefined ? copy : modulesWith(copy, plant.in), plant.name, plant);
+  } catch (err) {
+    rmSync(copy, { recursive: true, force: true });
+    if (!v.fits) throw err;
+    process.stdout.write(`${i + 1}. ${messageOf(err)}\n`);
+    process.exitCode = 1;
+    continue;
+  }
   if (v.fits) {
     rmSync(copy, { recursive: true, force: true });
     continue;
