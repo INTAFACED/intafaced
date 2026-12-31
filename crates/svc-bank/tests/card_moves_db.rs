@@ -648,7 +648,7 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
             "cards.openBill",
             &Json::obj([
                 ("id", Json::str(&sample_id)),
-                ("shop", Json::str("Test Cafe")),
+                ("shop", Json::str("Corner Cafe")),
                 ("category", Json::str("5812")),
                 ("minor", Json::str("450")),
             ]),
