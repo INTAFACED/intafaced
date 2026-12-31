@@ -1,7 +1,11 @@
 const p = await home('phone'); await p.draws(30);
-await p.page.getByRole('button',{name:/Wallet orders/}).click();
-await p.draws(40);
-await p.page.getByRole('button',{name:/0 of 12 done, next/}).click();
-await p.draws(60);
-const b = await p.page.locator('body').innerText(); print(b.slice(-900).replace(/\n+/g,' · '));
-await p.snap('order-open');
+await p.page.getByRole('button',{name:/Wallet orders/}).click(); await p.draws(40);
+await p.page.getByRole('button',{name:/0 of 12 done, next/}).click(); await p.draws(40);
+await p.page.getByRole('button',{name:'Stop it'}).click(); await p.draws(40);
+let b = await p.page.locator('body').innerText(); print(b.slice(-500).replace(/\n+/g,' · '));
+print((await p.page.getByRole('button').allInnerTexts()).filter(x=>x.trim()).join(' | ').slice(-300));
+const h = p.page.getByRole('button',{name:/^Hold to/});
+if (await h.count()) { await h.hover(); await p.page.mouse.down(); await p.draws(100); await p.page.waitForTimeout(2500); await p.page.mouse.up(); }
+await p.page.waitForTimeout(30000); await p.draws(30);
+b = await p.page.locator('body').innerText(); print('--- after'); print(b.slice(-700).replace(/\n+/g,' · '));
+await p.snap('stopped');
