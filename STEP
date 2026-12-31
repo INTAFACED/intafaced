@@ -1,6 +1,3 @@
-print(await page.locator('.alone-offer').allInnerTexts());
-print((await page.locator('main.lab button').allInnerTexts()).join(' | ').slice(0, 700));
-print((await page.locator('main.lab').innerText()).slice(700, 2200));
-const r = await page.evaluate(async () => (await fetch('/api/healthz').catch(() => null))?.status ?? null);
-print(r);
-await t.snap('answer');
+const { live } = await import(`${process.cwd()}/tooling/life/life.mjs`);
+const { faults } = await live({ t, kit, print, ...{"goes":"restart","bad":"second"} });
+if (faults.length) throw new Error(`${faults.length} things don't hold`);
