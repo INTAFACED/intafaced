@@ -1,10 +1,4 @@
-await page.unrouteAll();
-const S = kit.wait;
-const amount = page.locator('input').filter({ visible: true }).nth(1); await amount.fill('30'); await S(800);
-let cut = 0; const seen = [];
-await page.route(/embeddedWallet\.(send|open|close|handedIn)/, async (r) => { const what = r.request().url().match(/embeddedWallet\.(\w+)/)[1]; const a = await r.fetch().catch(() => null); seen.push(`${what} ${a && a.status()}`); if (what === 'send' && cut++ === 0) return r.abort(); return a ? r.fulfill({ response: a }) : r.abort(); });
-globalThis.__seen = seen;
-print(await amount.inputValue()); await page.getByRole('button', { name: /^Review/ }).filter({ visible: true }).last().click(); await S(2500); await t.snap('in-review');
-const h = page.getByRole('button', { name: /^Hold to/ }).filter({ visible: true }).last(); print(await h.innerText()); const x = await h.boundingBox(); await page.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await page.mouse.down(); await S(2500); await page.mouse.up();
-await S(9000); await t.snap('in-after'); await S(12000); await t.snap('in-later'); print(seen.join(', '));
-const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); print(w.slice(0, 260)); const i = w.search(/For your taxes/); print(w.slice(i, i + 800));
+const S = kit.wait; await page.unrouteAll();
+const see = async () => { const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); const i = w.search(/For your taxes/); return w.slice(i + 14, i + 420); };
+for (let n = 0; n < 5; n += 1) { print(n * 10 + 's: ' + await see()); if (!/finding out/.test(await see())) break; await S(10000); }
+print((await page.getByRole('button', { name: /^(Dollars|Your wallet)/ }).allInnerTexts()).join(' | ').replace(/\s+/g, ' ')); await t.snap('settled');
