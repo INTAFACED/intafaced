@@ -1,5 +1,6 @@
 page.setDefaultTimeout(8000);
-await t.go('/home'); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: /^Test an idea/ }).first().click(); await page.waitForTimeout(4000);
+await page.getByRole('button', { name: 'Close', exact: true }).first().click().catch(() => {}); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^Test an idea/ }).first().click(); await page.waitForTimeout(5000);
 await t.snap('l-lab');
 print(page.url().replace(/^https?:\/\/[^/]+/,''), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900));
+print(await page.getByRole('textbox').evaluateAll((a) => a.map((e) => e.getAttribute('aria-label') || e.placeholder || e.id)));
