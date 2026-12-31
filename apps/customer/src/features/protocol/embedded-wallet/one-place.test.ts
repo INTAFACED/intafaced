@@ -23,12 +23,13 @@ const MAY: Readonly<Record<string, string>> = {
   'apps/customer/src/features/protocol/embedded-wallet/embedded-provider.ts': 'the door for other pages: it passes their questions on',
   'packages/contracts/src/protocol-embedded-wallet.ts': 'the list of questions that our service passes on',
   'services/svc-protocol/src/embedded-wallet/node-send.ts': 'whether the network knows it already, before it is handed in again',
-  'services/svc-protocol/src/embedded-wallet/sends.ts':
-    'whether the same thing can still go in under another number, before it is handed in',
-  'services/svc-protocol/src/keeper/sends.ts': 'the same for the main key',
+  'services/svc-protocol/src/numbers-over.ts':
+    'whether the same thing can still go in under another number, for the everyday wallet and the main key alike',
   'services/svc-protocol/src/embedded-wallet/exits.ts': 'which numbers of a wallet an exit may still use',
   'services/svc-protocol/src/keeper/hand-in.ts': 'the number that the main key signs next, and whether the network knows it already',
   'services/svc-protocol/src/keeper/practice.ts': 'practice money, which our service sends itself',
+  'services/svc-protocol/src/chain/test-dollars.ts': 'test dollars, which our service hands out itself',
+  'services/svc-protocol/src/pq-account/pq-account.ts': 'the account with a key of its own, whose calls our service hands in itself',
 };
 
 const sources = (folder: string): string[] =>
@@ -42,13 +43,7 @@ const sources = (folder: string): string[] =>
 const bare = (code: string): string => code.replace(/\/\*[\s\S]*?\*\/|(?<![:'"`])\/\/.*$/gm, '');
 const decides = (code: string): boolean => [READS, DEPTH, COUNTS].some((one) => one.test(bare(code)));
 
-const FOLDERS = [
-  'apps/customer/src/next',
-  'apps/customer/src/features/protocol',
-  'packages/contracts/src',
-  'services/svc-protocol/src/keeper',
-  'services/svc-protocol/src/embedded-wallet',
-];
+const FOLDERS = ['apps/customer/src/next', 'apps/customer/src/features/protocol', 'packages/contracts/src', 'services/svc-protocol/src'];
 
 // Catches: one more sender, row or sentence that finds out by itself whether money moved, and so finds something else than the others.
 it('nobody else decides what became of a transaction', () => {
