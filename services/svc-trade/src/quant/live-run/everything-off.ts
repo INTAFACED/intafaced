@@ -1,10 +1,14 @@
 import type { Principal } from '@intafaced/auth';
 import type { ByItself, Switch } from '../../venue/by-itself.js';
 import type { LiveRuns, RunNow } from './live-runs.js';
+import { isLeftUnread } from './start-left.js';
 import type { AsksStill, StillActs, StillKind } from './still-acts.js';
 
 export const OTHER_KINDS = ['recurring_buy', 'order_in_parts', 'agent_plan', 'assistant', 'armed_entry'] as const;
 export type OtherKind = (typeof OTHER_KINDS)[number];
+
+/** `strategy`: their runs. `start_left`: what is left of a start that they took back before it traded. */
+type OfRuns = 'strategy' | 'start_left';
 
 /** The person's own request, as the front door signed it. */
 type Forwarded = Readonly<Record<string, string>>;
@@ -32,12 +36,12 @@ export interface EverythingNow {
   readonly runs: readonly RunNow[];
   readonly others: readonly (Acting & { readonly kind: OtherKind; readonly trades: boolean })[];
   /** Kinds that could not be read. Something of them may still trade. */
-  readonly unread: readonly (OtherKind | StillKind)[];
+  readonly unread: readonly (OtherKind | StillKind | OfRuns)[];
   /** What was not ended, because only the person can. */
   readonly stillActs: readonly StillActs[];
 }
 
-const warn = (kind: OtherKind | StillKind | 'orders', error: unknown) =>
+const warn = (kind: OtherKind | StillKind | OfRuns | 'orders', error: unknown) =>
   process.stderr.write(
     `${JSON.stringify({ level: 'warn', msg: 'trade.everything_off.failed', kind, message: error instanceof Error ? error.message : String(error) })}\n`,
   );
@@ -66,26 +70,31 @@ export class EverythingOff {
   }
 
   private async look(principal: Principal, stops: { readonly closes: boolean } | null, forwarded: Forwarded): Promise<EverythingNow> {
+    // Before anything else is done or asked: from here on nothing leaves that was decided before, also when the rest of this takes long or fails.
+    if (stops) await this.deps.byItself.off(principal.userId, null).catch((error: unknown) => warn('orders', error));
     const asked = Promise.all(this.deps.still.map((one) => this.still(one, forwarded)));
     // Stop the identity grant as well as local orders. Failure in either service must not prevent stops in the other.
     const [ended, found, ...before] = await Promise.all([
       stops ? this.connections(principal.userId, true) : [],
-      this.deps.runs?.all(principal, stops) ?? [],
+      this.ofRuns(async () => this.deps.runs?.all(principal, stops) ?? []),
       ...this.deps.others.map((other) => (stops ? this.stopEach(principal, other) : [])),
     ]);
     // A start that was on its way at the press can begin while the others are being stopped. It is stopped as well.
-    const stopped = stops ? await this.withNew(principal, found, stops) : found;
+    const stopped = stops && found ? await this.withNew(principal, found, stops) : found;
     const signed = await this.signed(principal, stops !== null);
     const others = await Promise.all(
       this.deps.others.map((other, at) => this.other(principal, other, { before: before[at] ?? null, signed })),
     );
     const still = await asked;
     // The last thing that is read before anybody says "off": whatever began since then trades, and is named.
-    const runs = await this.withNew(principal, stopped, null);
+    const final = stopped && (await this.withNew(principal, stopped, null));
+    const runs = final ?? [];
     const stillActs = still.flatMap(({ acts }) => acts);
     const areOff = (which: (kind: StillKind) => boolean) =>
       still.every(({ kind, known, acts }) => !which(kind) || (known && acts.length === 0));
-    const notRead = others.flatMap(({ kind, all }) => (all === null ? [kind] : []));
+    const notRead: (OtherKind | OfRuns)[] = others.flatMap(({ kind, all }) => (all === null ? [kind] : []));
+    if (final === null) notRead.push('strategy');
+    if (runs.some(({ left }) => left !== null && isLeftUnread(left))) notRead.push('start_left');
     const read = others.flatMap(({ kind, all }) => (all ?? []).map((one) => ({ kind, ...one })));
     const remaining = await this.connections(principal.userId, false);
     if (ended === null || remaining === null) notRead.push('assistant');
@@ -120,18 +129,30 @@ export class EverythingOff {
     }
   }
 
+  /** Null: nobody can say now what their runs do. That is said, and it holds up nothing else that is being stopped. */
+  private async ofRuns(does: () => Promise<readonly RunNow[]>): Promise<readonly RunNow[] | null> {
+    try {
+      return await does();
+    } catch (error) {
+      warn('strategy', error);
+      return null;
+    }
+  }
+
   /** These runs, and those that began since they were read. */
-  private async withNew(
+  private withNew(
     principal: Principal,
     known: readonly RunNow[],
     stops: { readonly closes: boolean } | null,
-  ): Promise<readonly RunNow[]> {
-    const { runs } = this.deps;
-    if (!runs) return known;
-    const trades = new Set(known.filter((one) => one.trades).map(({ runId }) => runId));
-    const began = (await runs.going(principal)).filter((runId) => !trades.has(runId));
-    const read = (await Promise.all(began.map((runId) => runs.all(principal, stops, runId)))).flat();
-    return [...known.filter(({ runId }) => !read.some((one) => one.runId === runId)), ...read];
+  ): Promise<readonly RunNow[] | null> {
+    return this.ofRuns(async () => {
+      const { runs } = this.deps;
+      if (!runs) return known;
+      const trades = new Set(known.filter((one) => one.trades).map(({ runId }) => runId));
+      const began = (await runs.going(principal)).filter((runId) => !trades.has(runId));
+      const read = (await Promise.all(began.map((runId) => runs.all(principal, stops, runId)))).flat();
+      return [...known.filter(({ runId }) => !read.some((one) => one.runId === runId)), ...read];
+    });
   }
 
   /** One that gives no answer is not known, never off. */

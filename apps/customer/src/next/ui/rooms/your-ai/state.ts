@@ -88,22 +88,29 @@ export const STOPPED: Record<Stop['reason'], string> = {
 };
 
 /** A start that ended before it could trade, and what lies in its account. An amount that can't be read is left out. */
-const neverOf = (worth: Dec | null): string =>
-  worth === null
-    ? 'Over. It never traded'
-    : sign(worth) > 0
-      ? `Over. It never traded, and ${short(worth)} is still in its account`
-      : 'Over. It never traded and holds no money';
+function neverOf(worth: Dec | null, permission: boolean | null): string {
+  const lies = worth !== null && sign(worth) > 0 ? `${short(worth)} is still in its account` : '',
+    lists = permission ? 'the exchange still lists its permission' : '';
+  if (lies || lists) return ['Over. It never traded', lies, lists].filter(Boolean).join(', and ');
+  return worth === null || permission === null ? 'Over. It never traded' : 'Over. It never traded and holds no money';
+}
 /**
  * One line for a job in the list, from what is known now. A review alone never says that something trades. `worth`: what lies in its account, null while
- * nobody can say. `arrives`: something they had signed for its start still can.
+ * nobody can say. `left`: of a start that never traded, what they had signed for it and still can arrive, or stands there.
  */
-export function lineOf(job: AssistantJob, run: AssistantRunState, now: number, worth: Dec | null = null, arrives = false): string {
+export function lineOf(
+  job: AssistantJob,
+  run: AssistantRunState,
+  now: number,
+  worth: Dec | null = null,
+  left: AloneRun['left'] = undefined,
+): string {
   if (run === 'running') return 'Trades by itself';
   if (run === 'waiting') return 'Waits for your wallet';
   if (run === 'stopping') return 'Stopped, and still closing its trade';
   if (run === 'open') return 'Stopped, and a trade is still open';
-  if (run === 'never') return arrives ? 'Taken back, and what you signed has no answer yet' : neverOf(worth);
+  if (run === 'never')
+    return left?.arrives ? 'Taken back, and what you signed has no answer yet' : neverOf(worth, left ? left.permission : false);
   if (run === 'closed') return 'Stopped, nothing is open';
   if (run === 'unknown') return 'Whether it trades can’t be read';
   if (job.state === 'locked') return 'Locked';

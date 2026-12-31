@@ -66,7 +66,14 @@ describe('the room of your AI', () => {
     // What lies there can't be read, so nothing is said of it.
     expect(lineOf(one, 'never', NOW, null)).toBe('Over. It never traded');
     // Catches: "holds no money" while the money they signed for is still on its way there.
-    expect(lineOf(one, 'never', NOW, '0', true)).toBe('Taken back, and what you signed has no answer yet');
+    expect(lineOf(one, 'never', NOW, '0', { arrives: 'money', permission: false })).toBe(
+      'Taken back, and what you signed has no answer yet',
+    );
+    // Catches: the same while the permission they gave it still stands at the exchange, or while nobody can say whether it does.
+    const says = (worth: string, permission: boolean | null) => lineOf(one, 'never', NOW, worth, { arrives: null, permission });
+    expect(says('0', true)).toBe('Over. It never traded, and the exchange still lists its permission');
+    expect(says('100', true)).toBe('Over. It never traded, and $100 is still in its account, and the exchange still lists its permission');
+    expect(says('0', null)).toBe('Over. It never traded');
     expect(behind({ first: true, last: true }, 'never')).toBe(3);
   });
   // Catches: "Whether it trades can't be read" over a fresh connection, which hid its test on 31 December.
