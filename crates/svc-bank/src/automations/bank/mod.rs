@@ -1,7 +1,7 @@
 //! Test transfers use a saved, verified beneficiary. Raw details never go in a
 //! schedule. Amounts are local minor units and USDC cents respectively.
 mod incoming;
-mod orders;
+pub(crate) mod orders;
 mod wire;
 use crate::{
     automations::{Deps, new_payee},
@@ -249,8 +249,9 @@ impl Bank {
             if tx.query_opt("SELECT 1 FROM bank.bank_plans WHERE id=$1::text::uuid AND user_id=$2 AND payee=$3::text::uuid AND minor=$4 AND debit=$5 AND cadence=$6 AND times=$7::bigint AND first_ms=$8 AND source=$9",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&first,&source]).map_err(|e|pg(&e))?.is_none(){return Err(invalid())}
             Ok(())
         })?;
+        let order = orders::first(self, d, user, id);
         let _told = new_payee::tell(d, Some(id));
-        orders::first(self, d, user, id)
+        order
     }
     pub fn run(&self, d: &Deps<'_>) -> Result<(), Refusal> {
         let outgoing = orders::run(self, d).and(new_payee::tell(d, None));

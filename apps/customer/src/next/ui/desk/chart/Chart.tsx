@@ -7,6 +7,7 @@ import { wholeOf } from '../../../base/aside';
 import { atThat } from '../../../base/at-price';
 import { aheadAt, atExit, atStop, atTarget, winsAt } from '../../../base/exits.ts';
 import {
+  createElement,
   useEffect,
   useEffectEvent,
   useId,
@@ -68,6 +69,7 @@ import { walk } from '../look/walk';
 import { boxOf, roomOf } from '../../../base/size';
 import { growing, onTheWay } from './point';
 import { PointActions } from './PointActions';
+import type { SetsProps } from './Sets';
 import { useFinish } from '../look/finish';
 import { composing, keys } from '../../../base/keys.ts';
 
@@ -566,6 +568,12 @@ function Intervals({ value, set, small }: { value: Interval; set: (v: Interval) 
     </div>
   );
 }
+const Sets = later<SetsProps>(() => import('./Sets.tsx').then((it) => it.Sets));
+/** Comes with the first opening of the list, which doesn't wait for it. */
+function MySets(props: SetsProps) {
+  const { is } = Sets.useWay(true);
+  return is ? createElement(is, props) : null;
+}
 let made = 0;
 function Indicators({ chosen, set, m, small }: { chosen: ChartChoice; set: (p: Partial<ChartChoice>) => void; m: Market; small: boolean }) {
   const [find, type] = useState(''),
@@ -630,6 +638,7 @@ function Indicators({ chosen, set, m, small }: { chosen: ChartChoice; set: (p: P
           aria-activedescendant={word && hits[at] ? 'hit-' + hits[at]!.id : undefined}
         />
       </div>
+      {!word && <MySets studies={chosen.studies} put={(studies) => set({ studies })} />}
       {(['price', 'lane'] as const).map((on) => {
         const those = list.filter((s) => s.on === on);
         return (

@@ -14,11 +14,19 @@ use crate::errors::Refusal;
 use crate::transfers::ports::{SecurityLock, assert_security_lock_open};
 
 /// Money set aside for one bill or bank transfer lies in a pot of its own. It left free Spending when it went in.
-const POTS: [&str; 2] = ["bill:", "bank-pay:"];
+pub(crate) const BILL: &str = "bill:";
+/// A bank transfer that goes within a day. It leaves like a payment by card, and only passes through its pot.
+pub(crate) const TRANSFER: &str = "bank-pay:";
+const POTS: [&str; 2] = [BILL, TRANSFER];
 const DAY_MS: i64 = 86_400_000;
 
 /// The purchase that a card's move belongs to, by the name the move carries.
 fn purchase(key: &str) -> Option<&str> {
+    // A hold that ran out comes back as `TEST-card-partner:card.partner.hold:<id>:expired`.
+    let key = key
+        .strip_prefix("TEST-card-partner:")
+        .and_then(|k| k.strip_suffix(":expired"))
+        .unwrap_or(key);
     let (step, rest) = key.strip_prefix("card.partner.")?.split_once(':')?;
     if step == "notice" {
         rest.split(':').next()
@@ -32,10 +40,16 @@ fn came_back(m: &Move) -> Option<&str> {
     if m.from.user_id == CARD_HOLDS_OWNER || m.from.user_id == CARD_NETWORK_OWNER {
         return purchase(&m.key);
     }
-    // `dated-bill:<id>:return` came out of `bill:<id>`.
+    // `dated-bill:<id>:return` came out of the pot of that id.
     m.key
-        .strip_prefix("dated-")
+        .strip_prefix("dated-bill:")
         .and_then(|k| k.strip_suffix(":return"))
+}
+
+/// Which bill or transfer a pot is for. `None`: the account is no pot.
+pub(crate) fn set_aside_for(a: &AccountRef) -> Option<&str> {
+    let space = a.space_id.as_deref()?;
+    POTS.iter().find_map(|p| space.strip_prefix(p))
 }
 
 fn person(a: &AccountRef) -> bool {
@@ -43,15 +57,13 @@ fn person(a: &AccountRef) -> bool {
 }
 
 fn pot(a: &AccountRef) -> bool {
-    a.space_id
-        .as_deref()
-        .is_some_and(|s| POTS.iter().any(|p| s.starts_with(p)))
+    set_aside_for(a).is_some()
 }
 
 /// Which way a move takes a person's money.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Way {
-    /// Out of free Spending, to somebody else.
+    /// Out of free Spending, to somebody else, or into the pot of a transfer that goes within a day.
     Away,
     /// Out of free Spending, into a pot that will go to somebody else.
     SetAside,
@@ -79,7 +91,9 @@ pub(crate) fn way(from: &AccountRef, to: &AccountRef) -> Way {
         }
     } else if to.user_id == from.user_id && !pot(to) {
         Way::Stays
-    } else if to.user_id == from.user_id {
+    } else if to.user_id == from.user_id
+        && to.space_id.as_deref().is_some_and(|s| s.starts_with(BILL))
+    {
         Way::SetAside
     } else {
         Way::Away
@@ -151,9 +165,8 @@ impl State {
                 (None, came_back(m).filter(|_| m.to.user_id == user_id))
             } else {
                 match way(&m.from, &m.to) {
-                    Way::Away => (Some((Way::Away, None)), None),
-                    Way::SetAside => (Some((Way::SetAside, m.to.space_id.as_deref())), None),
-                    Way::Back => (None, m.from.space_id.as_deref()),
+                    way @ (Way::Away | Way::SetAside) => (Some((way, set_aside_for(&m.to))), None),
+                    Way::Back => (None, set_aside_for(&m.from)),
                     Way::Stays if m.to.user_id == CARD_HOLDS_OWNER => {
                         (Some((Way::Away, purchase(&m.key))), None)
                     }
@@ -654,9 +667,80 @@ mod tests {
         )
         .unwrap();
         assert_eq!(room(T), Some(amt("300")));
+        // One that ran out gives its room back too.
+        step("card.partner.hold:three", CardStep::Hold, "100", T).unwrap();
+        assert_eq!(room(T), Some(amt("200")));
+        step(
+            "TEST-card-partner:card.partner.hold:three:expired",
+            CardStep::Release,
+            "100",
+            T,
+        )
+        .unwrap();
+        assert_eq!(room(T), Some(amt("300")));
         // There is no midnight: it is free again a day after it left, and not a moment sooner.
         assert_eq!(room(Instant(T.0 + DAY - 1)), Some(amt("300")));
         assert_eq!(room(Instant(T.0 + DAY)), Some(amt("1000")));
+    }
+
+    #[test]
+    fn a_transfer_for_now_shares_the_day_with_the_card_and_a_bill_does_not() {
+        let p = with("9000");
+        let at = |pot: &str| AccountRef {
+            space_id: Some(pot.to_owned()),
+            ..main()
+        };
+        let go = |key: &str, from, to, amount: &str| {
+            p.lock()
+                .move_out(&ask(key, from, to, amount), Allowance::Daily, T)
+                .map(|_| ())
+        };
+        let room = || p.lock().day_left("ada", "USDC", T).unwrap();
+        go("dated-bill:rent:reserve", main(), at("bill:rent"), "2000").unwrap();
+        assert_eq!(room(), Some(amt("1000")));
+        go("dated-bill:now:reserve", main(), at("bank-pay:now"), "600").unwrap();
+        assert_eq!(room(), Some(amt("400")));
+        let hold = |amount: &str| {
+            p.card_step(
+                &MemoryIdentity::default(),
+                &format!("card.partner.hold:{amount}"),
+                CardStep::Hold,
+                "ada",
+                "USDC",
+                amt(amount),
+                T,
+            )
+        };
+        assert_eq!(code(hold("400.01")), OVER_THE_DAY);
+        hold("400").unwrap();
+        assert_eq!(
+            code(go(
+                "dated-bill:more:reserve",
+                main(),
+                at("bank-pay:more"),
+                "0.01"
+            )),
+            OVER_THE_DAY
+        );
+        // It counted when it went into its pot, and not again when it leaves that. What the bank sends back gives the room back.
+        go(
+            "dated-bill:now:pay",
+            at("bank-pay:now"),
+            payouts_account("USDC"),
+            "600",
+        )
+        .unwrap();
+        assert_eq!(room(), Some(Amount::ZERO));
+        go(
+            "dated-bill:now:return",
+            payouts_account("USDC"),
+            main(),
+            "600",
+        )
+        .unwrap();
+        assert_eq!(room(), Some(amt("600")));
+        go("dated-bill:rent:cancel", at("bill:rent"), main(), "2000").unwrap();
+        assert_eq!(room(), Some(amt("600")));
     }
 
     #[test]
