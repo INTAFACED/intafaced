@@ -7,6 +7,8 @@ import { FEW, type TradeResults } from './trade-results.ts';
 export const counted = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
 export const factorSaid = (r: { readonly profitFactor: Dec | null; readonly won: number }): string =>
   r.profitFactor === null ? (r.won ? 'No losses' : '–') : money(r.profitFactor);
+/** "+0.42R": what a trade made against what its first stop could have lost. */
+export const riskSaid = (r: Dec | null): string => (r === null ? '–' : `${money(r, { plus: true })}R`);
 const fewSaid = (count: number): string | null =>
   count && count < FEW ? `${counted(count, 'trade')}: fewer than ${FEW} say little about the next one` : null;
 
