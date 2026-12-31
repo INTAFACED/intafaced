@@ -1,6 +1,4 @@
-await page.getByRole('button', { name: 'Yes, test this' }).click();
-for (let i=0;i<50;i++){ await page.waitForTimeout(6000); const s=await page.locator('body').innerText(); if(/would have|Trade it|by itself|couldn’t/i.test(s)) break; }
+for (let i=0;i<50;i++){ await page.waitForTimeout(6000); const s=await page.locator('body').innerText(); if(!/Fetching the past prices|This is what is being tested/.test(s)) break; }
 await t.snap('tested');
 const s = await page.locator('body').innerText();
-const i = s.search(/would have/i);
-return s.slice(0,3500) + '\n...\n' + s.slice(-2000);
+return s.slice(0,5000);
