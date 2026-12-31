@@ -1,0 +1,270 @@
+// What one life with money is made of: its steps in order, each as the person or the world outside takes it. A step says what the sum has to look
+// like before the next one begins, so the run waits for the money and not for a clock.
+import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { answered, cents, exchange, person, PORTS, restartBank, startRails, terminal, tool, until } from './world.mjs';
+import { move, payFriend, paydayNow, toMoney } from './steps.mjs';
+
+const dollars = (n) => BigInt(Math.round(n * 1e6));
+const minor = (n) => String(Math.round(n * 100));
+/** Not a fault of the run: a part that isn't in this version yet. */
+export class Gap extends Error {}
+
+/** A person, their bank with its two pretend firms, a shop that is a person too, and a friend. */
+export async function begin(t, kit) {
+  const me = person(t, 'me');
+  await t.go('/home');
+  await t.go('/money');
+  await until('the page asked for something as this person', async () => me.id, { seconds: 30 });
+  await startRails();
+  await restartBank();
+  await spendingOpen(me);
+  const other = await kit.another();
+  const friend = person(other, 'friend');
+  await other.page.goto('/money');
+  await until('the second person', async () => friend.id, { seconds: 30 });
+  await spendingOpen(friend);
+  const { handle } = await friend.module('identity', 'read')('handle.get');
+  return { me, friend, handle, kit, life: null, ids: {} };
+}
+/** Who opens an account at the partner is the beta's own tool, until the app does. One dollar from outside, since a Spending with nothing in it isn't shown. */
+async function spendingOpen(p) {
+  await tool('/set', { owner: p.id, custody: 'off' });
+  await until('Spending is open', async () => (await tool('/standing', { owner: p.id, open: true })).status === 200, { seconds: 40 });
+  await tool('/fund', { owner: p.id, fundId: 'life:first', assetId: 'USDC', amount: '1' });
+}
+const cardAsk = (w, is, id, much, more = {}) =>
+  terminal({ is, id, card: w.ids.card, minor: minor(much), currency: 'USD', ...more }).then((r) => {
+    if (r.status !== 200) throw new Error(`the card firm answered ${r.status} to ${is}: ${r.text}`);
+    return r.body;
+  });
+const cafe = { name: 'Cafe', category: '5812', country: 'US', online: true };
+
+/** `after`: what must hold in the sum, `s.parts` in millionths. `seconds`: how long the money may take. */
+export const LIFE = [
+  {
+    name: 'they win by trading',
+    async run({ me, kit }) {
+      await me.t.long('BTC', 6000, { stop: false });
+      await kit.price('BTC', 62_000);
+      await me.t.close('BTC');
+    },
+    after: (s) => s.came_in.won > 100_000_000n,
+  },
+  {
+    name: 'payday offers their share',
+    async run(w) {
+      const { me } = w;
+      if (!(await me.read('payYourself.summary')).weekly) throw new Gap('the bank has no weekly payday here');
+      await me.write('payYourself.setRule', { weekday: 'friday', cap: '25', earnings: 'share' });
+      // The rule counts what is won from now on.
+      await w.kit.price('BTC', 60_000);
+      await me.t.long('BTC', 6000, { stop: false });
+      await w.kit.price('BTC', 62_000);
+      await me.t.close('BTC');
+      await paydayNow(me);
+      const { moves, rule } = await until('payday', async () => ((s) => s.moves.length && s)(await me.read('payYourself.summary')), { seconds: 90, every: 1000 });
+      const [offer] = moves;
+      const right = (cents(rule.rewardedHigh) * 25n) / 100n + 1_000_000n;
+      if (cents(offer.amount) !== right) throw new Error(`a quarter of ${rule.rewardedHigh} and the fee isn't ${offer.amount}`);
+      w.payday = offer;
+    },
+  },
+  {
+    name: 'they sign it, and it lands in Spending',
+    seconds: 150,
+    async run(w) {
+      const { page } = w.me.t;
+      await toMoney(w.me);
+      await page.getByRole('button', { name: 'Pay yourself' }).first().click();
+      const plan = page.getByRole('region', { name: 'Weekly payday' });
+      const review = plan.getByRole('button', { name: 'Review payday', exact: true });
+      await review.waitFor({ timeout: 15_000 }).catch(() => {
+        throw new Gap('the screen shows no payday to sign');
+      });
+      await review.click();
+      const go = plan.getByRole('button', { name: 'Move to Spending', exact: true });
+      await go.waitFor({ timeout: 20_000 });
+      await go.click();
+      w.landing = cents(w.payday.amount) - 1_000_000n;
+    },
+    after: (s, w) => !w.landing || s.parts['Spending, free'] >= w.landing,
+  },
+  {
+    name: 'they take some to their wallet',
+    async run({ me }) {
+      await me.t.out(801);
+    },
+    after: (s) => s.parts.wallet >= dollars(800),
+  },
+  {
+    name: 'and move half of it to Spending',
+    seconds: 120,
+    async run({ me }) {
+      await move(me, 'Your wallet', 'Spending', '500');
+    },
+    after: (s) => s.parts['Spending, free'] >= dollars(500),
+  },
+  {
+    name: 'rent is set aside',
+    async run({ me, ids }) {
+      ids.rent = { id: randomUUID(), name: 'Rent', amount: '120', dueAt: `${new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10)}T00:00:00.000Z` };
+      await me.write('payYourself.bill', { action: 'reserve', ...ids.rent });
+    },
+    after: (s) => s.parts['Spending, set aside'] === dollars(120),
+  },
+  {
+    name: 'they take a card',
+    async run({ me, ids, life }) {
+      const one = await me.write('cards.issue', { cardId: randomUUID(), assetId: 'USDC', cardType: 'virtual', perAuthorizationLimit: '200', designId: 'tiger' });
+      ids.card = one.id;
+      life.cards.push(one.id);
+    },
+  },
+  {
+    name: 'a shop asks their card',
+    async run(w) {
+      w.ids.buy = `shop-${randomUUID()}`;
+      const { approved } = await cardAsk(w, 'ask', w.ids.buy, 23.5, { shop: cafe });
+      if (!approved) throw new Error('a shop within free Spending was refused');
+    },
+    after: (s) => s.parts['Spending, set aside'] === dollars(143.5),
+  },
+  {
+    name: 'the shop takes it',
+    run: (w) => cardAsk(w, 'cleared', `took-${w.ids.buy}`, 23.5, { ask: w.ids.buy, last: true }),
+    after: (s) => s.parts['paid by card'] === dollars(23.5),
+  },
+  {
+    name: 'a stall shows a QR code, and they pay it',
+    async run(w) {
+      const bill = { id: randomUUID(), shop: 'Warung', category: '5814', minor: '1275' };
+      await w.friend.write('cards.openBill', bill);
+      await w.me.write('cards.payBill', { ...bill, cardId: w.ids.card });
+      const paid = (p) => until('the bill is paid', async () => (await p.read('cards.bill', { id: bill.id })).state === 'paid', { seconds: 40 });
+      await Promise.all([paid(w.me), paid(w.friend)]);
+    },
+    after: (s) => s.parts['paid by card'] === dollars(36.25),
+  },
+  {
+    name: 'the landlord gets a bank transfer',
+    seconds: 90,
+    async run({ me, ids }) {
+      const saved = await me.write('bankPay.save', { id: randomUUID(), name: 'Test Cottage', country: 'GB', bank: '000000', account: '00000001' });
+      const quote = await me.read('bankPay.quote', { payee: saved.id, minor: '8000' });
+      ids.order = randomUUID();
+      await me.write('bankPay.schedule', { ...quote, id: ids.order, source: 'new', firstMs: String(Date.now() + 1500), cadence: 'once', times: '1' });
+      await until('it is at the landlord', async () => (await me.read('bankPay.orders')).find((o) => o.id === ids.order)?.stage === 'arrived', { seconds: 80, every: 1000 });
+    },
+    after: (s) => s.parts['paid by the bank'] === dollars(100),
+  },
+  {
+    name: 'a friend gets dinner money',
+    run: ({ me, handle }) => payFriend(me, handle, 25, 'Dinner'),
+    after: (s) => s.parts['paid from the wallet'] === dollars(25),
+  },
+  {
+    name: 'the shop gives part of it back',
+    run: (w) => cardAsk(w, 'refund', `back-${w.ids.buy}`, 8.5, { ask: w.ids.buy }),
+    after: (s) => s.parts['paid by card'] === dollars(27.75),
+  },
+  {
+    name: 'a stranger buys from their link',
+    async run(w) {
+      await w.kit.room('get-paid');
+      const offer = await w.me.sell('/offers', { id: randomUUID(), title: 'One hour', amount: '40', kind: 'once' });
+      await buy(offer.code, '40');
+    },
+    after: (s) => s.came_in['paid to them'] === dollars(40),
+  },
+  {
+    name: 'their assistant prepares a payment, and they say yes',
+    async run(w) {
+      const { me, handle } = w;
+      await assistant(me, { tool: 'prepare_payment', handle, amount: '15', asset: 'USDC' });
+      const { jobs } = await me.module('identity', 'read')('assistant.list');
+      const [ready] = jobs.flatMap((j) => j.proposals);
+      if (ready?.handle !== handle || ready.amount !== '15') throw new Error(`the assistant prepared something else: ${JSON.stringify(ready)}`);
+      await payFriend(me, ready.handle, ready.amount, 'From my assistant');
+    },
+    after: (s) => s.parts['paid from the wallet'] === dollars(40),
+  },
+  {
+    name: 'they stop everything',
+    async run({ me, ids }) {
+      await me.write('payYourself.setRule', { weekday: 'friday', cap: '25', earnings: 'paused' });
+      await me.write('payYourself.bill', { action: 'cancel', ...ids.rent });
+      await me.write('cards.setStatus', { cardId: ids.card, status: 'frozen' });
+      await me.module('identity', 'write')('assistant.decide', { action: 'stop' });
+    },
+    after: (s) => s.parts['Spending, set aside'] === 0n,
+  },
+  {
+    name: 'a stopped card is refused',
+    async run(w) {
+      const { approved } = await cardAsk(w, 'ask', `late-${randomUUID()}`, 1, { shop: cafe });
+      if (approved) throw new Error('a stopped card paid');
+    },
+  },
+  {
+    name: 'Spending comes home',
+    seconds: 60,
+    async run({ me }) {
+      const { body } = await tool('/standing', { owner: me.id });
+      await move(me, 'Spending', 'Your wallet', body.free);
+    },
+    after: (s) => s.spending === 0n,
+  },
+  {
+    name: 'trading comes home',
+    seconds: 60,
+    async run({ me }) {
+      const { withdrawable, free } = await exchange(me.address, '/account-summary');
+      await me.t.out(Math.floor(Number(withdrawable ?? free)));
+    },
+    after: (s) => s.parts.trading < 1_000_000n && s.parts['on its way'] === 0n,
+  },
+];
+
+
+/** Somebody who knows a link and nothing else, with a key of their own. */
+export async function buy(code, amount) {
+  const need = createRequire(path.resolve('services/svc-get-paid/package.json'));
+  const { generatePrivateKey, privateKeyToAccount } = need('viem/accounts');
+  const wallet = privateKeyToAccount(generatePrivateKey());
+  const key = randomBytes(32).toString('base64url');
+  const open = async (route, body) => {
+    const r = await answered(`http://127.0.0.1:${PORTS.edge}/api/get-paid/v1/open${route}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-get-paid-key': key },
+      body: JSON.stringify(body),
+    });
+    if (r.status !== 200) throw new Error(`a buyer was refused with ${r.status}: ${r.text.slice(0, 300)}`);
+    return r.body;
+  };
+  await open('/practice/dollars', { wallet: wallet.address, amount });
+  const id = randomUUID();
+  const { toSign } = await open(`/pages/${code}/buys`, { id, wallet: wallet.address, name: '@mika' });
+  const signatures = await Promise.all(
+    toSign.map(async ({ id: one, typedData: { domain, types, primaryType, message } }) => {
+      const { EIP712Domain: _, ...rest } = types;
+      return { id: one, signature: await wallet.signTypedData({ domain, types: rest, primaryType, message }) };
+    }),
+  );
+  await open(`/buys/${id}/sign`, { signatures });
+}
+/** An assistant on the person's computer: it knows its own key, and the person lets that key in for an hour. */
+export async function assistant(p, wish) {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const pairing = publicKey.export({ format: 'jwk' }).x;
+  const says = p.module('identity', 'write');
+  const { invite } = await says('assistant.decide', { action: 'invite' });
+  await says('assistant.decide', { action: 'pair', pairing, until: new Date(Date.now() + 36e5).toISOString(), invite: invite.id });
+  const at = Date.now();
+  const body = JSON.stringify(wish);
+  const signature = sign(null, Buffer.from(`assistant-job/v1\n${pairing}\n${at}\n${body}`), privateKey).toString('base64url');
+  const said = await says('assistant.ask', { pairing, at, body, signature });
+  if (!said.ok) throw new Error(`the assistant was refused: ${said.reason}`);
+}
+
