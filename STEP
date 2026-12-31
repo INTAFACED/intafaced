@@ -1,0 +1,6 @@
+globalThis.body=async(p=page)=>(await kit.squash(p.locator('body'))); await t.out(500);
+await page.goto('/uc/account'); await t.settle(); await page.getByRole('button',{name:/^Add a passkey/}).last().click(); await page.getByLabel('Call it').fill('My laptop'); await page.getByRole('button',{name:'Make my passkey',exact:true}).click(); await kit.wait(2500);
+await page.goto('/money'); await t.settle(); await kit.wait(2500); print('OPEN',(await body()).match(/From .{0,90}/g));
+await page.goto('/uc/account'); await t.settle(); await page.getByRole('button',{name:/^Freeze everything/}).first().click(); await kit.wait(1500); await page.getByRole('button',{name:/^Hold to freeze/}).click({delay:1500}); await kit.wait(3500);
+await home().catch(()=>{}); await kit.wait(1000);
+await page.goto('/money'); await t.settle(); await kit.wait(4500); const b=await body(); print('FROZEN', b.slice(60,900)); print('can go left:', b.match(/.{30}can go.{20}/g)); await t.snap('form-frozen');
