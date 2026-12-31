@@ -1,0 +1,4 @@
+await page.getByRole('button', { name: /^Order from your own wallet/ }).first().click(); await page.waitForTimeout(8000);
+let s = await page.locator('body').innerText();
+await t.snap('wallet-order');
+return page.url()+'\n'+s.slice(0,2500)+'\n'+JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0,900);
