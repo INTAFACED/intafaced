@@ -1,7 +1,5 @@
 page.setDefaultTimeout(8000);
 const read = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const back = page.getByRole('button', { name: 'Back', exact: true }); if (await back.count()) { await back.first().click(); await page.waitForTimeout(2500); }
-const n = page.getByRole('button', { name: 'New idea' }); if (await n.count()) { await n.first().click(); await page.waitForTimeout(2500); }
-let y = await read(); print('LIST:', y.slice(y.indexOf('Your ideas')).slice(0,200));
-await page.getByRole('button', { name: /^Buy NEAR/ }).click(); await page.waitForTimeout(6000); await t.snap('l-near-again'); y = await read(); print('NEAR:', y.slice(y.indexOf('Test an idea')).slice(0,600));
-print((await page.getByRole('button').allInnerTexts()).join(';').replace(/\n/g,' ').slice(0,400));
+await page.locator('textarea').first().fill("Buy kPEPE on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%"); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'Read it back to me' }).click(); await page.waitForTimeout(10000);
+await t.snap('l-kpepe'); let y = await read(); print(y.slice(y.indexOf('This is what will be')).slice(0,200), ' || ', (y.match(/[^|]*, day by day \| [^|]*/)||[''])[0]);
