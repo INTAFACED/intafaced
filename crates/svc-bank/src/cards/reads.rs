@@ -343,8 +343,10 @@ impl CardHoldBook {
             (None, Amount::ZERO)
         };
         if account.is_none() && !self.books.contains_key(&book_id(user_id, asset_id)) {
-            // Looking writes nothing down, and money that lies at the partner is never made up from the programme's own figures.
-            if crate::partner::money_held_by(funds.partner, user_id) == "partner" {
+            // Looking writes nothing down, and a book that lasts knows everybody who has money there: nothing is made up beside it.
+            if funds.partner.is_some_and(|p| p.lock().book.lasts())
+                && crate::partner::money_held_by(funds.partner, user_id) == "partner"
+            {
                 return None;
             }
             let available = parse_amount(terms.balance(asset_id)?).ok()?;
@@ -1376,6 +1378,38 @@ mod tests {
                 start().lock().card_available(ADA, "USDC", now),
                 Some(amt("400"))
             );
+        }
+
+        #[test]
+        fn looking_before_the_money_is_back_makes_nothing_up_and_stands_in_nobodys_way() {
+            let terms = terms();
+            let looks = |partner: &TestPartner| {
+                let mut state = partner.lock();
+                let mut sw = state.board.get(ADA);
+                "off".clone_into(&mut sw.custody);
+                state.board.set(ADA, sw);
+                drop(state);
+                let book = Mutex::new(CardHoldBook::default());
+                let holds = TestCardHolds {
+                    book: &book,
+                    terms: &terms,
+                    partner: Some(partner),
+                    lock: &Open,
+                    pay_in: None,
+                    now: Instant(1_700_000_000_000),
+                };
+                let before = figures(&holds);
+                assert!(book.lock().unwrap().books.is_empty());
+                fund(partner, "f-40", "40");
+                assert_eq!(figures(&holds), pair("40", "0"));
+                before
+            };
+            let lasting = TestPartner::new()
+                .unwrap()
+                .with_journal(Box::new(crate::partner::journal::Paper::default()));
+            assert_eq!(looks(&lasting), (None, None));
+            // Beside a book that forgets, the programme's own figures still say what there is.
+            assert_eq!(looks(&TestPartner::new().unwrap()), pair("100", "0"));
         }
 
         #[test]
