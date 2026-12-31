@@ -1,6 +1,3 @@
-globalThis.str=o=>JSON.stringify(o,(k,v)=>typeof v==='bigint'?String(v):v);
-globalThis.sums=async()=>str({spending:(await W.tool('/standing',{owner:me.id})).body,wallet:await W.onChain(me.address).catch(e=>e.message),friend:await W.onChain(w.friend.address).catch(e=>e.message)});
-print('SUMS',await sums());
-print('MONEY',(await look('/money','b6-money')).slice(0,1900)); print('ACTIVITY',(await look('/activity','b7-activity')).slice(0,1500));
-print('PAY',(await look('/my/pay','b8-pay')).slice(0,900)); 
-print('CARD',(await look('/my/card','b9-card')).slice(0,1100));
+print('MACHINE TIME',new Date().toISOString()); const before=await sums();
+await page.goto('/uc/account'); await t.settle(); await page.getByRole('button',{name:/^Freeze everything/}).first().click(); await kit.wait(2500);
+print('FORM',await kit.squash(page.getByRole('dialog').last()).catch(()=>'')); print((await body()).slice(0,3500)); await t.snap('c1-freeze-form'); print(await kit.pressable(page)); print(before===await sums()?'sums same':'SUMS CHANGED '+await sums());
