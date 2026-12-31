@@ -1,4 +1,4 @@
-const R = 'r1';
+const R = 'r2';
 const p = await home('phone');
 await p.go('/money'); await p.page.waitForTimeout(2000);
 await p.page.getByRole('button',{name:'Pay',exact:true}).first().click(); await p.page.waitForTimeout(6000);
