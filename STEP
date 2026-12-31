@@ -1,12 +1,9 @@
-const m = globalThis.m;
-await m.getByRole('button', { name: 'Open Discord' }).click({ force: true });
-await m.waitForTimeout(8000);
-const a = (await m.locator('body').innerText());
-await m.getByRole('button', { name: 'Back', exact: true }).click({ force: true });
-await m.waitForTimeout(5000);
-const b = (await m.locator('body').innerText());
-await page.bringToFront();
-await t.go('/my/get-paid').catch(e=>null);
-await page.waitForTimeout(3000);
-const r = await page.locator('.gr').first().innerText();
-return a.slice(a.indexOf('My trading server\n'), a.indexOf('What happens')) + '\n----BACK\n' + b.slice(b.indexOf('Network fee'), b.indexOf('What happens')) + '\n---SELLER\n' + r.slice(0,1800) + ' ' + page.url();
+await t.snap('gp-full');
+const main = await page.locator('.gr').first().innerText();
+const month = await page.locator('.gr-month').count();
+const bars = await page.locator('.gr-month i').count();
+const lit = await page.locator('.gr-month i:not(.none)').count();
+let hover = null;
+if (month) { const i = page.locator('.gr-month i:not(.none)').first(); await i.hover(); await page.waitForTimeout(500); hover = await page.locator('.gr-month p').innerText(); await t.snap('gp-hover'); }
+const b = await globalThis.m.locator('body').innerText();
+return 'MAIN ' + main.slice(0,700) + '\nmonth ' + month + ' bars ' + bars + ' lit ' + lit + ' hover ' + hover + '\nMEMBER ' + b.slice(b.indexOf('Network fee'), b.indexOf('What happens'));
