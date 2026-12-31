@@ -2,12 +2,16 @@
 import { useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import type { Dec, Plug, Trade } from '../../plug.ts';
 import { largestFirst } from '../../base/all-of-it.ts';
-import { add, isZero, sign } from '../../base/dec.ts';
+import { factorSaid, fewSaid } from '../../base/results-said.ts';
+import { withSetups } from '../../base/trade-notes.ts';
+import { NO_SETUP, tradeResults } from '../../base/trade-results.ts';
+import { useNoted } from '../../base/use-note.ts';
+import { add, isZero } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
 import type { Day } from '../../plug/money.ts';
 import { booked, feeNotice, groupedCents, knownSubtotal, madeIn, missingFees, partsIn, withRest } from '../columns/cents.ts';
 import { AsksTrading, useAsksTrading } from '../columns/asks-trading.tsx';
-import { Face, Sign, cash, day, everyTrade, tone, useKnown, usePlug, useSize } from '../columns/kit.tsx';
+import { Face, Sign, cash, day, everyTrade, pct, tone, useKnown, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { Few, said } from './activity-days.tsx';
@@ -248,7 +252,9 @@ export function Lead({
         : partsIn(sums),
     busy = days.filter((d) => Number(d.booked)).length,
     ended = useMemo(() => [...trades.values()].flat(), [trades]),
-    won = ended.filter((t) => sign(t.result) > 0).length,
+    results = useMemo(() => tradeResults(ended), [ended]),
+    { won } = results,
+    few = left.length ? null : fewSaid(ended.length),
     // figures of the last visit say so once, by the time in the headline's name, and not each by itself
     label = left.length ? ' counted' : '',
     parts = !!sums && closedParts(sums),
@@ -298,17 +304,27 @@ export function Lead({
         )}
         {fact(
           'Won',
-          ended.length ? `${won} of ${ended.length}${label}` : '–',
+          ended.length ? `${label ? '' : `${pct(results.winRate, 0, false)}, `}${won} of ${ended.length}${label}` : '–',
           ended.length && !label ? (
             <i className="a-split">
               <i style={{ width: `${(won / ended.length) * 100}%` }} />
             </i>
           ) : undefined,
         )}
+        {ended.length ? (
+          <>
+            {fact('Average win', <Each of={results.averageWin} />)}
+            {fact('Average loss', <Each of={results.averageLoss} />)}
+            {fact('Average trade', <Each of={results.average} />)}
+            {fact('Profit factor', factorSaid(results))}
+          </>
+        ) : null}
+        {few ? <p className="a-fewer">{few}</p> : null}
       </div>
     </Pane>
   );
 }
+const Each = ({ of }: { of: Dec | null }): JSX.Element => <span className={tone(of)}>{of === null ? '–' : cash(of, true)}</span>;
 
 /** Trades that ended in these weeks and that no figure of a single trade can hold, because the exchange no longer lists all of them. */
 export type LeftOut = readonly { market: string; at: number }[];
@@ -320,7 +336,7 @@ function coinsOf(plug: Plug, left: LeftOut): string {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
 }
 
-type By = 'coin' | 'end' | 'side';
+type By = 'coin' | 'end' | 'side' | 'setup';
 interface Group {
   key: string;
   name: string;
@@ -332,12 +348,16 @@ interface Group {
 export function Sources({ trades, days, left }: { trades: readonly Trade[]; days: readonly Day[]; left: LeftOut }): JSX.Element {
   const plug = usePlug(),
     { look, put, lamp } = useRoom(),
-    [by, turn] = useState<By>('coin'),
-    [pin, hold] = useState<string | null>(null);
+    [turned, turn] = useState<By>('coin'),
+    [pin, hold] = useState<string | null>(null),
+    noted = useNoted(plug),
+    named = !!noted?.setups.length,
+    by = turned === 'setup' && !named ? 'coin' : turned,
+    setups = useMemo(() => new Map(noted ? withSetups(trades, noted).map((t) => [t.id, t.setup ?? NO_SETUP]) : []), [trades, noted]);
   const groups = useMemo<Group[]>(() => {
     const m = new Map<string, Trade[]>();
     for (const t of trades) {
-      const k = by === 'coin' ? t.market : by === 'end' ? t.ended : t.side;
+      const k = by === 'coin' ? t.market : by === 'end' ? t.ended : by === 'side' ? t.side : (setups.get(t.id) ?? NO_SETUP);
       m.set(k, [...(m.get(k) ?? []), t]);
     }
     // coins that were sold in these weeks, with the fees of buying and selling them, so that nothing large is missing from the list
@@ -349,31 +369,35 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
       name:
         by === 'coin'
           ? baseOf(plug, key)
-          : by === 'end'
-            ? { target: 'Target reached', stop: 'Stopped', 'by hand': 'Ended by hand', liquidation: 'Liquidated', unknown: 'Not known' }[
-                key
-              ]!
-            : key === 'long'
-              ? 'Long'
-              : 'Short',
+          : by === 'setup'
+            ? key
+            : by === 'end'
+              ? { target: 'Target reached', stop: 'Stopped', 'by hand': 'Ended by hand', liquidation: 'Liquidated', unknown: 'Not known' }[
+                  key
+                ]!
+              : key === 'long'
+                ? 'Long'
+                : 'Short',
       face:
         by === 'coin' ? (
           <Face of={baseOf(plug, key)} share={key.includes(':')} />
         ) : (
           <Sign
             of={
-              by === 'end'
-                ? { target: 'check', stop: 'shut', 'by hand': 'person', liquidation: 'warn', unknown: 'line' }[key]!
-                : key === 'long'
-                  ? 'chart'
-                  : 'out'
+              by === 'setup'
+                ? 'chart'
+                : by === 'end'
+                  ? { target: 'check', stop: 'shut', 'by hand': 'person', liquidation: 'warn', unknown: 'line' }[key]!
+                  : key === 'long'
+                    ? 'chart'
+                    : 'out'
             }
           />
         ),
     }));
     // the list goes on below the edge: what cost most stands as high as what brought most
     return largestFirst(all, (g) => g.sum);
-  }, [trades, days, by, plug]);
+  }, [trades, days, by, plug, setups]);
   // what is still open and some fees belong to no line, and the headline counts them. Coins that were sold have a line only by coin
   const { lines, rest } = useMemo(() => {
     const sums = groups.map((g) => g.sum),
@@ -408,11 +432,7 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
       <header className="title">
         <h2>Made by</h2>
         <Lens<By>
-          of={[
-            ['coin', 'Coin'],
-            ['side', 'Side'],
-            ['end', 'Ending'],
-          ]}
+          of={[['coin', 'Coin'], ['side', 'Side'], ['end', 'Ending'], ...(named ? ([['setup', 'Setup']] as const) : [])]}
           on={by}
           set={(v) => {
             turn(v);
