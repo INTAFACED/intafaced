@@ -16,9 +16,6 @@ const tryIt = async (name, open) => {
 };
 const hit = (n, o={}) => page.locator('.summit').getByRole('button',{name:n, ...o}).first().click({timeout:4000});
 page.setDefaultTimeout(5000);
-await hit('Buy / Long').catch(()=>{});
-await tryIt('hover', async () => { await page.locator('.summit button.dangerAction',{hasText:/^Close$/}).first().click(); await page.locator('.summit button.primary.danger').hover(); });
-print(await t.long('BTC', 500, {limit: 40000}).catch(e=>String(e).slice(0,200)));
-print(page.url());
-await tryIt('open-orders', () => page.locator('.summit button',{hasText:/^Open orders/}).first().click());
-print(await page.evaluate(()=>[...document.querySelectorAll('.summit .rows button, .summit table button, .summit .ledger button')].map(b=>b.className+'|'+(b.getAttribute('aria-label')||b.textContent).slice(0,40)).join(' ; ')));
+await tryIt('real', async () => { await hit('Account details'); await hit('What my real trades made and lost'); });
+await tryIt('oneclick', async () => { await hit('Search',{exact:true}); await page.keyboard.type('one click trading'); await page.waitForTimeout(700); print(await page.evaluate(()=>[...document.querySelectorAll('.summit [role=option]')].slice(0,6).map(x=>x.textContent.slice(0,60)).join(' ; '))); await page.keyboard.press('Enter'); });
+await tryIt('swap', async () => { await page.locator('.summit .marketLink').first().click(); });
