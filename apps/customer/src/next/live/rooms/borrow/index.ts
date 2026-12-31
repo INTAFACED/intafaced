@@ -21,6 +21,7 @@ const no = (refused: string, words: string): Refused => ({ refused, words });
 export const AWAY = 'This can’t be read right now. We keep trying.';
 const NOTHING = 'Nothing changed.';
 const UNSURE = no('next.loan_unsure', 'The exchange hasn’t said yet whether that worked. We keep asking, and nothing is done twice.');
+const CHANGED = no('next.loan_changed', `Your loan changed after you opened this. Look at it again, then press. ${NOTHING}`);
 const DIFFERS = no('next.not_what_was_asked', 'Your wallet was handed something else than you read here. Nothing was signed.');
 
 export function createBorrow(
@@ -95,7 +96,8 @@ export function createBorrow(
     return settle(owner, open, no(('code' in result && result.code) || 'next.refused', said(result.message, NOTHING)));
   }
 
-  async function does(make: (key: string, loan: Loan['value']) => Asked | Refused): Promise<Refused | null> {
+  /** `changes`: of the loan that stood there when they pressed. */
+  async function does(changes: number, make: (key: string, loan: Loan['value']) => Asked | Refused): Promise<Refused | null> {
     const [user, owner, who] = [userId.read(), address.read(), whose()];
     if (user === null) return no('next.signed_out', 'Sign in first.');
     if (owner === null) return no('next.no_wallet', 'Open your wallet first: it signs.');
@@ -110,6 +112,8 @@ export function createBorrow(
       // Asked anew right before it is signed, so that it is about what is there now.
       const loan = await ask(owner);
       if (!loan.ok) return no('next.loan_unread', AWAY);
+      // Another tab or another device was quicker. The exchange says no to that too, so it holds between here and there as well.
+      if (loan.data.value.changes !== changes) return CHANGED;
       const intent = make(`loan:${crypto.randomUUID()}`, loan.data.value);
       if ('refused' in intent) return intent;
       const open: Open = { does: intent.kind, amount: intent.amount, key: intent.moveKey };
@@ -145,12 +149,13 @@ export function createBorrow(
         if (owner === null) return { missing: 'unread', why: 'Open your wallet to see it.' };
         const [one, mayLeave] = [get(loanOf(owner)), get(deps.mayLeave)];
         if (!one.data) return one.failure ? { missing: 'unread', why: AWAY } : LOADING;
-        const { asset, owed, charged, yearly, most, least, coins, sells } = one.data.value;
+        const { asset, owed, charged, changes, yearly, most, least, coins, sells } = one.data.value;
         return {
           value: {
             asset,
             owed,
             cost: charged,
+            changes,
             yearly,
             most,
             least,
@@ -183,15 +188,22 @@ export function createBorrow(
         return () => stops.forEach((stop) => stop());
       },
     },
-    borrow: ({ amount, coin, most }) =>
-      does((moveKey, loan) => ({ kind: 'borrow', asset: loan.asset, amount, behind: { asset: coin, most }, moveKey })),
-    repay: (what) =>
-      does((moveKey, loan) => {
+    borrow: ({ amount, coin, behind, changes }) =>
+      does(changes, (moveKey, loan) => ({
+        kind: 'borrow',
+        asset: loan.asset,
+        amount,
+        behind: { asset: coin, amount: behind },
+        moveKey,
+        changes,
+      })),
+    repay: ({ amount: wanted, changes }) =>
+      does(changes, (moveKey, loan) => {
         const owed = dec(loan.owed) ?? ZERO;
         if (owed === ZERO) return no('next.loan_none', 'You owe nothing here any more.');
         // An hour may be over until it is signed. The exchange never takes more than is owed.
-        const amount = what === 'all' ? str(toMicro(add(owed, add(times(owed, dec('0.001')!), dec('0.01')!)))) : what.amount;
-        return { kind: 'repay', asset: loan.asset, amount, moveKey };
+        const amount = wanted === 'all' ? str(toMicro(add(owed, add(times(owed, dec('0.001')!), dec('0.01')!)))) : wanted;
+        return { kind: 'repay', asset: loan.asset, amount, moveKey, changes };
       }),
   };
 }

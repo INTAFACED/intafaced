@@ -359,6 +359,19 @@ export function purseOf(open: readonly Kept[], seen: Seen, day: DayLeft): Purse 
   };
 }
 
+/**
+ * Which of these payment numbers need nothing kept free any more. `gone`: whether the token had taken a number by the block that the balance is of. One that
+ * is promised is in `promised` from now on, unless it only goes on a later day.
+ */
+export const settledOf = (
+  numbers: readonly string[],
+  { gone, kept, now }: { readonly gone: (number: string) => boolean; readonly kept: readonly Kept[] } & Pick<Seen, 'now'>,
+): string[] =>
+  numbers.filter(
+    (number) =>
+      gone(number) || kept.some((one) => one.terms.nonce === number && (released(one) || one.end === 'final' || counts(one.terms, now))),
+  );
+
 /** `back`: everything that gives back something of it. */
 export function receiptOf(one: Kept, back: readonly Kept[], time: bigint): Receipt {
   const { room, wallet, amount, to, nonce, validFrom, diesAt, what, state, why, fact, takenAt } = promiseOf(one, time);

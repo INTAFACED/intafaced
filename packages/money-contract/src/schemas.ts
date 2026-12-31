@@ -159,6 +159,11 @@ export const purseSchema = z.object({
   later: z.array(z.object({ from: secondSchema, amount: sumSchema, what: whatSchema })),
   /** What the limit of 24 hours lets go now, whatever the wallet has. Known also where the network isn't. */
   day: dayLeftSchema,
+  /**
+   * Of the payment numbers that were asked about: those that need nothing kept free any more. Each has left or can't leave any more, or it is in `promised`.
+   * Left out: none was asked about, or nobody can say right now.
+   */
+  settled: z.array(nonceSchema).optional(),
 });
 export type Purse = z.infer<typeof purseSchema>;
 

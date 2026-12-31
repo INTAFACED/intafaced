@@ -8,6 +8,7 @@ import {
   forSchema,
   keySchema,
   leavesSchema,
+  nonceSchema,
   openSchema,
   payAmountSchema,
   promiseSchema,
@@ -163,10 +164,13 @@ export const MONEY_PURSE = defineProcedure({
   name: 'money.purse.read',
   path: '/s2s/v1/purse',
   refusals: { ...CALL, ...OWNER },
-  input: z.object({ userId: userSchema, wallet: walletSchema }).strict(),
+  /** `numbers`: of payments that this wallet may be about to make. */
+  input: z.object({ userId: userSchema, wallet: walletSchema, numbers: z.array(nonceSchema).max(100).optional() }).strict(),
   output: purseSchema,
   samples: [
     { verdict: 'accept', input: { userId: NINA, wallet: WALLET } },
+    { verdict: 'accept', input: { userId: NINA, wallet: WALLET, numbers: [`0x${'1f'.repeat(32)}`] } },
+    { verdict: 'refuse', input: { userId: NINA, wallet: WALLET, numbers: ['1'] } },
     { verdict: 'refuse', input: { userId: NINA, wallet: WALLET.toUpperCase() } },
   ],
 });

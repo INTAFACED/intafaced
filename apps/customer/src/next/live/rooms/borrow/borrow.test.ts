@@ -14,6 +14,7 @@ const OWED: VenueLoan = {
   asset: 'USDC',
   owed: '200.123456',
   charged: '0.123456',
+  changes: 1,
   yearly: '0.05',
   most: '0.2',
   least: '20',
@@ -22,12 +23,14 @@ const OWED: VenueLoan = {
 };
 
 /** The text that the practice exchange gives the wallet: its words in order, sums written out. */
-const asks = (intent: VenueIntent, change: { payload?: object; message?: object } = {}) => ({
-  domain: { name: 'INTAFACED Practice' },
-  types: {},
+const FIELDS = ['venue', 'owner', 'subAccount', 'signer', 'signerRole', 'kind', 'payload', 'nonce'];
+const asks = (intent: VenueIntent, change: { payload?: object; message?: object; form?: object } = {}) => ({
+  domain: { name: 'INTAFACED Practice', version: '1', chainId: 421_614 },
+  types: { Action: FIELDS.map((name) => ({ name, type: 'string' })) },
   primaryType: 'Action',
+  ...change.form,
   message: {
-    venue: 'practice',
+    venue: 'intafaced-practice',
     owner: ME,
     subAccount: '',
     signer: ME,
@@ -125,7 +128,7 @@ function world({ change = {}, box = new Map<string, string>() }: { change?: Para
   const done = () => [...book.values()].filter(({ state }) => state === 'accepted').map(({ intent }) => intent);
   return { open, is, box, signed, settled, done };
 }
-const WISH = { amount: '200', coin: 'BTC', most: '0.0171' };
+const WISH = { amount: '200', coin: 'BTC', behind: '0.0171', changes: 1 };
 
 beforeEach(() => vi.stubGlobal('crypto', { ...globalThis.crypto, randomUUID: () => `k${Math.random().toString(36).slice(2)}` }));
 afterEach(() => vi.unstubAllGlobals());
@@ -134,7 +137,14 @@ it('borrows what was read, once, and keeps no note of it afterwards', async () =
   const w = world();
   expect(await w.open().borrow(WISH)).toBeNull();
   expect(w.done()).toEqual([
-    { kind: 'borrow', asset: 'USDC', amount: '200', behind: { asset: 'BTC', most: '0.0171' }, moveKey: expect.stringMatching(/^loan:/) },
+    {
+      kind: 'borrow',
+      asset: 'USDC',
+      amount: '200',
+      behind: { asset: 'BTC', amount: '0.0171' },
+      moveKey: expect.stringMatching(/^loan:/),
+      changes: 1,
+    },
   ]);
   expect(w.box.size).toBe(0);
 });
@@ -153,7 +163,7 @@ it('finds out about a lost answer first, and never borrows the same wish twice',
   const again = w.open();
   expect(again.open.read()).toEqual({ does: 'borrow', amount: '200' });
   expect(await again.borrow(WISH)).toMatchObject({ refused: 'next.loan_unsure' });
-  expect(await again.repay('all')).toMatchObject({ refused: 'next.loan_unsure' });
+  expect(await again.repay({ amount: 'all', changes: 1 })).toMatchObject({ refused: 'next.loan_unsure' });
   expect(w.done()).toHaveLength(2);
   expect(w.signed).toHaveBeenCalledTimes(2);
 
@@ -168,13 +178,21 @@ it('finds out about a lost answer first, and never borrows the same wish twice',
 it('hands the wallet nothing that is something else than was read', async () => {
   for (const change of [
     { payload: { amount: '2000' } },
-    { payload: { behind: { asset: 'BTC', most: '1' } } },
-    { payload: { behind: { asset: 'HYPE', most: '0.0171' } } },
+    { payload: { behind: { asset: 'BTC', amount: '1' } } },
+    { payload: { behind: { asset: 'HYPE', amount: '0.0171' } } },
     { payload: { asset: 'USDT' } },
     { payload: { kind: 'repay' } },
     { payload: { moveKey: 'loan:other' } },
     { payload: { destination: EVE } },
     { payload: { expiresAfter: 'never' } },
+    { payload: { changes: 2 } },
+    { message: { signer: EVE } },
+    { message: { signerRole: 'agent' } },
+    { message: { venue: 'hyperliquid' } },
+    { message: { to: EVE } },
+    { form: { primaryType: 'TransferWithAuthorization' } },
+    { form: { domain: { name: 'USD Coin', version: '2', chainId: 8453, verifyingContract: EVE } } },
+    { form: { types: {} } },
     { message: { owner: EVE } },
     { message: { kind: 'withdraw' } },
     { message: { subAccount: EVE } },
@@ -186,10 +204,22 @@ it('hands the wallet nothing that is something else than was read', async () => 
     expect(w.done()).toEqual([]);
     expect(w.box.size).toBe(0);
   }
-  const back: Asked = { kind: 'repay', asset: 'USDC', amount: '5', moveKey: 'loan:a' };
+  const back: Asked = { kind: 'repay', asset: 'USDC', amount: '5', moveKey: 'loan:a', changes: 1 };
   expect(isAsked(asks(back), back, ME.toUpperCase().replace('0X', '0x'))).toBe(true);
-  expect(isAsked(asks(back, { payload: { behind: { asset: 'BTC', most: '1' } } }), back, ME)).toBe(false);
+  expect(isAsked(asks(back, { payload: { behind: { asset: 'BTC', amount: '1' } } }), back, ME)).toBe(false);
   for (const odd of [null, 'text', {}, { message: null }, { message: [] }]) expect(isAsked(odd, back, ME)).toBe(false);
+});
+
+// Catches: one wish pressed in two tabs or on two devices that becomes two loans, or is paid back twice.
+it('asks for nothing when the loan has changed since the person read it', async () => {
+  const w = world();
+  const [laptop, phone] = [w.open(), w.open()];
+  expect(await laptop.borrow(WISH)).toBeNull();
+  w.is.loan = { ...OWED, owed: '400.123456', changes: 2 };
+  expect(await phone.borrow(WISH)).toMatchObject({ refused: 'next.loan_changed', words: expect.stringContaining('Nothing changed') });
+  expect(await phone.repay({ amount: '100', changes: 1 })).toMatchObject({ refused: 'next.loan_changed' });
+  expect(w.signed).toHaveBeenCalledTimes(1);
+  expect(await phone.repay({ amount: '100', changes: 2 })).toBeNull();
 });
 
 it('says that somebody turned it down, and lets them press again', async () => {
@@ -209,13 +239,13 @@ it('says that somebody turned it down, and lets them press again', async () => {
 // Catches: a crumb of interest that stays owed after "all of it", because an hour ended between reading and signing.
 it('pays all of it back with a little room for the hour that ends meanwhile, in whole millionths', async () => {
   const w = world();
-  expect(await w.open().repay('all')).toBeNull();
+  expect(await w.open().repay({ amount: 'all', changes: 1 })).toBeNull();
   // 200.123456 + a thousandth of it + a cent, cut after six places
   expect(w.done()).toMatchObject([{ kind: 'repay', amount: '200.333579' }]);
-  expect(await w.open().repay({ amount: '50' })).toBeNull();
+  expect(await w.open().repay({ amount: '50', changes: 1 })).toBeNull();
   expect(w.done()[1]).toMatchObject({ kind: 'repay', amount: '50' });
   w.is.loan = { ...OWED, owed: '0' };
-  expect(await w.open().repay('all')).toMatchObject({ refused: 'next.loan_none' });
+  expect(await w.open().repay({ amount: 'all', changes: 1 })).toMatchObject({ refused: 'next.loan_none' });
 });
 
 // Catches: a browser that keeps nothing, where a lost answer would be forgotten and the wish made twice.

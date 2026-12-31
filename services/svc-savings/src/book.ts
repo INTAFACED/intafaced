@@ -66,6 +66,11 @@ export async function count(app: App): Promise<void> {
         await tx`INSERT INTO losses (block, log, pool, units, at)
           VALUES (${one.block}, ${one.log}, ${one.pool}, ${one.units.toString()}, ${timeOf(one.block)})`;
     }
+    // Whoever waits for something of it has it from now on, and has it no more once its block is taken back.
+    await tx`UPDATE fills f SET came_at = now() FROM moves m JOIN runs r ON r.run = m.run AND r.wallet = m.wallet AND r.way = m.way
+      WHERE f.move_id = m.id AND f.came_at IS NULL AND r.block >= ${anew ? 0n : from}`;
+    await tx`UPDATE fills f SET came_at = NULL FROM moves m WHERE f.move_id = m.id AND f.came_at > now() - interval '1 day'
+      AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.run = m.run AND r.wallet = m.wallet AND r.way = m.way)`;
     const { newest, final } = head;
     const row = {
       final_block: final.number,

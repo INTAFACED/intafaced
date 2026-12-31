@@ -406,13 +406,23 @@ describe('can I walk away', () => {
     const safe = long([stop(95)]);
     const market = (size: string, capSize: string | null) =>
       [{ symbol: 'BTC-PERP', openInterest: { known: true, value: { size, capSize } } }] as const;
-    const on = (practice: boolean, markets: Parameters<typeof untold>[1]) => walkOf(ownOf(safe, untold(practice, markets)));
+    const on = (practice: boolean, markets: Parameters<typeof untold>[1], owed: string | null = '0') =>
+      walkOf(ownOf(safe, untold(practice, markets, owed)));
     expect(on(true, market('9.9', '10')).is).toBe('go');
     expect(on(true, market('9.9', null)).is).toBe('go');
     expect(on(true, [{ symbol: 'BTC-PERP', openInterest: { known: false } }]).is).toBe('go');
     expect(on(true, market('10', '10'))).toMatchObject({ is: 'cant tell', line: expect.stringContaining('BTC is full') });
     for (const unread of [null, [{ symbol: 'BTC-PERP' }]]) expect(on(true, unread).is).toBe('cant tell');
     expect(on(false, market('1', '10')).is).toBe('cant tell');
+    // Catches: "You can go" beside a loan whose coins can be sold overnight.
+    expect(on(true, market('9.9', '10'), '6000')).toMatchObject({
+      is: 'cant tell',
+      line: expect.stringContaining('a loan on this account'),
+    });
+    expect(on(true, market('9.9', '10'), null)).toMatchObject({
+      is: 'cant tell',
+      line: expect.stringContaining('whether there is a loan'),
+    });
   });
 
   // Catches: a person on practice money who holds a stock with a stop and is never told that they can go.
@@ -426,7 +436,7 @@ describe('can I walk away', () => {
     const all = ownOf(x);
     const own = { ...all, markets: all.markets.map((one) => ({ ...one, marginAccount: { known: false } as const })) };
     const open = [{ symbol: `${id}-PERP`, openInterest: { known: true, value: { size: '1', capSize: null } } }] as const;
-    expect(walkOf({ ...own, ...untold(true, open) }).is).toBe('go');
+    expect(walkOf({ ...own, ...untold(true, open, '0') }).is).toBe('go');
     expect(walkOf(own)).toMatchObject({ is: 'cant tell', line: expect.stringContaining('isn’t a market I know') });
   });
 

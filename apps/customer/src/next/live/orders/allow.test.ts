@@ -439,6 +439,68 @@ describe('in a frozen account', () => {
     expect(await tab.send(seen)).toMatchObject({ result: 'accepted' });
     expect([x.held('BTC-PERP'), x.resting()]).toEqual(['0', []]);
   });
+  // Catches: "Closed all positions" while an order that opens one again still waits for the wallet, and stays.
+  it('says that everything is closed only once nothing is left that could open a trade', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { x } = stand(async () => true);
+    const acting = x.slowly(() => vi.advanceTimersByTimeAsync(1_000));
+    const tab = x.tab({ tradingFirst: () => true, closesByWallet: async () => true, acting });
+    waits(x);
+    const seen = await tab.review({ do: 'close all' });
+    if ('refused' in seen) throw new Error(seen.words);
+    x.faults.set('BTC-PERP', 'cancels');
+    const said = await tab.send(seen).finally(() => vi.useRealTimers());
+    expect([x.held('BTC-PERP'), x.resting()]).toMatchObject(['0', [{ side: 'buy' }]]);
+    expect(said).toMatchObject({ result: 'accepted', parts: expect.arrayContaining([expect.objectContaining({ state: 'refused' })]) });
+  });
+  // Catches: "Your account is frozen" for somebody whose account is open, because the answer about it didn't come.
+  it('where nobody can say whether it is frozen it closes too, never says that it is, and asks for the key for the rest', async () => {
+    const { x } = stand(async () => true);
+    const tab = x.tab({
+      offer: (what) => ({ words: what, start: async () => {} }),
+      tradingFirst: () => true,
+      closesByWallet: async () => true,
+      frozenNow: async () => false,
+      acting: x.unread,
+    });
+    const stop = stops(x);
+    for (const draft of [
+      { ...half, kind: 'limit', price: '52000' },
+      { ...half, stopTo: '49000' },
+      { do: 'cancel', orders: [stop.venueClientOrderId!] },
+    ] as Draft[])
+      expect(await tab.review(draft)).toMatchObject({ refused: 'trade.venue_session_needed', next: { words: 'trading' } });
+    for (const draft of [half, { do: 'close all' } as Draft]) {
+      const seen = await tab.review(draft);
+      if ('refused' in seen) throw new Error(seen.words);
+      expect(seen.words).toContain('Your wallet signs this close itself, and the dollars stay in your trading account.');
+      expect(seen.words).not.toContain('frozen');
+      expect(await tab.send(seen)).toMatchObject({ result: 'accepted' });
+    }
+    expect(x.held('BTC-PERP')).toBe('0');
+  });
+  // Catches: "Allow trading in this tab first" after an order was taken back, where the review just said that no new stop can be set.
+  it('sets no new stop for the part that filled, and says so before', async () => {
+    const x = exchange();
+    const before = x.tab();
+    const size = { in: 'base', amount: '0.4' } as const;
+    const [price, stop, target] = ['49000', '48000', '52000'];
+    const open = await before.review({ do: 'open', market: 'BTC-PERP', side: 'long', size, kind: 'limit', price, stop, target });
+    if ('refused' in open) throw new Error(open.words);
+    await before.send(open);
+    const id = x.resting().find((one) => !one.trigger)!.venueClientOrderId!;
+    x.fill(id, '0.2');
+    const tab = tabOf(x);
+    const seen = await tab.review({ do: 'cancel', orders: [id] });
+    if ('refused' in seen) throw new Error(seen.words);
+    expect(seen.words).toContain('no new one can be set for the part that filled');
+    expect(seen.words).not.toContain('put back');
+    const placed = x.took.length;
+    const said = await tab.send(seen);
+    expect(said).toMatchObject({ result: 'accepted' });
+    expect(JSON.stringify(said)).not.toContain('Allow trading');
+    expect([x.took.length, x.held('BTC-PERP')]).toEqual([placed, '0.2']);
+  });
   // Catches: "Allow trading", which a frozen account refuses, offered for something it can't do.
   it('offers no permission that can’t be given', async () => {
     const { x } = stand(async () => true);

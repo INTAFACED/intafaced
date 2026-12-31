@@ -71,7 +71,8 @@ export function Rule({ idea }: { idea: TestIdea }): JSX.Element {
 }
 /** What the coin cost on the days that are open. The closed ones show nothing, so that nobody looks at them by accident. */
 function Price({ coin, step, from, until }: { coin: string; step: Step; from: number; until: number }): JSX.Element | null {
-  const live = usePlug().candles(coin, step),
+  // An idea names the coin, and prices go by the market that a run trades.
+  const live = usePlug().candles(`${coin}-PERP`, step),
     all = useKnown(live),
     asked = useRef(0),
     start = all?.[0]?.t ?? null;
