@@ -1,3 +1,0 @@
-const txt=async(p,sel='body')=>(await p.locator(sel).innerText()).replace(/\s+/g,' ');
-const b=page.getByRole('button',{name:/Freeze/});print(await b.count(),await b.allInnerTexts());await b.first().click();await page.waitForTimeout(4000);
-const s=await txt(page);const i=s.search(/loan|borrow/i);print(i<0?s.slice(-1500):s.slice(Math.max(0,i-500),i+500));print(await t.snap('freeze'));
