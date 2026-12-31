@@ -1,0 +1,7 @@
+await t.go('/money');
+await t.snap('money-before');
+print('BEFORE because:', await page.locator('.because').count());
+print((await page.locator('body').innerText()).slice(0,1500));
+print(await t.long('BTC', 3000, { stop: false, leverage: 10 }));
+const eth = await t.long('ETH', 2000, { limit: 1000, stop: false, leverage: 5 }).catch(e => String(e).slice(0,400));
+print(eth);
