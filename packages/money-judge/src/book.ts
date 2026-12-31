@@ -59,6 +59,8 @@ export const unitsOf = (amount: string): bigint => parseUnits(amount, 6);
  * The judge's own book. It is written from what lies outside of our services only: what people signed, and what the network says about its money. What a
  * service says is held against it, and never written into it.
  */
+/** In seconds. What begins within one counts as promised now: whoever spends that money today can't pay then. */
+export const A_DAY = 86_400n;
 export class Book {
   step = 0;
   /**
@@ -74,6 +76,8 @@ export class Book {
   readonly elsewhere = new Set<Hex>();
   /** When something else is over that a wallet waits for, in the network's seconds. */
   readonly moments: bigint[] = [];
+  /** Money that somebody was given in the middle of the story. */
+  private readonly gifts: { readonly who: Human; readonly units: bigint; readonly at: number }[] = [];
   /** Whoever signed with a link's key, by the link. */
   readonly collectors = new Map<Hex, Set<Address>>();
   private readonly texts = new Set<string>();
@@ -256,7 +260,7 @@ export class Book {
     const now = BigInt(secondOf(block));
     return (
       among
-        .filter((d) => d.who === who && d.yes && d.over === null && d.validAfter < now && d.validBefore > now)
+        .filter((d) => d.who === who && d.yes && d.over === null && d.validAfter < now + A_DAY && d.validBefore > now)
         // Whoever says "as of" an earlier block can know by now that this one never goes any more.
         .filter((d) => !this.isPast(d))
         .filter((d) =>
@@ -277,6 +281,16 @@ export class Book {
       .filter((d) => d.numbers.every((n) => this.usdc.fate(who.address, n, block) === null))
       .reduce((sum, d) => sum + d.units, 0n);
   }
+  /** Money from nowhere. The network of the story has it at every block from then on, those that are long there included. */
+  gives(who: Human, units: bigint): void {
+    this.gifts.push({ who, units, at: Date.now() });
+    this.usdc.give(who.address, units);
+  }
+  /** What somebody has at this block, without what they were given since `from`: whoever was refused then may have been judged without it. */
+  hadAt(who: Human, block: Block, from: number): bigint {
+    const since = this.gifts.filter((gift) => gift.who === who && gift.at >= from).reduce((sum, { units }) => sum + units, 0n);
+    return this.usdc.units(who.address, block) - since;
+  }
   /** The blocks that a service can have looked at since this one was the newest: a node can be some blocks late, and blocks can have been replaced. */
   since(first: Block, { branches = 2 }: { branches?: number } = {}): Block[] {
     const { chain, left } = this.world;
@@ -289,11 +303,11 @@ export class Book {
    * of them.
    */
   taken(who: Human, first: Block, { what, deals }: { what: string; deals: readonly Deal[] }): void {
-    // Nobody asks yet whether it is there for something that can't leave before a later day.
-    const soon = BigInt(secondOf(this.world.newest)) + 60n;
+    // Nobody asks yet whether it is there for something that can't leave within a day.
+    const soon = BigInt(secondOf(this.world.newest)) + A_DAY;
     if (deals.every((d) => d.validAfter > soon)) return;
     // One whose time began meanwhile was agreed to whatever the wallet had.
-    const among = this.deals.filter((d) => d.validAfter < BigInt(secondOf(first)));
+    const among = this.deals.filter((d) => d.validAfter < BigInt(secondOf(first)) + A_DAY);
     const all = this.since(first).map((block) => ({ owes: this.owes(who, block, among), has: this.usdc.units(who.address, block) }));
     const last = all[0];
     this.must(

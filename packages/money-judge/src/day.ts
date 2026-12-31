@@ -146,7 +146,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
         book.say(`${from.key} pays ${to.key} ${usd(units)} from another app`);
       },
     },
-    { weight: 2, does: async () => usdc.give(who().address, BigInt(dice.whole(1, 50_000_000))) },
+    { weight: 2, does: async () => book.gives(who(), BigInt(dice.whole(1, 50_000_000))) },
     {
       weight: 3,
       does: async () => {
@@ -184,7 +184,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
 
   let failure: unknown = null;
   try {
-    for (const h of all) usdc.give(h.address, BigInt(dice.whole(5_000_000, 120_000_000)));
+    for (const h of all) book.gives(h, BigInt(dice.whole(5_000_000, 120_000_000)));
     await world.blocks(16);
     await Promise.all(stations.map((s) => s.start()));
     book.live?.('the service runs');
@@ -224,7 +224,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
     for (const s of stations) await starts(s);
     await everyPart((part) => part.front.arrive());
     const late = new Set(book.deals.filter((d) => d.validBefore <= BigInt(world.seconds) + 60n));
-    for (const h of all) usdc.give(h.address, 1_000_000_000_000n);
+    for (const h of all) book.gives(h, 1_000_000_000_000n);
     await settles(book, { parts, rounds });
     book.look();
     // They had the money by then, and nobody stopped it. `late`: its time was over before that.

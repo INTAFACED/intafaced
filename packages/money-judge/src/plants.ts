@@ -228,6 +228,20 @@ const WALLET_PROMISES: readonly Plant[] = [
     from: 'validFrom === null || toSeconds(validFrom) <= time + SOON',
     by: 'validFrom === null',
   },
+  {
+    name: 'only what begins within a minute counts as promised',
+    in: 'money-contract',
+    file: 'rules.js',
+    from: 'const SOON = 86_400n;',
+    by: 'const SOON = 60n;',
+  },
+  {
+    name: 'a day ahead is not looked at',
+    in: 'money-contract',
+    file: 'rules.js',
+    from: 'usedAround(all, at) > day',
+    by: 'usedBy(all, at) > day',
+  },
   { name: 'a no is forgotten', file: 'promises.js', from: 'await tx `INSERT INTO refused ${tx(rows)} ON CONFLICT DO NOTHING`;', by: '' },
   { name: 'anybody who knows a key can read it', file: 'promises.js', from: ' AND user_id = ${userId} AND wallet = ${wallet}`', by: '`' },
   {
