@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { TestDatabase } from '@intafaced/db';
 import { compare, formatAmount, parseAmount as a, sub, ZERO } from '@intafaced/ledger-client/money';
 import { partial } from '@intafaced/service-kit/testing';
+import type { VenueIntent } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { DayCounter, startOfUtcDay } from '../../venue/daily-loss.js';
 import { changed, VenueDailyLossLimits } from '../../venue/daily-loss-limit.js';
@@ -37,10 +38,11 @@ describe('one daily limit for everything a person trades, by hand and by itself'
     if (dollars === 0) return;
     await w.agree();
     const had = await dayOf(w, subAccount);
-    await w.press(w.byHand('buy', '0.05'), subAccount);
+    const press = (intent: VenueIntent) => (subAccount === null ? w.press(intent) : w.atTheExchange(intent, subAccount));
+    await press(w.byHand('buy', '0.05'));
     // What it costs to go in and out at one price is about $3.80.
     w.price(Math.round(60_000 - (dollars - 3.8) / 0.05));
-    await w.press(w.byHand('sell', '0.05', { reduceOnly: true }), subAccount);
+    await press(w.byHand('sell', '0.05', { reduceOnly: true }));
     w.price(60_000);
     const lost = sub(had, await dayOf(w, subAccount));
     expect(Math.abs(Number(formatAmount(lost)) - dollars)).toBeLessThan(0.5 + dollars / 1000);
