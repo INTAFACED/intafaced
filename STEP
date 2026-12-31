@@ -1,4 +1,7 @@
-t = await home(); page = t.page;
-await t.go('/money'); await page.waitForTimeout(6000);
-print((await page.locator('main').innerText().catch(()=>page.locator('body').innerText())).slice(0,3000));
-await t.snap('money');
+await t.go('/'); await page.waitForTimeout(3000);
+await page.getByText('In the last 24 hours').first().click(); await page.waitForTimeout(2000);
+print((await page.locator('body').innerText()).slice(0,1500));
+await t.snap('day-before');
+await page.goto('https://app.local-test.invalid/coin/ETH'); await page.waitForTimeout(5000);
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).join(' | ').slice(0,700));
+await t.snap('eth');
