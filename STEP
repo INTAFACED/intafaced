@@ -1,13 +1,4 @@
-const m = kit.phone().filter((x) => x.kind === 'notify.channel.verify').at(-1);
-const code = m.body.match(/\b\d{6}\b/)[0];
-const box = page.locator('input[inputmode="numeric"], input[autocomplete="one-time-code"], input[maxlength="6"]').last();
-await box.fill(code);
-const go = page.getByRole('button', { name: /Confirm this device/ });
-if (await go.count()) await go.first().click();
-await page.waitForTimeout(4000);
+await page.goto(new URL('/notifications', page.url()).href);
+await page.waitForTimeout(3500);
 const all = await page.evaluate(() => document.body.innerText);
-const told = all.slice(all.lastIndexOf('What we tell you'));
-const before = kit.phone().length;
-print(await t.long('ETH', 1000).catch((e) => String(e).slice(0, 900)));
-for (let i = 0; i < 40 && kit.phone().length === before; i++) await page.waitForTimeout(500);
-return { told, phone: kit.phone().slice(before) };
+return { url: page.url(), text: all.slice(-1800), fields: await page.evaluate(() => [...document.querySelectorAll('main input,main select,main button,[role=dialog] button,[role=dialog] input')].map((b) => b.tagName[0] + ':' + (b.getAttribute('aria-label') || b.innerText || b.placeholder || '').replace(/\n/g, ' ').slice(0, 60))).then((x) => x.slice(0, 60)) };
