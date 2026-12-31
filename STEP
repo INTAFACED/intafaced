@@ -1,8 +1,10 @@
 const L = t.page;
-let x = await L.locator('body').innerText(); const i = x.indexOf('Members\n'); print(x.slice(i, i+500));
-await L.getByRole('button',{name:'Their link'}).first().scrollIntoViewIfNeeded(); await t.snap('waiting-places');
-await L.getByRole('button',{name:'Their link'}).first().click(); await L.waitForTimeout(3000);
-await t.snap('their-link');
-x = await L.locator('body').innerText(); const k = x.indexOf('Members you have'); print('PLACE', x.slice(Math.max(0,x.indexOf('Get paid')), x.indexOf('Get paid')+1100));
+await t.ctx.grantPermissions(['clipboard-read','clipboard-write']).catch(e=>print('grant',e.message.slice(0,80)));
+const row = L.getByText('@guest_one', {exact:true}).first(); await row.click(); await L.waitForTimeout(2000);
+await t.snap('guest-row');
+let x = await L.locator('body').innerText(); print(x.slice(x.indexOf('Members\n'), x.indexOf('Members\n')+500));
 print('BUTTONS', await L.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).filter(s=>!/\+\$/.test(s)).join(' | ').slice(0,700)));
-print('inputs', JSON.stringify(await L.locator('input:visible').evaluateAll(a=>a.map(e=>[e.getAttribute('aria-label'),e.value]))));
+await L.getByRole('button',{name:/Their link|Copy it by hand|Copied/}).first().click(); await L.waitForTimeout(1500);
+const c = await L.evaluate(()=>navigator.clipboard.readText()).catch(e=>'no:'+e.message.slice(0,80));
+print('clip', c.replace(/^https?:\/\/[^/]+/,'<app>').slice(0,120));
+globalThis.__link = c;
