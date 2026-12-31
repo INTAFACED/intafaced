@@ -1,6 +1,6 @@
-t = await home('phone'); page = t.page;
-await page.goto('https://app.local-test.invalid/trade/futures');
-await page.waitForTimeout(6000);
-await t.snap('phone-trade');
-const btns = await page.locator('button:visible, a:visible').evaluateAll(a => a.map(x => (x.getAttribute('aria-label') || x.innerText || '').replace(/\s+/g,' ').trim()).filter(Boolean));
-print(JSON.stringify(btns.slice(0,60)));
+await page.keyboard.press('Control+k'); await page.waitForTimeout(1500);
+let n = await page.locator('dialog[open] input').count();
+print('search by keys', n);
+if (!n) { await t.go('/markets').catch(async () => page.getByRole('link', {name:'Markets'}).first().click()); await page.waitForTimeout(3000); n = await page.locator('input:visible').count(); print('inputs on markets', n); }
+if (n) { await page.locator('dialog[open] input, input:visible').first().fill('btc leaders charts and notify'); await page.waitForTimeout(1500); print((await page.locator('body').innerText()).slice(0,900)); }
+await t.snap('phone-search');
