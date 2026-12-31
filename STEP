@@ -1,5 +1,11 @@
-await page.getByRole('tab',{name:'Home'}).first().click();
-await page.waitForTimeout(8000);
-await t.snap('home-idea');
-const txt = await page.locator('body').innerText();
-return {text: txt.slice(0,1500), sliders: await page.locator('[role=slider]:visible, input[type=range]:visible').evaluateAll(e=>e.map(x=>[x.getAttribute('aria-label'),x.getAttribute('aria-valuetext'),x.getAttribute('aria-valuemin'),x.getAttribute('aria-valuemax')]))};
+const out={};
+for (const q of ['what if everything falls 10%','what if ETH falls 10%','what needs me']) {
+  await t.ask(q);
+  await page.waitForTimeout(3500);
+  const txt = await page.locator('body').innerText();
+  out[q]=txt.slice(0,700);
+  await t.snap('ask-'+q.replace(/[^a-z0-9]+/gi,'-'));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await page.waitForTimeout(800);
+}
+return out;
