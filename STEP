@@ -1,5 +1,5 @@
 const list = ["breakeven", "close half", "stop loss 49000", "double my position", "how do I close my trade", "take 60% at 60000 and 60% at 65000 on btc", "take half at 60000 and the rest at 65000", "move my buy order to 46000", "move my eth buy order to 1420", "trail my btc stop by 2%"];
-await page.keyboard.press('Escape'); if(!page.url().includes('/trade/')){ await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await t.draws(60);}
+t = await home('phone');
 const out = [];
 for (const s of list) {
   try {
