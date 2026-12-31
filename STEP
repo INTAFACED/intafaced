@@ -1,6 +1,8 @@
-t = await home('laptop'); const page=t.page;
-const held=async()=>{const b=await kit.venueBook(user); return JSON.stringify({o:b.orders.map(o=>({trigger:o.trigger.price,trail:o.trigger.trail})),p:b.positions.map(p=>p.side+p.size)})};
-await page.waitForTimeout(1500);
-const b=page.locator('button',{hasText:/auto-sell/i}).filter({visible:true}); print('buttons', JSON.stringify(await b.allInnerTexts()));
-await b.first().click(); await page.waitForTimeout(1500);
-print('page', (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900)); await t.snap('h-1');
+t = await home('laptop'); const page=t.page; await page.waitForTimeout(1200);
+await page.locator('button',{hasText:/^BTC\s*Long/}).filter({visible:true}).first().click({timeout:6000}); await page.waitForTimeout(1500);
+const btn=page.getByRole('button',{name:/auto-sell/i}).filter({visible:true}); print('btns', JSON.stringify(await btn.allInnerTexts()));
+const mv=page.locator('button',{hasText:/^Move auto-sell/}).filter({visible:true}).first();
+await mv.click({timeout:6000}); await page.waitForTimeout(1500);
+const box=page.getByRole('textbox',{name:/How far below/}); print('form', (await page.locator('.stage, main').first().innerText()).replace(/\s+/g,' ').slice(0,700)); await t.snap('h-form');
+await box.fill('0.9'); await page.waitForTimeout(500); await t.snap('h-form2');
+await page.locator('button',{hasText:/^Review/}).filter({visible:true}).first().click({timeout:6000}); await page.waitForTimeout(2000); await t.snap('h-sure');
