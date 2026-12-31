@@ -1,17 +1,18 @@
-const desk = await open();
-const p = desk.page;
-await p.goto(new URL('/trade/futures?symbol=BTC-PERP', p.url()).href);
-await p.waitForTimeout(3000); await t.ask('Add Scanner'); await desk.snap('asked');
-await p.keyboard.press('Enter');
-const box = p.locator('.scanner').first();
-await box.waitFor({ timeout: 20000 });
-await box.locator('tbody tr').first().waitFor({ timeout: 20000 });
-for (const span of ['1h', '24h', '4h']) {
+const p0 = t.page;
+const from = new Date();
+await kit.clock(new Date(from.getTime() + 9 * 3600e3).toISOString());
+print(`it was ${from.toISOString()}, now ${new Date().toISOString()}`);
+await p0.waitForTimeout(75000);
+await p0.goto(new URL('/trade/futures?symbol=BTC-PERP', p0.url()).href);
+const box = p0.locator('.scanner').first();
+await box.locator('tbody tr').first().waitFor({ timeout: 40000 });
+await p0.waitForTimeout(1500);
+for (const span of ['1h', '24h']) {
   await box.getByRole('button', { name: span, exact: true }).or(box.getByRole('tab', { name: span, exact: true })).or(box.getByRole('radio', { name: span, exact: true })).first().click();
-  await p.waitForTimeout(400);
+  await p0.waitForTimeout(500);
   const head = box.locator('th[data-col="interest"] button');
   print(`${span}: ${(await head.innerText()).trim()} | ${await head.getAttribute('title')}`);
   print(`${span}: ` + (await box.locator('td[data-col="interest"]').allInnerTexts()).slice(0, 8).map((x) => x.replace(/\s+/g, ' ')).join(' ; '));
-  await desk.snap(`scanner-${span}`);
+  await t.snap(`night-${span}`);
 }
-print(await p.evaluate(async () => { const r = await fetch('/api/trade/trpc/facts.openInterest?input=' + encodeURIComponent(JSON.stringify({ hours: [1, 24] }))); const t = await r.text(); return r.status + ' ' + t.length + ' ' + t.slice(0, 400); }));
+print(await p0.evaluate(async () => { const r = await fetch('/api/trade/trpc/facts.openInterest?input=' + encodeURIComponent(JSON.stringify({ hours: [1, 24] }))); const x = await r.json(); return JSON.stringify(x.result?.data?.spans.map((s) => [s.hours, Object.keys(s.markets).length, s.markets['BTC-PERP']]) ?? x).slice(0, 500); }));
