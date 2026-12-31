@@ -358,7 +358,10 @@ const EVERY_ROOM = [
       ONCHAIN_DESK_MAX_OFF_MARKET_BPS: '500',
       // Blank: on the public test network it isn't read from anywhere yet.
       ONCHAIN_DESK_START_BLOCK: '',
+      // Whether somebody froze their account, asked right before anything of theirs goes out.
+      IDENTITY_URL: here(stack.identity),
     },
+    shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
     // Anvil with the real code of CoW, WETH and Circle's USDC, and beside it an order book and a solver that pay what the live book of the
     // practice exchange gives.
     practice: {

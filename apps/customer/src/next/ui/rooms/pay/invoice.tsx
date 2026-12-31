@@ -31,6 +31,9 @@ function Receipt({ order, home }: { order: BankOrder; home: BankHome }) {
     <div className="inv-block" role="status">
       <strong className="inv-who">{recipient?.name ?? 'Recipient details unavailable'}</strong>
       <p>Invoice {order.reference}</p>
+      {recipient ? <p>Account •••• {recipient.tail}</p> : null}
+      {order.leftMs ? <p>Left {dateOf(order.leftMs)}</p> : null}
+      {order.arrivedMs ? <p>Arrived {dateOf(order.arrivedMs)}</p> : null}
       <Sum>{local(order.currency, order.minor)}</Sum>
       <strong>{receiptLine(order)}</strong>
       <p>From Spending · ${fromMinor(order.debit)}</p>
@@ -147,6 +150,13 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
         )
           throw new Error('Check the bank transfer before trying again.');
         tell(result);
+      } catch (error) {
+        if (error instanceof Error && error.name === 'BankRefusal') {
+          save(null);
+          review(null);
+          confirm(false);
+        }
+        throw error;
       } finally {
         await latest.again();
       }

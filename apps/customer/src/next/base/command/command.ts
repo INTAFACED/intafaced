@@ -38,6 +38,9 @@ import {
   val,
 } from './rows.ts';
 import { answered } from './words.ts';
+import { closeBy } from './close-by.ts';
+import { notYet } from './not-yet.ts';
+import { answered as wasAnswered, leftUnanswered, unanswered } from './unanswered.ts';
 import { MOD_WORDS } from '../keys.ts';
 import { borrowedNow } from '../borrowed.ts';
 
@@ -284,6 +287,7 @@ export class Command {
       this.later(() => {
         if (this.warm === warm && !this.s.open) this.cool();
       }, WARM);
+    leftUnanswered();
     const { text, rows, at, review } = this.s;
     const unresolvedSpoken =
       this.alternatives.length > 0 ||
@@ -361,6 +365,35 @@ export class Command {
     if (this.recall >= 0 && text !== this.mine.kept.recent[this.recall]) this.recall = -1;
     this.list(text, null);
   }
+  /**
+   * Nothing answers these words, the screen says: what stands nearest comes in its place, and never an empty list. Only the screen knows, because it answers
+   * some questions itself beside the rows. A press that is already on its way meets rows nobody has seen, so it doesn't count.
+   */
+  near(text: string): void {
+    const s = this.s;
+    if (!s.open || s.step !== 'list' || s.text !== text || s.rows.length || !text.trim() || s.loading) return;
+    const groups = closeBy(this.seen, text),
+      rows = groups.flatMap((g) => g.rows);
+    if (!rows.length) return;
+    // The same rows as a moment ago stay as they stood: where somebody is among them, and what they have seen.
+    const was = this.stoodBy?.text === text ? this.stoodBy : null,
+      same = !!was && was.rows.map((r) => r.id).join() === rows.map((r) => r.id).join();
+    this.show({ groups, rows, at: same ? was.at : 0 });
+    if (!same) for (const r of rows) this.changed.set(r.id, this.now());
+    this.nearTo = text;
+    if (!was) this.lacks(text);
+  }
+  /** The words whose rows are only what stands nearest. Null: the rows answer them. */
+  private nearTo: string | null = null;
+  /** What stood there before the box asked once more whether something answers. */
+  private stoodBy: { text: string; rows: readonly Row[]; at: number } | null = null;
+  private lacks(text: string): void {
+    if (val(this.plug.who.read())?.as === 'person') unanswered(text, this.names());
+  }
+  /** The people this person gave a name: nobody else reads those. */
+  private names(): string[] {
+    return (val(this.plug.money?.people.read()) ?? []).flatMap((p) => (p.name ? [p.name] : []));
+  }
   /** What was heard by on-device speech recognition, with competing N-best transcripts. Never sends or confirms. */
   say(text: string, alternatives: readonly string[] = []): void {
     if (!this.s.open) return;
@@ -401,6 +434,8 @@ export class Command {
   private list(text: string, choose: string | null, requireChoice = false): void {
     let groups: readonly Group[] = [],
       hint: string | null = null;
+    wasAnswered();
+    this.nearTo = null;
     try {
       groups = find(this.seen, text);
     } catch (e) {
@@ -421,6 +456,7 @@ export class Command {
       menu: null,
       hint,
     });
+    if (notYet(text)) this.lacks(text);
   }
   /** Figures that follow a price are kept fresh in their own row. Nothing else moves. */
   private follow(rows: readonly Row[]): void {
@@ -506,7 +542,9 @@ export class Command {
     const { text, groups, rows, at } = this.s,
       now = this.now(),
       names = new Map(rows.map((r) => [r.id, r]));
-    if (!rows.length) {
+    if (!rows.length || this.nearTo === text) {
+      // The answer may be here by now. If it isn't, the screen asks for the nearest again before anything is painted.
+      this.stoodBy = this.nearTo === text ? { text, rows, at } : null;
       this.list(text, null);
       for (const r of this.s.rows) this.changed.set(r.id, now);
       return;

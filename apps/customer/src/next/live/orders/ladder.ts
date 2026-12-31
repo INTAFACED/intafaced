@@ -69,6 +69,7 @@ import {
   type Judged,
 } from './rules';
 import { toStep, up } from './so-far';
+import { stillWords } from './trail';
 import { coinOf, shown, type Refusal } from './words';
 
 export type Ladder = Extract<Draft, { do: 'ladder' }>;
@@ -587,6 +588,7 @@ export function judgeLadder(draft: Ladder, f: Facts): Judged<LadderOrder> {
     judge: (stop) => judgeBand({ ...draft, stop }, f),
     say: (order) => order,
     fills: 'all of these orders fill',
+    follows: false,
   });
 }
 
@@ -615,6 +617,7 @@ function wordsOf(draft: Ladder, { side, rungs, exits }: LadderOrder, made: Previ
     `${side === 'buy' ? 'Buy' : 'Sell'} ${shown(made.size!)} ${coin} with ${rungs.length} orders between ${shown(low)} and ${shown(high)}.`,
     ...(draft.lasts === 'maker only' ? ['Each is post only.'] : []),
     protection,
+    ...(cover?.taken && cover.still ? [stillWords(guard)] : []),
     ...(cover?.why ? [cover.why] : []),
     'They are sent one after another; if one is refused or has no answer, the rest are not sent.',
   ].join(' ');
