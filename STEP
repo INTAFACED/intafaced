@@ -1,6 +1,5 @@
 t = await home('phone'); const p = t.page;
 await t.go('/money'); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:'Withdraw',exact:true}).first().click(); await p.waitForTimeout(3000);
-await p.locator('.sh-body').last().getByRole('button',{name:/Your BTC trade has no auto-sell/}).click(); await p.waitForTimeout(7000);
-await t.snap('p-because-pressed')
-return p.url()+'\n'+(await p.locator('body').innerText()).slice(0,500)
+await p.getByRole('button',{name:'To an address',exact:true}).first().click(); await p.waitForTimeout(3000);
+await t.snap('p-send1')
+return (await p.locator('.sh-body').last().innerText().catch(()=>'no sheet'))+'\n----\n'+JSON.stringify(await kit.pressable(p)).slice(-700)
