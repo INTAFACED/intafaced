@@ -968,6 +968,12 @@ fn pay_now_refuses_the_shortfall_without_leaving_an_instruction_while_a_later_in
             ]),
         )
     };
+    let fast_clock = ask(k.door.now().0 + 500);
+    assert_eq!(fast_clock.code(), "bank.partner_insufficient_funds");
+    assert_eq!(
+        fast_clock.message(),
+        "You have $151.00 free. Nothing was sent."
+    );
     let refused = ask(now);
     assert_eq!(refused.code(), "bank.partner_insufficient_funds");
     assert_eq!(
