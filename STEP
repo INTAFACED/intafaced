@@ -1,3 +1,13 @@
+// phone
 t = await home('phone');
-const pg = t.page || page;
-return { keys: Object.keys(t).slice(0,60), vp: pg.viewportSize(), globalvp: page.viewportSize() };
+const p = {};
+for (const [k, s] of [["open", "could you test buying ethereum each time it's three percent under the day's open and selling at the close of the day with a stop at two percent"], ["rsi", "what if I bought bitcoin every time the RSI on the four hour chart went below 25 and sold when it got back to 50"], ["andor", "buy BTC when RSI is below 30 and volume is above average or price is above the 200 EMA, stop 3%"], ["risk", "Risk 2% per trade, target 2R"], ["bnb", "Buy BNB 3% below yesterday's close, sell at yesterday's close, stop 4%"], ["it", "sell xrp short when it loses the 200 ema on the 1h, stop half a percent above it"]]) {
+  await t.page.goto(new URL("/lab", t.page.url()).href);
+  await t.page.getByRole('textbox', { name: /Your idea/ }).fill(s);
+  await t.page.getByRole('button', { name: 'Read it back to me' }).click();
+  await t.page.waitForTimeout(3500);
+  const main = await t.page.locator('body').innerText();
+  p[k] = main.slice(main.indexOf('Pine code') + 10).split('\nWith what')[0].slice(0, 260);
+  await t.snap('gh-phone-' + k);
+}
+return { vp: t.page.viewportSize(), p };
