@@ -108,7 +108,9 @@ fn refused(partner: &TestPartner, key: &str, e: Refusal) -> Result<String, Refus
 
 // Never process another message on this card until the last plan has a receipt.
 // A partner key already used before an interruption gets exactly the same move.
-fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusal> {
+mod retire;
+pub(crate) use retire::run as retire;
+fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner, issuing: bool) -> Result<(), Refusal> {
     let row = with(d.store(), |c| {
         c.query_opt(
             "SELECT event_id,hold,capture,release,refund,body,purchase,held FROM bank.card_notices
@@ -155,7 +157,11 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusa
             let parsed = service_kit::json::parse(&body).ok();
             let refused_now = match parsed.as_ref().and_then(|v| Event::read(v, &body)) {
                 Some(e)
-                    if e.card == card.id && e.id == id && e.kind == "ask" && e.cents == units =>
+                    if issuing
+                        && e.card == card.id
+                        && e.id == id
+                        && e.kind == "ask"
+                        && e.cents == units =>
                 {
                     decide(d, card, &e, partner)?
                 }
@@ -280,7 +286,7 @@ pub(super) fn receive(d: &Deps<'_>, e: &Event<'_>) -> Answer {
         {
             return Ok(None);
         }
-        finish(d, &card, partner)?;
+        finish(d, &card, partner, true)?;
         if let Some(old) = read(d, e)? {
             return Ok(answer(e, &old));
         }
@@ -298,7 +304,7 @@ pub(super) fn receive(d: &Deps<'_>, e: &Event<'_>) -> Answer {
         if !insert(d, e, p, reason)? {
             return Ok(None);
         }
-        finish(d, &card, partner)?;
+        finish(d, &card, partner, true)?;
         Ok(read(d, e)?.and_then(|r| answer(e, &r)))
     })
 }

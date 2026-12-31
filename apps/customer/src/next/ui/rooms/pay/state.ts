@@ -190,7 +190,13 @@ export function billSays(now: BillNow): { readonly state: string; readonly means
     case 'open':
       return bill.seller && !bill.mine ? { state: 'Your own bill, not paid yet', means: null } : { state: 'Not paid yet', means: null };
     case 'checking':
-      return { state: 'Asking the card', means: 'Usually a few seconds. Don’t pay it another way until this page says what became of it.' };
+      return {
+        state: 'Waiting for the card company',
+        means:
+          bill.mine && bill.heldMinor && bill.heldMinor !== '0'
+            ? cash(fromMinor(bill.heldMinor)) + ' is still set aside in Spending. Don’t pay again.'
+            : 'Don’t pay again until this page says what became of it.',
+      };
     case 'paid':
       return {
         state: 'Paid',
