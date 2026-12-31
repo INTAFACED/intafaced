@@ -528,7 +528,7 @@ export class Story implements Listens {
   }
   /** A bank gives a bill back by itself once its day is long over, and only its list says so. */
   async listsBills(who: Somebody): Promise<void> {
-    if (who.bills.length === 0) return;
+    if (who.bills.length === 0 && who.wires.length === 0) return;
     const said = await this.at.app(who.id, 'payYourself.summary', { reads: true });
     const rows = at(said?.data, 'bills');
     for (const row of Array.isArray(rows) ? rows.filter(isRecord) : []) {
@@ -545,6 +545,8 @@ export class Story implements Listens {
       ? { name, amount, dueAt, pause }
       : null;
   }
+  /** What was held by a freeze and found no money when they wanted it to go. */
+  readonly lacks = new Set<Dated | Wire>();
   /** It still lay there while everything was shut. Now they look at it: it goes at once, or it comes back. */
   async reviews(one: Dated | Wire, action: 'resume' | 'release'): Promise<Answer | null> {
     const { shown, owner } = one;
@@ -557,6 +559,8 @@ export class Story implements Listens {
       ...('payee' in one && action === 'resume' ? { account: one.payee.id } : {}),
     });
     if (action === 'release' && Story.took(said) !== false) one.wantsOff = true;
+    if (action === 'resume' && Story.took(said) !== false) one.resumed = { asked: from, known: said?.status === 200 ? Date.now() : null };
+    if (action === 'resume' && said?.code === 'bank.partner_insufficient_funds') this.lacks.add(one);
     if (action === 'resume' && said?.status === 200 && owner.isShut(from, Date.now()))
       this.wrong('3 shut', `${one.name} went when they looked at it, while the account was shut`, one.id);
     const stage = at(said?.data, 'stage');
@@ -578,6 +582,7 @@ export class Story implements Listens {
     if (before === 'paid' && stage !== 'paid') this.wrong('4 as it is', `${bill.name} was paid and is now ${stage}`, bill.id);
     if (before === 'cancelled' && stage !== 'cancelled')
       this.wrong('4 as it is', `${bill.name} was called off and is now ${stage}`, bill.id);
+    if (stage !== before) this.say(`${bill.name} (${dollars(bill.cents)}) is ${stage}`);
     bill.stage = stage;
     bill.isOff ||= stage === 'cancelled';
     if (stage === 'reserved' || stage === 'paid') bill.wasOut ??= Date.now();

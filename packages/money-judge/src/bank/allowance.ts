@@ -51,7 +51,7 @@ const sure = (took: boolean | null): readonly boolean[] => (took === null ? [tru
 
 /** All that can have left somebody's Spending in the last day, by what happened. Whatever came back didn't leave. `but`: leave this one out. */
 export function leftToday(story: Story, who: Somebody, but?: object): Ways {
-  let ways: Ways = new Set([0n]);
+  let ways = resumedToday(story, who, but);
   for (const one of [...who.spends, ...who.sends, ...who.pays])
     if (one !== but) ways = adds(ways, counted(one.cents, sure(one.took), lately(story, one.asked, one.known)));
   for (const one of who.wires)
@@ -86,9 +86,17 @@ export function askedToday(story: Story, who: Somebody): bigint {
   }
   return sum;
 }
+/** What a freeze had held and they let go counts on the day they said so, also when its money lay aside since before. With bills or with what leaves. */
+function resumedToday(story: Story, who: Somebody, but?: object): Ways {
+  let ways: Ways = new Set([0n]);
+  for (const one of [...who.bills, ...who.wires])
+    if (one !== but && one.resumed && lately(story, one.resumed.asked, one.resumed.known).includes(true))
+      ways = adds(ways, [0n, one.cents]);
+  return ways;
+}
 /** The same of what was set aside for bills. */
 export function setAsideToday(story: Story, who: Somebody, but?: object): Ways {
-  let ways: Ways = new Set([0n]);
+  let ways = resumedToday(story, who, but);
   for (const one of [...who.bills, ...who.wires.filter(({ isNow }) => !isNow)])
     if (one !== but) ways = adds(ways, counted(one.cents, outOf(one), lately(story, one.asked, one.wasOut)));
   return ways;

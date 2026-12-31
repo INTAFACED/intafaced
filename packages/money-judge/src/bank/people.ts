@@ -47,6 +47,8 @@ export interface Wire {
   wasOut: number | null;
   wasGone: number | null;
   wantsOff: boolean;
+  /** When they said that it goes after all, once a freeze had held it. The bank counts it on that day. */
+  resumed?: { readonly asked: number; readonly known: number | null };
   /** Calls for it that are still on their way. */
   flying: number;
   shown?: Shown | null;
@@ -86,6 +88,8 @@ export interface Dated {
   isAsked?: boolean;
   /** They asked to call it off. */
   wantsOff: boolean;
+  /** When they said that it goes after all, once a freeze had held it. The bank counts it on that day. */
+  resumed?: { readonly asked: number; readonly known: number | null };
   readonly asked: number;
   wasOut: number | null;
   wasGone: number | null;
