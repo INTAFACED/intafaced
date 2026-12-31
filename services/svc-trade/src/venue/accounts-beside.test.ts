@@ -630,7 +630,7 @@ describe('while somebody has their account frozen', () => {
   });
 
   // Catches: an order that was resting before the freeze, brought to the market or made riskier by whoever is in there.
-  it('changes nothing that could open a trade or weaken one, and still moves a stop and puts money behind a trade', async () => {
+  it('changes nothing that could open a trade or weaken one, its stop included, and still puts money behind a trade', async () => {
     const w = await frozenWorld();
     const idOf = (key: string) => venueClientOrderId(PRACTICE_VENUE_ID, key);
     const entry = (over: object) => w.order('buy', '0.01', { type: 'limit', timeInForce: 'GTC', price: a('50000'), ...over });
@@ -664,6 +664,7 @@ describe('while somebody has their account frozen', () => {
     await act(margin('add', '20'));
     const HELD: Record<string, () => VenueIntent> = {
       'its trigger': () => moves('test:waits', '60100', '60600'),
+      'its stop': () => moves('test:stop', '56000', '53000'),
       'its price': () => ({
         kind: 'replace_order',
         symbol: 'BTC-PERP',
@@ -698,8 +699,6 @@ describe('while somebody has their account frozen', () => {
 
     for (const off of ['freeze', 'no answer'] as const) {
       w.set(off);
-      const at = off === 'freeze' ? '56000' : '57000';
-      expect(await act(moves('test:stop', at, '53000')), off).toMatchObject({ accepted: true });
       expect(await act(margin('add', '1')), off).toMatchObject({ accepted: true });
     }
     // The freeze lets a smaller size through. This exchange only takes it as a replacement.
@@ -718,14 +717,20 @@ describe('while somebody has their account frozen', () => {
       { kind: 'update_isolated_margin', symbol, direction: 'remove', amount, changeKey },
       { kind: 'market_margin_transfer', symbol, direction: 'out_of_market', asset, amount, moveKey },
       { kind: 'spot_perps_transfer', direction: 'perps_to_spot', asset, amount, moveKey },
+      { kind: 'move_trigger', symbol, venueClientOrderId: '0x1', triggerPrice: amount, price: amount },
+      { kind: 'schedule_cancel', timeoutSec: 60, time: null },
+      { kind: 'schedule_cancel', timeoutSec: 0, time: '2026-12-31T12:00:00.000Z' },
+      { kind: 'create_sub_account', name: 'TEST', subAccountKey: 'test:1' },
+      { kind: 'approve_builder_fee', builder: '0x00000000000000000000000000000000000000b3', maxFeeBps: amount },
     ];
     expect(waits.map(heldInFreeze)).toEqual(waits.map(() => 'terms'));
     const goesOn: readonly VenueIntent[] = [
       { kind: 'update_isolated_margin', symbol, direction: 'add', amount, changeKey },
       { kind: 'market_margin_transfer', symbol, direction: 'into_market', asset, amount, moveKey },
       { kind: 'spot_perps_transfer', direction: 'spot_to_perps', asset, amount, moveKey },
+      { kind: 'schedule_cancel', timeoutSec: 0, time: null },
     ];
-    expect(goesOn.map(heldInFreeze)).toEqual([null, null, null]);
+    expect(goesOn.map(heldInFreeze)).toEqual(goesOn.map(() => null));
   });
 
   // Catches: a freeze that also shuts what makes somebody safer.
