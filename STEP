@@ -1,9 +1,7 @@
-await page.getByRole('button', { name: 'I know that is too little to go by' }).click(); await page.waitForTimeout(1000);
-const boxes = page.locator('input[type=text]:visible:not([inert] *)');
-const vals = ['500','100','100','200'];
-for (let i = 0; i < 4; i++) await boxes.nth(i).fill(vals[i]);
+const know = page.getByRole('button', { name: 'I know that is too little to go by' });
+await know.click(); await page.waitForTimeout(800);
+for (const [name, v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','100'],['Stop after losing in all','200']]) await page.getByRole('textbox', { name }).fill(v);
 await page.waitForTimeout(3000);
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click(); await page.waitForTimeout(40000);
+await page.getByRole('button', { name: 'Let it trade', exact: true }).click(); await page.waitForTimeout(45000);
 await t.snap('idea5');
 print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700));
-print(JSON.stringify((await page.locator('button:visible:not([inert] *)').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).slice(-10)));
