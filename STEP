@@ -12,8 +12,8 @@ const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(
 life.begun=10000000000n; const tr=async(w,f)=>{try{const r=await f();lap('--',w,show(r).slice(0,900));return r}catch(e){lap('--',w,'REFUSED',e.message.slice(0,400))}};
 const {createRequire}=process.getBuiltinModule('module'); const req=createRequire(process.cwd()+'/services/svc-get-paid/package.json'); const {generatePrivateKey,privateKeyToAccount}=req('viem/accounts'); const {randomBytes}=process.getBuiltinModule('crypto');
 const B=globalThis.buyer??={w:privateKeyToAccount(generatePrivateKey()),key:randomBytes(32).toString('base64url')}; const code=offer.code;
-const open=async(path,body)=>{const r=await W.answered('http://127.0.0.1:'+W.PORTS.edge+'/api/get-paid/v1/open'+path,{method:body?'POST':'GET',headers:{'content-type':'application/json','x-buyer-key':B.key},...(body&&{body:JSON.stringify(body)})}); if(r.status!==200) throw new Error(path.replace(/[0-9a-f-]{30,}/,':id')+' '+r.status+': '+r.text.slice(0,300)); return r.body;};
-await tr('page',()=>open('/pages/'+code)); await tr('dollars',()=>open('/practice/dollars',{wallet:B.w.address,amount:'40'}));
+const open=async(path,body)=>{const r=await W.answered('http://127.0.0.1:'+W.PORTS.edge+'/api/get-paid/v1/open'+path,{method:body?'POST':'GET',headers:{'content-type':'application/json','x-get-paid-key':B.key},...(body&&{body:JSON.stringify(body)})}); if(r.status!==200) throw new Error(path.replace(/[0-9a-f-]{30,}/,':id')+' '+r.status+': '+r.text.slice(0,300)); return r.body;};
+await tr('page',()=>open('/pages/'+code)); if(!B.id) await tr('dollars',()=>open('/practice/dollars',{wallet:B.w.address,amount:'40'}));
 const id=B.id??=S.randomUUID(); const b=await tr('buy',()=>open('/pages/'+code+'/buys',{id,wallet:B.w.address,name:'@mika'}));
 if(b){ const signatures=await Promise.all(b.toSign.map(async o=>{const {EIP712Domain:_,...types}=o.typedData.types; return {id:o.id,signature:await B.w.signTypedData({domain:o.typedData.domain,types,primaryType:o.typedData.primaryType,message:o.typedData.message})}}));
 await tr('signed',()=>open('/buys/'+id+'/sign',{signatures})); }
