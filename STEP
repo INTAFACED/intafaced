@@ -1,9 +1,7 @@
-const tt = t; const p = (await open('phone')).page;
-await p.getByRole('button',{name:'At a price'}).or(p.getByRole('radio',{name:'At a price'})).or(p.getByRole('tab',{name:'At a price'})).first().click();
-print(await p.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'),e.labels?.[0]?.innerText,e.inputMode,e.value])));
-const inputs = p.locator('input:visible:not([role=combobox])');
-await inputs.first().fill('25'); await p.waitForTimeout(800);
-await inputs.nth(1).fill('49000'); await p.waitForTimeout(1500);
+const p = (await open('phone')).page;
+await p.getByRole('textbox',{name:'You pay'}).last().fill('25'); await p.getByRole('textbox',{name:/At or below/}).fill('49000'); await p.waitForTimeout(1500);
+const allow = p.getByRole('button',{name:'Allow trading'});
+if (await allow.isVisible().catch(()=>false)) { await allow.click(); await p.waitForTimeout(6000); }
 await p.getByRole('button',{name:/^Review/}).first().click(); await p.waitForTimeout(3000);
-const b = await p.locator('body').innerText(); print(b.slice(b.lastIndexOf('Buy 0.'), b.lastIndexOf('Buy 0.')+900));
+const b = await p.locator('body').innerText(); print(b.slice(-1100));
 await (await open('phone')).snap('second-review');
