@@ -1,15 +1,2 @@
-await page.getByRole('button',{name:'Done'}).first().click();
-await page.waitForTimeout(75000);
-const out={};
-const bar = async () => { const b = await page.locator('body').innerText(); const i=b.indexOf('Positions'); return b.slice(i, b.indexOf('What fits', i)); };
-out.pos = await bar();
-await page.getByText('Open orders',{exact:false}).first().click();
-await page.waitForTimeout(2000);
 await t.snap('desk-after-full-orders');
-out.orders = await bar();
-if (!out.orders.includes('Positions')) out.orders = (await page.locator('body').innerText()).slice(0,3000);
-await page.getByText('History',{exact:true}).first().click();
-await page.waitForTimeout(3000);
-await t.snap('desk-history');
-const b = await page.locator('body').innerText(); const i=b.indexOf('Positions'); out.hist = b.slice(i, i+2500);
-return out;
+const b = await page.locator('body').innerText(); const i=b.indexOf('Open orders'); return {pos: b.slice(i-100, i+1500), spread: (b.match(/Buy spread[\s\S]{0,200}/)||[])[0], head: (b.match(/Position Long[^\n]*/)||[])[0]};
