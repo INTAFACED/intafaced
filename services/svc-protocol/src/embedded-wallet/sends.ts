@@ -136,12 +136,13 @@ export class PostgresSendStore implements SendStore {
 
   /** `clock_timestamp()` in what runs here is after the wait for the turn. `now()` would be before it. */
   private async inTurn<T>(of: Of, work: (sql: TransactionSql, wallet: string) => Promise<T>): Promise<T> {
-    const done = await this.sql.begin(async (sql) => {
+    const said = await this.sql.begin(async (sql) => {
       const wallet = of.wallet.toLowerCase();
       await sql`SELECT pg_advisory_xact_lock(hashtext(${`protocol.wallet_sends:${wallet}:${of.chainId}`}))`;
-      return { is: await work(sql, wallet) };
+      const is = await work(sql, wallet);
+      return () => is;
     });
-    return done.is as T;
+    return said();
   }
 
   async open({ id, chainId, nonce, call, ...of }: Press) {
