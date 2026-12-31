@@ -19,11 +19,10 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='6f9028cf'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 if(globalThis.me) globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-const P=await import(process.cwd()+'/'+D+'/parts.mjs'); globalThis.w??=await P.begin(t,kit); globalThis.me=w.me; globalThis.life=await Q.start(me); const p=t.page; const pane=()=>S.text(p.getByRole('region',{name:'Move, send, add',exact:true}));
-await me.t.out(301); lap('300 in the wallet');
-await S.toMoney(me); const r=p.getByRole('region',{name:'Move, send, add',exact:true});
-await p.getByRole('button',{name:'Pay somebody',exact:true}).click(); const to=r.getByRole('textbox',{name:'To',exact:true}); await to.fill('@'+w.handle); await to.press('Enter'); await kit.wait(1200);
-const f=r.locator('.pay-found button').first(); if(await f.isVisible().catch(()=>false)) await f.click();
-lap('ways',await r.getByRole('button').allInnerTexts(), await r.getByRole('radio').allInnerTexts());
-await r.getByText('Every week',{exact:true}).click(); await kit.wait(500); lap('form',await pane());
-await t.snap('weekly');
+const p=t.page; const r=p.getByRole('region',{name:'Move, send, add',exact:true}); const pane=()=>S.text(r);
+// 4 times 70 a week from 300: the first goes now, three stay promised.
+const much=r.locator('input[inputmode=decimal]').first(); await much.fill('70'); await kit.wait(600); lap('form',await pane());
+await r.locator('button.m-go').first().click(); const hold=p.getByRole('button',{name:/^Hold to/}).last(); await hold.waitFor({timeout:15000}); await W.until('ready',async()=>(await hold.getAttribute('aria-disabled'))!=='true',{seconds:20}); lap('review',await pane()); await hold.click({delay:1300}); await kit.wait(9000); lap('after',await pane());
+await add('sum'); const body=await S.text(p.locator('body')); await S.toMoney(me); await kit.wait(3000); const b=await S.text(p.locator('body')); lap('wallet says', b.slice(b.indexOf('Everything you have'),b.indexOf('Coins you can own')), '...', b.slice(b.indexOf('Move People'),b.indexOf('Pay yourself')));
+const {chooseWay}=await import(process.cwd()+'/apps/customer/tests/real-app/next-hl-money.mjs'); await chooseWay(p,'Your wallet','Spending'); await kit.wait(1500); lap('to Spending', await pane());
+await t.snap('promised');
