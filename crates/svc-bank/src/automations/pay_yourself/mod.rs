@@ -451,6 +451,10 @@ pub fn record(d: &Deps<'_>, user_id: &str, input: &RecordInput<'_>) -> Result<Mo
             ),
         )
     };
+    // The browser asks us to look. It is never evidence of a completed transfer.
+    // Finish the network read before taking a lock on a proposal.
+    let confirmed = weekly::completed(d, user_id, input.move_key)
+        .is_some_and(|r| r.owner == owner && r.nonce == input.nonce && r.amount == input.amount);
     let now = d.now();
     in_tx(d.store(), |tx| {
         let prior = tx
@@ -465,28 +469,33 @@ pub fn record(d: &Deps<'_>, user_id: &str, input: &RecordInput<'_>) -> Result<Mo
         if let Some(prior) = prior.first() {
             let m = move_of(prior)?;
             if m.user_id != user_id
-                || m.amount != input.amount
+                || !confirmed
+                || input.amount > m.amount
                 || m.owner.as_ref().is_some_and(|expected| expected != &owner)
             {
                 return Err(conflict());
             }
             if m.status == "sent" {
-                if m.owner.as_deref() != Some(owner.as_str())
+                if m.amount != input.amount
+                    || m.owner.as_deref() != Some(owner.as_str())
                     || m.venue_nonce.as_deref() != Some(input.nonce)
                 {
                     return Err(conflict());
                 }
                 return Ok(m);
             }
+            if m.status != "prepared" || m.asset_id != PAY_IN_ASSET || m.source != "rule" {
+                return Err(conflict());
+            }
             let rows = tx
                 .query(
                     &format!(
-                        "UPDATE bank.pay_yourself_moves SET status = 'sent', owner = $2, venue_nonce = $3, sent_at = {} \
+                        "UPDATE bank.pay_yourself_moves SET status = 'sent', owner = $2, venue_nonce = $3, amount=$5::text::numeric, sent_at = {} \
                          WHERE id = $1::text::uuid RETURNING {}",
                         at("$4"),
                         move_cols()
                     ),
-                    &[&m.id, &owner, &input.nonce, &now.0],
+                    &[&m.id, &owner, &input.nonce, &now.0,&format_amount(input.amount)],
                 )
                 .map_err(|e| pg(&e))?;
             return rows
@@ -499,6 +508,9 @@ pub fn record(d: &Deps<'_>, user_id: &str, input: &RecordInput<'_>) -> Result<Mo
                 "bank.pay_yourself_move_not_found",
                 "No prepared move is held under that key.",
             ));
+        }
+        if !confirmed {
+            return Err(conflict());
         }
         let id = service_kit::approvals::random_uuid().map_err(Refusal::Other)?;
         let rows = tx
@@ -714,6 +726,13 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     Some(match ctx.call.path {
         "payYourself.bill" => bills::save(d, ctx),
         "payYourself.summary" => summary(d, user),
+        "payYourself.record" | "payYourself.setRule"
+            if !ctx.principal.is_some_and(|p| {
+                p.kid.is_none() && p.sub_account.is_none() && !p.sid.is_empty()
+            }) =>
+        {
+            Err(unset())
+        }
         "payYourself.record" => amount_of(text(input, "amount")).and_then(|amount| {
             record(
                 d,

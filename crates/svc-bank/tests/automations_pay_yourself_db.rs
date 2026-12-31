@@ -614,6 +614,7 @@ fn a_signed_move_is_recorded_once_by_its_key_and_other_facts_under_the_key_are_a
     let b = bank(&db, true);
     set_now("2026-11-18T09:00:00Z");
     let key = "pay-yourself:manual:ada-1";
+    settled(&b, key, "17", "250.5");
     let first = record(
         &b,
         ADA,
@@ -699,6 +700,7 @@ fn a_due_rule_prepares_one_move_for_the_weeks_profit_less_what_was_paid_up_to_it
         panic!("id")
     };
     set_now("2026-11-18T10:00:00Z");
+    settled(&b, "pay-yourself:manual:w1", "1", "30");
     assert_eq!(
         record(&b, ADA, "pay-yourself:manual:w1", OWNER, "1", "30").code(),
         "ok"
@@ -771,6 +773,7 @@ fn a_due_rule_prepares_one_move_for_the_weeks_profit_less_what_was_paid_up_to_it
         json::parse(r#"{"prepared":0,"nothing":0,"unread":0}"#).unwrap()
     );
     set_now("2026-11-20T08:00:00Z");
+    settled(&b, &key, "2", "100");
     assert_eq!(
         record(&b, ADA, &key, OWNER, "2", "99").code(),
         "bank.pay_yourself_conflict"
@@ -857,6 +860,7 @@ fn net_rule_remembers_its_high_across_a_loss_recovery_and_restart() {
     let first = moves(&db, ADA);
     assert_eq!(first.len(), 1);
     assert_eq!(first[0].3, "51.00");
+    settled(&b, &first[0].0, "1", "51");
     assert_eq!(
         record(&b, ADA, &first[0].0, OTHER_OWNER, "1", "51").code(),
         "bank.pay_yourself_conflict"
@@ -898,6 +902,7 @@ fn the_weekly_high_is_shared_even_when_different_wallets_win_each_week() {
     let first = moves(&db, ADA);
     assert_eq!(first.len(), 1);
     assert_eq!(first[0].3, "51.00");
+    settled(&b, &first[0].0, "1", "51");
     record(&b, ADA, &first[0].0, OWNER, "1", "51").ok();
     due("2026-12-04T00:00:01Z", "200", "-100", "300");
     assert_eq!(moves(&db, ADA).len(), 1);
@@ -905,6 +910,7 @@ fn the_weekly_high_is_shared_even_when_different_wallets_win_each_week() {
     let second = moves(&db, ADA);
     assert_eq!(second.len(), 2);
     assert_eq!(second[1].3, "11.00");
+    settled(&b, &second[1].0, "2", "11");
     assert_eq!(
         record(&b, ADA, &second[1].0, OTHER_OWNER, "2", "11").code(),
         "bank.pay_yourself_conflict"
@@ -922,6 +928,7 @@ fn changing_to_net_excludes_manual_payments_from_before_the_new_rule() {
     set_now("2026-11-13T00:01:00Z");
     assert_eq!(run_due(&b, Some("svc-bank"), r#"{"limit":10}"#).0, 200);
     set_now("2026-11-16T10:00:00Z");
+    settled(&b, "pay-yourself:manual:older", "1", "50");
     record(&b, ADA, "pay-yourself:manual:older", OWNER, "1", "50").ok();
     set_now("2026-11-18T10:00:00Z");
     call(
