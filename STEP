@@ -1,5 +1,13 @@
-await page.goto('/uc/account'); await t.settle(); await kit.wait(2500); print('BEFORE',await brief());
-await page.getByRole('button',{name:'Take it back',exact:true}).first().click(); await kit.wait(1500); print('ASKED',((await body()).match(/You decide.{0,420}/)??[])[0]); await t.snap('i6-take-back'); print((await kit.pressable(page)).match(/button "(Pay|Confirm|Back|Take|Hold)[^"]*"/g));
-const go=page.getByRole('button',{name:/^(Pay \$|Pay it|Confirm|Yes|Pay now|Hold to pay)/}).last(); print('press',await go.innerText()); await go.click({delay:1300}); await kit.wait(2500); print('SAID',((await body()).match(/You decide.{0,300}/)??[(await body()).slice(60,360)])[0]); 
-for(let i=0;i<3;i++){await kit.wait(7000); print(await brief());}
-print('MONEY',((await look('/money','i7-money',3000)).match(/What moved lately.{0,700}/)??[])[0]);
+t = await home('phone'); const { page } = t; page.setDefaultTimeout(12000);
+await page.goto(new URL('/coin/ETH', page.url()).href);
+await page.getByRole('button', { name: 'Short', exact: true }).last().tap();
+const sheet = page.getByRole('dialog', { name: /^Short / }).last();
+await sheet.getByRole('button', { name: /Details$/ }).tap();
+await sheet.getByRole('checkbox', { name: 'Spread over time' }).tap();
+await sheet.getByRole('textbox', { name: 'Worth' }).fill('2000');
+await t.snap('short');
+await sheet.getByRole('button', { name: 'Review', exact: true }).tap();
+const hold = page.getByRole('button', { name: /^Hold to/ }).last(); await hold.waitFor(); await t.snap('review');
+await hold.click({ delay: 1300 });
+await page.waitForTimeout(5000);
+for (const to of ['/coin/ETH', '/home']) { await page.goto(new URL(to, page.url()).href); await page.locator('.spreadRows').first().waitFor(); print(to + ' ' + await page.evaluate(() => { const r = document.querySelector('.spreadLine'), s = r.querySelector('strong').getBoundingClientRect(), b = [...r.querySelectorAll('button')].map((x) => x.textContent + ' ' + getComputedStyle(x).borderTopWidth + ' ' + x.getBoundingClientRect().height); return `row text starts ${s.left} of ${innerWidth}; ${b.join(', ')}`; })); await t.snap('row' + to.replaceAll('/', '-')); }
