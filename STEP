@@ -1,14 +1,8 @@
-t.scrub=t.publicText;
-const br=t,p=br.page;
-await br.go('/money');await p.waitForTimeout(3900);await br.snap('40-money');
-const openSheet=p.locator('.pd-start:visible').first();await openSheet.scrollIntoViewIfNeeded();await openSheet.click({timeout:11000});
-const sheet=p.locator('.pd-sheet:visible').first();await sheet.waitFor({timeout:10000});await p.waitForTimeout(6200);await br.snap('41-mine');
-const field=sheet.getByLabel('Monthly cost in dollars').first(),sample=sheet.getByText('Try an example',{exact:true}).first();
-const offered=await sample.isVisible();print('RESULT sample offered',offered, 'weekly',await sheet.locator('.pd-plan').count(),'own',t.scrub(await sheet.innerText()).slice(0,460));
-if(!await field.isVisible()&&offered){await sample.click();await p.waitForTimeout(1400)}
-if(await field.isVisible()){
- await field.fill('800');await field.blur();await p.waitForTimeout(1100);
- const verdict=sheet.locator('.pd-verdict:visible').first();await verdict.waitFor({timeout:10200});print('RESULT estimate',t.scrub(await verdict.innerText()).slice(0,470),'cost',await field.inputValue());
- await br.snap('42-rent');const evidence=sheet.getByText('Compare paydays and see weekly trades',{exact:true}).first();
- if(await evidence.isVisible()){await evidence.click();await p.waitForTimeout(700);await evidence.scrollIntoViewIfNeeded();await br.snap('43-evidence')}
-}
+const plan=page.locator('.pd-plan:visible').first();
+const old=await t.w.me.read('payYourself.summary');
+if(old.bills.length||old.rule.cap!=='950')throw Error('Check existing setup');
+await page.getByText('Set up this bill and Friday',{exact:true}).first().click();await page.waitForTimeout(1300);await t.snap('44-draft');
+const answers=await plan.locator('input:visible').evaluateAll(xs=>xs.map(x=>[x.labels?.[0]?.innerText?.slice(0,35),x.value]));
+print('RESULT draft',answers);await plan.getByLabel('Bill in dollars').first().scrollIntoViewIfNeeded();await t.snap('45-bill');
+const now=await t.w.me.read('payYourself.summary');
+print('RESULT before any approval',now.rule.earnings,now.rule.cap,now.bills.length);
