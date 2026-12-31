@@ -1,3 +1,0 @@
-const n = kit.phone().length; await page.goto('about:blank').catch(() => {});
-await kit.price('ETH', 3130); for (let i = 0; i < 60 && kit.phone().length === n; i++) await page.waitForTimeout(2000); await page.waitForTimeout(4000);
-print('stop: ' + (await kit.bookLine(await kit.venueBook(user))) + ' · ' + JSON.stringify(kit.phone().slice(n).map((x) => [x.kind, x.title, x.body.replace(/^TEST.*?sent\. /, '')])));
