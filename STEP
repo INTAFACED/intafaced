@@ -1,5 +1,8 @@
 globalThis.P = print;
 {
-globalThis.card = async (q) => { const b = q.locator('dialog[open]').getByRole('button',{name:'I have its passkey here'}); if (await b.count()) { await b.click(); await q.waitForTimeout(3500); return true; } return false; };
-globalThis.fs = async (t, n=900) => (await t.page.locator('.k-set, .k-friend, [role=dialog]').last().innerText()).slice(0,n).replace(/\n+/g,' / ');
+globalThis.O = await person('owner');
+print('created', created, 'wallet', O.madeWallet(), 'provider wallets', byName.size, asked, signs);
+const p = O.page; await p.waitForTimeout(4000); await p.goto(U+'/uc/account'); await p.waitForTimeout(6000);
+print((await p.locator('body').innerText()).slice(0,900).replace(/\n+/g,' / ')); print(await btns(p));
+await O.snap('account2');
 }
