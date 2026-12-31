@@ -24,6 +24,27 @@ function meant(text: string) {
 const told = (offers: readonly Offer[]): string => offers.flatMap((o) => o.changed).join(' ');
 
 describe('a sentence that is not understood gets ideas near it', () => {
+  // #20998: beside the "no" stood another rule on candles of an hour, and nobody learned that their own works on days.
+  it.each([
+    ['SOL 1h buy when volume is higher than yesterday, stop 3%', '1h', 'SOL 1d buy when volume is higher than yesterday, stop 3%'],
+    [
+      "BTC 1h buy when it closes in the bottom 10% of the day's range, sell after 3 days, stop 3%",
+      '1h',
+      "BTC 1d buy when it closes in the bottom 10% of the day's range, sell after 3 days, stop 3%",
+    ],
+    ['Buy ETH on the 4 hour chart after a red day, stop 3%', '4 hour', 'Buy ETH on the 1d chart after a red day, stop 3%'],
+  ])('their own idea on candles of one day, where only those can show it: %s', (typed, length, text) => {
+    expect(offersFor(typed)).toEqual([
+      { kind: 'almost', text, changed: [`You wrote “${length}”. Here it looks at the price once a day.`] },
+    ]);
+    expect(read(text).strategy.interval).toBe('1d');
+  });
+  it('offers no days where they would not help, or where the length was chosen beside the words', () => {
+    const helpless = 'SOL 1h buy when volume is higher than yesterday and mars is in retrograde, stop 3%';
+    const chosen = { from: 'words', text: 'SOL buy when volume is higher than yesterday, stop 3%', settings: { interval: '1h' } } as const;
+    for (const no of [helpless, chosen]) expect(told(offersFor(no))).not.toContain('once a day');
+  });
+
   // #20713: ME, PEOPLE and NEAR are markets too, and small talk with such a word in it was never left out.
   it.each([
     ['Buy SOL when the RSI is below 30 and it feels right to me, stop 4%', 'SOL', 'Left out “it feels right to me”'],

@@ -16,7 +16,7 @@ import { readPine } from './pine.js';
 import { CoinNames, unmarked } from './coins.js';
 import { STOP } from './fixes.js';
 import { offersFor, type Held, type Lacks, type Tried } from './offers.js';
-import { Asked, Doubt, Unclear } from './talk/phrases.js';
+import { Asked, Doubt, NeedsDays, Unclear } from './talk/phrases.js';
 import { asTheyWrote } from './quote.js';
 import { startIn } from './start-money.js';
 import { plainText } from './talk/plain-text.js';
@@ -129,7 +129,10 @@ function heard(
   text: string,
   form: Settings,
   listed: readonly string[],
-): { readonly said: Said } | { readonly why: string; readonly words: string; readonly doubts: boolean; readonly asks: boolean } | null {
+):
+  | { readonly said: Said }
+  | { readonly why: string; readonly words: string; readonly doubts: boolean; readonly asks: boolean; readonly needsDays: boolean }
+  | null {
   if (text.length > MOST_TALK) return null;
   const names = new CoinNames(listed);
   try {
@@ -146,6 +149,7 @@ function heard(
         words,
         doubts: error instanceof Doubt,
         asks: error instanceof Asked || error.guess !== null,
+        needsDays: error instanceof NeedsDays,
       };
     }
     throw error;
@@ -213,7 +217,7 @@ export function draftOrOffers(request: DraftRequest, listed: readonly string[]):
     if (request.from === 'words' && error instanceof Refusal && /^lab\.(not_understood|incomplete|format_invalid)$/.test(error.code)) {
       const start = startIn(request.text, new CoinNames(listed));
       const asked = start === null ? request : { ...request, text: start.rest };
-      const offers = withCoin(asked, listed, error) ?? withStop(asked, listed) ?? offersNear(asked, listed);
+      const offers = withCoin(asked, listed, error) ?? withDays(asked, listed) ?? withStop(asked, listed) ?? offersNear(asked, listed);
       throw new Refusal(error.code, error.detail, {
         ...error.more,
         // What the test begins with was understood, so it stays in whatever is offered.
@@ -244,6 +248,23 @@ function withCoin(request: DraftRequest, listed: readonly string[], refused: Ref
     if (error instanceof Refusal) return null;
     throw error;
   }
+}
+/** A length of candles as people write it: "1h", "15 min", "4 hour", "hourly". */
+const SHORT_CANDLES = /\b(?:(?:1|5|15)[ -]?(?:m|mins?|minutes?)|[14][ -]?(?:h|hrs?|hours?)|hourly)\b/gi;
+/** Where the candles they named are too short for what they say, their own words on candles of one day, if the lab reads those. */
+function withDays(request: DraftRequest, listed: readonly string[]): Offer[] | null {
+  // A length chosen beside the words stays chosen, and would speak against the one in the offer.
+  if (request.settings?.interval !== undefined) return null;
+  for (const { 0: said, index } of request.text.matchAll(SHORT_CANDLES)) {
+    const text = `${request.text.slice(0, index)}1d${request.text.slice(index + said.length)}`;
+    try {
+      if (draftFrom({ ...request, text }, listed).strategy.interval === '1d')
+        return [near(text, `You wrote “${said}”. Here it looks at the price once a day.`)];
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+    }
+  }
+  return null;
 }
 /** Where only the stop is missing or not clear, their own words with one, read again as they stand there. */
 function withStop(request: DraftRequest, listed: readonly string[]): Offer[] | null {
@@ -409,6 +430,8 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
       'why' in talk &&
       // Read to the end, with only one thing in it that can be meant in two ways: that question is nearer than where the other one stopped.
       (talk.asks ||
+        // The other one stopped at the same words and knows less of why: "yesterday" on candles of an hour.
+        (talk.needsDays && got.problems.length > 0) ||
         (talk.doubts && got.problems.length === 0) ||
         (isBlank && !talk.why.includes(UNKNOWN) && !talk.why.startsWith(NO_ENTRY)))
     )
