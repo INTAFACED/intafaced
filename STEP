@@ -2,37 +2,12 @@ const lab = page.locator('main.lab');
 const sq = (s) => s.replace(/\s+/g, ' ').trim();
 await lab.getByRole('button', { name: 'Stop it', exact: true }).click();
 await page.waitForTimeout(12000);
-print('STOPPED', sq(await lab.locator('.lab-answer').first().innerText()));
-await lab.getByRole('button', { name: 'See its test' }).click();
-await page.waitForTimeout(3000);
-const go = lab.getByRole('button', { name: /^Let it trade/ });
-print('buttons', (await lab.getByRole('button').allInnerTexts()).map(sq).join(' | ').slice(0, 700));
-await go.first().click();
-const form = lab.locator('form.alone-start');
-await form.waitFor();
-const f = form.locator('.alone-fields input');
-const vals = ['1100', '500', '100', '300'];
-for (let i = 0; i < 4; i++) await f.nth(i).fill(vals[i]);
-for (let n = 0; n < 4; n++) { const b = form.locator('.alone-asks button[aria-pressed=false]').first(); if (!(await b.count())) break; await b.click(); }
-await page.waitForTimeout(2500);
-const line = async () => sq(await form.locator('.alone-signs li').nth(2).innerText().catch(() => ''));
-print('LINE before', await line());
-await t.snap('06-second-form');
-await f.nth(0).fill('1000'); print('LINE 1000', await line());
-await f.nth(0).fill('900'); print('LINE 900', await line());
-await f.nth(0).fill('1100');
-print('SAID', sq(await form.locator('.alone-fields').innerText()));
-await form.locator('.alone-signs').scrollIntoViewIfNeeded();
-await t.snap('07-second-signs');
-const seen = new Set();
-await form.locator('button[type=submit]').click();
-for (let i = 0; i < 300; i++) {
-  if (!(await form.count())) break;
-  const s = await line(); const on = sq(await form.locator('.alone-signs li.on').innerText({ timeout: 200 }).catch(() => ''));
-  const k = s + ' ## ' + on; if (s && !seen.has(k)) { seen.add(k); print('LINE', k); }
-  await page.waitForTimeout(150);
-}
-await page.waitForTimeout(7000);
-print(sq(await lab.innerText()).slice(0, 300));
-const did = lab.locator('.alone-did').first(); print('DID', sq(await did.innerText()));
-await t.snap('08-second-runs');
+t = await home('phone');
+const p = t.page ?? page;
+await t.go('/lab').catch((e) => print('go', String(e).slice(0, 160)));
+if (!p.url().includes('/lab')) await p.goto(new URL('/lab', p.url()).href);
+await p.waitForTimeout(6000);
+const room = p.locator('main.lab, .ph .lab, .ph').last();
+print(p.url(), sq(await room.innerText()).slice(0, 900));
+print((await p.getByRole('button').allInnerTexts()).map(sq).filter(Boolean).join(' | ').slice(0, 900));
+await t.snap('09-phone-lab');
