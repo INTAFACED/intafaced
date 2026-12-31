@@ -1,12 +1,26 @@
-const a=t.timedA,p=a.page,cdp=await p.context().newCDPSession(p);
-const mark=()=>p.evaluate(()=>{window.states=[document.visibilityState];for(const e of ['freeze','resume','visibilitychange','blur','focus'])document.addEventListener(e,()=>window.states.push([e,document.visibilityState]));window.beats=0;window.clock=setInterval(()=>window.beats++,100);});
-const evidence=async phase=>print('RESULT '+phase,await p.evaluate(()=>{clearInterval(window.clock);return {states:window.states,beats:window.beats}}));
-let w;
-try{w=await cdp.send('Browser.getWindowForTarget');await mark();try{await cdp.send('Browser.setWindowBounds',{windowId:w.windowId,bounds:{windowState:'minimized'}});await new Promise(r=>setTimeout(r,1800));}finally{await cdp.send('Browser.setWindowBounds',{windowId:w.windowId,bounds:{windowState:'normal'}});}await evidence('minimize');}catch{print('RESULT minimize not supported');}
-await mark();
-try{await cdp.send('Page.setWebLifecycleState',{state:'frozen'});await new Promise(r=>setTimeout(r,2000));}
-finally{await cdp.send('Page.setWebLifecycleState',{state:'active'});}
-await evidence('freeze');
-try{await mark();await cdp.send('Emulation.setPageVisibilityOverride',{visibilityState:'hidden'});await new Promise(r=>setTimeout(r,950));await cdp.send('Emulation.setPageVisibilityOverride',{visibilityState:'visible'});await evidence('visibility');}
-catch{print('RESULT visibility not supported');await evidence('end');}
-await cdp.detach();
+const a=t.timedA,b=t.timedB,p=a.page,q=b.page;
+if(!t.teaBegan||t.restBegan)throw Error('Check previous steps first');
+for(const [br,amount] of [[a,'$17.50'],[b,'$6.50']]){
+ await br.go('/my/pay');await br.page.locator('.py-can').filter({hasText:amount}).waitFor({timeout:16000});
+}
+const field=p.getByLabel('Who or what you pay').first();await field.fill('pay '+t.whoB+' 1.25 for bread');await field.press('Enter');
+const review=p.getByRole('button',{name:'Review',exact:true}).last();
+await review.click({timeout:12500});const pane=p.locator('.pay-sure:visible').last();
+const hold=pane.getByRole('button',{name:'Hold to pay',exact:true});await hold.waitFor({timeout:11500});await p.waitForTimeout(600);await a.snap('28-review-before-sleep');
+const terms=await pane.innerText();if(!terms.includes(t.whoB)||!terms.includes('$1.25')||!terms.includes('$16.25')||!await hold.isEnabled())throw Error('Terms');
+const status=p.locator('.pay-item .pay-state:visible').first();
+t.restBegan=Date.now();
+await Promise.all([hold.click({delay:1150,timeout:8500}),status.filter({hasText:'On its way'}).waitFor({timeout:8000})]);
+print('RESULT on its way seconds',(Date.now()-t.restBegan)/1000);await a.snap('29-going-to-sleep');
+await p.evaluate(()=>{window.sleepCheck=0;window.sleepInterval=setInterval(()=>window.sleepCheck++,100)});
+await kit.rest();
+const asleep=Date.now();
+try{await new Promise(r=>setTimeout(r,30000));}finally{await kit.wake();}
+const back=Date.now();
+const info=await p.evaluate(()=>{clearInterval(window.sleepInterval);return [window.sleepCheck,document.querySelector('.pay-item .pay-state')?.innerText]});
+print('RESULT resumed', (back-asleep)/1000,info);
+await a.snap('30-resume');
+const ok=await status.filter({hasText:'Arrived'}).waitFor({timeout:55000}).then(()=>true,()=>false);
+print('RESULT receipt',ok,(Date.now()-back)/1000,await status.allInnerTexts());await a.snap('31-after-resume');
+await q.locator('.py-can').filter({hasText:'$7.75'}).waitFor({timeout:18000}).catch(()=>{});
+print('RESULT receiver',await q.locator('.py-can').allInnerTexts(),await q.locator('.pay-line:visible').filter({hasText:'bread'}).count());await b.snap('32-after-resume');
