@@ -1,4 +1,5 @@
-print(await kit.price('ETH', '2900').catch((e) => 'x ' + String(e).slice(0, 200)));
-await t.page.waitForTimeout(75000);
-print(new Date().toISOString());
-return 'low';
+print(await kit.price('ETH', '3050').catch((e) => 'x ' + String(e).slice(0, 200)));
+await t.page.waitForTimeout(80000);
+const p = await home('phone');
+await p.page.waitForTimeout(1500);
+return { now: await p.page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.innerText.replace(/\n/g, ' ')).filter((x) => /RSI|alert|rang|50/i.test(x))), at: new Date().toISOString() };
