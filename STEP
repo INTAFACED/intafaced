@@ -1,6 +1,5 @@
-const p = await home('phone');
-const pg = p.page || page;
-await pg.goto(new URL('/trade/futures?symbol=SOL-PERP', pg.url()).href); await pg.waitForTimeout(8000);
-await p.snap('link');
-const s = await pg.locator('body').innerText();
-return { url: pg.url(), v: pg.viewportSize(), found: s.split('\n').filter(l=>/scan|Movers|found it|Pause/i.test(l)) };
+const scans = async () => (await kit.phone()).filter(m=>m.kind==='alert.scan.matched').map(m=>[m.title, m.body.replace(/^TEST.*?sent\. /,'')]);
+await page.waitForTimeout(100000);
+await kit.price('SOL', 180); await kit.price('ADA', 0.85); await kit.price('AVAX', 36);
+await page.waitForTimeout(100000);
+return { now: await page.evaluate(()=>new Date().toTimeString().slice(0,8)), scans: await scans() };
