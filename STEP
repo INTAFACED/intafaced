@@ -1,10 +1,4 @@
-const q = globalThis.ph;
-await q.getByRole('button', { name: 'Allow trading' }).last().click(); await q.waitForTimeout(6000);
-print((await q.locator('body').innerText()).slice(-500));
-const b = q.getByRole('button', { name: /hold/i }).last();
-const r = await b.boundingBox().catch(() => null); print(r);
-if (r) { await q.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await q.mouse.down(); await q.waitForTimeout(1200); await q.mouse.up(); }
-await q.waitForTimeout(6000);
-await t.snap('ph-sent');
-print((await q.locator('body').innerText()).slice(-500));
-print((await kit.venueBook(user)).orders.map((o) => [o.origin, o.amount, o.trigger?.price, o.trigger?.state]));
+await page.locator('.home button:visible, main button:visible').filter({ hasText: /BTC/ }).first().click().catch((e) => print(e.message.slice(0, 80)));
+await page.waitForTimeout(2500);
+await t.snap('home-btc');
+print(await page.locator('button:visible, input:visible').evaluateAll((a) => a.map((b) => b.tagName[0] + ':' + (b.getAttribute('aria-label') || b.innerText || b.value).replace(/\n/g, ' ').slice(0, 34)).slice(0, 90)));
