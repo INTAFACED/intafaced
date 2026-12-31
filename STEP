@@ -1,0 +1,44 @@
+try{
+// GitHub Walk only. Use once with a fresh tester on walk/street-joined.
+// Keep the branch's own bank, issuer and transfer server. Provision the two test accounts
+// in the same way as spendingOpen in tooling/life/parts.mjs.
+try {
+ const {person,tool,until}=await import(process.cwd()+'/tooling/life/world.mjs')
+ if(!t.shop)t.shop=await kit.another('laptop','shop')
+ for(const [label,who] of [['buyer',t],['shop',t.shop]]){
+  const p=person(who,label)
+  await who.page.goto(kit.PUBLIC+'/money')
+  await until('person',async()=>p.id,{seconds:25})
+  const open=await tool('/set',{owner:p.id,custody:'off'})
+  if(open.status!==200)throw Error('No Spending')
+  await until('Spending opens',async()=>(await tool('/standing',{owner:p.id,open:true})).status===200,{seconds:35})
+  const grant=await tool('/fund',{owner:p.id,fundId:'life:first',assetId:'USDC',amount:'1'})
+  print(label,'test grant',grant.status,'weekly',(await p.read('payYourself.summary')).weekly,'bank directory',(await p.read('bankPay.home')).directory.length)
+ }
+} catch(e){print('Setup stopped',e.name)}
+
+
+t.views={L:t,S:t.shop,P:await home('phone')};
+t.facts=async (who,label,mask=false)=>{
+const br=t.views[who],p=br.page;await p.waitForTimeout(1250);
+const texts=await p.locator('body').innerText();
+const scrub=s=>s.replace(/0x[0-9a-f]{8,}/gi,'address').replace(/@\w+/g,'tester').replace(/[\w.-]{18,}/g,'…');
+const focus=await p.evaluate(()=>Array.from(document.querySelectorAll('input,textarea,select')).filter(e=>e.getBoundingClientRect().width>0&&e.type!=='password').map(e=>e.getAttribute('aria-label')||e.placeholder||e.labels?.[0]?.textContent?.slice(0,38)||e.type));
+const names=await p.getByRole('button').allInnerTexts();
+if(label){const opts=mask?{mask:[p.locator('img:visible,canvas:visible,[role="img"]:visible,[class*="artwork"]:visible,[class*="card-face"]:visible,[class*="card-art"]:visible')]}:{};await br.snap(label,opts)}
+return [who,label,scrub(texts.slice(0,2100)),focus,scrub(names.filter(x=>x&&x.length<58).slice(-21).join(' | '))];
+};
+t.button=(who,name)=>t.views[who].page.getByRole('button',{name,exact:typeof name==='string'}).filter({visible:true}).first();
+t.press=async(who,name)=>t.button(who,name).press('Enter',{timeout:4200});
+t.hold=async(who,name,n)=>{if(t[n])throw Error('Already held');const b=t.button(who,name);if(!await b.isEnabled({timeout:4500}))throw Error('Read review first');t[n]=Date.now();await b.press('Enter',{timeout:4300,delay:2100})};
+t.shot=async(who,n)=>{const br=t.views[who];await br.snap(n,{mask:[br.page.locator('img:visible,canvas:visible,[role="img"]:visible,[class*="artwork"]:visible,[class*="card-face"]:visible,[class*="card-art"]:visible')]})};
+t.p=t.views.P.page;t.s=t.shop.page;
+t.photo=async(who,n)=>{const br=t.views[who],p=br.page;const body=await p.locator('body').innerText();if(/show card number|card details|choose a card|security code|choose your card|your virtual card/i.test(body))throw Error('Check art before shot');return await br.snap(n,{scale:'css'})};
+t.text=async (who,n,len=1400)=>{const br=t.views[who];await br.page.waitForTimeout(900);if(n)await t.photo(who,n);return ((await t.facts(who,null))[2]).slice(0,len)};
+t.tail=async(who)=>{const txt=(await t.views[who].page.locator('body').innerText());return txt.slice(Math.max(0,txt.indexOf('My trades')-30),txt.indexOf('My trades')+1600)};
+
+t.tap=async(who,x)=>t.views[who].page.getByText(x,{exact:typeof x==='string'}).filter({visible:true}).first().click({timeout:4300});
+await t.views.P.go('/money');await page.waitForTimeout(3600);
+for(const w of ['L','P','S']){await t.photo(w,'01-open');print(w,(await t.facts(w,null))[2].slice(0,227))};
+await t.tap('L',/Would rent be covered/);await t.tap('L','Choose my Friday');await t.press('L','Fixed amount');await page.getByLabel('Dollars to receive').first().fill('950');await t.press('L','Set my Friday');await page.waitForTimeout(500);print('review',(await t.tail('L')).slice(0,675));await t.photo('L','02-friday-review');
+}catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
