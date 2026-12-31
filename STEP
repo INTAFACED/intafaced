@@ -1,6 +1,7 @@
 const p = await home('phone');
 const pg = p.page || page;
+await pg.goto(new URL('/coin/ETH-PERP', pg.url()).href); await pg.waitForTimeout(8000);
 await pg.getByRole('button',{name:'Tell me at a price'}).click(); await pg.waitForTimeout(3000);
 await p.snap('eth-tell');
-const s=(await pg.locator('body').innerText()); const i=s.search(/Tell me|Alert/);
+const s=(await pg.locator('body').innerText());
 return { words: s.split('\n').filter(l=>/close|price|above|below|Tell|alert|Set|condition|indicator/i.test(l)).slice(0,20), inputs: await pg.locator('input:visible, select:visible').evaluateAll(els=>els.map(e=>[e.tagName,e.getAttribute('aria-label'),e.value])), btns: await pg.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')).slice(-20)) };
