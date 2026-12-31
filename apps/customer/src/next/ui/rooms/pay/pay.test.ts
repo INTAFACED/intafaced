@@ -5,14 +5,10 @@ import type { TillBill } from '../../../plug/rooms/pay.ts';
 import type { PayItem } from '../../../plug/pay.ts';
 import type { PaydayPlan } from '../../../plug/payday.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
-<<<<<<< HEAD
 import { meansOf, nothingMoved, openSays, saysOf } from '../../pay/words.ts';
-=======
-import { nothingMoved } from '../../pay/words.ts';
 import { linkTo, nameIn } from '../../pay/my-code.tsx';
 import type { Way } from '../../../plug/money.ts';
 import { lands, leavesFor, sourceOf } from './bring.tsx';
->>>>>>> origin/main
 import { dueOf } from './next.tsx';
 import { cantPay, codeSays, isSent, meantBy, opensAs, splitSays } from './state.ts';
 
