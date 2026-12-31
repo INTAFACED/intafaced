@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { baseEnvSchema, edgeEnvSchema, edgeTrustFromEnv, httpEnvSchema, loadEnv } from '@intafaced/config';
 import { fieldOf, hexOf, lowerHex } from '@intafaced/feature-kit';
 import { toUnits } from '@intafaced/money-contract';
-import { keccak256, toHex, type Hex } from 'viem';
+import { practiceKey } from '@intafaced/savings-pool';
+import type { Hex } from 'viem';
 import { z } from 'zod';
 
 /** Compose files pass an unset variable as an empty string. */
@@ -109,9 +110,6 @@ export function readSettings() {
   if (env.IDENTITY_URL === undefined) throw new Error('savings.identity_unset: IDENTITY_URL says whether somebody froze their account');
   if (!practice && env.SAVINGS_RUNNER_KEY_FILE === undefined)
     throw new Error('savings.runner_unset: SAVINGS_RUNNER_KEY_FILE names who moves what people signed');
-  // People sign for one runner, so in practice it has to be the same one after each start. Nobody has to keep a key for it: it follows from a secret
-  // that this machine has already, and what it can do there is worth nothing.
-  const practiceKey = (what: string): Hex => keccak256(toHex(`intafaced/savings/practice/${what}/${secret}`));
   return {
     env,
     trust: edgeTrustFromEnv(env),
@@ -119,8 +117,9 @@ export function readSettings() {
     identity: { url: env.IDENTITY_URL, secret },
     network: { node, chainId, name, token: lowerHex(token), explorer: env.SAVINGS_EXPLORER ?? null },
     pool: env.SAVINGS_POOL === undefined ? null : lowerHex(env.SAVINGS_POOL),
-    runnerKey: env.SAVINGS_RUNNER_KEY_FILE === undefined ? practiceKey('runner') : keyFrom(env.SAVINGS_RUNNER_KEY_FILE),
-    borrowerKey: practice ? practiceKey('borrower') : null,
+    // People sign for one runner, so in practice too it has to be the same one after each start.
+    runnerKey: env.SAVINGS_RUNNER_KEY_FILE === undefined ? practiceKey('runner', secret) : keyFrom(env.SAVINGS_RUNNER_KEY_FILE),
+    borrowerKey: practice ? practiceKey('borrower', secret) : null,
     protocolUrl: env.PROTOCOL_URL,
     least: toUnits(env.SAVINGS_LEAST),
     keepFloor: toUnits(env.SAVINGS_KEEP_FLOOR),

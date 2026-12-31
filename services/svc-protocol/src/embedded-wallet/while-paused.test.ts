@@ -67,6 +67,7 @@ const withTypes = (primaryType: string, types: Readonly<Record<string, unknown>>
   from: `0x${'44'.repeat(20)}`,
   primaryType,
   types,
+  domain: {},
   message: {},
 });
 const typed = (primaryType: string, fields: string): Act => withTypes(primaryType, { [primaryType]: field(fields) });
