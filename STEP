@@ -1,4 +1,4 @@
-await page.goto(new URL('/your-ai', page.url()).href);
-await page.waitForTimeout(6000);
-await t.snap('ai-room');
-return (await page.locator('main').allInnerTexts().catch(()=>[])).join('\n').slice(0,2500) + ' | ' + page.url();
+await t.ask('your ai');
+await page.waitForTimeout(1500);
+await t.snap('ask-ai');
+return (await page.locator('body').innerText()).slice(0,800) + '\n---\n' + JSON.stringify(await page.locator('[role=option], [role=dialog] button').allInnerTexts());
