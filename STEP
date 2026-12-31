@@ -1,8 +1,3 @@
 try{
-if(t.firstFriday||!(await t.tail('L')).includes('Prepare up to $950.00'))throw Error('Check amount first');t.firstFriday=true;
-await t.press('L','Confirm');await page.getByText('Change my Friday',{exact:true}).waitFor({timeout:16000});await t.photo('L','03-rule');print('RULE',(await t.tail('L')).slice(0,372));await t.press('L','Close');await page.waitForTimeout(850);await t.photo('L','04-money-here');print('COUNT',(await t.facts('L',null))[2].slice(0,302));
-await kit.price('BTC',60000);if(t.tradeOpened)throw Error('Already opened');t.tradeOpened=Date.now();await t.long('BTC',6000,{stop:false});await t.photo('L','05-bought');
-await kit.price('BTC',71000);await page.waitForTimeout(1800);await t.photo('L','06-win');await t.close('BTC');await page.waitForTimeout(2000);t.flat=true;await t.photo('L','07-closed');await t.go('/money');await page.waitForTimeout(2400);await t.photo('L','08-after');
-print('CLOSED',(await t.facts('L',null))[2].slice(0,465));
-await t.tap('L',/Would rent be covered/);await page.waitForTimeout(1700);await t.photo('L','09-mine');print('RULE2',(await t.tail('L')).slice(0,815));
+print('FLAGS',!!t.firstFriday,!!t.tradeOpened);print('NOW',(await t.tail('L')).slice(0,770));print('CONFIRM',await t.button('L','Confirm').isVisible());await t.photo('L','02b-current')
 }catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
