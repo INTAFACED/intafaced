@@ -1,14 +1,5 @@
-
-const reqs = ["what moved most today", "top gainers", "biggest losers today", "highest funding"];
-t = await home('phone');
-const p = t.page ?? page;
-const box = p.locator('input').first();
-for (const r of reqs) {
-  await box.fill(''); await box.fill(r); await p.waitForTimeout(450);
-  const out = await p.evaluate(() => {
-    const l = document.querySelector('#found-list') ?? [...document.querySelectorAll('[role=listbox]')].at(-1);
-    const none = document.querySelector('.a-none, p.words');
-    return ((l?.innerText ?? '') || ('NONE ' + (none?.innerText ?? ''))).replace(/\s+/g, ' ').slice(0, 110);
-  });
-  print(r + ' => ' + out);
+await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
+const box = page.getByRole('combobox').first();
+for (const [r, n] of [['alert me when eth rsi below 30','rsi-alert'],['win rate','win'],['what moved most today','moved'],['long btc 5000 stop 2%','long'],['how much can i withdraw','wd']]) {
+  await box.fill(''); await box.fill(r); await page.waitForTimeout(900); await t.snap(n);
 }
