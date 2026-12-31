@@ -3,11 +3,13 @@ import {
   amountSchema,
   idSchema,
   instantSchema,
+  signatureSchema,
   signedSchema,
   titleSchema,
   toSignSchema,
   transactionSchema,
 } from '@intafaced/personal-pay-contract';
+import type { ToSign } from '@intafaced/personal-pay-contract';
 import { z } from 'zod';
 
 export { TEST_NETWORKS, type Signed, type ToSign } from '@intafaced/personal-pay-contract';
@@ -23,6 +25,8 @@ export const buyerKeySchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'not a key
 /** `minute` is a month of one minute. Only a practice network has it. */
 export const everySchema = z.enum(['month', 'week', 'minute']);
 export type Every = z.infer<typeof everySchema>;
+/** The very first of those minutes lasts so many: whoever tries it has to open the chat and join in that time. */
+export const FIRST_MINUTES = 3;
 /** Signed at the start, one payment for each month. The money stays in the buyer's wallet until its day. */
 export const MOST_MONTHS = 12;
 export const MOST_LINES = 30;
@@ -99,7 +103,7 @@ export const pageSchema = z.object({
   group: z.object({ chat: chatSchema, title: z.string().nullable(), ready: z.boolean() }).nullable(),
   invoice: z.object({ number: z.string(), to: z.string(), lines: z.array(lineSchema), dueAt: instantSchema }).nullable(),
   /** Why nothing can be bought now. Null: it can. */
-  shut: z.enum(['closed', 'paid', 'overdue', 'door', 'service']).nullable(),
+  shut: z.enum(['closed', 'ended', 'paid', 'overdue', 'door', 'service']).nullable(),
   network: networkSchema,
   /** Whoever has no wallet can try it with one that this page makes. Only where the money isn't real. */
   practice: z.boolean(),
@@ -196,6 +200,43 @@ export const purchaseSchema = z.object({
 });
 export type Purchase = z.infer<typeof purchaseSchema>;
 export const purchaseToSignSchema = z.object({ purchase: purchaseSchema, toSign: z.array(toSignSchema) });
+/**
+ * What a wallet signs to open its purchase in another browser. It names the one browser that asked, so nobody else can do anything with it, and no token
+ * knows it: it moves nothing. `at` is in seconds.
+ */
+export const FIND_LASTS_SECONDS = 600;
+export const findData = (it: {
+  wallet: string;
+  code: string;
+  browser: string;
+  at: number;
+  network: Page['network'];
+}): ToSign['typedData'] => ({
+  domain: { name: 'INTAFACED Get paid', version: '1', chainId: it.network.chainId, verifyingContract: it.network.token },
+  types: {
+    EIP712Domain: [
+      { name: 'name', type: 'string' },
+      { name: 'version', type: 'string' },
+      { name: 'chainId', type: 'uint256' },
+      { name: 'verifyingContract', type: 'address' },
+    ],
+    OpenPurchase: [
+      { name: 'what', type: 'string' },
+      { name: 'wallet', type: 'address' },
+      { name: 'link', type: 'string' },
+      { name: 'browser', type: 'string' },
+      { name: 'at', type: 'uint256' },
+    ],
+  },
+  primaryType: 'OpenPurchase',
+  message: {
+    what: 'Open here what I bought by this link. This moves no money.',
+    wallet: it.wallet.toLowerCase(),
+    link: it.code,
+    browser: it.browser,
+    at: String(it.at),
+  },
+});
 export const wordsSchema = z.object({ toSign: z.array(toSignSchema) });
 /** Whoever signs the next months before the last ones are over holds both, and takes back or signs anew all of them at once. */
 export const signaturesSchema = z
@@ -287,4 +328,4 @@ export const morningSchema = z.object({
 });
 export type Morning = z.infer<typeof morningSchema>;
 
-export { addressSchema, amountSchema, idSchema, instantSchema, titleSchema };
+export { addressSchema, amountSchema, idSchema, instantSchema, signatureSchema, titleSchema };

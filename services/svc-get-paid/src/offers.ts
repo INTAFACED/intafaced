@@ -133,7 +133,7 @@ export async function bring(
 }
 
 export async function createGroup(app: App, who: Who, { id, chat }: { id: string; chat: Group['chat'] }): Promise<Group> {
-  if (!app.chats.has(chat)) throw new Refusal('get_paid.chat_unset', 'The doorman isn’t in this chat yet.');
+  if (!app.chats.has(chat)) throw new Refusal('get_paid.chat_unset', 'Our bot isn’t in this chat yet.');
   const [known] = await app.sql<GroupRow[]>`SELECT * FROM groups WHERE given = ${id} AND owner = ${who.id}`;
   if (known && known.chat !== chat) throw new Refusal('get_paid.id_used', 'This id stands for something else already.');
   if (!known)

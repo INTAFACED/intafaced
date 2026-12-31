@@ -1,0 +1,179 @@
+import { expect, it, vi } from 'vitest';
+import type { Morning, Page, Purchase, ToSign } from '@intafaced/get-paid-contract';
+import type { SignRequest, SignResult } from '../../../../features/protocol/plain';
+import type { ApiClient, ApiResult } from '../../../../shared/api';
+import type { Reading } from '../../services';
+import type { Store } from '../../store';
+import { createGetPaid } from './index.ts';
+
+const ME = `0x${'1'.repeat(40)}`,
+  LEADER = `0x${'2'.repeat(40)}`,
+  OTHER = `0x${'3'.repeat(40)}`,
+  TOKEN = '0x000000000000000000000000000000000000d011',
+  CODE = 'abcdefghijkl',
+  IDS = ['6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11', '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a12'] as const,
+  DAY = 86_400_000;
+const network = { name: 'Base Sepolia', chainId: 84532, token: TOKEN, coin: 'USDC' };
+const leader = { handle: 'maya', since: '2026-12-01T00:00:00.000Z', wallet: LEADER, record: null };
+const iso = (ms: number): string => new Date(ms).toISOString();
+const seconds = (ms: number): number => Math.floor(ms / 1000);
+
+async function numberOf(id: string): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`get-paid:number:${id}`));
+  return `0x${Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+/** A membership of $50 a month whose first two months are ready to be signed. */
+async function sale(change: { to?: string; value?: string } = {}) {
+  const now = seconds(Date.now()) * 1000,
+    starts = [now, now + 30 * DAY],
+    page: Page = {
+      ...{ code: CODE, kind: 'member', title: 'Alpha', amount: '50', every: 'month', freeDays: 0, months: 12, leader, group: null },
+      ...{ invoice: null, shut: null, network, practice: true },
+    };
+  const purchase: Purchase = {
+    ...{ id: 'a', code: CODE, title: 'Alpha', kind: 'member', leader, amount: '50', every: 'month', state: 'to_sign', paidUntil: null },
+    ...{ outAt: null, next: null, asks: null, off: '0', seat: null, can: ['sign'], createdAt: iso(now) },
+    payments: starts.map((at, i) => ({
+      ...{ id: IDS[i]!, n: i + 1, amount: '50', state: 'to_sign', why: null, final: false, startsAt: iso(at) },
+      ...{ payBefore: iso(at + (i === 0 ? 3_600_000 : 3 * DAY)), covers: null, transaction: null, back: '0', backComing: '0' },
+    })),
+  };
+  const toSign: ToSign[] = await Promise.all(
+    starts.map(async (at, i) => ({
+      id: IDS[i]!,
+      typedData: {
+        domain: { name: 'USD Coin', version: '2', chainId: network.chainId, verifyingContract: TOKEN },
+        primaryType: 'TransferWithAuthorization',
+        types: {
+          TransferWithAuthorization: [
+            { name: 'from', type: 'address' },
+            { name: 'to', type: 'address' },
+            { name: 'value', type: 'uint256' },
+            { name: 'validAfter', type: 'uint256' },
+            { name: 'validBefore', type: 'uint256' },
+            { name: 'nonce', type: 'bytes32' },
+          ],
+        },
+        message: {
+          from: ME,
+          to: change.to ?? LEADER,
+          value: change.value ?? '50000000',
+          validAfter: String(seconds(at) - 1),
+          validBefore: String(seconds(at + (i === 0 ? 3_600_000 : 3 * DAY))),
+          nonce: await numberOf(IDS[i]!),
+        },
+      },
+    })),
+  );
+  return { page, purchase, toSign };
+}
+
+const store = <T>(value: T): Store<T> => ({ read: () => value, watch: () => () => undefined });
+type Answers = (path: string, body: unknown) => ApiResult<unknown>;
+function room(answers: Answers, { signs = { status: 'signed', signature: '0x11' } as SignResult, morning = null as Morning | null } = {}) {
+  const asked: { path: string; body: unknown }[] = [],
+    signed: SignRequest[] = [];
+  const api = {
+    scopedRest: vi.fn(async (_module: string, path: string, _schema: unknown, opts: { body?: unknown }) => {
+      asked.push({ path, body: opts.body });
+      return answers(path, opts.body);
+    }),
+  } as unknown as ApiClient;
+  const part = createGetPaid(
+    {
+      api: () => api,
+      userId: store('user-1'),
+      address: store(ME),
+      sign: async (request) => (signed.push(request), signs),
+      alone: async (_, work) => ({ done: await work() }),
+      read: (() => store<Reading<unknown>>({ data: morning, failure: null, at: 1 })) as never,
+      again: () => undefined,
+      moved: () => undefined,
+    },
+    { origin: () => 'https://here.test', wait: async () => undefined },
+  );
+  return { part, asked, signed };
+}
+const ok = (data: unknown): ApiResult<unknown> => ({ ok: true, data });
+const LOST: ApiResult<unknown> = { ok: false, reason: 'uncertain', message: 'gone' };
+
+it('buys as many months as were chosen, and no more are ever signed', async () => {
+  const { page, purchase, toSign } = await sale();
+  const { part, asked, signed } = room((path) => ok(path.endsWith('/sign') ? { ...purchase, state: 'going' } : { purchase, toSign }));
+  expect(await part.buy(page, { months: 1, opened: 7 })).toMatchObject({ done: { state: 'going' } });
+  expect(signed).toHaveLength(1);
+  expect(asked.at(-1)).toMatchObject({ path: '/v1/buys/a/sign', body: { signatures: [{ id: IDS[0], signature: '0x11' }] } });
+});
+
+// Catches: a service that was taken over, or is wrong, and gets a wallet to pay somebody else or something else than what was read.
+it.each([
+  ['another wallet', { to: OTHER }],
+  ['another amount', { value: '50000001' }],
+])('signs nothing for %s than the page showed', async (_, change) => {
+  const { page, purchase, toSign } = await sale(change);
+  const { part, asked, signed } = room(() => ok({ purchase, toSign }));
+  expect(await part.buy(page, { months: 2, opened: 7 })).toMatchObject({ refused: 'next.differs' });
+  expect([signed.length, asked.length]).toEqual([0, 1]);
+});
+
+it('asks again under the same number when an answer is lost, and says so when none comes', async () => {
+  const { page, purchase, toSign } = await sale();
+  let lost = 2;
+  const first = room((path) => (path.endsWith('/sign') ? ok(purchase) : lost-- > 0 ? LOST : ok({ purchase, toSign })));
+  await first.part.buy(page, { months: 1, opened: 7 });
+  const ids = first.asked.filter((a) => a.path.endsWith('/buys')).map((a) => (a.body as { id: string }).id);
+  expect(ids).toHaveLength(3);
+  // The same form in a page that was loaded anew is the same purchase, and another form is another one.
+  const second = room(() => LOST);
+  expect(await second.part.buy(page, { months: 1, opened: 7 })).toMatchObject({ refused: 'next.uncertain' });
+  await second.part.buy(page, { months: 1, opened: 8 });
+  const later = second.asked.map((a) => (a.body as { id: string }).id);
+  expect(new Set([...ids, ...later.slice(0, 3)]).size).toBe(1);
+  expect(later[3]).not.toBe(ids[0]);
+});
+
+it('stops at the service first, so a wallet that says no changes nothing about it', async () => {
+  const { page, purchase } = await sale();
+  const words: ToSign = {
+    id: IDS[1],
+    typedData: {
+      domain: { name: 'USD Coin', version: '2', chainId: network.chainId, verifyingContract: TOKEN },
+      primaryType: 'CancelAuthorization',
+      types: {
+        CancelAuthorization: [
+          { name: 'authorizer', type: 'address' },
+          { name: 'nonce', type: 'bytes32' },
+        ],
+      },
+      message: { authorizer: ME, nonce: await numberOf(IDS[1]) },
+    },
+  };
+  const { part, asked } = room((path) => ok(path.includes('/pages/') ? page : { toSign: [words] }), {
+    signs: { status: 'rejected' } as SignResult,
+  });
+  const said = await part.stop(purchase);
+  expect(asked[0]?.path).toBe('/v1/buys/a/stop');
+  expect(said).toMatchObject({ words: expect.stringContaining('we send nothing more of it') });
+});
+
+it('gives back to the wallet that paid and to no other', async () => {
+  const payment = { id: IDS[0], wallet: OTHER, left: '50' };
+  const { toSign } = await sale({ to: LEADER });
+  const back = { id: 'b' };
+  const { part, signed } = room(() => ok({ back, toSign: toSign.slice(0, 1) }), { morning: { network } as Morning });
+  expect(await part.giveBack(payment as never, '50', 7)).toMatchObject({ refused: 'next.differs' });
+  expect(signed).toHaveLength(0);
+});
+
+it('one link for each form, and the link says whom a leader brought', async () => {
+  const { part, asked } = room(() => ok({}));
+  const offer = { opened: 7, kind: 'member', title: 'Alpha', amount: '50', every: 'month' } as const;
+  await part.make(offer);
+  await part.make(offer);
+  await part.make({ ...offer, opened: 8 });
+  const ids = asked.map((a) => (a.body as { id: string }).id);
+  expect([ids[0] === ids[1], ids[0] === ids[2]]).toEqual([true, false]);
+  expect(asked[0]?.body).not.toHaveProperty('opened');
+  expect(part.urlOf(CODE)).toBe(`https://here.test/pay/${CODE}`);
+  expect(part.urlOf(CODE, 'abc')).toBe(`https://here.test/pay/${CODE}?for=abc`);
+});

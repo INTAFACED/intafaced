@@ -1,0 +1,413 @@
+/* The page behind a link: who and how much, the one thing to do, and what happens. On a phone the thing to do comes second. */
+.glass.gp-page {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 16px 40px;
+  font-size: 13px;
+  line-height: 19px;
+  & > header {
+    width: 100%;
+    max-width: 860px;
+    min-height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    & a {
+      color: var(--w3);
+      text-decoration: none;
+      padding: 12px 0;
+    }
+    & a:hover {
+      color: var(--w1);
+    }
+  }
+  & main {
+    width: 100%;
+    max-width: 860px;
+    display: grid;
+    gap: 12px;
+    grid-template: 'what act' auto 'steps act' 1fr / minmax(0, 1fr) minmax(0, 380px);
+    position: static;
+    margin: min(6vh, 56px) auto 0;
+    &.alone {
+      grid-template: 'act' auto / minmax(0, 420px);
+      justify-content: center;
+    }
+  }
+  & .pane {
+    padding: 20px;
+    align-self: start;
+  }
+  & .gp-what {
+    grid-area: what;
+  }
+  & .gp-steps {
+    grid-area: steps;
+  }
+  & .gp-act {
+    grid-area: act;
+    display: grid;
+    gap: 12px;
+    align-content: start;
+  }
+  & h1 {
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & h2 {
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & p {
+    text-wrap: pretty;
+  }
+  & .note {
+    color: var(--w3);
+    font-size: 12px;
+    line-height: 17px;
+  }
+}
+.gp-page .gp-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  & i {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    font-style: normal;
+    font-weight: 600;
+    color: var(--w1);
+    background: rgba(var(--t3), 0.13);
+  }
+  & b {
+    display: block;
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & small {
+    color: var(--w3);
+    font-size: 11.5px;
+  }
+}
+.gp-page .gp-price {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 2px 0 14px;
+  color: var(--w3);
+  & strong {
+    font-size: 30px;
+    line-height: 38px;
+    font-weight: 560;
+    letter-spacing: -0.02em;
+    color: var(--w1);
+  }
+}
+.gp-page .gp-money {
+  width: fit-content;
+  margin: -6px 0 14px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--w1);
+  background: rgba(var(--t3), 0.1);
+}
+.gp-page .alone .gp-money {
+  margin: 0;
+}
+.gp-page .gp-most {
+  color: var(--w3);
+  font-size: 12px;
+  line-height: 17px;
+  & b {
+    font-weight: 560;
+    font-size: 13px;
+    color: var(--w1);
+  }
+}
+.gp-page .gp-was {
+  justify-self: center;
+  min-height: 32px;
+  color: var(--w3);
+  &:hover {
+    color: var(--w1);
+  }
+}
+.gp-page .gp-else {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--hair);
+  & code {
+    user-select: all;
+    overflow-wrap: anywhere;
+    font-size: 11.5px;
+    color: var(--w1);
+  }
+}
+.gp-page table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 10px;
+  & caption {
+    text-align: left;
+    color: var(--w3);
+    padding-bottom: 6px;
+  }
+  & td {
+    height: 28px;
+    border-top: 0.5px solid var(--hair);
+    color: var(--w1);
+  }
+  & td + td {
+    text-align: right;
+    color: var(--w2);
+    white-space: nowrap;
+  }
+}
+.gp-page dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 28px;
+  align-items: center;
+  border-top: 0.5px solid var(--hair);
+  & dt {
+    color: var(--w3);
+    white-space: nowrap;
+  }
+  & dd {
+    color: var(--w1);
+    text-align: right;
+  }
+}
+.gp-page .gp-wallets {
+  display: grid;
+  gap: 8px;
+  & .press {
+    --bh: 40px;
+    --bf: 13px;
+    width: 100%;
+    & img {
+      border-radius: 4px;
+    }
+  }
+}
+.gp-page .gp-payer,
+.gp-page .gp-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--r);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.15);
+  color: var(--w1);
+  & small {
+    color: var(--w3);
+    margin-left: 6px;
+  }
+  & u {
+    text-decoration: none;
+    color: var(--w3);
+  }
+  & > span:first-child {
+    white-space: nowrap;
+  }
+}
+.gp-page .gp-field {
+  & > span:first-child {
+    color: var(--w3);
+  }
+  & input {
+    flex: 1;
+    min-width: 0;
+    height: 38px;
+    text-align: right;
+    user-select: text;
+    cursor: text;
+  }
+  & input::placeholder {
+    color: var(--w4);
+  }
+  &:focus-within {
+    box-shadow: 0 0 0 1px rgba(var(--t1), 0.4);
+  }
+  & .m-mini {
+    display: flex;
+    gap: 3px;
+    & button {
+      --bh: 26px;
+      --bp: 10px;
+      --bl: 0;
+    }
+  }
+}
+.gp-page .m-go {
+  --bh: 42px;
+  --bf: 13.5px;
+  width: 100%;
+}
+.gp-page .gp-ask,
+.gp-page .gp-sure {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--r);
+  background: rgba(var(--t3), 0.05);
+  & p {
+    flex: 1 1 100%;
+    color: var(--w1);
+  }
+  & .press {
+    --bh: 34px;
+    --bf: 12.5px;
+  }
+}
+.gp-page .gp-pays {
+  list-style: none;
+  &:empty {
+    display: none;
+  }
+  & li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 30px;
+    border-top: 0.5px solid var(--hair);
+    color: var(--w1);
+  }
+  & small {
+    flex: 1;
+    color: var(--w3);
+    font-size: 12px;
+  }
+  & b {
+    font-weight: 520;
+  }
+  & a {
+    color: inherit;
+    text-underline-offset: 3px;
+    text-decoration-color: var(--w4);
+  }
+}
+.gp-page .gp-steps ol {
+  list-style: none;
+  margin-top: 12px;
+  & li {
+    position: relative;
+    padding: 0 0 14px 24px;
+    color: var(--w3);
+  }
+  & li:last-child {
+    padding-bottom: 0;
+  }
+  & li::before {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 6px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px var(--w4);
+  }
+  & li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: 6px;
+    top: 17px;
+    bottom: -3px;
+    width: 1px;
+    background: var(--hair);
+  }
+  & b {
+    display: block;
+    font-weight: 520;
+    color: var(--w2);
+  }
+  & small {
+    display: block;
+    font-size: 12px;
+    line-height: 17px;
+    text-wrap: pretty;
+  }
+  & li[data-is='now'] b,
+  & li[data-is='soon'] b,
+  & li[data-is='done'] b {
+    color: var(--w1);
+  }
+  & li[data-is='now']::before {
+    background: var(--w1);
+    box-shadow: 0 0 0 3px rgba(var(--t1), 0.16);
+  }
+  & li[data-is='soon']::before {
+    background: var(--w1);
+    box-shadow: none;
+  }
+  & li[data-is='done']::before {
+    background: var(--up);
+    box-shadow: none;
+  }
+}
+@media (max-width: 760px) {
+  .glass.gp-page {
+    font-size: 14px;
+    line-height: 20px;
+    padding: 0 12px calc(32px + env(safe-area-inset-bottom));
+    & > header {
+      min-height: 56px;
+    }
+    & main,
+    & main.alone {
+      grid-template: 'what' auto 'act' auto 'steps' auto / minmax(0, 1fr);
+      margin: 0 auto;
+    }
+    & main[data-bought] {
+      grid-template: 'act' auto 'what' auto 'steps' auto / minmax(0, 1fr);
+    }
+    & main.alone {
+      grid-template: 'act' auto / minmax(0, 1fr);
+    }
+    & .pane {
+      padding: 16px;
+      align-self: stretch;
+    }
+    & input {
+      font-size: 16px;
+    }
+    & .gp-payer,
+    & .gp-field {
+      min-height: 46px;
+    }
+    & .gp-wallets .press,
+    & .m-go {
+      --bh: 48px;
+      --bf: 15px;
+    }
+    & .gp-field .m-mini button {
+      --bh: 34px;
+      --bf: 13px;
+    }
+    & .gp-sure .press,
+    & .gp-ask .press,
+    & .gp-act > .press {
+      --bh: 44px;
+      --bf: 14px;
+      flex: 1;
+    }
+  }
+}

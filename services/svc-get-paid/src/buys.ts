@@ -1,6 +1,6 @@
 import { hexOf, lowerHex, Refusal } from '@intafaced/feature-kit';
 import type { Purchase, Signed, ToSign } from '@intafaced/get-paid-contract';
-import { MOST_MONTHS } from '@intafaced/get-paid-contract';
+import { FIND_LASTS_SECONDS, findData, MOST_MONTHS } from '@intafaced/get-paid-contract';
 import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
 import { transact, type Db } from './db.js';
@@ -31,6 +31,7 @@ const over = (why: string) => new Refusal('get_paid.over', why);
 const wrongSignature = () => new Refusal('get_paid.signature_wrong', 'The signature doesn’t fit. Nothing was sent.');
 const SHUT: Record<NonNullable<ReturnType<typeof shutOf>>, string> = {
   closed: 'Nobody new is taken here right now.',
+  ended: 'This has ended.',
   paid: 'This is paid already.',
   overdue: 'The time to pay this has passed. Ask for a new one.',
   door: 'The group can’t let anybody in right now. Nothing was charged.',
@@ -45,6 +46,27 @@ export async function whole({ sql }: App, buyer: Buyer, id: string): Promise<Who
   return found;
 }
 const answer = async (app: App, buyer: Buyer, id: string): Promise<Purchase> => purchaseOf(app, await whole(app, buyer, id));
+
+/** Whoever has the wallet has what it bought: it moves to the browser that asked. Only the owner of the wallet learns whether there is anything. */
+export async function find(
+  app: App,
+  buyer: Buyer,
+  { code, wallet, at, signature }: { code: string; wallet: Address; at: number; signature: string },
+): Promise<Purchase> {
+  if (Math.abs(Date.now() / 1000 - at) > FIND_LASTS_SECONDS)
+    throw over('This took too long, or the clock of this device is off. Try again.');
+  const { chainId, token } = app.network.at;
+  const asked = findData({ wallet, code, at, browser: buyer.of.replace(/^key:/, ''), network: { chainId, token, name: '', coin: '' } });
+  if (!(await signedBy(wallet, asked, hexOf(signature)))) throw wrongSignature();
+  const [theirs] = await app.sql<{ given: string }[]>`
+    UPDATE members SET buyer = ${buyer.of} WHERE id = (
+      SELECT m.id FROM members m JOIN offers o ON o.id = m.offer_id
+      WHERE o.code = ${code} AND m.wallet = ${wallet} AND m.buyer IS NOT NULL AND m.user_id IS NULL
+        AND EXISTS (SELECT 1 FROM payments p WHERE p.member_id = m.id AND p.signature IS NOT NULL)
+      ORDER BY m.created_at DESC LIMIT 1) RETURNING given`;
+  if (!theirs) throw notFound();
+  return answer(app, buyer, theirs.given);
+}
 
 async function insert(
   tx: Db,
