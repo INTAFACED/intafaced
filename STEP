@@ -1,8 +1,0 @@
-const S = kit.wait;
-await page.evaluate(() => { window.__pk = []; for (const k of ['create', 'get']) { const real = navigator.credentials[k].bind(navigator.credentials); navigator.credentials[k] = async (o) => { const r = await real(o); window.__pk.push(k + (r ? ' ok' : ' none')); return r; }; } });
-const see = async (n) => (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, n);
-await page.getByRole('tab', { name: 'Money' }).click(); await S(3000);
-print((await page.getByRole('button', { name: /(Dollars|Your wallet|Move it|Trade with)/ }).allInnerTexts()).join(' | ').replace(/\s+/g, ' '));
-print(JSON.stringify(await t.out(200))); await S(2000); print('passkey: ' + (await page.evaluate(() => window.__pk)).join(', '));
-print(JSON.stringify(await t.back(30))); await S(1000); print('passkey: ' + (await page.evaluate(() => window.__pk)).join(', ')); await t.snap('passkey-paid');
-print((await page.getByRole('button', { name: /(Dollars \$|Moved)/ }).allInnerTexts()).join(' | ').replace(/\s+/g, ' '));
