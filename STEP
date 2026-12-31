@@ -1,5 +1,1 @@
-const acc=globalThis.acct ??= /"account":"(0x[0-9a-fA-F]{40})"/.exec(JSON.stringify(runs))?.[1]; if(!acc) throw Error('no account: '+JSON.stringify(runs).slice(0,300)); globalThis.seen=[];
-await PG.route(/\/venue\/prepare(\?|$)/, async (route)=>{ const b=route.request().postDataJSON(); if(b?.intent) b.subAccount=acc; const r=await route.fetch({postData:JSON.stringify(b)}); const s=await r.text(); seen.push('prepare '+b?.intent?.kind+' '+r.status()+' '+s.slice(0,240)); await route.fulfill({response:r,body:s}); });
-PG.on('response',async(r)=>{ if(/\/venue\/submit/.test(r.url())) seen.push('submit '+r.status()+' '+(await r.text().catch(()=>'')).slice(0,400)); });
-print('PRESS', await t.long('ETH',100,{stop:false}).catch((e)=>'APP SAID: '+e.message.slice(0,900)));
-print(seen.map((x)=>x.replace(/0x[0-9a-fA-F]{36,}/g,'0x..')).join('\n')); await t.snap('by-hand'); await PG.unroute(/\/venue\/prepare(\?|$)/);
+print('SEEN', seen.map((x)=>x.replace(/0x[0-9a-fA-F]{36,}/g,'0x..')).join('\n')||'nothing'); const x=await B(); print(PG.url(), x.slice(-1500)); await t.snap('by-hand');
