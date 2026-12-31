@@ -31,6 +31,8 @@ export interface Live {
   readonly known: ReadonlyMap<string, number>;
   /** Markets that were given up lately, and when. A trade from before that which the exchange tells later is in what they held then. */
   readonly gaveUp: ReadonlyMap<string, number>;
+  /** Markets where a reading and their trades don't fit together, and since when. */
+  readonly unexplained: ReadonlyMap<string, number>;
 }
 export interface Heard {
   readonly n: number;
@@ -68,6 +70,7 @@ export const firstOf = (now: StandingReading): Live => ({
   prices: pricesOf(now),
   known: new Map(),
   gaveUp: new Map(),
+  unexplained: new Map(),
 });
 
 /**
@@ -93,14 +96,14 @@ function cameSince(now: StandingReading, { moves }: TradesReading, afterMs: numb
 }
 
 /**
- * What is known after a reading. `trades` were read after `now`, so they may tell of more than it. Null: the two don't fit together yet, and nothing
+ * What is known after a reading. `trades` were read after `now`, so they may tell of more than it. `waits`: the two don't fit together yet, and nothing
  * counts until they do. After some seconds without an explanation the market is given up: what is held there goes.
  */
 export function next(
   live: Live,
   now: StandingReading,
   trades: TradesReading | null,
-): { readonly live: Live; readonly heard: readonly Heard[] } | null {
+): { readonly live: Live; readonly heard: readonly Heard[] } | { readonly waits: Live } {
   const open = openOf(now);
   const theirMoney = moneyOf(now);
   const isEmpty = theirMoney !== null && theirMoney < DOLLAR && open.size === 0;
@@ -118,7 +121,7 @@ export function next(
   const known = new Map([...live.known].filter(([, atMs]) => atMs >= now.atMs - 2 * OVERLAP_MS));
   const gaveUp = new Map([...live.gaveUp].filter(([, atMs]) => atMs >= now.atMs - 2 * OVERLAP_MS));
   let { n } = live;
-  const isGivenUp = now.atMs - live.readMs > UNEXPLAINED_MS;
+  const unexplained = new Map<string, number>();
   const fresh = (trades.fills ?? []).filter(
     ({ id, coin, atMs }) => isFuture(coin) && !live.known.has(id) && atMs > (live.gaveUp.get(coin) ?? live.sinceMs),
   );
@@ -155,7 +158,12 @@ export function next(
       known.set(id, atMs);
     }
     if (isBroken || !past.some(({ theirs, untilMs }) => theirs === is && untilMs >= now.atMs)) {
-      if (!isGivenUp) return null;
+      // Counted from when it was first seen: after a gap the first answer may simply be a moment ahead of the trades.
+      const sinceMs = live.unexplained.get(coin) ?? now.atMs;
+      if (now.atMs - sinceMs <= UNEXPLAINED_MS) {
+        unexplained.set(coin, sinceMs);
+        continue;
+      }
       n += 1;
       coins.set(coin, missed(coins.get(coin) ?? begins(ZERO, live.readMs, ZERO), is, { atMs: now.atMs, n }));
       gaveUp.set(coin, now.atMs);
@@ -166,7 +174,8 @@ export function next(
     told.push(...mine);
     coins.set(coin, one);
   }
-  return { live: { ...live, ...same, n, coins, known, gaveUp }, heard: told };
+  if (unexplained.size) return { waits: { ...live, unexplained } };
+  return { live: { ...live, ...same, n, coins, known, gaveUp, unexplained }, heard: told };
 }
 
 export const isEmptied = ({ emptySinceMs, readMs }: Live): boolean => emptySinceMs !== null && readMs - emptySinceMs >= EMPTY_MS;
@@ -209,12 +218,16 @@ const liveSchema = z.object({
     .array(z.tuple([z.string(), z.number()]))
     .default([])
     .transform((rows) => new Map(rows)),
+  unexplained: z
+    .array(z.tuple([z.string(), z.number()]))
+    .default([])
+    .transform((rows) => new Map(rows)),
 });
 export const readLive = (kept: unknown): Live => liveSchema.parse(kept);
 
 const cut = ({ money, worth }: { readonly money: bigint; readonly worth: bigint }) => ({ money: String(money), worth: String(worth) });
 const maybe = (amount: Amount | null): string | null => (amount === null ? null : formatAmount(amount));
-export const keptLive = ({ coins, prices, known, gaveUp, theirMoney, ...live }: Live) => ({
+export const keptLive = ({ coins, prices, known, gaveUp, unexplained, theirMoney, ...live }: Live) => ({
   ...live,
   theirMoney: maybe(theirMoney),
   coins: [...coins].map(([coin, one]) => [
@@ -237,4 +250,5 @@ export const keptLive = ({ coins, prices, known, gaveUp, theirMoney, ...live }: 
   prices: [...prices].map(([coin, price]) => [coin, formatAmount(price)]),
   known: [...known],
   gaveUp: [...gaveUp],
+  unexplained: [...unexplained],
 });

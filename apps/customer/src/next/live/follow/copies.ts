@@ -63,6 +63,8 @@ const SIGNED_OUT = { missing: 'unread', why: 'Sign in first.', over: true } as c
 const RUNS_AWAY = 'What copies for you can’t be read right now, so nobody can say that nothing trades.';
 const UNREAD_BESIDE = 'What your copy did can’t be laid beside the page right now.';
 const NOT_SHOWN = 'What would be followed isn’t what you were shown. Nothing was started. Read them again first.';
+/** The last copy of the same trader still sells what it held, or an order of it has no answer yet: a second one now would hold twice of what they said yes to. */
+const STILL_CLOSING = 'Your last copy of them is still closing. Nothing more was started. Begin again once it has closed.';
 const SAID: Readonly<Record<string, string>> = {
   'follow.look_not_found': 'The answer about them isn’t there any more. Read them again first.',
   'follow.look_not_ready': 'Wait for the answer about them first.',
@@ -72,6 +74,7 @@ const SAID: Readonly<Record<string, string>> = {
     'So many traders are followed here right now that a copy of one more would come too late. Nothing was started. Try again later.',
   'follow.too_many_follows': 'You began many of these today. Try again tomorrow.',
   'follow.follow_not_found': 'It isn’t there any more.',
+  'quant.copy_still_closing': STILL_CLOSING,
   'quant.live_run_reused': 'This was begun with other numbers already. Nothing more was started. Press again to begin a new one.',
 };
 
@@ -282,10 +285,15 @@ export function createCopies(deps: CopiesDeps): FollowCopies {
     if (!list.ok) return no('Nobody can say right now whether you follow them already, so nothing was started. Try again in a moment.');
     const one = list.data.runs.find(
       // The whole address: two traders can begin and end alike.
-      (r) => r.source === 'trader' && r.state !== 'over' && r.runId !== ask.id && sameText(r.traderAddress ?? '', ask.look.address),
+      (r) =>
+        r.source === 'trader' &&
+        // One that is over stands in the way until nothing of it can still trade.
+        (r.state !== 'over' || r.trades || r.isClosing || r.isOnItsWay) &&
+        r.runId !== ask.id &&
+        sameText(r.traderAddress ?? '', ask.look.address),
     );
     if (!one) return null;
-    return no(standsWords(one.state));
+    return no(one.state === 'over' ? STILL_CLOSING : standsWords(one.state));
   }
   async function begin(ask: CopyAsk, tell: (now: AloneStep) => void): Promise<AloneStarted> {
     const isBegun = begun(ask.look.id) === ask.id,

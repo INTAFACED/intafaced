@@ -400,7 +400,11 @@ export class Follows {
       // A new line can begin a moment behind the old one.
       if (was && now.atMs < was.readMs) return;
       const got = was ? next(was, now, trades) : { live: firstOf(now), heard: [] };
-      if (got === null) return;
+      if ('waits' in got) {
+        // Since when they don't fit is written down, so a restart neither gives up sooner nor waits for ever.
+        await tx`UPDATE follows SET live = ${tx.json(plain(keptLive(got.waits)))} WHERE id = ${id}`;
+        return;
+      }
       for (const { n, fill, coin, side, price, size, atMs, want, why } of got.heard)
         await tx`INSERT INTO heard (follow, n, fill, coin, side, price, size, traded_at, want, why)
           VALUES (${id}, ${n}, ${fill}, ${coin}, ${side}, ${formatAmount(price)}, ${formatAmount(size)}, ${new Date(atMs)}, ${want === null ? null : formatAmount(want)}, ${why})`;
