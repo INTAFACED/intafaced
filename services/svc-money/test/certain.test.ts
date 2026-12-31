@@ -240,7 +240,27 @@ it('what becomes final after a wallet was looked at still counts for whoever loo
   }
 });
 
-// Catches: a no that somebody acted on, and a yes to the same question that was on its way for longer.
+// Catches: a receipt that names a block which the network has left, because nobody looked whether it still stands.
+it('a payment that comes again in another block is told as it stands now', async () => {
+  const s = await world();
+  const wallet = s.wallet();
+  s.give(wallet, '10');
+  const [door, one] = [s.door('people-pay'), terms(s, '9')];
+  expect((await door.take({ userId: USER, wallet, takes: [one] })).ok).toBe(true);
+  const { watch } = s.running;
+  await s.pay(wallet, one);
+  const first = s.now;
+  await watch.look();
+  expect((await door.read({ userId: USER, wallet, key: one.key }))?.fact?.at).toBe(first);
+  await s.takeBack(1);
+  await s.network.blocks(3);
+  await s.pay(wallet, one);
+  const then = s.now;
+  expect(then).not.toBe(first);
+  await watch.look();
+  expect(await door.read({ userId: USER, wallet, key: one.key })).toMatchObject({ state: 'arrived', fact: { at: then, amount: '9' } });
+});
+
 // Catches: a no for good, though there is enough, because the node answered the balance and the number in the middle of a new block.
 it('a balance from after a payment beside its number from before it is no reason for a no', async () => {
   const s = await world();
@@ -258,6 +278,7 @@ it('a balance from after a payment beside its number from before it is no reason
   expect(await door.take({ userId: USER, wallet, takes: [terms(s, '0.000001')] })).toEqual({ ok: false, code: 'money.not_enough' });
 });
 
+// Catches: a no that somebody acted on, and a yes to the same question that was on its way for longer.
 it('the same question at two copies at once, with lines that are cut, has one answer for good', async () => {
   const s = await world({ copies: 2 });
   const { url } = sure(s.others[0]);

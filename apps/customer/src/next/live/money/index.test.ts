@@ -2286,6 +2286,7 @@ describe('whose money it is', () => {
     w.answers.set('next-money-partner-holds:ann', ok({ held: false }));
     w.answers.set('next-money-own-moves:ann', ok([]));
     w.answers.set('next-money-pay-yourself:ann', ok({ payIn: { unset: 'not_set' }, partnerFee: null, credits: [] }));
+    w.answers.set('next-money-spent:ann', ok({ rows: [], more: false }));
     const { statements } = (await load('./rooms')).moneyWith();
     expect(statements.read().is).toBe('loading');
     const [asked] = [...w.readings.keys()].filter((key) => key.startsWith('next-money-spending-past:'));
