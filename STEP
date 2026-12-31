@@ -1,0 +1,25 @@
+const {begin}=await import(process.cwd()+'/tooling/life/parts.mjs');
+const {start,sum,line}=await import(process.cwd()+'/tooling/life/sum.mjs');
+const {until,transferBank}=await import(process.cwd()+'/tooling/life/world.mjs');
+const {move}=await import(process.cwd()+'/tooling/life/steps.mjs');
+if(t.w)throw Error('World already started');
+const w=t.w=await begin(t,kit);w.life=await start(w.me);
+t.books=async(label,free,aside,paid)=>{
+ const s=await sum(w.me,w.life);print(label,line(s));
+ if(s.off!==0n||s.parts['Spending, free']!==BigInt(free)*10000n||s.parts['Spending, set aside']!==BigInt(aside)*10000n||s.parts['paid by the bank']!==BigInt(paid)*10000n)throw Error('Books differ');
+};
+t.orders=async()=>w.me.read('bankPay.orders');
+t.openBill=async(p)=>{
+ await p.goto('/money');await p.waitForTimeout(3300);
+ await p.locator('.pd-start:visible').first().click({timeout:13000});
+ const plan=p.locator('.pd-plan:visible').first();
+ await plan.waitFor({timeout:15000});
+ const form=plan.locator('details').filter({hasText:'Set aside a bill'}).first();
+ if(!await form.evaluate(e=>e.open))await form.locator('summary').click();
+ await form.getByLabel('Recipient name').waitFor({timeout:15000});return {plan,form};
+};
+print('WEEKLY',(await w.me.read('payYourself.summary')).weekly,'bank',(await w.me.read('bankPay.home')).directory.length);
+await t.books('START',100,0,0);
+await t.out(150);await move(w.me,'Your wallet','Spending','100');
+await t.books('FUNDED',10100,0,0);
+await t.openBill(page);await t.snap('01-start');
