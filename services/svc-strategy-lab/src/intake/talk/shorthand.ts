@@ -242,7 +242,7 @@ const SMALL = "(12|0?[1-5])(:[0-5]\\d)?(?: ?am)?(?![:.\\w%]?\\w| ?(?:%|percent|p
 /** "Every night at 2" and "at 12 at night" are small hours. Friday night at 2 already lies on Saturday. */
 const smallHours = (s: string): string =>
   s
-    .replace(new RegExp(`\\b(${WEEK.join('|')})s? nights? at ${SMALL}`, 'gi'), (_, day: string, n: string, minutes = '') => {
+    .replace(new RegExp(`\\b(${WEEK.join('|')})s? nights? at ${SMALL}`, 'gi'), (_, ...[day = '', n = '', minutes = '']: string[]) => {
       const next = WEEK[(WEEK.indexOf(day.toLowerCase()) + 1) % 7];
       return `${next} at ${n}${minutes}am`;
     })
