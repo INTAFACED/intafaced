@@ -1,7 +1,9 @@
 const chart = p => p.locator('[aria-label^="BTC chart"]').first();
-globalThis.B = await page.context().newPage(); await B.setViewportSize({width:1440,height:900});
-await B.goto(page.url()); await chart(B).waitFor(); await B.waitForTimeout(3000);
-await page.bringToFront();
-await page.getByRole('button',{name:'Draw'}).first().click(); await page.waitForTimeout(800);
-print(await page.locator('[role=menu],[role=dialog],.drawMenu,.pop').allInnerTexts());
-print(await t.snap('draw-menu'));
+const stored = p => p.evaluate(() => Object.entries(localStorage).filter(([k])=>k.includes('drawings:')).map(([k,v])=>{const x=JSON.parse(v); const arr=Array.isArray(x)?x:(x.value??x.v??x); return k.replace(/0x\w+/g,'w').slice(-30)+' => '+(Array.isArray(arr)?arr.filter(d=>!d.told).map(d=>d.shape).join(',')||'none':v.slice(0,200))}).join(' | ')||'nothing');
+await page.getByText('Line',{exact:true}).click(); await page.waitForTimeout(500);
+const b = await chart(page).boundingBox(); print(b);
+await page.mouse.click(b.x+b.width*0.15, b.y+b.height*0.25); await page.waitForTimeout(600);
+await page.mouse.click(b.x+b.width*0.6, b.y+b.height*0.25); await page.waitForTimeout(1500);
+print('A stored', await stored(page)); print(await t.snap('A-line'));
+await B.bringToFront(); await B.waitForTimeout(1500); print('B stored', await stored(B));
+await B.screenshot({path:'/tmp/lk875/B-line.png'});
