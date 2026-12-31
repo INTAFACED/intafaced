@@ -1,2 +1,2 @@
-const k = await t.keep(); 
-return JSON.stringify({type: typeof k, keys: k && typeof k==='object' ? Object.keys(k) : null, PUBLIC: typeof kit.PUBLIC, pub: kit.PUBLIC && typeof kit.PUBLIC==='object'?Object.keys(kit.PUBLIC):null});
+await page.getByRole('button',{name:/^Add a passkey this/}).click(); await t.draws(60); await t.snap('passkey');
+return (await page.locator('body').innerText()).slice(-900)+'\n'+JSON.stringify(await kit.pressable(page)).slice(-900);
