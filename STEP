@@ -1,5 +1,5 @@
 try{
-if(t.froze||!t.made)throw Error('Check freeze');await page.getByText('Your account',{exact:true}).filter({visible:true}).first().press('Enter',{timeout:5500});await page.waitForTimeout(1700);print(await t.cues());await t.tap(/Freeze everything/);
+if(t.froze||!t.made)throw Error('Check freeze');await t.go('/money/activity');await page.waitForTimeout(2100);print('account',await t.btn('Your account').count());await t.tap('Your account');await page.waitForTimeout(1600);print('state',await t.cues());await t.tap(/Freeze everything/);
 const f=t.btn(/Hold to freeze with my passkey/);await f.waitFor({timeout:8200});if(!await f.isEnabled())throw Error('freeze disabled');t.froze=1;await f.press('Enter',{delay:2100});await page.getByText(/Your account is frozen/).filter({visible:true}).first().waitFor({timeout:12000});print('frozen');
 if(t.jump||Date.now()>=Date.parse('2027-01-02T00:02Z'))throw Error('check date');t.jump=1;await kit.clock('2027-01-02T00:02:00Z');print('day',new Date().toISOString());await page.waitForTimeout(3300);
 await home('laptop').catch(()=>{});print(await t.cues());
