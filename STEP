@@ -1,7 +1,1 @@
-const p = B.t.page;
-await B.press(/@trader_cae15b991a4e/); await p.waitForTimeout(1500);
-print((await p.locator('button:visible').evaluateAll((a) => a.map((x) => x.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(-6))).join(' | '));
-await B.press(/^Review/); await p.waitForTimeout(3000);
-await B.says('b-review');
-await B.hold(/^Hold/); await p.waitForTimeout(9000);
-await B.says('b-paid');
+await B.says('b-now'); 
