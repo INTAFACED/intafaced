@@ -1,0 +1,5 @@
+await page.keyboard.press('Escape');
+await t.go('/money');
+await page.waitForTimeout(1500);
+await t.snap('money');
+console.log('TEXT', (await page.locator('body').innerText()).slice(0,2500));
