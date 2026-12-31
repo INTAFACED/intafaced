@@ -22,6 +22,7 @@ import {
   PRACTICE_CHAT,
   PRACTICE_DOLLARS,
   PRACTICE_PEOPLE,
+  SALE_READ,
   type Member,
   type Morning,
   type Offer,
@@ -121,6 +122,7 @@ export function createGetPaid(
           : { missing: 'unread', why: now.why };
     });
   });
+  const saleOf = perKey((code) => theirs(`sale:${code}`, SALE_READ, { code }));
   const pageOf = perKey((code) =>
     live(
       () => code,
@@ -339,7 +341,7 @@ export function createGetPaid(
         if ('refused' in signatures) return signatures;
         does('Sending it back');
         const done = await sure(BACK_SIGN, { id: back.id }, { signatures });
-        lookSoon();
+        lookSoon(`sale:${payment.code}`);
         if ('done' in done) deps.moved();
         return done;
       }),
@@ -361,8 +363,10 @@ export function createGetPaid(
   };
 
   return {
+    user: userId,
     morning,
     members: membersOf,
+    sale: saleOf,
     page: pageOf,
     doing,
     urlOf: (code, invite) => `${origin()}/pay/${code}${invite ? `?for=${encodeURIComponent(invite)}` : ''}`,

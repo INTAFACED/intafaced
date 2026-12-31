@@ -3,7 +3,23 @@ import type { Page as Sold, Payment, Purchase } from '@intafaced/get-paid-contra
 import { FIRST_MINUTES } from '@intafaced/get-paid-contract';
 import { useEffect, useState, type JSX, type ReactNode } from 'react';
 import { ChatWindow } from '../get-paid/chat';
-import { CHAT, counted, dayOf, NEXT, paymentSays, PER, seatSays, standing, sum, times, total, when, who } from '../get-paid/words';
+import {
+  CHAT,
+  counted,
+  dayOf,
+  isShort,
+  most,
+  NEXT,
+  paymentSays,
+  PER,
+  seatSays,
+  SHUT,
+  standing,
+  sum,
+  total,
+  when,
+  who,
+} from '../get-paid/words';
 import { Pane, Pool } from '../ui/glass/pool';
 import { codeOf, playSum, usePayPage, type PayPage } from './use-page';
 import { hasMade, MAY_MAKE } from './wallets';
@@ -76,10 +92,13 @@ function What({ page, bought }: { page: Sold; bought: Purchase | null }): JSX.El
   return (
     <Pane className="gp-what" r={12}>
       <div className="gp-who">
-        <i aria-hidden>{(leader.handle ?? '?').replace(/^@/, '').slice(0, 1).toUpperCase()}</i>
+        <i aria-hidden>{(page.shop ?? leader.handle ?? '?').replace(/^@/, '').slice(0, 1).toUpperCase()}</i>
         <div>
-          <b>{name}</b>
-          <small>Gets paid here since {dayOf(leader.since)}</small>
+          <b>{page.shop ?? name}</b>
+          <small>
+            {/* A shop is called whatever its owner writes. Who that is stands beside it. */}
+            {page.shop === null ? 'Gets' : `${name} gets`} paid here since {dayOf(leader.since)}
+          </small>
         </div>
       </div>
       {leader.record ? <p className="gp-record">{leader.record}</p> : null}
@@ -110,6 +129,9 @@ function What({ page, bought }: { page: Sold; bought: Purchase | null }): JSX.El
         </table>
       ) : null}
       <dl>
+        {page.kind === 'sale' && page.dueAt !== null && bought === null && page.shut === null ? (
+          <Fact name="Can be paid until">{when(page.dueAt)}</Fact>
+        ) : null}
         {group ? <Fact name="You get into">{`${group.title ?? 'The group'}, on ${CHAT[group.chat]}`}</Fact> : null}
         {page.freeDays > 0 ? <Fact name="Free at first">{`${page.freeDays} ${page.freeDays === 1 ? 'day' : 'days'}`}</Fact> : null}
         <Fact name="Paid in">{`${page.network.coin}, on ${page.network.name}`}</Fact>
@@ -125,20 +147,8 @@ const Fact = ({ name, children }: { name: string; children: ReactNode }): JSX.El
   </div>
 );
 
-const SHUT: Record<NonNullable<Sold['shut']>, readonly [string, string]> = {
-  ended: ['This has ended', 'Nobody pays for it any more. Ask whoever sent it whether there is a new one.'],
-  closed: ['Nobody new is taken right now', 'Whoever is a member stays one. Ask the leader when it opens again.'],
-  paid: ['This is paid', 'Nothing more is owed here.'],
-  overdue: ['The time to pay this has passed', 'Ask whoever sent it for a new one.'],
-  door: ['The group can’t let anybody in right now', 'So nobody is charged. The leader knows. This page opens by itself once it works.'],
-  service: ['Payments can’t go out right now', 'Nothing is charged. This page goes on by itself once they can.'],
-};
 /** So many months one signs for at once. A wallet asks for each, so with one's own it is fewer unless more are chosen. */
 const SOME = [1, 3, 6, 12] as const;
-
-/** The most that can ever be taken by what is signed now. */
-const most = (page: Pick<Sold, 'amount'>, months: number): string =>
-  months === 1 ? `At most ${sum(page.amount)}, once.` : `At most ${sum(times(page.amount, months))} over ${months} payments`;
 
 function Buy({
   p,
@@ -209,16 +219,18 @@ function Buy({
         </span>
         <u>Change</u>
       </button>
-      <label className="gp-field">
-        <span>{member ? 'Your name there' : 'Your name'}</span>
-        <input
-          value={name}
-          maxLength={80}
-          placeholder={`Shown to ${who(page.leader.handle)}`}
-          autoComplete="nickname"
-          onChange={(e) => call(e.target.value)}
-        />
-      </label>
+      {page.kind === 'sale' ? null : (
+        <label className="gp-field">
+          <span>{member ? 'Your name there' : 'Your name'}</span>
+          <input
+            value={name}
+            maxLength={80}
+            placeholder={`Shown to ${who(page.leader.handle)}`}
+            autoComplete="nickname"
+            onChange={(e) => call(e.target.value)}
+          />
+        </label>
+      )}
       {member && page.every ? (
         <>
           <div className="gp-field">
@@ -268,13 +280,17 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
     [sure, ask] = useState(false),
     taken = bought.payments.filter((x) => BACK.includes(x.state)),
     loose = taken.some((x) => x.state === 'stopping'),
-    entry = seat !== null && seat.door !== null && seat.state !== 'in';
+    entry = seat !== null && seat.door !== null && seat.state !== 'in',
+    [first] = bought.payments,
+    lacks = first !== undefined && isShort(first);
   const title =
     bought.state === 'on'
       ? seat === null || seat.state === 'in'
         ? bought.kind === 'member'
           ? 'You’re in'
-          : 'Paid'
+          : first?.final
+            ? 'Paid'
+            : 'Arrived'
         : seatSays[seat.state]
       : bought.state === 'door'
         ? 'One step left'
@@ -283,7 +299,9 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
           : bought.state === 'ends'
             ? 'Stopped'
             : bought.state === 'going'
-              ? 'On its way'
+              ? lacks
+                ? 'Not paid yet'
+                : 'On its way'
               : 'We can’t see it right now';
   return (
     <>
@@ -356,6 +374,11 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
           </li>
         ) : null}
       </ul>
+      {bought.kind !== 'member' && bought.state === 'on' && first ? (
+        <p className="note">
+          Receipt <code>{first.id}</code>
+        </p>
+      ) : null}
       {can.includes('stop') && bought.kind === 'member' ? (
         sure ? (
           <div className="gp-sure">

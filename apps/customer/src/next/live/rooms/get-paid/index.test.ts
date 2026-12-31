@@ -69,8 +69,10 @@ async function sale(change: { to?: string; value?: string } = {}) {
       payBefore: iso(at + (i === 0 ? 3_600_000 : 3 * DAY)),
       covers: null,
       transaction: null,
+      paidAt: null,
       back: '0',
       backComing: '0',
+      backAt: null,
     })),
   };
   const toSign: ToSign[] = await Promise.all(

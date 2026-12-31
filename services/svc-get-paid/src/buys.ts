@@ -15,6 +15,7 @@ import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
 import {
   caseOf,
   isNearEnd,
+  isOnlyOnce,
   isUnsigned,
   termsOf,
   toSignOf,
@@ -221,10 +222,9 @@ export async function shutNow(app: App, db: Db, offer: OfferRow) {
     offer.group_id === null
       ? []
       : await db<{ chat_id: string | null; trouble: string | null }[]>`SELECT chat_id, trouble FROM groups WHERE id = ${offer.group_id}`;
-  const [taken] =
-    offer.kind !== 'invoice'
-      ? []
-      : await db`SELECT 1 FROM payments WHERE offer_id = ${offer.id} AND kind = 'pay' AND (outcome = 'paid' OR (outcome IS NULL AND (seen = 'paid' OR (signature IS NOT NULL AND dead_at IS NULL)))) LIMIT 1`;
+  const [taken] = !isOnlyOnce(offer)
+    ? []
+    : await db`SELECT 1 FROM payments WHERE offer_id = ${offer.id} AND kind = 'pay' AND (outcome = 'paid' OR (outcome IS NULL AND (seen = 'paid' OR (signature IS NOT NULL AND dead_at IS NULL)))) LIMIT 1`;
   return shutOf(app, offer, { group: group ?? null, paid: taken !== undefined });
 }
 
