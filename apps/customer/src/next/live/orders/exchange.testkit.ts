@@ -97,6 +97,7 @@ export function exchange() {
     movesInPlace: false,
     /** It lets a stop follow the price. */
     trails: false,
+    severalTargets: false,
     cancelsPerAction: 20,
     /** The exchange turns down the cancel of this one order, and takes the others that were asked for with it. */
     keeps: null as string | null,
@@ -363,7 +364,9 @@ export function exchange() {
         legs: [
           leg,
           ...exits.map((one) =>
-            nothing ? refusal('bad', 'its entry did not fill') : place({ ...one, amount: rests ? one.amount : leg.order!.filled }, rests),
+            nothing
+              ? refusal('bad', 'its entry did not fill')
+              : place({ ...one, amount: rests ? one.amount : str(min(dec(one.amount)!, dec(leg.order!.filled)!)) }, rests),
           ),
         ],
       };
@@ -784,6 +787,7 @@ export function exchange() {
         closeSlippageBps: 1000,
         exitsWithEntry: true,
         ...(state.trails ? { trailsStops: true } : {}),
+        ...(state.severalTargets ? { severalTargets: true } : {}),
         cancelsPerAction: state.cancelsPerAction,
       }),
       acting: () => ({

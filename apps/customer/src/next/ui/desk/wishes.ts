@@ -153,27 +153,33 @@ const STYLE: Readonly<Record<string, readonly [ChartChoice['style'], string]>> =
 };
 const RESULTS =
   /^(?:(?:show|open)(?: me)? )?(?:my )?(?:results|(?:trade |trading )?(?:stats|statistics|performance)|how (?:am i doing|do i trade))$/;
-/** History, opened at the sums of all closed trades. */
+const NOTES =
+  /^(?:(?:show|open|find|see|read)(?: me)? )?(?:(?:my|a|the) )?(?:(?:trade |trading )?notes?|(?:trade |trading )?setups|closed trades)$|^(?:add|write|make|take) (?:a |my )?(?:trade )?note$/;
+/** History, opened at one of its lists. */
 function results(w: Wishes, text: string): Place | null {
-  if (!RESULTS.test(text)) return null;
-  return place('wish-results', 'Results of your closed trades', 'Win rate, averages, profit factor · History', () => {
-    w.done();
-    const now = w.store.read().desk,
-      there = ids(now.tree).find((x) => now.boxes[x]?.kind === 'history');
-    if (there) w.store.show(there);
-    const id = there ?? w.store.add('history');
-    w.to(id);
-    // The panel's file may still be on its way.
-    let tries = 40;
-    const look = (): void => {
-      const tab = [...document.querySelectorAll<HTMLElement>(`[data-box="${id}"] .historyNav button`)].find(
-        (b) => b.textContent === 'Results',
-      );
-      if (tab) tab.click();
-      else if (tries-- > 0) setTimeout(look, 50);
-    };
-    look();
-  });
+  if (RESULTS.test(text))
+    return place('wish-results', 'Results of your closed trades', 'Win rate, averages, profit factor · History', () =>
+      history(w, 'Results'),
+    );
+  if (NOTES.test(text))
+    return place('wish-notes', 'Your notes and setups', 'Beside each closed trade · History', () => history(w, 'Closed trades'));
+  return null;
+}
+function history(w: Wishes, list: string): void {
+  w.done();
+  const now = w.store.read().desk,
+    there = ids(now.tree).find((x) => now.boxes[x]?.kind === 'history');
+  if (there) w.store.show(there);
+  const id = there ?? w.store.add('history');
+  w.to(id);
+  // The panel's file may still be on its way.
+  let tries = 40;
+  const look = (): void => {
+    const tab = [...document.querySelectorAll<HTMLElement>(`[data-box="${id}"] .historyNav button`)].find((b) => b.textContent === list);
+    if (tab) tab.click();
+    else if (tries-- > 0) setTimeout(look, 50);
+  };
+  look();
 }
 function drawn(w: Wishes, text: string): Place | null {
   const said = text.replace(/^(?:(?:switch|change|set) (?:the )?(?:chart )?to|show|use|turn on|make (?:the |my )?chart) /, '').trim(),

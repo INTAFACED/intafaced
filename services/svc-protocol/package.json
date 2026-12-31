@@ -24,6 +24,7 @@
     "@intafaced/contracts": "workspace:*",
     "@intafaced/db": "workspace:*",
     "@intafaced/events": "workspace:*",
+    "@intafaced/feature-kit": "workspace:*",
     "@intafaced/telemetry": "workspace:*",
     "@opentelemetry/api": "^1.10.0",
     "@trpc/server": "^11.37.1",

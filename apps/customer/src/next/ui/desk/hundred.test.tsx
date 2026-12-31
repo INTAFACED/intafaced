@@ -103,6 +103,10 @@ async function first(text: string): Promise<string> {
 }
 
 it('holds a hundred of them', () => expect(Object.values(HUNDRED).flat()).toHaveLength(100));
+// Catches: nothing found by whoever looks for the reason they wrote beside a trade, or an answer in its place that leads away from the desk.
+it('leads to the notes', async () => {
+  for (const typed of ['note', 'my notes', 'my setups', 'add a note']) expect(await first(typed), typed).toMatch(/Your notes and setups/);
+});
 it.each(Object.entries(HUNDRED))(
   'answers what is asked to %s, and names every miss',
   async (_, asked) => {

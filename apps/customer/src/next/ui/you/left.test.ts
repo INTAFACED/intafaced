@@ -128,8 +128,8 @@ describe('what a freeze leaves', () => {
       ['$800 for Rent · to Island Homes, account ending 0001', { of: 'bank', plan: 'b1' }],
       ['$25.50 to Island Homes, account ending 0001, every month', { of: 'bank', plan: 'plan' }],
     ]);
-    expect(left.waits[0]!.more).toMatch(/^Set for Fri, 8 Jan\. /);
-    expect(left.waits[1]!.more).toMatch(/^Next on Fri, 8 Jan\. /);
+    expect(left.waits[0]!.more).toMatch(/^Set for Fri 8 Jan\. /);
+    expect(left.waits[1]!.more).toMatch(/^Next on Fri 8 Jan\. /);
     expect(names(left).decide).toEqual(['$9 to somebody we can’t name right now']);
   });
   // Catches: the promise that something never goes by itself, given for a bill where nobody has said so.
