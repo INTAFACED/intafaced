@@ -1,8 +1,7 @@
-globalThis.who3 = kit.freshTester();
-globalThis.t3 = await kit.openTester({ size: 'laptop' });
-await kit.signUp(t3, who3);
-const p = t3.page;
-await p.getByRole('button',{name:'Your account'}).click(); await p.waitForTimeout(5000);
-await p.getByRole('button',{name:/^Protect your money/}).click(); await p.waitForTimeout(9000);
-await t3.snap('protect');
-return { txt:(await p.locator('body').innerText()).slice(0,3000), press:(await kit.pressable(p)).slice(0,1500) };
+globalThis.t4 = await kit.openTester({ size: 'phone' });
+await kit.signIn(t4, who3);
+const p = t4.page; await p.waitForTimeout(3000);
+await p.getByRole('button',{name:/^Your account/}).first().click(); await p.waitForTimeout(5000);
+await p.getByRole('button',{name:/^Protect your money/}).first().click(); await p.waitForTimeout(9000);
+await t4.snap('protect');
+return { txt:(await p.locator('body').innerText()).slice(0,2500), press:(await kit.pressable(p)).slice(0,1500) };
