@@ -4,10 +4,7 @@ const hold = async (p, name) => { const b = p.getByRole('button', { name }).filt
 const enter = async (p) => { await p.goto(kit.PUBLIC + '/login?redirect=/uc/account'); await p.waitForTimeout(3500); await p.getByLabel('Email, phone or handle').first().fill(globalThis.me_); await p.getByRole('button', { name: 'Passkey', exact: true }).click(); await p.waitForTimeout(5000); const on = p.getByRole('button', { name: /^(Go on|Continue)/ }); if (await on.count()) await on.first().click(); await p.waitForTimeout(5000); };
 const books = async (label) => { const s = (await W.tool('/standing', { owner: me.id })).body; out.push(label + ': free ' + s.free + ', beside ' + s.beside); };
 const vis = (p, name) => p.getByRole('button', { name }).filter({ visible: true }).first();
-globalThis.ph = await home('phone');
-await page.setViewportSize({ width: 1710, height: 980 }).catch(() => {});
-await Promise.all([[page, t], [ph.page, ph]].map(([p, k], i) => tried(i ? 'phone' : 'laptop', async () => {
-  await p.goto(kit.PUBLIC + '/my/ai'); await p.waitForTimeout(8000); if (i) { await p.mouse.wheel(0, 900); await p.waitForTimeout(600); } await k.snap('ai-line'); const n = await p.locator('.ai-days svg').count();
-  await vis(p, 'SOL').click(); await p.waitForTimeout(4000); await k.snap('ai-line-sol'); return [n, await p.locator('.ai-days svg').count()]; }, k)));
-await tried('wide', async () => { await page.setViewportSize({ width: 2560, height: 720 }); await page.waitForTimeout(1500); await t.snap('ai-wide'); await page.setViewportSize({ width: 1710, height: 980 }); });
-return out.join('\n');
+const seen = []; const t0 = Date.now();
+page.on('response', async (r) => { const u = r.url(); if (/candle/i.test(u) && !/assets/.test(u)) { const b = await r.text().catch(() => ''); let k = ''; try { const j = JSON.parse(b); k = (j.answers ?? [{ body: j, status: r.status() }]).map((a) => { const v = a.body?.value; return a.status + ':' + (Array.isArray(v) ? v.length + ' ' + (v[0]?.openTime ?? v[0]?.t ?? JSON.stringify(v[0])?.slice(0, 80)) : JSON.stringify(a.body ?? a).slice(0, 120)); }).join(' || '); } catch { k = b.slice(0, 80); } seen.push((Date.now() - t0) + 'ms ' + decodeURIComponent(decodeURIComponent(u.slice(30, 330))) + ' -> ' + k); } });
+await tried('laptop', async () => { await page.goto(kit.PUBLIC + '/my/ai'); await page.waitForTimeout(6000); const a = []; for (const c of ['ETH', 'SOL', 'BTC', 'SOL']) { seen.push('--- ' + c + ' ' + (Date.now() - t0)); await vis(page, c).click(); await page.waitForTimeout(6000); a.push(c + ' ' + await page.locator('.ai-days svg').count()); } return a; });
+return out.join('\n') + '\n' + seen.slice(0, 40).join('\n');
