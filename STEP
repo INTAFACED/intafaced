@@ -1,15 +1,17 @@
-page = (t = await home('laptop')).page;
-await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type('test an idea'); await page.waitForTimeout(1200); await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
-const list = ["On the 1 hour chart go long BTC when the 20 EMA crosses above the 50 EMA, go short when it crosses below. Close both sides when RSI is above 75.", "Buy BTC on the 1 hour chart when RSI is below 30, only on weekdays, stop 3%."];
-let n = 0;
-for (const s of list.slice(0, 2)) {
-  const i = 0 + n++;
-  const box = page.locator('textarea').first();
-  if (!(await box.count())) { for (const name of ['New idea','Change the words','Back','← Back']) { const b = page.getByRole('button',{name,exact:true}); if (await b.count()) { await b.first().click(); break; } } await page.waitForTimeout(800); }
-  await box.fill(''); await box.fill(s);
-  await page.getByRole('button',{name:'Read it back to me'}).first().click();
-  await page.waitForTimeout(3500);
+globalThis.body = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ');
+globalThis.st = async (l) => { await page.waitForTimeout(2500); const x = await body(); print(l, JSON.stringify({list: /What trades without you/.test(x) && /Back What trades/.test(x), ideaPage: /Read it back to me/.test(x), words: await page.locator('textarea').first().inputValue({timeout:500}).catch(()=>null)})); };
+globalThis.search = async (w) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type(w); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); };
+globalThis.psearch = async (w, snap) => { const box = page.getByLabel('Search or say what to do'); await box.first().click(); await page.waitForTimeout(700); await page.keyboard.type(w); await page.waitForTimeout(1500); if (snap) print(await t.snap(snap)); await page.keyboard.press('Enter'); };
+globalThis.pback = async () => { const h = page.getByRole('button',{name:'Home'}); await h.first().click(); await page.waitForTimeout(1500); };
+globalThis.pback = async () => { await page.getByRole('button',{name:/Back$/}).first().click(); await page.waitForTimeout(1500); };
+globalThis.phome = async () => { for (let i = 0; i < 3; i++) { const b = page.getByRole('button',{name:/^← /}); if (!(await b.count())) { const c = page.getByRole('button',{name:'Back',exact:true}); if (!(await c.count())) return; await c.first().click(); } else await b.first().click(); await page.waitForTimeout(1500); } };
+page = (t = await home('phone')).page;
+await phome(); await psearch('test an idea'); await page.waitForTimeout(2000);
+let n=0;
+for (const s of ["Buy BTC on the 1 hour chart when the RSI is below 30, sell when it is up 3%. But not on Mondays or Fridays.", "Buy in when BTC RSI is below 30 on the 1 hour chart, stop 3%.", "Buy BTC on the 1 hour chart when RSI is below 30, wait for a green candle, stop 3%.", "Buy BTC on the 1 hour chart when price is above the 50 EMA and price is below the 50 EMA, stop 3%."]) {
+  const box = page.locator('textarea').first(); await box.fill(''); await box.fill(s);
+  await page.getByRole('button',{name:'Read it back to me'}).first().click(); await page.waitForTimeout(3500);
   const x = (await page.locator('body').innerText()).replace(/\s+/g,' ');
-  print(i+1, s); print('  ->', x.slice(x.indexOf('Test an idea'), x.indexOf('Test an idea')+1100));
-  if (i >= 0) print(await t.snap('read-'+(i+1)));
+  print(s); print('  ->', x.slice(x.indexOf('Test an idea'), x.indexOf('Test an idea')+600));
+  print(await t.snap('p-read-'+(++n)));
 }
