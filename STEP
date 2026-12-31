@@ -1,5 +1,4 @@
 const p = t.kp; await p.bringToFront();
-await p.getByRole('textbox',{name:'How much to send in'}).fill('2000');
-await p.getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(4000);
-const dump = async () => { const s = await p.locator('body').innerText(); print(s.slice(s.lastIndexOf('Protect your money')).slice(0,900)); print(await p.locator('button:visible:not([inert] button)').allInnerTexts().then(a=>a.filter(Boolean)));print(await p.locator('input[type=checkbox]').count()) };
-await dump();
+await p.locator('input[type=checkbox]').check({force:true});
+await t.hold('Hold to send it in'); await p.waitForTimeout(20000);
+const s = await p.locator('body').innerText(); print(s.slice(s.lastIndexOf('Protect your money')+0).slice(0,700));
