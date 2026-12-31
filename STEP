@@ -1,14 +1,9 @@
-const out=[];
-for (const [w,h] of [[1024,768],[1100,800],[1280,800],[1366,768],[1400,900],[1401,900],[1440,900],[1561,900],[1600,900],[1701,980],[1710,980],[1801,1000],[1920,1080],[2200,1200],[2560,1440],[2720,900],[2800,1400],[2901,1200],[3000,1440],[3440,1440],[5120,1440]]) {
-  await page.setViewportSize({width:w,height:h});
-  await page.waitForTimeout(700);
-  out.push(await page.evaluate(()=>{
-    const r=document.querySelector('.home .own .coins .have'); if(!r) return innerWidth+' none';
-    const n=r.querySelector('.name'), s=n.querySelector('span');
-    const cols=[...r.children].map(c=>(c.className?.baseVal??c.className).toString().replace(/ (up|down|small|row)/g,'')+':'+Math.round(c.offsetWidth||c.getBoundingClientRect().width)).join(' ');
-    return `${innerWidth}x${innerHeight} vast=${!!r.closest('.vast')} own=${r.closest('.own').clientWidth} row=${r.clientWidth} home=${document.querySelector('.home').clientWidth} cut=${s.scrollWidth>s.clientWidth} ${s.clientWidth}/${s.scrollWidth} | ${cols}`;
-  }));
-}
-print(out.join('\n'));
-await page.setViewportSize({width:2720,height:900}); await page.waitForTimeout(800); await t.snap('main-2720');
-await page.setViewportSize({width:1561,height:900}); await page.waitForTimeout(800); await t.snap('main-1561');
+// how wide the names of coins are, and what else uses these rows
+await page.setViewportSize({width:2720,height:1400}); await page.waitForTimeout(800);
+print(await page.evaluate(()=>{
+  const n=document.querySelector('.coins .have .name'); const p=n.cloneNode(true); p.style.cssText='position:absolute;visibility:hidden;flex:none;width:max-content;overflow:visible'; n.parentNode.append(p);
+  const out=[]; for(const [a,b] of [['Bitcoin','0.01658'],['Bitcoin Cash','0.01234'],['Ethereum Classic','12.345'],['Hyperliquid','1,234.5'],['Avalanche','123.45'],['Artificial Superintelligence Alliance','1,234.5'],['Dollars in trading','']]){p.firstChild.textContent=a;p.lastChild.textContent=b;out.push(a+' '+p.firstChild.offsetWidth+' all '+p.offsetWidth)}
+  p.remove();
+  const c=[...document.querySelectorAll('.coins .have .n')].map(e=>{const r=document.createRange();r.selectNodeContents(e);return e.className+' '+e.textContent+' '+Math.round(r.getBoundingClientRect().width)});
+  return out.join('\n')+'\n'+c.join(' ; ')+'\noffers '+document.querySelectorAll('.offer .have').length+' movers '+document.querySelectorAll('.movers .have').length;
+}));
