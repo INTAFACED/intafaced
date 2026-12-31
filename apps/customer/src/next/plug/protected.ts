@@ -313,7 +313,10 @@ export interface Protected {
    * old key, so fewer guardians and a shorter wait do. `taken`: somebody else has it, and could stop those few.
    */
   ask(account: string, old: 'lost' | 'taken'): Promise<Request | Refused>;
-  /** What the main key on this device asked for, the last one for each account. Also what this browser forgot, once a friend has signed it. */
+  /**
+   * What the main key on this device asked for, the last one for each account. Also what this browser forgot, once a friend has signed it. `old`: that
+   * couldn't be read, so it is only what this browser remembers, and one can be missing.
+   */
   readonly mine: Live<readonly Request[]>;
   asked(request: Request): Live<Asked>;
   /** A guardian signs with the wallet that is open here, and only for what they were shown: if anything of it has changed since, nothing is signed. */

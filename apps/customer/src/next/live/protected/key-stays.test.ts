@@ -78,6 +78,8 @@ let user: string;
 /** What our service has: the keys shown for each account, what friends signed for, and what it was told to follow. */
 let keys: Record<string, string[]>;
 let asking: { account: string; overrules: boolean; deadline: number }[];
+/** How often it was asked what a key asked for while it couldn't say. Null: it can. */
+let askedInVain: number | null;
 let claim: string;
 let follows: Record<string, unknown>[];
 /** What the friend's wallet was given to sign, and what happens just before it answers. */
@@ -143,6 +145,10 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
       asksFill.push(input ?? {});
       return { holds: '3000' };
     case 'protectedAccount.asking':
+      if (askedInVain !== null) {
+        askedInVain += 1;
+        throw new Error('our service is away');
+      }
       return { requests: asking };
     case 'protectedAccount.vouched':
       return { claim, threshold: 2, signatures: [] };
@@ -245,7 +251,7 @@ beforeEach(() => {
   device = passkeyDevice();
   device.use();
   wallets = { open: WALLET, known: WALLET };
-  [asksFill.length, fillsToday] = [0, 5];
+  [asksFill.length, fillsToday, askedInVain] = [0, 5, null];
   filled.mockClear();
   [more, changes, waits, named] = [{}, [], [], { chainId: CHAIN, keeper: KEEPER }];
   for (const one of Object.keys(written)) delete written[Number(one)];
@@ -1038,6 +1044,22 @@ describe('whose key and whose claim it is', () => {
     expect(await known(plug.looked)).toMatchObject([{ address: SAFE }]);
     expect(await known(plug.mine)).toEqual([{ chainId: CHAIN, account: SAFE, newKey: key, overrules: true, until: NOW + 500 }]);
     expect(await known(plug.accounts)).toEqual([]);
+  });
+  // Catches: a list that couldn't be read and says that their key asked for nothing (31 Dec 2026).
+  it('never says that a key asked for nothing while that can’t be read', async () => {
+    expect((await known(plug.offer)) && plug.mine.read()).toMatchObject({ is: 'known', value: [] });
+    askedInVain = 0;
+    wallets = { open: null, known: null };
+    state = stateOf(thief, SHOP, []);
+    asking = [{ account: SAFE, overrules: true, deadline: NOW + 500 }];
+    const key = await lost(state),
+      stop = plug.mine.watch(() => undefined);
+    await vi.waitFor(() => expect(askedInVain).toBeGreaterThan(0));
+    expect(plug.mine.read()).toMatchObject({ is: 'old', value: [] });
+    askedInVain = null;
+    engine.again();
+    await vi.waitFor(() => expect(plug.mine.read()).toMatchObject({ is: 'known', value: [{ account: SAFE, newKey: key }] }));
+    stop();
   });
   // Catches: somebody who believes that we watch their new account while our service never took it.
   it('says so when nobody watches a new account yet', async () => {
