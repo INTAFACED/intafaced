@@ -4,11 +4,9 @@ P('heir', HEIR.address.slice(0,8), await txs(HEIR.address), 'gas', await gwei())
 
 }
 {
-globalThis.txs = async (a=HEIR.address) => [Number(await ask('eth_getTransactionCount',[a,'latest'])), Number(await ask('eth_blockNumber')), await usd(safe)];
-globalThis.pool = async () => { const c = await ask('txpool_content'); return Object.entries({...c.pending, ...c.queued}).flatMap(([a,m]) => Object.entries(m).map(([n,t]) => [a.slice(0,8), Number(n), t.input.slice(0,10), Number(BigInt(t.maxFeePerGas ?? t.gasPrice))/1e9])).filter(x=>!x[0].startsWith('0xd31c')); };
-const r = O.page; await mine(r); await row(r,'Heir').click(); await r.waitForTimeout(1500); await r.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__links.push(x); }; }); await box(r).locator('button').first().click(); await r.waitForTimeout(1500); const l = (await r.evaluate(()=>window.__links)).at(-1).match(/https?:\S+/)[0];
-const h = HEIR.page; await h.goto(l); await h.waitForTimeout(7000); await h.locator('.k-set, [role=dialog]').last().locator('input').last().fill('Dad'); await h.waitForTimeout(800); await h.getByRole('button',{name:'Keep it here'}).last().click(); await h.waitForTimeout(7000);
-for (let i=0;i<20 && !(await h.getByRole('button',{name:'Ask for the account'}).count());i++) { await h.waitForTimeout(8000); if (i%3===2) { await h.goto(U+'/uc/account?kept=helped'); await h.waitForTimeout(6000);} }
-await h.getByRole('button',{name:'Ask for the account'}).click(); await h.waitForTimeout(7000); await hold(h, h, /Hold to ask for it/); await h.waitForTimeout(14000); globalThis.tS = Date.now(); print('ASKED', await fs(HEIR,400));
+const h = HEIR.page; while (Date.now()-tS < 108000) await h.waitForTimeout(2000);
+await h.goto(U+'/uc/account?kept=helped'); await h.waitForTimeout(8000);
+const i = () => h.locator('input[aria-label^="A friend"]'); for (const a of [O.address, F1.address, F2.address]) { await i().fill(a); await h.locator('.k-set').last().getByRole('button',{name:'Add'}).first().click(); await h.waitForTimeout(1200); }
+await h.locator('.k-set').last().getByRole('button',{name:'Look at it once more'}).last().click(); await h.waitForTimeout(8000); await tick(h.locator('.k-set').last()); await hold(h, h, /^Hold/); await h.waitForTimeout(14000); await mine(h); print('HEIR HAS IT', await say(h,200));
 
 }
