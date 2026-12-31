@@ -1,1 +1,3 @@
-print(await page.locator('textarea, input, [contenteditable]').evaluateAll(els=>els.map(e=>[e.tagName,e.id,e.getAttribute('aria-label'),e.getAttribute('placeholder'),e.offsetParent!==null])));
+print(page.url());
+print((await page.locator('body').innerText()).slice(0,800));
+print(await page.locator('textarea, input, [contenteditable], [role=textbox]').count());
