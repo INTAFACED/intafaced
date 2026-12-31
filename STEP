@@ -1,4 +1,1 @@
-const p = await open('phone'); const pg = p.k;
-await pg.locator('button.k-door').click({timeout:8000}); await pg.waitForTimeout(2000);
-await pg.getByRole('button',{name:'Make my main key'}).click({timeout:8000}); await pg.waitForTimeout(20000);
-return (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900);
+return await t.out(200);
