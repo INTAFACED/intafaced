@@ -1,6 +1,4 @@
-const btn = (re) => page.getByRole('button', { name: re }).or(page.getByRole('link', { name: re })).filter({ visible: true }).first();
-const f = btn(/fill my wallet/i); print('fill button', await f.count());
-if (await f.count()) { await f.click(); await kit.wait(9000); }
-await btn(/pay somebody/i).click(); await kit.wait(2500); await t.snap('pay');
-print((await page.evaluate(() => (document.querySelector('[role=dialog]') ?? document.body).innerText)).slice(0, 1500));
-print(await page.evaluate(() => [...document.querySelectorAll('button,a,input')].filter((e) => e.offsetParent).map((e) => e.tagName[0] + ':' + (e.getAttribute('aria-label') ?? e.placeholder ?? e.innerText ?? '').slice(0, 40)).join(' | ').slice(0, 2500)));
+print(await page.evaluate(() => location.pathname));
+await t.go('/account').catch((e) => print('no', e.message.slice(0,200)));
+print(await page.evaluate(() => location.pathname), (await page.evaluate(() => document.body.innerText)).slice(0, 1500));
+print(await page.evaluate(() => /fill my wallet/i.test(document.body.innerText)));
