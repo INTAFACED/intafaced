@@ -1,12 +1,3 @@
-await page.mouse.click(238, 545); await page.waitForTimeout(1500);
-await t.snap('legend-menu');
-const am = page.getByRole('button',{name:'Alert me…'});
-if (!await am.count()) return 'no Alert me: ' + (await page.locator('[popover]:popover-open').allInnerTexts()).join('|');
-await am.first().click(); await page.waitForTimeout(2500);
-await t.snap('study-alert-form');
-const dlg = page.getByRole('dialog',{name:/An alert on/});
-const out = [(await dlg.locator('.cond-says').innerText())];
-await dlg.getByRole('button',{name:'Set the alert'}).click(); await page.waitForTimeout(3000);
-out.push((await page.locator('.alertsBox').innerText()).replace(/\n/g,' | '));
-await t.snap('after-study-alert');
-return out.join('\n');
+await page.getByRole('button',{name:'Draw'}).first().click(); await page.waitForTimeout(1000);
+await t.snap('draw-menu');
+return (await page.locator('[popover]:popover-open').allInnerTexts()).join('|').slice(0,800);
