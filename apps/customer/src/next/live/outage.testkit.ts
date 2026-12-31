@@ -286,7 +286,7 @@ export function services() {
     },
     goes(how: Away, parts: readonly Part[] = ALL) {
       for (const part of parts) away.set(part, how);
-      if (parts.includes('trade')) for (const one of [...sockets]) one.end();
+      if (parts.includes('trade')) for (const one of sockets) one.end();
     },
     /** They are there again, and meanwhile everything of the account has moved. */
     comesBack(parts: readonly Part[] = ALL) {
