@@ -1,0 +1,12 @@
+const { installTestWallet } = await import(process.cwd() + '/apps/customer/tests/real-app/test-wallet.mjs');
+const { CHAIN_PORTS } = await import(process.cwd() + '/tooling/scripts/local-test-facts.mjs');
+const cp = await import('node:child_process');
+globalThis.rpcOurs = `http://127.0.0.1:${CHAIN_PORTS.anvil}`;
+const ask = async (url, method, params=[]) => (await (await fetch(url, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ jsonrpc:'2.0', id:1, method, params }) })).json()).result;
+globalThis.ask = ask;
+print('ours', await ask(rpcOurs,'eth_chainId'), await ask(rpcOurs,'web3_clientVersion'));
+const bin = process.env.LOCAL_STACK_ANVIL_BIN || cp.execSync('command -v anvil || ls ~/.foundry/bin/anvil || true', { shell:'/bin/bash' }).toString().trim().split('\n')[0]; print('anvil', bin);
+globalThis.other = cp.spawn(bin, ['--port','18999','--chain-id','84532','--silent'], { stdio:'ignore' });
+globalThis.rpcOther = 'http://127.0.0.1:18999';
+await new Promise(r=>setTimeout(r,2500));
+print('other', await ask(rpcOther,'eth_chainId'));
