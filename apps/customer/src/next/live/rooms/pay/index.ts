@@ -1,9 +1,4 @@
-import {
-  BANK_CARDS_OPEN_BILL,
-  BANK_CARDS_BILL,
-  BANK_CARDS_PAY_BILL,
-  BANK_CARDS_TILL_READY,
-} from '@intafaced/contracts/bank-cards-2-procedures';
+import { BANK_CARDS_OPEN_BILL, BANK_CARDS_BILL, BANK_CARDS_PAY_BILL } from '@intafaced/contracts/bank-cards-2-procedures';
 import { identify } from './identify.ts';
 import { readShop } from '@intafaced/rail-kit';
 import type { RoomDeps } from '../index.ts';
@@ -18,19 +13,11 @@ export function createPay(deps: RoomDeps): PayPart {
     if (!answer.ok || userId.read() !== user) throw new Error('No answer from the till.');
     return answer.data;
   }
+  const card = createCard(deps);
   return {
-    card: createCard(deps),
+    card,
     identify: (text) => identify(text, location.origin),
-    async tillReady() {
-      const user = userId.read();
-      if (!user) return false;
-      try {
-        const answer = await api().call(BANK_CARDS_TILL_READY, undefined);
-        return userId.read() === user && answer.ok && answer.data.ready;
-      } catch {
-        return false;
-      }
-    },
+    tillReady: card.tillReady,
     scan: readShop,
     open: (terms) => ask(() => api().call(BANK_CARDS_OPEN_BILL, terms)),
     look: (id) => ask(() => api().call(BANK_CARDS_BILL, { id })),
