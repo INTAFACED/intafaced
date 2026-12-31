@@ -854,3 +854,28 @@ fn net_rule_remembers_its_high_across_a_loss_recovery_and_restart() {
     assert_eq!(last[1].3, "11.00");
     assert!(moves(&db, BOB).is_empty());
 }
+
+#[test]
+fn changing_to_net_excludes_manual_payments_from_before_the_new_rule() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-12T10:00:00Z");
+    set_rule(&b, ADA, "friday", "100").ok();
+    b.trade.answers(realised("-1", &[(OWNER, "-1")]));
+    set_now("2026-11-13T00:01:00Z");
+    assert_eq!(run_due(&b, Some("svc-bank"), r#"{"limit":10}"#).0, 200);
+    set_now("2026-11-16T10:00:00Z");
+    record(&b, ADA, "pay-yourself:manual:older", OWNER, "1", "50").ok();
+    set_now("2026-11-18T10:00:00Z");
+    call(
+        &b,
+        ADA,
+        "payYourself.setRule",
+        r#"{"weekday":"friday","cap":"25","earnings":"share"}"#,
+    )
+    .ok();
+    set_now("2026-11-20T00:01:00Z");
+    b.trade.answers(realised("40", &[(OWNER, "40")]));
+    assert_eq!(run_due(&b, Some("svc-bank"), r#"{"limit":10}"#).0, 200);
+    assert_eq!(moves(&db, ADA)[1].3, "11.00");
+}
