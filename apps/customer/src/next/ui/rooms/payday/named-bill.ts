@@ -61,3 +61,22 @@ export async function prepareBill(
   const plan: BankPlan = { ...checked.terms, firstMs: String(reading.due), source: 'bill', billLabel: label.trim() };
   return { ...checked, plan, debit, room, leaves: Math.max(reading.due, Number(checked.preview.leavesMs ?? 0)) };
 }
+
+/** The bank's clock and other payments can change which limit applies between review and Hold. */
+export async function billStillFits(bank: Pick<BankPart, 'quote'>, job: Awaited<ReturnType<typeof prepareBill>>) {
+  const { plan, due, room } = job;
+  const quote = await bank.quote(plan.payee, plan.minor);
+  const { preview } = quote;
+  if (
+    !preview ||
+    quote.debit !== plan.debit ||
+    quote.payee !== plan.payee ||
+    quote.currency !== plan.currency ||
+    quote.minor !== plan.minor ||
+    quote.fee !== plan.fee ||
+    due <= Number(preview.atMs)
+  )
+    return false;
+  const live = roomFor({ preview, due }, 'due');
+  return live.soon === room.soon && live.left === room.left && Number(preview.leavesMs ?? 0) > due === job.leaves > due;
+}

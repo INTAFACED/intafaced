@@ -7,7 +7,7 @@ import { usePlug } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { useAsked, useOne } from '../family.tsx';
 import { readInvoice, receiptLine } from '../pay/received-invoice.ts';
-import { fromPast, namedReview, pastAccounts, prepareBill, type BillSeed } from './named-bill.ts';
+import { billStillFits, fromPast, namedReview, pastAccounts, prepareBill, type BillSeed } from './named-bill.ts';
 
 export const billTime = (n: number) => dayDate(n) + ', ' + clockTime(n);
 type Desk = { bank: BankPart; home: BankHome };
@@ -108,7 +108,11 @@ export function BillAccount({
   const send = (job: Review) =>
     void act.run('schedule', async () => {
       if (disabled || (job.changed && !confirmed)) return;
-      if (!pending && Number(job.plan.firstMs) <= Date.now()) throw new Error('Choose a later due time and review again.');
+      if (!pending && !(await billStillFits(bank, job))) {
+        review(null);
+        consent(false);
+        throw new Error('The bank’s timing, price or remaining limit changed. Review this bill again.');
+      }
       keep(job);
       try {
         const result = await bank.schedule(job.plan);
@@ -193,6 +197,10 @@ export function BillAccount({
         <p>
           {checked.leaves > checked.due ? 'New recipient. Leaves no earlier than ' : 'Leaves '}
           {billTime(checked.leaves)}. Cancel before it leaves.
+        </p>
+        <p>
+          {checked.room.soon ? 'Daily spending limit · $1,000 shared with cards and transfers' : 'Daily limit for later bills · $5,000'}. $
+          {checked.room.left} left before this bill.
         </p>
         {cmp(checked.debit, checked.room.left) > 0 ? (
           <p>Only ${checked.room.left} can be set aside now. This bill will wait for room.</p>
