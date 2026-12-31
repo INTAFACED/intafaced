@@ -3,7 +3,9 @@ import { defineProcedure, type Refusals } from './procedure.js';
 
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' } as const;
-const WRITE = { caller: 'scope', scope: 'trade:write', check: 'venueTradeClear' } as const;
+/** Only the person loosens their own limit. A program's key may make it stricter where a call says so. */
+const WRITE = { caller: 'scope', scope: 'trade:write', keys: 'never', check: 'venueTradeClear' } as const;
+const TIGHTEN = { ...WRITE, keys: 'only_tighter' } as const;
 
 const decimal = z.string().regex(/^[0-9]+(\.[0-9]+)?$/);
 const owner = z.string().max(64);
@@ -64,7 +66,7 @@ export const DAILY_LOSS_SET = defineProcedure({
   name: 'trade.dailyLoss.set',
   kind: 'mutation',
   path: 'dailyLoss.set',
-  access: WRITE,
+  access: TIGHTEN,
   refusals: refuse({ ...COMMON, 'trade.daily_loss_field_invalid': 'BAD_REQUEST' }),
   input: z.object({ owner, limit: z.string().max(64), mode: z.enum(DAILY_LOSS_MODES).optional() }),
   output: dailyLossViewSchema,
@@ -85,7 +87,7 @@ export const DAILY_LOSS_SET_FOR_TOMORROW = defineProcedure({
   name: 'trade.dailyLoss.setForTomorrow',
   kind: 'mutation',
   path: 'dailyLoss.setForTomorrow',
-  access: WRITE,
+  access: TIGHTEN,
   refusals: refuse({ ...COMMON, 'trade.daily_loss_field_invalid': 'BAD_REQUEST' }),
   input: z.object({ owner, limit: z.string().max(64), mode: z.enum(DAILY_LOSS_MODES).optional() }),
   output: dailyLossViewSchema,

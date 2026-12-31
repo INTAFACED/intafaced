@@ -227,7 +227,7 @@ const cases: readonly Case[] = [
       const store = new SqlRiskAlertStore(sql);
       return () => store.enabled();
     },
-    (sql) => new SqlRiskAlertStore(sql).save(alertSetting),
+    (sql) => new SqlRiskAlertStore(sql).save(alertSetting, () => undefined),
   ],
   [
     'a risk alert that was not told yet',

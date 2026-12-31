@@ -34,7 +34,7 @@ fn select() -> String {
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
 pub(super) const RETRY_MS: i64 = 15_000;
-/// A phone can be slightly ahead of the bank when the owner presses Pay now.
+/// Also protect older requests that supplied a timestamp even for Pay now.
 pub(super) fn immediate(due: i64, at: i64) -> bool {
     due <= at.saturating_add(1_000)
 }

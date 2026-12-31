@@ -211,7 +211,7 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
       const plan = {
         ...checked.terms,
         ...(similar ? { previousPayment: similar.id } : {}),
-        firstMs: String(when === 'now' ? Date.now() : checked.due),
+        firstMs: when === 'now' ? 'now' : String(checked.due),
       };
       try {
         const result = await bank.schedule(plan);

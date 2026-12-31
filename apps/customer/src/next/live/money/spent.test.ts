@@ -1,6 +1,7 @@
 import type { SpendingRow } from '@intafaced/contracts/bank-spending-procedures';
 import { describe, expect, it } from 'vitest';
 import { dec, str } from '../../../data/decimal';
+import { dayDate } from '../../../shared/time';
 import { outcomeOf } from '../../ui/columns/outcome';
 import { movedOf, type Lists } from './moved';
 import { moveOf, movesOf } from './moves';
@@ -8,6 +9,7 @@ import { NOTHING, partsOf } from './past';
 import { spentOf } from './spent';
 
 const AT = Date.parse('2026-12-31T04:00:00Z');
+const DUE = AT + 2 * 86_400_000;
 const row = (more: Partial<SpendingRow>): SpendingRow => ({
   id: 'card:1:a',
   kind: 'card',
@@ -69,6 +71,22 @@ describe('what was paid from Spending', () => {
       { kind: 'bill', name: 'Rent', cents: '80000', gone: '0', waits: '80000', stage: 'set_aside' },
       'on its way',
       'Set aside for Rent',
+      'A bill, from Spending, it hasn’t left yet',
+      '-800',
+      'moving',
+    ],
+    [
+      {
+        kind: 'bill',
+        name: 'Rent',
+        cents: '80000',
+        gone: '0',
+        waits: '80000',
+        stage: 'set_aside',
+        dueMs: String(DUE),
+      },
+      'on its way',
+      `Set aside for Rent, due ${dayDate(DUE)}`,
       'A bill, from Spending, it hasn’t left yet',
       '-800',
       'moving',
