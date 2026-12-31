@@ -1,1 +1,0 @@
-console.log('hello'); await t.go('/my/pay'); await page.waitForTimeout(4000); await t.snap('pay'); console.log((await page.locator('main').first().innerText()).slice(0,600));
