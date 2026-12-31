@@ -1,6 +1,5 @@
-const t = await home('laptop');
-const ask = (p) => t.page.evaluate(async (p) => { const r = await fetch(p, { headers: { accept: 'application/json' } }); return [r.status, (await r.text()).slice(0, 700)]; }, p);
-print('rooms', JSON.stringify(await ask('/api/rooms')));
-await t.go('/money');
-await t.snap('money');
-print(await t.page.evaluate(() => document.querySelector('main')?.innerText.slice(0, 1500)));
+for (const n of ['money','people-pay']) { try { const port = await kit.room(n); for (const p of ['/health','/ready']) { const r = await fetch(`http://127.0.0.1:${port}${p}`); print(n, port, p, r.status, (await r.text()).slice(0,300)); } } catch (e) { print(n, 'NO', String(e.message).slice(0,1500)); } }
+const ask = (p) => page.evaluate(async (p) => { const r = await fetch(p, { headers: { accept: 'application/json' } }); return [r.status, (await r.text()).slice(0, 900)]; }, p);
+print(await ask('/api/people-pay/v1/overview'));
+await t.go('/money'); await t.snap('money');
+print((await page.evaluate(() => document.body.innerText)).slice(0, 1800));
