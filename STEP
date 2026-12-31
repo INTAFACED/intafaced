@@ -1,1 +1,2 @@
-return (await page.locator('body').innerText()).slice(0,900)
+await page.getByText('Order from your own wallet').first().click(); await page.waitForTimeout(6000);
+await t.snap('own-wallet'); return [page.url(), (await page.locator('body').innerText()).slice(0,1800)].join('\n')
