@@ -1,5 +1,14 @@
-const h = page.getByText('History',{exact:true}); const n = await h.count(); 
-for (let i=0;i<n;i++){ if (await h.nth(i).isVisible()) { await h.nth(i).click(); break; } }
-await page.waitForTimeout(3000);
-await t.snap('desk-history');
-const b = await page.locator('body').innerText(); const i=b.indexOf('Positions'); return b.slice(i, i+2500);
+const cut = async () => { const b = await page.locator('body').innerText(); return b.slice(b.indexOf('Buy / Long'), b.indexOf('Slippage')); };
+await page.getByText('USDC',{exact:true}).last().count();
+// ticket unit to USDC
+await page.getByText('Loss',{exact:true}).first().click();
+await page.getByRole('option',{name:'USDC'}).or(page.getByRole('menuitem',{name:'USDC'})).or(page.getByRole('menuitemradio',{name:'USDC'})).first().click();
+await page.waitForTimeout(500);
+await page.getByLabel(/^Size/i).first().fill('2993');
+await page.waitForTimeout(800);
+if (!(await page.getByText('+ Target').count())) await page.getByText('Details',{exact:true}).first().click();
+for (let i=0;i<3;i++) { await page.getByText('+ Target').first().click(); await page.waitForTimeout(400); }
+await page.waitForTimeout(800);
+await t.snap('desk-targets3');
+const fields = await page.locator('input').evaluateAll(xs=>xs.filter(x=>x.offsetParent&&x.type!=='checkbox').map(x=>[x.getAttribute('aria-label')||x.placeholder, x.value]));
+return {txt: await cut(), fields};
