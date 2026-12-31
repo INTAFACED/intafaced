@@ -1,2 +1,5 @@
-print((await say()).slice(0,1600)); await press(/^I know it lost/).catch(()=>{}); await kit.wait(1200); print('NOW', (await say()).slice(-700));
-const b=F.getByRole('button',{name:/^Let it trade$|^Start another one$/}); if(await b.isEnabled()){ await b.click(); const s0=Date.now(); let x=''; while(Date.now()-s0<70000){ await kit.wait(1500); x=await B(); if(/It trades by itself/.test(x)) break; } print('STARTED', x.slice(60,900)); await t.snap('started'); }
+globalThis.put=async(vals)=>{ const inp=F.locator('input').filter({visible:true}); for (const [i,v] of vals.entries()) await inp.nth(i).fill(v); await kit.wait(1500); };
+await put(['9990','500','50','100']); print('TOO MUCH:', (await say()).slice(0,900), '| END:', (await say()).slice(-200));
+await put(['1000','500','50','100']);
+const b=F.getByRole('button',{name:/^Let it trade$|^Start another one$/}); print('enabled', await b.isEnabled(), (await say()).slice(-160)); if(await b.isEnabled()){ await b.click(); const s0=Date.now(); let x=''; while(Date.now()-s0<70000){ await kit.wait(1500); x=await B(); if(/It trades by itself/.test(x)) break; } print('STARTED', x.slice(60,900)); await t.snap('started'); }
+print('RUNS', JSON.stringify(runs)?.replace(/0x[0-9a-f]{36}/gi,'0x..').slice(0,900));
