@@ -1,9 +1,6 @@
-const t = await home('phone'), out = [];
-const main = () => t.page.locator('main.rm').last();
-const see = async (name, n = 700) => { await t.snap(name); out.push('== ' + name + ' ==\n' + (await t.page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(-n)); };
-await t.go('/my/pay'); await t.page.waitForTimeout(5000);
-out.push((await main().innerText()).replace(/\n+/g, ' | ').slice(0, 900));
-await t.page.getByLabel('How much arrives in your wallet').fill('40'); await t.page.waitForTimeout(800); await t.snap('2-forty');
-out.push('note: ' + (await t.page.locator('.py-bring .rk-note, .py-bring .rk-warn').allInnerTexts()).join(' / '));
-await t.page.getByRole('button', { name: 'Bring $40 here' }).click(); await t.page.waitForTimeout(3500); await see('3-review', 900);
+const t = await home('phone'), p = t.page, out = [];
+const hold = p.locator('button', { hasText: 'Hold to withdraw' }).last(); const b = await hold.boundingBox();
+await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await p.waitForTimeout(2200); await p.mouse.up(); const t0 = Date.now();
+for (const ms of [1500, 4000, 9000, 9000]) { await p.waitForTimeout(ms); out.push(Math.round((Date.now() - t0) / 1000) + 's: ' + (await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(-420)); }
+await t.snap('4-arrived');
 return out.join('\n');
