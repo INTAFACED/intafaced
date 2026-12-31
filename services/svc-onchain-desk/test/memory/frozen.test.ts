@@ -129,15 +129,22 @@ describe.each(HELD)('while it is held: %s', (code, hold, release) => {
   // Catches: the next part of a repeated order bought for a frozen account, or the missed ones all at once after it.
   it('no part of a repeated order is offered, and the ones it missed don’t come later', async () => {
     await send(await repeats());
-    await desk.pass(1_200, 60);
+    /** With a price that is always new: without one no part can trade, frozen or not. */
+    const live = async (seconds: number) => {
+      for (const end = chain.time + seconds; chain.time < end;) {
+        desk.setPrice(2_000);
+        await desk.pass(Math.min(1_800, end - chain.time), 600);
+      }
+    };
+    await live(HOUR);
     expect(desk.book.ever.size, 'the first part, before it').toBe(1);
     hold();
-    await desk.pass(DAY + 2 * HOUR, 300);
+    await live(DAY + HOUR);
     expect(desk.book.ever.size).toBe(1);
     release();
-    await desk.pass(12 * HOUR, 300);
+    await live(12 * HOUR);
     expect(desk.book.ever.size, 'the second one is over').toBe(1);
-    await desk.pass(12 * HOUR, 300);
+    await live(12 * HOUR);
     expect(desk.book.ever.size, 'the third one, at its own time').toBe(2);
   });
 

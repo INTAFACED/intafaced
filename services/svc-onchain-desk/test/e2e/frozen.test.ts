@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { WETH } from '../support/local-chain.js';
-import { DAY, eth, World } from '../support/world.js';
+import { DAY, eth, HOUR, World } from '../support/world.js';
 
 /** The real server beside a pretend svc-identity: that it asks at all, as itself, about the right person. */
 let w: World;
@@ -32,7 +32,7 @@ describe('somebody who froze their account', () => {
   // Catches: the loop that passes repeated orders on, wired up without that question.
   it('gets no part of a repeated order, and gets it once they open their account again', async () => {
     const c = await w.customer();
-    const { steps, planId, firstAt } = await c.draftRepeat({ parts: 2, everySeconds: DAY, openForSeconds: DAY });
+    const { steps, planId, firstAt } = await c.draftRepeat({ parts: 2, everySeconds: DAY, openForSeconds: HOUR });
     w.freeze(c);
     await c.do(steps);
     await w.chain.goTo(firstAt + 60);
