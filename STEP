@@ -17,30 +17,6 @@ const audit=async(p,flag)=>{
  print(flag,'money',m.slice(0,183),'wallet',v.slice(0,126),'card',c.slice(0,160),h.slice(0,120),'pay',q.slice(0,174),r.split('At a shop').at(-1).slice(0,102),'activity',a)
 }
 
-const ticket=async()=>{
-await go(S,'/my/till');
-await S.getByLabel('Amount in dollars').fill('12.34',{timeout:8200})
-await S.getByPlaceholder('Coffee and a pastry').fill('Tea and a sandwich',{timeout:6000})
-await tap(S,/^Show code for/)
-const img=S.getByRole('img',{name:'Scan in Pay'});
-await img.waitFor({timeout:12000});
-const {d,n}=await img.evaluate(s=>({d:s.querySelector('path').getAttribute('d'),n:s.viewBox.baseVal.width}))
-const side=n*6,pixels=new Uint8ClampedArray(side*side*4).fill(255)
-for (const [,x,y] of d.matchAll(/M(\d+) (\d+)h1v1h-1z/g)) for(let j=0;j<6;j++)for(let i=0;i<6;i++){
-const k=(((+y+4)*6+j)*side+(+x+4)*6+i)*4;pixels.fill(0,k,k+3)
-}
-const {createRequire}=await import('node:module')
-const jsqr=createRequire(process.cwd()+'/apps/customer/package.json')('jsqr')
-const found=jsqr(pixels,side,side)?.data
-if(!found?.startsWith(kit.PUBLIC+'/pay/')) throw Error('Code unreadable')
-print('QR decoded and has the right site');W.ticket=found;W.sellerPath=new URL(S.url()).pathname
-}
-const offer=async()=>{
-await go(B,'/my/pay')
-await B.getByLabel('Who or what you pay').fill(W.ticket,{timeout:6500})
-await tap(B,/Open this sale/);await wait(3000);await show(B,550)
-}
-
 const books=async flag=>{
  const {tool}=await import(process.cwd()+'/tooling/life/world.mjs')
  const counts=async p=>{const {free,beside}=(await tool('/standing',{owner:p.id})).body;return {free,beside}}
@@ -64,16 +40,13 @@ const invoice=async (who,account,cost,ref)=>{
 const orders=async()=>print('bank orders',(await W.buyer.read('bankPay.orders')).map(({stage,debit,minor,currency,billLabel,reference})=>[stage,debit,minor,currency,billLabel,reference]))
 
 
-await ticket()
-await offer()
-if(await btn(B,/^Hold to pay .* by card/).isVisible())throw Error('Card presented during freeze')
-print('No frozen card offered')
-await go(B,'/my/card');await tap(B,'Unfreeze');await wait(2500)
-await books('Thawed');await audit(B,'Thawed')
-await offer()
-await tap(B,/^Hold to pay \$12\.34 by card/,1500);await wait(7000)
-await show(B,360);await show(S,380)
-await books('Purchase')
-await audit(B,'Buyer after sale');await audit(S,'Seller after sale');await orders()
-
+await orders();await books('before refund')
+await go(S,W.sellerPath)
+await tap(S,/^Hold to refund \$12.34/,1500)
+await wait(8200);await show(S,320)
+await books('Refund');await audit(B,'Buyer after refund');await audit(S,'Seller after refund')
+await orders()
+const {until}=await import(process.cwd()+'/tooling/life/world.mjs')
+await until('Routed rent',async()=>(await W.buyer.read('bankPay.orders')).some(o=>o.billLabel==='Rent'&&o.stage==='arrived'),{seconds:105,every:3000})
+await orders();await books('Rent arrived');await audit(B,'Rent arrived')
 } catch(e){print('Stopped at',t.step||'opening',String(e?.name||'step'),String(e?.message||'').split('\n')[0].replace(/https?:\/\/\S+/g,'[page]').slice(0,140))}
