@@ -494,11 +494,45 @@ impl SecurityLock for IdentityHttp {
                 }
             }
         }
-        Ok(LockState {
+        let state = LockState {
             locked: bool_of(&lock, "locked").unwrap_or(false),
             unlocks_at: datetime_or_null(&lock, "unlocksAt").flatten(),
             self_frozen: bool_of(&freeze, "frozen").unwrap_or(false),
-        })
+        };
+        // Whoever froze or locked their own account hears that. What is left is a stop that is ours.
+        if !state.locked && !state.self_frozen && self.stopped(id)? {
+            return Err(refuse(
+                "bank.posting_frozen",
+                "INTAFACED has paused this account, so no money leaves it right now. Nothing was sent or changed.",
+            ));
+        }
+        Ok(state)
+    }
+}
+
+impl IdentityHttp {
+    /// Whether anything pauses this account now. Anything but a clear answer about this very person is no answer.
+    fn stopped(&self, id: &str) -> Result<bool, Refusal> {
+        let j = self.lock_part(id, "account-pause")?;
+        match (same_user(&j, id), bool_of(&j, "now")) {
+            (Some(true), Some(now))
+                if keys_are(&j, &["userId", "now", "changedAt"])
+                    && datetime_or_null(&j, "changedAt").is_some() =>
+            {
+                Ok(now)
+            }
+            _ => {
+                log(
+                    "bank.security_lock_check_failed",
+                    id,
+                    "identity account-pause body failed its schema",
+                    Some(200),
+                );
+                Err(lock_unavailable(
+                    "identity returned an unreadable account pause",
+                ))
+            }
+        }
     }
 }
 
@@ -770,14 +804,17 @@ mod tests {
 
     const ADA: &str = "0190c0de-0000-7000-8000-000000000001";
 
-    /// svc-identity, as its two doors answer.
-    struct Says(String);
+    const OPEN: &str = r#""now":false,"changedAt":null"#;
+    /// svc-identity, as its three doors answer: about the freeze, and about any pause at all.
+    struct Says(String, String);
     impl Fetch for Says {
         fn fetch(&self, req: &HttpRequest) -> Result<HttpResponse, FetchError> {
             let body = if req.url.contains("/internal/security-lock/") {
                 format!(
                     r#"{{"userId":"{ADA}","locked":false,"lockedAt":null,"setBy":null,"unlockRequestedAt":null,"unlocksAt":null}}"#
                 )
+            } else if req.url.contains("/internal/account-pause/") {
+                self.1.clone()
             } else {
                 self.0.clone()
             };
@@ -785,7 +822,13 @@ mod tests {
         }
     }
     fn frozen(rest: &str) -> Result<bool, Refusal> {
-        let says = Says(format!(r#"{{"userId":"{ADA}",{rest}}}"#));
+        reads(rest, &format!(r#""userId":"{ADA}",{OPEN}"#))
+    }
+    fn reads(freeze: &str, pause: &str) -> Result<bool, Refusal> {
+        let says = Says(
+            format!(r#"{{"userId":"{ADA}",{freeze}}}"#),
+            format!("{{{pause}}}"),
+        );
         let word = "a word that only a test knows, long enough";
         let signer = CallSigner::new("svc-bank", "svc-identity", word, None);
         let identity = IdentityHttp::new("http://identity", signer, Box::new(says));
@@ -816,6 +859,36 @@ mod tests {
             r#""frozen":false,"since":null,"somethingElse":true"#,
         ] {
             assert!(frozen(rest).is_err(), "{rest}");
+        }
+    }
+
+    // Catches: a card that still pays, and Spending that still sends, from an account that INTAFACED itself has stopped.
+    #[test]
+    fn a_stop_that_is_ours_holds_the_money_too() {
+        let (open, own) = (
+            r#""frozen":false,"since":null"#,
+            r#""frozen":true,"since":"2026-01-01T00:00:00.000Z""#,
+        );
+        let code = |freeze: &str, pause: &str| match reads(freeze, pause) {
+            Err(Refusal::Bank(b)) => b.row.code,
+            other => panic!("{other:?}"),
+        };
+        let stop = format!(r#""userId":"{ADA}","now":true,"changedAt":"2026-01-01T00:00:00.000Z""#);
+        assert_eq!(code(open, &stop), "bank.posting_frozen");
+        // Their own freeze is named as theirs.
+        assert!(reads(own, &stop).unwrap());
+        let other = "0190c0de-0000-7000-8000-000000000002";
+        for unclear in [
+            format!(r#""userId":"{other}",{OPEN}"#),
+            format!(r#""userId":"{ADA}","now":"no","changedAt":null"#),
+            format!(r#""userId":"{ADA}","now":false"#),
+            OPEN.to_owned(),
+        ] {
+            assert_eq!(
+                code(open, &unclear),
+                "bank.security_lock_unavailable",
+                "{unclear}"
+            );
         }
     }
 
