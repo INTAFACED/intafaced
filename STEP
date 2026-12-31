@@ -1,11 +1,8 @@
 const ph = await home('phone');
 const pg = ph.page;
-await ph.go('/activity').catch((e)=>print('go', String(e).slice(0,300)));
-await kit.wait(2500);
-await ph.snap('activity');
-const line = pg.getByText(/Breakout/).first();
-print(await line.count(), (await pg.locator('.activity').first().innerText().catch(()=>'')).replace(/\n+/g,' | ').slice(0,1500));
-await line.tap();
-await kit.wait(2000);
+await kit.wait(500);
+print(await pg.getByText(/Fade|Breakout/).count());
+await pg.locator('.activity .told, .activity button').filter({hasText:'331 XRP at 2.0501'}).first().tap();
+await kit.wait(1500);
 await ph.snap('line');
 print(await kit.pressable(pg));
