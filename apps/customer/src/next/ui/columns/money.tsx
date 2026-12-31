@@ -150,7 +150,7 @@ export function Everything(): JSX.Element {
         hasIdeas ? 'Your trades and ideas, exits inside' : 'Your trades, exits inside',
         (t) => money(t.ahead && t.ahead.trades + t.ahead.byIdeas, true),
       ])}
-      {line('Funding', (x) => x.funding, false, ['Auto-exits reached', (t) => ended(t, 'stop')])}
+      {line('Funding', (x) => x.funding, false, ['Stop losses reached', (t) => ended(t, 'stop')])}
       {line('Fees', (x) => x.fees, false, ['Targets reached', (t) => ended(t, 'target')])}
       {line('It is', END, true, ['It would be', (t) => money(t.whole())])}
       {c.note ? <Words>{c.note}</Words> : null}

@@ -1341,7 +1341,7 @@ function One({
           {p.fired
             ? `Its ${stopNoun(p.coin ? 'coin' : p.side)} fired, and ${stillGoes({ side: p.side, fired: p.fired }, a?.symbol ?? id, (x) => many(x, 8))}. A new ${stopNoun(p.coin ? 'coin' : p.side)} is for what is left by then.`
             : isWithout({ stop: p.stop, fired: p.fired, guardsRead: p.read })
-              ? `${withoutStop(dangers, { market, value: p.value, coin: p.coin, side: p.side })} ${p.coin ? 'We watch the price for you' : `An ${stopNoun(p.side)} stays at the exchange`}, even with this page closed.`
+              ? `${withoutStop(dangers, { market, value: p.value, coin: p.coin, side: p.side })} ${p.coin ? 'We watch the price for you' : `A ${stopNoun(p.side)} stays at the exchange`}, even with this page closed.`
               : `Its ${stopNoun(p.coin ? 'coin' : p.side)} can’t be read right now, so it may have one already.`}
         </Say>
       ) : null}

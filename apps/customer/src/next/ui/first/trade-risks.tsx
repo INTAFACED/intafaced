@@ -352,9 +352,7 @@ function Comparison({
         ) : (
           <>
             {updating ? 'Last reading' : 'From now'} · one trade at a time · before fees
-            {limited
-              ? ` · Some margins or ${rows.every((r) => r.trade.side === 'long') ? 'auto-sells' : rows.every((r) => r.trade.side === 'short') ? 'auto-closes' : 'auto-exits'} can’t be read`
-              : ''}
+            {limited ? ` · Some margins or stop losses can’t be read` : ''}
             {rows.some((r) => r.joins) ? ' · With the orders that fill on the way' : ''}
             {rows.some((r) => r.liquidated.length) ? ' · The exchange could keep more' : ''}
           </>

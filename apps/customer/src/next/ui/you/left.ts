@@ -501,7 +501,7 @@ export function loanOf(places: Known<readonly Pick<Place, 'read' | 'stuck' | 'wh
   return owed === undefined ? undefined : { is: 'known', value: owed.replace(/^-/, ''), at: 0 };
 }
 /** As `live/alone/shape.ts` calls them. */
-const PROTECTS = 'Auto-sells that protect a coin in your wallet';
+const PROTECTS = 'Stop losses that protect a coin in your wallet';
 /** "your bills and your moves" */
 export const listed = (all: readonly string[]): string =>
   all.length < 2 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;

@@ -558,13 +558,13 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
                   </Fact>
                 ) : null}
                 {stop.whole ? (
-                  <Fact name={`The whole trade at its ${stopSide ? `${stopNoun(stopSide)}s` : 'auto-exits'}`}>
+                  <Fact name={`The whole trade at its ${stopSide ? `${stopNoun(stopSide)}es` : 'stop losses'}`}>
                     <span className={tone(stop.whole)}>{makes(stop.whole)}</span>
                   </Fact>
                 ) : null}
               </>
             ) : exitsOf(v) && draft.do !== 'cancel' && m?.kind !== 'spot' ? (
-              <Fact name={stopSide ? stopCap(stopSide) : 'Auto-exit'}>
+              <Fact name={stopSide ? stopCap(stopSide) : 'Stop loss'}>
                 <span className="warn">none</span>
               </Fact>
             ) : null}
