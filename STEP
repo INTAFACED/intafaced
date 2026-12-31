@@ -16,12 +16,5 @@ const crash = async (A, w) => {
 };
 const small = (p) => p.evaluate(() => { let out = []; for (const [k, v] of Object.entries(localStorage)) if (k.endsWith('desk:boxes')) { const s = JSON.parse(v).all.find((x) => x.id === 'open'); const x = s?.at?.laptop; if (x) out.push(['chart2', 'chart3'].map((i) => `${i}=${x.boxes[i]?.market ?? '-'}`).join(' ')); } return out.join(' ; ') || 'nothing kept'; });
 const pos = async (p) => ((await desk(p)).match(/(ETH|ZEC) 15m box@947,\d+/g) ?? []).join(' ');
-await view('old-first');
-for (let i = 1; i <= 3; i++) {
-  await leaveViewer(); let A = await openA();
-  print(i, 'before:', await pos(A));
-  let w = await popOut(A, 'ETH 15m box'); print(i, 'while out:', await pos(A));
-  await w.close({ runBeforeUnload: true }); await sleep(3000);
-  print(i, 'closed:', await pos(A));
-  await A.close();
-}
+await leaveViewer(); let A = await openA(); let w = await popOut(A, 'Watchlist box'); await crash(A, w);
+await view('old-after-crash');
