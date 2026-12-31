@@ -1,6 +1,5 @@
-const body = async () => await page.evaluate(() => document.body.innerText);
-const b = page.getByRole('button',{name:/Hold to buy/}).filter({visible:true}).last();
-await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(7000);
-let x = await body(); const i = x.lastIndexOf('Traded in 24h'); print(x.slice(i+80, i+1500));
-print((await page.locator('button:visible').evaluateAll(es => es.map(e => (e.innerText||'').trim().replace(/\s+/g,' ')).filter(Boolean))).slice(-14).join(' | '));
-await t.snap('bought-eth');
+await page.keyboard.press('Escape'); await t.go('/money'); await page.waitForTimeout(2500);
+await page.getByRole('button',{name:/^Ethereum\s*0\.301/}).filter({visible:true}).first().click().catch(async()=>{ await page.getByText('Ethereum',{exact:true}).filter({visible:true}).first().click(); });
+await page.waitForTimeout(3000);
+let x = await page.evaluate(() => document.body.innerText); const i = x.lastIndexOf('ETH, coin'); print(x.slice(i-30, i+1600));
+print((await page.locator('button:visible').evaluateAll(es => es.map(e => (e.innerText||'').trim().replace(/\s+/g,' ')).filter(Boolean))).slice(-18).join(' | '));
