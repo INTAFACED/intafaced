@@ -56,7 +56,7 @@ export interface LeftFrom {
   readonly trades?: Known<readonly Position[]> | undefined;
   readonly alone?: Known<AloneNow> | undefined;
   readonly kept?: Known<readonly Account[]> | undefined;
-  readonly savings?: Known<Pick<SavingsNow, 'plan' | 'savings'>> | undefined;
+  readonly savings?: Known<Pick<SavingsNow, 'state' | 'savings'>> | undefined;
 }
 const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
   card: 'your card purchases',
@@ -410,7 +410,7 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
   const own = from.kept ? of(from.kept) : null;
   for (const one of own ?? [])
     for (const { line, asks } of keptOf(one, frozen, own!.length > 1)) (asks && frozen ? decide : runs).push(line);
-  // It keeps earning, and nothing of it moves by itself. The way back into their own wallet stays open to them.
+  // It keeps earning, and nothing of it moves by itself. The way back into their own wallet stays open to them, and what was on that way goes on.
   const saved = frozen ? of(from.savings) : null,
     worth = saved?.savings?.worth;
   if (worth !== undefined && !isZero(worth))
@@ -418,7 +418,10 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
       id: 'savings',
       face: 'lock',
       name: `${sum(round(worth, 2, 'floor'))} in savings`,
-      more: 'It stays yours and goes on earning. Nothing goes in and nothing comes back by itself. Switch savings off, and it comes back to your wallet.',
+      more:
+        saved!.state === 'stopping'
+          ? 'It’s off. Nothing goes in any more, and what is in it still comes back to your wallet by itself, as soon as the pool can pay.'
+          : `It stays yours and goes on earning. Nothing goes in and nothing comes back by itself.${saved!.state === 'on' || saved!.state === 'starting' ? ' Switch savings off, and it comes back to your wallet.' : ''}`,
       at: SAVINGS,
     });
   const all = Object.keys(NAMES) as (keyof LeftFrom)[];
@@ -427,7 +430,7 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
       from[key]?.is === 'unknown' ||
       from[key]?.is === 'old' ||
       (key === 'standing' && at?.unread) ||
-      (key === 'savings' && saved?.plan && !saved.savings)
+      (key === 'savings' && saved && saved.state !== 'off' && !saved.savings)
     )
       unread.add(NAMES[key]);
   return {
