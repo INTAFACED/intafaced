@@ -36,3 +36,4 @@ export interface Rail {
 }
 
 export { compareWays, type Bill, type Quote } from './quote.js';
+export { readShop, type ScannedShop } from './scan.js';
