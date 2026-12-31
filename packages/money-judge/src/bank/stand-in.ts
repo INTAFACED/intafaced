@@ -1,4 +1,5 @@
 import { fork, type ChildProcess } from 'node:child_process';
+import { storyClock } from '../power.js';
 
 /** One of the test stand-ins as a process of its own. It keeps its book in a file, so it can lose its power at any moment. */
 export class StandIn {
@@ -20,7 +21,7 @@ export class StandIn {
     await this.gone;
     const { name, script, env, said } = this.what;
     const child = fork(script, [], {
-      env: { PATH: process.env.PATH, NODE_NO_WARNINGS: '1', APP_ENV: 'test', ...env },
+      env: { PATH: process.env.PATH, NODE_NO_WARNINGS: '1', APP_ENV: 'test', ...storyClock(), ...env },
       stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     });
     child.stderr?.on('data', (part: Buffer) => void said.push(`${name}: ${part.toString()}`));
