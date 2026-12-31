@@ -93,9 +93,10 @@ export function openSays(x: PayItem): string {
   if (x.kind === 'repeat' && x.state === 'runs') {
     // Of a repeat it is the time that has come last.
     const last = x.each?.filter((e) => e.state !== 'planned').at(-1);
-    return `${openSays({ ...x, kind: 'payment', state: last?.state ?? 'unsure', note: null })} It is what you pay them ${x.every ? EVERY[x.every] : 'again and again'}.`;
+    return `${openSays({ ...x, kind: 'payment', state: last?.state ?? 'unsure', waits: last?.waits ?? null, note: null })} It is what you pay them ${x.every ? EVERY[x.every] : 'again and again'}.`;
   }
-  return x.state === 'on its way' && x.waits !== 'frozen'
+  if (x.waits === 'frozen') return `${what} is paused, because you froze your account. It may still go out once you unfreeze it.`;
+  return x.state === 'on its way'
     ? `${what} is on its way already.`
     : x.state === 'unsure'
       ? `${what} may be on its way. Nobody can say yet.`
@@ -160,7 +161,7 @@ export function ownLinkSays(x: PayItem): string {
 export const hasPaid = (x: Pick<PayItem, 'state'>): boolean => x.state === 'arrived';
 export const isOpen = (x: Pick<PayItem, 'state'>): boolean => ['asked', 'on its way', 'unsure', 'planned'].includes(x.state);
 /** The state of one part of a bill, or of an ask, from the side of whoever asked. */
-export const answerOf = (x: PayItem): readonly [string, Tone] => (x.state === 'arrived' ? ['Paid', 'good'] : STATE[x.state]);
+export const answerOf = (x: PayItem): readonly [string, Tone] => (x.state === 'arrived' ? ['Paid', 'good'] : stateOf(x));
 
 export interface Said {
   title: string;
