@@ -1,5 +1,9 @@
-await page.getByRole('textbox').first().fill('trader_3ac51d862c30');
-await page.getByRole('button',{name:'Passkey',exact:true}).click(); await page.waitForTimeout(9000);
-await t.snap('after-passkey');
-const x = await page.locator('body').innerText();
-return new URL(page.url()).pathname+'\n'+x.slice(0,900);
+await t.go('/lab'); await page.waitForTimeout(2500);
+await t.snap('lab-frozen');
+let x = await page.locator('main, body').first().innerText();
+const i = x.search(/Trading by itself|What traded by itself/);
+const head = x.slice(i, i+500);
+await page.locator('main button', { hasText: /On BTC · (Over|Stopped|Trading|Holds|Waits)/ }).first().click(); await page.waitForTimeout(2500);
+await t.snap('run-frozen');
+x = await page.locator('main, body').first().innerText();
+return head + '\n=====\n' + x.slice(0,2200) + '\n---\n' + (await page.locator('main button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,500);
