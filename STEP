@@ -1,2 +1,5 @@
-await t.snap('laptop-later');
-return { at: new Date().toISOString(), lines: (await page.locator('body').innerText()).match(/[^\n]*(Stopped|final|quarter)[^\n]*/gi)?.slice(0,10) };
+const ph = await home('phone'); const p = ph.page;
+await p.waitForTimeout(6000); await ph.snap('later');
+const names = await kit.pressable(p);
+const rows = (await p.locator('body').innerText()).match(/[^\n]*(Stopped|final|wallet order|at \$1,000)[^\n]*/gi)?.slice(0,10);
+return { at: new Date().toISOString(), rows, names };
