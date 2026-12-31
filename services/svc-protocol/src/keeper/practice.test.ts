@@ -1,7 +1,8 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { practiceFees, practiceFromSetting } from './practice.js';
+import { getAddress } from 'viem';
+import { practiceFees, practiceFromSetting, practiceKeyFees } from './practice.js';
 
 const ETH = 10n ** 18n;
 const [ONE, TWO] = [`0x${'1'.repeat(40)}`, `0x${'2'.repeat(40)}`];
@@ -20,7 +21,13 @@ async function node(version: string, coins: Record<string, bigint>) {
       coins[params[0]] = BigInt(params[1]);
     }
     const result =
-      method === 'web3_clientVersion' ? version : method === 'eth_getBalance' ? `0x${(coins[params[0]] ?? 0n).toString(16)}` : null;
+      method === 'web3_clientVersion'
+        ? version
+        : method === 'eth_chainId'
+          ? '0x1'
+          : method === 'eth_getBalance'
+            ? `0x${(coins[params[0]] ?? 0n).toString(16)}`
+            : null;
     res.setHeader('content-type', 'application/json').end(JSON.stringify({ jsonrpc: '2.0', id, result }));
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -61,6 +68,26 @@ describe('coins for the network’s fee on a practice network of ours', () => {
     now = 86_400_000;
     await give('a');
     expect(at.given).toHaveLength(7);
+  });
+  // Catches: a main key that finds nothing for a dear network, coins without end, and any on a network that isn't ours.
+  it('gives a main key enough for its stop, a few times a day, and nowhere else', async () => {
+    const at = await node('anvil/v1.4.0', {});
+    let now = 0;
+    const give = practiceKeyFees({ node: at.url, now: () => now });
+    const of = { chainId: 1, key: getAddress(ONE), costs: 1n };
+    expect(await give('a', of)).toBe(ETH / 100n);
+    expect(await give('a', { ...of, costs: ETH / 100n })).toBe((ETH / 100n) * 8n);
+    expect(await give('a', { ...of, chainId: 2 })).toBeNull();
+    for (let i = 0; i < 3; i++) expect(await give('a', of)).not.toBeNull();
+    expect(await give('a', of)).toBeNull();
+    expect(await give('b', of)).not.toBeNull();
+    now = 86_400_000;
+    expect(await give('a', of)).not.toBeNull();
+    expect(at.given).toHaveLength(7);
+    stop();
+    const real = await node('Geth/v1.14.0', {});
+    await expect(practiceKeyFees({ node: real.url })('a', of)).rejects.toThrow('no practice network');
+    expect(real.given).toEqual([]);
   });
   // Catches: this trying to make coins on a network that isn't ours.
   it('gives nothing on any other network, and doesn’t start with one', async () => {
