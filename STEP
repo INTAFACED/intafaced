@@ -1,5 +1,5 @@
-const d = page.locator('[role=dialog]:visible').last();
-const scope = await d.count() ? d : page.locator('body');
-const txt = await page.evaluate(() => document.body.innerText); print(txt.slice(txt.indexOf('ETH, coin')-20, txt.indexOf('ETH, coin')+1500));
-print(await page.locator('input:visible').evaluateAll(es => es.map(e => e.getAttribute('aria-label')||e.placeholder||e.id).join(' | ')));
-print((await page.locator('button:visible').evaluateAll(es => es.map(e => (e.innerText||e.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ')).filter(Boolean))).slice(-30).join(' | '));
+await page.locator('input[aria-label="$"], input[placeholder="$"]').filter({visible:true}).last().fill('500').catch(async()=>{ await page.getByRole('button',{name:'$500'}).click(); });
+await page.waitForTimeout(1500);
+const txt = async () => { const x = await page.evaluate(() => document.body.innerText); const i = x.indexOf('You can use'); return x.slice(i-100, i+900); };
+print(await txt());
+print((await page.locator('button:visible').evaluateAll(es => es.map(e => (e.innerText||'').trim().replace(/\s+/g,' ')).filter(Boolean))).slice(-10).join(' | '));
