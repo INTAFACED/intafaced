@@ -2,6 +2,7 @@ import {
   agentActionCompleted,
   agentActionRejected,
   personalTransferPosted,
+  billToNewPayee,
   payDepositCreditPosted,
   coreOpsReconciliationAlertAccepted,
   coreOpsReconciliationAlertOpened,
@@ -634,6 +635,29 @@ export async function subscribeNotificationEvents(
         bodyKey: 'notify.pay.transfer_sent.body',
       });
       nakIfRetryable(...(received ? [received, sent] : [sent]));
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'billToNewPayee', billToNewPayee.subject, 'notify-bill-new-payee', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'bank.bill.new_payee',
+          titleKey: 'notify.bank.bill_new_payee.title',
+          bodyKey: 'notify.bank.bill_new_payee.body',
+          params: {
+            name: payload.name,
+            amount: payload.amount,
+            assetId: payload.assetId,
+            leavesAt: payload.leavesAt.slice(0, 16).replace('T', ' '),
+          },
+          href: '/money',
+          severity: 'action',
+          sourceSubject: billToNewPayee.subject,
+          sourceIdempotencyKey: `${payload.billId}:${payload.setUpAt}`,
+        }),
+      );
     }),
   );
 

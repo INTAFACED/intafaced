@@ -119,7 +119,7 @@
       "action": "click_text",
       "text": "Size in",
       "index": 0,
-      "once": "How much can you lose?",
+      "once": "How much loss is okay?",
       "screenChanged": true,
       "alertsAfter": []
     },

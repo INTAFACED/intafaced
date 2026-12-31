@@ -21,6 +21,7 @@ export function paydayLine(current: Known<PaydayPlan>, now: number): string {
   if (late) {
     if (late.stage === 'cancelling') return late.name + ' · checking release';
     if (late.stage === 'waiting') return late.name + ' · past due';
+    if (late.leavesAt && Date.parse(late.leavesAt) > now) return late.name + ' · leaves at ' + late.leavesAt.slice(11, 16) + ' UTC';
     return late.name + ' · awaiting receipt';
   }
   const held = bills.find((bill) => bill.stage === 'reserved');
