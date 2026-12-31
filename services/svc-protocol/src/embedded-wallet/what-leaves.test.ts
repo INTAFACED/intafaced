@@ -275,7 +275,7 @@ it('asks nobody about money that stays their own, nor about what pays nobody', a
     goes({ data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [SHOP, 0n] }) }),
     goes({ to: SHOP, data: encodeFunctionData({ abi: permit2, functionName: 'approve', args: [DOLLARS, SHOP, 0n, 0] }) }),
     goes({ to: SHOP, data: swap }),
-    { is: 'message' },
+    ...[0, 31, 33, 64, 600].map((bytes) => ({ is: 'message', bytes }) as const),
     { is: 'key' },
   ] as const)
     expect(await pays(act)).toBeNull();
@@ -327,11 +327,7 @@ it('holds what protected money pays somebody else while payments are stopped, an
   const [account, ZERO] = [`0x${'5a'.repeat(20)}`, `0x${'0'.repeat(40)}`];
   const keeper = (functionName: string, args: readonly unknown[]) =>
     goes({ to: KEEPER, data: encodeFunctionData({ abi, functionName, args }) });
-  const out = (to: string): readonly Act[] => [
-    keeper('pay', [account, DOLLARS, to, 5n]),
-    keeper('paySlowly', [account, DOLLARS, to, 5n]),
-    keeper('leave', [account, to]),
-  ];
+  const out = (to: string): readonly Act[] => [keeper('pay', [account, DOLLARS, to, 5n]), keeper('paySlowly', [account, DOLLARS, to, 5n])];
   for (const act of out(SHOP)) {
     ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
     expect(await pays(act)).toBe('off');
@@ -368,6 +364,8 @@ it('holds whatever loosens protected money while payments are stopped, and never
   const looser = [
     keeper('setOwner', [account, SHOP]),
     keeper('setOwner', [account, MINE]),
+    keeper('leave', [account, SHOP]),
+    keeper('leave', [account, MINE]),
     keeper('setDaily', [account, SHOP]),
     keeper('setGuardians', [account, [SHOP], 1, 1]),
     keeper('setHeir', [account, SHOP, 60]),
@@ -396,6 +394,91 @@ it('holds whatever loosens protected money while payments are stopped, and never
   expect(await nobodySays(ME, limit(0n, 0n))).toBe('limit unanswered');
   // With the network away a stop goes all the same.
   expect(await pays(keeper('stop', [account, 0n, [], []]))).toBeNull();
+});
+
+const SAFE = `0x${'5a'.repeat(20)}` as const;
+const toSafe = parseAbi([
+  'function execTransaction(address, uint256, bytes, uint8, uint256, uint256, uint256, address, address, bytes)',
+  'function approveHash(bytes32)',
+]);
+const inPool = parseAbi(['function withdraw(uint256, address, address)', 'function redeem(uint256, address, address)']);
+const told = { to: DOLLARS as Address, value: 0n, data: transfer(MINE, 5n), operation: 0, gasPrice: 0n };
+/** The same thing said to a Safe in both ways: by its owner, and in a signature that anybody can hand in. */
+const safeDoes = (more: Partial<typeof told> = {}, beside: Partial<Transaction> = {}): readonly [Act, Act] => {
+  const { to, value, data, operation, gasPrice } = { ...told, ...more };
+  const args = [to, value, data, operation, 0n, 0n, gasPrice, DOLLARS, SHOP, '0x01'] as const;
+  return [
+    goes({ to: SAFE, data: encodeFunctionData({ abi: toSafe, functionName: 'execTransaction', args }), ...beside }),
+    typed(
+      'SafeTx',
+      { to, value: String(value), data, operation, safeTxGas: '0', baseGas: '0', gasPrice: String(gasPrice), nonce: '0' },
+      { chainId: 84_532, verifyingContract: SAFE },
+    ),
+  ];
+};
+const poolPays = (functionName: 'withdraw' | 'redeem', to: Address, more: Partial<Transaction> = {}): Act =>
+  goes({ to: SAVINGS, data: encodeFunctionData({ abi: inPool, functionName, args: [5n, to, MINE] }), ...more });
+
+// Catches: somebody paid out of an account or a savings pool of this person, which no limit counts and no stop holds, because another contract sends it.
+it('lets no other contract pay somebody at this wallet’s word, in whatever way it is told', async () => {
+  const [byOwner, bySignature] = safeDoes({ data: transfer(SHOP, 5n) });
+  // As the network knows them.
+  expect(byOwner).toMatchObject({ data: expect.stringMatching(/^0x6a761202/) });
+  const approved = encodeFunctionData({ abi: toSafe, functionName: 'approveHash', args: [`0x${'1'.repeat(64)}`] });
+  expect(approved).toMatch(/^0xd4d9bdcd/);
+  for (const act of [
+    byOwner,
+    bySignature,
+    ...safeDoes({ to: OTHER_COIN, data: transfer(SHOP, 5n) }),
+    ...safeDoes({ to: SHOP, value: 1n, data: '0x' }),
+    ...safeDoes({ to: SHOP, value: 0n, data: '0x' }),
+    // Into their own wallet, and yet somebody is paid, or it is another contract that acts for them.
+    ...safeDoes({ gasPrice: 1n }),
+    ...safeDoes({ operation: 1 }),
+    ...safeDoes({ to: MINE, value: 1n, data: '0x1234' }),
+    ...safeDoes({ value: 1n }),
+    ...safeDoes({ data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [MINE, 5n] }) }),
+    ...safeDoes({ data: '0x12345678' }),
+    // A few of the network’s own coins beside it.
+    safeDoes({ data: transfer(SHOP, 5n) }, { value: '0x1' })[0],
+    goes({ to: SAFE, data: approved }),
+    typed('SafeMessage', { message: '0x1234' }, { chainId: 84_532, verifyingContract: SAFE }),
+    { is: 'message', bytes: 32 } as const,
+    poolPays('withdraw', SHOP),
+    poolPays('redeem', SHOP),
+    poolPays('redeem', SHOP, { value: '0x1' }),
+  ]) {
+    expect([act, await pays(act)]).toEqual([act, 'over day']);
+    expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: null });
+    ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
+    expect(await pays(act)).toBe('off');
+    ask.mockRejectedValueOnce(new Error('no answer'));
+    expect(await pays(act)).toBe('limit unanswered');
+  }
+  // What can't be read isn't signed.
+  for (const missing of ['value', 'operation', 'gasPrice']) {
+    const [, act] = safeDoes();
+    if (act.is !== 'typed') throw new Error('no signature');
+    const { [missing]: _, ...message } = act.message;
+    expect([missing, await pays({ ...act, message })]).toEqual([missing, 'limit unanswered']);
+  }
+});
+
+// Catches: money that nobody gets out any more, because what holds a payment also holds the way into the person's own wallet.
+it('asks nobody about what another contract pays into this wallet', async () => {
+  ask.mockRejectedValue(new Error('no answer'));
+  for (const act of [...safeDoes(), ...safeDoes({ to: MINE, value: 1n, data: '0x' }), poolPays('withdraw', MINE), poolPays('redeem', MINE)])
+    expect([act, await pays(act)]).toEqual([act, null]);
+  expect(ask).not.toHaveBeenCalled();
+  // Another contract that is told to pay this wallet: another coin, or something that only listens to that name. It waits while payments are stopped.
+  for (const act of [...safeDoes({ to: OTHER_COIN }), ...safeDoes({ to: SHOP })]) {
+    expect(await pays(act)).toBe('limit unanswered');
+    expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: null });
+    ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
+    expect(await pays(act)).toBe('off');
+    ask.mockResolvedValueOnce({ no: null, left: null, again: null });
+    expect(await pays(act)).toBeNull();
+  }
 });
 
 it('makes the address of somebody’s Spending as the bank’s own test does', () => {
