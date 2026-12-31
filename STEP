@@ -1,4 +1,5 @@
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('button', {name:/^Ethereum.*Buy$/}).or(page.getByRole('button',{name:'Buy'}).nth(1)).first().click(); await page.waitForTimeout(3000);
-print((await page.evaluate(() => document.body.innerText)).slice(0,2200));
-await t.snap('buy-eth');
+const d = page.locator('[role=dialog]:visible').last();
+const scope = await d.count() ? d : page.locator('body');
+const txt = await page.evaluate(() => document.body.innerText); print(txt.slice(txt.indexOf('ETH, coin')-20, txt.indexOf('ETH, coin')+1500));
+print(await page.locator('input:visible').evaluateAll(es => es.map(e => e.getAttribute('aria-label')||e.placeholder||e.id).join(' | ')));
+print((await page.locator('button:visible').evaluateAll(es => es.map(e => (e.innerText||e.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ')).filter(Boolean))).slice(-30).join(' | '));
