@@ -16,6 +16,7 @@ import {
   goesNext,
   goesOf,
   goesOn,
+  haveWords,
   headOf,
   isFar,
   keptOf,
@@ -48,7 +49,7 @@ const GOOD = partial<LabResult>({
   trades: 40,
   trust: { verdict: 'nothing_against_it', says: '', checks: [], luckIn100: 3, realCosts: true },
 });
-const ROOM: Room = { mostEach: '5000', least: '10', leaves: '900', times: 40 };
+const ROOM: Room = { mostEach: '5000', least: '10', leaves: '900', lies: [], times: 40 };
 const form = (money: string, each: string, day: string, total: string, agreed: Partial<Form> = {}): Form => ({
   id: 'r',
   typed: { money, each, day, total },
@@ -148,6 +149,57 @@ describe('its limits', () => {
     expect(said({ ...ROOM, leaves: '449.5' }, '500', '200', '20', '500')).toBe('Change “It gets” first. You have $449.50 free.');
     expect(said(ROOM, '500', '200', '20', '500')).toBe('Change “Stop after losing in all” first. Less than the $500.00 it gets.');
     expect(said({ ...ROOM, leaves: '449.5' }, '500', '200', '20', '')).toBe('Still missing: its limit in all.');
+  });
+  // Catches: "You have $300.00 free." to $1,100, although $1,000 lies in the account it takes over and only $100 more goes in (#21034).
+  it('holds only what really goes in against what is free', () => {
+    const wrong = (money: string, lies: Room['lies'], leaves: string | null = '300'): string | undefined =>
+      wrongIn(form(money, '200', '20', '100'), TEST, { ...ROOM, leaves, lies }).money;
+    expect(wrong('1100', ['1000'])).toBeUndefined();
+    expect(wrong('1300', ['1000'])).toBeUndefined();
+    expect(askOf(form('1100', '200', '20', '100'), TEST, { ...ROOM, leaves: '300', lies: ['1000'] }, null)).toMatchObject({
+      money: '1100',
+    });
+    expect(wrong('1300.01', ['1000'])).toBe(
+      '$1,000.00 is in its account from an earlier idea, so $300.01 more has to go in. You have $300.00 free.',
+    );
+    // The fullest one that holds no more than this, as our service takes it.
+    expect(wrong('1100', ['20', '1000', '1100.01'])).toBeUndefined();
+    expect(wrong('900', ['20', '1000'])).toBe(
+      '$20.00 is in its account from an earlier idea, so $880.00 more has to go in. You have $300.00 free.',
+    );
+    // Less than lies there opens a new account, and all of it has to be free.
+    expect(wrong('500', ['1000'])).toBe('You have $300.00 free. From $1,000.00 on, what an earlier idea left counts too.');
+    // A first start, and one where nobody can say what lies there, are judged by the whole amount.
+    for (const lies of [[], ['0'], ['0.004'], null, [null], ['1000', null]]) {
+      expect(wrong('300', lies)).toBeUndefined();
+      expect(wrong('1100', lies)).toBe('You have $300.00 free.');
+    }
+    expect(wrong('1100', ['1000'], null)).toBeUndefined();
+    // All of it lies there, or all but what the exchange can't move.
+    expect(wrong('1000', ['1000'], '0')).toBeUndefined();
+    expect(wrong('1000', ['999.9999995'], '0')).toBeUndefined();
+    // By a fraction of a cent, and the two amounts still never read as if it were enough.
+    expect(wrong('1000', ['699.995'], '300')).toBe(
+      '$699.99 is in its account from an earlier idea, so $300.01 more has to go in. You have $300.00 free.',
+    );
+  });
+  // Catches: a thumb offered nothing but shares of the free money, or nothing at all, by somebody whose money lies in the account of an idea that ended.
+  it('offers what an earlier idea left, and says from which amount on it counts', () => {
+    const picks = (leaves: string, lies: Room['lies']): string[] =>
+      picksFor('money', form('', '', '', ''), TEST, { ...ROOM, leaves, lies }, { money: '1000', each: null }).map(
+        (one) => `${one.name} ${one.value}`,
+      );
+    expect(picks('300', [])).toEqual(['A tenth 30', 'A quarter 75', 'Half 150']);
+    expect(picks('300', [null, '1000'])).toEqual(picks('300', []));
+    expect(picks('300', ['20', '998.401'])).toEqual([...picks('300', []), 'What an earlier idea left 998.41']);
+    expect(picks('0', ['1000'])).toEqual(['What an earlier idea left 1000']);
+    // The same amount under two names would light up twice.
+    expect(picks('300', ['150'])).toEqual(['A tenth 30', 'A quarter 75', 'What an earlier idea left 150']);
+    expect(haveWords({ leaves: '300', lies: ['998.401'] })).toBe(
+      'You have $300.00 free. From $998.41 on, what an earlier idea left counts too.',
+    );
+    for (const lies of [[], ['0'], null, [null]]) expect(haveWords({ leaves: '300', lies })).toBe('You have $300.00 free.');
+    expect(haveWords({ leaves: null, lies: ['1000'] })).toBe('');
   });
   // Catches: a start with an amount nobody typed, or with a day's limit under which the service would let no trade through.
   it('asks for every amount and takes none that can’t work', () => {

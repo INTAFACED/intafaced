@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** What a person can still do, and is told, while something of theirs may trade or can't be read. */
-import { act, type JSX } from 'react';
+import { act, useEffect, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { still } from '../../../base/still.ts';
@@ -412,6 +412,41 @@ it.each<[string, AloneRun['state'] | null, AloneRun, string]>([
   // Their next press is what takes it away.
   await act(async () => at.look({ is: 'start', test: 't' }));
   expect(said()).toBeUndefined();
+});
+
+// Catches: a form that knows what lies in the account and still refuses for lack of free money (#21034).
+it('starts with what an earlier idea left and only the rest from the free money, once both are known', async () => {
+  const asked: AloneAsk[] = [],
+    typed = { money: '1100', each: '200', day: '50', total: '200' } as const;
+  let set!: ReturnType<ReturnType<typeof useAlone>['form']>['set'];
+  function Form({ plug }: { plug: Plug }): JSX.Element {
+    const alone = useAlone(plug);
+    set = alone.form(TEST, null, '1000').set;
+    useEffect(() => alone.look({ is: 'start', test: 't' }), []);
+    return <Start alone={alone} lab={partial<Lab>({ rows: LOADING.read() })} test={TEST} result={RESULT} />;
+  }
+  const plugOf = (part: Partial<AlonePart>): Plug => ({
+      ...plugWith({
+        runs: still(known([RUN])),
+        free: still(known(['1000'])),
+        start: async (ask) => (asked.push(ask), { is: 'trades', id: ask.id }),
+        ...part,
+      }),
+      account: still(known(partial({ withdrawable: '300' }))),
+    }),
+    submit = () => box.querySelector<HTMLButtonElement>('button[type=submit]')!,
+    said = () => box.querySelector('#alone-about-money')!.textContent;
+  // Nobody can say it while either of the two can't be read, so it is judged by the whole amount.
+  await show(<Form plug={plugOf({ free: LOADING })} />);
+  for (const [what, value] of Object.entries(typed)) await act(async () => set(what as keyof typeof typed, value));
+  expect([said(), submit().disabled]).toEqual(['You have $300.00 free.', true]);
+  await show(<Form plug={plugOf({ runs: LOADING })} />);
+  expect([said(), submit().disabled]).toEqual(['You have $300.00 free.', true]);
+  await show(<Form plug={plugOf({})} />);
+  expect(submit().disabled).toBe(false);
+  expect(box.textContent).toContain('$1,000.00 is in that account from an earlier idea, and $100.00 more goes in');
+  await act(async () => submit().click());
+  expect(asked.map((one) => one.money)).toEqual(['1100']);
 });
 
 // Catches: a yes to one size that lets a larger one through, or that comes back by itself after the number was changed.
