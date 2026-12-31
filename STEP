@@ -1,6 +1,4 @@
-const now = await page.evaluate(()=>Date.now());
-await page.goto('about:blank');
-const to = new Date(now + 4*3600e3 + 60e3).toISOString();
-await kit.clock(to);
-await page.waitForTimeout(5000);
-return 'was '+new Date(now).toISOString()+' now '+to;
+await page.goBack().catch(()=>{});
+await page.waitForTimeout(12000);
+await t.snap('after-4h');
+return page.url() + ' | ' + (await page.locator('.panel.scanner').first().innerText().catch(e=>e.message)).replace(/\n/g,' ').slice(0,500);
