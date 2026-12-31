@@ -1,2 +1,0 @@
-const {PUBLIC_ORIGIN}=await import(process.cwd()+'/tooling/beta/beta-front.mjs');
-const value=process.env.LOCAL_STACK_PUBLIC_ORIGIN;print('public origin?',!!value,'designated test origin?',value===PUBLIC_ORIGIN,'other origin?',!!value&&value!==PUBLIC_ORIGIN);
