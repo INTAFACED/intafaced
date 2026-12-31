@@ -5,8 +5,6 @@ const W=await import(process.cwd()+'/tooling/life-c6eca774/world.mjs'),S=await i
 const show=x=>JSON.stringify(x,(k,v)=>typeof v==='bigint'?W.said(v):v);
 const clockAt=Date.now(),lap=(...a)=>print('['+((Date.now()-clockAt)/1000).toFixed(1)+'s]',...a.map(x=>typeof x==='string'?x:show(x)));
 if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='c6eca774'){globalThis.me=W.person(o.t,o.name,o.keep?.());globalThis.meV='c6eca774';}}
-lap(await me.read('payYourself.summary')); const fs=process.getBuiltinModule('fs');
-const log=fs.readFileSync(W.STATE+'/logs/life-svc-bank.log','utf8'); lap(log.length, log.split('\n').slice(-12).join('\n').slice(-1800));
-const raw=await S.rows(globalThis.lifeRuns.bank.env.DATABASE_URL, sql=>sql`select next_run_at,last_run_at,counted_from,earnings,rewarded_high::text from bank.pay_yourself_rules`); lap(raw);
-// open Spending with a dollar, so that the app shows it
-lap((await W.tool('/fund',{owner:me.id,fundId:'life:first',assetId:'USDC',amount:'1'})).status);
+const g=async(q)=>{ try{ const r=await W.asBank?.(q); lap(r)}catch(e){lap(String(e).slice(0,300))} };
+lap(await S.rows(globalThis.lifeRuns.bank.env.DATABASE_URL, sql=>sql`select next_run_at,last_run_at,counted_from,rewarded_high::text from bank.pay_yourself_rules`), await S.rows(globalThis.lifeRuns.bank.env.DATABASE_URL, sql=>sql`select status,amount::text,source from bank.pay_yourself_moves`));
+const fs=process.getBuiltinModule('fs'); const log=fs.readFileSync(W.STATE+'/logs/life-svc-bank.log','utf8').split('\n').filter(l=>!/incoming request|request completed/.test(l)); lap(log.slice(-15).join('\n').slice(-2500));
