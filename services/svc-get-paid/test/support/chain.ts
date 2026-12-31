@@ -20,6 +20,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { baseSepolia } from 'viem/chains';
 import { z } from 'zod';
 import { TOKEN_ABI } from '../../src/network.js';
+import { inTurn } from '../../src/turns.js';
 
 /** The beta's test dollars, by the very code that the local stack puts on its chain, at the address the app's wallet reads. */
 export const USD = '0x000000000000000000000000000000000000d011';
@@ -101,6 +102,7 @@ export async function startChain(): Promise<Chain> {
   const code = contractAddress ? await read.getCode({ address: contractAddress }) : undefined;
   if (code === undefined) throw new Error('the test dollars could not be put on the chain');
   await anvil.setCode({ address: USD, bytecode: code });
+  const turn = inTurn();
   const mine = (blocks: number) => anvil.mine({ blocks, interval: 1 });
   await mine(FINAL_AFTER + 2);
   return {
@@ -113,8 +115,9 @@ export async function startChain(): Promise<Chain> {
       return (await read.getBlock()).timestamp;
     },
     finish: () => mine(FINAL_AFTER + 1),
-    mint: async (to: Address, units: bigint) =>
-      landed(await rich.writeContract({ address: USD, abi: MINT, functionName: 'mint', args: [to, units] })),
+    // One after the other: two at once would take the same number of this account.
+    mint: (to: Address, units: bigint) =>
+      turn('rich', async () => landed(await rich.writeContract({ address: USD, abi: MINT, functionName: 'mint', args: [to, units] }))),
     empty: async (wallet: Address) => {
       await anvil.impersonateAccount({ address: wallet });
       await anvil.setBalance({ address: wallet, value: 10n ** 18n });
