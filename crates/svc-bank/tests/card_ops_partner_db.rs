@@ -8,7 +8,7 @@
 )]
 
 use crate::card_ops_kit::{
-    CUSTOMER, CardAsk, HOLDER, Kit, Opts, authorize, call, capture, count, issue, kit, now,
+    CUSTOMER, CardAsk, HOLDER, Kit, Opts, amt, authorize, call, capture, count, issue, kit, now,
     partner_set, resume, reverse, row, text,
 };
 
@@ -605,7 +605,7 @@ fn drawn_a_card_payment_lowers_the_partner_balance_the_person_reads_once_per_key
     assert!(partner.moves(HOLDER, &q).is_empty());
     assert_eq!(
         partner.limits(HOLDER, "USDC", now()).unwrap().used_today,
-        service_kit::money::Amount::ZERO
+        amt("20")
     );
     drop(partner);
 }

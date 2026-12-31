@@ -171,6 +171,7 @@ fn in_a_word(code: &str) -> &'static str {
         "bank.card_limit_exceeded" => "limit",
         "bank.card_daily_limit_exceeded" => "day",
         "bank.card_monthly_limit_exceeded" => "month",
+        crate::partner::door::OVER_THE_DAY => "leaving",
         "bank.card_channel_off" => "channel",
         "bank.card_frozen" => "frozen",
         "bank.card_closed" => "closed",
