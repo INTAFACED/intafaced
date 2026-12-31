@@ -20,7 +20,7 @@ export function Payday({ inline = false }: { inline?: boolean }): JSX.Element | 
       <details className="pd-inline" onToggle={(e) => set(e.currentTarget.open)}>
         <summary className="pd-start">{label}</summary>
         {show ? (
-          <Suspense fallback={<span>Opening payday…</span>}>
+          <Suspense fallback={<span>Opening…</span>}>
             <History key={scope} inline close={() => set(false)} />
           </Suspense>
         ) : null}
@@ -32,7 +32,7 @@ export function Payday({ inline = false }: { inline?: boolean }): JSX.Element | 
         {label}
       </button>
       {show ? (
-        <Suspense fallback={<span>Opening payday…</span>}>
+        <Suspense fallback={<span>Opening…</span>}>
           <History key={scope} close={() => set(false)} />
         </Suspense>
       ) : null}
