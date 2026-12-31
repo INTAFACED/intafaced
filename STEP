@@ -1,5 +1,4 @@
 const b=globalThis.b;
-await b.page.waitForTimeout(45000); await b.snap('b-paid');
-const buyer=(await b.page.locator('body').innerText()).slice(90,900);
-await page.goto('https://app.local-test.invalid/my/till/sale/aIqjaqxQeDA3Bfz1'); await page.waitForTimeout(9000); await t.snap('seller-paid');
-return buyer+'\n---SELLER---\n'+(await page.locator('body').innerText()).slice(90,1200);
+const short=(await b.page.locator('body').innerText()).match(/Receipt …\w+/)?.[0];
+await b.page.getByRole('button',{name:/Receipt/}).first().click().catch(e=>0); await b.page.waitForTimeout(1500); await b.snap('b-receipt-whole');
+return short+' => '+(await b.page.locator('body').innerText()).slice(90,900);
