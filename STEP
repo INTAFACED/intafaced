@@ -1,12 +1,6 @@
 t = await home('laptop'); const p = t.page;
-await p.keyboard.press('Escape'); await p.waitForTimeout(500); await p.keyboard.press('Control+k');
-const box = p.getByRole('combobox').filter({ visible: true }).last();
 const el = p.locator('.price-total').filter({ visible: true }).first();
-for (const [name, words] of [['bnb', 'what if BNB falls 10%'], ['everything', 'what if everything falls 10%']]) {
-  await box.fill(''); await box.pressSequentially(words); await p.waitForTimeout(3000);
-  print(name + ': ' + (await el.innerText({ timeout: 3000 }).catch(() => 'none')).replace(/\s+/g, ' '));
-  await t.snap('laptop-settled-' + name);
-}
-globalThis.laptopOpen = [{ symbol: 'BTC-PERP', side: 'long', size: '0.01', stop: null }];
-for (let i = 0; i < 45; i++) { const now = (await el.innerText({ timeout: 2000 }).catch(() => 'none')).replace(/\s+/g, ' '); if (/\$\d/.test(now)) { print('read again after ' + i + ' s: ' + now); break; } await p.waitForTimeout(1000); }
-await t.snap('laptop-read-again');
+print('open ' + JSON.stringify(globalThis.laptopOpen) + ' | ' + (await el.innerText({ timeout: 2000 }).catch(() => 'none')).replace(/\s+/g, ' '));
+let seen = []; p.on('response', async (r) => { if (r.url().includes('strategyRuns.list')) seen.push(new URL(r.url()).pathname.split('/').pop() + ':' + (/"open":(null|\[[^\]]{0,60})/.exec(await r.text().catch(() => '')) ?? [])[0]); });
+for (let i = 0; i < 60; i++) { const now = (await el.innerText({ timeout: 2000 }).catch(() => 'none')).replace(/\s+/g, ' '); if (/\$\d/.test(now)) { print('after ' + i + ' s: ' + now); break; } await p.waitForTimeout(1000); }
+print(seen.join(' ; ')); await t.snap('laptop-read-again');
