@@ -1,30 +1,7 @@
-const ph = await home('phone');
-await ph.go('/money'); await ph.page.waitForTimeout(3000);
-await ph.page.getByRole('button',{name:/^Savings/}).first().click();
-await ph.page.waitForTimeout(3000);
-await ph.page.getByRole('button',{name:'Switch off, and bring all of it back'}).click();
-await ph.page.waitForTimeout(3000);
-const confirm = (await kit.pressable(ph.page)).slice(0,300);
-await ph.page.waitForTimeout(9000);
-await page.bringToFront();
-await t.go('/home'); await page.reload(); await page.waitForTimeout(8000);
-const url = page.url();
-const before = await page.evaluate(() => { const s = document.body.innerText; const i = s.indexOf('Everything you have'); return s.slice(i, i+90).replace(/\n+/g,' ') + ' | savings row: ' + /Your savings/.test(s); });
-const mem = await page.evaluate(() => Object.keys(localStorage).filter(k=>/savings-at/.test(k)).map(k=>localStorage.getItem(k)));
-await page.goto('about:blank');
-await ph.page.bringToFront(); await ph.page.waitForTimeout(2000);
-await ph.page.getByRole('button',{name:'Switch on'}).click();
-await ph.page.waitForTimeout(12000);
-const phone = (await ph.page.locator('body').innerText()).split('Desk\n').pop().slice(0,120);
-await page.bringToFront();
-let asked = 0;
-await page.route('**/api/savings/v1/overview**', async r => { asked++; await new Promise(f => setTimeout(f, 9000)); await r.continue(); });
-await page.goto(url);
-const seen = [], start = Date.now(); let n = 0;
-while (Date.now() - start < 22000) {
-  const x = await page.evaluate(() => { const s = document.body.innerText; const i = s.indexOf('Everything you have'); return i < 0 ? null : s.slice(i + 20, i + 75).replace(/\n+/g,' '); });
-  if (seen.at(-1)?.[1] !== x) { seen.push([Math.round((Date.now()-start)/100)/10, x]); if (x !== null && n++ < 3) await t.snap('savings-fresh-' + n); }
-  await page.waitForTimeout(150);
-}
-await page.unroute('**/api/savings/v1/overview**');
-return { confirm, before, mem, phone, asked, seen };
+const status = {};
+page.on('response', r => { const u = new URL(r.url()); const m = u.pathname.match(/(bankPay\.[a-zA-Z]+|cards\.[a-zA-Z]+)/g); if (m) status[m.join(',')] = r.status(); });
+const read = async () => (await page.locator('body').innerText()).split('Desk\n').pop().slice(0,500);
+const go = async (name) => { await t.go('/home'); await page.getByRole('button',{name:/Everything you can do/}).first().click(); await page.getByRole('button',{name}).first().click(); await page.waitForTimeout(5000); };
+await go(/^Card /); const card = await read(); await t.snap('card');
+await go(/^Pay A person/); const pay = await read(); const press = (await kit.pressable(page)).slice(150,900); await t.snap('pay');
+return { card, pay, press, status };
