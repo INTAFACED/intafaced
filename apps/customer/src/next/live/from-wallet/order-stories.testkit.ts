@@ -259,6 +259,8 @@ export interface Page {
 export type Wallet = 'made' | 'brought';
 export type Tab = 0 | 1 | 2;
 type Mine = 'before' | 'after' | 'down';
+/** `quiet`: it is handed in, and only that answer is lost. */
+type HandsIn = Mine | 'late' | 'quiet';
 export type Does =
   | { readonly does: 'order'; readonly tab: Tab; readonly what: number; readonly anyway: boolean }
   | { readonly does: 'pay'; readonly tab: Tab; readonly amount: string }
@@ -276,7 +278,7 @@ export type Does =
   | { readonly does: 'the next one is turned down' }
   | { readonly does: 'the network is silent'; readonly for: number }
   | { readonly does: 'our service'; readonly how: Mine; readonly for: number }
-  | { readonly does: 'whoever hands in'; readonly how: Mine | 'late'; readonly for: number }
+  | { readonly does: 'whoever hands in'; readonly how: HandsIn; readonly for: number }
   | {
       readonly does: 'the wallet';
       readonly how: 'says no' | 'loses the answer' | 'never sends' | 'takes its own number';
@@ -307,7 +309,7 @@ interface Dice {
   readonly of: <T>(all: readonly T[]) => T;
 }
 const losesIt = (is: Wallet, ms: number): Does =>
-  is === 'made' ? { does: 'whoever hands in', how: 'after', for: ms } : { does: 'the wallet', how: 'loses the answer', for: ms };
+  is === 'made' ? { does: 'whoever hands in', how: 'quiet', for: ms } : { does: 'the wallet', how: 'loses the answer', for: ms };
 /** How each of the known faults begins. A story takes one of them and goes on from there by itself. */
 const SCENES: readonly ((dice: Dice) => readonly Move[])[] = [
   // No answer comes, the order is turned down, somebody goes on with it, and then its block is taken back.
@@ -372,7 +374,7 @@ const SCENES: readonly ((dice: Dice) => readonly Move[])[] = [
 
 type Makes = readonly (readonly [number, (of: Dice['of'], span: () => number) => Does])[];
 const OURS: Makes = [
-  [2.5, (of, span) => ({ does: 'whoever hands in', how: of(['before', 'after', 'after', 'down', 'late'] as const), for: span() })],
+  [2.5, (of, span) => ({ does: 'whoever hands in', how: of(['before', 'after', 'down', 'late', 'quiet', 'quiet'] as const), for: span() })],
 ];
 const THEIRS: Makes = [
   [
@@ -489,8 +491,11 @@ interface Sent {
   /** The order that it places, or the payment that it is. Null: it is a permission. */
   readonly places: string | null;
   readonly data: string;
+  /** The wallet took another number than the one it was given. */
+  readonly own: boolean;
 }
 export type Kind =
+  | 'twice, by a number of its own'
   | 'twice'
   | 'told nothing'
   | 'told nothing of a permission'
@@ -504,6 +509,11 @@ export interface Fault {
   readonly kind: Kind;
   readonly words: string;
 }
+const isTransfer = (data: string): boolean => data.startsWith('0xa9059cbb');
+/** Every permission is taken away, which belongs to no order. */
+const takesAway = (data: string): boolean => /^0x095ea7b3[0-9a-f]{64}0{64}$/i.test(data);
+/** It sends them to where the order stands. */
+const TO_LOOK = /look at it again in a moment/i;
 const DENIES = /nothing (?:more )?(?:was (?:ordered|sent)|left|of this one left)|never took effect|it never got there/i;
 const ORDERS_ONLY = /nothing was ordered/i;
 /** They may still know that something else went before. */
@@ -573,20 +583,26 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       const press = owns.get(id);
       if (!run || !press) return;
       const other = sent.find(
-        (one) => run.beside.has(one.hash) && chain.waiting.has(one.hash) && one.nonce !== nonce && one.press !== press,
+        (one) =>
+          run.beside.has(one.hash) &&
+          chain.waiting.has(one.hash) &&
+          one.nonce !== nonce &&
+          one.press !== press &&
+          // A payment that waits is in the way only of what is signed, because that spends the same money at any moment.
+          (nonce === null || one.press.ask.do !== 'pay'),
       );
       if (other) wrong('beside', `the order of ${short(press)} leaves while that of ${short(other.press)} still waits in the network`);
     },
     /** `data`: what the transaction does. */
-    goesOut(page: Page, { hash, nonce, data }: { hash: string; nonce: number; data: string }): void {
+    goesOut(page: Page, { hash, nonce, data, own = false }: { hash: string; nonce: number; data: string; own?: boolean }): void {
       const [now, order] = [page.run?.press, [...drafts].find(([, { rule }]) => rule !== null && data.toLowerCase().includes(rule))?.[0]];
-      const places = order ?? (now?.ask.do === 'pay' ? `payment ${now.n}` : null);
+      const places = order ?? (now?.ask.do === 'pay' && isTransfer(data) ? `payment ${now.n}` : null);
       if (places) this.names(page, places);
       const press = places ? owns.get(places) : page.run?.press;
-      if (!press) return;
+      if (!press || takesAway(data)) return;
       if (order) this.leaves(page, order, nonce);
       if (!sent.some((one) => one.hash === hash && one.page === page && one.at === clock.now()))
-        sent.push({ hash, nonce, press, page, at: clock.now(), places, data });
+        sent.push({ hash, nonce, press, page, at: clock.now(), places, data, own });
     },
     takes(page: Page, id: string): void {
       this.names(page, id);
@@ -604,7 +620,11 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
         if (one.places && works(one.hash)) add(one.press, `${one.places.slice(0, 8)} under number ${one.nonce}`);
       for (const one of posted) add(one.press, `${one.id.slice(0, 8)} signed`);
       for (const [press, all] of there)
-        if (all.length > 1) wrong('twice', `${short(press)} is there ${all.length} times: ${all.join(', ')}`);
+        if (all.length > 1)
+          wrong(
+            sent.some((one) => one.press === press && one.own && works(one.hash)) ? 'twice, by a number of its own' : 'twice',
+            `${short(press)} is there ${all.length} times: ${all.join(', ')}`,
+          );
       // Whoever heard that there is nothing may have ordered it again since.
       for (const one of told) {
         const landed = one.hashes.find((x) => works(x.hash) && !again(one, x));
@@ -624,6 +644,7 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       const orders = near.filter((one) => one.places !== null);
       // A permission counts only for the press that gave it, and only the last thing which that one sent.
       const last = near.filter((one) => one.at >= run.began).at(-1);
+      if (TO_LOOK.test(said.words) && !last) return;
       const permissions = last && last.places === null && !ORDERS_ONLY.test(said.words) && !NO_MORE.test(said.words) ? [last] : [];
       for (const [kind, its] of [
         ['told nothing', orders],
@@ -735,6 +756,8 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     service: 'works' as 'works' | Mine,
     wallet: 'sends' as 'sends' | 'says no' | 'loses the answer' | 'never sends' | 'takes its own number',
     isSilent: false,
+    /** Nobody hears whether what was handed in got there. */
+    isQuiet: false,
     isStill: false,
     turnsDown: false,
   };
@@ -1061,6 +1084,12 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       const id = String(body['id']).toLowerCase();
       judge.names(page, id);
       if (away.has(id)) return says('onchain_desk.put_away');
+      const old = typeof body['instead'] === 'string' ? body['instead'].toLowerCase() : null;
+      if (old !== null && !begun.has(id)) {
+        if (orders.has(old) || isPlaced(old, chain.usedBelow(0))) return says('onchain_desk.order_is_there');
+        if (!begun.delete(old)) return says('onchain_desk.put_away');
+        away.add(old);
+      }
       if (!begun.has(id)) begun.set(id, { ...(body as unknown as BegunView), id, beganAt: seconds(), placed: false });
       return { ok: true, data: { kept: true } };
     }
@@ -1146,7 +1175,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     highest = Math.max(highest, nonce);
     const hash = viem.keccak256(raw);
     log(`the wallet sends ${hash.slice(0, 8)} under number ${nonce}`);
-    judge.goesOut(page, { hash, nonce, data: String(request['data']) });
+    judge.goesOut(page, { hash, nonce, data: String(request['data']), own: nonce !== Number(request['nonce']) });
     return how.wallet === 'loses the answer' ? lost : { status: 'sent', hash };
   };
   /** The one that waits longest goes in anew for more, or nothing goes in instead of it. */
@@ -1180,7 +1209,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
           log(
             `${page().name} hands in ${hash.slice(0, 8)} under number ${nonce}: ${gave.is}${gave.is === 'no' ? ` ${gave.failure}` : ''}, ${chain.ever.has(hash) ? 'the network has it' : 'it isn’t there'}`,
           );
-          return gave;
+          return how.isQuiet ? { is: 'unknown' } : gave;
         }),
     };
   };
@@ -1483,6 +1512,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         return { ok: false, code: page_.refused, words: page_.words };
       }
       await page.sleep(300 + roll() * 4_000);
+      if (page.run) return null;
       const seen: WalletReviewed = page_;
       judge.owns.set(seen.id.toLowerCase(), press);
       return presses(page, press, () => page.it.send(seen, anyway ? ['order anyway'] : []));
@@ -1503,6 +1533,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         return { ok: false, code: seen.refused, words: seen.words };
       }
       await page.sleep(300 + roll() * 4_000);
+      if (page.run) return null;
       judge.owns.set(seen.id, press);
       const agrees = { lastFour: FRIEND.slice(-4), accept: seen.must.flatMap((one) => (one.must === 'accept' ? [one.id] : [])) };
       return presses(page, press, async () => {
@@ -1605,12 +1636,16 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
           () => (how.service = 'works'),
         );
       case 'whoever hands in': {
-        const does = { before: 'dies before', after: 'dies after', down: 'refuses', late: 'is late' } as const;
+        const does = { before: 'dies before', after: 'dies after', down: 'refuses', late: 'is late', quiet: 'takes' } as const;
         return trouble(
           'door',
           move.for,
-          () => (ours.service.does = does[move.how]),
           () => {
+            ours.service.does = does[move.how];
+            how.isQuiet = move.how === 'quiet';
+          },
+          () => {
+            how.isQuiet = false;
             ours.service.does = 'takes';
             ours.arrives();
             void looksAnew();
@@ -1645,7 +1680,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     },
     /** Nothing goes wrong any more. */
     calms(): void {
-      [how.service, how.wallet, how.isSilent, how.isStill, how.turnsDown] = ['works', 'sends', false, false, false];
+      [how.service, how.wallet, how.isSilent, how.isQuiet, how.isStill, how.turnsDown] = ['works', 'sends', false, false, false, false];
       lasts.clear();
       ours.service.does = 'takes';
       ours.arrives();
