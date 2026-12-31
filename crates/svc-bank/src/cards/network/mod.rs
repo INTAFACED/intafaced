@@ -7,6 +7,7 @@ mod journal;
 mod life;
 mod wire;
 
+pub(crate) use journal::retire;
 pub(crate) use wire::Receiver;
 // The caller has already checked ownership. Keep the owner join here too.
 // The issuer's raw payload and partner references never leave the bank.

@@ -3538,6 +3538,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   private checkTriggerOnItsFace(market: SimMarketConfig, intent: PlaceUserOrderIntent): void {
     const trigger = intent.trigger as VenueTrigger;
+    if (trigger.trail) refuse(this.venue.id, 'not_offered', 'a stop that follows the price is not offered on this venue');
     if (!(market.triggerSources ?? []).includes(trigger.source))
       refuse(
         this.venue.id,

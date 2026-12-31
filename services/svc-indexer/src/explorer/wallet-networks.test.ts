@@ -203,6 +203,23 @@ describe("a wallet's transfers on a network that isn't followed (#16785)", () =>
     expect((await look({ cursor: next.nextCursor })).rows.map((row) => row.blockHeight)).toEqual([160_000]);
   });
 
+  // Catches: a payment lost or doubled where one page would have ended, when several are asked for at once; each answer is valid.
+  it('gives several pages in one answer: the same rows, and the same place to go on from', async () => {
+    const { node, look } = await open();
+    const blocks = [1_199_000, 999_999, 700_000, 499_999, 200_000, 160_000];
+    node.moved = blocks.map((block) => ({ block, from: FRIEND, to: WALLET, units: BigInt(block) }));
+    node.paid = [{ block: 1_100_000, from: FRIEND, to: WALLET, wei: 5n }];
+    const [one, { asOf: _one, ...joined }, { asOf: _all, ...all }] = [await look(), await look({ pages: 3 }), await look({ pages: 10 })];
+    const two = await look({ cursor: one.nextCursor });
+    const three = await look({ cursor: two.nextCursor });
+    const { asOf: _last, ...last } = await look({ cursor: three.nextCursor });
+    expect(joined).toEqual({ ...last, pages: 3, rows: [one, two, three].flatMap(({ rows }) => rows), nextCursor: three.nextCursor });
+    expect(all).toEqual({ ...last, pages: 10, rows: [one, two, three, last].flatMap(({ rows }) => rows) });
+    expect(all.rows.map((row) => row.blockHeight)).toEqual([1_199_000, 1_100_000, 999_999, 700_000, 499_999, 200_000, 160_000]);
+    // an answer without the question says nothing about pages, as before
+    expect(one).not.toHaveProperty('pages');
+  });
+
   // Catches: a node that refuses passing for a wallet where nothing moved; both are a valid answer to the types.
   it('refuses while the node does not answer, and reads again once it does', async () => {
     const { node, clock, look } = await open();
