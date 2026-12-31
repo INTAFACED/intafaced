@@ -1,4 +1,11 @@
-await t.go('/home'); await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(2500);
-print(page.url(), (await kit.pressable(page)));
-print((await page.locator('body').innerText()).slice(0,1500));
-await t.snap('pay1');
+print(JSON.stringify(Object.keys(p2.who)), p2.who.handle);
+await page.getByRole('textbox',{name:/^They get/}).fill('20');
+await page.getByRole('textbox',{name:'To',exact:true}).fill(p2.who.handle);
+await kit.wait(2500);
+print(await kit.pressable(page));
+const hit = page.getByRole('button',{name:new RegExp(p2.who.handle)}).last(); if(await kit.vis(hit)) await hit.click();
+await page.getByRole('button',{name:'Every week',exact:true}).click();
+await kit.wait(1200);
+print(await kit.pressable(page));
+const rv=page.getByRole('button',{name:/^Review/}).last(); if(await kit.vis(rv)) {await rv.click(); await kit.wait(3000);}
+print(await kit.pressable(page)); await t.snap('weekly');
