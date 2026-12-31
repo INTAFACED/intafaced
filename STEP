@@ -1,6 +1,17 @@
-const origin = new URL(page.url()).origin; const ph = await open('phone'); const pp = ph.page; await pp.goto(origin + '/'); await pp.waitForTimeout(6000);
-const text = async () => (await pp.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ');
-await pp.getByRole('combobox', { name: 'Search or say what to do' }).click({ timeout: 8000 }); await pp.waitForTimeout(800);
-await pp.keyboard.type('if eth rsi goes below 30 on 1h, buy $500 stop 2%', { delay: 12 }); await pp.waitForTimeout(3500); await pp.keyboard.press('Enter'); await pp.waitForTimeout(3500); await ph.snap('set'); print('SET: ' + (await text()).slice(-400));
-await pp.goto(origin + '/trade/futures?symbol=ETH-PERP'); await pp.waitForTimeout(6000); print('COIN: ' + (await pp.locator('.risk[data-wait]').allInnerTexts()).join('|').replace(/\s+/g, ' '));
-await pp.getByRole('button', { name: 'Tell me at a price' }).first().click(); await pp.waitForTimeout(3000); await ph.snap('form'); print('FORM: ' + (await text()).slice(-600));
+await t.long('BTC',1000)
+await t.close('BTC')
+await t.go('/money')
+const words=page.locator('.money .months:visible').first()
+await words.waitFor({timeout:15000})
+const end=words.locator('.mo-line.last').first()
+if(await end.waitFor({timeout:55000}).then(()=>true,()=>false)) {
+  const [saved]=await Promise.all([page.waitForEvent('download',{timeout:10000}),words.getByText('Save it as a file',{exact:true}).first().click()])
+  const {readFileSync}=await import('node:fs')
+  const file=readFileSync(await saved.path(),'utf8')
+  const ok=/\.csv$/.test(saved.suggestedFilename())&&file.includes('At the start,')&&file.includes('Trading,')&&file.includes('Fees,')
+  print('Saved a monthly statement with opening amount, trading and fees',ok)
+  if(!ok)throw Error('Missing statement figures')
+} else {
+  print('Month', (await words.innerText()).slice(0,180))
+  throw Error('No statement on the account')
+}
