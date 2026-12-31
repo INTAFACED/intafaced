@@ -1,6 +1,6 @@
 const out=await (async()=>{
-const p=t.page;
-await p.getByText('Your account',{exact:true}).first().click(); await t.draws(120); await kit.wait(5000); await t.snap('left-frozen');
-return (await p.locator('body').innerText()).slice(0,1500)
+globalThis.ph = await home('phone'); const m=ph.page;
+await ph.draws(60); await m.getByRole('button',{name:'Frozen'}).first().click(); await ph.draws(120); await kit.wait(5000); await ph.snap('left-frozen');
+return (await m.locator('body').innerText()).slice(0,900)
 
 })(); throw new Error("SAY "+String(out))
