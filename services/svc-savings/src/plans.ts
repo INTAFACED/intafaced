@@ -57,7 +57,8 @@ export async function words(
   if (before) return answer(before);
   const picture = await pictureOf(app, person);
   if (picture === null) throw unseen();
-  const nonces = await network.permitNonces(person.pool, person.wallet).catch(() => {
+  const nonces = await network.permitNonces(person.pool, person.wallet).catch((err: unknown) => {
+    app.log.warn({ err: String(err).slice(0, 700) }, 'WHY nonces');
     throw unseen();
   });
   const now = picture.head.newest.time;

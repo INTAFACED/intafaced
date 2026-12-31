@@ -54,6 +54,8 @@ export async function count(app: App): Promise<void> {
     const now = await countedTo(tx);
     // Another service of ours was faster. What it wrote is as good.
     if (now?.final.hash !== known?.final.hash || now?.newest.hash !== known?.newest.hash) return;
+    if (now !== null && head.newest.number < now.newest.number)
+      log.warn({ was: String(now.newest.number), is: String(head.newest.number), sameFinal: now.final.hash === head.final.hash }, 'WHY books went back');
     for (const table of ['runs', 'flows', 'losses']) await tx`DELETE FROM ${tx(table)} WHERE block >= ${anew ? 0n : from}`;
     for (const one of all) {
       if (one.kind === 'run')

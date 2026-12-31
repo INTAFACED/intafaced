@@ -25,12 +25,18 @@ const NOTHING: Position = { shares: 0n, worth: 0n, pays: 0n, allowed: false };
 
 /** Null: nobody can say right now. */
 export async function pictureOf(app: App, person: PersonRow): Promise<Picture | null> {
-  if (!sees(app)) return null;
+  if (!sees(app)) {
+    app.log.warn('WHY not sees');
+    return null;
+  }
   const { sql, network } = app;
   try {
     for (let left = 2; ; left--) {
       const head = await countedTo(sql);
-      if (head === null) return null;
+      if (head === null) {
+        app.log.warn('WHY counted is empty');
+        return null;
+      }
       const { wallet, pool } = person;
       const at = head.newest;
       const [plan, flows, lost, going, there] = await Promise.all([
@@ -53,7 +59,7 @@ export async function pictureOf(app: App, person: PersonRow): Promise<Picture | 
       return { person, plan, head, position, pool: now, flows, lostAt: lost, going, lowest, mayTake };
     }
   } catch (err) {
-    app.log.warn({ err }, 'somebody’s savings could not be read');
+    app.log.warn({ err: String(err).slice(0, 700) }, 'WHY picture threw');
     return null;
   }
 }
