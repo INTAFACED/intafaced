@@ -143,7 +143,9 @@ export const theirRow = (one: TheirTrade, now: Time): { readonly name: string; r
 function didWords({ did, why, isPassed, at }: TheirTrade, now: Time): string {
   const traded = did?.size && sign(did.size) !== 0 ? `yours ${did.side === 'sell' ? 'sold' : 'bought'} ${did.size}` : null,
     is = traded ?? (did?.isOnItsWay ? 'yours is on its way' : did?.size === null ? 'what yours did can’t be read right now' : null),
-    not = did?.words ? `${traded ? 'less than their part' : 'nothing opened for it'}: ${did.words}` : why && NOT_COPIED[why];
+    // Nobody knows yet whether it opened: then what held it back is said, and not that nothing came of it.
+    held = traded ? 'less than their part: ' : is ? 'held back by your limits: ' : 'nothing opened for it: ',
+    not = did?.words ? held + did.words : why && NOT_COPIED[why];
   if (is || not) return [is, not].filter(Boolean).join(', ');
   if (isPassed) return 'their next one came right after it';
   return now - at < ACTS_MS ? 'yours has done nothing so far' : 'yours stayed as it was';
