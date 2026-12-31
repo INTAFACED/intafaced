@@ -1,6 +1,7 @@
 const out=await (async()=>{
 const p=t.page;
-await p.getByText('They get',{exact:true}).locator('..').click(); await p.keyboard.type('20'); await t.draws(30); await t.snap('weekly-form');
-return (await p.locator('body').innerText()).split('How often in all')[1].slice(0,300)
+await p.getByRole('button',{name:/@trader_e19c3aa87f58.*never paid/}).click().catch(async()=>{await p.getByText('you never paid them').click()}); await t.draws(60);
+await t.snap('weekly-picked');
+return (await p.locator('body').innerText()).split('How often in all')[1]?.slice(0,300)
 
 })(); throw new Error("SAY "+String(out))
