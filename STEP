@@ -1,5 +1,4 @@
-globalThis.sc=page.locator('[data-box]').filter({has:page.getByText('Scanner',{exact:true})}).last();
-await sc.getByRole('button',{name:/^24h/}).last().click(); await page.waitForTimeout(800);
-await sc.getByRole('columnheader',{name:/24h/}).first().click().catch(()=>{}); await page.waitForTimeout(800);
-print((await sc.innerText()).replace(/\n+/g,' ').slice(0,400));
-print(await sc.evaluate(e=>[...e.querySelectorAll('button')].map(b=>b.getAttribute('aria-label')||b.innerText).join(' / ')));
+await sc.getByRole('button',{name:'Scans and conditions'}).click(); await page.waitForTimeout(800);
+await page.getByLabel('Independent chart limit').selectOption('3'); await page.waitForTimeout(500);
+await t.snap('u-menu');
+print(await page.evaluate(()=>[...document.querySelectorAll('input')].map(i=>(i.getAttribute('aria-label')||i.placeholder||i.name||i.type)).join(' / ')));
