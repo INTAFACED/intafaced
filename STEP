@@ -1,8 +1,5 @@
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000); await t.snap('set');
-const text = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ');
-print('told: ' + (/You will hear[^.]*\./.exec(await text(page))?.[0] ?? 'nothing'));
-for (let i = 0; i < 3; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); }
-await page.keyboard.press('Control+k'); await page.waitForTimeout(1000); await page.keyboard.type('add alerts', { delay: 10 }); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-print('list: ' + (await page.locator('.alertLine').allInnerTexts()).join(' ## ').replace(/\s+/g, ' '));
-const f = await home('phone'); await f.ask('alert me when eth funding goes negative'); await f.page.waitForTimeout(2500); await f.snap('phone-neg');
-const s = await text(f.page), i = s.search(/funding is below|I don.t know/); print('phone: ' + (i < 0 ? s.slice(0, 300) : s.slice(Math.max(0, i - 60), i + 120)));
+const seen = []; page.on('response', async (r) => { if (/notify\.alerts\?/.test(r.url())) seen.push(await r.text().catch(() => '')); });
+await page.reload(); await page.waitForTimeout(8000);
+const d = seen.length ? JSON.parse(seen[0]) : null; const list = JSON.stringify(d); print('answers ' + seen.length + ', alert ids ' + new Set([...list.matchAll(/"id":"([0-9a-f-]{36})"/g)].map((m) => m[1])).size);
+print('panels ' + (await page.locator('ul:has(.alertLine)').count()) + ', rows each ' + JSON.stringify(await page.locator('ul:has(.alertLine)').evaluateAll((a) => a.map((u) => u.querySelectorAll('.alertLine').length))));
+await t.snap('twice');
