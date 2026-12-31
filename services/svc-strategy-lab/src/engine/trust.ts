@@ -36,6 +36,7 @@ const NO_LUCK: Record<Exclude<NoLuck, 'trades'>, string> = {
 
 /** What one test found. Stored with it; the judgement is made when it is read, because later tries change it. */
 export interface Facts {
+  readonly weekend?: string | null;
   readonly kind: 'try' | 'final';
   readonly start: string;
   readonly net: string;
@@ -99,6 +100,7 @@ export function returnsOf(start: Amount, closes: readonly Amount[]): number[] {
 }
 
 export function factsOf(e: {
+  readonly weekend?: string | null;
   readonly kind: 'try' | 'final';
   readonly start: Amount;
   readonly bars: readonly Candle[];
@@ -128,6 +130,7 @@ export function factsOf(e: {
     return s + (t.long ? 1 : -1) * approx(t.entry.size) * (until - t.entry.at);
   }, 0);
   return {
+    ...(e.weekend ? { weekend: e.weekend } : {}),
     kind: e.kind,
     start: formatAmount(start),
     net: formatAmount(result.end - start),
@@ -441,7 +444,7 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried, noUnseen: NoU
     broken: 'Do not use this result. The idea knew something it could not have known, or did something different every time.',
     too_little: `Too few trades to say anything. It ${made(net)} ${paid}, over ${f.trades} trades; that could be chance either way.`,
     lost_money: `It ${made(net)} ${paid}.${few}`,
-    failed_held_back: `On the days it had not seen it ${made(net)} ${paid}. What looked good before did not hold.${few}`,
+    failed_held_back: `On the days it had not seen, it ${made(net)} ${paid}.${few}`,
     fragile: `It ${made(net)} ${paid}, but that does not stand firm: ${fragile.join(', and ')}.`,
     maybe_luck: `It ${made(net)} ${paid}${f.kind === 'final' ? ' on days it had not seen' : ''}, but ${sure !== null && sure >= SURE ? `${f.luckIn100 ?? 0} of 100 times the same trades at random moments did at least as well` : chances === 1 ? 'luck alone could have done that' : `after ${chances} ${f.kind === 'final' ? 'final checks' : 'tries'} luck alone could have given a result like this`}.`,
     not_known: `It ${made(net)} ${paid}, but something that decides about it could not be checked.${open}`,
@@ -450,5 +453,7 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried, noUnseen: NoU
         ? `It ${made(net)} ${paid} on days it had not seen. Nothing here speaks against it. That is not proof that it works.${open}`
         : `It ${made(net)} ${paid}, and nothing here speaks against it. That is not proof that it works. The final check on days it has not seen is harder.${open}`,
   };
+  // Informational only. A benchmark cannot improve or weaken the verdict on the actual test.
+  if (f.weekend) add('weekend_paper', 'watch', f.weekend);
   return { verdict, says: says[verdict], checks, luckIn100: f.luckIn100, realCosts };
 }

@@ -112,6 +112,7 @@ pub enum CardStep {
     Hold,
     Release,
     Capture,
+    Refund,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -327,6 +328,22 @@ impl Book {
     }
 
     pub fn remember(&mut self, m: Move) {
+        // A split capture moves from the holding account to the network. Link it
+        // to the original owner's history as well, including on partner replay.
+        if m.from.user_id == CARD_HOLDS_OWNER
+            && m.to.user_id == CARD_NETWORK_OWNER
+            && let Some((purchase, _)) = m
+                .key
+                .strip_prefix("card.partner.notice:")
+                .and_then(|tail| tail.split_once(':'))
+            && let Some(owner) = self
+                .by_key(&format!(
+                    "card.partner.notice:{purchase}:{purchase}:card_hold"
+                ))
+                .map(|h| h.from.user_id.clone())
+        {
+            self.note(&owner, m.clone());
+        }
         self.by_key.insert(m.key.clone(), m.clone());
         if m.from.user_id == m.to.user_id {
             self.note(&m.from.user_id.clone(), m);
@@ -1037,6 +1054,7 @@ impl State {
             CardStep::Hold => (&main, &holds),
             CardStep::Release => (&holds, &main),
             CardStep::Capture => (&holds, &network),
+            CardStep::Refund => (&network, &main),
         };
         self.book.transfer(key, from, to, amount, now).map(|_| ())
     }

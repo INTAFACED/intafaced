@@ -178,6 +178,12 @@ importers:
       '@intafaced/personal-pay-vault':
         specifier: workspace:*
         version: link:../../packages/personal-pay-vault
+      '@intafaced/rail-kit':
+        specifier: workspace:*
+        version: link:../../packages/rail-kit
+      '@intafaced/spendable':
+        specifier: workspace:*
+        version: link:../../packages/spendable
       '@intafaced/strategy-lab-contract':
         specifier: workspace:*
         version: link:../../packages/strategy-lab-contract
@@ -319,6 +325,9 @@ importers:
       '@intafaced/money-math':
         specifier: workspace:*
         version: link:../../packages/money-math
+      '@intafaced/spendable':
+        specifier: workspace:*
+        version: link:../../packages/spendable
       '@intafaced/venue-contracts':
         specifier: workspace:*
         version: link:../../packages/venue-contracts
@@ -963,6 +972,25 @@ importers:
       prettier:
         specifier: ^3.10.3
         version: 3.10.3
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/spendable:
+    dependencies:
+      '@intafaced/account-reader':
+        specifier: workspace:*
+        version: link:../account-reader
+      '@intafaced/money-math':
+        specifier: workspace:*
+        version: link:../money-math
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
       rimraf:
         specifier: ^6.1.5
         version: 6.1.5

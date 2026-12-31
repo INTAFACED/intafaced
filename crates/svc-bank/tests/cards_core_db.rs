@@ -587,3 +587,35 @@ fn never_shows_or_changes_another_persons_card() {
     );
     assert!(list(&b, OTHER).is_empty());
 }
+
+#[test]
+fn a_card_for_one_shop_is_private_and_a_closed_card_can_only_be_replaced_once() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, sim());
+    let id = uuid();
+    let order = |user: &str, new: &str, extra: &str| {
+        call(
+            &b,
+            user,
+            "cards.issue",
+            &format!(
+                r#"{{"cardId":"{new}","assetId":"USDC","perAuthorizationLimit":"25","purpose":"Lunch","onlyMerchant":"Cafe","onlyCategory":"5812","designId":"dragon"{extra}}}"#
+            ),
+        )
+    };
+    let first = order(HOLDER, &id, "").ok();
+    assert_eq!(text(&first, "onlyMerchant"), "Cafe");
+    assert_eq!(text(&first, "onlyCategory"), "5812");
+    assert_eq!(text(&first, "purpose"), "Lunch");
+    assert_eq!(text(&first, "designId"), "dragon");
+    assert!(list(&b, OTHER).is_empty());
+    let replacement = format!(r#","replacesCardId":"{id}""#);
+    let next = uuid();
+    set_status(&b, &id, "closed", "").ok();
+    assert_ne!(order(OTHER, &uuid(), &replacement).0, 200);
+    let new = order(HOLDER, &next, &replacement).ok();
+    assert_ne!(order(HOLDER, &uuid(), &replacement).0, 200);
+    assert_eq!(text(&new, "replacesCardId"), id);
+    assert_eq!(new, order(HOLDER, &next, &replacement).ok());
+    assert_eq!(list(&b, HOLDER).len(), 2);
+}

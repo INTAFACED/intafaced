@@ -1,0 +1,342 @@
+import { useRef, useState, type JSX } from 'react';
+import { cmp, isDec, sub } from '../../../base/dec.ts';
+import { useLive } from '../../../base/use-live.ts';
+import { useCovered } from '../../../base/veil.ts';
+import type { Live } from '../../../plug.ts';
+import type { MoneyReviewed } from '../../../plug/money.ts';
+import { paydayLimit, payable } from '../../../base/payday-bills.ts';
+import type { DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
+import { usePlug } from '../../columns/kit.tsx';
+import { Money } from './report.tsx';
+
+export function PracticePlan(): JSX.Element | null {
+  const plug = usePlug();
+  return plug.mode === 'practice' && plug.payPlan && plug.editPayday ? <Current from={plug.payPlan} /> : null;
+}
+function Current({ from }: { from: Live<PaydayPlan> }): JSX.Element | null {
+  const current = useLive(from);
+  if (!('value' in current) || !current.value.weekly) return null;
+  if (current.is === 'old') return <p>Checking the test bank. Wait for a fresh balance before making changes.</p>;
+  return <Plan plan={current.value} />;
+}
+
+function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
+  const plug = usePlug();
+  const [cap, type] = useState('');
+  const [basis, choose] = useState<'fixed' | 'share'>('share');
+  const [name, label] = useState('');
+  const [amount, setAmount] = useState('');
+  const [day, date] = useState('');
+  const [ask, review] = useState<PaydayEdit | null>(null);
+  const [busy, wait] = useState(false);
+  const [status, tell] = useState('');
+  const saving = useRef(false);
+  const pending = plan.moves.find((m) => m.status === 'prepared' && m.source === 'rule');
+  const { rule } = plan;
+  const spend = paydayLimit(plug);
+  const ok = isDec(cap) && cmp(cap, '0') > 0 && (basis === 'fixed' || cmp(cap, '100') <= 0);
+  const canReserve =
+    name.trim() !== '' &&
+    /^\d+(?:\.\d{1,2})?$/.test(amount) &&
+    isDec(amount) &&
+    cmp(amount, '0') > 0 &&
+    Date.parse(day + 'T00:00:00Z') > Date.now();
+  async function save(change: PaydayEdit) {
+    if (saving.current) return;
+    saving.current = true;
+    wait(true);
+    const saved = await plug.editPayday!(change).catch(() => false);
+    saving.current = false;
+    wait(false);
+    if (!saved) {
+      tell('The bank didn’t confirm. Check the list, then retry here with the same request.');
+      return;
+    }
+    review(null);
+    tell('Saved. Checking the bank for the latest amounts.');
+    if (change.kind === 'bill' && change.action === 'reserve') {
+      label('');
+      setAmount('');
+      date('');
+    }
+  }
+  const start = (change: PaydayEdit) => {
+    tell('');
+    review(change);
+  };
+  return (
+    <section className="pd-plan" aria-label="Weekly payday">
+      {spend && plug.money ? (
+        <>
+          <h3>My payday</h3>
+          {rule && rule.earnings !== 'legacy' ? (
+            <p>
+              {rule.earnings === 'paused' ? (
+                'Payday paused.'
+              ) : (
+                <>
+                  Every {rule.weekday},{' '}
+                  {rule.earnings === 'share' ? (
+                    <>{rule.cap}% of new wins</>
+                  ) : (
+                    <>
+                      up to <Money n={rule.cap} />
+                    </>
+                  )}
+                  . Next check {rule.nextRunAt.slice(0, 10)} UTC.
+                </>
+              )}{' '}
+              {rule.rewardedHigh !== undefined ? (
+                <>
+                  Last high <Money n={rule.rewardedHigh} />.
+                </>
+              ) : null}
+            </p>
+          ) : null}
+          {pending && (rule?.earnings === 'fixed' || rule?.earnings === 'share') ? (
+            <Ready spend={spend} key={pending.moveKey} moveKey={pending.moveKey} amount={pending.amount} />
+          ) : null}
+          <p>
+            Only net wins above the last high count. A loss has to be earned back first. You review each move to Spending, including the
+            fee.
+          </p>
+          <div className="pd-grid">
+            <label>
+              Every Friday
+              <select disabled={!!ask} value={basis} onChange={(e) => choose(e.target.value === 'share' ? 'share' : 'fixed')}>
+                <option value="share">Share of wins</option>
+                <option value="fixed">Fixed amount</option>
+              </select>
+            </label>
+            <label>
+              {basis === 'fixed' ? 'Dollars to receive' : 'Percent of new wins'}
+              <input disabled={!!ask} value={cap} inputMode="decimal" onChange={(e) => type(e.target.value)} />
+            </label>
+            <button type="button" disabled={!!ask || !ok} onClick={() => start({ kind: 'rule', weekday: 'friday', earnings: basis, cap })}>
+              Set my Friday
+            </button>
+            {rule && rule.earnings !== 'paused' && rule.earnings !== 'legacy' ? (
+              <button
+                type="button"
+                disabled={!!ask}
+                onClick={() => start({ kind: 'rule', weekday: 'friday', earnings: 'paused', cap: rule.cap })}
+              >
+                Pause payday
+              </button>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+      <h3>Bills in Spending</h3>
+      <p>
+        We set aside the full amount as soon as it’s available. Only the simulated biller can receive it, at midnight UTC on the due date or
+        once the bank is back.
+      </p>
+      {plan.bills?.map((b) => (
+        <div className="pd-line" key={b.id}>
+          <span>
+            <strong>{b.name}</strong> · <Money n={b.amount} />
+            <br />
+            {b.dueAt.slice(0, 10)} · {billWords(b)}
+          </span>
+          {['waiting', 'reserved', 'checking'].includes(b.stage) ? (
+            <button
+              type="button"
+              disabled={!!ask}
+              onClick={() => start({ kind: 'bill', action: 'cancel', id: b.id, name: b.name, amount: b.amount, dueAt: b.dueAt })}
+            >
+              Cancel bill
+            </button>
+          ) : null}
+        </div>
+      ))}
+      <div className="pd-grid">
+        <label>
+          Bill name
+          <input disabled={!!ask} value={name} maxLength={60} onChange={(e) => label(e.target.value)} />
+        </label>
+        <label>
+          Bill in dollars
+          <input disabled={!!ask} value={amount} inputMode="decimal" onChange={(e) => setAmount(e.target.value)} />
+        </label>
+        <label>
+          Due date (UTC)
+          <input disabled={!!ask} type="date" value={day} onChange={(e) => date(e.target.value)} />
+        </label>
+        <button
+          type="button"
+          disabled={!!ask || !canReserve}
+          onClick={() =>
+            start({ kind: 'bill', action: 'reserve', id: crypto.randomUUID(), name: name.trim(), amount, dueAt: day + 'T00:00:00.000Z' })
+          }
+        >
+          Review bill
+        </button>
+      </div>
+      {ask ? (
+        <div className="pd-check">
+          <p>
+            {ask.kind === 'rule' ? (
+              ask.earnings === 'paused' ? (
+                'Pause future Fridays? Existing bills keep their dates.'
+              ) : (
+                <>
+                  Prepare{' '}
+                  {ask.earnings === 'share' ? (
+                    <>{ask.cap}% of new net wins</>
+                  ) : (
+                    <>
+                      up to <Money n={ask.cap} />
+                    </>
+                  )}{' '}
+                  every Friday for review?
+                </>
+              )
+            ) : (
+              <>
+                {ask.action === 'cancel' ? 'Cancel' : 'Reserve and pay'} {ask.name} · <Money n={ask.amount} /> · {ask.dueAt.slice(0, 10)}{' '}
+                UTC{ask.action === 'reserve' ? ' to the simulated biller' : ''}?
+              </>
+            )}
+          </p>
+          <div className="pd-grid">
+            <button type="button" disabled={busy} onClick={() => review(null)}>
+              Back
+            </button>
+            <button type="button" disabled={busy} onClick={() => void save(ask)}>
+              {busy ? 'Checking…' : 'Confirm'}
+            </button>
+          </div>
+        </div>
+      ) : null}
+      <p role="status">{status}</p>
+    </section>
+  );
+}
+
+export function billWords(b: DueBill, now = Date.now()): string {
+  const due = Date.parse(b.dueAt) <= now;
+  if (b.stage === 'paid' && b.receipt) return 'Paid to simulated biller · ' + b.receipt;
+  if (b.stage === 'reserved')
+    return due
+      ? 'Reserved in Spending · due now. Waiting for the bank receipt.'
+      : 'Reserved in Spending · already excluded from what you can spend.';
+  if (b.stage === 'waiting')
+    return due
+      ? 'Past due. No reserve confirmed. Check free Spending. The bank will retry automatically.'
+      : 'Waiting for the full amount. Keep it free in Spending.';
+  if (b.stage === 'cancelled') return 'Cancelled';
+  if (b.stage === 'cancelling') return 'Checking the release';
+  return due ? 'Payment unconfirmed. The bank is checking. Don’t send a second payment.' : 'Checking the reserve with the bank.';
+}
+
+function Ready({
+  moveKey,
+  amount,
+  spend,
+}: {
+  moveKey: string;
+  amount: string;
+  spend: NonNullable<ReturnType<typeof paydayLimit>>;
+}): JSX.Element {
+  const plug = usePlug();
+  const trading = useLive(spend.trading);
+  const current = payable(amount, trading);
+  const [review, show] = useState<MoneyReviewed | null>(null);
+  // A rising limit cannot enlarge a review. A falling one must be reviewed again.
+  const selected = review?.preview.amount ?? current;
+  const usable = current !== null && selected !== null && cmp(selected, current) <= 0;
+  const [words, tell] = useState('');
+  const [busy, wait] = useState(false);
+  const [sent, done] = useState(false);
+  const active = useRef(false);
+  async function act() {
+    if (active.current || sent) return;
+    active.current = true;
+    wait(true);
+    try {
+      if (!usable || selected === null || !spend.mayLeave(selected)) {
+        show(null);
+        tell('This much can’t safely leave trading right now. Check your open trades.');
+        return;
+      }
+      if (!review) {
+        const r = await plug.money!.review({
+          do: 'move',
+          from: 'trading',
+          to: 'spending',
+          asset: 'USDC',
+          amount: selected,
+          payday: moveKey,
+        });
+        if ('refused' in r) {
+          tell(r.words);
+          return;
+        }
+        if (r.must.length) {
+          tell('Check the earlier move in Money before trying again.');
+          return;
+        }
+        show(r);
+        tell('');
+      } else {
+        show(null);
+        const result = await plug.money!.send(review);
+        done(result.result !== 'refused');
+        tell(result.result === 'accepted' ? 'Check progress in Money. It’s spendable once the bank confirms.' : result.words);
+      }
+    } catch {
+      tell('The move couldn’t be confirmed. Check Money before trying again.');
+    } finally {
+      wait(false);
+      active.current = false;
+    }
+  }
+  const shown = useCovered(review?.words ?? words);
+  return (
+    <div className="pd-check">
+      <p>
+        This week · <Money n={amount} /> including fees
+      </p>
+      {usable && selected !== null && cmp(selected, amount) < 0 && !sent ? (
+        <p>
+          Review <Money n={selected} /> now. The other <Money n={sub(amount, selected)} /> stays in trading. This closes the week.
+        </p>
+      ) : null}
+      {review && review.preview.fee !== null ? (
+        <p>
+          Fee included · <Money n={review.preview.fee} />
+          {review.preview.arrives != null ? (
+            <>
+              <br />
+              To Spending · <Money n={review.preview.arrives} />
+            </>
+          ) : null}
+        </p>
+      ) : null}
+      <p role="status">{shown}</p>
+      {!usable && !sent ? (
+        <>
+          <p>{(trading.is === 'known' && trading.value?.words) || 'Check what can safely leave trading now.'}</p>
+          {review ? (
+            <button type="button" onClick={() => show(null)}>
+              Check again
+            </button>
+          ) : null}
+        </>
+      ) : null}
+      {!sent && usable ? (
+        <div className="pd-grid">
+          {review ? (
+            <button type="button" disabled={busy} onClick={() => show(null)}>
+              Back
+            </button>
+          ) : null}
+          <button type="button" disabled={busy} onClick={() => void act()}>
+            {busy ? 'Checking…' : review ? 'Move to Spending' : 'Review payday'}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

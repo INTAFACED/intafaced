@@ -1,5 +1,6 @@
 import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
+import { signalQuote } from '@intafaced/contracts/trade-strategy-runs-procedures';
 import { claimRow } from '@intafaced/db';
 import { add, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { accountName, aloneWith, movesOf, usesOf, type AccountBeside, type AccountMove, type AccountUse } from '../../venue/account-use.js';
@@ -47,6 +48,7 @@ export interface LimitsNow {
 }
 
 export interface RunSignal {
+  readonly quote?: z.infer<typeof signalQuote>;
   readonly candle: Date;
   readonly target: Target;
   readonly receivedAt: Date;
@@ -121,6 +123,7 @@ const LimitsRow = z.object({
   effective_at: z.date(),
 });
 const SignalRow = z.object({
+  quote: z.unknown().optional(),
   candle: z.date(),
   target: z.enum(['long', 'short', 'flat']),
   received_at: z.date(),
@@ -172,12 +175,17 @@ const limitsOf = (r: z.infer<typeof LimitsRow>): RunLimits => ({
   ordersPerMinute: r.orders_per_minute,
   markets: r.markets,
 });
+const quoteOf = (value: unknown) => {
+  const read = signalQuote.safeParse(value);
+  return read.success ? { quote: read.data } : {};
+};
 const signalOf = (r: z.infer<typeof SignalRow>): RunSignal => ({
   candle: r.candle,
   target: r.target,
   receivedAt: r.received_at,
   actedAt: r.acted_at,
   outcome: r.outcome,
+  ...quoteOf(r.quote),
 });
 const orderOf = (r: z.infer<typeof OrderRow>): SignalOrder => ({
   userId: r.user_id,
@@ -323,6 +331,12 @@ export class SignalStore {
   /** The start that was being given it is over. */
   async letGo(account: AccountBeside, { runId }: Pick<RunKey, 'runId'>): Promise<void> {
     await this.sql`DELETE FROM trade.quant_account_holds WHERE account = ${accountName(account)} AND taken_by = ${startOf(runId)}`;
+  }
+
+  async stillOwnsAccount({ userId, runId }: RunKey): Promise<boolean> {
+    const [one] = await this
+      .sql`SELECT 1 FROM trade.quant_signal_runs WHERE user_id=${userId} AND run_id=${runId} AND holds_account IS NOT NULL`;
+    return Boolean(one);
   }
 
   async terms({ userId, runId }: RunKey): Promise<SignalTerms | null> {
@@ -578,9 +592,17 @@ export class SignalStore {
       WHERE t.user_id = ${userId} AND t.run_id = ${runId} AND t.candle = became.candle AND NOT became.is_open AND t.acted_at IS NULL`;
   }
 
+  async observe({ userId, runId }: RunKey, candle: Date, quote: z.infer<typeof signalQuote>): Promise<void> {
+    await this.sql`INSERT INTO trade.quant_signal_quotes(user_id,run_id,candle,observed_at,quote)
+      VALUES(${userId},${runId},${candle},${new Date(quote.observedAt)},${this.sql.json(quote)})
+      ON CONFLICT(user_id,run_id,candle) DO UPDATE SET observed_at=excluded.observed_at,quote=excluded.quote
+      WHERE excluded.observed_at<trade.quant_signal_quotes.observed_at`;
+  }
+
   async signals({ userId, runId }: RunKey, most: number): Promise<readonly RunSignal[]> {
     const rows = await this.sql`
-      SELECT candle, target, received_at, acted_at, outcome FROM trade.quant_run_signals
+      SELECT candle, target, received_at, acted_at, outcome, q.quote FROM trade.quant_run_signals
+      LEFT JOIN trade.quant_signal_quotes q USING (user_id,run_id,candle)
       WHERE user_id = ${userId} AND run_id = ${runId} ORDER BY candle DESC LIMIT ${most}`;
     return SignalRow.array().parse(rows).map(signalOf);
   }

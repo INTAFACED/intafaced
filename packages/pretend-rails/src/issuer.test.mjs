@@ -50,6 +50,7 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
       env: {
         APP_ENV: 'test',
         RAIL_ISSUER: 'stand-in',
+        RAIL_MAKER: 'stand-in',
         RAIL_ISSUER_URL: 'http://127.0.0.1:0',
         RAIL_ISSUER_SECRET_FILE: path,
         TEST_CARD_BANK_URL: 'http://127.0.0.1:' + bank.address().port,
@@ -65,6 +66,7 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
     rmSync(dir, { recursive: true, force: true });
   });
   let url = await start();
+  assert.deepEqual(await (await fetch(url + '/health')).json(), { ok: true });
   const control = async (message) => {
     issuer.send(message);
     await once(issuer, 'message');
@@ -83,12 +85,19 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
   };
   const get = async (path) => (await fetch(url + path, { headers: { 'issuer-signature': sign(path) } })).json();
   assert.equal((await fetch(url + '/statement?day=2000-01-01')).status, 401);
+  const sample = async (action) => {
+    const body = JSON.stringify({ is: 'sample', action, card: '11111111-1111-4111-8111-111111111111' });
+    const result = await fetch(url + '/events', { method: 'POST', body, headers: { 'issuer-signature': sign(body) } });
+    return (await result.json()).state;
+  };
+  assert.equal(await sample('order'), 'ordered');
   await control({ fault: 'drop', id: 'A' });
   await assert.rejects(post());
   const day = new Date(seen[0].at).toISOString().slice(0, 10);
   issuer.kill();
   await once(issuer, 'exit');
   url = await start();
+  assert.equal(await sample('read'), 'ordered');
   assert.equal((await (await post()).json()).approved, true);
   assert.equal((await post({ minor: '2010' })).status, 409);
   assert.deepEqual(
