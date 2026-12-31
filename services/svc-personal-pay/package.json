@@ -27,6 +27,7 @@
   },
   "devDependencies": {
     "@intafaced/feature-test-kit": "workspace:*",
+    "@intafaced/savings-pool": "workspace:*",
     "@types/node": "^22.20.8",
     "rimraf": "^6.1.5",
     "tsx": "^4.23.15",
