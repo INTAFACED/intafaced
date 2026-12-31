@@ -1,5 +1,4 @@
-const q = F1.page;
-const [pop] = await Promise.all([F1.ctx.waitForEvent('page',{timeout:15000}).catch(()=>null), q.getByRole('button',{name:'Add the bot'}).click()]);
-await q.waitForTimeout(5000);
-if (pop) { print(pop.url().replace(/(start\w*=)[^&]+/,'$1…').slice(0,200)); await pop.waitForTimeout(3000); print((await pop.locator('body').innerText().catch(()=>'' )).slice(0,500)); }
-print(await look(q,900));
+const l = await home('laptop'); const q = l.page;
+await q.goto(kit.PUBLIC+'/pay/'+CODE); await q.waitForTimeout(9000);
+await l.snap('offer');
+print(await look(q,1500));
