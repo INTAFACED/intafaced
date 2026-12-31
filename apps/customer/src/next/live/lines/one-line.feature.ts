@@ -12,6 +12,7 @@ export default {
   reads: ['position', 'protection', 'rule', 'result', 'spendable'],
   changes: ['message'],
   code: [
+    'apps/customer/src/next/ui/desk/one-line.tsx',
     'apps/customer/src/next/live/lines/index.ts#pick',
     'apps/customer/src/next/live/lines/live.ts',
     'apps/customer/src/next/live/lines/leave.ts',

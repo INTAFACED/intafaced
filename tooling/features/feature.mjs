@@ -288,6 +288,13 @@ export function standsIn({ grep }, marks) {
   return by;
 }
 
+const SCREENS = ['Desk', 'Search', 'Phone', 'Rest of the desktop'];
+/** Where a person meets it: what the record lists there, its files on a screen, and its exact names there. None of them: the part that exists has no screen. */
+export function screensOf(world, f) {
+  const files = [...(f.code ?? []).map((x) => x.replace(/#.*$/, '')), ...[...standsIn(world, f.marks ?? [])].flatMap(([, paths]) => paths)];
+  return [...LISTS.flatMap((l) => f[l] ?? []), ...files.filter((x) => SCREENS.includes(areaOf(x)))];
+}
+
 /** Words that say nothing about which feature is meant. */
 const EMPTY = new Set('a an the my of on in to for and or with new add at by it is how do all'.split(' '));
 const stems = (text) =>
@@ -375,11 +382,16 @@ export function answer(world, f, sha) {
     for (const [area, paths] of by)
       if (paths.length)
         out.push(`  ${area}: ${paths.slice(0, 12).map(short).join(', ')}${paths.length > 12 ? ` and ${paths.length - 12} more` : ''}`);
-    const missing = [...by].filter(([, paths]) => !paths.length).map(([area]) => area);
-    if (missing.length) out.push(`  Nowhere in: ${missing.join(', ')}`);
-    if (['Desk', 'Phone', 'Rest of the desktop'].every((area) => missing.includes(area)))
-      out.push('  So the part that exists has no screen. What a screen for it touches: pnpm feature --new action');
-  }
+    if (!screensOf(world, f).length)
+      out.push(
+        `  Nowhere in: ${[...by]
+          .filter(([, paths]) => !paths.length)
+          .map(([area]) => area)
+          .join(', ')}`,
+        '  So the part that exists has no screen. What a screen for it touches: pnpm feature --new action',
+      );
+  } else if (!screensOf(world, f).length)
+    out.push('  No screen of the app stands in this record. Search the code for one before you build it.');
 
   const touched = [...new Set([...(f.changes ?? []), ...(f.reads ?? [])])];
   for (const s of touched) {

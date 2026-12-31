@@ -30,7 +30,6 @@ export default {
     'services/svc-notify/src/channels/channel.ts',
     'apps/customer/public/push-sw.js',
   ],
-  marks: ['PHONE_KINDS'],
   proof: [
     'apps/customer/src/next/live/you/telling-push.test.ts',
     'services/svc-notify/src/channels.test.ts',

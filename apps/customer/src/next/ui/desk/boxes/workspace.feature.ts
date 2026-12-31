@@ -16,6 +16,8 @@ export default {
     'second screen',
     'tabs',
     'resize',
+    'undo',
+    'redo',
   ],
   for: 'Arranges panels the way a person works, saves that under a name and takes any panel to a window of its own.',
   never: [
