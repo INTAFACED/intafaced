@@ -1,3 +1,4 @@
-const sp = globalThis.__second.page;
-await globalThis.__second.snap('ask');
-print(await kit.pressable(sp).then(x=>x.slice(x.indexOf('tab "Pay"'), x.indexOf('tab "Pay"')+600)));
+const s = globalThis.__second, sp = s.page;
+await sp.getByRole('tab',{name:'Ask'}).click(); await sp.waitForTimeout(1500);
+await sp.getByRole('textbox',{name:/You ask for/}).fill('200'); await sp.waitForTimeout(800);
+print(await kit.pressable(sp).then(x=>x.slice(x.indexOf('tab "Pay"'), x.indexOf('tab "Pay"')+500)));
