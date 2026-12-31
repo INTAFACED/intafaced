@@ -681,6 +681,10 @@ export function Commands({
               called: [
                 'real trades',
                 'show me my real trades',
+                'see my real trades',
+                'open my real trades',
+                'see my past trades',
+                'show me my past trades',
                 'my past trades',
                 'past trades',
                 'what did i really make',

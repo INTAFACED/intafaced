@@ -37,7 +37,7 @@ export function Can(): JSX.Element {
     <div className="py-can" aria-live="polite">
       <h2>You can spend</h2>
       <Sum>{canUse(frozen ? '0' : all.now)}</Sum>
-      <p className="rk-note">{frozen ? `${FROZEN} ${splitSays(all)}` : splitSays(all)}</p>
+      <p className="rk-note">{frozen ? `${FROZEN} ${splitSays(all, true)}` : splitSays(all)}</p>
     </div>
   );
 }

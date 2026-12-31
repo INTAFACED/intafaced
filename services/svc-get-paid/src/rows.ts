@@ -59,6 +59,7 @@ export interface MemberRow {
   readonly seat: SeatIs;
   readonly seat_at: bigint | null;
   readonly chat_asked_at: Date | null;
+  readonly seen_in_at: Date | null;
   readonly stop_asked_at: Date | null;
   readonly request_hash: string;
   readonly created_at: Date;
