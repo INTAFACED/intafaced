@@ -11,6 +11,7 @@ type Scheme = (typeof schemes)[number][0] | 'UPI';
 export interface ScannedShop {
   scheme: Scheme;
   name: string | null;
+  recipient: string;
   currency: string;
   amount: string | null;
   accepted: null;
@@ -37,42 +38,86 @@ function fields(text: string) {
   }
   return out;
 }
-function shop(scheme: Scheme, currency: string, [name, price]: [string | undefined, string | undefined]): ScannedShop | null {
+function shop(
+  scheme: Scheme,
+  currency: string,
+  recipient: string,
+  [name, price]: [string | undefined, string | undefined],
+): ScannedShop | null {
   if (price !== undefined && (!/^\d{1,15}(?:\.\d{1,2})?$/.test(price) || /^0+(?:\.0+)?$/.test(price))) return null;
   if (name !== undefined && (!name.trim() || name.length > 120 || /\p{C}/u.test(name))) return null;
-  return { scheme, currency, name: name?.trim() ?? null, amount: price ?? null, accepted: null };
+  return { scheme, currency, recipient, name: name?.trim() ?? null, amount: price ?? null, accepted: null };
 }
 function upi(text: string) {
-  const pairs = new URLSearchParams(text.slice(text.indexOf('?') + 1));
   const once = new Map<string, string>();
-  for (const [key, item] of pairs) {
-    if (!/^[a-z]+$/.test(key) || once.has(key)) return null;
-    once.set(key, item);
+  for (const pair of text.slice(text.indexOf('?') + 1).split('&')) {
+    const match = /^(pa|pn|cu|am)=([^=+#&]+)$/.exec(pair);
+    if (!match || !match[1] || !match[2] || once.has(match[1])) return null;
+    try {
+      const item = decodeURIComponent(match[2]);
+      if (/[&=#?%+]/.test(item)) return null;
+      once.set(match[1], item);
+    } catch {
+      return null;
+    }
   }
-  if (!/^[a-z0-9._-]+@[a-z0-9.-]+$/i.test(once.get('pa') ?? '') || (once.get('cu') ?? 'INR') !== 'INR') return null;
-  return shop('UPI', 'INR', [once.get('pn'), once.get('am')]);
+  const id = once.get('pa') ?? '';
+  if (!/^[a-z0-9._-]+@[a-z0-9.-]+$/i.test(id) || (once.get('cu') ?? 'INR') !== 'INR') return null;
+  return shop('UPI', 'INR', id, [once.get('pn'), once.get('am')]);
+}
+
+// Keep only static templates with a visible recipient. Never resolve URLs.
+// In the supported subset each character is also exactly one encoded byte.
+function account(data: string) {
+  const template = fields(data);
+  const gui = template?.get('00')?.toUpperCase();
+  if (!template || !gui || !template.has('01') || !data.startsWith('00')) return null;
+  const identifiers: string[] = [];
+  for (const [tag, value] of template) {
+    if (tag === '00') continue;
+    if (!['01', '02', '03', '04'].includes(tag) || !/^[A-Za-z0-9@._+-]+$/.test(value)) return null;
+    identifiers.push(value);
+  }
+  return { gui, identifiers };
 }
 
 export function readShop(text: string): ScannedShop | null {
   if (text.length > 2048 || /\p{C}/u.test(text)) return null;
   if (/^upi:\/\/pay\?[^#]+$/i.test(text)) return upi(text);
-  if (!text.startsWith('000201') || !/^6304[0-9A-F]{4}$/.test(text.slice(-8)) || checksum(text.slice(0, -4)) !== text.slice(-4))
+  if (
+    !/^[\x20-\x7e]+$/.test(text) ||
+    !text.startsWith('000201') ||
+    !/^6304[0-9A-F]{4}$/.test(text.slice(-8)) ||
+    checksum(text.slice(0, -4)) !== text.slice(-4)
+  )
     return null;
   const top = fields(text);
-  if (!top || top.get('63') !== text.slice(-4) || top.has('55') || top.has('56') || top.has('57')) return null;
-  const accounts = Array.from(top).filter(([id]) => id >= '26' && id <= '51');
-  // QRIS can put a domestic acquirer beside the national merchant ID.
-  if (accounts.length > 1) {
-    if (top.get('58') !== 'ID' || !top.has('51')) return null;
-    for (const [id, data] of accounts) {
-      const gui = fields(data)?.get('00')?.toUpperCase();
-      if (!gui || (id === '51' ? !schemes[0][4].test(gui) : !/^ID\.[A-Z0-9.]+$/.test(gui))) return null;
-    }
+  if (!top || top.get('63') !== text.slice(-4) || (top.has('01') && top.get('01') !== '11')) return null;
+  const accounts: { tag: string; gui: string; identifiers: string[] }[] = [];
+  for (const [tag, data] of top) {
+    if (['00', '01', '52', '53', '54', '58', '59', '60', '61', '63'].includes(tag)) continue;
+    if (tag < '26' || tag > '51') return null;
+    const parsed = account(data);
+    if (!parsed) return null;
+    accounts.push({ tag, ...parsed });
   }
-  const template = fields(top.get('51') ?? accounts[0]?.[1] ?? '');
-  if (!template || template.size < 2) return null;
-  const gui = template.get('00')?.toUpperCase() ?? '';
-  const scheme = schemes.find(([, country, iso, , match]) => country === top.get('58') && iso === top.get('53') && match.test(gui));
-  if (!scheme || (scheme[0] === 'Pix' && template.has('01') === template.has('25'))) return null;
-  return shop(scheme[0], scheme[3], [top.get('59'), top.get('54')]);
+  const primary = accounts.find((a) => a.tag === '51') ?? accounts[0];
+  if (!primary) return null;
+  const scheme = schemes.find(([, country, iso, , match]) => country === top.get('58') && iso === top.get('53') && match.test(primary.gui));
+  if (!scheme || (scheme[0] === 'Pix' && primary.identifiers.length !== 1)) return null;
+  // A QRIS sticker can pair a national identifier with one domestic acquirer.
+  const second = accounts.find((a) => a !== primary);
+  if (
+    second &&
+    (accounts.length !== 2 ||
+      primary.tag !== '51' ||
+      scheme[0] !== 'QRIS' ||
+      !/^ID\.[A-Z0-9.]+$/.test(second.gui) ||
+      schemes[0][4].test(second.gui))
+  )
+    return null;
+  const recipient = second
+    ? [primary, second].map((a) => a.gui + ' ' + a.identifiers.join(' / ')).join(' · ')
+    : primary.identifiers.join(' / ');
+  return shop(scheme[0], scheme[3], recipient, [top.get('59'), top.get('54')]);
 }
