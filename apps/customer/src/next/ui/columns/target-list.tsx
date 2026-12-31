@@ -39,13 +39,17 @@ export function TargetList({ targets, parts, here }: { targets: Targets; parts: 
   return (
     <div className="targetList">
       {targets.fields.map(({ at, percent }, i) => {
-        const made = parts?.find((one) => same(one.at, at))?.makes;
+        const part = parts?.find((one) => same(one.at, at)),
+          made = part?.makes;
         return (
           <div className="targetLine" key={i}>
             <label>
               <span>
                 Target {i + 1}
-                <small className={made ? tone(made) : ''}>{made ? makes(made) : '–'}</small>
+                <small className={made ? tone(made) : ''}>
+                  {made ? makes(made) : '–'}
+                  {made && part?.ahead ? ' from now' : ''}
+                </small>
               </span>
               <Typed name={`Target ${i + 1}, a price`} value={at} set={(to) => targets.set(i, { at: to })} {...(here ? { here } : {})} />
             </label>
