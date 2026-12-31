@@ -140,6 +140,8 @@ describe('a storm', () => {
     const story = `storm ${SEED}: ${told.join(', ')}`;
     const members = async () => (await w.ok(maya, call.MEMBERS_READ, { params: { id: offer.id } })).members;
     const quiet = async (what: string) => {
+      // What was signed and is never sent is only gone for good once the day it was for is over.
+      await w.chain.wait(2n * 86_400n);
       await w.chain.finish();
       await until(
         what,

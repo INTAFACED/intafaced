@@ -342,8 +342,8 @@ export function createGetPaid(
   // ---- where the money isn't real
   /** Whoever leads a group and whoever buys on the page without an account aren't one person in the chat, also in one browser. */
   const accountOf = async (user: string): Promise<string> => {
-    const { browserKey } = await import('../../../pay-page/calls');
-    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`get-paid:chat:${browserKey()}:${user}`));
+    const { chatAccount } = await import('../../../pay-page/calls');
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`get-paid:chat:${chatAccount()}:${user}`));
     return btoa(String.fromCharCode(...new Uint8Array(hash)))
       .replaceAll('+', '-')
       .replaceAll('/', '_')

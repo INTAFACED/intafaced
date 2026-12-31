@@ -1,12 +1,12 @@
 /**
- * The calls of a page that needs no account. Whoever buys here is known by a key that this browser makes: the service keeps only its hash, and it goes in a
- * header, never in an address.
+ * The calls of a page that needs no account. Each purchase here has a key that this browser makes for it: the service keeps only its hash, and
+ * it goes in a header, never in an address.
  */
 import * as get from '@intafaced/get-paid-contract';
 import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 import type { z } from 'zod';
 
-const KEY = 'if.getpaid.key',
+const CHAT = 'if.getpaid.chat',
   BOUGHT = 'if.getpaid.bought',
   MADE = 'if.getpaid.wallet';
 export const mark = (bytes = 32): string =>
@@ -31,11 +31,12 @@ export function kept(name: string): string | null {
     return memory.get(name) ?? null;
   }
 }
-export function browserKey(): string {
-  const known = kept(KEY);
+/** Who this browser is in the practice chat. It opens no purchase: each of those has a key of its own. */
+export function chatAccount(): string {
+  const known = kept(CHAT);
   if (known !== null && get.buyerKeySchema.safeParse(known).success) return known;
   const made = mark();
-  keep(KEY, made);
+  keep(CHAT, made);
   return made;
 }
 /** How the service names this browser where a wallet signs for it (`browserOf` in svc-get-paid). */
@@ -47,16 +48,22 @@ export async function browserOf(key: string): Promise<string> {
 export interface Own {
   readonly id: string;
   readonly key: string;
+  /** On its way to being the key instead. Until the service has said so, either of the two may be the one. */
+  readonly next?: string | undefined;
+  /** Its owner has the private link, or didn't want it. They are asked once. */
+  readonly kept?: boolean | undefined;
 }
-const ownOf = (id: unknown, key: unknown): Own | null => {
-  const [one, opens] = [get.idSchema.safeParse(id), get.buyerKeySchema.safeParse(key)];
-  return one.success && opens.success ? { id: one.data, key: opens.data } : null;
+const ownOf = ({ id, key, next, kept: has }: Partial<Record<keyof Own, unknown>>): Own | null => {
+  const [one, opens, then] = [get.idSchema.safeParse(id), get.buyerKeySchema.safeParse(key), get.buyerKeySchema.safeParse(next)];
+  return one.success && opens.success
+    ? { id: one.data, key: opens.data, ...(then.success ? { next: then.data } : {}), ...(has === true ? { kept: true } : {}) }
+    : null;
 };
 /** What this browser bought by this link, or was given the private link of. */
 export function boughtHere(code: string): Own | null {
   try {
     const all = JSON.parse(kept(BOUGHT) ?? '{}') as Record<string, Partial<Own> | undefined>;
-    return ownOf(all[code]?.id, all[code]?.key);
+    return ownOf(all[code] ?? {});
   } catch {
     return null;
   }
@@ -68,7 +75,8 @@ export function takePrivate(code: string): void {
   const [, id, key] = /^#mine=([^.]+)\.([^.]+)$/.exec(location.hash) ?? [];
   if (id === undefined) return;
   history.replaceState(null, '', location.pathname + location.search);
-  const own = ownOf(id, key);
+  // Whoever comes by it has it already.
+  const own = ownOf({ id, key, kept: true });
   if (own !== null) rememberBought(code, own);
 }
 export function rememberBought(code: string, own: Own | null): void {
@@ -91,7 +99,7 @@ const LOST = 'We couldn’t reach INTAFACED. Try again in a moment.';
 /** `lost`: nobody knows whether it was done. The same call again finds out, because every one of them can be made twice. */
 export async function ask<T>(
   record: ProcedureRecord & { readonly output: z.ZodType<T> },
-  { params = {}, body, open = false, key }: { params?: Record<string, string>; body?: unknown; open?: boolean; key?: string } = {},
+  { params = {}, body, key }: { params?: Record<string, string>; body?: unknown; key?: string } = {},
 ): Promise<Answer<T>> {
   const path = 'path' in record ? record.path.replace(/:(\w+)/g, (_, name: string) => encodeURIComponent(params[name] ?? '')) : '',
     method = 'method' in record ? record.method : 'POST';
@@ -101,7 +109,7 @@ export async function ask<T>(
       credentials: 'same-origin',
       signal: AbortSignal.timeout(30_000),
       headers: {
-        ...(open ? {} : { [get.BUYER_KEY_HEADER]: key ?? browserKey() }),
+        ...(key === undefined ? {} : { [get.BUYER_KEY_HEADER]: key }),
         ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
       },
       ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),

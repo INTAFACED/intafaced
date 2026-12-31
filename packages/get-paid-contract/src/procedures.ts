@@ -334,6 +334,23 @@ export const OPEN_BUY_FIND = defineProcedure({
   ],
 });
 
+/** A new key for a purchase. The old one, and every link with it, opens nothing from then on. Only its hash comes here, as with the first one. */
+export const OPEN_BUY_REKEY = defineProcedure({
+  ...base,
+  name: 'get_paid.open.buys.rekey',
+  method: 'POST',
+  path: '/v1/open/buys/:id/key',
+  params: byId,
+  access: open,
+  refusals: { 'get_paid.key_missing': 'UNAUTHORIZED', ...INPUT, ...NOT_FOUND },
+  input: z.object({ browser: z.string().regex(/^[0-9a-f]{64}$/) }).strict(),
+  output: purchaseSchema,
+  samples: [
+    { verdict: 'accept', input: { browser: '1f'.repeat(32) } },
+    { verdict: 'refuse', input: { browser: 'the key itself' } },
+  ],
+});
+
 type Part = { readonly name: string; readonly path: string };
 const both = <M extends object, O extends object>(part: Part, mine: M, theirs: O) =>
   [
