@@ -97,3 +97,15 @@ it('what the network didn’t take and they spent then is waited for no more', a
   expect(await w.pay(dan, '400')).toBe(true);
   await w.look(dan, 'nothing to be waited for', (seen) => seen.next === null);
 });
+
+// Catches: one answer that says of the same dollars that they are on their way and that they go in later.
+it('a move that ends while the page is read is told as one thing, never as on its way and to come', async () => {
+  const eve = await w.saver(1_000);
+  await w.chain.mint(eve.wallet.address, usd(400));
+  await w.look(eve, 'the new money to be seen', (seen) => seen.next !== null);
+  const seen = await w.seenAsItEnds(eve, usd(400));
+  expect(seen.moves.filter((m) => m.state === 'sending')).toHaveLength(1);
+  expect(seen.next).toBeNull();
+  // Whoever looks once more reads how it is now.
+  expect(await w.see(eve)).toMatchObject({ next: { again: true }, moves: [{ way: 'in' }] });
+});
