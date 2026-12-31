@@ -1,4 +1,1 @@
-await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(9000);
-await page.getByRole('button', { name: /^Somebody got in/ }).click(); await page.waitForTimeout(3000);
-const c = (await page.locator('body').innerText());
-return { c: c.slice(c.indexOf('Somebody got into'), c.indexOf('Somebody got into')+500), pw: await page.getByRole('textbox', { name: /password/i }).count(), btns: JSON.stringify(await kit.pressable(page)).slice(-300), type: typeof t.user, ukeys: t.user ? Object.getOwnPropertyNames(Object.getPrototypeOf(t.user)).slice(0,10) : null, keep: typeof t.keep };
+return { kit: Object.keys(kit), t: Object.keys(t), userType: Object.keys(t.user), keep: t.keep.toString().slice(0,160) };
