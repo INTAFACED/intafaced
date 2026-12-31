@@ -246,6 +246,7 @@ export function together(
               `The waiting close for ${shown(o.remaining)} ${coinOf(o.symbol)}${o.price ? ` at ${shown(o.price)}` : ''} is cancelled when the position closes.`,
           ),
           ...leaves(others),
+          ...(partial ? plans.flatMap((one) => one.keeps ?? []) : []),
           ...(partial
             ? hasStops
               ? [`Your ${closingGroup.plural} stay in place.`]

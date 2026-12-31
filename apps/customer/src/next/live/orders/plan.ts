@@ -17,7 +17,7 @@ import {
   type VenuePosition,
 } from '../../../features/trade/plain';
 import type { VenuePreview } from '../../../features/trade/venue-api';
-import type { Draft, Order, Preview, Side, Trail } from '../../plug';
+import type { Aim, Draft, Order, Preview, Side, Trail } from '../../plug';
 import { stopCap, stopNoun } from '../../base/stop-words';
 import type { Depth } from './cost';
 import { dollarsIn, freeAfter, freesIn, keepMore, positionIn, type Facts, type Frees } from './facts';
@@ -39,6 +39,7 @@ import {
   stopsOn,
   type ExitChange,
   type Found,
+  type KeptShares,
 } from './rules';
 import { getsCents, paysCents } from '../moves/coin-figures';
 import { nearStep } from './so-far';
@@ -117,6 +118,8 @@ export type Step = {
       /** The one whose place it takes. That one is cancelled by a step of its own, once this one stands. */
       readonly replaces?: string;
       readonly after?: string;
+      /** One of several targets that keep their shares: which one, and all of them, so that it closes its share of what is open by then. */
+      readonly share?: { readonly at: number; readonly of: readonly Aim[]; readonly lot: string };
     }
   | { readonly do: 'move'; readonly order: VenueOrder; readonly at: string; readonly after?: string }
   /** After a cancel: the part of that order that filled keeps this stop or target. It looks first, and sets only what isn't there. */
@@ -492,7 +495,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
   if (!order) return { ok: false, refusal: first(problems)! };
   const { market, owner } = f;
   const coin = coinOf(market.symbol);
-  const { position, rests } = order;
+  const { position, rests, shares } = order;
   if (order.moves.some(stuck)) return notOurs(coin);
   const intent: OrderIntent = {
     kind: 'place_order',
@@ -528,6 +531,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
     `At ${rests ? 'that price' : 'the price now'} ${order.earns?.whole ? 'the whole trade' : rests ? 'it' : 'that'} ${made.startsWith('-') ? 'loses' : 'makes'} about ${cents(made).replace('-', '')} ${market.quoteAsset}, ${fees}.`,
     ...then.map((one) => `Once it has closed: ${sayExit(one, position).replace(/^./, (first) => first.toLowerCase())}`),
     ...sayGone(order.moves, position.side),
+    ...(shares ? [sayShares(shares, coin)] : []),
     ...(preview.removes?.length
       ? [
           `Its ${preview.removes.map((r) => (r === 'stop' ? stopNoun(position.side) : r)).join(' and ')} ${preview.removes.length > 1 ? 'go' : 'goes'} with it.`,
@@ -555,9 +559,11 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
       preview,
       frees: order.frees,
       words,
+      ...(shares ? { keeps: [sayShares(shares, coin)] } : {}),
       steps: [
         { do: 'order', words: rests ? `Your order to close rests at ${shown(order.price)}.` : close, intent, together: null },
         ...order.moves.map((one) => exitStep(one, position, f, position.size)),
+        ...(shares ? shareSteps(shares, position, f) : []),
         ...((order.whole && !rests) || orders === 'cancel'
           ? [
               {
@@ -578,6 +584,8 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
         if (alone ? !same(positionIn(f), positionIn(now)) : !unchanged(f, now)) return CHANGED;
         if (!limit && f.best && now.best && pastHalf(order.side, order.price, f.best, now.best)) return MOVED;
         const later = judgeClose(fixed, now);
+        // Its targets were moved since: what was read of their shares isn't true any more.
+        if (shares && JSON.stringify(later.order?.shares?.aims) !== JSON.stringify(shares.aims)) return CHANGED;
         // It was said that it waits, and now it would trade at once: that is another order.
         if (later.order && later.order.rests !== rests) return MOVED;
         return first(later.problems);
@@ -632,6 +640,36 @@ function sayGone(all: readonly ExitChange[], side?: Side): string[] {
       `After that the ${name} at ${andOf(where)} ${are} cancelled.`,
     ];
   });
+}
+/** What becomes of several targets when a part of the trade closes. */
+const sayShares = ({ aims, parts }: KeptShares, coin: string): string =>
+  aims.length === 1
+    ? `Your target keeps its share: ${shown(parts[0]!)} ${coin} at ${shown(aims[0]!.at)}.`
+    : `Your targets keep their shares: ${andOf(aims.map(({ at }, i) => `${shown(parts[i]!)} ${coin} at ${shown(at)}`))}.`;
+/** The new ones stand before the old ones go. Each says what is true when it doesn't go out. */
+function shareSteps({ aims, parts, old, of }: KeptShares, position: VenuePosition, f: Facts): Step[] {
+  const coin = coinOf(f.market.symbol);
+  const side = position.side === 'long' ? 'sell' : 'buy';
+  const [name, stay] = old.length > 1 ? ['targets', 'stay as they were'] : ['target', 'stays as it was'];
+  return [
+    ...aims.map(({ at }, i): Step => ({
+      do: 'exit',
+      role: 'take_profit',
+      side,
+      size: parts[i]!,
+      at,
+      after: position.size,
+      share: { at: i, of: aims, lot: f.market.lotSize },
+      words: `Set a target on ${shown(parts[i]!)} of your ${shown(of)} ${coin} ${position.side} at a mark price of ${shown(at)}.`,
+      ...(i === 0 ? { without: `Your ${name} ${stay}.` } : {}),
+    })),
+    cancelStep(
+      f,
+      namesOf(old),
+      `The old ${name} at ${andOf(old.map((one) => shown(one.trigger!.price)))} ${old.length > 1 ? 'go' : 'goes'}.`,
+      false,
+    ),
+  ];
 }
 /** `after`: only once less than this is open. */
 function exitStep(one: ExitChange, position: VenuePosition, f: Facts, after?: string): Step {
