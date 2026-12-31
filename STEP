@@ -1,5 +1,6 @@
 page.setDefaultTimeout(8000);
 const read = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.getByRole('button', { name: 'Read it back to me' }).click(); await page.waitForTimeout(5000);
-await t.snap('l-readback'); let y = await read(); print(y.slice(y.indexOf('Test an idea')).slice(0,600));
-print((await page.getByRole('button').allInnerTexts()).filter((x) => /test|run|yes|that’s|see/i.test(x)).join(' ; ').replace(/\n/g,' ').slice(0,300));
+await page.getByRole('button', { name: 'Yes, test this' }).click();
+for (let i = 0; i < 60; i++) { await page.waitForTimeout(1000); if (await page.locator('.lab-next button').count()) break; }
+await t.snap('l-btc-result'); const y = await read(); print(y.slice(y.indexOf('New idea')).slice(0,900));
+print('NEXT:', (await page.locator('.lab-next button').allInnerTexts()).join(','));
