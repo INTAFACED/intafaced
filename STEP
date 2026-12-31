@@ -3,5 +3,5 @@ await ph.go('/money');
 await pg.getByRole('button', { name: /^Sell 1 ETH at \$9,000/ }).click({ timeout: 20000 });
 await pg.waitForTimeout(3000);
 await ph.snap('ph-wallet-stopped');
-const b = await pg.locator('body').innerText(); const i = b.indexOf('Sell 1 ETH');
-return { t: b.slice(0,900).replace(/\n+/g,' | '), wide: await pg.evaluate(()=>document.documentElement.scrollWidth) };
+const b = await pg.locator('body').innerText(); const i = b.lastIndexOf('Sell 1 ETH');
+return { t: b.slice(i, i+900).replace(/\n+/g,' | ') };
