@@ -1,0 +1,5 @@
+await t.go('/desk');
+await t.draws(20);
+await t.snap('desk-laptop');
+print(page.url());
+print((await page.locator('body').ariaSnapshot()).slice(0,5000));
