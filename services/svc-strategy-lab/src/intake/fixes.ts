@@ -350,6 +350,10 @@ export const FIXES: readonly Fix[] = [
     to: () => [['the 20 day high', 'The lab does not look back over all time. Here it is the highest price of the last 20 days.']],
   },
   {
+    is: /\bthe (\d{1,3}) line\b/,
+    to: ([, n = '']) => [[`the ${n} ema`, `“The ${n} line” is taken as the average of the last ${n} candles, the ${n} EMA.`]],
+  },
+  {
     is: /\b(\d+ (?:day|hour|bar|week)) line\b/,
     to: ([, length = '']) => [[`${length} average`, `The ${length} line is taken as the ${length} average.`]],
   },
