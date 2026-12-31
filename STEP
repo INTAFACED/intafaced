@@ -1,1 +1,2 @@
-await press(/^Add a passkey$/).catch((e)=>print(e.message.slice(0,200))); await kit.wait(3500); print((await B()).slice(-900)); print(await PG.locator('button,input').filter({visible:true}).evaluateAll((l)=>l.slice(-8).map((x)=>(x.innerText||x.name||x.type).replace(/\s+/g,' ').slice(0,60)).join(' | '))); await t.snap('passkey');
+await press(/^Make my passkey$/); await kit.wait(4000); print((await B()).slice(-260));
+await press(/^Freeze everything/); await kit.wait(2500); const x=await B(); print(x.slice(x.lastIndexOf('Every device is signed out'))); print(await PG.locator('button,input').filter({visible:true}).evaluateAll((l)=>l.slice(-4).map((x)=>(x.innerText||x.name||x.type).replace(/\s+/g,' ').slice(0,60)).join(' | ')));
