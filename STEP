@@ -1,6 +1,11 @@
-await page.getByText('Freeze everything').first().click();
-await page.waitForTimeout(2500);
-const s = await page.locator('body').innerText();
-await t.snap('freeze-ask');
-const a = s.indexOf('Freeze');
-return page.url()+'\n'+s.slice(Math.max(0,a-200),a+1200)+'\n'+JSON.stringify(await page.locator('button:visible').allInnerTexts());
+await page.keyboard.press('Escape');
+await t.go('/lab').catch(e=>console.log(e.message));
+await page.waitForTimeout(2000);
+let s = await page.locator('body').innerText();
+if (!/I know this may be luck|Let it trade/.test(s)) { await page.getByText('Buy BTC on the 1 hour chart when the 20 EMA', {exact:false}).last().click(); await page.waitForTimeout(3000); }
+await page.getByText('Let it trade by itself', {exact:false}).first().click();
+await page.waitForTimeout(1500);
+const k = page.getByRole('button', { name: 'I know this may be luck' });
+if (await k.count()) await k.click();
+await page.waitForTimeout(1000);
+return await page.locator('input:visible').evaluateAll(els => els.map(e => [e.getAttribute('aria-label'), e.id, e.placeholder, e.value, (e.closest('label')||e.parentElement.parentElement).innerText.slice(0,60)]));
