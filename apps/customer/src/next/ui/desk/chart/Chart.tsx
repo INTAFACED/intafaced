@@ -52,6 +52,7 @@ import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
 import { NONE, openKept, SHAPES, together, type Drawing, type Drawings, type Shape, type Shelf } from './drawings';
+import { FIRST } from './first.ts';
 import { Slot } from './loop';
 import { timesRisk, type Mark } from './marks';
 import { several } from '../protection';
@@ -78,7 +79,6 @@ export interface ChartChoice {
   studies: readonly Used[];
   vs: readonly MarketId[];
 }
-const FIRST: ChartChoice = { step: '1h', style: 'candles', scale: 'linear', studies: [], vs: [] };
 const STYLES: readonly [Style, string, string][] = [
   ['candles', 'Candles', 'M6 3v4m0 8v6M3 7h6v8H3zM17 3v8m0 7v3m-3-10h6v7h-6z'],
   ['hollow', 'Hollow candles', 'M6 3v4m0 8v6M3 7h6v8H3zM17 5v14M14 8h6v8h-6z'],

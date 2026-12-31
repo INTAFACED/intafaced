@@ -980,7 +980,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (gift > 0n && !gives())
       return no(
         'protected.no_fee',
-        `The main key has nothing to pay the network with. ${wallet.read() === null ? 'Open your everyday wallet here, or send' : 'Your wallet can’t send yet. Send'} ${ofUnits(gift, 18)} ${gas} to ${from} on ${networkLabel(ready.chainId).name}.`,
+        `The main key has nothing to pay the network with. ${wallet.read() === null ? 'Open your everyday wallet here, or send' : 'Your wallet can’t send yet. Send'} ${round(ofUnits(gift, 18), 4, 'ceil')} ${gas} to ${from} on ${networkLabel(ready.chainId).name}.`,
       );
     sealed.set(reviewed, {
       order,

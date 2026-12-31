@@ -5,6 +5,7 @@
  * A busy tab may still read what was there before the other one wrote. So every write says which writes of which tab it knows (`by`). A tab that hears of
  * one that doesn't know its last changes makes them once more on top of it.
  */
+import { FIRST } from '../chart/first.ts';
 import { type Box, type Desk, type Desks, freeName, kinds, knows, read, type SetUp, type Width, asKept, deskAt, written } from './desks.ts';
 import type { Store } from './store.ts';
 import { groupOf, groups, type Id, ids, isGroup, type Node, plant, show, without } from './layout.ts';
@@ -26,7 +27,34 @@ const stands = (n: Node, sizes: boolean): unknown =>
 /** Whether a hand changed nothing in a box. What the desk itself found to show there is no choice of anybody. */
 const left = (a: Box | undefined, b: Box | undefined): boolean => same(a && { ...a, found: undefined }, b && { ...b, found: undefined });
 
-/** One desk that both changed. What is in a box counts by itself, so only the same box, or the same place, goes to the last hand. */
+/** A list that both changed, one thing at a time: what either took away goes, what either added stays, and one that both changed is the last hand's. */
+function list(was: unknown, mine: unknown, there: unknown): unknown[] {
+  const [w, m, t] = [was, mine, there].map(
+      (x) => new Map((Array.isArray(x) ? x : []).map((one: unknown) => [(one as { key?: unknown } | null)?.key ?? one, one])),
+    ) as [Map<unknown, unknown>, Map<unknown, unknown>, Map<unknown, unknown>],
+    all = [...t].flatMap(([k, one]) => (m.has(k) ? [same(w.get(k), m.get(k)) ? one : m.get(k)] : w.has(k) ? [] : [one]));
+  return [...all, ...[...m].filter(([k]) => !w.has(k) && !t.has(k)).map(([, one]) => one)];
+}
+/**
+ * One box that both changed. In a chart its time, its look and each of its studies count by themselves: an RSI added in one tab stays when the other one
+ * turns the same chart to 5 minutes. Any other box is the last hand's.
+ */
+function box(was: Box, mine: Box, there: Box): Box {
+  if (mine.kind !== 'chart' || there.kind !== 'chart') return mine;
+  // The first change to a chart is kept with all that a chart begins with, and none of that is a choice.
+  const said = (b: Box): Record<string, unknown> => ({ ...FIRST, ...(b.chosen as object | null | undefined) }),
+    [w, m, t] = [said(was), said(mine), said(there)],
+    chosen = { ...t };
+  for (const k of new Set([...Object.keys(w), ...Object.keys(m)])) {
+    if (same(w[k], m[k])) continue;
+    if (k === 'studies') chosen[k] = list(w[k], m[k], t[k]);
+    // A chart compares with four markets at most.
+    else if (k === 'vs') chosen[k] = list(w[k], m[k], t[k]).slice(-4);
+    else chosen[k] = m[k];
+  }
+  return { ...(left({ ...was, chosen: null }, { ...mine, chosen: null }) ? there : mine), chosen };
+}
+/** One desk that both changed. What is in a box counts by itself, so only the same thing in a box, or the same place, goes to the last hand. */
 function desk(was: Desk, mine: Desk, there: Desk): Desk {
   const moved = (d: Desk, sizes: boolean): boolean => !same(stands(was.tree, sizes), stands(d.tree, sizes)),
     // An edge that was pulled here never takes away a box that was added there.
@@ -34,7 +62,11 @@ function desk(was: Desk, mine: Desk, there: Desk): Desk {
     other = frame === mine ? there : mine,
     boxes: Record<Id, Box> = { ...frame.boxes };
   for (const [id, b] of Object.entries(other.boxes))
-    if (boxes[id] && !left(was.boxes[id], b) && (other === mine || left(was.boxes[id], mine.boxes[id]))) boxes[id] = b;
+    if (boxes[id] && !left(was.boxes[id], b)) {
+      const [w, m, t] = [was.boxes[id], mine.boxes[id], there.boxes[id]];
+      if (left(w, m)) boxes[id] = t!;
+      else boxes[id] = w && t && !left(w, t) ? box(w, m!, t) : m!;
+    }
   let tree = frame.tree;
   if (frame === there) {
     for (const g of groups(mine.tree)) if (groupOf(was.tree, g.on)?.on !== g.on) tree = show(tree, g.on);
