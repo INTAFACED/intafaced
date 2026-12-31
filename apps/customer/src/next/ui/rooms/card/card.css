@@ -317,7 +317,7 @@
   color: var(--warn);
 }
 .cd-one:is(.returned, .won) strong {
-  color: var(--u);
+  color: rgb(var(--u));
 }
 /* The one that just came makes its own room and lies there lit for a moment. */
 .cd-one.came {
@@ -479,7 +479,7 @@
   padding: 0 18px;
 }
 .rm .m-copy.red {
-  color: var(--d);
+  color: rgb(var(--d));
 }
 .cd-for {
   padding-bottom: 8px;
