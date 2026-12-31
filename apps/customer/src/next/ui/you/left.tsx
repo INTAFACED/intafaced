@@ -9,7 +9,8 @@ import { HouseIs, usePlug } from '../columns/kit.tsx';
 import { useAsked, useOne } from '../rooms/family.tsx';
 import { Mark } from './bits.tsx';
 import { Row } from './parts.tsx';
-import { leftOf, listed, type Left, type LeftLine, type Stop } from './left.ts';
+import { short } from '../pay/words.ts';
+import { leftOf, listed, type Left, type LeftLine, type Missed, type Stop } from './left.ts';
 
 /** The engine of another room, where that is offered. Null: it isn't there yet, or didn't load. */
 function useRoom<T>(plug: Plug, name: string, wanted: boolean): { offered: boolean | null; part: T | null; lost: boolean } {
@@ -126,6 +127,52 @@ function StopOne({ how, again }: { how: Stop; again: () => void }): JSX.Element 
     </span>
   );
 }
+/** Pay it now or take the money back. Either is asked once more, because the first moves money and the second ends the bill. */
+function PayOrNot({ of: { bill, to, later }, again }: { of: Missed; again: () => void }): JSX.Element {
+  const plug = usePlug(),
+    [sure, ask] = useState<'resume' | 'release' | null>(null),
+    [done, tell] = useState(''),
+    one = useOne();
+  const go = (action: 'resume' | 'release'): void =>
+    void one.run(action, async () => {
+      const answer = await plug.editPayday?.({ ...bill, action });
+      if (answer === 'day') throw new Error('That is more than today’s limit leaves. Try again tomorrow, or take the money back.');
+      if (answer !== true) throw new Error('No sure answer came. Look at this bill again before you pay it another way.');
+      tell(action === 'release' ? 'Going back to Spending' : later ? 'It goes out after its waiting day' : 'Being paid');
+      again();
+    });
+  if (done)
+    return (
+      <small className="end" role="status">
+        {done}
+      </small>
+    );
+  return (
+    <span className="y-row-acts">
+      {one.bad ? <small role="alert">{one.bad}</small> : null}
+      {sure ? (
+        <>
+          <small>{sure === 'resume' ? `Pay ${short(bill.amount)} for ${bill.name}?` : 'Not pay it at all?'}</small>
+          <button type="button" className="press quiet small" disabled={!!one.busy} onClick={() => ask(null)}>
+            No
+          </button>
+          <button type="button" className="press quiet small" disabled={!!one.busy} onClick={() => go(sure)}>
+            {one.busy ? 'One moment' : 'Yes'}
+          </button>
+        </>
+      ) : (
+        <>
+          <button type="button" className="press quiet small" onClick={() => ask('release')}>
+            Take it back
+          </button>
+          <button type="button" className="press quiet small" disabled={!to} onClick={() => ask('resume')}>
+            {to ? 'Pay now' : 'Reading who gets it'}
+          </button>
+        </>
+      )}
+    </span>
+  );
+}
 const Lines = ({
   title,
   of,
@@ -151,7 +198,9 @@ const Lines = ({
             more={one.more}
             {...(one.stop && again
               ? { end: <StopOne how={one.stop} again={again} /> }
-              : leave && { press: () => leave(one.at), end: <Mark of="go" /> })}
+              : one.missed && again
+                ? { end: <PayOrNot of={one.missed} again={again} /> }
+                : leave && { press: () => leave(one.at), end: <Mark of="go" /> })}
           />
         ))}
       </div>
@@ -186,7 +235,7 @@ export function WhatIsLeft({ frozen }: { frozen: boolean }): JSX.Element | null 
   if (!frozen)
     return asks ? (
       <div className="y-left-over" role="status">
-        <Lines title={asks === 1 ? 'You decide this' : 'You decide these'} of={left.decide} />
+        <Lines title={asks === 1 ? 'You decide this' : 'You decide these'} of={left.decide} again={left.again} />
       </div>
     ) : null;
   const words = listed(left.stopped);

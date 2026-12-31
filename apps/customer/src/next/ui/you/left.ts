@@ -16,12 +16,19 @@ export type Stop =
   | { readonly of: 'bill'; readonly edit: PaydayEdit }
   | { readonly of: 'bank'; readonly plan: string }
   | { readonly of: 'paid'; readonly item: string; readonly what: Extract<PayAct, 'stop' | 'take back'> };
+/** A bill that wasn't paid because of the freeze: exactly this one is paid or let go, to the account it was saved for. */
+export interface Missed {
+  readonly bill: Omit<Extract<PaydayEdit, { kind: 'bill' }>, 'action'>;
+  /** Null: who gets it can't be read right now, so it can't be paid now. */ readonly to: string | null;
+  /** The first larger bill to somebody still waits its day. */ readonly later: boolean;
+}
 export interface LeftLine {
   readonly id: string;
   readonly name: string;
   readonly more: string;
   readonly face: 'out' | 'clock' | 'alarm';
   /** Not there: it can't be stopped from here. */ readonly stop?: Stop;
+  /** Only once the account is open. */ readonly missed?: Missed;
   /** Where somebody sees it or acts on it. */ readonly at: { readonly room: Room; readonly part?: string };
 }
 export interface Left {
@@ -119,6 +126,7 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
     state: 'sent' | 'going' | 'stopping' | 'waits' | 'over';
     held?: boolean | undefined;
     stop: Stop | undefined;
+    missed?: Missed;
   }): void => {
     const it = { id: b.id, name: b.name, face: 'clock', at: MONEY } as const,
       day = `Set for ${fullDay(b.due)}. `;
@@ -130,6 +138,7 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
         ...it,
         face: 'alarm',
         more: `Not paid on ${fullDay(b.due)}: your account was frozen. ${frozen ? 'Once your account is open, pay it or take the money back.' : 'Pay it now or take the money back.'} Nothing happens by itself.`,
+        ...(!frozen && b.missed && { missed: b.missed }),
       });
     else if (!frozen) return;
     else if (b.state === 'stopping')
@@ -143,7 +152,9 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
   };
   for (const b of of(from.bills)?.bills ?? []) {
     ofBills.add(b.id);
-    const to = named(bank?.orders.find((o) => o.id === b.id)?.payee);
+    const order = bank?.orders.find((o) => o.id === b.id),
+      to = named(order?.payee),
+      { id, name, amount, dueAt, pause } = b;
     dated({
       id: `bill ${b.id}`,
       name: `${short(b.amount)} for ${b.name}${to ? ` · to ${to}` : ''}`,
@@ -158,7 +169,15 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
               ? 'stopping'
               : 'waits',
       held: b.releaseFrozen,
-      stop: { of: 'bill', edit: { kind: 'bill', action: 'cancel', id: b.id, name: b.name, amount: b.amount, dueAt: b.dueAt } },
+      // One that goes through the bank is stopped there, by its plan.
+      stop: !b.bankRouted
+        ? { of: 'bill', edit: { kind: 'bill', action: 'cancel', id, name, amount, dueAt } }
+        : order && { of: 'bank', plan: order.plan },
+      missed: {
+        bill: { kind: 'bill', id, name, amount, dueAt, pause, ...(b.bankRouted && order ? { account: order.payee } : {}) },
+        to: !b.bankRouted ? name : order?.pause === pause ? to : null,
+        later: !!b.leavesAt,
+      },
     });
   }
   // A bill that goes through the bank stands in both lists, under the same name.

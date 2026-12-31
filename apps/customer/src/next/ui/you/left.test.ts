@@ -63,8 +63,18 @@ describe('what a freeze leaves', () => {
   it('asks about a bill that fell due, during the freeze and after it', () => {
     const due = bill({ pause: '1798848000000' });
     for (const frozen of [true, false]) expect(names(leftOf({ bills: bills(due) }, frozen)).decide).toEqual(['$800 for Rent']);
-    expect(leftOf({ bills: bills(due) }, false).decide[0]!.more).toMatch(/Nothing happens by itself/);
+    const [open] = leftOf({ bills: bills(due) }, false).decide;
+    expect(open!.more).toMatch(/Nothing happens by itself/);
+    // Exactly that bill, with the freeze it fell into: a second freeze makes it another question.
+    expect(open!.missed!.bill).toEqual({ kind: 'bill', id: 'b1', name: 'Rent', amount: '800', dueAt: due.dueAt, pause: due.pause });
+    expect(leftOf({ bills: bills(due) }, true).decide[0]!.missed).toBeUndefined();
+    // Through the bank it is paid only to the account it was saved for, and never while that can't be read.
+    expect(leftOf({ bills: bills({ ...due, bankRouted: true }) }, false).decide[0]!.missed!.to).toBeNull();
     expect(names(leftOf({ bills: bills(bill({ pause: 'paused' })) }, true)).waits).toEqual(['$800 for Rent']);
+    expect(leftOf({ bills: bills(bill({ pause: 'paused' })) }, true).waits[0]!.stop).toEqual({
+      of: 'bill',
+      edit: { kind: 'bill', action: 'cancel', id: 'b1', name: 'Rent', amount: '800', dueAt: '2027-01-02T00:00:00Z' },
+    });
     // An open account with an ordinary bill has nothing to do with a freeze, and a paid one with nobody.
     expect(names(leftOf({ bills: bills(bill({}), bill({ stage: 'paid', pause: '5' })) }, false))).toEqual({
       runs: [],
@@ -115,10 +125,7 @@ describe('what a freeze leaves', () => {
     expect(left.waits.map((x) => [x.name, x.stop])).toEqual([
       ['$40 to @maya', { of: 'paid', item: 'later', what: 'stop' }],
       ['$55 to @maya, every week', { of: 'paid', item: 'weekly', what: 'stop' }],
-      [
-        '$800 for Rent · to Island Homes, account ending 0001',
-        { of: 'bill', edit: { kind: 'bill', action: 'cancel', id: 'b1', name: 'Rent', amount: '800', dueAt: '2027-01-02T00:00:00Z' } },
-      ],
+      ['$800 for Rent · to Island Homes, account ending 0001', { of: 'bank', plan: 'b1' }],
       ['$25.50 to Island Homes, account ending 0001, every month', { of: 'bank', plan: 'plan' }],
     ]);
     expect(left.waits[0]!.more).toMatch(/^Set for Fri, 8 Jan\. /);
