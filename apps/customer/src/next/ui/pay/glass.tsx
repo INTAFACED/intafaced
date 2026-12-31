@@ -8,6 +8,7 @@ import { useOn } from '../columns/kept.ts';
 import { pressedEnter, useMeant } from '../columns/meant.ts';
 import { plainly, useNumber } from '../columns/number.ts';
 import { Anew } from '../columns/sure.tsx';
+import { broughtFor } from '../columns/trail.ts';
 import { ENTER } from '../../base/keys.ts';
 import { Hold } from '../glass/hold.tsx';
 import { useGoing } from '../glass/stage-parts.tsx';
@@ -94,7 +95,7 @@ export function GlassPay({
     wallet = useStep('wallet'),
     lack = useLack(f.short),
     onItsWay = useOnItsWay(lack),
-    bring = useBring(lack, (page) => open('bring', page)),
+    bring = useBring(lack, (page) => open('bring', broughtFor(page, { k: 'pay', ...f.filled }))),
     [asking, wait] = useState(false),
     [refused, refuse] = useState<string | null>(null),
     once = useRef(false),
@@ -417,7 +418,7 @@ function Sure({ draft }: { draft: PayDraft }): JSX.Element {
     s = useSurePay(
       draft,
       (id) => open('done', { k: 'paid', id }, true),
-      (page) => open('bring', page),
+      (page) => open('bring', broughtFor(page, { k: 'surepay', draft })),
     ),
     { r } = s;
   useGoing(s.state === 'sending');
