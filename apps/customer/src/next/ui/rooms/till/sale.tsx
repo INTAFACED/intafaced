@@ -1,4 +1,4 @@
-import { localeTime } from '@intafaced/i18n/display';
+import { clockTime as clock } from '../../../../shared/time.ts';
 import { useState, type JSX } from 'react';
 import { cmp, plain } from '../../../base/dec.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
@@ -10,7 +10,6 @@ import { Letter, useOne } from '../family.tsx';
 import { Code, Ticket } from './ticket.tsx';
 
 type SaleProps = Pick<TillPart, 'sales'> & { code: string };
-const clock = (at: string) => localeTime(new Date(at), { hour: 'numeric', minute: '2-digit' });
 const cents = (amount: string) => /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(plain(amount)) && cmp(amount, '0') > 0;
 function Checking({ loading }: { loading: boolean }): JSX.Element {
   return <p role="status">{loading ? 'Checking the sale…' : 'Can’t check this sale right now. Keep this page open to check again.'}</p>;
