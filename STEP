@@ -1,10 +1,13 @@
 const all=async()=>(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const out={};
-const take=async(label)=>{ await page.getByRole('button',{name:/Review · long/}).click(); await page.waitForTimeout(1800); const a=await all(); const k=a.lastIndexOf('Review · Buy'); out[label]=a.slice(k,k+650); await t.snap('36-review-'+label); await page.getByRole('button',{name:'Dismiss'}).click().catch(()=>{}); await page.keyboard.press('Escape'); await page.waitForTimeout(900); };
-await take('market-usdc');
-await page.mouse.click(1209,104); await page.waitForTimeout(1200);
-const inputs=page.locator('input:visible');
-const n=await inputs.count(); const list=[]; for(let i=0;i<n;i++){ list.push([i, await inputs.nth(i).getAttribute('aria-label'), await inputs.nth(i).getAttribute('type'), await inputs.nth(i).inputValue()]); }
-out.inputs=list.filter(x=>x[2]!=='checkbox');
-await t.snap('37-limit-ticket');
-return out;
+const px=page.locator('input:visible').first(); await px.fill('61000'); await page.waitForTimeout(1500);
+const a0=await all(); const ticket=a0.slice(a0.indexOf('Buy / Long'), a0.indexOf('Buy / Long')+700);
+await page.getByRole('button',{name:/Review · long/}).click(); await page.waitForTimeout(1800); const a=await all(); const k=a.lastIndexOf('Review · Buy'); const review=a.slice(k,k+650);
+await page.getByRole('button',{name:/Confirm buy/}).click(); await page.waitForTimeout(8000);
+await t.snap('38-limit-resting');
+const b=await all(); const i=b.indexOf('Positions |');
+const rec=b.slice(b.lastIndexOf('Receipt'), b.lastIndexOf('Receipt')+300);
+await page.getByRole('button',{name:'Done'}).click().catch(()=>{});
+await page.getByText(/^Open orders/).first().click().catch(()=>{}); await page.waitForTimeout(1500);
+const c=await all(); const j=c.indexOf('Positions |');
+await t.snap('39-open-orders');
+return {ticket, review, rec, orders: c.slice(j,j+500)};
