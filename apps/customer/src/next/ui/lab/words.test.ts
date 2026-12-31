@@ -253,7 +253,7 @@ it('answers what somebody asks who trusts no test', () => {
   expect(asked['On new days?']).toContain('Nobody knows yet.');
   // Two ends that read the same are never set against each other: "$1,025, not $1,025" (#21282). A dollar apart they are.
   const ends = (endLater: string, end: string): string =>
-    startWords({ ...r, end, starts: { ...r.starts, endLater } }, test).split('. Of ')[0]!;
+    startWords({ ...r, end, starts: { days: 30, endLater, all: 111, up: 60, down: 41, worst: null } }, test).split('. Of ')[0]!;
   expect(ends('1025', '1025')).toBe('Begun 30 days later, the same $1,000 would also have ended at $1,025');
   expect(ends('1025.31', '1024.72')).toBe('Begun 30 days later, the same $1,000 would also have ended at $1,025');
   expect(ends('9.999', '10')).toBe('Begun 30 days later, the same $1,000 would also have ended at $10');
