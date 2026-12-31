@@ -21,6 +21,7 @@ import { watchSharedTrades } from '../../shared/shared-trade';
 import { visitAt } from '../places';
 import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
+import { REVIEW_FIRST } from '../base/at-once';
 import { oneLineOn } from '../base/one-line';
 import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
 import { earlierAlerts } from './alert-refresh';
@@ -1312,8 +1313,11 @@ const plug: Plug = {
       return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
     },
     send(reviewed, underway) {
-      if (coinStops.made(reviewed)) return lastPicture.sends(() => coinStops.send(reviewed, underway));
-      const coin = coins.made(reviewed);
+      const [coinStop, coin] = [coinStops.made(reviewed), coins.made(reviewed)];
+      // One press without a review is for perpetuals alone.
+      if (underway?.atOnce && (coinStop || coin))
+        return Promise.resolve({ result: 'refused', code: REVIEW_FIRST.refused, words: REVIEW_FIRST.words });
+      if (coinStop) return lastPicture.sends(() => coinStops.send(reviewed, underway));
       // A coin's own way out can't be stopped from here.
       if (coin) underway?.left();
       const sentFor = riskScope.read();

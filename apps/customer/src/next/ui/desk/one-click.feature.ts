@@ -1,0 +1,30 @@
+import type { Feature } from '../../feature';
+
+export default {
+  name: 'One-click trading',
+  called: ['one click', '1-click', 'one-click orders', 'instant orders', 'one press'],
+  for: 'Sends a small limit order at one press from the ticket, the order book or the chart, for whoever switched it on.',
+  never: [
+    'Off until the person switches it on, and seen while it is on.',
+    'Limit orders on perpetuals only, $10,000 at most. The engine and our service each check.',
+    'Size, side and stop stand beside the key before the press.',
+    'One press is one order.',
+    'No key sends while somebody types.',
+  ],
+  note: 'Everything else opens its review.',
+  reads: ['ticket', 'price', 'position', 'permission', 'rule', 'setup'],
+  changes: ['order', 'protection', 'setup'],
+  code: [
+    'apps/customer/src/next/ui/desk/one-click.tsx',
+    'apps/customer/src/next/base/at-once.ts#reviewedFirst',
+    'apps/customer/src/next/live/orders/at-once.ts#needsReview',
+    'services/svc-trade/src/venue/user-venue-door.ts#assertInstantOrder',
+  ],
+  marks: ['REVIEWED_INSTEAD', 'instantMaxQuote', 'useOnePress', 'useOneClickAt'],
+  proof: [
+    'apps/customer/src/next/ui/desk/one-click.test.tsx',
+    'apps/customer/src/next/base/at-once.test.ts',
+    'apps/customer/src/next/live/orders/at-once.test.ts',
+    'services/svc-trade/src/venue/user-venue-protection.test.ts',
+  ],
+} satisfies Feature;

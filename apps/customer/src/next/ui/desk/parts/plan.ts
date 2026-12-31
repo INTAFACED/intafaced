@@ -768,6 +768,11 @@ export function usePlan(m: Market, seat: Seat = '') {
     protect,
     protectTo,
     stopValue: trailAt ?? stopValue,
+    /** The same stop for an order at another price: one that was typed or stands on the trade stays, and only the proposed one moves along. */
+    stopAt: (at: Dec): Dec => {
+      const from = startsAt(side, at, quote);
+      return stop ?? stopFor(oldStop, side, at) ?? (byLoss ? stopValue : stopPrice(m, from, side));
+    },
     stopTo,
     trail,
     trailBy,

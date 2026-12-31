@@ -11,6 +11,7 @@ import { Accounts, AccountGlance } from './parts/public-accounts';
 import { ActivityNotice } from './parts/ActivityNotice';
 import { useNoticeAccount } from '../columns/left';
 import { LateNews } from './LateNews';
+import { OneClickAsk, OneClickSaid } from './one-click';
 import { toldOf } from './told';
 import { heldOf, TicketLink, useLink } from './Link';
 import { useAcceptedMargins } from './margins';
@@ -1312,6 +1313,7 @@ function WorkspaceApp({
                 </div>
               )}
               <LateNews quiet={reviewing} />
+              <OneClickSaid />
             </div>
             {modal === 'signIn' && (
               <Card title="Sign in">
@@ -1326,6 +1328,7 @@ function WorkspaceApp({
             {modal === 'lists' && p.daily && <ListsModal shut={shutModal} props={{ daily: p.daily }} />}
             {(modal === 'keys' || modal === 'keyGuide') && <ShortcutsModal shut={shutModal} props={{ guide: modal === 'keyGuide' }} />}
             {modal === 'account' && <AccountBox />}
+            {modal === 'oneClick' && <OneClickAsk />}
             {modal === 'watch' && (
               <Card title="Markets">
                 <div style={{ height: 'calc(52*var(--vh,1vh))', display: 'grid' }}>

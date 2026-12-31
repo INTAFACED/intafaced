@@ -29,6 +29,8 @@ import {
 } from '../core';
 import { OwnHere, ownHere, ownSays } from './own-here';
 import { FROM, fromOf, useBigger } from './tape-from';
+import { OneClickBook, useOneClickAt } from '../one-click';
+import { whileItRests } from '../../../base/press';
 import { PriceStudy, usePricePoint } from './PriceStudy';
 import { Head } from '../look';
 import { fit, useFinish, whole } from '../look/finish';
@@ -100,6 +102,7 @@ const Ladder = memo(function Ladder({
 }) {
   const { at } = useShell(),
     p = usePlug(),
+    once = useOneClickAt(m),
     orders = useFeed(p.orders),
     fine = places(m.sizeStep),
     long = max >= (tight ? 10_000 : narrow ? LONG_SUM_NARROW : LONG_SUM),
@@ -119,7 +122,8 @@ const Ladder = memo(function Ladder({
               key={l.price}
               data-price={l.price}
               className={'level' + (here ? ' ownOrder' : '')}
-              onClick={() => at(l.price, m.id)}
+              {...(once.on && whileItRests(() => once.warm(l.price)))}
+              onClick={(e) => once.take(l.price, e) || at(l.price, m.id)}
               title={
                 (here ? ownSays(here, m) + ' · ' : '') +
                 (p.mode === 'watching'
@@ -241,7 +245,8 @@ export function Book({ m }: { m: Market }) {
     { w, h } = useBox(ref, undefined, 'laid out'),
     narrow = w > 0 && w < NARROW,
     tight = narrow && q && isLong(price(q.mark, m)) ? w : 0;
-  const study = usePricePoint();
+  const study = usePricePoint(),
+    once = useOneClickAt(m);
   const opening = useOpening();
   const source = useDisplay(frozen ?? book),
     available = val(source);
@@ -271,6 +276,7 @@ export function Book({ m }: { m: Market }) {
   }
   return (
     <>
+      <OneClickBook of={once} price={study.point?.price ?? null} m={m} />
       <div className={'level labels' + (tight ? ' tight' : '')}>
         Price<span>Size</span>
         <span>Total</span>

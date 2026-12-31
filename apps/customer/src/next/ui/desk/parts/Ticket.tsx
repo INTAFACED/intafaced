@@ -62,6 +62,7 @@ import { Band, Count, rungColumns, Rungs } from './Ladder';
 import { Field, Head } from '../look';
 import { Margin } from './Margin';
 import { TrailField } from './TrailField';
+import { OneClickLine, useOnePress } from '../one-click';
 import { UnitPick, type UnitChoice } from './UnitPick';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { ENTER } from '../../../base/keys.ts';
@@ -626,6 +627,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const line = showTicketLine ? candidateLine : null;
   const shownImpact = showTicketLine ? candidateImpact : null;
   const go = useMeant(t.next?.words ?? '', false, () => void t.next?.start());
+  const once = useOnePress(m, t);
   // Without an amount and without a trade here there is nothing to work out yet: the column stays as it was before they signed in.
   const bare = !pos && t.sizeText === '' && t.p.replayUntil === undefined;
   return (
@@ -1087,6 +1089,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         )}
         <Exposure id={m.id} draft={editing || limit || instruction ? t.draft : null} preview={v} />
         <div className="orderAction">
+          <OneClickLine of={once} />
           <small
             role="status"
             className={
@@ -1204,12 +1207,15 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
               ref={go.ref}
               onPointerDown={(e) => {
                 go.onPointerDown();
-                if (e.isPrimary && e.button === 0) t.begins();
+                if (e.isPrimary && e.button === 0) (once.goes ? once.warm : t.begins)();
               }}
-              {...whileItRests(t.begins)}
+              onClick={once.click}
+              {...whileItRests(once.goes ? once.warm : t.begins)}
               onKeyDown={go.onKeyDown}
             >
-              {m.open ? (
+              {once.goes ? (
+                <span>{once.label}</span>
+              ) : m.open ? (
                 <>
                   <span>Review · {label}</span> <kbd>{ENTER}</kbd>
                 </>

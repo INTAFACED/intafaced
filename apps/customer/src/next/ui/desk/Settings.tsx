@@ -5,6 +5,7 @@ import { pageSize } from '../../base/size';
 import { Card } from './card';
 import { Pair, useShell, type DeskOptions } from './core';
 import { Leverage, Switch } from './look';
+import { OneClickSwitch } from './one-click';
 import './settings.css';
 import { chime, defaults, useTicketOptions } from './parts/Preferences';
 
@@ -23,6 +24,7 @@ export function Settings() {
         </button>
       </div>
       <TicketOptions />
+      <OneClickSwitch />
       <div className="facts">
         <Pair name="Search and trade">{keys('mod K')}</Pair>
         <Pair name="Switch market">↑ ↓</Pair>
