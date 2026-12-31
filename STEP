@@ -1,16 +1,10 @@
-const v = globalThis.ph, p = v.page;
-const hold = async (loc, ms=2800) => { await loc.scrollIntoViewIfNeeded(); const c = await loc.boundingBox(); await p.mouse.move(c.x+c.width/2, c.y+c.height/2); await p.mouse.down(); await p.waitForTimeout(ms); await p.mouse.up(); };
-await p.goto('https://app.local-test.invalid/my/get-paid/buy-HSRVBZBfFl5Xt2ZL'); await p.waitForTimeout(8000);
-await p.getByRole('button',{name:'3 weeks'}).click(); await p.waitForTimeout(800);
-await hold(p.getByRole('button',{name:'Hold to join'})); await p.waitForTimeout(15000);
-await v.snap('ph-joined');
-const a = (await p.locator('body').innerText()).slice(0,500);
-await p.goto('https://app.local-test.invalid/my/limits'); await p.waitForTimeout(9000);
-await v.snap('ph-canstill');
-const b = (await p.locator('body').innerText()).replace(/It counts[\s\S]*?address\./,'').slice(0,900);
-await p.getByRole('button',{name:'Stop now'}).click(); await p.waitForTimeout(3000);
-await v.snap('ph-stopped');
-await p.goto('https://app.local-test.invalid/my/get-paid/buy-8qzGjYRwmnzryl4t'); await p.waitForTimeout(8000);
-await hold(p.getByRole('button',{name:'Hold to pay $120'})); await p.waitForTimeout(7000);
-await v.snap('ph-stopped-pay');
-return a+'\n=== limits\n'+b+'\n=== stopped pay\n'+(await p.locator('body').innerText()).slice(0,500)
+const hold = async (loc, ms=2800) => { await loc.scrollIntoViewIfNeeded(); const c = await loc.boundingBox(); await page.mouse.move(c.x+c.width/2, c.y+c.height/2); await page.mouse.down(); await page.waitForTimeout(ms); await page.mouse.up(); };
+await page.goto('https://app.local-test.invalid/my/limits'); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'Stop now'}).click(); await page.waitForTimeout(3000);
+await page.goto('https://app.local-test.invalid/my/get-paid'); await page.waitForTimeout(7000);
+await page.getByRole('button',{name:/Weekly calls \+\$15/}).first().click(); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:'Give back',exact:true}).click(); await page.waitForTimeout(2000);
+await page.getByRole('textbox',{name:'How much goes back'}).fill('1'); await page.waitForTimeout(800);
+await hold(page.getByRole('button',{name:/Hold to give back/})); await page.waitForTimeout(9000);
+await t.snap('seller-stopped-giveback');
+return (await page.locator('body').innerText()).slice(60,900)
