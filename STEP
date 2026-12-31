@@ -1,3 +1,1 @@
-const T=await home(),p=T.page;const txt=async(q)=>(await q.locator('body').innerText()).replace(/\s+/g,' ');
-await p.goto('/pay').catch(()=>{});await p.waitForTimeout(6000);print(p.url().replace(/^https?:..[^/]+/,''),(await txt(p)).slice(0,1200));
-print('PRESS',(await p.getByRole('button').allInnerTexts()).join(' | ').slice(0,900));print('FIELDS',(await p.locator('input').evaluateAll(a=>a.map(x=>x.placeholder||x.getAttribute('aria-label')))).join(' | '));print(await T.snap('frozen-pay'));
+print('T',Object.keys(t).join(' '),'KIT',Object.keys(kit).join(' '),'HERE',Object.keys(kit.here??{}).join(' '), 'USERTYPE', typeof user)
