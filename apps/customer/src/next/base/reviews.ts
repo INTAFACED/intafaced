@@ -376,7 +376,7 @@ export function limitSaid(
       ? `New trades wait until ${moment(until, now)}.`
       : `Day limit ${usdc(most)}.${lost === null ? '' : ` ${usdc(sub(most, lost))} left today.`}`,
     gone && `${some(gone, 'waiting order')} cancelled.`,
-    over && endsSay(x.ideas, 'now', moment(until, now), x.reachedAt)[0],
+    over && (endsSay(x.ideas, 'now', moment(until, now), x.reachedAt)[0] ?? false),
     ...left,
   ]);
 }
