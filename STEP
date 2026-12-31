@@ -1,3 +1,4 @@
 const sale = page.url().replace('/my/till/pay/','/my/till/sale/');
-let b; try { b = await kit.another(t.browser); } catch(e) { return 'another: '+e.message.slice(0,500); }
-return JSON.stringify(Object.keys(b||{}))+' '+sale;
+let b; try { b = await kit.another('laptop'); } catch(e) { return 'another: '+e.message.slice(0,500); }
+globalThis.b = b;
+return JSON.stringify(Object.keys(b||{}))+' '+sale+' '+(b.page?b.page.url():'');
