@@ -93,7 +93,10 @@ const itIsTheirs = (tx: Db, { userId, wallet }: Whose) => tx`
  * ahead our own watch is. One that nobody has looked at was promised a moment ago, and counts.
  */
 const waiting = (app: App, rows: readonly PromiseRow[], { gone }: Look): Kept[] =>
-  rows.filter((row) => !gone.has(nameOf(row))).map((row) => ({ ...keptOf(row, app.network.chainId), end: null, fact: null }));
+  rows
+    .filter((row) => !gone.has(nameOf(row)))
+    // A node that is behind doesn't show that something moved after all.
+    .map((row) => ({ ...keptOf(row, app.network.chainId), end: null, fact: null, letGo: row.let_go_at !== null && row.seen === null }));
 
 /** So often a wallet is looked at again before somebody hears a no that more money would change. */
 const LOOKS = 2;
@@ -262,6 +265,23 @@ export async function read(app: App, room: Room, { userId, wallet, key }: Whose 
   if (row === undefined) throw notFound();
   const known = await proven(app.sql);
   return promiseOf(keptOf(row, app.network.chainId), known?.newestTime ?? BigInt(Math.floor(Date.now() / 1000)));
+}
+
+/** Nobody had it, says whoever keeps the savings, and the network has to say so too. It goes on being looked at, and its number stays its own. */
+export async function letGo(app: App, room: Room, whose: Whose & { readonly key: string }): Promise<MoneyPromise> {
+  if (room !== 'save') throw new Refusal('money.service_only', 'What was signed can still go, so only the network ends it.');
+  const { nonce } = await read(app, room, whose);
+  const wallet = lowerHex(whose.wallet);
+  const one = { room, wallet, nonce: lowerHex(nonce) };
+  const { gone } = await look(app, wallet, [one]);
+  if (!gone.has(nameOf(one)))
+    await app.sql.begin(async (tx) => {
+      await oneAtATime(tx, wallet);
+      await tx`
+        UPDATE promises SET let_go_at = COALESCE(let_go_at, now())
+        WHERE room = ${room} AND key = ${whose.key} AND user_id = ${whose.userId} AND wallet = ${wallet} AND ended IS NULL AND seen IS NULL`;
+    });
+  return read(app, room, whose);
 }
 
 export async function purse(app: App, { userId, wallet: given }: Whose): Promise<Purse> {

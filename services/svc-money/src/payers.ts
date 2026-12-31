@@ -123,7 +123,9 @@ const opened = async (db: Db, app: App, userId: string): Promise<OpenPayments> =
   open: await receiptsOf(
     db,
     app,
-    await db<PromiseRow[]>`SELECT * FROM promises WHERE user_id = ${userId} AND ended IS NULL ORDER BY id DESC`,
+    await db<
+      PromiseRow[]
+    >`SELECT * FROM promises WHERE user_id = ${userId} AND ended IS NULL AND (let_go_at IS NULL OR seen IS NOT NULL) ORDER BY id DESC`,
   ),
 });
 export const open = (app: App, userId: string): Promise<OpenPayments> => opened(app.sql, app, userId);
