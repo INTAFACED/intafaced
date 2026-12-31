@@ -1,5 +1,12 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-print(await t.close('BTC'));
-t = await home('phone'); page = t.page; await page.waitForTimeout(3000);
-print(page.url()); print((await page.evaluate(()=>[...document.querySelectorAll('input, button')].filter(e=>e.offsetParent).map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.placeholder||e.innerText).slice(0,30)))).join(' ; ').slice(0,900));
-await t.snap('p-home');
+t = await home('phone'); page = t.page;
+const inp = () => page.getByPlaceholder('Search or say what to do').last();
+const out = [];
+const read = async () => (await page.evaluate(()=>{let e=document.activeElement; while(e&&e!==document.body&&getComputedStyle(e).position!=='fixed') e=e.parentElement; return (e&&e!==document.body?e:document.body).innerText})).split('\n').filter(x=>x && !/^(Esc|Enter|Ctrl|K|Open|Live|Actions|Give it a short word…)$/.test(x)).slice(0,9).join(' | ');
+await inp().click(); await page.waitForTimeout(800);
+for (const l of ['long btc risk 1.000 stop 2%','buy 1.000 of btc','long btc 1.000 stop 2%','day limit 1.000','withdraw 1.000','withdraw 1.000 to','send 1.000 to @alex','pay @alex 1.000','deposit 1.000','$1.000 in btc','1.000 in btc','long btc risk 1000 stop 2%','buy exactly 1.234 btc']) {
+  await page.locator('input:focus').fill(''); await page.keyboard.type(l,{delay:5}); await page.waitForTimeout(900);
+  print(l,' => ', await read());
+  if (l==='long btc risk 1.000 stop 2%') await t.snap('p-ask');
+  if (l==='long btc 1.000 stop 2%') await t.snap('p-three');
+  if (l==='withdraw 1.000') await t.snap('p-withdraw');
+}
