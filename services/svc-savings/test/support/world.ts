@@ -338,6 +338,8 @@ export class World {
     const { app, watch } = this.running;
     await watch.stop();
     app.sawAt = Date.now();
+    // The last round can have looked before their new money came, and ended the wait. The next one would begin it again.
+    await app.sql`UPDATE people SET over_since = now() WHERE user_id = ${who.id} AND over_since IS NULL`;
     const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${who.id}`;
     const picture = row && (await pictureOf(app, row));
     if (!picture) throw new Error('nobody is there');
@@ -410,8 +412,11 @@ export class World {
   /** Until the last thing we decided about their money is like this. */
   lastMove = (who: Human, what: string, good: (move: Awaited<ReturnType<World['moves']>>[number]) => boolean): Promise<unknown> =>
     until(what, async () => (await this.moves(who)).at(-1), { good: (move) => move !== undefined && good(move) });
-  /** The borrower of their practice pool takes all but this much out of it, and lets it be until `work` is over. */
-  async poolKeeps(who: Human, dollars: number, work: () => Promise<void>): Promise<void> {
+  /**
+   * The borrower of the practice pools lets them all be until `work` is over. `keeps`: he takes all but this much out of theirs. He is asked before a test
+   * holds up a call, because what he asks the network can go out together with that one, and he has his turn until he is answered.
+   */
+  async withPool(who: Human, work: (keeps: (dollars: number) => Promise<void>) => Promise<void>): Promise<void> {
     if (this.running === null) throw new Error('nothing runs');
     const { app } = this.running;
     const { borrowerKey } = app.settings;
@@ -421,10 +426,11 @@ export class World {
       // Whoever looks after the practice pools asks for the turn first.
       await tx`SELECT pg_advisory_xact_lock(hashtextextended('savings:practice', 0))`;
       const pool = { address: row.pool, abi: PRACTICE_POOL_ABI } as const;
-      const cash = await this.chain.read.readContract({ ...pool, functionName: 'cash' });
-      const data = encodeFunctionData({ abi: PRACTICE_POOL_ABI, functionName: 'borrow', args: [cash - usd(dollars)] });
-      await this.chain.as(privateKeyToAccount(borrowerKey), row.pool, data);
-      await work();
+      await work(async (dollars) => {
+        const cash = await this.chain.read.readContract({ ...pool, functionName: 'cash' });
+        const data = encodeFunctionData({ abi: PRACTICE_POOL_ABI, functionName: 'borrow', args: [cash - usd(dollars)] });
+        await this.chain.as(privateKeyToAccount(borrowerKey), row.pool, data);
+      });
     });
   }
   /** What their practice pool could pay out this second. */
