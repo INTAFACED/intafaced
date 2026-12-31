@@ -1,6 +1,15 @@
-print(Object.keys(t).join(','));
-print('open before:', await page.locator('dialog.pd-sheet[open]').count(), await page.viewportSize().width);
-await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
-print('open after Escape:', await page.locator('dialog.pd-sheet[open]').count());
-t = await home('phone');
-print(Object.keys(t).join(','), 'page width', page.viewportSize().width);
+const L = t.page;
+// laptop: close with the button, open again, press Escape at once
+await L.getByRole('button',{name:'Close', exact:true}).last().click(); await L.waitForTimeout(800);
+print('after Close:', await L.locator('dialog.pd-sheet[open]').count());
+await L.locator('button.pd-start').click(); await L.waitForTimeout(2000);
+print('reopened:', await L.locator('dialog.pd-sheet[open]').count(), 'focus:', await L.evaluate(()=>document.activeElement?.tagName+' '+document.activeElement?.textContent.slice(0,30)));
+await L.keyboard.press('Escape'); await L.waitForTimeout(1000);
+print('after Escape:', await L.locator('dialog.pd-sheet[open]').count());
+const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(3000);
+print('width', p.page.viewportSize().width);
+const s = p.page.locator('summary.pd-start');
+await s.scrollIntoViewIfNeeded(); await p.snap('money-line');
+print('line:', await s.innerText());
+await s.click(); await p.page.waitForTimeout(3000); await s.scrollIntoViewIfNeeded(); await p.snap('payday-open');
+print((await p.page.locator('details.pd-inline').innerText()).slice(0,800));
