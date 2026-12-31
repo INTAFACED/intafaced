@@ -1,1 +1,6 @@
-return [new URL(page.url()).pathname, (await page.evaluate(() => document.readyState)), (await page.locator('body').innerText()).slice(0,200)]
+starts = [];
+await page.getByRole('button', { name: /Buy BTC on the 1 minute chart/ }).last().click();
+await page.waitForTimeout(20000);
+await t.snap('lab-after-test');
+const m = (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
+return m.slice(m.indexOf('New idea'), m.indexOf('New idea') + 1100) + '\nSENT ' + JSON.stringify(starts) + '\nBUTTONS ' + (await page.locator('main button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,30)).filter(Boolean).slice(0,30).join(' / ') + '\nDRAFTS ' + await page.evaluate(() => Object.keys(localStorage).filter(k=>k.endsWith('.alone-asks')).map(k=>localStorage.getItem(k).length + (localStorage.getItem(k).includes('stopping')?' stopping':'')).join());
