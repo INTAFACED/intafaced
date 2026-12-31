@@ -499,6 +499,11 @@ export function scanPlaces(
       others = twins.filter((x) => x !== one).map((x) => wordsOf(x.set).all),
       apart = every.filter((word) => !others.every((x) => x.includes(word))),
       note = (others.length ? [...apart, ...main.filter((word) => !apart.includes(word))] : main).join(' · ');
+    const rules = () => {
+      const now = newest().find((x) => x.id === one.id);
+      if (now && !now.set.unsupported && alike(now.set, one.set)) open(now);
+      else gone();
+    };
     return [
       {
         id: 'scan-' + one.id,
@@ -506,13 +511,9 @@ export function scanPlaces(
         ...(watch ? { notify: watch } : {}),
         kind: 'scan',
         now: () => (!state ? note : others.length ? note + ' · ' + state : state + ' · ' + note),
-        go: () => {
-          const now = newest().find((x) => x.id === one.id);
-          if (now && !now.set.unsupported && alike(now.set, one.set)) open(now);
-          else gone();
-        },
+        go: rules,
       },
-      ...(charts && one.charts ? [charts(one, note)] : []),
+      ...(charts && one.charts ? [Object.assign(charts(one, note), { openScan: rules, ...(watch ? { notify: watch } : {}) })] : []),
     ];
   });
 }

@@ -2,6 +2,7 @@ import type { Place } from '../../../base/command';
 import type { Plug } from '../../../plug';
 import type { Store } from '../boxes/store';
 import { settingsHere } from './scan-charts';
+import { scannerFeed } from './scanner-feed';
 import { scanCharts } from './scan-matches';
 import type { useScanWatch } from './scan-watch';
 import { alike, BTC_LEADERS, called, type Scan, type useScans } from './scans';
@@ -50,6 +51,10 @@ export function researchPlaces(
     const one = keep();
     if (one && !alerts.watching(one)) alerts.toggle(one);
   };
+  const openRules = () => {
+    const one = keep();
+    if (one) open(one);
+  };
   const chartRun = () => {
     const charts = previous?.charts ?? settingsHere(store);
     return charts && scanCharts(p, store, { name, id: 'preset-btc', set: BTC_LEADERS, charts }, rules, start);
@@ -65,10 +70,7 @@ export function researchPlaces(
       also: 'scanner outperforming btc rising volume rsi',
       now: () => rules,
       off,
-      go: () => {
-        const one = keep();
-        if (one) open(one);
-      },
+      go: openRules,
     },
     {
       id: active ? 'btc-leaders-stop' : 'btc-leaders-notify',
@@ -81,6 +83,12 @@ export function researchPlaces(
     },
     {
       id: 'btc-leaders-run',
+      previewOnRepeat: 'btc leaders charts and notify',
+      ...(!off ? { openScan: openRules } : {}),
+      get updates() {
+        return scannerFeed(p);
+      },
+      previewKey: () => JSON.stringify([active, previous?.id, plan()?.previewKey?.()]),
       title: 'BTC leaders · Top 3 charts and notify',
       kind: 'setting',
       whole: ['btc leaders charts and notify', 'btc leaders top 3 and notify'],
