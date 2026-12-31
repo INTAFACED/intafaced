@@ -1,3 +1,4 @@
+import { useHomeDollars, type SpendingRow } from '../columns/home-dollars.ts';
 import { SpreadRows } from '../columns/spread';
 import { useTradeNeeds, TradeRisks, type RiskInTrade } from '../first/trade-risks.tsx';
 import { calls } from '../../base/calls.ts';
@@ -116,7 +117,7 @@ import { Again, Offer, useTen } from './ten/offer.tsx';
 export const PLACE = {
   trading: 'Dollars in trading',
   wallet: 'Dollars in your wallet',
-  spending: 'Dollars to spend',
+  spending: 'In Spending',
   savings: 'Savings',
   protected: 'Protected money',
   ideas: 'Your ideas',
@@ -418,7 +419,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       (a, b) => worthOf(holdings!, b.asset) - worthOf(holdings!, a.asset),
     ),
   );
-  const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay);
+  const dollars = useHomeDollars(plug, holdings, !reading && !scenario);
   const copiedAt = useCopiedAt();
   const trades = useKept([positions?.map((p) => p.market + p.size + openedHere(p, copiedAt)).join()], () =>
     ownFirst(
@@ -623,7 +624,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             <Others of={coins.slice(FIRST).map((h) => [h.asset, h.name ?? h.asset] as const)} open={all} turn={() => show(!all)} />
           ) : null}
           {dollars.map((h) => (
-            <Have key={h.asset + h.where} asset={h.asset} where={h.where} name={PLACE[h.where]} />
+            <Have key={h.part?.name ?? h.where} asset="USDC" where={h.where} name={h.part?.name ?? PLACE[h.where]} part={h.part} />
           ))}
           {reading?.snapshot ? null : <Beside press={() => open({ k: 'money' })} />}
         </Pane>
@@ -1079,7 +1080,17 @@ export const Tube = memo(function Tube(): JSX.Element {
   );
 });
 
-const Have = memo(function Have({ asset, where, name }: { asset: string; where: Holding['where'] | null; name: string }): JSX.Element {
+const Have = memo(function Have({
+  asset,
+  where,
+  name,
+  part,
+}: {
+  asset: string;
+  where: Holding['where'] | null;
+  name: string;
+  part?: SpendingRow | undefined;
+}): JSX.Element {
   const reading = useReading();
   const plug = usePlug(),
     lies = (x: Holding): boolean => !x.aside && x.asset === asset && (!where || x.where === where) && !(asset === 'USDC' && x.onItsWay),
@@ -1097,7 +1108,7 @@ const Have = memo(function Have({ asset, where, name }: { asset: string; where: 
     market = useMarket(it?.own ?? it?.main),
     id = it?.id ?? asset,
     path = useKnown(plug.daily?.paths?.('1D'))?.[id];
-  const worth = all.length && all.every((x) => x.value) ? all.map((x) => inCents(x)!).reduce((a, b) => add(a, b)) : null,
+  const worth = part?.amount ?? (all.length && all.every((x) => x.value) ? all.map((x) => inCents(x)!).reduce((a, b) => add(a, b)) : null),
     day = all.length && all.every((x) => x.day) ? all.map((x) => x.day!).reduce((a, b) => add(a, b)) : null;
   const scenario = useScenario(),
     projected = scenario?.result?.coins.get(asset);

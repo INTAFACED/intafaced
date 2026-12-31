@@ -1,3 +1,4 @@
+import { useHomeDollars, type SpendingRow } from '../columns/home-dollars.ts';
 import { usePay } from '../pay/here.ts';
 import { BetweenYou } from '../pay/between.tsx';
 import { dayIn } from '../../base/day.ts';
@@ -100,7 +101,7 @@ import { useKept } from '../columns/kept.ts';
 const PLACE = {
   trading: 'Dollars in trading',
   wallet: 'Dollars in your wallet',
-  spending: 'Dollars to spend',
+  spending: 'In Spending',
   protected: 'Protected money',
   ideas: 'Your ideas',
   orders: 'Dollars for orders from your wallet',
@@ -244,7 +245,7 @@ function GlassBody({
       (a, b) => worth(b.asset) - worth(a.asset),
     ),
   );
-  const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay),
+  const dollars = useHomeDollars(plug, holdings, !reading && !scenario),
     /** What stands there is from the last visit, and the newest is on its way. */
     again = !!holdings?.length && [plug.holdings, plug.account].some((one) => one.read().is === 'loading'),
     trades = ownFirst(
@@ -478,7 +479,7 @@ function GlassBody({
                 <Have key={h.asset} asset={h.asset} name={h.name ?? h.asset} />
               ))}
               {dollars.map((h) => (
-                <Cash key={h.where} where={h.where} />
+                <Cash key={h.part?.name ?? h.where} where={h.where} part={h.part} />
               ))}
               {coins.length || dollars.length ? null : (
                 <Why
@@ -1218,21 +1219,21 @@ export const Have = memo(function Have({ asset, name }: { asset: string; name: s
     </Item>
   );
 });
-function Cash({ where }: { where: Holding['where'] }): JSX.Element {
+function Cash({ where, part }: { where: Holding['where']; part: SpendingRow | undefined }): JSX.Element {
   const scenario = useScenario();
   const plug = usePlug(),
     k = usePart(seenOf(plug).holdings, (h) => {
       const x = h.find((y) => y.asset === 'USDC' && y.where === where && !y.onItsWay);
       return (x && inCents(x)) ?? '';
     }),
-    has = 'value' in k ? k.value : '',
+    has = part?.amount ?? ('value' in k ? k.value : ''),
     then = useWould((t) => t.cash.get(where)),
     /** Where the dollars of an account lie that is only read is no page of anybody here. */ read = !!useReading()?.snapshot;
   return (
     <Item to={read ? undefined : placePage(where)} className={`have${then ? ' would' : ''}`}>
       <Face of="USDC" />
       <span className="name">
-        {PLACE[where]}
+        {part?.name ?? PLACE[where]}
         {then && has ? (
           <small>
             <i>{cash(has)}</i>
