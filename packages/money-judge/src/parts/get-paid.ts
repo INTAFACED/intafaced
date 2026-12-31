@@ -453,6 +453,13 @@ export class GetPaid implements Part {
     const heard = await Promise.all(dice.chance(0.12) ? [once(), once()] : [once()]);
     if (heard.every((h) => h.is === 'nothing') && dice.chance(0.5)) await once();
   }
+  /** It is agreed to: it goes, or is there, or only waits for something else than for that yes. */
+  private isTaken({ state, why }: Pick<Told, 'state' | 'why'>, isBack: boolean): boolean {
+    if (['sending', 'arrived', 'paid'].includes(state)) return true;
+    // What goes back is asked for only once the payment itself is there for good. Until it goes, nobody has said yes to it.
+    if (isBack && this.town.services.has('svc-money')) return false;
+    return ['planned', 'held'].includes(state) && why !== 'paused';
+  }
   /** Whether all that they signed is taken, as the answer to it says. */
   private agreed(json: unknown, signatures: readonly call.Signed[], deals: readonly Deal[]): boolean {
     const purchase = call.purchaseSchema.safeParse(json);
@@ -462,7 +469,7 @@ export class GetPaid implements Part {
       const p = purchase.success ? states.find((one) => one.id === id) : states[0];
       const deal = deals[i];
       if (deal === undefined || p === undefined) throw new Error('an answer without what was signed');
-      if (isTaken(p)) deal.yes = true;
+      if (this.isTaken(p, deal.isBack)) deal.yes = true;
       else all = false;
     });
     return all;
@@ -537,7 +544,7 @@ export class GetPaid implements Part {
       const told = { ...one, deal: part.deal, name: `month ${one.n} of ${name}` };
       this.payment(told);
       if (one.why === 'ours') this.excused.add(part.deal);
-      if (isTaken(told)) part.agreed = unitsOf(one.amount);
+      if (this.isTaken(told, false)) part.agreed = unitsOf(one.amount);
       if ((one.state === 'arrived' || one.state === 'paid' || one.why === 'ours') && one.covers !== null) had.push(one.covers.until);
     }
     const [first] = p.payments;
@@ -558,7 +565,7 @@ export class GetPaid implements Part {
   private payment(p: Told): void {
     const { book } = this;
     const { deal, name, state } = p;
-    if (isTaken(p) && deal.handing === 0 && deal.signed && !deal.yes) {
+    if (this.isTaken(p, deal.isBack) && deal.handing === 0 && deal.signed && !deal.yes) {
       deal.yes = true;
       book.agrees([deal]);
     }
@@ -767,8 +774,10 @@ export class GetPaid implements Part {
       if (heard.is !== 'yes') return [`${b.by.key} hears nothing about ${b.deal.name}`];
       const { back } = call.BACKS_CREATE.output.parse(heard.json);
       this.backHeard(b, back);
-      if (!back.final && back.state !== 'to_sign')
-        left.push(`${b.deal.name} ${back.state === 'stopping' ? 'is planned' : `is ${back.state}, ${back.why}`}`);
+      if (back.final || back.state === 'to_sign') continue;
+      // Whoever has turned everything off gives nothing back either, until its time is over.
+      const waits = back.state === 'stopping' || (back.why === 'paused' && this.book.wardOf(b.by).off.now);
+      left.push(`${b.deal.name} ${waits ? 'is planned' : `is ${back.state}, ${back.why}`}`);
     }
     return left;
   }
@@ -826,6 +835,3 @@ interface Told {
   readonly final: boolean;
   readonly transaction: { readonly hash: string } | null;
 }
-/** It is agreed to: it goes, or is there, or only waits for something else than for that yes. */
-const isTaken = ({ state, why }: Pick<Told, 'state' | 'why'>): boolean =>
-  ['sending', 'arrived', 'paid'].includes(state) || (['planned', 'held'].includes(state) && why !== 'paused');

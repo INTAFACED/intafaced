@@ -470,6 +470,13 @@ const GET_PAID: readonly Plant[] = [
     beside: true,
   },
   {
+    name: 'nobody asks whoever keeps the promises about money that goes back',
+    file: 'backs.js',
+    from: 'no = promises === null ? null : await promises.next(tx)',
+    by: 'no = null',
+    beside: true,
+  },
+  {
     name: 'it is sent before anybody has said yes',
     file: 'watch.js',
     from: "AND p.kind = 'pay' AND NOT p.waits AND NOT p.asks",
