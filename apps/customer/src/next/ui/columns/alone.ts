@@ -4,7 +4,8 @@
  * stop or an order is another one, and every few minutes, because a program can be let in elsewhere.
  */
 import { useEffect, useState } from 'react';
-import { alsoNow, bareIdea, endedNow, walkBeside } from '../../base/also.ts';
+import { alsoNow, bareIdea, walkBeside } from '../../base/also.ts';
+import { endedNow } from '../../base/also-said.ts';
 import { oldSince, readAt } from '../../base/old.ts';
 import { safeAgainst } from '../../base/safe-short.ts';
 import { useLive, usePart } from '../../base/use-live.ts';

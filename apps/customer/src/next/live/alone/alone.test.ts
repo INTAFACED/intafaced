@@ -318,7 +318,8 @@ it('refuses a Lab resume without the job terms before the first wallet signature
   });
 });
 
-it('keeps a waiting job until the owner has disconnected it and no run stands', async () => {
+const LATER = '2099-01-01T00:00:00.000Z';
+it('keeps a waiting job until the owner has disconnected it', async () => {
   const original = { ...ASK, assistant: { until: '2027-01-01T00:00:00.000Z', ordersPerMinute: 2 } };
   const browser = { asks: [original] };
   const tab = tradesOf(STEPS, browser);
@@ -336,12 +337,83 @@ it('keeps a waiting job until the owner has disconnected it and no run stands', 
     expect(tab.signs).toHaveLength(0);
   }
   state = 'ended';
-  tab.world.ours = { runs: [{ ...ENDED, state: 'waiting' }] };
-  expect(await tab.alone.start(next, () => undefined)).toMatchObject({ is: 'no', begun: true });
-  expect(browser.asks).toEqual([original]);
   tab.world.ours = { runs: [] };
   expect(await tab.alone.start(next, () => undefined)).toEqual({ is: 'trades', id: next.id });
   expect(browser.asks).toEqual([]);
+});
+
+// Catches: a start that nobody can go on with, and that keeps this browser from ever starting the idea again.
+it.each([
+  { is: 'ended', job: { state: 'ended' }, until: LATER },
+  { is: 'expired', job: { state: 'expired' }, until: LATER },
+  { is: 'locked', job: { state: 'locked' }, until: LATER },
+  { is: 'stopped', job: { state: 'open', stopped: { at: LATER, reason: 'user_stop' } }, until: LATER },
+  { is: 'open past the end they chose', job: { state: 'open' }, until: '2020-01-01T00:00:00.000Z' },
+  { is: 'older than the jobs that are listed', job: null, until: LATER },
+])('lets the next one begin when the job is $is, and ends what waited for it', async ({ job, until }) => {
+  const original = { ...ASK, assistant: { until, ordersPerMinute: 2 } };
+  const next = { ...ASK, id: '8b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d' };
+  for (const waits of [false, true]) {
+    const browser = { asks: [original] };
+    const tab = tradesOf(STEPS, browser);
+    const stops = () => tab.calls.filter(({ path }) => path === 'strategyRuns.stop').map(({ input }) => input);
+    tab.world.ours = { runs: waits ? [{ ...ENDED, runId: original.id, testId: ASK.test, state: 'waiting' }] : [] };
+    tab.world.answers = (path) =>
+      path === 'assistant.list' ? { ok: true, data: { enabled: true, jobs: job ? [{ id: original.id, ...job }] : [] } } : undefined;
+    const answer = await tab.alone.start(next, () => undefined);
+    expect(tab.alone.begun(ASK.test)).toBeNull();
+    // Of an older one nobody knows here whether it goes on, so it isn't ended for them: "Take it back" stands beside it.
+    if (waits && !job) {
+      expect(answer).toMatchObject({ is: 'no', begun: false, words: expect.stringContaining('waits for your wallet') });
+      expect(stops()).toEqual([]);
+    } else {
+      expect(answer).toEqual({ is: 'trades', id: next.id });
+      expect(stops()).toEqual(waits ? [{ runId: original.id, positions: 'close' }] : []);
+    }
+  }
+});
+
+it('keeps a funded start across a full inbox and a missing stop answer, and retries the same number', async () => {
+  const original = { ...ASK, assistant: { until: LATER, ordersPerMinute: 2 } };
+  const browser = { asks: [original] };
+  const waiting = { ...ENDED, runId: original.id, testId: original.test, state: 'waiting', startedAt: null, made: null, worth: '200' };
+  for (const step of ['older', 'unread', 'failed', 'done']) {
+    const tab = tradesOf(STEPS, browser);
+    tab.world.ours = { runs: [waiting] };
+    const jobs =
+      step === 'older' || step === 'done'
+        ? Array.from({ length: 20 }, (_, i) => ({ id: String(i), state: 'ended' }))
+        : [{ id: original.id, state: 'ended' }];
+    tab.world.answers = (path) => {
+      if (path === 'assistant.list') return step === 'unread' ? lost : { ok: true, data: { enabled: true, jobs } };
+      if (path === 'strategyRuns.stop') {
+        if (step === 'failed') return lost;
+        tab.world.ours = { runs: [{ ...waiting, state: 'over' }] };
+      }
+      return undefined;
+    };
+    await vi.waitFor(() => expect(tab.alone.runs.read()).toMatchObject({ value: [{ id: original.id, worth: '200' }] }));
+    const stops = tab.calls.filter((c) => c.path === 'strategyRuns.stop');
+    expect(stops.map((c) => c.input)).toEqual(step === 'failed' || step === 'done' ? [{ runId: original.id, positions: 'close' }] : []);
+    if (step === 'done') expect(browser.asks).toEqual([]);
+    else {
+      expect(browser.asks).toMatchObject([original]);
+      if (step === 'failed') expect(browser.asks).toMatchObject([{ assistant: { stopping: true } }]);
+    }
+  }
+});
+
+it('ends no start while its job goes on, or while nobody can say', async () => {
+  const original = { ...ASK, assistant: { until: LATER, ordersPerMinute: 2 } };
+  for (const answer of [{ ok: true as const, data: { enabled: true, jobs: [{ id: original.id, state: 'open' }] } }, lost]) {
+    const browser = { asks: [original] };
+    const tab = tradesOf(STEPS, browser);
+    tab.world.ours = { runs: [{ ...ENDED, runId: original.id, testId: ASK.test, state: 'waiting' }] };
+    tab.world.answers = (path) => (path === 'assistant.list' ? answer : undefined);
+    await vi.waitFor(() => expect(tab.alone.runs.read()).toHaveProperty('value'));
+    expect(browser.asks).toEqual([original]);
+    expect(tab.calls.map(({ path }) => path)).not.toContain('strategyRuns.stop');
+  }
 });
 
 it('releases a disconnected draft when Lab opens again, before another press', async () => {

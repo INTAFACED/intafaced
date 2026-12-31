@@ -43,9 +43,11 @@ export const movesMoney = ({ is, who }: AccountUse): boolean => is === 'move' &&
 export class AccountInUse extends Error {
   constructor(
     readonly by: AccountUse | null,
-    why = 'the run that this is for is over, so nothing was sent',
+    why = by === null
+      ? 'the run that this is for is over, so nothing was sent'
+      : `the account belongs to a ${by.is} right now, so nothing was sent`,
   ) {
-    super(by === null ? why : `the account belongs to a ${by.is} right now, so nothing was sent`);
+    super(why);
     this.name = 'AccountInUse';
   }
 }
@@ -189,6 +191,37 @@ export const HARMLESS: Readonly<Record<VenueIntentKind, Harmless>> = {
   staking_delegate: ELSEWHERE,
 };
 
+/**
+ * The account of an idea is its own for as long as that trades. What it may hold and lose is counted from its own money, and an order, a stop that is
+ * taken back or money that comes or goes by hand would make that sum wrong between two looks. The way out is one step: it is stopped, and from that
+ * moment on the account is its person's, also while we are slow to close what it held. What takes a permission away stays open, and so does the
+ * exchange itself. Money may still come or go until it trades: that ends the start, and all of it can come home.
+ */
+const LEFT_TO_WHAT_TRADES: ReadonlySet<VenueIntentKind> = new Set([
+  'place_order',
+  'place_orders',
+  'amend_order',
+  'replace_order',
+  'move_trigger',
+  'cancel_order',
+  'cancel_orders',
+  'schedule_cancel',
+  'update_leverage',
+  'update_isolated_margin',
+  'set_position_mode',
+  'sub_account_transfer',
+  'move_position',
+]);
+export const IDEA_HAS_IT =
+  'an idea trades with this account, so nothing was sent. Stop the idea, and all of it is yours to trade or to take out at once';
+async function assertNothingTradesOn(tx: TransactionSql, { venueId, subAccount }: AccountBeside, kind: VenueIntentKind): Promise<void> {
+  const [one] = await tx<{ run_id: string }[]>`
+    SELECT r.run_id::text FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
+    WHERE r.venue_id = ${venueId} AND lower(r.sub_account) = ${subAccount.toLowerCase()}
+      AND (r.state IN ('running', 'unknown') OR (r.state = 'signing' AND ${kind !== 'sub_account_transfer'})) LIMIT 1`;
+  if (one) throw new AccountInUse({ subAccount, is: 'run', who: one.run_id }, IDEA_HAS_IT);
+}
+
 const sameAccount = (one: string, other: string): boolean => one.toLowerCase() === other.toLowerCase();
 
 /**
@@ -206,9 +239,14 @@ export async function assertMayTouch(
   const subAccount = 'subAccount' in intent ? intent.subAccount : from.subAccount;
   if (subAccount === null) return;
   const ofRun = Object.entries(OF_A_RUN).find(([prefix]) => key.startsWith(prefix))?.[1] ?? null;
+  const account = { venueId, subAccount };
+  // What signs by itself is held back below. Only what it laid itself it may take back.
+  if (ofRun === null && sentBy === null && LEFT_TO_WHAT_TRADES.has(intent.kind)) {
+    await aloneWith(tx, account);
+    await assertNothingTradesOn(tx, account, intent.kind);
+  }
   const reason = HARMLESS[intent.kind];
   if (ofRun === null && (typeof reason === 'string' ? reason : (reason?.(signing, sentBy) ?? null)) !== null) return;
-  const account = { venueId, subAccount };
   await aloneWith(tx, account);
   const uses = (await usesOf(tx, account, at)).filter(({ is, who }) => is !== 'permission' && !(is === 'move' && who === key));
   const run = ofRun?.runOf(key) ?? null;

@@ -443,6 +443,8 @@ if (await postgresAvailable(url)) {
     // Seeing a test and acknowledging what it says are separate decisions.
     expect((await local.decide(a.id, yes, checked)).ok).toBe(false);
     expect(await local.review(a.id, id)).toBeNull();
+    // Not reviewed yet is no end.
+    expect(await local.reviewNow(a.id, id)).toBeNull();
     const shown = { action: 'check_run', id, testId: review.testId } as const;
     expect((await local.decide(a.id, shown, checked)).ok).toBe(true);
     expect(await local.review(a.id, id)).toBeNull();
@@ -471,8 +473,15 @@ if (await postgresAvailable(url)) {
     await local.stopped({ ...event, userId: b.id });
     expect(await local.review(a.id, id)).toEqual(selected);
     const closing = { at: endedAt, state: 'closing' } as const;
+    expect(await local.reviewNow(a.id, id)).toEqual(selected);
+    // An owner whose controls have changed: that job goes on never again.
+    await db.sql`UPDATE users SET identity_control_version=identity_control_version+1 WHERE id=${a.id}`;
+    expect(await local.reviewNow(a.id, id)).toBe('over');
+    await db.sql`UPDATE users SET identity_control_version=identity_control_version-1 WHERE id=${a.id}`;
+    expect(await local.reviewNow(a.id, id)).toEqual(selected);
     await local.stopped({ ...event, exposure: closing });
     expect(await local.review(a.id, id)).toBeNull();
+    expect(await local.reviewNow(a.id, id)).toBe('over');
     expect(await local.ask(proof({ tool: 'watch' }))).toMatchObject({ job: { stopped: { exposure: closing } } });
     const later = { at: new Date(Date.parse(endedAt) + 1000).toISOString(), state: 'unknown' } as const;
     await local.stopped({ ...event, exposure: later });
@@ -504,6 +513,16 @@ if (await postgresAvailable(url)) {
     expect(receipt).toMatchObject({ state: 'ended', proposals: [], stopped: { at: endedAt, reason: 'daily_loss', exposure } });
     expect(receipt?.reviewedTest).toBeUndefined();
     expect(receipt?.checked).toBeUndefined();
+    const ownerReceipt = async () => (await local.list(a.id)).jobs.find((j) => j.id === id);
+    await db.sql`INSERT INTO account_self_freezes(user_id,reason) VALUES (${a.id},'compromise')`;
+    const during = await ownerReceipt();
+    await db.sql`UPDATE account_self_freezes SET state='lifted', lifted_at=clock_timestamp() WHERE user_id=${a.id} AND state='frozen'`;
+    expect(during).toEqual(receipt);
+    expect(await ownerReceipt()).toEqual(receipt);
+    await db.sql`UPDATE users SET identity_control_version=identity_control_version+1 WHERE id=${a.id}`;
+    expect(await ownerReceipt()).toEqual(receipt);
+    expect(await local.reviewNow(a.id, id)).toBe('over');
+
     expect((await local.list(b.id)).jobs.some((j) => j.id === id)).toBe(false);
     expect((await local.ask(proof({ tool: 'watch' }))).ok).toBe(false);
   });

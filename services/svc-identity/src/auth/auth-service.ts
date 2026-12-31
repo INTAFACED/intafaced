@@ -81,6 +81,7 @@ import {
   WeakPasswordError,
 } from './passwords.js';
 import { assertNotSecurityLocked } from './security-lock.js';
+import { bankFreezes } from './bank-freezes.js';
 import { assertLeavesAWayIn, lockedSigninMethods, startWalletChallenge, walletSigninAccount, type WalletConfig } from './signin-methods.js';
 import {
   accountHasSecondFactor,
@@ -2402,8 +2403,19 @@ export class AuthService {
   async selfFreezeState(userId: string): Promise<SelfFreezeState | null> {
     const users = await this.sql`SELECT 1 FROM users WHERE id = ${userId}`;
     if (users.length === 0) return null;
-    const { frozen, since } = await this.selfFreezeStatus(userId);
-    return { userId, frozen, since: since ? since.toISOString() : null };
+    const [{ frozen, since }, paused] = await Promise.all([this.selfFreezeStatus(userId), this.pausedNow(userId)]);
+    return { userId, frozen, since: since ? since.toISOString() : null, ...(paused ? { paused } : {}) };
+  }
+
+  /** Null: it can't be said, and whoever needs to know it takes that for a pause. */
+  private async pausedNow(userId: string): Promise<SelfFreezeState['paused'] | null> {
+    try {
+      const last = (await bankFreezes(this.sql, userId))?.intervals.at(-1);
+      const at = last && (last.untilMs ?? last.sinceMs);
+      return { now: last?.untilMs === null, changedAt: at ? new Date(Number(at)).toISOString() : null };
+    } catch {
+      return null;
+    }
   }
 
   async selfFreezeStatus(userId: string): Promise<{ frozen: boolean; reason: SelfFreezeReason | null; since: Date | null }> {

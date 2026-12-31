@@ -18,7 +18,7 @@ import {
   NOTHING_SAID,
   receiptOf,
   takeElsewhere,
-  usedOf,
+  usedAround,
   wardOf,
   withDay,
   type Counted,
@@ -65,7 +65,7 @@ interface Now {
 async function read(db: Db, app: App, userId: string): Promise<Now> {
   const [payers, recent, elsewhere, [clock]] = await Promise.all([
     db<PayerRow[]>`SELECT * FROM payers WHERE user_id = ${userId}`,
-    // `countedOf` decides. These are all that it can count: what was agreed to in two days, or begins to hold in them.
+    // `countedOf` decides. These are all that it can count: what was agreed to in the last two days, and what began in them or begins later.
     db<PromiseRow[]>`
       SELECT * FROM promises WHERE user_id = ${userId} AND (ended IS NULL OR ended = 'final')
         AND (taken_at > now() - interval '2 days' OR to_timestamp(valid_from) > now() - interval '2 days')`,
@@ -84,10 +84,10 @@ async function read(db: Db, app: App, userId: string): Promise<Now> {
   return { said: saidOf(payers[0]), counted: countedOf(kept, beside, now), bills: billsOf(beside, now), now };
 }
 
-/** What they allow at all, and what of the day is used. Read under their lock. */
+/** What they allow at all, and what of theirs counts. Read under their lock. */
 export async function allowed(tx: Db, app: App, userId: string) {
   const { said, counted, now } = await read(tx, app, userId);
-  return { off: said.offSince !== null, day: dayNow(said, { now, most: app.most }), used: usedOf(counted) };
+  return { off: said.offSince !== null, day: dayNow(said, { now, most: app.most }), counted, now };
 }
 
 /** What gave money back of these, by the payment that it gives back. */
@@ -108,7 +108,7 @@ export async function receipts(app: App, userId: string, before: string | undefi
   if (before !== undefined && !/^\d{1,18}$/.test(before)) throw new Refusal('money.input_invalid', 'There is no such page.');
   const { sql } = app;
   const rows = await sql<PromiseRow[]>`
-    SELECT * FROM promises WHERE user_id = ${userId} AND ended IS DISTINCT FROM 'never_signed' ${before === undefined ? sql`` : sql`AND id < ${before}`}
+    SELECT * FROM promises WHERE user_id = ${userId} ${before === undefined ? sql`` : sql`AND id < ${before}`}
     ORDER BY id DESC LIMIT ${PAGE + 1}`;
   const page = rows.slice(0, PAGE);
   return { receipts: await receiptsOf(sql, app, page), next: rows.length > PAGE ? String(page.at(-1)?.id) : null };
@@ -123,7 +123,9 @@ const opened = async (db: Db, app: App, userId: string): Promise<OpenPayments> =
   open: await receiptsOf(
     db,
     app,
-    await db<PromiseRow[]>`SELECT * FROM promises WHERE user_id = ${userId} AND ended IS NULL ORDER BY id DESC`,
+    await db<
+      PromiseRow[]
+    >`SELECT * FROM promises WHERE user_id = ${userId} AND ended IS NULL AND (let_go_at IS NULL OR seen IS NOT NULL) ORDER BY id DESC`,
   ),
 });
 export const open = (app: App, userId: string): Promise<OpenPayments> => opened(app.sql, app, userId);
@@ -216,9 +218,11 @@ export async function backToDay(app: App, { userId, key, amount }: Left): Promis
 /** For the words on a page. Nothing waits for it, and it waits for nothing. */
 export async function dayLeft(app: App, userId: string): Promise<{ day: DayLeft; bill: DayLeft }> {
   const { said, counted, bills, now } = await read(app.sql, app, userId);
-  return { day: leftIn(dayNow(said, { now, most: app.most }), counted), bill: leftIn(app.most.bills, bills) };
+  return { day: leftIn(dayNow(said, { now, most: app.most }), counted, now), bill: leftIn(app.most.bills, bills, now) };
 }
 
 /** What of their day is left, for the words of a no. */
-export const leftOf = ({ day: limit, used }: { day: bigint | null; used: bigint }): string =>
-  limit === null || used >= limit ? '0' : toAmount(limit - used);
+export const leftOf = ({ day: limit, counted, now }: { day: bigint | null; counted: readonly Counted[]; now: number }): string => {
+  const used = usedAround(counted, now);
+  return limit === null || used >= limit ? '0' : toAmount(limit - used);
+};

@@ -1165,7 +1165,8 @@ function One({
           ? endAt(p, what, price)
           : null,
     v = draft ? plug.preview(draft) : null,
-    trouble = worst(v?.problems),
+    /** The engine counts targets that stand already and says so: here the button says it. */
+    trouble = standing && v?.targets && JSON.stringify(targets.fields) === JSON.stringify(standing) ? undefined : worst(v?.problems),
     ready = !!draft && changed && trouble?.weight !== 'stops',
     go = (): void => {
       if (draft && ready) ask(draft);
