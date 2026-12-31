@@ -1,10 +1,9 @@
-// The app's own requests carry who is signed in: take that header from one of them, use it here only, and never print it.
-const all = []; page.on('request', (r) => { const a = r.headers().authorization; if (a) all.push(a); });
-await t.go('/money'); await page.reload(); for (let i = 0; i < 40 && !all.length; i++) await kit.wait(250);
-const ask = (method, p, body) => page.evaluate(async ([method, p, body, a]) => { const r = await fetch(p, { method, headers: { authorization: a, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) }); return [r.status, (await r.text()).slice(0, 700)]; }, [method, p, body, all.at(-1)]);
-print('rooms', (await ask('GET', '/api/rooms'))[1]);
+let who = null, seen = 0;
+page.on('request', (r) => { const a = r.headers().authorization; if (a && r.url().includes('/api/')) { seen++; who = a; } });
+await page.reload(); await t.go('/money'); for (let i = 0; i < 60 && !who; i++) await kit.wait(250);
+await kit.wait(3000);
+print('requests of the app that say who it is:', seen);
+const ask = async (method, p, body) => { for (let i = 0; ; i++) { const said = await page.evaluate(async ([method, p, body, a]) => { const r = await fetch(p, { method, headers: { authorization: a, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); return [r.status, (await r.text()).slice(0, 700)]; }, [method, p, body, who ?? '']); if (said[0] !== 401 || i > 2) return said; await page.reload(); await kit.wait(4000); } };
 print('open', await ask('GET', '/api/money/v1/open'));
 print('day 30', await ask('POST', '/api/money/v1/day', { day: '30' }));
 print('receipts', await ask('GET', '/api/money/v1/receipts'));
-print('not signed in', await page.evaluate(async () => (await fetch('/api/money/v1/open')).status));
-print(await t.out(500));
