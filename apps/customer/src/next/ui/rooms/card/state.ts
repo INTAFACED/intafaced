@@ -27,13 +27,13 @@ export interface Bought {
   readonly until: number | null;
 }
 const WORDS: Record<CardNotice['state'], string> = {
-  approved: 'On its way to the shop',
+  approved: 'Set aside for the shop',
   collected: '',
   refused: 'Refused',
   returned: 'Money back',
   released: 'Cancelled, nothing was taken',
   checking: 'Not certain yet',
-  review: 'Another amount than agreed, being looked at',
+  review: 'Under review',
   disputed: 'You asked for it back',
   won: 'You got it back',
   lost: 'It stayed with the shop',
@@ -42,7 +42,7 @@ export const stateWords = (one: Bought): string =>
   one.cameBack && one.state === 'collected' ? `${cash(one.cameBack)} came back` : WORDS[one.state];
 const COUNTS: ReadonlySet<CardNotice['state']> = new Set(['approved', 'collected', 'review', 'disputed', 'lost']);
 /** Whether money of theirs is with the shop, or on its way there. */
-export const counts = (one: Bought): boolean => COUNTS.has(one.state);
+export const counts = (one: Bought): boolean => COUNTS.has(one.state) && !isZero(one.amount);
 
 /** One line for each purchase. The notices come newest first, and that order counts: two of them can carry the same millisecond. A line stands where it was bought and says what became of it. */
 export function boughtOf(notices: readonly CardNotice[]): readonly Bought[] {
@@ -57,22 +57,29 @@ export function boughtOf(notices: readonly CardNotice[]): readonly Bought[] {
     const with_ = BigInt(one.held) + BigInt(one.charged) - BigInt(one.returned),
       until = Number(one.deadline),
       // Where only a part came back, or was let go, the rest is still a purchase.
-      state = (one.state === 'returned' || one.state === 'released') && with_ > 0n ? 'collected' : one.state,
+      state =
+        one.state === 'released' && one.held !== '0'
+          ? 'approved'
+          : (one.state === 'returned' || one.state === 'released') && with_ > 0n
+            ? 'collected'
+            : one.state,
       cameBack = one.returned === '0' ? null : fromMinor(one.returned);
     return {
       id: one.purchase,
       shop: shop ?? 'A shop without a name',
       at: Number(first.at),
       state,
-      amount: fromMinor(COUNTS.has(state) && with_ > 0n ? with_.toString() : one.minor),
+      amount: fromMinor(COUNTS.has(state) && (with_ > 0n || state === 'review') ? with_.toString() : one.minor),
       cameBack,
       paidThenReturned: state === 'returned' && cameBack !== null && one.charged === one.returned,
       says:
-        cameBack && state === 'collected'
-          ? `${cash(cameBack)} went back to Spending. The rest is with the shop.`
-          : state !== one.state && one.state === 'released'
-            ? 'The shop took less than was set aside. The rest is free again.'
-            : one.description,
+        one.kind === 'released' && one.held !== '0'
+          ? cash(fromMinor(one.held)) + ' is still set aside for the shop.'
+          : cameBack && state === 'collected'
+            ? `${cash(cameBack)} went back to Spending. The rest is with the shop.`
+            : state !== one.state && one.state === 'released'
+              ? 'The shop took less than was set aside. The rest is free again.'
+              : one.description,
       repair: one.repair,
       until: until > Date.now() && state === 'collected' ? until : null,
     };
