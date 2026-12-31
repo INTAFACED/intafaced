@@ -20,7 +20,7 @@ it('requires a separate yes and keeps the same request after an unknown reply', 
   const editPayday = vi.fn(async () => false);
   const draw = async (weekly: boolean, mode: 'practice' | 'test') => {
     const plan: PaydayPlan = { weekly, rule: null, bills: [rent], moves: [] };
-    const plug = { mode, payPlan: still({ is: 'known', value: plan, at: Date.now() }), editPayday } as Plug;
+    const plug: Partial<Plug> = { mode, payPlan: still({ is: 'known', value: plan, at: Date.now() }), editPayday };
     await act(async () =>
       root.render(
         <HouseIs.Provider value={{ plug } as House}>
@@ -37,6 +37,7 @@ it('requires a separate yes and keeps the same request after an unknown reply', 
     expect(el.textContent).toBe('');
     await draw(true, 'practice');
     expect(el.textContent).toContain('Reserved in Spending');
+    expect(el.textContent).not.toContain('Set my Friday');
     await click('Cancel bill');
     expect(editPayday).not.toHaveBeenCalled();
     await click('Confirm');

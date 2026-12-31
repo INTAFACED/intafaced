@@ -33,6 +33,7 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
   const saving = useRef(false);
   const pending = plan.moves.find((m) => m.status === 'prepared' && m.source === 'rule');
   const { rule } = plan;
+  const spend = paydayLimit(plug);
   const ok = isDec(cap) && cmp(cap, '0') > 0 && (basis === 'fixed' || cmp(cap, '100') <= 0);
   const canReserve =
     name.trim() !== '' &&
@@ -65,67 +66,71 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
   };
   return (
     <section className="pd-plan" aria-label="Weekly payday">
-      <h3>My payday</h3>
-      {rule && rule.earnings !== 'legacy' ? (
-        <p>
-          {rule.earnings === 'paused' ? (
-            'Payday paused.'
-          ) : (
-            <>
-              Every {rule.weekday},{' '}
-              {rule.earnings === 'share' ? (
-                <>{rule.cap}% of new wins</>
+      {spend && plug.money ? (
+        <>
+          <h3>My payday</h3>
+          {rule && rule.earnings !== 'legacy' ? (
+            <p>
+              {rule.earnings === 'paused' ? (
+                'Payday paused.'
               ) : (
                 <>
-                  up to <Money n={rule.cap} />
+                  Every {rule.weekday},{' '}
+                  {rule.earnings === 'share' ? (
+                    <>{rule.cap}% of new wins</>
+                  ) : (
+                    <>
+                      up to <Money n={rule.cap} />
+                    </>
+                  )}
+                  . Next check {rule.nextRunAt.slice(0, 10)} UTC.
                 </>
-              )}
-              . Next check {rule.nextRunAt.slice(0, 10)} UTC.
-            </>
-          )}{' '}
-          {rule.rewardedHigh !== undefined ? (
-            <>
-              Last high <Money n={rule.rewardedHigh} />.
-            </>
+              )}{' '}
+              {rule.rewardedHigh !== undefined ? (
+                <>
+                  Last high <Money n={rule.rewardedHigh} />.
+                </>
+              ) : null}
+            </p>
           ) : null}
-        </p>
+          {pending && (rule?.earnings === 'fixed' || rule?.earnings === 'share') ? (
+            <Ready spend={spend} key={pending.moveKey} moveKey={pending.moveKey} amount={pending.amount} />
+          ) : null}
+          <p>
+            Only net wins above the last high count. A loss has to be earned back first. You review each move to Spending, including the
+            fee.
+          </p>
+          <div className="pd-grid">
+            <label>
+              Every Friday
+              <select disabled={!!ask} value={basis} onChange={(e) => choose(e.target.value === 'share' ? 'share' : 'fixed')}>
+                <option value="share">Share of wins</option>
+                <option value="fixed">Fixed amount</option>
+              </select>
+            </label>
+            <label>
+              {basis === 'fixed' ? 'Dollars to receive' : 'Percent of new wins'}
+              <input disabled={!!ask} value={cap} inputMode="decimal" onChange={(e) => type(e.target.value)} />
+            </label>
+            <button type="button" disabled={!!ask || !ok} onClick={() => start({ kind: 'rule', weekday: 'friday', earnings: basis, cap })}>
+              Set my Friday
+            </button>
+            {rule && rule.earnings !== 'paused' && rule.earnings !== 'legacy' ? (
+              <button
+                type="button"
+                disabled={!!ask}
+                onClick={() => start({ kind: 'rule', weekday: 'friday', earnings: 'paused', cap: rule.cap })}
+              >
+                Pause payday
+              </button>
+            ) : null}
+          </div>
+        </>
       ) : null}
-      {pending && (rule?.earnings === 'fixed' || rule?.earnings === 'share') ? (
-        <Collect key={pending.moveKey} moveKey={pending.moveKey} amount={pending.amount} />
-      ) : null}
-      <p>
-        Only net wins above the last high count. A loss has to be earned back first. You review each move to Spending, including the $1 test
-        fee.
-      </p>
-      <div className="pd-grid">
-        <label>
-          Every Friday
-          <select disabled={!!ask} value={basis} onChange={(e) => choose(e.target.value === 'share' ? 'share' : 'fixed')}>
-            <option value="share">Share of wins</option>
-            <option value="fixed">Fixed amount</option>
-          </select>
-        </label>
-        <label>
-          {basis === 'fixed' ? 'Dollars to receive' : 'Percent of new wins'}
-          <input disabled={!!ask} value={cap} inputMode="decimal" onChange={(e) => type(e.target.value)} />
-        </label>
-        <button type="button" disabled={!!ask || !ok} onClick={() => start({ kind: 'rule', weekday: 'friday', earnings: basis, cap })}>
-          Set my Friday
-        </button>
-        {rule && rule.earnings !== 'paused' && rule.earnings !== 'legacy' ? (
-          <button
-            type="button"
-            disabled={!!ask}
-            onClick={() => start({ kind: 'rule', weekday: 'friday', earnings: 'paused', cap: rule.cap })}
-          >
-            Pause payday
-          </button>
-        ) : null}
-      </div>
       <h3>Bills in Spending</h3>
       <p>
-        We set aside the full amount as soon as it’s available. Only the TEST biller can receive it, at midnight UTC on the due date or once
-        the bank is back.
+        We set aside the full amount as soon as it’s available. Only the simulated biller can receive it, at midnight UTC on the due date or
+        once the bank is back.
       </p>
       {plan.bills?.map((b) => (
         <div className="pd-line" key={b.id}>
@@ -190,7 +195,7 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
             ) : (
               <>
                 {ask.action === 'cancel' ? 'Cancel' : 'Reserve and pay'} {ask.name} · <Money n={ask.amount} /> · {ask.dueAt.slice(0, 10)}{' '}
-                UTC{ask.action === 'reserve' ? ' to the TEST biller' : ''}?
+                UTC{ask.action === 'reserve' ? ' to the simulated biller' : ''}?
               </>
             )}
           </p>
@@ -210,7 +215,7 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
 }
 
 export function billWords(b: DueBill): string {
-  if (b.stage === 'paid' && b.receipt) return 'Paid to TEST biller · ' + b.receipt;
+  if (b.stage === 'paid' && b.receipt) return 'Paid to simulated biller · ' + b.receipt;
   if (b.stage === 'reserved') return 'Reserved in Spending';
   if (b.stage === 'waiting') return 'Waiting for the full amount';
   if (b.stage === 'cancelled') return 'Cancelled';
@@ -218,12 +223,6 @@ export function billWords(b: DueBill): string {
   return 'Checking with the bank';
 }
 
-function Collect({ moveKey, amount }: { moveKey: string; amount: string }): JSX.Element {
-  const plug = usePlug();
-  const spend = paydayLimit(plug);
-  if (!spend || !plug.money) return <p>Open Money to check how much can leave trading.</p>;
-  return <Ready moveKey={moveKey} amount={amount} spend={spend} />;
-}
 function Ready({
   moveKey,
   amount,
