@@ -1,5 +1,6 @@
-const p = t.page;
-await p.getByRole('tab',{name:'People'}).click(); await p.waitForTimeout(2000);
-await t.snap('people-after');
-print(await kit.pressable(p).then(s=>s.match(/tab "Withdraw".*?Pay yourself/s)?.[0] ?? s.slice(-1500)));
-print('amount=', await p.getByRole('textbox',{name:/They get/}).first().inputValue().catch(e=>'none'));
+const p = P.page;
+await p.bringToFront();
+await p.getByRole('button',{name:'Review',exact:true}).click(); await p.waitForTimeout(3000);
+await P.snap('pay-review');
+print(await p.locator('.sh').last().innerText());
+print(await kit.pressable(p));
