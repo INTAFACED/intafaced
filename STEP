@@ -1,11 +1,8 @@
 const s = globalThis.__third, p = s.page;
-const f = p.getByRole('button',{name:'Hold to freeze with my passkey'}); const q = await f.boundingBox();
-await p.mouse.move(q.x+q.width/2, q.y+q.height/2); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); await p.waitForTimeout(8000);
-await s.snap('frozen');
-print((await p.locator('body').innerText()).match(/[^\n]*(frozen)[^\n]*/gi));
-const at = new Date(Date.now() + 7*86400000 + 3600000).toISOString(); await kit.clock(at); print('clock', new Date().toISOString());
-await new Promise(r=>setTimeout(r,30000));
-await p.getByRole('button',{name:'Sign in again'}).click().catch(()=>{}); await p.waitForTimeout(3000);
-await kit.signIn(s, s.who).catch(e=>print(kit.why(e).slice(0,300))); await p.waitForTimeout(5000);
-await s.snap('signed-in');
-print(await kit.pressable(p).then(x=>x.slice(0,900)));
+await p.getByRole('button',{name:'Go on'}).click(); await p.waitForTimeout(4000);
+await s.snap('home-frozen');
+await p.getByRole('button',{name:/Frozen/}).first().click(); await p.waitForTimeout(3500);
+await p.getByRole('button',{name:'Open it again',exact:true}).first().click(); await p.waitForTimeout(3000);
+await p.getByRole('button',{name:'Open it again',exact:true}).first().click().catch(()=>{}); 
+const list = await kit.pressable(p); print(list.match(/button "[^"]*(Open|Hold|passkey)[^"]*"/gi));
+await s.snap('open-it');
