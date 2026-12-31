@@ -28,6 +28,7 @@ import { Sign } from '../columns/kit.tsx';
 import { useOnLayout } from '../columns/kept.ts';
 import { later, type Way } from '../columns/later.tsx';
 import { coinOf, known, nowherePage, pageAt, type Page } from '../columns/trail.ts';
+import { useSaid } from '../said.ts';
 import { useExample, useFirstLine } from '../first/entry.ts';
 import { labLeads } from '../../base/lab-of.ts';
 import { toOwnTrades } from '../replay/own-trades.ts';
@@ -195,6 +196,7 @@ export function Palette({
     pick(null);
     field.current?.blur();
   };
+  useSaid(s.open ? s.hint : null, shut);
   const came = useRef(again);
   useOnLayout([again], () => {
     // Once for each time they come back, and not when the page is only shown again.
