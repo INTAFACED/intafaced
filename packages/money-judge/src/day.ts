@@ -72,12 +72,14 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const heads: number[] = [];
   const parts: Part[] = [];
   const asksOf = ({ kind: { asks = [] } }: (typeof options.parts)[number]): number => asks.length;
+  // Each knows from the beginning which of the others are there.
+  for (const { kind: part } of options.parts) services.set(part.service, `http://127.0.0.1:${await freePort()}`);
   for (const { kind: part, folder: home, database } of [...options.parts].sort((a, b) => asksOf(a) - asksOf(b))) {
     const own: Station[] = [];
     for (let left = dice.chance(0.3) ? 2 : 1; left > 0; left--) {
       const i = stations.length;
-      const url = `http://127.0.0.1:${await freePort()}`;
-      if (own.length === 0) services.set(part.service, url);
+      const first = own.length === 0 ? services.get(part.service) : undefined;
+      const url = first ?? `http://127.0.0.1:${await freePort()}`;
       const provider = new Provider(world, { ...MIXES[kind], seed: `${seed} ${i}` });
       const station = new Station({
         name: `${part.service} ${own.length + 1}`,
@@ -229,7 +231,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
     book.look();
     // They had the money by then, and nobody stopped it. `late`: its time was over before that.
     for (const deal of book.deals)
-      if (deal.yes && !deal.stopping && !late.has(deal))
+      if (deal.yes && !deal.stopping && !late.has(deal) && !parts.some((part) => part.mayStay?.(deal)))
         book.must('8 settles', book.moved(deal).length > 0, () => `${deal.name} was taken and never left`);
     await everyPart((part) => part.last());
   } catch (err) {
@@ -263,6 +265,8 @@ async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; 
   let left: string[] = [];
   for (let end = Date.now() + 15_000; Date.now() < end;) {
     await world.blocks(16);
+    await rounds();
+    // One that goes by the earlier of two looks, so that a node can't run ahead, needs another two to see the new time.
     await rounds();
     left = (await Promise.all(parts.map((part) => part.unsettled()))).flat();
     if (left.some((what) => !what.includes(' is planned'))) {
