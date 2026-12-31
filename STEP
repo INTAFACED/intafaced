@@ -1,1 +1,24 @@
-const phone=await open('phone');await phone.go('/uc/account');await phone.page.getByRole('button',{name:/Who may act for you/}).first().click();await phone.page.getByPlaceholder('From the access tool').waitFor({timeout:6000});await phone.snap('phone-pairing');print((await phone.page.locator('[aria-label="Your AI"]').innerText()).slice(-260))
+// The page with protected money switched off, as our service says it then, and with a network that gives no answer. Then as it is here: open.
+const at = '/uc/account?kept=protect';
+for (const size of ['laptop', 'phone']) {
+  const s = await open(size);
+  for (const [name, places, words] of [
+    ['off', [], /isn’t switched on here yet/],
+    ['no-answer', [{ state: 'unread', chainId: 84532 }], /gives no answer right now/],
+    ['open', null, /Make my main key|Open your everyday wallet here first|can’t send yet|Go on with your phone/],
+  ]) {
+    await s.page.unroute(/protectedAccount\.where/).catch(() => undefined);
+    if (places)
+      await s.page.route(/protectedAccount\.where/, async (route) => {
+        const got = await route.fetch(), body = await got.json(),
+          names = decodeURIComponent(new URL(route.request().url()).pathname.split('/trpc/')[1]).split(','),
+          put = { result: { data: { places } } };
+        await route.fulfill({ response: got, json: Array.isArray(body) ? body.map((one, i) => (names[i] === 'protectedAccount.where' ? put : one)) : put });
+      });
+    await s.go(at);
+    const found = await s.page.getByText(words).filter({ visible: true }).first().waitFor({ timeout: 25000 }).then(() => true, () => false);
+    const text = await s.page.locator('body').innerText();
+    print(size, name, found ? 'FOUND' : 'MISSING', text.match(/[^\n]*(switched on here yet|gives no answer|Make my main key|everyday wallet|Go on with your phone|can’t be read|can’t be done here)[^\n]*/)?.[0] ?? text.slice(-300));
+    print(await s.snap(`${name}-${size}`));
+  }
+}
