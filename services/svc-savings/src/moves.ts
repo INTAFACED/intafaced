@@ -62,13 +62,6 @@ export async function promise(app: App, move: MoveRow): Promise<boolean> {
   }
   return false;
 }
-/** Nothing of it was ever sent, and nothing will be: whoever keeps the promises needn't wait for its end. */
-export async function letGo(app: App, move: Pick<MoveRow, 'id' | 'way'>): Promise<void> {
-  if (move.way === 'in')
-    await app.money
-      .letGo(keyOf(move.id))
-      .catch((err: unknown) => app.log.warn({ err }, 'a promise that isn’t needed is kept until its end'));
-}
 /** At our start: nobody gets a yes for a dollar before what we had promised is known there too. */
 export async function carry(app: App): Promise<void> {
   if (app.carried) return;
