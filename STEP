@@ -1,9 +1,10 @@
-const p = await home('phone');
+t = await home('phone');
 await t.go('/money');
-await page.waitForTimeout(9000);
-print(await page.locator('.ph-spend').innerText().catch(e=>String(e).slice(0,200)));
+const P = t.page ?? page;
+const lead = P.locator('.ph-spend');
+for (let i=0;i<20;i++){ const x=await lead.innerText().catch(()=>''); if(x && !/Reading/.test(x)) { print(i+' s'); break;} await P.waitForTimeout(1000); }
+print(await lead.innerText().catch(e=>String(e).slice(0,200)));
 await t.snap('phone-read');
-await page.getByRole('button',{name:'Bring it over'}).click({timeout:5000}).catch(e=>print(String(e).slice(0,200)));
-await page.waitForTimeout(2500);
+await P.getByRole('button',{name:'Bring it over'}).click({timeout:5000}).catch(e=>print(String(e).slice(0,200)));
+await P.waitForTimeout(2500);
 await t.snap('phone-bring');
-print((await page.locator('body').innerText()).slice(0,900));
