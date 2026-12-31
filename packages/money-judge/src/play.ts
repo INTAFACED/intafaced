@@ -1,12 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { startPostgres } from '@intafaced/feature-test-kit';
 import postgres from 'postgres';
 import { playDay, type Day } from './day.js';
-import { asPlayed } from './eased.js';
 import { PARTS } from './parts/index.js';
 
 /** Plays days and says which were wrong. `node dist/play.js --from 1 --days 20 --at-once 4`. */
@@ -44,7 +43,7 @@ const own = v.part.split(',').map((name, i) => {
   return {
     kind,
     home,
-    folder: asPlayed(kind, isOther && v.service !== undefined ? resolve(v.service) : home),
+    folder: isOther && v.service !== undefined ? resolve(v.service) : home,
     template: `template_${i}`,
   };
 });
@@ -102,8 +101,6 @@ try {
 } finally {
   await admin.end();
   await server.stop();
-  for (const { home, folder } of own)
-    if (folder !== home && folder !== resolve(v.service ?? '')) rmSync(folder, { recursive: true, force: true });
 }
 process.stdout.write(
   `${sum.days} days, ${wrong.length} wrong${wrong.length > 0 ? ` (${wrong.map((d) => d.seed).join(', ')})` : ''}: ${sum.deals} payments meant, ${sum.moved} moved, ` +

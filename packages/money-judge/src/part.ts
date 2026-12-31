@@ -37,6 +37,8 @@ export interface Part {
   looks(): Promise<void>;
   /** What is still under way. Something planned for a day that hasn't come doesn't count, and says so. */
   unsettled(): Promise<string[]>;
+  /** Nothing goes wrong any more and everybody has the money: they do what somebody would who wants what they bought. */
+  catchesUp?(): Promise<void>;
   /** Whether something that was taken may rightly stay in the wallet although nobody stopped it: a month after one that was missed. */
   mayStay?(deal: Deal): boolean;
   /** One of its services hands this to the network at this moment. */
@@ -49,8 +51,11 @@ export interface PartKind {
   readonly service: string;
   /** Services that it asks, if they are part of the day. They begin before it. */
   readonly asks?: readonly string[];
-  /** What its own code refuses, and rightly, because it can't be so outside of a story. Each fits one place of its `dist`, and is played this way. */
-  readonly eased?: readonly { readonly file: string; readonly from: string; readonly by: string }[];
+  /**
+   * It refuses a network that is ahead of the clock on the wall. In a story months go by within seconds, so the network of its days begins so many seconds
+   * before today, and stays behind. The service itself is played as it is built.
+   */
+  readonly begins?: number;
   /** What this service is started with. `node`: where it finds the network. */
   settings(town: Town, node: string): Readonly<Record<string, string>>;
   open(town: Town, stations: readonly Station[]): Part;

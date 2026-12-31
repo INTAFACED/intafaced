@@ -1,10 +1,9 @@
 import { spawn } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { changes } from './eased.js';
 import { PARTS } from './parts/index.js';
 
 /** A mistake that somebody could make, as a change to a built service. The judge has to catch it before a green day of it says anything. */
@@ -562,7 +561,14 @@ for (const [i, plant] of plants.entries()) {
   for (const what of ['dist', 'package.json']) cpSync(join(service, what), join(copy, what), { recursive: true });
   if (plant.in === undefined) symlinkSync(join(service, 'node_modules'), join(copy, 'node_modules'));
   const path = join(plant.in === undefined ? copy : modulesWith(copy, plant.in), 'dist', plant.file);
-  changes(path, plant);
+  const text = readFileSync(path, 'utf8');
+  // Exactly one place, so that a plant that no longer fits is never taken for a good day.
+  if (text.split(plant.from).length !== 2)
+    throw new Error(`"${plant.name}" fits ${text.split(plant.from).length - 1} places of ${plant.file}`);
+  writeFileSync(
+    path,
+    text.replace(plant.from, () => plant.by),
+  );
   if (v.fits) {
     rmSync(copy, { recursive: true, force: true });
     continue;

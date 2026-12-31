@@ -34,7 +34,6 @@ export class People {
   /** How whoever knows about a freeze answers. `silent`: not at all. `broken`: nothing that helps. */
   freezes: 'fine' | 'silent' | 'broken' = 'fine';
   /** The network's own time. */
-  clock = (): number => Date.now() / 1000;
   /** Somebody has just frozen everything of theirs, or ended that. */
   readonly onFreeze: ((who: Human, is: boolean) => void)[] = [];
   /** When they froze it last, or ended that. */
@@ -122,7 +121,6 @@ export class People {
       const say = (status: number, body: unknown) =>
         void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
       const good = (data: unknown) => say(200, { result: { data } });
-      if (req.url === '/network-clock') return void res.writeHead(200).end(String(Math.floor(this.clock())));
       const [, about, whom] = /^\/internal\/(self-freeze|account-pause)\/([0-9a-f-]{36})$/.exec(req.url ?? '') ?? [];
       if (about !== undefined && whom !== undefined) return this.isFrozen(req, res, { id: whom, about });
       const [, asked] = /^\/internal\/wallet-owners\/(0x[0-9a-f]{40})$/.exec(req.url ?? '') ?? [];
