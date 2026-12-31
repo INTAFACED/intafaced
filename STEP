@@ -1,2 +1,2 @@
-console.log(page.url());
-console.log((await page.locator('body').innerText()).slice(0,1500));
+print(page.url());
+print((await page.locator('body').innerText()).slice(0,1500));
