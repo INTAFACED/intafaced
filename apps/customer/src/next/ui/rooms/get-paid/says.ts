@@ -1,7 +1,7 @@
 /** The words of the Get paid room, for whoever sells. */
 import { add, cmp, sub } from '../../../base/dec.ts';
 import type { Ahead, Came, Member, Morning, Offer, Purchase } from '../../../plug/rooms/get-paid.ts';
-import { dayOf, paymentSays, sum, when } from '../../../get-paid/words.ts';
+import { dayOf, isChecking, paymentSays, sum, when } from '../../../get-paid/words.ts';
 
 export const timeOf = (at: string): string => when(at);
 /** "about 2 minutes". A guess is never said to the second. */
@@ -74,7 +74,7 @@ export function stateOf(p: Purchase): string {
     case 'short':
       return 'This one isn’t paid';
     case 'paused':
-      return 'Paused. Nothing is charged';
+      return isChecking(p) ? 'Still being checked' : 'Paused. Nothing is charged';
     case 'ends':
       return `Stopped. In until ${until ?? 'now'}`;
     case 'over':

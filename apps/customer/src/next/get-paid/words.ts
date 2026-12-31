@@ -45,8 +45,13 @@ const WHY: Record<NonNullable<Payment['why']>, string> = {
   stray: 'Sent without buying here, so it bought nothing',
   funds: 'Waits for your money',
 };
+/** Signed for a later day, and nobody has agreed to it yet. */
+const isUnchecked = ({ state, why }: Pick<Payment, 'state' | 'why'>): boolean => state === 'planned' && why === 'paused';
+/** All of it still waits for a yes. Nothing is frozen, so it isn't called paused. */
+export const isChecking = ({ state, payments }: Pick<Purchase, 'state' | 'payments'>): boolean =>
+  state === 'paused' && payments.some(isUnchecked);
 export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why' | 'final'>): string {
-  if (state === 'planned' && why === 'paused') return 'Still being checked. Nothing leaves before that';
+  if (isUnchecked({ state, why })) return 'Still being checked. Nothing leaves before that';
   if (why !== null) return WHY[why];
   const say: Record<Payment['state'], string> = {
     to_sign: 'Not signed',
@@ -64,7 +69,7 @@ export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why'
 }
 /** What the next one does on its day. While nobody has agreed to it, it isn't said to go. */
 export function nextSays({ payments }: { readonly payments: readonly Pick<Payment, 'state' | 'why' | 'final'>[] }): string {
-  const waits = payments.find(({ state, why }) => state === 'planned' && why === 'paused');
+  const waits = payments.find(isUnchecked);
   return waits ? paymentSays(waits) : 'Goes by itself';
 }
 /** The wallet had enough when they signed, and hasn't any more: the same money was spent on something else first. */
@@ -112,6 +117,7 @@ export function standing(p: Purchase): string {
       return `This ${every ?? 'month'} isn’t paid yet.${out}`;
     }
     case 'paused': {
+      if (isChecking(p)) return 'You have signed, and it is still being checked. Nothing leaves your wallet before that.';
       const out = p.outAt === null ? '' : ` You stay in until ${when(p.outAt, every)}.`;
       return p.payments.some(({ why }) => why === 'door')
         ? 'The group’s chat doesn’t answer us right now, so nothing is charged. You stay in.'
