@@ -1,6 +1,2 @@
-const r = await one('test',{market:'BTC',interval:'1h',days:90,rule:'ema_cross',fast:5,slow:13,money:'500',order:'100',stopPercent:'2'});
-await new Promise(r=>setTimeout(r,5000));
-await page.getByRole('button',{name:'Test the first 63 days'}).click();
-await new Promise(r=>setTimeout(r,12000)); await t.draws(30);
-await t.snap('g-test1');
-return r.slice(0,200)+'\n'+(await page.locator('body').innerText()).slice(100,2500)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,900)
+await t.draws(30);
+return (await page.locator('body').innerText()).slice(280,2600)+'\n'+JSON.stringify(await kit.pressable(page)).slice(300,900)
