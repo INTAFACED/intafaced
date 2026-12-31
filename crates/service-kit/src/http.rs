@@ -101,7 +101,13 @@ impl Fetch for UreqFetch {
             .map_err(|_| FetchError {
                 message: FETCH_FAILED.to_owned(),
             })?;
+        // An adapter pinned to this computer must stay here even when
+        // this process inherited a proxy for other destinations.
+        let local = request.uri().host().is_some_and(loopback);
         let mut config = self.agent.configure_request(request);
+        if local {
+            config = config.proxy(None);
+        }
         config = match req.timeout_ms {
             Some(ms) => config.timeout_global(Some(Duration::from_millis(ms))),
             None => config
@@ -128,5 +134,58 @@ impl Fetch for UreqFetch {
             status,
             body: String::from_utf8_lossy(&bytes).into_owned(),
         })
+    }
+}
+
+fn loopback(host: &str) -> bool {
+    host.trim_end_matches('.').eq_ignore_ascii_case("localhost")
+        || host
+            .trim_matches(['[', ']'])
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.to_canonical().is_loopback())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "a test")]
+    use super::*;
+
+    #[test]
+    fn a_local_adapter_does_not_use_the_agents_proxy() {
+        assert!(loopback("[::1]"));
+        assert!(loopback("localhost"));
+        assert!(!loopback("localhost.example.org"));
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let address = server.server_addr().to_ip().unwrap();
+        let proxy = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let proxy_url = format!("http://{}", proxy.server_addr());
+        let fetch = UreqFetch {
+            agent: ureq::Agent::config_builder()
+                .proxy(Some(ureq::Proxy::new(&proxy_url).unwrap()))
+                .build()
+                .new_agent(),
+        };
+        let worker = std::thread::spawn(move || {
+            let request = server
+                .recv_timeout(Duration::from_secs(3))
+                .unwrap()
+                .unwrap();
+            request
+                .respond(tiny_http::Response::from_string("local"))
+                .unwrap();
+        });
+        let response = fetch
+            .fetch(&HttpRequest {
+                method: "GET".into(),
+                url: format!("http://{address}/health"),
+                headers: vec![],
+                body: None,
+                timeout_ms: Some(2000),
+                refuse_redirect: true,
+            })
+            .unwrap();
+        assert_eq!(response.body, "local");
+        worker.join().unwrap();
+        assert!(proxy.try_recv().unwrap().is_none());
     }
 }

@@ -1,4 +1,4 @@
-import { PUBLIC_ORIGIN as TEST_SITE } from '../../beta/beta-front.mjs';
+import { SITE as TEST_SITE } from '../walk-payment-site.mjs';
 import { edgeRooms } from '../../beta/beta-rooms-list.mjs';
 import { publicName } from '../public-words.mjs';
 import { loadProfile } from '../owner-settings.mjs';
@@ -69,7 +69,7 @@ function sharedDay({ moneyRooms }, { MONEY_URL } = edgeRooms()) {
   return MONEY_URL && moneyRooms ? { BANK_MONEY_URL: MONEY_URL, BANK_MONEY_SIGNING: moneyRooms } : {};
 }
 
-export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGIN, testChain, cardIssuer }) => ({
+export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGIN, testChain }) => ({
   name: 'bank',
   rust: true,
   env: () => ({
@@ -90,11 +90,11 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     BANK_SHARED_POT_PEOPLE_CAP: testValue('BANK_SHARED_POT_PEOPLE_CAP'),
     BANK_ACCOUNT_DETAILS_CURRENCIES: testValue('BANK_ACCOUNT_DETAILS_CURRENCIES'),
     BANK_CARD_ISSUER: 'card-sim',
+    ...(PUBLIC_ORIGIN === TEST_SITE && TEST_SITE === 'https://app.local-test.invalid' ? { BANK_WEEKLY_PAYDAY: 'on' } : {}),
     ...(PUBLIC_ORIGIN === TEST_SITE && secrets.moneyRooms
       ? { BANK_TEST_SALES_URL: 'http://127.0.0.1:4064', BANK_TEST_SALES_SIGNING: secrets.moneyRooms }
       : {}),
     ...sharedDay(secrets),
-    ...cardIssuer,
     ...addressBookCap(),
     ...offrampCooling(),
     BANK_DESTINATION_SANCTIONS: LOCAL_TEST_SANCTIONED_DESTINATION,
