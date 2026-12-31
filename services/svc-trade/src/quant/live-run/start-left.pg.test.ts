@@ -236,17 +236,16 @@ describe('a start that is taken back while something for it is being signed', ()
       await tx`
         UPDATE trade.quant_live_runs SET state = 'ended', end_reason = 'user_stop', permission = 'revoked', stopped_at = ${w.now()}
         WHERE user_id = ${w.userId} AND run_id = ${runId}`;
-      const done = work().then(
-        (value) => ({ value }),
-        (error: unknown) => ({ error }),
-      );
+      let isDone = false;
+      const done = work()
+        .then(
+          (value) => ({ value }),
+          (error: unknown) => ({ error }),
+        )
+        .finally(() => (isDone = true));
       const [{ pid } = { pid: 0 }] = await tx<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
-      for (;;) {
-        const [waits] = await db.sql`SELECT 1 FROM pg_stat_activity WHERE ${pid} = ANY(pg_blocking_pids(pid))`;
-        if (waits) break;
-        const isDone = await Promise.race([done.then(() => true), new Promise<false>((go) => setTimeout(() => go(false), 10))]);
-        if (isDone) break;
-      }
+      let waits = false;
+      while (!waits && !isDone) waits = (await db.sql`SELECT 1 FROM pg_stat_activity WHERE ${pid} = ANY(pg_blocking_pids(pid))`).length > 0;
       await tx`COMMIT`;
       return await done;
     } finally {
@@ -274,7 +273,7 @@ describe('a start that is taken back while something for it is being signed', ()
     const subAccount = await w.account('1');
     const blocks = [{ side: 'buy', symbol: 'BTC-PERP', qty: '0.001' }];
     const strategies = { version: async () => ({ name: 'TEST orders', approvalRequired: false, signalRules: null, blocks }) };
-    Object.assign((w.first.runs as unknown as { deps: object }).deps, { strategies });
+    Object.assign(w.first.runs['deps'], { strategies });
     const request = {
       runId: randomUUID(),
       strategyId: randomUUID(),
