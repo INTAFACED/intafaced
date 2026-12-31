@@ -2,7 +2,7 @@
 import { execSync, spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { PLANTS } from './plants.mjs';
-const { MACHINE, MACHINES, RUNNER_TEMP, GITHUB_WORKSPACE: root } = process.env,
+const { MACHINE, RUNNER_TEMP, GITHUB_WORKSPACE: root } = process.env,
   MOST = 1600,
   EACH = 25,
   WORKERS = 4;
