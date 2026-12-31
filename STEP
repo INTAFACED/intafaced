@@ -1,6 +1,1 @@
-const body = async () => await page.evaluate(() => document.body.innerText);
-const press = async (name) => { const b = page.getByRole('button',{name}).filter({visible:true}).last(); if (!await b.count()) return false; if (/Hold/.test(await b.innerText())) { await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); } else await b.click(); await page.waitForTimeout(5000); return true; };
-const tail = async (n=8) => print((await page.locator('button:visible').evaluateAll(es => es.map(e => (e.innerText||'').trim().replace(/\s+/g,' ')).filter(Boolean))).slice(-n).join(' | '));
-const near = async (mark, a=200, b=900) => { const x = await body(); const i = x.lastIndexOf(mark); print(i < 0 ? '(not there: '+mark+')' : x.slice(Math.max(0,i-a), i+b)); };
-await page.locator('textarea:visible').first().fill('Buy HYPE on the 4 hour chart when the 20 EMA crosses above the 50 EMA, sell when it crosses back below, stop at 5%');
-await press(/^Read it back to me/); await page.waitForTimeout(8000); await tail(8); await near('Test an idea', 0, 1500);
+const x = await page.evaluate(() => document.body.innerText); const i = x.indexOf("Test an idea"); print(x.slice(i, i+2800));
