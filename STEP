@@ -1,3 +1,1 @@
-const q2=ph.page; await q2.goto('/my/savings'); await kit.wait(4000); await ph.snap('p3-savings'); 
-print('SUM', await sav(), (await t.go('/money'), await kit.wait(3000), (await body()).match(/Everything you have.{0,400}/)?.[0]));
-for (const x of ['freeze everything','freeze my account']) { await t.ask(x); await kit.wait(1500); print(x,'=>',(await body()).slice(0,260)); await page.keyboard.press('Escape'); }
+await (await import(process.cwd() + '/apps/customer/speed/record.walk.mjs')).make({ t, page, home, kit, print });
