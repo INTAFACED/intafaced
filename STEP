@@ -1,0 +1,13 @@
+await page.getByText('Desk', { exact: true }).last().click();
+await page.waitForSelector('.depth .level', { timeout: 60000 });
+await page.waitForTimeout(3000);
+await page.getByText('Trades', { exact: true }).first().click();
+await page.waitForTimeout(1500);
+await page.getByLabel('Smallest trade shown').selectOption('5000');
+const rows = () => page.evaluate(() => [...document.querySelectorAll('.prints .printsList .level')].map((r) => r.innerText.replace(/\s+/g, ' ')));
+const a = await rows();
+await page.waitForTimeout(45000);
+const b = await rows();
+print(a.length, a.slice(0, 4), b.length, b.slice(0, 14));
+print('smallest', Math.min(...b.map((r) => { const [, p, s] = r.replace(/,/g, '').split(' '); return p * s; })));
+await t.snap('tape-real');
