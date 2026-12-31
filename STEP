@@ -1,22 +1,14 @@
-const { A, B, who } = kit.here;
-const see = (p) => p.evaluate(() => {
-  const get = (n) => { const k = Object.keys(localStorage).find((x) => x.endsWith('.' + n)); return k ? JSON.parse(localStorage.getItem(k)) : null; };
-  const d = get('desk:boxes');
-  return { on: d?.on, desks: (d?.all ?? []).map((s) => s.name ?? s.id).slice(-3), charts: (d?.all ?? []).flatMap((s) => Object.entries(s.at).map(([w, x]) => [s.id.slice(0, 4), w, x.boxes.chart1?.chosen?.step, (x.boxes.chart1?.chosen?.studies ?? []).map((u) => u.id)])), command: get('command')?.words, sounds: get('desk:order-preferences') };
-});
-// Both computers lie open. One turns the chart, the other goes back to its window.
-await B.page.getByRole('button', { name: '1D', exact: true }).first().click();
-await B.page.waitForTimeout(3500);
+const { A, B } = kit.here;
+const lit = async (p) => (await p.locator('button.on').allInnerTexts()).filter((x) => /^\d+[mhD]$/.test(x)).join(',');
+const kept = (p) => p.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.endsWith('.desk:boxes')); return JSON.parse(localStorage.getItem(k)).all.find((s) => s.id === 'open').at.laptop.boxes.chart1.chosen.step; });
+await A.page.waitForTimeout(7000);
 await A.page.evaluate(() => window.dispatchEvent(new Event('focus')));
-await A.page.waitForTimeout(3000);
-print('A after B turned to 1D', await see(A.page));
-print('on A the lit time:', await A.page.locator('button.on', { hasText: /^1D$/ }).count());
+await A.page.waitForTimeout(2500);
+print('A comes back:', await lit(A.page), 'kept', await kept(A.page));
 await A.snap('a-live');
-const P = await kit.openTester({ size: 'phone' });
-await kit.comeIn(P, who);
-await P.page.goto('https://app.local-test.invalid/home');
-await P.page.waitForTimeout(5000);
-print('phone', await see(P.page));
-await A.page.evaluate(() => 0);
-const t0 = await A.page.evaluate(() => performance.getEntriesByType('resource').filter((r) => /preferences\.(get|set)/.test(r.name)).map((r) => [Math.round(r.startTime), Math.round(r.duration), decodeURIComponent(r.name).split('namespace')[1]?.slice(3, 25) ?? 'set']));
-print('calls', t0);
+await B.page.getByRole('button', { name: '1h', exact: true }).first().click();
+await B.page.waitForTimeout(65000);
+print('A left alone for a minute, kept:', await kept(A.page), 'shown:', await lit(A.page));
+await A.page.getByRole('button', { name: 'Chart focus', exact: true }).click();
+await A.page.waitForTimeout(3000);
+print('A after its own press:', await kept(A.page), 'B:', await kept(B.page));
