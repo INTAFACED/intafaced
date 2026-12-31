@@ -240,6 +240,18 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
     },
   ],
   [
+    'whoever pays people or shops can’t let go of what was signed',
+    async (world) => {
+      const [door, mine] = [world.door('people-pay'), world.wallet()];
+      await world.give(mine, '10');
+      const one = terms(world, '6');
+      await yes(door, from(mine, one));
+      await assert.rejects(door.letGo({ userId: NINA, wallet: mine, key: one.key }));
+      assert.equal((await read(door, mine, one))?.state, 'taken');
+      assert.equal(await freeOf(door, mine), '4');
+    },
+  ],
+  [
     'asked again after the answer got lost, each one says what became of it, and what still stands gets no no',
     async (world) => {
       const [door, mine] = [world.door('people-pay'), world.wallet()];

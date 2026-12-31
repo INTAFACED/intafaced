@@ -2277,6 +2277,29 @@ describe('whose money it is', () => {
     expect(alone.value).toMatchObject([{ in: '1000', out: '-300', end: '700' }]);
     expect([...w.readings.keys()].some((key) => key.startsWith('next-money-spending-past:'))).toBe(false);
   });
+  // Catches: "You have now $9,719.81" beside "Everything you have $9,718.81": a first dollar in Spending that came from outside counted twice.
+  it.each(['1', '0.4', '300'])('ends a month on everything they have with %s in Spending that somebody else paid in', async (balance) => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const heldAt = { label: 'Partner', asOf: new Date().toISOString() };
+    w.answers.set('next-money-spaces:ann', ok([{ assetId: 'USDC', balance, heldAt }]));
+    w.answers.set('next-money-partner-holds:ann', ok({ held: false }));
+    w.answers.set('next-money-own-moves:ann', ok([]));
+    w.answers.set('next-money-pay-yourself:ann', ok({ payIn: { unset: 'not_set' }, partnerFee: null, credits: [] }));
+    w.answers.set('next-money-spent:ann', ok({ rows: [], more: false }));
+    const { statements } = (await load('./rooms')).moneyWith();
+    expect(statements.read().is).toBe('loading');
+    const [asked] = [...w.readings.keys()].filter((key) => key.startsWith('next-money-spending-past:'));
+    const moments = asked!.split(':')[1]!.split(' ').map(Number);
+    const came = (at: number) => (at === Math.min(...moments) ? '0' : balance);
+    const said = moments.map((at) => ({ at: new Date(at).toISOString(), assets: [{ assetId: 'USDC', came: came(at), left: '0' }] }));
+    w.readings.get(asked!)!.set(ok({ held: true, moments: said }));
+    const now = statements.read();
+    if (!('value' in now)) throw new Error(now.is);
+    expect(Number(now.value[0]!.end)).toBe(1020.5 + Number(balance));
+    expect(Number(now.value.at(-1)!.start)).toBe(0);
+    expect(now.value.map((one) => Number(one.in)).reduce((x, y) => x + y)).toBe(1000 + Number(balance));
+  });
   // Catches: "Nothing has happened yet" for somebody who paid their rent and a coffee, and another list on their second device.
   it('tells every payment from Spending once, the same wherever they open it, and says so where that list can’t be read', async () => {
     account('0xann', 'ann', '1020.5');

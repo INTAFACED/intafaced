@@ -28,6 +28,32 @@ const asksAgain = (times: number) => {
 };
 
 describe('several nodes behind one address', () => {
+  it('a paid week and its next signed week wait for matching block times', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { every: 'week' });
+    const sam = await w.stranger(150);
+    const id = await w.buy(sam, offer.code);
+    await w.join(sam, id);
+    await w.until('the paid week', sam, id, (p) => p.state === 'on');
+    const before = w.app.head?.time ?? 0n;
+    for (const times of [1, 8]) {
+      nodes.early = times;
+      try {
+        await asksAgain(times * 2 + 4);
+        expect(nodes.early).toBe(0);
+        expect(w.app.head?.time).toBeLessThan(before + 86_400n);
+        const purchase = await w.read(sam, id);
+        expect(purchase.seat?.state).toBe('in');
+        expect(purchase.payments[1]?.state).toBe('planned');
+      } finally {
+        nodes.early = 0;
+      }
+    }
+    await w.wait(7n * 86_400n + 60n);
+    await w.until('the following week', sam, id, (p) => p.payments[1]?.state === 'arrived');
+    expect(await w.balance(maya)).toBe(usd(100));
+  });
+
   it('a payment that is gone from the chain is never certain, however long one of them still shows it', async () => {
     const maya = await w.person('maya');
     const offer = await w.offer(maya);
