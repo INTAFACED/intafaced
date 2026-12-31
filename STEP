@@ -32,3 +32,14 @@ while (Date.now() < end && (G.mine.length < TAKE || G.done.size < G.mine.length)
   await wait(4000);
 }
 print(`done ${G.done.size} of ${TAKE}`, G.mine.filter((o) => !G.done.has(o.id)).map((o) => `${o.group} ${o.seen}`).join(' | ').slice(0, 400));
+if (!G.pic && G.done.size) { G.pic = 1; try {
+  const lap = await home('laptop'), ph = await home('phone');
+  for (const [name, p] of [['laptop', lap], ['phone', ph]]) {
+    await p.page.goto(new URL('/follow', page.url()).href); await p.page.waitForSelector('main.fo'); await wait(5000);
+    for (const one of G.mine.filter((o) => G.done.has(o.id)).slice(0, 3)) {
+      const row = p.page.locator('button', { hasText: one.who.slice(-4) }).first(); if (!(await row.count())) { print('no row', one.group); continue; }
+      await row.click(); await wait(2500);
+      print(name, one.group, (await p.page.locator('.fo-answer').first().innerText()).replace(/0x[0-9a-f…]+/gi, '0x…').slice(0, 700)); await p.snap(`price-${one.group}-${name}`);
+    }
+  }
+} catch (x) { print('PIC', String(x).slice(0, 300)); } }
