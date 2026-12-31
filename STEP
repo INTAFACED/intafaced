@@ -1,6 +1,8 @@
-await page.getByRole('textbox',{name:'24h, percent'}).fill('15');
-await page.getByRole('textbox',{name:'Name of this scan'}).fill('Movers');
-await page.getByRole('button',{name:'Save',exact:true}).click();
-await page.waitForTimeout(2000);
-await t.snap('scan-saved');
-return await page.locator('body').innerText().then(s=>s.slice(s.indexOf('Scanner'), s.indexOf('Scanner')+400));
+await page.mouse.click(767,660);
+await page.waitForTimeout(1500);
+const b = page.getByRole('button',{name:'Tell me when a market newly matches Movers'});
+const before = [await b.getAttribute('aria-pressed'), await b.getAttribute('title')];
+await b.click();
+await page.waitForTimeout(3000);
+await t.snap('scan-bell');
+return { before, after: [await b.getAttribute('aria-pressed'), await b.getAttribute('title')] };
