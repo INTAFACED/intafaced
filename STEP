@@ -1,10 +1,4 @@
-const P = (await open('phone')).page;
-await P.getByRole('button',{name:'I want another one'}).click(); await P.waitForTimeout(1500);
-const k = P.getByRole('button',{name:'I know that is too little to go by'}); if ((await k.getAttribute('aria-pressed'))!=='true') await k.click();
-await P.waitForTimeout(1000);
-const go = P.getByRole('button',{name:'Start another one'});
-print('vals', await P.getByRole('textbox').evaluateAll(els=>els.map(e=>e.value)), 'enabled', await go.isEnabled());
-await go.click(); await P.waitForTimeout(900);
-await P.reload(); await P.waitForTimeout(7000);
-let b = await P.locator('body').innerText(); print(b.slice(0,1500));
-await (await open('phone')).snap('after-reload');
+await page.getByRole('button',{name:'Stop it'}).click(); await page.waitForTimeout(2500);
+print(await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')+(e.disabled?' (off)':'')).filter(x=>x.length<60)));
+let b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Back'), b.indexOf('Back')+900));
+await t.snap('stop-asked');
