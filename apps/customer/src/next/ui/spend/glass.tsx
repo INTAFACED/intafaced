@@ -1,0 +1,37 @@
+/** "You can spend", the first figure of Money on the laptop. */
+import type { JSX } from 'react';
+import { useOpen } from '../columns/kit.tsx';
+import type { Said } from './said.ts';
+import './spend.css';
+
+export function GlassSpend({ said: { label, figure, parts, trading } }: { said: Said }): JSX.Element {
+  const open = useOpen(),
+    [whole, cents] = figure.split('.');
+  return (
+    <div className="m-spend">
+      <h2>{label}</h2>
+      <strong>
+        {whole}
+        {cents ? <i>{`.${cents}`}</i> : null}
+      </strong>
+      <p>{parts.join(', ') || ' '}</p>
+      {trading ? (
+        <p className="from">
+          {trading.words}
+          {trading.bring ? (
+            <button type="button" onClick={() => open('', trading.bring)}>
+              Bring it over
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+      {trading?.free ? (
+        <p className="from">
+          <button type="button" onClick={() => open('', trading.free!.page)}>
+            {trading.free.words}
+          </button>
+        </p>
+      ) : null}
+    </div>
+  );
+}

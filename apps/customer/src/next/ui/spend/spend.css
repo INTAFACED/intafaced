@@ -1,0 +1,64 @@
+/* The one figure Money opens with. What everything comes to stands beside it, smaller. */
+.money .m-spend {
+  flex: 0 1 auto;
+  min-width: 250px;
+  max-width: 420px;
+  & .from {
+    color: var(--w3);
+  }
+  & button {
+    font: inherit;
+    font-weight: 560;
+    color: var(--w1);
+    text-align: start;
+    text-decoration: underline;
+    text-decoration-color: rgba(var(--t1), 0.3);
+    text-underline-offset: 3px;
+    &:hover {
+      text-decoration-color: currentColor;
+    }
+  }
+  & .from button:not(:only-child) {
+    margin-inline-start: 8px;
+  }
+}
+.money .m-total.spends .m-all {
+  min-width: 150px;
+  max-width: 230px;
+  & strong {
+    font-size: 21px;
+    line-height: 27px;
+    letter-spacing: -0.018em;
+  }
+}
+.ph .ph-spend .from {
+  display: grid;
+  justify-items: start;
+  padding: 6px 10px 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--w2);
+  & button {
+    min-height: 44px;
+    font-weight: 560;
+    color: var(--w1);
+    text-align: start;
+    text-decoration: underline;
+    text-decoration-color: rgba(var(--t1), 0.3);
+    text-underline-offset: 3px;
+  }
+}
+.ph .lead-in.second {
+  margin-top: 14px;
+  & h2 {
+    font-size: 12px;
+    line-height: 18px;
+    font-weight: 540;
+    color: var(--w3);
+  }
+  & strong {
+    font-size: 19px;
+    line-height: 25px;
+    letter-spacing: -0.015em;
+  }
+}

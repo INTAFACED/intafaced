@@ -18,6 +18,8 @@ export interface FromTrading {
   readonly most: Dec | null;
   /** What of it arrives. */
   readonly arrives: Dec | null;
+  /** Where it arrives. */
+  readonly to: 'spending' | 'wallet' | null;
   /** What holds back the rest. `free`: the exchange itself. `trades`: their way to their stops. `small`: less than one withdrawal takes. */
   readonly held: 'free' | 'trades' | 'missing' | 'small' | 'unread';
   /** Where a trade isn't ready, or something can't be read. */
@@ -26,9 +28,9 @@ export interface FromTrading {
   readonly next: { readonly market: MarketId; readonly stop: Dec; readonly first: boolean; readonly more: Dec } | null;
 }
 export interface SpendPart {
-  /** Unknown: nothing could be read. */
-  readonly now: Live<SpendNow>;
-  readonly trading: Live<FromTrading>;
+  /** Unknown: nothing could be read. Null, here and below: whoever looks has no account of their own here. */
+  readonly now: Live<SpendNow | null>;
+  readonly trading: Live<FromTrading | null>;
   /** Asked with the newest reading, right before that much leaves trading: the fee is inside it. */
   mayLeave(out: Dec): boolean;
 }

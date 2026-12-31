@@ -23,6 +23,8 @@ import { Costs, Lately, Months, Years } from './money-lately.tsx';
 import { CENT, Picture } from './money-picture.tsx';
 import { GlassFromWallet } from '../from-wallet/glass.tsx';
 import { usePay } from '../pay/here.ts';
+import { GlassSpend } from '../spend/glass.tsx';
+import { useSpend } from '../spend/said.ts';
 import { usePayItem } from '../pay/acts.ts';
 import { BetweenYou } from '../pay/between.tsx';
 import { GlassPaid, GlassSurePay } from '../pay/glass.tsx';
@@ -394,8 +396,10 @@ function Total(): JSX.Element {
       return n === undefined ? '' : `${tenthsText(n, x.amount, total)}, `;
     },
     [whole, cents] = (a?.everything ? cash(a.everything) : gap).split('.');
+  const spend = useSpend();
   return (
-    <Pane className="m-total" edge={20} label="Everything you have">
+    <Pane className={`m-total${spend ? ' spends' : ''}`} edge={20} label={spend ? 'You can spend' : 'Everything you have'}>
+      {spend ? <GlassSpend said={spend} /> : null}
       <div className="m-all">
         <h2>{had ?? (unread.length ? SOME : 'Everything you have')}</h2>
         <strong>

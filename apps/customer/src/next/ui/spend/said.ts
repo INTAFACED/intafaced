@@ -1,0 +1,87 @@
+/** "You can spend" in words, the same on the laptop and the phone. It adds nothing up: `plug/spend.ts` says each amount. */
+import { cmp } from '../../base/dec.ts';
+import { NOT_YET } from '../../base/known.ts';
+import { stopNoun } from '../../base/stop-words.ts';
+import { useLive } from '../../base/use-live.ts';
+import type { Known } from '../../plug.ts';
+import type { FromTrading, Pocket, SpendNow } from '../../plug/spend.ts';
+import { cash, useKnown, useMarket, usePlug, waitsAt } from '../columns/kit.tsx';
+import { hadWords } from '../columns/state.tsx';
+import { idOf, type Page } from '../columns/trail.ts';
+
+const LATE_MS = 60_000;
+const IN: Record<Pocket, readonly [there: string, name: string]> = {
+  spending: ['in Spending', 'Spending'],
+  savings: ['in savings', 'Your savings'],
+  wallet: ['in your wallet', 'Your wallet'],
+};
+export interface Said {
+  readonly label: string;
+  /** "$1,020.55", or what stands there until it is read. */
+  readonly figure: string;
+  /** Where it lies, or why it can't be said. */
+  readonly parts: readonly string[];
+  readonly trading: FromSaid | null;
+}
+export interface FromSaid {
+  readonly words: string;
+  /** Opens the move that brings it here. */
+  readonly bring: Page | null;
+  /** The one stop that would let more come, and its review. */
+  readonly free: { readonly words: string; readonly page: Page } | null;
+}
+function partsOf({ parts }: SpendNow): readonly string[] {
+  const there = parts.filter(({ amount }) => amount !== null && cmp(amount, '0') > 0),
+    unread = parts.flatMap(({ pocket, amount }) => (amount === null ? [`${IN[pocket][1]} can’t be read right now`] : []));
+  const only = there.length === 1 && !unread.length ? there[0]! : null;
+  if (only) return [`All of it ${IN[only.pocket][0]}`];
+  return [...there.map(({ pocket, amount }) => `${cash(amount)} ${IN[pocket][0]}`), ...unread];
+}
+const LABEL = 'You can spend';
+function nowSaid(now: Known<SpendNow | null>): Omit<Said, 'trading'> | null {
+  if (now.is === 'loading') return { label: LABEL, figure: '…', parts: [] };
+  if (now.is === 'unknown') return { label: LABEL, figure: '–', parts: [now.why] };
+  if (now.value === null) return null;
+  const late = now.is === 'old' && Date.now() - now.at >= LATE_MS;
+  return { label: late ? hadWords(now.at, 'You could spend') : LABEL, figure: cash(now.value.now), parts: partsOf(now.value) };
+}
+/** Null: whoever looks has no account of their own here, and the room stays as it is for them. */
+export function useSpend(): Said | null {
+  const plug = usePlug(),
+    now = nowSaid(useLive<SpendNow | null>(plug.spend?.now ?? NOT_YET)),
+    from = useKnown(plug.spend?.trading),
+    lies = useKnown(plug.money?.places)?.find((one) => one.where === 'trading'),
+    next = from?.next ?? null,
+    market = useMarket(next?.market),
+    side = useKnown(plug.positions)?.find((one) => one.market === next?.market)?.side;
+  if (!plug.spend || !now) return null;
+  // Whoever has nothing in trading hears nothing about it.
+  if (!from || !lies || cmp(lies.value, '0') <= 0) return { ...now, trading: null };
+  const stop =
+    next && market && side
+      ? `${next.first ? 'Set' : 'Move'} the ${idOf(plug, market.id)} ${stopNoun(side)} to ${waitsAt(market, next.stop)}`
+      : null;
+  return {
+    ...now,
+    trading: {
+      words: wordsOf(from),
+      bring:
+        from.to && from.most !== null && cmp(from.arrives ?? '0', '0') > 0
+          ? { k: 'shift', from: 'trading', to: from.to, amount: from.most }
+          : null,
+      free:
+        next && stop
+          ? {
+              words: `${stop}: ${cash(next.more)} more`,
+              page: { k: 'sure', draft: { do: 'protect', market: next.market, stop: next.stop, target: 'keep' } },
+            }
+          : null,
+    },
+  };
+}
+function wordsOf({ arrives, held, words }: FromTrading): string {
+  if (arrives === null) return words ?? 'What trading could add can’t be read right now.';
+  if (cmp(arrives, '0') > 0) return `Trading can add ${cash(arrives)}, and every trade still reaches its stop`;
+  if (held === 'missing') return `Trading can add nothing yet. ${words ?? ''}`.trim();
+  return held === 'trades' ? 'Trading can add nothing: your trades need all of it' : 'Trading has nothing free to add';
+}

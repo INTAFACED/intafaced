@@ -109,4 +109,6 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   lines: null,
   stopSold: null,
   safeMoney: null,
+  // it says what of the places above can be paid with, and moves nothing
+  spend: null,
 };

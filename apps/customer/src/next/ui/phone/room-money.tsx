@@ -24,6 +24,8 @@ import { useCountedOn } from '../from-wallet/form.ts';
 import { PhoneFromWallet } from '../from-wallet/phone.tsx';
 import { usePay } from '../pay/here.ts';
 import { PhonePeople } from '../pay/phone.tsx';
+import { PhoneSpend } from '../spend/phone.tsx';
+import { useSpend } from '../spend/said.ts';
 import { came, saidOf } from './add.tsx';
 import { Line, Presses, Title, Tube, useLines } from './home.tsx';
 import { useOpens } from './opens.ts';
@@ -557,9 +559,12 @@ export function MoneyRoom(): JSX.Element {
         ).size,
     ),
   );
+  const spend = useSpend();
   return (
     <div className="money">
+      {spend ? <PhoneSpend said={spend} /> : null}
       <Lead
+        small={!!spend}
         label={onlyByName ? 'Can be paid by name now' : (left?.label ?? 'Can leave now')}
         figure={
           <>
