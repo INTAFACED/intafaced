@@ -775,6 +775,9 @@ fn a_purchase_takes_exactly_what_the_card_says_it_can_take_and_refuses_a_cent_mo
                 &[&c, &dollars(1 + next(4_000)), &day, &month, &online, &tap, &abroad],
             )
             .unwrap();
+        // Set up this trial's card before applying its random owner freeze.
+        // A freeze left by the previous trial now also blocks setup.
+        k.lock.0.set_lock(HOLDER, LockState::default());
         set_status(&k, &c, if next(10) == 0 { "frozen" } else { "active" });
         k.lock.0.locks.lock().unwrap().insert(
             HOLDER.to_owned(),
@@ -873,7 +876,11 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         ("RAIL_ISSUER_SECRET_FILE".into(), path.display().to_string()),
         ("RAIL_ISSUER_URL".into(), origin),
     ]);
-    let Some(k) = with_settings(Opts::default(), settings.clone()) else {
+    let lasting = Opts {
+        lasts: true,
+        ..Opts::default()
+    };
+    let Some(k) = with_settings(lasting, settings.clone()) else {
         std::fs::remove_dir_all(dir).unwrap();
         return;
     };
@@ -1366,6 +1373,18 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
             ]),
         )
     };
+    // What the seller's own list says of it: how much is in Spending, what of that waits to go back, and how far it is.
+    let sold = |user| match call(&k, user, CUSTOMER, "spending.list", &Json::Null)
+        .ok()
+        .get("rows")
+    {
+        Some(Json::Array(all)) => all
+            .iter()
+            .filter(|r| text(r, "kind") == "sale")
+            .map(|r| ["cents", "gone", "waits", "stage"].map(|key| text(r, key)))
+            .collect::<Vec<_>>(),
+        other => panic!("no rows: {other:?}"),
+    };
     let seller_balances = || {
         let Json::Array(rows) = call(
             &k,
@@ -1476,6 +1495,7 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     );
     assert_ne!(checkout(OTHER, "back", &sale).0, 200);
     assert_eq!(seller_balances(), ["9.5"]);
+    assert_eq!(sold(OTHER), [["450", "-450", "0", "paid"]]);
     assert_eq!(
         text(&checkout(HOLDER, "read", &books_card).ok(), "state"),
         "paid"
@@ -1490,6 +1510,7 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         "checking"
     );
     assert_eq!(seller_balances(), ["4.5", "5"]);
+    assert_eq!(sold(OTHER), [["450", "-450", "450", "held"]]);
     std::thread::scope(|scope| {
         scope.spawn(|| callbacks(None, 1));
         scope.spawn(|| counter_reply("back", "paid"));
@@ -1507,6 +1528,8 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     );
     assert_eq!(seller_balances(), ["5"]);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.01");
+    assert_eq!(sold(OTHER), [["450", "0", "0", "returned"]]);
+    assert!(sold(HOLDER).is_empty());
     // A prepared instruction is not a confirmed hold in customer activity.
     k.db.client().execute("INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,at_ms,hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed)
       VALUES('pending',$1::text::uuid,'pending','{\"minor\":\"2000\"}','ask',1,2000,0,0,0,0,2000,0,0,0,0,0,false)",&[&card]).unwrap();
@@ -1728,4 +1751,30 @@ fn a_card_counts_only_near_bills_still_in_free_spending() {
     let capacity = report.get("capacity").unwrap();
     assert_eq!(text(capacity, "waiting"), "13.65");
     assert_eq!(text(capacity, "spending"), "70");
+}
+
+#[test]
+fn a_frozen_owner_can_freeze_the_card_but_opening_it_needs_a_fresh_yes() {
+    use crate::card_ops_kit::now;
+    use svc_bank::{cards::core, transfers::ports::LockState};
+    let Some(k) = plain() else { return };
+    let id = card(&k);
+    k.lock.0.set_lock(
+        HOLDER,
+        LockState {
+            self_frozen: true,
+            ..Default::default()
+        },
+    );
+    set_status(&k, &id, "frozen");
+    let result = k
+        .door
+        .cards_deps(now(), |d| core::set_status(d, &id, "active", Some(HOLDER)));
+    assert!(result.is_err());
+    assert_eq!(
+        row(&k, "SELECT status::text FROM bank.cards")[0].as_deref(),
+        Some("frozen")
+    );
+    k.lock.0.set_lock(HOLDER, LockState::default());
+    set_status(&k, &id, "active");
 }

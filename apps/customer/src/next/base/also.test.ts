@@ -6,7 +6,9 @@ import type { AlsoRun } from '../plug/also';
 import type { WalletOrder } from '../plug/from-wallet';
 import type { PayItem } from '../plug/pay';
 import type { Walk } from '../plug/waits';
-import { alsoOf, alsoWords, bareIdea, ideasMost, walkBeside } from './also';
+import { alsoNow, alsoOf, alsoWords, bareIdea, staysBeside, walkBeside } from './also';
+import { ideasMost } from './also-said';
+import { ideasMoved } from './ideas-moved';
 import { answerQuestion, sentence, type Question } from './command/questions';
 
 const read = <T>(value: T): Known<T> => ({ is: 'known', value, at: 1 });
@@ -22,6 +24,7 @@ const run = (some: Partial<AloneRun> = {}): AloneRun =>
     ...some,
   }) as AloneRun;
 const most = (some: Partial<AloneRun>) => ideasMost(alsoOf({ runs: read([run(some)]) }));
+const read0 = <T>(value: T): Known<T> => ({ is: 'known', value, at: 1 });
 const GO: Walk = { is: 'go', words: 'You can go', line: 'Your auto-sell is hit first.', fix: null };
 
 // Catches: "your trades can lose about $31" while an idea beside them may lose $10 more today (30 Dec 2026).
@@ -177,4 +180,56 @@ it('says beside an all-clear what an idea can still lose, and takes it back wher
   ]);
   const held = { side: 'long', size: '1', coin: 'TEST', stop: null } as const;
   expect(ask(read([run({ holds: [held] })]))[0]).toBe('no');
+});
+
+const HELD = { side: 'long', size: '0.0607', coin: 'ETH', stop: { at: '1559.3', loss: '4.93' } } as const;
+// Catches: "Nothing of yours waits at the exchange. Your idea goes on by itself." while the idea held 0.0607 ETH and its stop stood there (beta, 31 Dec 2026).
+it('says that nothing waits at the exchange only where that is known of the ideas too', () => {
+  const NOTHING = 'Nothing of yours waits at the exchange.',
+    says = (runs?: Known<readonly AlsoRun[]>, words = NOTHING) => staysBeside(words, alsoNow(read0(alsoOf(runs ? { runs } : {}))));
+  expect(says()).toBe(NOTHING);
+  expect(says(read([run({ holds: [] })]))).toBe(NOTHING);
+  expect(says(read([run({ holds: [HELD] })]))).toBe(
+    'Your account has nothing waiting at the exchange. The auto-sell of your idea stays there.',
+  );
+  expect(says(read([run({ holds: [HELD, { ...HELD, side: 'short', coin: 'BTC' }] })]))).toContain(
+    'The 2 auto-exits of your idea stay there.',
+  );
+  // Nothing protects it, not known, still being read, of before: none of them is "nothing".
+  for (const runs of [
+    read([run({ holds: [{ ...HELD, stop: null }] })]),
+    read([run({ holds: null })]),
+    { is: 'loading' } as const,
+    { is: 'unknown', why: '' } as const,
+    { is: 'old', value: [], at: 1 } as const,
+  ])
+    expect(says(runs)).toBe('Your account has nothing waiting at the exchange.');
+  const own = 'Your account has nothing waiting at the exchange.';
+  expect(says(read([copy({ holds: [HELD] })]))).toBe(`${own} The auto-sell of your copied trader stays there.`);
+  expect(says(read([run({ holds: [HELD] }), copy({ id: 'c', holds: [HELD] })]))).toBe(
+    `${own} The 2 auto-sells of your ideas and copied traders stay there.`,
+  );
+  expect(says(read([run({ holds: [HELD] })]), 'Your auto-sell stays at the exchange.')).toBe('Your auto-sell stays at the exchange.');
+});
+// Catches: "if every price moves" that counts what an idea is worth and leaves out what it would lose.
+it('counts what an idea holds where a price moves, and no more than its stop', () => {
+  const moved = (move: string, holds: AloneRun['holds'], mark: string | null = '1640') =>
+    ideasMoved(alsoOf({ runs: read([run({ holds })]) }), move, () => mark);
+  expect(moved('0.1', [HELD])).toEqual({ change: '9.9548', stopped: [] });
+  expect(moved('-0.01', [HELD]).change).toBe('-0.99548');
+  expect(moved('-0.1', [HELD])).toEqual({ change: '-4.93', stopped: [{ coin: 'ETH', side: 'long', at: '1559.3', loss: '4.93' }] });
+  const short = { ...HELD, side: 'short', stop: { at: '1700', loss: '3.7' } } as const;
+  // What a copied trader holds falls too, and is never called an idea.
+  expect(ideasMoved(alsoOf({ runs: read([copy({ holds: [HELD] })]) }), '-0.1', () => '1640')).toEqual({
+    change: '-4.93',
+    stopped: [{ coin: 'ETH', side: 'long', at: '1559.3', loss: '4.93', what: 'copy' }],
+  });
+  expect(moved('0.1', [short]).change).toBe('-3.7');
+  expect(moved('-0.1', [short]).change).toBe('9.9548');
+  // Without a stop nothing ends it on the way.
+  expect(moved('-0.1', [{ ...HELD, stop: null }]).change).toBe('-9.9548');
+  // Not known is no nought.
+  expect(moved('-0.1', null).change).toBe(null);
+  expect(moved('-0.1', [HELD], null).change).toBe(null);
+  expect(moved('-0.1', [])).toEqual({ change: '0', stopped: [] });
 });

@@ -1,11 +1,10 @@
 /** Out of what the ideas, the wallet's orders and the payments say: what of it goes on, and what each idea can still lose (`plug/also.ts`). */
 import type { Dec, Known } from '../plug.ts';
-import type { AloneRun } from '../plug/alone.ts';
 import type { Also, AlsoRun, EndedIdea } from '../plug/also.ts';
 import type { WalletOrder } from '../plug/from-wallet.ts';
 import type { PayItem } from '../plug/pay.ts';
 import type { Walk } from '../plug/waits.ts';
-import { add, cmp, round, sign, sub } from './dec.ts';
+import { add, cmp, sign, sub } from './dec.ts';
 
 /** What is over and holds nothing is of the past. One that waits for their wallet has begun nothing. */
 const isThere = (run: AlsoRun): boolean =>
@@ -47,65 +46,11 @@ const waits = (x: WalletOrder): boolean => ['waits', 'runs', 'getting ready'].in
 type Kind = Pick<AlsoRun, 'what'>;
 const KINDS = [undefined, 'copy'] as const;
 export const kindOf = ({ what }: Kind): string => (what === 'copy' ? 'copied trader' : 'idea');
-/** "1 idea", "2 ideas and 1 copied trader". */
-export function countOf(
-  runs: readonly Kind[],
-  one: (n: number, kind: string) => string = (n, kind) => `${n} ${kind}${n === 1 ? '' : 's'}`,
-): string {
-  const copies = runs.filter(({ what }) => what === 'copy').length;
-  const ideas = runs.length - copies;
-  return [...(ideas ? [one(ideas, 'idea')] : []), ...(copies ? [one(copies, 'copied trader')] : [])].join(' and ');
-}
-/** "your idea", "your 2 ideas and your copied trader". */
-export const yoursOf = (runs: readonly Kind[]): string => countOf(runs, (n, kind) => (n === 1 ? `your ${kind}` : `your ${n} ${kind}s`));
 /** How several of them are called together: "ideas and copied traders". */
 export const sortsOf = (runs: readonly Kind[]): string =>
   KINDS.filter((kind) => runs.some(({ what }) => what === kind))
     .map((what) => `${kindOf({ what })}s`)
     .join(' and ');
-/** What an idea holds, in half a sentence. Null: it isn't known, which doesn't mean that it holds nothing. */
-export const holdingOf = (holds: AloneRun['holds']): string | null =>
-  holds && (holds.length ? holds.map((one) => `${one.size} ${one.coin} ${one.side === 'long' ? 'bought' : 'sold short'}`).join(', ') : '');
-/** What lies in the account of one that is over, in the whole cents that come back. Null: nobody can say it right now. */
-export const liesIn = ({ worth }: Pick<EndedIdea, 'worth'>): Dec | null => worth && round(worth, 2, 'floor');
-/** What Home remembers once there is nothing more to say about it. One whose trade only their wallet can close is told again: that is news. */
-export const settledAs = (idea: Pick<EndedIdea, 'id' | 'needsThem'>): string => (idea.needsThem ? `${idea.id}:open` : idea.id);
-/** Its account was seen empty, so while it can't be read nobody is told that money may lie there. */
-export const emptyAs = ({ id }: Pick<EndedIdea, 'id'>): string => `${id}:empty`;
-const isBusy = (one: EndedIdea): boolean => one.closing || one.leaving || !!one.holds?.length;
-/** Nothing of theirs lies there any more, and nothing of it still has to end. */
-export const isEmpty = (one: EndedIdea): boolean => !isBusy(one) && one.worth !== null && sign(liesIn(one)!) <= 0;
-/** The ended ideas that Home still speaks of: their money waits, or can, and they haven't put the notice away. */
-export const endedNow = ({ ended }: Pick<Also, 'ended'>, settled: readonly string[]): readonly EndedIdea[] =>
-  ended.filter(
-    (one) => !isEmpty(one) && !settled.includes(settledAs(one)) && (one.worth !== null || isBusy(one) || !settled.includes(emptyAs(one))),
-  );
-
-/** What came of bringing it back. `sum`: the amount as it is written. Null: nothing was there. */
-export const backWords = (sum: string | null): string =>
-  sum === null ? 'Nothing is there any more.' : `${sum} is back with the rest of your money.`;
-export const ALONE_LOST = 'That didn’t work. Look at what stands here before you press again.';
-
-/** An idea of theirs that trades one coin, or still ends there: its name, and what it does now. */
-export interface IdeaHere {
-  readonly id: string;
-  readonly name: string;
-  readonly says: string;
-}
-function doesNow(run: AlsoRun): string {
-  const has = holdingOf(run.holds),
-    holds = has === null ? 'What it holds can’t be read right now' : has ? `Holds ${has}` : 'Holds nothing now';
-  if (run.state === 'running')
-    return run.permission?.over
-      ? `Its permission ended, so it opens nothing until you let it go on. ${holds}`
-      : `Trades by itself. ${holds}`;
-  if (run.leaving) return 'Stopped, and its last order has no answer yet';
-  return run.closing ? 'Stopped, and still closing' : `Over. ${holds}${run.needsThem ? ', and only your wallet can close that' : ''}`;
-}
-/** `markets`: every market of that coin. */
-export const ideasAt = ({ ideas }: Pick<Also, 'ideas'>, markets: readonly string[]): readonly IdeaHere[] =>
-  ideas.flatMap(({ run }) => (markets.includes(`${run.coin}-PERP`) ? [{ id: run.id, name: run.name, says: doesNow(run) }] : []));
-
 /** Undefined: that part isn't there for them, so there is nothing to read. An answer of before is named, and beside it that it can't be read now. */
 export function alsoOf(from: {
   readonly runs?: Known<readonly AlsoRun[]>;
@@ -129,57 +74,30 @@ export function alsoOf(from: {
     ideas: runs.filter(isThere).map((run) => ({ run, most: mostOf(run) })),
     ended: runs.flatMap(endedOf),
     ideasUnread: from.runs?.is === 'unknown' && !from.hadNone,
+    ideasRead:
+      from.runs?.is === 'loading'
+        ? 'reading'
+        : !from.runs || (from.runs.is === 'known' && !runs.some((run) => isUnread(run) || run.leaving))
+          ? 'all'
+          : 'unread',
     orders: of(from.orders, 'Your orders from your wallet').filter(waits),
     pays: of(from.pays, 'Your repeated payments').filter(repeats),
     unread,
     coming: [from.runs, from.orders, from.pays].some((one) => one?.is === 'loading'),
   };
 }
-const NONE: Also = { ideas: [], ended: [], ideasUnread: false, orders: [], pays: [], unread: [], coming: false };
-const ALL_OF_IT = 'What goes on by itself';
+const NONE: Also = { ideas: [], ended: [], ideasUnread: false, ideasRead: 'all', orders: [], pays: [], unread: [], coming: false };
+export const ALL_OF_IT = 'What goes on by itself';
 /**
  * The one place where "none", "still being read" and "not known" are told apart, for every sentence about what is open, what can be lost and whether they can go.
  * `coming` and `unread` say the last two, so a sentence that says "none" asks for both (`isNone`). Not there at all: this reader knows the account alone.
  */
 export function alsoNow(read: Known<Also> | undefined): Also {
   if (!read) return NONE;
-  if (read.is === 'loading') return { ...NONE, coming: true };
-  if (read.is === 'unknown') return { ...NONE, unread: [ALL_OF_IT], ideasUnread: true };
-  return read.is === 'old' ? { ...read.value, unread: [...new Set([...read.value.unread, ALL_OF_IT])] } : read.value;
+  if (read.is === 'loading') return { ...NONE, ideasRead: 'reading', coming: true };
+  if (read.is === 'unknown') return { ...NONE, unread: [ALL_OF_IT], ideasUnread: true, ideasRead: 'unread' };
+  return read.is === 'old' ? { ...read.value, ideasRead: 'unread', unread: [...new Set([...read.value.unread, ALL_OF_IT])] } : read.value;
 }
-/** What nobody can say yet, in whole sentences. Empty: all of it was read just now. */
-export const doubtsOf = ({ unread, coming }: Pick<Also, 'unread' | 'coming'>): readonly string[] => [
-  ...unread.map((what) => `${what} can’t be read right now.`),
-  ...(coming ? [`${ALL_OF_IT} is still being read.`] : []),
-];
-/**
- * The ideas that hold a trade, or may: it stands in no list of the account's trades. `coin`: only what they hold of it. A copied trader has no coin of its
- * own, so while nobody knows what it holds it can be any.
- */
-export const holdersOf = ({ ideas }: Pick<Also, 'ideas'>, coin?: string): Also['ideas'] =>
-  ideas.filter(({ run }) =>
-    run.holds === null || run.leaving
-      ? coin === undefined || run.coin === null || run.coin === coin
-      : run.holds.some((one) => coin === undefined || one.coin === coin),
-  );
-/** What the exchange calls a coin, as an idea names what it holds. Undefined: all of them. */
-export const coinAt = (a: { readonly symbol: string; readonly markets: readonly string[] } | undefined): string | undefined =>
-  a && (a.markets.find((m) => /^[^:]+-PERP$/.test(m))?.replace(/-PERP$/, '') ?? a.symbol);
-/** Only then is "you have no open trade" true of all they have. */
-export const holdsNone = (also: Also, coin?: string): boolean => !holdersOf(also, coin).length && !doubtsOf(also).length;
-/** What each of them holds, in sentences: "Your idea holds 0.03 ETH bought." */
-export const heldWords = (also: Also, coin?: string): readonly string[] => {
-  const all = holdersOf(also, coin);
-  return all.map(({ run }) => {
-    const has = holdingOf(run.holds),
-      who = also.ideas.length === 1 ? `your ${kindOf(run)}` : `“${run.name}”`;
-    if (run.leaving) return `The last order of ${who} has no answer yet.`;
-    return has === null ? `What ${who} holds can’t be read right now.` : `${who[0]!.toUpperCase()}${who.slice(1)} holds ${has}.`;
-  });
-};
-/** What all of their ideas can still lose today. Null: nobody can say it for one of them. */
-export const ideasMost = ({ ideas }: Pick<Also, 'ideas'>): Dec | null =>
-  ideas.reduce<Dec | null>((sum, one) => (sum === null || one.most === null ? null : add(sum, one.most)), '0');
 /** The first idea whose trade nothing protects, and what it holds. */
 export function bareIdea({ ideas }: Pick<Also, 'ideas'>): { readonly run: AlsoRun; readonly coin: string } | null {
   for (const { run } of ideas) {
@@ -217,6 +135,25 @@ const STILL = {
 } as const;
 const stillOf = (run: AlsoRun): keyof typeof STILL =>
   run.state === 'running' ? 'pauses' : run.leaving ? 'leaves' : run.needsThem ? 'needs' : run.closing ? 'closes' : 'keeps';
+const OF_ACCOUNT = 'Nothing of yours waits at the exchange.';
+/**
+ * What the account says of its own orders, once something else is there too: the exits of what an idea holds wait at the exchange as well, and while
+ * that isn't known nobody says that nothing does.
+ */
+export function staysBeside(words: string, also: Also): string {
+  if (!words.startsWith(OF_ACCOUNT) || (also.ideasRead === 'all' && !also.ideas.some(({ run }) => run.holds?.length))) return words;
+  const exits = also.ideas.flatMap(({ run }) => (run.holds ?? []).filter((one) => one.stop).map((one) => ({ run, side: one.side })));
+  const own = `Your account has nothing waiting at the exchange.${words.slice(OF_ACCOUNT.length)}`;
+  if (!exits.length) return own;
+  const word = exits.every((one) => one.side === 'long')
+      ? 'auto-sell'
+      : exits.every((one) => one.side === 'short')
+        ? 'auto-close'
+        : 'auto-exit',
+    runs = exits.map(({ run }) => run),
+    whose = `your ${new Set(runs.map(({ id }) => id)).size === 1 ? kindOf(runs[0]!) : sortsOf(runs)}`;
+  return `${own} ${exits.length === 1 ? `The ${word} of ${whose} stays` : `The ${exits.length} ${word}s of ${whose} stay`} there.`;
+}
 /** What goes on while they are away, and what is stopped with a trade still open, in short sentences without a figure. Empty: nothing of it. */
 export function alsoWords(also: Also): string {
   const { orders, pays, unread } = also;

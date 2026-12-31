@@ -97,9 +97,9 @@ export function moneyDoor(at: MoneyAddress): MoneyDoor {
         throw err;
       }
     },
-    carry: async (what) => void (await ask(MONEY_CARRY, what)),
-    read: (key) => orNull(ask(MONEY_PROMISE_READ, { key })),
-    letGo: (key) => orNull(ask(MONEY_LET_GO, { key, because: 'never_signed' })),
+    carry: async (what) => (await ask(MONEY_CARRY, what)).held,
+    read: (whose) => orNull(ask(MONEY_PROMISE_READ, whose)),
+    letGo: (whose) => orNull(ask(MONEY_LET_GO, whose)),
     purse: (whose) => ask(MONEY_PURSE, whose),
   };
 }

@@ -131,7 +131,7 @@ export const Did = ({ of, what = 'trade' }: { of: Dec | null; what?: string }): 
 export function useCounted(): Counted {
   const plug = usePlug(),
     watch = useKept([plug], () => (f: () => void) => {
-      const off = [plug.account, plug.positions, plug.holdings, plug.money?.gaps].map((l) => l && whileSeen(l.watch)(f));
+      const off = [plug.account, plug.positions, plug.holdings, plug.money?.gaps, plug.also].map((l) => l && whileSeen(l.watch)(f));
       return () => off.forEach((x) => x?.());
     });
   return useSyncExternalStore(watch, () => countedOf(plug));

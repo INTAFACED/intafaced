@@ -182,6 +182,20 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
         text(&receipt, "id")
     );
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+    // The person's own list has it once, whichever table keeps it.
+    let listed = || {
+        let all = call(&k, HOLDER, CUSTOMER, "spending.list", &Json::Null).ok();
+        let Some(Json::Array(rows)) = all.get("rows") else {
+            panic!("no rows")
+        };
+        assert_eq!(rows.len(), 1);
+        ["id", "kind", "cents", "gone", "waits", "stage"].map(|key| text(&rows[0], key))
+    };
+    let line = format!("bill:{id}");
+    assert_eq!(
+        listed(),
+        [line.as_str(), "bank", "1252", "1252", "0", "on_way"]
+    );
     let advance=Command::new("node").arg("-e").arg("new (require('node:sqlite').DatabaseSync)(process.argv[1]).exec('UPDATE clock SET offset=345600000')").arg(&file).status().unwrap();
     assert!(advance.success());
     for _ in 0..2 {
@@ -194,7 +208,19 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
             "returned"
         );
         assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+        assert_eq!(
+            listed(),
+            [line.as_str(), "bank", "1252", "0", "0", "returned"]
+        );
     }
+    // One that the bank stops never leaves the list either.
+    k.db.client()
+        .execute("UPDATE bank.bank_orders SET stage='stopped'", &[])
+        .unwrap();
+    assert_eq!(
+        listed(),
+        [line.as_str(), "bank", "1252", "0", "0", "released"]
+    );
     let plan = uuid();
     let rent = submit(&plan, now + 86400000, "1252", "monthly", "3").ok();
     assert_eq!(text(&rent, "stage"), "reserved");
@@ -885,4 +911,100 @@ fn a_scheduled_bank_transfer_checks_the_owner_at_each_step() {
     tick(&k);
     tick(&k);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "50");
+}
+
+#[test]
+fn pay_now_refuses_the_shortfall_without_leaving_an_instruction_while_a_later_invoice_can_be_cancelled()
+ {
+    let bank = PretendBank::start();
+    let Some(mut k) = with_settings(Opts::default(), bank.settings()) else {
+        return;
+    };
+    k.door = k.door.with_transfers(Wiring {
+        recipients: Box::<MemoryIdentity>::default(),
+        lock: Box::<MemoryIdentity>::default(),
+        extras: Box::<MemoryIdentity>::default(),
+        bus: Box::new(k.bus.clone()),
+        ..Wiring::none()
+    });
+    k.money().fund(HOLDER, None, "USDC", "151");
+    let payee = uuid();
+    call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.save",
+        &Json::obj([
+            ("id", Json::str(&payee)),
+            ("country", Json::str("US")),
+            ("name", Json::str("Test Apartment")),
+            ("account", Json::str("0000000001")),
+            ("bank", Json::str("000000000")),
+        ]),
+    )
+    .ok();
+
+    let now = k.door.now().0;
+    let id = uuid();
+    let ask = |when: i64| {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.schedule",
+            &Json::obj([
+                ("id", Json::str(&id)),
+                ("payee", Json::str(&payee)),
+                ("minor", Json::str("16000")),
+                ("currency", Json::str("USD")),
+                ("fee", Json::str("0")),
+                ("debit", Json::str("16000")),
+                ("cadence", Json::str("once")),
+                ("times", Json::str("1")),
+                ("source", Json::str("new")),
+                ("firstMs", Json::str(when.to_string())),
+                ("reference", Json::str("WATER-9")),
+                ("previousInvoice", Json::str("first")),
+            ]),
+        )
+    };
+    let fast_clock = ask(k.door.now().0 + 500);
+    assert_eq!(fast_clock.code(), "bank.partner_insufficient_funds");
+    assert_eq!(
+        fast_clock.message(),
+        "You have $151.00 free. Nothing was sent."
+    );
+    let refused = ask(now);
+    assert_eq!(refused.code(), "bank.partner_insufficient_funds");
+    assert_eq!(
+        refused.message(),
+        "You have $151.00 free. Nothing was sent."
+    );
+    for table in [
+        "bank_orders",
+        "bank_plans",
+        "received_invoices",
+        "dated_bills",
+    ] {
+        let n: i64 =
+            k.db.client()
+                .query_one(&format!("SELECT count(*) FROM bank.{table}"), &[])
+                .unwrap()
+                .get(0);
+        assert_eq!(n, 0, "{table}");
+    }
+    let later = ask(now + 2 * 86_400_000).ok();
+    assert_eq!(text(&later, "stage"), "waiting");
+    assert_eq!(text(&later, "missing"), "900");
+    call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.cancel",
+        &Json::obj([("id", Json::str(&id))]),
+    )
+    .ok();
+    k.money().fund(HOLDER, None, "USDC", "9");
+    k.door.run_bank_orders().unwrap();
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "160");
 }

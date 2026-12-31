@@ -183,7 +183,7 @@ export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null,
     for (const r of w.runs) acts.push({ id: r.id, kind: 'wallet', name: null, state: 'on', wallet: w.wallet });
     for (const id of w.elsewhere) acts.push({ id, kind: 'elsewhere', name: null, state: 'on', wallet: w.wallet });
     for (const s of w.stays)
-      stays.add(s.why === 'protects' ? 'Stops that protect a coin in your wallet' : 'Orders you signed for one price in your wallet');
+      stays.add(s.why === 'protects' ? 'Auto-sells that protect a coin in your wallet' : 'Orders you signed for one price in your wallet');
   }
   const tradesNothing =
     [...unread].every((one) => one === UNREAD.payment) &&

@@ -40,12 +40,18 @@ pub(crate) fn approved_spend(
     let now_ms = m.now().0;
     let total: String = with(m.store(), |c| {
         Ok(c.query_one(
-            "SELECT (COALESCE(SUM(a.amount), 0) + COALESCE((SELECT sum(n.held::numeric+n.charged+n.excess+n.standby) * 0.01 FROM bank.purchase_status n \
+            "WITH window_start AS (
+                 SELECT CASE WHEN $2::text = 'day'
+                   THEN timestamptz 'epoch' + ($3::int8 - 86400000) * interval '1 millisecond'
+                   ELSE (date_trunc($2, to_timestamp($3::int8 / 1000.0) AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') - interval '1 microsecond'
+                 END AS cutoff
+               )
+               SELECT (COALESCE(SUM(a.amount), 0) + COALESCE((SELECT sum(n.held::numeric+n.charged+n.excess+n.standby) * 0.01 FROM bank.purchase_status n \
                 WHERE n.card_id = $1::text::uuid AND $4::text IS NULL \
-                AND n.started_at >= (date_trunc($2, to_timestamp($3::int8 / 1000.0) AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')),0))::text \
+                AND n.started_at > (SELECT cutoff FROM window_start)),0))::text \
                FROM bank.card_authorizations a \
               WHERE card_id = $1::text::uuid AND decision = 'approved' AND status <> 'rejected' \
-                AND decided_at >= (date_trunc($2, to_timestamp($3::int8 / 1000.0) AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') \
+                AND decided_at > (SELECT cutoff FROM window_start) \
                 AND ($4::text IS NULL OR channel = $4)",
             &[&card_id, &unit, &now_ms, &channel],
         )

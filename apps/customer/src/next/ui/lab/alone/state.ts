@@ -1,7 +1,7 @@
 /** What somebody does with an idea that trades by itself, the same on the desktop and on the phone. Only a press starts, stops or moves anything. */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { aloneAsked } from '../../../base/alone-of.ts';
-import { ALONE_LOST, backWords } from '../../../base/also.ts';
+import { ALONE_LOST, backWords } from '../../../base/also-said.ts';
 import { coverOf } from '../../../base/cover.ts';
 import { round, sub } from '../../../base/dec.ts';
 import { NOT_YET, still } from '../../../base/known.ts';
