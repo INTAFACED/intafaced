@@ -1,5 +1,6 @@
 /** What sends at one press, and what is drawn around it. The switch, and what the desk asks here, stand in `one-click.tsx`. */
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type MouseEvent, type RefObject } from 'react';
+import type { Stored } from '../../base/kept';
 import { AT_ONCE_MOST } from '../../base/at-once';
 import { REVIEWED_INSTEAD, reviewedFirst, type ReviewedFor } from '../../base/at-once-asks';
 import { cmp, sub } from '../../base/dec';
@@ -8,8 +9,8 @@ import { beginReview, takeReview } from '../../base/warm-review';
 import type { Dec, Draft, Market, Outcome, Plug, Preview, Refused, Reviewed } from '../../plug';
 import { Card } from './card';
 import { cash, price as shown, units, useAccountScope, usePlug, useShell } from './core';
-import { useOneClick, useOneClickAt, type Hands, type OneClickAt } from './one-click';
-import { chime } from './parts/Preferences';
+import { AGREED, useOneClick, useOneClickAt, type OneClickAt } from './one-click';
+import { chime, useTicketOptions } from './parts/Preferences';
 import { asMeant, type Plan } from './parts/plan';
 import './one-click.css';
 
@@ -17,6 +18,8 @@ import './one-click.css';
 const SAME_PRESS_MS = 500;
 /** A press that hasn't left by then never leaves: nobody wants the order of a while ago. */
 const GIVES_UP_MS = 6_000;
+/** The key said "Review" until this long ago: a press that was on its way then was meant for the review. */
+const READ_MS = 400;
 /** So long an order that was placed can be taken back from its line. Afterwards it stands in Open orders like any other. */
 const STAYS_MS = 12_000;
 
@@ -38,6 +41,15 @@ export interface Ticket {
   readonly at: At;
   /** Why `at` has nothing. */
   readonly waits: string;
+  /** When its key turned to sending by itself, by a price or an answer and not by a hand in the ticket. */
+  readonly turned: number;
+  readonly hands: Hands;
+}
+interface Hands extends Pick<ReturnType<typeof useShell>, 'review'> {
+  readonly scope: string | null;
+  readonly sounds: boolean;
+  /** Whether it is on at this moment, also when another tab of this browser has changed it. */
+  now(): boolean;
 }
 interface Stands {
   readonly current: Ticket | null;
@@ -93,6 +105,10 @@ const desks = new WeakMap<Plug, Desk>();
 export const deskOf = (p: Plug): Desk => desks.get(p) ?? (desks.set(p, makeDesk()), desks.get(p)!);
 
 const MOST = cash(AT_ONCE_MOST).replace(/\.00$/, '');
+const turnOff = (shelf: Stored<string | null>, tell: ReturnType<typeof useShell>['tell']): void => {
+  shelf.set(null);
+  tell('One-click trading is off. Every order opens its review.', true);
+};
 /** In the desk's settings: how it stands. The press leads to what it changes. */
 export function OneClickSetting() {
   const { popup } = useShell(),
@@ -110,11 +126,11 @@ export function OneClickSetting() {
 /** What it changes, before it does, and off again. */
 export function OneClickAsk() {
   const { popup, tell } = useShell(),
-    { offered, on, agree, off } = useOneClick();
+    { offered, on, shelf } = useOneClick();
   const turn = () => {
     popup(null);
-    if (on) return off();
-    agree();
+    if (on) return turnOff(shelf, tell);
+    shelf.set(AGREED);
     tell('One-click trading is on for perpetuals.', true);
   };
   return (
@@ -203,7 +219,7 @@ export function orderOf(p: Plug, m: Market, t: Plan, price: Dec | null): Ready |
 }
 
 /** One press, one order. False: this press isn't one that sends, and does what it does without the switch. */
-export function press(p: Plug, m: Market, one: Ready, hands: Hands, e: { detail: number }): boolean {
+function press(p: Plug, m: Market, one: Ready, hands: Hands, e: { detail: number }): boolean {
   const desk = deskOf(p),
     now = performance.now();
   if (one.why !== null || !hands.now()) return false;
@@ -336,7 +352,7 @@ async function takeBack(
 }
 
 /** Why the ticket has nothing to send yet. */
-export const waitsFor = (t: Plan): string =>
+const waitsFor = (t: Plan): string =>
   t.next
     ? `Needs one step first: ${t.next.words}`
     : t.sizeText.trim() === ''
@@ -344,23 +360,54 @@ export const waitsFor = (t: Plan): string =>
       : (t.issue ?? 'Opens its review');
 export const warm = (p: Plug, one: Ready | null): void => void (one?.why === null && beginReview(p, one.draft));
 /** A press on a price. False: it only sets the price of the ticket. */
-export function take(p: Plug, m: Market, ticket: Ticket, price: Dec, hands: Hands, e: { detail: number }): boolean {
+export function take(p: Plug, m: Market, ticket: Ticket, price: Dec, e: { detail: number }): boolean {
   // A key on a row sets the price, as without the switch: held down it would press again and again.
-  const one = e.detail > 0 ? ticket.at(price) : null;
+  const one = e.detail > 0 ? ticket.at(price) : null,
+    { hands } = ticket;
   if (!one) return false;
   if (press(p, m, one, hands, e)) return true;
   if (one.why === null) return false;
   hands.review(one.draft);
   return true;
 }
-/** Over the ticket's key: that it is on, what goes, and off again. */
-export function TicketLine({ own, waits, m, off }: { own: Ready | null; waits: string; m: Market; off(): void }) {
-  const goes = own?.why === null;
+/** Only a press on the key itself. Enter in one of the fields clicks this button too, and opens the review as always. */
+export function pressKey(p: Plug, m: Market, own: Ready, ticket: Ticket | null, e: MouseEvent<HTMLButtonElement>): void {
+  if (!ticket || (e.detail === 0 && e.currentTarget.ownerDocument.activeElement !== e.currentTarget)) return;
+  if (Date.now() - ticket.turned < READ_MS) return;
+  if (press(p, m, own, ticket.hands, e)) e.preventDefault();
+}
+/** Over the ticket's key: that it is on, what goes, and off again. It also keeps what the book and the chart send for this market. */
+export function TicketLine({ own, m, t, ticket }: { own: Ready | null; m: Market; t: Plan; ticket: RefObject<Ticket | null> }) {
+  const p = usePlug(),
+    desk = deskOf(p),
+    { review, tell } = useShell(),
+    { offered, scope, shelf } = useOneClick(),
+    [{ sounds }] = useTicketOptions(),
+    goes = own?.why === null,
+    waits = waitsFor(t);
+  const now = (): boolean => {
+    (shelf as { look?(): unknown }).look?.();
+    const is = shelf.read();
+    return offered && 'value' in is && is.value === AGREED;
+  };
+  const byHand = JSON.stringify([t.sizeText, t.unit, t.kind, t.side, t.protect, t.lasts, t.lev, t.mode, !!t.selected]),
+    last = useRef({ goes, byHand });
+  useLayoutEffect(() => {
+    const was = last.current;
+    last.current = { goes, byHand };
+    let turned = ticket.current?.turned ?? 0;
+    if (goes && !was.goes) turned = was.byHand === byHand ? Date.now() : 0;
+    ticket.current = { at: (price) => orderOf(p, m, t, price), waits, turned, hands: { review, scope, sounds, now } };
+  });
+  useLayoutEffect(() => desk.stands(m.id, ticket), [desk, m.id, ticket]);
+  const key = JSON.stringify([own?.draft, own?.why, waits]);
+  // The book and the chart say what this ticket would send.
+  useEffect(() => desk.tell(), [desk, key]);
   return (
     <div className={'oneClick' + (goes ? ' goes' : '')} role="status">
       <b>1-click</b>
       <span>{!own ? waits : own.why ? WHY[own.why] : [named(own, m, true), exitsOf(own, m)].filter(Boolean).join(' · ')}</span>
-      <button type="button" onClick={off}>
+      <button type="button" onClick={() => turnOff(shelf, tell)}>
         Turn off
       </button>
     </div>

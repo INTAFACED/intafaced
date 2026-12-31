@@ -21,9 +21,10 @@ import type {
   Underway,
 } from '../../plug';
 import { keeper } from '../../live/kept';
+import { AT_ONCE_MOST } from '../../base/at-once';
 import { Engine, Shell, type Popup } from './core';
 import { TicketLink } from './Link';
-import { bringOneClick, OneClickHere, OneClickSaid } from './one-click';
+import { AGREED, bringOneClick, OneClickHere, OneClickSaid } from './one-click';
 import { OneClickAsk, OneClickSetting } from './one-click-go';
 import { Book } from './parts/Book';
 import { Ticket } from './parts/Ticket';
@@ -222,6 +223,7 @@ describe('one-click trading', () => {
     expect(at).toHaveBeenCalledWith('99.94', 'X-PERP');
     await click(document.querySelector('.ticketPreferences button'));
     expect(document.body.textContent).toContain('up to $10,000');
+    expect(AGREED).toContain(AT_ONCE_MOST);
     await click(button('Keep it off'));
     expect(document.querySelector('.oneClick')).toBeNull();
     expect(sent).toEqual([]);
