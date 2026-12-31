@@ -1,10 +1,43 @@
-globalThis.P = print;
-{
-const r = N.page; while (Date.now()-tR < 100000) await r.waitForTimeout(2000); await mine(r).catch(()=>{}); P('READY', await say(r, 700), await k(r).locator('button').allInnerTexts()); await N.snap('l3-ready');
-const go = k(r).getByRole('button',{name:'Take my account back'}); if (await go.count()) { await go.last().click(); await r.waitForTimeout(3000); }
-const f = k(r).locator('input[aria-label^="A friend"]'); if (await f.count()) for (const a of [F1.address, F2.address, '0x'+'3a'.repeat(20)]) if (!(await k(r).innerText()).includes(a.slice(0,6))) { await f.fill(a); await k(r).getByRole('button',{name:'Add'}).first().click(); await r.waitForTimeout(1200); }
-const i = k(r).locator('input[aria-label^="Your heir"]'); if (await i.count()) { await i.fill(HEIR.address); await k(r).getByRole('button',{name:'Add'}).last().click(); await r.waitForTimeout(1500); }
-const l = k(r).getByRole('button',{name:/Look at it once more|Take it/}); if (await l.count()) { await l.last().click(); await r.waitForTimeout(8000); } P('LOOK', (await say(r, 3000)).slice(-900)); await tick(k(r)); await hold(r, k(r), /^Hold/); await r.waitForTimeout(16000); await mine(r); P('YOURS AGAIN', await say(r, 500)); await N.snap('l4-yours-again');
-await mine(O.page); P('OLD PHONE', await say(O.page,400)); await O.snap('l5-old-phone'); P('inside', await usd(safe));
-
-}
+const WORDS = 'third test of the high';
+const shift = async (minutes) => {
+  await page.addInitScript((off) => {
+    const Real = Date;
+    const now = () => Real.now() + off;
+    window.Date = new Proxy(Real, {
+      construct: (T, a) => (a.length ? new T(...a) : new T(now())),
+      apply: (T) => new T(now()).toString(),
+      get: (T, k) => (k === 'now' ? now : Reflect.get(T, k)),
+    });
+  }, minutes * 60_000);
+  await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+  await kit.settlePage(page);
+  print('device clock minus real clock, s:', Math.round(((await page.evaluate(() => Date.now())) - Date.now()) / 1000));
+};
+const beside = page.locator('button.orderNote').filter({ visible: true }).first();
+const says = async (want) => {
+  await beside.waitFor({ timeout: 20_000 });
+  for (let i = 0; i < 40 && want && !(await beside.getAttribute('aria-label')).includes(want); i++) await kit.wait(250);
+  return beside.getAttribute('aria-label');
+};
+const write = async () => {
+  await beside.click();
+  await page.getByLabel('Why this trade').fill(WORDS);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByLabel('Why this trade').waitFor({ state: 'detached' });
+  print('beside the order after saving:', await says(WORDS));
+};
+await shift(2.5);
+const more = page.getByText('Details', { exact: true }).filter({ visible: true }).last();
+if (!(await beside.isVisible())) await more.click();
+await write();
+const since = Date.now();
+await t.snap('fast-1-note-waits');
+print(await t.long('BTC', 1000));
+print('FAST first trade, its own, says:', await says(WORDS));
+await t.snap('fast-2-first-trade');
+print(await t.close('BTC'));
+await kit.wait(Math.max(0, since + 2.5 * 60_000 + 8_000 - Date.now()));
+print(await t.long('BTC', 1000));
+await kit.wait(4_000);
+print('FAST later trade, another, says:', await says());
+await t.snap('fast-3-later-trade');
