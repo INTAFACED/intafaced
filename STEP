@@ -1,12 +1,1 @@
-t = await home('phone'); const p = t.page;
-let asked = 0; p.on('request', (r) => { if (r.url().includes('strategyRuns.list')) asked++; });
-await p.goto(kit.PUBLIC + '/'); await p.waitForTimeout(14000);
-const box = p.getByRole('combobox').filter({ visible: true }).last();
-if ('phone' === 'laptop') await p.keyboard.press('Control+k'); else await box.click({ timeout: 4000 }).catch(() => {});
-for (const [name, words] of [['everything', 'what if everything falls 10%'], ['bnb', 'what if BNB falls 10%']]) {
-  await box.fill(''); await box.pressSequentially(words); await p.waitForTimeout(name === 'bnb' ? 4000 : 9000);
-  const el = p.locator('.price-total').filter({ visible: true }).first();
-  print('phone ' + name + ' asked ' + asked + ': ' + (await el.innerText({ timeout: 4000 }).catch(() => 'none')).replace(/\s+/g, ' '));
-  print(JSON.stringify(await el.locator('p').evaluate((e) => [e.scrollWidth, e.clientWidth, e.scrollHeight, e.clientHeight], null, { timeout: 2000 }).catch(() => null)));
-  await t.snap('phone-dark-' + name);
-}
+t = await home('laptop'); const p=t.page; print((await p.locator('main').innerText()).replace(/\s+/g,' ').slice(0,900)); const s={}; p.on('response',async r=>{const u=new URL(r.url()); if(!u.pathname.startsWith('/api'))return; let x=''; if(u.pathname.endsWith('/together')){const j=await r.json().catch(()=>null); x=u.searchParams.getAll('ask').map((a,i)=>a.split('?')[0].split('/').slice(-2).join('/')+':'+(j?.answers?.[i]?.status??'null')).join(' ')} s[r.status()+' '+u.pathname+' '+x]=1}); await p.reload(); await p.waitForTimeout(15000); print(Object.keys(s).join('\n').slice(0,5000)); print((await p.locator('.hero-sum').first().innerText()))
