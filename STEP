@@ -1,1 +1,1 @@
-globalThis.b = await kit.another('laptop','seller'); const bp = b.page; await b.go('/money'); await bp.getByRole('button',{name:/^Get paid/}).first().click(); await bp.waitForTimeout(3000); await b.snap('getpaid'); return { body: (await bp.locator('body').innerText()).split('Save it as a file')[1], p: JSON.stringify(await kit.pressable(bp)).split('Save it as a file')[1] }
+const bp = globalThis.b.page; await b.snap('getpaid'); return { body: (await bp.locator('body').innerText()).slice(0,3000), p: JSON.stringify(await kit.pressable(bp)).slice(-1500) }
