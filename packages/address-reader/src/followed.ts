@@ -176,7 +176,8 @@ export class Followed {
   async now(address: string): Promise<RealNow> {
     const one = this.find(address);
     const now = this.options.clock();
-    if (one.leave && one.begins === null && now - one.heardMs > SILENT_MS) {
+    // Begun anew it has as long again, or one that tells the same for ever would be begun with every question.
+    if (one.leave && one.begins === null && now - Math.max(one.heardMs, one.lookedMs) > SILENT_MS) {
       this.options.note?.('a line said nothing any more');
       // When nobody else hears anything either, it is the connection.
       if (now - this.heardMs > SILENT_MS) this.line.close();

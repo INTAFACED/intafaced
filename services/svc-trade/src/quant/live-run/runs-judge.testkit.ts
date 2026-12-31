@@ -433,6 +433,9 @@ export class RunsJudge {
     const place = ('subAccount' in intent ? intent.subAccount : account.subAccount)?.toLowerCase();
     if (!place || !isByHand(prepared) || HARMLESS.has(intent.kind)) return;
     const copy = await this.copyOn(place);
+    // Everything is stopped in the same moment, also one that was over and holds nothing: it is only asked to look once more.
+    const isDone = copy !== null && (await this.stored()).some((one) => one.run_id === copy && one.state === 'stopped' && one.is_answered);
+    if (isDone && (await this.open(place)).length === 0 && !(await this.isCloseOnItsWay(place))) return;
     this.must(copy === null, `${intent.kind} by hand on the account of ${short(copy ?? '')}, a copy that may still send something`);
   }
   /** The copy that may still send something on this account. */

@@ -240,6 +240,8 @@ class Story {
   private on: SignalWorld['first'];
   /** The money they moved by hand to or from an account of a strategy: from then on its amounts are their own. */
   private readonly byHand = new Set<string>();
+  /** So many times its first price a coin costs at most. */
+  private highest = 2;
   /** Account and market where they put an order of their own once no copy had it. What is open there is theirs too, and an order of theirs has no stop. */
   private readonly traded = new Set<string>();
   /** Account and market whose stop couldn't fill: the price jumped past the worst one that it takes. What is open there then has none. */
@@ -1102,7 +1104,7 @@ class Story {
   }
   private async priceOf(coin: Coin, by: number) {
     const [first, moved] = [PRICES[coin], this.marks.get(coin)! * (1 + by)];
-    const mark = Math.max(first / 3, Math.min(first * 2, moved > 1_000 ? Math.round(moved) : Number(moved.toPrecision(4))));
+    const mark = Math.max(first / 3, Math.min(first * this.highest, moved > 1_000 ? Math.round(moved) : Number(moved.toPrecision(4))));
     this.marks.set(coin, mark);
     for (const place of await this.judge.places())
       for (const one of (await this.exchange.openOrders(this.judge.at(place))).value)
@@ -1251,6 +1253,9 @@ class Story {
     () => this.followsAgainWhileItHolds(),
     () => this.handsOffACopy(),
     () => this.withoutTrouble(() => this.putsAllIn()),
+    () => this.withoutTrouble(() => this.risesALot()),
+    () => this.withoutTrouble(() => this.changesTheirMind()),
+    () => this.withoutTrouble(() => this.comesTooLate()),
     () => this.exchangeIsAway('trader'),
     () => this.closesByThemselves('trader'),
     () => this.permissionComesBack('trader'),
@@ -2097,6 +2102,69 @@ class Story {
       if (r.is(0.3)) await this.pass(r.one([MINUTE, 3 * 60 * MINUTE])!);
     }
     if (r.is(0.5)) await this.quiet();
+  }
+
+  /** What a copy holds becomes worth far more than its money. A bad day of funding would cost too much of that, so it holds less. */
+  private async risesALot() {
+    const { r } = this;
+    const run = await this.startWhole({ ...ROOMY, source: 'trader', stopPercent: '50', limits: { ...ROOMY.limits, totalLoss: '500' } });
+    if (run.key === null || run.over !== null) return;
+    const { place } = (await this.judge.stored()).find((one) => one.run_id === run.asked.runId)!;
+    const coin = r.one(this.coins.filter((one) => !this.judge.notCopied.has(`${one}-PERP`)));
+    if (!coin) return;
+    this.theyHold(run, coin, { dollars: 985, lasts: 10 * MINUTE });
+    await this.tick(2);
+    const { booked, worthNow } = await this.judge.moneyOn(place);
+    const times = worthNow === ZERO ? Infinity : (r.one([2.6, 3])! * Number(formatAmount(booked))) / Number(formatAmount(worthNow));
+    if (times > 4) return;
+    this.highest = 5;
+    this.count('worth too much');
+    const most = this.marks.get(coin)! * times;
+    while (this.marks.get(coin)! < most) {
+      await this.priceOf(coin, 0.1);
+      if (r.is(0.3)) await this.tick();
+    }
+    await this.quiet(true);
+  }
+
+  /** They leave one coin for another while a copy is about to follow them into the first. Only one of the two orders is ever on its way. */
+  private async changesTheirMind() {
+    const { r } = this;
+    const run = await this.startWhole({ ...ROOMY, source: 'trader', stopPercent: '10' });
+    if (run.key === null || run.over !== null) return;
+    const [first, second] = r.is(0.5) ? this.coins : this.coins.toReversed();
+    this.theyHold(run, first!, { dollars: 300, lasts: 10 * MINUTE });
+    const isHeld = await this.meanwhileHeld(
+      (on) => this.looksIn(on),
+      async () => {
+        this.theyHold(run, first!, { dollars: 0 });
+        this.theyHold(run, second!, { dollars: r.one([-300, 300])!, lasts: 10 * MINUTE });
+        this.nextLate = 'opening';
+        await this.tick();
+        this.nextLate = null;
+      },
+      { admits: 0.8, only: run },
+    );
+    if (isHeld && this.late.some(({ prepared }) => openingOf(prepared)?.run === run.asked.runId)) this.count('two orders at once');
+    await this.quiet();
+  }
+
+  /** The order of a copy is on its way for longer than a trade of theirs may be copied. */
+  private async comesTooLate() {
+    const { r } = this;
+    const run = await this.startWhole({ ...ROOMY, source: 'trader', stopPercent: '10' });
+    if (run.key === null || run.over !== null) return;
+    const lasts = r.whole(10, 90) * SECOND;
+    this.nextLate = 'opening';
+    this.theyHold(run, r.one(this.coins)!, { dollars: r.one([-300, 300])!, lasts });
+    await this.tick(2);
+    this.nextLate = null;
+    const late = this.late.find(({ prepared }) => openingOf(prepared)?.run === run.asked.runId)?.prepared;
+    if (!late) return;
+    this.count('a copy comes too late');
+    await this.pass(lasts + r.whole(0, 5) * SECOND);
+    await this.arrive(late);
+    await this.quiet();
   }
 
   /** While a copy trades on an account nobody else does, and nobody moves its money. Once it is over and holds nothing, all of it is theirs again. */

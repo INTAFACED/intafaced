@@ -159,7 +159,13 @@ function statesOf(kind: Kind): readonly (readonly [string, State])[] {
     ['one that trades and holds something', { read: of({ holds: [held] }), open: true, stay: false, endless: false }],
     [
       'one that reached its limit and still holds something',
-      { read: of({ holds: [held], made: { today: '-12', total: '-12', worth: '488', at: 1 } }), open: true, stay: false, endless: false },
+      {
+        read: of({ holds: [held], made: { today: '-12', total: '-12', worth: '488', at: 1 } }),
+        open: true,
+        stay: false,
+        endless: false,
+        least: 4,
+      },
     ],
     [
       'one that won today, and can lose that again',

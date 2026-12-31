@@ -37,8 +37,10 @@ class Exchange {
   isAway = false;
   /** What they hold is told as it was so long ago, by a machine that is behind. */
   isBehindMs = 0;
-  /** What becomes of a question about trades. */
-  answers: 'whole' | 'more than fits' | 'not' = 'whole';
+  /** What they hold is told again and again as it was at that moment. */
+  stuckAtMs: number | null = null;
+  /** What becomes of a question about trades. `nearly fits`: of all that time but its last fifth. */
+  answers: 'whole' | 'more than fits' | 'nearly fits' | 'not' = 'whole';
   /** Since when each question about trades wanted to know, counted back from when it was asked. */
   readonly spans: number[] = [];
   readonly moves: { [name: string]: Json }[] = [];
@@ -88,7 +90,9 @@ class Exchange {
       const size = this.size(one);
       const open = size === 0 ? [] : [{ position: { coin: 'BTC', szi: String(size), leverage: { type: 'cross', value: 5 }, positionValue: String(Math.abs(size) * 100_000), unrealizedPnl: '0', marginUsed: '0' } }]; // prettier-ignore
       this.say(one, 'allDexsClearinghouseState', {
-        clearinghouseStates: [['', { time: Date.now() - this.isBehindMs, marginSummary: { accountValue: '1000' }, assetPositions: open }]],
+        clearinghouseStates: [
+          ['', { time: this.stuckAtMs ?? Date.now() - this.isBehindMs, marginSummary: { accountValue: '1000' }, assetPositions: open }],
+        ],
       });
     }
   }
@@ -151,10 +155,12 @@ class Exchange {
     let rows = (this.isHiding ? [] : known).filter(({ time }) => Number(time) >= startTime);
     if (type === 'userFillsByTime') this.spans.push(Date.now() - startTime);
     // Of more than one answer tells, the oldest come.
-    if (type === 'userFillsByTime' && this.answers === 'more than fits')
+    if (type === 'userFillsByTime' && (this.answers === 'more than fits' || this.answers === 'nearly fits')) {
+      const each = this.answers === 'nearly fits' ? Math.floor(((Date.now() - startTime) * 0.8) / 2_000) : 1;
       rows = Array.from({ length: 2_000 }, (_, n) =>
-        this.fill({ size: n % 2 ? -1 : 1, before: n % 2, time: startTime + n, tid: startTime + n }),
+        this.fill({ size: n % 2 ? -1 : 1, before: n % 2, time: startTime + n * each, tid: startTime + n * each }),
       );
+    }
     if (this.answersAfterMs) await new Promise<void>((answer) => this.waiting.push({ atMs: Date.now() + this.answersAfterMs, answer }));
     this.answering.splice(this.answering.indexOf(user), 1);
     if (type === 'userFillsByTime' && this.answers === 'not') return { ok: false, status: 500, text: async () => '' };
@@ -472,6 +478,41 @@ it('asks for the trade before one that doesn’t begin where the last one ended'
   expect(await trades(START)).toEqual(['1', '2']);
 });
 
+// Catches: a position that is what it was before, taken for the proof that nothing was traded in between.
+it('asks for two trades nobody told of that took back what the other did', async () => {
+  await look();
+  await pass(1_000);
+  exchange.isDeaf = true;
+  exchange.trade(who(1), 1);
+  exchange.push();
+  await pass(500);
+  exchange.trade(who(1), -1);
+  await pass(500);
+  exchange.push();
+  expect((await look())?.size).toBe('0');
+  await goesOn(4);
+  expect(await trades(START)).toEqual(['1', '-1']);
+});
+
+// Catches: the one trade that was told, whose size happens to be all that changed, taken for the only one there was.
+it('asks for the trades around one that doesn’t begin where the last one ended, though its size alone would explain all', async () => {
+  await look();
+  await pass(1_000);
+  exchange.isDeaf = true;
+  exchange.trade(who(1), 1);
+  await pass(300);
+  exchange.isDeaf = false;
+  exchange.trade(who(1), 2);
+  await pass(300);
+  exchange.isDeaf = true;
+  exchange.trade(who(1), -1);
+  await pass(300);
+  exchange.push();
+  expect((await look())?.size).toBe('2');
+  await goesOn(4);
+  expect(await trades(START)).toEqual(['1', '2', '-1']);
+});
+
 // Catches: a missing trade in a second market that waits a minute because one nobody can explain came before it.
 it('goes on asking about a position nobody explains ever more rarely, and ends when nothing of it is kept', async () => {
   await look();
@@ -501,6 +542,15 @@ it.each(['more than fits', 'not'] as const)('asks no further back than it keeps 
   expect(exchange.spans.at(-1)).toBeLessThan(6 * 60_000);
 });
 
+// Catches: a trader with more trades than one answer tells, of whom every question asks for all of that time again.
+it('goes on from where the last answer was whole', async () => {
+  await look();
+  exchange.answers = 'nearly fits';
+  await goesOn(45 * 60, who(1), 30);
+  expect(exchange.spans.length).toBeGreaterThanOrEqual(8);
+  expect(Math.max(...exchange.spans)).toBeLessThan(8 * 60_000);
+});
+
 // Catches: a list of all that ever came in or went out that grows for as long as somebody is followed.
 it('forgets what came in and went out as it forgets trades, and still has all of it for whoever asks', async () => {
   await look();
@@ -526,4 +576,19 @@ it('looks again soon when what came was older than what is known', async () => {
   exchange.isBehindMs = 0;
   await pass(4_100);
   expect(Date.now() - (await look(who(12)))!.atMs).toBeLessThan(200);
+});
+
+// Catches: a line that repeats the same moment for ever, taken for one that tells what is so now. And one that is then begun anew with every question,
+// until the exchange listens to nobody here any more.
+it('takes what is told once more for no news, and tries another line only now and then', async () => {
+  await look();
+  exchange.stuckAtMs = Date.now();
+  await goesOn(11);
+  expect(notes).toEqual([]);
+  await goesOn(60);
+  expect(notes).toContain('a line said nothing any more');
+  expect(exchange.mostSaidInAMinute()).toBeLessThan(80);
+  exchange.stuckAtMs = null;
+  await goesOn(20);
+  expect(Date.now() - (await look())!.atMs).toBeLessThan(6_000);
 });
