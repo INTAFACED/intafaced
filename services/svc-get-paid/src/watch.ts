@@ -77,14 +77,23 @@ export class Watch {
     }
   }
 
+  /** Raw network time from the last successful round, before taking the earlier reading. */
+  private previousTime: bigint | null = null;
+
   /** One round. */
   async look(): Promise<void> {
     const { app } = this;
     if (app.practice !== null) await this.keepTime();
-    const head = notBehind(app.head, await app.network.head());
+    const read = notBehind(app.head, await app.network.head());
     const asked = Date.now();
-    await this.lookAtPayments(head);
-    // Only once everything was read: until then nobody is told anything newer.
+    if (app.practice === null && read.time > BigInt(Math.floor(asked / 1000) + 120)) throw new Error('the network clock is ahead');
+    await this.lookAtPayments(read);
+    // Receipts belong to their actual blocks. A deadline needs two readings,
+    // including on startup. Keep the raw time so a later round can advance.
+    const previous = this.previousTime;
+    this.previousTime = read.time;
+    if (previous === null) return;
+    const head = read.time > previous ? { ...read, time: previous } : read;
     app.head = head;
     app.sawAt = asked;
     await this.send(head);
