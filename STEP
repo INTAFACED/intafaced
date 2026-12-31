@@ -1,5 +1,2 @@
-await page.getByRole('button',{name:'Back',exact:true}).click(); await kit.wait(3000);
-print('GROUP',(await page.locator('body').innerText()).slice(400,1300)); await t.snap('d-ready');
-globalThis.link=await page.getByRole('link',{name:'See what they see'}).getAttribute('href');
-globalThis.b=await kit.another(); const p2=b.page; const c=link.split('/').pop(); await b.go('/my/get-paid/buy-'+c+'..1'); await kit.wait(3500);
-print('BUY',p2.url(),(await p2.locator('body').innerText()).slice(60,1800)); print(await kit.pressable(p2)); await b.snap('d-buy');
+const p2=b.page; const h=p2.getByRole('button',{name:'Hold to join'}); await h.scrollIntoViewIfNeeded(); let x=await h.boundingBox(); await p2.mouse.move(x.x+x.width/2,x.y+x.height/2); await p2.mouse.down(); await kit.wait(2500); await p2.mouse.up(); await kit.wait(6000);
+print('AFTER',p2.url(),(await p2.locator('body').innerText()).slice(60,1300)); print(await kit.pressable(p2)); await b.snap('d-after');
