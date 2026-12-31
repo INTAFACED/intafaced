@@ -1,0 +1,5 @@
+await page.goto('https://app.local-test.invalid/trade/futures?layout=pro'); await t.settle();
+print(page.url());
+print(await page.evaluate(() => [...document.querySelectorAll('[data-panel]')].map(e=>e.dataset.panel+':'+(e.querySelector('.intervals [aria-pressed=true]')?.textContent??'')).join(' ')));
+print((await page.locator('body').innerText()).slice(0,1500));
+print(await t.snap('pro-laptop'));
