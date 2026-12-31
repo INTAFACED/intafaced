@@ -1367,8 +1367,9 @@ function WorkspaceApp({
                 <ReviewModal
                   key={modal.draft.do}
                   hold={modal.hold}
-                  accepted={(draft) => {
-                    if (draft.do === 'open' || draft.do === 'ladder' || draft.do === 'close') drafts.drop(draft.market);
+                  sends={(press) => drafts.sends(press, modal.draft)}
+                  accepted={(draft, press) => {
+                    if (draft.do === 'open' || draft.do === 'ladder' || draft.do === 'close') drafts.went(draft.market, press, draft);
                     setAccepted(draft);
                     setChosen(null);
                     stood.current = null;
