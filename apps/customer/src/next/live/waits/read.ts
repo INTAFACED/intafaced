@@ -38,6 +38,9 @@ export const shifted = (look: Look, id: MarketId, price: Amount, preview?: Look[
 const NO_PRICE = 'Name the price of the order, or leave it out: then it goes at the market.',
   NO_STOP = 'Name the price of the stop. Nobody knows where the price will be then.';
 
+/** How far two shares of a price may lie apart because both stand on the steps of their market, in percent. */
+const STEPS = ONE / 20n;
+
 /** The market an order is for. Not always the one it waits for: "if btc falls below 60k, buy eth". */
 const aimOf = (d: Draft, look: Look, m: Market): Market => ('market' in d && d.market ? look.market(d.market) : null) ?? m;
 
@@ -45,15 +48,27 @@ const aimOf = (d: Draft, look: Look, m: Market): Market => ('market' in d && d.m
  * What was said as a distance, by the same words read at another price of the order's own market: whatever moves along. Nobody knows that price
  * at the moment it happens, so the distance is kept and the price worked out then.
  */
-function distances(d: Draft, mark: Amount, read: (price: Amount) => Said, m: Market): { price: boolean; away: Away } {
+function distances(d: Draft, mark: Amount, read: (price: Amount) => Said, m: Market): { away: Away } | { problem: string } {
   const at = (draft: Draft | null, one: 'stop' | 'target' | 'price'): Dec | undefined => {
       const is: unknown = Object.entries(draft ?? {}).find(([name]) => name === one)?.[1];
       return typeof is === 'string' && is !== 'none' && is !== 'keep' && is !== 'entry' ? is : undefined;
     },
-    other = read(toStep(m, mark + mark / 20n)).draft,
+    there = toStep(m, mark + mark / 20n),
+    other = read(there).draft,
     moves = (one: 'stop' | 'target' | 'price'): boolean => at(d, one) !== undefined && at(d, one) !== at(other, one),
-    far = (one: 'stop' | 'target'): Away => (moves(one) ? { [one]: text(round(div(abs(parse(at(d, one)!) - mark), mark) * 100n, 2)) } : {});
-  return { price: moves('price'), away: { ...far('stop'), ...far('target') } };
+    share = (is: Dec, of: Amount): Amount => div(abs(parse(is) - of), of) * 100n;
+  if (moves('price')) return { problem: NO_PRICE };
+  let away: Away = {};
+  for (const one of ['stop', 'target'] as const) {
+    if (!moves(one)) continue;
+    if (d.do !== 'open') return { problem: NO_STOP };
+    const [here, then] = [at(d, one)!, at(other, one)],
+      is = share(here, mark);
+    // "Target 2r" beside a stop at a price, or "stop 50 below", is another share of every price: nobody can say today which one it will be.
+    if (then === undefined || abs(is - share(then, there)) > STEPS) return { problem: `Say the ${one} as a price or in percent.` };
+    away = { ...away, [one]: text(round(is, 2)) };
+  }
+  return { away };
 }
 
 const IF = '(?:if|when|once|whenever|as soon as)';
@@ -437,8 +452,7 @@ export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: s
         ),
       aim,
     );
-    if (apart.price) return { ...sofar, problem: NO_PRICE, next: [] };
-    if (d.do !== 'open' && (apart.away.stop || apart.away.target)) return { ...sofar, problem: NO_STOP, next: [] };
+    if ('problem' in apart) return { ...sofar, problem: apart.problem, next: [] };
     kept = apart.away;
   }
   const does = doesAt(d, m.id, text(there)),
@@ -552,9 +566,9 @@ function onWatch(
   const aim = aimOf(d, look, m),
     aimed = look.mark(aim.id);
   if (aimed === null) return { ...sofar, problem: `No price for ${aim.base} yet.` };
-  const { price, away } = distances(d, aimed, (at) => read(aim, at), aim);
-  if (price) return { ...sofar, problem: NO_PRICE };
-  if (d.do !== 'open' && (away.stop || away.target)) return { ...sofar, problem: NO_STOP };
+  const apart = distances(d, aimed, (at) => read(aim, at), aim);
+  if ('problem' in apart) return { ...sofar, problem: apart.problem };
+  const { away } = apart;
   const does = doesAt(d, aim.id, text(aimed)),
     no = does.problems.find((y) => y.weight === 'stops');
   if (no) return { ...sofar, act: actWords(d, look.market, away), does, problem: no.words };

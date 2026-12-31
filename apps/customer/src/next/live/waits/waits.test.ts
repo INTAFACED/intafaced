@@ -614,6 +614,21 @@ describe('an order that waits for a condition', () => {
     expect(listed(tab).map(({ draft }) => (draft?.do === 'open' ? draft.stop : null))).toContain('1426.2');
   });
 
+  // Catches: "target 2r" beside a stop at 1,400, kept as the share that 2 R is today: once ETH stands at 1,420 that would be 7 R.
+  it('takes no distance that is another share of every price', async () => {
+    const tab = world().page();
+    for (const line of [
+      'if eth rsi goes below 30 on 1h, buy $500 stop 1400 target 2r',
+      'if btc falls to 44k, buy eth $500 stop 1400 target 2r',
+    ])
+      expect(tab.waits.look(line, 'ETH-PERP'), line).toMatchObject({ problem: 'Say the target as a price or in percent.' });
+    // beside a stop in percent it is one
+    expect(tab.waits.look('if eth rsi goes below 30 on 1h, buy $500 stop 2% target 2r', 'ETH-PERP')).toMatchObject({
+      act: 'long ETH, 500 USDC, stop 2% away, target 4% away',
+      problem: null,
+    });
+  });
+
   it('waits once for the same condition, and beside one for a price', async () => {
     const { page } = world();
     const tab = page();
