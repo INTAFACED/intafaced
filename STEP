@@ -1,0 +1,18 @@
+const p = await home('phone'); globalThis.p = p; const pg = p.page; globalThis.refused = 0; globalThis.block = true; globalThis.seenFollow = 0;
+await p.ctx.route(/protectedAccount\.follow/, r => { if (globalThis.block) { globalThis.refused++; return r.abort(); } globalThis.seenFollow++; return r.fallback(); });
+await pg.route(/protectedAccount\.follow/, r => { if (globalThis.block) { globalThis.refused++; return r.abort(); } globalThis.seenFollow++; return r.fallback(); });
+await pg.goto(new URL('/uc/account?kept=protect', pg.url()).href); await pg.waitForTimeout(7000);
+const cdp = await p.ctx.newCDPSession(pg); globalThis.cdp = cdp;
+await cdp.send('WebAuthn.disable'); await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol:'ctap2', ctap2Version:'ctap2_1', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true } });
+await pg.getByRole('button',{name:'Make my main key'}).click(); await pg.waitForTimeout(8000);
+const dlg = pg.getByRole('dialog').last();
+for (const d of ['1','2','3']) { await dlg.getByPlaceholder('@name, or 0x…').first().fill('0x'+d.repeat(40)); await dlg.getByRole('button',{name:'Add',exact:true}).first().click(); await pg.waitForTimeout(1200); }
+await dlg.getByRole('button',{name:'Look at it once more'}).click(); await pg.waitForTimeout(3000);
+const h = pg.getByRole('button',{name:/Hold to protect/});
+await h.scrollIntoViewIfNeeded(); await pg.waitForTimeout(800); await h.hover(); await pg.mouse.down(); await pg.waitForTimeout(4000); await pg.mouse.up();
+const t0 = Date.now(); let pageAt = null, sentAt = null;
+while (Date.now()-t0 < 50000) { const x = await pg.locator('body').innerText(); const s = Math.round((Date.now()-t0)/1000); if (pageAt === null && /Nothing is in it yet/.test(x)) pageAt = s; if (sentAt === null && x.includes('Our warnings about it aren’t on yet')) sentAt = s; await pg.waitForTimeout(1000); }
+await p.snap('after-protect');
+const x = await pg.locator('body').innerText(); const i = x.indexOf('Our warnings');
+return 'refused='+globalThis.refused+' account page after '+pageAt+'s, sentence after '+sentAt+'s\n'+x.slice(Math.max(0,i-600), i>=0?i+600:1200);
