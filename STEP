@@ -1,2 +1,8 @@
-const S = kit.wait; const say = async (n = 700) => (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, n);
-print(page.url()); print((await page.getByRole('button').allInnerTexts()).map(x => x.replace(/\s+/g, ' ')).filter(Boolean).slice(0, 90).join(' | '));
+const S = kit.wait;
+await page.getByRole('button', { name: /^Dollars \$99/ }).first().click().catch(async () => { await page.locator('button', { hasText: '$99.00' }).first().click(); });
+await S(1500);
+print((await page.getByRole('button').filter({ visible: true }).allInnerTexts()).map(x => x.replace(/\s+/g, ' ')).filter(x => /trading|move|pay|hold/i.test(x)).join(' | '));
+const go = page.getByRole('button', { name: /to trading/i }).filter({ visible: true }).first();
+if (await go.count()) { await go.click(); await S(1500); }
+print((await page.locator('input').filter({ visible: true }).evaluateAll(a => a.map(x => (x.getAttribute('aria-label') || x.name || x.placeholder || x.id) + '=' + x.value))).join(' | '));
+print((await page.getByRole('button').filter({ visible: true }).allInnerTexts()).map(x => x.replace(/\s+/g, ' ')).filter(Boolean).slice(-14).join(' | ')); await t.snap('in-form');
