@@ -1,6 +1,6 @@
 await page.evaluate(() => { const o = (window.__oc = { log: [], t: 0 }); addEventListener('pointerdown', () => { o.t = performance.now(); }, true); let was = ''; new MutationObserver(() => { const now = [...document.querySelectorAll('.oneClickSaid,.notice')].map((e) => (e.classList.contains('oneClickSaid') ? 'ONE-CLICK ' : 'DESK ') + e.innerText.replace(/\s+/g, ' ')).join(' + '); if (now !== was) { was = now; o.log.push(Math.round((performance.now() - o.t) / 100) / 10 + ' s ' + (now || 'nothing')); } }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true }); });
 const log = async (w) => print(w + ': ' + (await page.evaluate(() => window.__oc.log.splice(0))).join('\n   '));
-await page.unrouteAll();
+await page.unrouteAll(); await page.getByRole('button', { name: 'Dismiss', exact: true }).first().click(); await page.waitForTimeout(500);
 let lost = 0; const seen = [];
 await page.route(/\/api\/.*submit/, async (route) => { seen.push(new URL(route.request().url()).pathname); if (lost++ === 0) { const r = await route.fetch().catch(() => null); seen.push('answer ' + r?.status() + ' dropped'); await route.abort('connectionreset'); } else await route.continue(); });
 const cta = page.locator('.orderAction .cta:visible').filter({ hasText: / now/ }).first();
