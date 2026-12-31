@@ -1,10 +1,4 @@
-let into=null;
-page.on('response', async r=>{ if(r.url().includes('payYourself.summary')){ try{ into=(await r.json()).result.data.payIn.address }catch{} } });
-await page.reload(); await page.waitForTimeout(9000);
-if(!into) return 'no pay-in';
-globalThis.into=into;
-await t.go('/'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'To an address'}).click(); await page.waitForTimeout(2000);
-await t.snap('b-toaddress');
-return {to:await page.locator('input:visible, textarea:visible').evaluateAll(a=>a.map(x=>(x.getAttribute('aria-label')||x.labels?.[0]?.innerText||x.placeholder||x.name))), a:(await page.locator('body').innerText()).split('Add money\nPay').pop().slice(-1200)};
+await page.getByLabel('To',{exact:true}).first().fill(globalThis.into ?? '');
+await page.getByRole('textbox',{name:/Amount/}).last().fill('900'); await page.waitForTimeout(3000);
+const bs=(await page.locator('button:visible').allInnerTexts()).slice(-10);
+return {has:!!globalThis.into, bs, a:(await page.locator('body').innerText()).split('Add money\nPay').pop().slice(-700)};
