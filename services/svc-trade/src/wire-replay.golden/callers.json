@@ -87,6 +87,8 @@
   { "path": "keptMonths.keep", "type": "mutation", "caller": "scope" },
   { "path": "keptMonths.list", "type": "query", "caller": "scope" },
   { "path": "markets.list", "type": "query", "caller": "public" },
+  { "path": "notes.list", "type": "query", "caller": "scope" },
+  { "path": "notes.write", "type": "mutation", "caller": "scope" },
   { "path": "otc.convertBounds", "type": "query", "caller": "scope" },
   { "path": "otc.convertQuote", "type": "mutation", "caller": "scope" },
   { "path": "otc.deskStatus", "type": "query", "caller": "scope" },

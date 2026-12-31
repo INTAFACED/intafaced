@@ -237,7 +237,7 @@ impl Held<'_> {
     ) -> bool {
         let mut bank = self.partner.lock();
         bank.free_now(from, now).is_ok_and(|free| free >= amount)
-            && bank.within_today(from, amount, now).is_err()
+            && bank.within_today(from, Way::SetAside, amount, now).is_err()
             && fits_a_day(&from.asset_id, amount).is_ok()
     }
 

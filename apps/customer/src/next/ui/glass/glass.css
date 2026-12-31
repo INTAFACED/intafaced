@@ -985,6 +985,10 @@ body {
   flex: none;
   min-height: 146px;
 }
+/* An idea that ended isn't what the top of the column keeps its room for, so it is as high as its words. */
+.home .one-line-pane.idea-ended {
+  min-height: 0;
+}
 /* In a narrow column a sum that can't be read takes a third line. */
 @media (min-width: 1021px) and (max-width: 1279px) {
   .home .one-line-pane {
@@ -1043,6 +1047,15 @@ body {
     --bh: 32px;
     --bp: 14px;
     --bf: 12px;
+  }
+  & .idea-acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  & .one-line-body > .words {
+    margin: 0;
+    padding: 0;
   }
   & .need .name small {
     display: block;
