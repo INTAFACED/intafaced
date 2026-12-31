@@ -1,5 +1,19 @@
 import { AHEAD_DAYS, MOST_MONTHS } from '@intafaced/get-paid-contract';
-import type { Ahead, Back, Came, Group, Member, Morning, Needs, Offer, Page, Payment, Purchase, Seat } from '@intafaced/get-paid-contract';
+import type {
+  Ahead,
+  Back,
+  Came,
+  Group,
+  Member,
+  Morning,
+  Needs,
+  Offer,
+  Page,
+  Payment,
+  Purchase,
+  Seat,
+  Why,
+} from '@intafaced/get-paid-contract';
 import type { App } from './app.js';
 import { nowOf, sees } from './app.js';
 import { stateOfPayment, type Verdict } from './judge.js';
@@ -9,7 +23,6 @@ import {
   cameUnits,
   groupBy,
   isGone,
-  isIdle,
   isIn,
   isNearEnd,
   isOnlyOnce,
@@ -333,36 +346,28 @@ export const cameOf = (app: App, { w, p, at, back, coming, backAt }: Line): Came
 });
 const QUARTER = 900n,
   MOST_GO = 50;
-/** What was signed for the days ahead, at what it costs now, and whose time ends in them. */
+type Goes = Ahead['goes'][number];
+/** Whoever has signed and is charged for none of it, and why. Trouble with the group itself isn't theirs, and stands at the group. */
+const HELD: Partial<Record<Why, Goes['why']>> = { price: 'price', left: 'out', seat: 'out' };
+/** What was signed for the days ahead and would be sent if its day were now, and whose time ends in them. */
 export function aheadOf(judged: readonly { w: Whole; v: Verdict }[], now: bigint): Ahead {
   const until = now + BigInt(AHEAD_DAYS) * 86_400n;
   const days = new Map<bigint, { units: bigint; count: number }>();
-  const goes: { readonly end: bigint; readonly one: Ahead['goes'][number] }[] = [];
+  const goes: { readonly end: bigint; readonly one: Goes }[] = [];
   for (const { w, v } of judged) {
     if (w.offer.kind !== 'member' || !['on', 'going', 'door', 'short', 'ends'].includes(v.state)) continue;
-    const stopped = v.state === 'ends';
-    const price = BigInt(w.offer.units);
-    const signed = stopped ? [] : w.payments.filter((p) => isIdle(p) && p.signature !== null && p.valid_after >= now && !v.dies.has(p.id));
+    const signed = w.payments.filter((p) => v.later.has(p.id));
     for (const p of signed) {
       const from = p.valid_after + 1n;
-      if (from > until) continue;
+      if (from > until || v.later.get(p.id) !== null) continue;
       const at = from - (from % QUARTER);
       const day = days.get(at) ?? { units: 0n, count: 0 };
-      // Somebody who signed for more than it costs now is never charged more than it costs.
-      days.set(at, { units: day.units + (BigInt(p.units) < price ? BigInt(p.units) : price), count: day.count + 1 });
+      days.set(at, { units: day.units + BigInt(p.units), count: day.count + 1 });
     }
-    // Whoever has something signed goes when the last of it is over, and that is beyond what is shown or isn't certain.
-    if ((stopped || signed.length === 0) && v.paidUntil !== null && v.paidUntil > now && v.paidUntil <= until)
-      goes.push({
-        end: v.paidUntil,
-        one: {
-          member: w.member.id,
-          offer: w.offer.given,
-          name: w.member.name,
-          at: iso(v.paidUntil),
-          why: stopped ? 'stopped' : 'unsigned',
-        },
-      });
+    const held = signed[0] ? v.later.get(signed[0].id) : null;
+    const why = v.state === 'ends' ? 'stopped' : signed.length === 0 ? 'unsigned' : held ? HELD[held] : undefined;
+    if (why && v.paidUntil !== null && v.paidUntil > now && v.paidUntil <= until)
+      goes.push({ end: v.paidUntil, one: { member: w.member.id, offer: w.offer.given, name: w.member.name, at: iso(v.paidUntil), why } });
   }
   goes.sort((a, b) => (a.end === b.end ? (a.one.member < b.one.member ? -1 : 1) : a.end < b.end ? -1 : 1));
   const all = [...days].sort(([a], [b]) => (a < b ? -1 : 1));

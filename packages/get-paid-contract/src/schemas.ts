@@ -335,8 +335,19 @@ export const aheadSchema = z.object({
   count: z.number().int(),
   /** The same sum in quarters of an hour, so that a screen can put them together by the days of wherever somebody is. */
   days: z.array(z.object({ at: instantSchema, amount: sumSchema, count: z.number().int() })),
-  /** The soonest first. `stopped`: they said so. `unsigned`: they have signed for nothing after that day, and are asked. */
-  goes: z.array(z.object({ member: idSchema, offer: idSchema, name: z.string(), at: instantSchema, why: z.enum(['stopped', 'unsigned']) })),
+  /**
+   * The soonest first. `stopped`: they said so. `unsigned`: they have signed for nothing after that day, and are asked. `price`: what they signed is more
+   * than it costs now, and it isn't taken before they sign the lower one. `out`: they aren't in the group, and nobody is charged who isn't.
+   */
+  goes: z.array(
+    z.object({
+      member: idSchema,
+      offer: idSchema,
+      name: z.string(),
+      at: instantSchema,
+      why: z.enum(['stopped', 'unsigned', 'price', 'out']),
+    }),
+  ),
   /** So many go besides those. */
   more: z.number().int(),
 });

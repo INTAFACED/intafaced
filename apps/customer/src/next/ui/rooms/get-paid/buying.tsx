@@ -6,14 +6,16 @@ import { useLive } from '../../../base/use-live.ts';
 import type { Page, Purchase } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
 import { Letter, Sum } from '../family.tsx';
+import { Bring } from '../pay/bring.tsx';
+import '../pay/pay.css';
 import { No, useGo, useHere } from './kit.tsx';
 
 /** So many months are signed at once unless somebody picks more. */
 const AT_FIRST = 3,
   SOME = [1, 3, 6, 12] as const;
 
-/** `invite`: whose place is kept for them, from the link their leader gave them. */
-export function Buying({ code, invite }: { code: string; invite?: string }): JSX.Element {
+/** `invite`: whose place is kept for them, from the link their leader gave them. `months`: so many are picked at first. */
+export function Buying({ code, invite, months }: { code: string; invite?: string; months?: number }): JSX.Element {
   const { engine, Box } = useHere(),
     now = useLive(engine.page(code)),
     page = known(now),
@@ -21,7 +23,7 @@ export function Buying({ code, invite }: { code: string; invite?: string }): JSX
       (p) => p.code === code && !['over', 'to_sign'].includes(p.state) && p.kind === 'member',
     );
   if (mine) return <Mine purchase={mine} />;
-  if (page) return <Buy page={page} invite={invite} />;
+  if (page) return <Buy page={page} invite={invite} first={months ?? AT_FIRST} />;
   return (
     <div className="gr one">
       <Box>
@@ -30,11 +32,11 @@ export function Buying({ code, invite }: { code: string; invite?: string }): JSX
     </div>
   );
 }
-function Buy({ page, invite }: { page: Page; invite: string | undefined }): JSX.Element {
-  const { engine, Box, Hold, to } = useHere(),
-    [picked, pick] = useState(AT_FIRST),
+function Buy({ page, invite, first }: { page: Page; invite: string | undefined; first: number }): JSX.Element {
+  const { engine, Box, Hold, to, money } = useHere(),
+    [picked, pick] = useState(first),
     [opened] = useState(() => Date.now()),
-    { busy, no, run } = useGo(),
+    { busy, no, why, run } = useGo(),
     doing = known(useLive(engine.doing)),
     member = page.kind === 'member',
     months = member ? Math.min(picked, page.months) : 1,
@@ -105,6 +107,7 @@ function Buy({ page, invite }: { page: Page; invite: string | undefined }): JSX.
           </>
         )}
         <No words={no} />
+        {why === 'get_paid.not_enough' ? <Bring goes={money} /> : null}
       </Box>
     </div>
   );

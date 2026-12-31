@@ -28,8 +28,16 @@ function Yours({ at }: { at: string }): JSX.Element {
     morning = known(now),
     [kind = '', id = ''] = at.split(/-(.*)/s);
   if (kind === 'buy' && id) {
-    const [code = '', invite] = id.split('.');
-    return <Buying key={id} code={code} {...(invite ? { invite } : {})} />;
+    // `buy-<code>.<invite>.<months>`, and either can be left out: whoever proposed a time has it picked, and nobody else's page is longer for it.
+    const [code = '', invite, months] = id.split('.');
+    return (
+      <Buying
+        key={id}
+        code={code}
+        {...(invite ? { invite } : {})}
+        {...(/^[1-9]\d?$/.test(months ?? '') ? { months: Number(months) } : {})}
+      />
+    );
   }
   if (!morning)
     return (
@@ -165,7 +173,7 @@ function Next({ ahead, offers, to }: { ahead: Ahead; offers: readonly Offer[]; t
       <p className="rk-note">
         {count > 0
           ? `Signed by your members, and it comes by itself on its day. They can stop before that.`
-          : 'Nobody has signed for the days ahead yet.'}
+          : 'Nothing comes by itself in these days.'}
       </p>
       {days.slice(0, MOST_DAYS).map((d) => (
         <div key={d.day} className="gr-row">
@@ -193,9 +201,7 @@ function Next({ ahead, offers, to }: { ahead: Ahead; offers: readonly Offer[]; t
               <Letter of={g.name} dim />
               <span>
                 <b>{g.name}</b>
-                <small>
-                  {g.why === 'stopped' ? `Leaves on ${dayOf(g.at)}` : `Paid until ${dayOf(g.at)}, and has signed for nothing after it`}
-                </small>
+                <small>{GOES[g.why](dayOf(g.at))}</small>
               </span>
             </>
           );
@@ -213,6 +219,12 @@ function Next({ ahead, offers, to }: { ahead: Ahead; offers: readonly Offer[]; t
     </Box>
   );
 }
+const GOES: Record<Ahead['goes'][number]['why'], (day: string) => string> = {
+  stopped: (day) => `Leaves on ${day}`,
+  unsigned: (day) => `Paid until ${day}, and has signed for nothing after it`,
+  price: (day) => `Paid until ${day}. Signs your lower price first`,
+  out: (day) => `Isn’t in the group. Paid until ${day}, and not charged again before they are`,
+};
 const MOST_DAYS = 6,
   MOST_GO = 5;
 const members = ({ members: { now, fresh, left } }: Morning): string | null =>
@@ -226,9 +238,15 @@ function Example(): JSX.Element {
     [opened] = useState(() => Date.now()),
     { busy, no, run } = useGo(),
     make = (): void =>
-      void run(() => engine.make({ opened, title: EXAMPLE, amount: '50', kind: 'member', every: 'month' })).then(
-        (offer) => offer && to(`link-${offer.id}`),
-      );
+      void run(async () => {
+        const group = await engine.connect('telegram', opened);
+        if (!('done' in group)) return group;
+        // The bot is let into the made-up group here, so that whoever pays gets into something.
+        const { id, door } = group.done,
+          chat = door === null ? null : await engine.practice.chat(door, 'open');
+        if (chat && !('done' in chat)) return chat;
+        return engine.make({ opened, title: EXAMPLE, amount: '50', kind: 'member', every: 'month', group: id });
+      }).then((offer) => offer && to(`link-${offer.id}`));
   return (
     <Box>
       <button type="button" className="gr-row gr-way" disabled={busy} onClick={make}>

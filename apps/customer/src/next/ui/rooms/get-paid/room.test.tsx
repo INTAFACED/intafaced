@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
 import { inOurApp } from '../../../pay-page/use-page.ts';
-import type { Came, GetPaidPart, Morning, Offer, Page, Purchase } from '../../../plug/rooms/get-paid.ts';
+import type { Came, GetPaidPart, Group, Morning, Offer, Page, PracticeChat, Purchase } from '../../../plug/rooms/get-paid.ts';
 import { Room } from './room.tsx';
 import { byDay, EXAMPLE } from './says.ts';
 
@@ -31,6 +31,8 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
     root = createRoot(host),
     buy = vi.fn<GetPaidPart['buy']>(async () => ({ done: partial<Purchase>({ id: 'p1' }) })),
     to = vi.fn(),
+    make = vi.fn<GetPaidPart['make']>(async () => ({ done: partial<Offer>({ id: 'o9' }) })),
+    chat = vi.fn<GetPaidPart['practice']['chat']>(async () => ({ done: partial<PracticeChat>({}) })),
     engine = partial<GetPaidPart>({
       user: { read: () => user, watch: () => () => undefined },
       morning: live(
@@ -55,6 +57,9 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
       page: () => live(page),
       doing: live(null),
       buy,
+      make,
+      connect: async () => ({ done: partial<Group>({ id: 'g1', door: 'https://chat.test/door' }) }),
+      practice: partial<GetPaidPart['practice']>({ chat }),
     });
   act(() =>
     root.render(
@@ -75,12 +80,13 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
           </button>
         )}
         trade={vi.fn()}
+        money={vi.fn()}
         has={() => false}
         go={vi.fn()}
       />,
     ),
   );
-  return { host, buy, to, close: () => act(() => root.unmount()) };
+  return { host, buy, to, make, chat, close: () => act(() => root.unmount()) };
 }
 
 it.each([
@@ -93,6 +99,13 @@ it.each([
   expect(buy.mock.calls).toEqual([[page, expect.objectContaining(asked === undefined ? { months: 3 } : { months: 3, invite: asked })]]);
   expect(buy.mock.calls[0]?.[1].invite).toBe(asked);
   expect(to).toHaveBeenCalledWith('mine-p1');
+  close();
+});
+// Catches: somebody led here for one month who signs for three.
+it('a time that was proposed is the one that is picked', async () => {
+  const { host, buy, close } = draw(`buy-${CODE}..1`);
+  await act(async () => host.querySelector<HTMLButtonElement>('.hold')?.click());
+  expect(buy.mock.calls.map(([, how]) => [how.months, how.invite])).toEqual([[1, undefined]]);
   close();
 });
 it('whoever wants to buy and isn’t signed in is asked to sign in, and not to sell', () => {
@@ -120,6 +133,15 @@ it('the days ahead are put together by day, and whoever goes stands under them',
   });
   expect(host.textContent).toContain('$149.99');
   expect(host.textContent).toContain('Leaves on');
+  close();
+});
+// Catches: an example of a group in which there is no group, so nobody gets in anywhere.
+it('the example has a group of its own, with the bot in it', async () => {
+  const { host, make, chat, to, close } = draw('', 'maya');
+  await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('See it with an example'))?.click());
+  expect(chat).toHaveBeenCalledWith('https://chat.test/door', 'open');
+  expect(make).toHaveBeenCalledWith(expect.objectContaining({ title: EXAMPLE, group: 'g1' }));
+  expect(to).toHaveBeenCalledWith('link-o9');
   close();
 });
 // Catches: people who don't exist among the members of a link that somebody sends out.
