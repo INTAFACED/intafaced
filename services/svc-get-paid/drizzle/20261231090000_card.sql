@@ -1,3 +1,4 @@
+-- intafaced:destructive no row and no column goes: a payment by card has no wallet, so three rules about wallets are written anew
 -- A sale can be paid by card as well. It is the same payment in the same list: only, no wallet signs it and no network carries it, so whoever keeps
 -- the cards says what became of it, under one `ref`.
 ALTER TABLE get_paid.payments ADD COLUMN how text NOT NULL DEFAULT 'wallet' CHECK (how IN ('wallet', 'card'));

@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import type { ProcedureRecord } from '@intafaced/contracts/procedure';
-import { serviceAuthHeadersForBody, verifyServiceHeaders } from '@intafaced/contracts/service-auth';
+import { verifyServiceHeaders } from '@intafaced/contracts/service-auth';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { ServiceName } from '@intafaced/contracts/service-keys';
 import {
   freePort,
@@ -319,10 +320,13 @@ export class World {
   /** One call as another service of ours. */
   async says(service: ServiceName | null, record: ProcedureRecord, body: unknown) {
     const text = JSON.stringify(body);
-    const signed = service === null ? {} : serviceAuthHeadersForBody(service, this.env.INTERNAL_SERVICE_SECRET ?? '', text);
-    const answer = await fetch(`${this.url}${record.transport === 'http' ? record.path : ''}`, {
+    const url = new URL(`${this.url}${record.transport === 'http' ? record.path : ''}`);
+    const kind = 'application/json';
+    const legacySecret = this.env.INTERNAL_SERVICE_SECRET ?? '';
+    const sign = service === null ? null : serviceCallSigner({ service, audience: 'svc-get-paid', legacySecret });
+    const answer = await fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...signed },
+      headers: { 'content-type': kind, ...sign?.(text, { method: 'POST', url, contentType: kind }) },
       body: text,
     });
     const json: unknown = await answer.json();
