@@ -132,15 +132,15 @@ export class Network {
         address: this.token,
         abi: TOKEN_ABI,
         eventName: 'Transfer',
-        args: { from: wallet, to },
+        args: { from: wallet },
         blockHash: log.blockHash,
         strict: true,
       });
-      const mine = moved.find(
-        (m) => m.transactionHash === log.transactionHash && m.logIndex === log.logIndex + 1 && units.includes(m.args.value),
-      );
-      return mine
-        ? { is: 'moved', block, tx: lowerHex(mine.transactionHash), log: mine.logIndex, units: mine.args.value }
+      const next = moved.find((m) => m.transactionHash === log.transactionHash && m.logIndex === log.logIndex + 1);
+      // The token writes the two in one go, so a node that shows only the first hasn't got everything yet. That says nothing about where the money went.
+      if (next === undefined) throw new Error('the token has taken the number, and the transfer that belongs to it isn’t shown');
+      return lowerHex(next.args.to) === to && units.includes(next.args.value)
+        ? { is: 'moved', block, tx: lowerHex(next.transactionHash), log: next.logIndex, units: next.args.value }
         : { is: 'stopped', block };
     }
     throw new Error('the token has taken the number, and the block that shows it can’t be found');

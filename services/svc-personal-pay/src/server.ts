@@ -57,7 +57,12 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   // The front door asks this one, and offers payments only while it says yes.
   server.get('/ready', async (_req, reply) => {
     await app.sql`SELECT 1 FROM people LIMIT 1`;
-    return sees(app) ? alive : reply.status(503).send({ status: 'waiting', service: env.SERVICE_NAME, why: 'the network can’t be seen' });
+    const waits = !sees(app)
+      ? 'the network can’t be seen'
+      : app.promises?.begun === false
+        ? 'svc-money hasn’t heard yet what is promised'
+        : null;
+    return waits === null ? alive : reply.status(503).send({ status: 'waiting', service: env.SERVICE_NAME, why: waits });
   });
   const watch = new Watch(app, relayer, { stopAt });
   return {

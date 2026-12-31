@@ -59,7 +59,10 @@ export class Watch {
 
   private async notGone(row: PromiseRow, { final }: Head): Promise<void> {
     // Not taken as of the newest block, and too late for any block that could still come.
-    const ended = row.dies_at <= final.time ? 'ran_out' : null;
+    const late = row.dies_at <= final.time;
+    // The two blocks can come from two nodes, and the newest of one that is behind says nothing about the end of the other.
+    if (late && (await this.app.network.taken([row], final)).size > 0) return;
+    const ended = late ? 'ran_out' : null;
     if (row.seen === null && ended === null) return;
     await this.app.sql`
       UPDATE promises SET seen = NULL, seen_tx = NULL, seen_log = NULL, seen_units = NULL, seen_block = NULL, seen_block_hash = NULL, seen_at = NULL, ended = ${ended}
@@ -70,7 +73,7 @@ export class Watch {
     const { sql, network } = this.app;
     if (row.seen_block !== null && row.seen_block_hash !== null && (await network.stands(row.seen_block, row.seen_block_hash))) {
       // Seen in an earlier round too, in a block that nothing can take back.
-      if (row.seen_block <= final.number)
+      if (row.seen_block <= final.number && (await network.taken([row], final)).size > 0)
         await sql`
           UPDATE promises SET ended = CASE seen WHEN 'moved' THEN 'final' ELSE 'stopped' END
           WHERE id = ${row.id} AND ended IS NULL AND seen_block_hash = ${row.seen_block_hash}`;

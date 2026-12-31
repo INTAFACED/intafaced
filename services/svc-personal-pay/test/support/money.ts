@@ -20,7 +20,7 @@ export class Money {
     return { PERSONAL_PAY_MONEY_URL: this.url, INTERNAL_SERVICE_SECRET: this.secret, INTERNAL_SERVICE_BODY_BIND: 'require' };
   }
 
-  static async on(database: string, network: { url: string; token: string }): Promise<Money> {
+  static async on(database: string, network: { url: string; token: string }, everyMs = 40): Promise<Money> {
     const admin = postgres(database, { max: 1, onnotice: () => undefined });
     await admin`CREATE ROLE svc_money LOGIN PASSWORD 'test' CONNECTION LIMIT 6`;
     await admin`CREATE SCHEMA money AUTHORIZATION svc_money`;
@@ -42,7 +42,7 @@ export class Money {
       MONEY_RPC_URL: network.url,
       MONEY_TOKEN: network.token,
       MONEY_ROOMS: 'people-pay,get-paid',
-      MONEY_POLL_MS: '40',
+      MONEY_POLL_MS: String(everyMs),
       INTERNAL_SERVICE_SECRET: secret,
       INTERNAL_SERVICE_BODY_BIND: 'require',
     });

@@ -67,6 +67,8 @@ interface Parts {
 export class Promises {
   /** Everything that was signed before has been told since this service began, or since the other one last knew nothing. */
   private told = false;
+  /** Once since this service began. Until then it can't take a signature, so nobody is sent to it yet. */
+  begun = false;
   constructor(private readonly parts: Parts) {}
 
   /**
@@ -168,7 +170,7 @@ export class Promises {
     await sql`UPDATE links SET promised_at = now() WHERE id IN (SELECT unnest(${links.map((l) => l.id)}::uuid[])) AND promised_at IS NULL`;
     if (this.told) return;
     await door.carry({ rows: [], last: true });
-    this.told = true;
+    this.told = this.begun = true;
   }
 
   /** What was asked for and dropped before anybody signed it. Whoever makes the same anew waits until this has been said (`begunAnew`). */

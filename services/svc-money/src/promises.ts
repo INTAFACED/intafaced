@@ -18,15 +18,19 @@ const no = (code: TakeNo) => new Refusal(code, WHY[code]);
 const unseen = (why: string) => new Refusal('money.unseen', `Nobody can say right now, and nothing was taken: ${why}.`);
 const notFound = () => new Refusal('money.not_found', 'There is no such promise of yours.');
 
+const LAST_FINAL = 20;
+
 /** One wallet, one thing at a time: two that ask at once can't both have the same dollar, whichever part of the app they come from. */
 const oneAtATime = (tx: Db, wallet: string) => tx`SELECT pg_advisory_xact_lock(hashtextextended(${`money:${wallet}`}, 0))`;
 
 /**
  * What can still leave this wallet, or has left it in a block after `after`. Without that one, a payment that has just become final would be neither in
- * the promises nor missing in a balance that is a few blocks old.
+ * the promises nor missing in a balance that is a few blocks old. The last ones that became final are always looked at again: a node that was left behind
+ * on another branch can show a higher block that never had them.
  */
 const openOf = (db: Db, wallet: string, after: bigint) => db<PromiseRow[]>`
-  SELECT * FROM promises WHERE wallet = ${wallet} AND (ended IS NULL OR (ended = 'final' AND seen_block > ${after}))`;
+  SELECT * FROM promises WHERE wallet = ${wallet} AND (ended IS NULL OR (ended = 'final' AND (seen_block > ${after} OR id IN (
+    SELECT id FROM promises WHERE wallet = ${wallet} AND ended = 'final' ORDER BY seen_block DESC LIMIT ${LAST_FINAL}))))`;
 
 /** A wallet at one block: what it has, and which of its open numbers the token had taken by then. */
 interface Look extends Seen {
