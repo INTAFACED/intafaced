@@ -1,0 +1,252 @@
+//! Test transfers use a saved, verified beneficiary. Raw details never go in a
+//! schedule. Amounts are local minor units and USDC cents respectively.
+mod orders;
+mod wire;
+use crate::{
+    automations::Deps,
+    cards::core::text,
+    door::Ctx,
+    errors::Refusal,
+    partner::refuse,
+    spaces::space::{in_tx, pg, with},
+    transfers::{
+        calendar::{Cadence, occurrence_start},
+        ports::assert_security_lock_open,
+        step_up,
+    },
+};
+use service_kit::{json::Json, time::Instant};
+pub use wire::Bank;
+use wire::field;
+const DAY: i64 = 86400000;
+fn unavailable() -> Refusal {
+    refuse(
+        "bank.partner_unavailable",
+        "The test bank couldn’t confirm this. Check the original transfer before trying again.",
+    )
+}
+fn invalid() -> Refusal {
+    refuse(
+        "bank.validation_failed",
+        "Check the account, name, amount and date. No new transfer was started.",
+    )
+}
+fn positive(s: &str) -> Result<i64, Refusal> {
+    s.parse::<i64>()
+        .ok()
+        .filter(|v| *v > 0 && *v <= 999999999999 && v.to_string() == s)
+        .ok_or_else(invalid)
+}
+fn may_pay(d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
+    if step_up::enforced(d.t) {
+        return Err(unavailable());
+    }
+    assert_security_lock_open(d.t.w.lock.as_ref(), user, "a bank payment")?;
+    crate::transfers::moves::assert_can_send(d.t, user)?;
+    crate::kyc_gates::assert_capability_active(
+        d.t.w.kyc_gates.as_deref(),
+        user,
+        crate::kyc_gates::transfer_capability_for_asset("USDC"),
+        "a bank payment",
+    )
+}
+
+impl Bank {
+    fn verify(&self, d: &Deps<'_>, user: &str, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+        let value = |k| text(&ctx.input, k);
+        let receipt = self.ask(Json::obj([
+            ("op", Json::str("verify")),
+            ("country", Json::str(value("country"))),
+            ("bank", Json::str(value("bank"))),
+            ("account", Json::str(value("account"))),
+            ("name", Json::str(value("name"))),
+        ]))?;
+        let matched = field(&receipt, "match")?;
+        if matched != "exact" {
+            return Ok(Json::obj([
+                ("match", Json::str(matched)),
+                ("id", Json::Null),
+            ]));
+        }
+        let token = field(&receipt, "token")?;
+        let name = field(&receipt, "name")?;
+        let country = field(&receipt, "country")?;
+        let tail = field(&receipt, "tail")?;
+        let currency = field(&receipt, "currency")?;
+        if country != value("country") {
+            return Err(invalid());
+        }
+        let id = with(d.store(), |c| {
+            let row=c.query_opt("INSERT INTO bank.test_payees(id,user_id,token,name,country,tail,currency)
+          VALUES($1::text::uuid,$2,$3,$4,$5,$6,$7) ON CONFLICT(user_id,token) DO UPDATE SET name=excluded.name
+          WHERE test_payees.name=excluded.name AND test_payees.country=excluded.country AND test_payees.tail=excluded.tail AND test_payees.currency=excluded.currency RETURNING id::text",
+          &[&value("id"),&user,&token,&name,&country,&tail,&currency]).map_err(|e|pg(&e))?.ok_or_else(invalid)?;
+            Ok(row.get::<_, String>(0))
+        })?;
+        Ok(Json::obj([
+            ("match", Json::str(matched)),
+            ("id", Json::str(id)),
+        ]))
+    }
+    fn home(&self, d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
+        let directory = self.ask(Json::obj([("op", Json::str("directory"))]))?;
+        let saved = with(d.store(), |c| {
+            c.query("SELECT id::text,name,country,tail,currency FROM bank.test_payees WHERE user_id=$1 ORDER BY name,id",&[&user]).map_err(|e|pg(&e))
+        })?;
+        let payees = Json::Array(
+            saved
+                .iter()
+                .map(|r| {
+                    let col = |i: usize| Json::str(r.get::<_, String>(i));
+                    Json::obj([
+                        ("id", col(0)),
+                        ("name", col(1)),
+                        ("country", col(2)),
+                        ("tail", col(3)),
+                        ("currency", col(4)),
+                    ])
+                })
+                .collect(),
+        );
+        Ok(Json::obj([
+            (
+                "directory",
+                directory.get("accounts").cloned().ok_or_else(unavailable)?,
+            ),
+            ("payees", payees),
+            ("orders", orders::list(d, user)?),
+        ]))
+    }
+    fn price(&self, d: &Deps<'_>, user: &str, payee: &str, minor: &str) -> Result<Json, Refusal> {
+        positive(minor)?;
+        let row=with(d.store(),|c|c.query_opt("SELECT token,currency FROM bank.test_payees WHERE id=$1::text::uuid AND user_id=$2",&[&payee,&user]).map_err(|e|pg(&e)))?.ok_or_else(invalid)?;
+        let token: String = row.get(0);
+        let currency: String = row.get(1);
+        let charge = self.ask(Json::obj([
+            ("op", Json::str("quote")),
+            ("token", Json::str(&token)),
+            ("minor", Json::str(minor)),
+        ]))?;
+        if field(&charge, "token")? != token
+            || field(&charge, "currency")? != currency
+            || field(&charge, "minor")? != minor
+            || field(&charge, "fee")? != "0"
+        {
+            return Err(invalid());
+        }
+        let debit = field(&charge, "debit")?;
+        positive(debit)?;
+        Ok(Json::obj([
+            ("payee", Json::str(payee)),
+            ("minor", Json::str(minor)),
+            ("currency", Json::str(currency)),
+            ("debit", Json::str(debit)),
+            ("fee", Json::str("0")),
+        ]))
+    }
+    pub(crate) fn answer(&self, d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+        let p = ctx
+            .principal
+            .filter(|p| p.kid.is_none() && p.sub_account.is_none() && !p.sid.is_empty())
+            .ok_or_else(unavailable)?;
+        let user = p.user_id.as_str();
+        if d.t.custody.bank_for(user).is_none() {
+            return Err(unavailable());
+        }
+        let v = |k| text(&ctx.input, k);
+        match ctx.call.path {
+            "bankPay.home" => self.home(d, user),
+            "bankPay.orders" => orders::list(d, user),
+            "bankPay.quote" => self.price(d, user, v("payee"), v("minor")),
+            "bankPay.save" => {
+                may_pay(d, user)?;
+                self.verify(d, user, ctx)
+            }
+            "bankPay.schedule" => {
+                may_pay(d, user)?;
+                self.schedule(d, user, ctx)
+            }
+            "bankPay.cancel" => {
+                assert_security_lock_open(d.t.w.lock.as_ref(), user, "cancelling a bank payment")?;
+                orders::cancel(self, d, user, v("id"))
+            }
+            _ => Err(invalid()),
+        }
+    }
+    fn schedule(&self, d: &Deps<'_>, user: &str, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+        let v = |k| text(&ctx.input, k);
+        let id = v("id");
+        let payee = v("payee");
+        let currency = v("currency");
+        let minor = positive(v("minor"))?;
+        let debit = positive(v("debit"))?;
+        let times = positive(v("times"))?;
+        let source = v("source");
+        if !matches!(source, "new" | "bill") || (source == "bill" && times != 1) {
+            return Err(invalid());
+        }
+        let first = positive_ms(v("firstMs"))?;
+        let cadence = Cadence::parse(v("cadence")).ok_or_else(invalid)?;
+        if times > 12
+            || matches!(cadence, Cadence::Daily)
+            || (times == 1) != (cadence == Cadence::Once)
+        {
+            return Err(invalid());
+        }
+        let price = self.price(d, user, payee, v("minor"))?;
+        if field(&price, "debit")? != v("debit")
+            || field(&price, "currency")? != currency
+            || field(&price, "fee")? != v("fee")
+        {
+            return Err(invalid());
+        }
+        let now = d.now().0;
+        in_tx(d.store(), |tx| {
+            if (now - 300000..=now + 366 * DAY).contains(&first) {
+                let created=tx.execute("INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,$6,$7::bigint::smallint,$8,$9) ON CONFLICT DO NOTHING",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&first,&source]).map_err(|e|pg(&e))?;
+                if created == 1 {
+                    let mut eligible = now;
+                    for n in 0..times {
+                        let due = occurrence_start(Instant(first), cadence, n)
+                            .ok_or_else(invalid)?
+                            .0;
+                        let order_id = if n == 0 {
+                            id.to_ascii_lowercase()
+                        } else {
+                            service_kit::approvals::random_uuid().map_err(|_| unavailable())?
+                        };
+                        // Claim the existing row before changing the driver. An in-progress
+                        // bill finishes its row lock first. A paid bill cannot be redirected.
+                        let changed=if source=="bill"{
+                          tx.execute("UPDATE bank.dated_bills SET bank_routed=true WHERE id=$1::text::uuid AND user_id=$2 AND NOT bank_routed
+                              AND amount=($3::bigint::numeric/100) AND due_at=timestamptz 'epoch'+$4::bigint * interval '1 millisecond' AND stage IN ('waiting','reserved')",
+                              &[&order_id,&user,&debit,&due])
+                        }else{
+                          tx.execute("INSERT INTO bank.dated_bills(id,user_id,label,amount,due_at,stage,retry_at,bank_routed)
+                             SELECT $1::text::uuid,$2,name,$3::bigint::numeric/100,timestamptz 'epoch'+$4::bigint * interval '1 millisecond','waiting',now(),true
+                             FROM bank.test_payees WHERE user_id=$2 AND id=$5::text::uuid ON CONFLICT DO NOTHING",
+                             &[&order_id,&user,&debit,&due,&payee])
+                        }.map_err(|e|pg(&e))?;
+                        if changed != 1 {
+                            return Err(invalid());
+                        }
+                        tx.execute("INSERT INTO bank.bank_orders(id,plan,occurrence,due_ms,retry_ms) VALUES($1::text::uuid,$2::text::uuid,$3::bigint::smallint,$4,$5)",&[&order_id,&id,&n,&due,&eligible]).map_err(|e|pg(&e))?;
+                        eligible = due;
+                    }
+                }
+            }
+            if tx.query_opt("SELECT 1 FROM bank.bank_plans WHERE id=$1::text::uuid AND user_id=$2 AND payee=$3::text::uuid AND minor=$4 AND debit=$5 AND cadence=$6 AND times=$7::bigint AND first_ms=$8 AND source=$9",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&first,&source]).map_err(|e|pg(&e))?.is_none(){return Err(invalid())}
+            Ok(())
+        })?;
+        orders::first(self, d, user, id)
+    }
+    pub fn run(&self, d: &Deps<'_>) -> Result<(), Refusal> {
+        orders::run(self, d)
+    }
+}
+fn positive_ms(s: &str) -> Result<i64, Refusal> {
+    s.parse::<i64>()
+        .ok()
+        .filter(|n| *n > 0 && s == n.to_string())
+        .ok_or_else(invalid)
+}
