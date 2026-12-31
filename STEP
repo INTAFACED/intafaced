@@ -1,27 +1,9 @@
-const {until,transferBank}=await import(process.cwd()+'/tooling/life/world.mjs');
-const phone=await open('phone'),p=phone.page;
-const {plan,form}=await t.openBill(p);
-if((await t.orders()).length!==1)throw Error('Order already exists');
-const draft=t.draft=async form=>{
- await form.getByLabel('Bill name').fill('Laundry');
- await form.getByLabel('Invoice text, if you have one').fill('From: Test Cottage\nAccount: 00000001\nBank: 000000\nTotal: GBP 10.01\nDue: 2027-01-15\nReference: GB-105');
- await form.getByText('Review bill',{exact:true}).click({timeout:7000});
- const hold=form.locator('.hold');await hold.waitFor({timeout:15000});
- const words=await form.innerText();print('REVIEW',words);
- if(!words.includes('$12.52')||!words.includes('GB-105')||!words.includes('$5,000'))throw Error('Wrong terms');
- await hold.scrollIntoViewIfNeeded();return hold;
-};
-const hold=await draft(form);await phone.snap('05-later');await hold.press('Enter',{delay:1800});
-await form.getByText('Another bill').waitFor({timeout:18000});
-await t.books('SECOND RESERVE',7614,1252,1234);
-await form.getByText('Another bill').click();
-const cancel=plan.getByRole('button',{name:'Cancel bill',exact:true});await cancel.waitFor({timeout:18000});await cancel.scrollIntoViewIfNeeded();await phone.snap('06-both');await cancel.click();
-const confirm=plan.getByText('Confirm cancellation',{exact:true});await confirm.waitFor();await phone.snap('07-confirm-cancel');await confirm.click();
-await until('Cancellation',async()=>(await t.orders()).find(o=>o.reference==='GB-105')?.stage==='cancelled',{seconds:30,every:1400});
-await t.books('CANCELLED',8866,0,1234);
-await plan.getByText('Cancelled.',{exact:true}).first().waitFor({timeout:18000});await phone.snap('08-release');
-const again=await draft(form);
-await phone.snap('09-review-again');
-if(await again.getAttribute('aria-disabled')==='true'||(await t.orders()).length!==2||(await transferBank()).transfers.length!==1)throw Error('Fresh review not ready');
-await t.books('NEW REVIEW ONLY',8866,0,1234);
-print('ORDERS',(await t.orders()).map(o=>[o.billLabel,o.stage,o.debit]));
+const {sum,line}=await import(process.cwd()+'/tooling/life/sum.mjs');
+const {transferBank}=await import(process.cwd()+'/tooling/life/world.mjs');
+const orders=await t.w.me.read('bankPay.orders'),journal=(await transferBank()).transfers;
+const s=await sum(t.w.me,t.w.life);print(line(s));
+for(const o of orders) {
+ const entries=s.book.filter(m=>m.key?.includes(o.id)).map(m=>[m.key.split(':').at(-1),m.amount]);
+ print('ledger',o.billLabel,o.stage,entries,'outside',journal.filter(x=>x.ref===o.id).map(x=>[x.debit,x.state]));
+}
+if(orders.length!==2||journal.length!==1||s.off!==0n||s.parts['Spending, free']!==88660000n||s.parts['Spending, set aside']!==0n||s.parts['paid by the bank']!==12340000n)throw Error('Books differ');
