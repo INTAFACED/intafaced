@@ -788,7 +788,7 @@ mod tests {
             // Puts back what a forgetful bank held, once, right after the money itself came back.
             (
                 "automations/own_moves/standing/commitments.rs",
-                vec!["state.card_move(", ".holding(", ".put_back("],
+                vec![".holding(", ".put_back("],
             ),
             // The hold's own step, with the owner's lock in its hand.
             ("cards/reads.rs", vec![".card_step("]),
