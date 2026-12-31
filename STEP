@@ -1,9 +1,6 @@
-
-
-
-await page.getByRole('button',{name:/^Who may act for you/}).click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/^Your AI/}).click(); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:'Look at the group'}).click(); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:'Look at the group'}).scrollIntoViewIfNeeded(); await t.snap('phone-review-changed');
-const r=await page.evaluate(()=>document.body.innerText); const i=r.indexOf('It asks you to pay');
-return page.url().replace(/\?.*/,'')+'\n'+r.slice(i,i+350);
+await page.setViewportSize({width:1440,height:900}); await page.waitForTimeout(3000);
+const st=await globalThis.botAsk(page,{tool:'status'});
+const h=await globalThis.botAsk(page,{tool:'test',market:'SOL',interval:'1m',days:2,rule:'sma_above_hold',fast:2,slow:3,money:'500',order:'50',stopPercent:'5'});
+await page.waitForTimeout(8000); await t.snap('ai-test');
+const s=await page.evaluate(()=>document.body.innerText);
+return JSON.stringify({ok:h.ok,reason:h.reason})+'\n'+s.slice(s.indexOf('Activity'),s.indexOf('Activity')+900)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(-400);
