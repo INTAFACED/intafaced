@@ -2,7 +2,6 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { keeper } from '../../../live/kept.ts';
 import { FIRST } from '../chart/first.ts';
-import { research } from './asked.ts';
 import { asItCame, drop, keepAs, kinds, rename, type SetUp } from './desks.ts';
 import { ids } from './layout.ts';
 import { Store, withTabs } from './store.ts';
@@ -321,7 +320,7 @@ test('another person never gets a layout of the one before, not by a save and no
 test('a scan somebody looks at is never written because of another tab', () => {
   const [a, b] = [tab(), tab()];
   b.open('majors');
-  research(b, 'Matches', [{ panel: 'chart2', id: 'XRP', chart: {} }]);
+  b.research('Matches', [{ panel: 'chart2', id: 'XRP', chart: {} }]);
   saveAs(a, 'Alpha');
   b.market('chart3', 'GOLD');
   expect(b.read().setUp.id).toBe('scan-view');

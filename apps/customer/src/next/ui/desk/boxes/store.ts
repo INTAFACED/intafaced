@@ -83,7 +83,7 @@ interface Came {
   sits?(): boolean;
   gotUp?(): void;
 }
-export interface Step {
+interface Step {
   desks: Desks;
   why: string;
   key?: string | undefined;
@@ -450,6 +450,38 @@ export class Store {
   get rect(): Rect {
     return { x: 0, y: 0, ...this.now.area };
   }
+  /** One temporary copy, with the same ticket, tabs and groups. Only a deliberate Save as keeps it. */
+  research(name: string, targets: readonly { panel: Id; id: MarketId; chart: object }[]): void {
+    const { desks, desk, setUp, width } = this.now,
+      boxes = { ...desk.boxes },
+      from = setUp.research?.from ?? setUp.id,
+      original: Record<Id, Box> = {};
+    if (setUp.research?.width === width) {
+      for (const [panel, previous] of Object.entries(setUp.research.original)) {
+        if (boxes[panel]?.kind === 'chart' && boxes[panel].link === 0) boxes[panel] = previous;
+      }
+    }
+    for (const { panel, id, chart } of targets) {
+      const box = boxes[panel]!;
+      original[panel] = box;
+      boxes[panel] = { kind: 'chart', link: 0, market: id, hand: true, chosen: { ...(box.chosen as object), ...chart } };
+    }
+    // The temporary desk normally replaces automatically chosen duplicates. Keep an existing
+    // chart on its market even when the scan also puts that market on another chart.
+    const matches = new Set(targets.map(({ id }) => id));
+    for (const [panel, box] of Object.entries(boxes)) {
+      if (box.kind === 'chart' && box.link === 0 && !box.hand && box.market && matches.has(box.market))
+        boxes[panel] = { ...itsOwn(box), hand: true };
+    }
+    const copy: SetUp = {
+      id: 'scan-view',
+      name,
+      made: null,
+      at: { [width]: { tree: desk.tree, boxes } },
+      research: { from, width, original },
+    };
+    this.commit({ ...desks, on: copy.id, all: [...desks.all.filter((s) => !s.research), copy] }, name, { say: true, research: true });
+  }
   measure(w: number, h: number): void {
     if (w > 0 && h > 0 && (w !== this.now.area.w || h !== this.now.area.h)) this.set({ area: { w, h } });
   }
@@ -547,13 +579,21 @@ export class Store {
         ]);
       desks = save(desks, width, { ...made, boxes: Object.fromEntries(boxes) });
     }
-    const home = step.chartWindow && tabs?.closed(this, step.chartWindow, desks, to);
-    if (home) desks = home;
+    const out = step.chartWindow;
+    if (tabs && out && this.homes.get(out.id) === out.home && out.home.whose === this.others) {
+      const { id, home } = out,
+        away = this.now.away[id];
+      if (this.lent && away?.link === 0 && away.market && away.market !== home.box.market) this.picks(home.setUp).set(id, away.market);
+      desks = tabs.returnChart(this, desks, id, home, out.desk);
+      // Undo closes the window. Redo of a later layout edit must not bring back its empty slot.
+      to.pop();
+      for (const later of to) later.desks = tabs.returnChart(this, later.desks, id, home);
+    }
     if (were?.lent && were.lent.all === this.lent) this.lent.set(step.desks.on, new Map(were.lent.picks));
     // The charts nobody chose a market for show again what they showed then.
     if (were && mine) this.now = { ...this.now, desk: were.desk };
     // A small chart that comes back finds its market. The others go on showing what somebody looks at.
-    else if (step.stood && mine && !step.chartWindow) {
+    else if (step.stood && mine && !out) {
       const now = Object.entries(this.now.desk.boxes).filter(([id, b]) => small(b) || !step.stood![id] || !small(step.stood![id]));
       this.now = { ...this.now, desk: { ...this.now.desk, boxes: { ...step.stood, ...Object.fromEntries(now) } } };
     }

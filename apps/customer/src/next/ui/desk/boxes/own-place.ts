@@ -26,7 +26,7 @@ import {
   tidy,
   without,
 } from './layout.ts';
-import { type Out, type Step, type Store, suited } from './store.ts';
+import { type Out, type Store, suited } from './store.ts';
 
 /** A desk while panels of it are out, and the same desk with all of them in their places. */
 interface Pair {
@@ -227,17 +227,6 @@ export function home(s: Store, id: Id, b: Box): Desks | null {
   if (lent) s.picks(to.id).set(id, b.market!);
   const boxes = { ...d.boxes, [id]: lent ? h.box : b };
   return { ...save({ ...desks, on: to.id }, h.width, { tree, boxes }), on: desks.on };
-}
-/** Undo of Own window: that window closes, and its chart is back. Null when it isn't out any more, or belongs to another person. */
-export function closed(s: Store, { id, home: h, desk }: NonNullable<Step['chartWindow']>, desks: Desks, to: Step[]): Desks | null {
-  if (s.homes.get(id) !== h || h.whose !== s.others) return null;
-  const away = s.read().away[id];
-  if (s.lent && away?.link === 0 && away.market && away.market !== h.box.market) s.picks(h.setUp).set(id, away.market);
-  const next = returnChart(s, desks, id, h, desk);
-  // Undo closes the window. Redo of a later layout edit must not bring back its empty slot.
-  to.pop();
-  for (const later of to) later.desks = returnChart(s, later.desks, id, h);
-  return next;
 }
 /** `passing`, also for the charts of this desk that stand in a window of their own: they come home to it with the market they show. */
 export function beside(s: Store, next: Desk, shows: Shows): Desk {

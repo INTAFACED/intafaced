@@ -379,22 +379,20 @@ test('reopening a scan ranks every match but only previews and opens the first t
   });
   const store = new Store(kinds, null, undefined, () => ids, undefined, 'pro', { w: 5120, h: 1300 });
   expect(store.beside().slice(0, 4)).toEqual(panels);
-  const commit = vi.spyOn(store, 'commit').mockImplementation(() => {}),
+  const research = vi.spyOn(store, 'research').mockImplementation(() => {}),
     tell = vi.spyOn(store, 'tell');
   const place = scanCharts(plug, store, saved, 'Leaders');
   expect(place.now?.()).toContain('First 3 independent charts');
   expect(place.now?.()).toMatch(/Chart 4 → D .*Chart 5 → C .*Chart 6 → B /);
   expect(place.now?.()).toContain('1 unknown');
   place.go();
-  expect(commit).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'Leaders', { say: true, research: true });
-  const [desks] = commit.mock.calls[0]!,
-    copy = desks.all.find((s) => s.id === desks.on)!,
-    [desk] = Object.values(copy.at);
-  expect(Object.keys(copy.research!.original)).toEqual(panels.slice(0, 3));
-  expect(panels.slice(0, 3).map((id) => desk!.boxes[id]!.market)).toEqual(matched.slice(0, 3));
+  expect(research).toHaveBeenCalledExactlyOnceWith(
+    'Leaders',
+    matched.slice(0, 3).map((id, i) => expect.objectContaining({ id, panel: panels[i] })),
+  );
   lately.put({ ...days, 'D-PERP': bars(1) });
   place.go();
-  expect(commit).toHaveBeenCalledTimes(1);
+  expect(research).toHaveBeenCalledTimes(1);
   expect(tell).toHaveBeenCalledWith(expect.stringContaining('changed'));
   expect(candles).not.toHaveBeenCalled();
   vi.setSystemTime(T0 + HOUR);
