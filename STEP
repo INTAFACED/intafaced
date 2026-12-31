@@ -1,0 +1,3 @@
+print(await page.evaluate(async()=>{const r=await fetch('/api/rooms');const d=await r.json();return d.rooms?.map(one=>one.name)}))
+await t.go('/my/card')
+print((await page.locator('main').innerText()).slice(0,340))
