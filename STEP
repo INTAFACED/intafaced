@@ -1,0 +1,14 @@
+for (const c of ['BTC','ETH','SOL','BTC']) { print(await t.long(c, 1000, {stop:false})); await t.close(c); }
+await t.short('ETH', 1500, {stop:false}); await t.close('ETH', {half:true}); print(await t.close('ETH'));
+await page.setViewportSize({width:1710,height:980});
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'History',exact:true}).or(page.getByRole('tab',{name:'History',exact:true})).first().click().catch(e=>print(String(e).slice(0,200)));
+await page.getByText('Results',{exact:true}).first().click(); await page.waitForTimeout(1500);
+await t.snap('results');
+print(await page.locator('.resultsPick select').evaluateAll(a=>a.map(s=>[s.ariaLabel,s.value])));
+await page.getByLabel('Compare by').selectOption('Side'); await page.waitForTimeout(500);
+print(await page.locator('.results tbody tr').allInnerTexts());
+await t.snap('by-side');
+await page.getByRole('button',{name:/^Long: show/}).click(); await page.waitForTimeout(1200);
+print(await page.locator('.resultsPick').innerText(), await page.locator('.historyTable tbody tr').allInnerTexts());
+await t.snap('closed-long');
