@@ -1,1 +1,1 @@
-await pays(150);
+print(typeof pays, log.length); print((await page.locator('body').innerText()).slice(40,330)); print('PHONE', (await ph.page.locator('body').innerText()).slice(0,200)); const last = {}; const t0 = log[0]?.[0]; for (const x of [...log].sort((a, b) => a[0] - b[0])) { const k = x[1] + x[2], s = JSON.stringify(x.slice(3)); if (last[k] === s || x[2] === 'PAY') continue; last[k] = s; print(((x[0]-t0)/1000).toFixed(1), x[1], x[2], x.slice(3).join(' ')); }
