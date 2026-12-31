@@ -312,6 +312,7 @@ const EVERY_ROOM = [
     connections: 4,
     heapMb: 384,
     reaches: [],
+    shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
     waitsOnBeta: 'it moves money, and has to pass on a test machine first',
     settings: {
       GET_PAID_PRACTICE: 'on',

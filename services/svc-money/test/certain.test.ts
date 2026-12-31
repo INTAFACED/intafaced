@@ -1,5 +1,3 @@
-// oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- it only spreads eight questions over a moment, and nothing is expected of how long that takes
-import { setTimeout as sleep } from 'node:timers/promises';
 import { hexOf, sure } from '@intafaced/feature-kit';
 import { MoneyUnanswered, toUnits, type MoneyPromise, type TakeAnswer, type Terms } from '@intafaced/money-contract';
 import { Dice, type ProviderOptions } from '@intafaced/pretend-chain';
@@ -228,7 +226,8 @@ it('the same question at two copies at once, with lines that are cut, has one an
         .catch(() => null);
     // One after the other, and some hang up in the middle of it. As soon as anybody has heard an answer, more money comes in.
     const asked = Array.from({ length: 8 }, async (_, i) => {
-      await sleep(i * 25);
+      // Each begins a few answers of the service later than the one before.
+      for (let k = 0; k < i * 4; k++) await fetch(`${url}/health`);
       return ask(i % 2 === 0 ? s.url : url, i < 4 ? 5 + turn * 20 * i : undefined);
     });
     void Promise.any(asked.map(async (one) => sure(await one))).then(() => s.give(wallet, '10'));

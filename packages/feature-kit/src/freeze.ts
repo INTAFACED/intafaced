@@ -1,49 +1,50 @@
 import { selfFreezeStateSchema } from '@intafaced/contracts/identity';
-import type { ServiceName } from '@intafaced/contracts/service-keys';
-import { serviceCallSigner, type ServiceCallSignerOptions } from '@intafaced/contracts/service-auth-http';
+import type { ServiceName, ServiceSigner } from '@intafaced/contracts/service-keys';
+import { serviceCallSigner, type ServiceAuthMode } from '@intafaced/contracts/service-auth-http';
 
-/** Nobody knows whether everything of theirs is frozen, so nothing new of theirs may go. */
-export class FreezeUnanswered extends Error {
-  constructor(why: string, options?: ErrorOptions) {
-    super(`the freeze is unknown: ${why}`, options);
-    this.name = 'FreezeUnanswered';
-  }
-}
-export type Frozen = (userId: string) => Promise<boolean>;
+/** Nobody could say it. Whoever hears this sends nothing, as if the person had frozen their account. */
+export class FreezeUnanswered extends Error {}
 
-export interface FreezeReaderOptions {
-  /** Where identity answers. */
-  readonly url: string;
-  /** Who asks. */
-  readonly service: ServiceName;
-  readonly secret: string;
-  readonly s2s: ServiceCallSignerOptions['s2s'];
-  readonly timeoutMs?: number;
+export interface FreezeReader {
+  /** True: this person froze their account. Fails with `FreezeUnanswered` on anything that isn't a clear answer about this very person. */
+  frozen(userId: string): Promise<boolean>;
 }
 
 /**
- * Whether somebody has frozen everything of theirs. Identity alone knows, and it is asked each time: an answer that is kept is one from before they pressed.
- * Whatever isn't its clear answer about this person throws, so nobody can take a silence for "no".
+ * Whether a person froze their account, asked of svc-identity itself. Ask right before something of theirs goes out, and never keep the answer: what
+ * it said a moment ago says nothing about now.
  */
-export function freezeReader({ url, service, secret, s2s, timeoutMs = 1_500 }: FreezeReaderOptions): Frozen {
-  const sign = serviceCallSigner({ service, audience: 'svc-identity', legacySecret: secret, s2s });
-  return async (userId) => {
-    const to = new URL(`${url.replace(/\/+$/, '')}/internal/self-freeze/${encodeURIComponent(userId)}`);
-    let said: unknown;
-    try {
-      const response = await fetch(to, {
-        headers: sign('', { method: 'GET', url: to, contentType: '' }),
-        redirect: 'error',
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      if (!response.ok) throw new Error(`it answered ${response.status}`);
-      said = await response.json();
-    } catch (cause) {
-      throw new FreezeUnanswered('identity doesn’t say', { cause });
-    }
-    const state = selfFreezeStateSchema.safeParse(said);
-    if (!state.success || state.data.userId.toLowerCase() !== userId.toLowerCase())
-      throw new FreezeUnanswered('identity said something else');
-    return state.data.frozen;
+export function freezeReader(at: {
+  /** svc-identity. */
+  readonly url: string;
+  /** Who asks, by the name of the service. */
+  readonly service: ServiceName;
+  /** What svc-identity knows us by: INTERNAL_SERVICE_SECRET, or the one that opens this door alone (IDENTITY_FREEZE_READ_SECRET there). */
+  readonly secret: string;
+  readonly s2s?: { readonly signer: ServiceSigner; readonly mode: ServiceAuthMode } | undefined;
+  readonly timeoutMs?: number;
+}): FreezeReader {
+  const base = at.url.replace(/\/+$/, '');
+  const sign = serviceCallSigner({ service: at.service, audience: 'svc-identity', legacySecret: at.secret, s2s: at.s2s });
+  return {
+    async frozen(userId) {
+      const url = new URL(`${base}/internal/self-freeze/${encodeURIComponent(userId)}`);
+      let said: { status: number; json: unknown };
+      try {
+        const answer = await fetch(url, {
+          headers: sign('', { method: 'GET', url, contentType: '' }),
+          redirect: 'error',
+          signal: AbortSignal.timeout(at.timeoutMs ?? 3_000),
+        });
+        said = { status: answer.status, json: answer.status === 200 ? await answer.json() : null };
+      } catch {
+        throw new FreezeUnanswered('svc-identity did not say whether the account is frozen');
+      }
+      if (said.status !== 200) throw new FreezeUnanswered(`svc-identity answered ${said.status} instead of whether the account is frozen`);
+      const { success, data } = selfFreezeStateSchema.safeParse(said.json);
+      if (!success || data.userId.toLowerCase() !== userId.toLowerCase())
+        throw new FreezeUnanswered('svc-identity answered something else than whether this account is frozen');
+      return data.frozen;
+    },
   };
 }

@@ -1,63 +1,50 @@
-import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { verifyServiceHeaders } from '@intafaced/contracts/service-auth';
+import { afterAll, beforeAll, expect, it } from 'vitest';
 import { freezeReader, FreezeUnanswered } from './freeze.js';
 
-const NINA = '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11';
-const SAM = '9b2d4c7a-1e3f-4a5b-8c6d-7e8f9a0b1c2d';
-const secret = 'a-secret-of-this-test-and-of-nothing-else';
+const SECRET = 'TEST-only-a-word-of-at-least-32-letters';
+const me = randomUUID();
+let server: Server;
+let url = '';
+let say: (res: ServerResponse) => void;
+let asked: { path: string | undefined; service: string | null };
+const answer = (body: unknown, status = 200) => (say = (res) => void res.writeHead(status).end(JSON.stringify(body)));
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    const rawBody = { retained: true as const, bytes: Buffer.alloc(0) };
+    const { service } = verifyServiceHeaders(req.headers, SECRET, { rawBody, mode: 'require' });
+    asked = { path: req.url, service };
+    say(res);
+  });
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+  url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+});
+afterAll(() => {
+  server.close();
+  server.closeAllConnections();
+});
+const reader = (timeoutMs = 20_000) => freezeReader({ url, service: 'svc-personal-pay', secret: SECRET, timeoutMs });
 
-describe('whether somebody has frozen everything', () => {
-  let say: (() => unknown) | null = null;
-  let asked: { path: string; service: string | null }[] = [];
-  const server = createServer((req, res) => {
-    asked.push({ path: req.url ?? '', service: verifyServiceRequest(Object.assign(req, { body: '' }), { legacySecret: secret }).service });
-    const said = say?.();
-    if (said === undefined) return;
-    const [status, body] = Array.isArray(said) ? said : [200, said];
-    res.writeHead(status, { location: '/elsewhere' }).end(typeof body === 'string' ? body : JSON.stringify(body));
-  });
-  beforeAll(() => new Promise<void>((done) => server.listen(0, '127.0.0.1', done)));
-  afterAll(() => {
-    server.closeAllConnections();
-    server.close();
-  });
-  const read = (timeoutMs?: number) =>
-    freezeReader({
-      url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
-      service: 'svc-money',
-      secret,
-      s2s: undefined,
-      ...(timeoutMs === undefined ? {} : { timeoutMs }),
-    });
+it('says what svc-identity says about this person, and signs as the service that asks', async () => {
+  answer({ userId: me, frozen: true, since: '2026-12-31T00:00:00.000Z' });
+  expect(await reader().frozen(me)).toBe(true);
+  expect(asked).toEqual({ path: `/internal/self-freeze/${me}`, service: 'svc-personal-pay' });
+  answer({ userId: me, frozen: false, since: null });
+  expect(await reader().frozen(me)).toBe(false);
+});
 
-  it('is what identity says at that moment, and it is asked each time', async () => {
-    asked = [];
-    let since: string | null = null;
-    say = () => ({ userId: NINA, frozen: since !== null, since });
-    expect(await read()(NINA)).toBe(false);
-    since = '2026-12-31T12:00:00Z';
-    expect(await read()(NINA.toUpperCase())).toBe(true);
-    expect(asked).toEqual([
-      { path: `/internal/self-freeze/${NINA}`, service: 'svc-money' },
-      { path: `/internal/self-freeze/${NINA.toUpperCase()}`, service: 'svc-money' },
-    ]);
-  });
-  // Catches: an answer that isn't one, taken for "no".
-  it.each([
-    ['of somebody else', () => ({ userId: SAM, frozen: false, since: null })],
-    ['without the word', () => ({ userId: NINA, since: null })],
-    ['that isn’t one', () => [200, '<html>']],
-    ['of an account it doesn’t know', () => [404, { error: 'account not found' }]],
-    ['that sends us elsewhere', () => [302, '']],
-    ['of a service in trouble', () => [500, { userId: NINA, frozen: false, since: null }]],
-  ])('an answer %s is no answer', async (_, wrong) => {
-    say = wrong;
-    await expect(read()(NINA)).rejects.toThrow(FreezeUnanswered);
-  });
-  it('and neither is a silence', async () => {
-    say = () => undefined;
-    await expect(read(60)(NINA)).rejects.toThrow(FreezeUnanswered);
-  });
+it.each<[string, () => void]>([
+  ['somebody else', () => answer({ userId: randomUUID(), frozen: false, since: null })],
+  ['something else', () => answer({ ok: true })],
+  ['no words', () => (say = (res) => void res.end('<html>'))],
+  ['a refusal that looks like a yes', () => answer({ userId: me, frozen: false, since: null }, 401)],
+  ['another place', () => (say = (res) => void res.writeHead(302, { location: url }).end())],
+  ['nothing at all', () => (say = () => undefined)],
+  ['a line that breaks', () => (say = (res) => void res.destroy())],
+])('is no answer: %s', async (what, how) => {
+  how();
+  await expect(reader(what === 'nothing at all' ? 300 : undefined).frozen(me)).rejects.toBeInstanceOf(FreezeUnanswered);
 });

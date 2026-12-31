@@ -100,7 +100,7 @@ const ANSWER_LASTS_MS = 3_000;
 async function frozenNow(app: App, userId: string): Promise<{ frozen: boolean; asked: number }> {
   const asked = performance.now();
   try {
-    return { frozen: await app.frozen(userId), asked };
+    return { frozen: await app.freeze.frozen(userId), asked };
   } catch (err) {
     app.log.warn({ err }, 'nobody could say whether everything of somebody is frozen');
     throw unseen('it isn’t known whether everything is frozen');

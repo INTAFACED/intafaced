@@ -27,7 +27,12 @@ export async function build({ env, identity, trust, rooms, most, network: at }: 
     network: await Network.open(at),
     rooms,
     most,
-    frozen: freezeReader({ ...identity, service: 'svc-money', s2s: signer && s2sMode ? { signer, mode: s2sMode } : undefined }),
+    freeze: freezeReader({
+      ...identity,
+      service: 'svc-money',
+      timeoutMs: 1_500,
+      s2s: signer && s2sMode ? { signer, mode: s2sMode } : undefined,
+    }),
     log: server.log,
     head: null,
     sawAt: 0,
