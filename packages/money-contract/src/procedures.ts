@@ -142,6 +142,19 @@ export const MONEY_PROMISE_READ = defineProcedure({
     { verdict: 'refuse', input: { userId: NINA, wallet: WALLET, key: 'Pizza for sam' } },
   ],
 });
+/** A savings run that nobody had yet. The answer says what became of it: a number that is taken already stays as it is. */
+export const MONEY_LET_GO = defineProcedure({
+  ...base,
+  name: 'money.promises.let_go',
+  path: '/s2s/v1/promises/let-go',
+  refusals: { ...CALL, ...NOT_FOUND },
+  input: z.object({ userId: userSchema, wallet: walletSchema, key: keySchema }).strict(),
+  output: promiseSchema,
+  samples: [
+    { verdict: 'accept', input: { userId: NINA, wallet: WALLET, key: sample.key } },
+    { verdict: 'refuse', input: { key: sample.key } },
+  ],
+});
 /** Of this wallet for its owner, and for nobody else. */
 export const MONEY_PURSE = defineProcedure({
   ...base,

@@ -7,7 +7,7 @@ import { usePart } from '../../base/use-live.ts';
 import { abs, cmp } from '../../base/dec.ts';
 import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
 import type { Danger, Position } from '../../plug.ts';
-import { baseOf, coinOf, known, type Need } from '../columns/trail.ts';
+import { baseOf, coinOf, isAsked, known, type Need } from '../columns/trail.ts';
 import { cash, Face, marketsBy, pct, tone, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
 import { useLeft } from '../columns/left.ts';
 import { useScenario, exitWord } from './scenario.tsx';
@@ -20,7 +20,7 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
   const markets = new Set(positions?.map((p) => p.market));
   const repairs = new Map<string, Need>();
   const need = all.filter((n) => {
-    if (!n.market || n.page.k === 'lost' || !markets.has(n.market)) return true;
+    if (!n.market || n.page.k === 'lost' || isAsked(n) || !markets.has(n.market)) return true;
     if (!repairs.has(n.market) || n.page.k === 'exit' || n.act === 'Cover it') repairs.set(n.market, n);
     return false;
   });

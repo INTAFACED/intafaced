@@ -31,7 +31,7 @@ it('the buyer and seller can find the same till receipt after both answers were 
     expect((await w.ok(other, call.MORNING_READ)).buys).toHaveLength(0);
 
     const back = randomUUID();
-    const refund = await w.ok(shop, call.BACKS_CREATE, { params: { id: receipt }, body: { id: back, amount: '4.5' } });
+    const refund = await w.ok(shop, call.BACKS_CREATE, { params: { id: receipt }, body: { id: back, amount: '4.5', left: '4.5' } });
     const signed = { params: { id: back }, body: await w.signed(shop.wallet, refund.toSign) };
     await w.ok(shop, call.BACK_SIGN, signed);
     await w.ok(shop, call.BACK_SIGN, signed);

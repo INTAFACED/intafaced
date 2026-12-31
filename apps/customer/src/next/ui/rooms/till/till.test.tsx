@@ -7,6 +7,7 @@ import type { Plug } from '../../../plug.ts';
 import type { Came, Morning, Offer, Page, Payment, Purchase, Sale } from '../../../plug/rooms/get-paid.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
+import { dayOf } from './today.tsx';
 import { Counter, price } from './counter.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -90,6 +91,28 @@ it('shows the buyer who, what and how much, with no payment on open or rounding 
   expect(buy).not.toHaveBeenCalled();
   close();
 });
+// Catches: money for a sale that its seller never sees, and a buyer who waits at the till for a payment that can't go.
+it('shows the seller everything that came for a sale, and the buyer why nothing goes', () => {
+  const { host, open, close } = draw(),
+    sold = partial<Came>({ ...paid, at, left: amount, stray: false }),
+    other = partial<Came>({ ...paid, id: id.slice(0, -6) + '8c8c8c', at, left: amount, stray: true });
+  const shop = open('sale', { sale: { offer: { ...offer, paid: true }, came: [other, sold] } });
+  expect(host.querySelectorAll('.till-return')).toHaveLength(2);
+  expect(shop).toContain('It didn’t pay for this sale. Give it back.');
+  expect(shop?.indexOf(id.slice(-6))).toBeGreaterThan(-1);
+  expect(shop?.indexOf(id.slice(-6))).toBeLessThan(shop?.indexOf('8c8c8c') ?? 0);
+  // What nobody asked for doesn't take the code away from whoever stands there.
+  expect(open('sale', { sale: { offer, came: [other] } })).toContain('Waiting for payment');
+  expect(host.querySelector('svg')).not.toBeNull();
+  const mine = (why: Payment['why']) => {
+    const held = partial<Payment>({ id, amount, state: 'held', why, final: false, payBefore: at });
+    return open('pay', { buys: [partial<Purchase>({ code, payments: [held] })] });
+  };
+  expect(mine('money')).toContain('Not paid yet.');
+  expect(mine('paused')).toContain('Not paid. Nothing leaves your wallet');
+  expect(open('pay', { page: { ...page, shut: 'busy' } })).toContain('Somebody is paying this right now.');
+  close();
+});
 it('shows a receipt and a return to the seller and the buyer alone, even after the code expires', () => {
   const { open, close, giveBack } = draw();
   const shut = { ...page, shut: 'paid' as const, dueAt: at };
@@ -162,4 +185,31 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
   expect(send).not.toHaveBeenCalled();
   expect(buy).not.toHaveBeenCalled();
   act(() => root.unmount());
+});
+it('adds up only what is there for good today, less what goes back, and never calls a part of the day all of it', () => {
+  const now = Date.now(),
+    one = (more: Partial<Came>): Came =>
+      partial<Came>({
+        kind: 'sale',
+        amount: '4.5',
+        back: '0',
+        backComing: '0',
+        left: '4.5',
+        final: true,
+        at: new Date(now).toISOString(),
+        ...more,
+      }),
+    old = new Date(now - 2 * 86_400_000).toISOString(),
+    came = [
+      one({}),
+      one({ amount: '12.35', back: '10', backComing: '2.35', left: '0' }),
+      one({ amount: '99', final: false }),
+      one({ amount: '7', at: old }),
+      one({ amount: '8', kind: 'member' }),
+    ],
+    day = dayOf({ came, more: 0, since: old }, now);
+  expect(day).toMatchObject({ took: '16.85', returned: '12.35', kept: '4.5', unsure: 1, partly: false });
+  expect(day.sales).toHaveLength(3);
+  expect(dayOf({ came, more: 2, since: old }, now).partly).toBe(true);
+  expect(dayOf({ came, more: 0, since: new Date(now).toISOString() }, now).partly).toBe(true);
 });

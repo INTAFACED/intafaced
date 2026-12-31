@@ -33,7 +33,8 @@ describe('a sale that is paid by card', () => {
     const held = await hold(asked);
     expect(held).toMatchObject({ state: 'held', amount: '4.5', title: 'Flat white', shop: 'Corner Café', seller: maya.id });
     expect((await readSale(maya, code)).came).toEqual([]);
-    expect((await pageOf(code)).shut).toBe('paid');
+    // Held isn't paid yet, and nobody else can pay it meanwhile.
+    expect((await pageOf(code)).shut).toBe('busy');
     // The same call again, and all of them at once, is the same payment.
     expect(await Promise.all([hold(asked), hold(asked)])).toEqual([held, held]);
     const paid = await Promise.all([settle(asked.ref, 'paid'), settle(asked.ref, 'paid')]);
@@ -63,6 +64,41 @@ describe('a sale that is paid by card', () => {
     expect(bought).toMatchObject({ state: 'on', can: [], payments: [{ id: held.payment, how: 'card', state: 'paid', final: true }] });
     expect(await w.no(eve, call.BUY_READ, { params: { id: bought?.id ?? '' } })).toBe('404 get_paid.not_found');
     expect(await w.no(sam, call.BUY_STOP, { params: { id: bought?.id ?? '' }, body: {} })).toBe('409 get_paid.over');
+  });
+
+  it('is told apart from what a wallet paid: what was kept, what was given back, and where the rest lies', async () => {
+    const [maya, sam] = await Promise.all([w.person('maya'), w.person('sam', 100)]);
+    const byCard = async (amount: string) => {
+      const { code } = await w.offer(maya, { kind: 'sale', title: 'Noodles', amount, shop: 'Corner Café' });
+      const ref = newRef();
+      await hold({ code, ref, buyer: sam.id, amount });
+      await settle(ref, 'paid');
+      return ref;
+    };
+    const byWallet = async (amount: string) => {
+      const { code } = await w.offer(maya, { kind: 'sale', title: 'Noodles', amount, shop: 'Corner Café' });
+      const id = await w.buy(sam, code);
+      await w.until('the wallet’s money to come', sam, id, (p) => p.payments[0]?.state === 'arrived');
+      await w.finish();
+      return (await w.until('the wallet to have paid', sam, id, (p) => p.payments[0]?.state === 'paid')).payments[0]?.id ?? '';
+    };
+    const giveBack = async (id: string, { amount, left }: { amount: string; left: string }) => {
+      const mine = randomUUID();
+      const { toSign } = await w.ok(maya, call.BACKS_CREATE, { params: { id }, body: { id: mine, amount, left } });
+      await w.ok(maya, call.BACK_SIGN, { params: { id: mine }, body: await w.signed(maya.wallet, toSign) });
+    };
+    const [cardAll, cardPart] = [await byCard('12.35'), await byCard('8')];
+    const [walletAll, walletPart] = [await byWallet('10'), await byWallet('20.05')];
+    const read = () => w.ok(maya, call.MORNING_READ);
+    expect(await read()).toMatchObject({ arrived: '50.4', parts: { got: '50.4', back: '0', wallet: '30.05', spending: '20.35' } });
+    await card(call.CARD_BACK, { ref: cardAll, id: randomUUID(), amount: '12.35' });
+    await card(call.CARD_BACK, { ref: cardPart, id: randomUUID(), amount: '3.01' });
+    await giveBack(walletAll, { amount: '10', left: '10' });
+    await giveBack(walletPart, { amount: '5.04', left: '20.05' });
+    const now = await until('all four to be back', read, { good: (m) => m.parts?.back === '30.4' });
+    expect(now).toMatchObject({ arrived: '20', parts: { got: '50.4', back: '30.4', wallet: '15.01', spending: '4.99' } });
+    // To the last cent what lies in the wallet itself.
+    expect(await w.balance(maya)).toBe(usd(15.01));
   });
 
   it('is paid once: whoever comes with a wallet at the same moment, or while it is held, pays nothing', async () => {
@@ -108,7 +144,7 @@ describe('a sale that is paid by card', () => {
     expect(twice.map((one) => one.back)).toEqual(['1.25', '1.25']);
     expect(await no(call.CARD_BACK, { ...part, amount: '1.26' })).toBe('409 get_paid.id_used');
     expect(await no(call.CARD_BACK, back(`b2-${ref}`, '3.26'))).toBe('409 get_paid.more_than_came');
-    const asked = { params: { id: payment }, body: { id: randomUUID(), amount: '1' } };
+    const asked = { params: { id: payment }, body: { id: randomUUID(), amount: '1', left: '4.5' } };
     expect(await w.no(maya, call.BACKS_CREATE, asked)).toBe('409 get_paid.over');
     expect((await card(call.CARD_BACK, back(`b3-${ref}`, '3.25'))).back).toBe('4.5');
     const { offer, came } = await readSale(maya, code);

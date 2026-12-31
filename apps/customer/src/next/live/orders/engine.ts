@@ -91,6 +91,7 @@ import {
 } from './plan';
 import { pressBook, unsentWords } from './pressed';
 import { answered, closedAll, isWide, list, onesOf, planOf, refusal, together, type Turned, type Whole, type Wide } from './plans';
+import { partsOf } from './targets';
 import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leverageFor, leveragePreview, PAST_END, type Judged } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
@@ -1843,7 +1844,10 @@ export function createOrders(deps: OrdersDeps) {
       }
       case 'exit': {
         const left = await stillThere(step, facts.market.symbol);
-        return 'is' in left ? left : placeExit({ ...step, ...left, symbol: facts.market.symbol }, note);
+        if ('is' in left) return left;
+        const { share } = step;
+        const part = share && left.size ? { size: partsOf(share.of, left.size, share.lot)[share.at]! } : {};
+        return placeExit({ ...step, ...left, ...part, symbol: facts.market.symbol }, note);
       }
       case 'move': {
         const left = await stillThere(step, facts.market.symbol);

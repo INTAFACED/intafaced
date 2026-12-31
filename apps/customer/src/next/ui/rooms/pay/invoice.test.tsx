@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import type { BankPart } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
+import { HouseIs, type House } from '../../columns/kit.tsx';
 import { Invoice } from './invoice.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,7 +49,13 @@ it.each(['now', 'later'])('keeps the review after a refused invoice for %s witho
     await act(async () => button.click());
   };
   try {
-    await act(async () => root.render(<Invoice id="new" engine={{ bank } as PayPart} back={() => undefined} />));
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={{ plug: {} } as House}>
+          <Invoice id="new" engine={{ bank } as PayPart} back={() => undefined} />
+        </HouseIs.Provider>,
+      ),
+    );
     const box = host.querySelector('textarea')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, original);
