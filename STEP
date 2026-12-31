@@ -1,5 +1,1 @@
-await page.getByRole('button', { name: 'Change the price' }).click(); await kit.wait(2500); print('SELLER', (await words(page)).slice(300, 900));
-await p.goto(o + '/my/get-paid/buy-' + free.code); await p.getByText(/costs less/).first().waitFor({ timeout: 15000 }).catch(() => print('no word of it')); print('CHEAPER', (await words(p)).slice(62, 1000)); await b.snap('cheaper');
-await p.getByRole('button', { name: 'Sign the lower price' }).click(); await kit.wait(5000); print('SIGNED', (await words(p)).slice(62, 900)); await b.snap('cheaper-signed');
-await p.goto(o + '/my/get-paid/buy-' + fast.code); await kit.wait(3000); print('FAST', (await words(p)).slice(62, 900));
-await p.goto(o + '/uc/account'); await p.getByRole('button', { name: /^Freeze everything/ }).click(); await kit.wait(1200); print('FORM', JSON.stringify(await kit.pressable(p)).slice(300, 1800)); await b.snap('freeze-form');
+const f = p.getByRole('dialog').first(); print('DLG', (await kit.squash(p.locator('.y-do, dialog, [role=dialog]').first()).catch(() => 'none'))); const h = p.getByRole('button', { name: /^Hold to freeze/ }); print(await h.count()); if (await h.count()) { await press(p, /^Hold to freeze/); await kit.wait(4000); print('AFTER', p.url(), (await words(p)).slice(0, 900)); await b.snap('frozen'); } else await b.snap('freeze-form2');
