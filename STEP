@@ -1,4 +1,0 @@
-await page.reload(); await page.waitForTimeout(10000); await t.go('/my/pay'); await page.waitForTimeout(6000);
-await page.getByRole('button', { name: /lunch \$12\.34/ }).first().click(); await page.waitForTimeout(4000);
-await t.snap('lunch-later');
-return (await page.getByRole('dialog').allInnerTexts()).join(' | ').slice(0,500);
