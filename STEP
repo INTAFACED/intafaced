@@ -1,4 +1,2 @@
-await page.getByRole('button',{name:'$250',exact:true}).click(); await page.waitForTimeout(1500);
-const before = await words('What can leave', 420);
-await page.getByRole('button',{name:/\$250 a day/}).click(); await page.waitForTimeout(4000); await t.snap('c-limit250');
-return {before, after: await words('What can leave', 520)};
+await every(); await page.getByRole('button',{name:/^Pay\n|^Pay[A ]/}).filter({hasText:'all from one line'}).first().click(); await page.waitForTimeout(4000); await t.snap('c-payroom');
+return words('Desk', 900);
