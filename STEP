@@ -1,10 +1,3 @@
-for (const text of ['Buy ETH when the RSI is under 30, dump it at +4, bail at -5']) {
-  await kit.go(page, '/lab');
-  const box = page.locator('textarea').first();
-  await box.waitFor({ timeout: 30000 });
-  await box.fill(text);
-  await box.press('Enter');
-  await page.waitForTimeout(6000);
-  const all = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
-  print('--- ' + text + '\n' + all.slice(all.indexOf('Pine code')).slice(0, 520));
-}
+await home('phone'); 
+const pg = (await home('phone')).page ?? page; await pg.waitForSelector('.tiles .tile .t-top b', { timeout: 30000 }); await pg.locator('.tiles').first().scrollIntoViewIfNeeded(); await pg.waitForTimeout(800);
+for (const w of [390, 375, 360]) { await pg.setViewportSize({ width: w, height: 844 }); await pg.waitForTimeout(500); print(w, await pg.evaluate(() => [...document.querySelectorAll('.tiles .t-top b')].map((b) => `${b.innerText.replace(/\n/g, ' / ')}${b.scrollWidth > b.clientWidth ? ' !!CUT' : ''}`).join(' | '))); if (w === 390) await t.snap('phone-390'); }
