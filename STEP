@@ -1,9 +1,7 @@
 t = await home('phone'); const pg=t.page; pg.setDefaultTimeout(7000);
 await pg.goto(new URL('/coin/BTC', pg.url()).href); await pg.waitForTimeout(2500);
 const all = async (w) => (await w.getByRole('button').filter({visible:true}).allInnerTexts()).join(' / ').replace(/\s+/g,' ').slice(0,700);
-const set = pg.getByRole('button',{name:/target/i}).filter({visible:true});
-if (!(await set.count())) print('page buttons', await all(pg));
-await set.first().tap(); await pg.waitForTimeout(1500);
+await pg.getByRole('button',{name:'Set a target',exact:true}).filter({visible:true}).last().tap(); await pg.waitForTimeout(1500);
 const s = pg.getByRole('dialog').last(); print('sheet', await all(s));
 const more = s.getByRole('button',{name:'+ Another target'}); await more.tap(); await more.tap();
 const read = async () => { const o=[]; for (const b of await s.getByRole('textbox',{name:/^Target \d, a price/}).all()) o.push(await b.inputValue()); return o.join(' | '); };
