@@ -398,6 +398,7 @@ it('asks nobody about what the exchange moves within trading', async () => {
 it('signs nothing that it doesn’t know while payments are stopped', async () => {
   const swap = encodeFunctionData({ abi: parseAbi(['function swap(uint256)']), args: [1n] });
   const INTAFACED = { name: 'INTAFACED Get paid', chainId: 84_532, verifyingContract: DOLLARS };
+  const proof = proofToSign({ person: ME, wallet: MINE, at: 1 });
   const theirs = [
     { is: 'key' },
     goes({ to: SHOP, data: swap }),
@@ -430,7 +431,7 @@ it('signs nothing that it doesn’t know while payments are stopped', async () =
   ask.mockClear();
   for (const act of [
     goes({ to: SHOP }),
-    { is: 'typed', from: MINE, ...proofToSign({ person: ME, wallet: MINE, at: 1 }) },
+    typed('WalletProof', proof.message, proof.domain),
     typed('OpenPurchase', { wallet: MINE }, INTAFACED),
     typed('ShowTrading', { wallet: MINE }, INTAFACED),
     typed('Recover', { owner: SHOP }, { chainId: 84_532, verifyingContract: KEEPER.toUpperCase().replace('0X', '0x') }),
