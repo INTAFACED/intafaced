@@ -2,7 +2,7 @@
 .money .m-spend {
   flex: 0 1 auto;
   min-width: 250px;
-  max-width: 460px;
+  max-width: 320px;
   & .from {
     color: var(--w3);
   }
@@ -11,7 +11,6 @@
     font-weight: 560;
     color: var(--w1);
     text-align: start;
-    margin-inline-start: 8px;
     text-decoration: underline;
     text-decoration-color: rgba(var(--t1), 0.3);
     text-underline-offset: 3px;
@@ -19,19 +18,16 @@
       text-decoration-color: currentColor;
     }
   }
-  /* The second line is nothing but a press, and begins where the first one does. */
-  & .from + .from button {
-    margin-inline-start: 0;
-  }
 }
 .money .m-total.spends {
   align-items: flex-start;
+  gap: 24px;
 }
-.money .m-total.spends .m-rest {
+.money .m-total.spends .m-whole {
   display: contents;
 }
 .money .m-total.spends .m-all {
-  min-width: 150px;
+  min-width: 0;
   max-width: 230px;
   & strong {
     font-size: 21px;
@@ -62,5 +58,11 @@
     content: '';
     position: absolute;
     inset: -13px -6px;
+  }
+}
+/* In the lowest windows what holds and what trading can add stay, and the offer to move a stop gives way to the picture. */
+@media (max-height: 750px) {
+  .money .m-spend .from + .from {
+    display: none;
   }
 }

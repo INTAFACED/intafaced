@@ -2641,6 +2641,9 @@
 }
 /* One line of people, whole, and not a second one cut in half. The heading leads to all of them. */
 @media (max-height: 840px) {
+  .money {
+    grid-template-rows: minmax(474px, 1fr) minmax(0, 212px);
+  }
   .money .p-one:nth-child(n + 2):not(:last-child) {
     display: none;
   }
@@ -2663,7 +2666,7 @@
 /* A low window, such as a laptop's at 125 or 150 %: the picture keeps the height its roads need, and the lower row takes what is left. */
 @media (max-height: 750px) {
   .money {
-    grid-template-rows: minmax(440px, 1fr) minmax(0, 212px);
+    grid-template-rows: minmax(456px, 1fr) minmax(0, 212px);
   }
   /* Five lines and the file button fit together at 641px. Longer statements scroll above the button. */
   .money .months .mo-in {
@@ -2712,7 +2715,7 @@
   }
 }
 /* Not even two lines have room under the picture. What moved has its own page, Activity. */
-@media (max-height: 640px) {
+@media (max-height: 660px) {
   .money {
     grid-template-rows: minmax(0, 1fr);
     grid-template-areas: 'flow flow hand';
@@ -3158,7 +3161,7 @@
   }
 }
 /* No room for the picture as well: the bar over it says where the money lies. */
-@media (max-width: 1160px) and (max-height: 979px), (max-width: 799px) {
+@media (max-width: 1160px) and (max-height: 1099px), (max-width: 799px) {
   .money {
     grid-template-rows: auto minmax(0, 1fr);
   }

@@ -17,7 +17,7 @@ export function GlassSpend({ said: { label, figure, parts, trading } }: { said: 
       <p>{parts.join(', ') || ' '}</p>
       {trading ? (
         <p className="from">
-          {trading.words}
+          {trading.words}{' '}
           {trading.bring ? (
             <button type="button" onClick={() => open('', trading.bring)}>
               Bring it over

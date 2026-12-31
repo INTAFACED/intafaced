@@ -477,7 +477,7 @@ function Total(): JSX.Element {
       {spend ? <GlassSpend said={spend} /> : null}
       {/* What everything comes to keeps its own name for whoever listens to the page. */}
       {spend ? (
-        <section className="m-rest" aria-label="Everything you have">
+        <section className="m-whole" aria-label="Everything you have">
           {parts}
         </section>
       ) : (
