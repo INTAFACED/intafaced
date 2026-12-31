@@ -240,7 +240,12 @@ export async function yearOfRent({ story, look }: Stage): Promise<void> {
 
   story.meets = () => rent.reads();
   // The answer can be lost, and then they save it again.
-  for (let i = 0; i < 6 && who.payees.length === 0; i++) await steps(async () => (await story.starts(), await story.saves(who, 'us')));
+  for (let i = 0; i < 20 && who.payees.length === 0; i++)
+    await steps(async () => {
+      if (i > 0) await pause(1_000);
+      await story.starts();
+      await story.saves(who, 'us');
+    });
   await steps(() => rent.tops());
   story.say(`${who.name} pays ${rent.of.cents} cents of rent on day ${first.day} at minute ${first.minute} in ${zone}`);
   if (rent.due(0) - Date.now() < DAY + MINUTE) throw new Error('the first month is too near');
@@ -272,7 +277,8 @@ export async function yearOfRent({ story, look }: Stage): Promise<void> {
       break;
     }
     if (fate === 'comes in a freeze' && frozen === 0) {
-      frozen = dice.whole(1, 3);
+      // Before the last month they are thawed: that one they stop.
+      frozen = Math.min(dice.whole(1, 3), months - 1 - n);
       await steps(() => rent.turns(rent.due(n) - dice.whole(1, 6) * DAY));
       story.shuts(who, true);
     }
@@ -348,5 +354,7 @@ export async function yearOfRent({ story, look }: Stage): Promise<void> {
     await rent.outside();
     if (rent.orders.size > all) story.wrong('4 as it is', `the rent was stopped, and ${rent.orders.size - all} more came`);
   });
+  // From here on one that nobody knows is wrong. The nights that follow move the bank's days back, so its calendar isn't held against the wall any more.
+  story.meets = null;
   await look.all();
 }
