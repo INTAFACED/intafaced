@@ -135,6 +135,10 @@ const CHARTS: readonly (readonly [RegExp, coin: number, time: number])[] = [
       '(?:rising|increasing|growing|climbing|more|higher) (?:open interest|oi)|(?:open interest|oi)(?: is)? (?:rising|increasing|growing|going up|climbing|up)',
       'oi increase',
     ],
+    [
+      '(?:falling|decreasing|shrinking|dropping|less|lower) (?:open interest|oi)|(?:open interest|oi)(?: is)? (?:falling|decreasing|shrinking|going down|dropping|down)',
+      'oi decrease',
+    ],
     ['(?:high|highest|biggest|most|expensive) funding(?: rates?)?|funding(?: is)? (?:high|highest)', 'highest funding'],
     ['(?:low|lowest|negative) funding(?: rates?)?|funding(?: is)? (?:low|negative)', 'negative funding'],
     ['(?:high|highest|biggest|most|a lot of) volume', 'most volume'],
