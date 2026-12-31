@@ -1,12 +1,8 @@
-globalThis.other = '0x' + '1234567890abcdef1234567890abcdef12345678';
-globalThis.toAddr = async (amt) => { await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{}); await t.go('/'); await page.waitForTimeout(1500);
- await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(1500);
- await page.getByRole('button',{name:'To an address'}).click(); await page.waitForTimeout(1500);
- await page.getByRole('textbox',{name:'To',exact:true}).fill(globalThis.other);
- await page.getByRole('textbox',{name:/Amount/}).last().fill(amt); await page.waitForTimeout(3000); };
-await toAddr('150');
+await page.getByRole('button',{name:'New address'}).click(); await page.waitForTimeout(800);
+await page.getByRole('textbox',{name:'To',exact:true}).fill(globalThis.other);
+await page.getByRole('textbox',{name:/Amount/}).last().fill('150'); await page.waitForTimeout(3500);
 const form = await words('To an address, on its network', 700);
 const r = page.getByRole('button',{name:/^Review/});
-if(await r.count()){ await r.click(); await page.waitForTimeout(4000); }
+if(await r.count() && await r.isEnabled()){ await r.click(); await page.waitForTimeout(4000); }
 await t.snap('c-send150');
-return {form, after: await words('To an address, on its network', 900)};
+return {form, after: (await words('Everything you can do\nEvery part', 1400))};
