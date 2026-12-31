@@ -20,10 +20,8 @@ const clock = () => Date.now() + db.prepare('SELECT offset FROM clock WHERE id=1
 const book = bankBook(db, clock);
 const sign = (raw) => createHmac('sha256', key).update(raw).digest();
 let drop = null;
-const send = (res, status, value, signature) => {
-  const raw = JSON.stringify(value);
-  const reply = signature ? JSON.stringify({ body: raw, signature: sign('reply.' + signature + '.' + raw).toString('hex') }) : raw;
-  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(reply);
+const send = (res, status, value) => {
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(value));
 };
 async function handle(req, res) {
   if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true });
@@ -55,7 +53,8 @@ async function handle(req, res) {
     res.destroy();
     return;
   }
-  send(res, 200, result, auth);
+  const body = JSON.stringify(result);
+  send(res, 200, { body, signature: sign('reply.' + auth + '.' + body).toString('hex') });
 }
 const server = createServer((req, res) => {
   void handle(req, res).catch(() => send(res, 500, {}));
