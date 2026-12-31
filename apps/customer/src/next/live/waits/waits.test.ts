@@ -18,7 +18,7 @@ const T0 = Date.parse('2026-12-13T10:20:00.000Z');
 const HOUR = 3_600_000;
 const MINE = '0x1111111111111111111111111111111111111111';
 const OTHER = '0x2222222222222222222222222222222222222222';
-const PRICES = { 'BTC-PERP': '46000', 'ETH-PERP': '1470', 'HYPE-USDC': '64' } as const;
+const PRICES = { 'BTC-PERP': '46000', 'ETH-PERP': '1470', 'ETH-USDC': '1470', 'HYPE-USDC': '64' } as const;
 const markets: Market[] = Object.keys(PRICES).map((id) => ({
   id,
   base: id.split('-')[0]!,
