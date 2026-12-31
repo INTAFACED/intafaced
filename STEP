@@ -1,8 +1,6 @@
-const log = [], t0 = Date.now();
-const f = (r) => { const u = decodeURIComponent(r.url()); const n = [...u.matchAll(/(assistant\.\w+|strategyRuns\.\w+)/g)].map((m) => m[1]); if (n.length) log.push([Math.round((Date.now() - t0) / 1000), n.join('+')]); };
-const g = async (r) => { if (!/assistant\.list/.test(decodeURIComponent(r.url()))) return; try { log.push(['answer', (await r.text()).replace(/"pairing":"[^"]+"/g, '').slice(0, 300)]); } catch {} };
-page.on('request', f); page.on('response', g);
-await page.getByRole('button', { name: /Buy BTC on the 1 minute chart/ }).last().click().catch(() => {});
-await page.waitForTimeout(25000);
-page.off('request', f); page.off('response', g);
-return JSON.stringify(log).slice(0, 2500) + '\nDRAFTS ' + await page.evaluate(() => Object.keys(localStorage).filter(k=>k.endsWith('.alone-asks')).map(k=>localStorage.getItem(k).length + (localStorage.getItem(k).includes('stopping')?' stopping':'')).join());
+const out = [];
+const g = async (r) => { if (!/strategyRuns\.list/.test(decodeURIComponent(r.url()))) return; try { const s = await r.text(); const i = s.indexOf('"runs"'); out.push({ url: decodeURIComponent(new URL(r.url()).pathname), status: r.status(), body: s.slice(Math.max(0, i - 80), i + 500).replace(/0x[0-9a-fA-F]{8,}/g, '[hex]') }); } catch {} };
+page.on('response', g);
+await page.waitForTimeout(9000);
+page.off('response', g);
+return JSON.stringify(out.slice(0, 2));
