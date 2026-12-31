@@ -105,7 +105,7 @@ export function outcomeOf(m: Move): Outcome {
     sum = sumIn(m.asset, carried(m)),
     sentFrom = m.from.where === 'outside' ? 'Sent to you' : `Left ${from}`,
     /** Somebody else is paid. Between two places of their own it only leaves one of them. */
-    paid = m.to.where === 'somebody' && !link,
+    paid = (m.to.where === 'somebody' || (m.to.where === 'outside' && m.to.name !== undefined)) && !link,
     /** Somebody they know by name, or a link: whom it came from says more than where it lies. */
     whose = m.kind === 'receive' && m.from.where === 'outside' && m.from.name !== undefined,
     gone = m.kind === 'receive' ? `From ${from}` : `${paid ? `You paid ${left}` : `${left} left ${from}`}${feeWords(m)}`,

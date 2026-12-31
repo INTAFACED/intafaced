@@ -1,5 +1,6 @@
 /** The lists behind a person's money, each from the service that keeps it: the exchange, the networks their wallet uses, and Spending. */
 import { BANK_OWN_MOVES_LIST } from '@intafaced/contracts/bank-own-moves-procedures';
+import { BANK_SPENDING_LIST } from '@intafaced/contracts/bank-spending-procedures';
 import type { ExplorerAddressTxsPage } from '@intafaced/contracts/indexer-procedures';
 import { exactUnits } from '../../../features/protocol/wallet/transfer';
 import { APP_CHAIN_ID, createExplorerApi, nativeCurrency, networkLabel } from '../../../features/protocol/plain';
@@ -236,15 +237,18 @@ export function landedIn(get: Get, left: readonly Left[]): { readonly has: Reado
 
 const ownMoves = mine('money-own-moves', (signal) => api.read().call(BANK_OWN_MOVES_LIST, { limit: 100 }, { signal }), 15_000);
 
+const paidFrom = mine('money-spent', (signal) => api.read().call(BANK_SPENDING_LIST, undefined, { signal }), 15_000);
+
 /** Where money is on its way and what came or left last, without the long lists of trades. Every list has to answer: otherwise "nothing is on its way" isn't known. */
 export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
   const { address } = get(owner);
   const none = { value: null, at: Date.now() };
-  const [own, till, filled] = spending(get) === null ? [none, none, none] : [ownMoves(get), intoSpending(get), credits(get)];
+  const [own, till, filled, spent] =
+    spending(get) === null ? [none, none, none, none] : [ownMoves(get), intoSpending(get), credits(get), paidFrom(get)];
   const called = names(get);
   return all(
-    [account.arrivals(get), account.deposits(get), account.withdrawals(get), departed(get), own, till, filled],
-    (came, coming, went, sent, bank, into, seen) =>
+    [account.arrivals(get), account.deposits(get), account.withdrawals(get), departed(get), own, till, filled, spent],
+    (came, coming, went, sent, bank, into, seen, paid) =>
       namedIn(
         movedOf({
           address: low(address),
@@ -257,6 +261,7 @@ export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
           apart: [],
           passed: [],
           own: bank ?? [],
+          spent: paid?.rows ?? [],
           door: null,
           till: into?.address ?? null,
           credits: seen ?? [],
@@ -356,6 +361,8 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const into = bank ? take(intoSpending(get), 'spending', 'Where Spending takes money in couldn’t be read') : null;
   const filled = bank ? credits(get) : null;
   const own = !bank ? NONE : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
+  const spent = bank ? take(paidFrom(get), 'spending', 'What you paid by card and by bank couldn’t be read') : null;
+  if (spent?.more) gaps.push({ of: 'spending', words: `Only your last ${spent.rows.length} payments by card and by bank are here` });
   // without it money that only went to a protected account would read as sent to a stranger
   if (waits || asksWhere(get) || readsIdeas(get)) return LOADING;
   const says = get(venueSays);
@@ -380,6 +387,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
     passed: inWallet(passed.map((one) => one.rows)),
     costs: paidThere(passed.map((one) => one.costs)),
     own: own ?? NONE,
+    spent: spent?.rows ?? NONE,
     door: has(says) ? (says.value?.deposit?.address ?? null) : null,
     till: into?.address ?? null,
     credits: filled && has(filled) ? filled.value : NONE,

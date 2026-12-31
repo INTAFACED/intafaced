@@ -1,0 +1,106 @@
+import type { SpendingRow } from '@intafaced/contracts/bank-spending-procedures';
+import { describe, expect, it } from 'vitest';
+import { str } from '../../../data/decimal';
+import { outcomeOf } from '../../ui/columns/outcome';
+import { movedOf, type Lists } from './moved';
+import { moveOf, movesOf } from './moves';
+
+const AT = Date.parse('2026-12-31T04:00:00Z');
+const row = (more: Partial<SpendingRow>): SpendingRow => ({
+  id: 'card:1:a',
+  kind: 'card',
+  atMs: String(AT),
+  name: 'Corner Café',
+  asset: 'USDC',
+  cents: '450',
+  gone: '450',
+  stage: 'paid',
+  reference: null,
+  ...more,
+});
+const lists = (spent: readonly SpendingRow[]): Lists => ({
+  address: '0xann',
+  fills: [],
+  funding: [],
+  arrivals: [],
+  landings: [],
+  left: [],
+  departed: [],
+  apart: [],
+  passed: [],
+  own: [],
+  spent,
+  door: null,
+});
+const line = (more: Partial<SpendingRow>) => {
+  const [one, second] = movedOf(lists([row(more)]));
+  if (!one || second) throw new Error('one payment has to be one line');
+  return { one, move: moveOf(one, AT + 40 * 86_400_000) };
+};
+
+describe('what was paid from Spending', () => {
+  it.each([
+    [{ stage: 'held' }, 'on its way', 'Payment to Corner Café', 'By card, held until the shop takes it', '-4.5', 'moving'],
+    [{ stage: 'paid' }, 'done', 'Paid Corner Café', 'By card', '-4.5', 'arrived'],
+    [{ stage: 'partly_returned', gone: '300' }, 'done', 'Paid Corner Café', 'By card, $1.50 came back', '-3', 'arrived'],
+    [{ stage: 'returned', gone: '0' }, 'done', '$4.50 came back from Corner Café', 'By card', null, 'came back'],
+    [{ stage: 'released', gone: '0' }, 'failed', '$4.50 wasn’t taken by Corner Café', 'By card, it is free again', null, 'came back'],
+    [{ stage: 'review' }, 'on its way', 'Payment to Corner Café', 'By card, the bank is looking into it', '-4.5', 'asking'],
+    [{ name: null }, 'done', 'Paid a shop', 'By card', '-4.5', 'arrived'],
+    [
+      { kind: 'bill', name: 'Rent', cents: '80000', gone: '80000', stage: 'set_aside' },
+      'on its way',
+      'Set aside for Rent',
+      'A bill, from Spending, it goes on its day',
+      '-800',
+      'moving',
+    ],
+    [
+      { kind: 'bank', name: 'Studio', cents: '21005', gone: '21005', stage: 'on_way', reference: 'INV-7' },
+      'on its way',
+      'Payment to Studio',
+      'By bank transfer, reference INV-7',
+      '-210.05',
+      'moving',
+    ],
+    [{ kind: 'arrival', name: null, cents: '10000', gone: '-10000' }, 'done', 'Received by bank', 'Into Spending', '100', 'arrived'],
+    [
+      { kind: 'arrival', name: null, cents: '500', gone: '0', stage: 'returned' },
+      'failed',
+      '$5.00 by bank was taken back',
+      'Into Spending',
+      null,
+      'came back',
+    ],
+  ] as const)('%j is told as it stands', (more, state, words, under, amount, stands) => {
+    const { one, move } = line(more);
+    expect([one.state, one.words, one.more, one.amount]).toEqual([state, words, under, amount]);
+    // The line and the balance say the same: what isn't in Spending is exactly what the line takes from it.
+    expect(one.legs.map((leg) => [leg.where, leg.asset, str(leg.amount)])).toEqual(amount === null ? [] : [['spending', 'USDC', amount]]);
+    // A bill waits for weeks without being late, and nobody is told not to send it again.
+    expect([move.state, move.late, move.id]).toEqual([stands, false, one.id]);
+    expect(JSON.stringify(move)).not.toMatch(/address you|network|confirmation/i);
+  });
+
+  // Catches: a payment that is still held or set aside, told as paid.
+  it('says "paid" and "received" only once it is', () => {
+    for (const stage of ['held', 'set_aside', 'on_way', 'review', 'released', 'returned'] as const)
+      expect(`${line({ stage }).one.words} ${line({ stage }).one.more}`).not.toMatch(/\bpaid\b|\breceived\b/i);
+  });
+  it('is the same line from its hold to its refund', () => {
+    const ids = (['held', 'paid', 'partly_returned', 'returned'] as const).map((stage) => line({ stage }).one.id);
+    expect(new Set(ids).size).toBe(1);
+  });
+  it('names who was paid on its own page', () => {
+    expect(outcomeOf(line({ stage: 'paid' }).move)).toMatchObject({
+      lead: 'Corner Café received',
+      figure: '$4.50',
+      under: 'You paid $4.50, no fee',
+    });
+    expect(outcomeOf(line({ stage: 'held' }).move).lead).toBe('Corner Café should receive');
+  });
+  it('stands beside everything else, the open ones first', () => {
+    const all = movesOf(movedOf(lists([row({ id: 'a', stage: 'paid', atMs: String(AT + 5) }), row({ id: 'b', stage: 'held' })])), AT + 10);
+    expect(all.map((one) => one.id)).toEqual(['spent:b', 'spent:a']);
+  });
+});
