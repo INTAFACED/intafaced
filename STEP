@@ -1,14 +1,8 @@
-try { await t.back(); } catch (e) { }
-const money = async () => { await t.go('/money'); await page.waitForTimeout(4000); const x = await page.locator('main, body').first().innerText(); return (x.match(/Free in trading\n[^\n]*/)||[''])[0].replace('\n',' ') + ' | ' + (x.match(/Your ideas\n[^\n]*/)||['no ideas row'])[0].replace('\n',' '); };
-const before = await money();
-await t.go('/lab'); await page.waitForTimeout(2000);
-await page.locator('main button', { hasText: /Waits for your wallet/ }).first().click(); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:'Go on'}).first().click(); await page.waitForTimeout(5000);
-globalThis.pr.length=0;
-await page.getByRole('button',{name:'Go on'}).first().click(); await page.waitForTimeout(15000);
-await t.snap('gone-on');
+await t.go('/lab'); await page.waitForTimeout(2500);
+await page.locator('main button', { hasText: /Holds nothing|Trading|since|On BTC/ }).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Stop it'}).first().click(); await page.waitForTimeout(3000);
+const h = page.getByRole('button',{name:/^Hold to|^Stop it/}); 
+if (await h.count()) { await h.last().click().catch(()=>{}); await page.waitForTimeout(5000); }
+await t.snap('stopped');
 const x = await page.locator('main, body').first().innerText();
-const run = x.slice(x.indexOf('See its test'), x.indexOf('See its test')+500);
-const log = x.slice(x.indexOf('What it did\n0', 900), x.indexOf('What it did\n0', 900)+250);
-const after = await money();
-return 'BEFORE '+before+'\n'+JSON.stringify(globalThis.pr.filter(s=>s[0]=='<'))+'\n'+run+'\n'+log+'\nAFTER '+after;
+return x.slice(0,900) + '\n---\n' + (await page.locator('main button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,300);
