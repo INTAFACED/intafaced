@@ -1,7 +1,17 @@
+t = await home('phone'); page = t.page;
+const lab = page.getByRole('button', { name: /^Test an idea/ });
+if (await lab.isVisible().catch(()=>false)) { await lab.click(); await page.waitForTimeout(5000); }
+await t.snap('phone-lab-running');
+const l = (await page.locator('body').innerText()).slice(0,700) + '\n' + (await kit.pressable(page)).slice(0,500);
+await page.getByRole('button', { name: /It trades|Buy BTC on the 1 hour/ }).first().click();
+await page.waitForTimeout(4000);
+await page.getByRole('button', { name: 'Stop it', exact: true }).click();
+await page.waitForTimeout(7000);
+await t.snap('phone-stopped');
+const s = (await page.locator('body').innerText()).slice(0,500);
+await page.getByRole('button', { name: /^Bring/ }).click();
+await page.waitForTimeout(8000);
+await t.snap('phone-brought');
+const b = (await page.locator('body').innerText()).slice(0,500);
 const m = await kit.venueMoney(user);
-t = await home('laptop'); page = t.page;
-await t.go('/money');
-await page.waitForTimeout(5000);
-await t.snap('money-two');
-const txt = await page.locator('body').innerText();
-return JSON.stringify(m, (k,v)=>typeof v==='bigint'?String(v):v).replace(/0x[0-9a-fA-F]{40}/g,'[a]').slice(0,2500) + '\n----\n' + txt.slice(0,600) + '\n...\n' + txt.slice(txt.indexOf('What moved lately'), txt.indexOf('What moved lately')+400);
+return l + '\n--STOP--\n' + s + '\n--BROUGHT--\n' + b + '\n--venue--\n' + String(m);
