@@ -6,7 +6,7 @@ import { NEVER_LEFT, tradeIdOf, type Copied, type SignalOrder } from './signal-s
 import type { LiveRunEndReason } from './store.js';
 import { coinOf } from './trader-copy.js';
 
-type Fill = Pick<UserVenueFill, 'symbol' | 'side' | 'amount' | 'price' | 'venueFee' | 'builderFee' | 'filledAt'>;
+type Fill = Pick<UserVenueFill, 'symbol' | 'side' | 'amount' | 'price' | 'venueFee' | 'builderFee' | 'settlementAdjustment' | 'filledAt'>;
 
 export interface RunTrade {
   readonly symbol: string;
@@ -17,9 +17,11 @@ export interface RunTrade {
   readonly closedAt: Date | null;
   readonly closePrice: Amount | null;
   readonly fees: Amount;
-  /** After its fees, to the last digit. Null: it is still open. */
+  /** The exchange closed it by force: what it covered of the loss, above zero, or kept of the money behind it, below zero. */
+  readonly settled: Amount;
+  /** After its fees and with `settled`, to the last digit. Null: it is still open. */
   readonly net: Amount | null;
-  /** What came in for it less what went out, fees included, and what is still held of it, below zero for a short. Both add up to `net` once closed. */
+  /** What came in for it less what went out, fees and `settled` included, and what is still held of it, below zero for a short. Both add up to `net` once closed. */
   readonly flow: Amount;
   readonly held: Amount;
 }
@@ -34,13 +36,14 @@ interface Running {
   sold: Amount;
   got: Amount;
   fees: Amount;
+  settled: Amount;
 }
 
 const average = (money: Amount, size: Amount): Amount => (compare(size, ZERO) === 0 ? ZERO : div(money, size, 'half-up'));
 
 function tradeOf(t: Running, closedAt: Date | null): RunTrade {
   const isLong = t.side === 'long';
-  const flow = sub(sub(t.got, t.paid), t.fees);
+  const flow = add(sub(sub(t.got, t.paid), t.fees), t.settled);
   const [size, closed] = isLong ? [t.bought, t.sold] : [t.sold, t.bought];
   return {
     symbol: t.symbol,
@@ -51,6 +54,7 @@ function tradeOf(t: Running, closedAt: Date | null): RunTrade {
     closedAt,
     closePrice: closedAt === null ? null : isLong ? average(t.got, closed) : average(t.paid, closed),
     fees: t.fees,
+    settled: t.settled,
     net: closedAt === null ? null : flow,
     flow,
     held: sub(t.bought, t.sold),
@@ -72,11 +76,13 @@ export function tradesOf(fills: readonly Fill[]): readonly RunTrade[] {
       sold: ZERO,
       got: ZERO,
       fees: ZERO,
+      settled: ZERO,
     };
     const money = mul(f.price, f.amount);
     if (f.side === 'buy') [t.bought, t.paid] = [add(t.bought, f.amount), add(t.paid, money)];
     else [t.sold, t.got] = [add(t.sold, f.amount), add(t.got, money)];
     t.fees = add(t.fees, add(f.venueFee, f.builderFee));
+    t.settled = add(t.settled, f.settlementAdjustment ?? ZERO);
     t.held = t.side === 'long' ? sub(t.bought, t.sold) : sub(t.sold, t.bought);
     if (compare(t.held, ZERO) > 0) {
       running.set(f.symbol, t);

@@ -49,6 +49,16 @@ Name the target, then what must stay. Try to answer each case before you read it
 5. **Two BTC tickets, limits 46,000 and 51,500. Press 59,000 in the book, then click into the size field of the second.** The second now says 59,000 and the first still 46,000. Nobody types the price again. From the keyboard, the first Enter in a ticket chooses it. Only a second Enter opens the review.
 6. **Tab A saves a desk called Morning. Tab B, not reloaded, saves Evening. Tab A removes Morning, then B edits Evening.** After reloading both, Evening is there with its edit. Morning has not come back.
 
+### Follow a saved scan through Search
+
+Keep BTC in the ticket. Pick an ETH chart by its interval control, its canvas or the empty space between toolbar controls. Try Ctrl K or ⌘ K, then `alert 1800`. Check which listing is named. Escape back to the original control, reopen Search without clicking and try `macd`. Repeat from the BTC ticket's Size field. The alert should now say BTC. After dismissing Search, check the caret and selection in that field. Check the [focused chart](../../apps/customer/src/next/ui/desk/chart-focus.ts), keyboard focus and draft separately. Hover alone should never change the answer.
+
+For a repeatable research session, put three charts on **Alone**. Type `btc leaders charts and notify`. This is a [specific preset](../../apps/customer/src/next/ui/desk/parts/research-commands.ts). For other conditions, set and save them in Scanner. Never drop a restriction to get a match.
+
+- Require a better return than BTC over four completed hours, higher volume in the last completed hour than in the one before it and hourly RSI 14 below 40. [Unknown](../../apps/customer/src/next/ui/desk/parts/scan-matches.ts) is different from a confirmed miss. A current quote alone cannot fill a missing hour.
+- In Actions, give the result a short word. Change the prices before using it. Expect a fresh preview. Change the ranking after preview and before Enter. Require a new choice. Only the intended independent charts may move, even if a winner already appears elsewhere. [Test the destination and Undo](../../apps/customer/src/next/ui/desk/search-scans.test.tsx).
+- With no matches, try `watch btc leaders`. The open desk watches all qualifying markets, including a fourth beyond the chart limit. [Drive a confirmed miss followed by a match](../../apps/customer/src/next/ui/desk/parts/scan-watch.test.ts). Expect one notice. Test a gap and a return to the same match separately. Closing Search keeps the watch. Undo changes the layout. Use `stop watching btc leaders` to stop the watch. Switching accounts or leaving the desk must end it too. No trade, price alert or background notification is authorized.
+
 ### Show that nothing else moved
 
 A right result on the target is half the proof. Read these before and after, and compare them field by field:

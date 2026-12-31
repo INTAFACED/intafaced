@@ -66,11 +66,13 @@ const tradeOf = (t: ResultView['trades'][number]): AloneTrade => ({
   outAt: atOf(t.closedAt),
   net: t.net,
   percent: tradePercent(t.net, t.size, t.openPrice),
+  ...(t.settled === undefined || sign(t.settled) === 0 ? {} : { settled: t.settled }),
 });
 export const resultOf = (r: ResultView): AloneResult => ({
   money: r.money,
   net: r.net,
   netPercent: r.netPercent,
+  ...(r.unexplained === undefined || sign(r.unexplained) === 0 ? {} : { unexplained: r.unexplained }),
   from: atOf(r.from),
   until: at(r.to),
   trades: r.trades.map(tradeOf),
