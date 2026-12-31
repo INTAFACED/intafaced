@@ -1,10 +1,18 @@
-await page.getByText('History',{exact:true}).first().click();
-await kit.wait(800);
 await page.locator('.historyNav').getByText('Closed trades',{exact:true}).click();
-await kit.wait(1500);
-await t.snap('closed');
-print((await page.locator('.historyTable').first().innerText()).replace(/\t/g,' | '));
+await kit.wait(800);
+const rows = page.locator('.historyTable tbody tr');
+for (const [i, setup, words] of [[0,'Fade','Stretched after the flip'],[4,'Fade',''],[5,'Breakout','Range break'],[6,'News','Chased the headline'],[8,'breakout','']]) {
+  await rows.nth(i).getByRole('button',{name:/Add a note/}).click();
+  await page.getByLabel('Setup',{exact:true}).fill(setup);
+  if (i===5) { await kit.wait(300); await t.snap('offers'); }
+  if (words) await page.getByLabel('Why this trade').fill(words);
+  await page.keyboard.press(i===8 ? 'Escape' : 'Enter');
+  if (words) await page.getByRole('button',{name:'Save',exact:true}).click();
+  await kit.wait(1000);
+}
+await t.snap('closed2');
 await page.locator('.historyNav').getByText('Results',{exact:true}).click();
-await kit.wait(1500);
-await t.snap('results');
+await page.getByLabel('Compare by').selectOption('Setup');
+await kit.wait(1000);
+await t.snap('setups');
 print((await page.locator('.historyTable.results').first().innerText()).replace(/\t/g,' | '));
