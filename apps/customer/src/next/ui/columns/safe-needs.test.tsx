@@ -11,7 +11,7 @@ import { cell } from '../../live/cell.ts';
 import type { Account, Danger, Draft, Exit, Hold, Known, Live, Market, Plug, Position } from '../../plug.ts';
 import type { Move } from '../../plug/money.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
-import type { Leaving } from '../../plug/waits.ts';
+import type { Leaving, Wait } from '../../plug/waits.ts';
 import { asked, footOf, leadsTo, titleOf, ToldSum, useAskedTime } from '../glass/asked.tsx';
 import { HouseIs, type House } from './kit.tsx';
 import { Done } from './sure.tsx';
@@ -146,8 +146,51 @@ it('names a trade without a stop, an order without an answer and a waiting trans
     move = partial<Move>({ id: 'm', asset: 'USDC', amount: '50', endedAt: null, needs: { what: 'code' } as never }),
     both = answer(SHORT, { holds, money: partial<NonNullable<Plug['money']>>({ moves: live([move]), people: live([]) }) });
   expect(both.title).toBe('3 things need you');
-  expect(both.words).toEqual(['ETH: no answer yet.', expect.stringMatching(/^\$50.* waits for your code\.$/), SAID]);
+  expect(both.words).toEqual([
+    'ETH: no answer yet. We are asking the exchange.',
+    expect.stringMatching(/^\$50.* waits for your code\. It stays where it is until then\.$/),
+    SAID,
+  ]);
   expect(both.to).toBe('lost');
+});
+
+const READY = partial<Wait>({
+  id: 'w',
+  market: 'ETH-PERP',
+  draft: partial<Draft>({ do: 'open', market: 'ETH-PERP', side: 'long', wait: 'w' } as Partial<Draft>),
+  act: 'long ETH, 500 USDC, stop 3,038',
+  state: 'ready',
+  why: null,
+});
+const waitsOf = (now: Live<readonly Wait[]>): Partial<Plug> => ({ waits: partial<NonNullable<Plug['waits']>>(now) });
+// Catches: "ETH: your order is ready" with a bare "not known" at its right end (#21472).
+it('says what a ready order is, and what isn’t known where a cost isn’t', () => {
+  const ready = 'ETH: your order is ready. Long ETH, 500 USDC, stop 3,038.',
+    waits = waitsOf(live([READY]));
+  expect(answer(null, waits)).toEqual({ title: 'One thing needs you', words: [ready], to: 'sure' });
+  expect(answer(SHORT, waits)).toEqual({ title: '2 things need you', words: [ready, SAID], to: 'sure' });
+  expect(answer(null, { ...waits, dangers: live([bare('ETH')]) }).words).toEqual([ready, 'ETH has no stop: $900.00 if it falls 50%.']);
+  const unpriced = { ...bare('ETH'), cost: null };
+  expect(answer(null, { dangers: live([unpriced]) }).words).toEqual(['ETH has no stop. What that can cost isn’t known right now.']);
+});
+// Catches: "Nothing of yours needs you now" while nobody has read whether an order lies ready.
+it('gives no all-clear before the waiting orders were read', () => {
+  const title = (now: Known<readonly Wait[]>, more: Partial<Plug> = {}): string => answer(null, { ...waitsOf(still(now)), ...more }).title;
+  expect(title({ is: 'loading' })).toBe('Your waiting orders are still being read');
+  expect(title({ is: 'unknown', why: 'TEST' }, { dangers: live([STOPS]) })).toBe('Your waiting orders can’t be read right now');
+  expect(title(is([]))).toBe('Nothing of yours needs you now');
+});
+// Catches: an answer that stays open while the order gets ready, or after it was reviewed or let pass.
+it('follows an order that gets ready and is dealt with while the answer stands there', async () => {
+  const now = cell<readonly Wait[]>({ is: 'loading' }),
+    plug = plugOf(null, waitsOf(now));
+  await on(plug, <Search plug={plug} />, async (text) => {
+    expect(text()).toContain('still being read');
+    await act(async () => now.set(is([READY])));
+    expect(text()).toContain('ETH: your order is ready. Long ETH');
+    await act(async () => now.set(is([])));
+    expect(text()).toContain('Nothing of yours needs you now');
+  });
 });
 
 // Catches: the shortfall being one of those behind "And 3 more."

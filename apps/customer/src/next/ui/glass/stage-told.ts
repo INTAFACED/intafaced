@@ -1067,7 +1067,8 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
     ended = endedIn(plug),
     beside = besideIn(plug),
     idea = [beside?.words, ended].filter((words): words is string => !!words),
-    line = (n: Need): string => `${n.words}${n.cost ? `: ${costOf(n)}` : ''}.`,
+    // Where it costs nothing, or nobody knows what, Home's own words follow as a sentence: a whole order beside a row would be cut off on a phone.
+    line = (n: Need): string => `${n.words}${n.cost ? ': ' : '. '}${costOf(n).replace(/\.$/, '')}.`,
     rest = (known(plug.dangers.read()) ?? []).filter((d) => !(d.fix && d.market) && !d.draft && !leftFor(plug).isLeft(d)),
     other = rest.filter((d) => d.kind !== 'stop' && d.kind !== 'slip').map((d) => plain(d.words)),
     page: readonly [string, Page] = all[0]
@@ -1104,16 +1105,18 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
       null,
       'Home has the press that brings its money back.',
     );
+  // An order can lie ready there, so nobody gives an all-clear before that list was read.
+  const unheard = all.length || !plug.waits ? null : notRead('waiting orders', plug.waits);
+  if (unheard) return unheard;
   if (!all.length && rest.length) {
     const hasShort = Boolean(positionsWithExits(plug.positions.read())?.some((p) => p.side === 'short'));
     return five(hasShort ? 'Only what your auto-closes would cost' : 'Only what your auto-sells would cost', costs);
   }
+  const title = all.length ? `${all.length === 1 ? 'One thing needs' : `${all.length} things need`} you` : 'Nothing of yours needs you now';
+  if (all.some((n) => !n.cost)) return five(title, [...all.map(line), ...idea]);
   return say(
-    all.length ? `${all.length === 1 ? 'One thing needs' : `${all.length} things need`} you` : 'Nothing of yours needs you now',
-    [
-      ...all.slice(0, 5 - idea.length).map((n) => says(n.words, n.cost ? costOf(n) : n.market ? 'not known' : 'waits')),
-      ...idea.map((words) => says(words, '')),
-    ],
+    title,
+    [...all.slice(0, 5 - idea.length).map((n) => says(n.words, costOf(n))), ...idea.map((words) => says(words, ''))],
     page,
     MINE,
   );

@@ -180,7 +180,12 @@ export function useAskedTime(plug: Plug, text: string): object {
   const orders = useLive<unknown>(comes || risk ? plug.orders : NEVER),
     quotes = useLive<unknown>(comes ? plug.quotes : NEVER),
     alerts = useLive<unknown>((comes && plug.daily?.alerts) || NEVER),
-    moves = useLive<unknown>((comes && plug.money?.moves) || NEVER);
+    moves = useLive<unknown>(((comes || needsMe) && plug.money?.moves) || NEVER),
+    // An order that gets ready, is reviewed or let pass, or gets its answer while the question stands there: what needs them is another one then.
+    waiting = useLive<unknown>(((comes || needsMe) && plug.waits) || NEVER),
+    unheard = useLive<unknown>(needsMe ? plug.holds : NEVER),
+    heard = useLive<unknown>((needsMe && plug.became) || NEVER),
+    wallet = useLive<unknown>(((comes || needsMe) && plug.fromWallet?.items) || NEVER);
   // What a trade costs is told from the exchange's own rates, which are read only once somebody asks.
   const costs = asksTradeCost(t) || /\b(fees?|costs?|charge)\b/i.test(t),
     rates = useLive<unknown>((costs && plug.previewChanges) || NEVER),
@@ -225,8 +230,9 @@ export function useAskedTime(plug: Plug, text: string): object {
     deals,
     cut,
   ];
-  return useKept([...all, orders, quotes, alerts, moves, rates, traded, ways, may, lies, held, aged], () =>
-    aged || waits || leaves || costs || risk || last || deal || needsMe || mine || pays || past ? {} : time,
+  return useKept(
+    [...all, orders, quotes, alerts, moves, waiting, unheard, heard, wallet, rates, traded, ways, may, lies, held, aged],
+    () => (aged || waits || leaves || costs || risk || last || deal || needsMe || mine || pays || past ? {} : time),
   );
 }
 /** "Fees this week", without a word of asking: the account's own answer, or why there is none now. */
