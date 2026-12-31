@@ -405,14 +405,14 @@ function assumed({ sum, terms, tape }: Rests): FollowAnswer['assumed'] {
     {
       what: 'limits',
       value: `${terms.mostPerMarket} / ${terms.mostLeverage} / ${terms.mostLoss}`,
-      words: `At most ${times(terms.mostPerMarket)} in one market and ${times(terms.mostLeverage)} in all${terms.mostLoss === '1' ? '' : `, and it ends when ${percent(sum.mostLoss)} of your money is lost`}.`,
+      words: `${sum.stop ? 'Your copy trades without borrowed money: all that is open never comes to more than your own. ' : ''}At most ${times(terms.mostPerMarket)} in one market and ${times(terms.mostLeverage)} in all${terms.mostLoss === '1' ? '' : `, and it ends when ${percent(sum.mostLoss)} of your money is lost`}.`,
     },
     ...(sum.stop
       ? [
           {
             what: 'stop' as const,
             value: String(terms.stop),
-            words: `Each order that opens or adds has a stop ${percent(sum.stop)} away from its price. It fills there, or at the first price beyond it, and that position is left alone until they are out of it. All stops together stay inside your loss limit, so some orders come out smaller. The exchange goes by its own price for that, which can differ a little from the prices people paid.`,
+            words: `Each order that opens or adds has a stop ${percent(sum.stop)} away from its price. It fills there, or at the first price beyond it, and that position is left alone until they are out of it. All stops together stay inside your loss limit, so some orders come out smaller. Coins that the exchange lends less than five times the money for, or where each trade stands alone, are left out. The exchange goes by its own price for that, which can differ a little from the prices people paid.`,
           },
         ]
       : []),

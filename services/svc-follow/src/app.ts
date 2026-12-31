@@ -11,6 +11,7 @@ import {
   LOOKS_LIST,
   type Look,
   termsSchema,
+  withoutBorrowing,
   wantsAskedSchema,
 } from '@intafaced/follow-contract';
 import { EDGE_PRINCIPAL_HEADER } from '@intafaced/contracts/edge';
@@ -91,7 +92,8 @@ export function buildApp({
   serve(LOOK_CREATE, async ({ input, req }) => {
     const me = who(req);
     const address = input.address.trim().toLowerCase();
-    const { terms = termsSchema.parse({}), again } = input;
+    const { again } = input;
+    const terms = withoutBorrowing(input.terms ?? termsSchema.parse({}));
     if (unset !== null) throw new Refusal(unset, UNSET[unset]);
     const since = new Date(Date.now() - FRESH_MS);
     const same = again ? null : await store.same(me, { address, terms, since });

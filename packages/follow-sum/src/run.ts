@@ -1,5 +1,6 @@
 import { abs, div, max, min, mul, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { feeOn, Prices, sameFee, worse } from './prices.js';
+import { mayOpen, mostOf, ownMoney, staysOf, STOP_MOST, takes } from './own-money.js';
 import { TheirMoney, type MoneyAs, type Path } from './their-money.js';
 import {
   ALL,
@@ -225,20 +226,12 @@ const BPS = 10_000n;
  */
 export const atStake = ({ stop, appFeeBps }: { readonly stop: Amount; readonly appFeeBps: Amount }, { exchangeFeeBps }: Market): Amount =>
   stop + ENTRY_OFF + divCeil(mul(exchangeFeeBps + appFeeBps, 2n * SCALE + ENTRY_OFF + stop, 'ceil'), BPS);
-/** The most times its money a trade gets at an exchange where nobody has set anything. */
-const FIRST_SETTING = 10n * SCALE;
-/**
- * Whether a stop so far away is met before the exchange closes the trade by force. Where all of somebody's money stands behind a trade, it is. Where only
- * its own does, svc-trade opens nothing unless the forced close lies one and a half times as far away as the stop (`isStopFirst` in venue-contracts).
- */
-export function holdsStop({ margin, steps }: Pick<Market, 'margin' | 'steps'>, stop: Amount | null): boolean {
-  if (margin === 'shared' || stop === null) return true;
-  const keep = steps[0]?.keep ?? SCALE;
-  const behind = div(SCALE, min(FIRST_SETTING, mostTimes({ steps }, ZERO)), 'floor');
-  const long = SCALE - div(SCALE + ENTRY_OFF - behind, SCALE - keep, 'ceil');
-  const short = div(SCALE - ENTRY_OFF + behind, SCALE + keep, 'floor') - SCALE;
-  return 2n * min(long, short) >= 3n * stop;
-}
+/** Whether somebody with a stop so far away can follow in this market. Whoever has none carries what the exchange does to them. */
+export const holdsStop = (market: Pick<Market, 'margin' | 'steps'>, stop: Amount | null): boolean =>
+  stop === null || (stop <= STOP_MOST && mostOf(market) !== ZERO);
+/** What a dollar of an opening can take of the money at most: the worst price it may get, and the fee. */
+export const perDollar = ({ appFeeBps }: Pick<Terms, 'appFeeBps'>, { exchangeFeeBps }: Market): Amount =>
+  takes(SCALE + ENTRY_OFF, exchangeFeeBps + appFeeBps);
 const grows = (held: Amount, to: Amount): boolean => abs(to) > abs(held) || isTurn(held, to);
 /** A stop sells down to this much under its price (`TRADE_CLOSE_SLIPPAGE_BPS` of svc-trade). */
 const CLOSE_OFF = SCALE / 10n;
@@ -253,7 +246,20 @@ export const leastNew = ({ smallestOrder, stop }: Pick<Terms, 'smallestOrder' | 
  * smallest one isn't sent, unless it closes the whole position, and nothing is opened whose stop would be below it.
  */
 export function sizeOf(
-  { held, to: copied, middle, market }: { readonly held: Amount; readonly to: Amount; readonly middle: Amount; readonly market: Market },
+  {
+    held,
+    to: copied,
+    middle,
+    market,
+    opened,
+  }: {
+    readonly held: Amount;
+    readonly to: Amount;
+    readonly middle: Amount;
+    readonly market: Market;
+    /** The dollars that `held` was opened for. */
+    readonly opened: Amount;
+  },
   {
     have: worth,
     others,
@@ -261,8 +267,9 @@ export function sizeOf(
     terms,
     counts,
   }: {
+    /** What all of theirs is worth. With a stop only what is their own of it (`ownMoney`). */
     readonly have: () => Amount;
-    /** Everything else they hold, each at the price of now. */
+    /** Everything else they hold, each at the price of now. With a stop at the price it was opened at. */
     readonly others: readonly { readonly worth: Amount; readonly market: Market }[];
     /** What new stops may still take before the person's limit, once all that are there are met. Null: nobody has to look at that. */
     readonly left?: () => Amount | null;
@@ -288,7 +295,18 @@ export function sizeOf(
       more === null || !terms.stop
         ? null
         : div(max(ZERO, more), atStake({ stop: terms.stop, appFeeBps: terms.appFeeBps }, market), 'floor');
-    const byLimits = middle > ZERO ? div(room, middle, 'floor') : ZERO;
+    // Whoever has a stop follows with their own money alone.
+    const mine = terms.stop
+      ? mayOpen({
+          own: min(have, mul(terms.mostLeverage, named, 'floor')),
+          inUse: all + (had === ZERO ? ZERO : opened),
+          here: had === ZERO ? ZERO : opened,
+          most: mostOf(market),
+        })
+      : null;
+    const forMoney = middle > ZERO ? div(room, middle, 'floor') : ZERO;
+    const byLimits =
+      mine === null || middle <= ZERO ? forMoney : min(forMoney, had + div(mine, mul(middle, perDollar(terms, market), 'ceil'), 'floor'));
     const at = middle > ZERO && byStops !== null ? min(byLimits, had + div(byStops, middle, 'floor')) : byLimits;
     const most = counts.small ? wholeLots(at, market) : at;
     if (abs(to) > most) {
@@ -305,6 +323,22 @@ export function sizeOf(
     // The trader is on the other side now: what is left of the old one goes, however small the new one would be.
     return { to: isTurn(held, to) ? ZERO : held, isLimited, isTooSmall: true, isByStops };
   return { to, isLimited, isTooSmall: false, isByStops };
+}
+
+/** What of a position stays when a copy may go on with only this part of everything. What the exchange wouldn't take as an order of its own goes too. */
+export function lessOf(
+  held: Amount,
+  stays: Amount,
+  {
+    market,
+    price,
+    terms,
+  }: { readonly market: Pick<Market, 'lotDecimals'>; readonly price: Amount; readonly terms: Pick<Terms, 'smallestOrder'> },
+): Amount {
+  if (stays >= SCALE) return held;
+  const size = wholeLots(mul(abs(held), stays, 'floor'), market);
+  if (mul(size, price, 'floor') < terms.smallestOrder) return ZERO;
+  return held > ZERO ? size : -size;
 }
 
 /** A market may be quiet for some hours: then it has no bar, and its last price still stands. After this long nobody knows it any more. */
@@ -358,6 +392,8 @@ interface Mine {
   seen: Amount;
   /** What the position brought up to now. */
   brought: Amount;
+  /** The dollars that what is held was opened for. */
+  opened: Amount;
   /** Money of its own behind it, and what was paid for what is open, below zero for a short. */
   own: { readonly money: Amount; readonly cost: Amount } | null;
   /** The follower's size at the hours of a day whose funding is told in one line, and what the rate of that hour makes of it. */
@@ -446,6 +482,7 @@ export function run(
       meant: ZERO,
       seen: ZERO,
       brought: ZERO,
+      opened: ZERO,
       own: null,
       days: new Map(),
     };
@@ -463,6 +500,17 @@ export function run(
     for (const one of open) all += mul(one.held, mark(one, atMs), 'floor');
     return all;
   };
+
+  const madeNow = (atMs: number): Amount => {
+    let made = ZERO;
+    for (const one of open) {
+      const now = mul(abs(one.held), mark(one, atMs), 'floor');
+      made += one.held > ZERO ? now - one.opened : one.opened - now;
+    }
+    return made;
+  };
+  /** What a copy may open something with. */
+  const ownNow = (atMs: number): Amount => ownMoney({ worth: worthNow(atMs), made: madeNow(atMs) });
 
   /** What stands behind all positions that have no money of their own. */
   const shared = (): Amount => {
@@ -707,6 +755,8 @@ export function run(
       if (before.length === 0) one.stopsMs = atMs;
       one.stops = more > ZERO ? [...before, { size: more, at: to > ZERO ? middle - away : middle + away, sinceMs: atMs }] : before;
     }
+    const more = abs(to) - (ends ? ZERO : abs(one.held));
+    one.opened = more > ZERO ? (ends ? ZERO : one.opened) + mul(more, price, 'ceil') : divCeil(one.opened * abs(to), abs(one.held));
     one.own = isAlone && market.margin !== 'shared' ? setAside(one, to, { market, price }) : null;
     one.held = to;
     if (to === ZERO) open.delete(one);
@@ -778,10 +828,13 @@ export function run(
     const middle = middleFor(copied > one.held ? 'buy' : 'sell');
     const others = counts.limits && grows(one.held, copied) ? [...open].filter((other) => other !== one) : [];
     const { to, isLimited, isTooSmall, isByStops } = sizeOf(
-      { held: one.held, to: copied, middle, market },
+      { held: one.held, to: copied, middle, market, opened: one.opened },
       {
-        have: () => worthNow(atMs),
-        others: others.map((other) => ({ worth: mul(abs(other.held), mark(other, atMs), 'ceil'), market: other.about.market })),
+        have: () => (terms.stop ? ownNow(atMs) : worthNow(atMs)),
+        others: others.map((other) => ({
+          worth: terms.stop ? other.opened : mul(abs(other.held), mark(other, atMs), 'ceil'),
+          market: other.about.market,
+        })),
         left: () => {
           const off = roomAs === undefined ? ZERO : roomAs === 'least' ? -offAt(atMs) : offAt(atMs);
           return (
@@ -800,6 +853,26 @@ export function run(
     if (isTooSmall) tooSmall += 1;
     if (to === one.held) return;
     trade(one, to, { market, middle, like, atMs });
+  };
+
+  /** A copy holds less of everything where its own money no longer carries all of it. It goes on with the trader by the part it has then. */
+  const fit = (atMs: number): void => {
+    if (!terms.stop || !counts.limits || open.size === 0) return;
+    let [inUse, worth] = [ZERO, ZERO];
+    for (const one of open) [inUse, worth] = [inUse + one.opened, worth + mul(abs(one.held), mark(one, atMs), 'ceil')];
+    const stays = staysOf({ booked: worthNow(atMs) - madeNow(atMs), inUse, worthNow: worth });
+    if (stays >= SCALE) return;
+    for (const one of [...open]) {
+      const { market } = one.about;
+      const to = lessOf(one.held, stays, { market, price: one.price, terms });
+      if (to === one.held) continue;
+      const theirs = heldAt(one.about, atMs - delayMs + 1);
+      limited += 1;
+      trade(one, to, { market, middle: one.price, like: null, atMs });
+      one.meant = to;
+      if (to === ZERO || theirs === ZERO) [one.part, one.adds, one.follows] = [null, null, theirs === ZERO];
+      else one.part = { money: abs(to), worth: abs(theirs) };
+    }
   };
 
   /** The most that all of it can lose, and can gain, within the hour after a moment. */
@@ -959,7 +1032,7 @@ export function run(
         // Whoever stayed can have stayed for longer than that hour. When the limit ends it then, up to the limit itself is left.
         hourAfterStop = { ...hourAfterStop, brought: max(hourAfterStop.brought, floor - cash()) };
         stoppedAtMs = hourMs;
-      }
+      } else fit(hourMs);
       if (hourMs === untilMs && !isOver()) {
         payDays(Number.POSITIVE_INFINITY);
         closeAll(hourMs);

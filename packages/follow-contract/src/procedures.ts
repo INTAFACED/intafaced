@@ -35,7 +35,7 @@ export const LOOK_CREATE = defineProcedure({
   checks: {
     within_limits: {
       at: ['money', 'share', 'mostLeverage', 'mostPerMarket', 'mostLoss', 'stop'].map((name) => `input.terms.${name}`),
-      says: 'each of these has a least and a most: 10 to 1000000, 0.01 to 10, 0.1 to 50, 0.01 to 50, 0.01 to 1 and 0.01 to 0.75',
+      says: 'each of these has a least and a most: 10 to 1000000, 0.01 to 10, 0.1 to 50, 0.01 to 50, 0.01 to 1 and 0.01 to 0.5',
     },
   },
   output: lookSchema,

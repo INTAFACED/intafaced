@@ -1,5 +1,13 @@
-import type { Follow, FollowStands, Look, Terms, Wants, WantsAsked } from '@intafaced/follow-contract';
-import { atStake, decided, holdsStop, isTurn, type Copied, type Market } from '@intafaced/follow-sum';
+import {
+  withoutBorrowing,
+  type Follow,
+  type FollowStands,
+  type Look,
+  type Terms,
+  type Wants,
+  type WantsAsked,
+} from '@intafaced/follow-contract';
+import { atStake, decided, holdsStop, isTurn, perDollar, type Copied, type Market } from '@intafaced/follow-sum';
 import { abs, formatAmount, mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type postgres from 'postgres';
 import { SMALLEST_ORDER } from './answer.js';
@@ -78,6 +86,7 @@ export const TRADERS_MOST = 20;
 /** Whoever was read for a copy, or begun, within so long is held to be followed. A copy goes on after a pause, and must find its place. */
 const FOLLOWED_MS = 15 * 60_000;
 export const FULL = 'So many traders are followed here right now that a copy of one more would come too late. Try again later.';
+const BORROWS = 'This answer still counts with borrowed money. A copy trades with your own money alone, so ask for it again first.';
 /** Without the zeros the table fills up with. */
 const exact = (text: string): string => formatAmount(parseAmount(text));
 /** What of a finished look somebody follows by. */
@@ -137,7 +146,10 @@ export class Follows {
     if (never !== null) return never;
     if (look.terms.atStart === 'join')
       return 'This answer takes over what they hold already. A copy waits for their next trades, so ask for that first.';
-    return look.terms.stop === undefined ? 'This answer counts without a stop. A copy always has one, so ask for that first.' : null;
+    if (look.terms.stop === undefined) return 'This answer counts without a stop. A copy always has one, so ask for that first.';
+    // Worked out before copies had only their own money.
+    const { mostLeverage, mostPerMarket } = withoutBorrowing(look.terms);
+    return mostLeverage === look.terms.mostLeverage && mostPerMarket === look.terms.mostPerMarket ? null : BORROWS;
   }
 
   /** Whether nobody can be added right now without somebody being seen too late. Whoever is followed already isn't one more. */
@@ -228,7 +240,7 @@ export class Follows {
     };
   }
 
-  async wants({ followId, worth, left, held, opened }: WantsAsked): Promise<Wants> {
+  async wants({ followId, worth, own, stays, left, held, opened }: WantsAsked): Promise<Wants> {
     const row = await this.row(this.options.sql, followId);
     if (!row) throw new NoSuchFollow();
     if (row.over === null) await this.fresh(row);
@@ -260,6 +272,7 @@ export class Follows {
       };
       // What is meant and not there yet counts as there: two trades of theirs in the same moment don't get the same money twice.
       const meant = new Map(size);
+      const dollars = new Map(held.map((one) => [one.market, parseAmount(one.opened)]));
       let room = left === undefined ? null : parseAmount(left);
       const count = (coin: string, one: Copied): void => {
         const [had, want] = [size.get(coin) ?? ZERO, one.want ?? ZERO];
@@ -268,6 +281,8 @@ export class Follows {
         const market = this.markets.get(coin)?.market;
         const { stop, appFeeBps } = rules;
         const more = mul(abs(want) - (isTurn(had, want) ? ZERO : abs(had)), one.price, 'ceil');
+        if (market)
+          dollars.set(coin, (isTurn(had, want) ? ZERO : (dollars.get(coin) ?? ZERO)) + mul(more, perDollar(rules, market), 'ceil'));
         if (room !== null && stop && market) room -= mul(more, atStake({ stop, appFeeBps }, market), 'ceil');
       };
       for (const [coin, one] of known.coins) if (one.want !== null) count(coin, one);
@@ -276,7 +291,18 @@ export class Follows {
         if (one.want === null && !this.markets.has(coin)) throw new Unread('they have just traded in a market nobody has looked at yet');
         const got = decided(
           one,
-          this.mine(coin, one, { known, size, meant, have, left: room, terms, opened: openedFor && (openedFor.get(coin) ?? null) }),
+          this.mine(coin, one, {
+            size,
+            meant,
+            dollars,
+            opened: held.find((had) => had.market === coin)?.opened,
+            have,
+            own: parseAmount(own),
+            stays: parseAmount(stays),
+            left: room,
+            terms,
+            openedFor: openedFor && (openedFor.get(coin) ?? null),
+          }),
           rules,
         );
         if (got === one) continue;
@@ -296,37 +322,47 @@ export class Follows {
     coin: string,
     one: Copied,
     {
-      known,
       size,
       meant,
+      dollars,
+      opened,
       have,
+      own,
+      stays,
       left,
       terms,
-      opened,
+      openedFor,
     }: {
-      readonly known: Live;
       readonly size: ReadonlyMap<string, Amount>;
       readonly meant: ReadonlyMap<string, Amount>;
+      /** What each of `meant` was opened for, or will be. */
+      readonly dollars: ReadonlyMap<string, Amount>;
+      /** What `size` was opened for. */
+      readonly opened: string | undefined;
       readonly have: Amount;
+      readonly own: Amount;
+      readonly stays: Amount;
       readonly left: Amount | null;
       readonly terms: Terms;
-      readonly opened: number | null | undefined;
+      readonly openedFor: number | null | undefined;
     },
   ) {
     const market = this.markets.get(coin)?.market ?? null;
     return {
       held: size.get(coin) ?? ZERO,
+      opened: opened === undefined ? ZERO : parseAmount(opened),
       have,
+      own,
+      stays,
       left,
       // Nothing opens where the exchange would close it by force before its stop.
       market: market && holdsStop(market, terms.stop === undefined ? null : parseAmount(terms.stop)) ? market : null,
       mayOpen: this.now() < this.untilMs(one, terms),
       mayStillJoin: this.now() < this.untilMs({ atMs: one.adds?.atMs ?? one.atMs }, terms),
-      opened,
+      openedFor,
       others: [...meant].flatMap(([other, held]) => {
         const market = this.markets.get(other)?.market;
-        const price = known.prices.get(other) ?? known.coins.get(other)?.price ?? ZERO;
-        return other === coin || held === ZERO || !market ? [] : [{ worth: mul(abs(held), price, 'ceil'), market }];
+        return other === coin || held === ZERO || !market ? [] : [{ worth: dollars.get(other) ?? ZERO, market }];
       }),
     };
   }
