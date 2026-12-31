@@ -267,6 +267,40 @@ describe('a member', () => {
     expect((await again()).status).toBeLessThan(300);
   });
 
+  // Catches: a seller whose own dollars are kept for a refund of something that never came.
+  it.each(['takes it back at the token', 'lets its time run out'])(
+    'a payment is undone and its buyer %s: nothing is kept for its refund',
+    async (how) => {
+      const [maya, sam, bob] = await Promise.all([w.person('maya', 50), w.person('sam', 50), w.person('bob')]);
+      const [offer, other] = [await w.offer(maya), await w.offer(bob, { amount: '10' })];
+      await w.chain.mine(4);
+      const id = await w.buy(sam, offer.code);
+      const { payments } = await w.until('it to arrive', sam, id, (p) => p.payments[0]?.state === 'arrived');
+      const back = { params: { id: payments[0]?.id ?? '' }, body: { id: randomUUID(), amount: '50', left: '50' } };
+      const { toSign } = await w.ok(maya, call.BACKS_CREATE, back);
+      await w.ok(maya, call.BACK_SIGN, { params: { id: back.body.id }, body: await w.signed(maya.wallet, toSign) });
+      const looks = () => w.ask(maya, call.BUYS_CREATE, { params: { code: other.code }, body: { id: randomUUID() } });
+      expect((await looks()).status).toBe(409);
+      await w.ok(sam, call.BUY_STOP, { params: { id }, body: {} });
+      const [row] = await w.app.sql<{ seen_block: bigint }[]>`SELECT seen_block FROM payments WHERE id = ${back.params.id}`;
+      await w.chain.replace(Number((await w.chain.read.getBlockNumber()) - (row?.seen_block ?? 0n)) + 1);
+      const gone = await until('what to take back', () => w.ok(sam, call.BUY_STOP, { params: { id }, body: {} }), {
+        good: (s) => s.toSign.length > 0,
+      });
+      if (how.startsWith('takes')) await w.ok(sam, call.BUY_STOP_SIGN, { params: { id }, body: await w.signed(sam.wallet, gone.toSign) });
+      else await w.wait(2n * 3_600n);
+      await until(
+        'it to be over for good',
+        async () => {
+          await w.finish();
+          return (await looks()).status;
+        },
+        { good: (status) => status === 200 },
+      );
+      expect([await w.balance(maya), await w.balance(sam)]).toEqual([usd(50), usd(50)]);
+    },
+  );
+
   // Catches: a buyer who is told that nothing was signed, because the answer to a yes that was heard got lost.
   it('the same yes a second time changes nothing, and signs no month that wasn’t in it', async () => {
     const maya = await w.person('maya');

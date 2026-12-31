@@ -90,7 +90,10 @@ function FromDiscord(): JSX.Element {
 
 function ByLink(): JSX.Element {
   const p = usePayPage(codeOf(location.pathname)),
-    { page, nothing, unread, bought } = p.now,
+    { page: its, nothing, unread, bought } = p.now,
+    // What somebody bought says itself how much of it is free.
+    page =
+      its !== null && bought !== null && !['over', 'to_sign'].includes(bought.state) ? { ...its, freeDays: bought.freeDays ?? 0 } : its,
     [chat, open] = useState<string | null>(null),
     [picked, pick] = useState(AT_FIRST),
     months = page?.kind === 'member' ? Math.min(picked, page.months) : 1,
@@ -426,7 +429,9 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
       : bought.state === 'door'
         ? 'One step left'
         : bought.state === 'short'
-          ? 'This one isn’t paid'
+          ? asks === 'cheaper'
+            ? 'It costs less now'
+            : 'This one isn’t paid'
           : bought.state === 'ends'
             ? 'Stopped'
             : bought.state === 'paused'
