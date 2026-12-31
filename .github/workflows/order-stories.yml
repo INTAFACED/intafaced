@@ -1,0 +1,39 @@
+# Random stories of orders from a wallet. It lives on its own branch and starts with a push to it.
+name: Order stories
+on:
+  push:
+    branches: [judge/order-stories-dbg]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: judge-order-stories-dbg
+  cancel-in-progress: true
+
+jobs:
+  days:
+    name: Stories ${{ matrix.machine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+      MACHINE: ${{ matrix.machine }}
+      NODE_COMPILE_CACHE: /tmp/node-cc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - run: pnpm turbo run build --filter="@intafaced/onchain-desk-contract..." --filter="@intafaced/contracts..." --output-logs=errors-only
+      - run: bash .github/order-stories.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: days-${{ matrix.machine }}
+          path: ${{ runner.temp }}/days
+          retention-days: 3

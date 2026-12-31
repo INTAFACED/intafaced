@@ -1,0 +1,210 @@
+/**
+ * Stories of orders from a wallet that nobody wrote down: an answer that gets lost, a block that is taken back, a transaction that is turned down, two tabs and a
+ * phone, a page that is loaded anew, a sign-out, a fee that rises, and a wallet that does something by itself, all at any moment. The orders go through
+ * the app's own code down to what a made wallet signs. Whatever happens: what was pressed once is there once at the most, nobody hears that nothing was
+ * ordered or sent while it is or still can be, no order leaves beside one that waits, and afterwards everybody can order again.
+ *   SEED=7 ROUNDS=500 vitest run order-stories
+ *   WALLET=made (or brought) plays them all with that wallet, TELL=1 writes down what happened.
+ * A story that fails is told again with everything left out that it doesn't need.
+ */
+import { appendFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { storySeeds } from '../../../../../../tooling/vitest/seeds.mjs';
+import {
+  ASKS,
+  clockOf,
+  hookup,
+  storyOf,
+  turn,
+  worldOf,
+  type Does,
+  type Fault,
+  type Load,
+  type Sender,
+  type Story,
+  type Wallet,
+} from './order-stories.testkit';
+
+vi.mock('../services', async () => (await import('./order-stories.testkit')).hookup.services);
+vi.mock('../wallet', async () => ({ sign: (await import('./order-stories.testkit')).hookup.sign }));
+vi.mock('../../../features/protocol/plain', async (original) => ({
+  ...(await original<typeof import('../../../features/protocol/plain')>()),
+  createEmbeddedWalletApi: () => hookup.ways(),
+  embeddedWalletClient: () => hookup.client(),
+}));
+
+const START = Date.parse('2027-01-02T09:30:00.000Z');
+const ROUNDS = Number(process.env['ROUNDS'] ?? 60);
+const SEEDS = storySeeds({
+  count: ROUNDS,
+  failed: [],
+  about: [
+    'apps/customer/src/next/live/from-wallet',
+    'apps/customer/src/next/live/moves/sending',
+    'apps/customer/src/features/protocol/embedded-wallet',
+  ],
+  from: process.env['SEED'],
+});
+const ONLY = process.env['WALLET'] as Wallet | undefined;
+
+let load: Load;
+const senders: Sender[] = [];
+/** Pages of stories that are over, whose sender isn't at anything any more. */
+const freshSender = async (): Promise<Sender> => {
+  vi.resetModules();
+  const { sendAsOwner, nextNumber, stillOut, whatBecame } = await vi.importActual<
+    typeof import('../../../features/protocol/embedded-wallet/owner-transaction')
+  >('../../../features/protocol/embedded-wallet/owner-transaction');
+  const { walletOf } = await import('../../../features/protocol/embedded-wallet/leaving');
+  return { sendAsOwner, nextNumber, stillOut, whatBecame, walletOf };
+};
+
+beforeAll(async () => {
+  const [{ createFromWallet }, pay, { createSending }] = await Promise.all([
+    import('./index'),
+    import('../moves/sending/pay'),
+    import('../moves/sending/send'),
+  ]);
+  await import('../../../features/protocol/embedded-wallet/wallet-door');
+  load = { create: createFromWallet, pay, pays: createSending, sender: async () => senders.pop() ?? freshSender() };
+});
+afterAll(() => void vi.useRealTimers());
+
+interface Told {
+  readonly faults: readonly Fault[];
+  readonly log: readonly string[];
+  readonly ordered: number;
+}
+async function plays(story: Story): Promise<Told> {
+  vi.useFakeTimers({ toFake: ['Date'], now: START });
+  const clock = clockOf(START, (now) => void vi.setSystemTime(now));
+  const log: string[] = [];
+  const world = worldOf(story, clock, load, (words) => void log.push(`${((clock.now() - START) / 1000).toFixed(1).padStart(8)}  ${words}`));
+  const stops = new Map<number, () => void>();
+  let timers = 0;
+  vi.stubGlobal('setTimeout', (does: () => void, ms = 0) => {
+    stops.set((timers += 1), clock.later(ms, does));
+    return timers;
+  });
+  vi.stubGlobal('clearTimeout', (id: number) => stops.get(id)?.());
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => turn.getStore()!.device.kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void turn.getStore()!.device.kept.set(key, value),
+    removeItem: (key: string) => void turn.getStore()!.device.kept.delete(key),
+  });
+  vi.stubGlobal('navigator', {
+    get locks() {
+      return turn.getStore()?.device.locks;
+    },
+  });
+  const { judge, tabs } = world;
+  try {
+    await world.begins();
+    for (const { after, ...move } of story.moves) {
+      await clock.runs(after);
+      await world.plays(move);
+      await clock.runs(0);
+      for (const page of tabs) (judge.cards(page), judge.rows(page));
+    }
+    // Nothing goes wrong any more, and whatever can still arrive does.
+    await clock.runs(20_000);
+    world.calms();
+    for (let n = 0; n < 5; n += 1) {
+      await clock.runs(60_000);
+      for (const page of tabs) (judge.cards(page), judge.rows(page));
+    }
+    await clock.runs(11 * 60_000);
+    judge.ends();
+    // Whoever wants to order something now can.
+    for (const page of [tabs[0]!, tabs[2]!]) {
+      type Said = { readonly ok: boolean; readonly words: string; readonly code?: string };
+      let last: Said | null = null;
+      for (let n = 0; n < 6 && !(last?.ok && !last.words); n += 1) {
+        const said: Said[] = [];
+        void world.orders(page, ASKS[2]!, true).then((one) => void said.push(one ?? { ok: false, words: 'no answer' }));
+        for (let k = 0; k < 40 && said.length === 0; k += 1) await clock.runs(15_000);
+        last = said[0] ?? null;
+        // They are sent to what is still open there. If that doesn't get them further, anything else that they send takes its place.
+        const tab = page === tabs[0] ? 0 : 2;
+        const goes = async (move: Does): Promise<void> => {
+          await world.plays(move);
+          await clock.runs(45_000);
+          for (let k = 0; k < 40 && page.run; k += 1) await clock.runs(15_000);
+        };
+        if (!last?.ok) for (const which of [0, 1]) await goes({ does: 'go on', tab, which });
+        if (!last?.ok && n > 0) await goes({ does: 'pay', tab, amount: '20' });
+        await clock.runs(20_000);
+      }
+      if (!(last?.ok && !last.words))
+        judge.wrong('locked out', `${page.name} can’t order any more: ${last?.code ?? ''} ${last?.words ?? 'no answer'}`);
+    }
+    judge.ends();
+  } catch (error) {
+    judge.wrong('threw', String((error as Error).stack).slice(0, 600));
+  } finally {
+    world.ends();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+  return { faults: judge.faults, log, ordered: judge.owns.size };
+}
+/** The same story with everything left out that this kind of fault doesn't need. */
+async function shortest(story: Story, kind: string): Promise<Story> {
+  let [now, budget] = [story, 90];
+  const isStill = async (one: Story): Promise<boolean> => (budget -= 1) >= 0 && (await plays(one)).faults.some((x) => x.kind === kind);
+  for (let size = Math.ceil(now.moves.length / 2); size >= 1; size = size === 1 ? 0 : Math.ceil(size / 2))
+    for (let at = now.moves.length - size; at >= 0; at -= size) {
+      const cut = now.moves.slice(at, at + size);
+      const after = now.moves[at + size];
+      // The time that went by stays.
+      const rest = after
+        ? [{ ...after, after: after.after + cut.reduce((n, x) => n + x.after, 0) }, ...now.moves.slice(at + size + 1)]
+        : [];
+      const less = { ...now, moves: [...now.moves.slice(0, at), ...rest] };
+      if (await isStill(less)) now = less;
+    }
+  return now;
+}
+
+describe(`${SEEDS.length} random stories of orders from a wallet, the last from seed ${SEEDS.at(-ROUNDS)}`, () => {
+  // Catches: one press that is there twice, "nothing was ordered" about something that is or can still arrive, an order beside one that waits, a person who is locked out.
+  it('order once what was pressed once, and tell the truth about it', async () => {
+    const found = new Map<string, { seed: number; words: string }[]>();
+    const began = performance.now();
+    let ordered = 0;
+    for (const seed of SEEDS) {
+      const story = storyOf(seed, ONLY);
+      const { faults, log, ordered: n } = await plays(story);
+      ordered += n;
+      if (process.env['TELL'])
+        appendFileSync(
+          process.env['TELL'],
+          `story ${seed}, ${story.wallet}, ${story.had}: ${JSON.stringify(story.moves)}\n${log.join('\n')}\n`,
+        );
+      if (process.env['OUT']) appendFileSync(process.env['OUT'], `${JSON.stringify({ seed, wallet: story.wallet, faults })}\n`);
+      for (const { kind, words } of faults)
+        if (found.get(kind)?.at(-1)?.seed !== seed) found.set(kind, [...(found.get(kind) ?? []), { seed, words }]);
+    }
+    const about = `${SEEDS.length} stories, ${ordered} orders, ${Math.round((performance.now() - began) / SEEDS.length)} ms each`;
+    if (process.env['TELL']) appendFileSync(process.env['TELL'], `${about}\n`);
+    if (found.size === 0) return;
+    const all: string[] = [];
+    for (const [kind, those] of found) {
+      all.push(
+        `${kind}: ${those.length} stories, ${those
+          .slice(0, 12)
+          .map((one) => one.seed)
+          .join(' ')}`,
+      );
+      if (process.env['SHORT'] === '0') continue;
+      const story = await shortest(storyOf(those[0]!.seed, ONLY), kind);
+      const { log, faults } = await plays(story);
+      all.push(
+        ...faults.map((one) => `  ${one.kind}: ${one.words}`),
+        `  story ${story.seed}, ${story.wallet}: ${JSON.stringify(story.moves)}`,
+        ...log.map((x) => `    ${x}`),
+      );
+    }
+    expect.fail(`${about}\n${all.join('\n')}`);
+  });
+});
