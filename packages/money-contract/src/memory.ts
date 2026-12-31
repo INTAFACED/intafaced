@@ -1,0 +1,185 @@
+import { MoneyUnanswered, type MoneyDoor, type TakeAnswer } from './door.js';
+import { clash, decide, promiseOf, purseOf, UNSEEN_PURSE, type Kept, type Seen } from './rules.js';
+import { carrySchema, takeSchema, type Carry, type MoneyPromise, type Purse, type Room, type Take, type Terms } from './schemas.js';
+import { toInstant, toSeconds, toUnits } from './units.js';
+
+const FINAL_AFTER = 64n;
+const CHAIN = 84532;
+/** What a payer signs, and the token checks. */
+type Signed = Pick<Terms, 'amount' | 'to' | 'nonce' | 'validFrom' | 'diesAt'>;
+
+interface Used {
+  readonly block: bigint;
+  readonly at: bigint;
+  readonly moved: { readonly id: string; readonly from: string; readonly to: string; readonly units: bigint } | null;
+}
+
+/**
+ * THE SAME ANSWERS WITHOUT A SERVICE, for the tests of a part of the app, with a small network of its own. A signature is somebody's word here: `pay` is
+ * the network taking a payment that was signed. It refuses exactly what the token would.
+ */
+export class MemoryMoney {
+  private readonly rows = new Map<string, Kept>();
+  private readonly wallets = new Map<string, bigint>();
+  /** Every payment number that the token took, and the transfer it made. Null: it was cancelled. */
+  private readonly used = new Map<string, Used>();
+  private block = 1_000n;
+  private sent = 0;
+  private sees = true;
+  /** The next answers that get lost after the work was done. */
+  losesAnswers = 0;
+
+  constructor(private time: bigint = toSeconds('2026-12-31T12:00:00Z')) {}
+
+  // ---------------------------------------------------------------- the network
+
+  /** Whether the network can be seen. */
+  see(sees: boolean): void {
+    this.sees = sees;
+  }
+  get now(): string {
+    return toInstant(this.time);
+  }
+  has(wallet: string): bigint {
+    return this.wallets.get(wallet) ?? 0n;
+  }
+  give(wallet: string, amount: string): void {
+    this.wallets.set(wallet, this.has(wallet) + toUnits(amount));
+  }
+  /** Blocks of two seconds. */
+  pass(seconds: number): void {
+    this.time += BigInt(seconds);
+    this.block += BigInt(Math.max(1, Math.ceil(seconds / 2)));
+    this.settle();
+  }
+  /** The token takes a signed payment, or says why not. */
+  pay(wallet: string, terms: Signed): 'paid' | 'used' | 'early' | 'late' | 'empty' {
+    const [number, units] = [`${wallet} ${terms.nonce}`, toUnits(terms.amount)];
+    this.pass(2);
+    if (this.used.has(number)) return 'used';
+    if (terms.validFrom !== null && this.time <= toSeconds(terms.validFrom)) return 'early';
+    if (this.time >= toSeconds(terms.diesAt)) return 'late';
+    if (this.has(wallet) < units) return 'empty';
+    this.move(wallet, terms.to, units);
+    const id = `${CHAIN}:0x${(++this.sent).toString(16).padStart(64, '0')}:0`;
+    this.used.set(number, { block: this.block, at: this.time, moved: { id, from: wallet, to: terms.to, units } });
+    return 'paid';
+  }
+  /** The payer cancels a number at the token. */
+  cancel(wallet: string, nonce: string): void {
+    this.pass(2);
+    const number = `${wallet} ${nonce}`;
+    if (!this.used.has(number)) this.used.set(number, { block: this.block, at: this.time, moved: null });
+  }
+  /** The network takes back its newest blocks. What is final stays. */
+  takeBack(blocks: number): void {
+    const from = this.block - BigInt(Math.min(blocks, Number(FINAL_AFTER) - 1));
+    for (const [number, { block, moved }] of [...this.used].reverse()) {
+      if (block <= from) continue;
+      this.used.delete(number);
+      if (moved) this.move(moved.to, moved.from, moved.units);
+    }
+  }
+
+  private move(from: string, to: string, units: bigint): void {
+    this.wallets.set(from, this.has(from) - units);
+    this.wallets.set(to, this.has(to) + units);
+  }
+  /** What the network shows for it now. */
+  private look(one: Kept): Kept {
+    const used = this.used.get(`${one.wallet} ${one.terms.nonce}`);
+    // Only the exact payment counts: a wallet can sign the same number for something else.
+    const mine = used?.moved && used.moved.to === one.terms.to && used.moved.units === toUnits(one.terms.amount) ? used.moved : null;
+    return { ...one, fact: used && mine ? { id: mine.id, at: used.at, block: used.block } : null };
+  }
+  /** What nothing can change any more is written down. */
+  private settle(): void {
+    const final = this.block - FINAL_AFTER;
+    for (const [id, row] of this.rows) {
+      if (row.end !== null) continue;
+      const [one, used] = [this.look(row), this.used.get(`${row.wallet} ${row.terms.nonce}`)];
+      if (used && used.block <= final) this.rows.set(id, { ...one, end: one.fact ? 'final' : 'stopped' });
+      else if (!used && toSeconds(one.terms.diesAt) <= this.time - 2n * FINAL_AFTER) this.rows.set(id, { ...one, end: 'ran_out' });
+    }
+  }
+
+  // ---------------------------------------------------------------- the door
+
+  private seen(wallet: string): Seen {
+    if (!this.sees) throw new MoneyUnanswered('the network can’t be seen');
+    return { has: this.has(wallet), block: this.block, time: this.time };
+  }
+  private answered<T>(answer: T): T {
+    if (this.losesAnswers > 0) {
+      this.losesAnswers--;
+      throw new MoneyUnanswered('the answer got lost');
+    }
+    return answer;
+  }
+  private readonly at = (room: Room, key: string): Kept | undefined => {
+    const row = this.rows.get(`${room} ${key}`);
+    return row && this.look(row);
+  };
+  private readonly all = (): Kept[] => [...this.rows.values()].map((row) => this.look(row));
+  private write(room: Room, row: Omit<Kept, 'room' | 'end' | 'fact'>): void {
+    this.rows.set(`${room} ${row.terms.key}`, { ...row, room, end: null, fact: null });
+  }
+
+  /** What one part of the app can ask. */
+  door(room: Room): MoneyDoor {
+    return {
+      take: async (given: Take): Promise<TakeAnswer> => {
+        const { userId, wallet, takes } = takeSchema.parse(given);
+        const all = this.all();
+        const refunded = new Map(
+          takes.flatMap(({ refunds }) => {
+            const paid = refunds === null ? undefined : this.at(room, refunds);
+            return refunds === null || !paid
+              ? []
+              : [[refunds, { paid, back: all.filter((one) => one.room === room && one.terms.refunds === refunds) }] as const];
+          }),
+        );
+        const said = decide({
+          room,
+          userId,
+          wallet,
+          takes,
+          open: all.filter((one) => one.wallet === wallet),
+          known: takes.flatMap(({ key }) => this.at(room, key) ?? []),
+          numbers: all.filter((one) => one.wallet === wallet),
+          refunded,
+          seen: this.seen(wallet),
+        });
+        if ('no' in said) return this.answered({ ok: false, code: said.no });
+        for (const terms of said.fresh) this.write(room, { userId, wallet, terms, takenAt: this.now });
+        return this.answered({ ok: true, promises: takes.map(({ key }) => promiseOf(this.at(room, key)!, this.time)) });
+      },
+      carry: async (given: Carry): Promise<void> => {
+        for (const { userId, wallet, signedAt, ...terms } of carrySchema.parse(given).rows) {
+          const before = this.at(room, terms.key);
+          const no = clash(before, { userId, wallet, terms });
+          if (no !== null) throw new Error(no);
+          if (!before) this.write(room, { userId, wallet, terms, takenAt: signedAt });
+        }
+        this.answered(undefined);
+      },
+      read: async (key: string): Promise<MoneyPromise | null> => {
+        const one = this.at(room, key);
+        return this.answered(one ? promiseOf(one, this.time) : null);
+      },
+      letGo: async (key: string): Promise<MoneyPromise | null> => {
+        const one = this.at(room, key);
+        if (one && one.end === null && one.fact === null) this.rows.set(`${room} ${key}`, { ...one, end: 'never_signed' });
+        const now = this.at(room, key);
+        return this.answered(now ? promiseOf(now, this.time) : null);
+      },
+      purse: async ({ wallet }): Promise<Purse> =>
+        this.sees
+          ? purseOf(
+              this.all().filter((one) => one.wallet === wallet),
+              this.seen(wallet),
+            )
+          : UNSEEN_PURSE,
+    };
+  }
+}

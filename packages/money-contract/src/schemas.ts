@@ -1,0 +1,142 @@
+import { z } from 'zod';
+
+/**
+ * WHAT SOMEBODY HAS PROMISED AWAY FROM THEIR OWN WALLET, whichever part of the app they promised it in. It is no balance: what a wallet has, only the
+ * network says. A promise ends with a fact that the network shows, and never because a part of the app says so.
+ *
+ * Everything here is about the dollars in the wallet that the app gave somebody. Each payment is signed by its payer (EIP-3009): the token takes its
+ * `nonce` once from that wallet, so that number is what a promise is proven by.
+ */
+
+/** Dollars that somebody pays: a decimal text with at most 6 decimals, above zero. Never a JavaScript number. */
+export const payAmountSchema = z
+  .string()
+  .regex(
+    /^([1-9]\d{0,11}(\.\d{1,6})?|0\.([1-9]\d{0,5}|0[1-9]\d{0,4}|00[1-9]\d{0,3}|000[1-9]\d{0,2}|0000[1-9]\d?|00000[1-9]))$/,
+    'an amount is a decimal text above zero with at most 6 decimals',
+  );
+/** A sum we report. Wider than what may be promised, so nothing that is stored can make an answer fail. */
+export const sumSchema = z.string().regex(/^(0|[1-9]\d{0,19})(\.\d{1,6})?$/);
+/** Small letters always, so that one address is one text. */
+export const walletSchema = z.string().regex(/^0x[0-9a-f]{40}$/, 'not an address in small letters');
+export const nonceSchema = z.string().regex(/^0x[0-9a-f]{64}$/, 'not a payment number in small letters');
+export const userSchema = z.string().regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, 'not a person');
+/** The network's clock counts whole seconds. */
+export const secondSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.0+)?Z$/, 'a time in whole seconds')
+  .datetime();
+/** What it is about, from the business itself: `payment:<id>`, `membership:<id>:2027-01`. Never random, and never a time of day. */
+export const keySchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9_-]*(:[a-z0-9._-]+)+$/)
+  .max(200);
+
+/** The parts of the app that take promises. Each speaks only for its own. */
+export const ROOMS = ['people-pay', 'get-paid'] as const;
+export const roomSchema = z.enum(ROOMS);
+export type Room = (typeof ROOMS)[number];
+
+const ONE_LINE = /^[^\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069]*$/;
+/** What the payer reads about it later. It holds nothing about anybody that the payer didn't see. */
+export const whatSchema = z.object({
+  kind: z.enum(['person', 'link', 'purchase', 'membership', 'refund']),
+  title: z.string().max(200).regex(ONE_LINE, 'one line of plain text'),
+  /** What the one who is paid was called then. Null: whoever opens a link. */
+  payee: z.string().min(1).max(80).regex(ONE_LINE, 'one line of plain text').nullable(),
+});
+export type What = z.infer<typeof whatSchema>;
+
+const terms = {
+  key: keySchema,
+  amount: payAmountSchema,
+  /** Where the payer's signature sends it. For a link that is the contract that keeps it. */
+  to: walletSchema,
+  toUser: userSchema.nullable(),
+  nonce: nonceSchema,
+  /**
+   * The token takes it after this second. Null: at once. Before that day the promise is listed and not subtracted: it leaves the wallet free, and
+   * whoever shows what is free can say what will go and when.
+   */
+  validFrom: secondSchema.nullable(),
+  /** The token takes it before this second. */
+  diesAt: secondSchema,
+  what: whatSchema,
+  /** The key of the payment in the same part of the app that this one gives back. All that is given back of it is never more than it was. */
+  refunds: keySchema.nullable(),
+};
+export const termsSchema = z.object(terms).strict();
+export type Terms = z.infer<typeof termsSchema>;
+
+/** One yes of a person can be for several payments, like twelve months. */
+export const MOST_AT_ONCE = 12;
+export const MOST_CARRIED_AT_ONCE = 100;
+const payer = { userId: userSchema, wallet: walletSchema };
+const inOrder = (one: { validFrom: string | null; diesAt: string }) =>
+  one.validFrom === null || Date.parse(one.validFrom) < Date.parse(one.diesAt);
+const noTwice = (all: readonly { key: string; nonce: string }[]) =>
+  new Set(all.map((one) => one.key)).size === all.length && new Set(all.map((one) => one.nonce)).size === all.length;
+
+export const takeSchema = z
+  .object({ ...payer, takes: z.array(termsSchema.refine(inOrder, 'it ends before it begins')).min(1).max(MOST_AT_ONCE) })
+  .strict()
+  .refine(({ takes }) => noTwice(takes), 'the same payment twice');
+export type Take = z.infer<typeof takeSchema>;
+
+/**
+ * Payments that were signed before their promises were kept here. Nothing about them is judged: they can leave the wallet whatever anybody thinks of
+ * it. `last`: these were all of them, and from now on this part of the app takes every promise here first.
+ */
+export const carrySchema = z
+  .object({
+    rows: z
+      .array(
+        z
+          .object({ ...payer, ...terms, signedAt: z.string().datetime() })
+          .strict()
+          .refine(inOrder, 'it ends before it begins'),
+      )
+      .max(MOST_CARRIED_AT_ONCE),
+    last: z.boolean(),
+  })
+  .strict()
+  .refine(({ rows }) => new Set(rows.map((one) => one.key)).size === rows.length, 'the same payment twice');
+export type Carry = z.infer<typeof carrySchema>;
+
+/**
+ * - `later`: agreed to, and its time hasn't begun. Not subtracted yet.
+ * - `taken`: agreed to, and in no block that we know. It can leave the wallet at any moment.
+ * - `arrived`: in a block. The network could still take back its newest blocks.
+ * - `final`: it moved, and nothing can change that.
+ * - `released`: it will never move. `why` says how that is certain.
+ */
+export const promiseStateSchema = z.enum(['later', 'taken', 'arrived', 'final', 'released']);
+export type PromiseState = z.infer<typeof promiseStateSchema>;
+/** `stopped`: the token took its number for nothing. `ran_out`: its time is over for good. `never_signed`: the part of the app never had a signature. */
+export const releasedWhySchema = z.enum(['stopped', 'ran_out', 'never_signed']);
+
+export const promiseSchema = z.object({
+  room: roomSchema,
+  ...payer,
+  ...terms,
+  amount: sumSchema,
+  state: promiseStateSchema,
+  why: releasedWhySchema.nullable(),
+  /** The transfer that the network shows for it: `<chain>:<transaction>:<number of its log>`. The same transfer in another list is the same payment. */
+  fact: z.object({ id: z.string().regex(/^\d+:0x[0-9a-f]{64}:\d+$/), at: secondSchema }).nullable(),
+  takenAt: z.string().datetime(),
+});
+export type MoneyPromise = z.infer<typeof promiseSchema>;
+
+/** What a wallet has, and what of it is free. Null everywhere: the network can't be seen, so nobody knows. Never a zero in its place. */
+export const purseSchema = z.object({
+  asOf: secondSchema.nullable(),
+  has: sumSchema.nullable(),
+  /** What can still leave the wallet now, and hasn't in what `has` says. */
+  promised: sumSchema.nullable(),
+  /** `has` less `promised`, and never below zero. */
+  free: sumSchema.nullable(),
+  /** What will go on a later day, the next one first. None of it is in `promised`. */
+  later: z.array(z.object({ from: secondSchema, amount: sumSchema, what: whatSchema })),
+});
+export type Purse = z.infer<typeof purseSchema>;
