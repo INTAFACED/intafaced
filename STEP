@@ -1,6 +1,6 @@
 globalThis.P = print;
 {
-globalThis.acc = async (p) => { await p.goto(U+'/home'); await p.waitForTimeout(5000); if (await p.getByRole('button',{name:'Close this page'}).count()) { await p.getByRole('button',{name:'Close this page'}).last().click(); await p.waitForTimeout(1500); } await p.getByRole('button',{name:/^(Your account|Frozen)$/}).first().click(); await p.waitForTimeout(3500); };
+globalThis.acc = async (p) => { await p.goto(U+'/home'); await p.waitForTimeout(5000); if (await p.getByRole('button',{name:'Close this page'}).count()) { await p.getByRole('button',{name:'Close this page'}).last().click(); await p.waitForTimeout(1500); } await p.locator('button',{hasText:/^Frozen/}).or(p.getByRole('button',{name:'Your account'})).first().click(); await p.waitForTimeout(3500); };
 }
 {
 globalThis.dl = (p) => p.locator('dialog[open], [role=dialog]').last();
