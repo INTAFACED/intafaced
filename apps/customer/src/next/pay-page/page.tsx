@@ -468,7 +468,14 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
           Use another {CHAT[seat.chat]} account
         </button>
       ) : null}
-      {asks === 'cheaper' ? (
+      {asks === 'skipped' ? (
+        <Ask
+          words="Pay it now to stay in."
+          does={`Pay ${sum(bought.amount)} now`}
+          off={doing !== null || payer === null}
+          press={() => void p.renew(1)}
+        />
+      ) : asks === 'cheaper' ? (
         <Ask
           words={`It costs less now: ${sum(bought.amount)}. Sign the lower price for what you signed before, and the higher one is never taken. Nothing is added.`}
           does="Sign the lower price"
@@ -485,7 +492,7 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
       ) : asks === 'stop' ? (
         <Ask words="You left the group, so nothing new is charged." does="Stay a member" off={doing !== null} press={() => void p.stay()} />
       ) : null}
-      {payer === null && (asks === 'cheaper' || asks === 'again' || loose) ? (
+      {payer === null && (asks === 'skipped' || asks === 'cheaper' || asks === 'again' || loose) ? (
         <div className="gp-wallets">
           {wallets.map((w) => (
             <button key={w.info.uuid} type="button" className="press quiet" disabled={doing !== null} onClick={() => void p.choose(w)}>

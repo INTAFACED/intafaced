@@ -244,6 +244,19 @@ it('a lower price is signed for the months that were signed before, and for no o
   expect(after.signed).toHaveLength(0);
 });
 
+// Catches: what a freeze kept back, paid by a press that never said so, or together with months that nobody chose.
+it('what a freeze kept back is signed alone, and says that they want it now', async () => {
+  const { page, purchase, toSign } = await sale();
+  const now = { ...purchase, state: 'short' as const, asks: 'skipped' as const, payments: [...purchase.payments] };
+  now.payments[0] = { ...now.payments[0]!, why: 'frozen' };
+  const { part, signed, asked } = room((path) =>
+    ok(path.includes('/pages/') ? page : path.endsWith('/sign') ? { ...now, state: 'on' } : { purchase: now, toSign }),
+  );
+  expect(await part.renew(now, 3)).toMatchObject({ done: { state: 'on' } });
+  expect(signed).toHaveLength(1);
+  expect(asked.find((a) => a.path.endsWith('/sign'))?.body).toMatchObject({ payNow: true });
+});
+
 // Catches: a payment turned down, or agreed to, by a price that isn't asked any more.
 it('a page asked for afresh is the service’s answer of now, each time', async () => {
   const { page } = await sale();

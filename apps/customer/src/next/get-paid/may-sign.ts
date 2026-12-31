@@ -66,6 +66,9 @@ function wrongDays(
       : first.from >= now - open - longer - OFF;
   return inRow && begins ? null : OTHER_DAYS;
 }
+/** It fell due while their account was frozen, so its yes has to say that they want it now. */
+export const isKeptBack = ({ payments }: Pick<Purchase, 'payments'>, id: string): boolean =>
+  payments.some((p) => p.id === id && p.why === 'frozen');
 /**
  * What of it is signed by somebody who goes on with a purchase, and no month that they weren't told of. They were asked for a lower price: the ones that
  * they signed already, and nothing where that has been done meanwhile. Otherwise as many new ones as they chose.
@@ -74,6 +77,8 @@ export function toGoOn(
   toSign: readonly ToSign[],
   { now, shown, months }: { now: Pick<Purchase, 'payments'>; shown: Pick<Purchase, 'asks'>; months: number },
 ): readonly ToSign[] {
+  // What fell due in a freeze is paid alone, and nothing else is signed by the same press.
+  if (shown.asks === 'skipped') return toSign.filter(({ id }) => isKeptBack(now, id));
   const again = toSign.filter(({ id }) => now.payments.some((p) => p.id === id && p.state !== 'to_sign'));
   return shown.asks === 'cheaper' ? again : again.length > 0 ? [] : toSign.slice(0, months);
 }
