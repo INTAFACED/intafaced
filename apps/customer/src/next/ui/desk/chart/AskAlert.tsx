@@ -47,6 +47,10 @@ export function AskAlert({ x, y, on, step, m, close }: AskedAlert & { m: Market;
         market={m}
         first={first}
         close={close}
+        waits={(words) => {
+          close();
+          tell(words, true);
+        }}
         done={(a) => {
           close();
           tell(`Alert set: ${m.base} ${a.on?.says ?? `at ${a.price}`}`, true);

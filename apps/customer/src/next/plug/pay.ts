@@ -171,6 +171,8 @@ export interface PayNow {
   most: Dec | null;
   /** So much of it lies in their savings, and is back in the wallet before the payment goes. Left out: none. */
   saved?: Dec;
+  /** Signed away in links and payments that are due, and still in the wallet. `most` is without it. Left out: nothing is. */
+  promised?: Dec;
   /** The network its dollars lie on. Those on another one can't be paid by name. */
   chainId?: number;
   /** Why nothing can go now. Null: it can. */

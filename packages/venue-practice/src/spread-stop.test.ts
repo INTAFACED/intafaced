@@ -84,3 +84,39 @@ it('a short stopped early only buys back the filled part', async () => {
   expect(await positionOf(w, who)).toBeNull();
   expect((await fillsOf(w, who)).filter((f) => f.side === 'buy').map((f) => f.amount)).toEqual([a('0.01')]);
 });
+
+it.each([false, true])(
+  'a single whole close includes an intervening fill and fences an already signed piece, stop %s',
+  async (protectedOrder) => {
+    const w = setup();
+    const next = (first: boolean) =>
+      market('buy', {
+        amount: '0.01',
+        price: '101000',
+        practiceSpreadSinceMs: 1,
+        ...(protectedOrder ? { practiceSpreadStop: { ...stop, first } } : {}),
+      });
+    await send(w, who, next(true));
+    const close = await signed(w, who, market('sell', { amount: '0.01', price: '98000', reduceOnly: true, practiceCloseSpread: true }));
+    await send(w, who, next(false));
+    const late = await signed(w, who, next(false));
+    expect(await w.venue.submit(close.prepared, close.signature)).toMatchObject({ accepted: true, order: { filled: a('0.02') } });
+    expect(await positionOf(w, who)).toBeNull();
+    expect(await openOf(w, who)).toHaveLength(0);
+    w.restart();
+    w.now += 1000;
+    w.live('BTC', { bid: '100000', ask: '100010' });
+    expect(await send(w, who, market('buy', { amount: '0.01', price: '101000' }))).toMatchObject({ accepted: true });
+    expect(await w.venue.submit(late.prepared, late.signature)).toMatchObject({ accepted: false });
+    expect((await fillsOf(w, who)).filter((f) => f.side === 'sell')).toHaveLength(1);
+    expect(await positionOf(w, who)).toMatchObject({ size: a('0.01') });
+  },
+);
+it('closing half keeps the schedule and its protection', async () => {
+  const w = setup();
+  await send(w, who, { ...piece(true), practiceSpreadSinceMs: 1 });
+  await send(w, who, market('sell', { amount: '0.005', price: '98000', reduceOnly: true, practiceCloseSpread: false }));
+  expect(await send(w, who, { ...piece(false), practiceSpreadSinceMs: 1 })).toMatchObject({ accepted: true });
+  expect(await positionOf(w, who)).toMatchObject({ size: a('0.015') });
+  expect(await openOf(w, who)).toHaveLength(1);
+});

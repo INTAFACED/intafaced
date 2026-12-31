@@ -2959,6 +2959,13 @@ export class Stage implements Drawn {
   get candles(): readonly Candle[] {
     return this.feed.list;
   }
+  get interval(): Interval {
+    return this.setup.iv;
+  }
+  /** Asks for the page of candles before the oldest one, also when the last answer was none. */
+  further(): void {
+    void this.feed.older(true);
+  }
 }
 interface Hold {
   what: 'pan' | 'scale' | 'time' | 'mark' | 'pencil' | 'draw' | 'pinch';

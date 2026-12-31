@@ -175,6 +175,10 @@ export function heikin(list: readonly Candle[]): Candle[] {
   }
   return out;
 }
-/** The interval on which a trade is some thirty to ninety candles long. */
-export const fitting = (t: Trade): Interval =>
-  ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '12h', '1d'].find((iv) => (t.closedAt - t.openedAt) / lasts(iv) <= 90) ?? '1w';
+/** The exchange lists its newest 5,000 candles of a step, and nothing before them. */
+const LISTED = 4_500;
+/** The interval on which a trade is some thirty to ninety candles long. One of long ago stands on a coarser one, because the fine candles are gone. */
+export const fitting = (t: Pick<Trade, 'openedAt' | 'closedAt'>, now: Time = Date.now()): Interval =>
+  ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '12h', '1d'].find(
+    (iv) => (t.closedAt - t.openedAt) / lasts(iv) <= 90 && (now - t.openedAt) / lasts(madeOf(iv)) <= LISTED,
+  ) ?? '1w';

@@ -243,6 +243,13 @@ export function buildSequencerInitScript(config) {
     };
   }
 
+  // The beta's front marks a page that is recorded (beta-front.mjs), and the app draws one button more on it. Without the mark a press on it hits its neighbour.
+  const marked = () => {
+    if (globalThis.document?.documentElement?.dataset) globalThis.document.documentElement.dataset.felt = 'seen';
+  };
+  marked();
+  globalThis.document?.addEventListener?.('readystatechange', marked);
+
   // --- 3. Initial Storage & Throwaway Trading Key Seeding ---
   try {
     if (globalThis.location && globalThis.location.origin && globalThis.location.origin !== 'null') {

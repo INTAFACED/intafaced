@@ -45,6 +45,7 @@ function cloneAccountState(s: AccountState): AccountState {
     used: s.used,
     seq: s.seq,
     positions,
+    ...(s.spreadClosedThrough ? { spreadClosedThrough: new Map(s.spreadClosedThrough) } : {}),
     orders,
     settings,
     builderApprovals: new Map(s.builderApprovals),

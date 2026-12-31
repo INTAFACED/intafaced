@@ -157,6 +157,10 @@ describe('the targets of an open trade', () => {
     const sum = preview.targets!.reduce((all, one) => all + Number(one.makes), 0);
     expect(preview.aheadIfTarget).not.toBeNull();
     expect(Number(preview.aheadIfTarget)).toBeCloseTo(sum, 9);
+    // The form opens on what stands, and says what each makes before anybody changes one.
+    const set: Draft = { do: 'protect', market: BTC, stop: 'keep', target: 'keep', targets: HALVES };
+    await press(tab, set);
+    expect(tab.preview(set)).toMatchObject({ problems: [{ code: 'next.no_change' }], targets: preview.targets });
     // One for a part has no sum beside it, and still says from where it is counted.
     const half = await reviewed(tab, { do: 'protect', market: BTC, stop: 'keep', target: '55000', targets: [HALVES[1]!] });
     expect(half.preview.aheadIfTarget).toBeNull();
