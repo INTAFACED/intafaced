@@ -1,7 +1,0 @@
-for (const [size,pg] of [['laptop',(await open('laptop')).page],['phone',(await open('phone')).page]]) {
-  const btn = pg.getByRole('button',{name:/Save this list as a file/}).first();
-  if (!(await btn.count())) { print(size,'no save button visible'); continue; }
-  const [dl] = await Promise.all([pg.waitForEvent('download',{timeout:20000}), btn.click()]);
-  const s = await dl.createReadStream(); let csv=''; for await (const c of s) csv+=c;
-  print(size, csv.split('\n').filter(Boolean).map(r=>r.slice(0,160)).join('\n'));
-}
