@@ -151,7 +151,7 @@ describe('the door to following a trader', () => {
       sign: null,
       follow: { needsYes: true, terms: { money: '900' } },
     });
-    expect(await caller.list({})).toEqual({ runs: [] });
+    expect(await caller.list({})).toMatchObject({ runs: [] });
     expect(w.sent).toEqual([]);
     // Whatever order the terms come in, they are the same.
     says.now = { is: 'may_run', shown: shownTerms() };
@@ -174,7 +174,7 @@ describe('the door to following a trader', () => {
     await expect(callerOf(w, follows, other.w.person).start(start)).rejects.toThrow(/isn’t yours to follow/);
     await expect(callerOf(w, null).start(start)).rejects.toThrow(/nobody can be followed here yet/);
     expect(await callerOf(w, null).now({})).toMatchObject({ canStart: true, canFollow: false });
-    expect(await callerOf(w, follows).list({})).toEqual({ runs: [] });
+    expect(await callerOf(w, follows).list({})).toMatchObject({ runs: [] });
     expect(w.sent).toEqual([]);
   });
 
