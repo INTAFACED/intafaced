@@ -1,5 +1,4 @@
-await t.long('BTC', 20000, { leverage: 40, stop: 1 });
+await t.long('BTC', 150000, { leverage: 40, stop: 47800 });
 await t.go('/money');
 await t.snap('gh-money-one-trade');
-console.log((await page.locator('main').innerText()).slice(0, 3000));
-console.log(kit.pressable ? await kit.pressable(page) : '');
+console.log((await page.locator('main').innerText()).slice(0, 2500));
