@@ -1,7 +1,0 @@
-globalThis.P = print;
-P('USES ' + JSON.stringify(await (await dbOf())`SELECT business_key, last_outcome, (signature IS NOT NULL) AS signed, now() - created_at AS age FROM trade.user_venue_actions WHERE user_id IN (SELECT user_id FROM trade.quant_live_runs WHERE lower(owner) = ${user}) ORDER BY created_at DESC LIMIT 8`.catch((e) => String(e.message))));
-const at = Date.now();
-await pp.getByRole('button', { name: 'Close its trade and bring its money back', exact: true }).tap();
-await pp.getByText(/is back with/).waitFor({ timeout: 60000 }).catch(() => undefined);
-P((Date.now() - at) + ' ms: ' + (await txt(pp, 'main.lab', 420)) + ' // ' + (await txt(pp, '.alone-foot', 200)));
-P('ITS ' + JSON.stringify(await book(user, SUB)).slice(0, 90) + ' OWN ' + JSON.stringify((await book(user)).balances).slice(0, 60));
