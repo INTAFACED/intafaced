@@ -119,8 +119,8 @@ function Sums({ of: r }: { of: TradeResults }) {
       `${r.won} won, ${r.lost} lost${r.even ? `, ${r.even} broke even` : ''}. A break-even trade counts as a trade and as neither.`,
     ],
     ['Average trade', average(r.average), tone(r.average), 'What one trade brought on average'],
-    ['Average win', average(r.averageWin), tone(r.averageWin), many(r.won, 'trade')],
-    ['Average loss', average(r.averageLoss), tone(r.averageLoss), many(r.lost, 'trade')],
+    ['Average win', average(r.averageWin), tone(r.averageWin), counted(r.won, 'trade')],
+    ['Average loss', average(r.averageLoss), tone(r.averageLoss), counted(r.lost, 'trade')],
     ['Profit factor', factor(r), '', 'What the winners made for each dollar the losers lost. Above 1 it earns money.'],
     ['Best', average(r.best), tone(r.best)],
     ['Worst', average(r.worst), tone(r.worst)],
@@ -182,8 +182,8 @@ function Notes({
     missing = read(left)?.filter((one) => one.at >= from && (!market || one.market === market)).length ?? 0;
   const says = [
     count ? null : nothing,
-    count && count < FEW ? `${many(count, 'trade')}: fewer than ${FEW} say little about the next one` : null,
-    missing ? `${many(missing, 'more trade')} closed and can’t be counted: the exchange doesn’t list all of it` : null,
+    count && count < FEW ? `${counted(count, 'trade')}: fewer than ${FEW} say little about the next one` : null,
+    missing ? `${counted(missing, 'more trade')} closed and can’t be counted: the exchange doesn’t list all of it` : null,
     untold && !read(left) ? 'Whether trades are missing here isn’t known yet' : null,
     read(older) && oldest > from ? `The exchange lists no trade before ${dayDate(oldest)}` : null,
     since,
