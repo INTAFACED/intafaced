@@ -1,4 +1,5 @@
-await page.getByRole('button', { name: 'Stop it', exact: true }).click(); await page.waitForTimeout(12000);
-print((await page.getByRole('button').allInnerTexts()).join(' ; ').slice(0,600));
-await t.snap('03-stopped');
-print(await t.out(8700));
+await page.goto('https://app.local-test.invalid/lab'); await page.waitForTimeout(7000);
+if (!(await page.getByRole('button', { name: /^(Let it trade by itself|See its test)/ }).count())) await page.getByRole('button', { name: /^Buy BTC on the 1 hour/ }).first().click().catch(()=>{});
+await page.waitForTimeout(3000);
+print((await page.getByRole('button').allInnerTexts()).join(' ; ').slice(0,900));
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700));
