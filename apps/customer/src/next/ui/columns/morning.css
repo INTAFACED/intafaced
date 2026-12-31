@@ -1,0 +1,112 @@
+/* One page for a whole morning. It stands in a window of the desk, and on Home and the phone in their own: colours and letters come from there. */
+.mornings {
+  display: grid;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  & ul,
+  & dl {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  & li {
+    padding: 10px 0;
+    border-block-end: 1px solid rgb(255 255 255 / 0.1);
+  }
+  & li b {
+    font-weight: 600;
+  }
+  & p {
+    margin: 2px 0 0;
+    opacity: 0.72;
+    line-height: 1.45;
+  }
+  & li[data-off] :is(.m-off, [role='status']) {
+    color: #ffc38a;
+    opacity: 1;
+  }
+  & li[data-done] [role='status'] {
+    color: #69e4b4;
+    opacity: 1;
+  }
+  & .m-line {
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+    align-items: flex-start;
+    & > div {
+      min-width: 0;
+    }
+  }
+  & .m-acts {
+    display: flex;
+    flex: none;
+    gap: 4px;
+  }
+  & button:not(.primary) {
+    padding: 4px 8px;
+    border: 1px solid rgb(255 255 255 / 0.16);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    &:hover:enabled {
+      background: rgb(255 255 255 / 0.08);
+    }
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+  }
+  & .m-pick {
+    display: block;
+    width: 100%;
+    margin-block-start: 8px;
+    padding: 10px 12px;
+    text-align: start;
+    line-height: 1.45;
+  }
+  & dl > div {
+    display: grid;
+    grid-template-columns: 4.5em 1fr auto;
+    gap: 10px;
+    align-items: center;
+    padding-block-start: 6px;
+  }
+  & dd {
+    margin: 0;
+  }
+  & form {
+    display: flex;
+    gap: 8px;
+    margin-block-start: 8px;
+  }
+  & input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid rgb(255 255 255 / 0.16);
+    border-radius: 6px;
+    background: rgb(255 255 255 / 0.04);
+    color: inherit;
+    font: inherit;
+  }
+  & .m-next {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-block-start: 8px;
+  }
+  & .m-end {
+    display: grid;
+    gap: 6px;
+  }
+}
+@media (pointer: coarse) {
+  .mornings :is(button, input) {
+    min-height: 44px;
+  }
+}
