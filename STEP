@@ -1,10 +1,10 @@
-globalThis.hold = async (p, name) => { const b = p.locator(`button:not([inert] button):has-text("${name}")`).first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x+r.width/2, r.y+r.height/2); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); };
 t = await home('phone');
-await t.page.goto(new URL('/uc/account?kept=kept%20money', t.page.url()).href);
-await t.page.waitForTimeout(9000);
-const txt = async () => (await t.page.locator('body').innerText()).split('Activity\n').pop().slice(0,2500) + '\n---\n' + await kit.pressable(t.page);
-if (!(await t.page.getByText('Everyday wallet').count())) return 'NOWALLET\n' + await txt();
+await t.page.goto(new URL('/uc/account', t.page.url()).href);
+await t.page.waitForTimeout(6000);
+await t.page.locator('button:not([inert] button):has-text("Nothing is protected yet")').first().click();
+await t.page.waitForTimeout(6000);
+await t.snap('room-phone');
 await t.page.locator('button:not([inert] button):has-text("Everyday wallet")').first().click();
 await t.page.waitForTimeout(3000);
 await t.snap('everyday-phone');
-return await txt();
+return (await t.page.locator('body').innerText()).split('Activity\n').pop().slice(0,3500) + '\n---\n' + await kit.pressable(t.page);
