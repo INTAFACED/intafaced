@@ -1,5 +1,5 @@
 import { useCallback, useState, type JSX } from 'react';
-import { dayDate, clockTime } from '../../../../shared/time.ts';
+import { shownZone, dayDate, clockTime } from '../../../../shared/time.ts';
 import { cmp } from '../../../base/dec.ts';
 import type { BankHome, BankOrder, BankPart } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -18,7 +18,8 @@ export function useBankDesk() {
       if (!more) return null;
       const engine = (await more.part('pay')) as PayPart;
       const home = await engine.bank.home();
-      return home?.directory.length && home.invoices ? { bank: engine.bank, home } : null;
+      if (!home) throw new Error('Checking the bank.');
+      return home.directory.length && home.invoices ? { bank: engine.bank, home } : null;
     }, [more]),
     15000,
   );
@@ -42,7 +43,7 @@ export function BankLine({ order, desk, refresh }: { order: BankOrder; desk: Des
       <details>
         <summary>Details</summary>Transfer {order.id}
       </details>
-      {order.stage === 'waiting' || order.stage === 'reserved' ? (
+      {order.cadence === 'once' && (order.stage === 'waiting' || order.stage === 'reserved') ? (
         ask ? (
           <div className="pd-check">
             <p>Cancel this bill to {recipient?.name}?</p>
@@ -79,11 +80,13 @@ export function BankLine({ order, desk, refresh }: { order: BankOrder; desk: Des
 export function BillAccount({
   desk,
   seed,
+  listed,
   blocked,
   refresh,
 }: {
   desk: Desk;
   seed: BillSeed;
+  listed: readonly { id: string }[];
   blocked: boolean;
   refresh: () => Promise<void>;
 }): JSX.Element {
@@ -99,7 +102,7 @@ export function BillAccount({
     [receipt, show] = useState<BankOrder | null>(null),
     act = useOne();
   const disabled = blocked || !!act.busy;
-  const reading = namedReview(home, label, fields, time, !!source.trim(), Date.now());
+  const reading = namedReview(home, label, fields, time, !!source.trim(), Date.now(), shownZone());
   const past = pastAccounts(home);
   const current = pending ? (home.orders.find((o) => o.id === pending.plan.id) ?? receipt) : null;
   const send = (job: Review) =>
@@ -134,7 +137,11 @@ export function BillAccount({
         <strong>
           {current.billLabel} · ${pending?.debit}
         </strong>
-        <BankLine order={current} desk={desk} refresh={refresh} />
+        {listed.some((b) => b.id === current.id) ? (
+          <p role="status">See Bills in Spending for the latest receipt.</p>
+        ) : (
+          <BankLine order={current} desk={desk} refresh={refresh} />
+        )}
         <button
           type="button"
           onClick={() => {
@@ -145,6 +152,7 @@ export function BillAccount({
             edit(readInvoice(''));
             paste('');
             pick(null);
+            clock('00:00');
             consent(false);
             act.hush();
           }}
@@ -186,8 +194,8 @@ export function BillAccount({
           {checked.leaves > checked.due ? 'New recipient. Leaves no earlier than ' : 'Leaves '}
           {billTime(checked.leaves)}. Cancel before it leaves.
         </p>
-        {cmp(checked.debit, checked.preview.dayLeft) > 0 ? (
-          <p>Only ${checked.preview.dayLeft} can be set aside now. This bill will wait for room.</p>
+        {cmp(checked.debit, checked.room.left) > 0 ? (
+          <p>Only ${checked.room.left} can be set aside now. This bill will wait for room.</p>
         ) : null}
         <button
           type="button"
@@ -255,7 +263,7 @@ export function BillAccount({
           ['account', 'Account or IBAN'],
           ['bank', 'Bank code'],
           ['amount', 'Amount with currency'],
-          ['due', 'Due date (UTC)'],
+          ['due', 'Due date'],
           ['reference', 'Invoice reference'],
         ] as const
       ).map(([field, title]) =>
@@ -277,7 +285,7 @@ export function BillAccount({
         ),
       )}
       <label>
-        Due time (UTC)
+        Due time ({shownZone() === 'device' ? 'local' : shownZone()})
         <input type="time" disabled={disabled} value={time} onChange={(e) => clock(e.target.value)} />
       </label>
       {reading.problem ? <p>{reading.problem}</p> : null}

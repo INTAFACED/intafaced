@@ -43,3 +43,20 @@ it('requires invoice evidence for a pasted bill and refuses a name or ambiguous 
   const x = home.directory[0]!;
   expect(fromPast({ ...home, directory: [x, { ...x, account: '9999990001' }] }, { ...x, tail: '0001', id: 'prior' })).toBeNull();
 });
+
+it('keeps the local due time in the person’s chosen zone', () => {
+  expect(namedReview(home, 'Rent', fields, '06:00', false, now, 'UTC+8').due).toBe(Date.parse('2026-12-31T22:00:00Z'));
+});
+
+it('counts a bill due within a day with cards and transfers, and uses bill room for later dates', async () => {
+  const limited = {
+    ...bank,
+    quote: async () => {
+      const q = await bank.quote();
+      return { ...q, preview: { ...q.preview, nowLeft: '800' } };
+    },
+  };
+  await expect(prepareBill(limited, namedReview(home, 'Rent', fields, '10:30', false, now), 'Rent', null)).rejects.toThrow(/within a day/);
+  const later = await prepareBill(limited, namedReview(home, 'Rent', fields, '10:31', false, now), 'Rent', null);
+  expect(later.room).toEqual({ soon: false, left: '5000' });
+});

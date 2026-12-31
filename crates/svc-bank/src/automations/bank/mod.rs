@@ -286,7 +286,7 @@ impl Bank {
             return Err(invalid());
         }
         let now = d.now().0;
-        if source == "new"
+        if (source == "new" || named)
             && times == 1
             && first <= now + DAY
             && let Err(full) =

@@ -6,7 +6,7 @@ import type { Live } from '../../../plug.ts';
 import type { MoneyReviewed } from '../../../plug/money.ts';
 import { paydayLimit, payable } from '../../../base/payday-bills.ts';
 import type { DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
-import { usePlug } from '../../columns/kit.tsx';
+import { useKnown, usePlug } from '../../columns/kit.tsx';
 import { BankLine, BillAccount, billTime, useBankDesk } from './bill-account.tsx';
 import { Dollars, ReviewMoney as Money } from './report.tsx';
 import { aboveBillLimit, Delay, type BillDraft, type Setup } from './setup.tsx';
@@ -26,6 +26,8 @@ function Current({ from, setup }: { from: Live<PaydayPlan> } & SetupProps): JSX.
 function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
   const plug = usePlug();
   const desk = useBankDesk();
+  const reminders = useKnown(plug.bills);
+  const reminderError = useKnown(plug.safeMoney?.saveError);
   const [generation, bump] = useState(0);
   const [cap, type] = useState('');
   const [basis, choose] = useState<'fixed' | 'share'>('share');
@@ -250,6 +252,28 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
       ) : null}
       <h3>Bills in Spending</h3>
       <p>We set aside the full amount when it’s available. Wait for a receipt or a release before paying another way.</p>
+      {reminders?.map((r) => (
+        <div className="pd-line" key={'reminder:' + r.id}>
+          <span>
+            <strong>
+              {r.name} · <Dollars n={r.amount} />
+            </strong>
+            <br />
+            Reminder only · {r.dueAt ? billTime(r.dueAt) : 'in ' + r.dueDays + ' days'}. No money has been set aside or sent.
+          </span>
+          <button
+            type="button"
+            disabled={!!ask || busy}
+            onClick={() => {
+              const list = plug.bills?.read();
+              if (list?.is === 'known') plug.bills?.set(list.value.filter((b) => b.id !== r.id));
+            }}
+          >
+            Remove reminder
+          </button>
+        </div>
+      ))}
+      {reminderError ? <p role="alert">{reminderError}</p> : null}
       {plan.bills?.map((b) => {
         const order = desk.is?.home.orders.find((o) => o.id === b.id);
         if (b.bankRouted)
@@ -291,8 +315,15 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
       <details ref={bill}>
         <summary>Set aside a bill</summary>
         {desk.is ? (
-          <BillAccount key={generation} desk={desk.is} seed={{ label: name, amount, day }} refresh={desk.again} blocked={!!ask || busy} />
-        ) : desk.is === undefined && plug.more ? (
+          <BillAccount
+            key={generation}
+            desk={desk.is}
+            listed={plan.bills ?? []}
+            seed={{ label: name, amount, day }}
+            refresh={desk.again}
+            blocked={!!ask || busy || !!desk.lost}
+          />
+        ) : (desk.is === undefined && plug.more) || plan.bills?.some((b) => b.bankRouted) ? (
           <p>Checking your bank…</p>
         ) : (
           <div className="pd-grid">

@@ -1,3 +1,4 @@
+-- intafaced:destructive Replace unconditional reference uniqueness with active-only uniqueness, keeping all cancelled receipts.
 -- A label is the person's own description, distinct from the bank's verified recipient.
 ALTER TABLE bank.bank_plans ADD COLUMN bill_label text;
 ALTER TABLE bank.bank_orders ADD COLUMN left_ms bigint, ADD COLUMN arrived_ms bigint;

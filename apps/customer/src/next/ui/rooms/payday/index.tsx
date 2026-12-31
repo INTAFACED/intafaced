@@ -1,3 +1,4 @@
+import { dayDate, clockTime } from '../../../../shared/time.ts';
 import { lazy, Suspense, useState, type JSX } from 'react';
 import { useLive } from '../../../base/use-live.ts';
 import { useCovered } from '../../../base/veil.ts';
@@ -33,9 +34,22 @@ export function paydayLine(current: Known<PaydayPlan>, now: number): string {
   return QUESTION;
 }
 
+export function useBillsInPayday() {
+  const plug = usePlug();
+  const plan = useKnown(plug.payPlan);
+  return Boolean(plug.mode === 'practice' && plug.editPayday && (plug.readPayHistory || plug.payFills) && plan?.weekly);
+}
 function Now({ from }: { from: Live<PaydayPlan> }): JSX.Element {
   const current = useLive(from);
-  return <span>{useCovered(paydayLine(current, Date.now()))} ›</span>;
+  const now = Date.now();
+  const first =
+    current.is === 'known' && current.value.weekly
+      ? current.value.bills?.find((b) => !['cancelled', 'paid'].includes(b.stage) && Date.parse(b.dueAt) <= now)
+      : undefined;
+  const at = first?.leavesAt ? Date.parse(first.leavesAt) : 0;
+  const line =
+    first?.stage === 'reserved' && at > now ? first.name + ' · leaves ' + dayDate(at) + ', ' + clockTime(at) : paydayLine(current, now);
+  return <span>{useCovered(line)} ›</span>;
 }
 
 export function Payday({ inline = false }: { inline?: boolean }): JSX.Element | null {

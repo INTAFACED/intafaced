@@ -1,5 +1,6 @@
+import { clockTime, type Zone } from '../../../../shared/time.ts';
 import type { BankHome, BankPart, BankPayee, BankPlan } from '../../../plug/rooms/bank.ts';
-import { clean, inspect, checkInvoice, type InvoiceFields } from '../pay/received-invoice.ts';
+import { clean, inspect, checkInvoice, roomFor, type InvoiceFields } from '../pay/received-invoice.ts';
 import { cmp } from '../../../base/dec.ts';
 
 export interface BillSeed {
@@ -19,16 +20,26 @@ export function fromPast(home: BankHome, saved: BankPayee) {
   );
   return candidates.length === 1 ? candidates[0] : null;
 }
-export function namedReview(home: BankHome, label: string, fields: InvoiceFields, time: string, invoice: boolean, now: number) {
+export function namedReview(
+  home: BankHome,
+  label: string,
+  fields: InvoiceFields,
+  time: string,
+  invoice: boolean,
+  now: number,
+  zone: Zone = 'UTC',
+) {
   const evidence = inspect(fields, home, !invoice);
-  const due = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) ? Date.parse(fields.due + 'T' + time + ':00.000Z') : NaN;
+  const due = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)
+    ? Date.parse(fields.due + 'T' + time + ':00.000' + (zone === 'UTC' ? 'Z' : zone === 'UTC+8' ? '+08:00' : ''))
+    : NaN;
   const problem =
     !label.trim() || label.trim().length > 60
       ? 'Name this bill.'
       : (evidence.problem ??
         (evidence.existing
           ? 'This invoice already has a payment.'
-          : !Number.isSafeInteger(due) || due <= now || due > now + 366 * 86400000
+          : !Number.isSafeInteger(due) || clockTime(due, zone, { bare: true }) !== time || due <= now || due > now + 366 * 86400000
             ? 'Choose a future time within one year.'
             : null));
   return { ...evidence, due, problem };
@@ -44,6 +55,9 @@ export async function prepareBill(
   const cents = BigInt(checked.terms.debit);
   const debit = String(cents / 100n) + '.' + String(cents % 100n).padStart(2, '0');
   if (cmp(debit, '5000') > 0) throw new Error('A bill can be at most $5,000.');
+  const room = roomFor(checked, 'due');
+  if (room.soon && cmp(debit, room.left) > 0)
+    throw new Error('Only $' + room.left + ' remains for transfers within a day. Choose a later date or a smaller amount.');
   const plan: BankPlan = { ...checked.terms, firstMs: String(reading.due), source: 'bill', billLabel: label.trim() };
-  return { ...checked, plan, debit, leaves: Math.max(reading.due, Number(checked.preview.leavesMs ?? 0)) };
+  return { ...checked, plan, debit, room, leaves: Math.max(reading.due, Number(checked.preview.leavesMs ?? 0)) };
 }

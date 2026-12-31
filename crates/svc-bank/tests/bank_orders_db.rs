@@ -511,6 +511,7 @@ fn a_named_bill_holds_one_amount_until_cancelled_and_the_same_invoice_can_be_rev
     k.door = k.door.with_transfers(Wiring {
         recipients: Box::<MemoryIdentity>::default(),
         lock: Box::<MemoryIdentity>::default(),
+        extras: Box::<MemoryIdentity>::default(),
         bus: Box::new(k.bus.clone()),
         ..Wiring::none()
     });
@@ -531,8 +532,8 @@ fn a_named_bill_holds_one_amount_until_cancelled_and_the_same_invoice_can_be_rev
     )
     .ok();
     let now = k.door.now().0;
-    let first = now + 3_600_000;
-    let send = |id: &str, name: &str, reference: &str, previous: &str| {
+    let later = now + 90_000_000;
+    let send = |id: &str, name: &str, reference: &str, previous: &str, first: i64| {
         call(
             &k,
             HOLDER,
@@ -555,16 +556,24 @@ fn a_named_bill_holds_one_amount_until_cancelled_and_the_same_invoice_can_be_rev
             ]),
         )
     };
+    for due in [now + 60_000, now + 86_400_000] {
+        assert_eq!(
+            send(&uuid(), "Rent", "JAN-1", "first", due).code(),
+            "bank.personal_transfer_daily_limit_exceeded"
+        );
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "2000");
+    }
     let id = uuid();
     for _ in 0..2 {
-        let held = send(&id, "Rent", "JAN-1", "first").ok();
+        let held = send(&id, "Rent", "JAN-1", "first", later).ok();
         assert_eq!(text(&held, "stage"), "reserved");
         assert_eq!(text(&held, "billLabel"), "Rent");
-        assert!(text(&held, "leavesMs").parse::<i64>().unwrap() >= now + 86_400_000);
+        assert_eq!(text(&held, "dueMs"), later.to_string());
+        assert!(held.get("leavesMs").is_none());
         assert_eq!(k.money().holds(HOLDER, None, "USDC"), "799.99");
     }
-    assert_ne!(send(&id, "Other", "JAN-1", "first").0, 200);
-    assert_ne!(send(&uuid(), "rent", "JAN-2", &id).0, 200);
+    assert_ne!(send(&id, "Other", "JAN-1", "first", later).0, 200);
+    assert_ne!(send(&uuid(), "rent", "JAN-2", &id, later).0, 200);
     for _ in 0..2 {
         call(
             &k,
@@ -577,13 +586,39 @@ fn a_named_bill_holds_one_amount_until_cancelled_and_the_same_invoice_can_be_rev
         assert_eq!(k.money().holds(HOLDER, None, "USDC"), "2000");
     }
     assert_eq!(
-        text(&send(&id, "Rent", "JAN-1", "first").ok(), "stage"),
+        text(&send(&id, "Rent", "JAN-1", "first", later).ok(), "stage"),
         "cancelled"
     );
     let next = uuid();
     assert_eq!(
-        text(&send(&next, "Rent", "JAN-1", &id).ok(), "stage"),
+        text(&send(&next, "Rent", "JAN-1", &id, later).ok(), "stage"),
         "reserved"
     );
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "799.99");
+    // A new recipient still has to wait when another early payment went out within a day.
+    k.db.client().execute("INSERT INTO bank.dated_bills (id,user_id,label,amount,due_at,stage,retry_at,early,sent_at,payee) VALUES ($1::text::uuid,$2,'Earlier',500,now(),'paid',now(),true,timestamptz 'epoch'+$3::bigint * interval '1 millisecond','earlier')",&[&uuid(),&HOLDER,&now]).unwrap();
+    let soon = now + 3_600_000;
+    let small = call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.schedule",
+        &Json::obj([
+            ("id", Json::str(uuid())),
+            ("payee", Json::str(&payee)),
+            ("minor", Json::str("60000")),
+            ("debit", Json::str("60000")),
+            ("currency", Json::str("USD")),
+            ("fee", Json::str("0")),
+            ("cadence", Json::str("once")),
+            ("times", Json::str("1")),
+            ("source", Json::str("bill")),
+            ("billLabel", Json::str("Rent")),
+            ("firstMs", Json::str(soon.to_string())),
+        ]),
+    )
+    .ok();
+    assert_eq!(text(&small, "stage"), "reserved");
+    assert!(text(&small, "leavesMs").parse::<i64>().unwrap() >= now + 86_400_000);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "199.99");
 }
