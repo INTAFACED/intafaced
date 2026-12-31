@@ -1,4 +1,4 @@
-t = await home('phone'); { const page = t.page;
+t = await home('phone'); { const page = t.page; await page.getByRole('button', { name: /^Test an idea/ }).first().click(); await t.draws(60);
 const read = async (s, pic) => {
   const no = page.getByRole('button', { name: 'No, change the words' });
   if (await no.count()) { await no.first().click(); await page.waitForTimeout(400); }
