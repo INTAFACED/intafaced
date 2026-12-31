@@ -22,6 +22,7 @@ import { ACCOUNTS_ABI } from '../../src/cow/abi.js';
 import type { StopPoint } from '../../src/stop-point.js';
 import { ownDatabase } from './database.js';
 import { FakeCow } from './fake-cow.js';
+import { PretendIdentity } from './identity.js';
 import { LocalChain, LOOK_MS, USDC, WETH } from './local-chain.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -253,6 +254,7 @@ export class Customer {
 export class World {
   readonly processes = new Set<OurProcess>();
   readonly door = pretendFrontDoor();
+  readonly identity = new PretendIdentity();
   /** Whose each wallet is. */
   readonly people = new Map<string, string>();
   /** The server that requests go to. */
@@ -278,13 +280,16 @@ export class World {
     const cow = new FakeCow(local);
     await cow.start(cowPort);
     const sql = postgres(databaseUrl, { infer: true, max: 2, onnotice: () => undefined, connection: { search_path: 'onchain_desk' } });
-    return new World(local, cow, sql, databaseUrl);
+    const world = new World(local, cow, sql, databaseUrl);
+    await world.identity.start();
+    return world;
   }
 
   /** Starts a server and makes it the one that requests go to. */
   async start(options: { stopAt?: StopPoint; env?: Record<string, string> } = {}): Promise<OurProcess> {
     this.server = await OurProcess.server({
       ...this.door.settings,
+      ...this.identity.settings,
       DATABASE_URL: this.databaseUrl,
       ONCHAIN_DESK_RPC_URL: this.chain.url,
       ONCHAIN_DESK_ORDER_BOOK_URL: this.cow.url,
@@ -357,6 +362,7 @@ export class World {
     for (const ours of this.processes) await ours.kill();
     await this.sql.end();
     await this.cow.stop();
+    this.identity.stop();
     await this.chain.stop();
   }
 
@@ -433,6 +439,13 @@ export class World {
     if (holds.weth) await this.chain.give(account.address, WETH.address, eth(holds.weth));
     await this.link(account.address, `person-${this.people.size + 1}`);
     return new Customer(this, account);
+  }
+
+  /** This person presses "Freeze everything", or opens their account again. */
+  freeze(who: Customer, on = true): void {
+    const id = this.door.account(this.people.get(who.address.toLowerCase()) ?? 'nobody');
+    if (on) this.identity.frozen.add(id);
+    else this.identity.frozen.delete(id);
   }
 
   /** What the token itself says left one address, or came to it. Not read from our tables. */

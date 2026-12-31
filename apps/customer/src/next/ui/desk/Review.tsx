@@ -2242,7 +2242,11 @@ export function EditMargin({ r }: { r: Position }) {
           </Pair>
           {v.problems.map((problem, i) => (
             <p key={i} role={problem.weight === 'stops' ? 'alert' : 'status'}>
-              {!amount && own && (problem.field === 'size' || problem.weight === 'warns') && `For ${cash(previewDraft.amount)} · `}
+              {!amount &&
+                own &&
+                !problem.reading &&
+                (problem.field === 'size' || problem.weight === 'warns') &&
+                `For ${cash(previewDraft.amount)} · `}
               {problem.words}
             </p>
           ))}

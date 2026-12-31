@@ -8,6 +8,9 @@ const SET = {
   EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '60',
   EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '5',
   DATABASE_URL: 'postgres://db.internal:5432/desk',
+  IDENTITY_URL: 'http://identity.internal:4002',
+  INTERNAL_SERVICE_SECRET: 'x'.repeat(32),
+  INTERNAL_SERVICE_BODY_BIND: 'require',
   ONCHAIN_DESK_RPC_URL: 'https://ethereum-sepolia-rpc.publicnode.com',
   ONCHAIN_DESK_ORDER_BOOK_URL: 'https://api.cow.fi/sepolia',
   ONCHAIN_DESK_FEE_BPS: '0',
@@ -33,6 +36,15 @@ describe('what stands on this machine', () => {
       expect(() => settings({ APP_ENV, ONCHAIN_DESK_PRACTICE: 'on' })).toThrow('onchain_desk.practice_refused');
     }
     expect(settings({ APP_ENV: 'dev', ONCHAIN_DESK_PRACTICE: 'on', ...LOCAL })).toMatchObject({ practice: true });
+  });
+});
+
+describe('whether an account is frozen', () => {
+  // Catches: a service that starts without anybody to ask, and so either orders nothing at all or goes on for somebody who froze everything.
+  it('can be asked, or nothing starts', () => {
+    expect(settings({}).identity.url).toBe(SET.IDENTITY_URL);
+    for (const blank of ['IDENTITY_URL', 'INTERNAL_SERVICE_SECRET'])
+      expect(() => settings({ [blank]: '' })).toThrow('onchain_desk.identity_unset');
   });
 });
 
