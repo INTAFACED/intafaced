@@ -1,4 +1,9 @@
-await page.getByRole('button',{name:/One-click trading: off/}).click();
-await page.waitForTimeout(2000);
-await t.snap('desk-oneclick-ask');
-return (await page.locator('body').innerText()).match(/One-click[\s\S]{0,900}/g)?.slice(-1)[0];
+await page.getByRole('button',{name:'Turn it on'}).click();
+await page.waitForTimeout(1500);
+const cut = async () => { const b = await page.locator('body').innerText(); return b.slice(b.indexOf('Buy / Long'), b.indexOf('Slippage')); };
+await page.getByText('Limit',{exact:true}).first().click();
+await page.getByLabel(/^(Limit )?price/i).first().fill('50000');
+await page.getByLabel(/^Size/i).first().fill('1000');
+await page.waitForTimeout(1500);
+await t.snap('desk-oneclick-ticket');
+return {txt: await cut(), btns: await page.getByRole('button').filter({hasText:/long|buy|short|sell/i}).allInnerTexts()};
