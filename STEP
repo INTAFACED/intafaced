@@ -1,11 +1,6 @@
+const field = () => page.getByRole('textbox',{name:/of this trade|into this trade/});
+const st = async (w) => { await page.waitForTimeout(3000); print(`${w}: field=${await field().inputValue()} mostPressed=${await page.getByRole('button',{name:'Most',exact:true}).getAttribute('aria-pressed').catch(()=>'none')}`); };
+await page.mouse.move(125,715); await page.mouse.down(); await page.mouse.move(125,700,{steps:5}); await page.mouse.move(125,680,{steps:8}); await page.mouse.up();
+await st('after dragging the line up'); await t.snap('glass-after-drag');
+await kit.price('ETH', 2990); await st('price 2990 after the drag');
 await kit.price('ETH', 3000);
-t = await home('laptop'); page = t.page;
-print(await t.close('SOL'));
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(5000);
-await t.ask('eth margin'); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/Its own margin/}).click(); await page.waitForTimeout(2000);
-await page.getByRole('tab',{name:'Take out'}).click(); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'Most',exact:true}).click(); await page.waitForTimeout(3000);
-await t.snap('glass-before-drag');
-print(await page.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.childElementCount<4&&/Liquidation/.test(e.textContent)&&e.textContent.length<40&&e.getBoundingClientRect().x<960&&e.getBoundingClientRect().width>0).map(e=>{const r=e.getBoundingClientRect();return `${e.tagName}.${e.className} "${e.textContent}" ${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)}x${Math.round(r.height)} cursor=${getComputedStyle(e).cursor}`})));
