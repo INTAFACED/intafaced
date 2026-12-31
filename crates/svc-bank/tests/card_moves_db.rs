@@ -753,31 +753,35 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         std::fs::remove_dir_all(dir).unwrap();
         return;
     };
-    let server = Command::new("node")
-        .env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap())
-        .envs(settings)
-        .env("APP_ENV", "test")
-        .env("RAIL_MAKER", "stand-in")
-        .env("TEST_ISSUER_FILE", dir.join("events.sqlite"))
-        .env(
-            "TEST_CARD_BANK_URL",
-            format!("http://{}", bank.server_addr()),
-        )
-        .arg(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../packages/pretend-rails/src/issuer.mjs"
-        ))
-        .spawn()
-        .unwrap();
-    let mut issuer = Issuer(server, dir);
-    for _ in 0..200 {
-        if TcpStream::connect(addr).is_ok() {
-            break;
+    let start = || {
+        let mut server = Command::new("node")
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .envs(&settings)
+            .env("APP_ENV", "test")
+            .env("RAIL_MAKER", "stand-in")
+            .env("TEST_ISSUER_FILE", dir.join("events.sqlite"))
+            .env(
+                "TEST_CARD_BANK_URL",
+                format!("http://{}", bank.server_addr()),
+            )
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../packages/pretend-rails/src/issuer.mjs"
+            ))
+            .spawn()
+            .unwrap();
+
+        for _ in 0..200 {
+            if TcpStream::connect(addr).is_ok() {
+                break;
+            }
+            assert!(server.try_wait().unwrap().is_none());
+            std::thread::sleep(Duration::from_millis(25));
         }
-        assert!(issuer.0.try_wait().unwrap().is_none());
-        std::thread::sleep(Duration::from_millis(25));
-    }
+        server
+    };
+    let mut issuer = Issuer(start(), dir.clone());
     let card = issue(
         &k,
         CardAsk {
@@ -849,6 +853,30 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         .ok()
     };
     let pay = |user, minor| call(&k, user, CUSTOMER, "cards.payBill", &request(minor, true));
+    issuer.0.kill().unwrap();
+    issuer.0.wait().unwrap();
+    assert_ne!(
+        call(
+            &k,
+            OTHER,
+            CUSTOMER,
+            "cards.openBill",
+            &request("1299", false)
+        )
+        .0,
+        200
+    );
+    assert!(
+        !k.db
+            .client()
+            .query_one(
+                "SELECT EXISTS(SELECT 1 FROM bank.test_bills WHERE id=$1::text::uuid)",
+                &[&id]
+            )
+            .unwrap()
+            .get::<_, bool>(0)
+    );
+    issuer.0 = start();
     let opened = call(
         &k,
         OTHER,
@@ -858,6 +886,12 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     )
     .ok();
     assert_eq!(text(&opened, "state"), "open");
+    issuer.0.kill().unwrap();
+    issuer.0.wait().unwrap();
+    assert_ne!(pay(HOLDER, "1299").0, 200);
+    assert_eq!(text(&check(HOLDER), "state"), "open");
+    assert_eq!(k.held("USDC"), "0");
+    issuer.0 = start();
     assert_ne!(pay(OTHER, "1299").0, 200);
     assert_ne!(pay(HOLDER, "1399").0, 200);
     assert_eq!(text(&check(HOLDER), "state"), "open");
@@ -1057,6 +1091,31 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         s.spawn(|| callbacks(Some(&third)));
         door.run_till_jobs().unwrap();
         assert_eq!(k.held("USDC"), "12.99");
+        issuer.0.kill().unwrap();
+        issuer.0.wait().unwrap();
+        let current = || {
+            call(
+                &k,
+                HOLDER,
+                CUSTOMER,
+                "cards.bill",
+                &Json::obj([("id", Json::str(&third))]),
+            )
+            .ok()
+        };
+        let receipt = current();
+        assert_eq!(text(&receipt, "state"), "checking");
+        assert_eq!(text(&receipt, "heldMinor"), "1299");
+        k.db.client()
+            .execute(
+                "UPDATE bank.test_bills SET next_try=now() WHERE id=$1::text::uuid",
+                &[&third],
+            )
+            .unwrap();
+        door.run_till_jobs().unwrap();
+        assert_eq!(text(&current(), "state"), "checking");
+        assert_eq!(k.held("USDC"), "12.99");
+        issuer.0 = start();
         k.db.client()
             .execute(
                 "UPDATE bank.test_bills SET next_try=now() WHERE id=$1::text::uuid",
@@ -1176,4 +1235,74 @@ fn two_edits_keep_the_smaller_limit_in_either_order() {
         )
         .unwrap();
     assert_ne!(change("10", "5").0, 200);
+}
+
+/// Restart with the test issuer permanently removed. The committed hold
+/// may already be in the book even if its notice lost its final write.
+#[test]
+fn a_retired_issuer_leaves_its_receipts_and_returns_only_open_money_once() {
+    use crate::card_ops_kit::{CUSTOMER, OTHER, call, uuid};
+    use service_kit::money::parse_amount;
+    use svc_bank::partner::CardStep;
+    let Some(k) = plain() else { return };
+    let card = issue(
+        &k,
+        CardAsk {
+            asset: Some("USDC"),
+            ..Default::default()
+        },
+    );
+    k.money().fund(HOLDER, None, "USDC", "40");
+    for done in [true, false] {
+        let id = uuid();
+        let purchase = format!("bill-{id}");
+        let key = format!("card.partner.notice:{purchase}:{purchase}:card_hold");
+        k.door.cards_deps(k.door.now(), |d| {
+            d.t.custody
+                .bank_for(HOLDER)
+                .unwrap()
+                .card_move(
+                    &key,
+                    CardStep::Hold,
+                    HOLDER,
+                    "USDC",
+                    parse_amount("12.99").unwrap(),
+                    d.now(),
+                )
+                .unwrap();
+        });
+        k.db.client().execute("INSERT INTO bank.test_bills(id,owner_id,shop,category,minor,payer_id,card_id,attempt,next_try)
+  VALUES($1::text::uuid,$2,'Cafe','5812',1299,$3,$4::text::uuid,$1::text::uuid,now())",&[&id,&OTHER,&HOLDER,&card]).unwrap();
+        k.db.client().execute("INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,at_ms,hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed,done)
+ VALUES($1,$2::text::uuid,$1,'{\"minor\":\"1299\"}','ask',1,1299,0,0,0,0,1299,0,0,0,0,0,false,$3)",&[&purchase,&card,&done]).unwrap();
+        let receipt = || {
+            call(
+                &k,
+                HOLDER,
+                CUSTOMER,
+                "cards.bill",
+                &Json::obj([("id", Json::str(&id))]),
+            )
+            .ok()
+        };
+        assert_eq!(text(&receipt(), "state"), "checking");
+        assert_eq!(k.held("USDC"), "12.99");
+        k.door.run_till_jobs().unwrap();
+        k.door.run_till_jobs().unwrap();
+        let end = receipt();
+        assert_eq!(text(&end, "state"), "expired");
+        assert_eq!(text(&end, "heldMinor"), "0");
+        assert_eq!(k.held("USDC"), "0");
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+        assert_eq!(
+            k.db.client()
+                .query_one(
+                    "SELECT sum(release)::bigint FROM bank.card_notices WHERE purchase=$1 AND done",
+                    &[&purchase]
+                )
+                .unwrap()
+                .get::<_, i64>(0),
+            1299
+        );
+    }
 }

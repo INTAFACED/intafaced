@@ -27,6 +27,7 @@ const states = {
   protection: {
     is: 'Whether a stop closes all, part or none of a trade in time.',
     places: [
+      'packages/venue-contracts/src/cover.ts#coverOfStops',
       `${NEXT}/live/account.ts#guardsOf`,
       `${NEXT}/live/orders/guards.ts#guardsOf`,
       `${NEXT}/base/cover.ts#coverOf`,
@@ -111,6 +112,7 @@ const states = {
     is: 'What the person arranged: desks, watchlist, scans, own words, keys, colours.',
     places: [
       `${NEXT}/live/kept.ts#keeper`,
+      `${NEXT}/live/setup/index.ts#createSetup`,
       `${NEXT}/live/lists.ts#createLists`,
       `${NEXT}/ui/desk/boxes/store.ts#Store`,
       `${NEXT}/ui/desk/parts/scans.ts#settled`,
