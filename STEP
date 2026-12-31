@@ -1,0 +1,5 @@
+const txt=async(q)=>(await q.locator('body').innerText()).replace(/\s+/g,' ');
+print(JSON.stringify(await t.out(500)));
+await page.goto('/my/savings');await page.waitForTimeout(6000);print((await txt(page)).slice(60,900));
+print('PRESS',(await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').replace(/\n/g,' ').slice(0,500));
+print('FIELDS',(await page.locator('input').evaluateAll(x=>x.map(y=>(y.closest('label')?.innerText||y.placeholder)+'='+y.value))).join(' | '));
