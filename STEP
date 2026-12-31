@@ -1,0 +1,15 @@
+const {execFileSync}=await import('node:child_process')
+const fs=await import('node:fs')
+const cwd=process.cwd()+'/apps/customer'
+const {firstFiles,tooHeavy,LIMITS}=await import(cwd+'/deployment/first-files.mjs')
+async function build(name,patch){
+ const out=cwd+'/dist-draw-'+name
+ if(patch)execFileSync('git',['apply','-'],{input:patch})
+ try{
+   execFileSync('./node_modules/.bin/vite',['build','--outDir',out],{cwd,stdio:['ignore','ignore','pipe'],timeout:100000})
+   const sizes=firstFiles(out)
+   print({name,desk:sizes.desk,problems:tooHeavy(sizes,JSON.parse(fs.readFileSync(LIMITS)))})
+ }finally{if(patch)execFileSync('git',['apply','-R','-'],{input:patch})}
+}
+print(kit.here.sha);await build("a")
+await build("b","diff --git a/apps/customer/src/next/ui/desk/chart/stage.ts b/apps/customer/src/next/ui/desk/chart/stage.ts\nindex 383dbd4730..7e98dc5667 100644\n--- a/apps/customer/src/next/ui/desk/chart/stage.ts\n+++ b/apps/customer/src/next/ui/desk/chart/stage.ts\n@@ -255,7 +255,6 @@ export class Stage implements Drawn {\n   }\n   private attach(): void {\n     if (this.attached) return;\n-    this.attached = true;\n     const { host, sheets, plug, market, setup, ears } = this;\n     // A fresh Feed starts its `whole` counter at 0/1; reset `seen` and `worked` so resumed side charts never keep pre-pause candles.\n     this.seen = -1;\n@@ -370,7 +369,9 @@ export class Stage implements Drawn {\n           this.redraw();\n         }),\n       );\n-    wake(this, this.win);\n+    // Each subscription has now supplied its first value. Build the chart labels once with all of them.\n+    this.attached = true;\n+    this.remark();\n   }\n   /** Detaches all feeds, listeners, observers and RAF while hidden in `<Activity>`, preserving pan/zoom and canvases. */\n   pause(): void {\n@@ -580,6 +581,7 @@ export class Stage implements Drawn {\n     this.remark();\n   }\n   private remark(): void {\n+    if (!this.attached) return;\n     const m = this.mine,\n       stands = this.stands;\n     const name = (v: Dec) => stepped(v, this.market.sizeStep);\n")
