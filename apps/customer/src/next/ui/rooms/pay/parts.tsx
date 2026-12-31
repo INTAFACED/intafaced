@@ -9,7 +9,7 @@ import { beginsLike, type PayAsked } from '../../pay/form.ts';
 import { Letter, Sum, brief, canUse, useAsked } from '../family.tsx';
 import { Plate, Small } from '../card/metal.tsx';
 import { Camera } from './camera.tsx';
-import { billSays, canBePaid, cantPay, meantBy, opensAs, useBill, type Meant } from './state.ts';
+import { splitSays, billSays, canBePaid, cantPay, meantBy, opensAs, useBill, type Meant } from './state.ts';
 
 /** What a press in this room can begin. */
 export interface Begins {
@@ -18,12 +18,32 @@ export interface Begins {
   bill(id: string): void;
 }
 /** What can go to somebody now, as the service of payments says it. */
-export function Can({ after }: { after?: ReactNode }): JSX.Element {
+/** The first figure of the room: all they can pay with, and what of it goes to a person. */
+export function Can(): JSX.Element {
+  const { spend } = usePlug(),
+    all = useKnown(spend?.now),
+    { leave } = useContext(HouseIs);
+  if (!all) return <CanSend />;
+  return (
+    <div className="py-can" aria-live="polite">
+      <h2>You can spend</h2>
+      <Sum>{canUse(all.now)}</Sum>
+      <p className="rk-note">{splitSays(all)}</p>
+      {isZero(all.now) && all.parts.every((one) => one.amount !== null) ? (
+        <button type="button" className="m-copy" onClick={() => leave?.({ room: 'money', part: 'add' })}>
+          Add money
+        </button>
+      ) : null}
+    </div>
+  );
+}
+/** What can go to a person or an address now. It stands over the form in which that is paid. */
+export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
   const now = useKnown(usePlug().pay?.now),
     { leave } = useContext(HouseIs);
   return (
     <div className="py-can" aria-live="polite">
-      <h2>In your wallet</h2>
+      <h2>You can send</h2>
       <Sum>{now ? canUse(now.most) : '…'}</Sum>
       <p className="rk-note">{after ?? canSay(now)}</p>
       {now && !now.off && now.most !== null && isZero(now.most) ? (
@@ -37,7 +57,8 @@ export function Can({ after }: { after?: ReactNode }): JSX.Element {
 const canSay = (now: PayNow | null): string =>
   now === null
     ? 'Reading your wallet'
-    : (now.off ?? (now.most === null ? 'Your wallet can’t be read right now. We keep asking.' : 'For a person or an address.'));
+    : (now.off ??
+      (now.most === null ? 'Your wallet can’t be read right now. We keep asking.' : 'From your wallet, to a person or an address.'));
 
 const Go = ({ press, face, title, children }: { press(): void; face: ReactNode; title: ReactNode; children?: ReactNode }): JSX.Element => (
   <button type="button" className="py-hit" onClick={press}>

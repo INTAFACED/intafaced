@@ -9,6 +9,8 @@ import { PayLine } from '../../pay/lines.tsx';
 import { useOpens } from '../../phone/opens.ts';
 import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
+import { sum } from '../../pay/words.ts';
+import { DUE, GoesOut, useDue } from './next.tsx';
 import { AtShop, Bill, Can, Examples, Line, People, Ways, type Begins } from './parts.tsx';
 import './pay.css';
 
@@ -21,6 +23,8 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   const pay = usePay(),
     open = useOpens(),
     people = useKnown(usePlug().pay?.people),
+    between = useBetween(usePlug().pay),
+    due = useDue(between ? between.on : null),
     [kind, id] = at.split('/'),
     begins: Begins = {
       people: (asked) => open({ k: 'pay', ...asked }, -1),
@@ -57,6 +61,15 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         </Line>
       </Pane>
       {pay ? <Between /> : null}
+      {pay && due ? (
+        <Pane className="py-next" label={DUE}>
+          <div className="ttl">
+            <h2>{DUE}</h2>
+            {due.sum === null ? null : <span>{sum(due.sum)}</span>}
+          </div>
+          <GoesOut due={due} opens={(one) => open({ k: 'paid', id: one })} />
+        </Pane>
+      ) : null}
       <Pane className="py-shop-pane" label="At a shop">
         <AtShop engine={engine} />
       </Pane>

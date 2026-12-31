@@ -53,7 +53,7 @@ export function Can({ now }: { now: CardsNow }): JSX.Element {
 export const Shut = (): JSX.Element => (
   <div className="cd-shut" role="status">
     <b>Cards aren’t open yet</b>
-    <p className="rk-note">Nobody can get one right now. As soon as you can, the button stands here by itself.</p>
+    <p className="rk-note">Nobody can get one right now. As soon as you can, the button appears here.</p>
   </div>
 );
 /** Under the card as long as there is no answer: no amount, and why. */

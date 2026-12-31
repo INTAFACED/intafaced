@@ -1,9 +1,10 @@
 /** What the one line of the Pay room understands, and what the room knows of a bill. */
 import { useCallback, useRef, useState } from 'react';
-import { cmp } from '../../../base/dec.ts';
+import { cmp, isZero } from '../../../base/dec.ts';
 import { readPay, type PayWay } from '../../../base/pay-said.ts';
 import type { CardReport, PocketCard } from '../../../plug/rooms/card.ts';
 import type { PayPart, TillBill } from '../../../plug/rooms/pay.ts';
+import type { Pocket, SpendNow } from '../../../plug/spend.ts';
 import type { PayAsked } from '../../pay/form.ts';
 import { cash } from '../../columns/kit.tsx';
 import { brief, fromMinor, useAsked } from '../family.tsx';
@@ -214,3 +215,17 @@ export function billSays(now: BillNow): { readonly state: string; readonly means
   }
 }
 export const sumOfBill = (bill: TillBill): string => cash(fromMinor(bill.minor));
+
+const POCKET: Record<Pocket, string> = { wallet: 'your wallet', spending: 'Spending', savings: 'Savings' };
+/** Where it lies. A person is paid from the wallet, a card pays from Spending. What can't be read is named: the figure is without it. */
+export function splitSays({ parts }: Pick<SpendNow, 'parts'>): string {
+  const there = parts.filter((one) => one.amount !== null && !isZero(one.amount)),
+    unread = parts.filter((one) => one.amount === null).map((one) => POCKET[one.pocket]),
+    lies =
+      there.length === 1
+        ? `All of it is in ${POCKET[there[0]!.pocket]}.`
+        : there.map((one, i) => `${cash(one.amount)} ${i ? '' : 'is '}in ${POCKET[one.pocket]}`).join(there.length > 2 ? ', ' : ' and ') +
+          (there.length ? '.' : ''),
+    missing = unread.length ? `It is without ${unread.join(' and ')}, which can’t be read right now.` : '';
+  return [lies, missing].filter(Boolean).join(' ') || 'Nothing is there yet.';
+}

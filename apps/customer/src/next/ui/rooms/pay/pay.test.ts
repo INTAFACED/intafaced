@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { identify } from '../../../live/rooms/pay/identify.ts';
 import type { PocketCard } from '../../../plug/rooms/card.ts';
 import type { TillBill } from '../../../plug/rooms/pay.ts';
-import { cantPay, meantBy, opensAs } from './state.ts';
+import type { PayItem } from '../../../plug/pay.ts';
+import type { PaydayPlan } from '../../../plug/payday.ts';
+import { dueOf } from './next.tsx';
+import { cantPay, meantBy, opensAs, splitSays } from './state.ts';
 
 const card: PocketCard = {
   id: 'c1',
@@ -77,4 +80,63 @@ describe('a card and a bill', () => {
     expect(cantPay({ ...card, onlyMerchant: 'Kopi' }, bill)).toBe('Only for Kopi');
     expect(cantPay({ ...card, onlyCategory: '5411' }, bill)).toBe('Only for another kind of shop');
   });
+});
+describe('what goes out in the next days', () => {
+  const now = Date.parse('2026-12-01T10:00:00Z'),
+    day = 86_400_000;
+  const weekly = {
+    id: 'r',
+    kind: 'repeat',
+    way: 'out',
+    state: 'runs',
+    amount: '55.10',
+    note: 'Cleaning',
+    who: { handle: 'wayan', was: null, lastPaid: null },
+    each: [-3, 4, 11, 45].map((d) => ({ at: now + d * day, state: d < 0 ? 'arrived' : 'planned' })),
+  } as unknown as PayItem;
+  const bill = (id: string, days: number, stage: 'reserved' | 'waiting' | 'paid' | 'cancelled') => ({
+    id,
+    name: id,
+    amount: '800',
+    dueAt: new Date(now + days * day).toISOString(),
+    stage,
+    receipt: null,
+  });
+  const plan = (bills: PaydayPlan['bills']) => ({ is: 'known' as const, value: { rule: null, moves: [], bills }, at: now });
+  it('counts every time that is still to come, in one line, and the bills that are neither paid nor cancelled', () => {
+    const due = dueOf(
+      [weekly],
+      plan([bill('Rent', 9, 'reserved'), bill('Old', 5, 'paid'), bill('No', 5, 'cancelled'), bill('Far', 40, 'waiting')]),
+      now,
+    );
+    expect(due.all.map((x) => x.name)).toEqual(['@wayan', 'Rent']);
+    expect(due.all[0]).toMatchObject({ amount: '110.2', under: 'Cleaning · 2 times $55.10', at: now + 4 * day });
+    expect(due.sum).toBe('910.2');
+  });
+  it('gives no sum while the bills can’t be read, and leaves out what comes to them', () => {
+    expect(dueOf([weekly], { is: 'unknown', why: 'No answer' }, now).sum).toBeNull();
+    expect(
+      dueOf(
+        [
+          { ...weekly, way: 'in' },
+          { ...weekly, state: 'ended' },
+        ],
+        null,
+        now,
+      ).all,
+    ).toHaveLength(0);
+  });
+});
+it('says where the money lies, and names what couldn’t be read', () => {
+  const say = (wallet: string | null, spending: string | null) =>
+    splitSays({
+      parts: [
+        { pocket: 'spending', amount: spending },
+        { pocket: 'wallet', amount: wallet },
+      ],
+    });
+  expect(say('0', '12.50')).toBe('All of it is in Spending.');
+  expect(say('30', '1486.40')).toBe('$1,486.40 is in Spending and $30.00 in your wallet.');
+  expect(say(null, '12.50')).toBe('All of it is in Spending. It is without your wallet, which can’t be read right now.');
+  expect(say(null, '0')).toBe('It is without your wallet, which can’t be read right now.');
 });

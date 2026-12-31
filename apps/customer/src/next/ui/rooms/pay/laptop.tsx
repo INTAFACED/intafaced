@@ -9,11 +9,13 @@ import { Hold } from '../../glass/hold.tsx';
 import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
 import type { PayAsked } from '../../pay/form.ts';
+import { sum } from '../../pay/words.ts';
 import { GlassPaid, GlassPay, GlassSurePay } from '../../pay/glass.tsx';
 import { usePay } from '../../pay/here.ts';
 import type { ScreenProps } from '../screen.ts';
+import { DUE, GoesOut, useDue } from './next.tsx';
 import { Lately, OpenOnes, useOpenOnes } from './open.tsx';
-import { AtShop, Bill, Can, Examples, Line, People, Ways, type Begins } from './parts.tsx';
+import { AtShop, Bill, Can, CanSend, Examples, Line, People, Ways, type Begins } from './parts.tsx';
 import '../../glass/money.css';
 import './pay.css';
 
@@ -33,6 +35,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   const pay = usePay(),
     open = useOpen(),
     between = useOpenOnes(),
+    due = useDue(between.all ? between.open : null),
     people = useKnown(usePlug().pay?.people),
     [said, say] = useState({ n: 0, text: '' }),
     [flow, set] = useState<Flow | null>(null),
@@ -94,6 +97,12 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
               set((was) => ({ n: (was?.n ?? 0) + 1, asked: {}, bare: true, over: { k: 'surepay', draft: { do: 'answer', item } } }));
             }}
           />
+        ) : null}
+        {pay && due ? (
+          <Pane className="py-next" label={DUE}>
+            <Title more={due.sum === null ? undefined : sum(due.sum)}>{DUE}</Title>
+            <GoesOut due={due} opens={(one) => open(one, { k: 'paid', id: one })} />
+          </Pane>
         ) : null}
         {fresh ? (
           <Pane label="Also between people">
@@ -167,7 +176,7 @@ function Flowing({
   return (
     <HouseIs.Provider value={here}>
       <div className="py-top">
-        <Can after={over ? undefined : after} />
+        <CanSend after={over ? undefined : after} />
         <button
           type="button"
           className="m-copy"

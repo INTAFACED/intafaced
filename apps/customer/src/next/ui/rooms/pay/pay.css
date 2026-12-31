@@ -25,15 +25,13 @@
   gap: 11px;
   min-height: 0;
 }
+/* What stands under it gives way first. */
 .glass .py-left > .py-main {
-  flex: 0 1 auto;
+  flex: 0 0.02 auto;
   min-height: 0;
-  &:only-child {
-    flex: 1;
-  }
 }
 .glass .py-open {
-  flex: 1 1 0;
+  flex: 0 1 auto;
   min-height: 130px;
   overflow: hidden auto;
   & > .rk-warn {
@@ -168,7 +166,9 @@
 .glass .py-lately {
   display: flex;
   flex-direction: column;
+  align-self: start;
   min-height: 0;
+  max-height: 100%;
   & > .rk-note {
     margin: 0;
     padding: 0 18px 8px;
@@ -195,6 +195,23 @@
   & .in {
     color: rgb(var(--u));
   }
+  & .none {
+    font-weight: 480;
+    color: var(--w4);
+    text-decoration: line-through;
+  }
+}
+/* Panes end where their content ends, and what lies behind them shows. */
+.glass .py-next {
+  flex: 0 1 auto;
+  min-height: 96px;
+  overflow: hidden auto;
+}
+.py-next > .rk-note {
+  padding: 0 18px 8px;
+}
+.py-due {
+  padding: 0 8px 10px;
 }
 .py-side {
   display: flex;
@@ -203,7 +220,7 @@
   min-height: 0;
 }
 .glass .py-side > :last-child {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   overflow: hidden auto;
 }
