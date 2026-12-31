@@ -5,7 +5,7 @@ import type { App } from './app.js';
 import { movesWhere, planNow, type MoveRow, type PersonRow, type PlanRow } from './db.js';
 import { countedTo } from './book.js';
 import { firstFrom, goesInFrom, isHeld, lastOf, type Last } from './moves.js';
-import { canBring, canLeave, canPut, comingOut, freeOf, goingIn, hasEnded, pictureOf, type Picture } from './holding.js';
+import { canBring, canLeave, canPut, comingOut, freeOf, hasEnded, pictureOf, type Picture } from './holding.js';
 import { planView } from './plans.js';
 import { keepFor } from './spent.js';
 
@@ -116,7 +116,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
   };
   if (picture === null)
     return { ...shown, asOf: null, state: stateUnseen(plan), canSignStop: false, savings: null, rate: null, next: null };
-  const { head, pool, position } = picture;
+  const { head, pool } = picture;
   const state = stateOf(app, picture);
   const isOn = state === 'on' || state === 'starting';
   const [keep, last] = await Promise.all([isOn ? null : keepFor(app, person, head), lastOf(sql, picture.person, picture.plan)]);
@@ -141,7 +141,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
 /** What goes in by itself next, if nothing changes, and from when on. */
 function nextOf(app: App, picture: Picture, { free, last }: { free: bigint; last: Last }): Overview['next'] {
   const { person, plan, position, going } = picture;
-  const from = plan && going.length === 0 ? goesInFrom(app, person.over_since, plan, last) : null;
+  const from = plan && going.length === 0 ? goesInFrom(app, { since: person.over_since, plan, last }) : null;
   if (plan === undefined || from === null) return null;
   const [over, room] = [free - BigInt(plan.keep), BigInt(plan.most) - position.worth];
   const units = over < room ? over : room;

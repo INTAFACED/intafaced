@@ -136,7 +136,7 @@ export function firstFrom(app: App, { asked }: Pick<Last, 'asked'>): Date | null
  * From when on what lies above their level goes in. The one place that decides it: the service goes by it and the page says it. Null: there is nothing to
  * wait for, because there is no more than their level.
  */
-export function goesInFrom(app: App, since: Date | null, plan: PlanRow, last: Last): Date | null {
+export function goesInFrom(app: App, { since, plan, last }: { since: Date | null; plan: PlanRow; last: Last }): Date | null {
   if (since === null) return null;
   const { SAVINGS_SETTLE_SECONDS: settle, SAVINGS_RETRY_SECONDS: retry } = app.settings.env;
   const signed = plan.signed_at?.getTime() ?? 0;
@@ -196,7 +196,7 @@ async function wish(app: App, picture: Picture, last: Last): Promise<Wish> {
   const units = free - keep < room ? free - keep : room;
   if (units < settings.least) return person.over_since === null || isHeld(last) ? null : { over: 'no' };
   if (person.over_since === null) return { over: 'since' };
-  const from = goesInFrom(app, person.over_since, plan, last);
+  const from = goesInFrom(app, { since: person.over_since, plan, last });
   return from !== null && from.getTime() <= Date.now() ? { move: { way: 'in', because: 'level', units } } : null;
 }
 
