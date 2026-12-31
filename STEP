@@ -1,14 +1,5 @@
 t = await home('phone'); const p = t.page;
 await t.ask('what can leave'); await p.waitForTimeout(3000); await p.keyboard.press('Enter'); await p.waitForTimeout(8000);
-await t.snap('p-limit-after60')
-const a = (await p.locator('body').innerText()).slice(0,220)
-await p.getByRole('button',{name:'Stop now'}).click(); await p.waitForTimeout(6000);
-await t.snap('p-stopped')
-const b = (await p.locator('body').innerText()).slice(0,120)
-await t.go('/money'); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:'To an address',exact:true}).first().click(); await p.waitForTimeout(2000);
-await p.getByRole('button',{name:/0x111111/}).last().click(); await p.waitForTimeout(3000);
-await p.getByRole('textbox',{name:'Amount'}).last().fill('5'); await p.waitForTimeout(3000);
-const rv = p.getByRole('button',{name:'Review'}).last(); if (await rv.isEnabled()) { await rv.click(); await p.waitForTimeout(6000); }
-await t.snap('p-off-send')
-return a+'\n----\n'+b+'\n----\n'+(await p.locator('.sh-body').last().innerText())+'\n'+JSON.stringify(await kit.pressable(p)).slice(-300)
+await p.getByRole('button',{name:'Let payments go again'}).click(); await p.waitForTimeout(6000);
+await t.snap('p-resumed')
+return (await p.locator('body').innerText()).slice(0,220)
