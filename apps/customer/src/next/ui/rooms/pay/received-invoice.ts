@@ -1,3 +1,4 @@
+import { clockTime, dayDate } from '../../../../shared/time.ts';
 import type { BankHome, BankOrder, BankPart, BankPlan } from '../../../plug/rooms/bank.ts';
 
 const labels = {
@@ -54,7 +55,7 @@ export function priceOf(raw: string) {
   return minor === '0' || minor.length > 12 ? null : { currency, minor };
 }
 export function dueDay(day: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  if (day.startsWith('0000') || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
   const date = new Date(day + 'T00:00:00');
   if (!Number.isFinite(date.getTime()) || date.getDate() !== Number(day.slice(-2))) return null;
   return date.getTime();
@@ -89,7 +90,7 @@ export function inspect(fields: InvoiceFields, home: BankHome, withoutReference 
             : !withoutReference && !/^[A-Z0-9][A-Z0-9_./-]{0,47}$/.test(reference)
               ? 'Check the invoice reference. Use up to 48 letters, digits, dots, slashes, underscores or dashes.'
               : null;
-  return { destination, price, previous, prior, existing, reference, due, problem };
+  return { destination, price, previous, prior, existing, reference, due, invoiceDueDay: fields.due, problem };
 }
 
 export async function checkInvoice(bank: Pick<BankPart, 'save' | 'quote'>, reading: ReturnType<typeof inspect>) {
@@ -108,7 +109,7 @@ export async function checkInvoice(bank: Pick<BankPart, 'save' | 'quote'>, readi
     source: 'new',
     cadence: 'once',
     times: '1',
-    ...(reference ? { reference, previousInvoice: previous?.plan ?? 'first' } : {}),
+    ...(reference ? { reference, invoiceDueDay: reading.invoiceDueDay, previousInvoice: previous?.plan ?? 'first' } : {}),
   };
   return { terms, preview, changed: Boolean(previous && previous.payee !== saved.id), due, destination };
 }
@@ -133,6 +134,19 @@ const DAY_MS = 86_400_000;
 export function roomFor({ preview, due }: Pick<Awaited<ReturnType<typeof checkInvoice>>, 'preview' | 'due'>, when: 'now' | 'due') {
   const soon = when === 'now' || due <= Number(preview.atMs) + DAY_MS;
   return { soon, left: soon ? preview.nowLeft : preview.dayLeft };
+}
+
+const moment = (ms: string): string => dayDate(Number(ms)) + ', ' + clockTime(Number(ms));
+/** The day printed on the bill beside when its money went and came. Null while there is none of them. */
+export function datesOf({ invoiceDueDay, leftMs, arrivedMs }: Pick<BankOrder, 'invoiceDueDay' | 'leftMs' | 'arrivedMs'>): string | null {
+  const all = [
+    invoiceDueDay && 'due ' + dayDate(invoiceDueDay),
+    leftMs && 'sent ' + moment(leftMs),
+    arrivedMs && 'arrived ' + moment(arrivedMs),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return all ? all[0]!.toUpperCase() + all.slice(1) : null;
 }
 
 export const receiptLine = (o: BankOrder) =>
