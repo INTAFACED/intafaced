@@ -58,9 +58,14 @@ describe('several nodes behind one address', () => {
     expect((await w.read(sam, id)).payments[0]?.state).toBe('arrived');
     // So far behind that it doesn't have what is final: then it says nothing about now.
     nodes.behind = FINAL_AFTER + 2;
-    await new Promise((later) => setTimeout(later, 500));
+    const asksAgain = (times: number) => {
+      const before = nodes.heads;
+      return until('the service to ask again', () => nodes.heads, { good: (n) => n >= before + times });
+    };
+    // A round that had begun before may still end well.
+    await asksAgain(4);
     const { sawAt } = w.app;
-    await new Promise((later) => setTimeout(later, 500));
+    await asksAgain(6);
     expect(w.app.sawAt).toBe(sawAt);
     nodes.behind = 0;
     await w.finish();
