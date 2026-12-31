@@ -1,4 +1,6 @@
-const ph=t.ph;print(JSON.stringify(await ph.page.evaluate(async()=>{const r=await fetch('/api/rooms');return [r.status,(await r.text()).slice(0,900)]})));
+const P=await import(process.cwd()+'/tooling/life/parts.mjs');const w=t.w,ph=t.ph;
 await ph.page.goto('/home');await ph.page.waitForTimeout(3000);
-print((await ph.page.getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0,900));
-await page.goto('/money');await page.waitForTimeout(5000);print((await page.getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0,1200));
+await ph.page.getByRole('button',{name:/Everything you can do/}).first().click();await ph.page.waitForTimeout(2500);
+print((await ph.page.getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0,1500));
+await ph.page.getByRole('button',{name:/^Pay/}).last().click();await ph.page.waitForTimeout(7000);
+print(ph.page.url());print(await ph.snap('e-pay'));print((await ph.page.locator('body').innerText()).slice(0,500).replace(/\n+/g,' | '));
