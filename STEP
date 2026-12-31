@@ -1,5 +1,6 @@
-await page.goto(new URL('/trade/futures?symbol=SOL-PERP', page.url()).href);
-await page.waitForTimeout(7000);
-await t.snap('link-desk');
+await page.getByRole('button',{name:'Add a box'}).click();
+await page.getByRole('button',{name:'Alerts Prices, indicators, lines'}).click();
+await page.waitForTimeout(3000);
+await t.snap('alerts-box');
 const s = await page.locator('body').innerText();
-return { url: page.url(), found: s.split('\n').filter(l=>/scan|Movers|found it/i.test(l)).slice(0,20) };
+return { found: s.split('\n').filter(l=>/scan|Movers|found|alert/i.test(l)).slice(0,20), phone: (await kit.phone()).filter(m=>m.kind==='alert.scan.matched').length };
