@@ -8,8 +8,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { afterEach, expect, it, vi } from 'vitest';
-import { assistantCall, assistantProof, type AssistantDecision } from '@intafaced/contracts/identity-assistant-procedures';
+import { z } from 'zod';
+import {
+  assistantCall,
+  assistantProof,
+  assistantProposal,
+  type AssistantDecision,
+} from '@intafaced/contracts/identity-assistant-procedures';
 import { begin, connector, matching } from './index.ts';
+import { tools } from './tools.ts';
 import { words } from './words.ts';
 
 const invite = '7a1c8a52-5a0f-4a63-9c1e-0b6d1a2f3e4d';
@@ -89,6 +96,17 @@ it('takes only the tools it lists', { timeout: 60_000 }, async () => {
   await vi.waitFor(() => expect(heard.length).toBeGreaterThan(1));
   const asked = heard.map((one) => JSON.stringify(one.call)).toSorted();
   expect(asked).toEqual([{ tool: 'hello', invite, secret }, { tool: 'status' }].map((one) => JSON.stringify(one)).toSorted());
+});
+it('describes each tool exactly as the service takes it', () => {
+  for (const { shape } of assistantProposal.options) {
+    const { tool: name, ...fields } = shape;
+    const { $schema: _, ...said } = z.toJSONSchema(z.strictObject(fields));
+    expect(tools.find((one) => one.name === name.value)?.inputSchema).toEqual(said);
+  }
+  const reads = tools.filter((one) => one.annotations.readOnlyHint).map(({ name, inputSchema }) => ({ name, inputSchema }));
+  expect(reads).toEqual(
+    ['access', 'status', 'watch'].map((name) => ({ name, inputSchema: { type: 'object', properties: {}, additionalProperties: false } })),
+  );
 });
 it('makes its words from the whole key and the invitation', () => {
   const list = new Set(words);

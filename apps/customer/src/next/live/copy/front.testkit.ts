@@ -42,7 +42,8 @@ export async function frontPages(standIns: Readonly<Record<string, Load>>): Prom
       format: 'cjs',
       target: `node${process.versions.node}`,
       packages: 'external',
-      external: [...loads.keys()],
+      // a file taken as text (`?raw`) is Vite's own way, and only a page that opens its room asks for it
+      external: [...loads.keys(), '*?raw'],
       supported: { 'dynamic-import': false },
       define: { 'import.meta.env': JSON.stringify(import.meta.env) },
       logLevel: 'error',
