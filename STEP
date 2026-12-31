@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Put $10,000 and 5 ETH in it'}).click(); await page.waitForTimeout(10000);
-await page.getByRole('textbox',{name:'You pay $'}).last().fill('5'); await page.waitForTimeout(3000);
-await t.snap('own-order3')
-return JSON.stringify(await kit.pressable(page)).slice(-300)+'\n'+(await page.locator('body').innerText()).split('\n').filter(l=>/stopped|allow|sign|order|price|net/i.test(l)).slice(0,40).join('\n')
+await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(8000);
+await t.snap('own-order4')
+const names = JSON.stringify(await kit.pressable(page)).slice(-300)
+return names+'\n'+(await page.locator('body').innerText()).split('\n').filter(l=>/stopped|allow|sign|hold|order|nothing|payment|fee|buy/i.test(l)).slice(0,30).join('\n')
