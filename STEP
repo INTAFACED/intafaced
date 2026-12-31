@@ -1,12 +1,10 @@
 const p = await home('phone'), pg=p.page;
-await globalThis.money2.call(null).catch?.(()=>{});
 await pg.getByRole('button',{name:'Money',exact:true}).last().click().catch(async()=>{await pg.getByRole('tab',{name:'Money'}).click()}); await pg.waitForTimeout(3000);
 await pg.getByRole('button',{name:'To an address'}).first().click(); await pg.waitForTimeout(2000);
 await pg.getByRole('textbox',{name:'To',exact:true}).last().fill(globalThis.other); await pg.getByRole('button',{name:'Go on'}).click(); await pg.waitForTimeout(2500);
-const amt = pg.locator('input[inputmode="decimal"]:visible, input[aria-label*="mount"]:visible').last();
-await amt.fill('5').catch(async()=>{ await pg.getByRole('button',{name:'$20'}).click(); }); await pg.waitForTimeout(3500);
-await p.snap('p-send-stopped-form');
-const d=pg.getByRole('dialog').last();
-const read=async()=>(await pg.locator('body').innerText()).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-f]+)?/g,'0x…').slice(-1100);
-const bs=(await pg.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,40)).slice(-6);
-return {a:await read(), bs};
+await pg.locator('input[inputmode="decimal"]:visible').last().fill('5'); await pg.waitForTimeout(2500);
+await pg.getByRole('button',{name:/^Review/}).last().click(); await pg.waitForTimeout(4500);
+await p.snap('p-send-stopped');
+const h=pg.getByRole('button',{name:/^Hold/});
+const s=(await pg.locator('body').innerText()).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-f]+)?/g,'0x…');
+return {said: s.match(/[^\n]*(stopped|limit)[^\n]*/gi), hold: await h.count()? {t: await h.first().innerText(), en: await h.first().isEnabled()}: null, tail:s.slice(-400)};
