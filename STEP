@@ -1,1 +1,5 @@
-const s0=Date.now(); let last='',x=''; while(Date.now()-s0<50000){ x=(await B()).slice(30,3600); const over=/It is over/.test(x), line=(x.match(/It (has|made|lost)[^$]*\$[\d.,]+/)?.[0]??'')+' | '+(x.match(/Lost today[^L]*/)?.[0]??'')+' | '+(x.match(/It holds.{0,80}/)?.[0]??''); if(line!==last) print(new Date().toISOString().slice(11,19), line); last=line; if(over){ print('OVER', new Date().toISOString(), x); await t.snap('zec-over'); break; } await kit.wait(2500); }
+await PG.goto(kit.PUBLIC+'/',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(6000); const h=await B();
+print(new Date().toISOString(),'HOME', h.slice(30,1700)); await t.snap('over-home');
+await PG.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(4500); print('LIST', (await B()).match(/(Trading by itself|Traded by itself|Your ideas).{0,900}/)?.[0]); await t.snap('over-list');
+await t.go('/activity').catch((e)=>print(String(e).slice(0,200))); await kit.wait(3500); print('ACTIVITY', (await B()).slice(30,1500)); await t.snap('over-activity');
+await t.go('/money').catch(()=>{}); await kit.wait(3500); print('MONEY', (await B()).slice(30,1300)); await t.snap('over-money');
