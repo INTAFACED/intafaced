@@ -8,6 +8,7 @@ import { PAR_ASSETS } from '../../../../features/money/screen/standing';
 import { canonicalAmount, networkLabel, type VenueDepositRoute } from '../../../../features/protocol/plain';
 import type { Dec } from '../../../plug';
 import type { MoneyDraft, MoneyPreview, MoneyProblem, Place, Way, Where } from '../../../plug/money';
+import type { Behind } from '../../../plug/spend';
 import { shown } from '../../orders/words';
 
 /**
@@ -275,8 +276,15 @@ export function previewOf(
   {
     places,
     held = false,
+    feels,
     decimals = PLACES,
-  }: { readonly places: readonly Place[] | null; readonly held?: boolean; readonly decimals?: number },
+  }: {
+    readonly places: readonly Place[] | null;
+    readonly held?: boolean;
+    /** What the open trades feel then. Null: nobody can tell yet. */
+    readonly feels?: ((out: Dec) => Behind | null) | undefined;
+    readonly decimals?: number;
+  },
 ): MoneyPreview {
   if (draft.asset !== way.asset)
     return stopped(
@@ -298,13 +306,16 @@ export function previewOf(
     return stopped('amount', `Enter up to ${decimals} decimal places for ${way.asset}.`, way);
 
   const problems: MoneyProblem[] = [];
+  let keeps: string | null = null;
   const say = (words: string, weight: MoneyProblem['weight']) => problems.push({ field: 'amount', words, weight });
   if (compare(amount, most) > 0) say(`${many(str(most), way.asset)} may leave ${PLACE[draft.from]} now.`, 'stops');
   else if (amount <= fee) say(`It has to be more than the fee of ${many(str(fee), way.asset)}.`, 'stops');
   else if ((draft.from === 'wallet' || (way.legs === 2 && way.to === 'trading')) && least !== null && amount < least)
     say(`The least is ${many(str(least), way.asset)}. Less than that is never credited and doesn’t come back.`, 'stops');
   else {
-    if (held) say('Your open positions keep less money behind them, so the exchange may close them sooner.', 'warns');
+    const behind = held ? (feels?.(str(amount)) ?? null) : null;
+    if (behind?.holds) keeps = behind.words;
+    else if (held) say(behind?.words ?? 'Your open positions keep less money behind them, so the exchange may close them sooner.', 'warns');
     if (draft.from === 'trading' || draft.do === 'send') for (const danger of way.dangers) say(danger, 'warns');
   }
   const lands = amount > fee ? sub(amount, fee) : ZERO;
@@ -326,5 +337,6 @@ export function previewOf(
     from: worth(draft.from, -amount),
     to: draft.do === 'send' ? null : worth(draft.to, lands),
     risk: null,
+    ...(keeps === null ? {} : { keeps }),
   };
 }

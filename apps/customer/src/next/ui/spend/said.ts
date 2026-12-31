@@ -1,7 +1,7 @@
 /** "You can spend" in words, the same on the laptop and the phone. It adds nothing up: `plug/spend.ts` says each amount. */
 import { cmp } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
-import { stopNoun } from '../../base/stop-words.ts';
+import { stopNoun, stopNouns } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Known } from '../../plug.ts';
 import type { FromTrading, Pocket, SpendNow } from '../../plug/spend.ts';
@@ -30,13 +30,14 @@ export interface FromSaid {
   /** The one stop that would let more come, and its review. */
   readonly free: { readonly words: string; readonly page: Page } | null;
 }
-function partsOf({ parts, coming }: SpendNow): readonly string[] {
+function partsOf({ parts, stillComing, bills }: SpendNow): readonly string[] {
   const there = parts.filter(({ amount }) => amount !== null && cmp(amount, '0') > 0),
     unread = parts.flatMap(({ pocket, amount }) => (amount === null ? [`${IN[pocket][1]} can’t be read right now`] : []));
   const only = there.length === 1 && !unread.length ? there[0]! : null;
-  const soon = cmp(coming, '0') > 0 ? [`${cash(coming)} is on its way`] : [];
-  if (only) return [`All of it ${IN[only.pocket][0]}`, ...soon];
-  return [...there.map(({ pocket, amount }) => `${cash(amount)} ${IN[pocket][0]}`), ...unread, ...soon];
+  const aside = bills ? [`${cash(bills.amount)} is set aside for ${bills.many === 1 ? bills.name : `${bills.many} bills`}`] : [];
+  const soon = cmp(stillComing, '0') > 0 ? [`${cash(stillComing)} is on its way`] : [];
+  if (only) return [IN[only.pocket][0].replace(/^i/, 'I'), ...aside, ...soon];
+  return [...there.map(({ pocket, amount }) => `${cash(amount)} ${IN[pocket][0]}`), ...unread, ...aside, ...soon];
 }
 const LABEL = 'You can spend';
 function nowSaid(now: Known<SpendNow | null>): Omit<Said, 'trading'> | null {
@@ -71,7 +72,7 @@ export function useSpend(): Said | null {
     ...now,
     parts,
     trading: {
-      words: wordsOf(from, [...new Set(trades.map((one) => stopNoun(one.side)))].sort().reverse().join(' or ')),
+      words: wordsOf(from, stopNouns(trades.map((one) => one.side))),
       bring:
         from.to && from.most !== null && cmp(from.arrives ?? '0', '0') > 0
           ? { k: 'shift', from: 'trading', to: from.to, amount: from.most }
@@ -87,9 +88,14 @@ export function useSpend(): Said | null {
   };
 }
 /** `stops`: what ends their open trades, by name. Empty: none is open. */
-function wordsOf({ arrives, held, words }: FromTrading, stops: string): string {
-  if (arrives === null) return words ?? 'What trading could add can’t be read right now.';
-  if (cmp(arrives, '0') > 0) return `Trading can add ${cash(arrives)}${stops ? `, and every trade still reaches its ${stops}` : ''}`;
+function wordsOf({ most, arrives, fee, held, words }: FromTrading, stops: string): string {
+  if (arrives === null || most === null) return words ?? 'What trading could add can’t be read right now.';
+  // The same amount as in the form that brings it over, and as the exchange lets go: the fee is told here and changes no figure.
+  if (cmp(arrives, '0') > 0)
+    return [
+      `Trading can add ${cash(most)}${fee && cmp(fee, '0') > 0 ? `, ${cash(fee).replace(/\.00$/, '')} of it is the fee` : ''}`,
+      ...(stops ? [`Every trade still reaches its ${stops}`] : []),
+    ].join('. ');
   if (held === 'missing') return `Trading can add nothing yet. ${words ?? ''}`.trim();
   if (held === 'shut' && words) return words;
   return held === 'trades' ? 'Trading can add nothing: your trades need all of it' : 'Trading has nothing free to add';

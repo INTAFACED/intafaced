@@ -38,17 +38,16 @@
   }
 }
 .ph .ph-spend .from {
-  display: grid;
-  /* Room for its press from the beginning, so that nothing below jumps once it is read. */
-  min-height: 68px;
-  align-content: start;
-  justify-items: start;
-  padding: 6px 10px 0;
+  /* Room for two lines from the beginning, so that nothing below jumps once it is read. */
+  min-height: 36px;
+  padding: 5px 10px 2px;
   font-size: 13px;
   line-height: 18px;
   color: var(--w2);
+  text-wrap: pretty;
   & button {
-    min-height: 44px;
+    position: relative;
+    margin-inline-start: 8px;
     font-weight: 560;
     color: var(--w1);
     text-align: start;
@@ -56,18 +55,10 @@
     text-decoration-color: rgba(var(--t1), 0.3);
     text-underline-offset: 3px;
   }
-}
-.ph .lead-in.second {
-  margin-top: 2px;
-  & h2 {
-    font-size: 12px;
-    line-height: 18px;
-    font-weight: 540;
-    color: var(--w3);
-  }
-  & strong {
-    font-size: 19px;
-    line-height: 25px;
-    letter-spacing: -0.015em;
+  /* A thumb hits 44 px, whatever is drawn. */
+  & button::before {
+    content: '';
+    position: absolute;
+    inset: -13px -6px;
   }
 }

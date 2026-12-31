@@ -283,6 +283,7 @@ const {
       await record(who, key, owner, amount, nonce);
     },
   },
+  feels: (out) => spend.here()?.behind(out) ?? null,
   access,
   asksThem,
   offer,
@@ -902,6 +903,7 @@ const spend = later(() =>
     createSpend({
       mine: safeMoneyUser,
       pay: pay.now,
+      plan: payPlan,
       have: money.have,
       ways: liveMoney.ways,
       withdrawable: tradingWithdrawable,

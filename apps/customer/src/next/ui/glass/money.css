@@ -1825,6 +1825,11 @@
   color: var(--warn);
   text-wrap: pretty;
 }
+.money .m-keeps {
+  margin-top: 8px;
+  color: var(--w2);
+  text-wrap: pretty;
+}
 .money .m-again {
   align-self: flex-start;
   margin-top: 10px;

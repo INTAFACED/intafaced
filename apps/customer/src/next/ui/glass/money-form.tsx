@@ -401,6 +401,9 @@ const Chips = ({ of, on, set }: { of: readonly (readonly [string, string])[]; on
 const Trouble = ({ children }: { children: ReactNode }): JSX.Element => (
   <p className="m-warn">{typeof children === 'string' ? plain(children) : children}</p>
 );
+/** What the open trades keep, where nothing is lost for them. */
+const Keeps = ({ v }: { v: MoneyPreview | null | undefined }): JSX.Element | null =>
+  v?.keeps ? <p className="m-keeps">{v.keeps}</p> : null;
 function Bright({
   off,
   press,
@@ -563,6 +566,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
         set={(text) => set({ text })}
       />
       {bad ? <Trouble>{bad.words}</Trouble> : null}
+      <Keeps v={v} />
       {way?.off && way.off.words !== bad?.words ? <Trouble>{way.off.words}</Trouble> : null}
       <div className="m-facts">
         <Lands d={{ asset: 'USDC', from: t.from, to: t.to }} v={v?.way ? v : null} />
@@ -776,6 +780,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
         />
       </label>
       {bad ? <Trouble>{bad.words}</Trouble> : null}
+      <Keeps v={v} />
       {first && !first.move ? <Trouble>{first.words}</Trouble> : null}
       <div className="m-facts">
         {froms.length > 1 ? (
@@ -1017,6 +1022,7 @@ function Transfer({ draft, leave }: { draft: MoneyDraft; leave?: () => void }): 
       {v?.problems.map((p) => (
         <Trouble key={p.words}>{p.words}</Trouble>
       ))}
+      <Keeps v={v} />
       {draft.do === 'send' ? <p className="m-address">{draft.to}</p> : null}
       {v ? (
         <div className="m-facts">

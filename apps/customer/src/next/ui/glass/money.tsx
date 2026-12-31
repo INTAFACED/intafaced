@@ -398,7 +398,10 @@ function Total(): JSX.Element {
       return n === undefined ? '' : `${tenthsText(n, x.amount, total)}, `;
     },
     [whole, cents] = (a?.everything ? cash(a.everything) : gap).split('.');
-  const spend = useSpend();
+  const spend = useSpend(),
+    /** "You can spend" says beside it what trading can add, so the bar doesn't say a third time what can go. */ quiet = (
+      x: Slice,
+    ): boolean => !!spend && !x.aside && x.is === 'free' && !x.byName;
   const parts = (
     <>
       <div className="m-all">
@@ -411,7 +414,7 @@ function Total(): JSX.Element {
           {why ??
             (had
               ? ' '
-              : may
+              : may && !spend
                 ? may.now
                   ? byName
                     ? cmp(may.amount, '0') > 0
@@ -452,12 +455,12 @@ function Total(): JSX.Element {
                 </span>
                 <b>{cash(x.amount)}</b>
                 <small>
-                  {x.aside ? 'not counted' : <em className="share">{share(x)}</em>}
+                  {x.aside ? 'not counted' : <em className="share">{quiet(x) ? share(x).replace(/, $/, '') : share(x)}</em>}
                   <em className="whole">
                     {x.aside ? ', ' : ''}
-                    {says(x, false)}
+                    {quiet(x) ? '' : says(x, false)}
                   </em>
-                  <em className="brief">{x.aside ? '' : says(x, true)}</em>
+                  <em className="brief">{x.aside || quiet(x) ? '' : says(x, true)}</em>
                 </small>
               </button>
             ))}

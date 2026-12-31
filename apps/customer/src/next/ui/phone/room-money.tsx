@@ -14,10 +14,10 @@ import type { Move, Where } from '../../plug/money.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import { shareText, useShares } from '../columns/home.tsx';
 import { Beside } from '../columns/beside.tsx';
-import { Sign, cash, seenOf, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { Sign, cash, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
 import { NOT_SAID, freePart, heldName, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
-import { SOME, Unread, Why, useGap, useHad, useNoMoves, useUnread } from '../columns/state.tsx';
+import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
 import { known, placePage } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
@@ -560,58 +560,49 @@ export function MoneyRoom(): JSX.Element {
         ).size,
     ),
   );
-  const spend = useSpend(),
-    all = useKnown(seenOf(plug).account)?.everything,
-    allGap = useGap(plug.account),
-    had = useHad(),
-    [whole, rest] = (all ? cash(all) : allGap).split('.');
+  const spend = useSpend();
   return (
     <div className="money">
-      {spend ? <PhoneSpend said={spend} /> : null}
-      <Lead
-        small={!!spend}
-        label={
-          spend
-            ? (had ?? (silent.length ? SOME : 'Everything you have'))
-            : onlyByName
-              ? 'Can be paid by name now'
-              : (left?.label ?? 'Can leave now')
-        }
-        figure={
-          <>
-            {spend ? whole : main}
-            {(spend ? rest : cents) ? <i>{`.${spend ? rest : cents}`}</i> : null}
-          </>
-        }
-      >
-        {lost ? (
-          <span>It can’t be read right now</span>
-        ) : ready.length || byName || held.length || unread.length || unsaid.length ? (
-          <>
-            {spend && left?.now ? <span>{cash(left.amount)} of it can leave now</span> : null}
-            {(spend ? [] : ready).map((x) => (
-              <span key={x.where}>
-                {cash(x.worth)} {USABLE[x.where]}
-              </span>
-            ))}
-            {byName ? <span>{cash(byName.part)} to pay by name</span> : null}
-            {!spend && cmp(less, '0') > 0 ? <span>less {cash(less)} rounding</span> : null}
-            {held.map((x) => (
-              <span key={x.id}>
-                {cash(x.amount)} {x.words}
-              </span>
-            ))}
-            {unread.map((p) => (
-              <span key={p.where}>{WHERE[p.where][0]} not read</span>
-            ))}
-            {unsaid.map((x) => (
-              <span key={x.where}>{WHERE[x.where][0]} not known</span>
-            ))}
-          </>
-        ) : (
-          ' '
-        )}
-      </Lead>
+      {spend ? (
+        <PhoneSpend said={spend} />
+      ) : (
+        <Lead
+          label={onlyByName ? 'Can be paid by name now' : (left?.label ?? 'Can leave now')}
+          figure={
+            <>
+              {main}
+              {cents ? <i>{`.${cents}`}</i> : null}
+            </>
+          }
+        >
+          {lost ? (
+            <span>It can’t be read right now</span>
+          ) : ready.length || byName || held.length || unread.length || unsaid.length ? (
+            <>
+              {ready.map((x) => (
+                <span key={x.where}>
+                  {cash(x.worth)} {USABLE[x.where]}
+                </span>
+              ))}
+              {byName ? <span>{cash(byName.part)} to pay by name</span> : null}
+              {cmp(less, '0') > 0 ? <span>less {cash(less)} rounding</span> : null}
+              {held.map((x) => (
+                <span key={x.id}>
+                  {cash(x.amount)} {x.words}
+                </span>
+              ))}
+              {unread.map((p) => (
+                <span key={p.where}>{WHERE[p.where][0]} not read</span>
+              ))}
+              {unsaid.map((x) => (
+                <span key={x.where}>{WHERE[x.where][0]} not known</span>
+              ))}
+            </>
+          ) : (
+            ' '
+          )}
+        </Lead>
+      )}
       <KeepUsual plug={plug} />
       <Presses people={!!pay} />
       {waits.length ? (

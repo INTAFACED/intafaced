@@ -1,5 +1,5 @@
 /** "You can spend" for the person's own account. The sums are the package's; here is only what they are asked about. */
-import { leaves, mayLeave, spendable, type Way as Leaving } from '@intafaced/spendable';
+import { leaves, leaving, mayLeave, spendable, type Way as Leaving } from '@intafaced/spendable';
 import { coinName } from '@intafaced/contracts/coin-name';
 import { dec, str, ZERO, type Scaled } from '../../../data/decimal';
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
@@ -7,7 +7,10 @@ import type { WorstDay } from '../../night/rows';
 import type { Dec, Known, Live, MarketId } from '../../plug';
 import type { Place, Way } from '../../plug/money';
 import type { PayNow } from '../../plug/pay';
-import type { FromTrading, SpendNow, SpendPart } from '../../plug/spend';
+import type { PaydayPlan } from '../../plug/payday';
+import type { Behind, FromTrading, SpendNow, SpendPart } from '../../plug/spend';
+import { money, price } from '../../base/format';
+import { stopNoun, stopNouns } from '../../base/stop-words';
 import { byNameIn } from '../../base/by-name';
 import type { Have } from '../money/have';
 import type { Around } from '../risk/dangers';
@@ -19,6 +22,7 @@ export interface SpendDeps {
   /** Who is signed in with an account of their own that can be traded from here. Null: a visitor, or somebody who looks at another account. */
   readonly mine: Store<string | null>;
   readonly pay: Live<PayNow>;
+  readonly plan: Live<PaydayPlan>;
   readonly have: Live<Have>;
   readonly ways: Live<readonly Way[]>;
   /** What the exchange lets go. Null: not read. */
@@ -53,14 +57,25 @@ function inWallet(place: Place, holdings: Have['holdings'], pay: Known<PayNow>):
   return least(dollars - lacking + byName, (dec(place.mayLeave) ?? ZERO) + byName);
 }
 
+/** What the bank has already laid aside for bills. It isn't in what may leave Spending any more. */
+export function billsOf(plan: Known<PaydayPlan>): SpendNow['bills'] {
+  const there = (valueOf(plan)?.bills ?? []).filter(({ stage }) => stage === 'reserved' || stage === 'cancelling');
+  const amount = there.reduce((sum, one) => sum + (dec(one.amount) ?? ZERO), ZERO);
+  return amount > ZERO ? { amount: str(amount), many: there.length, name: there[0]!.name } : null;
+}
+
 /** Spending as its own partner tells it, and the dollars in the own wallet. */
-export function pocketsOf({ places, holdings }: Pick<Have, 'places' | 'holdings'>, pay: Known<PayNow>): SpendNow | null {
+export function pocketsOf(
+  { places, holdings }: Pick<Have, 'places' | 'holdings'>,
+  pay: Known<PayNow>,
+  bills: SpendNow['bills'] = null,
+): SpendNow | null {
   // Where what may leave couldn't be read, all of it waits for that check: its zero is no figure.
   const silent = (one: Place): boolean =>
     one.read === 'unknown' || (one.read === 'old' && Date.now() - one.at >= LATE_MS) || one.stuck.some(({ why }) => why === 'check');
   const at = (where: 'spending' | 'wallet') => places.find((one) => one.where === where && !one.aside);
   const [spending, wallet] = [at('spending'), at('wallet')];
-  const coming = holdings
+  const stillComing = holdings
     .filter((one) => (one.where === 'wallet' || one.where === 'spending') && one.onItsWay && isDollar(one.asset))
     .reduce((sum, { amount }) => sum + (dec(amount) ?? ZERO), ZERO);
   const { now, card, parts } = spendable({
@@ -75,7 +90,8 @@ export function pocketsOf({ places, holdings }: Pick<Have, 'places' | 'holdings'
     : {
         now: written(now),
         atShop: spending && card !== null ? written(card) : null,
-        coming: written(coming),
+        stillComing: written(stillComing),
+        bills: spending ? bills : null,
         parts: theirs.map(({ pocket, amount }) => ({ pocket, amount: amount === null ? null : written(amount) })),
       };
 }
@@ -100,9 +116,19 @@ function outOf(ways: readonly Way[] | null, free: Dec | null): Out | { readonly 
   return shut ? { shut: shut.words } : null;
 }
 const NOBODY = { is: 'known', value: null, at: 0 } as const;
-const UNREAD: FromTrading = { most: null, arrives: null, to: null, held: 'unread', words: null, next: null };
+const UNREAD: FromTrading = { most: null, arrives: null, fee: null, to: null, held: 'unread', words: null, next: null };
 
-export function createSpend({ mine, pay, have, ways, withdrawable, around, worstDay, pace }: SpendDeps): SpendPart {
+export function createSpend({
+  mine,
+  pay,
+  plan,
+  have,
+  ways,
+  withdrawable,
+  around,
+  worstDay,
+  pace,
+}: SpendDeps): SpendPart & { behind(out: Dec): Behind | null } {
   /** Undefined: a part of it is on its way for the first time. */
   const asked = (get: Get) => {
     const about = around(get);
@@ -126,6 +152,7 @@ export function createSpend({ mine, pay, have, ways, withdrawable, around, worst
     return known({
       most: waits ? '0' : amount === null ? null : str(amount),
       arrives: waits ? '0' : arrives === null ? null : str(arrives),
+      fee: str(out.way.fee),
       to: out.to,
       held: waits ? 'missing' : held,
       words: waits ? walk.line : held === 'unread' ? 'I can’t read right now how much may leave trading.' : null,
@@ -138,10 +165,31 @@ export function createSpend({ mine, pay, have, ways, withdrawable, around, worst
       const all = get(have);
       if (!('value' in all)) return all;
       if (all.value.copied) return NOBODY;
-      const value = pocketsOf(all.value, get(pay));
+      const value = pocketsOf(all.value, get(pay), billsOf(get(plan)));
       return value ? { ...all, value } : { is: 'unknown', why: 'What you can spend can’t be read right now.' };
     }),
     trading,
+    behind(out) {
+      const now = asked((one) => one.read());
+      const amount = dec(out);
+      if (!now || amount === null) return null;
+      const { own, days } = now;
+      const walk = walkOf(own, days);
+      const { sight, marketOf } = lookAt(own);
+      const does = leaving(sight, amount);
+      if (does.is === 'unread' || walk.is === 'cant tell') return null;
+      if (does.is === 'missing' || walk.is === 'not yet')
+        return { holds: false, words: `${walk.line} The more leaves, the sooner the exchange closes a trade.` };
+      const sides = own.positions.map(({ side }) => side);
+      if (does.is === 'holds') return does.open ? { holds: true, words: `Every trade still reaches its ${stopNouns(sides)}.` } : null;
+      const { over, late } = does;
+      const trade = late && own.positions.find(({ symbol }) => symbol === marketOf(late.market));
+      const first =
+        trade && late
+          ? `The exchange could then close your ${late.market} ${trade.side} before its ${stopNoun(trade.side)}${late.stop === null ? '' : ` at ${price(str(late.stop), str(late.stop))}`}.`
+          : `If the price reaches every ${stopNouns(sides)} at once, the exchange could close one of them first.`;
+      return { holds: false, words: `That’s $${money(written(over))} more than your trades can spare. ${first}` };
+    },
     mayLeave(out) {
       const now = asked((one) => one.read());
       const amount = dec(out);

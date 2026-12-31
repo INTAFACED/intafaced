@@ -22,8 +22,8 @@ export function PhoneSpend({ said: { label, figure, parts, trading } }: { said: 
         {parts.length ? parts.map((one) => <span key={one}>{one}</span>) : ' '}
       </Lead>
       {trading ? (
-        <div className="from">
-          <p>{trading.words}</p>
+        <p className="from">
+          {trading.words}
           {trading.bring ? (
             <button type="button" onClick={() => open(trading.bring!, -1)}>
               Bring it over
@@ -34,7 +34,7 @@ export function PhoneSpend({ said: { label, figure, parts, trading } }: { said: 
               {trading.free.words}
             </button>
           ) : null}
-        </div>
+        </p>
       ) : null}
     </div>
   );

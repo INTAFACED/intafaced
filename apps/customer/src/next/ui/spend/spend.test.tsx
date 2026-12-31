@@ -18,7 +18,8 @@ const partial = <T,>(some: Partial<T>): T => some as T,
 const NOW: SpendNow = {
     now: '1516.4',
     atShop: '312.4',
-    coming: '0',
+    stillComing: '0',
+    bills: null,
     parts: [
       { pocket: 'spending', amount: '312.4' },
       { pocket: 'wallet', amount: '1204' },
@@ -27,6 +28,7 @@ const NOW: SpendNow = {
   TRADING: FromTrading = {
     most: '1021',
     arrives: '1020',
+    fee: '1',
     to: 'spending',
     held: 'trades',
     words: null,
@@ -46,12 +48,17 @@ function Shown({ phone }: { phone: boolean }): JSX.Element {
   const said = useSpend();
   return !said ? <i>none</i> : phone ? <PhoneSpend said={said} /> : <GlassSpend said={said} />;
 }
-function draw(now: Known<SpendNow | null>, trading: Known<FromTrading | null> = known(TRADING), phone = false): string {
+function draw(
+  now: Known<SpendNow | null>,
+  trading: Known<FromTrading | null> = known(TRADING),
+  phone = false,
+  sides: readonly Position['side'][] = ['long'],
+): string {
   const plug = partial<Plug>({
     spend: { now: still(now), trading: still(trading), mayLeave: () => true },
     money: partial<NonNullable<Plug['money']>>({ places: still(known([partial<Place>({ where: 'trading', value: '3000' })])) }),
     markets: still(known([partial<Market>({ id: 'BTC-PERP', name: 'BTC', base: 'BTC', priceStep: () => '1' })])),
-    positions: still(known([partial<Position>({ market: 'BTC-PERP', side: 'long' })])),
+    positions: still(known(sides.map((side, i) => partial<Position>({ market: i ? 'ETH-PERP' : 'BTC-PERP', side })))),
   });
   act(() =>
     root.render(
@@ -71,7 +78,7 @@ it.each([false, true])('says what can be spent, where it lies, and what trading 
   expect(text).toContain('You can spend$1,516.40');
   expect(text).toContain('$312.40 in Spending');
   expect(text).toContain('$1,204.00 in your wallet');
-  expect(text).toContain('Trading can add $1,020.00, and every trade still reaches its auto-sell');
+  expect(text).toContain('Trading can add $1,021.00, $1 of it is the fee. Every trade still reaches its auto-sell');
   press('Bring it over');
   expect(opened).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'spending', amount: '1021' });
   press('Move the BTC auto-sell to 61,200: $480.00 more');
@@ -82,13 +89,14 @@ it('names a pocket that can’t be read, and offers no move of an unknown amount
     known({
       now: '100',
       atShop: null,
-      coming: '0',
+      stillComing: '0',
+      bills: null,
       parts: [
         { pocket: 'spending', amount: null },
         { pocket: 'wallet', amount: '100' },
       ],
     }),
-    known({ most: null, arrives: null, to: null, held: 'unread', words: 'I can’t see the account now.', next: null }),
+    known({ most: null, arrives: null, fee: null, to: null, held: 'unread', words: 'I can’t see the account now.', next: null }),
   );
   expect(text).toContain('Spending can’t be read right now');
   expect(text).toContain('I can’t see the account now.');
@@ -102,7 +110,7 @@ it('says what is missing where a trade has no stop', () => {
   expect(text).toContain('Trading can add nothing yet. BTC has no auto-sell.');
 });
 it('says where the money is when nothing of it can be spent, and says so while trading is still read', () => {
-  const none = known<SpendNow>({ now: '0', atShop: null, coming: '0', parts: [{ pocket: 'wallet', amount: '0' }] });
+  const none = known<SpendNow>({ now: '0', atShop: null, stillComing: '0', bills: null, parts: [{ pocket: 'wallet', amount: '0' }] });
   const text = draw(none, { is: 'loading' });
   expect(text).toContain('You can spend$0.00');
   expect(text).toContain('Nothing to pay with outside trading yet');
@@ -117,9 +125,25 @@ it('never writes a sum that isn’t known, or an old one as if it were of now', 
   );
 });
 it('names what is on its way, and leaves it out of the sum', () => {
-  const text = draw(known({ ...NOW, coming: '499' }));
+  const text = draw(known({ ...NOW, stillComing: '499' }));
   expect(text).toContain('You can spend$1,516.40');
   expect(text).toContain('$499.00 is on its way');
+});
+it('says what lies aside for bills, so that nobody looks for it in the sum', () => {
+  const rent = { amount: '900', many: 1, name: 'Rent' };
+  expect(draw(known({ ...NOW, bills: rent }))).toContain('$900.00 is set aside for Rent');
+  expect(draw(known({ ...NOW, bills: { ...rent, many: 3 } }), known(TRADING), true)).toContain('$900.00 is set aside for 3 bills');
+});
+it.each([
+  [['short'], 'its auto-close'],
+  [['short', 'short'], 'its auto-close'],
+  [['long', 'short'], 'its auto-sell or auto-close'],
+  [['short', 'long'], 'its auto-sell or auto-close'],
+] as const)('calls what ends each trade by its own name (%s)', (sides, name) => {
+  expect(draw(known(NOW), known({ ...TRADING, next: null }), false, sides)).toMatch(new RegExp(`Every trade still reaches ${name}(?! or)`));
+});
+it('promises nothing about trades where none is open', () => {
+  expect(draw(known(NOW), known({ ...TRADING, next: null }), false, [])).toMatch(/\$1 of it is the feeBring it over$/);
 });
 it('leaves the room as it is for whoever has no account here', () => {
   expect(draw(known(null))).toBe('none');

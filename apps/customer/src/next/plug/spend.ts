@@ -11,7 +11,9 @@ export interface SpendNow {
   /** What of it a card can take. Null: nobody can tell. */
   readonly atShop: Dec | null;
   /** Dollars on their way into one of them. They are no part of `now` until they have arrived. */
-  readonly coming: Dec;
+  readonly stillComing: Dec;
+  /** What lies in Spending for bills: it is no part of `now`. Null: nothing does, or nobody can tell. */
+  readonly bills: { readonly amount: Dec; readonly many: number; readonly name: string } | null;
   /** Null: that one couldn't be read. It is no zero, and `now` is without it. */
   readonly parts: readonly { readonly pocket: Pocket; readonly amount: Dec | null }[];
 }
@@ -20,6 +22,8 @@ export interface FromTrading {
   readonly most: Dec | null;
   /** What of it arrives. */
   readonly arrives: Dec | null;
+  /** What the exchange keeps of it. */
+  readonly fee: Dec | null;
   /** Where it arrives. */
   readonly to: 'spending' | 'wallet' | null;
   /** What holds back the rest. `free`: the exchange itself. `trades`: their way to their stops. `small`: less than one withdrawal takes. `shut`: money can't leave there at all. */
@@ -35,4 +39,9 @@ export interface SpendPart {
   readonly trading: Live<FromTrading | null>;
   /** Asked with the newest reading, right before that much leaves trading: the fee is inside it. */
   mayLeave(out: Dec): boolean;
+}
+/** What the open trades feel when an amount leaves trading, in one sentence. `holds`: each still reaches its stop. */
+export interface Behind {
+  readonly holds: boolean;
+  readonly words: string;
 }
