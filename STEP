@@ -1,14 +1,3 @@
-for (const size of ['laptop','phone']) {
-  try {
-  const o = await home(size), p = o.page;
-  await p.waitForTimeout(1500);
-  if (/login/.test(p.url()) || await kit.vis(kit.btn(p,'Sign in').first())) { await p.goto(kit.PUBLIC+'/home'); await p.waitForTimeout(1500); await home(size); }
-  print(size, p.url(), (await kit.squash(p.locator('body'))).slice(0,160));
-  await o.go('/my/pay').catch(async()=>{ await p.goto(kit.PUBLIC + '/my/pay'); });
-  const due = p.locator('.py-next'); await due.waitFor({timeout:12000}).catch(()=>{});
-  await p.waitForTimeout(3500);
-  print(size+':', await kit.squash(due), '||', (await kit.squash(p.locator('.py-main'))).slice(0,140));
-  await due.scrollIntoViewIfNeeded({timeout:2000}).catch(()=>{});
-  await o.snap('frozen');
-  } catch (e) { print(size, String(e.message).slice(0,300)); }
-}
+const p = page;
+print(p.url(), '|', (await kit.squash(p.locator('body'))).slice(0,500));
+await t.snap('where');
