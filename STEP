@@ -1,2 +1,2 @@
-for(let i=0;i<3;i++) await PG.keyboard.press('Escape');
-globalThis.L=PG; const x=await B(); print(new Date().toISOString(), x.slice(120,260)); print(typeof t.phone, Object.keys(t).join(' '), Object.keys(kit).join(' ').slice(0,900));
+globalThis.ph=await home('phone'); globalThis.Q=ph.page; Q.setDefaultTimeout(15000); await Q.goto(kit.PUBLIC+'/',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(5000);
+print((await B(Q)).slice(0,900)); print(await Q.locator('button,input,[role=button]').filter({visible:true}).evaluateAll((l)=>l.map((b)=>(b.getAttribute('aria-label')||b.innerText||b.placeholder||'').replace(/\s+/g,' ').slice(0,40)))); await ph.snap('phone-home');
