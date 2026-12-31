@@ -2,6 +2,7 @@
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import { still } from '../../../base/still.ts';
 import type { BankHome, BankPart, BankPlan } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
@@ -50,7 +51,7 @@ it.each(['directory', 'history'])('a direct invoice link waits for the bank %s a
   const show = async (id: string) =>
     act(async () =>
       root.render(
-        <HouseIs.Provider value={{ plug: {} } as House}>
+        <HouseIs.Provider value={{ plug: { account: still({ is: 'loading' }), positions: still({ is: 'loading' }) } } as unknown as House}>
           <Invoice id={id} engine={{ bank } as PayPart} back={() => undefined} />
         </HouseIs.Provider>,
       ),
@@ -112,7 +113,7 @@ it.each(['now', 'later'])('keeps the review after a refused invoice for %s witho
   try {
     await act(async () =>
       root.render(
-        <HouseIs.Provider value={{ plug: {} } as House}>
+        <HouseIs.Provider value={{ plug: { account: still({ is: 'loading' }), positions: still({ is: 'loading' }) } } as unknown as House}>
           <Invoice id="new" engine={{ bank } as PayPart} back={() => undefined} />
         </HouseIs.Provider>,
       ),
@@ -143,6 +144,53 @@ it.each(['now', 'later'])('keeps the review after a refused invoice for %s witho
       expect(Number(plan.firstMs)).toBeLessThanOrEqual(Date.now());
     }
   } finally {
+    act(() => root.unmount());
+    host.remove();
+  }
+});
+// Catches: "Leaves tomorrow. This is a new recipient." under a payment that a freeze held back and that only they can send now.
+it('names no day for a payment that was missed in a freeze', async () => {
+  const at = Date.now(),
+    order: BankHome['orders'][number] = {
+      id: 'o',
+      plan: 'one',
+      payee: 'p',
+      minor: '300000',
+      debit: '300000',
+      currency: 'USD',
+      fee: '0',
+      cadence: 'once',
+      times: '1',
+      number: '1',
+      reference: 'INV-1',
+      stage: 'reserved',
+      dueMs: String(at - 60_000),
+      leavesMs: String(at + 86_400_000),
+    };
+  for (const [pause, says] of [
+    [undefined, true],
+    [String(at), false],
+  ] as const) {
+    const host = document.body.appendChild(document.createElement('div')),
+      root = createRoot(host),
+      home: BankHome = {
+        directory,
+        invoices: [],
+        payees: [{ id: 'p', name: 'Test Apartment', country: 'US', tail: '0001', currency: 'USD' }],
+        receiving: null,
+        orders: [{ ...order, pause }],
+      },
+      bank = { home: async () => home } as unknown as BankPart,
+      plug = { account: still({ is: 'loading' }), positions: still({ is: 'loading' }) } as unknown as House['plug'];
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={{ plug } as House}>
+          <Invoice engine={{ bank } as PayPart} id="one" back={() => {}} />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(host.textContent.includes('New recipient, so it can leave')).toBe(says);
+    expect(host.textContent.includes('Not paid: your account was frozen.')).toBe(!says);
     act(() => root.unmount());
     host.remove();
   }

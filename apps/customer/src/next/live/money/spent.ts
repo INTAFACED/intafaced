@@ -74,7 +74,7 @@ function moreOf({ row, back }: Told): string {
   if (isAskedBack(row)) return 'Into Spending, and the bank it came from asks for it back';
   const also: Partial<Record<Stage, string>> = {
     held: 'held until the shop takes it',
-    set_aside: 'not paid yet',
+    set_aside: 'it hasn’t left yet',
     partly_returned: `${back} came back`,
     released: 'it is free again',
     cancelled: 'it is free again',
@@ -141,7 +141,7 @@ function spentMove(one: Moved, row: SpendingRow): Move {
           [began, done('Reached Spending', one.at), next('Goes back to who paid')],
         ]
       : ['moving', 'spending', 'Held in Spending until the shop takes it or lets it go', [began, next(`${who} takes it`)]],
-    set_aside: ['moving', 'spending', 'Set aside in Spending, not paid yet', [began, next(`Paid to ${who}`)]],
+    set_aside: ['moving', 'spending', 'Set aside in Spending, it hasn’t left yet', [began, next(`It goes to ${who}`)]],
     on_way: ['moving', 'on its way', `The bank is sending it to ${who}`, [began, next(`Reaches ${who}`)]],
     paid: isIn
       ? ['arrived', 'spending', 'In Spending', [began, done('Reached Spending', one.at)]]

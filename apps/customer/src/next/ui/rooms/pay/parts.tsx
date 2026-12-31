@@ -339,6 +339,7 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
   );
   const home = invoices.is;
   const plug = usePlug(),
+    frozen = useFrozen(plug),
     links = useKnown(plug.pay?.now)?.links,
     hasTill = useKnown(plug.more?.rooms)?.some((one) => one.name === 'till'),
     { leave } = useContext(HouseIs),
@@ -371,7 +372,7 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
             face={mark('out')}
             title={`${home.payees.find((p) => p.id === o.payee)?.name ?? 'Invoice'} · ${o.reference}`}
           >
-            ${fromMinor(o.debit)} · {o.missing ? `$${fromMinor(o.missing)} missing` : receiptLine(o)}
+            ${fromMinor(o.debit)} · {o.missing ? `$${fromMinor(o.missing)} missing` : receiptLine(o, frozen)}
           </Go>
         ))}
       {!invoices.lost && canStartInvoice(home) ? (

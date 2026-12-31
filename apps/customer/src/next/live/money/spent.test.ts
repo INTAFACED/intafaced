@@ -69,7 +69,7 @@ describe('what was paid from Spending', () => {
       { kind: 'bill', name: 'Rent', cents: '80000', gone: '0', waits: '80000', stage: 'set_aside' },
       'on its way',
       'Set aside for Rent',
-      'A bill, from Spending, it goes on its day',
+      'A bill, from Spending, it hasn’t left yet',
       '-800',
       'moving',
     ],

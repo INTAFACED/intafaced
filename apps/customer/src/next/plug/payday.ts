@@ -8,7 +8,15 @@ export interface PastPay {
   withdrawals: readonly { at: Time; amount: Dec; asset: string }[];
 }
 
+/** Why it hasn't left yet, and from when the bank tries again. */
+export interface BillWait {
+  reason: 'day' | 'firstDay' | 'spending' | 'frozen' | 'bank' | 'sent' | 'checking';
+  fromMs?: string | undefined;
+  /** Which limit has no room for it, in dollars. Only of `day`. */
+  limit?: '1000' | '5000' | undefined;
+}
 export interface DueBill {
+  wait?: BillWait | undefined;
   pause?: string | undefined;
   bankRouted?: boolean | undefined;
   releaseFrozen?: boolean | undefined;
