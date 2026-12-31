@@ -3,7 +3,7 @@ import { utcDay } from '../../../shared/time.ts';
 import { billTime, billSays } from '../../base/bill-goes.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { checkCash } from '../../base/cash-day.ts';
-import { cmp, isZero, neg, sub } from '../../base/dec.ts';
+import { abs, cmp, isZero, neg, sub } from '../../base/dec.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
 import { veil } from '../../base/veil.ts';
 import type { Dec, Plug } from '../../plug.ts';
@@ -78,6 +78,12 @@ function Entries({ money, read, spend, pay, person, payPlan }: Sources): JSX.Ele
   const { payable, held, more, promised, wallet } = checked,
     total = all.value.sums,
     fees = moves.value.sums.fees;
+  const beside = [
+    { words: 'Closed trades and sales', amount: total.closed },
+    { words: 'Funding', amount: total.funding },
+    { words: 'Trading fees', amount: sub(total.fees, fees) },
+    { words: 'Transfer fees', amount: fees },
+  ].filter((row) => !isZero(row.amount));
   const nextBill = free.bills;
   const matching =
     plan.is === 'known' && nextBill?.many === 1
@@ -139,18 +145,28 @@ function Entries({ money, read, spend, pay, person, payPlan }: Sources): JSX.Ele
           />
         ))}
         {!isZero(free.stillComing) ? <Pair words="On the way" amount={free.stillComing} /> : null}
-        {entry.fromAside.map((line) => (
-          <Pair key={line.id} words={line.words} amount={line.amount} />
-        ))}
       </dl>
       {waiting ? <p>{waiting}</p> : null}
-      <p>Separate from the cash sum</p>
-      <dl>
-        <Pair words="Closed trades and sales" amount={total.closed} change />
-        <Pair words="Funding" amount={total.funding} change />
-        <Pair words="Trading fees" amount={sub(total.fees, fees)} change />
-        <Pair words="Transfer fees" amount={fees} change />
-      </dl>
+      {entry.fromAside.length ? (
+        <>
+          <p>Already counted when set aside</p>
+          <dl>
+            {entry.fromAside.map((line) => (
+              <Pair key={line.id} words={line.words} amount={abs(line.amount)} />
+            ))}
+          </dl>
+        </>
+      ) : null}
+      {beside.length ? (
+        <>
+          <p>Separate from the cash sum</p>
+          <dl>
+            {beside.map((row) => (
+              <Pair key={row.words} {...row} change />
+            ))}
+          </dl>
+        </>
+      ) : null}
       {total.missingFees || total.blind?.length ? <p>Only known fees and gains are shown.</p> : null}
     </>
   );
