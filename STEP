@@ -1,2 +1,0 @@
-for (const r of ['/money','/pay','/more']) { await t.go(r).catch(e=>console.log(r,e.message.slice(0,500))); await t.snap('s1'+r.replace('/','-')); console.log('==',r, page.url(), (await page.locator('main').first().innerText().catch(async()=>page.locator('body').innerText())).slice(0,2500)); }
-console.log(await kit.pressable(page));
