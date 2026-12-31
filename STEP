@@ -1,3 +1,5 @@
-t = await home('phone'); const ph = t.page; await goAi(t, ph); await ph.waitForTimeout(3000);
-await ph.locator('button:visible', { hasText: 'Go on in Pay' }).click(); await ph.waitForTimeout(12000); await t.snap('g-review');
-return { url: ph.url().replace(/^https?:\/\/[^/]+/,'').replace(/[0-9a-f-]{20,}/,'<job>'), text: (await ph.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').slice(0,600) };
+await (await home('phone')).page.waitForTimeout(100);
+t = await home('laptop'); await goAi(t, page); await page.waitForTimeout(2000);
+await page.locator('button:visible', { hasText: 'Go on in Pay' }).click(); await page.waitForTimeout(10000);
+await page.locator('button:visible', { hasText: /Bring \$9 from trading first/ }).click(); await page.waitForTimeout(25000); await t.snap('g-brought');
+return { url: page.url().replace(/^https?:\/\/[^/]+/,'').replace(/[0-9a-f-]{20,}/,'<job>'), text: (await page.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').slice(0,700), buttons: (await page.locator('button:visible').allInnerTexts()).slice(0,25).map(s=>s.replace(/\s+/g,' ').replace(/0x\S+/g,'0x…').slice(0,60)) };
