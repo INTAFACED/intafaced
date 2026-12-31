@@ -71,7 +71,10 @@ import type { AtDoor, DoorPart, In } from './ui/door';
 /** The products. The door is no product: it lies over one. */
 type Product = Exclude<NextPage, 'door'>;
 const LOADS = {
-  desk: () => import('./ui/desk'),
+  desk: async () => {
+    const [desk] = await Promise.all([import('./ui/desk'), import('./desk-way')]);
+    return desk;
+  },
   home: () => import('./ui/glass'),
   // Whoever comes from the film arrives on a sheet of the phone, so its files come along.
   phone: async () => {

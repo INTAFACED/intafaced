@@ -1,7 +1,7 @@
 import { flushSync } from 'react-dom';
 import { beside } from '../../base/windows';
-import { deskHere } from '../../base/fold-desk';
-import { openWay } from '../../desk-way';
+// A replay brings the desk directly, without the page change in Front.
+import '../../desk-way';
 import { ticketChoice, visibleTickets, type TicketChoice } from './ticket-target';
 import { MovingStop } from './parts/StopKeys';
 import type { RowHold } from './parts/RowExit';
@@ -116,8 +116,6 @@ import { prices, TRADES_LATE, usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
 import { DeskEntry, DeskSeat, DeskSize, isSearchKey, type SearchSelection } from '../../base/desk-entry';
-
-deskHere(openWay);
 
 function modalLater<P extends object>(load: () => Promise<ComponentType<P>>) {
   return later<{ shut: () => void; props: P }>(
