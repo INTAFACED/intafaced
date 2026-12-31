@@ -1,3 +1,3 @@
 try{
-await t.views.P.go('/money');await t.p.waitForTimeout(3900);print('phone',await t.winText('P'),(await t.explain('P')).slice(0,2));await t.afterWin('P','12-arrived');if(await t.button('P','Preview a picture to share').isVisible())await t.localPicture('P','13-words');print('time',new Date().toISOString())
+await t.p.reload();await t.p.waitForTimeout(4300);print('receipt',await t.winText('P'),'time',new Date().toISOString());if(await t.p.locator('.pd-win:visible').count()){await t.afterWin('P','14-after-rent');print(await t.winText('P'));await t.localPicture('P','15-rent')}
 }catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
