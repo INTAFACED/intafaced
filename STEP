@@ -1,4 +1,7 @@
 const L = t.page;
-await L.evaluate(()=>{window.__k=[]; window.addEventListener('keydown',e=>{ if(e.key==='Escape') window.__k.push({prevented:e.defaultPrevented, target:e.target.tagName})}); const d=document.querySelector('dialog.pd-sheet'); d.addEventListener('cancel',e=>window.__k.push('cancel '+e.defaultPrevented)); d.addEventListener('close',()=>window.__k.push('close'));});
-await L.keyboard.press('Escape'); await L.waitForTimeout(800);
-print(JSON.stringify(await L.evaluate(()=>window.__k)), 'open:', await L.locator('dialog.pd-sheet[open]').count());
+await L.getByRole('button',{name:'Close', exact:true}).last().click(); await L.waitForTimeout(500);
+await L.getByRole('button',{name:/^Get paid/}).first().click(); await L.waitForTimeout(4000);
+await t.snap('getpaid-start');
+print((await L.locator('body').innerText()).slice(0,2000));
+print(await L.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).join(' | ').slice(0,1200)));
+print('inputs', JSON.stringify(await L.locator('input,textarea').evaluateAll(a=>a.map(e=>[e.getAttribute('aria-label'),e.placeholder]))));
