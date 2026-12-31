@@ -1,0 +1,1 @@
+await t.go('/you'); print((await page.locator('body').innerText()).slice(-1200))
