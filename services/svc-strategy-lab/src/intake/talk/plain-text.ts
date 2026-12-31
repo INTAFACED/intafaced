@@ -2,6 +2,7 @@ import { ZONES, ZONE_NAMES } from '../../format/local-time.js';
 import { MONEY_EACH_TIME, filterLast, sameThing, settingFirst, fastAndSlow, itsOpen } from './shorthand.js';
 import { SCALE, formatAmount, parseAmount } from '@intafaced/money-math';
 import { unmarked, type CoinNames } from '../coins.js';
+import { momentumOverItsLength } from './momentum.js';
 
 /**
  * A person's text in the few forms the reader of everyday talk knows: small letters, one space between words, "4 hour" for "4h", "H4" and
@@ -1184,10 +1185,11 @@ export function plainText(text: string, names: CoinNames): string {
     /\b(volume (?:is |was )?(?:higher|greater|more|bigger|above|lower|less|smaller|below)(?: than)?) (?:yesterday|the day before)(?: volume)?(?= )/g,
     '$1 the previous day',
   );
+  s = momentumOverItsLength(s);
   s = s.replace(
-    /\broc(?: \( \d+ \))? (?:(?:(turns|goes|gets|flips|becomes)|is|stays) (?:(negative|below 0|red)|(?:positive|above 0|green)))(?= )/g,
+    /\b(?:roc|momentum)(?: \( \d+ \))? (?:(?:(turns|goes|gets|flips|becomes)|is|stays) (?:(negative|below 0|red)|(?:positive|above 0|green)))(?= )/g,
     (all, ...[turns, below]: (string | undefined)[]) =>
-      `${/^roc(?: \( \d+ \))?/.exec(all)?.[0] ?? 'roc'} ${turns === undefined ? 'is' : 'crosses'} ${below === undefined ? 'above' : 'below'} 0`,
+      `${/^(?:roc|momentum)(?: \( \d+ \))?/.exec(all)?.[0] ?? 'roc'} ${turns === undefined ? 'is' : 'crosses'} ${below === undefined ? 'above' : 'below'} 0`,
   );
   // "From 8 to 16 UTC".
   s = s.replace(/\b(from|between) (\d{1,2}) (?:to|and|till|until|;) (\d{1,2}) (?:utc|gmt)\b/g, (all, ...[how, a = '', b = '']: string[]) =>
