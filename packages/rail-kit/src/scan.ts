@@ -39,9 +39,7 @@ function fields(text: string) {
   return out;
 }
 function shop(
-  scheme: Scheme,
-  currency: string,
-  recipient: string,
+  { scheme, currency, recipient }: Pick<ScannedShop, 'scheme' | 'currency' | 'recipient'>,
   [name, price]: [string | undefined, string | undefined],
 ): ScannedShop | null {
   if (price !== undefined && (!/^\d{1,15}(?:\.\d{1,2})?$/.test(price) || /^0+(?:\.0+)?$/.test(price))) return null;
@@ -63,7 +61,7 @@ function upi(text: string) {
   }
   const id = once.get('pa') ?? '';
   if (!/^[a-z0-9._-]+@[a-z0-9.-]+$/i.test(id) || (once.get('cu') ?? 'INR') !== 'INR') return null;
-  return shop('UPI', 'INR', id, [once.get('pn'), once.get('am')]);
+  return shop({ scheme: 'UPI', currency: 'INR', recipient: id }, [once.get('pn'), once.get('am')]);
 }
 
 // Keep only static templates with a visible recipient. Never resolve URLs.
@@ -119,5 +117,5 @@ export function readShop(text: string): ScannedShop | null {
   const recipient = second
     ? [primary, second].map((a) => a.gui + ' ' + a.identifiers.join(' / ')).join(' · ')
     : primary.identifiers.join(' / ');
-  return shop(scheme[0], scheme[3], recipient, [top.get('59'), top.get('54')]);
+  return shop({ scheme: scheme[0], currency: scheme[3], recipient }, [top.get('59'), top.get('54')]);
 }
