@@ -44,3 +44,18 @@ jobs:
           npx --no-install oxlint services/svc-personal-pay packages/personal-pay-contract
           npx vitest run --root packages/personal-pay-contract
           node tooling/ci/migration-check.mjs
+  plants:
+    name: Plants ${{ matrix.machine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { machine: [0, 1, 2, 3, 4, 5] }
+    env: { TURBO_TELEMETRY_DISABLED: 1, MACHINE: '${{ matrix.machine }}' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - run: pnpm turbo run build '--filter=@intafaced/svc-personal-pay^...' '--filter=@intafaced/svc-money^...' --output-logs=errors-only
+      - run: docker pull -q ghcr.io/foundry-rs/foundry:v1.5.1 && python3 .github/plants/pay.py

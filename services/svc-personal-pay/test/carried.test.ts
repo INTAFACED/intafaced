@@ -40,6 +40,7 @@ interface Open {
   readonly userId: string;
   readonly wallet: string;
 }
+const asIts = ({ key, userId, wallet }: Open) => ({ key, userId, wallet });
 const open = () => w.app.sql<Open[]>`
   SELECT 'payment:' || id || ':0' AS key, units::text, from_user AS "userId", from_wallet AS wallet FROM payments WHERE signature IS NOT NULL AND outcome IS NULL
   UNION ALL SELECT 'link:' || id || ':0', units::text, owner, from_wallet FROM links WHERE signature IS NOT NULL AND outcome IS NULL ORDER BY key`;
@@ -91,7 +92,7 @@ it.skipIf(process.env.BESIDE_MONEY === '1')(
     });
 
     // Each of them, once, to the same person, for the same amount, with the same words.
-    const told = () => Promise.all(before.map(async (row) => ({ row, now: await money.people.read(row) })));
+    const told = () => Promise.all(before.map(async (row) => ({ row, now: await money.people.read(asIts(row)) })));
     // svc-money looks at the network by itself, in rounds: the two that had arrived before are arrived there too after its next one.
     const after = await until('both that arrived to have arrived there', told, {
       good: (all) => all.filter(({ now }) => now?.state === 'arrived').length === 2,
@@ -150,7 +151,10 @@ it.skipIf(process.env.BESIDE_MONEY === '1')(
     expect(await moved(ben, cat)).toEqual([usd(15)]);
     await until(
       'svc-money to know that it is over',
-      async () => (await money.people.read({ key: '', ...walletOf(ada), ...before.find((row) => row.units === String(usd(3))) }))?.why,
+      async () => {
+        const row = before.find(({ units }) => units === String(usd(3)));
+        return row && (await money.people.read(asIts(row)))?.why;
+      },
       {
         good: (why) => why === 'stopped',
       },

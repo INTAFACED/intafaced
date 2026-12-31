@@ -76,8 +76,7 @@ it('a dollar that another part of the app has promised can’t be sent to anybod
 it('a yes that got lost: the payment is on its way, nobody is told that nothing was sent, and it goes once', async () => {
   const [dan, eve] = [await w.person('dan', { dollars: 10 }), await w.person('eve')];
   const all = await made(dan, { to: 'eve', amount: '10' });
-  line.losesAnswer = /takes/;
-  line.isCut = null;
+  line.losesAnswer = /takes$/;
   expect(await w.ok(dan, call.PAYMENT_SIGN, all)).toMatchObject({ state: 'sending', final: false });
   expect(line.losesAnswer).toBeNull();
   expect(await w.ok(dan, call.OUTCOME_READ, { at: all.at })).not.toMatchObject({ answer: 'not_paid' });
@@ -92,7 +91,7 @@ it('a yes that got lost: the payment is on its way, nobody is told that nothing 
 it('without an answer it waits and is not sent, and a no that comes later throws the signature away', async () => {
   const [lea, max] = [await w.person('lea', { dollars: 10 }), await w.person('max')];
   const one = await made(lea, { to: 'max', amount: '7' });
-  line.isCut = /takes/;
+  line.isCut = /takes$/;
   expect(await w.ok(lea, call.PAYMENT_SIGN, one)).toMatchObject({ state: 'sending', waitsFor: 'service' });
   await w.rounds(3);
   expect(await w.payment(lea, one.at.id)).toMatchObject({ state: 'sending', waitsFor: 'service' });
@@ -127,9 +126,9 @@ it('what is stopped while there is no answer never goes, whatever the answer is'
     body: { id: randomUUID(), claimKey: key.address, amount: '6', note: '', openForDays: 7 },
   });
   const at = { code: link.code };
-  line.losesAnswer = /takes/;
+  line.losesAnswer = /takes$/;
   await w.ok(nel, call.PAYMENT_SIGN, one);
-  line.isCut = /takes/;
+  line.isCut = /takes$/;
   expect(await w.ok(nel, call.LINK_SIGN, { at, body: await w.sign(nel, toSign) })).toMatchObject({ state: 'sending', waitsFor: 'service' });
   const { toSign: stop } = await w.ok(nel, call.PAYMENT_STOP_WORDS, { at: one.at });
   await w.ok(nel, call.PAYMENT_STOP, { at: one.at, body: await w.sign(nel, stop) });
@@ -151,7 +150,7 @@ it('what nobody signed promises nothing, and what is signed can’t be dropped o
   await w.ok(fay, call.REVIEW_LEAVE, { at: old.at });
   expect((await purse(fay)).promised).toBe('0');
   const now = await made(fay, { id: old.at.id, to: 'gus', amount: '9' });
-  line.losesAnswer = /takes/;
+  line.losesAnswer = /takes$/;
   await w.ok(fay, call.PAYMENT_SIGN, now);
   expect(await w.ok(fay, call.REVIEW_LEAVE, { at: now.at })).toMatchObject({ what: 'payment' });
   const other = { id: old.at.id, to: 'gus', amount: '2', note: '' };
@@ -180,7 +179,8 @@ it('a check that fails promises nothing: not for a moment, and the dollars go to
   // The name that she knows belongs to somebody else by now, and that one is who asks.
   w.rename(old, 'roy_was');
   w.rename(quin, 'roy');
-  await w.ok(quin, call.OVERVIEW_READ);
+  await w.app.sql`UPDATE people SET handle = NULL WHERE user_id = ${old.id}`;
+  await w.app.sql`UPDATE people SET handle = 'roy' WHERE user_id = ${quin.id}`;
   expect(await w.no(pia, call.PAYMENT_SIGN, { at, body })).toBe('409 personal_pay.name_changed');
   expect(await w.payment(pia, at.id)).toMatchObject({ state: 'asked' });
   await until('the first to have left', () => free(pia), { good: (left) => left === '9' });

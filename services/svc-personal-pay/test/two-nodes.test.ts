@@ -15,7 +15,7 @@ let line: Server;
 /** What the node that is behind says, by the question. Null: all of them know the same. */
 let behind: Map<string, unknown> | null = null;
 let writes: Map<string, unknown> | null = null;
-const asked = z.object({ id: z.unknown(), method: z.string(), params: z.array(z.unknown()).default([]) });
+const asked = z.object({ id: z.unknown(), method: z.string(), params: z.array(z.unknown()).default([]) }).loose();
 const said = z.object({ id: z.unknown(), result: z.unknown().optional() }).loose();
 beforeAll(async () => {
   w = await World.create();
