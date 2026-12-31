@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:'Close'}).last().click();
-await page.waitForTimeout(1500);
-await t.go('/'); await page.waitForTimeout(6000);
+t = await home('phone'); await page.waitForTimeout(7000);
 await t.snap('home-waiting');
-return JSON.stringify((await kit.pressable(page)).match(/[^,]*(\$1,000|wallet|Waits)[^,]*/gi));
+const all = await page.locator('body').innerText();
+await t.snap('home-waiting2');
+return JSON.stringify([all.slice(0,2500), await kit.pressable(page)]);
