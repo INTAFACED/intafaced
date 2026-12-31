@@ -69,6 +69,8 @@ export class Story implements Listens {
   step = 0;
   /** When each night was over. Whatever was asked for before it is more than a day old. */
   readonly nights: number[] = [];
+  /** The bank makes some of what they have by itself, like the next month of a bill. Whoever plays that looks it up here before something is called a stranger's. */
+  meets: (() => Promise<unknown>) | null = null;
   /** When last something was lost between the bank and svc-money. What was counted then and never left stays counted for its day: too much, never too little. */
   rough = 0;
   /** Nothing goes wrong any more. */
@@ -421,14 +423,14 @@ export class Story implements Listens {
   }
   async stopsWire(wire: Wire): Promise<void> {
     wire.wantsOff = true;
-    this.hearsWires(wire.owner, await this.app(wire.owner, 'bankPay.cancel', { id: wire.id }));
+    await this.hearsWires(wire.owner, await this.app(wire.owner, 'bankPay.cancel', { id: wire.id }));
   }
   async listsWires(who: Somebody): Promise<void> {
     if (who.wires.length === 0) return;
     const { heard } = this;
     const isQuiet = who.wires.every((one) => one.flying === 0);
     const said = await this.at.app(who.id, 'bankPay.orders', { reads: true });
-    this.hearsWires(who, said);
+    await this.hearsWires(who, said);
     if (said?.status !== 200 || !isQuiet || this.heard !== heard) return;
     const rows = Array.isArray(said.data) ? said.data.filter(isRecord).map((row) => row['id']) : [];
     for (const wire of who.wires)
@@ -437,8 +439,10 @@ export class Story implements Listens {
         wire.stage = 'refused';
       }
   }
-  private hearsWires(who: Somebody, said: Answer | null): void {
-    for (const row of Array.isArray(said?.data) ? said.data.filter(isRecord) : []) {
+  private async hearsWires(who: Somebody, said: Answer | null): Promise<void> {
+    const rows = Array.isArray(said?.data) ? said.data.filter(isRecord) : [];
+    if (rows.some((row) => !who.wires.some((one) => one.id === row['id']))) await this.meets?.();
+    for (const row of rows) {
       const wire = who.wires.find((one) => one.id === row['id']);
       if (wire === undefined) this.wrong('5 private', `${who.name} reads a transfer that isn't theirs`, String(row['id']));
       else if (typeof row['stage'] === 'string') this.hearsWire(wire, row['stage']);
@@ -554,7 +558,9 @@ export class Story implements Listens {
     if (who.bills.length === 0 && who.wires.length === 0) return;
     const said = await this.at.app(who.id, 'payYourself.summary', { reads: true });
     const rows = at(said?.data, 'bills');
-    for (const row of Array.isArray(rows) ? rows.filter(isRecord) : []) {
+    const all = Array.isArray(rows) ? rows.filter(isRecord) : [];
+    if (all.some((row) => ![...who.bills, ...who.wires].some(({ id }) => id === row['id']))) await this.meets?.();
+    for (const row of all) {
       const bill = who.bills.find((one) => one.id === row['id']);
       if (bill !== undefined && typeof row['stage'] === 'string') this.hearsStage(bill, row['stage']);
       const one = bill ?? who.wires.find(({ id }) => id === row['id']);

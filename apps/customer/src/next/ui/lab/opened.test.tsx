@@ -68,6 +68,7 @@ const RUN = partial<AloneRun>({
   inAll: null,
   worth: null,
   permission: null,
+  ends: null,
   needsThem: false,
   unread: true,
   began: 1,

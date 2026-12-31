@@ -4,6 +4,8 @@ import { defineProcedure, type Refusals } from './procedure.js';
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' } as const;
 const WRITE = { caller: 'scope', scope: 'trade:write', check: 'venueTradeClear' } as const;
+/** Another account begins its own day, also when today's loss limit was reached on this one: only the person changes accounts. */
+const OWN_HAND = { ...WRITE, keys: 'never' } as const;
 
 const owner = z.string().max(64);
 const amount = z.string();
@@ -101,7 +103,7 @@ export const PRACTICE_RUNS_START = defineProcedure({
   name: 'trade.practiceRuns.start',
   kind: 'mutation',
   path: 'practiceRuns.start',
-  access: WRITE,
+  access: OWN_HAND,
   refusals,
   input: z.object({ owner, turn, start: z.string().regex(/^[1-9]\d{0,11}$/) }),
   output: practiceRunsViewSchema,
@@ -138,7 +140,7 @@ export const PRACTICE_RUNS_BACK = defineProcedure({
   name: 'trade.practiceRuns.back',
   kind: 'mutation',
   path: 'practiceRuns.back',
-  access: WRITE,
+  access: OWN_HAND,
   refusals,
   input: z.object({ owner, turn, run: z.string().max(20) }),
   output: practiceRunsViewSchema,

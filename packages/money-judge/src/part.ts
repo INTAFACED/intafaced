@@ -37,20 +37,32 @@ export interface Part {
   looks(): Promise<void>;
   /** What is still under way. Something planned for a day that hasn't come doesn't count, and says so. */
   unsettled(): Promise<string[]>;
-  /** Whether something that was taken may rightly stay in the wallet although nobody stopped it: a month after one that was missed. */
-  mayStay?(deal: Deal): boolean;
+  /** Nothing goes wrong any more and everybody has the money: they do what somebody would who wants what they bought. */
+  catchesUp?(): Promise<void>;
+  /**
+   * What somebody did that ended something they had signed, if anything did: they stopped, the seller ended it, or a month before it never came. A part that says
+   * so also sees that whoever paid is told it is over for good. What was signed for more than it costs isn't one of them: that has to leave, at the lower price.
+   */
+  endedBy?(deal: Deal): string | undefined;
   /** One of its services hands this to the network at this moment. */
   handsIn?(deal: Deal): void;
   /** All is over, and what it says now has to be all of what happened. */
   last(): Promise<void>;
 }
 export interface PartKind {
+  /** What it is called in a round, and what its payments carry. */
+  readonly name: string;
   /** The folder in `services`. */
   readonly service: string;
   /** Services that it asks, if they are part of the day. They begin before it. */
   readonly asks?: readonly string[];
-  /** What its own code refuses, and rightly, because it can't be so outside of a story. Each fits one place of its `dist`, and is played this way. */
-  readonly eased?: readonly { readonly file: string; readonly from: string; readonly by: string }[];
+  /**
+   * It refuses a network that is ahead of the clock on the wall. In a story months go by within seconds, so the network of its days begins so many seconds
+   * before today, and stays behind. The service itself is played as it is built.
+   */
+  readonly begins?: (dice: Dice) => number;
+  /** Money goes back by it too, and a round in which none did says nothing. */
+  readonly givesBack?: boolean;
   /** What this service is started with. `node`: where it finds the network. */
   settings(town: Town, node: string): Readonly<Record<string, string>>;
   open(town: Town, stations: readonly Station[]): Part;

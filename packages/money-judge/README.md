@@ -51,11 +51,13 @@ At the bank (`src/bank/story.ts`):
 
 Payday has two books: what the exchange really paid out, and what came in over the network. No week is offered on top of another, no dollar of profit twice, "sent" is only said of what the exchange finished, and each arrival is in Spending once and to the cent.
 
+Paying each other (`src/parts/people-pay.ts`) also has to hold: what was due while somebody had frozen everything never goes by itself afterwards, only with a new yes that says so.
+
 Selling and buying by a link (`src/parts/get-paid.ts`) also has to hold: a bill or a sale is paid by one, once; nobody pays twice for the same days; whoever signed is never charged more than it costs by the day it goes; whoever stopped, or missed a month, isn't charged again; no more goes back than came; and its seller never reads that somebody froze their account. Not played there: groups and who gets into them, paying from an exchange, bringing somebody, a card, finding an old purchase again with another browser, and a `svc-money` that has lost what it had written down.
 
 ## Whether it would notice
 
-A green day says something only if the judge would have seen a fault. `src/plants.ts` changes one line of a built service at a time, like a lock that is missing or a number that is new on every try, and the days have to turn red:
+A green day says something only if something happened in it. Where hardly any payment of a part ever went, `play.ts` ends with "This says nothing about …" and counts as red: a stand-in that no longer answers what a service asks looks like many good days. And it says something only if the judge would have seen a fault. `src/plants.ts` changes one line of a built service at a time, like a lock that is missing or a number that is new on every try, and the days have to turn red:
 
 ```sh
 node dist/plants.js --of wallet-promises
@@ -64,6 +66,8 @@ node dist/plants.js --of wallet-promises
 `src/bank/scenes.ts` plays what once went wrong at the bank, without any dice. They were red on the bank that had those faults.
 
 The bank is a program that is built for a while, so its changed lines are built by hand. These turned red: card purchases left out of the day, the same transfer accepted twice, a first big payment to somebody new that doesn't wait, an account that sends while it is paused, money that comes back under a new key each time, and a bill that is paid under a new key each time. The last two are so rare in random days that they have a scene each. A day in which nobody can get a card is red too, since it would say nothing about cards.
+
+Each service is played exactly as it is built. `svc-get-paid` refuses a node whose clock is ahead of ours, and in a day months go by within seconds. So the network of its days begins three years ago (`begins` in `src/parts/get-paid.ts`) and never catches up.
 
 ## Another service
 

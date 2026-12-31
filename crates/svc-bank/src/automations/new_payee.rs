@@ -120,6 +120,40 @@ pub(crate) fn preview(
     with(d.store(), |c| Ok(verdict(c, "", &bill, now, &history)?.0))
 }
 
+/// A preview considers earlier reservations too. They can still be cancelled,
+/// so this estimate is never used to decide a payment.
+pub(super) fn planned(
+    d: &Deps<'_>,
+    user: &str,
+    name: &str,
+    amount: Amount,
+    due: Instant,
+    now: Instant,
+) -> Result<(Option<Instant>, bool), Refusal> {
+    let free_at = now.0.saturating_add(NEW_PAYEE_WAIT_MS);
+    if due.0 >= free_at {
+        return Ok((None, false));
+    }
+    let history = d.t.w.lock.pauses(user, now.0)?;
+    with(d.store(), |c| {
+        let row=c.query_one(&format!("SELECT 'practice-bill:'||lower(trim($1::text)),coalesce(sum(b.amount),0)::text
+            FROM bank.dated_bills b WHERE b.user_id=$2 AND b.stage='reserved' AND b.sent_at IS NULL AND b.due_at<={due}
+            AND b.set_up_at + interval '24 hours' > b.due_at AND b.amount<=$3::text::numeric
+            AND NOT EXISTS (SELECT 1 FROM bank.dated_bills p WHERE p.user_id=b.user_id AND p.payee=b.payee AND p.stage='paid' AND p.sent_at<={known})",
+            due=at("$4"),known=at("$5")), &[&name,&user,&NEW_PAYEE_FREE,&due.0,&known_by(due.0,&history)]).map_err(|e|pg(&e))?;
+        let earlier = parse_amount(row.get(1)).map_err(Refusal::Other)?;
+        let bill = Bill {
+            user: user.to_owned(),
+            payee: row.get(0),
+            amount: amount.saturating_add(earlier),
+            free_at,
+            sent: false,
+            routed: false,
+        };
+        verdict(c, "", &bill, due, &history)
+    })
+}
+
 /// Serialised with the journal move. The permission itself never marks a payment sent.
 pub(super) fn ready(
     tx: &mut postgres::Transaction<'_>,
@@ -178,16 +212,16 @@ pub(crate) fn later(
     pauses: &Pauses,
     due: Instant,
     now: Instant,
-) -> Result<Option<Instant>, Refusal> {
+) -> Result<(Option<Instant>, bool), Refusal> {
     let day = due.0.max(now.0);
     if free_at <= day {
-        return Ok(None);
+        return Ok((None, false));
     }
     // Asked for its own day. By then today's room is free again.
     with(store, |c| {
-        read(c, id)?.map_or(Ok(None), |mut bill| {
+        read(c, id)?.map_or(Ok((None, false)), |mut bill| {
             bill.free_at = free_at;
-            Ok(verdict(c, id, &bill, Instant(day), pauses)?.0)
+            verdict(c, id, &bill, Instant(day), pauses)
         })
     })
 }

@@ -87,6 +87,7 @@ const WRITERS: Readonly<Record<string, string>> = {
   'live/pay/link.ts': 'this tab only, and goes',
   'live/pay/whose-payment.ts': 'nobody’s',
   'live/remembered.ts': 'goes',
+  'live/rooms/borrow/index.ts': 'stays with its wallet until it is answered: a loan or a payment back that was signed can’t be done twice',
   'live/setup/index.ts': 'every name that follows them to another computer, each of which is in STAYS, and `setup`',
   'pay-page/calls.ts': 'stays: whoever pays by a link has no account to sign out of, and without it they couldn’t stop it',
   'ui/columns/left.ts': 'stays under a name that says nobody: which advice was put away',

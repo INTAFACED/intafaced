@@ -146,6 +146,7 @@ const access = createAccess(
       const user = userId.read();
       return user === null ? null : statusRead(user);
     },
+    frozen: (ask) => isFrozen(ask),
   },
   { address: connected, sign, watch: walletNow.watch },
 );
@@ -180,6 +181,8 @@ const orders = createOrders({
   offer: (what) => offer(what),
   turnedDown: (what) => turnedDown(what),
   tradingFirst: async () => (await access.mayTrade()) === false,
+  closesByWallet: access.closesByWallet,
+  frozenNow: access.frozenNow,
   feeFirst: () => lacks('fee'),
   feeAgreed: access.feeAgreed,
   asksThem,
@@ -1089,6 +1092,22 @@ const acts = later(async () => {
   });
 });
 const you = personLater(person, acts, { api: () => api.read(), userId, own, settings });
+const FROZEN_WITHIN_MS = 3_000;
+/** Whether their account is frozen, as the signs at the name read it. `ask`: waits for that answer. Null: nobody could say. */
+function isFrozen(ask: boolean): Promise<boolean | null> {
+  const said = (): boolean | null => {
+    const now = you.standing.read();
+    return 'value' in now ? now.value.is === 'frozen' : null;
+  };
+  if (!ask || said() !== null) return Promise.resolve(said());
+  let stop = () => {};
+  return new Promise<boolean | null>((resolve) => {
+    const hear = () => said() !== null && resolve(said());
+    setTimeout(() => resolve(said()), FROZEN_WITHIN_MS);
+    stop = you.standing.watch(hear);
+    hear();
+  }).finally(() => stop());
+}
 /** How the desk looked last, for the first moment of the next visit. */
 const lastPicture = createLastPicture({
   userId,
@@ -1170,6 +1189,11 @@ const wakesLab = (): void => {
 userId.watch(wakesLab);
 wakesLab();
 
+/** The dollars in the trading account, as the exchange says them. */
+function dollarsAt(get: Get) {
+  const rows = account.balances(get);
+  return has(rows) ? rows.value.find((one) => one.asset === 'USDC') : undefined;
+}
 /** The rooms that came later, in one part. None of them is named here: `rooms/index.ts` has the list. */
 const rooms = later(async () => {
   const { createRooms } = await import('./rooms');
@@ -1188,7 +1212,14 @@ const rooms = later(async () => {
     alone: (address, work) => alone(navigator.locks, address, work, true),
     read,
     again: reloadVenueReads,
-    moved: askWallet,
+    // A loan changes the dollars in trading too.
+    moved: () => {
+      askWallet();
+      reloadAllVenueReads();
+    },
+    acting: access.acting,
+    mayLeave: derive((get) => dollarsAt(get)?.free ?? null),
+    lends: derive((get) => dollarsAt(get)?.owed !== undefined),
   });
 });
 
@@ -1243,6 +1274,12 @@ const plug: Plug = {
   nextDoor,
   payFills,
   payPlan,
+  async previewBill(bill) {
+    const who = safeMoneyUser.read();
+    if (!who || access.status()?.venue.practice !== true) return null;
+    const { previewBill } = await import('./rooms/payday/plan');
+    return previewBill(who, bill);
+  },
   async editPayday(change) {
     const who = safeMoneyUser.read();
     const plan = payPlan.read();

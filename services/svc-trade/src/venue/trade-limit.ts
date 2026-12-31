@@ -10,7 +10,7 @@ import {
   type UserVenueOrderRecord,
   type VenueIntent,
 } from '@intafaced/venue-contracts';
-import { changedBy, inForce } from './daily-loss-limit.js';
+import { changedBy, inForce, keyNeverLoosens } from './daily-loss-limit.js';
 import { nextUtcDay, startOfUtcDay } from './daily-loss.js';
 import type { TradeLimitKey, TradeLimitMode, TradeLimitRecord, TradeLimitStore, TradeLimitTerms } from './trade-limit-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
@@ -53,6 +53,7 @@ function tradeLimitLoosens(from: TradeLimitTerms | null, to: TradeLimitTerms | n
 }
 
 const tradeLimitChanged = changedBy<TradeLimitTerms>(tradeLimitLoosens);
+const keyNeverLoosensLimit = keyNeverLoosens<TradeLimitTerms>(tradeLimitLoosens);
 
 function capField(raw: number | null, name: string): number | null {
   if (raw === null) return null;
@@ -157,6 +158,7 @@ export class VenueTradeLimits {
     const { venue, account, key } = await this.key(principal, owner);
     const now = this.deps.now();
     const saved = await this.deps.store.update(key, (current) => {
+      keyNeverLoosensLimit(principal, current, { to, now });
       const was = current ? inForce(current, now) : null;
       const next = tradeLimitChanged(
         was ?? { ...key, active: null, pending: null, countsFrom: null, createdAt: now, updatedAt: now },

@@ -4,7 +4,16 @@ import * as examples from './examples.js';
 import { payWithSavings } from './payment.js';
 import { SAVINGS_PROCEDURES } from './procedure-registry.js';
 import * as procedures from './procedures.js';
-import { fillSchema, moveSchema, overviewSchema, partSchema, savingsStateSchema, toSignSchema, type Overview } from './schemas.js';
+import {
+  daySchema,
+  fillSchema,
+  moveSchema,
+  overviewSchema,
+  partSchema,
+  savingsStateSchema,
+  toSignSchema,
+  type Overview,
+} from './schemas.js';
 
 it('every call is on the list, is somebody’s, and can be written down for another language', () => {
   expect(SAVINGS_PROCEDURES).toHaveLength(Object.keys(procedures).length);
@@ -22,6 +31,7 @@ const overviews: readonly Overview[] = Object.values(examples.overviews);
 it('every example is an answer the service could give, and every state has one', () => {
   overviews.forEach((one) => overviewSchema.parse(one));
   examples.fills.forEach((one) => fillSchema.parse(one));
+  Object.values(examples.days).forEach((one) => daySchema.parse(one));
   partSchema.options.forEach((part) => toSignSchema.parse(examples.toSign(part)));
   expect(new Set(overviews.map((one) => one.state))).toEqual(new Set(savingsStateSchema.options));
   expect(new Set(examples.fills.map((one) => one.state))).toEqual(new Set(fillSchema.shape.state.options));

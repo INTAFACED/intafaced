@@ -75,7 +75,9 @@ interface Against {
 }
 
 export const WALLET_PROMISES: PartKind = {
+  name: PART,
   service: 'svc-money',
+  givesBack: true,
   settings: ({ seed, usdc, people }, node) => ({
     ...people.door.settings,
     IDENTITY_URL: people.url,

@@ -344,14 +344,21 @@ export function PhoneWalletOrder({ id, at }: { id: string; at: number }): JSX.El
       What my wallet allows
     </button>
   );
-  if (x === null)
+  if (x === undefined) return <p className="words">Reading it.</p>;
+  const words = a.told(x),
+    told = words ? (
+      <p className="note warn" role="alert">
+        {words}
+      </p>
+    ) : null;
+  if (!x)
     return (
       <div className="sure fw-item">
+        {told}
         <p className="note">{GONE_NOW}</p>
         <div className="fw-acts nodrag">{allows}</div>
       </div>
     );
-  if (!x) return <p className="words">Reading it.</p>;
   const [state, tone] = stateOf(x),
     means = meansOf(x),
     more = raises(x);
@@ -376,11 +383,7 @@ export function PhoneWalletOrder({ id, at }: { id: string; at: number }): JSX.El
         ))}
       </div>
       {x.each?.length ? <Times x={x} /> : null}
-      {a.bad ? (
-        <p className="note warn" role="alert">
-          {a.bad}
-        </p>
-      ) : null}
+      {told}
       {more ? (
         <>
           <p className="note">{more.says}</p>

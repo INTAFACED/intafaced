@@ -67,6 +67,7 @@ const withTypes = (primaryType: string, types: Readonly<Record<string, unknown>>
   from: `0x${'44'.repeat(20)}`,
   primaryType,
   types,
+  domain: {},
   message: {},
 });
 const typed = (primaryType: string, fields: string): Act => withTypes(primaryType, { [primaryType]: field(fields) });
@@ -101,6 +102,79 @@ const GIVES: Readonly<Record<string, Act>> = {
   'any sentence': { is: 'message' },
   'its key': { is: 'key' },
 };
+const ACTION = field('string venue,string owner,string subAccount,string signer,string signerRole,string kind,string payload,string nonce');
+/** One order that only closes, as the practice exchange takes it from the wallet itself. */
+const closes = (over: Readonly<Record<string, unknown>> = {}, kind = 'place_order'): Act => ({
+  is: 'typed',
+  from: MINE,
+  domain: { name: 'INTAFACED Practice', version: '1', chainId: 421_614 },
+  primaryType: 'Action',
+  types: { Action: ACTION },
+  message: {
+    venue: 'practice',
+    owner: MINE,
+    subAccount: '',
+    signer: MINE,
+    signerRole: 'owner',
+    kind,
+    nonce: '1',
+    payload: JSON.stringify({
+      kind: 'place_order',
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      type: 'market',
+      amount: '0.5',
+      price: '60000',
+      timeInForce: 'IOC',
+      reduceOnly: true,
+      clientOrderKey: 'close:1',
+      builderFee: null,
+      expiresAfter: String(SINCE.getTime() + 300_000),
+      ...over,
+    }),
+  },
+});
+// Catches: a freeze that traps somebody in a trade that loses, and a hole in it that lets anything but that one order through.
+describe('a trade that only closes', () => {
+  beforeEach(() => void (pause = { now: true, changedAt: BEGAN }));
+  it('is signed while the account is frozen, for whoever signed in since', async () => {
+    expect(await asks(closes())).toBeNull();
+    expect(await asks(closes(), BEFORE)).toBe('old ticket');
+    signIn = { userId: ME, isOpen: false, since: BEGAN.toISOString() };
+    expect(await asks(closes())).toBe('signed out');
+    signIn = { userId: OTHER, isOpen: true, since: BEGAN.toISOString() };
+    expect(await asks(closes())).toBe('signed out');
+  });
+  it('stays where nobody can say whose account it is, or whether it is frozen', async () => {
+    signIn = 'nobody can say';
+    expect(await asks(closes())).toBe('unanswered');
+    signIn = { userId: ME, isOpen: true, since: BEGAN.toISOString() };
+    pause = 'nobody can say';
+    expect(await asks(closes())).toBe('unanswered');
+  });
+  // Catches: an order that waits and fills in an account that its owner froze, because nobody could take it back.
+  it('and so are waiting orders that are taken back', async () => {
+    const orders = [{ symbol: 'BTC-PERP', venueClientOrderId: `0x${'1'.repeat(32)}` }];
+    const back = (until: number): Act => {
+      const act = closes({}, 'cancel_orders');
+      const payload = JSON.stringify({ kind: 'cancel_orders', orders, expiresAfter: String(until) });
+      return act.is === 'typed' ? { ...act, message: { ...act.message, payload } } : act;
+    };
+    expect(await asks(back(SINCE.getTime() + 300_000))).toBeNull();
+    expect(await asks(back(SINCE.getTime() + 86_400_000))).toBe('frozen');
+    pause = 'nobody can say';
+    expect(await asks(back(SINCE.getTime() + 300_000))).toBe('unanswered');
+  });
+  it('is the only order: one that opens, rests, waits, lasts longer or names another wallet stays', async () => {
+    const day = String(SINCE.getTime() + 86_400_000);
+    const trigger = { price: '59000', source: 'mark', role: 'stop_loss' };
+    for (const over of [{ reduceOnly: false }, { timeInForce: 'GTC' }, { trigger }, { expiresAfter: day }, { expiresAfter: undefined }])
+      expect(await asks(closes(over))).toBe('frozen');
+    expect(await asks({ ...closes(), from: SHOP } as Act)).toBe('frozen');
+    expect(await asks({ ...closes(), domain: {} } as Act)).toBe('frozen');
+  });
+});
+
 /** These only take back. */
 const BACK: Readonly<Record<string, Act>> = {
   'a right to fetch a coin ends': goes({ data: approve(0n) }),
@@ -205,6 +279,70 @@ it('asks last what its person said about payments, and only for what would be si
   signIn = null;
   expect(await asks(payment)).toBe('signed out');
   expect(pays).not.toHaveBeenCalled();
+});
+
+describe('a loan on their own coins', () => {
+  const said = { amount: '50.5', asset: 'USDC', kind: 'repay', moveKey: 'loan:1' };
+  const THERE = 'string venue,string owner,string subAccount,string signer,string signerRole,string kind,string payload,string nonce';
+  const act = (more: Readonly<Record<string, unknown>> = {}, payload: unknown = said, fields = THERE): Act => ({
+    is: 'typed',
+    from: MINE,
+    primaryType: 'Action',
+    types: { Action: field(fields) },
+    domain: { name: 'INTAFACED Practice', version: '1', chainId: 1_337_000 },
+    message: {
+      venue: 'practice',
+      owner: MINE,
+      subAccount: '',
+      signer: MINE,
+      signerRole: 'owner',
+      kind: 'repay',
+      payload: typeof payload === 'string' ? payload : JSON.stringify(payload),
+      nonce: '7',
+      ...more,
+    },
+  });
+  const lending = (one: Act, at: Date | null = SINCE) => whilePaused({ ...deps, isLent: true })(ME, one, at && { at, sessionId: SESSION });
+
+  it('can be paid back while the account is frozen, by whoever is signed in now, and only where something is lent', async () => {
+    for (const now of [{ now: true, changedAt: BEGAN }, 'nobody can say'] as const) {
+      pause = now;
+      expect(await lending(act())).toBeNull();
+      expect(await lending(act({}, { ...said, expiresAfter: '1798700000000' }), null)).toBeNull();
+    }
+    expect(pays).not.toHaveBeenCalled();
+    pause = { now: true, changedAt: BEGAN };
+    expect(await asks(act())).toBe('frozen');
+    expect(await lending(act(), BEFORE)).toBe('old ticket');
+    signIn = null;
+    expect(await lending(act())).toBe('signed out');
+  });
+  // Catches: money that leaves, or a new loan, by a signature that only looks like a pay-back.
+  it.each<[string, Act]>([
+    ['a new loan', act({ kind: 'borrow' }, { ...said, kind: 'borrow', behind: { asset: 'BTC', most: '1' } })],
+    ['money to an address', act({ kind: 'withdraw' }, { ...said, kind: 'withdraw', destination: SHOP })],
+    ['a payment under its name', act({}, { ...said, kind: 'usd_send', destination: SHOP })],
+    ['its words under another name', act({ kind: 'usd_send' })],
+    ['a field nobody knows', act({}, { ...said, destination: SHOP })],
+    ['an amount below nothing', act({}, { ...said, amount: '-1' })],
+    ['somebody else’s account', act({ owner: SHOP })],
+    ['somebody else who signs', act({ signer: SHOP })],
+    ['a key that trades for them', act({ signerRole: 'agent' })],
+    ['an account below theirs', act({ subAccount: SHOP })],
+    ['words that aren’t any', act({}, 'repay')],
+    ['nothing in them', act({}, 'null')],
+    ['other signed fields', act({}, said, `${THERE},address to`)],
+    ['fewer signed fields', act({}, said, 'string kind,string payload')],
+    ['another act', { ...act(), primaryType: 'Permit' } as Act],
+    ['words for another program', { ...act(), domain: { name: 'Another exchange', version: '1', chainId: 1_337_000 } } as Act],
+    [
+      'words for a contract',
+      { ...act(), domain: { name: 'INTAFACED Practice', version: '1', chainId: 1_337_000, verifyingContract: SHOP } } as Act,
+    ],
+  ])('%s stays while the account is frozen', async (_, one) => {
+    pause = { now: true, changedAt: BEGAN };
+    expect(await lending(one)).toBe('frozen');
+  });
 });
 
 describe('protected money', () => {

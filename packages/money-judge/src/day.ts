@@ -56,14 +56,14 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const began = Date.now();
   const { seed, steps } = options;
   const dice = new Dice(`day ${seed}`);
-  const world = new World({ chainId: 84532, speed: 'brisk', seed, start: Math.floor(began / 1000) });
+  const start = Math.floor(began / 1000) - Math.max(0, ...options.parts.map(({ kind }) => kind.begins?.(dice) ?? 0));
+  const world = new World({ chainId: 84532, speed: 'brisk', seed, start });
   const usdc = new Usdc(world, TOKEN);
   const vault = world.add(new LinkVault(world.chainId, usdc.address));
   const book = new Book(world, usdc, vault);
   book.live = options.live ?? null;
   const people = new People(String(seed), betweenServices(seed));
   const all = ['ada', 'ben', 'cleo', 'dan'].map((name) => people.add(name));
-  people.clock = () => world.seconds;
   await people.listen();
   const folder = mkdtempSync(join(tmpdir(), 'money-judge-'));
   const services = new Map<string, string>();
@@ -191,11 +191,12 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const network = async (): Promise<void> => {
     if (dice.chance(0.65)) await world.blocks(dice.whole(1, 3));
     if (dice.chance(0.08) && world.replaceable > 1) {
-      const blocks = dice.whole(1, Math.min(6, world.replaceable - 1));
+      // Others make blocks at the same moment, so how many can still be replaced is only known when it happens.
+      const upTo = dice.whole(1, Math.min(6, world.replaceable - 1));
       const keep = dice.one(['all', 'none', 0.5] as const);
-      await world.replace({ blocks, keep });
+      await world.replace({ blocks: { upTo }, keep });
       book.replaced = world.seconds;
-      book.say(`the network replaces ${blocks} blocks and keeps ${keep}`);
+      book.say(`the network replaces up to ${upTo} blocks and keeps ${keep}`);
     }
     if (dice.chance(0.04)) {
       const seconds = dice.one([60, 1_800, 3_700, 90_000, 260_000]);
@@ -248,12 +249,16 @@ export async function playDay(options: DayOptions): Promise<Day> {
     await everyPart((part) => part.front.arrive());
     const late = new Set(book.deals.filter((d) => d.validBefore <= BigInt(world.seconds) + 60n));
     for (const h of all) book.gives(h, 1_000_000_000_000n);
+    await everyPart(async (part) => part.catchesUp?.());
     await settles(book, { parts, rounds });
     book.look();
-    // They had the money by then, and nobody stopped it. `late`: its time was over before that.
-    for (const deal of book.deals)
-      if (deal.yes && !deal.stopping && !late.has(deal) && !parts.some((part) => part.mayStay?.(deal)))
-        book.must('7 settles', book.moved(deal).length > 0, () => `${deal.name} was taken and never left`);
+    // They had the money by then, so it left, whatever anybody says about it. `late`: its time was over before that. What may rightly stay is only what somebody
+    // had ended themselves, and then the part holds it against what people read about it.
+    for (const deal of book.deals) {
+      if (!deal.yes || deal.stopping || late.has(deal)) continue;
+      const isEnded = parts.some((part) => part.endedBy?.(deal) !== undefined);
+      book.must('7 settles', book.moved(deal).length > 0 || isEnded, () => `${deal.name} was taken and never left`);
+    }
     await everyPart((part) => part.last());
   } catch (err) {
     failure = err;
@@ -275,10 +280,12 @@ export async function playDay(options: DayOptions): Promise<Day> {
     deals: book.deals.length,
     moved: usdc.movements().length,
     went: Object.fromEntries(
-      [...new Set(book.deals.map((d) => d.part))].map((part) => {
-        const own = book.deals.filter((d) => d.part === part);
-        return [part, [own.length, own.filter(book.everPaid).length]];
-      }),
+      options.parts.flatMap(({ kind: { name, givesBack } }) =>
+        [false, ...(givesBack === true ? [true] : [])].map((isBack) => {
+          const own = book.deals.filter((d) => d.part === name && d.isBack === isBack);
+          return [isBack ? `${name}, what goes back` : name, [own.length, own.filter(book.everPaid).length]];
+        }),
+      ),
     ),
     calls: parts.reduce((sum, part) => sum + part.front.calls, 0),
     starts: stations.reduce((sum, s) => sum + s.starts, 0),
@@ -286,16 +293,25 @@ export async function playDay(options: DayOptions): Promise<Day> {
   };
 }
 
+/** So long, and so often looked at from beginning to end, before something that doesn't move is called stuck: on a full machine one look can take many seconds. */
+const [QUIET_MS, QUIET_LOOKS, MOST_MS] = [15_000, 10, 180_000];
 /** Time goes on until nothing is under way any more. It may take the service as long as it says it does, and not for ever. */
 async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; rounds: () => Promise<boolean> }): Promise<void> {
   const { world } = book;
   let left: string[] = [];
-  for (let end = Date.now() + 15_000; Date.now() < end;) {
+  let [since, looks] = [Date.now(), 0];
+  const isStuck = (): boolean => {
+    const ms = Date.now() - since;
+    return ms > MOST_MS || (ms > QUIET_MS && looks >= QUIET_LOOKS);
+  };
+  while (!isStuck()) {
     await world.blocks(16);
-    await rounds();
     // One that goes by the earlier of two looks, so that a node can't run ahead, needs another two to see the new time.
-    await rounds();
+    const isSeen = (await rounds()) && (await rounds());
+    const before = left.join();
     left = (await Promise.all(parts.map((part) => part.unsettled()))).flat();
+    // Only looks after which nothing had changed count, and only whole ones.
+    looks = left.join() !== before ? 0 : isSeen ? looks + 1 : looks;
     if (left.some((what) => !what.includes(' is planned'))) {
       await sleep(100);
       continue;
@@ -303,7 +319,10 @@ async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; 
     const next = book.nextTime();
     if (next === null && left.length === 0) return;
     if (next !== null) await world.jump(next - world.seconds + 5);
-    end = Date.now() + 15_000;
+    [since, looks] = [Date.now(), 0];
   }
-  book.complain('7 settles', `after 15 quiet seconds: ${left.slice(0, 6).join(' | ')}`);
+  book.complain(
+    '7 settles',
+    `after ${looks} looks and ${Math.round((Date.now() - since) / 1000)} quiet seconds: ${left.slice(0, 6).join(' | ')}`,
+  );
 }
