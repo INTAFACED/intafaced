@@ -8,6 +8,7 @@ import { lowerHex } from '@intafaced/feature-kit';
 import {
   freePort,
   pretendFrontDoor,
+  type PretendFrontDoor,
   startPostgres,
   until as untilThen,
   type LocalPostgres,
