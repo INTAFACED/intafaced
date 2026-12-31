@@ -1,3 +1,11 @@
+await page.context().clearCookies(); await page.goto('https://app.local-test.invalid/home').catch(()=>{});
+const b = page.getByRole('button',{name:/Borrow a public account/}).first();
+await b.waitFor({timeout:20000}); print('offer', await b.innerText()); await b.click();
+await page.getByText('Make an account to keep it').first().waitFor({timeout:20000});
+{const g = page.goto.bind(page); page.goto = async (u,...r) => { if (!/\/login/.test(String(u))) return g(u,...r);
+ const all=await page.getByRole('button',{name:'Sign in',exact:true}).filter({visible:true}).all();
+ const at=await Promise.all(all.map(async x=>({x,b:await x.boundingBox()}))); at.sort((a,c)=>a.b.y-c.b.y); await at[0].x.click(); };
+page.setDefaultTimeout(9000); try { await home(); } catch(e){print('by hand')} finally { page.goto = g; page.setDefaultTimeout(20000);}}
 const text = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ');
 const f = page.locator('form').filter({has:page.getByRole('textbox',{name:'Password'})}).last();
 const email = await page.getByRole('textbox',{name:'Email, phone or handle'}).inputValue();
