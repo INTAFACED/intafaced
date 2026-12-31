@@ -1,12 +1,9 @@
 const out=[];
-const txt = async (p) => (await p.locator('.mornings').innerText().catch(e=>String(e).slice(0,200))).replace(/\s+/g,' ').slice(0,900);
 const ph = await home('phone'), pp = ph.page;
-await ph.ask('good morning: btc and hype, risk 1%, alert me if btc breaks yesterday’s low, no trades until 23:45');
-await pp.getByText('Set up your morning').first().click(); await pp.waitForTimeout(3000);
-await pp.getByRole('button',{name:'risk 1% stop 2%'}).click().catch(e=>out.push(String(e).slice(0,120))); await pp.waitForTimeout(1500); out.push('PHONE '+await txt(pp)); await ph.snap('ph-a');
-await pp.getByRole('button',{name:/Write a HYPE/}).click().catch(e=>out.push(String(e).slice(0,120))); await pp.waitForTimeout(3000); await ph.snap('ph-size'); out.push('SIZE '+(await pp.locator('body').innerText()).replace(/\s+/g,' ').slice(-500));
-await ph.ask('good morning: btc and hype, risk 1% stop 2%, alert me if btc breaks yesterday’s low, no trades until 23:45').catch(e=>out.push('again '+String(e).slice(0,150)));
-await pp.getByText('Set up your morning').first().click().catch(e=>out.push('open '+String(e).slice(0,150))); await pp.waitForTimeout(2500);
-await pp.getByRole('button',{name:/^Set it up/}).click().catch(e=>out.push('set '+String(e).slice(0,150))); await pp.waitForTimeout(7000); out.push('SET '+await txt(pp)); await ph.snap('ph-set');
-await t.ask('set up my morning: btc and hype, risk 1% stop 3%, max loss 300'); await page.waitForTimeout(500); await page.keyboard.press('Enter'); await page.waitForTimeout(3000); out.push('HOME '+await txt(page)); await t.snap('home-a');
+await ph.snap('ph-now');
+for (let i=0;i<4;i++){ const c=pp.getByRole('button',{name:/^(Close|Dismiss)$/}).last(); if (await c.count() && await c.isVisible().catch(()=>false)) { await c.click({timeout:3000}).catch(()=>{}); await pp.waitForTimeout(900);} }
+await ph.ask('good morning: btc and hype, risk 1% stop 2%, alert me if btc breaks yesterday’s low, no trades until 23:45');
+await pp.getByText('Set up your morning').first().click(); await pp.waitForTimeout(2500);
+await pp.getByRole('button',{name:/^Set it up/}).click(); await pp.waitForTimeout(7000); out.push('SET '+(await pp.locator('.mornings').innerText()).replace(/\s+/g,' ')); await ph.snap('ph-set');
+await pp.getByRole('button',{name:'Done',exact:true}).click(); await pp.waitForTimeout(1500); await ph.snap('ph-done');
 return out.join('\n');
