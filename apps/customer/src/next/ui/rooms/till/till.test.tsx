@@ -19,7 +19,11 @@ const code = 'ABC123123123',
   at = new Date().toISOString();
 const offer = partial<Offer>({ code, title, amount, dueAt, kind: 'sale', state: 'open', paid: false });
 const page = partial<Page>({
-  ...offer,
+  code,
+  title,
+  amount,
+  dueAt,
+  kind: 'sale',
   leader: { wallet: '0x42', handle: 'corner', record: null, since: at },
   network: { coin: 'USDC', name: 'Local network', chainId: 31337, token: '0x21' },
   shut: null,
