@@ -100,7 +100,15 @@ async function standing({ call, pause }, owner, more = {}) {
         const reserved = [...commitments.spaces, ...commitments.cards].reduce((sum, row) => sum + unitsOf(row[1]), 0n);
         if (reserved !== beside || (leaving > 0n && !commitments.outgoing.length)) throw new Error('Incomplete TEST commitments');
       } else if (beside || leaving || waiting) throw new Error('The TEST bank cannot yet save commitments');
-      return { has: free + beside + waiting + leaving, head, since, commitments, seen, sent };
+      return {
+        reservedBills: said.json.reservedBills === true,
+        has: free + beside + waiting + leaving,
+        head,
+        since,
+        commitments,
+        seen,
+        sent,
+      };
     }
     if (said.status === 404) return 'old';
     // the first question makes it look at the chain for this person, and that takes a moment
@@ -132,8 +140,9 @@ async function giveBack(chain, door, kept, bank) {
   };
   await must('/set', { custody: 'off' });
   // another amount under this name: it got its money before, and moved some of it before that could be written down
-  const saved = kept.commitments;
-  if (saved && (saved.spaces.length || saved.cards.length || saved.outgoing.length)) {
+  const reserved = now !== 'old' && now.reservedBills;
+  const saved = kept.commitments ?? (reserved ? { spaces: [], cards: [], outgoing: [] } : null);
+  if (saved && (reserved || saved.spaces.length || saved.cards.length || saved.outgoing.length)) {
     if (now === 'old' || !now.commitments) throw new Error('The TEST bank cannot restore commitments');
     await must('/standing', { restore: { ...saved, amount: dollars(owed), sent: dollars(now.sent) } });
   } else if (owed > 0n) await must('/fund', { fundId: FUND_ID, assetId: 'USDC', amount: dollars(owed) }, 'bank.partner_move_conflict');

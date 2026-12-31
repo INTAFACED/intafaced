@@ -63,6 +63,15 @@ fn jobs<'a>(door: &'a BankDoor, env: &'a BankEnv) -> Vec<(&'static str, Job<'a>)
     let mut out: Vec<(&'static str, Job<'a>)> = Vec::new();
     if timers::weekly_enabled(env) {
         out.push((
+            "Dated bills",
+            Box::new(move || {
+                door.automations_deps(door.now(), |d| {
+                    automations::pay_yourself::bills::run(d)
+                        .map_err(|_| "Some bills need another look.".to_owned())
+                })
+            }),
+        ));
+        out.push((
             "Weekly earnings",
             Box::new(move || {
                 door.automations_deps(door.now(), |d| {

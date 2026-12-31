@@ -253,6 +253,7 @@ const part_bank_pay_yourself_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_SUMMARY,
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_RECORD,
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_SET_RULE,
+  m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_BILL,
 ];
 
 const part_bank_ramps_destinations_procedures: readonly ProcedureRecord[] = [
