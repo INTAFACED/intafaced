@@ -1,7 +1,9 @@
 t = await home('laptop');
+await t.page.getByText('Everything you can do').filter({ visible: true }).first().click(); await kit.wait(4000);
 print(t.page.url());
-await t.page.evaluate(() => { history.pushState({}, '', '/more/limits'); dispatchEvent(new PopStateEvent('popstate')); });
-await kit.wait(6000);
+const c = t.page.getByText('What can leave').filter({ visible: true });
+print('found', await c.count());
+if (await c.count()) { await c.first().click(); await kit.wait(5000); }
 print(t.page.url());
-print(await t.page.evaluate(() => document.body.innerText.slice(0, 3000)));
+print(await t.page.evaluate(() => document.body.innerText.slice(0, 2600)));
 await t.snap('limits-laptop');
