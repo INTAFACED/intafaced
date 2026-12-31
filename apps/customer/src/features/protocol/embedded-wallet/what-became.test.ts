@@ -122,7 +122,7 @@ describe('one transaction in its network', () => {
         if (n !== at) return;
         net.takesBack(3);
         net.mine({ ...one, fails: false });
-        net.rests(2);
+        net.rests(3);
       });
       // The new chain is one block longer from here on, so a number alone would do.
       const said = await landed(net.ask, one.hash);
