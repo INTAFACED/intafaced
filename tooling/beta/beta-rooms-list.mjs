@@ -483,7 +483,7 @@ export const PARTS = Object.freeze([
     // minutes, so that a whole bad day fits into ten. The page says that they are shorter than for real.
     switch: 'LOCAL_STACK_PROTECTED_ACCOUNT',
     // On the beta with test money since its repairs were checked (project-state decision PR #5925).
-    // Only a wallet that we made with somebody and that can send begins here. A brought one asks the public network of the same name, and the room says so.
+    // Only a wallet that we made with somebody begins here. Our service refuses one that they brought, and the room says that it comes later.
   },
   {
     name: 'ideas-alone',
