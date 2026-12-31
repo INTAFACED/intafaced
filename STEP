@@ -1,2 +1,6 @@
-page = PH; await PH.goto(kit.PUBLIC + '/money', { waitUntil: 'domcontentloaded' }); await S(4000);
-print(await PH.evaluate(() => [...document.querySelectorAll('button,a,[role=tab]')].filter((x) => x.offsetParent).map((x) => x.innerText.replace(/\s+/g, ' ').slice(0, 40)).filter(Boolean).join(' | '))); print((await say(1500)).slice(0, 1500));
+const st = () => PH.evaluate(() => { const e = [...document.querySelectorAll('.stage.sheet')].pop(); return (e?.getAttribute('aria-label') || '') + ': ' + (e ? e.innerText.replace(/\s+/g, ' ').replace(/^.*From its top –?/, '') : document.body.innerText.replace(/\s+/g, ' ').slice(-900)); });
+page = PH; await PH.unrouteAll({ behavior: 'ignoreErrors' }); let cuts = 1; globalThis.SENT = [];
+await PH.context().route('**/embeddedWallet.send*', async (r) => { SENT.push(JSON.stringify(r.request().postDataJSON()).slice(-90)); if (cuts-- > 0) { const a = await r.fetch(); print('CUT', a.status()); return r.abort(); } return r.continue(); });
+count(); await b(/^What it allows/).click(tm); await S(2500); print((await say(500))); 
+await b(/^Take (it|everything) (away|back)/).click(tm); await S(1800); await holdIt().catch(() => print('nothing to hold')); await S(9000); print('AWAY:', (await say(500))); print(count(), 'handed in', SENT.length, new Set(SENT).size, 'signed', P.signatures());
+print(await SQL`SELECT chain_id, nonce, tries FROM protocol.wallet_sends ORDER BY opened_at`); await shot('p2');
