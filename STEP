@@ -1,4 +1,7 @@
-const r=await t.out(500); await page.waitForTimeout(20000);
-await t.go('/money'); await page.waitForTimeout(4000); await t.snap('wallet-before-freeze');
-const s=await page.evaluate(()=>document.body.innerText);
-return s.slice(s.indexOf('Everything you have'), s.indexOf('Everything you have')+260);
+await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Freeze everything/}).click(); await page.waitForTimeout(1500);
+await page.getByRole('textbox',{name:/Your password/}).fill(globalThis.who.password);
+const h=page.getByRole('button',{name:'Hold to freeze'}); const b=await h.boundingBox();
+await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
+await page.waitForTimeout(5000); await t.snap('after-freeze');
+return page.url().replace(/\?.*/,'')+'\n'+(await page.evaluate(()=>document.body.innerText.slice(0,1200))).replace(/0x[0-9a-fA-F…]+/g,'[w]');
