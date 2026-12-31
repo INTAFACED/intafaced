@@ -1,5 +1,8 @@
-const p = t.kp; await p.bringToFront();
-const count = async (pg) => { await pg.goto('https://app.local-test.invalid/uc/account'); await pg.waitForTimeout(8000); const s = await pg.locator('body').innerText(); return [(s.match(/A payment above an account’s limits is waiting/g)||[]).length, (s.match(/asked for a payment above its limits/g)||[]).length]; };
-print('phone', await count(p));
-await p.screenshot();
-const l = await open('laptop'); print('laptop', await count(l.page)); await l.snap('account-laptop');
+const l = await open('laptop'); const p = l.page;
+await p.getByRole('button',{name:'Your account'}).last().click().catch(e=>print(e.message.slice(0,100))); await p.waitForTimeout(5000);
+let s = await p.locator('body').innerText(); print('laptop', p.url().replace(/^https:\/\/[^/]+/,''), (s.match(/A payment above an account’s limits is waiting/g)||[]).length);
+await l.snap('account-laptop-list');
+await p.mouse.wheel(0,2000);
+await p.goto('https://app.local-test.invalid/uc/activity'); await p.waitForTimeout(8000);
+s = await p.locator('body').innerText(); print('activity', p.url().replace(/^https:\/\/[^/]+/,''), (s.match(/A payment above an account’s limits is waiting/g)||[]).length);
+await l.snap('activity-laptop');
