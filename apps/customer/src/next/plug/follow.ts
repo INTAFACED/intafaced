@@ -183,6 +183,8 @@ export interface FollowDrawnRow extends Pick<FollowAnswer, 'verdict' | 'cannot' 
   readonly id: string;
   readonly address: string;
   readonly readAt: Time;
+  /** What they made themselves, as a part of what they had. Null: the exchange doesn't say. */
+  readonly made: Dec | null;
 }
 /** A refusal in words for a person. `door`: signing in comes first. */
 export interface FollowNo {

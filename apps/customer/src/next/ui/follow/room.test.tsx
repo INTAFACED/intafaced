@@ -167,6 +167,7 @@ describe.each([
       between: { least: '700', most: '1400' },
       atTheirs: { least, most, bears: worse ? { worse, more: false } : null },
       later: null,
+      made: null,
     });
     const rows = [at('a', '793', '897', null), at('b', '1094', '1101', '0.0005'), at('c', '1324', '1330', '0.004')],
       look = { ...own('b', lookOf(EXAMPLES.holder)), address: rows[1]!.address, isDrawn: true },
@@ -179,6 +180,7 @@ describe.each([
       '$1,094 to $1,101the gain is gone at 0.05% worse',
       '$1,324 to $1,330the gain is gone at 0.4% worse',
     ]);
+    if (phone) await press(DRAWN);
     await press('0xbbbb');
     const buttons = [...page.querySelectorAll('button')].map((one) => (one.textContent ?? '').trim());
     expect(buttons.filter((one) => /^(follow|copy trad|begin|start|delete|forget|yes)/i.test(one))).toEqual([]);

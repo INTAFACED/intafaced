@@ -115,7 +115,7 @@ export const atTheirsWords = (a: FollowAnswer): string => {
 };
 export const DRAWN = 'Real traders, drawn by lot';
 /** One line about a trader that was drawn, always with both halves. */
-export function drawnWords(a: Omit<FollowDrawnRow, 'id' | 'address' | 'readAt' | 'later'>): {
+export function drawnWords(a: Omit<FollowDrawnRow, 'id' | 'address' | 'readAt' | 'later' | 'made'>): {
   readonly says: string;
   readonly more: string;
   readonly tone: '' | 'down';
@@ -136,6 +136,7 @@ export function drawnWords(a: Omit<FollowDrawnRow, 'id' | 'address' | 'readAt' |
 }
 /** So much worse each price may easily come out. A gain that doesn't bear it is counted beside the gains, in the same sentence. */
 const EASILY = '0.001';
+const FEW_READ = 10;
 /** What became of all of them, the losses first and no gain without how little it bears. */
 export function allDrawnWords({ from, of, rows }: FollowDrawn): readonly string[] {
   const kinds = rows.map((one) =>
@@ -152,15 +153,20 @@ export function allDrawnWords({ from, of, rows }: FollowDrawn): readonly string[
     gone = rows.filter(
       (one, n) => kinds[n] === 'more' && !one.atTheirs!.bears!.more && cmp(one.atTheirs!.bears!.worse, EASILY) <= 0,
     ).length;
+  const known = rows.filter(({ made }) => made !== null),
+    lost = known.filter(({ made }) => cmp(made!, '0') < 0).length,
+    rule = `${from} traders were drawn by lot. These ${of} can be followed with $1,000: enough trades and not too many, in markets that are here, and large enough to copy. How it went played no part.${rows.length < of ? ` ${rows.length} ${rows.length === 1 ? 'is' : 'are'} read so far.` : ''}`;
+  // A share of so few says nothing about them all.
+  if (rows.length < Math.min(FEW_READ, of)) return [rule];
   return [
-    `Of ${from} traders drawn by lot, these ${of} trade seldom enough, long enough and large enough to follow with $1,000. How it went played no part.`,
+    rule,
     [
-      rows.length < of ? `${rows.length} ${rows.length === 1 ? 'is' : 'are'} read so far.` : '',
       `${less || 'None'} would have lost you money even at ${less === 1 ? 'its' : 'their'} exact prices.`,
       more
         ? `${more} would have made some there, and for ${gone || 'none'} of those it is gone if your prices are 0.1% worse.`
         : 'None would have made any.',
       unsure ? `For ${unsure} nobody can say which.` : '',
+      known.length ? `They themselves: ${lost} of the ${known.length} whose own result is known lost money.` : '',
     ]
       .filter(Boolean)
       .join(' '),

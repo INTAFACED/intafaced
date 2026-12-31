@@ -1022,6 +1022,12 @@
   & .item > .down {
     color: var(--down);
   }
+  & .words + h3 {
+    padding: 10px 16px 4px;
+    font-size: 12px;
+    font-weight: 560;
+    color: var(--w3);
+  }
   /* Both halves of the line, one under the other. */
   & .fo-both {
     flex: 1;

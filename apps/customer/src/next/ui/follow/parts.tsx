@@ -31,6 +31,7 @@ import {
   clockOf,
   count,
   dollars,
+  DRAWN,
   drawnWords,
   elsewhereWords,
   endedWords,
@@ -212,11 +213,24 @@ const SHORT: Readonly<Record<FollowExample, string>> = {
   machine: 'Can’t be followed',
 };
 /** Somebody who knows no trader yet: where an address stands, and on the phone three made-up ones to play with. It names and recommends nobody. */
-export function NoAddress({ follow: f, picks = false }: { follow: Follow; picks?: boolean }): JSX.Element | null {
+export function NoAddress({
+  follow: f,
+  picks = false,
+  toDrawn,
+}: {
+  follow: Follow;
+  picks?: boolean;
+  toDrawn?: () => void;
+}): JSX.Element | null {
   if (!f.example) return null;
   return (
     <div className="fo-where">
       <p>{WHERE}</p>
+      {toDrawn ? (
+        <button type="button" className="press quiet" onClick={toDrawn}>
+          {DRAWN}
+        </button>
+      ) : null}
       {picks ? (
         <>
           <p>Or see what you get, on traders we made up:</p>

@@ -139,7 +139,9 @@ it('asks nothing for somebody who isn’t in', async () => {
 // Catches: a list that the service answers and no page ever shows, because the part that fetches the room's file doesn't hand it on.
 it('hands on everything it has to the page, the traders that were drawn among it', async () => {
   const { verdict, cannot, money, between, atTheirs, later: cost } = EXAMPLES.holder.answer!;
+  const { made } = EXAMPLES.holder.answer!.trader;
   const drawn = {
+    made,
     id: TWO,
     address: WHOM,
     readAt: '2026-12-31T02:00:00.000Z',
@@ -160,7 +162,7 @@ it('hands on everything it has to the page, the traders that were drawn among it
   await vi.waitFor(() =>
     expect(page.drawn!.read()).toMatchObject({
       is: 'known',
-      value: { from: 885, of: 50, rows: [{ id: TWO, address: WHOM, money, between, few: false, readAt: Date.UTC(2026, 11, 31, 2) }] },
+      value: { from: 885, of: 50, rows: [{ id: TWO, address: WHOM, money, between, made, few: false, readAt: Date.UTC(2026, 11, 31, 2) }] },
     }),
   );
   const asked = calls.length;

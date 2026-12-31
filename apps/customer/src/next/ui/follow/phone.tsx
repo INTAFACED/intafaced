@@ -1,5 +1,5 @@
 /** Follow a trader, on the phone: the field, the two ends, why, and only then what it is made of. */
-import type { JSX, ReactNode } from 'react';
+import { useRef, type JSX, type ReactNode } from 'react';
 import type { Plug } from '../../plug.ts';
 import type { FollowPart } from '../../plug/follow.ts';
 import { FOLLOW_TITLE } from '../../base/follow-of.ts';
@@ -79,13 +79,14 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
     anyway = s?.is === 'ready' ? s.anyway : null,
     c = useCopy(part, f),
     drawn = useDrawn(part),
+    list = useRef<HTMLDivElement>(null),
     top = useTop(f.at ?? f.example);
   return (
     <main className="fo" data-open ref={top}>
       <Way back={back} />
       <Pane className="fo-top">
         <Ask follow={f} phone />
-        <NoAddress follow={f} picks />
+        <NoAddress follow={f} picks toDrawn={drawn ? () => list.current?.scrollIntoView({ block: 'start' }) : undefined} />
       </Pane>
       <Pane className="fo-hero">
         {now ? <Whose follow={f} look={now} /> : null}
@@ -142,9 +143,11 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
         <Looks follow={f} copies={part.copies} />
       </Part>
       {drawn ? (
-        <Part name={DRAWN}>
-          <Drawn follow={f} of={drawn} />
-        </Part>
+        <div ref={list}>
+          <Part name={DRAWN}>
+            <Drawn follow={f} of={drawn} />
+          </Part>
+        </div>
       ) : null}
       {f.rows.length < 3 && !f.example ? (
         <Part name="What you get, on made-up traders">

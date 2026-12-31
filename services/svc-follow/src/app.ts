@@ -129,8 +129,8 @@ export function buildApp({
       of: drawn.length,
       looks: looks.flatMap(({ id, address, readAt, answer }) => {
         if (!answer) return [];
-        const { verdict, cannot, money, between, atTheirs, later } = answer;
-        return [{ id, address, readAt, verdict, cannot, money, between, atTheirs, later, few: isFew({ answer }) }];
+        const { verdict, cannot, money, between, atTheirs, later, trader } = answer;
+        return [{ id, address, readAt, verdict, cannot, money, between, atTheirs, later, made: trader.made, few: isFew({ answer }) }];
       }),
     };
   });

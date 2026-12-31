@@ -143,15 +143,28 @@ describe('both ends', () => {
     expect(drawnWords(lucky).says).toBe('Too few trades');
     expect(drawnWords(machine)).toEqual({ says: 'Nobody can say', more: '', tone: '' });
     expect(drawnWords({ ...lost, atTheirs: null }).more).toBe('by the worst and the best price');
-    const row = (one: Parameters<typeof drawnWords>[0], n: number) => ({ ...one, id: `${n}`, address: `0x${n}`, readAt: 0, later: null }),
-      all = [gone, lost, bears, open, machine, lucky, lost].map(row);
-    expect(allDrawnWords({ from: 885, of: 50, rows: all })).toEqual([
-      'Of 885 traders drawn by lot, these 50 trade seldom enough, long enough and large enough to follow with $1,000. How it went played no part.',
-      '7 are read so far. 2 would have lost you money even at their exact prices. 2 would have made some there, and for 1 of those it is gone if your prices are 0.1% worse. For 3 nobody can say which.',
-    ]);
-    expect(allDrawnWords({ from: 9, of: 1, rows: all.slice(1, 2) })[1]).toBe(
-      '1 would have lost you money even at its exact prices. None would have made any.',
+    const row = (one: Parameters<typeof drawnWords>[0], n: number) => ({
+        ...one,
+        id: `${n}`,
+        address: `0x${n}`,
+        readAt: 0,
+        later: null,
+        made: n % 3 === 0 ? null : n === 1 ? '0.2' : '-0.4',
+      }),
+      all = [gone, lost, bears, open, machine, lucky, lost, lost, lost, lost].map(row);
+    const [rule, counts] = allDrawnWords({ from: 885, of: 50, rows: all });
+    expect(rule).toBe(
+      '885 traders were drawn by lot. These 50 can be followed with $1,000: enough trades and not too many, in markets that are here, and large enough to copy. How it went played no part. 10 are read so far.',
     );
+    expect(counts).toBe(
+      '5 would have lost you money even at their exact prices. 2 would have made some there, and for 1 of those it is gone if your prices are 0.1% worse. For 3 nobody can say which. They themselves: 5 of the 6 whose own result is known lost money.',
+    );
+    // A share of nine is told to nobody, and once all are read nobody says how many.
+    expect(allDrawnWords({ from: 885, of: 50, rows: all.slice(1) })).toEqual([expect.stringMatching(/ 9 are read so far\.$/)]);
+    expect(allDrawnWords({ from: 9, of: 1, rows: all.slice(1, 2) })).toEqual([
+      expect.stringMatching(/ played no part\.$/),
+      '1 would have lost you money even at its exact prices. None would have made any. They themselves: 0 of the 1 whose own result is known lost money.',
+    ]);
   });
   // Catches: a cent or a tenth of a percent more than it was, and a range that says one thing twice.
   it('are cut toward less, also below nothing', () => {

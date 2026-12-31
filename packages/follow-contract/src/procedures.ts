@@ -105,6 +105,8 @@ export const DRAWN_LIST = defineProcedure({
     looks: z.array(
       lookSchema.pick({ id: true, address: true, readAt: true }).extend({
         ...answerSchema.pick({ verdict: true, cannot: true, money: true, between: true, atTheirs: true, later: true }).shape,
+        /** What they made themselves, as in the answer. Null: the exchange doesn't say. */
+        made: answerSchema.shape.trader.shape.made,
         /** So few finished trades that a gain may just as well be luck. */
         few: z.boolean(),
       }),
