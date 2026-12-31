@@ -446,7 +446,8 @@ it('lays the page beside the copy with the reasons', async () => {
 
 // Catches: a copy that trades and is in no list of what trades by itself, so that no review, no risk and no "what's open" names it.
 it('is told beside the ideas as what it is', () => {
-  const run = { ...RUN, limits: { maxOpen: '1000', maxLeverage: '1', dailyLoss: '10', totalLoss: '100' } } as unknown as RunView;
+  const limits = { maxOpen: '1000', maxLeverage: '1', dailyLoss: '10', totalLoss: '100' } as RunView['limits'];
+  const run = { ...partial<RunView>(RUN as Partial<RunView>), limits };
   expect(ideaOf(run, [run])).toBeNull();
   expect(alsoRunOf(run)).toEqual({
     id: ID,
