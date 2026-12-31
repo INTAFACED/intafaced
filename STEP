@@ -1,10 +1,12 @@
 try{
-if(!t.flat||t.fridayJump)throw Error('Check practice trade');const body=await t.tail('L');if(!body.includes('1 Jan 2027, 00:00'))throw Error('Confirm run date');
-t.sums=async(who,label)=>{const a=(await t.facts(who,null))[2];if(label)await t.photo(who,label);return a.split('\n').filter(l=>/\$|Spending|Pay yourself|trading|available|to spend|rent|kept|bill|money back/i.test(l)).slice(0,19)};
-print('BEFORE',await t.sums('L','10-before-friday'));print('PHONE',await t.sums('P','11-before-friday'));
-const due=new Date('2027-01-01T00:00:03Z');if(due.getTime()<=Date.now())throw Error('Need a future test Friday');t.fridayJump=true;await kit.clock(due.toISOString());const start=Date.now();
-const review=t.button('L','Review payday'),ok=await review.waitFor({timeout:65000}).then(()=>true,()=>false);
-print('OFFER',ok,(Date.now()-start)/1000,(await t.tail('L')).slice(0,780));await t.photo('L','12-offer');
-if(ok){await t.press('L','Review payday');await page.waitForTimeout(950);await t.photo('L','13-review');print('REVIEW',(await t.tail('L')).slice(0,945));}
-
+if(t.paidFriday)throw Error('Already paid');
+t.plan=async who=>(await t.views[who].page.locator('body').innerText()).split('My payday').pop().slice(0,1100);
+const b=t.button('L','Move to Spending');print('review visible',await b.isVisible());
+if(!await b.isVisible()&&await t.button('L','Review payday').isVisible())await t.press('L','Review payday');
+await b.waitFor({timeout:11000});const terms=await t.plan('L');print('terms',terms.slice(0,570));
+if(!terms.includes('$951.00')||!terms.includes('$950.00')||!terms.includes('$1.00')||!b.isEnabled())throw Error('Check actual transfer');
+await b.scrollIntoViewIfNeeded();await t.photo('L','14-moving-review');t.paidFriday=Date.now();await b.press('Enter');await page.waitForTimeout(1500);await t.photo('L','15-pending');
+print('pending',(await t.plan('L')).slice(0,440));await t.views.P.go('/my/pay');await t.p.waitForTimeout(2900);print('phone',(await t.text('P','16-pay-waiting',390)));
+const actual=t.p.getByText('$951.00',{exact:true}).filter({visible:true}).first();print('PAID',await actual.waitFor({timeout:103000}).then(()=>true,()=>false),(Date.now()-t.paidFriday)/1000);
+print(await t.text('P','17-pay-arrived',390));print((await t.plan('L')).slice(0,410));await t.photo('L','18-paid');
 }catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
