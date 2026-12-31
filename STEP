@@ -1,4 +1,5 @@
 page.setDefaultTimeout(5000);
-await page.getByRole('tab', { name: 'If it falls' }).click(); await page.waitForTimeout(800);
-const boxes = page.getByRole('textbox'); print(await boxes.evaluateAll((a) => a.map((e) => (e.getAttribute('aria-label') || e.labels?.[0]?.innerText || e.id))));
-await t.snap('l-stop');
+await page.getByRole('textbox', { name: /You sell/ }).fill('4'); await page.getByRole('textbox', { name: /Sells if it falls to/ }).fill('1400'); await page.waitForTimeout(2500);
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(2500);
+await t.snap('l-stop-review');
+print((await page.locator('[role=dialog]').first().innerText()).replace(/\n+/g,' | ').split('Sell ETH').pop().slice(0,1100));
