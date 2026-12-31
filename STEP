@@ -1,3 +1,6 @@
-const say=async()=>print((await page.locator('body').innerText()).split('\n').filter(l=>/spend|promised|in your wallet|can.t|Spending,/i.test(l)).slice(0,12).join(' | '));
-const f=page.getByRole('textbox',{name:/In the link|They get|amount/i}).first(); await f.click(); await page.keyboard.type('80'); await page.waitForTimeout(1500);
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/review|say|link|sign|hold/i.test(x)).join(' / '));
+const body=async()=>(await page.locator('body').innerText());
+const btns=async()=>print((await page.getByRole('button').allInnerTexts()).slice(-14).join(' / ').replace(/\n/g,' '));
+await page.getByRole('button',{name:'Review',exact:true}).first().click(); await page.waitForTimeout(4000); print((await body()).slice(-700)); await btns(); print(await t.snap('c1'));
+const go=page.getByRole('button',{name:/hold|make the link|send|sign/i}).last(); print('press', await go.innerText());
+const b=await go.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(9000); print(await t.snap('c2')); print((await body()).slice(0,600).replace(/\n+/g,' | ')); print((await body()).slice(-900));
