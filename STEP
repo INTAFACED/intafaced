@@ -1,5 +1,11 @@
-t = await home("phone"); page = t.page;
+await kit.price('ETH', 3000);
+t = await home('phone'); page = t.page;
+await page.goto('https://app.local-test.invalid/coin/ETH'); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:'More',exact:true}).filter({visible:true}).last().tap(); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:'Margin',exact:true}).filter({visible:true}).last().tap(); await page.waitForTimeout(2000);
 const d = page.getByRole('dialog').last();
+await d.getByRole('tab',{name:'Take out'}).or(d.getByRole('button',{name:'Take out'})).or(d.getByRole('radio',{name:'Take out'})).first().tap(); await page.waitForTimeout(1500);
+await t.snap('margin-take');
 const field = () => d.getByRole('textbox',{name:/Take out of this trade|Put into this trade|Add/}).first();
 const most = () => d.getByRole('button',{name:/^Most/});
 const review = () => d.getByRole('button',{name:'Review',exact:true}).filter({visible:true}).last();
