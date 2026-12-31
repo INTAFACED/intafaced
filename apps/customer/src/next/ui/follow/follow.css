@@ -55,6 +55,13 @@
   & .fo-given {
     flex: 1 1 0;
   }
+  & .fo-drawn {
+    flex: 1 1 0;
+    min-height: 180px;
+  }
+  & .fo-drawn .press {
+    margin: 8px 10px;
+  }
   & .title h2 {
     font-size: 13px;
   }
@@ -1014,6 +1021,22 @@
   }
   & .item > .down {
     color: var(--down);
+  }
+  /* Both halves of the line, one under the other. */
+  & .fo-both {
+    flex: 1;
+    display: grid;
+    line-height: 16px;
+    text-align: end;
+    font-size: 12px;
+    color: var(--w2);
+    & .n {
+      font-weight: 560;
+      color: var(--w1);
+    }
+    &.down .n {
+      color: var(--down);
+    }
   }
   & .item > .n i {
     position: absolute;

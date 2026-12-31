@@ -85,6 +85,33 @@ export const LOOK_READ = defineProcedure({
   output: lookSchema,
 });
 
+/**
+ * Traders drawn by lot among those who can be followed, and what following each would have left. Nobody is chosen or put in order by how it went, and
+ * those that lost stand among them in the share they really have. `follow.looks.read` tells all of each one.
+ */
+export const DRAWN_LIST = defineProcedure({
+  name: 'follow.drawn.list',
+  service,
+  transport: 'http',
+  method: 'GET',
+  path: '/v1/drawn',
+  access,
+  refusals: SIGN_IN,
+  output: z.object({
+    /** So many were drawn from everybody, until `of` of them could be followed and judged. */
+    from: z.number().int().min(0),
+    /** `looks` holds those whose answer is there already, in the order of the lot. */
+    of: z.number().int().min(0),
+    looks: z.array(
+      lookSchema.pick({ id: true, address: true, readAt: true }).extend({
+        ...answerSchema.pick({ verdict: true, cannot: true, money: true, between: true, atTheirs: true, later: true }).shape,
+        /** So few finished trades that a gain may just as well be luck. */
+        few: z.boolean(),
+      }),
+    ),
+  }),
+});
+
 /** Deletes every look at this trader and all that was read about them for this person. */
 export const LOOK_FORGET = defineProcedure({
   name: 'follow.looks.forget',

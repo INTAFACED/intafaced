@@ -13,6 +13,7 @@ import {
   Ask,
   Bridge,
   Costs,
+  Drawn,
   Examples,
   Facts,
   Failed,
@@ -23,6 +24,7 @@ import {
   Quiet,
   Reading,
   Starts,
+  useDrawn,
   useTop,
   Whose,
 } from './parts.tsx';
@@ -30,7 +32,7 @@ import { Begin, Offer, Runs } from './copy.tsx';
 import { useCopy } from './copy-state.ts';
 import { COPY_TITLE } from './copy-words.ts';
 import { useFollow } from './state.ts';
-import { AHEAD, factsOf, slowerWords } from './words.ts';
+import { AHEAD, DRAWN, factsOf, slowerWords } from './words.ts';
 import './follow.css';
 
 export interface FollowPhoneProps {
@@ -76,6 +78,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
     whole = a?.between ? a : null,
     anyway = s?.is === 'ready' ? s.anyway : null,
     c = useCopy(part, f),
+    drawn = useDrawn(part),
     top = useTop(f.at ?? f.example);
   return (
     <main className="fo" data-open ref={top}>
@@ -138,6 +141,11 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
       <Part name="Whom you looked at">
         <Looks follow={f} copies={part.copies} />
       </Part>
+      {drawn ? (
+        <Part name={DRAWN}>
+          <Drawn follow={f} of={drawn} />
+        </Part>
+      ) : null}
       {f.rows.length < 3 && !f.example ? (
         <Part name="What you get, on made-up traders">
           <Examples follow={f} />

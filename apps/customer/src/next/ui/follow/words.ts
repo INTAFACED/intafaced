@@ -6,6 +6,8 @@ import type { Dec, Time } from '../../plug.ts';
 import type {
   FollowAnswer,
   FollowCannot,
+  FollowDrawn,
+  FollowDrawnRow,
   FollowRange,
   FollowRow,
   FollowSoFar,
@@ -111,6 +113,59 @@ export const atTheirsWords = (a: FollowAnswer): string => {
   const said = atTheirsOf(a);
   return said ? `${said.begins} ${said.lit}. ${said.ends}` : '';
 };
+export const DRAWN = 'Real traders, drawn by lot';
+/** One line about a trader that was drawn, always with both halves. */
+export function drawnWords(a: Omit<FollowDrawnRow, 'id' | 'address' | 'readAt' | 'later'>): {
+  readonly says: string;
+  readonly more: string;
+  readonly tone: '' | 'down';
+} {
+  const { atTheirs: t, money, between } = a;
+  if (a.cannot || (!t && !between)) return { says: 'Nobody can say', more: '', tone: '' };
+  if (isLuck(a)) return { says: 'Too few trades', more: 'a gain on so few may be luck', tone: '' };
+  if (!t) return { says: rangeWords(between!), more: 'by the worst and the best price', tone: a.verdict === 'less' ? 'down' : '' };
+  if (t.bears)
+    return {
+      says: rangeWords(t),
+      more: t.bears.more ? `some is left even at ${fine(t.bears.worse)} worse` : `the gain is gone at ${fine(t.bears.worse)} worse`,
+      tone: '',
+    };
+  return cmp(t.most, money) < 0
+    ? { says: rangeWords(t), more: 'a loss even at their prices', tone: 'down' }
+    : { says: rangeWords(t), more: 'not sure even at their prices', tone: '' };
+}
+/** So much worse each price may easily come out. A gain that doesn't bear it is counted beside the gains, in the same sentence. */
+const EASILY = '0.001';
+/** What became of all of them, the losses first and no gain without how little it bears. */
+export function allDrawnWords({ from, of, rows }: FollowDrawn): readonly string[] {
+  const kinds = rows.map((one) =>
+      one.cannot || !one.atTheirs || isLuck(one)
+        ? 'nobody'
+        : one.atTheirs.bears
+          ? 'more'
+          : cmp(one.atTheirs.most, one.money) < 0
+            ? 'less'
+            : 'open',
+    ),
+    count = (kind: (typeof kinds)[number]): number => kinds.filter((one) => one === kind).length,
+    [less, more, unsure] = [count('less'), count('more'), count('open') + count('nobody')],
+    gone = rows.filter(
+      (one, n) => kinds[n] === 'more' && !one.atTheirs!.bears!.more && cmp(one.atTheirs!.bears!.worse, EASILY) <= 0,
+    ).length;
+  return [
+    `Of ${from} traders drawn by lot, these ${of} trade seldom enough, long enough and large enough to follow with $1,000. How it went played no part.`,
+    [
+      rows.length < of ? `${rows.length} ${rows.length === 1 ? 'is' : 'are'} read so far.` : '',
+      `${less || 'None'} would have lost you money even at ${less === 1 ? 'its' : 'their'} exact prices.`,
+      more
+        ? `${more} would have made some there, and for ${gone || 'none'} of those it is gone if your prices are 0.1% worse.`
+        : 'None would have made any.',
+      unsure ? `For ${unsure} nobody can say which.` : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  ];
+}
 /** Which side of it they would be on: measured on this trader's newest trades, and never guessed. */
 export function laterWords({ later: l, atTheirs }: Pick<FollowAnswer, 'later' | 'atTheirs'>): string {
   if (!l) return '';

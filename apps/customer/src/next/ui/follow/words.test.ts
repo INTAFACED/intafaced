@@ -6,11 +6,13 @@ import { addressIn } from '../../base/follow-of.ts';
 import { answerOf, lookOf } from '../../live/follow/shape.ts';
 import type { FollowAnswer } from '../../plug/follow.ts';
 import {
+  allDrawnWords,
   apartWords,
   atTheirsWords,
   cannotWords,
   elsewhereWords,
   certainWords,
+  drawnWords,
   endedWords,
   factsOf,
   gainWords,
@@ -123,6 +125,32 @@ describe('both ends', () => {
     expect(headOf(scalper).isWhole).toBeUndefined();
     expect(atTheirsWords(scalper)).toBe(
       'Already a loss at their exact prices: your $1,000 would have become $827.95. Being quicker wouldn’t have saved it.',
+    );
+  });
+  // Catches: a line of the list with a gain and nothing about how little it bears, and a count of gains that stands without what became of them.
+  it('stand in both halves in every line about a trader who was drawn, and in the count of them all', () => {
+    const at = (least: string, most: string, bears: { worse: string; more: boolean } | null, few = false) =>
+      ({ ...holder, verdict: 'unclear', few, between: { least: '700', most: '1400' }, atTheirs: { least, most, bears } }) as const;
+    const gone = at('1094', '1101', { worse: '0.000586', more: false }),
+      bears = at('1324', '1330', { worse: '0.0044', more: false }),
+      lost = at('793', '897', null),
+      open = at('940', '1080', null),
+      lucky = at('1200', '1210', { worse: '0.05', more: true }, true);
+    expect(drawnWords(gone)).toEqual({ says: '$1,094 to $1,101', more: 'the gain is gone at 0.05% worse', tone: '' });
+    expect(drawnWords(at('1400', '1500', { worse: '0.05', more: true })).more).toBe('some is left even at 5% worse');
+    expect(drawnWords(lost)).toEqual({ says: '$793 to $897', more: 'a loss even at their prices', tone: 'down' });
+    expect(drawnWords(open).more).toBe('not sure even at their prices');
+    expect(drawnWords(lucky).says).toBe('Too few trades');
+    expect(drawnWords(machine)).toEqual({ says: 'Nobody can say', more: '', tone: '' });
+    expect(drawnWords({ ...lost, atTheirs: null }).more).toBe('by the worst and the best price');
+    const row = (one: Parameters<typeof drawnWords>[0], n: number) => ({ ...one, id: `${n}`, address: `0x${n}`, readAt: 0, later: null }),
+      all = [gone, lost, bears, open, machine, lucky, lost].map(row);
+    expect(allDrawnWords({ from: 885, of: 50, rows: all })).toEqual([
+      'Of 885 traders drawn by lot, these 50 trade seldom enough, long enough and large enough to follow with $1,000. How it went played no part.',
+      '7 are read so far. 2 would have lost you money even at their exact prices. 2 would have made some there, and for 1 of those it is gone if your prices are 0.1% worse. For 3 nobody can say which.',
+    ]);
+    expect(allDrawnWords({ from: 9, of: 1, rows: all.slice(1, 2) })[1]).toBe(
+      '1 would have lost you money even at its exact prices. None would have made any.',
     );
   });
   // Catches: a cent or a tenth of a percent more than it was, and a range that says one thing twice.
