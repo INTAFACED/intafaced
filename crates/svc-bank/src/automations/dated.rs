@@ -148,6 +148,17 @@ pub(super) fn dispatch(
 mod tests {
     use super::*;
     #[test]
+    fn a_freeze_pauses_the_wait_even_when_the_recipient_was_changed_later() {
+        let hour = 3_600_000;
+        let history = Pauses {
+            observed: 40 * hour,
+            periods: vec![(8 * hour, Some(11 * hour)), (30 * hour, Some(31 * hour))],
+        };
+        assert_eq!(first_day(0, &history), 27 * hour);
+        assert_eq!(first_day(5 * hour, &history), 33 * hour);
+        assert_eq!(first_day(12 * hour, &history), 37 * hour);
+    }
+    #[test]
     fn a_worker_can_miss_every_pause_but_not_the_due_instant() {
         let h = Pauses {
             observed: 500,

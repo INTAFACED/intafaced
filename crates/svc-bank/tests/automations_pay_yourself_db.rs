@@ -2129,9 +2129,9 @@ fn missed_rent(amount: &str, balance: &str) {
     let Some(db) = db() else { return };
     set_now("2026-11-17T10:00:00Z");
     let mut b = bill_bank(&db);
-    let rent = RENT.replace(r#""50""#, &format!(r#""{amount}""#));
+    let instruction = RENT.replace(r#""50""#, &format!(r#""{amount}""#));
     bill_funds(&b, balance);
-    call(&b, ADA, "payYourself.bill", &rent).ok();
+    call(&b, ADA, "payYourself.bill", &instruction).ok();
     let due = at("2026-11-20T00:00:00Z").0;
     let history = MemoryIdentity::default();
     history.pauses.lock().unwrap().insert(
@@ -2153,7 +2153,7 @@ fn missed_rent(amount: &str, balance: &str) {
     assert_eq!(field(&rent(&b), "pause"), Json::str((due + 1).to_string()));
     assert_eq!(field(&rent(&b), "stage"), Json::str("reserved"));
     assert_eq!(partner_usdc(&b, ADA), Some(amt("30")));
-    let review = rent.replace(
+    let review = instruction.replace(
         r#""reserve""#,
         &format!(r#""resume","pause":"{}""#, due + 1),
     );
