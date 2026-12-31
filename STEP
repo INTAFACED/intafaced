@@ -1,4 +1,8 @@
-await page.goto(new URL('/notifications', page.url()).href);
-await page.waitForTimeout(3500);
-const all = await page.evaluate(() => document.body.innerText);
-return { url: page.url(), text: all.slice(-1800), fields: await page.evaluate(() => [...document.querySelectorAll('main input,main select,main button,[role=dialog] button,[role=dialog] input')].map((b) => b.tagName[0] + ':' + (b.getAttribute('aria-label') || b.innerText || b.placeholder || '').replace(/\n/g, ' ').slice(0, 60))).then((x) => x.slice(0, 60)) };
+const n = kit.phone().length;
+const said = await t.ask('alert me when ETH hits 3050').catch((e) => String(e).slice(0, 700));
+await page.keyboard.press('Enter');
+await page.waitForTimeout(3000);
+const after = (await page.evaluate(() => document.body.innerText)).slice(-900);
+await kit.price('ETH', 3060);
+for (let i = 0; i < 50 && kit.phone().length === n; i++) await page.waitForTimeout(500);
+return { said: String(typeof said === 'string' ? said : JSON.stringify(said)).slice(0, 1200), after, phone: kit.phone().slice(n) };
