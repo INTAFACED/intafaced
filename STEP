@@ -1,2 +1,1 @@
-const seen=new Set();page.on('response',async r=>{const u=r.url();if(!/trpc|api/.test(u))return;const b=await r.text().catch(()=>'');if(/frozen|lockdown/i.test(b))seen.add(u.replace(/\?.*/,'').slice(-120)+' :: '+(b.match(/.{60}frozen.{80}/i)?.[0]??''));});
-await page.goto('/money');await page.waitForTimeout(9000);print([...seen].join('\n').slice(0,1800));print('kit',Object.keys(kit).join(' '),'| t',Object.keys(t).join(' '));
+page.on('response',async r=>{if(/selfFreezeStatus/.test(r.url()))print((await r.text()).slice(0,300));});await page.goto('/money');await page.waitForTimeout(7000);
