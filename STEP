@@ -1,4 +1,11 @@
-const q = await globalThis.buyer.context().newPage(); globalThis.buyer = q;
-await q.goto(globalThis.payUrl); await q.waitForTimeout(12000);
-print((await q.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').slice(0,1400));
-print(JSON.stringify(await q.locator('button:visible, a:visible, input:visible').evaluateAll(e=>e.map(b=>(b.getAttribute('aria-label')||b.textContent||b.type).replace(/0x[0-9a-fA-F]{6,}/g,'0x…')))));
+let w = null;
+page.on('response', async r => { if (/payYourself\.summary/.test(r.url())) { try { const x = await r.json(); w = (Array.isArray(x)? x[0]: x).result.data.realised.owner || w; } catch {} } });
+await page.reload(); await t.draws(40); await t.go('/money'); await t.draws(100); await page.waitForTimeout(3000);
+print('wallet before:', (await page.getByRole('button',{name:/^Dollars \$/}).allInnerTexts()).join(' | ').replace(/\n/g,' '), 'have address:', !!w);
+const q = globalThis.buyer;
+if (w) {
+  await q.locator('input:visible').last().fill(w);
+  await q.getByRole('button',{name:'Send me $1.50'}).dispatchEvent('click'); await q.waitForTimeout(20000);
+  print((await q.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').slice(150,900));
+  print(JSON.stringify(await q.locator('button:visible').allInnerTexts()));
+}
