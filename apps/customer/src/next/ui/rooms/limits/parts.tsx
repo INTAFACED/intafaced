@@ -1,4 +1,4 @@
-/** What can leave them, the same on both sizes: the day's limit, everything that can still go, and one press that lets nothing new leave. */
+/** What can leave them, the same on both sizes: the day's limit, everything that can still go, and one press that stops new payments. */
 import { useState, type JSX, type ReactNode } from 'react';
 import { cmp, isDec, sign, toPixel } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
@@ -55,6 +55,10 @@ export function Daily({ engine, head }: LimitsNow): JSX.Element {
       ) : (
         <Reading why={now.is === 'unknown' ? now.why : null} />
       )}
+      <p className="rk-note">
+        It counts what you pay from your wallet to people, by link and for purchases. What you send to an address in Money isn’t counted or
+        stopped here.
+      </p>
     </>
   );
 }
@@ -73,9 +77,7 @@ function Used({ ward }: { ward: Ward }): JSX.Element {
   return (
     <div className="lm-now">
       <Sum>{canUse(left)}</Sum>
-      <p className="lm-of">
-        {ward.offSince === null ? 'can still leave your wallet now' : 'could leave your wallet, but you stopped new payments'}
-      </p>
+      <p className="lm-of">{ward.offSince === null ? 'can still be paid now' : 'could be paid, but you stopped new payments'}</p>
       <div className="lm-bar" aria-hidden>
         <i style={{ scale: `${part} 1` }} />
       </div>
@@ -215,12 +217,13 @@ export function Off({ engine, head }: LimitsNow): JSX.Element | null {
   const { offSince } = ward.value;
   return (
     <>
-      {head(offSince === null ? 'Stop new payments' : 'Your wallet pays nobody')}
+      {head(offSince === null ? 'Stop new payments' : 'New payments are stopped')}
       <p className="rk-note">
         {offSince === null
-          ? 'Nobody can send money from your wallet in this app, not even you, until you turn it back on. What you signed before still goes.'
-          : `Since ${said(offSince, Date.now())}. No new payment leaves your wallet in this app. What you signed before still goes.`}
+          ? 'No payment to a person, by link or for a purchase leaves your wallet in this app, and nothing goes into savings, until you turn it back on. What you signed before still goes.'
+          : `Since ${said(offSince, Date.now())}. No payment to a person, by link or for a purchase leaves your wallet in this app, and nothing goes into savings. What you signed before still goes.`}
       </p>
+      <p className="rk-note">Sending to an address in Money and trading aren’t stopped by this.</p>
       <button
         type="button"
         className={offSince === null ? 'press quiet' : 'press'}
@@ -237,4 +240,4 @@ export function Off({ engine, head }: LimitsNow): JSX.Element | null {
     </>
   );
 }
-export const TELLS = 'Say how much may leave your wallet in a day. See everything that can still go, and stop anything new with one press.';
+export const TELLS = 'Say how much you pay from your wallet in a day at most. See what can still go, and stop new payments with one press.';
