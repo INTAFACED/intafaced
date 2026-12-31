@@ -368,7 +368,7 @@ export function BillAccount({
         Have an invoice? Paste its text
         <textarea
           rows={1}
-          placeholder="Name, account, amount and day are filled in from it"
+          placeholder="The rest is filled in from it"
           value={source}
           maxLength={131072}
           spellCheck={false}
@@ -389,8 +389,8 @@ export function BillAccount({
         [
           ['name', 'Recipient name', 'As on the invoice'],
           ['account', 'Account or IBAN'],
-          ['bank', 'Bank code', 'If the invoice has one'],
-          ['amount', 'Amount with currency', 'USD 1,200.00'],
+          ['bank', 'Bank code', 'If there is one'],
+          ['amount', 'Amount with currency', 'USD, then the sum'],
           ['due', 'Due date'],
           ['reference', 'Invoice reference'],
         ] as const

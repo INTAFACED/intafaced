@@ -247,6 +247,7 @@
 /* A form reads from the left. Only the code and the receipt stand in the middle. */
 .rm .till:has(> .till-form) {
   text-align: left;
+  text-wrap: pretty;
   & h2 {
     justify-content: flex-start;
   }

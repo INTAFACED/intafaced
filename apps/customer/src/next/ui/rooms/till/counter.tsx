@@ -89,7 +89,7 @@ function Start({ sales, to, typing }: StartProps): JSX.Element {
             <input
               aria-label="Amount in dollars"
               inputMode="decimal"
-              placeholder="4.50"
+              placeholder="0"
               autoFocus={matchMedia('(pointer: fine)').matches}
               disabled={!!busy}
               value={typed}
