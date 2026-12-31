@@ -1300,6 +1300,11 @@ function Receipt({
               {status.uncovered} {base(pos.market)} uncovered
             </p>
           )}
+          {pos && d.do === 'open' && d.targets && severalOf(pos, 'target') === d.targets.length && (
+            <Pair name="Targets">
+              <span className="pos">{d.targets.length} · Active</span>
+            </Pair>
+          )}
           {pos && d.do !== 'flip' && (
             <Pair name="Open position">
               {units(pos.size)} {base(pos.market)} {pos.side}
