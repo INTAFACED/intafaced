@@ -1,0 +1,9 @@
+let auth=null; page.on('request', r=>{const h=r.headers()['authorization']; if(h&&/\/api\//.test(r.url())) auth=h;});
+print(await t.long('ETH', 500, { stop: false }));
+print(await t.long('BTC', 300, { limit: 59000, stop: 57000 }));
+for(let i=0;i<20&&!auth;i++) await page.waitForTimeout(500);
+const call=(m,path,body)=>page.evaluate(async([m,path,body,auth])=>{const r=await fetch(path,{method:m,credentials:'include',headers:{...(auth?{authorization:auth}:{}),...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,body:(await r.text()).slice(0,900)}},[m,path,body,auth]);
+const eth=(await kit.venueBook(user)).positions.find(p=>p.symbol==='ETH-PERP');
+print('stop', await call('POST','/api/v1/venue/protections',{owner:user,symbol:'ETH-PERP',kind:'stop_market',side:'sell',quantity:eth.size,triggerPrice:'2900',triggerSource:'index',clientOrderId:'watched-by-us-1'}));
+print('exchange', kit.bookLine(await kit.venueBook(user)));
+await t.snap('trade-before');
