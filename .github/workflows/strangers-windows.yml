@@ -23,13 +23,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: strangers-windows-${{ github.ref_name }}-${{ github.ref_name == 'strangers-windows/brave-phase-31' && github.sha || 'latest' }}
+  group: strangers-windows-${{ github.ref_name }}-${{ github.ref_name == 'strangers-windows/brave-noon-31' && github.sha || 'latest' }}
   cancel-in-progress: true
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
   # One unmodified production TEST build, separate diagnostic only.
-  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-phase-31' && '7b144f60ab49376afcfe68776d92da873f3feab7' || github.sha }}
+  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-noon-31' && '22d73194ab205ef70c29fedd88499b02436e98a1' || github.sha }}
 
 jobs:
   build-practice-js:
@@ -47,7 +47,7 @@ jobs:
         run: |
           if ! [[ "$WANTED" =~ ^([1-9]|1[0-2])$ ]]; then echo "::error::shards must be 1 to 12"; exit 1; fi
           lanes=$(seq -s, 1 "$WANTED")
-          if [[ "$GITHUB_REF_NAME" == strangers-windows/brave-phase-31 ]]; then
+          if [[ "$GITHUB_REF_NAME" == strangers-windows/brave-noon-31 ]]; then
             test "$VISIBILITY" = true
             lanes='"visibility"'
           fi
