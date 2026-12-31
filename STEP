@@ -1,7 +1,7 @@
+await page.getByRole('button',{name:'Close'}).first().click(); await page.waitForTimeout(800);
 await every(); await page.getByRole('button',{name:/^What can leave/}).last().click(); await page.waitForTimeout(5000); await t.snap('c-after40');
 const lim = await words('What can leave', 520);
-await t.go('/activity'); await page.waitForTimeout(5000); await t.snap('c-activity');
-const act = await words('Desk', 900);
-await page.getByRole('button',{name:/40\.00/}).first().click(); await page.waitForTimeout(5000); await t.snap('c-activity-line');
-const all = await page.locator('body').innerText();
-return {lim, act, has:/What it was for|Not known right now|\nFor\n/.test(all), line: all.slice(-900).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-f]+)?/g,'0x…')};
+await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(6000); await t.snap('c-activity');
+const act = await words('Desk', 1200);
+const bs=(await page.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ').replace(/0x\S+/g,'0x…')).filter(s=>/40|900/.test(s));
+return {lim, act, bs};
