@@ -29,6 +29,7 @@ export const UPSTREAMS: readonly Upstream[] = [
   { prefix: '/api/lab', module: 'lab', envVar: 'LAB_URL', devUrl: null, room: true },
   { prefix: '/api/follow', module: 'follow', envVar: 'FOLLOW_URL', devUrl: null, room: true },
   { prefix: '/api/people-pay', module: 'personal-pay', envVar: 'PERSONAL_PAY_URL', devUrl: null, room: true },
+  { prefix: '/api/get-paid', module: 'get-paid', envVar: 'GET_PAID_URL', devUrl: null, room: true },
   { prefix: '/api/onchain', module: 'onchain-desk', envVar: 'ONCHAIN_DESK_URL', devUrl: null, room: true },
 ] as const;
 

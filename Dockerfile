@@ -104,6 +104,8 @@ COPY packages/payout-desk-contract/package.json packages/payout-desk-contract/
 COPY packages/onchain-desk-contract/package.json packages/onchain-desk-contract/
 COPY packages/onchain-desk-solidity/package.json packages/onchain-desk-solidity/
 COPY packages/personal-pay-contract/package.json packages/personal-pay-contract/
+COPY packages/get-paid-contract/package.json packages/get-paid-contract/
+COPY services/svc-get-paid/package.json services/svc-get-paid/
 COPY packages/personal-pay-vault/package.json packages/personal-pay-vault/
 COPY services/svc-personal-pay/package.json services/svc-personal-pay/
 COPY services/svc-onchain-desk/package.json services/svc-onchain-desk/

@@ -15,6 +15,7 @@ import {
   type PrivateKeyAccount,
   type PublicClient,
 } from 'viem';
+import { hexOf } from '@intafaced/feature-kit';
 import type { ToSign } from '@intafaced/get-paid-contract';
 import type { Settings } from './env.js';
 import { DECIMALS } from './money.js';
@@ -260,7 +261,7 @@ export async function signedBy(who: Address, data: TypedData, signature: Hex): P
   try {
     return await verifyTypedData({
       address: who,
-      domain: data.domain,
+      domain: { ...data.domain, verifyingContract: hexOf(data.domain.verifyingContract) },
       types,
       primaryType: data.primaryType,
       message: data.message,

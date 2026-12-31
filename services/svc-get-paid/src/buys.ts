@@ -7,12 +7,12 @@ import { transact, type Db } from './db.js';
 import { hashOf, idFrom, newCode, nonceOf, ownId } from './ids.js';
 import { judge } from './judge.js';
 import { sumOf } from './money.js';
-import { HOUR, LASTS, monthsFrom } from './months.js';
+import { HOUR, monthsFrom } from './months.js';
 import { signedBy } from './network.js';
 import { madeBefore } from './offers.js';
 import { walletOf, type Buyer, type Who } from './people.js';
 import { oneAtATime, seenNow, withMoney } from './purse.js';
-import { caseOf, isIn, termsOf, wholes, type MemberRow, type OfferRow, type PaymentRow, type Whole } from './rows.js';
+import { caseOf, isNearEnd, termsOf, toSignOf, wholes, type MemberRow, type OfferRow, type PaymentRow, type Whole } from './rows.js';
 import { purchaseOf, shutOf } from './views.js';
 
 const notFound = () => new Refusal('get_paid.not_found', 'There is nothing here.');
@@ -150,24 +150,9 @@ export async function shutNow(app: App, db: Db, offer: OfferRow) {
   return shutOf(app, offer, { group: group ?? null, paid: taken !== undefined });
 }
 
-/** Signed for more than it costs now, and never sent. */
-const isDearer = (p: PaymentRow, offer: OfferRow): boolean =>
-  p.signature !== null && p.sent_at === null && p.stop_asked_at === null && p.dead_at === null && p.outcome === null && p.seen === null && BigInt(p.units) > BigInt(offer.units);
-const isUnsigned = (p: PaymentRow): boolean => p.signature === null && p.stop_asked_at === null && p.dead_at === null && p.outcome === null && p.seen === null;
-/** The last signed month is the next one, or has come. */
-export const isNearEnd = ({ offer, payments, member }: Whole, now: bigint): boolean =>
-  offer.kind === 'member' &&
-  offer.state !== 'ended' &&
-  member.stop_asked_at === null &&
-  payments.some(isIn) &&
-  payments.filter((p) => p.outcome === null && p.seen === null && p.stop_asked_at === null && p.dead_at === null && p.valid_after >= now).length <= 1;
-
-/** What there is to sign, each at what it costs now. Under the same number as before, so of a lower and a higher price only one can ever be taken. */
-const open = ({ payments, offer }: Whole): PaymentRow[] =>
-  payments.filter((p) => isUnsigned(p) || isDearer(p, offer)).map((p) => ({ ...p, units: offer.units }));
 export async function words(app: App, buyer: Buyer, id: string): Promise<{ purchase: Purchase; toSign: ToSign[] }> {
   let now = await whole(app, buyer, id);
-  if (open(now).length === 0 && app.head !== null && isNearEnd(now, seenNow(app).time)) {
+  if (toSignOf(now).length === 0 && app.head !== null && isNearEnd(now, seenNow(app).time)) {
     const { member, offer, payments } = now;
     const last = payments.at(-1);
     if (last?.covers_until != null && member.wallet !== null) {
@@ -180,7 +165,7 @@ export async function words(app: App, buyer: Buyer, id: string): Promise<{ purch
       now = await whole(app, buyer, id);
     }
   }
-  const rows = member(now) ? open(now) : [];
+  const rows = member(now) ? toSignOf(now) : [];
   // Somebody who has stopped, or been put out, gets nothing more to sign for this one.
   return { purchase: await purchaseOf(app, now), toSign: rows.map((p) => ({ id: p.id, typedData: app.network.payData(termsOf(p)) })) };
 }
@@ -207,7 +192,7 @@ export async function fitting(
 /** Written down first and sent afterwards, so an answer that got lost changes nothing. */
 export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Purchase> {
   const before = await whole(app, buyer, id);
-  const rows = open(before);
+  const rows = toSignOf(before);
   // Signed already: the same press again.
   if (rows.length === 0) return purchaseOf(app, before);
   const { time } = seenNow(app);
@@ -224,7 +209,7 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
     if (!member(now)) throw over('This one is over. Nothing was signed away.');
     // The price changed while they were signing: what they read isn't what it costs now, so they read it again.
     if (now.offer.units !== before.offer.units) throw over('The price has just changed. Look at it again.');
-    const left = open(now).filter((p) => good.has(p.id));
+    const left = toSignOf(now).filter((p) => good.has(p.id));
     if (left.length === 0) return;
     const isNew = !now.payments.some((p) => p.signature !== null || p.seen !== null);
     if (isNew) {
@@ -235,7 +220,7 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
     await enough(sumOf(left.filter((p) => p.valid_after < time && now.payments.some((q) => q.id === p.id && q.signature === null)).map((p) => BigInt(p.units))));
     for (const p of left) {
       const [done] = await tx`
-        UPDATE payments SET was_units = CASE WHEN units <> ${p.units} THEN was_units || units ELSE was_units END, units = ${p.units},
+        UPDATE payments SET was_units = CASE WHEN signature IS NOT NULL AND units <> ${p.units} THEN was_units || units ELSE was_units END, units = ${p.units},
           signature = ${good.get(p.id) ?? null}, signed_at = now()
         WHERE id = ${p.id} AND outcome IS NULL AND seen IS NULL AND sent_at IS NULL AND stop_asked_at IS NULL AND dead_at IS NULL RETURNING id`;
       if (!done) throw over('It changed at this very moment. Look at it again.');
@@ -275,4 +260,3 @@ export async function stay(app: App, buyer: Buyer, id: string): Promise<Purchase
   await app.sql`UPDATE members SET seat = 'out', seat_at = NULL WHERE id = ${m.id} AND seat = 'left'`;
   return answer(app, buyer, id);
 }
-export const graceOf = (offer: OfferRow) => LASTS[offer.every ?? 'month'];

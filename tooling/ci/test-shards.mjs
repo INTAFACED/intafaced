@@ -39,6 +39,7 @@ export const NO_SERVICES = new Set([
   '@intafaced/onchain-desk-solidity',
   '@intafaced/partner-desk-contract',
   '@intafaced/payout-desk-contract',
+  '@intafaced/get-paid-contract',
   '@intafaced/personal-pay-contract',
   '@intafaced/personal-pay-vault',
   '@intafaced/pretend-chain',
@@ -47,8 +48,9 @@ export const NO_SERVICES = new Set([
   '@intafaced/service-kit',
   '@intafaced/svc-edge',
   '@intafaced/strategy-lab-contract',
-  // These start a Postgres of their own (packages/feature-test-kit), and svc-personal-pay and svc-onchain-desk an Anvil as well.
+  // These start a Postgres of their own (packages/feature-test-kit), and svc-get-paid, svc-personal-pay and svc-onchain-desk an Anvil as well.
   '@intafaced/svc-follow',
+  '@intafaced/svc-get-paid',
   '@intafaced/svc-onchain-desk',
   '@intafaced/svc-partner-desk',
   '@intafaced/svc-payout-desk',

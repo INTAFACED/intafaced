@@ -1,0 +1,78 @@
+import { Refusal } from '@intafaced/feature-kit';
+import { practiceChatSchema, type PracticeChat } from '@intafaced/get-paid-contract';
+import type { Address, PrivateKeyAccount } from 'viem';
+import { toAmount, toUnits } from './money.js';
+import type { Network } from './network.js';
+import { inTurn } from './turns.js';
+
+const DOLLARS = toUnits('500');
+const MOST_AN_HOUR = 600;
+const MOST_PEOPLE = 5;
+/** So often one offer can be tried with made-up people in an hour. */
+const MOST_TIMES = 12;
+const HOUR_MS = 3_600_000;
+
+interface Asked {
+  readonly door: string;
+  readonly account: string;
+  readonly do: string;
+}
+/**
+ * Only on a network of ours, where nothing is worth anything: dollars for a wallet that a page made, made-up people who buy, and the chat that the town
+ * plays. The town is a program of its own and knows nothing that a stranger wouldn't: its people open the same links and sign with keys of their own.
+ */
+export class Practice {
+  /** The link of the made-up leader, for whoever wants to see how it is to buy. */
+  example: string | null = null;
+  private given: number[] = [];
+  /** One after the other: two at once would take the same number of the giver's account. */
+  private readonly turn = inTurn();
+  private readonly tried = new Map<string, number[]>();
+  constructor(
+    private readonly network: Network,
+    private readonly giver: PrivateKeyAccount,
+    private readonly town: string | null,
+  ) {}
+
+  async dollars(wallet: Address, amount?: string): Promise<{ has: string }> {
+    const upTo = amount === undefined ? DOLLARS : toUnits(amount);
+    const has = await this.network.balance(wallet).catch(() => {
+      throw new Refusal('get_paid.network_unseen', 'We can’t see the network right now. Try again in a moment.');
+    });
+    if (has >= upTo) return { has: toAmount(has) };
+    this.given = this.given.filter((at) => Date.now() - at < HOUR_MS);
+    if (this.given.length >= MOST_AN_HOUR) throw new Refusal('get_paid.too_many', 'A lot of people are trying this right now. Come back in an hour.');
+    this.given.push(Date.now());
+    await this.turn('giver', () => this.network.mint(this.giver, wallet, upTo - has));
+    return { has: toAmount(upTo) };
+  }
+
+  private async ask(path: string, body: object): Promise<{ status: number; json: unknown }> {
+    const unset = () => new Refusal('get_paid.chat_unseen', 'The chat doesn’t answer right now. Try again in a moment.');
+    if (this.town === null) throw unset();
+    const answer = await fetch(`${this.town.replace(/\/$/, '')}${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(8_000),
+    }).catch(() => {
+      throw unset();
+    });
+    return { status: answer.status, json: await answer.json().catch(() => null) };
+  }
+  async people(offer: { readonly id: string; readonly code: string }): Promise<{ coming: number }> {
+    const before = (this.tried.get(offer.id) ?? []).filter((at) => Date.now() - at < HOUR_MS);
+    if (before.length >= MOST_TIMES) throw new Refusal('get_paid.too_many', 'Enough people for now. Come back in an hour.');
+    if (this.tried.size > 5_000) this.tried.clear();
+    this.tried.set(offer.id, [...before, Date.now()]);
+    const { status } = await this.ask('/town/people', { code: offer.code, count: MOST_PEOPLE });
+    if (status !== 200) throw new Refusal('get_paid.chat_unseen', 'Nobody is home right now. Try again in a moment.');
+    return { coming: MOST_PEOPLE };
+  }
+  async chat(asked: Asked): Promise<PracticeChat> {
+    const { status, json } = await this.ask('/town/chat', asked);
+    if (status === 404) throw new Refusal('get_paid.not_found', 'This door leads nowhere. Open it again from your page.');
+    if (status !== 200) throw new Refusal('get_paid.chat_unseen', 'The chat doesn’t answer right now. Try again in a moment.');
+    return practiceChatSchema.parse(json);
+  }
+}

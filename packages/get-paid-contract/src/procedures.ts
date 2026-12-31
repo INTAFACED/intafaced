@@ -319,7 +319,8 @@ export const PRACTICE_DOLLARS = defineProcedure({
   path: '/v1/open/practice/dollars',
   access: open,
   refusals: { ...INPUT, ...PRACTICE, ...NETWORK, 'get_paid.too_many': 'TOO_MANY_REQUESTS' },
-  input: z.object({ wallet: addressSchema }).strict(),
+  /** `amount`: up to so much. Without it: enough to look around. */
+  input: z.object({ wallet: addressSchema, amount: amountSchema.optional() }).strict(),
   output: z.object({ has: amountSchema }),
   samples: [
     { verdict: 'accept', input: { wallet: WALLET } },
@@ -362,7 +363,7 @@ export const PRACTICE_CHAT = defineProcedure({
       door: z.string().max(300),
       /** Which practice account. The browser makes it, so two people are never the same one. */
       account: buyerAccount(),
-      do: z.enum(['look', 'open', 'join', 'leave', 'remove_doorman', 'let_doorman_back', 'slow', 'wait', 'lost', 'well']),
+      do: z.enum(['look', 'open', 'open_channel', 'join', 'leave', 'remove_doorman', 'let_doorman_back', 'slow', 'wait', 'lost', 'well']),
     })
     .strict(),
   output: practiceChatSchema,

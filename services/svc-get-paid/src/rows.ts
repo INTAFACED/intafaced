@@ -57,6 +57,7 @@ export interface MemberRow {
   readonly account: string | null;
   readonly seat: SeatIs;
   readonly seat_at: bigint | null;
+  readonly door_looked_at: Date | null;
   readonly stop_asked_at: Date | null;
   readonly request_hash: string;
   readonly created_at: Date;
@@ -97,6 +98,15 @@ export interface PaymentRow {
   readonly created_at: Date;
 }
 
+export function groupBy<T>(all: readonly T[], key: (one: T) => string): Map<string, T[]> {
+  const by = new Map<string, T[]>();
+  for (const one of all) {
+    const same = by.get(key(one));
+    if (same) same.push(one);
+    else by.set(key(one), [one]);
+  }
+  return by;
+}
 export const termsOf = (p: PaymentRow): Terms => ({
   from: p.from_wallet,
   to: p.to_wallet,
@@ -157,6 +167,22 @@ export function caseOf({ member, offer, group, payments, backs }: Whole, now: bi
     now,
   };
 }
+/** Nothing has become of it yet, and nobody has stopped it. */
+const isIdle = (p: PaymentRow): boolean => p.stop_asked_at === null && p.dead_at === null && p.outcome === null && p.seen === null;
+/** Signed for more than it costs now, and never sent. */
+const isDearer = (p: PaymentRow, offer: OfferRow): boolean =>
+  isIdle(p) && p.signature !== null && p.sent_at === null && BigInt(p.units) > BigInt(offer.units);
+/** The last signed month is the next one, or has come. */
+export const isNearEnd = ({ offer, payments, member }: Whole, now: bigint): boolean =>
+  offer.kind === 'member' &&
+  offer.state !== 'ended' &&
+  member.stop_asked_at === null &&
+  payments.some(isIn) &&
+  payments.filter((p) => isIdle(p) && p.signature !== null && p.valid_after >= now).length <= 1;
+/** What there is to sign, each at what it costs now. Under the same number as before, so of a lower and a higher price only one can ever be taken. */
+export const toSignOf = ({ payments, offer }: Whole): PaymentRow[] =>
+  payments.filter((p) => (isIdle(p) && p.signature === null) || isDearer(p, offer)).map((p) => ({ ...p, units: offer.units }));
+
 export const verdictOn = (app: App, whole: Whole): Verdict => judge(caseOf(whole, nowOf(app)));
 
 /** Reads purchases whole, in four questions however many there are. */
@@ -170,16 +196,16 @@ export async function wholes(db: Db, where: ReturnType<Db>, most = 500): Promise
   ]);
   const ids = [...new Set(offers.flatMap((o) => o.group_id ?? []))];
   const groups = ids.length === 0 ? [] : await db<GroupRow[]>`SELECT * FROM groups WHERE id IN ${db(ids)}`;
-  const [offerBy, groupBy] = [new Map(offers.map((o) => [o.id, o])), new Map(groups.map((g) => [g.id, g]))];
-  const by = Map.groupBy(all, (p) => p.member_id);
+  const [offerOf, groupOf] = [new Map(offers.map((o) => [o.id, o])), new Map(groups.map((g) => [g.id, g]))];
+  const by = groupBy(all, (p) => p.member_id);
   return members.map((member) => {
-    const offer = offerBy.get(member.offer_id);
+    const offer = offerOf.get(member.offer_id);
     if (!offer) throw new Error('a purchase without its offer');
     const mine = by.get(member.id) ?? [];
     return {
       member,
       offer,
-      group: offer.group_id === null ? null : (groupBy.get(offer.group_id) ?? null),
+      group: offer.group_id === null ? null : (groupOf.get(offer.group_id) ?? null),
       payments: mine.filter((p) => p.kind === 'pay'),
       backs: mine.filter((p) => p.kind === 'back'),
     };

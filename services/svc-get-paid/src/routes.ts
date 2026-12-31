@@ -1,0 +1,102 @@
+import { lowerHex, Refusal, writtenCalls, type Serve } from '@intafaced/feature-kit';
+import * as call from '@intafaced/get-paid-contract';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { App } from './app.js';
+import * as backs from './backs.js';
+import * as buys from './buys.js';
+import * as offers from './offers.js';
+import { buyerOf, strangerOf, type Buyer } from './people.js';
+import type { Practice } from './practice.js';
+import type { GroupRow, OfferRow } from './rows.js';
+import { inTurn } from './turns.js';
+import { morningOf, pageOf, purchaseOf } from './views.js';
+
+const DAY_MS = 86_400_000;
+const LONGEST_MS = 366 * DAY_MS;
+
+/**
+ * What isn't somebody's own is not found, whatever it is. A refusal is only for what is certain: whoever reads that nothing was sent pays again. What
+ * broke in the middle is `get_paid.internal`, and then the purchase itself says what became of it.
+ */
+export function registerRoutes(server: FastifyInstance, app: App): void {
+  const { who } = app;
+  const written = writtenCalls(server, 'get_paid');
+  const turn = inTurn();
+  /** Whoever asks, for one thing at a time. Somebody without an account is their key, and one without a key waits for nobody. */
+  const caller = (req: FastifyRequest, open: boolean): string | null => {
+    if (!open) return who(req.headers).id;
+    const key = req.headers[call.BUYER_KEY_HEADER];
+    return typeof key === 'string' ? key : null;
+  };
+  const serve: Serve = (record, handle, bodyLimit) =>
+    written(
+      record,
+      (one, reply) => {
+        if (record.transport !== 'http' || record.method === 'GET') return handle(one, reply);
+        const whose = caller(one.req, record.path.startsWith('/v1/open/'));
+        return whose === null ? handle(one, reply) : turn(`${whose} ${one.params.id ?? one.params.code ?? 'new'}`, () => handle(one, reply));
+      },
+      bodyLimit,
+    );
+  const idOf = (params: Record<string, string>): string => params.id ?? '';
+  const codeOf = (params: Record<string, string>): string => params.code ?? '';
+  const practice = (): Practice => {
+    if (app.practice === null) throw new Refusal('get_paid.practice_only', 'This is only for trying things out.');
+    return app.practice;
+  };
+
+  serve(call.MORNING_READ, async ({ req, query }) => {
+    const me = who(req.headers);
+    // So that whoever opens this once has a name and a first day here, which their buyers are shown.
+    await app.people.me(me);
+    const asked = Date.parse(query.since ?? '');
+    const now = Date.now();
+    return morningOf(app, me.id, new Date(Number.isFinite(asked) ? Math.min(now, Math.max(now - LONGEST_MS, asked)) : now - DAY_MS));
+  });
+  serve(call.OFFERS_CREATE, ({ req, input }) => offers.createOffer(app, who(req.headers), input));
+  serve(call.OFFER_CHANGE, ({ req, params, input }) => offers.changeOffer(app, who(req.headers), idOf(params), input));
+  serve(call.MEMBERS_READ, ({ req, params }) => offers.membersOf(app, who(req.headers), idOf(params)));
+  serve(call.MEMBERS_BRING, ({ req, params, input }) => offers.bring(app, who(req.headers), { id: idOf(params), people: input.people }));
+  serve(call.BACKS_CREATE, ({ req, params, input }) => backs.createBack(app, who(req.headers), { payment: idOf(params), ...input }));
+  serve(call.BACK_SIGN, ({ req, params, input }) => backs.signBack(app, who(req.headers), { id: idOf(params), ...input }));
+  serve(call.GROUPS_CREATE, ({ req, input }) => offers.createGroup(app, who(req.headers), input));
+  serve(call.GROUP_READ, ({ req, params }) => offers.readGroup(app, who(req.headers), idOf(params)));
+
+  serve(call.PAGE_READ, async ({ params }) => {
+    const [offer] = await app.sql<OfferRow[]>`SELECT * FROM offers WHERE code = ${codeOf(params)}`;
+    if (!offer) throw offers.notFound();
+    const [group] = offer.group_id === null ? [] : await app.sql<GroupRow[]>`SELECT * FROM groups WHERE id = ${offer.group_id}`;
+    return pageOf(app, offer, { group: group ?? null, shut: await buys.shutNow(app, app.sql, offer) });
+  });
+
+  serve(call.BUYS_CREATE, ({ req, params, input }) => {
+    const me = who(req.headers);
+    return buys.buySignedIn(app, me, buyerOf(me), { ...input, code: codeOf(params) });
+  });
+  serve(call.OPEN_BUYS_CREATE, ({ req, params, input }) =>
+    buys.buy(app, strangerOf(req.headers), { ...input, wallet: lowerHex(input.wallet), name: input.name ?? 'Somebody', code: codeOf(params) }),
+  );
+  const mine = (req: FastifyRequest): Buyer => buyerOf(who(req.headers));
+  const theirs = (req: FastifyRequest): Buyer => strangerOf(req.headers);
+  const read = async (buyer: Buyer, id: string) => purchaseOf(app, await buys.whole(app, buyer, id));
+  serve(call.BUY_READ, ({ req, params }) => read(mine(req), idOf(params)));
+  serve(call.OPEN_BUY_READ, ({ req, params }) => read(theirs(req), idOf(params)));
+  serve(call.BUY_SIGN, ({ req, params, input }) => buys.sign(app, mine(req), { id: idOf(params), ...input }));
+  serve(call.OPEN_BUY_SIGN, ({ req, params, input }) => buys.sign(app, theirs(req), { id: idOf(params), ...input }));
+  serve(call.BUY_WORDS, ({ req, params }) => buys.words(app, mine(req), idOf(params)));
+  serve(call.OPEN_BUY_WORDS, ({ req, params }) => buys.words(app, theirs(req), idOf(params)));
+  serve(call.BUY_STOP, ({ req, params }) => buys.stop(app, mine(req), idOf(params)));
+  serve(call.OPEN_BUY_STOP, ({ req, params }) => buys.stop(app, theirs(req), idOf(params)));
+  serve(call.BUY_STOP_SIGN, ({ req, params, input }) => buys.stopSigned(app, mine(req), { id: idOf(params), ...input }));
+  serve(call.OPEN_BUY_STOP_SIGN, ({ req, params, input }) => buys.stopSigned(app, theirs(req), { id: idOf(params), ...input }));
+  serve(call.BUY_STAY, ({ req, params }) => buys.stay(app, mine(req), idOf(params)));
+  serve(call.OPEN_BUY_STAY, ({ req, params }) => buys.stay(app, theirs(req), idOf(params)));
+
+  serve(call.PRACTICE_DOLLARS, ({ input }) => practice().dollars(lowerHex(input.wallet), input.amount));
+  serve(call.PRACTICE_PEOPLE, async ({ req, params }) => {
+    const town = practice();
+    const offer = await offers.myOffer(app, who(req.headers), idOf(params));
+    return town.people(offer);
+  });
+  serve(call.PRACTICE_CHAT, ({ input }) => practice().chat(input));
+}

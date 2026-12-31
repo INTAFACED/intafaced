@@ -15,10 +15,14 @@ export function seenNow(app: App): Head {
 /** One thing at a time for one of these, so that two calls at once can't both pass a limit. */
 export const oneAtATime = (tx: Db, what: string) => tx`SELECT pg_advisory_xact_lock(hashtextextended(${`get-paid:${what}`}, 0))`;
 
-/** Signed away from this wallet, due, and not gone. A payment for a later month counts from its first day. `after`: also what left it after this block. */
+/**
+ * Signed away from this wallet, due, and not gone, each at the most that was ever signed under its number: an earlier signature is still good at the token.
+ * A payment for a later month counts from its first day. `after`: also what left it after this
+ * block.
+ */
 async function heldBy(db: Db, wallet: Address, { before, after }: { before: bigint; after: bigint }): Promise<bigint> {
   const [row] = await db<{ units: string }[]>`
-    SELECT coalesce(sum(units), 0)::text AS units FROM payments WHERE from_wallet = ${wallet} AND signature IS NOT NULL AND dead_at IS NULL
+    SELECT coalesce(sum(greatest(units, (SELECT max(was) FROM unnest(was_units) was))), 0)::text AS units FROM payments WHERE from_wallet = ${wallet} AND signature IS NOT NULL AND dead_at IS NULL
       AND valid_after < ${before} AND ((outcome IS NULL AND seen IS NULL) OR (seen = 'paid' AND seen_block > ${after}))`;
   return BigInt(row?.units ?? '0');
 }

@@ -76,6 +76,8 @@ CREATE TABLE get_paid.members (
   account text,
   seat text NOT NULL DEFAULT 'none' CHECK (seat IN ('none', 'asked', 'in', 'out', 'left', 'refused')),
   seat_at bigint,
+  -- When the doorman last looked at where they are.
+  door_looked_at timestamptz,
   stop_asked_at timestamptz,
   request_hash text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),

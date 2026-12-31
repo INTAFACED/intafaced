@@ -46,6 +46,8 @@ export const groupSchema = z.object({
   state: z.enum(['waits', 'ready', 'trouble']),
   says: z.string().nullable(),
   door: z.string().nullable(),
+  /** A Telegram channel can't be told who its leader is. There they open the doorman here first and let it in themselves afterwards. */
+  channelDoor: z.string().nullable(),
   createdAt: instantSchema,
 });
 export type Group = z.infer<typeof groupSchema>;
@@ -265,6 +267,8 @@ export const morningSchema = z.object({
   /** Everything this person buys themselves. */
   buys: z.array(purchaseSchema),
   practice: z.boolean(),
+  /** In practice: the code of a made-up leader's page, to see how it is to buy. */
+  example: codeSchema.nullable(),
   coin: z.string(),
 });
 export type Morning = z.infer<typeof morningSchema>;
