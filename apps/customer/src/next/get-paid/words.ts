@@ -1,6 +1,6 @@
 /** The words of what is sold by a link, the same for whoever sells it and whoever buys it. */
 import type { Every, Payment, Purchase, Seat } from '@intafaced/get-paid-contract';
-import { localeDate, localeTime } from '@intafaced/i18n/display';
+import { clockTime, dayDate } from '../../shared/time';
 
 /** "$50", "$1,250.50". Never rounded: what stands below a cent is written out. */
 export function sum(amount: string): string {
@@ -18,23 +18,12 @@ export const counted: Record<Every, (n: number) => string> = {
   minute: (n) => units(n, 'minute'),
 };
 
-const DAY = 86_400_000,
-  day = { day: 'numeric', month: 'long' } as const,
-  year = { ...day, year: 'numeric' } as const,
-  time = { hour: '2-digit', minute: '2-digit' } as const,
-  exact = { ...time, second: '2-digit' } as const;
 /** The day of something, or its time when that is today or it lasts only minutes. */
 export function when(at: string, every: Every | null = null): string {
-  const then = new Date(at),
-    now = new Date();
-  if (every === 'minute') return localeTime(then, exact);
-  if (then.toDateString() === now.toDateString()) return localeTime(then, time);
-  return localeDate(then, Math.abs(then.getTime() - now.getTime()) < 300 * DAY ? day : year);
+  if (every === 'minute') return clockTime(at, 'device', { seconds: true });
+  return dayDate(at) === dayDate(Date.now()) ? clockTime(at) : dayDate(at);
 }
-export const dayOf = (at: string): string => {
-  const then = new Date(at);
-  return localeDate(then, then.getFullYear() === new Date().getFullYear() ? day : year);
-};
+export const dayOf = (at: string): string => dayDate(at);
 export const who = (handle: string | null): string => (handle === null ? 'the seller' : `@${handle.replace(/^@/, '')}`);
 
 const WHY: Record<NonNullable<Payment['why']>, string> = {

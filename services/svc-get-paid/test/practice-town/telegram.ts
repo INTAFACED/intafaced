@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import { EventEmitter, once } from 'node:events';
 import { z } from 'zod';
 
 /** Telegram's Bot API as far as our doorman uses it, after its documentation. Error texts are made up: the documentation names none. */
@@ -42,6 +43,8 @@ export type KeptTelegram = z.infer<typeof keptTelegram>;
 export interface Answer {
   readonly status: number;
   readonly body: unknown;
+  /** The chat is slow, so it is said only then. */
+  readonly afterMs?: number;
 }
 class No extends Error {
   constructor(
@@ -59,13 +62,15 @@ const numberOf = (value: unknown): number => {
   return value;
 };
 const MOST_MESSAGES = 5_000;
-const SLOW_MS = 6_000;
+/** So late comes an answer when the chat is slow. */
+export const SLOW_MS = 6_000;
 const right = { invite: 'can_invite_users', restrict: 'can_restrict_members' } as const;
 
 export class PretendTelegram {
   readonly bot = { id: 7_000_001, first_name: 'Doorman', username: 'the_doorman_bot' };
-  private poller: (() => void) | null = null;
-  private wake: (() => void) | null = null;
+  /** Ends the call that waits for news, when another one comes. */
+  private poller: AbortController | null = null;
+  private readonly news = new EventEmitter();
   private constructor(
     private readonly base: string,
     private readonly kept: KeptTelegram,
@@ -163,12 +168,10 @@ export class PretendTelegram {
     const chat = typeof p.chat_id === 'number' ? this.chatById(p.chat_id) : undefined;
     if (chat?.fault === 'wait')
       return { status: 429, body: { ok: false, error_code: 429, description: 'Too Many Requests', parameters: { retry_after: 3 } } };
-    // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the stand-in is as slow, or holds the line as long, as the real one
-    if (chat?.fault === 'slow') await new Promise((done) => setTimeout(done, SLOW_MS));
     try {
       const result = await this.method(method, p, chat);
       if (chat?.fault === 'lost') throw new LostAnswer();
-      return { status: 200, body: { ok: true, result } };
+      return { status: 200, body: { ok: true, result }, ...(chat?.fault === 'slow' ? { afterMs: SLOW_MS } : {}) };
     } catch (err) {
       if (!(err instanceof No)) throw err;
       return { status: err.status, body: { ok: false, error_code: err.status, description: err.message } };
@@ -234,27 +237,19 @@ export class PretendTelegram {
 
   private async getUpdates(p: Record<string, unknown>): Promise<unknown> {
     // A second one ends the first, as two copies of one bot would.
-    this.poller?.();
+    this.poller?.abort();
     const { offset, timeout } = p;
     if (typeof offset === 'number') this.kept.updates = this.kept.updates.filter((u) => Number(u.update_id) >= offset);
     const due = () => this.kept.updates.slice(0, 100);
     if (due().length === 0 && typeof timeout === 'number' && timeout > 0) {
-      let ended = false;
-      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the stand-in is as slow, or holds the line as long, as the real one
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, timeout * 1000);
-        const go = () => {
-          clearTimeout(timer);
-          resolve();
-        };
-        this.wake = go;
-        this.poller = () => {
-          ended = true;
-          go();
-        };
-      });
-      if (ended) throw new No(409, 'another copy of this bot is asking for updates');
-      [this.poller, this.wake] = [null, null];
+      const mine = new AbortController();
+      this.poller = mine;
+      // News, or nothing until its time is over.
+      await once(this.news, 'update', { signal: AbortSignal.any([mine.signal, AbortSignal.timeout(timeout * 1000)]) }).catch(
+        () => undefined,
+      );
+      if (mine.signal.aborted) throw new No(409, 'another copy of this bot is asking for updates');
+      this.poller = null;
     }
     return due();
   }
@@ -263,7 +258,7 @@ export class PretendTelegram {
   private readonly shortOf = (c: Chat) => ({ id: c.id, type: c.type, title: c.title });
   private push(update: Record<string, unknown>): void {
     this.kept.updates.push({ update_id: this.kept.nextUpdate++, ...update });
-    this.wake?.();
+    this.news.emit('update');
   }
   private memberOf(chat: Chat, id: number): Member {
     const m = chat.members[id] ?? { status: 'left' };

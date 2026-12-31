@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 import type { PracticeChat } from '@intafaced/get-paid-contract';
+import { until } from '@intafaced/feature-test-kit';
 import { z } from 'zod';
 import { linkIn, People } from './people.js';
 import { keptTelegram, LostAnswer, PretendTelegram, type Chat, type User } from './telegram.js';
@@ -101,8 +102,9 @@ async function visit({ door, account, do: what }: z.infer<typeof chatAsk>): Prom
 }
 /** The doorman answers in its own time. Nobody waits long for it. */
 async function answered(me: User, had: number): Promise<void> {
-  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the running stand-in gives the doorman a moment to answer
-  for (let i = 0; i < 30 && telegram.toldTo(me.id).length <= had; i++) await new Promise((done) => setTimeout(done, 100));
+  await until('the doorman to answer', () => telegram.toldTo(me.id).length, { good: (now) => now > had, seconds: 3, everyMs: 100 }).catch(
+    () => 0,
+  );
 }
 function act(what: string, chat: Chat, me: User): void {
   if (what === 'join') telegram.ask(me, chat);
@@ -143,8 +145,8 @@ const server = createServer((req, res) => {
     if (path === '/ready') return say(200, { status: 'ok', epoch });
     const [, method] = /^\/telegram\/bot[^/]+\/(\w+)$/.exec(path) ?? [];
     if (method !== undefined) {
-      const { status, body } = await telegram.answer(method, record.parse(await bodyOf(req)));
-      return say(status, body);
+      const { status, body, afterMs = 0 } = await telegram.answer(method, record.parse(await bodyOf(req)));
+      return void setTimeout(() => say(status, body), afterMs);
     }
     if (path === '/town/people') {
       const { code, count } = peopleAsk.parse(await bodyOf(req));
