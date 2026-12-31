@@ -2,7 +2,7 @@ import { writtenCalls, type Serve } from '@intafaced/feature-kit';
 import * as call from '@intafaced/personal-pay-contract';
 import type { FastifyInstance } from 'fastify';
 import type { App } from './app.js';
-import { leave } from './leave.js';
+import { leave, pressed } from './leave.js';
 import * as links from './links.js';
 import * as payments from './payments.js';
 import { lookUp, nobody, somebody } from './people.js';
@@ -45,6 +45,10 @@ export function registerRoutes(server: FastifyInstance, app: App): void {
     return overviewOf(app, me.id, (await app.people.me(me)).wallet);
   });
   serve(call.OUTCOME_READ, ({ req, params }) => outcomeOf(app, who(req.headers), idOf(params)));
+  serve(call.REVIEW_PRESSED, async ({ req, params }) => {
+    const me = who(req.headers);
+    return pressed(app, me, { id: idOf(params), wallet: (await app.people.me(me)).wallet });
+  });
   serve(call.REVIEW_LEAVE, ({ req, params }) => leave(app, who(req.headers), idOf(params)));
   serve(call.PEOPLE_LOOKUP, async ({ req, params }): Promise<call.Lookup> => {
     const me = who(req.headers);

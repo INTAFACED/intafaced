@@ -10,6 +10,7 @@ import { heldFor } from './held.js';
 import { canBring, canLeave, canPut, comingOut, hasEnded, pictureOf, purseOf, type Picture, type Purse } from './holding.js';
 import { planView } from './plans.js';
 import { keepFor } from './spent.js';
+import { spokenFor } from './spoken.js';
 
 const gain = (units: bigint): string => (units < 0n ? `-${toAmount(-units)}` : toAmount(units));
 
@@ -97,6 +98,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
       plan: null,
       canSignStop: false,
       free: null,
+      spokenFor: null,
       savings: null,
       rate: null,
       next: null,
@@ -125,13 +127,17 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
       .map((row) => moveView(app, row, counted)),
   };
   if (picture === null)
-    return { ...shown, asOf: null, state: stateUnseen(plan), canSignStop: false, savings: null, rate: null, next: null };
+    return { ...shown, asOf: null, state: stateUnseen(plan), canSignStop: false, spokenFor: null, savings: null, rate: null, next: null };
   const { head, pool } = picture;
   const state = stateOf(app, picture);
   const isOn = state === 'on' || state === 'starting';
   // Their moves were read a moment before or after the rest. One of them that is on its way here is never told as still to come too.
   const isMoving = shown.moves.some((move) => move.state === 'sending');
-  const [keep, last] = await Promise.all([isOn ? null : keepFor(app, person, head), lastOf(sql, picture.person, picture.plan)]);
+  const [keep, last, spoken] = await Promise.all([
+    isOn ? null : keepFor(app, person, head),
+    lastOf(sql, picture.person, picture.plan),
+    purse === null ? null : spokenFor(app, picture, purse),
+  ]);
   return {
     ...shown,
     offers: {
@@ -142,6 +148,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
     asOf: { block: head.newest.number.toString(), at: toInstant(head.newest.time) },
     state,
     canSignStop: plan !== undefined && plan.off_at !== null && plan.stop_signature === null && plan.number >= picture.lowest,
+    spokenFor: spoken,
     savings: holdingOf(app, picture),
     rate:
       pool === null

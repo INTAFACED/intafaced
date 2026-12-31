@@ -86,7 +86,7 @@ export function standing(p: Purchase): string {
   // What a freeze keeps back isn't on its way.
   switch (p.state === 'going' && p.payments.some(({ why }) => why === 'paused') ? 'paused' : p.state) {
     case 'to_sign':
-      return 'Nothing is signed yet.';
+      return p.refused ?? 'Nothing is signed yet.';
     case 'to_fund':
       return `It goes by itself once ${sum(p.amount)} is there.`;
     case 'door':

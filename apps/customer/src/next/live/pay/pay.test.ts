@@ -122,7 +122,11 @@ function stand(
           calls.push(call);
           if (module === 'savings' && path === '/v1/overview')
             return (fresh ? { ok: true, data: fresh } : { ok: false, reason: 'unreachable', message: '' }) as ApiResult<T>;
-          return ((await answer(call, calls.filter((c) => c.path === path).length)) ?? usual(call)) as ApiResult<T>;
+          // Whoever tells the service that they pressed gets the overview for it, as whoever only reads it does.
+          const looks = (c: Call) => c.path === '/v1/overview' || c.path.endsWith('/pressed'),
+            asked = looks(call) ? { ...call, path: '/v1/overview' } : call;
+          const n = calls.filter((c) => (looks(call) ? looks(c) : c.path === path)).length;
+          return ((await answer(asked, n)) ?? usual(asked)) as ApiResult<T>;
         },
       }),
     userId: user,
@@ -237,6 +241,41 @@ describe('a payment that savings help with', () => {
     const enough = await reviewed(withSavings(there, { wallet: { free: '305' }, fresh: on('305', of('500')) }), draft({ amount: '100' }));
     expect(enough).toMatchObject({ have: { before: '305', after: '205' } });
     expect(enough).not.toHaveProperty('saved');
+  });
+  // Catches: a review that spends money another payment of theirs is just waiting for, or that blocks a payment by its own need.
+  it('leaves to their other payments what those still need, and takes it when there is too little for both', async () => {
+    const savings = savingsNow.on.savings!,
+      of = (worth: string, canLeaveNow = worth) => ({ savings: { ...savings, worth, canLeaveNow } }),
+      leaving = [{ ...savingsNow.on.moves[0]!, way: 'out', state: 'sending', final: false, amount: '200' } as const];
+    // The 200 that come out are for somebody else, all but 40 of them.
+    const beside = on('5', { ...of('500', '300'), moves: leaving, spokenFor: '160' });
+    expect(await reviewed(withSavings(there, { fresh: beside }), draft({ amount: '100' }))).toMatchObject({
+      have: { before: '345', after: '245' },
+      saved: { out: '295', cash: '200', earning: '45' },
+    });
+    // They need more than comes out, so the wallet has less for this one too.
+    const more = on('105', { ...of('500'), spokenFor: '100' });
+    expect(await reviewed(withSavings(there, { wallet: { free: '105' }, fresh: more }), draft({ amount: '50' }))).toMatchObject({
+      have: { before: '505', after: '455' },
+      saved: { out: '245', cash: '200', earning: '255' },
+    });
+    // 605 are there, 100 of them spoken for. This one needs some of that, and goes first.
+    expect(await reviewed(withSavings(there, { wallet: { free: '105' }, fresh: more }), draft({ amount: '550' }))).toMatchObject({
+      have: { before: '605', after: '55' },
+    });
+    expect(await withSavings(there, { fresh: on('5', { spokenFor: null }) }).pay.review(draft())).toMatchObject({
+      refused: 'next.savings_unread',
+    });
+  });
+  it('never counts a payment’s own need against it when it is reviewed again', async () => {
+    const savings = { ...savingsNow.on.savings!, worth: '300', canLeaveNow: '300' },
+      s = withSavings(there, { wallet: { free: '220' }, fresh: on('220', { savings, spokenFor: '20' }) }),
+      first = await reviewed(s);
+    expect(first.have).toMatchObject({ before: '200' });
+    s.sign.mockResolvedValueOnce({ status: 'rejected' } as never);
+    await s.pay.send(first, []);
+    expect(asked(s)).toHaveLength(1);
+    expect((await reviewed(s)).have).toMatchObject({ before: '220' });
   });
   it('makes no review while the savings don’t answer, or when there is less by now', async () => {
     const silent = await withSavings(there, { fresh: null }).pay.review(draft());
@@ -1533,6 +1572,23 @@ describe('a link', () => {
       const s = stand((c) => (c.path === '/v1/links' ? { ok: true, data: putIn(c.body, other) } : null));
       expect(await s.pay.review({ do: 'link', amount: '20', days: 7, opened: 9 }), what).toHaveProperty('refused', 'next.pay_differs');
       expect(s.sign).not.toHaveBeenCalled();
+    }
+  });
+  // Catches: a signature that comes in later for something which the service had taken for only looked at, so that no other device ever heard of it.
+  it('asks the wallet only after the service has noted the press', async () => {
+    const made = (c: Call) => (c.path === '/v1/links' ? { ok: true as const, data: putIn(c.body) } : null);
+    for (const d of [draft(), { do: 'link', amount: '20', days: 7, opened: 9 } as const]) {
+      const s = stand(made),
+        r = await reviewed(s, d),
+        noted = () => s.calls.some((c) => c.path === `/v1/reviews/${r.id}/pressed`);
+      expect(noted()).toBe(false);
+      const before: boolean[] = [];
+      s.sign.mockImplementationOnce(async () => (before.push(noted()), { status: 'rejected' }) as SignResult);
+      await s.pay.send(r, []);
+      expect(before).toEqual([true]);
+      const deaf = stand((c, n) => (c.path === '/v1/overview' && n > (d.do === 'link' ? 0 : 1) ? LOST : made(c)));
+      expect(await deaf.pay.send(await reviewed(deaf, d), [])).toMatchObject({ result: 'refused', code: 'next.pay_away' });
+      expect(deaf.sign).not.toHaveBeenCalled();
     }
   });
   // Catches: "take back" or "stop" that has the wallet sign something else, whatever it is.

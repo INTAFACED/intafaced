@@ -44,6 +44,8 @@ function live(seed: number): readonly Taken[] {
   // Every fourth pays from an exchange: the money comes later, or it never does.
   const waitsUntil = freeUntil === 0n && seed % 4 === 0 ? START + BigInt(1 + to(3)) * 86_400n : null;
   let funded = waitsUntil === null;
+  // Every fifth has to be agreed to first, and that can take a while or end with a no.
+  const asks = waitsUntil === null && seed % 5 === 0;
   const months = monthsFrom(freeUntil > 0n ? freeUntil : START, every, { count: 6, first: freeUntil === 0n });
   const w: World = {
     now: START + 1n,
@@ -62,6 +64,7 @@ function live(seed: number): readonly Taken[] {
       validAfter: m.validAfter,
       validBefore: m.validBefore + (i === 0 && waitsUntil !== null ? waitsUntil - START : 0n),
       signed: i < signed,
+      asks: false,
       stopAsked: false,
       dead: false,
       shortSince: null,
@@ -102,6 +105,11 @@ function live(seed: number): readonly Taken[] {
       const late = w.now - START;
       w.payments = w.payments.map((p) => ({ ...p, covers: { from: p.covers!.from + late, until: p.covers!.until + late } }));
     }
+    if (asks) {
+      if (step === 0) w.payments = w.payments.map((p) => ({ ...p, asks: p.signed }));
+      else if (chance(0.3)) w.payments = w.payments.map((p) => ({ ...p, asks: false }));
+      else if (chance(0.05)) w.payments = w.payments.map((p) => (p.asks ? { ...p, asks: false, signed: false } : p));
+    }
     const it: Case = { ...w, kind: 'member', seatAt: null, freeUntil, waitsUntil: funded ? null : waitsUntil, grace, trust };
     const v = judge(it);
     if (it.waitsUntil !== null && !w.payments.some(landed)) {
@@ -116,6 +124,8 @@ function live(seed: number): readonly Taken[] {
       const ours = p.signed && p.willing && !p.stopAsked && !w.stopAsked && w.now >= p.validBefore && (!group || w.seat === 'in');
       must(ours && p.units <= w.units && !v.send.has(id), `seed ${seed}, step ${step}, payment ${id}: free for no reason`);
     }
+    if (w.payments[0]!.asks && !w.payments.some(landed) && !w.payments.some((p) => p.excused || v.excuses.has(p.id)))
+      must(!v.mayBeIn && v.state !== 'going' && v.state !== 'on', `seed ${seed}: in, or paid, before anybody agreed to it`);
     const known = w.payments.filter((p) => landed(p) || p.excused || v.excuses.has(p.id));
     const paid = known.flatMap((p) => p.covers ?? []);
 
@@ -130,6 +140,7 @@ function live(seed: number): readonly Taken[] {
       const says = `seed ${seed}, step ${step}, payment ${id}`;
       must(p.signed && !p.dead && !p.stopAsked && p.seen === null && p.outcome === null, says);
       must(p.validAfter < w.now && w.now < p.validBefore, says);
+      must(!p.asks, `${says}: nobody has agreed to it`);
       must(p.units <= w.units, `${says}: more than it costs`);
       must(v.mayBeIn && !v.dies.has(id) && !v.held.has(id), says);
       must(!group || (w.seat === 'in' && w.door === true && w.seatSeen), `${says}: charged outside`);
@@ -177,6 +188,7 @@ it('a payment that is dead is never sent again, however much money comes', () =>
     validAfter: month!.validAfter,
     validBefore: month!.validBefore,
     signed: true,
+    asks: false,
     stopAsked: false,
     dead: true,
     shortSince: null,
