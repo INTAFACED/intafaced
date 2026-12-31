@@ -1036,6 +1036,30 @@ services:
     depends_on:
       <<: *needs-schema
 
+  # Dollars that wait earn, and are back in the wallet before a payment needs them. They lie in the person's own savings, moved by one contract that can't
+  # send them anywhere else, by what the person signed once. Only the app's front door asks it. Its network and its keys are in .env.d/svc-savings.env.
+  # OFF BY DEFAULT: it starts only under `--profile savings`, and it refuses every network but a test one.
+  svc-savings:
+    <<: *app
+    container_name: intafaced-svc-savings
+    profiles: ['savings']
+    command: ['node', 'services/svc-savings/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-savings.env', required: false }]
+    environment:
+      <<: [*service-env, *edge-verify, *internal-secret]
+      SERVICE_NAME: svc-savings
+      HTTP_PORT: '4067'
+      DATABASE_URL: postgres://svc_savings:${SVC_SAVINGS_DB_PASSWORD:-svc_savings}@postgres:5432/intafaced
+      PROTOCOL_URL: http://svc-protocol:4012
+      SAVINGS_MONEY_URL: http://svc-money:4062
+    # The key that moves what people signed for (SAVINGS_RUNNER_KEY_FILE), in .env.d/svc-savings/.
+    volumes:
+      - ${SETTINGS_DIR:-./.env.d}/svc-savings:/run/savings:ro
+    expose: ['4067']
+    healthcheck: *healthcheck
+    depends_on:
+      <<: *needs-schema
+
   # People pay each other from the app's own wallet: by name, a request, a bill, a repeat or a link. It keeps no money: each payment is signed in
   # the wallet, and the token takes it once. Only the app's front door asks it. Its network and its fee key are in .env.d/svc-personal-pay.env.
   # OFF BY DEFAULT: it starts only under `--profile personal-pay`, and it refuses every network but a test one.

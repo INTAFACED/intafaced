@@ -1,0 +1,139 @@
+import { toAmount, toInstant } from '@intafaced/money-contract';
+import type { Holding, Move, Overview, SavingsState } from '@intafaced/savings-contract';
+import { formatEther } from 'viem';
+import type { App } from './app.js';
+import { movesWhere, planNow, type MoveRow, type PersonRow, type PlanRow } from './db.js';
+import { countedTo } from './book.js';
+import { canBring, canLeave, canPut, comingOut, freeOf, goingIn, hasEnded, pictureOf, type Picture } from './holding.js';
+import { planView } from './plans.js';
+import { keepFor } from './spent.js';
+
+const gain = (units: bigint): string => (units < 0n ? `-${toAmount(-units)}` : toAmount(units));
+
+export function moveView(app: App, move: MoveRow, final: bigint): Move {
+  const [landed, isFinal] = [move.run_block !== null, move.run_block !== null && move.run_block <= final];
+  const { explorer } = app.network.at;
+  return {
+    id: move.id,
+    way: move.way,
+    because: move.because,
+    state: landed ? (isFinal ? 'done' : 'arrived') : move.over === null ? 'sending' : 'not_done',
+    final: isFinal || (!landed && move.over !== null),
+    amount: toAmount(BigInt(move.run_units ?? move.units)),
+    why: landed ? null : move.over,
+    fee: move.fee_wei === null ? null : { amount: formatEther(BigInt(move.fee_wei)), coin: 'ETH' },
+    transaction: move.run_tx === null ? null : { hash: move.run_tx, url: explorer === null ? null : `${explorer}/tx/${move.run_tx}` },
+    at: move.created_at.toISOString(),
+  };
+}
+
+/** Less than a cent that somebody sent by hand changes nothing worth saying, and must not hide what the rest has earned. */
+const CENT = 10_000n;
+function earned({ position, flows }: Picture): bigint | null {
+  // Our own books and the pool don't agree: then nobody can say.
+  if (flows.shares !== position.shares) return null;
+  const size = flows.byHand < 0n ? -flows.byHand : flows.byHand;
+  if (size > 0n && (position.shares === 0n || (size * position.worth) / position.shares > CENT)) return null;
+  return position.worth + flows.takenOut - flows.putIn;
+}
+function holdingOf(app: App, picture: Picture): Holding {
+  const { position, flows, lostAt } = picture;
+  const [now, out] = [canLeave(app, picture), comingOut(picture)];
+  const gains = earned(picture);
+  const why = !canBring(app, picture) ? 'must_sign' : position.pays < position.worth ? 'lent_out' : out > 0n ? 'on_its_way' : null;
+  return {
+    worth: toAmount(position.worth),
+    canLeaveNow: toAmount(now),
+    why: now >= position.worth ? null : why,
+    earned: gains === null ? null : gain(gains),
+    putIn: toAmount(flows.putIn),
+    takenOut: toAmount(flows.takenOut),
+    lostAt: lostAt === null ? null : toInstant(lostAt),
+  };
+}
+function stateOf(app: App, picture: Picture): SavingsState {
+  const { plan, position, going, mayTake, lowest, head } = picture;
+  if (plan === undefined) return 'off';
+  if (plan.off_at !== null) return position.shares > 0n || going.length > 0 ? 'stopping' : 'off';
+  if (canPut(app, picture)) return 'on';
+  // The permits are on their way.
+  const isYoung = plan.for_dollars !== null && plan.permit_until > head.newest.time && !(mayTake && position.allowed);
+  return isYoung && plan.runner === app.runner && plan.number >= lowest && !hasEnded(picture) ? 'starting' : 'must_sign';
+}
+/** What we can say about it without seeing the network: only what they told us themselves. */
+const stateUnseen = (plan: PlanRow | undefined): SavingsState => (plan === undefined ? 'off' : plan.off_at === null ? 'on' : 'stopping');
+
+/** In percent, from millionths. */
+const percent = (millionths: bigint): string => {
+  const [whole, part] = [millionths / 10_000n, (millionths % 10_000n).toString().padStart(4, '0').replace(/0+$/, '')];
+  return part === '' ? `${whole}` : `${whole}.${part}`;
+};
+
+export async function overviewOf(app: App, person: PersonRow | null): Promise<Overview> {
+  const { settings, network, sql } = app;
+  const base = {
+    coin: settings.env.SAVINGS_COIN,
+    network: network.at.name,
+    practice: app.borrower !== null,
+    offers: { keep: toAmount(settings.keepFloor), most: toAmount(settings.most), leastMove: toAmount(settings.least) },
+    practiceDay: app.borrower === null || person === null ? null : person.day,
+  };
+  if (person === null)
+    return {
+      ...base,
+      asOf: null,
+      state: 'off',
+      plan: null,
+      canSignStop: false,
+      free: null,
+      savings: null,
+      rate: null,
+      next: null,
+      moves: [],
+    };
+  const [picture, free, plan, rows, counted] = await Promise.all([
+    pictureOf(app, person),
+    freeOf(app, person),
+    planNow(sql, person.user_id),
+    movesWhere(sql, sql`WHERE m.user_id = ${person.user_id} ORDER BY m.created_at DESC LIMIT 50`),
+    countedTo(sql),
+  ]);
+  const shown = {
+    ...base,
+    plan: plan === undefined || plan.off_at !== null ? null : planView(plan),
+    free: free === null ? null : toAmount(free),
+    moves: rows.map((row) => moveView(app, row, counted?.final.number ?? -1n)),
+  };
+  if (picture === null)
+    return { ...shown, asOf: null, state: stateUnseen(plan), canSignStop: false, savings: null, rate: null, next: null };
+  const { head, pool, position } = picture;
+  const state = stateOf(app, picture);
+  const keep = state === 'on' || state === 'starting' ? null : await keepFor(app, person, head);
+  return {
+    ...shown,
+    offers: { ...shown.offers, keep: keep === null ? shown.offers.keep : toAmount(keep) },
+    asOf: { block: head.newest.number.toString(), at: toInstant(head.newest.time) },
+    state,
+    canSignStop: plan !== undefined && plan.off_at !== null && plan.stop_signature === null && plan.number >= picture.lowest,
+    savings: holdingOf(app, picture),
+    rate:
+      pool === null
+        ? null
+        : { percent: percent(pool.rate), paidBy: 'practice', poolHas: toAmount(pool.has), poolLent: toAmount(pool.lent) },
+    next:
+      state === 'on' && free !== null ? nextOf(app, person, { free, inside: position.worth + goingIn(picture), plan: picture.plan }) : null,
+  };
+}
+/** What goes in by itself next, if nothing changes. */
+function nextOf(
+  app: App,
+  person: PersonRow,
+  { free, inside, plan }: { free: bigint; inside: bigint; plan: PlanRow | undefined },
+): Overview['next'] {
+  if (person.over_since === null || plan === undefined) return null;
+  const room = BigInt(plan.most) - inside;
+  const units = free - BigInt(plan.keep) < room ? free - BigInt(plan.keep) : room;
+  if (units < app.settings.least) return null;
+  const from = new Date(person.over_since.getTime() + app.settings.env.SAVINGS_SETTLE_SECONDS * 1_000);
+  return { amount: toAmount(units), from: from.toISOString() };
+}
