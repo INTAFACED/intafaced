@@ -143,7 +143,7 @@ const states = {
   },
   message: {
     is: 'What reached the person, where, and what a press on it opens.',
-    places: ['services/svc-notify/src/notify-service.ts', `${NEXT}/live/you/telling.ts#tellingOf`, `${NEXT}/live/you/inbox.ts`],
+    places: ['services/svc-notify/src/notify-service.ts', `${NEXT}/live/you/telling-words.ts#tellingOf`, `${NEXT}/live/you/inbox.ts`],
   },
   idea: {
     is: 'A rule that is tested, or trades by itself with money of its own.',
