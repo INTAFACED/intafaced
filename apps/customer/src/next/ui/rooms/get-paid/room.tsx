@@ -2,7 +2,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX, type RefObject } from 'react';
 import { backOf, clearBack, NO_YES } from '../../../get-paid/back.ts';
 import { inviteFor, takeInviteOf } from '../../../get-paid/invite.ts';
-import { sellSaid, type Reading, type Said } from '../../../get-paid/sell-said.ts';
+import { freeSaid, type FreeSaid } from '../../../get-paid/free-said.ts';
+import { sellSaid, type Reading } from '../../../get-paid/sell-said.ts';
 import { dayOf, PER, sum } from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Ahead, Arrived as Let, Morning, MyTrading, Offer } from '../../../plug/rooms/get-paid.ts';
@@ -380,7 +381,8 @@ function Example(): JSX.Element {
 }
 /** What they pressed holds for the line as it stood then: another letter, and it is read anew. */
 type Chosen = { readonly of: string; readonly is: Reading } | null;
-const saidOf = (text: string, chosen: Chosen): Said => (chosen?.of === text ? { ...chosen.is, no: null, readings: [] } : sellSaid(text));
+const saidOf = (text: string, chosen: Chosen): FreeSaid =>
+  freeSaid(text, (rest) => (chosen?.of === text ? { ...chosen.is, no: null, readings: [] } : sellSaid(rest)));
 /** What somebody sells, in one line. What was understood stands under it, and only the press makes the link. */
 function Sell({
   first,
@@ -402,18 +404,18 @@ function Sell({
     [opened, open] = useState(() => Date.now()),
     { busy, no, run } = useGo(),
     said = saidOf(text, chosen),
-    { title, amount, every } = said,
+    { title, amount, every, freeDays } = said,
     ready = said.no === null && title !== '' && amount !== null,
     make = (): void => {
       if (!ready || amount === null) return;
-      void run(() => engine.make({ opened, title, amount, ...(every === null ? { kind: 'once' } : { kind: 'member', every }) })).then(
-        (offer) => {
-          if (!offer) return;
-          type('');
-          open(Date.now());
-          to(`link-${offer.id}`);
-        },
-      );
+      void run(() =>
+        engine.make({ opened, title, amount, ...(every === null ? { kind: 'once' } : { kind: 'member', every, freeDays }) }),
+      ).then((offer) => {
+        if (!offer) return;
+        type('');
+        open(Date.now());
+        to(`link-${offer.id}`);
+      });
     };
   return (
     <form
@@ -452,7 +454,7 @@ function Sell({
                     ? 'Write it in front of the price.'
                     : every === null
                       ? `${sum(amount)}, once from each`
-                      : `${sum(amount)} ${PER[every]} from each, until they stop`)}
+                      : `${freeDays === 0 ? '' : freeDays === 1 ? 'The first day free, then ' : `The first ${freeDays} days free, then `}${sum(amount)} ${PER[every]} from each, until they stop`)}
             </small>
           </span>
           {said.readings.length > 0 ? null : (
