@@ -1,5 +1,5 @@
 const m = globalThis.m;
-await m.bringToFront();
-await m.getByRole('button', { name: /Use a wallet made here/ }).click({ force: true });
-await m.waitForTimeout(6000);
-return (await m.locator('body').innerText()).slice(0,900) + '\nBTN ' + JSON.stringify(await m.getByRole('button').allInnerTexts());
+await m.getByRole('button', { name: 'Sign and join' }).click({ force: true });
+await m.waitForTimeout(9000);
+await m.screenshot({ path: '/tmp/look-21426/gh/member-signed.png' });
+return (await m.locator('body').innerText()).slice(0,1200) + '\nBTN ' + JSON.stringify(await m.getByRole('button').allInnerTexts());
