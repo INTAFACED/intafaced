@@ -68,7 +68,7 @@ export class Watch {
   async look(): Promise<void> {
     const { app } = this;
     const asked = Date.now();
-    await count(app, await app.network.head());
+    await count(app);
     app.sawAt = asked;
     const head = await countedTo(app.sql);
     if (head === null) return;

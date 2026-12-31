@@ -1,3 +1,5 @@
+import { useSpreads } from '../../columns/spread';
+import { workingSpread } from '../../../base/spread';
 import { later } from '../../columns/later';
 import { recordedOffered } from '../../../base/recorded';
 import { guestTitle } from '../parts/guest-title';
@@ -244,9 +246,10 @@ class Guard extends Component<{ name: string; close: () => void; children: React
 function Count({ kind }: { kind: string }) {
   const p = usePlug(),
     s = useFeed<readonly unknown[]>(kind === 'positions' ? p.positions : p.orders),
-    waits = useWaits();
+    waits = useWaits(),
+    spreads = val(useSpreads(p))?.filter(workingSpread).length ?? 0;
   return s.is === 'known' && (kind === 'positions' || kind === 'orders') ? (
-    <small>{s.value.length + (kind === 'orders' ? waits.length : 0)}</small>
+    <small>{s.value.length + (kind === 'orders' ? waits.length + spreads : 0)}</small>
   ) : null;
 }
 export function useName(id: Id) {

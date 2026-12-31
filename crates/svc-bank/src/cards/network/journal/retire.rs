@@ -1,12 +1,11 @@
-//! The stand-in was taken out of the TEST stack. Finish moves the bank
-//! already accepted, then release only each purchase's own unused hold.
-//! A temporarily unreachable issuer still has a receiver and never comes here.
+//! Finish interrupted notices even when no more messages arrive. A hold
+//! expires after the issuer's seven days, or on permanent retirement.
 use super::{
     Deps, Event, Json, Notice, Refusal, finish, insert, money_held_by, pg, plan, previous, with,
     with_lock,
 };
 
-pub(crate) fn run(d: &Deps<'_>) -> Result<(), Refusal> {
+pub(crate) fn run(d: &Deps<'_>, retired: bool) -> Result<(), Refusal> {
     let Some(partner) = d.t.partner.partner.as_ref() else {
         return Ok(());
     };
@@ -16,11 +15,14 @@ pub(crate) fn run(d: &Deps<'_>) -> Result<(), Refusal> {
     d.assert_module_enabled()?;
     d.assert_issuer_may_mutate()?;
     let rows = with(d.store(), |c| {
-        c.execute("UPDATE bank.test_bills SET next_try=NULL,expires_at=least(now(),expires_at) WHERE next_try IS NOT NULL",&[]).map_err(|e|pg(&e))?;
+        if retired {
+            c.execute("UPDATE bank.test_bills SET next_try=NULL,expires_at=least(now(),expires_at) WHERE next_try IS NOT NULL",&[]).map_err(|e|pg(&e))?;
+        }
         c.query(
             "SELECT card_id::text,purchase FROM bank.purchase_status WHERE held>0
+             AND ($1 OR started_at <= now()-interval '168 hours')
           UNION SELECT card_id::text,purchase FROM bank.card_notices WHERE NOT done",
-            &[],
+            &[&retired],
         )
         .map_err(|e| pg(&e))
     })?;
@@ -37,9 +39,12 @@ pub(crate) fn run(d: &Deps<'_>) -> Result<(), Refusal> {
             {
                 return Ok(());
             }
+            // Only a live request may initiate a hold. Resume what has a
+            // receipt, and let a proposal with no money behind it lapse.
             finish(d, &card, partner, false)?;
             let pending = with(d.store(), |c| {
-                c.query_opt("SELECT seq,held FROM bank.purchase_status WHERE card_id=$1::text::uuid AND purchase=$2 AND held>0",&[&card_id,&purchase]).map_err(|e|pg(&e))
+                c.query_opt("SELECT seq,held FROM bank.purchase_status WHERE card_id=$1::text::uuid AND purchase=$2 AND held>0
+                AND ($3 OR started_at <= now()-interval '168 hours')",&[&card_id,&purchase,&retired]).map_err(|e|pg(&e))
             })?;
             let Some(pending) = pending else {
                 return Ok(());

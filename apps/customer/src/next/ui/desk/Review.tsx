@@ -567,7 +567,7 @@ function Confirm({
       <p className="statement" ref={said} tabIndex={-1}>
         {dollars(sealed.words)}
       </p>
-      {swap && (
+      {!(d.do === 'open' && d.spread) && swap && (
         <button type="button" className="offer" disabled={turning} onClick={swap}>
           <span>
             {cover!.taken
@@ -582,7 +582,7 @@ function Confirm({
           )}
         </button>
       )}
-      {usual && <UsualLine of={usual} m={m} tab={tab} take={() => instead({ stop: usual.price })} />}
+      {!(d.do === 'open' && d.spread) && usual && <UsualLine of={usual} m={m} tab={tab} take={() => instead({ stop: usual.price })} />}
       {no && (
         <p className="warn" role="alert">
           {dollars(no)}
@@ -891,7 +891,10 @@ function Late({
           </Pair>
           <Pair name={stopCap(pos.side)}>
             {status.full && status.trigger ? (
-              <span className="pos">{price(status.trigger)} · Active</span>
+              <>
+                <span className="pos">{price(status.trigger)} · Active</span>
+                <Trails stop={pos.stop} />
+              </>
             ) : (
               <span className={status.all ? 'pos' : 'warn'}>{status.status}</span>
             )}
@@ -1103,6 +1106,16 @@ function Receipt({
         )}
       </div>
     );
+  if (d.do === 'open' && d.spread)
+    return (
+      <div className="receipt">
+        <p className="statement">Spread order received · {d.spread.minutes} min</p>
+        <p>See Open orders for progress. Stopping the spread leaves fills open.</p>
+        <button className="primary" onClick={close}>
+          Back to desk
+        </button>
+      </div>
+    );
   const filled = cmp(out.filled, '0') > 0,
     requested = sealed.preview.size;
   const partial = filled && (d.do === 'open' || d.do === 'close') && requested && cmp(out.filled, requested) < 0;
@@ -1289,7 +1302,10 @@ function Receipt({
             ) : (checked || parted) && checking ? (
               'Checking'
             ) : checked && pos ? (
-              <span className="pos">{price(status.trigger)} · Active</span>
+              <>
+                <span className="pos">{price(status.trigger)} · Active</span>
+                <Trails stop={pos.stop} />
+              </>
             ) : parted && pos ? (
               <span className="pos">{status.status} · Active</span>
             ) : reads ? (
@@ -2271,6 +2287,8 @@ export function EditMargin({ r }: { r: Position }) {
     </Card>
   );
 }
+/** Beside the price where it stands now: how far behind the price it goes on following. */
+const Trails = ({ stop }: { stop: Position['stop'] }) => (stop?.trail ? <small> follows by {trailShown(stop.trail, price)}</small> : null);
 function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
   const m = useMarket(r.market),
     { review, popup } = useShell(),

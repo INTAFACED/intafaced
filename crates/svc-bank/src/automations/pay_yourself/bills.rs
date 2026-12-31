@@ -22,6 +22,7 @@ fn enabled(d: &Deps<'_>) -> bool {
         .as_ref()
         .is_some_and(|s| s.weekly_enabled())
 }
+#[derive(PartialEq, Eq)]
 struct Bill {
     id: String,
     user: String,
@@ -162,7 +163,7 @@ impl Bill {
     }
     fn advance(
         &mut self,
-        d: &Deps<'_>,
+        checks: &dated::Checks,
         bank: &Held<'_>,
         now: Instant,
         cancel: bool,
@@ -188,7 +189,7 @@ impl Bill {
         let decision = if cancel || self.stage == "cancelling" {
             Decision::Ready
         } else {
-            dated::status(d, &self.user, self.set_up.0, self.due.0, self.reviewed)
+            checks.status(self.set_up.0, self.due.0, self.reviewed, now.0)
         };
         if cancel || self.stage == "cancelling" || decision == Decision::Expired {
             let key = self.key("cancel");
@@ -200,7 +201,7 @@ impl Bill {
                 // Queue the stop even during a self-freeze. The reserve stays
                 // protected from cards until both locks can be read and are open.
                 self.stage = "cancelling".into();
-                assert_security_lock_open(d.t.w.lock.as_ref(), &self.user, "releasing a bill")?;
+                assert_security_lock_open(&checks.observed, &self.user, "releasing a bill")?;
                 Self::move_once(bank, &self.request("cancel", self.pot(), main), now)?;
             }
             self.stage = "cancelled".into();
@@ -209,7 +210,7 @@ impl Bill {
         if decision != Decision::Ready {
             return Ok(());
         }
-        dated::may_send(d, &self.user, self.amount)?;
+        checks.send.clone()?;
         if self.stage == "waiting" {
             if !self.held(bank, now) {
                 Self::move_once(bank, &self.request("reserve", main, self.pot()), now)?;
@@ -219,8 +220,15 @@ impl Bill {
         }
         if self.due.0 <= now.0
             && self.held(bank, now)
-            && let Some(receipt) =
-                dated::dispatch(tx, d, bank, &self.id, &payment, self.due.0, self.reviewed)?
+            && let Some(receipt) = dated::dispatch(
+                tx,
+                checks,
+                bank,
+                &self.id,
+                &payment,
+                self.due.0,
+                self.reviewed,
+            )?
         {
             self.receipt = Some(receipt);
             self.stage = "paid".into();
@@ -267,33 +275,70 @@ pub(crate) fn may_send(d: &Deps<'_>, user: &str, amount: Amount) -> Result<(), R
 }
 
 fn step(d: &Deps<'_>, id: &str, user: &str, cancel: bool) -> Result<Bill, Refusal> {
-    let bank = d.t.custody.bank_for(user).ok_or_else(super::unset)?;
-    in_tx(d.store(), |tx| {
-        let row=tx.query_opt(&format!("SELECT {FIELDS} FROM bank.dated_bills WHERE id=$1::text::uuid AND user_id=$2 AND NOT bank_routed FOR UPDATE"),&[&id,&user]).map_err(|e|pg(&e))?.ok_or_else(||validation("Check the bill and try again."))?;
-        let mut bill = Bill::row(&row)?;
-        if matches!(bill.stage.as_str(), "paid" | "cancelled") {
+    let sql = format!(
+        "SELECT {FIELDS} FROM bank.dated_bills WHERE id=$1::text::uuid AND user_id=$2 AND NOT bank_routed"
+    );
+    let before = with(d.store(), |c| {
+        let row = c
+            .query_opt(&sql, &[&id, &user])
+            .map_err(|e| pg(&e))?
+            .ok_or_else(|| validation("Check the bill and try again."))?;
+        Bill::row(&row)
+    })?;
+    if matches!(before.stage.as_str(), "paid" | "cancelled") {
+        return Ok(before);
+    }
+    // A busy pool can outlive a permission. Ask again outside the transaction.
+    // A post with an uncertain answer is reconciled by its original key.
+    for attempt in 0..3 {
+        let checks = dated::Checks::read(
+            d,
+            user,
+            before.amount,
+            !cancel && before.stage != "cancelling",
+        );
+        let custody = d.t.custody.observed(&checks.observed);
+        let bank = custody.bank_for(user).ok_or_else(super::unset)?;
+        let bill = in_tx(d.store(), |tx| {
+            let row = tx
+                .query_opt(&format!("{sql} FOR UPDATE"), &[&id, &user])
+                .map_err(|e| pg(&e))?
+                .ok_or_else(|| validation("Check the bill and try again."))?;
+            let mut bill = Bill::row(&row)?;
+            if matches!(bill.stage.as_str(), "paid" | "cancelled") {
+                return Ok(bill);
+            }
+            if bill != before {
+                if cancel {
+                    return Err(validation("This bill changed. Check it again."));
+                }
+                return Ok(bill);
+            }
+            let now = d.now();
+            let _pending = bill.advance(&checks, &bank, now, cancel, tx);
+            // A lost reply is recovered by the same partner key. Back off to give the next bill its turn.
+            let next = if bill.stage == "reserved" && bill.due.0 > now.0 {
+                bill.due.0
+            } else {
+                let retry = now.0.saturating_add(30_000);
+                let eligible = bill
+                    .set_up
+                    .0
+                    .saturating_add(crate::partner::NEW_PAYEE_WAIT_MS);
+                if eligible > now.0 {
+                    retry.min(eligible)
+                } else {
+                    retry
+                }
+            };
+            tx.execute(&format!("UPDATE bank.dated_bills SET stage=$2,receipt=$3,retry_at={} WHERE id=$1::text::uuid",at("$4")),&[&id,&bill.stage,&bill.receipt,&next]).map_err(|e|pg(&e))?;
+            Ok(bill)
+        })?;
+        if attempt == 2 || checks.observed.current() || bill != before {
             return Ok(bill);
         }
-        let now = d.now();
-        let _pending = bill.advance(d, &bank, now, cancel, tx);
-        // A lost reply is recovered by the same partner key. Back off to give the next bill its turn.
-        let next = if bill.stage == "reserved" && bill.due.0 > now.0 {
-            bill.due.0
-        } else {
-            let retry = now.0.saturating_add(30_000);
-            let eligible = bill
-                .set_up
-                .0
-                .saturating_add(crate::partner::NEW_PAYEE_WAIT_MS);
-            if eligible > now.0 {
-                retry.min(eligible)
-            } else {
-                retry
-            }
-        };
-        tx.execute(&format!("UPDATE bank.dated_bills SET stage=$2,receipt=$3,retry_at={} WHERE id=$1::text::uuid",at("$4")),&[&id,&bill.stage,&bill.receipt,&next]).map_err(|e|pg(&e))?;
-        Ok(bill)
-    })
+    }
+    Err(super::unset())
 }
 
 pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
@@ -317,6 +362,7 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
         let plan: Option<String> = with(d.store(), |c| {
             c.query_opt("SELECT o.plan::text FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE o.id::text=$1 AND p.user_id=$2",&[&id,&user]).map(|r|r.map(|r|r.get(0))).map_err(|e|pg(&e))
         })?;
+        let checks = dated::Checks::read(d, user, amount, action == "resume");
         let review = || {
             in_tx(d.store(), |tx| {
                 let row=tx.query_opt(&format!("SELECT {FIELDS} FROM bank.dated_bills WHERE id::text=$1 AND user_id=$2 FOR UPDATE"), &[&id,&user]).map_err(|e|pg(&e))?.ok_or_else(super::unset)?;
@@ -332,9 +378,9 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
                 {
                     return Err(changed());
                 }
-                assert_security_lock_open(d.t.w.lock.as_ref(), user, "reviewing a payment")?;
+                assert_security_lock_open(&checks.observed, user, "reviewing a payment")?;
                 let now = d.now();
-                let Decision::Missed(end) = dated::status(d, user, b.set_up.0, due.0, None) else {
+                let Decision::Missed(end) = checks.status(b.set_up.0, due.0, None, now.0) else {
                     return Err(changed());
                 };
                 if end.to_string() != expected || end > now.0 {
@@ -345,7 +391,7 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
                     if !b.routed && !text(input, "account").is_empty() {
                         return Err(changed());
                     }
-                    dated::may_send(d, user, amount)?;
+                    checks.send.clone()?;
                     let bank = d.t.custody.bank_for(user).ok_or_else(super::unset)?;
                     bank.fits_review(user, id, amount, now)?;
                     b.reviewed = Some(now.0);

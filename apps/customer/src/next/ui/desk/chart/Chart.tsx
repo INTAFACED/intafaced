@@ -1,3 +1,4 @@
+import { SpreadRows } from '../../columns/spread';
 import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
@@ -461,6 +462,7 @@ function View({
         )}
         <More />
       </div>
+      <SpreadRows plug={plug} market={m.id} />
       <div className="plot" ref={host} {...ofPlot} style={{ touchAction: 'none' }}>
         <canvas ref={sheets[0]} />
         <canvas ref={sheets[1]} />
@@ -1415,7 +1417,7 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
           ? (one?.makes ?? null)
           : winsAt(preview)
         : null;
-  const fromNow = card.as !== 'price' && !one && (stands ? stands.ahead !== undefined : aheadAt(preview, card.as) !== null);
+  const fromNow = card.as !== 'price' && (one ? !!one.ahead : stands ? stands.ahead !== undefined : aheadAt(preview, card.as) !== null);
   const parts = stands ? several(mine, card.as === 'stop' ? 'stop' : 'target') : 0;
   const kept = result && cmp(result, '0') >= 0,
     win = stands ? atExit(mine?.target) : atTarget(preview),
