@@ -1,7 +1,21 @@
-const seen = async () => (await page.evaluate(() => [...document.querySelectorAll('.oneClick,.oneClickSaid,.oneClickHere,.orderAction button')].map((e) => e.className + ': ' + e.innerText.replace(/\s+/g, ' ')))).join('\n');
+await page.evaluate(() => {
+  if (window.__oc) return; const o = (window.__oc = { log: [], t: 0 });
+  addEventListener('pointerdown', () => { o.t = performance.now(); o.log.push('press'); }, true);
+  let was = '';
+  new MutationObserver(() => { const e = document.querySelector('.oneClickSaid'); const now = e ? e.dataset.is + '|' + e.innerText.replace(/\s+/g, ' ') : ''; if (now !== was) { was = now; o.log.push(Math.round(performance.now() - o.t) + ' ms ' + (now || 'gone')); } }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+});
+const log = async () => print((await page.evaluate(() => window.__oc.log.splice(0))).join('\n'));
+const tab = async () => { await page.getByRole('tab', { name: /^Open orders/ }).or(page.getByRole('button', { name: /^Open orders/ })).first().click(); await page.waitForTimeout(500); };
 const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-await form.getByRole('button', { name: 'Allow stops', exact: true }).click();
-await page.waitForTimeout(6000);
-print('dialog: ' + (await page.getByRole('dialog').count() ? (await page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0,500) : 'none'));
-print(await seen());
-await t.snap('allowed');
+await tab();
+await form.getByRole('textbox', { name: /Limit price/ }).fill('50000');
+await page.waitForTimeout(800);
+print(await page.evaluate(() => [...document.querySelectorAll('.oneClick')].map((e) => e.innerText.replace(/\s+/g, ' ')).join('\n')));
+const key = form.getByRole('button', { name: /now$/ });
+await key.dblclick();
+await page.waitForFunction(() => /placed|done|no/.test(document.querySelector('.oneClickSaid')?.dataset.is ?? ''), null, { timeout: 20000 }).catch(() => print('no answer in 20 s'));
+await t.snap('placed'); await log();
+const orders = async () => print('orders: ' + (await page.evaluate(() => [...document.querySelectorAll('[role=row],tr')].map((e) => e.innerText.replace(/\s+/g, ' ')).filter((x) => /50,000/.test(x)).join(' || '))));
+await orders();
+const back = page.getByRole('button', { name: 'Take it back', exact: true });
+if (await back.count()) { await back.click(); await page.waitForFunction(() => /done|no/.test(document.querySelector('.oneClickSaid')?.dataset.is ?? ''), null, { timeout: 15000 }).catch(() => print('no answer')); await log(); await page.waitForTimeout(800); await orders(); }
