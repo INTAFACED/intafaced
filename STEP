@@ -1,0 +1,3 @@
+await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(7000);
+await t.snap('c01-desk');
+return { boxes: await page.getByLabel(/Hyperliquid address|public address/i).count(), buttons: (await kit.pressable(page)).match(/button "[^"]*(account|copy|bring|read|real|trade)[^"]*"/gi) };
