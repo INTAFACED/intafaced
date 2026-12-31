@@ -5,6 +5,7 @@ import {
   asItCame,
   asKept,
   type Box,
+  type Boxes,
   bringBack,
   charts,
   type Desk,
@@ -17,11 +18,14 @@ import {
   type Kinds,
   knows,
   type Link,
+  passing,
   read,
   ready,
   remember,
   save,
   type SetUp,
+  type Shows,
+  small,
   type Width,
   widthOf,
   withCharts,
@@ -88,6 +92,8 @@ interface Step {
   charts?: ChartsWere;
   /** The particular chart window opened by this step. Its choices can change without a layout step. */
   chartWindow?: { id: Id; home: Out; desk: Desk };
+  /** What stood there before it. A chart that comes back finds the market it showed. */
+  stood?: Boxes;
   /** Research is a look at a copy. Undo restores even the markets that had the same panel ids. */
   research?: boolean;
 }
@@ -287,11 +293,9 @@ export class Store {
       was = this.now?.setUp.id === setUp.id ? this.now.desk.boxes : undefined,
       made = deskAt(setUp, x.area.w, x.area.h, this.kinds),
       desk = filled(setUp.at[width] === undefined ? this.seated(made, setUp.id) : made, {
-        top: this.top,
-        main: this.main,
+        ...this.shows(setUp.id),
         out: this.outside(x.away, setUp, made),
         ...(was && !this.anew ? { was } : {}),
-        ...(this.lent ? { lent: this.picks(setUp.id) } : {}),
       });
     return {
       ...x,
@@ -331,13 +335,33 @@ export class Store {
     all.set(desk, one);
     return one;
   }
+  /** On somebody else's account: what each small chart keeps its market before (`Box.passed`), by desk. It goes with `lent`. */
+  private over: Record<string, Map<Id, readonly MarketId[]>> = {};
+  private shows(desk: string): Shows {
+    return {
+      top: this.top,
+      main: this.main,
+      ...(this.lent ? { lent: this.picks(desk), passed: (this.over[desk] ??= new Map()) } : {}),
+    };
+  }
+  /** `next` as it stands once a hand has made it out of the desk that stands here. */
+  private after(next: Desk): Desk {
+    const { desk, away, setUp } = this.now,
+      shows = this.shows(setUp.id),
+      marked = (this.homes.size && tabs?.beside(this, next, shows)) || passing(desk, next, shows);
+    // Kept with the markets it is about to show, so that a reload gives each chart the same one.
+    return asKept(filled(asKept(marked), { ...shows, out: this.outside(away, setUp, next), was: desk.boxes }));
+  }
   /** Another market came in front, or the desk has only now come up. `lent`: it shows somebody else's account. */
   face(main: MarketId, lent = false): void {
     if (this.main === main && !!this.lent === lent) return;
     // The first time, and on another account, nothing stood there that somebody was looking at.
     this.anew = this.main === null || !!this.lent !== lent;
     this.main = main;
-    if (!!this.lent !== lent) this.lent = lent ? new Map() : null;
+    if (!!this.lent !== lent) {
+      this.lent = lent ? new Map() : null;
+      this.over = {};
+    }
     // A trade that was opened or closed since counts from here on. Under somebody's eyes nothing changes by itself.
     const top = this.met ? this.topOf() : [];
     if (top.length) this.top = top;
@@ -473,7 +497,14 @@ export class Store {
     const last = this.past.at(-1),
       at = Date.now();
     if (!(more.key && last?.key === more.key && at - last.at < 1500))
-      this.past.push({ desks: this.now.desks, why, key: more.key, at, ...(more.research ? { research: true } : {}) });
+      this.past.push({
+        desks: this.now.desks,
+        why,
+        key: more.key,
+        at,
+        stood: this.now.desk.boxes,
+        ...(more.research ? { research: true } : {}),
+      });
     if (this.past.length > 120) this.past.shift();
     this.later = [];
     this.gotUp();
@@ -488,7 +519,7 @@ export class Store {
   edit(why: string, change: (d: Desk, r: Rect) => Desk | null, more: { key?: string; say?: boolean } = {}): boolean {
     const d = change(this.now.desk, this.rect);
     if (!d || d === this.now.desk) return false;
-    this.commit(save(this.now.desks, this.now.width, d), why, more);
+    this.commit(save(this.now.desks, this.now.width, this.after(d)), why, more);
     return true;
   }
   private step1(from: Step[], to: Step[]): void {
@@ -496,7 +527,7 @@ export class Store {
     if (!step) return;
     const were = step.charts,
       mine = this.now.desks.on === step.desks.on,
-      back: Step = { ...step, desks: this.now.desks };
+      back: Step = { ...step, desks: this.now.desks, stood: this.now.desk.boxes };
     if (were) back.charts = this.charted();
     to.push(back);
     if (step.research) {
@@ -521,7 +552,11 @@ export class Store {
                     boxes: Object.fromEntries(
                       Object.entries(d.boxes).map(([id, b]) => [
                         id,
-                        live[id] && live[id].link === b.link && !(were && mine && id in were.left && live[id].market === were.left[id])
+                        live[id] &&
+                        live[id].link === b.link &&
+                        // Another panel stood there meanwhile: its market is no choice for this chart.
+                        (small(live[id]) || !small(b)) &&
+                        !(were && mine && id in were.left && live[id].market === were.left[id])
                           ? { ...b, market: live[id].market }
                           : b,
                       ]),
@@ -557,7 +592,14 @@ export class Store {
     if (were?.lent && were.lent.all === this.lent) this.lent.set(step.desks.on, new Map(were.lent.picks));
     // The charts nobody chose a market for show again what they showed then.
     if (were && mine) this.now = { ...this.now, desk: were.desk };
-    this.set({ desks: this.keep(desks), full: null, said: null, turned: null });
+    // Kept first: another tab must not take what comes back now for something that stood here all along.
+    const next = this.keep(desks);
+    // A small chart that comes back finds its market. The others go on showing what somebody looks at.
+    if (step.stood && mine && !were && !out) {
+      const now = Object.entries(this.now.desk.boxes).filter(([id, b]) => small(b) || !step.stood![id] || !small(step.stood![id]));
+      this.now = { ...this.now, desk: { ...this.now.desk, boxes: { ...step.stood, ...Object.fromEntries(now) } } };
+    }
+    this.set({ desks: next, full: null, said: null, turned: null });
     if (back.charts) back.charts.left = this.charted().left;
   }
   /** What the small charts show now. */
@@ -705,12 +747,12 @@ export class Store {
       if (have.length === n) return;
       this.commit(
         (kept?.came && this.untouched(n, { tree: from.tree, boxes })) ||
-          remember(save(desks, width, { tree: from.tree, boxes }), width, null),
+          remember(save(desks, width, this.after({ tree: from.tree, boxes })), width, null),
         why,
       );
       return;
     }
-    const out = withCharts({ tree: from.tree, boxes }, n, w, h, this.kinds, (i) => have[i] ?? fresh(i - have.length));
+    const out = this.after(withCharts({ tree: from.tree, boxes }, n, w, h, this.kinds, (i) => have[i] ?? fresh(i - have.length)));
     this.commit(
       remember(save(desks, width, out), width, { desk: from, around: around(out), ...(from !== d && kept?.came ? { came: true } : {}) }),
       why,
@@ -816,7 +858,7 @@ export class Store {
       return;
     }
     const own: Box = { ...itsOwn(b), link, market: link === 0 ? shows : null, ...(link === 0 ? { hand: true } : {}) },
-      next = save(desks, width, { ...desk, boxes: { ...desk.boxes, [id]: own } });
+      next = save(desks, width, this.after({ ...desk, boxes: { ...desk.boxes, [id]: own } }));
     if (this.lent && link === 0) this.picks(this.now.setUp.id).set(id, shows);
     this.commit(starts ? { ...next, links: { ...next.links, [link]: shows } } : next, 'Link');
   }

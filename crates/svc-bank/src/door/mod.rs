@@ -361,10 +361,10 @@ impl BankDoor {
     }
 
     pub fn run_bank_orders(&self) -> Result<(), crate::errors::Refusal> {
-        if let Some(bank) = self.transfer_bank.as_ref() {
-            self.automations_deps(self.now(), |d| bank.run(d))?;
-        }
-        Ok(())
+        self.automations_deps(self.now(), |d| match self.transfer_bank.as_ref() {
+            Some(bank) => bank.run(d),
+            None => crate::automations::bank::orders::run(None, d),
+        })
     }
 
     pub fn automations_deps<T>(
