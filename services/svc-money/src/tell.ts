@@ -27,6 +27,7 @@ export const notice = (tx: Db, { key, user_id, kind, units = null, from }: Notic
 export class Teller {
   private going = false;
   private round: Promise<void> = Promise.resolve();
+  private readonly ends = new AbortController();
   constructor(
     private readonly app: App,
     /** Rejects while the events can't be reached. */
@@ -40,17 +41,20 @@ export class Teller {
   }
   async stop(): Promise<void> {
     this.going = false;
+    this.ends.abort();
     await this.round;
   }
   private async run(): Promise<void> {
-    for (let wait = this.everyMs; this.going; await sleep(wait))
-      wait = await this.tell().then(
+    while (this.going) {
+      const wait = await this.tell().then(
         () => this.everyMs,
         (err: unknown) => {
           this.app.log.warn({ err }, 'a notice did not get away; it is tried again');
           return this.everyMs * 5;
         },
       );
+      await sleep(wait, undefined, { signal: this.ends.signal }).catch(() => undefined);
+    }
   }
 
   /** Says how many went. After a day it is no news any more. */

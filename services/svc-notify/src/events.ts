@@ -64,8 +64,8 @@ import type { Severity } from './store.js';
 
 /** Never rounded, and never fewer than two places. */
 const inDollars = (amount: string): string => {
-  const [whole = '0', part = ''] = amount.split('.');
-  return `${whole.replace(/\B(?=(\d{3})+$)/g, ',')}.${part.padEnd(2, '0')}`;
+  const cents = /\.\d$/.test(amount) ? `${amount}0` : amount.includes('.') ? amount : `${amount}.00`;
+  return cents.replace(/\B(?=(\d{3})+\.)/g, ',');
 };
 const VENUE_DEPOSIT_KIND = 'trade.venue.deposit';
 const VENUE_DEPOSIT_AMOUNT = /^(?!0+(?:\.0+)?$)\d+(?:\.\d+)?$/;
