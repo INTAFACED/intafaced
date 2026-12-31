@@ -365,7 +365,11 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
   const isOther = (user: string): boolean => userId.read() !== user;
   const door: LabNo = { ok: false, words: DOOR, door: true };
 
-  async function readIn(user: string, body: unknown, stop?: AbortSignal): Promise<LabAnswer<Kept>> {
+  async function readIn(
+    user: string,
+    body: unknown,
+    { stop, current }: { stop?: AbortSignal | undefined; current?: boolean | undefined } = {},
+  ): Promise<LabAnswer<Kept>> {
     const draft = await ask(LAB_DRAFT, {}, body, stop);
     if (isOther(user)) return OTHER;
     // Reading tests nothing, so an answer that got lost is nothing to go after.
@@ -380,7 +384,7 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
       draft: draft.data,
       rates: ratesOf(market.data),
       mine: mine.data.ideas,
-      days: daysFor(mine.data.ideas, market.data, coin, interval, Date.now()),
+      days: daysFor(current ? [] : mine.data.ideas, market.data, coin, interval, Date.now()),
     };
     drafts.set(draft.data.draftId, kept);
     return { ok: true, value: kept };
@@ -636,13 +640,17 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
         },
       ),
     ),
-    async read({ text, by, settings, stop }) {
+    async read({ text, by, settings, stop, current }) {
       const user = userId.read();
       if (user === null) return door;
       const said = settingsOf(settings),
         // Pine brings a name of its own.
         name = by === 'words' ? nameOf(text) : undefined;
-      const kept = await readIn(user, { from: by, text, ...(name ? { name } : {}), ...(said ? { settings: said } : {}) }, stop);
+      const kept = await readIn(
+        user,
+        { from: by, text, ...(name ? { name } : {}), ...(said ? { settings: said } : {}) },
+        { stop, current },
+      );
       return kept.ok
         ? { ok: true, value: draftOf(kept.value.draft, kept.value.rates, kept.value.days, cannot(kept.value), by === 'pine') }
         : kept;
@@ -669,7 +677,8 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
               (one) =>
                 (how.idea
                   ? one.ideaId === how.idea
-                  : one.name === name && (!requested || (one.test.from === requested.from && one.heldBack.to === requested.to))) &&
+                  : one.name === name &&
+                    (!requested || (one.test.from.slice(0, 10) === requested.from && one.heldBack.to.slice(0, 10) === requested.to))) &&
                 one.coin === coin &&
                 one.interval === interval,
             ));
