@@ -1,12 +1,12 @@
-const S = kit.wait;
-W.hold = async (q, n) => { const x = await q.getByRole('button', { name: n }).last().boundingBox(); await q.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await q.mouse.down(); await q.waitForTimeout(3000); await q.mouse.up(); };
-await W.tap(page);
-page.on('response', async (r) => { const u = r.url(); if (/personal-pay|people-pay|\/pay\/|money|embeddedWallet\.(maySign|send)/.test(u) && r.request().method() !== 'GET') (W.net ??= []).push(r.request().method() + ' ' + new URL(u).pathname.slice(-50) + ' ' + r.status()); });
-await page.getByRole('button', { name: /^Your wallet Only you/ }).first().click().catch(() => {}); await S(800);
-await page.getByRole('button', { name: /Pay somebody/ }).first().click(); await S(1500);
-print(JSON.stringify(await page.locator('input:visible').evaluateAll((a) => a.map((x) => [x.placeholder, x.getAttribute('aria-label')]))));
-await page.locator('input[placeholder="0"]:visible').first().fill('600'); await page.getByPlaceholder('Their @handle').first().fill('@' + W.handle); await S(2500);
-await t.snap('b-pay'); print((await W.btn(page)).slice(-500));
-await page.getByRole('button', { name: 'Review', exact: true }).last().click({ timeout: 4000 }).catch((e) => print('not pressed')); await S(2500);
-await t.snap('b-review'); print(await W.text(page)); print((await W.btn(page)).slice(-500));
-await W.hold(page, /old to/).catch(() => print('nothing to hold')); await S(5000); await t.snap('b-paid'); print(await W.text(page, 700)); print(JSON.stringify(W.net));
+const S = kit.wait, p2 = W.B.page;
+W.pay = async (much, name, to = W.handle) => { const p = page;
+  const field = p.locator('input[placeholder="0"]:visible').first(); if (!(await field.count())) { await p.getByRole('button', { name: /Pay somebody/ }).first().click(); await S(1000); }
+  await p.locator('input[placeholder="0"]:visible').first().fill(String(much)); await p.getByPlaceholder('Their @handle').first().fill('@' + to); await S(1500);
+  const b = p.getByRole('button', { name: /^Review/ }).last(); if (!(await b.count())) return 'no review: ' + (await W.btn(p)).slice(-200) + ' ## ' + (await W.text(p, 400));
+  await b.click({ timeout: 4000 }).catch(() => print('review off')); await S(2000); await t.snap(name + '-review');
+  const read = await W.text(p, 500);
+  if (await p.getByRole('button', { name: /old to/ }).count()) { await W.hold(p, /old to/); await S(3500); } else print('nothing to hold');
+  await t.snap(name); return 'REVIEW ' + read + ' ## AFTER ' + (await W.text(p, 600)); };
+await W.B.go('/money'); await p2.getByRole('button', { name: /Pay somebody/ }).first().click(); await S(1500);
+W.handle = /You are @(\w+)/.exec(await p2.locator('body').innerText())?.[1]; print(W.handle);
+print(await W.pay(600, 'c-600')); print(JSON.stringify(W.net));
