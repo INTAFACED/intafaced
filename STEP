@@ -1,8 +1,5 @@
-const i = page.locator('.gr-sell input');
-await i.fill('Morning calls 50 a month');
-await page.waitForTimeout(500);
-await i.press('Enter');
+await page.getByRole('button', { name: 'Connect Discord' }).click();
 await page.waitForTimeout(5000);
-const txt = (await page.locator('.gr').first().innerText()).slice(0,1800);
-await t.snap('gp-link-page');
-return txt + ' URL ' + page.url();
+await t.snap('dc-added');
+const a = (await page.locator('.gr').first().innerText()).slice(0,1500);
+return a + '\nBUTTONS ' + JSON.stringify(await kit.pressable(page)).slice(0,1500);
