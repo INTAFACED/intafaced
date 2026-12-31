@@ -1,9 +1,7 @@
 /** Borrowing on coins a person keeps, joined to the exchange. Every sum here is the exchange's own; the wallet signs only what the person read. */
 import { VENUE_ACTION_SETTLE } from '@intafaced/contracts/trade-venue-action-procedures';
-import { venueLoanSchema } from '@intafaced/contracts/trade-venue-door';
-import { z } from 'zod';
+import { venueLoanReadSchema, type VenueLoan } from '@intafaced/contracts/trade-venue-door';
 import { add, dec, str, times, ZERO } from '../../../../data/decimal';
-import type { VenueIntent } from '../../../../features/trade/venue-api';
 import { createVenueActions, noOrders, type Acting, type ActionResult } from '../../../../features/trade/plain';
 import type { ApiResult } from '../../../../shared/api';
 import type { Refused } from '../../../plug';
@@ -12,10 +10,9 @@ import { cell } from '../../cell';
 import { said } from '../../orders/words';
 import { live, LOADING, type Answer } from '../../store';
 import type { RoomDeps } from '../index';
+import { isAsked, openOf, type Asked, type Open } from './asked';
 
-type Asked = Extract<VenueIntent, { kind: 'borrow' | 'repay' }>;
-const loanSchema = z.object({ value: venueLoanSchema, asOf: z.string() }).passthrough();
-type Loan = z.infer<typeof loanSchema>;
+type Loan = { readonly value: VenueLoan };
 
 const LOOKS_MS = 10_000,
   /** How often it asks what became of something nobody answered, and how long somebody waits for that on this page. */
@@ -25,46 +22,6 @@ export const AWAY = 'This can’t be read right now. We keep trying.';
 const NOTHING = 'Nothing changed.';
 const UNSURE = no('next.loan_unsure', 'The exchange hasn’t said yet whether that worked. We keep asking, and nothing is done twice.');
 const DIFFERS = no('next.not_what_was_asked', 'Your wallet was handed something else than you read here. Nothing was signed.');
-
-/** What was signed and has no answer. It outlives the page, so the same wish is never made a second time under another name. */
-const keptSchema = z.object({ does: z.enum(['borrow', 'repay']), amount: z.string(), key: z.string() });
-type Open = z.infer<typeof keptSchema>;
-
-const same = (a: unknown, b: string): boolean => typeof a === 'string' && dec(a) !== null && dec(a) === dec(b);
-const actionSchema = z.object({
-  message: z.object({ owner: z.string(), subAccount: z.literal(''), kind: z.string(), payload: z.string() }),
-});
-const payloadSchema = z.object({
-  kind: z.string(),
-  asset: z.string(),
-  amount: z.string(),
-  behind: z.object({ asset: z.string(), most: z.string() }).optional(),
-  moveKey: z.string(),
-});
-/** Whether the words the wallet is handed are the ones the person read. A service of ours that is wrong, or taken over, gets no signature. */
-export function isAsked(typedData: unknown, intent: Asked, owner: string): boolean {
-  const action = actionSchema.safeParse(typedData);
-  if (!action.success) return false;
-  const { message } = action.data;
-  let raw: unknown;
-  try {
-    raw = JSON.parse(message.payload);
-  } catch {
-    return false;
-  }
-  const payload = payloadSchema.safeParse(raw);
-  if (!payload.success) return false;
-  const { kind, asset, amount, behind, moveKey } = payload.data;
-  return (
-    message.owner.toLowerCase() === owner.toLowerCase() &&
-    message.kind === intent.kind &&
-    kind === intent.kind &&
-    asset === intent.asset &&
-    same(amount, intent.amount) &&
-    moveKey === intent.moveKey &&
-    (intent.kind === 'borrow' ? behind?.asset === intent.behind.asset && same(behind.most, intent.behind.most) : behind === undefined)
-  );
-}
 
 export function createBorrow(
   deps: Pick<RoomDeps, 'api' | 'userId' | 'address' | 'read' | 'again' | 'alone' | 'moved' | 'acting' | 'ready'> & {
@@ -77,7 +34,7 @@ export function createBorrow(
     wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const keyOf = (owner: string): string => `next-loan:${owner}`,
     ask = (owner: string, signal?: AbortSignal): Promise<ApiResult<Loan>> =>
-      api().rest('/venue/loan', loanSchema, { query: { owner }, ...(signal ? { signal } : {}) }),
+      api().rest('/venue/loan', venueLoanReadSchema, { query: { owner }, ...(signal ? { signal } : {}) }),
     loanOf = (owner: string) => read(keyOf(owner), (signal) => ask(owner, signal), LOOKS_MS);
   const whose = (): string => `${userId.read() ?? ''} ${address.read() ?? ''}`;
 
@@ -87,7 +44,7 @@ export function createBorrow(
     if (owner === null) return null;
     try {
       const raw = box.getItem(boxOf(owner));
-      return raw === null ? null : (keptSchema.safeParse(JSON.parse(raw)).data ?? null);
+      return raw === null ? null : openOf(JSON.parse(raw));
     } catch {
       return null;
     }

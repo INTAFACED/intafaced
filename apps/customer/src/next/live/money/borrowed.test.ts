@@ -1,0 +1,121 @@
+/** Dollars borrowed on coins somebody keeps: they can be spent, and no sum of the app takes them for money of theirs. */
+import { describe, expect, it } from 'vitest';
+import { dec, str, sumOf, ZERO } from '../../../data/decimal';
+import { haveOf, type Seen, type Trading } from './have';
+import { ago, d, iso, none, past } from './month.testkit';
+import { movedOf, type Apart } from './moved';
+import { changeOf, driftOf, madeOf } from './past';
+
+const NOW = Date.parse('2026-12-24T01:00:00Z');
+const PRICES: Record<string, string> = { USDC: '1', BTC: '90000' };
+const seen = (trading: Partial<Trading>): Seen => ({
+  address: '0xme',
+  exchange: 'Practice',
+  trading: {
+    value: { coins: [], leaves: '0', stays: false, apart: [], positions: [], orders: [], ...trading },
+    at: NOW,
+  },
+  wallet: [],
+  spending: null,
+  between: { value: [], at: NOW },
+  price: (asset) => PRICES[asset] ?? null,
+  change: () => null,
+  name: () => null,
+});
+const coins = (dollars: string) => [
+  { asset: 'USDC', amount: dollars, sure: true },
+  { asset: 'BTC', amount: '0.1', sure: true },
+];
+const trades = (have: ReturnType<typeof haveOf>) => have.places.find(({ where }) => where === 'trading')!;
+const totalOf = (amounts: readonly (string | null)[]) => str(sumOf(amounts.map((one) => dec(one) ?? ZERO)));
+
+describe('what somebody has', () => {
+  // Catches: a loan that looks like a gift, dollars that can leave but aren't said to, and a place whose parts don't make its sum.
+  it('is the same before and after a loan, while what may leave grows by it', () => {
+    const before = haveOf(seen({ coins: coins('100'), leaves: '100' }), NOW),
+      after = haveOf(seen({ coins: coins('300'), leaves: '300', owed: '200' }), NOW),
+      spent = haveOf(seen({ coins: coins('50'), leaves: '50', owed: '200' }), NOW);
+    expect(before.everything).toBe('9100');
+    expect(after.everything).toBe('9100');
+    expect(spent.everything).toBe('8850');
+    expect([before, after, spent].map((one) => trades(one).mayLeave)).toEqual(['100', '300', '50']);
+    for (const have of [before, after, spent]) {
+      expect(have.everything).toBe(totalOf(have.holdings.map(({ value }) => value)));
+      const { value, mayLeave, stuck } = trades(have);
+      expect(value).toBe(totalOf([mayLeave, ...stuck.map(({ amount }) => amount)]));
+      for (const one of stuck) if (one.parts) expect(one.amount).toBe(totalOf(one.parts.map(({ amount }) => amount)));
+    }
+    const [kept] = trades(after).stuck;
+    expect(kept).toMatchObject({ why: 'coins', words: 'In coins, less what you borrowed on them', amount: '8800' });
+    expect(kept?.parts?.map(({ words, amount }) => [words, amount])).toEqual([
+      ['BTC', '9000'],
+      ['Borrowed', '-200'],
+    ]);
+    expect(trades(before).stuck[0]?.words).toBe('In coins. Only dollars can leave the trading account');
+  });
+});
+
+const move = (moveId: string, kind: Apart['with'], direction: 'in' | 'out', asset: string, amount: string, debt: string, days: number) => ({
+  moveId,
+  with: kind,
+  direction,
+  asset,
+  amount,
+  debt,
+  place: 'loan',
+  movedAt: iso(ago(days)),
+});
+
+describe('what Activity and the past say of it', () => {
+  /** $200 borrowed, 3 cents of interest, 0.001 BTC sold for $90 of it, and the rest paid back. */
+  const apart: Apart[] = [
+    move('b', 'loan', 'in', 'USDC', '200', '200', 6),
+    move('i', 'interest', 'out', 'USDC', '0.03', '0.03', 4),
+    move('s', 'loan', 'out', 'BTC', '0.001', '-90', 3),
+    move('r', 'loan', 'out', 'USDC', '110.03', '-110.03', 1),
+  ];
+  const moved = movedOf({ ...none, apart });
+  const words = (id: string) => moved.find((one) => one.id === id);
+
+  it('names each step as what it is, and none as money that came in or went out', () => {
+    expect(['b', 'i', 's', 'r'].map((id) => words(id)?.words)).toEqual([
+      'USDC borrowed',
+      'Interest on what you borrowed',
+      'BTC sold to pay back your loan',
+      'USDC paid back',
+    ]);
+    for (const one of moved) expect(one.kind).toBe(one.id === 's' ? 'swap' : 'apart');
+  });
+
+  // Catches: a loan counted as a deposit, and interest that nobody can find in the change of the total.
+  it('changes the dollars less the debt only by the interest and by a sale', () => {
+    const dollars = (id: string) =>
+      totalOf((words(id)?.legs ?? []).filter(({ asset }) => asset === 'USDC').map(({ amount }) => str(amount)));
+    expect(['b', 'i', 's', 'r'].map(dollars)).toEqual(['0', '-0.03', '90', '0']);
+    expect(totalOf(apart.map(({ debt }) => debt ?? null))).toBe('0');
+  });
+
+  it('explains a balance with a loan in it to the last digit, and its week adds up', () => {
+    // 1,000 were there. The debt is gone, and what it cost is all that is missing.
+    const start = { at: -Infinity, worth: d('1000'), made: ZERO },
+      drift = driftOf(d('1089.97'), start, moved, ZERO);
+    expect(drift).toBe(ZERO);
+    const { moments } = past({
+      has: [
+        { where: 'trading', asset: 'USDC', amount: d('1089.97') },
+        { where: 'trading', asset: 'BTC', amount: d('0.099') },
+      ],
+      worth: d('9999.97'),
+      made: madeOf([[8, 5, 2, 0].map((days) => ({ at: iso(ago(days)), value: '0' }))]),
+      moved,
+      drift,
+      price: () => d('90000'),
+    });
+    const change = changeOf(moments[0]!, moments.at(-1)!);
+    expect(change).toEqual(
+      expect.objectContaining({ from: '10000', to: '9999.97', deposits: '0', withdrawals: '0', trading: '0', coins: '0', fees: '-0.03' }),
+    );
+    // Nothing of it lies where nobody counts it.
+    expect(change).not.toHaveProperty('apart');
+  });
+});

@@ -1,12 +1,12 @@
 /** What the Borrow room is made of, the same on a laptop and on the phone: what is owed and when it would be sold, a loan, and the way back. */
 import { useState, useSyncExternalStore, type FormEvent, type JSX } from 'react';
-import { cmp, isDec, round, sign } from '../../../base/dec.ts';
+import { cmp, isDec, min, round, sign } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Dec, Refused } from '../../../plug.ts';
 import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow.ts';
 import { cash, when } from '../../columns/kit.tsx';
 import { brief, Chips, Sum, useOne } from '../family.tsx';
-import { agreed, backStops, many, rateSays, sellsSays, stops, takes, takesSays, theirs } from './words.ts';
+import { agreed, backStops, many, rateSays, sellsSays, share, stops, takes, takesSays, theirs } from './words.ts';
 import '../savings/savings.css';
 import './borrow.css';
 
@@ -14,7 +14,9 @@ export function useBorrow(engine: BorrowPart) {
   const user = useSyncExternalStore(engine.owner.watch, engine.owner.read, engine.owner.read),
     open = useSyncExternalStore(engine.open.watch, engine.open.read, engine.open.read),
     answer = useLive(engine.now),
-    one = useOne();
+    one = useOne(),
+    // Here and not in the form: on the phone the form moves to another place as soon as something is owed.
+    [done, tell] = useState<string | null>(null);
   return {
     user,
     open,
@@ -22,11 +24,15 @@ export function useBorrow(engine: BorrowPart) {
     old: answer.is === 'old' ? answer.at : null,
     unread: answer.is === 'unknown' ? answer.why : null,
     ...one,
-    press: (name: string, work: () => Promise<Refused | null>): Promise<boolean> =>
-      one.run(name, async () => {
+    done,
+    press(name: string, work: () => Promise<Refused | null>, says: string): Promise<boolean> {
+      tell(null);
+      return one.run(name, async () => {
         const no = await work();
         if (no) throw new Error(no.words);
-      }),
+        tell(says);
+      });
+    },
   };
 }
 export type Borrow = ReturnType<typeof useBorrow>;
@@ -72,6 +78,7 @@ export function There({ now, old }: { now: BorrowNow; old: number | null }): JSX
     </div>
   );
 }
+/** What the last press came to. */
 export const Bad = ({ is }: { is: Borrow }): JSX.Element | null =>
   is.bad ? (
     <p className="rk-warn" role="alert">
@@ -81,6 +88,10 @@ export const Bad = ({ is }: { is: Borrow }): JSX.Element | null =>
     <p className="rk-warn" role="status">
       The exchange hasn’t said yet whether your last press worked ({brief(is.open.amount)}). Press again and we look first. Nothing is done
       twice.
+    </p>
+  ) : is.done ? (
+    <p className="sv-state" role="status">
+      {is.done}
     </p>
   ) : null;
 
@@ -100,7 +111,6 @@ export function Lend({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
   const mine = theirs(now),
     [picked, pick] = useState<string | null>(null),
     [typed, type] = useState(''),
-    [done, setDone] = useState<string | null>(null),
     coin = mine.find((one) => one.coin === picked) ?? mine[0];
   if (!coin)
     return (
@@ -117,14 +127,13 @@ export function Lend({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
     go = (e: FormEvent): void => {
       e.preventDefault();
       if (!ready || busy) return;
-      setDone(null);
       void is
-        .press('borrow', () => engine.borrow({ amount, coin: coin.coin, most: agreed(needs, coin.free) }))
-        .then((ok) => {
-          if (!ok) return;
-          type('');
-          setDone(`${brief(amount)} is in your trading account. When a payment needs it, one tap brings it to Spending.`);
-        });
+        .press(
+          'borrow',
+          () => engine.borrow({ amount, coin: coin.coin, most: agreed(needs, coin.free) }),
+          `${brief(amount)} is in your trading account. When a payment needs it, one tap brings it to Spending.`,
+        )
+        .then((ok) => ok && type(''));
     };
   return (
     <form className="sv-level" onSubmit={go}>
@@ -139,15 +148,12 @@ export function Lend({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
             (amount === null
               ? coin.room === null || cmp(coin.room, now.least) < 0
                 ? stops(now, coin, now.least)
-                : `Up to ${cash(round(coin.room, 2, 'floor'))}. That is a fifth of what your ${coin.coin} is worth.`
+                : sign(now.owed) > 0
+                  ? `Up to ${cash(round(coin.room, 2, 'floor'))} more.`
+                  : `Up to ${cash(round(coin.room, 2, 'floor'))}. That is ${share(now.most)} of what your ${coin.coin} is worth.`
               : takesSays(now, coin, amount)))}
       </p>
       {sign(now.owed) > 0 ? null : <p className="rk-note">{rateSays(now)}</p>}
-      {done ? (
-        <p className="sv-state" role="status">
-          {done}
-        </p>
-      ) : null}
       <div className="sv-do">
         <button type="submit" className="press" disabled={!ready || busy}>
           {is.busy === 'borrow' ? 'Borrowing…' : ready ? `Borrow ${brief(amount)}` : 'Borrow'}
@@ -165,7 +171,7 @@ export function Back({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
     go = (e: FormEvent): void => {
       e.preventDefault();
       if (amount === null || no !== null || busy) return;
-      void is.press('repay', () => engine.repay({ amount })).then((ok) => ok && type(''));
+      void is.press('repay', () => engine.repay({ amount }), `${brief(min(amount, now.owed))} is paid back.`).then((ok) => ok && type(''));
     };
   return (
     <form className="sv-level bo-back" onSubmit={go}>
@@ -183,7 +189,7 @@ export function Back({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
           type="button"
           className="press quiet"
           disabled={busy || allNo !== null}
-          onClick={() => void is.press('all', () => engine.repay('all'))}
+          onClick={() => void is.press('all', () => engine.repay('all'), 'All of it is paid back, and your coins are free again.')}
         >
           {is.busy === 'all' ? 'Paying back…' : 'Pay all of it back'}
         </button>

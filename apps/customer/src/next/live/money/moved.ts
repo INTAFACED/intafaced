@@ -756,8 +756,9 @@ export function movedOf(all: Lists): Moved[] {
       const isDollars = isDollar(asset);
       out.push({
         ...line,
-        // Borrowed dollars are owed in the same moment, so the total stays. A coin that was sold for the debt is a coin less and a debt less.
-        kind: 'apart',
+        // Borrowed dollars are owed in the same moment, so the total stays, and interest is a cost like a fee. A coin that was sold for the debt became
+        // dollars that are owed no more.
+        kind: isDollars ? 'apart' : 'swap',
         what: isCost ? 'fee' : 'transfer',
         words: isCost
           ? 'Interest on what you borrowed'
@@ -768,7 +769,7 @@ export function movedOf(all: Lists): Moved[] {
         legs: isDollars
           ? legs({ where: 'trading', asset, amount: isCost ? owes : add(did, owes) })
           : legs({ where: 'trading', asset, amount: did }, { where: 'trading', asset: 'USDC', amount: owes }),
-        fee: null,
+        fee: isCost ? { where: 'trading', asset, amount } : null,
       });
       continue;
     }

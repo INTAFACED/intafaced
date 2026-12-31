@@ -9,7 +9,10 @@ export const many = (amount: Dec, coin: string): string =>
   `${round(amount, 8, 'ceil')
     .replace(/(\.\d*?)0+$/, '$1')
     .replace(/\.$/, '')} ${coin}`;
-const share = (part: Dec, places = 0): string => `${round(mul(part, '100', 'half-up'), places, 'half-up').replace(/\.0+$/, '')}%`;
+export const share = (part: Dec, places = 0, way: 'half-up' | 'floor' = 'half-up'): string =>
+  `${round(mul(part, '100', way), places, way).replace(/\.0+$/, '')}%`;
+/** How far they can fall, never further than it is. */
+const falls = (fall: Dec): string => share(fall, 0, 'floor');
 
 /** Of the coin, how much more has to stand behind so many dollars more. Null: its price isn't known. */
 export function takes(now: BorrowNow, coin: BorrowCoin, amount: Dec): Dec | null {
@@ -32,11 +35,10 @@ export const theirs = ({ coins }: BorrowNow): readonly BorrowCoin[] => coins.fil
 export function rateSays({ yearly, owed }: BorrowNow): string {
   if (yearly === null) return 'What it costs isn’t known right now, so nothing new is lent.';
   const day = div(mul(max(owed, '100'), yearly, 'ceil'), '365', 'ceil');
-  const about =
-    sign(owed) > 0 && cmp(owed, '100') >= 0 ? `about ${cents(day)} a day for what you owe` : `about ${cents(day)} a day for each $100`;
+  const about = sign(owed) > 0 && cmp(owed, '100') >= 0 ? `${cents(day)} a day for what you owe` : `${cents(day)} a day for each $100`;
   return `${share(yearly, 2)} a year, ${about}. It is counted every hour, and the rate can change.`;
 }
-const cents = (value: Dec): string => (cmp(value, '0.01') < 0 ? 'less than $0.01' : cash(round(value, 2, 'ceil')));
+const cents = (value: Dec): string => (cmp(value, '0.01') < 0 ? 'less than $0.01' : `about ${cash(round(value, 2, 'ceil'))}`);
 
 export function sellsSays(now: BorrowNow): string | null {
   const { sells } = now;
@@ -46,8 +48,8 @@ export function sellsSays(now: BorrowNow): string | null {
   if (sells.fall === null) return 'We don’t know the price right now, so we can’t say how far it is from being sold.';
   if (sign(sells.fall) <= 0) return 'The exchange is selling of it now to pay back what you owe.';
   if (only.length === 1 && first && sells.price)
-    return `If ${first.coin} falls below ${cash(round(sells.price, cmp(sells.price, '100') < 0 ? 2 : 0, 'ceil')).replace(/\.00$/, '')}, ${share(sells.fall)} from here, the exchange sells of it to pay you out of the loan.`;
-  return `If they fall ${share(sells.fall)} together, the exchange sells of them to pay you out of the loan.`;
+    return `If ${first.coin} falls below ${cash(round(sells.price, cmp(sells.price, '100') < 0 ? 2 : 0, 'ceil')).replace(/\.00$/, '')}, ${falls(sells.fall)} from here, the exchange sells of it to pay you out of the loan.`;
+  return `If they fall ${falls(sells.fall)} together, the exchange sells of them to pay you out of the loan.`;
 }
 
 /** What stops this amount, in words. Null: nothing does. */
