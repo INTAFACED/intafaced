@@ -117,7 +117,7 @@ export async function collect(app: App, who: Who, { code, signature }: { code: s
   if (row.owner === who.id) throw notOpen('This is your own link. You can take the money back.');
   const again = (row.collect_to === me.wallet || row.seen_to === me.wallet) && !goesBack(row, app.head?.time ?? 0n);
   if (!again) {
-    if (row.outcome !== null || row.seen !== 'open' || row.expires <= seenNow(app).time)
+    if (row.outcome !== null || row.seen !== 'open' || row.back_signature !== null || row.expires <= seenNow(app).time)
       throw notOpen('This link can’t be collected any more.');
     const given = hexOf(signature);
     if (!(await signedBy(row.claim_key, claimTypedData(place(app), row.link_id, me.wallet), given))) throw wrongSignature();

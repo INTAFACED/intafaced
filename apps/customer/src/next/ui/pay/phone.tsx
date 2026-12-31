@@ -61,6 +61,7 @@ import {
   useSurePay,
 } from './acts.ts';
 import { Before } from './before.tsx';
+import { MyCode } from './my-code.tsx';
 import './pay.css';
 
 const TABS: readonly (readonly [PayWay, string])[] = [
@@ -157,6 +158,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
             {refused}
           </p>
         ) : null}
+        {f.way === 'ask' ? <MyCode says="Or tell them your name. They can also scan this." go={(to) => open(to, at)} /> : null}
         <div className="sh-end" />
       </div>
       <GoBar

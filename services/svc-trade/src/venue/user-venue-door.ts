@@ -144,6 +144,7 @@ import type { TradeLimitRecord } from './trade-limit-store.js';
 import {
   TradingRestrictionUnavailable,
   addsExposure,
+  movesMoneyAway,
   type IdentityOrderGates,
   type TradingRestrictionRead,
 } from './trading-restriction.js';
@@ -3281,7 +3282,8 @@ export class UserVenueDoor {
     const kycGates = this.deps.kycGates;
     const isOrder = addsExposure(intent);
     const isAgentGrant = intent.kind === 'approve_agent';
-    if (!isOrder && !isAgentGrant) return null;
+    const isMoney = movesMoneyAway(intent);
+    if (!isOrder && !isAgentGrant && !isMoney) return null;
     if (!read && (!isOrder || !kycGates)) return null;
     const gates = read
       ? await read.read(userId).catch((err: unknown) => {
@@ -3289,7 +3291,9 @@ export class UserVenueDoor {
           throw new UserVenueDoorError(
             isAgentGrant
               ? 'your account freeze status could not be read just now, so no agent permission is given; nothing was signed or sent'
-              : 'your account restriction could not be read just now, so no new order is placed; nothing was signed or sent',
+              : isMoney
+                ? 'whether your account is frozen could not be read just now, so no money moves. Nothing was sent. Try again in a minute'
+                : 'your account restriction could not be read just now, so no new order is placed; nothing was signed or sent',
             'trade.account_restriction_unavailable',
             503,
           );
@@ -3307,7 +3311,9 @@ export class UserVenueDoor {
         throw new UserVenueDoorError(
           isAgentGrant
             ? 'you froze this account, so no agent permission can be given; your funds stay in your own wallet and venue account, which only your wallet controls'
-            : 'you froze this account, so no new order is placed; your funds stay in your own wallet and venue account, which only your wallet controls',
+            : isMoney
+              ? 'your account is frozen, so no money moves, to any address. Nothing was sent. It goes again once you open your account'
+              : 'you froze this account, so no new order is placed; your funds stay in your own wallet and venue account, which only your wallet controls',
           'trade.account_frozen_self',
           423,
         );
@@ -3337,6 +3343,15 @@ export class UserVenueDoor {
       }
     }
     return gates;
+  }
+
+  /** Asked right before money is handed in: the freeze can have come while it was checked and signed. Why it waits, or null. */
+  private async heldByFreeze({ userId, prepared }: StoredVenueAction): Promise<unknown> {
+    if (!movesMoneyAway(prepared.intent)) return null;
+    return this.assertIdentityAdmits(userId, prepared.intent).then(
+      () => null,
+      (error: unknown) => error,
+    );
   }
 
   private async prepareFeesAndEligibility(principal: Principal, venue: UserVenue, intent: VenueIntent): Promise<VenueIntent> {
@@ -3485,6 +3500,9 @@ export class UserVenueDoor {
       if (req.signer.role === 'agent') await this.assertSessionKeyOfThisSignIn(principal, req.signer.address);
       await this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, caller });
       if (intent.kind === 'usd_send') intent = { ...intent, destination: await this.ownPqAccount(ownerAddress, intent.destination) };
+      // Before their confirmation is used up. What was signed before may be on its way, and only its own answer says what became of it.
+      if (movesMoneyAway(intent) && !(await this.deps.store.find(principal.userId, key))?.signature)
+        await this.assertIdentityAdmits(principal.userId, intent);
       if (intent.kind === 'withdraw') {
         const requestId = `venue.withdraw:${key}`;
         if (requestId.length > STEP_UP_REQUEST_ID_MAX) {
@@ -3600,7 +3618,7 @@ export class UserVenueDoor {
     if (finalIntent.kind === 'schedule_cancel')
       finalIntent = this.scheduleCancelIntent(venue, finalIntent, existing?.prepared.intent ?? null);
     if (existing) {
-      if (existing.signature === null && finalIntent.kind === 'approve_agent') {
+      if (existing.signature === null && (finalIntent.kind === 'approve_agent' || movesMoneyAway(finalIntent))) {
         await this.assertIdentityAdmits(principal.userId, finalIntent);
       }
       finalIntent = await this.storedFees(principal, existing, finalIntent);
@@ -4766,6 +4784,18 @@ export class UserVenueDoor {
       }
       const sent = signed.signature as VenueSignature;
       const removes = await this.removesAgent(venue, signed.prepared);
+      const held = await this.heldByFreeze(signed);
+      if (held !== null) {
+        if (row.signature) {
+          // It may have gone through before the freeze, so this is no refusal. It only isn't sent once more.
+          const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'already_submitted' };
+          return { actionKey: key, outcome, readBack: readBackOf(p, outcome) };
+        }
+        const recorded = await this.refuseUnsent(signed, held instanceof Error ? held.message : 'nothing was sent', claim.until);
+        if (recorded.claimCleared === true) claim.cleared = true;
+        if (!recorded.recorded) return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(p, recorded.outcome) };
+        throw markedBeforeSending(held);
+      }
       answered = this.notedRemoval(signed.prepared, removes, await venue.submit(signed.prepared, sent));
     } catch (error) {
       const down = error instanceof VenueRefusalError && error.refusal.code === 'venue_down';

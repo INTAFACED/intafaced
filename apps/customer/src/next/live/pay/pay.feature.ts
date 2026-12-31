@@ -10,7 +10,7 @@ export default {
     'A link’s secret stays behind the # and in no request.',
     'Nothing goes out for a frozen account, whenever it was signed.',
   ],
-  note: 'A repeating payment goes on without the app: it stands in plug.also.',
+  note: 'A repeating payment goes on without the app: it stands in plug.also. Whoever has a link can collect it, so no picture or note shows a working one.',
   reads: ['spendable', 'account'],
   changes: ['transfer', 'balance'],
   rooms: ['my/pay'],

@@ -39,6 +39,59 @@ pub fn programme_json(d: &Deps<'_>) -> Json {
     ])
 }
 
+// Read every open approval on the displayed cards, including approvals
+// older than the page of recent notices. Only a completed ask is a yes.
+fn listed_cards(c: &mut impl GenericClient, user: &str, page: i64) -> Result<Json, Refusal> {
+    let cards = cards_page(c, user, page)?;
+    let mut open: std::collections::BTreeMap<String, Vec<Json>> = std::collections::BTreeMap::new();
+    for r in c
+        .query(
+            "SELECT a.card_id::text,a.seq::text,a.body::jsonb#>>'{shop,name}',s.held,a.at_ms
+        FROM bank.cards c JOIN bank.purchase_status s ON s.card_id=c.id
+        JOIN bank.card_notices a ON a.card_id=c.id AND a.event_id=s.purchase
+        WHERE c.user_id=$1 AND s.held>0 AND a.notice='ask' AND a.done AND a.hold>0
+        ORDER BY a.seq DESC",
+            &[&user],
+        )
+        .map_err(|e| pg(&e))?
+    {
+        let minor: i64 = r.get(3);
+        open.entry(r.get(0)).or_default().push(Json::obj([
+            ("id", Json::str(r.get::<_, String>(1))),
+            (
+                "to",
+                Json::str(
+                    r.get::<_, Option<String>>(2)
+                        .unwrap_or_else(|| "Card purchase".to_owned()),
+                ),
+            ),
+            (
+                "amount",
+                Json::str(format!("{}.{:02}", minor / 100, minor % 100)),
+            ),
+            (
+                "since",
+                Json::str(service_kit::time::Instant(r.get(4)).iso()),
+            ),
+        ]));
+    }
+    Ok(Json::Array(
+        cards
+            .iter()
+            .map(|card| {
+                let mut entry = card.view();
+                if let Json::Object(fields) = &mut entry {
+                    fields.push((
+                        "approved".to_owned(),
+                        Json::Array(open.remove(&card.id).unwrap_or_default()),
+                    ));
+                }
+                entry
+            })
+            .collect(),
+    ))
+}
+
 pub fn cards_list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     owner_list_limit(limit, "bank.cards_list_limit_unset", "cards.list")
 }
@@ -315,13 +368,8 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let card_id = text(input, "cardId");
     Some(match ctx.call.path {
         "cards.programme" => Ok(programme_json(d)),
-        "cards.list" => cards_list_limit(input.get("limit").as_number()).and_then(|page| {
-            with(d.store(), |c| {
-                Ok(Json::Array(
-                    cards_page(c, user, page)?.iter().map(Card::view).collect(),
-                ))
-            })
-        }),
+        "cards.list" => cards_list_limit(input.get("limit").as_number())
+            .and_then(|page| with(d.store(), |c| listed_cards(c, user, page))),
         "cards.changeLimits" => super::controls::change(d, ctx),
         "cards.issue" => (|| {
             let p = principal(ctx)?;

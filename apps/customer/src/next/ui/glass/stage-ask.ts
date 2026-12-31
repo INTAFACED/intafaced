@@ -13,6 +13,7 @@ import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
+import { alsoNow, coinAt, doubtsOf, heldWords, holdsNone } from '../../base/also.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { POLITE, readPay } from '../../base/pay-said.ts';
 import { stopNoun } from '../../base/stop-words.ts';
@@ -776,9 +777,14 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       .map((o) => ({ ...o, deed: d }));
   /** Said of the coin and not of one exchange: `formsOf` looked at every market that carries the name. */
   const none = (x: Asset, note: string): Opens[] => {
-    const [title, more] = isOld(plug.positions)
-      ? [`Checking what is open in ${x.name ?? x.symbol}`, 'It is being read again at this moment.']
-      : [`You have no open trade in ${x.name ?? x.symbol}`, note];
+    const also = alsoNow(plug.also?.read()),
+      coin = coinAt(x),
+      name = x.name ?? x.symbol,
+      [title, more] = isOld(plug.positions)
+        ? [`Checking what is open in ${name}`, 'It is being read again at this moment.']
+        : holdsNone(also, coin)
+          ? [`You have no open trade in ${name}`, note]
+          : [`You have no open trade of your own in ${name}`, [...heldWords(also, coin), ...doubtsOf(also)].join(' ')];
     return [of(deed, x, title, more, { k: 'coin', id: x.id }, `Open ${nameOf(x)}`)];
   };
   /** Where a place that could hold this coin wasn't read, nobody says that they have none of it. */
