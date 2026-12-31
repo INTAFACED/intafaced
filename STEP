@@ -1,28 +1,21 @@
-// One lost answer for the room list: how soon is it asked again, and what stands meanwhile?
-async function once(p, tt, label) {
-  const at = [], t0 = Date.now();
-  let lost = false;
-  await p.route('**/api/rooms', async (route) => {
-    at.push(Date.now() - t0);
-    if (!lost) { lost = true; await route.abort(); } else await route.continue();
-  });
-  await p.reload();
-  const seen = [];
-  const words = async () => p.evaluate(() => document.body.innerText);
-  for (let i = 0; i < 100 && !at.length; i++) await p.waitForTimeout(200);
-  try { await tt.ask('payout'); } catch (e) { print(label, 'search failed', String(e).slice(0, 900)); }
-  const first = await words();
-  await tt.snap(label + '-after');
-  await p.waitForTimeout(3000);
-  const later = await words();
-  print(label, 'asked at ms', at.join(','));
-  const pick = (w) => w.split('\n').filter((l) => /payout desk|partner desk|trader’s record|can’t check|Checking whether|whole list of people/i.test(l)).join(' | ');
-  print(label, 'right after:', pick(first));
-  print(label, '3s later:', pick(later));
-  await p.waitForTimeout(32000);
-  print(label, 'asked at ms after 35s', at.join(','));
-  await p.unroute('**/api/rooms');
+const at = [], t0 = Date.now();
+let lost = false;
+await page.route('**/api/rooms', async (route) => {
+  at.push(Date.now() - t0);
+  if (!lost) { lost = true; await route.abort(); } else await route.continue();
+});
+page.on('response', (r) => { if (r.url().includes('/api/rooms')) print('answer', r.status(), 'at', Date.now() - t0); });
+await page.reload();
+for (let i = 0; i < 100 && !at.length; i++) await page.waitForTimeout(100);
+const pick = async () => (await page.evaluate(() => document.body.innerText)).split('\n').filter((l) => /payout desk|partner desk|trader’s record|can’t check|Checking whether/i.test(l)).join(' | ');
+await t.ask('payout');
+for (let s = 0; s <= 40; s += 5) {
+  print('t+', Date.now() - t0, 'asked', at.join(','), '::', await pick());
+  if (s === 10) await t.snap('laptop-10s');
+  await page.waitForTimeout(5000);
 }
-await once(page, t, 'laptop');
-const ph = await home('phone');
-await once(ph.page ?? page, ph, 'phone');
+await t.snap('laptop-40s');
+await page.keyboard.press('Escape');
+await t.ask('partner');
+print('typed anew ::', await pick());
+await t.snap('laptop-anew');
