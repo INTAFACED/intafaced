@@ -3,6 +3,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
+import { partial } from '@intafaced/service-kit/testing';
 import type { BankCashLeg } from '@intafaced/contracts/bank-cash-leg-procedures';
 import { formatAmount, mul, parseAmount } from '@intafaced/ledger-client/money';
 import type { UserVenueAccount } from '@intafaced/venue-contracts';
@@ -11,7 +12,9 @@ import type { CashLegPort } from '../convert/cash-leg-client.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
+import type { CoolDownGuard } from './cool-down.js';
 import { MemoryConvertQuoteStore, VenueConverts, cashLegKey } from './venue-convert.js';
+import { UserVenueDoorError } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -115,7 +118,7 @@ function partner(opts: { offered?: boolean; loseNext?: number; dropNext?: number
   return { port, legs, asked, held: () => held };
 }
 
-function desk(cashLeg: CashLegPort, opts: { now?: () => Date } = {}) {
+function desk(cashLeg: CashLegPort, opts: { now?: () => Date; coolDown?: CoolDownGuard } = {}) {
   const now = opts.now ?? (() => new Date(TEST_NOW_MS));
   const door = new UserVenueDoor({
     connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }),
@@ -128,6 +131,7 @@ function desk(cashLeg: CashLegPort, opts: { now?: () => Date } = {}) {
     spreadLimitBps: 100,
     now,
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
+    ...(opts.coolDown ? { coolDown: opts.coolDown } : {}),
   });
   const converts = new VenueConverts({
     store: new MemoryConvertQuoteStore(),
@@ -145,6 +149,29 @@ const nextKey = () => `cash-key-${String(++n).padStart(4, '0')}`;
 const usdc = async () => (await sim.balances(account)).value.find((b) => b.asset === 'USDC')?.total ?? 0n;
 
 describe('venue Convert: cash through a coin (#11)', () => {
+  // Catches: cash turned into the coin in between while a pause then refuses the coin they wanted, or a carried leg that a later pause hides.
+  it('asks the pause before the cash moves, and only then', async () => {
+    let paused = true;
+    const pause = new UserVenueDoorError('TEST: a pause after a loss', 'trade.cool_down_active', 422);
+    const coolDown = partial<CoolDownGuard>({
+      admit: async () => {
+        if (paused) throw pause;
+        return [];
+      },
+    });
+    const p = partner({ loseNext: 1 });
+    const { door, converts } = desk(p.port, { coolDown });
+    const q = await converts.quote(door, principal, { owner, from: 'EUR', to: 'BTC', amount: a('10'), quoteKey: nextKey() });
+    const input = { owner, quoteId: q.quoteId };
+    await expect(converts.accept(door, principal, input)).rejects.toMatchObject({ code: 'trade.cool_down_active' });
+    expect([p.asked, p.legs.size, p.held()]).toEqual([[], 0, a('100')]);
+    paused = false;
+    await expect(converts.accept(door, principal, input)).rejects.toMatchObject({ code: 'trade.convert_cash_leg_unknown' });
+    expect(p.held()).toBe(a('90'));
+    expect((await converts.accept(door, principal, input)).cashLeg).toMatchObject({ paid: '10' });
+    expect([p.legs.size, p.held()]).toEqual([1, a('90')]);
+  });
+
   it('past the window, a carried cash leg is read back, never carried again, and named in the refusal', async () => {
     const p = partner({ loseNext: 1 });
     let t = TEST_NOW_MS;
