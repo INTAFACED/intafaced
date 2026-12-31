@@ -1,6 +1,6 @@
-const b = page.getByRole('button', { name: 'Hold to freeze with my passkey' });
-await b.hover();
-await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
+await page.goto('https://app.local-test.invalid/my/savings');
 await t.draws(25);
-await t.snap('frozen');
-return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,900) + '\n--- ' + (await page.locator('button:visible, a:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,500);
+await t.snap('savings-frozen-off');
+const btn = page.getByRole('button', { name: /^(Switch on|Switch it on again|Change it)$/ });
+const state = (await btn.count()) ? { name: await btn.first().innerText(), disabled: await btn.first().isDisabled() } : 'no switch button';
+return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,1200) + '\n--- ' + JSON.stringify(state);
