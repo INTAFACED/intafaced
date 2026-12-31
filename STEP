@@ -1,8 +1,6 @@
 const part = async () => { const x = await page.locator('body').innerText(); const a = x.indexOf('Closed trades'); return x.slice(a, a+1100).split('\nOrder\nCross')[0].replace(/\n+/g,' ¦ '); };
-await page.locator('select:has(option[value="Side"])').first().waitFor({timeout:3000}).catch(()=>{});
-const side = page.locator('select').filter({has: page.locator('option', {hasText:'Both sides'})});
-await side.first().selectOption({label:'Both sides'}); await t.draws(20);
-await page.locator('button.resultsCount:visible').first().click(); await t.draws(30); await t.snap('thursday-list');
-const thu = await part();
-const chips = await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||'')+'~'+e.textContent.trim()+'~'+e.className).filter(s=>/thursday|results/i.test(s)));
-return {thu, chips};
+await page.getByRole('button',{name:'Weekday: Thursday. Show all again'}).click(); await t.draws(20);
+const after = await part();
+await page.waitForTimeout(240000);
+await t.draws(30); await t.snap('closed-later');
+return {after, later: await part()};
