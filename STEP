@@ -1,17 +1,6 @@
 const q=p2.page;
-globalThis.pay=async(every)=>{ const q=p2.page, amt=q.getByRole('textbox',{name:/^They get/}); if(!(await kit.vis(amt))){ if(new URL(q.url()).pathname!=='/home') await q.goto('https://app.local-test.invalid/home'); await kit.wait(1500); if(!(await kit.vis(amt))) await q.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(1200);}
- await amt.fill('20'); const to=q.getByRole('textbox',{name:'To',exact:true});
- if(await kit.vis(to)){ await to.fill(''); await to.pressSequentially(nm,{delay:15}); await kit.wait(1500); await to.press('Enter'); await kit.wait(1000);}
- const e=q.getByRole('button',{name:every,exact:true}); if(await kit.vis(e)) await e.click(); await kit.wait(600);
- await q.getByRole('button',{name:/^Review/}).last().click(); await kit.wait(2500); print(await kit.pressable(q)); };
-await pay('Every week');
-await q.getByRole('button',{name:'Hold to pay'}).click({delay:1500}); await kit.wait(1500);
-globalThis.T0=Date.now(); await kit.wait(14000);
-print(new Date(T0).toISOString(), (await q.locator('body').innerText()).slice(-260));
-await q.goto('https://app.local-test.invalid/uc/account'); await kit.wait(1500);
-await q.getByRole('button',{name:/^Freeze everything/}).click(); await kit.wait(700);
-print((await kit.pressable(q)).slice(-160));
-const pw=q.getByLabel(/^Your password/).last(); if(await kit.vis(pw)) await pw.fill(p2.who.password);
-const dg=q.getByLabel(/digits/i).last(); if(await kit.vis(dg)) await dg.fill(totp(p2.sec));
-await q.getByRole('button',{name:'Hold to freeze'}).click({delay:1700}); await kit.wait(3500);
-print(q.url()); await p2.snap('c1');
+await kit.clock(new Date(T0+7*86400e3-10000).toISOString()); await kit.wait(30000); print(new Date().toISOString());
+await q.goto('https://app.local-test.invalid/api/identity/trpc/auth.login');
+print(await q.evaluate(b=>fetch('/api/identity/trpc/auth.login',{method:'POST',headers:{'content-type':'application/json'},body:b}).then(async r=>r.status+' '+Boolean((await r.json())?.result?.data?.accessToken)),JSON.stringify({identifier:p2.who.email,password:p2.who.password,totpCode:totp(p2.sec)})));
+await q.goto('https://app.local-test.invalid/uc/account'); await kit.wait(2500);
+print(q.url(),(await q.locator('body').innerText()).slice(0,700));
