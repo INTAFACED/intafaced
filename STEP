@@ -1,1 +1,7 @@
-return 1
+const p = globalThis.u.page; await p.bringToFront();
+await p.setViewportSize({ width: 1440, height: 900 }); await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(12000);
+const i = p.getByRole('textbox', { name: 'Who or what you pay' });
+await i.fill('trader_a9500a32da14 200'); await p.waitForTimeout(7000);
+await i.press('Enter'); await p.waitForTimeout(8000);
+const c = (await p.locator('body').innerText());
+return { form: c.slice(c.indexOf('You can'), c.indexOf('You can')+120), tail: c.slice(c.indexOf('They get') - 40) , limit: /limit/i.test(c) };
