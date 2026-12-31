@@ -1,11 +1,7 @@
-const p = b.page;
-await p.getByRole('button', { name: 'Send $1', exact: true }).click(); await kit.wait(7000);
-await b.snap('ea-paid'); print('PAID', await p.locator('.gp-act').innerText(), '\n--', await p.locator('.gp-steps').innerText());
-// Too much: a second purchase by the same link, from the same browser.
-await p.getByRole('button', { name: 'Buy it again' }).click(); await kit.wait(1500); print('AGAIN', await kit.pressable(p));
-await p.getByRole('button', { name: 'Pay from an exchange' }).click().catch(() => undefined); await kit.wait(1000);
-await p.getByRole('button', { name: 'Show me the address' }).click(); await kit.wait(3000);
-print('SECOND', (await p.locator('.gp-act').innerText()).slice(0, 200));
-await p.getByRole('button', { name: /^Don’t buy it/ }).click(); await kit.wait(3000);
-await b.snap('ea-stopped'); print('STOPPED', await p.locator('.gp-act').innerText());
-await t.go('/my/get-paid'); await kit.wait(3000); print('SELLER', (await page.locator('body').innerText()).slice(0, 900)); await t.snap('ea-seller');
+await t.go('/my/get-paid'); await kit.wait(2500);
+const o = new URL(page.url()).origin; globalThis.o = o;
+const box = page.getByLabel('What you sell, and for how much'); await box.click(); await box.fill('Morning calls 8 a month'); await kit.wait(500);
+await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); await kit.wait(1500);
+await page.getByRole('button', { name: /Connect Telegram/ }).click(); await kit.wait(3000);
+print('GROUP', await kit.pressable(page));
+globalThis.club = await page.getByRole('link', { name: 'See what they see' }).getAttribute('href');
