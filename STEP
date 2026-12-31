@@ -1,0 +1,15 @@
+const out=[];
+const text = async (p,s='.mornings') => (await p.locator(s).last().innerText().catch(e=>String(e).slice(0,120))).replace(/\s+/g,' ').slice(0,1100);
+await t.go('/trade/futures?symbol=BTC-PERP').catch(()=>{}); await page.waitForTimeout(3000);
+const find = async (q) => { await page.keyboard.press('Escape'); await page.waitForTimeout(400); await page.mouse.click(740,16); await page.waitForTimeout(800); await page.keyboard.type(q); await page.waitForTimeout(1500); };
+await find('set up my morning: ETH, HYPE and SOL, risk 1% stop 2%, alert me if BTC breaks yesterday’s low, alert me if eth rsi below 30, no trades until 23:30, juggle');
+await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
+out.push('1 '+await text(page)); await t.snap('p1');
+await page.getByRole('button',{name:/^Take out: .*juggle/}).click(); await page.waitForTimeout(600);
+await page.getByPlaceholder(/max loss/).fill('max loss 200 a day'); await page.keyboard.press('Enter'); await page.waitForTimeout(800);
+out.push('2 '+await text(page)); await t.snap('p2');
+await page.getByRole('button',{name:/^Set (it up|the other)/}).click(); await page.waitForTimeout(9000);
+out.push('3 '+await text(page)); await t.snap('p3');
+await page.waitForTimeout(1500);
+out.push('4 '+(await page.locator('.notices').innerText().catch(()=>'' )).replace(/\s+/g,' '));
+return out.join('\n');
