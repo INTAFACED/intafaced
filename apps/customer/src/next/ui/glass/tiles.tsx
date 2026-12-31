@@ -4,6 +4,7 @@ import { useReading } from '../first/reading.tsx';
  * far more than it usually does, or it is how the wider world does. Who owns nothing yet sees what $10 would have become.
  */
 import { hasPlace } from '../../base/alerts.ts';
+import { calls } from '../../base/calls.ts';
 import { toPixel } from '../../base/dec.ts';
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
@@ -42,8 +43,6 @@ const WORLD: readonly (readonly [id: string, words: string])[] = [
   ['BNB', 'Coin'],
   ['LTC', 'Coin'],
 ];
-/** Where the exchange's own short name tells nobody what it is. */
-const SHORT: Readonly<Record<string, string>> = { SP500: 'S&P 500', XYZ100: 'Tech 100', CL: 'Oil' };
 /** What almost everybody has heard of. */
 const HEARD = [
   'BTC',
@@ -267,14 +266,17 @@ function One({
     ink = useSinceTone(a?.main ?? ''),
     [then, hand] = useState<Hand | null>(null);
   if (!a) return null;
+  const name = calls(a);
   return (
     <Pane as="div" className="tile" r={8} edge={13} lift={14}>
       <Item to={{ k: 'coin', id }}>
         <span className="t-top">
-          <Face of={a.symbol} share={a.group === 'stock'} />
-          <b>
-            <Fits of={a.name ?? a.symbol} short={SHORT[a.symbol] ?? a.symbol} />
-          </b>
+          <span className="who">
+            <Face of={a.symbol} share={a.group === 'stock'} />
+            <b data-least={name.least}>
+              <Fits {...name} />
+            </b>
+          </span>
           {then ? <span className={then.tone}>{then.change}</span> : <Moved id={a.main} />}
         </span>
         <Small path={path} m={m} kind="tile" tone={ink} waits={'market' in why ? Number(why.at) : undefined} hand={hand} />
