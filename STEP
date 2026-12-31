@@ -1,1 +1,28 @@
-return await page.evaluate(async () => ({ perm: typeof Notification==='undefined'?null:Notification.permission, q: (await navigator.permissions.query({name:'notifications'})).state, ua: navigator.userAgent, sw: !!navigator.serviceWorker, pm: 'PushManager' in window }));
+// A stand-in phone: this headless browser can't allow notifications, so the page is told it may, with a made-up subscription. Nothing is sent anywhere.
+const standIn = () => {
+  const b64 = (a) => btoa(String.fromCharCode(...a)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' });
+  Notification.requestPermission = async () => 'granted';
+  let sub = null;
+  const make = async (opts) => {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const pub = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey)), auth = crypto.getRandomValues(new Uint8Array(16));
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/stand-in-' + b64(crypto.getRandomValues(new Uint8Array(24)));
+    sub = { endpoint, expirationTime: null, options: opts || {}, getKey: (n) => (n === 'p256dh' ? pub : auth).buffer,
+      toJSON: () => ({ endpoint, expirationTime: null, keys: { p256dh: b64(pub), auth: b64(auth) } }), unsubscribe: async () => { sub = null; return true; } };
+    return sub;
+  };
+  PushManager.prototype.subscribe = function (o) { return make(o); };
+  PushManager.prototype.getSubscription = async function () { return sub; };
+};
+await page.context().addInitScript(standIn);
+await page.evaluate(standIn);
+await t.go('/money');
+await page.getByRole('button',{name:'Your account'}).click();
+await page.waitForTimeout(1000);
+await page.getByRole('button',{name:/What we tell you in the app/}).click();
+await page.waitForTimeout(2000);
+await t.snap('tell3');
+const s = await page.locator('body').innerText();
+const i = s.indexOf('On this device');
+return { l: s.slice(i, i+900), p: (await kit.pressable(page)).slice(-600) };
