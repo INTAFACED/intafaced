@@ -77,12 +77,12 @@ export function sellsSays(now: BorrowNow): string | null {
   const only = now.coins.filter((one) => sign(one.behind) > 0);
   const [first] = only;
   if (sells.fall === null) return 'We don’t know the price right now, so we can’t say how far it is from being sold.';
-  if (sign(sells.fall) <= 0) return 'The exchange is selling of it now to pay back what you owe.';
+  if (sign(sells.fall) <= 0) return 'The exchange is selling coins behind your loan now, to pay it back.';
   if (only.length === 1 && first && sells.price) {
     const [digits, step] = cmp(sells.price, '100') < 0 ? [2, '0.01'] : [0, '1'];
-    return `If ${first.coin} falls below $${price(round(sells.price, digits, 'ceil'), step)}, ${falls(sells.fall)} from here, the exchange sells of it to pay back your loan, for up to ${lost(only)} less than its price.`;
+    return `If ${first.coin} falls below $${price(round(sells.price, digits, 'ceil'), step)}, ${falls(sells.fall)} from here, the exchange sells some of the ${first.coin} behind your loan, or all of it if it must, to pay it back, for up to ${lost(only)} less than its price.`;
   }
-  return `If they fall ${falls(sells.fall)} together, the exchange sells of them to pay back your loan, for up to ${lost(only)} less than their price.`;
+  return `If they fall ${falls(sells.fall)} together, the exchange sells some of the coins behind your loan, or all of them if it must, to pay it back, for up to ${lost(only)} less than their price.`;
 }
 
 /** What stops this amount, in words. Null: nothing does. */
