@@ -1,3 +1,0 @@
-const S = kit.wait; const q = await kit.sameAt('phone', W.C, W.C.who, { shotName: (x) => `third-phone-${x}.webp` }); W.Q = q; const p = q.page;
-await p.goto('https://app.local-test.invalid/my/limits'); await S(3500); await q.snap('limits'); print((await W.text(p, 5000)).slice(0, 260)); print('wide ' + await p.evaluate(() => document.documentElement.scrollWidth - innerWidth));
-await page.goto('https://app.local-test.invalid/my/limits'); await S(3000); print('first: ' + (await W.text(page, 5000)).slice(40, 220)); await t.snap('l-end');
