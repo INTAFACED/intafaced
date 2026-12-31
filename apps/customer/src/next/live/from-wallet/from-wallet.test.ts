@@ -2093,10 +2093,11 @@ describe('a transaction that goes in while it is looked for', () => {
     ['the order, put away elsewhere', desk.contracts.accounts, true],
     ['its permission', USDC, false],
   ])('never hears that nothing went out: %s, at every moment', async (_what, of, away) => {
-    let last = 0;
+    let allTried = false;
     for (const at of MOMENTS) {
       const { said, r, s, after, asked } = await story(of, at, { away });
-      last = asked;
+      // Past the last thing that is asked, or past the second try: from there on the page only waits for it.
+      allTried = asked < at || after.pay.mock.calls.length > 0;
       if (asked < at) break;
       expect(said, `${at}`).toMatchObject({ ok: true });
       expect(JSON.stringify(said), `${at}`).not.toMatch(/nothing/i);
@@ -2106,8 +2107,7 @@ describe('a transaction that goes in while it is looked for', () => {
       const all = [...s.chain.there].filter((x) => isAt(desk.contracts.accounts, x.slice(0, 42)));
       expect(all, `${at}`).toHaveLength(1);
     }
-    // The page asked for less than there were moments, or the last ones were never tried.
-    expect(last).toBeLessThan(MOMENTS.length);
+    expect(allTried).toBe(true);
   });
   // Catches: a card that never goes away, because a used number alone is taken for the order.
   it('hears that nothing was ordered once another one has its number for good', async () => {
