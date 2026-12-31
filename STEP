@@ -1,9 +1,6 @@
-globalThis.S0=await sums(); print('BEFORE',S0);
-const tab=await page.context().newPage(); const pt={t:{...t,page:tab,settle:async()=>{await tab.waitForLoadState('domcontentloaded'); await kit.wait(1500);}}};
-const paying=S.payFriend(pt,w.handle,25,'Lunch').then(x=>'signed: '+x.slice(0,200),e=>'NO '+e.message.slice(0,300));
-for(let i=0;i<150&&!(await tab.getByRole('button',{name:/^Hold to/}).last().isVisible().catch(()=>false));i++) await kit.wait(100);
-await page.getByRole('button',{name:/^Hold to freeze/}).click({delay:1500}); globalThis.frozeAt=Date.now(); print('PAYING',await paying); 
-await kit.wait(1500); print('TAB',(await kit.squash(tab.locator('body'))).slice(0,700)); await t.snap('d1-just-frozen'); print('LAPTOP',page.url(),(await body()).slice(0,500)); globalThis.tab=tab;
-await kit.wait(4000); print('AFTER',await sums());
-await home().catch(e=>print('sign in',e.message.slice(0,300))); await kit.wait(1500); print(page.url());
-print('ACCOUNT',(await look('/uc/account','d2-account-frozen',3500)).slice(0,4200));
+print('TIME',new Date().toISOString()); print('SUMS',await sums());
+print('PAY SOMEBODY',(await kit.squash(tab.locator('body'))).slice(0,60)); await tab.close();
+print('ACTIVITY',(await look('/activity','d3-activity-frozen')).slice(0,2600));
+print('PAY',(await look('/my/pay','d4-pay-frozen',3500)).slice(0,1700));
+print('MONEY',(await look('/money','d5-money-frozen',3500)).slice(0,1500));
+print('CARD',(await look('/my/card','d6-card-frozen')).slice(0,1100));
