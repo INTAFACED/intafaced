@@ -1,6 +1,6 @@
 const panel = () => page.locator('body');
 const field = () => page.getByRole('textbox',{name:/Take out of this trade|Put into this trade/}).or(page.getByLabel(/Take out of this trade|Put into this trade/)).first();
-const review = () => page.getByRole('button',{name:'Review',exact:true}).first();
+const review = () => page.getByRole('button',{name:/^Review/}).filter({visible:true}).first();
 const look = async (w) => { await page.waitForTimeout(3500); const txt=(await panel().innerText()).replace(/\n/g,' '); print(`${w}: field=${await field().inputValue().catch(e=>'?')} review=${await review().isDisabled()?'OFF':'on'} pressed=${await page.locator('button[aria-pressed=true], [aria-checked=true]').allInnerTexts().then(x=>x.filter(y=>/%|Most/.test(y)))} | ${txt.match(/\$[\d,.]+ can come out/)?.[0]}`); };
 await page.getByRole('button',{name:'Most',exact:true}).or(page.getByRole('radio',{name:'Most'})).first().click();
 await look('Most at 3000'); await t.snap('glass-most');
