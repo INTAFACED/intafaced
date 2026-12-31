@@ -1,1 +1,3 @@
-return Object.keys(kit).join(' ') + ' || ' + Object.keys(t).join(' ')
+const o = await kit.another();
+globalThis.buyer = o;
+return typeof o + ' ' + Object.keys(o||{}).join(' ')
