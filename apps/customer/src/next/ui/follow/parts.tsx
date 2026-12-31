@@ -357,7 +357,7 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
   }
   return (
     <div className="fo-answer">
-      <h2>
+      <h2 className={head.isWhole ? 'fo-whole' : undefined}>
         {head.begins} <b className={`n ${head.tone}`}>{head.lit}</b>
         {head.isWhole ? `. ${head.ends}` : null}
       </h2>
