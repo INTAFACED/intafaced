@@ -10,7 +10,7 @@ import { walletOf, type Who } from './people.js';
 import { signedBy } from './network.js';
 import { begunAnew, linkKey } from './promises.js';
 import { seenNow, withMoney } from './purse.js';
-import { linksWhere, linkTermsOf, type LinkRow, type LinkView } from './rows.js';
+import { isStill, linksWhere, linkTermsOf, type LinkRow, type LinkView } from './rows.js';
 import { goesBack, linkOf } from './views.js';
 
 const PUT_IN_SECONDS = 3_600n;
@@ -85,8 +85,9 @@ export async function signLink(app: App, who: Who, { code, signatures }: { code:
     await app.promises?.take({ id: who.id, wallet: row.from_wallet }, { link: row });
     await withMoney(app, { id: who.id, wallet: row.from_wallet, asked: true }, async (tx, enough) => {
       const [now] = await tx<LinkRow[]>`SELECT * FROM links WHERE id = ${row.id}`;
+      if (!isStill(now, row, (l) => [linkTermsOf(l), l.put_in_before])) throw tooLate();
       // The same words, a moment faster.
-      if (now?.signature != null) return;
+      if (now.signature !== null) return;
       await enough(BigInt(row.units));
       const [done] = await tx`
         UPDATE links SET signature = ${signature}, signed_at = now() WHERE id = ${row.id} AND signature IS NULL AND outcome IS NULL RETURNING id`;
