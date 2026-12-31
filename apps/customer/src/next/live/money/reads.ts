@@ -354,7 +354,7 @@ export function spending(get: Get): Answer<Spending> | null {
 }
 
 /** Read as often as the balances beside it: what is on its way into Spending is in the total only as long as it isn't in the balance yet. */
-const summary = mine('money-pay-yourself', (signal) => api.read().call(BANK_PAY_YOURSELF_SUMMARY, undefined, { signal }), WALLET_MS);
+export const summary = mine('money-pay-yourself', (signal) => api.read().call(BANK_PAY_YOURSELF_SUMMARY, undefined, { signal }), WALLET_MS);
 type Summary = Extract<Awaited<ReturnType<typeof tillNow>>, { ok: true }>['data'][0];
 export interface Into {
   readonly address: string;

@@ -10,7 +10,7 @@ import { cash } from '../../columns/kit.tsx';
 type Replay = ReturnType<typeof replayPay>;
 const date = (at: Time) => dayDate(at, 'UTC');
 const stamp = (at: Time) => date(at) + ' · ' + clockTime(at, 'UTC', { seconds: true });
-function Money({ n }: { n: Dec }): JSX.Element {
+export function Money({ n }: { n: Dec }): JSX.Element {
   return <strong>{useCovered(cash(n, false, cmp(round(n, 2, 'half-up'), n) === 0 ? 2 : 6))}</strong>;
 }
 
