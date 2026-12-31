@@ -1,4 +1,3 @@
-await page.getByRole('button', {name:'Close'}).first().click(); await page.waitForTimeout(500);
-await page.getByRole('button', {name:/Somebody new/}).first().click(); await page.waitForTimeout(2500);
-await t.snap('somebody');
-return await kit.pressable(page);
+await page.getByRole('button', {name:'Pay somebody'}).first().click(); await page.waitForTimeout(3000);
+await t.snap('pay');
+return {url: page.url().replace(/0x[0-9a-fA-F]+/g,'0x…'), p: await kit.pressable(page)};
