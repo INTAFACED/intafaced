@@ -67,6 +67,15 @@ function notPromised(pay: Known<PayNow>): Scaled | null {
   const most = dec(now?.most);
   return now && most !== null ? most - (dec(now.saved) ?? ZERO) : null;
 }
+/** Dollars of the wallet that a payment by name can't take: another coin than the one it pays with, or on another network than it goes out on. */
+function elsewhere({ dollars, holdings }: Seen, pay: Known<PayNow>): Scaled {
+  const chainId = valueOf(pay)?.chainId;
+  const all =
+    dollars ?? holdings.filter((one) => one.where === 'wallet' && !one.onItsWay && isDollar(one.asset)).map((one) => ({ ...one, chainId }));
+  return all
+    .filter((one) => coinName(one.asset) !== 'USDC' || one.chainId !== chainId)
+    .reduce((sum, { value }) => sum + (dec(value) ?? ZERO), ZERO);
+}
 /** What of Spending a payment takes: the one dollar that the bank pays with. Another one lies there too, and buys nothing before it is changed. */
 function inSpending(place: Place, holdings: Have['holdings']): Scaled {
   const others = holdings
@@ -101,13 +110,10 @@ export function billsOf(plan: Known<PaydayPlan>, places: Have['places'] = []): S
   return amount > ZERO ? { amount: str(amount), many: there.length, name: there[0]!.name, due: Date.parse(there[0]!.dueAt) } : null;
 }
 
+type Seen = Pick<Have, 'places' | 'holdings' | 'dollars'>;
 /** Spending as its own partner tells it, and the dollars in the own wallet. */
-export function pocketsOf(
-  { places, holdings }: Pick<Have, 'places' | 'holdings'>,
-  pay: Known<PayNow>,
-  bills: SpendNow['bills'] = null,
-  signs = false,
-): SpendNow | null {
+export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills'] = null, signs = false): SpendNow | null {
+  const { places, holdings } = seen;
   // Where what may leave couldn't be read, all of it waits for that check: its zero is no figure.
   const silent = (one: Place): boolean =>
     one.read === 'unknown' || (one.read === 'old' && Date.now() - one.at >= LATE_MS) || one.stuck.some(({ why }) => why === 'check');
@@ -119,7 +125,10 @@ export function pocketsOf(
   const saved = fromSavings(at('savings'), pay);
   const left = notPromised(pay);
   const promised = dec(valueOf(pay)?.promised) ?? ZERO;
-  const own = !wallet || silent(wallet) || (left === null && signs) ? null : inWallet(wallet, holdings, pay);
+  const goes = !wallet || silent(wallet) || (left === null && signs) ? null : inWallet(wallet, holdings, pay);
+  // Where payments go by name, the figure is what such a payment takes. The rest is named, and never lost without a word.
+  const beside = goes === null || left === null ? ZERO : least(elsewhere(seen, pay), goes);
+  const own = goes === null ? null : goes - beside;
   const { now, card, parts } = spendable({
     // What waits for a shop or a check already stands apart from what may leave.
     spending: !spending || silent(spending) ? null : { balance: inSpending(spending, holdings), held: ZERO, bills: ZERO },
@@ -135,6 +144,7 @@ export function pocketsOf(
         atShop: spending && card !== null ? written(card) : null,
         stillComing: written(stillComing),
         ...(own !== null && left !== null && promised > ZERO ? { promised: str(promised) } : {}),
+        ...(beside >= CENT ? { elsewhere: written(beside) } : {}),
         bills: spending ? bills : null,
         parts: theirs.map(({ pocket, amount }) => ({ pocket, amount: amount === null ? null : written(amount) })),
       };

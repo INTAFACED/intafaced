@@ -3,6 +3,8 @@
  * that trade by themselves, and what is on its way between those. A part that couldn't be read, or a coin without a price, is left out of the total by name (`gaps`), never as a zero.
  */
 import { add, compare, dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { coinName } from '@intafaced/contracts/coin-name';
+import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import { lacks } from '../../base/total';
 import { dayDate } from '../../../shared/time';
 import type { Dec, Draft, Holding, MarketId, Time } from '../../plug';
@@ -114,6 +116,8 @@ export interface Have {
   /** The moves between two places that the new one doesn't show yet, by the id of each. */
   readonly flying: readonly string[];
   readonly copied: boolean;
+  /** The wallet's dollars on each network where they can move: which of them pay is the question of whoever takes a payment. */
+  readonly dollars?: readonly { readonly chainId: number; readonly asset: string; readonly value: Dec }[];
   /**
    * The places behind these gaps had answered and don't now. In the rows, and so in `everything`, stands what they said. The sum to show is the last
    * whole one, of this time.
@@ -401,6 +405,16 @@ export function haveOf(seen: Seen, now: number): Have {
         ]
       : [];
   });
+  const dollars = read
+    .filter((one) => !dry.some(({ lacks }) => lacks?.chainId === one.chainId))
+    .flatMap(({ chainId, coins }) =>
+      (has(coins) ? coins.value : []).flatMap((coin) => {
+        const { value } = worth('wallet', coin);
+        return coin.sure && value !== null && PAR_ASSETS.has(coinName(coin.asset))
+          ? [{ chainId, asset: coinName(coin.asset), value: str(value) }]
+          : [];
+      }),
+    );
   const stays = sumOf(dry.map((one) => dec(one.amount) ?? ZERO));
   const ages = read.flatMap((one) => (has(one.coins) ? [one.coins.at] : []));
   // a network that answers for itself and not for a coin on it says nothing about that coin: what was read is then no empty wallet
@@ -517,5 +531,5 @@ export function haveOf(seen: Seen, now: number): Have {
   const sum = sumOf(counted.flatMap((one) => dec(one.value) ?? []));
   // "$0.00" beside a place that nobody could read looks like money that is gone
   const nobody = from.every((one) => one.read === 'unknown') || (sum === ZERO && from.some((one) => one.read === 'unknown'));
-  return { holdings, places, gaps, flying: seen.between.flying ?? [], copied, everything: incomplete || nobody ? null : str(sum) };
+  return { holdings, places, gaps, dollars, flying: seen.between.flying ?? [], copied, everything: incomplete || nobody ? null : str(sum) };
 }

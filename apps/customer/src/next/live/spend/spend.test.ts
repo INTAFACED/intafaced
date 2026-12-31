@@ -126,6 +126,22 @@ describe('what can be paid with now', () => {
         parts: [{}, { pocket: 'wallet', amount: null }],
       });
   });
+  // Catches: $200 in another coin gone from the figure without a word, or counted as if a payment by name could take it.
+  it('names dollars that a payment by name can’t take, and counts only the others', () => {
+    const places = [place('wallet', '300')];
+    const holdings = [coin('USDC', '100', { value: '100' }), coin('USDT', '200', { value: '200' })];
+    expect(pocketsOf({ places, holdings }, pays('100'), null, true)).toMatchObject({ now: '100', elsewhere: '200' });
+    const dollars = [
+      { chainId: 1, asset: 'USDC', value: '100' },
+      { chainId: 2, asset: 'USDC', value: '200' },
+    ];
+    const far = { places, holdings: [coin('USDC', '300', { value: '300' })], dollars };
+    expect(pocketsOf(far, pays('20'), null, true)).toMatchObject({ now: '20', elsewhere: '200' });
+    expect(pocketsOf(far, pays('100', 3), null, true)).toMatchObject({ now: '0', elsewhere: '300' });
+    // where nobody is paid by name, all of it can still be sent
+    expect(pocketsOf(far, NO_PAY)).toEqual(expect.not.objectContaining({ elsewhere: expect.anything() }));
+    expect(pocketsOf(far, NO_PAY)?.now).toBe('300');
+  });
   it('waits for what is promised before it says a first figure, where payments are signed here', () => {
     expect(part().now.read()).toMatchObject({ value: { now: '100' } });
     expect(part({ signs: still(known(true)) }).now.read()).toEqual({ is: 'loading' });
