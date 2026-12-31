@@ -1,0 +1,8 @@
+t = await home('laptop'); const q = t.page; const vis = (l) => l.filter({ visible: true }).first();
+await t.out(500);
+await t.go('/'); await vis(q.getByText('Everything you can do')).click(); await kit.wait(2500); await vis(q.getByText('What can leave')).click(); await kit.wait(4000);
+await vis(q.getByText('$250', { exact: true })).click(); await kit.wait(400); await vis(q.getByRole('button', { name: '$250 a day' })).click(); await kit.wait(2500);
+print(await q.evaluate(() => document.body.innerText.replace(/^[\s\S]*?Desk\n/, '').slice(0, 1300))); await t.snap('gate-room-laptop');
+await t.go('/money'); await kit.wait(1500); await vis(q.getByRole('button', { name: /^Pay somebody/ })).click(); await kit.wait(1500);
+print('---- pay'); print(await q.evaluate(() => [...document.querySelectorAll('button,input,[role=tab],textarea')].filter((e) => e.offsetParent).slice(-30).map((e) => `${e.tagName} ${e.getAttribute('aria-label') ?? e.innerText.replace(/\n/g, ' ') ?? ''} ${e.placeholder ?? ''}`).join(' | ')));
+await t.snap('gate-pay-laptop');
