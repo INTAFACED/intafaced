@@ -1,5 +1,5 @@
-await page.getByRole('tab',{name:'From my wallet'}).click();
-await t.draws(60);
+await page.getByRole('button',{name:'Show that it’s your wallet'}).click();
+await t.draws(150);
 print((await page.getByRole('button').allInnerTexts()).filter(x=>x.trim()).join(' | '));
-print((await page.getByRole('tab').allInnerTexts()).join(' | '));
-await t.snap('wallet-buy-lap');
+print((await page.locator('body').innerText()).slice(-900));
+await t.snap('wallet-shown');
