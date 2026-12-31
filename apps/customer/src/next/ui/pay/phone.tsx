@@ -48,6 +48,7 @@ import {
   COLLECTS,
   DOES,
   factsOf,
+  holds,
   GOES,
   GOING,
   tooLittle,
@@ -60,6 +61,7 @@ import {
   useSurePay,
 } from './acts.ts';
 import { Before } from './before.tsx';
+import { MyCode } from './my-code.tsx';
 import './pay.css';
 
 const TABS: readonly (readonly [PayWay, string])[] = [
@@ -156,6 +158,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
             {refused}
           </p>
         ) : null}
+        {f.way === 'ask' ? <MyCode says="Or tell them your name. They can also scan this." go={(to) => open(to, at)} /> : null}
         <div className="sh-end" />
       </div>
       <GoBar
@@ -175,7 +178,7 @@ function noteOf(f: Form, lack: Dec | null): ReactNode {
   if (f.now?.off) return <span className="warn">{f.now.off}</span>;
   if (f.now?.most === null) return 'What you can pay with couldn’t be read right now.';
   // Too little is said at the amount, with the same figure.
-  return f.now && lack === null ? `${sum(f.now.most!)} in your wallet` : null;
+  return f.now && lack === null ? holds(f.now) : null;
 }
 
 /** Those who are chosen, those they know as faces to press, and a field for everybody else. */

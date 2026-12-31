@@ -1,5 +1,5 @@
 /** The words of what is sold by a link, the same for whoever sells it and whoever buys it. */
-import type { Every, Payment, Purchase, Seat } from '@intafaced/get-paid-contract';
+import type { Every, Page, Payment, Purchase, Seat } from '@intafaced/get-paid-contract';
 import { formatAmount, mul, parseAmount, sum as add } from '@intafaced/money-math';
 import { clockTime, dayDate } from '../../shared/time';
 
@@ -56,6 +56,8 @@ export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why'
   };
   return say[state];
 }
+/** The wallet had enough when they signed, and hasn't any more: the same money was spent on something else first. */
+export const isShort = ({ why }: Pick<Payment, 'why'>): boolean => why === 'money';
 /** One sentence on where somebody stands with what they bought. */
 export function standing(p: Purchase): string {
   const { every, seat } = p,
@@ -67,7 +69,9 @@ export function standing(p: Purchase): string {
     case 'door':
       return `Signed. ${sum(p.amount)} leaves your wallet once you are in ${group ?? 'the group'}.`;
     case 'going':
-      return `${sum(p.amount)} is on its way to ${who(p.leader.handle)}.`;
+      return p.payments.some(isShort)
+        ? `This hasn’t gone. The wallet hasn’t got ${sum(p.amount)} any more: something else was paid from it first. Put it back, and it goes by itself.`
+        : `${sum(p.amount)} is on its way to ${who(p.leader.handle)}.`;
     case 'on':
       return p.kind === 'member'
         ? `You’re a member. Paid until ${until}.`
@@ -100,3 +104,16 @@ export const isBought = (purchase: Pick<Purchase, 'payments'>): boolean => signe
 /** Something was signed that they haven't been shown yet. */
 export const isAhead = (now: Pick<Purchase, 'payments'>, shown: Pick<Purchase, 'payments'>): boolean =>
   signedIn(now).some((id) => !signedIn(shown).includes(id));
+
+/** Why a link takes nobody now, and what to do. */
+export const SHUT: Record<NonNullable<Page['shut']>, readonly [string, string]> = {
+  ended: ['This has ended', 'Nobody pays for it any more. Ask whoever sent it whether there is a new one.'],
+  closed: ['Nobody new is taken right now', 'Whoever is a member stays one. Ask the leader when it opens again.'],
+  paid: ['This is paid', 'Nothing more is owed here.'],
+  overdue: ['The time to pay this has passed', 'Ask whoever sent it for a new one.'],
+  door: ['The group can’t let anybody in right now', 'So nobody is charged. The leader knows. This page opens by itself once it works.'],
+  service: ['Payments can’t go out right now', 'Nothing is charged. This page goes on by itself once they can.'],
+};
+/** The most that can ever be taken by what is signed now. */
+export const most = (page: Pick<Page, 'amount'>, months: number): string =>
+  months === 1 ? `At most ${sum(page.amount)}, once.` : `At most ${sum(times(page.amount, months))} over ${months} payments`;

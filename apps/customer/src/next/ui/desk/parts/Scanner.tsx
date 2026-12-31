@@ -111,10 +111,10 @@ interface Basis {
   span: Span;
   /** The full hour from which strength counts. */
   from: number;
-  /** From when open interest counts. Null: it only just began. */
-  noted: number | null;
+  /** How much time the change of open interest covers in most markets. Null: it only just began. */
+  covers: string | null;
 }
-function cellOf(row: Row, col: Sort, { span, from, noted }: Basis): ReactNode {
+function cellOf(row: Row, col: Sort, { span, from, covers }: Basis): ReactNode {
   const m = row.m,
     since = span === 24 ? 'in 24 hours' : `since ${clock(from)}`;
   switch (col) {
@@ -149,21 +149,22 @@ function cellOf(row: Row, col: Sort, { span, from, noted }: Basis): ReactNode {
         </span>
       );
     case 'interest':
-      return row.interest === null || row.interestPrice === null || noted === null ? (
+      return row.interest === null || row.interestPrice === null || row.interestFrom === null ? (
         <None why="No earlier open interest of this market was noted yet." />
       ) : (
         <>
+          {row.interestCovers !== covers && <small className="less">{row.interestCovers} </small>}
           <Change
             v={row.interest}
             plain
             out={stands(row, col)}
-            title={`Contracts open since ${clock(noted)}: ${pct(row.interest)}. The price went ${wayWords(row.interestPrice)} in that time: ${pct(row.interestPrice)}.`}
+            title={`Contracts open since ${clock(row.interestFrom)}: ${pct(row.interest)}. The price went ${wayWords(row.interestPrice)} in that time: ${pct(row.interestPrice)}.`}
           />
           <i
             className={'with ' + tone(row.interestPrice, 'percent')}
             role="img"
             aria-label={`Price ${wayWords(row.interestPrice)}`}
-            title={`Price ${wayWords(row.interestPrice)} ${pct(row.interestPrice)} since ${clock(noted)}`}
+            title={`Price ${wayWords(row.interestPrice)} ${pct(row.interestPrice)} since ${clock(row.interestFrom)}`}
           >
             {way(row.interestPrice)}
           </i>
@@ -257,7 +258,7 @@ const Line = memo(
     a.when === b.when &&
     a.basis.span === b.basis.span &&
     a.basis.from === b.basis.from &&
-    a.basis.noted === b.basis.noted &&
+    a.basis.covers === b.basis.covers &&
     same(a.row, b.row),
 );
 
@@ -408,7 +409,8 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
 
   const from = sinceOf(look.at, span),
     noted = feed.interest.from(look.at, span),
-    basis: Basis = { span, from, noted },
+    covers = noted === null ? null : coversOf(look.at, noted, span),
+    basis: Basis = { span, from, covers },
     btc = quotes ? moveOf(BTC, quotes, days ?? {}, look.at, span) : null,
     ahead = pool?.filter((row) => row.strength !== null && row.id !== BTC) ?? [],
     lead = ahead.filter((row) => row.strength! > 0).length,
@@ -427,10 +429,12 @@ function Now({ market, show, w, chosen: kept, choose }: BoxProps<ScannerChosen>)
       `The last full hour against the average hour of the day before it${usual === null ? '' : `. The middle market here is at ${times(usual)}`}`,
     ],
     interest: [
-      noted === null ? 'OI change' : `OI ${coversOf(look.at, noted, span)}`,
+      covers === null ? 'OI change' : `OI ${covers}`,
       noted === null
-        ? 'Change of the contracts open. It is measured from now on, and shows after a minute'
-        : `Change of the contracts open since ${clock(noted)}, as noted while this desk was open. The arrow is the price in that time`,
+        ? p.interestSince?.read().is === 'loading'
+          ? 'Change of the contracts open. It is being read'
+          : 'Change of the contracts open. It is measured from now on, and shows after a minute'
+        : `Change of the contracts open since ${clock(noted)}, as noted ${feed.interest.isTold(look.at, span) ? 'every five minutes, also while no desk is open' : 'while this desk was open'}. The arrow is the price in that time`,
     ],
     funding: ['Funding/yr', 'The funding rate of now, times a year. Above zero longs pay shorts'],
     volume: ['24h volume', 'Traded in 24 hours, in dollars'],

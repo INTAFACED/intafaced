@@ -5,6 +5,7 @@
  */
 import { alertSubtext, hasPlace, isOpen } from '../../base/alerts.ts';
 import { LossLine } from '../columns/LossLine.tsx';
+import { OrderNote } from '../columns/note.tsx';
 import { SmallerLine } from '../columns/SmallerLine.tsx';
 import { leastOf } from '../../base/smaller-next.ts';
 import { useSmallerNext } from '../../base/use-smaller-next.ts';
@@ -1009,6 +1010,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         </div>
         <Say of={stuck || (less && !limit) ? undefined : trouble} />
         {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
+        <OrderNote market={market} held={same ?? against} />
         <div className="sh-end" />
       </div>
       <GoBar
@@ -2034,6 +2036,7 @@ const PLACE: Record<Where, string> = {
   trading: 'trading',
   wallet: 'your wallet',
   spending: 'spending',
+  savings: 'savings',
   protected: 'protected money',
   ideas: 'your ideas',
   orders: 'your wallet for orders',
@@ -2042,6 +2045,7 @@ const END: Record<Where, string> = {
   trading: 'Trading',
   wallet: 'Wallet',
   spending: 'Spending',
+  savings: 'Savings',
   protected: 'Protected',
   ideas: 'Your ideas',
   orders: 'For orders',

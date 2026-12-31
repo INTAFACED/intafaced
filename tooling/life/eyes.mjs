@@ -30,7 +30,7 @@ export async function moneySays(p) {
 export async function appKnows(p, s, { seconds = 12 } = {}) {
   const { parts } = s;
   const free = parts['Spending, free'];
-  const own = parts.trading + parts.wallet + parts['on its way'] + free + parts['Spending, set aside'];
+  const own = parts.trading + parts.wallet + parts.savings + parts['on its way'] + free + parts['Spending, set aside'];
   const dust = parts.trading < 1_000_000n;
   let wrong = ['nothing could be read'];
   const right = async () => {

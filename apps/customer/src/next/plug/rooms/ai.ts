@@ -16,6 +16,8 @@ export interface Pairing {
   begin(inbox: Pick<AssistantInbox, 'decide'>): Promise<Invitation | null>;
 }
 export interface Connector extends Pairing {
+  paid(job:AssistantJob, items:readonly import('../pay.ts').PayItem[]):import('../pay.ts').PayItem|null;
+  shareReceipt(inbox:AssistantInbox, jobId:string, itemId:string):Promise<boolean>;
   membership(
     more: import('../more.ts').More | undefined,
     payment: Extract<AssistantProposal, { tool: 'prepare_payment' }>,
