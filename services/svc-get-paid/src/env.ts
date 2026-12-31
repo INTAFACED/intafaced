@@ -45,6 +45,11 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     /** Who somebody is, and which wallet the app gave them. Both are asked in the name of whoever is signed in. */
     IDENTITY_URL: url,
     PROTOCOL_URL: url,
+    /** What the service that keeps the cards proves itself with. Blank: no sale can be paid by card. */
+    INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
+    INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
+    S2S_AUTH_MODE: blankable(z.string().optional()),
+    S2S_KEYRING: blankable(z.string().optional()),
     EDGE_PRINCIPAL_PUBLIC_KEY: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_PUBLIC_KEY),
     EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS),
     EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS),

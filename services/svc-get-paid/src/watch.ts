@@ -105,7 +105,7 @@ export class Watch {
     // Also what nobody has signed here: whoever pays has the words, and can send the payment without us.
     const open = await sql<PaymentRow[]>`
       UPDATE payments SET looked_at = now() WHERE id IN (
-        SELECT id FROM payments WHERE outcome IS NULL AND (valid_after < ${head.time} OR stop_signature IS NOT NULL OR seen IS NOT NULL)
+        SELECT id FROM payments WHERE outcome IS NULL AND how = 'wallet' AND (valid_after < ${head.time} OR stop_signature IS NOT NULL OR seen IS NOT NULL)
         ORDER BY looked_at NULLS FIRST, id LIMIT ${A_ROUND}) AND outcome IS NULL RETURNING *`;
     await this.prove(open, head);
     await sideBySide(open, async (p) => {
@@ -260,7 +260,7 @@ export class Watch {
             // Written down first: the network that didn't take it may not say either what there is.
             await sql`UPDATE payments SET sent_at = now(), problem = ${why} WHERE id = ${p.id} AND outcome IS NULL`;
             if (stops !== null || why !== 'refused') return;
-            const short = (await network.balance(p.from_wallet)) < BigInt(p.units);
+            const short = (await network.balance(termsOf(p).from)) < BigInt(p.units);
             await sql`
               UPDATE payments SET problem = ${short ? 'money' : why}, short_since = ${short ? (known ?? head.time) : null} WHERE id = ${p.id} AND outcome IS NULL`;
           },

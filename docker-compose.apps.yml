@@ -1087,7 +1087,7 @@ services:
       <<: *needs-schema
 
   # People are paid by a link: once, by invoice, or every month with a place in a group. It keeps no money: each payment is signed in the buyer's
-  # wallet, and the token takes it once. Only the app's front door asks it. Its network and its chats are in .env.d/svc-get-paid.env.
+  # wallet, and the token takes it once. The app's front door asks it, and svc-bank for a sale paid by card. Its network and its chats are in .env.d/svc-get-paid.env.
   # OFF BY DEFAULT: it starts only under `--profile get-paid`, and it refuses every network but a test one.
   svc-get-paid:
     <<: *app
@@ -1096,7 +1096,7 @@ services:
     command: ['node', 'services/svc-get-paid/dist/index.js']
     env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-get-paid.env', required: false }]
     environment:
-      <<: [*service-env, *edge-verify]
+      <<: [*service-env, *internal-secret, *edge-verify]
       SERVICE_NAME: svc-get-paid
       HTTP_PORT: '4064'
       DATABASE_URL: postgres://svc_get_paid:${SVC_GET_PAID_DB_PASSWORD:-svc_get_paid}@postgres:5432/intafaced

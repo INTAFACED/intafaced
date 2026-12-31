@@ -8,6 +8,7 @@ import { LASTS } from './months.js';
 import {
   cameUnits,
   groupBy,
+  isByCard,
   isGone,
   isIn,
   isNearEnd,
@@ -48,10 +49,12 @@ function backsOf(pay: PaymentRow, backs: readonly PaymentRow[]) {
 }
 
 function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdict; backs: readonly PaymentRow[] }): Payment {
-  const { state, why } = stateOfPayment(payingOf(p), { verdict, now: nowOf(app), sends: app.sends === 'on' });
+  const byCard = p.how === 'card';
+  const { state, why } = stateOfPayment(payingOf(p), { verdict, now: byCard ? 1n : nowOf(app), sends: byCard || app.sends === 'on' });
   const { back, coming, backAt } = backsOf(p, backs);
   return {
     id: p.id,
+    how: p.how,
     n: p.n,
     amount: toAmount(isIn(p) ? cameUnits(p) : BigInt(p.units)),
     state,
@@ -195,7 +198,7 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
       const again = running && now !== null && isNearEnd(w, now);
       const can: Purchase['can'] = [];
       if (state === 'to_sign') can.push('sign');
-      if (running) can.push('stop');
+      if (running && !isByCard(w)) can.push('stop');
       if (cheaper || again) can.push('renew');
       if (running && member.seat === 'left') can.push('stay');
       return {
@@ -315,7 +318,9 @@ export const cameOf = (app: App, { w, p, at, back, coming, backAt }: Line): Came
   id: p.id,
   member: w.member.id,
   from: w.member.name,
+  how: p.how,
   wallet: p.from_wallet,
+  ref: p.ref,
   for: w.offer.title,
   kind: w.offer.kind,
   code: w.offer.code,
