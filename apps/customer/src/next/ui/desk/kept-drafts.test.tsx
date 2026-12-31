@@ -1194,7 +1194,8 @@ describe('an order that went out without an answer, and then another one', () =>
     await click(confirm());
     await turn();
     expect(says).toEqual([]);
-    await act(async () => void at('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true })));
+    // Not by Escape: two within 80 ms are one press to the window.
+    await click(at('dialog [aria-label="Dismiss"]'));
     expect(at('dialog')).toBeNull();
   };
   const submit = (where: () => HTMLElement) => () => act(async () => where().querySelector('form')!.requestSubmit());
