@@ -24,10 +24,15 @@ const OPENS = 2;
 const shots = path.join(process.env.RUNNER_TEMP, 'window-shots');
 fs.mkdirSync(shots, { recursive: true });
 const signedIn = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'window-profile-'));
-/** Every start gets its own copy of the signed-in profile: no tab, layout or cache of the way before it. */
-const fresh = () => {
-  const dir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'window-copy-'));
-  fs.cpSync(signedIn, dir, { recursive: true });
+/** A sign-in can be renewed once only, so the ways take turns with this one profile. The plain starts get one of their own. */
+const own = (from) => {
+  const dir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'window-own-'));
+  if (from) fs.cpSync(from, dir, { recursive: true });
+  // Brave's first notice would push the page down under the mouse. Here somebody has answered it before.
+  const file = path.join(dir, 'Local State');
+  const state = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  state.brave = { ...state.brave, p3a: { ...state.brave?.p3a, enabled: false, notice_acknowledged: true } };
+  fs.writeFileSync(file, JSON.stringify(state));
   return dir;
 };
 const flags = (profile) => [
@@ -143,6 +148,7 @@ function look() {
     row = doc.querySelector('.watchrow');
   return {
     dressed: !!row && win.getComputedStyle(row).display !== 'block' && all.every((l) => l.sheet),
+    signedIn: !!document.querySelector('.topbar [data-goes=account]'),
     row: row && win.getComputedStyle(row).display,
     links,
     loaded: all.filter((l) => l.sheet).length,
@@ -154,7 +160,6 @@ function look() {
   };
 }
 const ready = () =>
-  !!document.querySelector('.topbar [data-goes=account]') &&
   !document.querySelector('#desk-frame') &&
   !!document.querySelector('[data-menu="watchlist1"]') &&
   /\d/.test(document.querySelector('[data-box=chart1] .ohlc b')?.textContent ?? '');
@@ -167,7 +172,7 @@ const note = (way, record) => {
 const serve = (arm) => fs.writeFileSync(choice, JSON.stringify({ path: builds[arm].dir }));
 
 // ---------------------------------------------------------------- the ways
-const start = (profile = fresh()) =>
+const start = (profile = signedIn) =>
   chromium.launchPersistentContext(profile, {
     executablePath: process.env.WINDOWS_BRAVE,
     headless: false,
@@ -253,7 +258,7 @@ async function played(way, { arms = ['candidate', 'candidate'], guard = 'page', 
 async function line(way, { shot = false, noCache = false }) {
   serve('candidate');
   const port = 9333;
-  const brave = spawn(process.env.WINDOWS_BRAVE, [...flags(fresh()), '--remote-debugging-port=' + port, DESK], { stdio: 'ignore' });
+  const brave = spawn(process.env.WINDOWS_BRAVE, [...flags(signedIn), '--remote-debugging-port=' + port, DESK], { stdio: 'ignore' });
   let ws;
   try {
     let target;
@@ -314,11 +319,11 @@ async function line(way, { shot = false, noCache = false }) {
 }
 
 /** Nothing attached at all: Brave as a trader starts it, a Windows mouse, and a picture Windows takes of the front window. */
-async function trader(way, spots) {
+async function trader(way, spots, profile = own()) {
   serve('candidate');
-  const brave = spawn(process.env.WINDOWS_BRAVE, [...flags(fresh()), DESK], { stdio: 'ignore' });
+  const brave = spawn(process.env.WINDOWS_BRAVE, [...flags(profile), DESK], { stdio: 'ignore' });
   try {
-    await wait(14000);
+    await wait(10000);
     const file = path.join(shots, way + '.png');
     const ps = spawn(
       'powershell.exe',
@@ -333,9 +338,12 @@ async function trader(way, spots) {
           [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
           [System.Runtime.InteropServices.DllImport("user32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr w, System.Text.StringBuilder s, int n);
           [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr w, out R r);
+          [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr w, int c);
           [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
           [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.IntPtr e);'
         function Press($x,$y) { [void][T.W]::SetCursorPos($x,$y); Start-Sleep -Milliseconds 250; [T.W]::mouse_event(2,0,0,0,[IntPtr]::Zero); Start-Sleep -Milliseconds 60; [T.W]::mouse_event(4,0,0,0,[IntPtr]::Zero) }
+        # The machine's own console may lie in front of Brave.
+        for ($i=0;$i -lt 5;$i++) { $w=[T.W]::GetForegroundWindow(); $s=New-Object System.Text.StringBuilder 200; [void][T.W]::GetWindowText($w,$s,200); if ($s.ToString() -match 'Brave') { break }; [void][T.W]::ShowWindow($w,6); Start-Sleep -Milliseconds 500 }
         # Brave's first notice stands as a white bar over the page. A person closes it.
         $p=New-Object System.Drawing.Bitmap 1,1; $q=[System.Drawing.Graphics]::FromImage($p); $q.CopyFromScreen(300,109,0,0,$p.Size)
         if ($p.GetPixel(0,0).R -gt 200) { Press 1157 109; Start-Sleep -Milliseconds 1200 }
@@ -435,13 +443,14 @@ serve('candidate');
 }
 report('signed in');
 const spots = await attempt('measure', measure);
-if (spots) await attempt('trader', () => trader('trader-' + MACHINE + '-first', spots));
+for (const n of [1, 2]) if (spots) await attempt('trader', () => trader(`trader-${MACHINE}-signed-out-${n}`, spots));
 // Each machine takes every second way, starts elsewhere, and half of them go backwards: order can't pass for a cause.
 const names = Object.keys(WAYS),
   mine = names.filter((_, i) => i % 2 === MACHINE % 2),
   turned = mine.map((_, i) => mine[(i + MACHINE) % mine.length]);
 for (const way of MACHINE % 4 > 1 ? turned.reverse() : turned) await attempt(way, () => WAYS[way](way));
-if (spots) await attempt('trader', () => trader('trader-' + MACHINE + '-last', spots));
+// Nobody uses the signed-in profile after this, so a copy may.
+if (spots) await attempt('trader', () => trader(`trader-${MACHINE}-signed-in`, spots, own(signedIn)));
 
 const lines = ['| Way | Dressed | Links loaded |', '|---|---|---|'];
 for (const way of mine) {
