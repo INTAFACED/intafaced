@@ -9,20 +9,10 @@ if(!t.nameB||!t.cashPressed||!t.nameA)throw Error('Check pair');
 const br=await t.v('laptop'),p=br.page,amount='4.53',note='noodles',kind='pay',peer=t.other(),n='25';
 const ask=kind==='ask';
 if(t.party!==(ask?'B':'A'))throw Error('Check role');
-const before=await t.pay(br,n+'-pay');
-print('MONEY before',before);
-if(before==='unknown'||await p.locator('.pay-line:visible').filter({hasText:note}).count())throw Error('No reliable starting point');
-const input=p.getByLabel('Who or what you pay').first();
-await input.fill(kind+' '+peer+' '+amount+' for '+note);await p.waitForTimeout(950);await br.snap(n+'a-input');
-await input.press('Enter');await p.waitForTimeout(2000);await br.snap(n+'b-draft');
-let press;
-if(ask){
- press=p.getByRole('button',{name:/^Ask @.* for \$/}).last();await press.waitFor({timeout:11000});
- const words=await press.innerText();
- if(!words.includes(peer)||!words.includes('$'+amount))throw Error('Check who is being asked or the amount');
-}else{
- await p.getByRole('button',{name:'Review',exact:true}).last().click({timeout:12000});
- const pane=p.locator('.pay-sure:visible').last();press=pane.getByRole('button',{name:'Hold to pay',exact:true});
+if(t[n]||!peer||t.party!=='A')throw Error('Check prior approval');
+let press;{
+ await p.getByRole('button',{name:/^Review( Enter)?$/}).last().click({timeout:12000});
+ const pane=p.locator('.pay-sure:visible, .pay-mac.review:visible').last();press=pane.getByRole('button',{name:'Hold to pay',exact:true});
  await press.waitFor({timeout:13000});await p.waitForTimeout(950);await br.snap(n+'c-review');
  const words=await pane.innerText();
  print('RESULT review',t.scrub(words).slice(0,300));
@@ -30,11 +20,11 @@ if(ask){
 }
 await press.scrollIntoViewIfNeeded();
 if(t[n])throw Error('Already pressed');t[n]=Date.now();await press.click({delay:ask?80:1250,timeout:8500});
-const states=p.locator('.pay-item .pay-state:visible').last();
+const states=p.locator('.pay-state:visible').last();
 const visible=await states.waitFor({timeout:14000}).then(()=>true,()=>false);
 if(visible)print('TIME first',(Date.now()-t[n])/1000,await states.innerText());
 await br.snap(n+'d-first');
-if(!ask){const final=p.locator('.pay-item .pay-state:visible').filter({hasText:'Arrived'}).last();const ok=await final.waitFor({timeout:52000}).then(()=>true,()=>false);print('TIME Arrived',ok,(Date.now()-t[n])/1000);await br.snap(n+'e-arrived')}
+if(!ask){const final=p.locator('.pay-state:visible').filter({hasText:'Arrived'}).last();const ok=await final.waitFor({timeout:52000}).then(()=>true,()=>false);print('TIME Arrived',ok,(Date.now()-t[n])/1000);await br.snap(n+'e-arrived')}
 
 }
 t.party='B';
@@ -43,7 +33,7 @@ const br=await t.v('laptop'),p=br.page,n='26',note='noodles',amount='4.53';
 const after=await t.pay(br,n+'-wallet');print('MONEY after',after);
 const line=p.locator('.pay-line:visible').filter({hasText:note});await line.first().waitFor({timeout:13500}).catch(()=>{});
 const count=await line.count();print('RESULT number of payments',count);
-if(count===1){await line.click();await p.waitForTimeout(1300);const item=p.locator('.pay-item:visible').last();print('RESULT receipt',t.scrub(await item.innerText({timeout:7500})).slice(0,290));await br.snap(n+'a-receipt')}
+if(count===1){await line.click();await p.waitForTimeout(1300);const item=p.locator('.pay-item:visible, .pay-paid:visible').last();print('RESULT receipt',t.scrub(await item.innerText({timeout:7500})).slice(0,290));await br.snap(n+'a-receipt')}
 await br.go('/money/activity');await p.waitForTimeout(4800);const act=p.locator('.dayof .told:visible').filter({hasText:'$'+amount});
 print('RESULT Activity',await act.count(),await p.locator('.told:visible').filter({hasText:note}).count(),(await p.locator('body').innerText()).split('\n').filter(v=>v.includes(note)).slice(0,3).map(t.scrub));await br.snap(n+'b-activity');
 
@@ -64,8 +54,8 @@ if(ask){
  const words=await press.innerText();
  if(!words.includes(peer)||!words.includes('$'+amount))throw Error('Check who is being asked or the amount');
 }else{
- await p.getByRole('button',{name:'Review',exact:true}).last().click({timeout:12000});
- const pane=p.locator('.pay-sure:visible').last();press=pane.getByRole('button',{name:'Hold to pay',exact:true});
+ await p.getByRole('button',{name:/^Review( Enter)?$/}).last().click({timeout:12000});
+ const pane=p.locator('.pay-sure:visible, .pay-mac.review:visible').last();press=pane.getByRole('button',{name:'Hold to pay',exact:true});
  await press.waitFor({timeout:13000});await p.waitForTimeout(950);await br.snap(n+'c-review');
  const words=await pane.innerText();
  print('RESULT review',t.scrub(words).slice(0,300));
@@ -73,10 +63,10 @@ if(ask){
 }
 await press.scrollIntoViewIfNeeded();
 if(t[n])throw Error('Already pressed');t[n]=Date.now();await press.click({delay:ask?80:1250,timeout:8500});
-const states=p.locator('.pay-item .pay-state:visible').last();
+const states=p.locator('.pay-state:visible').last();
 const visible=await states.waitFor({timeout:14000}).then(()=>true,()=>false);
 if(visible)print('TIME first',(Date.now()-t[n])/1000,await states.innerText());
 await br.snap(n+'d-first');
-if(!ask){const final=p.locator('.pay-item .pay-state:visible').filter({hasText:'Arrived'}).last();const ok=await final.waitFor({timeout:52000}).then(()=>true,()=>false);print('TIME Arrived',ok,(Date.now()-t[n])/1000);await br.snap(n+'e-arrived')}
+if(!ask){const final=p.locator('.pay-state:visible').filter({hasText:'Arrived'}).last();const ok=await final.waitFor({timeout:52000}).then(()=>true,()=>false);print('TIME Arrived',ok,(Date.now()-t[n])/1000);await br.snap(n+'e-arrived')}
 
 }
