@@ -8,7 +8,7 @@ import { transact, type Db } from './db.js';
 import { hashOf, idFrom, newCode, nonceOf, ownId } from './ids.js';
 import { judge } from './judge.js';
 import { sumOf } from './money.js';
-import { addressWaits, HOUR, monthsFrom } from './months.js';
+import { addressWaits, HOUR, isForLater, monthsFrom } from './months.js';
 import { signedBy } from './network.js';
 import { madeBefore } from './offers.js';
 import { notFrozen, ownersOf, walletOf, type Buyer, type Who } from './people.js';
@@ -19,6 +19,7 @@ import {
   isByCard,
   isNearEnd,
   isOnlyOnce,
+  isSaid,
   isTooLate,
   isUnsigned,
   priceOf,
@@ -331,7 +332,18 @@ function fromTheFirst(rows: readonly PaymentRow[], signatures: readonly Signed[]
   return wanted;
 }
 /** Written down first and sent afterwards, so an answer that got lost changes nothing. */
-export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Purchase> {
+export async function sign(app: App, buyer: Buyer, asked: { id: string; signatures: readonly Signed[] }): Promise<Purchase> {
+  try {
+    return await signOnce(app, buyer, asked);
+  } catch (err) {
+    // The same press on another device can have been faster. Then nobody hears that nothing was sent.
+    if (!(err instanceof Refusal) || !err.code.endsWith('_unseen')) throw err;
+    const now = await whole(app, buyer, asked.id);
+    if (!asked.signatures.every((s) => now.payments.some((p) => p.id === s.id && isSaid(p)))) throw err;
+    return purchaseOf(app, now);
+  }
+}
+async function signOnce(app: App, buyer: Buyer, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Purchase> {
   const before = await whole(app, buyer, id);
   const rows = toSignOf(before);
   // Signed already: the same press again. The later months that nobody has signed yet have nothing to do with it.
@@ -370,6 +382,9 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
       throw over('It changed at this very moment. Look at it again.');
     if (left.length === 0) return;
     const isNew = !now.payments.some((p) => p.signature !== null || p.seen !== null);
+    const { covers_from: from, valid_before } = first;
+    /** They pay at once, also where another service of ours made the words and is some seconds ahead of this one. */
+    const goesNow = isNew && !(from !== null && isForLater(now.offer.every ?? 'month', { covers_from: from, valid_before }));
     // Time went on since they were asked, and so did the network.
     if (isTooLate(now, seenNow(app).time)) throw tooLate();
     if (isNew) {
@@ -380,7 +395,12 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
     await enough(
       sumOf(
         left
-          .filter((p) => !p.waits && p.valid_after < time && now.payments.some((q) => q.id === p.id && q.signature === null))
+          .filter(
+            (p) =>
+              !p.waits &&
+              (p.valid_after < time || (goesNow && p.id === first.id)) &&
+              now.payments.some((q) => q.id === p.id && q.signature === null),
+          )
           .map((p) => BigInt(p.units)),
       ),
     );
@@ -409,8 +429,8 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
       if (!done) throw over('It changed at this very moment. Look at it again.');
     }
     // The free days begin when it is signed, and not when somebody looked at it. Whoever was brought and comes after the day they had paid for has them too.
-    if (isNew && first.covers_from !== null && first.covers_from > time && first.covers_from > now.member.free_until)
-      await tx`UPDATE members SET free_until = ${first.covers_from} WHERE id = ${now.member.id}`;
+    if (isNew && !goesNow && from !== null && from > now.member.free_until)
+      await tx`UPDATE members SET free_until = ${from} WHERE id = ${now.member.id}`;
   });
   for (const no of questions) await promises?.ask(no, true);
   const after = await whole(app, buyer, id);

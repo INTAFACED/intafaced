@@ -131,9 +131,10 @@ export function judge(c: Case): Verdict {
 
   // The first payment is a promise while its time lasts: it is taken once they are in. Only the very first can be one: whoever never came or never had
   // the money isn't let in, and charged, by a later month that they signed at the same time.
+  // Without free days it was made out for now. Where that still seems to lie ahead, another service of ours was some seconds faster.
   const [first] = payments;
   const isNew = paid.length + excused.length === 0 && freeUntil <= now;
-  const promise = isNew && first && alive(first) && !first.asks && first.validAfter < now && now < first.validBefore ? first : undefined;
+  const promise = isNew && first && alive(first) && !first.asks && now < first.validBefore ? first : undefined;
   const never = isNew && first !== undefined && first.signed && promise === undefined && first.validAfter < now;
   const cheated = promise?.shortSince != null && now >= promise.shortSince + c.trust;
   const over = c.offer === 'ended';
@@ -170,8 +171,9 @@ export function judge(c: Case): Verdict {
       if (!isPaid && !over && !c.stopAsked) later.set(p.id, whyNot(p, false));
       continue;
     }
-    // Its time is over, or whoever it was for is out: nobody is charged for a door that is shut to them, not even when they have money again.
-    if (now >= p.validBefore || over || (member && !mayBeIn) || isPaid) {
+    // Its time is over, or whoever it was for is out: nobody is charged for a door that is shut to them, not even when they have money again. Nor is one
+    // sent again that had arrived when they said stop, and that the network has taken back since.
+    if (now >= p.validBefore || over || c.stopAsked || (member && !mayBeIn) || isPaid) {
       dies.add(p.id);
       continue;
     }
@@ -226,7 +228,9 @@ export function stateOfPayment(
   { verdict, now, sends }: { verdict: Pick<Verdict, 'held' | 'dies' | 'excuses' | 'send'>; now: bigint | null; sends: boolean },
 ): { readonly state: PaymentState; readonly why: Why | null } {
   const say = (state: PaymentState, why: Why | null = null) => ({ state, why });
-  if (p.outcome !== 'paid' && p.seen === null && (p.excused || verdict.excuses.has(p.id))) return say('missed', 'ours');
+  // Its time is over in the newest block. Until that block is there for good the network could still turn back to before it.
+  if (p.outcome !== 'paid' && p.seen === null && (p.excused || verdict.excuses.has(p.id)))
+    return say(p.outcome === null ? 'stopping' : 'missed', 'ours');
   if ((p.outcome === 'paid' || p.seen === 'paid') && !p.signed) return say(p.outcome === 'paid' ? 'paid' : 'arrived', 'stray');
   if (p.outcome !== null) return say(p.outcome);
   // Nobody signed it, so there is nothing to take back, stopped or not.

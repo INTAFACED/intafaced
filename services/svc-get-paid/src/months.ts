@@ -34,6 +34,13 @@ export const addressWaits = (every: Every | null): { readonly waits: bigint; rea
   more: every === null ? 60n : LASTS[every].hold,
 });
 
+/**
+ * Whether a first payment was made out for a day to come, after free days or a time that was paid for before. Its own dates say so: two services of ours,
+ * or two branches of the network, can be some seconds apart, and somebody who pays now has no free days for that.
+ */
+export const isForLater = (every: Every, { covers_from, valid_before }: { covers_from: bigint; valid_before: bigint }): boolean =>
+  valid_before - covers_from === LASTS[every].grace;
+
 export interface Month {
   readonly from: bigint;
   readonly until: bigint;

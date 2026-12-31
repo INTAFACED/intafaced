@@ -143,6 +143,7 @@ export class Watch {
           if (p.seen !== null || outcome !== null)
             await sql`
               UPDATE payments SET seen = NULL, seen_units = NULL, seen_at = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL,
+                was_sent = was_sent OR coalesce(seen = 'paid', false),
                 outcome = ${outcome} WHERE id = ${p.id} AND outcome IS NULL`;
           // What was to go back of it never will, so the seller's own money isn't kept for it any more.
           if (outcome !== null && p.kind === 'pay')

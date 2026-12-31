@@ -163,3 +163,26 @@ it('shares that came by hand and went by hand don’t make a gain out of a loss'
   expect(seen.savings).toMatchObject({ worth: '0', earned: null });
   expect(units(seen.savings?.takenOut ?? '0')).toBeGreaterThan(units(seen.savings?.putIn ?? '0'));
 });
+
+// Catches: savings that are away for more than a minute at each restart, because the line of somebody who was just being answered stays open.
+it('ends as soon as the last one has their answer', async () => {
+  const uma = await w.person({ dollars: 100 });
+  await w.see(uma);
+  const stop = line.stopAt('eth_call', uma.wallet.address);
+  const asked = w.see(uma);
+  await stop.here;
+  const { url } = w;
+  const ended = w.pause();
+  const isAway = () =>
+    fetch(`${url}/health`, { headers: { connection: 'close' } }).then(
+      (one) => !one.ok,
+      () => true,
+    );
+  await until('it to take nobody new', isAway, { good: (is) => is });
+  stop.goOn();
+  expect(await asked).toMatchObject({ free: '100' });
+  const from = Date.now();
+  await ended;
+  expect(Date.now() - from).toBeLessThan(20_000);
+  await w.start();
+});
