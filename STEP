@@ -1,9 +1,8 @@
+const seen = new Set(); const f = (r) => { if (/overview|savings/i.test(r.url())) seen.add(r.url().replace(/^https?:\/\/[^/]+/, '')); };
+page.on('request', f);
 await t.go('/money');
-await page.getByRole('button', { name: /^Savings/ }).first().click();
-await page.waitForTimeout(8000);
-await t.snap('savings2');
-const before = (await page.locator('body').innerText()).slice(-900);
-await page.getByRole('button', { name: 'Switch on' }).first().click();
-await page.waitForTimeout(8000);
-await t.snap('savings3');
-return before + '\n=====\n' + (await page.locator('body').innerText()).slice(-1500);
+await page.waitForTimeout(12000);
+await t.snap('money-with-savings');
+await page.getByText('A person, an address or a shop’s bill, all from one line.').count();
+page.off('request', f);
+return [...seen].join('\n') + '\n' + (await page.locator('body').innerText()).slice(0,1600);
