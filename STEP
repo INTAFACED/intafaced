@@ -1,3 +1,14 @@
 const sec = 'section.chart[data-market="BTC-PERP"]';
-const c = page.locator(sec).first();
-print(await c.locator('.legend.lane').first().evaluate(e=>e.outerHTML.slice(0,1200)));
+const chart = p => p.locator(sec).first();
+const open = async () => { const p = await page.context().newPage(); await p.setViewportSize({width:1440,height:900}); await p.goto(page.url()); await chart(p).waitFor(); await p.waitForTimeout(3000); return p; };
+const state = p => chart(p).evaluate(c => 'time '+(c.querySelector('.intervals [aria-pressed=true]')?.textContent)+', RSI lanes '+(c.innerText.match(/RSI 14/g)||[]).length+', SOL compared '+/SOL/.test(c.innerText));
+const press = async (p, name) => { await chart(p).locator('.intervals').getByRole('button',{name,exact:true}).click(); await p.waitForTimeout(1500); };
+const reload = async p => { await p.bringToFront(); await p.reload(); await chart(p).waitFor(); await p.waitForTimeout(3500); };
+let X = await open(); await page.bringToFront(); print('start', await state(page), '/', await state(X));
+// removal in the other tab, then a time change here
+await X.bringToFront(); await chart(X).getByRole('button',{name:'Remove Relative strength'}).first().click(); await X.waitForTimeout(800); print('other removed one', await state(X));
+await page.bringToFront(); await press(page,'15m'); await reload(X); print('other reloaded', await state(X)); await reload(page); print('this tab reloaded', await state(page)); print(await t.snap('one-rsi-gone'));
+// time first in the other tab, study added here afterwards
+await X.close(); X = await open(); await X.bringToFront(); await press(X,'1D'); await page.bringToFront(); await chart(page).getByRole('button',{name:'Indicators'}).click(); await page.getByLabel('Find an indicator or a market').fill('MACD'); await page.waitForTimeout(500); await page.keyboard.press('Enter'); await page.waitForTimeout(800); await page.keyboard.press('Escape');
+await reload(page); print('time there, MACD here, reloaded', await state(page), ', MACD', /MACD/.test(await chart(page).innerText())); print(await t.snap('reverse-order'));
+await X.close();
