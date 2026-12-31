@@ -1,1 +1,4 @@
-const y=await B(); print(new Date().toISOString(), y.match(/It trades by itself.{0,200}/)?.[0], '|', y.match(/What it did \d.{0,500}/)?.[0]);
+globalThis.R=[]; if(!globalThis.lst){ PG.on('response',async(r)=>{ if(r.status()>=400) R.push(r.status()+' '+r.url().replace(kit.PUBLIC,'').slice(0,90)); }); globalThis.lst=1; }
+globalThis.runUrl=PG.url(); await PG.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(3000);
+await PG.locator('textarea').filter({visible:true}).first().fill('Buy ZEC when the 14 RSI is above 23. On the 1 minute chart. Stop at 0.4%. Take profit at 0.4%.'); await press(/Read it back/); await PG.getByRole('button',{name:/^Yes, test this/}).waitFor(); await press(/^Half$/); await kit.wait(400); await press(/^Yes, test this/);
+await kit.wait(14000); print(new Date().toISOString(), (await B()).slice(60,600), R.slice(0,8)); await t.snap('lab-next-day');
