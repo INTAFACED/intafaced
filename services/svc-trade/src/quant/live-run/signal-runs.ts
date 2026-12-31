@@ -871,7 +871,7 @@ export class SignalRuns {
         const isReached = reason && compare(plan.lossAtStop, reason === 'daily_loss' ? held.limits.dailyLoss : held.limits.totalLoss) <= 0;
         return not(message, isReached ? reason : null);
       }
-      const sent = await this.send(r, admitted.order, { hands, intent: entryWithStop(admitted.order, plan) });
+      const sent = await this.send(r, admitted.order, { hands, intent: entryWithStop(admitted.order, plan), late: wish.late });
       if (sent.is === 'accepted' && sent.isPart && (await this.closesBare(r, terms, { venue, hands, symbol: wish.symbol })))
         return { is: 'unsure' };
       return sent.is === 'accepted'
@@ -981,7 +981,15 @@ export class SignalRuns {
   private async send(
     r: LiveRunRecord,
     order: SignalOrder,
-    { hands, intent }: { hands: RunHands; intent: PlaceUserOrderIntent | PlaceUserOrdersIntent },
+    {
+      hands,
+      intent,
+      late = () => null,
+    }: {
+      hands: RunHands;
+      intent: PlaceUserOrderIntent | PlaceUserOrdersIntent;
+      /** Asked once more right before it leaves. */ late?: Wish['late'];
+    },
   ): Promise<Sent> {
     const { door } = this.deps;
     const refused = async (why: string): Promise<Sent> =>
@@ -1000,10 +1008,10 @@ export class SignalRuns {
     } catch (error) {
       return refused(messageOf(error));
     }
-    const leaves = () => this.store.mayLeave(order);
+    const leaves = async () => late() === null && (await this.store.mayLeave(order));
     // A close is a way out: turning the run off doesn't hold it back.
     const decision = order.reduceOnly ? undefined : await door.byItself.decide(r.userId, switchOf(r), leaves);
-    if (decision === null || (order.reduceOnly && !(await leaves()))) return refused('it was taken back before it was sent');
+    if (decision === null || (order.reduceOnly && !(await leaves()))) return refused(late() ?? 'it was taken back before it was sent');
     try {
       const { outcome } = await door.submit(hands.principal, order.actionKey, signature, {
         liveRun: true,
