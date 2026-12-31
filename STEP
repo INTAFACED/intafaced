@@ -1,4 +1,5 @@
 globalThis.P = print;
 {
-const p = O.page; print('in', await kit.comeIn(O, O.who)); await mine(p); print('FROZEN', await say(p, 1500)); print(await k(p).locator('button').allInnerTexts()); await O.snap('z4-frozen-kept');
+const p = O.page; await k(p).getByRole('button',{name:'My main key is on this device'}).click(); await p.waitForTimeout(6000); print('KEY', await say(p, 700)); print(await k(p).locator('button').allInnerTexts());
+await back(p, '5'); await O.snap('z5-back-refused');
 }
