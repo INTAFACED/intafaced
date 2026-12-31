@@ -1,4 +1,1 @@
-globalThis.say = null;
-await t.go('/lab');
-await page.waitForTimeout(3000);
-print(await page.locator('textarea').count(), (await page.locator('main').first().innerText()).slice(0, 600));
+print((await page.locator('body').innerText()).slice(0, 900), page.url()); await t.snap('lab-laptop');
