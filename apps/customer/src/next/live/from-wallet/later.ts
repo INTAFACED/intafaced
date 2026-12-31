@@ -1,19 +1,12 @@
 /** The same contract while its file is still on the way. Nobody fetches it before they are signed in and the front door says that the service runs. */
 import type { FromWallet, WalletOutcome } from '../../plug/from-wallet';
 import type { Known, Live, Refused } from '../../plug';
-import type { Later } from '../later';
+import { asks, UNSENT, type Later } from '../later';
 import { derive, type Store } from '../store';
 
-const LOST: Refused = {
-  refused: 'next.not_loaded',
-  words: 'A part of the app didn’t load, so nothing was sent. Reload the page and try again.',
-};
 /** `may`: somebody is signed in, and the service runs or something they confirmed waits for it. */
 export function fromWalletLater(part: Later<FromWallet>, may: Store<boolean>): FromWallet {
-  const work = async <T>(go: (now: FromWallet) => Promise<T>): Promise<T | Refused> => {
-    const now = part.here() ?? (await part.get().catch(() => null));
-    return now ? go(now) : LOST;
-  };
+  const work = asks<FromWallet, Refused>(part, UNSENT);
   const runs = part.live((now) => now.here),
     here = derive((get): Known<boolean> => (part.here() || get(may) ? get(runs) : { is: 'known', value: false, at: 0 }));
   /** The lists of what waits read these for everybody. Where it doesn't run, neither its file nor an answer is asked for. */
