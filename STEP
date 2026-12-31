@@ -2,9 +2,9 @@ globalThis.hold = async (pg, re) => { const b = pg.locator('button:visible', { h
 const p = await home('phone'), pg = p.page; await pg.goto(new URL('/uc/account?kept=protect', pg.url()).href); await pg.waitForTimeout(12000);
 const txt = async () => (await pg.locator('body').innerText()).split('US Oil').pop();
 await pg.locator('button:visible', {hasText:/^Send in$/}).first().click(); await pg.waitForTimeout(3000);
-await pg.locator('input[aria-label="How much to send in"]:visible').fill('2000'); await pg.waitForTimeout(1500);
+await pg.locator('input[aria-label="How much to send in"]:visible').fill('900'); await pg.waitForTimeout(1500);
 await pg.locator('button:visible', {hasText:'Look at it once more'}).last().click(); await pg.waitForTimeout(8000);
 await p.snap('p-in-review'); const rv = (await txt()).split('Send back')[0].slice(-900);
-const box = pg.locator('input[type=checkbox]:visible'); if (await box.count()) await box.first().check().catch(async()=>{ await box.first().click({force:true}); });
-await hold(pg, /Hold to send/); await pg.waitForTimeout(25000); await p.snap('p-in-done');
+const box = pg.locator('input[type=checkbox]:visible, [role=checkbox]:visible'); if (await box.count()) await box.first().click({force:true});
+await pg.waitForTimeout(1000); await hold(pg, /Hold to send/); await pg.waitForTimeout(30000); await p.snap('p-in-done');
 return rv + '\n---AFTER---\n' + (await txt()).slice(0,900)
