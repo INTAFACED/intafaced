@@ -1,17 +1,9 @@
 globalThis.P = print;
 {
-const p = O.page; const n0 = signs.length;
-globalThis.keeper = null; globalThis.safe = null;
-p.on('response', async (r) => { if (/protectedAccount\./.test(r.url())) { const x = await r.text().catch(()=> ''); keeper = /"keeper":"(0x[0-9a-fA-F]{40})"/.exec(x)?.[1] ?? keeper; safe = /"account":"(0x[0-9a-fA-F]{40})"/.exec(x)?.[1] ?? safe; } });
-globalThis.row = (p, name) => k(p).locator('button.y-row',{hasText:name}).first(); globalThis.box = (p) => p.locator('.k-in').last(); globalThis.inp = (p) => p.locator('.k-in input:not([type=checkbox])').first();
-await row(p,'Send in').click(); await p.waitForTimeout(3000);
-print('SEND IN', (await box(p).innerText()).replace(/\n+/g,' / ')); await O.snap('6-send-in');
-await box(p).getByRole('button',{name:/Fill my wallet/}).click(); await p.waitForTimeout(9000);
-print('FILLED', (await box(p).innerText()).replace(/\n+/g,' / '), 'wallet', await usd(O.address));
-await inp(p).fill('2000'); await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(8000);
-print('LOOK', (await box(p).innerText()).replace(/\n+/g,' / ')); 
-for (const c of await box(p).locator('label.k-check').all()) await c.click(); await O.snap('7-send-in-look');
-await hold(p, box(p), /Hold/); await p.waitForTimeout(18000);
-print('IN', await say(p, 300)); await O.snap('8-in');
-print('wallet', await usd(O.address), 'inside', safe && await usd(safe), 'keeper', !!keeper, 'signatures', signs.slice(n0));
+globalThis.txs = async (a=HEIR.address) => [Number(await ask('eth_getTransactionCount',[a,'latest'])), Number(await ask('eth_blockNumber')), await usd(safe)];
+globalThis.pool = async () => { const c = await ask('txpool_content'); return Object.entries({...c.pending, ...c.queued}).flatMap(([a,m]) => Object.entries(m).map(([n,t]) => [a.slice(0,8), Number(n), t.input.slice(0,10), Number(BigInt(t.maxFeePerGas ?? t.gasPrice))/1e9])).filter(x=>!x[0].startsWith('0xd31c')); };
+const r = O.page; await mine(r); await row(r,'Heir').click(); await r.waitForTimeout(1500); await r.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__links.push(x); }; }); await box(r).locator('button').first().click(); await r.waitForTimeout(1500); const l = (await r.evaluate(()=>window.__links)).at(-1).match(/https?:\S+/)[0];
+const h = HEIR.page; await h.goto(l); await h.waitForTimeout(7000); await h.locator('.k-set, [role=dialog]').last().locator('input').last().fill('Dad'); await h.waitForTimeout(800); await h.getByRole('button',{name:'Keep it here'}).last().click(); await h.waitForTimeout(7000);
+for (let i=0;i<20 && !(await h.getByRole('button',{name:'Ask for the account'}).count());i++) { await h.waitForTimeout(8000); if (i%3===2) { await h.goto(U+'/uc/account?kept=helped'); await h.waitForTimeout(6000);} }
+await h.getByRole('button',{name:'Ask for the account'}).click(); await h.waitForTimeout(7000); await hold(h, h, /Hold to ask for it/); await h.waitForTimeout(14000); globalThis.tS = Date.now(); print('ASKED', await fs(HEIR,400));
 }
