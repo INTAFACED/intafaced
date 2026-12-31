@@ -1,7 +1,7 @@
 const m = await home('phone'); const p = m.page;
 await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(5000);
 await p.getByRole('button', { name: /^Order from your own wallet/ }).first().click(); await p.waitForTimeout(3000);
-await p.getByRole('tab', { name: 'From my wallet' }).click(); await p.waitForTimeout(3000);
+await p.getByRole('button', { name: 'From my wallet' }).click(); await p.waitForTimeout(3000);
 await p.locator('input:visible').last().fill('100'); await p.waitForTimeout(6000);
 await p.getByRole('button', { name: /^Review/ }).click(); await p.waitForTimeout(5000);
 await m.snap('review');
