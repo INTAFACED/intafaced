@@ -1,4 +1,6 @@
-await page.getByRole('button',{name:'Cancel BTC limit'}).click(); await page.waitForTimeout(1500); await t.snap('b4');
-const d = await page.locator('body').innerText();
-const lines = d.split('\n').filter(l=>/Cancel (your|[0-9])|45,000/.test(l));
-return lines;
+await page.getByRole('button',{name:/^(Cancel order|Confirm cancel.*|Cancel.*order.*)$/}).last().click({timeout:5000}).catch(()=>page.keyboard.press('Enter')); await page.waitForTimeout(3000);
+const after = await t.book();
+t = await home('phone');
+await t.long('BTC', 5000);
+await page.waitForTimeout(2000); await t.snap('p1');
+return {after, b: await t.book(), press:(await kit.pressable(page)).slice(0,1500)};
