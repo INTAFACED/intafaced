@@ -1,4 +1,0 @@
-const { o, p } = globalThis; await p.unrouteAll({ behavior: 'ignoreErrors' });
-await p.addInitScript(() => { const real = window.fetch; window.fetch = async (...a) => { const r = await real(...a); if (!/\/v1\/morning/.test(r.url)) return r; const s = (await r.text()).replace(/"state":"planned","why":null/g, '"state":"planned","why":"paused"'); return new Response(s, { status: r.status, headers: r.headers }); }; });
-await p.goto(o + '/my/get-paid'); await kit.wait(6000); const row = p.locator('button', { hasText: 'Morning calls' }).first(); if (await row.count()) { await row.click(); await kit.wait(1500); }
-print('BODY', (await p.locator('body').innerText()).slice(60, 600)); print('WIDE', await p.evaluate(() => [innerWidth, document.documentElement.scrollWidth]));
