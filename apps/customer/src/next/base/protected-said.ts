@@ -22,8 +22,14 @@ export const ONLY_OPEN =
 /** The same for whoever helps, or inherits. */
 export const ONLY_OPEN_FRIEND =
   'We can tell you of it only while the app is open. While it is closed nothing reaches you yet, so your friend has to call you.';
-/** Before the first step, where the wallet that is open here only signs. */
-export const CANT_SEND = 'Your wallet can’t send this yet. Another wallet that you connect can.';
+/** At an account that is there, where the wallet that is open here only signs. */
+export const CANT_SEND = 'Your wallet can’t send this yet.';
+/** Before the first step, by the one rule in the engine: nothing begins with a wallet that can't send, or of which nobody knows it. */
+export const NOT_YET = 'Your wallet can’t send yet. Protected money begins with it as soon as it can.';
+/** On the way back into an account that stands, which goes on without that wallet. */
+export const BY_ITSELF =
+  'Your everyday wallet isn’t open here or can’t send yet. This goes on without it. If your main key has too little for the network’s fee, the next step says so.';
+export const NOT_OPEN = 'Open your everyday wallet here first. Protected money begins with a wallet that is open and can send.';
 
 const UNITS = [
   [86_400, 'day'],
