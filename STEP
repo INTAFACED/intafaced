@@ -1,5 +1,1 @@
-globalThis.box=async()=>(await PG.locator('[role=dialog]').filter({visible:true}).allInnerTexts()).map((x)=>x.replace(/\s+/g,' ').slice(0,1500));
-globalThis.ask=async(words)=>{ await PG.keyboard.press('Escape'); await kit.wait(400); await PG.keyboard.press('Escape'); await kit.wait(400); await PG.keyboard.press('Control+k'); await kit.wait(700); await PG.keyboard.press('Control+a'); await PG.keyboard.type(words); await kit.wait(1500); await PG.keyboard.press('Enter'); await kit.wait(1800); return await box(); };
-let x=''; const s0=Date.now(); while(Date.now()-s0<60000){ x=await B(); if(/It holds [\d.]+ ZEC/.test(x)) break; await kit.wait(1200);} print('HOLDS', new Date().toISOString(), x.match(/It holds.{0,120}/)?.[0], x.slice(150,260));
-print('NOT REACHED', await ask('day limit 50')); await t.snap('review-not-reached');
-print('DONE', await ask('done until tomorrow')); await t.snap('review-done');
+await PG.keyboard.press('Control+k'); await kit.wait(900); await PG.keyboard.press('Control+a'); await PG.keyboard.type('day limit 50'); await kit.wait(1500); print('TYPED', await box()); await PG.keyboard.press('Enter'); await kit.wait(1800); print(PG.url(), await box()); await t.snap('review-not-reached');
