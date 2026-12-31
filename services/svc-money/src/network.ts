@@ -1,4 +1,6 @@
 import { lowerHex } from '@intafaced/feature-kit';
+import type { Room } from '@intafaced/money-contract';
+import { savingsPlace } from '@intafaced/savings-pool';
 import { createPublicClient, defineChain, http, parseAbi, type Address, type Hex, type PublicClient } from 'viem';
 import type { Settings } from './env.js';
 
@@ -24,6 +26,7 @@ export interface Head {
   readonly final: Block;
 }
 export interface Numbered {
+  readonly room: Room;
   readonly wallet: Address;
   readonly nonce: Hex;
 }
@@ -45,7 +48,12 @@ export class Network {
     private readonly client: PublicClient,
     readonly chainId: number,
     private readonly token: Address,
+    /** The only contract that puts money into savings: its address follows from its code and these dollars. */
+    readonly savings: Address,
   ) {}
+
+  /** Who takes the numbers of this part of the app. The transfer is the token's in any case. */
+  private readonly keeper = (room: Room): Address => (room === 'save' ? this.savings : this.token);
 
   static async open(at: Settings['network']): Promise<Network> {
     const chain = defineChain({
@@ -66,7 +74,7 @@ export class Network {
     });
     if (chainId !== at.chainId) throw new Error(`money.other_network: the node is of network ${chainId}, not of ${at.chainId}`);
     if (decimals !== 6) throw new Error('money.token_refused: these dollars don’t have six decimals');
-    return new Network(client, chainId, at.token);
+    return new Network(client, chainId, at.token, lowerHex(savingsPlace(at.token).address));
   }
 
   private async block(which: { blockTag: 'latest' | 'finalized' } | { blockNumber: bigint }): Promise<Block> {
@@ -90,12 +98,12 @@ export class Network {
       blockHash: at.hash,
       requireCanonical: true,
     });
-  /** Which of these numbers the token has taken, as of this block. */
+  /** Which of these numbers have been taken, as of this block. */
   async taken(numbers: readonly Numbered[], at: Block): Promise<ReadonlySet<Hex>> {
     const said = await Promise.all(
-      numbers.map(({ wallet, nonce }) =>
+      numbers.map(({ room, wallet, nonce }) =>
         this.client.readContract({
-          address: this.token,
+          address: this.keeper(room),
           abi: TOKEN_ABI,
           functionName: 'authorizationState',
           args: [wallet, nonce],
@@ -109,8 +117,8 @@ export class Network {
 
   /** What became of a number that is taken as of this block: looked for from there backwards, because it is nearly always in the first page. */
   async fate(payment: Payment, at: Block): Promise<Fate> {
-    const { wallet, nonce, to, units } = payment;
-    const ofIt = { address: this.token, abi: TOKEN_ABI, args: { authorizer: wallet, nonce }, strict: true } as const;
+    const { room, wallet, nonce, to, units } = payment;
+    const ofIt = { address: this.keeper(room), abi: TOKEN_ABI, args: { authorizer: wallet, nonce }, strict: true } as const;
     let toBlock = at.number;
     for (let page = 0; page < MOST_PAGES; page++) {
       const range = { fromBlock: toBlock >= PAGE ? toBlock - PAGE + 1n : 0n, toBlock };

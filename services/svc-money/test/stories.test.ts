@@ -15,8 +15,8 @@ import { expect, it } from 'vitest';
 import { Service, USD } from './support/world.js';
 
 /**
- * Random stories, with nodes that are late, wrong or silent, blocks that are taken back, and a service that ends and begins again. Two parts of the app
- * pay from the same wallets at once. The judge never asks the service what is true: it keeps its own list of what was agreed to, and reads the token.
+ * Random stories, with nodes that are late, wrong or silent, blocks that are taken back, and a service that ends and begins again. The parts of the app
+ * pay from the same wallets at once, and one of them puts money into savings. The judge never asks the service what is true: it keeps its own list of what was agreed to, and reads the token.
  *
  * `STORIES=200 STORY=1000` plays two hundred of them from the thousandth on.
  */
@@ -55,12 +55,16 @@ class Story {
       const wallet = s.wallet();
       const amount = this.dice.one(['100', '7.25', '0.000009', '1000000']);
       s.give(wallet, amount);
+      s.savings.allow(hexOf(wallet));
       this.wallets.push({ userId: `00000000-0000-4000-8000-00000000000${i}`, wallet, given: toUnits(amount) });
     }
   }
 
   // ---------------------------------------------------------------- the second calculation
-  private gone = (one: Agreed): 'used' | 'cancelled' | null => this.s.usdc.fate(hexOf(one.wallet), hexOf(one.terms.nonce));
+  private gone = (one: Agreed): 'used' | 'cancelled' | null => {
+    const [wallet, nonce] = [hexOf(one.wallet), hexOf(one.terms.nonce)];
+    return one.room !== 'save' ? this.s.usdc.fate(wallet, nonce) : this.s.savings.used(wallet, nonce) ? 'used' : null;
+  };
   private readonly most = (one: Agreed): bigint =>
     one.signed.reduce((most, { amount }) => (toUnits(amount) > most ? toUnits(amount) : most), 0n);
   /** Agreed to, and the token can still take it. `slack`: seconds by which two clocks may differ. */
@@ -79,20 +83,21 @@ class Story {
     this.agreed.filter((one) => one.wallet === wallet && this.canGo(one, slack)).reduce((sum, one) => sum + this.most(one), 0n);
 
   // ---------------------------------------------------------------- what people do
-  private terms(given: bigint): Terms {
+  private terms(room: Room, given: bigint): Terms {
     const now = this.s.network.seconds;
-    const later = this.dice.chance(0.2) ? now + this.dice.one([200, 5_000]) : null;
+    const saves = room === 'save';
+    const later = !saves && this.dice.chance(0.2) ? now + this.dice.one([200, 5_000]) : null;
     const n = `${this.seed}${String(++this.made).padStart(6, '0')}`;
     const units = (given * BigInt(this.dice.one([1, 10, 25, 40, 60, 100, 101]))) / 100n;
     return {
       key: `one:${n}`,
       amount: toAmount(units === 0n ? 1n : units),
-      to: `0x${'2b'.repeat(20)}`,
+      to: saves ? this.s.savings.address : `0x${'2b'.repeat(20)}`,
       toUser: null,
       nonce: `0x${n.padStart(64, '0')}`,
       validFrom: later === null ? null : toInstant(BigInt(later)),
       diesAt: toInstant(BigInt((later ?? now) + this.dice.one([90, 400, 90_000]))),
-      what: { kind: 'purchase', title: `Thing ${n}`, payee: null },
+      what: { kind: saves ? 'saving' : 'purchase', title: `Thing ${n}`, payee: null },
       refunds: null,
     };
   }
@@ -109,10 +114,10 @@ class Story {
   }
   private async buy(): Promise<void> {
     const who = this.dice.one(this.wallets);
-    const several = Array.from({ length: this.dice.one([1, 1, 2, 4]) }, () => ({
-      room: this.dice.one(ROOMS),
-      takes: Array.from({ length: this.dice.one([1, 1, 3]) }, () => this.terms(who.given)),
-    }));
+    const several = Array.from({ length: this.dice.one([1, 1, 2, 4]) }, () => {
+      const room = this.dice.one(ROOMS);
+      return { room, takes: Array.from({ length: this.dice.one([1, 1, 3]) }, () => this.terms(room, who.given)) };
+    });
     const said = await Promise.all(several.map(async ({ room, takes }) => ({ room, takes, answer: await this.take(room, who, takes) })));
     for (const { room, takes, answer } of said) {
       this.told.push(
@@ -142,7 +147,10 @@ class Story {
     if (one === undefined) return;
     const has = this.s.usdc.units(hexOf(one.wallet));
     const signed = this.dice.one(one.signed);
-    await this.s.pay(one.wallet, signed);
+    if (one.room === 'save') {
+      this.s.savings.put(one.wallet, signed, toUnits(signed.amount));
+      await this.s.network.blocks(1);
+    } else await this.s.pay(one.wallet, signed);
     this.told.push(`paid ${one.terms.key} ${signed.amount}`);
     const later = this.agreed.some((it) => it.wallet === one.wallet && it.terms.validFrom !== null);
     if (!later) expect(this.s.usdc.units(hexOf(one.wallet)), this.story()).toBe(has - toUnits(signed.amount));
@@ -152,7 +160,7 @@ class Story {
     return all.length === 0 ? undefined : this.dice.one(all);
   };
   private async lowerOne(): Promise<void> {
-    const one = this.some((it) => this.canGo(it, 60) && toUnits(it.terms.amount) > 1n);
+    const one = this.some((it) => it.room !== 'save' && this.canGo(it, 60) && toUnits(it.terms.amount) > 1n);
     if (one === undefined) return;
     const terms = { ...one.terms, amount: toAmount(toUnits(one.terms.amount) / 2n) };
     const said = await this.take(one.room, one, [terms]);
@@ -197,7 +205,7 @@ class Story {
     if (what === 'let go') return this.letGo();
     if (what === 'look') return void (await s.running.watch.look().catch(() => undefined));
     if (what === 'cancel') {
-      const one = this.some((it) => this.canGo(it, 20));
+      const one = this.some((it) => it.room !== 'save' && this.canGo(it, 20));
       if (one === undefined) return;
       one.cancelled = true;
       this.told.push(`cancelled ${one.terms.key}`);
