@@ -721,3 +721,35 @@ fn the_arrival_cursor_never_advances_on_a_different_or_shorter_statement() {
     );
     assert!(k.door.run_bank_orders().is_err());
 }
+
+#[test]
+fn cancelling_a_dispatched_payment_keeps_its_original_receipt() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank) else {
+        return;
+    };
+    k.money().fund(HOLDER, None, "USDC", "40");
+    let id = uuid();
+    assert_eq!(schedule(&k, &payee, &id, k.door.now().0, "new"), "accepted");
+    drop(bank);
+    for state in ["submitting", "review"] {
+        k.db.client()
+            .execute(
+                "UPDATE bank.bank_orders SET stage=$1 WHERE id=$2::text::uuid",
+                &[&state, &id],
+            )
+            .unwrap();
+        assert_eq!(
+            call(
+                &k,
+                HOLDER,
+                CUSTOMER,
+                "bankPay.cancel",
+                &Json::obj([("id", Json::str(&id))])
+            )
+            .code(),
+            "bank.partner_unavailable"
+        );
+        assert_eq!(stage(&k, &id), state);
+    }
+}
