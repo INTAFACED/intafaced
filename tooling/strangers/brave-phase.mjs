@@ -1108,21 +1108,59 @@ async function isolateSearch(page, feed, attempt) {
     await cycle(page);
     await chart(page);
     await groups(page, 1);
-    await wait(35000);
-    const modes = ['serial', 'queue', 'native'];
-    for (let b = 0; b < 8; b++) {
-      const offsets = ['opening', 0, 'quiet', 35];
-      if (b % 2) offsets.reverse();
-      for (let k = 0; k < 4; k++) {
-        const offset = offsets[(k + Math.floor(b / 2)) % 4];
-        const order = [...modes];
-        if (b % 2) order.reverse();
-        for (const arm of order) await attempt('matrix ' + arm, () => test(arm, offset, 'matrix', b));
-        modes.push(modes.shift());
+    // Additional diagnostic only, on a separate profile from the unchanged production comparison.
+    const begun = Date.now();
+    const until = (ms) => wait(Math.max(0, begun + ms - Date.now()));
+    const tickOnce = async () => {
+      const target = price();
+      await mark(target);
+      if (!(await quote(page, target, 6000)) || feed.lastBTC !== target) failures.push('between searches ' + tick);
+    };
+    for (let step = 0; step <= 24; step++) {
+      await until(step * 30000);
+      const arm = ['serial', 'native', 'native', 'serial'][step % 4];
+      const offset = ['opening', 35, 'opening', 35, 0, 'quiet', 'quiet', 0][step % 8];
+      report(
+        'steady-turn',
+        JSON.stringify({
+          step,
+          arm,
+          offset,
+          at: Date.now() - begun,
+          frames: await page.evaluate(() => window.plotTrial.frames),
+          marks: feed.marks,
+          trades: feed.trades,
+          book: feed.book,
+          candles: feed.candles,
+        }),
+      );
+      await attempt('steady ' + step, () => test(arm, offset, 'steady', step));
+      if (step === 24) break;
+      if (step % 6 === 5) {
+        await cycle(page);
+        await chart(page);
       }
+      await until(step * 30000 + 10000);
+      await attempt('update during reading', tickOnce);
+      if (step === 11)
+        await attempt('replace stream', async () => {
+          const { interruptTestStream } = await import('./brave-marks.mjs');
+          const last = feed.lastSocket,
+            before = feed.closed;
+          const connections = await interruptTestStream(() => mark('60500'));
+          const seen = await quote(page, '60500', 25000);
+          const sameDoc = await page.evaluate((t) => t === performance.timeOrigin, origin);
+          report(
+            'steady-return',
+            JSON.stringify({ connections, seen, sameDoc, changed: feed.lastSocket > last, closed: feed.closed > before }),
+          );
+          if (!connections || !seen || feed.lastSocket <= last || feed.closed <= before || !sameDoc) failures.push('replacement socket');
+        });
+      await until(step * 30000 + 20000);
+      await attempt('second update during reading', tickOnce);
     }
-    for (const offset of ['opening', 0, 35, 'quiet'])
-      for (const arm of modes) await attempt('trace ' + arm, () => test(arm, offset, 'trace', 9));
+    report('steady-end', JSON.stringify({ elapsed: Date.now() - begun, turn, tick }));
+    if (Date.now() - begun < 720000 || turn !== 28 || tick !== 67) failures.push('steady length');
   } finally {
     windows.stop();
   }
@@ -1204,7 +1242,7 @@ async function keyboard(page) {
     }
  `,
     ],
-    { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], timeout: 500000 },
+    { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], timeout: 1020000 },
   );
   const { createInterface } = await import('node:readline');
   const lines = createInterface({ input: ps.stdout })[Symbol.asyncIterator]();
