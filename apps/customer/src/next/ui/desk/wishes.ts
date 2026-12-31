@@ -3,6 +3,7 @@
  * the same change its button makes, with the desk's own Undo. Null: the words are about something else, and nothing half understood is made of them.
  */
 import type { Place } from '../../base/command';
+import { writesNote } from '../../base/command/my-notes';
 import type { MarketId } from '../../plug';
 import type { ChartChoice } from './chart';
 import { fit, nameOf, STUDIES, type Study, type Used } from './chart/studies';
@@ -154,14 +155,14 @@ const STYLE: Readonly<Record<string, readonly [ChartChoice['style'], string]>> =
 const RESULTS =
   /^(?:(?:show|open)(?: me)? )?(?:my )?(?:results|(?:trade |trading )?journal|(?:trade |trading )?(?:stats|statistics|performance)|how (?:am i doing|do i trade))$/;
 const NOTES =
-  /^(?:(?:show|open|find|see|read)(?: me)? )?(?:(?:my|a|the) )?(?:(?:trade |trading )?notes?|(?:trade |trading )?setups|closed trades)$|^(?:add|write|make|take) (?:a |my )?(?:trade )?note$/;
+  /^(?:(?:show|open|find|see|read)(?: me)? )?(?:(?:my|a|the) )?(?:(?:trade |trading )?notes?|(?:trade |trading )?setups|closed trades)$/;
 /** History, opened at one of its lists. */
 function results(w: Wishes, text: string): Place | null {
   if (RESULTS.test(text))
     return place('wish-results', 'Results of your closed trades', 'Win rate, averages, profit factor · History', () =>
       history(w, 'Results'),
     );
-  if (NOTES.test(text))
+  if (NOTES.test(text) || writesNote(text) === '')
     return place('wish-notes', 'Your notes and setups', 'Beside each closed trade · History', () => history(w, 'Closed trades'));
   return null;
 }

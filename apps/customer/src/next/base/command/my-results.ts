@@ -76,7 +76,7 @@ const EARN =
   /\b(?:is|are|was|were|do|does|did|has|have|me|most|more|least|earn(?:s|ed)?|makes?|made|works?|worked|wins?|won|loses?|lost|costs?|pays?|paid|best|worst|money|profit(?:s|able)?)\b/g;
 const joined = new WeakMap<object, WeakMap<object, Live<unknown>>>();
 /** An answer names one thing to wait for, and a setup's needs two: nothing else on the page may have asked for the notes yet. One for each feed, so it stays watched. */
-function both(trades: Live<unknown>, notes: Live<unknown>): Live<unknown> {
+export function both(trades: Live<unknown>, notes: Live<unknown>): Live<unknown> {
   const beside = joined.get(trades) ?? new WeakMap<object, Live<unknown>>(),
     there = beside.get(notes);
   if (there) return there;

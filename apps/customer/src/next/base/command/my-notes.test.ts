@@ -1,5 +1,5 @@
 /** What Search says of somebody's own notes and setups. TEST figures. */
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { Known, Live, Market, MarketId, Plug, Position, Trade } from '../../plug.ts';
 import type { Noted, TradeNote } from '../../plug/notes.ts';
 import { notedOf } from '../trade-notes.ts';
@@ -42,26 +42,22 @@ const NOTES = [
   note('BTC-PERP', 9, null, 'Range low held'),
   { ...note('SOL-PERP', 20, null, 'Only after the funding flips'), trade: 'next:SOL-PERP:20' },
 ];
-const plugOf = (
-  notes: Live<Noted> | null,
-  positions = [
-    partial<Position>({
-      market: 'BTC-PERP',
-      side: 'long',
-      size: '1',
-      entry: '100',
-      mark: '100',
-      value: '100',
-      profit: '0',
-      margin: '10',
-      leverage: '10',
-      liquidation: null,
-      stop: null,
-      target: null,
-      openedAt: 9,
-    }),
-  ],
-): Plug =>
+const HELD = partial<Position>({
+  market: 'BTC-PERP',
+  side: 'long',
+  size: '1',
+  entry: '100',
+  mark: '100',
+  value: '100',
+  profit: '0',
+  margin: '10',
+  leverage: '10',
+  liquidation: null,
+  stop: null,
+  target: null,
+  openedAt: 9,
+});
+const plugOf = (notes: Live<Noted> | null, positions = [HELD]): Plug =>
   partial<Plug>({
     mode: 'test',
     markets: live([market('BTC', 'Bitcoin'), market('ETH', 'Ethereum'), market('SOL', 'Solana')]),
@@ -118,6 +114,64 @@ it('says the average R, and nothing in its place while nobody knows what was ris
   );
   expect(asked('average r', plug)).toBeNull();
   expect(asked('average trade', plug)).toMatch(/^0\.00 USDC/);
+});
+// Catches: "I don't know that yet" to whoever wants to write one, and a note led to another trade than the one it names (#21487).
+it('leads to the trade a new note is written on', () => {
+  const none = live<Noted>({ whose: 'me', of: new Map(), planned: new Map(), setups: [] }),
+    held = (id: MarketId, openedAt: number | null) => ({ ...HELD, market: id, openedAt }),
+    LAST = trade('SOL-PERP', 12, '5'),
+    first = (text: string, more: Partial<Plug> = {}, here: MarketId | null = null) => {
+      const visit = vi.fn(),
+        open = vi.fn(),
+        plug = { ...plugOf(none), deal: () => live(null) as never, trades: live([...TRADES, LAST]), ...more },
+        box = new Command(plug, { here: () => here, open, visit });
+      box.open();
+      box.type(text);
+      const row = box.read().rows.find((r) => r.id === 'answer');
+      if (row) box.run(row);
+      return [row && `${row.title} | ${row.note}`, visit.mock.calls[0]?.[0] ?? open.mock.calls[0]?.[0]];
+    };
+  const btc = [expect.stringMatching(/^No note on it yet \| BTC, your open trade$/), { room: 'deal', market: 'BTC-PERP' }];
+  for (const text of ['add a note', 'Add a note.', 'new note', 'how do I add a note?', 'edit my note', 'write down why I took this trade'])
+    expect(first(text), text).toEqual(btc);
+  // The newest of several, unless one of them is in front or named.
+  const several = { positions: live([held('BTC-PERP', 9), held('ETH-PERP', 11)]) };
+  expect(first('add a note', several)).toEqual(['No note on it yet | ETH, your newest open trade', { room: 'deal', market: 'ETH-PERP' }]);
+  expect(first('add a note', several, 'BTC-PERP')).toEqual(btc);
+  expect(first('add a note to my btc trade', several)).toEqual(btc);
+  // Nothing is open: the last one that was closed, by its own name.
+  const last = ['No note on it yet | SOL, the last one you closed', { room: 'deal', part: LAST.id, market: 'SOL-PERP' }];
+  expect(first('add a note', { positions: live([]) })).toEqual(last);
+  expect(first('add a note to my last trade')).toEqual(last);
+  // One that is there is changed, and never told as missing.
+  expect(first('add a note', { notes: plugOf(noted).notes! })).toEqual([
+    'Range low held | BTC, your open trade',
+    { room: 'deal', market: 'BTC-PERP' },
+  ]);
+  // What waits for the next SOL trade is shown, and changed where that trade is made.
+  expect(first('add a note on sol', { notes: plugOf(noted).notes!, trades: live([]) })).toEqual([
+    'Only after the funding flips | for your next trade in SOL',
+    'SOL-PERP',
+  ]);
+  const empty = { positions: live([]), trades: live([]) };
+  expect(first('add a note', empty)).toEqual([
+    'No trade to write it on yet | You can write it while you fill in an order',
+    { room: 'markets' },
+  ]);
+  expect(first('add a note on eth', empty)[1]).toBe('ETH-PERP');
+  expect(first('add a note', { positions: live([held('BTC-PERP', null)]) })[0]).toMatch(/^No note can go with it yet/);
+  expect(first('add a note', { who: live({ as: 'visitor', name: null, blocked: null }) as never })).toEqual([
+    'Sign in to write a note. | It is kept with your account',
+    { room: 'door' },
+  ]);
+  for (const text of ['add a note to mira', 'note to self', 'make a trade', 'save my setup']) expect(first(text)[0], text).toBeUndefined();
+});
+// Catches: "you have no trade" said while the trades are still being read.
+it('says nothing about their trades before they are read', () => {
+  const loading = { read: () => ({ is: 'loading' }) as const, watch: () => () => {} },
+    none = live<Noted>({ whose: 'me', of: new Map(), planned: new Map(), setups: [] });
+  expect(asked('add a note', { ...plugOf(none), positions: loading })).toBe('Loading | Your trades');
+  expect(asked('add a note', { ...plugOf(none), positions: live([]), trades: loading })).toBe('Loading | Your trades');
 });
 it('begins a long note, and copies all of it', () => {
   const words = 'Held the level three times and '.repeat(20).trim(),
