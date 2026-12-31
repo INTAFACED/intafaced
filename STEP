@@ -1,4 +1,4 @@
 globalThis.P = print;
 {
-const p = O.page; const d = p.locator('dialog[open]').last(); print((await d.innerText().catch(()=>'none')).replace(/\n+/g,' / ').slice(0,2500)); await O.snap('z2-account');
+const p = O.page; const b = await p.locator('button:visible').allInnerTexts(); print(b.slice(30).map(x=>x.replace(/\n/g,' ')).join(' | ')); 
 }
