@@ -1,6 +1,1 @@
-await t.snap('d0-home');
-await t.go('/trade/BTC-PERP').catch(e=>console.log('go fail', e.message));
-await page.waitForTimeout(4000);
-await t.snap('d1-btc');
-console.log(page.url().replace(/^https?:\/\/[^/]+/,''), JSON.stringify(page.viewportSize()));
-console.log((await page.locator('button:visible').allInnerTexts()).map(s=>s.trim()).filter(Boolean).join(' | ').slice(0,1500));
+return {u: page.url().split("/").slice(3).join("/"), v: page.viewportSize(), b: (await page.locator("button:visible").allInnerTexts()).map(s=>s.trim()).filter(Boolean).join(" | ").slice(0,1500)};
