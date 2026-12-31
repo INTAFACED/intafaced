@@ -1,14 +1,22 @@
-globalThis.P = print;
-{
-globalThis.acc = async (p) => { await p.goto(U+'/home'); await p.waitForTimeout(5000); if (await p.getByRole('button',{name:'Close this page'}).count()) { await p.getByRole('button',{name:'Close this page'}).last().click(); await p.waitForTimeout(1500); } await p.locator('button[data-goes=account]:visible').first().click(); await p.waitForTimeout(3500); };
-
-}
-{
-const { installTestWallet, TEST_WALLET } = await import(process.cwd()+'/apps/customer/tests/real-app/test-wallet.mjs');
-globalThis.B = await Promise.all(['phone','laptop'].map((size) => kit.owner(size, 'own-'+size, async (t) => { await installTestWallet(t.page, { chainId: 84532, rpcUrl: rpcOurs }); })));
-for (const [t,size] of [[B[0],'phone'],[B[1],'laptop']]) { const p = t.page; p.setDefaultTimeout(9000); for (let i=0;i<20 && !t.madeWallet();i++) await p.waitForTimeout(1000);
-  await p.goto(U+'/home'); await p.waitForTimeout(5000); await (size==='phone' ? acc(p) : p.goto(U+'/uc/account')); await p.waitForTimeout(4000); const w = p.locator('button:visible', { hasText: /^Your wallet/ }); if (!(await w.count())) P('buttons', p.url(), await btns(p)); else { await w.last().click(); await p.waitForTimeout(2500); }
-  P(size, 'CARD', (await p.locator('dialog[open], [role=dialog]').last().innerText().catch(()=>'none')).slice(0,600).replace(/\n+/g,' / '));
-  await p.getByRole('button',{name:new RegExp(TEST_WALLET.name)}).last().click().catch(()=>P('no such wallet')); await p.waitForTimeout(5000); await openKept(p); P(size, 'WITH THEIRS', await say(p,900)); await t.snap('protect'); }
-
-}
+const look = () => page.evaluate(() => {
+  const all = (s) => [...document.querySelectorAll(s)].filter((x) => x.getClientRects().length);
+  const said = all('.because span').map((x) => /needs? \$([\d,]+\.\d\d) more behind/.exec(x.textContent)?.[1]).find(Boolean) ?? null;
+  const row = all('.v-group').find((x) => x.querySelector('.name')?.textContent.trim() === 'Kept back');
+  return { said, kept: row?.querySelector('.n')?.textContent.replace('$', '').trim() ?? null };
+});
+const watch = async (name, from) => {
+  await page.goto(new URL('/money', page.url()).href);
+  for (let n = 0; n < 40 && !(await look()).kept; n++) await page.waitForTimeout(500);
+  const seen = [];
+  for (let n = 0; n < 30; n++) {
+    await kit.price('BTC', (from + n * 1.7).toFixed(1));
+    await page.waitForTimeout(1000);
+    seen.push(await look());
+  }
+  const whole = seen.filter((x) => x.said && x.kept);
+  const apart = whole.filter((x) => x.said !== x.kept);
+  print(`${name}: ${whole.length} readings, ${new Set(whole.map((x) => x.kept)).size} different amounts, ${apart.length} apart ${JSON.stringify(apart.slice(0, 6))} e.g. ${JSON.stringify(seen.slice(-2))}`);
+};
+print(await t.long('BTC', 45000, { leverage: 40, stop: 57000 }));
+print(await t.short('ETH', 3000, { stop: 3200 }));
+await watch('two trades', 60000);
