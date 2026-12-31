@@ -1,10 +1,9 @@
-await page.getByRole('tab',{name:'Closed trades'}).or(page.getByRole('button',{name:'Closed trades'})).first().click();
-await page.waitForTimeout(2000);
-await t.snap('closed');
-await page.getByRole('button',{name:'Play back a trade'}).first().click();
+const item=page.getByText('Long 0.0039').first();
+if(!(await item.isVisible().catch(()=>false))) await page.getByRole('button',{name:'Play back a trade'}).first().click();
+await item.click();
 await page.locator('.replay').first().waitFor({timeout:25000});
-const read=()=>page.evaluate(()=>{const e=document.querySelector('.replay'),s=getComputedStyle(e),i=e.querySelector('input[type=range]'),b=e.querySelector('b');return {pos:s.position,bottom:s.bottom,display:s.display,range:i&&getComputedStyle(i).width,b:b&&getComputedStyle(b).minWidth,text:e.innerText.replace(/\n+/g,' ')}});
+const read=()=>page.evaluate(()=>{const e=document.querySelector('.replay'),s=getComputedStyle(e),i=e.querySelector('input[type=range]'),b=e.querySelector('b'),r=e.getBoundingClientRect();return {pos:s.position,bottom:s.bottom,display:s.display,range:i&&getComputedStyle(i).width,b:b&&getComputedStyle(b).minWidth,box:[Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)],text:e.innerText.replace(/\n+/g,' ')}});
 print(await read());
-await page.waitForTimeout(3000);
+await page.waitForTimeout(2500);
 await t.snap('replay');
 print(await read());
