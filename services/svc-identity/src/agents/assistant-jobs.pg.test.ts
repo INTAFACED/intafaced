@@ -74,6 +74,44 @@ if (await postgresAvailable(url)) {
   >`INSERT INTO users(handle,email,password_hash) VALUES('first_ai','one@example.test','none'),('other_ai','two@example.test','none') RETURNING id`;
   if (!a || !b) throw new Error('Expected two owners');
   const pair = (pairing: string) => ({ action: 'pair' as const, pairing, until: new Date(Date.now() + 3600000).toISOString() });
+  it('shares numbers with one pairing only, checks ownership before the Lab read and checks again afterwards', async () => {
+    const { pairing, proof } = connector();
+    const grant = await jobs.decide(a.id, pair(pairing));
+    if (!grant.ok || !grant.job) throw new Error('missing job');
+    const id = grant.job.id;
+    await jobs.ask(proof(test));
+    const result = {
+      testId: 'a40b303e-ef5a-4000-b051-3961a788cf47',
+      kind: 'try',
+      from: '2026-10-02T00:00:00.000Z',
+      to: '2026-12-04T00:00:00.000Z',
+      trades: 15,
+      net: '-11.3298',
+      fallPercent: '6.063',
+      realCosts: true,
+      verdict: 'lost_money',
+    } as const;
+    const input = { action: 'share_test', id, testId: result.testId } as const;
+    expect((await jobs.ask(proof(input))).ok).toBe(false);
+    expect(
+      (
+        await jobs.decide(b.id, input, async () => {
+          throw new Error('other owner');
+        })
+      ).ok,
+    ).toBe(false);
+    expect((await jobs.decide(a.id, input, async () => result)).ok).toBe(true);
+    expect(await jobs.ask(proof({ tool: 'status' }))).toMatchObject({ ok: true, job: { results: [result] } });
+    expect(
+      (
+        await jobs.decide(a.id, input, async () => {
+          await jobs.decide(a.id, { action: 'end', id });
+          return result;
+        })
+      ).ok,
+    ).toBe(false);
+    expect((await jobs.ask(proof({ tool: 'status' }))).ok).toBe(false);
+  });
   it('pins exactly the reviewed version and terms until Stop, scoped to the owner and test machines', async () => {
     const { pairing, proof } = connector();
     const local = new AssistantJobs(db.sql, true, true);
