@@ -1022,12 +1022,6 @@
   & .item > .down {
     color: var(--down);
   }
-  & .words + h3 {
-    padding: 10px 16px 4px;
-    font-size: 12px;
-    font-weight: 560;
-    color: var(--w3);
-  }
   /* Both halves of the line, one under the other. */
   & .fo-both {
     flex: 1;
@@ -1400,4 +1394,16 @@
 /* No dock lies over this room, so nothing at its foot has to fade away under one. */
 .ph .scene:has(main.fo)::after {
   height: var(--foot);
+}
+/* On the phone nothing else gives this line a look, or this button its room. */
+.ph .fo .words + h3 {
+  margin: 0;
+  padding: 4px 16px;
+  font-size: 12.5px;
+  line-height: 17px;
+  font-weight: 560;
+  color: var(--w3);
+}
+.ph .fo-where .press {
+  margin: 8px 0;
 }
