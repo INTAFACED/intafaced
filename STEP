@@ -1,4 +1,3 @@
-await t.go('/money').catch(e=>console.log(String(e).slice(0,200)));
-await t.ask('your ai');
-await t.snap('ask');
-console.log((await kit.pressable(page)).slice?.(0,3000) ?? await kit.pressable(page));
+console.log(page.url());
+console.log((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('ask2');
