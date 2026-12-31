@@ -1,1 +1,14 @@
-const line=page.locator('.openPositions .spreadLine').filter({visible:true}).first();const ledger=page.locator('.ledger').filter({has:page.locator('.openPositions .spreadLine')}).first();const original=await ledger.evaluate(n=>n.style.width);try{for(const w of [360,670]){await ledger.evaluate((n,v)=>n.style.width=v+'px',w);await page.waitForTimeout(300);print(await line.evaluate(n=>{const box=n.closest('.ledger').getBoundingClientRect();return [box.width,Array.from(n.children,c=>[c.innerText,Math.round(c.getBoundingClientRect().right-box.left),Math.round(c.getBoundingClientRect().bottom-box.top)]),box.height]}));await t.snap('width-'+w)}}finally{await ledger.evaluate((n,v)=>n.style.width=v,original)};await line.getByRole('button',{name:'Stop spread'}).click({timeout:7000});await page.waitForTimeout(3000);print(kit.bookLine(await kit.venueBook(user)));print((await t.close('BTC')).slice(-130));
+const book=async()=>kit.bookLine(await kit.venueBook(user));const initial=await kit.venueBook(user);print(kit.bookLine(initial));if(initial.orders.length || initial.positions.length)throw Error("Other trades present");
+await page.setViewportSize({width:1440,height:900});
+await t.long('BTC',1200,{send:false,stop:'59000'});
+await page.keyboard.press('Escape');
+const f=page.getByRole('form',{name:'Order for BTC-PERP'});
+await f.getByRole('textbox',{name:'Size'}).fill('1200');
+await f.getByRole('checkbox',{name:'Spread over time'}).check({timeout:7000});
+await f.getByRole('spinbutton',{name:'Minutes'}).fill('10');await page.waitForTimeout(850);
+const allow=f.getByRole('button',{name:/^Allow stops/});if(await allow.isVisible())await allow.click();
+await f.locator('button[type="submit"]').click({timeout:12000});const d=page.locator('dialog.review');
+await d.getByText(/20 market orders/).first().waitFor({timeout:8000});const words=await d.innerText();print(words.slice(0,390));
+if(!words.includes('The stop covers every fill'))throw Error('Not protected');
+await d.getByRole('button',{name:/^Confirm/i}).click({timeout:8000});await page.getByText(/Spread order received/).first().waitFor({timeout:14000});await page.keyboard.press('Escape');
+await page.waitForTimeout(4200);print(await book());await page.getByText('Positions',{exact:true}).filter({visible:true}).first().click({timeout:18000});const line=page.locator('.openPositions .spreadLine').filter({visible:true}).first();await line.waitFor({timeout:20000});await page.waitForTimeout(950);const stats=()=>line.evaluate(l=>({width:l.closest('.ledger').clientWidth,visible:l.innerText,values:Array.from(l.querySelectorAll('span')).map(s=>[s.textContent,s.offsetWidth])}));print(await stats());print(await line.evaluate(n=>{const result=[];for(let e=n;e&&e.tagName!=='BODY';e=e.parentElement)result.push([e.className,getComputedStyle(e).containerType,e.clientWidth]);return result}));
