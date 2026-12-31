@@ -1,6 +1,3 @@
-const box = page.getByPlaceholder(/maya|person|address/i).first();
-await box.fill('0x1111111111111111111111111111111111111111 500 rent').catch(e=>print(String(e).slice(0,200)));
-await page.waitForTimeout(2500);
-print((await page.locator('body').innerText()).split('Desk\n').slice(1).join('Desk\n').slice(0,900));
-await t.snap('s6');
-print(String(kit.another).slice(0,900));
+const b = await kit.another('laptop', 'ben');
+globalThis.ben = b;
+print('second person is there');
