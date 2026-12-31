@@ -1,12 +1,7 @@
-const cut = async () => { const b = await page.locator('body').innerText(); return b.slice(b.indexOf('Buy / Long'), b.indexOf('Slippage')); };
-const m = page.getByLabel('Minutes').first(); await m.fill('10'); await page.waitForTimeout(500);
-const allow = page.getByRole('button',{name:'Allow stops'});
-let allowed=false;
-if (await allow.count()) { await allow.first().click(); await page.waitForTimeout(4000); allowed=true; }
-await t.snap('desk-spread-ready');
-const txt = await cut();
-await page.getByRole('button',{name:/Review · long/}).first().click();
-await page.waitForTimeout(2500);
-await t.snap('desk-spread-review');
-const d = await page.locator('[role=dialog]').allInnerTexts();
-return {allowed, txt, d};
+const confirm = page.getByRole('button',{name:/Confirm buy BTC/});
+if (!(await confirm.count())) { await page.getByRole('button',{name:/Review · long/}).first().click(); await page.waitForTimeout(1500); }
+await confirm.first().click();
+await page.waitForTimeout(40000);
+await t.snap('desk-spread-running');
+const b = await page.locator('body').innerText();
+return b.slice(b.indexOf('Positions'), b.indexOf('Positions')+1500);
