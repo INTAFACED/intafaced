@@ -193,6 +193,7 @@ describe('a payment that savings help with', () => {
   const on = (free: string, more: Partial<SavingsNow> = {}): SavingsNow => ({
     ...savingsNow.on,
     asOf: { block: '1', at: new Date().toISOString() },
+    freeAt: new Date().toISOString(),
     free,
     ...more,
   });
@@ -233,10 +234,22 @@ describe('a payment that savings help with', () => {
     // $200 comes out already, for something else, and is enough: nothing more leaves savings.
     const leaving = [{ ...savingsNow.on.moves[0]!, way: 'out', state: 'sending', final: false, amount: '200' } as const];
     const coming = await reviewed(
-      withSavings(there, { fresh: on('5', { ...of('500', '300'), moves: leaving }) }),
+      withSavings(there, { fresh: on('5', { ...of('500', '300'), moves: leaving, coming: '200' }) }),
       draft({ amount: '100' }),
     );
     expect(coming).toMatchObject({ have: { before: '505', after: '405' }, saved: { out: '200', cash: '105', earning: '300' } });
+    // It has just come, and the move still stands as on its way: it is in the wallet, and not once more on top.
+    const landed = (free: string, more: Partial<SavingsNow>) => on(free, { ...of('500', '300'), moves: leaving, ...more });
+    for (const [wallet, says] of [
+      ['205', landed('205', { coming: '0' })],
+      ['205', landed('5', { coming: '200' })],
+    ] as const) {
+      const r = await reviewed(withSavings(there, { wallet: { free: wallet }, fresh: says }), draft({ amount: '400' }));
+      expect(r).toMatchObject({ have: { before: '505', after: '105' }, saved: { out: '300', cash: '105', earning: '0' } });
+    }
+    expect(await withSavings(there, { fresh: landed('5', { coming: null }) }).pay.review(draft())).toMatchObject({
+      refused: 'next.savings_unread',
+    });
     // The wallet has it all by now: what stands as in the wallet is what is in it, without the savings.
     const enough = await reviewed(withSavings(there, { wallet: { free: '305' }, fresh: on('305', of('500')) }), draft({ amount: '100' }));
     expect(enough).toMatchObject({ have: { before: '305', after: '205' } });
@@ -248,7 +261,7 @@ describe('a payment that savings help with', () => {
       of = (worth: string, canLeaveNow = worth) => ({ savings: { ...savings, worth, canLeaveNow } }),
       leaving = [{ ...savingsNow.on.moves[0]!, way: 'out', state: 'sending', final: false, amount: '200' } as const];
     // The 200 that come out are for somebody else, all but 40 of them.
-    const beside = on('5', { ...of('500', '300'), moves: leaving, spokenFor: '160' });
+    const beside = on('5', { ...of('500', '300'), moves: leaving, coming: '200', spokenFor: '160' });
     expect(await reviewed(withSavings(there, { fresh: beside }), draft({ amount: '100' }))).toMatchObject({
       have: { before: '345', after: '245' },
       saved: { out: '295', cash: '200', earning: '45' },
@@ -283,6 +296,56 @@ describe('a payment that savings help with', () => {
     const savings = savingsNow.on.savings!,
       less = on('5', { savings: { ...savings, worth: '10', canLeaveNow: '10' } });
     expect(await withSavings(there, { fresh: less }).pay.review(draft())).toMatchObject({ refused: 'next.pay_short' });
+  });
+  // Catches: "$528.00 to pay with" down to $458.00 for some seconds, while $70 had left savings and the wallet was still told as before (#21534).
+  it('says all of it while only the savings know that some came back', () => {
+    const s = withSavings(there),
+      savings = savingsNow.on.savings!,
+      [then, now] = [new Date(Date.now() - 4_000).toISOString(), new Date().toISOString()],
+      says = (free: string, freeAt: string | undefined) => {
+        s.list.set({ ...emptyOverview, held: '0', free, freeAt });
+        const read = s.pay.now.read();
+        return 'value' in read ? [read.value.most, read.value.saved] : null;
+      },
+      left = { ...savings, worth: '430', canLeaveNow: '430' };
+    s.saved.set({ ...on('100', { savings: left }), asOf: { block: '2', at: now } });
+    expect(says('30', then)).toEqual(['530', '430']);
+    expect(says('100', now)).toEqual(['530', '430']);
+    // They paid $70 after the savings were read: it is gone, and nothing makes up for it.
+    expect(says('30', new Date(Date.now() + 2_000).toISOString())).toEqual(['460', '430']);
+    // Before that it is on its way, and in neither of the two. The review counts it, and so does the line.
+    const sending = { ...savingsNow.on.moves[0]!, way: 'out', state: 'sending', final: false, amount: '70' } as const,
+      flies = (spokenFor: string | null, wallet: Partial<SavingsNow> = {}) =>
+        s.saved.set({
+          ...on('30', { savings: { ...left, worth: '500' }, moves: [sending], spokenFor, coming: '70', freeAt: now, ...wallet }),
+          asOf: { block: '2', at: now },
+        });
+    flies('0');
+    expect(says('30', now)).toEqual(['530', '500']);
+    // The wallet has it already, and the savings don't know yet: once, also when a part was paid with in the same moment.
+    const later = new Date(Date.now() + 2_000).toISOString();
+    expect(says('100', later)).toEqual(['530', '430']);
+    expect(says('60', later)).toEqual(['490', '430']);
+    // Another payment waits for it, or nobody can say.
+    for (const others of ['70', null]) {
+      flies(others);
+      expect(says('30', now)).toEqual(['460', '430']);
+    }
+    // The wallet has it, and the move still stands as on its way: the service reads the two a moment apart, and says that nothing more is to come.
+    flies('0', { free: '100', coming: '0' });
+    expect(says('100', now)).toEqual(['530', '430']);
+    expect(says('30', then)).toEqual(['530', '430']);
+    // It came, and more than that was paid with it, all since the savings were read.
+    flies('0');
+    expect(says('10', later)).toEqual(['440', '430']);
+    // Nobody can say it, or the service is an older one that doesn't.
+    for (const coming of [null, undefined]) {
+      flies('0', { coming });
+      expect(says('30', now)).toEqual(['460', '430']);
+    }
+    s.saved.set({ ...on('100', { savings: left }), asOf: { block: '2', at: now } });
+    // A service that doesn't say when: rather too little than money that isn't there.
+    expect(says('30', undefined)).toEqual(['460', '430']);
   });
   it('leaves them alone when the wallet has enough', async () => {
     const s = withSavings(there);

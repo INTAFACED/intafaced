@@ -3398,6 +3398,24 @@ describe('dollars in savings', () => {
       }
     },
   );
+  // Catches: "Everything you have" $70 too high for 13 seconds after a payment, because the wallet stood at $1,000 before it and after its refill (#21534).
+  it('counts what came back for a payment once, although the wallet reads as before', async () => {
+    const at = (block: string, row: ReturnType<typeof says>) => ({
+      ...row,
+      value: { ...row.value, asOf: { block, at: new Date().toISOString() } },
+    });
+    const wallet = (block: string, amount: string) => ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [], block });
+    const { said, all, wallet: read } = await opens(at('10', says('800')), '1000');
+    read.set(wallet('10', '1000'));
+    expect(all()).toBe('2800');
+    said.set(at('13', says('800', move('out', 'sending', '70'))));
+    expect(all()).toBe('2800');
+    // The wallet hasn't been read since: neither the payment nor what came back is in it.
+    said.set(at('15', says('730', move('out', 'arrived', '70'))));
+    expect(all()).toBe('2800');
+    read.set(wallet('20', '1000'));
+    expect(all()).toBe('2730');
+  });
   // Catches: $500 counted twice for as long as the wallet is read as before, because the network took more than two minutes for the move.
   it('counts a move once that lands minutes after it was decided', async () => {
     const { said, all, wallet } = await opens(says('0'), '1000');

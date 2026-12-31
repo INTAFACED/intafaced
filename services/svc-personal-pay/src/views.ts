@@ -278,7 +278,7 @@ export async function heldBy(
 
 /** For so long an overview waits for the network. Whoever looks at their payments isn't kept waiting for one figure. */
 const LOOKS_MS = 2_000;
-type Left = Pick<Overview, 'free' | 'held' | 'day'>;
+type Left = Pick<Overview, 'free' | 'freeAt' | 'held' | 'day'>;
 /**
  * What this wallet can pay with, and what is signed away of it. What it has and what is signed away are both of the newest block that we have read, so a
  * payment is in one of the two and never in both. `free` null: nobody can say right now.
@@ -292,13 +292,14 @@ async function leftOf(app: App, me: string, wallet: Address | null): Promise<Lef
     // Another part of the app may have promised something of it as well, and only svc-money knows that.
     const purse = await Promise.race([promises.purse({ id: me, wallet }).catch(() => null), tooLong]);
     if (purse === null) return { free: null, held, day: null };
-    return { free: purse.free, held: purse.promised ?? held, day: purse.day };
+    return { free: purse.free, freeAt: purse.asOf, held: purse.promised ?? held, day: purse.day };
   }
   const [has, going] = await Promise.all([
     Promise.race([network.balance(wallet, head.block).catch(() => null), tooLong]),
     heldBy(sql, me, { before: head.time, wallet, after: head.block }),
   ]);
-  return { free: has === null ? null : toAmount(has < going ? 0n : has - going), held, day: null };
+  if (has === null) return { free: null, held, day: null };
+  return { free: toAmount(has < going ? 0n : has - going), freeAt: iso(head.time), held, day: null };
 }
 
 /** More than looked at: they pressed, so a signature of theirs can come in, or it has one, or had one. */
