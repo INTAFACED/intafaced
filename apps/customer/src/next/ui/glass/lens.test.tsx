@@ -64,10 +64,10 @@ it('goes only to the last of two quick presses, and lights where they really are
 });
 
 /** What the page watches, and a browser that tells of all of it in one go, as it does before each picture. */
-function observers(): { tell(): void; watched: Set<Element>; made: () => number } {
+function observers(): { tell(): void; watched: Map<Element, string | undefined>; made: () => number } {
   // A window has one observer as long as something in it is watched: the page above goes first, and its observer with it.
   act(() => root.render(null));
-  const watched = new Set<Element>();
+  const watched = new Map<Element, string | undefined>();
   let made = 0,
     say: (all: { target: Element }[]) => void = () => {};
   vi.stubGlobal(
@@ -77,12 +77,12 @@ function observers(): { tell(): void; watched: Set<Element>; made: () => number 
         made++;
         say = tell;
       }
-      observe = (el: Element) => void watched.add(el);
+      observe = (el: Element, how?: ResizeObserverOptions) => void watched.set(el, how?.box);
       unobserve = (el: Element) => void watched.delete(el);
       disconnect = () => watched.clear();
     },
   );
-  return { tell: () => say([...watched].map((target) => ({ target }))), watched, made: () => made };
+  return { tell: () => say([...watched.keys()].map((target) => ({ target }))), watched, made: () => made };
 }
 
 // Catches: the page laid out by force for every switch while a screen comes up, and the switch drawn again for a place it already has; types, lint and the tests above miss when its place is asked.
@@ -124,7 +124,7 @@ it('asks where the plate lies only once the page is laid out, and draws it again
   }
 });
 
-// Catches: a switch drawn before the next one has asked for its place, which lays the page out again for each switch on it; a plate that stays behind when a label of the same count changes; and an observer that outlives its page.
+// Catches: a switch drawn before the next one has asked for its place, which lays the page out again for each switch on it; a plate that stays behind when a label of the same count or only the padding around it changes; and an observer that outlives its page.
 it('asks for every switch and every amount of a page first, then draws them together', () => {
   const { tell, watched, made } = observers(),
     own = document.body.appendChild(document.createElement('div')),
@@ -159,7 +159,7 @@ it('asks for every switch and every amount of a page first, then draws them toge
   try {
     show('Day');
     expect([made(), did.includes('ask')]).toEqual([1, false]);
-    expect([...own.querySelectorAll('[role=tab]')].every((el) => watched.has(el))).toBe(true);
+    expect([...own.querySelectorAll('[role=tab]')].every((el) => watched.get(el) === 'border-box')).toBe(true);
     did.length = 0;
     tell();
     expect(own.querySelectorAll('.lens > i')).toHaveLength(2);

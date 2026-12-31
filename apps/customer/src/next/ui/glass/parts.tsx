@@ -33,7 +33,8 @@ function measured(els: Iterable<Element>, read: Read): () => void {
   const { reads, o } = room;
   for (const el of mine) {
     reads.set(el, read);
-    o.observe(el);
+    // Its outer edge: a button that only gets another padding keeps the size of its words, and the plate has to follow all the same.
+    o.observe(el, { box: 'border-box' });
   }
   return () => {
     for (const el of mine) {
