@@ -206,6 +206,14 @@ describe('the list of what happened', () => {
     expect(now.sums.net).toBe(sum(now.lines.map((one) => one.effect!)));
   });
 
+  // Catches: confusing a recorded charge without a conversion price with a missing receipt.
+  it('keeps the price warning for an unpriced network charge', () => {
+    const costs = [cost(hash('9'), '0.0002', 1)];
+    const all = rowsOf(movedOf({ ...none, costs }), () => null);
+    expect(uncounted(all)).toContain('What ETH was worth');
+    expect(ask({}, all).sums.missingFees).toBeUndefined();
+  });
+
   // Catches: a missing wallet fee reported as zero or a partial sum printed as the total.
   it('keeps the deposit amount when its network cost is missing and counts the confirmed fee once', () => {
     const deposit = (amount: string | null) => rowsOf(movedOf({ ...month, costs: [cost(hash('b'), '0', 18, { amount })] }), price);

@@ -5,7 +5,7 @@ import { largestFirst } from '../../base/all-of-it.ts';
 import { add, isZero, sign } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
 import type { Day } from '../../plug/money.ts';
-import { booked, feeNotice, groupedCents, madeIn, missingFees, partsIn, withRest } from '../columns/cents.ts';
+import { booked, feeNotice, groupedCents, knownSubtotal, madeIn, missingFees, partsIn, withRest } from '../columns/cents.ts';
 import { AsksTrading, useAsksTrading } from '../columns/asks-trading.tsx';
 import { Face, Sign, cash, day, everyTrade, tone, useKnown, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
@@ -252,7 +252,10 @@ export function Lead({
     // figures of the last visit say so once, by the time in the headline's name, and not each by itself
     label = left.length ? ' counted' : '',
     parts = !!sums && closedParts(sums),
-    [whole, cents] = (!sums ? gap : missing && isZero(sums.made) ? 'Not known' : cash(sums.made, true)).split('.');
+    figure = sums && missing ? knownSubtotal(sums) : sums?.made,
+    [whole, cents] = (
+      figure === undefined ? gap : figure === null ? 'Not known' : missing ? booked(figure, true) : cash(figure, true)
+    ).split('.');
   const fact = (n: string, v: ReactNode, more?: ReactNode): JSX.Element => (
     <div>
       <span>{n}</span>
@@ -263,8 +266,8 @@ export function Lead({
   return (
     <Pane className="a-lead" label="Your trades and fees">
       <div className="a-made">
-        <h2>{missing ? 'Known subtotal' : name}</h2>
-        <strong className={tone(sums?.made)}>
+        <h2>{missing ? `Known subtotal · ${name}` : name}</h2>
+        <strong className={tone(figure)}>
           {whole}
           {cents ? <i>{`.${cents}`}</i> : null}
         </strong>

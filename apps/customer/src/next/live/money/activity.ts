@@ -49,6 +49,8 @@ export interface Row extends Line {
   readonly cost: Scaled;
   /** What its cost was paid for. */
   readonly paidFor: Paid['for'];
+  /** The network charge itself is absent, independently of any missing conversion price. */
+  readonly missingFee?: true;
   /** Why nobody can say what it cost in dollars. No day and no year may be added up over it. */
   readonly uncounted: string | null;
 }
@@ -156,6 +158,7 @@ export function rowsOf(
       uncounted: aside ? null : uncountedOf(one, parts),
     };
     // most lines have none of these, and ten thousand of them are made at once
+    if (!parts && one.networkFeeUnknown) row.missingFee = true;
     if (coin !== null && !stayed) row.coin = coin;
     if (one.arrives) row.arrives = { amount: str(one.arrives.amount), asset: one.arrives.asset };
     if (aside) row.aside = aside;
@@ -241,7 +244,6 @@ export function coinsSold(rows: readonly Row[]): Readonly<Record<MarketId, Dec |
 const isSale = (one: Row) => one.sold !== null || one.blind !== null;
 /** A coin itself was bought, and that cost a fee. */
 const isPaidBuy = (one: Row) => one.what === 'trade' && one.cost !== ZERO && !isSale(one) && !/-PERP$/i.test(one.market ?? '');
-export const missingNetworkFee = (row: Row): boolean => row.paidFor === 'the network' && row.uncounted !== null;
 function tally(rows: readonly Row[]): { sums: Sums; unread: number } {
   let unread = 0;
   let missingFees = 0;
@@ -254,7 +256,7 @@ function tally(rows: readonly Row[]): { sums: Sums; unread: number } {
   let out = ZERO;
   let apart = ZERO;
   for (const one of rows) {
-    if (missingNetworkFee(one)) missingFees += 1;
+    if (one.missingFee) missingFees += 1;
     closed += one.closed;
     sold += one.sold ?? ZERO;
     if (one.blind != null) blind.add(one.blind);
@@ -535,6 +537,7 @@ export function activityOf(
         cost: _k,
         paidFor: _w,
         uncounted: _u,
+        missingFee: _missingFee,
         ...line
       }): Line => line,
     ),
@@ -778,7 +781,7 @@ export function resultsOf(
 
 /** When anything was booked: a trade, a funding, or a withdrawal that cost something. */
 export const bookedOf = (rows: readonly Row[]): Time[] =>
-  rows.filter((one) => one.group !== 'money' || one.cost !== ZERO || missingNetworkFee(one)).map((one) => one.at);
+  rows.filter((one) => one.group !== 'money' || one.cost !== ZERO || one.missingFee).map((one) => one.at);
 /** From the first year in which anything was booked. */
 export function yearsOf(rows: readonly Row[], trades: readonly Trade[], now: Time): Year[] {
   const booked = bookedOf(rows);

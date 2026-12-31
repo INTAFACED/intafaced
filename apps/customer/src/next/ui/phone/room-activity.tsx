@@ -9,7 +9,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Trade } from '../../plug.ts';
 import type { ActivityAsk, Day, Line as Told } from '../../plug/money.ts';
 import { AsksTrading, useAsksTrading } from '../columns/asks-trading.tsx';
-import { booked, feeNotice, madeIn, missingFees } from '../columns/cents.ts';
+import { booked, feeNotice, knownSubtotal, madeIn, missingFees } from '../columns/cents.ts';
 import { paidOn, rowsOf } from '../columns/happened.ts';
 import { Made, swapped } from '../columns/home.tsx';
 import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug } from '../columns/kit.tsx';
@@ -107,10 +107,10 @@ export function ActivityRoom(): JSX.Element {
     one = on === null ? null : (days?.[on] ?? null),
     won = one ? one.won : (days?.reduce((n, d) => n + d.won, 0) ?? 0),
     lost = one ? one.lost : (days?.reduce((n, d) => n + d.lost, 0) ?? 0),
-    figure = one ? one.cents : all,
     seen = one ? [one] : (days ?? []),
     feesMissing = missingFees(seen),
     known = feesMissing ? madeIn(seen) : null,
+    figure = known ? knownSubtotal(known) : one ? one.cents : all,
     from = seen[0]?.at ?? Infinity,
     history = tradeHistory(drawn),
     inView = (at: number) => at >= from && (!one || new Date(at).toDateString() === new Date(one.at).toDateString()),
@@ -133,7 +133,7 @@ export function ActivityRoom(): JSX.Element {
       <Lead
         label={
           feesMissing
-            ? 'Known subtotal'
+            ? `Known subtotal · ${one ? dayName(one.at) : 'last 30 days'}`
             : one
               ? dayName(one.at)
               : days?.length
@@ -141,7 +141,15 @@ export function ActivityRoom(): JSX.Element {
                 : 'Your trades and fees'
         }
         figure={
-          figure === null ? gap : feesMissing && isZero(figure) ? 'Not known' : <span className={tone(figure)}>{cash(figure, true)}</span>
+          figure === null ? (
+            known ? (
+              'Not known'
+            ) : (
+              gap
+            )
+          ) : (
+            <span className={tone(figure)}>{known ? booked(figure, true) : cash(figure, true)}</span>
+          )
         }
       >
         {feesMissing ? (
