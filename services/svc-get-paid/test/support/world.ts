@@ -27,6 +27,7 @@ import { TOKEN_ABI } from '../../src/network.js';
 import { build, type Running } from '../../src/server.js';
 import { newKey, signWith } from '../practice-town/people.js';
 import { startChain, USD, type Chain } from './chain.js';
+import { Money } from './money.js';
 
 const HERE = fileURLToPath(new URL('../..', import.meta.url));
 export const usd = (dollars: number): bigint => BigInt(Math.round(dollars * 100)) * 10_000n;
@@ -83,6 +84,7 @@ export class World {
   running: Running | null = null;
   url = '';
   private count = 0;
+  money: Money | null = null;
   private town: ChildProcess | null = null;
   private apart: ChildProcess | null = null;
   /** Everything that the service as a program of its own has written. */
@@ -155,6 +157,18 @@ export class World {
     return world;
   }
 
+  /** From the next start on it promises what our own people sign at svc-money. */
+  async withMoney(): Promise<Money> {
+    this.money = await Money.on(await this.postgres.database('money_test'), {
+      network: { url: this.chain.url, token: USD },
+      identity: this.env.IDENTITY_URL ?? '',
+      secret: this.env.INTERNAL_SERVICE_SECRET ?? '',
+      front: this.door.settings,
+    });
+    Object.assign(this.env, this.money.settings);
+    return this.money;
+  }
+
   async startTown(): Promise<void> {
     const at = this.env.GET_PAID_TOWN_URL ?? '';
     this.town = spawn(process.execPath, ['--import', 'tsx', 'test/practice-town/server.ts'], {
@@ -214,7 +228,7 @@ export class World {
           mode: 'require',
         });
         if (this.silent) return void req.socket.destroy();
-        if (asks.service !== 'svc-get-paid') return void say(401, { code: 'identity.unauthenticated' });
+        if (asks.service !== 'svc-get-paid' && asks.service !== 'svc-money') return void say(401, { code: 'identity.unauthenticated' });
         const theirs = [...this.people.values()].find((p) => p.id === freeze);
         if (theirs === undefined) return void say(404, { code: 'identity.account_not_found' });
         const frozen = this.frozen.has(freeze);
@@ -289,6 +303,7 @@ export class World {
     await this.killApart();
     await this.running?.close();
     await this.stopTown();
+    await this.money?.kill();
     this.who.close();
     this.who.closeAllConnections();
     this.chain.stop();

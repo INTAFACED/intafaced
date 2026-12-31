@@ -205,3 +205,41 @@
     text-decoration: line-through;
   }
 }
+/* What was sold lately, one press each: quieter than the price it fills in. */
+.till-again {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  text-align: left;
+  & > span {
+    flex: 1 0 100%;
+    color: var(--w2);
+  }
+  & button {
+    max-width: 100%;
+    min-height: 32px;
+    padding: 0 10px;
+    overflow: hidden;
+    border-radius: 7px;
+    box-shadow: inset 0 0 0 0.7px rgba(var(--t3), 0.2);
+    color: var(--w2);
+    font-size: var(--rk-small);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    & b {
+      font-weight: 560;
+      color: var(--w1);
+    }
+    &:hover {
+      background: rgba(var(--t3), 0.06);
+    }
+    &[aria-pressed='true'] {
+      background: rgba(var(--t3), 0.12);
+      box-shadow: inset 0 0 0 0.7px rgba(var(--t3), 0.4);
+    }
+    @media (pointer: coarse) {
+      min-height: 40px;
+    }
+  }
+}

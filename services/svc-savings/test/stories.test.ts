@@ -27,7 +27,7 @@ const ABOUT = [
   'packages/money-contract',
 ];
 /** Every story that once failed, whether the service was wrong or the judge. Whoever repairs one adds its number. */
-const FAILED: readonly number[] = [328373018];
+const FAILED: readonly number[] = [328373018, 1200009];
 const SEEDS = storySeeds({ count: Number(process.env.RUNS ?? 2), from: process.env.SEED, failed: FAILED, about: ABOUT });
 const [PEOPLE, STEPS] = [3, 11];
 /** So long the longest wait there is can take: a move that never happens is over after 20 seconds, or after 80 where a wrong time was believed. */

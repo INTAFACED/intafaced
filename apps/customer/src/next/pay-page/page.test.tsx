@@ -455,6 +455,17 @@ test.each([
   await sees(() => expect(at.querySelector('.gp-act h2')?.textContent).toBe(title));
   expect(at.querySelector('.gp-act')?.textContent).not.toContain(never);
 });
+// Catches: somebody who signed, waited, and finds the form again without a word of what became of it.
+test('a purchase that waited and got a no later says why, and can be made again', async () => {
+  const waits = purchase({ ...once, state: 'paused', payments: [payment({ state: 'held', why: 'paused', transaction: null })] }),
+    says = { page: page({ kind: 'once', every: null, group: null }), purchase: waits },
+    at = await open(`/pay/${CODE}#mine=${ID}.${KEY}`, says);
+  await sees(() => expect(at.querySelector('.gp-act h2')?.textContent).toBe('Paused'));
+  const refused = 'There isn’t enough in your wallet for this. Nothing was sent.';
+  says.purchase = purchase({ ...once, state: 'to_sign', refused, payments: [payment({ state: 'to_sign', transaction: null })] });
+  await sees(() => expect(at.querySelector('.warn')?.textContent).toBe(refused));
+  expect(at.querySelector('.gp-act')?.textContent).not.toContain('Paused');
+});
 test('a sale at a till names the shop, who that is, and until when', async () => {
   const at = await open(`/pay/${CODE}`, { page: page({ kind: 'sale', every: null, group: null, shop: 'Corner Café', dueAt: AT }) });
   await sees(() => expect(at.querySelector('.gp-who b')?.textContent).toBe('Corner Café'));
