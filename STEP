@@ -1,12 +1,12 @@
-print(await page.evaluate(() => location.pathname));
-await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
-const box = page.getByRole('combobox').first();
-for (const r of ['win rate','biggest losers today','top gainers','alert me when eth rsi below 30','breakeven','close all longs','trading journal','news','highest funding']) {
-  await box.fill(''); await box.fill(r); await page.waitForTimeout(700);
-  print(r + ' => ' + await page.evaluate(() => (document.querySelector('.found')?.innerText ?? 'no .found').replace(/\s+/g, ' ').slice(0, 220)));
-}
-await t.snap('home-desk-row');
-await page.waitForTimeout(700); await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
-print(await page.evaluate(() => location.pathname));
-await t.snap('desk-arrived');
-print(await page.evaluate(() => (document.querySelector('.inkbody')?.innerText ?? 'no search').replace(/\s+/g, ' ').slice(0, 400)));
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page); await page.waitForTimeout(2500);
+await page.evaluate(() => { let hid = false; Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hid ? 'hidden' : 'visible') }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => hid }); window.__h = (h) => { hid = h; document.dispatchEvent(new Event('visibilitychange')); };
+  window.__seen = []; const row = [...document.querySelectorAll('button.watchrow')].find((r) => r.innerText.startsWith('ETH')); const tell = () => { const v = +row.children[2].innerText.replace(/,/g, ''); if (__seen.at(-1) !== v) __seen.push(v); }; tell(); new MutationObserver(tell).observe(row, { subtree: true, childList: true, characterData: true }); });
+const eth = () => page.evaluate(() => __seen); let bad = 0;
+const burst = async (from, n) => { for (let i = 1; i <= n; i++) await kit.price('ETH', from + i); return from + n; };
+const until = async (want, what) => { const t0 = Date.now(); let s; while ((s = await eth()).at(-1) !== want && Date.now() - t0 < 8000) await page.waitForTimeout(50); const rises = s.every((v, i) => !i || v > s[i - 1]); if (s.at(-1) !== want || !rises) bad++; print(what, 'last sent', want, 'shown', s.at(-1), 'never went back', rises, 'steps drawn', s.length, `${Date.now() - t0} ms`); };
+let p = await burst(3000, 25); await until(p, 'burst in sight:');
+await page.evaluate(() => __h(true)); p = await burst(p, 25); await page.waitForTimeout(2600); const more = burst(p, 15);
+await page.evaluate(() => __h(false)); await page.locator('button.watchrow', { hasText: /^ETH/ }).first().click(); p = await more; await until(p, 'burst while away and while pressing:');
+print('pressed market is open', await page.getByRole('form', { name: 'Order for ETH-PERP', exact: true }).first().isVisible());
+await page.context().setOffline(true); await page.waitForTimeout(1500); p = await burst(p, 20); await page.context().setOffline(false); await until(p, 'burst while the line was cut:');
+if (bad) throw new Error('a price was missing or went back');
