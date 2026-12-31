@@ -105,6 +105,8 @@ const READS = 50;
 /** After something was ended the list is asked for so often, one time after the other. */
 const COUNTED_SOON = 4;
 const LOOK_MS = 1_500;
+/** So many blocks lie on one that isn't replaced any more. */
+const DEEP = 3;
 const LOOKS = 120;
 /** So often it is looked up whether a transaction can still arrive: after half a minute, and then again. */
 const ARRIVES_EVERY = 20;
@@ -1367,7 +1369,9 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         tell({ ...one, nonce, hash, done: true });
         return { is: 'done', block };
       }
-      if (receipt?.status === 'reverted') {
+      // One that was turned down can still go in when its block is replaced, so nobody hears that nothing was ordered before that is out of the question.
+      const top = receipt?.status === 'reverted' ? await blockAt(node, 'latest') : null;
+      if (receipt?.blockNumber && top && top.number - Number(receipt.blockNumber) >= DEEP) {
         tell({ ...one, nonce: null, hash: null });
         return { is: 'no', why: no('next.reverted', 'The network turned it down. Its fee was paid, and nothing was ordered.') };
       }
