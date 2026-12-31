@@ -1,8 +1,11 @@
 t = await home('laptop');
-const p = page.waitForResponse(r=>/payYourself\.summary/.test(r.url()), {timeout:40000});
-await page.reload(); const a = (await (await p).json()).result.data.payIn.address; print('have address:', !!a);
-await t.draws(60); await t.go('/money').catch(()=>{}); await t.draws(30);
-await t.ask(`send 12.34 to ${a}`); await t.draws(30); await page.keyboard.press('Enter'); await t.draws(60);
-await page.getByRole('textbox',{name:/last four/i}).fill(a.slice(-4), {timeout:20000});
-await page.getByRole('checkbox',{name:/not located/i}).check({timeout:20000});
-print('filled');
+let a = null;
+page.on('response', async r => { if (/payYourself\.summary/.test(r.url())) { try { const j = await r.json(); a = (Array.isArray(j)? j[0]: j).result.data.payIn.address || a; } catch {} } });
+await page.reload(); await t.draws(40); await t.go('/money'); await t.draws(100);
+print('have address:', !!a);
+if (a) {
+  await t.ask(`send 12.34 to ${a}`); await t.draws(30); await page.keyboard.press('Enter'); await t.draws(60);
+  await page.getByRole('textbox',{name:/last four/i}).fill(a.slice(-4), {timeout:20000});
+  await page.getByRole('checkbox',{name:/not located/i}).check({timeout:20000});
+  print('filled');
+}
