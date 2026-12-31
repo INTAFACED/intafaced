@@ -1,17 +1,17 @@
-await page.getByRole('button', { name: 'See its test' }).click(); await page.waitForTimeout(4000);
+t = await home('phone'); page = t.page;
+await page.goto('https://app.local-test.invalid/lab'); await page.waitForTimeout(7000);
+const see = page.getByRole('button', { name: 'See its test' });
+if (!(await see.count())) { await page.getByRole('button', { name: /^Buy BTC on the 1 hour/ }).first().click().catch(()=>{}); await page.waitForTimeout(3000); }
+if (await see.count()) { await see.click(); await page.waitForTimeout(3000); }
 const open = page.getByRole('button', { name: /^Let it trade by itself/ });
-if (await open.count()) { await open.first().click(); await page.waitForTimeout(4000); }
+if (await open.count()) { await open.first().click(); await page.waitForTimeout(3000); }
 print((await page.getByRole('button').allInnerTexts()).join(' ; ').slice(0,900));
-const form = page.locator('form.alone-start');
-const says = async () => (await form.locator('#alone-about-money').innerText());
-if (await form.count()) {
-  print('empty: ' + await says());
-  const know = page.getByRole('button', { name: 'I know that is too little to go by' }); if (await know.count()) await know.click();
-  for (const [name, v] of [['One trade is worth','100'],['Stop after losing in a day','100'],['Stop after losing in all','200']]) await page.getByRole('textbox', { name }).fill(v);
-  for (const v of ['500','1300.01','1300','1100']) {
-    await page.getByRole('textbox', { name: 'It gets' }).fill(v); await page.waitForTimeout(900);
-    print(v + ': ' + await says() + ' | start is ' + (await page.getByRole('button', { name: 'Let it trade', exact: true }).isDisabled() ? 'off' : 'on'));
-    await t.snap('04-form-' + v.replace('.','_'));
-  }
-  print((await form.innerText()).replace(/\n+/g,' | ').slice(-900));
+const g = page.getByRole('group', { name: 'It gets' });
+if (await g.count()) {
+  await g.scrollIntoViewIfNeeded(); await t.snap('05-phone-empty');
+  await g.getByRole('button', { name: 'What an earlier idea left' }).click(); await page.waitForTimeout(600);
+  print(await page.getByRole('textbox', { name: 'It gets' }).inputValue());
+  await t.snap('06-phone-picked');
+  await page.getByRole('textbox', { name: 'It gets' }).fill('1300.01'); await page.waitForTimeout(600);
+  await t.snap('07-phone-refused');
 }
