@@ -11,7 +11,10 @@ export const TRADE_NOTES_MAX = 5000;
 const at = z.string().datetime();
 /** Which of the person's accounts, as the app tells them apart. Only this person ever reads what is kept under it. */
 const account = z.string().min(1).max(160);
-/** The trade as the app names it: its market and the fill that opened it. Or `next:` and a moment: the first trade there that opens after it. */
+/**
+ * The trade as the app names it: its market and the moment it opened, `BTC-PERP:1767139200000`. With `next:` before it: written before there was a trade, for
+ * the first one in that market that opens from that moment on.
+ */
 const trade = z.string().min(1).max(200);
 const market = z.string().min(1).max(80);
 
@@ -65,9 +68,19 @@ export const TRADE_NOTES_WRITE = defineProcedure({
   samples: [
     {
       verdict: 'accept',
-      input: { account: ACCOUNT, trade: 'BTC-PERP:1', market: 'BTC-PERP', setup: 'Breakout', words: 'Third test of the high.', was: null },
+      input: {
+        account: ACCOUNT,
+        trade: 'BTC-PERP:1767139200000',
+        market: 'BTC-PERP',
+        setup: 'Breakout',
+        words: 'Third test of the high.',
+        was: null,
+      },
     },
-    { verdict: 'refuse', input: { account: ACCOUNT, trade: 'BTC-PERP:1', market: 'BTC-PERP', setup: '', words: '', was: null } },
-    { verdict: 'refuse', input: { account: ACCOUNT, trade: 'BTC-PERP:1', market: 'BTC-PERP', setup: null, words: 'x' } },
+    {
+      verdict: 'refuse',
+      input: { account: ACCOUNT, trade: 'BTC-PERP:1767139200000', market: 'BTC-PERP', setup: '', words: '', was: null },
+    },
+    { verdict: 'refuse', input: { account: ACCOUNT, trade: 'BTC-PERP:1767139200000', market: 'BTC-PERP', setup: null, words: 'x' } },
   ],
 });
