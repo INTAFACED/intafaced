@@ -1873,7 +1873,7 @@ live/money/then.ts
   =early → made.size | made
   =empty → value
   =ends → value
-  =equity → value
+  =equity → add#0:gross | add#1:owes
   =explained → value.moved | value ×4
   =fees → value
   =first → value ×2

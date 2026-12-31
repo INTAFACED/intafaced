@@ -1794,6 +1794,24 @@ describe('whose money it is', () => {
     expect(money.people.read()).toMatchObject({ value: [] });
     expect(money.results('1W').read()).toMatchObject({ value: { total: '20.5' } });
   });
+  // Catches: $500 borrowed on their coins drawn in the line of trading as money of theirs, or a week that nobody can explain while a loan is open.
+  it('leaves borrowed dollars out of what trading was worth and out of what changed it', async () => {
+    account('0xann', 'ann', '1520.5');
+    history('0xann');
+    w.answers.set('b:0xann', ok([{ asset: 'USDC', free: '1520.5', locked: '0', total: '1520.5', owed: '500' }]));
+    const loan = { moveId: 'b', with: 'loan', direction: 'in', asset: 'USDC', amount: '500', debt: '500', place: 'loan' };
+    w.answers.set('next-own-moves:0xann', ok([{ ...loan, movedAt: new Date(Date.now() - 86_400_000).toISOString() }]));
+    const then = await load('./then');
+    for (const of of ['everything', 'trading'] as const) {
+      expect(then.change('1W', of).read()).toMatchObject({
+        is: 'known',
+        value: { from: '0', to: '1020.5', deposits: '1000', withdrawals: '0', trading: '20.5', coins: '0', fees: '0' },
+      });
+      const line = then.worth('1W', of).read();
+      expect('value' in line && line.value.at(-1)).toMatchObject({ v: 1020.5 });
+      expect('value' in line && Math.max(...line.value.map(({ v }) => v))).toBe(1020.5);
+    }
+  });
   // Catches: $10,000 told as $9,640 on the days between buying coins and staking them, and no day before known, because no list said that they left.
   it('knows what lay there before coins went into staking', async () => {
     account('0xann', 'ann', '9600');
