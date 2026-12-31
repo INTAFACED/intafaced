@@ -1,3 +1,5 @@
 const r=[];
-for (const [m,o] of [['BTC',{half:true}],['BTC',{}],['SOL',{}],['ETH',{}]]) r.push(await t.close(m,o).then(x=>JSON.stringify(x).slice(0,160)).catch(e=>'ERR '+e.message.slice(0,200)));
+const run = async (f)=>r.push(await f().then(x=>JSON.stringify(x).slice(0,120)).catch(e=>'ERR '+e.message.slice(0,200)));
+await run(()=>t.long('HYPE',200,{stop:false})); await run(()=>t.close('HYPE'));
+await run(()=>t.long('XRP',200,{stop:false})); await run(()=>t.short('XRP',500,{stop:false})); await run(()=>t.close('XRP'));
 return r;
