@@ -161,21 +161,27 @@ class Story {
     return { free, savings };
   }
 
-  private async switchesOn({ who }: Told, keep: string): Promise<void> {
+  private async switchesOn({ who, off }: Told, keep: string): Promise<void> {
     const isFrozen = w.identity.frozen.has(who.id);
+    const last = off.at(-1);
     const words = await this.asks(who, call.SAVINGS_WORDS, { body: { id: randomUUID(), keep } });
     if ('no' in words) return this.bad(who, [`savings can't be switched on: ${words.no}`]);
     const { id, toSign } = words.is;
-    const signed = await this.asks(who, call.SAVINGS_SIGN, { at: { id }, body: { signatures: await w.signed(who, toSign) } });
+    const signatures = await w.signed(who, toSign);
+    const isOff = last?.to === null;
+    if (isOff) off[off.length - 1] = { ...last, to: Date.now() };
+    const signed = await this.asks(who, call.SAVINGS_SIGN, { at: { id }, body: { signatures } });
+    if (isOff && 'no' in signed) off.push({ at: Date.now(), to: null });
     const said = 'no' in signed ? signed.no : signed.is.state;
     this.say(`${who.key} on, keeps ${keep}: ${said}`);
     if (isFrozen !== (said === 'savings.frozen') || (!isFrozen && 'no' in signed))
       this.bad(who, [`${isFrozen ? 'frozen' : 'not frozen'}, and switching on was answered with ${said}`]);
   }
-  private async switchesOff({ who }: Told): Promise<void> {
+  private async switchesOff({ who, off: offs }: Told): Promise<void> {
     const off = await this.asks(who, call.SAVINGS_OFF);
     this.say(`${who.key} off: ${'no' in off ? off.no : off.is.overview.state}`);
     if ('no' in off) return off.no === 'savings.not_on' ? undefined : this.bad(who, [`savings can't be switched off: ${off.no}`]);
+    if (offs.at(-1)?.to !== null) offs.push({ at: Date.now(), to: null });
     if (off.is.toSign.length === 0 || this.chance(0.3)) return;
     const [stop] = await w.signed(who, off.is.toSign);
     const signed = await this.asks(who, call.SAVINGS_OFF_SIGN, { body: { signature: stop?.signature } });
