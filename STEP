@@ -1,8 +1,34 @@
-const d = await open('laptop'); const p = d.page;
-await d.long('BTC', 500, { stop: undefined });
-await d.go('/trade/futures?symbol=BTC-PERP'); const c = p.getByRole('application', { name: /BTC chart/ }).first(); await c.waitFor(); await p.waitForTimeout(3500);
-const b = await c.boundingBox(); await d.snap('before'); let hit = null, seen = new Set();
-const wide = () => p.evaluate(() => document.querySelector('.atPointer.wide')?.textContent ?? '');
-for (const fx of [0.89, 0.92]) for (let y = b.y + 30; y < b.y + b.height - 40 && !hit; y += 4) { await p.mouse.move(b.x + b.width * fx, y); await p.waitForTimeout(60); const w = await wide(); if (w) seen.add(w.slice(0, 60)); if (/stop|auto-sell/i.test(w)) hit = [b.x + b.width * fx, y]; }
-print('lines met: ' + JSON.stringify([...seen]));
-if (hit) { print('at rest: ' + (await wide())); await p.mouse.down(); await p.mouse.move(hit[0], hit[1] - 14, { steps: 8 }); await p.waitForTimeout(300); print('pulled: ' + (await wide())); await d.snap('pulled'); await p.mouse.up(); await p.waitForTimeout(1500); print('let go: ' + (await p.getByRole('dialog').last().innerText().catch(() => 'no dialog')).replace(/\s+/g, ' ').slice(0, 220)); await d.snap('let-go'); }
+const {createRequire}=await import('node:module')
+const {mkdtempSync}=await import('node:fs')
+const base=process.cwd(), root=base+'/apps/customer'
+const req=createRequire(root+'/package.json')
+const {build}=await import(req.resolve('vite'))
+const {firstNames,firstFiles}=await import(root+'/deployment/first-files.mjs')
+const outDir=mkdtempSync('/tmp/first-pages-')
+const modules={}
+process.chdir(root)
+try {
+  await build({root,logLevel:'silent',build:{outDir,emptyOutDir:false},plugins:[{name:'desk-start',generateBundle(_o,b){
+    for(const f of Object.values(b)) if(f.type==='chunk') modules['/'+f.fileName]=f.moduleIds.filter(id=>/next\/live\/money\/(months(-shared|-kept|-spending)?|statements|files)\.ts$/.test(id)).map(id=>id.split('/').at(-1))
+  }}]})
+  print('Bytes',firstFiles(outDir))
+  const pages=firstNames(outDir)
+  for (const [name,files] of Object.entries(pages)) print(name,files.flatMap(f=>modules[f]||[]))
+  print('Later',Object.keys(modules).filter(f=>!pages.desk.includes(f)).flatMap(f=>modules[f]))
+} finally {process.chdir(base)}
+const requested=()=>page.evaluate(()=>performance.getEntriesByType('resource').filter(f=>/\/statements-[^/]*\.js/.test(f.name)).length)
+print('Statement files before Money',await requested())
+await t.go('/money')
+const words=page.locator('.money .months:visible').first()
+await words.waitFor({timeout:15000})
+const sheet=words.locator('.mo-line.last').first()
+const seen=await sheet.waitFor({timeout:12000}).then(()=>true,()=>false)
+print('Statement files after Money',await requested())
+print('Ending shown',seen)
+if(seen) {
+  const [saved]=await Promise.all([page.waitForEvent('download',{timeout:6000}),words.getByText('Save it as a file',{exact:true}).first().click()])
+  const {readFileSync}=await import('node:fs')
+  const file=readFileSync(await saved.path(),'utf8')
+  print('Statement downloaded',/\.csv$/.test(saved.suggestedFilename()),file.includes('At the start,'),file.includes('Trading,'))
+} else print('New account',/first month|money comes in|just begun/.test(await words.innerText()))
+
