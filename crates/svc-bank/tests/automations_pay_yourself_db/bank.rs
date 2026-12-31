@@ -635,3 +635,24 @@ fn an_unavailable_account_read_during_submission_retries_the_original_receipt() 
     assert_eq!(k.money().moves(&key).len(), 1);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
 }
+
+#[test]
+fn routing_an_old_bill_today_counts_with_a_card_payment_and_starts_the_new_payee_clock() {
+    use crate::card_ops_kit::{CardAsk, authorize, issue};
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank) else {
+        return;
+    };
+    let id = uuid();
+    k.money().fund(HOLDER, None, "USDC", "40");
+    k.money().fund(HOLDER, None, "USDT", "1100");
+    let card = issue(&k, CardAsk::default());
+    let now = k.door.now().0;
+    k.db.client().execute("INSERT INTO bank.dated_bills (id,user_id,label,amount,due_at,stage,retry_at,set_up_at) VALUES ($1::text::uuid,$2,'Old water bill',12.52,timestamptz 'epoch'+$3::bigint * interval '1 millisecond','waiting',now(),now()-interval '3 days')",&[&id,&HOLDER,&now]).unwrap();
+    assert_eq!(schedule(&k, &payee, &id, now, "bill"), "accepted");
+    let early: bool = k.db.client().query_one("SELECT early AND set_up_at >= timestamptz 'epoch'+$2::bigint * interval '1 millisecond' FROM bank.dated_bills WHERE id=$1::text::uuid", &[&id, &now]).unwrap().get(0);
+    assert!(early);
+    let buy = |amount| text(&authorize(&k, &card, amount, amount).ok(), "decision");
+    assert_eq!(buy("987.49"), "declined");
+    assert_eq!(buy("987.48"), "approved");
+}
