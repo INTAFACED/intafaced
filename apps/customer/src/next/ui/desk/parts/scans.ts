@@ -484,6 +484,7 @@ export function scanPlaces(
   open: (scan: Scan) => void,
   gone: () => void,
   charts?: (scan: Scan, note: string) => Place,
+  notify?: (scan: Scan) => Place['notify'],
 ): Place[] {
   const all = newest(),
     named = (one: Scan): readonly Scan[] => all.filter((x) => x.name.toLowerCase() === one.name.toLowerCase());
@@ -500,6 +501,7 @@ export function scanPlaces(
       {
         id: 'scan-' + one.id,
         title: one.name,
+        ...(notify && one.set.when.length ? { notify: notify(one) } : {}),
         kind: 'scan',
         now: () => note,
         go: () => {

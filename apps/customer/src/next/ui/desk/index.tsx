@@ -68,6 +68,7 @@ import {
   type Place,
   type Popup,
 } from './core';
+import { useWatchSession, type WatchSession } from './parts/watch-session';
 import { searchChart, chartInFocus } from './chart-focus';
 import { DeskKeys } from './DeskKeys';
 import { Bench, Bolder, Desk } from './boxes/Boxes';
@@ -82,7 +83,7 @@ import { AGAIN, useLook, useDeskReader } from './look-up';
 import { Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
-import { LeftToday } from './Moved';
+import { LeftToday } from './LeftToday';
 import { useRecorded } from './recorded/now';
 import { Times } from './recorded/Times';
 import { recordedOn } from '../../base/recorded';
@@ -142,12 +143,23 @@ const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace'
 const NO_PROPS = {};
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
 /** The search is a field from the key press on. Until its files are here it only takes the letters, and hands them over. */
+function DeskSearch({ opened, ...props }: Omit<ComponentProps<typeof SearchModal>, 'alerts'> & { opened: boolean }) {
+  const { observer, alerts } = useWatchSession();
+  return (
+    <>
+      {observer}
+      {opened && <SearchModal {...props} alerts={alerts} />}
+    </>
+  );
+}
 function SearchModal({
+  alerts,
   shut,
   first,
   reader,
   chart,
 }: {
+  alerts: WatchSession;
   chart: ReturnType<typeof searchChart>;
   shut: () => void;
   first: string;
@@ -190,7 +202,7 @@ function SearchModal({
     type(text);
   }, [entry, first, reader]);
   if (way.is) {
-    const props = { initial: words, opening, chart, ...reader };
+    const props = { initial: words, opening, chart, alerts, ...reader };
     if (!startedWaiting) return createElement(way.is, { shut, props });
     // Keep the native dialog (and the lock on the desk) across the handoff. Only its contents change.
     return (
@@ -1253,7 +1265,7 @@ function WorkspaceApp({
                 </button>
               </Card>
             )}
-            {modal === 'search' && <SearchModal shut={shutModal} first={command.text} chart={command.chart} reader={reader} />}
+            <DeskSearch opened={modal === 'search'} shut={shutModal} first={command.text} chart={command.chart} reader={reader} />
             {modal === 'settings' && <SettingsModal shut={shutModal} props={NO_PROPS} />}
             {modal === 'lists' && p.daily && <ListsModal shut={shutModal} props={{ daily: p.daily }} />}
             {(modal === 'keys' || modal === 'keyGuide') && <ShortcutsModal shut={shutModal} props={{ guide: modal === 'keyGuide' }} />}

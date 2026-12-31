@@ -342,7 +342,8 @@ function View({
   const tabbed = !!useFrame()?.tabs;
   return (
     <section className="chart panel" data-market={m.id}>
-      <div className={tabbed ? 'tools tabbed' : 'tools'}>
+      {/* A press between controls picks this chart for Search without adding a Tab stop. */}
+      <div className={tabbed ? 'tools tabbed' : 'tools'} tabIndex={-1}>
         <Named more={false} />
         <Drop say="Chart type" face={<Glyph d={STYLES.find((s) => s[0] === chosen.style)![2]} />}>
           {(close) => (
