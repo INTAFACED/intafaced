@@ -1,6 +1,7 @@
 /** The pieces of the Pay room, once for the laptop and the phone. */
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { isZero, sub } from '../../../base/dec.ts';
+import { cmp, isZero, sub } from '../../../base/dec.ts';
+import { useFrozen } from '../../../base/frozen.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -8,8 +9,8 @@ import { HouseIs, Sign, cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useComing, useLack } from '../../pay/acts.ts';
 import { at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
-import { receiptLine } from './received-invoice.ts';
-import { Letter, Sum, canUse, useAsked, fromMinor } from '../family.tsx';
+import { canStartInvoice, receiptLine } from './received-invoice.ts';
+import { Letter, Sum, afterSays, canUse, useAsked, fromMinor } from '../family.tsx';
 import { Plate, Small } from '../card/metal.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { Bring, useSource } from './bring.tsx';
@@ -24,29 +25,41 @@ export interface Begins {
   /** Money that comes over from Spending or trading first: its review, or the page of what is on its way. */
   bring(page: Page): void;
 }
+/** Said instead of a figure that a freeze makes untrue. The card says the same. */
+const FROZEN = 'Your account is frozen, so nothing goes out.';
 /** The first figure of the room: all they can pay with, and what of it goes to a person. */
 export function Can(): JSX.Element {
-  const { spend } = usePlug(),
-    all = useKnown(spend?.now);
+  const plug = usePlug(),
+    all = useKnown(plug.spend?.now),
+    frozen = useFrozen(plug);
   if (!all) return <CanSend />;
   return (
     <div className="py-can" aria-live="polite">
       <h2>You can spend</h2>
-      <Sum>{canUse(all.now)}</Sum>
-      <p className="rk-note">{splitSays(all)}</p>
+      <Sum>{canUse(frozen ? '0' : all.now)}</Sum>
+      <p className="rk-note">{frozen ? `${FROZEN} ${splitSays(all, true)}` : splitSays(all)}</p>
     </div>
   );
 }
 /** What can go to a person or an address now: the wallet's own dollars. It takes the place of the first figure as soon as somebody is typed or chosen, so that nobody reckons with more than can go to them. */
 export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
-  const { pay, spend } = usePlug(),
-    now = useKnown(pay?.now),
-    besides = useKnown(spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount ?? null;
+  const plug = usePlug(),
+    now = useKnown(plug.pay?.now),
+    frozen = useFrozen(plug),
+    besides = useKnown(plug.spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount ?? null,
+    { leave } = useContext(HouseIs),
+    /** Only where it is what holds them back. */
+    today = !frozen && now?.today && now.most !== null && cmp(now.today.left, now.most) < 0 ? now.today : null;
   return (
     <div className="py-can" aria-live="polite">
       <h2>You can send now</h2>
-      <Sum>{now ? canUse(now.most) : '…'}</Sum>
-      <p className="rk-note">{after ?? canSay(now, besides)}</p>
+      <Sum>{now ? canUse(frozen ? '0' : today ? today.left : now.most) : '…'}</Sum>
+      <p className="rk-note">{frozen ? FROZEN : (after ?? canSay(now, besides))}</p>
+      {today ? (
+        <button type="button" className="m-copy py-add" onClick={() => leave?.({ room: 'more', part: 'limits' })}>
+          Your limit for a day
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -362,7 +375,7 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
             ${fromMinor(o.debit)} · {o.missing ? `$${fromMinor(o.missing)} missing` : receiptLine(o)}
           </Go>
         ))}
-      {home?.directory.length && home.invoices ? (
+      {!invoices.lost && canStartInvoice(home) ? (
         <Go press={() => invoice('new')} face={mark('out')} title="Pay an invoice">
           Check the bank account and pay now or on the due day.
         </Go>
@@ -494,8 +507,10 @@ export function Bill({
             <p className={now.lacks ? 'rk-warn' : 'rk-note'}>
               {now.has === null ? 'How much this card can spend can’t be read yet.' : `This card can spend ${canUse(now.has)} now.`}
               {now.why ? ` ${now.why}` : ''}
-              {now.spending !== null && now.spending !== now.has ? ` Spending has ${canUse(now.spending)}.` : ''}
-              {now.ready ? ' Pay from Spending, with no fee.' : ''}
+              {now.spending !== null && (now.ready || now.spending !== now.has)
+                ? ` Spending has ${now.ready && amount ? afterSays(now.spending, amount).words : canUse(now.spending)}.`
+                : ''}
+              {now.ready ? ' No fee.' : ''}
             </p>
           ) : null}
           {now.bad ? (

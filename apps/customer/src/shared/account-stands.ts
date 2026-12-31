@@ -7,6 +7,9 @@
 import { accountAnswerSchema, type AccountAnswer } from '@intafaced/contracts/protocol-venue-account';
 import type { ApiResult } from './api';
 
+/** What svc-trade says of an address that was never connected for trading here, or was taken off it: it shows nothing of the account behind it. */
+export const UNCONNECTED = 'trade.wallet_connection_none';
+
 /** Empties what was read under this address without telling anybody, and gives back what tells them. */
 type Clear = (owner: string) => () => void;
 

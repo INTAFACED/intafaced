@@ -2,7 +2,7 @@
  * Several targets on one trade, or one for a part of it. The exchange holds each as an order of its own, so nothing of ours has to run for them. Shares are of
  * the size that is known by then, in whole steps of the market. What rounding leaves over goes to the last one, and only where together they close all of it.
  */
-import { canonical, MOST_TARGETS, type ExitLeg } from '../../../features/trade/plain';
+import { canonical, MOST_TARGETS, type ExitLeg, type VenueOrder } from '../../../features/trade/plain';
 import type { Aim, Dec, Side } from '../../plug';
 import { add, compare, dec, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from './amounts';
 import { shown } from './words';
@@ -63,6 +63,13 @@ export const shareOf = (size: string, all: string): Dec => {
   const [part, of] = [dec(size) ?? ZERO, dec(all) ?? ZERO];
   return of <= ZERO ? '0' : str((part * SCALE + of - 1n) / of);
 };
+
+/** The targets for a part that stand on a trade, and how much of it each closes. Null: there is none, or one of them is for all of it. */
+export function standingShares(size: string, orders: readonly VenueOrder[], side: Side): readonly Aimed[] | null {
+  const all = dec(size) ?? ZERO;
+  if (orders.length === 0 || orders.some((one) => (dec(one.remaining) ?? ZERO) <= ZERO || (dec(one.remaining) ?? ZERO) >= all)) return null;
+  return aimsOf({ target: 'none', targets: orders.map((one) => ({ at: one.trigger!.price, share: shareOf(one.remaining, size) })), side });
+}
 
 /** Whether they close all of it together. */
 export const allOf = (parts: readonly string[], size: string): boolean =>

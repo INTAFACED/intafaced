@@ -5,11 +5,16 @@ import { clockTime, dayHeading, dayIn, weekdayShort } from '../../../../shared/t
 import type { CardPart, PocketCard } from '../../../plug/rooms/card.ts';
 import { HouseIs, Sign, cash } from '../../columns/kit.tsx';
 import { useNumber } from '../../columns/number.ts';
+import type { Page } from '../../columns/trail.ts';
 import { Chips, Letter, Sum, brief, fromMinor } from '../family.tsx';
 import { Collect, useCollection } from './collect.tsx';
+import { MoneyBack, PhoneToo } from './trouble.tsx';
 import { METAL, Plate, Small } from './metal.tsx';
+import { RefillPress, useRefill } from './refill.tsx';
 import { backOf, counts, daysOf, isOpen, nameOf, placesOf, purchaseLine, saidOf, spentIn, whereWords, type CardsNow } from './state.ts';
 
+/** What opens at the foot of a pane comes into view by itself, so nobody opens it and sees nothing. */
+const seen = (at: HTMLElement | null): void => at?.scrollIntoView?.({ block: 'nearest' });
 export const useMoneyRoom = (): (() => void) => {
   const { leave } = useContext(HouseIs);
   return () => leave?.({ room: 'money', part: 'add' });
@@ -152,10 +157,11 @@ export function Places({ now }: { now: CardsNow }): JSX.Element {
 
 // ---------------------------------------------------------------- what was bought
 /** A refused purchase, its reason, and the one press that lets the next one through. */
-export function Refused({ now }: { now: CardsNow }): JSX.Element | null {
+export function Refused({ now, goes }: { now: CardsNow; goes(page: Page): void }): JSX.Element | null {
   const [seen, close] = useState<string | null>(null),
     add = useMoneyRoom(),
-    one = now.bought?.[0];
+    one = now.bought?.[0],
+    refill = useRefill(one?.amount ?? '0', now.reportLost ? null : (now.report?.spending ?? null));
   if (!one || one.state !== 'refused' || one.id === seen || Date.now() - one.at > 30 * 60_000) return null;
   const card = now.card!,
     done =
@@ -163,7 +169,7 @@ export function Refused({ now }: { now: CardsNow }): JSX.Element | null {
         ? cmp(card.perAuthorizationLimit, one.amount) >= 0
         : one.repair === 'unfreeze'
           ? card.status === 'active'
-          : false;
+          : one.repair === 'fund' && refill?.is === 'there';
   return (
     <div className="cd-no" role="status">
       <Letter of={one.shop} />
@@ -175,8 +181,12 @@ export function Refused({ now }: { now: CardsNow }): JSX.Element | null {
           {done
             ? one.repair === 'limit'
               ? 'The limit changed. Check what this card can spend before trying again.'
-              : 'The card is unfrozen. Check what it can spend before trying again.'
-            : one.says}
+              : one.repair === 'fund'
+                ? 'There is enough in Spending now. Try again at the shop.'
+                : 'The card is unfrozen. Check what it can spend before trying again.'
+            : one.repair === 'fund' && refill?.is === 'coming'
+              ? refill.words
+              : one.says}
         </small>
       </span>
       {done ? null : one.repair === 'limit' ? (
@@ -193,9 +203,7 @@ export function Refused({ now }: { now: CardsNow }): JSX.Element | null {
           {now.busy === 'unfreeze' ? 'One moment' : 'Unfreeze'}
         </button>
       ) : one.repair === 'fund' ? (
-        <button type="button" className="m-copy" onClick={add}>
-          Add money
-        </button>
+        <RefillPress refill={refill} goes={goes} add={add} />
       ) : null}
       <button type="button" className="cd-x" aria-label="Put this away" onClick={() => close(one.id)}>
         <Sign of="shut" />
@@ -267,6 +275,7 @@ export function Purchases({ now, most, to }: { now: CardsNow; most?: number; to(
                   {/[.!?]$/.test(one.says) ? '' : '.'}
                   {one.until ? ` You can ask for it back until ${dayHeading(one.until)}.` : ''}
                 </p>
+                <MoneyBack one={one} now={now} />
                 {now.makes ? (
                   <button type="button" className="m-copy" onClick={() => to(`new/shop/${encodeURIComponent(one.shop)}`)}>
                     A card only for {one.shop}
@@ -441,7 +450,11 @@ export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(a
           <b>{value}</b>
           <Sign of="go" />
         </button>
-        {open === which ? <div className="cd-body">{body}</div> : null}
+        {open === which ? (
+          <div className="cd-body" ref={seen}>
+            {body}
+          </div>
+        ) : null}
       </div>
     );
   return (
@@ -501,6 +514,7 @@ export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(a
           >
             {now.busy === 'close' ? 'Closing' : 'Close it for good'}
           </button>
+          <PhoneToo />
         </>,
       )}
     </div>

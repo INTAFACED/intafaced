@@ -141,7 +141,7 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
     asked = draft.do === 'answer' ? (partOf(items, draft.item) ?? null) : null,
     wants = r?.amount ?? ('amount' in draft ? draft.amount : (asked?.amount ?? null)),
     // The service refuses what the wallet hasn't got, so this is known without its answer.
-    lack = useLack(state === 'read' ? wants : null),
+    lack = useLack(state === 'read' && !asked?.setAside ? wants : null),
     bring = useBring(lack, open),
     coming = useComing(),
     most = useKnown(pay.now)?.most ?? null,

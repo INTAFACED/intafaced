@@ -1299,6 +1299,11 @@ export interface Plug {
    */
   lately?: Live<Readonly<Record<MarketId, readonly Candle[]>>>;
   /**
+   * RSI 14 of the last closed hour of every market, worked out by our service from a week of hours: `closedAt` is when that hour ended. A market that
+   * can't be told is missing.
+   */
+  hourlyRsi?: Live<Readonly<Record<MarketId, { readonly closedAt: string; readonly rsi: number }>>>;
+  /**
    * How the contracts open in every market changed over the last 1, 4 and 24 hours, by those hours. Our service notes it for everybody, also while no
    * desk is open. A market that can't be told is missing. Empty: this exchange notes none.
    */
@@ -1492,6 +1497,8 @@ export interface Plug {
 
   /** "If btc closes the hour below 44k, close half": orders that wait for the market. */
   waits?: import('./plug/waits.ts').Waits;
+  /** Saved scans that are watched with the app closed. Absent: only an open desk can watch one. */
+  scanAlerts?: import('./plug/scans.ts').ScanAlerts;
   /** What stands at the exchange when the last page closes, and what doesn't. */
   leaving?: Live<import('./plug/waits.ts').Leaving>;
   /** The same summary plus the 24-hour check. Only watch while answering "Can I walk away?". */

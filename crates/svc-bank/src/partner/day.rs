@@ -115,6 +115,18 @@ fn name(key: &str, tries: u32) -> String {
     }
 }
 
+fn over(left: Option<Amount>) -> Refusal {
+    let left = left.map_or_else(String::new, |left| {
+        format!("{} USD can still leave today. ", format_amount(left))
+    });
+    refuse(
+        OVER_THE_DAY,
+        format!(
+            "{left}Your card, bank, links and wallet share one limit for 24 hours. Nothing was sent."
+        ),
+    )
+}
+
 fn unavailable() -> Refusal {
     refuse(
         "bank.extra_controls_unavailable",
@@ -224,16 +236,7 @@ impl Day {
         for (i, what) in asks.iter().enumerate() {
             let no = match self.take(user, what, false, now) {
                 Ok(Ok(())) => continue,
-                Ok(Err(left)) => refuse(
-                    OVER_THE_DAY,
-                    format!(
-                        "{}Your card, bank, links and wallet share one limit for 24 hours. Nothing was sent.",
-                        left.map_or_else(String::new, |left| format!(
-                            "{} USD can still leave today. ",
-                            format_amount(left)
-                        ))
-                    ),
-                ),
+                Ok(Err(left)) => over(left),
                 Err(Silent) => unavailable(),
             };
             self.undo(user, asks.get(..i).unwrap_or_default(), now);
@@ -308,6 +311,10 @@ impl TestPartner {
         done
     }
 
+    pub(crate) fn shares_its_day(&self) -> bool {
+        self.day.is_some()
+    }
+
     /// The smaller of the bank's own room and the shared one. Without an answer nobody knows it.
     pub(crate) fn smaller_room(&self, user: &str, own: Amount) -> Result<Amount, Refusal> {
         let Some(day) = &self.day else {
@@ -315,6 +322,15 @@ impl TestPartner {
         };
         let left = day.there.left(user).map_err(|Silent| unavailable())?;
         Ok(left.map_or(own, |left| left.min(own)))
+    }
+
+    /// Asked before something is written down. The move itself asks again, and only then it is counted.
+    pub(super) fn fits_the_shared_day(&self, user: &str, amount: Amount) -> Result<(), Refusal> {
+        let left = self.smaller_room(user, amount)?;
+        if left >= amount {
+            return Ok(());
+        }
+        Err(over(Some(left)))
     }
 }
 
@@ -566,6 +582,12 @@ mod tests {
         assert_eq!((used(&p), count.sum()), (Amount::ZERO, Amount::ZERO));
         hold(&p, "a", "300").unwrap();
         assert_eq!(p.smaller_room("ada", amt("700")).unwrap(), Amount::ZERO);
+        // Asked beforehand, it says the same and counts nothing.
+        assert_eq!(
+            code(p.fits_the_shared_day("ada", amt("0.01"))),
+            OVER_THE_DAY
+        );
+        assert_eq!(count.sum(), amt("300"));
 
         // A count that is wrong and knows no limit doesn't lift the bank's own.
         let wrong = Arc::new(Count::default());
@@ -586,6 +608,7 @@ mod tests {
         count.silent.store(true, Ordering::SeqCst);
         assert_eq!(code(hold(&p, "a", "1")), "bank.extra_controls_unavailable");
         assert!(p.smaller_room("ada", amt("1000")).is_err());
+        assert!(p.fits_the_shared_day("ada", amt("1")).is_err());
         assert_eq!(used(&p), Amount::ZERO);
         count.silent.store(false, Ordering::SeqCst);
         hold(&p, "a", "1").unwrap();

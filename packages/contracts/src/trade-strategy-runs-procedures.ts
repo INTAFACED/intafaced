@@ -218,6 +218,18 @@ export const strategyRunsNowSchema = z.object({
         /** They have stopped it already, and its last payment could still be taken. */
         isStopping: z.boolean(),
       }),
+      /** Signed ahead for a later day, such as the next months of a membership. It goes out by itself then, and is no trade either. */
+      z.object({
+        kind: z.literal('signed'),
+        /** The next one. */
+        id: z.string(),
+        title: z.string(),
+        to: z.string().nullable(),
+        amount,
+        from: time,
+        /** So many more of the same come after it. */
+        more: z.number().int().nonnegative(),
+      }),
     ]),
   ),
 });

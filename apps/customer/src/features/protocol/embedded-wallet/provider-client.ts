@@ -1,4 +1,5 @@
 import type {
+  EmbeddedWalletAct,
   EmbeddedWalletNodeReadMethod,
   EmbeddedWalletPasskey,
   ProtocolEmbeddedWalletProvider,
@@ -29,9 +30,18 @@ export type ClientFailure =
   | 'chain'
   | 'in_doubt'
   /** The very same thing went out before, or may be on its way under another number. */
-  | 'twice';
+  | 'twice'
+  /** Their account is paused, so this wallet gives nothing away. */
+  | 'frozen'
+  /** Nobody could say whether it is, so nothing goes either. */
+  | 'freeze_unread'
+  /** This one thing goes only right after signing in. */
+  | 'sign_in_again';
 
 export type ChainReadMethod = EmbeddedWalletNodeReadMethod;
+
+/** A ticket for this one act and exactly what `hash` stands for, for whoever is signed in. Null: there is none just now. */
+export type TicketFor = (act: EmbeddedWalletAct, hash: string) => Promise<string | null>;
 
 export type NodeRead = (method: ChainReadMethod, params: unknown[], chainId: number) => Promise<unknown>;
 
@@ -45,7 +55,8 @@ export interface WalletTransaction {
   urgent?: true;
 }
 
-export type ClientResult<T> = { ok: true; data: T } | { ok: false; failure: ClientFailure; nothingSent?: true };
+export type ClientResult<T> =
+  { ok: true; data: T } | { ok: false; failure: ClientFailure; nothingSent?: true; /** When the same one went out before. */ at?: number };
 
 export interface EmbeddedWalletClient {
   /** It can only sign so far: every transaction is turned away. Left out: it sends. */
@@ -217,32 +228,48 @@ export function testProviderClient(
     assert?: typeof assertWalletPasskey;
     create?: typeof createWalletPasskey;
     inDoubt?: SendsInDoubt;
-    /** Stands for the passkey where the provider asks none (`noPasskey`). Null: it didn't give one just now. */
-    ticket?: string | null;
+    /** The provider asks no passkey: a ticket stands for it. */
+    noPasskey?: boolean;
+    /** Asked right before each act. Taking the key out, and letting another passkey in, take one beside the passkey. */
+    ticketFor?: TicketFor | undefined;
   } = {},
 ): EmbeddedWalletClient {
   const call = deps.post ?? post;
   const inDoubt = deps.inDoubt ?? new Map<string, number>();
   const assert = deps.assert ?? assertWalletPasskey;
   const create = deps.create ?? createWalletPasskey;
-  async function act<T>(
-    walletId: string,
-    action: 'sign' | 'signtyped' | 'sendtx' | 'export' | 'recovery',
-    payload: unknown,
-    beforeAct?: () => void,
-  ): Promise<ClientResult<T>> {
-    const { ticket } = deps;
+  async function act<T>(walletId: string, action: EmbeddedWalletAct, payload: unknown, beforeAct?: () => void): Promise<ClientResult<T>> {
+    const noTicket = { ok: false, failure: 'down', nothingSent: true } as const;
+    const ticketNow = async (): Promise<string | null> => {
+      const said = new TextEncoder().encode(JSON.stringify([action, payload ?? null]));
+      const hash = base64url(await crypto.subtle.digest('SHA-256', said));
+      return (await deps.ticketFor?.(action, hash).catch(() => null)) ?? null;
+    };
+    const isKey = action === 'export' || action === 'recovery';
     const answered = (done: Awaited<ReturnType<Post>>): ClientResult<T> => {
       if (!done || done.status >= 500) return { ok: false, failure: 'down' };
       if (done.status === 429) return { ok: false, failure: 'busy' };
       if (isSpent(done)) return { ok: false, failure: 'spent' };
-      if (done.status === 422)
-        return { ok: false, failure: (done.body as { error?: unknown } | null)?.error === 'already_waiting' ? 'twice' : 'chain' };
+      if (done.status === 422) {
+        const { error, agoMs } = (done.body ?? {}) as { error?: unknown; agoMs?: unknown };
+        if (error !== 'already_waiting') return { ok: false, failure: 'chain' };
+        return { ok: false, failure: 'twice', ...(typeof agoMs === 'number' ? { at: Date.now() - agoMs } : {}) };
+      }
+      // Whatever goes to protected money can also stay here for a reason of its own.
+      if (done.status === 409) {
+        const { why } = (done.body ?? {}) as { why?: unknown };
+        return {
+          ok: false,
+          failure:
+            why === 'frozen' ? 'frozen' : why === 'unanswered' ? 'freeze_unread' : why === 'sign in again' ? 'sign_in_again' : 'refused',
+        };
+      }
       if (done.status !== 200) return { ok: false, failure: 'refused' };
       return { ok: true, data: done.body as T };
     };
-    if (ticket !== undefined && action !== 'export' && action !== 'recovery') {
-      if (ticket === null) return { ok: false, failure: 'down', nothingSent: true };
+    if (deps.noPasskey && !isKey) {
+      const ticket = await ticketNow();
+      if (ticket === null) return noTicket;
       beforeAct?.();
       return answered(await call(action, { walletId, payload, ticket }));
     }
@@ -255,8 +282,10 @@ export function testProviderClient(
       return { ok: false, failure: 'refused' };
     const assertion = await assert(ch.challenge, ch.allowCredentials as string[]);
     if (!assertion.ok) return assertion;
+    const ticket = isKey ? await ticketNow() : undefined;
+    if (ticket === null) return noTicket;
     beforeAct?.();
-    return answered(await call(action, { walletId, payload, challenge: ch.challenge, assertion: assertion.data }));
+    return answered(await call(action, { walletId, payload, challenge: ch.challenge, assertion: assertion.data, ticket }));
   }
   return {
     createPasskey: create,
@@ -284,7 +313,6 @@ const SIGN_RAW_PAYLOAD = 'ACTIVITY_TYPE_SIGN_RAW_PAYLOAD_V2';
 export interface OwnerProviderWallet {
   address: string;
   providerWalletId: string;
-  signerTicket?: string | undefined;
 }
 
 type Fetcher = (url: string, init: { method: 'POST'; headers: Record<string, string>; body: string }) => Promise<Response>;
@@ -425,9 +453,10 @@ export function embeddedWalletClient(
   provider: ProtocolEmbeddedWalletProvider | null,
   wallet: OwnerProviderWallet | null = null,
   read?: NodeRead,
+  ticketFor?: TicketFor,
 ): EmbeddedWalletClient | null {
   if (provider?.id === 'test' && provider.test)
-    return testProviderClient({ inDoubt: SENDS_IN_DOUBT, ...(provider.noPasskey ? { ticket: wallet?.signerTicket ?? null } : {}) });
+    return testProviderClient({ inDoubt: SENDS_IN_DOUBT, noPasskey: provider.noPasskey === true, ticketFor });
   if (provider?.id === 'turnkey' && !provider.test) return ownerProviderClient({ wallet, ...(read ? { read } : {}) });
   return null;
 }

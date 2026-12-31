@@ -27,6 +27,7 @@ import { askedNext, createAccess, partsOf, type Allow, type Offered } from './ac
 import { earlierAlerts } from './alert-refresh';
 import type { AlertsDeps } from './alerts';
 import { daily } from './around-later';
+import { createScanAlerts, readScans } from './scan-alerts';
 import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
@@ -673,6 +674,7 @@ asksOrdersWallet({
   runs: derive((get) => map(then.answer(get(nextDoor)), (rooms) => rooms.some((one) => one.name === 'onchain'))),
   now: derive((get) => then.answer(get(fromWallet.now))),
   aside: derive((get) => then.answer(get(fromWallet.aside))),
+  ...(fromWallet.trades ? { trades: derive((get) => then.answer(get(fromWallet.trades!))) } : {}),
   fuel: perKey((of) => {
     const [address = '', chainId = ''] = of.split(' ');
     const load = async (): Promise<ApiResult<string>> => {
@@ -726,6 +728,7 @@ const notifyChannels = own(
   SLOW_MS,
   'How alerts reach you can’t be read right now.',
 );
+const scansWatched = own('watched-scans', (signal) => readScans(api.read(), signal), SLOW_MS, 'What you watch can’t be read right now.');
 const alerts: AlertsDeps = {
   api: () => api.read(),
   userId,
@@ -890,7 +893,7 @@ const riskScope = accountScope({
   standing: (get, address) => get(account.standing(address)),
   copyAccount: (get) => {
     const said = get(which);
-    return 'value' in said ? said.value.account : null;
+    return 'value' in said ? (said.value?.account ?? null) : null;
   },
 });
 const lastRisk = keeper(riskScope, { visitor: false })<string | null>('last-risk', null);
@@ -1205,6 +1208,7 @@ const plug: Plug = {
   candles: market.candles,
   lately: market.lately,
   interestSince: market.interestSince,
+  hourlyRsi: market.hourlyRsi,
   account: money.ownAccount,
   worth: (range, of) => (of === 'everything' ? line(range) : then.worth(range, of)),
   change: then.change,
@@ -1292,6 +1296,7 @@ const plug: Plug = {
   },
   waits: waiting.waits,
   daily: theDay,
+  scanAlerts: createScanAlerts({ api: () => api.read(), userId, kept: scansWatched }),
   person: you,
   replay: replayLater(
     later(() => import('./replay').then(({ createReplay }) => createReplay(() => api.read(), owner))),

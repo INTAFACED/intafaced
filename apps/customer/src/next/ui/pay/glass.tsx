@@ -637,6 +637,7 @@ export function GlassPaid({ id }: { id: string }): JSX.Element {
       {needsMe(x) || x.may.includes('finish') ? (
         <Main off={false} press={() => open('go', { k: 'surepay', draft: { do: 'answer', item: x.id } }, true)}>
           Pay {short(x.amount)}
+          {x.heldBack ? ' now' : ''}
         </Main>
       ) : null}
     </div>

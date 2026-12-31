@@ -29,12 +29,13 @@ import {
 } from '@intafaced/personal-pay-contract';
 import { payWithSavings } from '@intafaced/savings-contract';
 import type { infer as ZodInfer, ZodType } from 'zod';
-import { compare, dec, str, sub, sumOf, ZERO } from '../../../data/decimal';
+import { compare, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import { keccak256Text } from '../../../features/protocol/wallet/address';
 import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { dateWords, timeWords } from '../../base/locale';
+import { moment } from '../../base/moment';
 import type { Dec, Known, Refused } from '../../plug';
 import type {
   AskDraft,
@@ -144,6 +145,8 @@ export interface Waiting {
   readonly never?: true;
   /** The service has it and its signature, so what becomes of it stands in its own lists. It is kept until that is final. */
   readonly heard?: true;
+  /** They saw that it was kept back in a freeze, and wanted it then. */
+  readonly payNow?: true;
   /** What the service was asked for first, and what it gave to sign, should it no longer know of it. */
   readonly made: { readonly path: string; readonly body: Readonly<Record<string, unknown>>; readonly words: string } | null;
 }
@@ -154,6 +157,10 @@ interface Sealed {
   readonly at: string;
   readonly toSign: readonly ToSign[];
   readonly made: { path: string; body: Readonly<Record<string, unknown>> } | null;
+  /** Since when it stands in front of them as kept back in a freeze. Null: it isn't. */
+  readonly heldAt: number | null;
+  /** What there is to pay with has its amount beside it, kept for this very one. */
+  readonly aside: boolean;
   signed: readonly Signed[] | null;
   going: Promise<PayOutcome> | null;
 }
@@ -247,12 +254,16 @@ export function createPay(deps: PayDeps): Pay {
     if (all.some((x) => x.id === id)) deps.waits.set(all.filter((x) => x.id !== id));
   };
   /** Signed as the service knows it. An ask stays "asked" until then. */
-  const signedIn = (x: PayItem | null | undefined): x is PayItem => !!x && x.state !== 'asked';
+  const signedIn = (x: PayItem | null | undefined): x is PayItem => !!x && x.state !== 'asked' && x.state !== 'not paid';
+  /** A freeze kept it back after this was sent: what was confirmed then counts no more, and only a new yes does. */
+  const isPast = (w: Waiting, x: PayItem): boolean => !!x.heldBack && !signedIn(x) && (!!w.heard || !w.payNow);
   const isSettled = (x: PayItem): boolean => x.final || !['on its way', 'unsure', 'arrived'].includes(x.state);
   function settle(listed: readonly PayItem[]): void {
     lookInBrowser();
     const all = valueOf(deps.waits.read()) ?? [],
-      still = all.filter((w) => !listed.some((x) => x.id === w.id && signedIn(x) && isSettled(x)) && Date.now() < w.ends + SETTLES_MS);
+      still = all.filter(
+        (w) => !listed.some((x) => x.id === w.id && (isPast(w, x) || (signedIn(x) && isSettled(x)))) && Date.now() < w.ends + SETTLES_MS,
+      );
     if (still.length < all.length) deps.waits.set(still);
   }
   /** What became of it, by the id it was made with. This only reads. */
@@ -329,9 +340,14 @@ export function createPay(deps: PayDeps): Pay {
         open = new Map(lost.map((w) => [w.id, w] as const)),
         // What they were asked for and have confirmed can't be answered a second time before the service has said that it hasn't got the first.
         listed = all.map((x) => {
-          const w = x.state === 'asked' ? open.get(x.id) : undefined,
-            is = w && itemOfWaiting(get, w);
-          return !is ? x : is.state === 'not there' ? { ...is, may: [...is.may, ...x.may.filter((k) => k !== 'yes')] } : is;
+          const asks = x.state === 'asked' || x.state === 'not paid',
+            w = asks ? open.get(x.id) : undefined,
+            is = w && !isPast(w, x) ? itemOfWaiting(get, w) : undefined;
+          return !is
+            ? x
+            : is.state === 'not there'
+              ? { ...is, may: [...is.may, ...x.may.filter((k) => k !== 'yes' && k !== 'finish')] }
+              : is;
         }),
         there = new Set(listed.map((x) => x.id)),
         fresh = mine.user === user ? mine.items : new Map<string, PayItem>(),
@@ -438,19 +454,23 @@ export function createPay(deps: PayDeps): Pay {
    */
   const free = (get: Get): Dec | null => {
     const o = overview(get);
-    if (!has(o) || get(deps.address) === null) return null;
-    const there = dec(o.value.free ?? null);
+    return has(o) && get(deps.address) !== null ? freeOf(o.value, get) : null;
+  };
+  const freeOf = (o: Overview, get: Get): Dec | null => {
+    const there = dec(o.free ?? null);
     if (there === null) return null;
-    const signed = new Set(itemsOf(o.value, () => null).flatMap((x) => (signedIn(x) ? [x.id] : []))),
+    const signed = new Set(itemsOf(o, () => null).flatMap((x) => (x.setAside || signedIn(x) ? [x.id] : []))),
       out = waiting(get).filter((w) => !signed.has(w.id) && !['not there', 'never left'].includes(itemOfWaiting(get, w).state)),
       left = out.reduce((sum, w) => sub(sum, dec(w.amount) ?? ZERO), there);
     return str(left < ZERO ? ZERO : left);
   };
+  const moreOf = (one: { from: string; amount: Dec } | undefined) => (one ? { from: Date.parse(one.from), amount: one.amount } : null);
   const now = live(whose, (get): Answer<PayNow> =>
-    map(overview(get), ({ standing: s, held }) => ({
+    map(overview(get), ({ standing: s, held, day }) => ({
       most: withSavings(get),
       ...asSaved(joins(get)),
       ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
+      ...(day?.limited && day.left !== null ? { today: { left: day.left, more: moreOf(day.frees[0]) } } : {}),
       chainId: s.chainId,
       off: !get(deps.runs)
         ? AWAY
@@ -462,16 +482,16 @@ export function createPay(deps: PayDeps): Pay {
       links: s.links,
     })),
   );
-  /** What the wallet itself has for a payment, and what can join it from the savings this second. Two answers, and each is a promise of its own service. */
+  /** What the wallet itself has for a payment, and what can join it from the savings this second. */
   const savings = asksSavings(deps),
     /** Null: they have some, and nobody can say how much of it can come. Whoever has none doesn't hear that it can't be read. */
     joins = (get: Get): Dec | null => {
       const user = get(userId);
       if (user === null || !deps.saves || !get(deps.saves)) return '0';
-      const { data, failure } = get(savings.reading(user));
+      const [said, mine] = [get(savings.reading(user)), free(get)];
       // Before the first answer nothing of them is counted, and nobody is told yet that they can't be read.
-      if (!data && !failure) return '0';
-      return savings.canCome(data) ?? (inSavings(get) === null ? '0' : null);
+      if ((!said.data && !said.failure) || mine === null) return '0';
+      return savings.canCome(said, mine) ?? (inSavings(get) === null ? '0' : null);
     };
   /** What has to come out of their savings before so much can go. Null: nothing, or they haven't got it. */
   const comesFirst = (amount: Dec | null): Dec | null => {
@@ -479,16 +499,40 @@ export function createPay(deps: PayDeps): Pay {
     if (mine === null || all === null || n === null || compare(n, dec(all)!) > 0 || compare(n, dec(mine)!) <= 0) return null;
     return str(sub(n, dec(mine)!));
   };
-  /** What it takes out of savings and leaves in each, by the calculation the service moves it by. */
-  const fromSavings = (amount: Dec): Pick<PayReviewed, 'saved'> => {
-    const [mine, user] = [inWallet.read(), userId.read()],
-      of = comesFirst(amount) === null || user === null ? null : savings.reading(user).read().data;
-    if (mine === null || !of?.savings) return {};
-    const [need, wallet, keep, can, worth] = [amount, mine, of.plan?.keep ?? '0', of.savings.canLeaveNow, of.savings.worth].map((x) =>
-        dec(x)!,
-      ),
-      after = payWithSavings({ need: need!, wallet: wallet!, keep: keep!, can: can!, worth: worth! });
-    return after === null ? {} : { saved: { out: str(after.out), cash: str(after.wallet), earning: str(after.earning) } };
+  /** What was kept in the wallet for this very one lacks nothing. */
+  const isAside = (d: PayDraft): boolean => d.do === 'answer' && !!find(d.item)?.setAside,
+    lacks = (d: PayDraft): Dec | null => (isAside(d) ? null : comesFirst(totalOf(d)));
+  /**
+   * Both asked anew, for the review of a payment that savings help with: what there is, and what it takes out of savings and leaves in each, by the
+   * calculation the service moves it by. Null: one of them doesn't answer, so nobody could say what the yes would do.
+   */
+  const withSavingsNow = async (amount: Dec, list: Promise<ApiResult<Overview>>): Promise<Pick<PayReviewed, 'have' | 'saved'> | null> => {
+    const [there, wallet] = await Promise.all([savings.ask(), list]),
+      free = wallet.ok ? freeOf(wallet.data, (one) => one.read()) : null;
+    if (!there.ok || !there.data.savings || free === null) return null;
+    const { savings: s, plan, moves } = there.data,
+      can = savings.canCome({ data: there.data, failure: null }, free);
+    if (can === null) return null;
+    const [need, mine, more, all, worth, keep] = [amount, free, can, s.canLeaveNow, s.worth, plan?.keep ?? '0'].map((x) => dec(x)!) as [
+        Scaled,
+        Scaled,
+        Scaled,
+        Scaled,
+        Scaled,
+        Scaled,
+      ],
+      // What already comes out for something else. Once the pool doesn't count it any more, it lies in the wallet.
+      leaving = sumOf(moves.flatMap((one) => (one.way === 'out' && one.state === 'sending' ? [dec(one.amount)!] : []))),
+      coming = leaving <= sub(worth, all) ? leaving : ZERO,
+      after = payWithSavings({ need, wallet: mine, keep, can: more, worth: sub(worth, sub(all, more)), coming }),
+      // What stands as "in your wallet" is the wallet's own, unless savings pay a part.
+      before = after?.out === ZERO ? mine : sumOf([mine, more, coming]);
+    return {
+      have: after === null ? null : { before: str(before), after: str(sub(before, need)) },
+      ...(after === null || after.out === ZERO
+        ? {}
+        : { saved: { out: str(after.out), cash: str(after.wallet), earning: str(after.earning) } }),
+    };
   };
   const asSaved = (saved: Dec | null): { saved?: Dec | null } => (saved !== null && dec(saved) === ZERO ? {} : { saved });
   const withSavings = (get: Get): Dec | null => {
@@ -525,6 +569,8 @@ export function createPay(deps: PayDeps): Pay {
               : `You can pay with ${dollars(most)} now, your savings included.`,
         weight: 'stops',
       });
+    else if (n !== null && here?.today && compare(n, dec(here.today.left)!) > 0)
+      all.push({ field: 'amount', words: limitSays(here.today), weight: 'stops' });
     return all;
   }
 
@@ -557,8 +603,11 @@ export function createPay(deps: PayDeps): Pay {
       ...onceOf(p.to),
       note: p.note || p.bill?.title || null,
       ends: Date.parse(p.payBefore),
-      wrong: (at) =>
-        wrongWith(toSign, { ...at, amount: p.amount, times: 1, to: paidTo, when: [{ from: null, until: Date.parse(p.payBefore) }] }),
+      wrong: (at) => {
+        // One time of a repeat that a freeze kept back: its day has come, so it can be taken at once like any other.
+        const from = p.startsAt && Date.parse(p.startsAt) <= Date.now() ? Date.parse(p.startsAt) : null;
+        return wrongWith(toSign, { ...at, amount: p.amount, times: 1, to: paidTo, when: [{ from, until: Date.parse(p.payBefore) }] });
+      },
     }),
     repeat: ({ repeat: r, paidTo, toSign }: ZodInfer<typeof repeatToSignSchema>): Made => ({
       kind: 'repeats',
@@ -621,7 +670,7 @@ export function createPay(deps: PayDeps): Pay {
         );
   /** Makes it. Nothing leaves for it before it is signed. */
   async function make(user: string, d: PayDraft, saw: string | undefined): Promise<ApiResult<Made>> {
-    const first = comesFirst(totalOf(d)) === null ? {} : { savingsFirst: true };
+    const first = lacks(d) === null ? {} : { savingsFirst: true };
     if (d.do === 'answer')
       return mapped(
         await post(paymentToSignSchema, `/v1/payments/${d.item}/words`, { ...(saw ? { sawChange: saw } : {}), ...first }),
@@ -713,7 +762,11 @@ export function createPay(deps: PayDeps): Pay {
     const asked = d.do === 'answer' ? find(d.item) : null;
     if (d.do === 'answer' && !asked) return no('next.gone', 'This isn’t here any more.');
     // Another device may have paid the same person a moment ago, so the list is read anew.
-    const reads = d.do === 'link' ? null : call(overviewSchema, 'GET', '/v1/overview');
+    const takes = totalOf(d),
+      aside = isAside(d),
+      helps = lacks(d) !== null,
+      reads = d.do === 'link' && !helps ? null : call(overviewSchema, 'GET', '/v1/overview'),
+      split = helps && takes !== null && reads ? withSavingsNow(takes, reads) : null;
     let one = await make(user, d, to?.saw);
     // The name is another one than when they last paid it. Who has it now is said here, and agreed to by name before anything is signed.
     if (!one.ok && one.code === NAME_CHANGED) {
@@ -734,7 +787,7 @@ export function createPay(deps: PayDeps): Pay {
       (asked
         ? wrongAnswer(
             { amount: m.amount, to: whom({ who: m.to, once: m.once }), ends: m.ends },
-            { amount: asked.amount, to: whom(asked), ends: asked.ends, asked: asked.kind === 'ask' },
+            { amount: asked.amount, to: whom(asked), ends: asked.ends, asked: asked.kind === 'ask' || !!asked.heldBack },
           )
         : d.do === 'pay'
           ? wrongEnd(m.ends)
@@ -753,8 +806,17 @@ export function createPay(deps: PayDeps): Pay {
     // The same for the name. A new one is agreed to above, and then `to` has it.
     if (to && m.to?.handle.toLowerCase() !== to.handle.toLowerCase())
       return no('next.pay_differs', 'The name that came back is another one. Nothing was signed.');
+    const shared = split && (await split);
+    if (userId.read() !== user) return OTHER;
+    if (split && !shared)
+      return no('next.savings_unread', 'Your savings can’t be read right now. Nothing was sent. Try again in a moment.');
+    if (shared && !shared.have) {
+      again();
+      return no('next.pay_short', 'There is less to pay with than a moment ago. Nothing was sent. Look at the amount again.');
+    }
     const who: Payee | null = to ? { ...to, ...(m.to ? { handle: m.to.handle } : {}) } : m.to,
-      most = freeNow.read(),
+      free = inWallet.read(),
+      most = free !== null && aside ? str(sumOf([dec(free)!, dec(m.amount)!])) : free,
       total = m.times ? str(dec(m.amount)! * BigInt(m.times.length)) : undefined,
       after = most === null ? null : sub(dec(most)!, dec(m.amount)!);
     const result = {
@@ -766,7 +828,7 @@ export function createPay(deps: PayDeps): Pay {
       note: m.note,
       fee: '0',
       have: most === null || after === null || after < ZERO ? null : { before: most, after: str(after) },
-      ...fromSavings(m.amount),
+      ...shared,
       must: mustOf(who),
       ...openTo(who, m, list?.ok ? list.data : null),
       ...(m.times && total ? { times: m.times, total } : {}),
@@ -774,7 +836,17 @@ export function createPay(deps: PayDeps): Pay {
       asks: deps.asksThem() ? m.toSign.length : 0,
       until: Date.now() + REVIEW_MS,
     } as PayReviewed;
-    sealed.set(result, { user, kind: m.kind, at: m.at, toSign: m.toSign, made: m.made ?? null, signed: null, going: null });
+    sealed.set(result, {
+      user,
+      kind: m.kind,
+      at: m.at,
+      toSign: m.toSign,
+      made: m.made ?? null,
+      heldAt: asked?.heldBack ? Date.now() : null,
+      aside,
+      signed: null,
+      going: null,
+    });
     return result;
   }
   const standing = live(whose, (get) => map(overview(get), (o) => o.standing));
@@ -818,7 +890,7 @@ export function createPay(deps: PayDeps): Pay {
     if (userId.read() !== s.user) return refuse(OTHER);
     // Confirmed before, and nobody has said yet what became of it: that one goes on, and nothing is signed a second time.
     const open = waitingFor(r.id);
-    if (open) return resend(s.user, open);
+    if (open && !(s.heldAt !== null && open.sentAt < s.heldAt)) return resend(s.user, open);
     if (Date.now() >= r.until) return refuse(no('next.review_old', 'This review is too old. Nothing was sent. Review it again.'));
     if (r.must.some((m) => !agreed.includes(m.id))) return refuse(no('next.not_agreed', 'Agree to what changed first. Nothing was sent.'));
     if (r.open.length && !agreed.includes(PAY_ANYWAY))
@@ -839,7 +911,7 @@ export function createPay(deps: PayDeps): Pay {
       }
     }
     // The yes is given, so what the wallet lacks comes back from their savings now: what goes out at once, and not what a repeat takes later.
-    if (comesFirst(r.amount) !== null) {
+    if (!s.aside && comesFirst(r.amount) !== null) {
       const short = await savings.bring(r.id, r.amount);
       if (userId.read() !== s.user) return refuse(OTHER);
       if (short) return refuse(short);
@@ -860,6 +932,7 @@ export function createPay(deps: PayDeps): Pay {
       ends: r.ends,
       ...(r.draft.do === 'repeat' ? { every: r.draft.every } : {}),
       signatures: s.signed,
+      ...(s.heldAt === null ? {} : { payNow: true as const }),
       made: s.made && { ...s.made, words: wordsOf(s.toSign) },
     });
   }
@@ -889,7 +962,8 @@ export function createPay(deps: PayDeps): Pay {
   async function deliver(user: string, w: Waiting, isSecond = false): Promise<PayOutcome> {
     if (userId.read() !== user) return refuse(OTHER);
     keep(w);
-    const go = () => post(SCHEMA[w.kind], `/v1/${w.kind}/${w.at}/sign`, { signatures: w.signatures });
+    const go = () =>
+      post(SCHEMA[w.kind], `/v1/${w.kind}/${w.at}/sign`, { signatures: w.signatures, ...(w.payNow ? { payNow: true } : {}) });
     let answer = await go();
     // The service doesn't know of it any more: it is made once more with its own id, and goes only if that gives the very words that were signed.
     if (!answer.ok && answer.code === GONE && w.made) {
@@ -1251,6 +1325,13 @@ const mustOf = (who: Payee | null): PayReviewed['must'] =>
       : who.was
         ? [{ id: 'renamed', words: `I mean @${who.handle}, who was called @${who.was}.` }]
         : [];
+/** "Your limit lets $300 go now, and $700 more from 14:05." */
+export const limitSays = ({ left, more }: NonNullable<PayNow['today']>, at = Date.now()): string => {
+  const next = more && `${dollars(more.amount)}${left === '0' ? '' : ' more'} from ${moment(more.from, at)}`;
+  return left === '0'
+    ? `Your limit lets nothing more go now.${next ? ` It lets ${next}.` : ''}`
+    : `Your limit lets ${dollars(left)} go now${next ? `, and ${next}` : ''}.`;
+};
 const dollars = (x: Dec): string => {
   const [whole = '0', part = ''] = str(roundDown(dec(x)!)).split('.');
   return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${part.padEnd(2, '0')}`;

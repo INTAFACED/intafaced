@@ -1,7 +1,7 @@
 /** What somebody does with an idea that trades by itself, the same on the desktop and on the phone. Only a press starts, stops or moves anything. */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { aloneAsked } from '../../../base/alone-of.ts';
-import { ALONE_LOST, backWords } from '../../../base/also.ts';
+import { ALONE_LOST, backWords } from '../../../base/also-said.ts';
 import { coverOf } from '../../../base/cover.ts';
 import { round, sub } from '../../../base/dec.ts';
 import { NOT_YET, still } from '../../../base/known.ts';
@@ -314,6 +314,18 @@ export function useAlone(plug: Plug) {
           `stop:${id}`,
           () => part.stop(id, closes),
           (a) => (a.ok ? null : { words: a.words, good: false }),
+        );
+    },
+    /** The transfer reached an account but its owner never finished starting the idea. */
+    returnWaiting(id: string): void {
+      if (part)
+        void press(
+          `back:${id}`,
+          async () => {
+            const done = await part.stop(id, true);
+            return done.ok ? part.bringBack(id) : done;
+          },
+          broughtBack,
         );
     },
     /** For one whose permission is over: it can close nothing any more, so their wallet does that right after it is stopped, and brings its money back. */

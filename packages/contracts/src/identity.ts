@@ -52,6 +52,7 @@ export const securityLockSchema = z
   .strict();
 export type SecurityLockView = z.infer<typeof securityLockSchema>;
 
+/** svc-bank takes this answer only with exactly these fields, and moves no money without it. Whatever else is to be known gets an answer of its own. */
 export const selfFreezeStateSchema = z
   .object({
     userId: z.string().guid(),
@@ -60,6 +61,14 @@ export const selfFreezeStateSchema = z
   })
   .strict();
 export type SelfFreezeState = z.infer<typeof selfFreezeStateSchema>;
+/**
+ * Whatever pauses an account: their own freeze, the security lock and an account that we froze, taken together. `changedAt`: when it began, or when the last
+ * one ended. Null: there never was one.
+ */
+export const accountPauseSchema = z
+  .object({ userId: z.string().guid(), now: z.boolean(), changedAt: z.string().datetime({ offset: true }).nullable() })
+  .strict();
+export type AccountPause = z.infer<typeof accountPauseSchema>;
 
 export const IDENTITY_HOLDER_NAME_CHECK_PATH = '/internal/holder-name-check';
 export const holderNameCheckInputSchema = z
@@ -320,6 +329,11 @@ export const sessionOwnershipSchema = z.object({
   revoked: z.boolean(),
 });
 export type SessionOwnership = z.infer<typeof sessionOwnershipSchema>;
+/** One sign-in, from the moment somebody signed in until it ends. It stays the same one while its tokens are renewed. */
+export const signInStateSchema = z
+  .object({ userId: z.string().guid(), isOpen: z.boolean(), since: z.string().datetime({ offset: true }) })
+  .strict();
+export type SignInState = z.infer<typeof signInStateSchema>;
 
 export const ANTI_PHISHING_CODE_PATTERN = /^[A-Za-z0-9]{4,20}$/;
 export const ANTI_PHISHING_STEP_UP_SCOPE = 'identity.step_up.anti_phishing_set' as const;
