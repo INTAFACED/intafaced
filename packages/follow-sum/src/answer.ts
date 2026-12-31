@@ -404,7 +404,7 @@ export async function answer(
           : follower.fundingUnknown * PART > follower.hoursHeld
             ? 'no_funding'
             : follower.orders === 0
-              ? dollarsOf(other) * HARDLY >= dollarsOf(inTime) * (HARDLY - 1n)
+              ? dollarsOf(other.filter((fill) => !isGone(fill))) * HARDLY >= dollarsOf(inTime) * (HARDLY - 1n)
                 ? 'not_here'
                 : 'too_few_followed'
               : isAnySize

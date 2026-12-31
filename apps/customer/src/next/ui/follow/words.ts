@@ -290,7 +290,10 @@ const CANNOT: Readonly<Record<FollowCannot, readonly [why: string, next: string]
     'They trade on markets that can’t be traded here, so no order of yours could have followed them.',
     'Somebody who trades the coins that are listed here can be followed.',
   ],
-  too_few_followed: ['With this much money each of your trades would have been too small for the exchange.', 'More money may change that.'],
+  too_few_followed: [
+    'None of their trades could have been copied: too small for this much money, or part of a position they were in before you came.',
+    'More money may change that, or joining the trades they have open.',
+  ],
   too_many_markets: [
     'They trade on more markets than can be read. Without all of them the answer would be wrong.',
     'It looks like a machine that trades everything a little.',

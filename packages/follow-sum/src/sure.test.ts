@@ -275,6 +275,8 @@ it('a market the exchange has closed since is no market that nobody could have f
   const crumb = { coin: 'AAA', atMs: START + 5 * HOUR, side: 'buy', size: '0.01', price: '100' } as const;
   expect(await ask({ trades: lost('5'), markets })).toMatchObject({ verdict: 'cannot', cannot: 'not_here' });
   expect(await ask({ trades: [...lost('5'), crumb], markets })).toMatchObject({ verdict: 'cannot', cannot: 'not_here' });
+  // One that the exchange has closed since is another reason than one that was never here.
+  expect(await ask({ trades: lost('5'), markets, gone: new Set(['GONE']) })).not.toMatchObject({ cannot: 'not_here' });
   // The control: a twentieth of it is here, and with so little money no part of that can be copied. More money may change it.
   expect(await ask({ trades: [...lost('5'), { ...crumb, size: '5' }], markets }, { money: $('10') })).toMatchObject({
     cannot: 'too_few_followed',
