@@ -1,6 +1,6 @@
 const m = await home('phone'); const p=m.page; p.setDefaultTimeout(5000);
-await p.getByRole('button',{name:'Close this page'}).click().catch(()=>{}); await p.waitForTimeout(500);
-await p.getByRole('button',{name:'Markets',exact:true}).or(p.getByRole('link',{name:'Markets',exact:true})).first().click(); await p.waitForTimeout(2000);
-const t2=(await p.locator('body').innerText()).replace(/\s+/g,' ');
-print(p.url(), t2.slice(0,500), /Scan|BTC leaders/i.test(t2));
-await m.snap('phone-markets');
+await p.keyboard.press('Control+k'); await p.waitForTimeout(600);
+if(!await p.locator('dialog[open] input').count()) { await p.getByRole('button',{name:/Search/}).first().click().catch(()=>{}); await p.waitForTimeout(500); }
+print('search', await p.locator('dialog[open] input').count());
+if(await p.locator('dialog[open] input').count()){ for(const q of ['Future rule','Top three']){ await p.locator('dialog[open] input').first().fill(q); await p.waitForTimeout(900); print(q, (await p.locator('dialog[open]').innerText()).replace(/\s+/g,' ').slice(0,300)); } }
+await m.snap('phone-search');
