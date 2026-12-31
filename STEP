@@ -1,7 +1,7 @@
 t = await home('laptop');
-await t.go('/money'); await kit.wait(1500);
-await page.goto(new URL('/more/limits', page.url()).href).catch((e) => print('goto', e.message));
-await kit.wait(5000);
-print(page.url());
-print(await page.evaluate(() => document.querySelector('main')?.innerText.slice(0, 2500)));
+print(t.page.url());
+await t.page.evaluate(() => { history.pushState({}, '', '/more/limits'); dispatchEvent(new PopStateEvent('popstate')); });
+await kit.wait(6000);
+print(t.page.url());
+print(await t.page.evaluate(() => document.body.innerText.slice(0, 3000)));
 await t.snap('limits-laptop');
