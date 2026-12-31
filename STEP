@@ -1,4 +1,4 @@
-await page.waitForTimeout(8000);
-const all = await page.locator('body').innerText();
-await t.snap('off-own-wallet2')
-return all.split('\n').filter(l=>/went out|Arrived|−\$20|\$19|Moved to your wallet|From trading|\$533|\$53/i.test(l)).join('\n').slice(0,900) + '\nwallet: ' + all.match(/Your wallet\nOnly you have the key\n(\$[\d,.]+)/)?.[1]
+await t.go('/home').catch(()=>{}); await page.waitForTimeout(1500);
+await page.getByText('Set a buy price and let the order wait.').last().click(); await page.waitForTimeout(8000);
+await t.snap('own-order')
+return page.url()+'\n'+(await page.locator('main').last().innerText()).slice(0,1200)+'\n----\n'+JSON.stringify(await kit.pressable(page)).slice(-800)
