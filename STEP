@@ -1,5 +1,3 @@
 try{
-t.tap=async(who,x)=>t.views[who].page.getByText(x,{exact:typeof x==='string'}).filter({visible:true}).first().click({timeout:3800});
-await t.tap('L','Choose my Friday');await page.waitForTimeout(850);await t.photo('L','07-friday');print(await t.tail('L'));print((await page.getByRole('button').allInnerTexts()).slice(-17));
-await t.tap('P',/Would rent be covered/);await t.p.waitForTimeout(700);await t.tap('P','Set aside a bill');await t.p.waitForTimeout(1100);await t.photo('P','08-rent');print(await t.tail('P'));
+await t.press('L','Fixed amount');await page.waitForTimeout(400);print((await t.facts('L',null))[3]);print(await t.tail('L'));print('Phone fields',await t.p.locator('input:visible,textarea:visible').evaluateAll(xs=>xs.map(x=>[x.type,x.placeholder,x.labels?.[0]?.innerText?.slice(0,36)])));await t.photo('L','09-fixed');await t.photo('P','10-rent-fields');
 }catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
