@@ -238,7 +238,7 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
       const result = await checkInvoice(bank, reading);
       if (mine !== serial.current) return;
       review(result);
-      choose('now');
+      if (!checked || result.due <= Date.now()) choose('now');
       confirm(false);
     });
   const showReceipt = (order: BankOrder, book: BankHome) => (
@@ -436,7 +436,7 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
                     : [['now', 'Pay now']]
                 }
               />
-              <Timing checked={checked} when={when} />
+              {warning || action.busy === 'check' ? null : <Timing checked={checked} when={when} />}
               {similar ? (
                 <label className="rk-warn">
                   <input type="checkbox" checked={!needsRepeat} onChange={(e) => allowRepeat(e.target.checked ? repeatKey : '')} />

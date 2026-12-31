@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign as signWith } from 'node:crypto';
-import fs from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
-import os from 'node:os';
-import path from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { asksFirst, createTestWalletProvider, loadViemAccounts, serveTestWalletProvider } from './local-test-wallet-provider.mjs';
@@ -196,11 +193,9 @@ test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, o
   assert.equal(sentRaw.length, 1);
 });
 
-// Catches: a payment out of protected money by a wallet that signs and sends by itself, although its owner has frozen everything.
-test('a wallet asks before it sends anything to the protected account, and sends nothing without a clear yes', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wallet-asks-'));
-  const [chainRecord, KEEPER, secret] = [path.join(dir, 'chain.json'), `0x${'ac'.repeat(20)}`, 'a-secret-of-this-test-and-of-nothing-else'];
-  fs.writeFileSync(chainRecord, JSON.stringify({ accountKeeper: `0x${'AC'.repeat(20)}` }));
+// Catches: money, a right or the key itself out of a wallet that signs by itself, although its person's account is paused.
+test('a wallet asks before it signs anything at all, and signs nothing without a clear yes', async () => {
+  const secret = 'a-secret-of-this-test-and-of-nothing-else';
   const asked = [];
   let answer = [200, '{"held":null}'];
   const service = http.createServer(async (req, res) => {
@@ -218,29 +213,50 @@ test('a wallet asks before it sends anything to the protected account, and sends
       ? '0x14a34'
       : method === 'eth_sendRawTransaction'
         ? (sentRaw.push(params[0]), `0x${'ab'.repeat(32)}`)
-        : '0xc350';
+        : method === 'eth_getTransactionCount'
+          ? '0x0'
+          : method === 'eth_getTransactionByHash'
+            ? { hash: params[0], maxFeePerGas: '0x1' }
+            : '0xc350';
   const url = `http://127.0.0.1:${service.address().port}`;
+  const time = 1_700_000_000_000;
   const provider = createTestWalletProvider({
     origins: [ORIGIN],
     accounts,
     rpc,
     noPasskey: true,
-    // Nothing is built where this runs. Whether the service takes the real signature is asked in its own `kept-back-door.test.ts`.
-    mayGo: asksFirst({ chainRecord, url, secret, timeoutMs: 2_000, signs: (by) => ({ 'x-intafaced-service': by }) }),
+    now: () => time,
+    // Nothing is built where this runs. Whether the service takes the real signature is asked in its own `signing-door.test.ts`.
+    staysHere: asksFirst({ url, secret, timeoutMs: 1_000, signs: (by) => ({ 'x-intafaced-service': by }) }),
   });
   const { walletId, address } = provider.createWallet({ ownerRef: 'p', idempotencyKey: 'wallet:embedded:p' }).body;
   const { ticket } = provider.ticketFor({ walletId, ownerRef: 'p' }).body;
+  const pk = passkey();
+  const withKey = provider.createWallet({ ownerRef: 'q', idempotencyKey: 'wallet:embedded:q', passkey: pk.wire }).body.walletId;
+  const byPasskey = (action, payload) => {
+    const { challenge } = provider.challenge({ walletId: withKey, action, payload }).body;
+    return provider.act(action, { walletId: withKey, payload, challenge, assertion: assertion(pk, challenge) });
+  };
+  const SHOP = `0x${'d0'.repeat(20)}`;
   let nonce = 0;
-  const send = (to, again = false) =>
-    provider.act('sendtx', {
-      walletId,
-      ticket,
-      payload: { transaction: { chainId: 84532, to, data: '0x1234', value: '0x0', nonce: again ? nonce : ++nonce } },
-    });
+  const transaction = () => ({ chainId: 84532, to: SHOP, data: '0x1234', value: '0x5', nonce });
+  const send = (more = {}) => provider.act('sendtx', { walletId, ticket, payload: { transaction: { ...transaction(), ...more } } });
+  const types = { TakeBack: [{ name: 'link', type: 'bytes32' }] };
+  const typedData = { domain: { name: 'x' }, types, primaryType: 'TakeBack', message: { link: `0x${'1'.repeat(64)}` } };
+  /** Every way to have something signed, and what is asked about it. */
+  const roads = [
+    [() => send({ nonce: ++nonce }), { is: 'transaction', chainId: 84532, from: address, to: SHOP, value: '0x5', data: '0x1234' }],
+    [
+      () => send({ nonce: ++nonce, urgent: true }),
+      { is: 'transaction', chainId: 84532, from: address, to: SHOP, value: '0x5', data: '0x1234' },
+    ],
+    [() => provider.act('sign', { walletId, ticket, payload: { message: 'hello' } }), { is: 'message' }],
+    [() => provider.act('signtyped', { walletId, ticket, payload: { typedData } }), { is: 'typed', primaryType: 'TakeBack', types }],
+    [() => byPasskey('sign', { message: 'hello' }), { is: 'message' }],
+    [() => byPasskey('recovery', { passkey: passkey('another').wire }), { is: 'key' }],
+    [() => byPasskey('export'), { is: 'key' }],
+  ];
   try {
-    assert.equal((await send(KEEPER)).status, 200);
-    const question = { at: '/internal/protected-account/kept-back', by: 'local-test-stack', userId: 'p', chainId: 84532, from: address };
-    assert.deepEqual(asked, [{ ...question, data: '0x1234' }]);
     for (const no of [
       [200, '{"held":"frozen"}'],
       [200, '{"held":"unanswered"}'],
@@ -250,24 +266,34 @@ test('a wallet asks before it sends anything to the protected account, and sends
       null,
     ]) {
       answer = no;
-      assert.deepEqual(await send(KEEPER), { status: 409, body: { error: 'kept_back' } });
+      for (const [sign] of no === null ? roads.slice(0, 1) : roads) {
+        const said = await sign();
+        const why = no?.[1].includes('frozen') ? 'frozen' : 'unanswered';
+        assert.deepEqual(said, { status: 409, body: { error: 'kept_back', why } });
+      }
     }
-    assert.equal(sentRaw.length, 1);
-    // Whatever goes anywhere else, such as money sent in, asks nobody.
-    assert.equal((await send(`0x${'d0'.repeat(20)}`)).status, 200);
-    assert.deepEqual([asked.length, sentRaw.length], [7, 2]);
-    // What was kept back stays away until somebody sends it again.
+    answer = [200, '{"held":"old ticket"}'];
+    assert.deepEqual(await send(), { status: 403, body: { error: 'ticket_old' } });
+    assert.equal(sentRaw.length, 0);
     answer = [200, '{"held":null}'];
-    assert.equal((await send(KEEPER)).status, 200);
-    assert.equal(sentRaw.length, 3);
+    for (const [sign, act] of roads) {
+      asked.length = 0;
+      assert.equal((await sign()).status, 200);
+      const [by, person] = [{ at: '/internal/embedded-wallet/stays-here', by: 'local-test-stack' }, act.is === 'key' ? 'q' : null];
+      assert.equal(asked.length, 1, 'once, right before');
+      const { userId, ticketAt, ...rest } = asked[0];
+      assert.deepEqual(rest, { ...by, act });
+      assert.equal(ticketAt, userId === 'p' ? time : null);
+      if (person) assert.equal(userId, person);
+    }
+    assert.equal(sentRaw.length, 2);
     // One that is out already is only told again.
     answer = [200, '{"held":"frozen"}'];
-    assert.equal((await send(KEEPER, true)).body.again, true);
-    assert.equal(sentRaw.length, 3);
+    assert.equal((await send()).body.again, true);
+    assert.equal(sentRaw.length, 2);
   } finally {
     service.closeAllConnections();
     service.close();
-    fs.rmSync(dir, { recursive: true });
   }
 });
 
@@ -570,7 +596,7 @@ test('an urgent one finds out what it takes when it can’t be read, and gives u
 test('an urgent one is asked about like every other', async () => {
   const line = waitingLine();
   let mayGo = false;
-  const { pay } = walletAt({ rpc: line.rpc, mayGo: async () => mayGo });
+  const { pay } = walletAt({ rpc: line.rpc, staysHere: async () => (mayGo ? null : 'frozen') });
   assert.equal((await pay(0, 'cc', true)).body.error, 'kept_back');
   assert.equal(line.handed.length, 0);
   mayGo = true;

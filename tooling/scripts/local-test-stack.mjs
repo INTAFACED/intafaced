@@ -2858,7 +2858,7 @@ const railStatementsPart = () => scriptPart('rail-statements', baseEnv(), `${url
 const walletProviderPart = () => scriptPart('test-wallet-provider', testWalletProviderEnv(), `${urlOf('test-wallet-provider')}/health`);
 
 /** Whom the wallet asks before it sends something to a protected account. The word stays on this machine: it is no part of what the process is started with. */
-const walletAsks = () => ({ chainRecord: chainRecordPath(STATE), url: urlOf('protocol'), secret: readJson(P.secrets).internal });
+const walletAsks = () => ({ url: urlOf('protocol'), secret: readJson(P.secrets).internal });
 
 function helperArgsFor(name, env) {
   if (name === 'invitation') return { port: PORTS.invitation };

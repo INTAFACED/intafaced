@@ -3,7 +3,9 @@ import { everywhere } from './locale.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
 import { cmp } from '../../base/dec.ts';
 import { toIdeaPage } from '../../base/lab-of.ts';
-import type { Change, Dec, Range } from '../../plug.ts';
+import type { Change, Dec, Live, Range } from '../../plug.ts';
+import type { Also } from '../../plug/also.ts';
+import { usePart } from '../../base/use-live.ts';
 import type { Where } from '../../plug/money.ts';
 import { gapLine, inCents } from '../../base/total.ts';
 import { Moves } from './below.tsx';
@@ -45,7 +47,7 @@ import {
 } from './kit.tsx';
 import { gets } from './cents.ts';
 import { dueWords, moveAmounts, outcomeOf } from './outcome.ts';
-import { baseOf, coinOf, placePage } from './trail.ts';
+import { baseOf, coinOf, known, placePage } from './trail.ts';
 import { sign } from '../glass/signs.ts';
 
 export const NAME: Record<Where, string> = {
@@ -93,6 +95,7 @@ const ended = (t: Times, how: 'stop' | 'target'): Cell => {
   const all = (t.ahead?.ends ?? []).filter((e) => e.ends === how).map((e) => t.engine.now.markets.get(e.market)?.base ?? e.market);
   return all.length ? [all.length > 2 ? `${all.length} trades` : all.join(', ')] : ['none', 'old'];
 };
+const NO_IDEAS: Live<Also> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
 export function Everything(): JSX.Element {
   const plug = usePlug(),
     col = useCol(),
@@ -104,7 +107,8 @@ export function Everything(): JSX.Element {
     c = useKnown(plug.change(range, 'everything')),
     places = useKnown(plug.money?.places),
     papers = useKnown(plug.money?.statements),
-    gaps = useKnown(plug.money?.gaps);
+    gaps = useKnown(plug.money?.gaps),
+    hasIdeas = known(usePart(plug.also ?? NO_IDEAS, (all: Also) => all.ideas.length > 0)) === true;
   const tall = Math.min(13, Math.max(8, Math.floor(col.rows * 0.24))),
     tabs = (
       <>
@@ -136,8 +140,14 @@ export function Everything(): JSX.Element {
       {line('It was', START, true, ['You have now', (t) => money(t.engine.now.all)])}
       {Number(c.deposits) ? line('You added', (x) => x.deposits, false, ['Your dollars', () => ['stay', 'old']]) : null}
       {Number(c.withdrawals) ? line('You took out', (x) => x.withdrawals) : null}
-      {line('Your coins', (x) => x.coins, false, ['Your coins', (t) => money(t.ahead && t.ahead.change - t.ahead.trades, true)])}
-      {line('Your trades', (x) => x.trading, false, ['Your trades, exits inside', (t) => money(t.ahead && t.ahead.trades, true)])}
+      {line('Your coins', (x) => x.coins, false, [
+        'Your coins',
+        (t) => money(t.ahead && t.ahead.change - t.ahead.trades - t.ahead.byIdeas, true),
+      ])}
+      {line('Your trades', (x) => x.trading, false, [
+        hasIdeas ? 'Your trades and ideas, exits inside' : 'Your trades, exits inside',
+        (t) => money(t.ahead && t.ahead.trades + t.ahead.byIdeas, true),
+      ])}
       {line('Funding', (x) => x.funding, false, ['Auto-exits reached', (t) => ended(t, 'stop')])}
       {line('Fees', (x) => x.fees, false, ['Targets reached', (t) => ended(t, 'target')])}
       {line('It is', END, true, ['It would be', (t) => money(t.whole())])}
