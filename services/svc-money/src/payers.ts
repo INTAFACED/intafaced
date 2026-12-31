@@ -12,7 +12,6 @@ import {
   type OpenPayments,
   type Receipt,
   type Receipts,
-  type NeverSent,
   type Sending,
   type SignedAlone,
   type SignedPayment,
@@ -101,7 +100,6 @@ interface SendRow {
   readonly pay_to: string | null;
   readonly units: string;
   readonly at: Date;
-  readonly never_at: Date | null;
   readonly went: string | null;
   readonly went_at: bigint | null;
 }
@@ -141,7 +139,7 @@ async function read(db: Db, app: App, { userId, but }: { userId: string; but?: s
       SELECT counts, units, back, at, until FROM elsewhere
       WHERE user_id = ${userId} AND COALESCE(until, at) > now() - interval '2 days' AND key <> ${but ?? ''}`,
     db<SendRow[]>`
-      SELECT * FROM sends WHERE user_id = ${userId} AND ((went IS NULL AND never_at IS NULL) OR COALESCE(to_timestamp(went_at), at) > now() - interval '2 days')`,
+      SELECT * FROM sends WHERE user_id = ${userId} AND (went IS NULL OR COALESCE(to_timestamp(went_at), at) > now() - interval '2 days')`,
     db<SignatureRow[]>`
       SELECT * FROM signatures WHERE user_id = ${userId} AND over_at IS NULL AND (went IS NULL OR to_timestamp(went_at) > now() - interval '2 days')`,
     // What came in can still be taken back until it is sure, and then what goes out is a payment like any other.
@@ -169,7 +167,7 @@ async function read(db: Db, app: App, { userId, but }: { userId: string; but?: s
   // Nothing says until when one can go that nobody has seen yet.
   for (const row of sends)
     add(ownNumber(row.wallet, row.number), {
-      ways: row.never_at === null ? [{ at: now, last: now, hangs: true, to: row.pay_to, units: BigInt(row.units) }] : [],
+      ways: [{ at: now, last: now, hangs: true, to: row.pay_to, units: BigInt(row.units) }],
       went: went(row.went, { to: null, at: row.went_at === null ? row.at.getTime() : Number(row.went_at) * 1000 }),
     });
   for (const row of refunds) add(tokenNumber(row.wallet, row.nonce), { back: goesBackOf(row) });
@@ -283,7 +281,7 @@ async function signedAlone(db: Db, userId: string): Promise<SignedAlone[]> {
 /** What the wallet was let send by itself, and the network hasn't shown. */
 async function sending(db: Db, userId: string): Promise<Sending[]> {
   const rows = await db<(SendRow & { id: bigint })[]>`
-    SELECT * FROM sends WHERE user_id = ${userId} AND went IS NULL AND NOT seen AND never_at IS NULL ORDER BY at DESC, id`;
+    SELECT * FROM sends WHERE user_id = ${userId} AND went IS NULL AND NOT seen ORDER BY at DESC, id`;
   return rows.map(({ id, wallet, pay_to: to, units, at }) => ({
     id: `sending/${id}`,
     wallet,
@@ -457,52 +455,22 @@ function oneMore(it: Day, name: string, way: Way) {
     ...(count !== null && !count.hangs && { goes: count }),
   });
 }
-async function sendsItself(
-  tx: Db,
-  it: Day,
-  one: { userId: string; wallet: string; nonce: number; to: string; amount: string; try?: string | undefined },
-) {
+async function sendsItself(tx: Db, it: Day, one: { userId: string; wallet: string; nonce: number; to: string; amount: string }) {
   const { userId, wallet, nonce, to } = one;
   const known = await proven(tx);
   if (known === null) throw new Refusal('money.unseen', 'Nobody has seen the network yet, and nothing was counted.');
-  const before = await tx<
-    (SendRow & { user_id: string; try: string })[]
-  >`SELECT * FROM sends WHERE wallet = ${wallet} AND number = ${nonce}`;
+  const before = await tx<(SendRow & { user_id: string })[]>`SELECT * FROM sends WHERE wallet = ${wallet} AND number = ${nonce}`;
   if (before.some((row) => row.user_id !== userId)) throw notTheirs();
   // Its number is gone for good, so whatever is signed under it now goes nowhere.
   if (before.some((row) => row.went !== null)) return { no: null, left: null, again: null };
-  const name = one.try ?? '';
-  if (name !== '' && before.some((row) => row.try === name && row.never_at !== null))
-    throw new Refusal('money.input_invalid', 'This try was said to be over. Another one takes another name.');
   const units = toUnits(one.amount);
   const { ok, left, again } = oneMore(it, ownNumber(wallet, nonce), { at: it.now, last: it.now, hangs: true, to, units });
   if (!ok) return { no: 'over_day' as const, left, again };
   await tx`
-    INSERT INTO sends (wallet, number, user_id, units, after_block, pay_to, try)
-    VALUES (${wallet}, ${nonce}, ${userId}, ${units.toString()}, ${known.final.number}, ${to}, ${name})
-    ON CONFLICT (wallet, number, pay_to, units, try) DO UPDATE SET at = now()`;
+    INSERT INTO sends (wallet, number, user_id, units, after_block, pay_to)
+    VALUES (${wallet}, ${nonce}, ${userId}, ${units.toString()}, ${known.final.number}, ${to})
+    ON CONFLICT (wallet, number, pay_to, units) DO UPDATE SET at = now()`;
   return { no: null, left, again: null };
-}
-/**
- * No node ever got this try. The others under its number stay as they are, and the network keeps the last word. A coin that nobody here looks at counts
- * for a day at most, and nothing frees that sooner.
- */
-export async function neverSent(app: App, one: NeverSent): Promise<{ ok: true }> {
-  const { userId, coin, wallet, nonce, to, amount } = one;
-  if (!app.network.isOurs(coin)) return { ok: true };
-  return app.sql.begin(async (tx) => {
-    await onePerson(tx, userId);
-    const known = await proven(tx);
-    // Nothing was ever let go without it.
-    if (known === null) return { ok: true };
-    const [other] = await tx`SELECT 1 FROM sends WHERE wallet = ${wallet} AND number = ${nonce} AND user_id <> ${userId} LIMIT 1`;
-    if (other) throw notTheirs();
-    await tx`
-      INSERT INTO sends (wallet, number, user_id, units, after_block, pay_to, try, never_at)
-      VALUES (${wallet}, ${nonce}, ${userId}, ${toUnits(amount).toString()}, ${known.final.number}, ${to}, ${one.try}, now())
-      ON CONFLICT (wallet, number, pay_to, units, try) DO UPDATE SET never_at = COALESCE(sends.never_at, now())`;
-    return { ok: true };
-  });
 }
 /**
  * A payment that others hand in. It counts from the moment it may be signed, whoever takes a promise for it later or doesn't: whoever has the signature can

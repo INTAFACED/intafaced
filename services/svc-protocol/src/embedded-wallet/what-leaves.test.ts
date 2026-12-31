@@ -47,8 +47,7 @@ const readContract = vi.fn();
 const never = async () => Promise.reject(new Error('nobody asks this'));
 const { protects } = whileFrozen({ freeze: { frozen: never }, peopleOf: never });
 const tightens = ({ data }: { data: string }) => protects({ client: { readContract } as never, keeper: KEEPER }, data as Hex);
-const neverSent = async (): Promise<void> => undefined;
-const pays = (act: Act) => whatLeaves({ door: { ask, neverSent }, dollars, own, keeperOn: () => KEEPER, tightens })(ME, act);
+const pays = (act: Act) => whatLeaves({ door: { ask }, dollars, own, keeperOn: () => KEEPER, tightens })(ME, act);
 const typed = (
   primaryType: string,
   message: Readonly<Record<string, unknown>> = {},
@@ -616,7 +615,7 @@ it('counts no coins that go from the wallet into their own protected account, an
   const isOwn = vi.fn(
     async (userId: string, at: { chainId: number; to: string }) => userId === ME && at.chainId === 84_532 && at.to === own_,
   );
-  const to = whatLeaves({ door: { ask, neverSent }, dollars, own, ownAccount: isOwn });
+  const to = whatLeaves({ door: { ask }, dollars, own, ownAccount: isOwn });
   for (const act of [goes({ data: transfer(own_, 2_000_000_000n) }), goes({ to: OTHER_COIN, data: transfer(own_, 5n) })]) {
     expect(await to(ME, act)).toBeNull();
     expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: null });
@@ -714,7 +713,7 @@ it('holds whatever loosens protected money while payments are stopped, and never
   // Nobody can compare it, so it counts as one that rises.
   readContract.mockRejectedValue(new Error('no answer'));
   expect(await pays(limit(0n, 0n))).toBe('limit unanswered');
-  const nobodySays = whatLeaves({ door: { ask, neverSent }, dollars, own, keeperOn: () => KEEPER, tightens: never });
+  const nobodySays = whatLeaves({ door: { ask }, dollars, own, keeperOn: () => KEEPER, tightens: never });
   expect(await nobodySays(ME, limit(0n, 0n))).toBe('limit unanswered');
   // With the network away a stop goes all the same.
   expect(await pays(keeper('stop', [account, 0n, [], []]))).toBeNull();
