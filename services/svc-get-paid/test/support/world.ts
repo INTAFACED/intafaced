@@ -63,6 +63,7 @@ export class World {
   url = '';
   private count = 0;
   private town: ChildProcess | null = null;
+  private apart: ChildProcess | null = null;
   private constructor(
     readonly chain: Chain,
     private readonly postgres: LocalPostgres,
@@ -195,7 +196,41 @@ export class World {
       },
     );
   }
+  /** The service as a program of its own, which can be killed. `at`: it ends by itself when it gets there, as in a power cut. */
+  async startApart(at: 'written' | 'sent' | 'never' = 'never'): Promise<ChildProcess> {
+    const child = spawn(process.execPath, ['--import', 'tsx', 'test/support/killed-at.ts', at], {
+      cwd: HERE,
+      stdio: ['ignore', 'ignore', process.env.GET_PAID_TEST_LOG ? 'inherit' : 'ignore'],
+      env: { ...process.env, ...this.env },
+    });
+    this.apart = child;
+    this.url = `http://127.0.0.1:${this.env.HTTP_PORT}`;
+    process.once('exit', () => child.kill('SIGKILL'));
+    const answers = () =>
+      fetch(`${this.url}/ready`, { signal: AbortSignal.timeout(5_000) }).then(
+        (r) => r.status === 200,
+        () => false,
+      );
+    // One that has something to send may have come to its end before it says that it is ready.
+    await until('the service to see the network', async () => child.signalCode !== null || (await answers()), {
+      good: (ready) => ready,
+    });
+    return child;
+  }
+  /** Whether the service as a program of its own is there. One that got to its end isn't. */
+  get lives(): boolean {
+    return this.apart !== null && this.apart.exitCode === null && this.apart.signalCode === null;
+  }
+  async killApart(): Promise<void> {
+    const child = this.apart;
+    this.apart = null;
+    if (child === null || child.exitCode !== null || child.signalCode !== null) return;
+    const gone = new Promise((done) => child.once('exit', done));
+    child.kill('SIGKILL');
+    await gone;
+  }
   async stop(): Promise<void> {
+    await this.killApart();
     await this.running?.close();
     await this.stopTown();
     this.who.close();
