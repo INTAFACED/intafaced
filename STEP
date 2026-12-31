@@ -1,13 +1,9 @@
-page.setDefaultTimeout(20000);
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(7000);
+page.setDefaultTimeout(10000);
 const f=page.getByRole('form',{name:'Order for BTC-PERP'});
-const allow=f.getByRole('button',{name:/^Allow trading/}); if (await allow.count()) { await allow.click(); await page.waitForTimeout(8000); }
-await f.getByRole('button',{name:'Sell / Short'}).click();
-await f.getByRole('button',{name:'limit'}).click();
-await f.getByRole('combobox',{name:'Size in'}).click(); await page.getByRole('option',{name:'USDC'}).click();
-await page.waitForTimeout(1500);
-const a=f.getByRole('checkbox',{name:'Auto-close'}); if(await a.isChecked()) await a.uncheck();
-await f.getByRole('checkbox',{name:'Post only'}).check();
-await f.getByRole('textbox',{name:'Limit price'}).fill('60007');
-await f.getByRole('textbox',{name:'Size'}).fill('57.5'); await page.waitForTimeout(2000);
-print((await f.ariaSnapshot()).split('- table')[0]); print(await t.snap('typed'));
+await f.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(1200);
+const d=page.getByRole('dialog').last(); print((await d.innerText()).slice(0,250));
+await d.getByRole('button',{name:/Confirm/}).click();
+await kit.price('BTC', 60100);
+await page.waitForTimeout(6000);
+for (const x of await page.getByRole('dialog').all()) if(await x.isVisible()) print('DIALOG: '+(await x.innerText()).slice(0,900));
+print((await page.getByRole('status').allInnerTexts()).join(' || ').slice(0,700)); print(await t.snap('answer2'));
