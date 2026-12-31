@@ -16,6 +16,9 @@ import { alone, type Locks } from '../moves/sending/alone';
 import type { Reading } from '../services';
 import type { Store } from '../store';
 import { createProtected, type ProtectedDeps } from '.';
+import { protectedLater } from './later';
+import { later } from '../later';
+import { NO_ANSWER, OTHER_CONTRACT, SWITCHED_OFF } from './words';
 
 const [CHAIN, CONTRACT, SAFE, WALLET, SHOP] = [
   84_532,
@@ -47,6 +50,8 @@ function locksOf(): Locks {
 }
 
 /** The network and our service before it. A transaction that is taken is in at once, and its number is used up. */
+/** What our service says of the places instead. Null: the one place, and it is ready. */
+let where: unknown[] | null = null;
 let net: { nonce: number; wallet: number; owner: string; in: string[]; says: string | null; did: Did };
 type Did =
   | Pick<Extract<ProtectedAccountChange, { what: 'asked' }>, 'what' | 'from' | 'asked'>
@@ -58,7 +63,7 @@ const service = (path: string, input: Record<string, unknown>): unknown => {
   switch (path) {
     case 'protectedAccount.where':
       return {
-        places: [
+        places: where ?? [
           {
             state: 'ready',
             chainId: CHAIN,
@@ -171,9 +176,6 @@ function tab(over: Partial<ProtectedDeps> = {}) {
     };
   };
   return createProtected({
-    made: () => true,
-    on: { read: () => CHAIN, watch: () => () => undefined },
-    node: () => null,
     api: () => client,
     userId: still('ann'),
     everyday: still(WALLET),
@@ -216,6 +218,7 @@ const codeOf = (one: ProtectedOutcome): string => (one.result === 'refused' ? on
 
 let device: ReturnType<typeof passkeyDevice>;
 beforeEach(async () => {
+  where = null;
   localStorage.clear();
   device = passkeyDevice();
   device.use();
@@ -336,3 +339,22 @@ it.each(['protocol.protected_account_call_refused', 'protocol.protected_account_
     expect(net.in).toHaveLength(1);
   },
 );
+
+// Catches: "The network can’t be read right now" to somebody on an app where protected money is only switched off, for whom no waiting helps (31 Dec 2026).
+it.each([
+  ['switched off', [], SWITCHED_OFF],
+  ['a network that gives no answer', [{ state: 'unread', chainId: CHAIN }], NO_ANSWER],
+  ['another contract', [{ state: 'other_code', chainId: CHAIN }], OTHER_CONTRACT],
+  ['one place that is ready', null, null],
+])('says the true reason why it is shut: %s', async (_, places, words) => {
+  where = places;
+  const engine = tab(),
+    page = protectedLater(
+      later(async () => engine),
+      still(true),
+    );
+  page.shut!.watch(() => undefined);
+  await vi.waitFor(() => expect(page.shut!.read()).toMatchObject({ is: 'known', value: words }));
+  expect(page.here.read()).toMatchObject({ value: words === null });
+  expect(SWITCHED_OFF).not.toMatch(/network/);
+});
