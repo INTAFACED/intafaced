@@ -1,0 +1,3 @@
+console.log(page.url(), page.viewportSize());
+await t.snap('start');
+console.log(await kit.pressable(page));
