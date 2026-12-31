@@ -1,6 +1,8 @@
-await page.getByRole('button',{name:/Confirm change leverage/}).click(); await page.waitForTimeout(5000);
-print(await page.getByRole('dialog').allInnerTexts());
 await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
-print(await t.long('ETH', 2000, { stop: false }));
-await page.waitForTimeout(3000);
-print((await page.locator('button').filter({hasText:/Isolated\s*·|Cross\s*·/}).allInnerTexts()));
+await page.getByRole('button',{name:/Position\s*Long/i}).first().click(); await page.waitForTimeout(1500);
+await page.locator('summary',{hasText:'Margin and leverage'}).click();
+await page.getByRole('button',{name:'Edit margin'}).click(); await page.waitForTimeout(2500);
+await t.snap('edit-margin');
+const d = page.getByRole('dialog').last();
+print(await d.innerText());
+print(await d.locator('button, input').evaluateAll(n=>n.map(x=>`${x.tagName} "${x.textContent.trim()}" ${x.getAttribute('aria-label')||''} dis=${x.disabled}`)));
