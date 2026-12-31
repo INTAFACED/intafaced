@@ -1,2 +1,1 @@
-const b=PG.getByRole('button',{name:/^Hold to freeze/}).filter({visible:true}).first(); await b.scrollIntoViewIfNeeded(); const box=await b.boundingBox(); await PG.mouse.move(box.x+box.width/2,box.y+box.height/2); await PG.mouse.down(); await kit.wait(2500); await PG.mouse.up(); await kit.wait(6000);
-print(PG.url(), (await B()).slice(0,900)); await t.snap('frozen'); print(await PG.locator('button,input').filter({visible:true}).evaluateAll((l)=>l.map((x)=>(x.innerText||x.name||x.type).replace(/\s+/g,' ').slice(0,40)).filter(Boolean).join(' | ')).then((x)=>x.slice(0,900)));
+print((await B()).match(/.{0,80}(frozen|froze|Hold to freeze|Opens again|open it).{0,200}/gi)?.slice(0,6).join('\n')); await t.snap('frozen'); print(PG.url());
