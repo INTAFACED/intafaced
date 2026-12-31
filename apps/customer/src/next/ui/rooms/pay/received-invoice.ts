@@ -114,6 +114,13 @@ export async function checkInvoice(bank: Pick<BankPart, 'save' | 'quote'>, readi
   return { terms, preview, changed: Boolean(previous && previous.payee !== saved.id), due, destination };
 }
 
+const DAY_MS = 86_400_000;
+/** The room for it, as the bank counts: what goes within a day shares it with all else that leaves, a later one counts with the bills. */
+export function roomFor({ preview, due }: Pick<Awaited<ReturnType<typeof checkInvoice>>, 'preview' | 'due'>, when: 'now' | 'due') {
+  const soon = when === 'now' || due <= Number(preview.atMs) + DAY_MS;
+  return { soon, left: soon ? preview.nowLeft : preview.dayLeft };
+}
+
 export const receiptLine = (o: BankOrder) =>
   ({
     waiting: o.why === 'day' ? 'Waiting for room in your daily limit. No money has left.' : 'Waiting for the bank to set this aside.',

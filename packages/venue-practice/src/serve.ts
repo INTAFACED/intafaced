@@ -6,6 +6,7 @@ import { PRACTICE_VENUE_ID, type UserVenueDepositRoute } from '@intafaced/venue-
 import { deployedMarketTerms, userVenueHandler } from '@intafaced/venue-hyperliquid';
 import { startChainDeposits } from '@intafaced/venue-sim';
 import { CandleFile } from './candle-file.js';
+import { InterestFile } from './interest-file.js';
 import { ReadingFile } from './reading-file.js';
 import { symbolOf, type ListedCoin } from './market.js';
 import { pastDoor } from './past-door.js';
@@ -42,6 +43,8 @@ export interface PracticeServerOptions {
   readonly copy?: string | null;
   /** Where the real market's closed candles are kept, and what is there of a trader's past that is still being read, so that a restart reads none of it again. */
   readonly candles?: string | null;
+  /** Where the open interest of every market is noted, eight days of it. Null: its change can't be told. */
+  readonly interest?: string | null;
   readonly start: string;
   /** The real market's own names, or null for every market it lists. */
   readonly coins: readonly string[] | null;
@@ -59,6 +62,17 @@ export function listedOf({ dex, deployerFeeScale, growthMode, ...m }: RealMarket
   return { ...m, dex: dex.fullName, ...(terms.known ? { feeTerms: terms.value } : {}) };
 }
 
+/** It says how something changed and moves no money, so a file that can't be opened stops no trading: then nothing is told of it. */
+function openInterestFile(path: string | null | undefined, warn: (message: string) => void): InterestFile | null {
+  if (!path) return null;
+  try {
+    return new InterestFile(path);
+  } catch (error) {
+    warn(`the open interest is not noted: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
+}
+
 export async function startPracticeServer(
   options: PracticeServerOptions,
 ): Promise<{ readonly server: http.Server; readonly venue: PracticeVenue; readonly url: string; close(): Promise<void> }> {
@@ -70,6 +84,7 @@ export async function startPracticeServer(
   const store = new PracticeStore(options.file);
   const candles = options.candles ? new CandleFile(options.candles) : null;
   const readings = options.candles ? new ReadingFile(options.candles) : null;
+  const interest = openInterestFile(options.interest, warn);
   const reader: MarketReader = new MarketReader({
     ...options.reader,
     dexs: options.dexs,
@@ -107,6 +122,7 @@ export async function startPracticeServer(
     start: parseAmount(options.start),
     noStart: options.noStart ?? [],
     addresses,
+    interest,
     warn,
     followBooks: (coins) => reader.followBooks(coins),
     took: (what, line) => log({ msg: `practice.${what}`, ...line }),
@@ -226,6 +242,7 @@ export async function startPracticeServer(
     reader.close();
     candles?.close();
     readings?.close();
+    interest?.close();
     server.closeAllConnections();
     await gone;
     await venue.settleFunding();

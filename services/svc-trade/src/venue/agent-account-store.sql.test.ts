@@ -64,15 +64,18 @@ describe('SqlAgentAccountStore on Postgres (trade.user_venue_agent_accounts, tra
       const { movedIn, movedOut } = netFunding(moves);
       if (compare(movedIn - movedOut + a(amount), a('200')) > 0) throw new Error('past the cap');
     };
-    const results = await Promise.allSettled([
-      store.reserveMove(move('5a5a5a5a-0000-4000-8000-0000000001d1', '40'), (_acc, moves) => room(moves, '40')),
-      store.reserveMove(move('5a5a5a5a-0000-4000-8000-0000000002d1', '40'), (_acc, moves) => room(moves, '40')),
-    ]);
+    const asked = ['5a5a5a5a-0000-4000-8000-0000000001d1', '5a5a5a5a-0000-4000-8000-0000000002d1'];
+    const results = await Promise.allSettled(asked.map((id) => store.reserveMove(move(id, '40'), (_acc, moves) => room(moves, '40'))));
     expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
-    const replay = await store.reserveMove(move('5a5a5a5a-0000-4000-8000-0000000001d1', '40'), () => {
+    // Whichever of the two got the lock first is the one that stands: the database decides that, not the order they were asked in.
+    const isStored = (n: number) => results[n]!.status === 'fulfilled';
+    const [stored, turnedDown] = isStored(0) ? asked : asked.toReversed();
+    const replay = await store.reserveMove(move(stored!, '40'), () => {
       throw new Error('a stored move is never judged again');
     });
     expect(replay.created).toBe(false);
+    expect((await store.moves(USER, ACCOUNT)).map(({ moveId }) => moveId).sort()).toEqual([stored, ACCOUNT].sort());
+    await expect(store.reserveMove(move(turnedDown!, '40'), (_acc, moves) => room(moves, '40'))).rejects.toThrow('past the cap');
   });
 
   it('a move settles once; the table refuses a changed move and a delete', async () => {
