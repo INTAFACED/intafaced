@@ -183,7 +183,8 @@ it('a check that fails promises nothing: not for a moment, and the dollars go to
   await w.app.sql`UPDATE people SET handle = 'roy' WHERE user_id = ${quin.id}`;
   expect(await w.no(pia, call.PAYMENT_SIGN, { at, body })).toBe('409 personal_pay.name_changed');
   expect(await w.payment(pia, at.id)).toMatchObject({ state: 'asked' });
-  await until('the first to have left', () => free(pia), { good: (left) => left === '9' });
+  // Nine are free while the first is still on its way, too.
+  await until('the first to have left', () => purse(pia), { good: ({ has, free: left }) => has === '9' && left === '9' });
   expect((await purse(pia)).promised).toBe('0');
   await w.send(pia, { to: 'sue', amount: '9' });
 });
