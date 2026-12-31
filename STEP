@@ -1,3 +1,6 @@
-const x = await p.page.locator('body').innerText();
-await p.snap('now');
-return new URL(p.page.url()).pathname+'\n'+x.slice(0,600)+'\n---\n'+(await p.page.locator('button:visible').allInnerTexts()).filter(s=>/passkey|freeze|not now|hold/i.test(s)).join(' | ');
+const pg = p.page;
+await pg.goto(new URL('/login', pg.url()).href); await pg.waitForTimeout(4000);
+await pg.getByRole('button',{name:'Wallet',exact:true}).click(); await pg.waitForTimeout(8000);
+await p.snap('wallet-signin');
+const x = await pg.locator('body').innerText();
+return new URL(pg.url()).pathname+'\n'+x.slice(0,600)+'\n---\n'+(await pg.locator('button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,300);
