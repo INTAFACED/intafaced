@@ -1,10 +1,6 @@
-await page.getByRole('button', { name: 'I know this may be luck' }).click();
-await page.getByRole('textbox', { name: 'It gets' }).fill('137.07');
-await page.getByRole('textbox', { name: 'One trade is worth' }).fill('100');
-await page.getByRole('textbox', { name: 'Stop after losing in a day' }).fill('20');
-await page.getByRole('textbox', { name: 'Stop after losing in all' }).fill('40');
-await page.waitForTimeout(4000);
-await page.getByRole('textbox', { name: 'It gets' }).scrollIntoViewIfNeeded();
-await t.snap('limits');
+await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
+await page.waitForTimeout(9000);
+await t.snap('after-let');
 const txt = await page.locator('body').innerText();
-return txt.slice(txt.indexOf('How much may it use'), txt.indexOf('Where the money went')) + '\n---\n' + await kit.pressable(page);
+const i = txt.indexOf('How much may it use'); 
+return txt.slice(i>0?i-600:0, i>0?i+2500:3000) + '\n---\n' + await kit.pressable(page);
