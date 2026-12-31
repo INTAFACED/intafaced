@@ -1,3 +1,0 @@
-try{
-await t.mobile.page.locator('.cash-day:visible').first().hover();const cash=t.mobile.page.locator('.cash-day:visible').filter({hasText:'898.99'}).first();await cash.waitFor({timeout:16000});print(await t.words(t.mobile));await t.picture(t.mobile,"three")
-}catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
