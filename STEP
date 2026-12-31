@@ -1,0 +1,5 @@
+await t.go('/money'); await page.waitForTimeout(4000); await t.snap('1-money');
+const way = page.getByText('What do you sell, and for how much?').first();
+print('way in', await way.count());
+if (await way.count()) { await way.click(); await page.waitForTimeout(4000); print(page.url()); await t.snap('2-room');
+print((await page.locator('main').last().innerText()).slice(0,800)); }
