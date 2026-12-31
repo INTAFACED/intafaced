@@ -314,7 +314,13 @@ export function Condition({ plug, market, first, edits, done, close }: Condition
           </button>
         ) : null}
         <button type="submit" className="go" disabled={!ask || !!problem || saves}>
-          {saves ? 'Being saved…' : edits ? (edits.state === 'watching' ? 'Save' : 'Turn it on again') : 'Set the alert'}
+          {saves
+            ? 'Being saved…'
+            : edits
+              ? edits.state === 'rang' || edits.state === 'ended'
+                ? 'Turn it on again'
+                : 'Save'
+              : 'Set the alert'}
         </button>
       </div>
     </form>
