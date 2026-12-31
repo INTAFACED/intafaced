@@ -1,4 +1,6 @@
-await page.locator('.py-shop').click();
+await t.go('/money');
+await page.waitForTimeout(2000);
+await page.getByRole('button', { name: /^Savings/ }).first().click();
 await page.waitForTimeout(6000);
-await t.snap('card');
-return (await page.locator('body').innerText()).slice(-1800) + ' @ ' + new URL(page.url()).pathname;
+await t.snap('savings');
+return (await page.locator('body').innerText()).slice(-2000) + ' @ ' + new URL(page.url()).pathname;
