@@ -1,6 +1,9 @@
 page.setDefaultTimeout(6000);
-await t.snap('l-again');
-await kit.clock(new Date(Date.now() + 3 * 3600e3).toISOString());
-let y = '';
-for (let i = 0; i < 14; i++) { await page.waitForTimeout(5000); y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); if (/can’t sell right now/.test(y)) break; }
-await t.snap('l-mixed'); print('LAPTOP:', y.slice(y.lastIndexOf('On our own network') - 60).slice(0,800));
+await page.getByRole('button', { name: /^(Hold to take everything away|Take everything away)/ }).last().click(); await page.waitForTimeout(2000);
+const h = page.getByRole('button', { name: /^Hold to/ }).last();
+if (await h.count()) { const b = await h.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); }
+await page.waitForTimeout(18000);
+let y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); await t.snap('l-taken'); print('TAKEN:', y.slice(y.lastIndexOf('On our own network') - 60).slice(0,700));
+const p = await open('phone'); p.page.setDefaultTimeout(6000);
+await p.page.goto(page.url().replace(/^(https?:\/\/[^/]+).*/, '$1/home')); await p.page.waitForTimeout(9000); await p.snap('p-home');
+print('PHONE:', p.page.url().replace(/^https?:\/\/[^/]+/,''), (await p.page.getByRole('button').allInnerTexts()).join(';').replace(/\n/g,' ').slice(0,900));
