@@ -1,15 +1,7 @@
-const add = () => page.getByText('+ Another target').first();
-await page.getByText('− Target').first().click(); await page.waitForTimeout(600);
-await page.getByText('+ Target').first().click(); await page.waitForTimeout(400);
-for (let k=0;k<2;k++){ await add().click(); await page.waitForTimeout(600); }
-await page.getByRole('button',{name:/Review · long/}).first().click();
-const c = page.getByRole('button',{name:/Confirm buy/});
-await page.waitForTimeout(1500);
-const allow = page.getByRole('button',{name:/^Allow/});
-await c.first().waitFor({timeout:15000}).catch(()=>{});
-const rv = (await page.locator('body').innerText()).match(/Review · Buy[\s\S]{0,1200}/)?.[0];
-await c.first().click();
-await page.waitForTimeout(5000);
-const rec = (await page.locator('body').innerText()).match(/(Receipt|Not sent)[\s\S]{0,500}/)?.[0];
-await t.snap('desk-3t-receipt');
-return {rv, rec};
+await page.getByRole('button',{name:'Done'}).first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Edit exits'}).first().click();
+await page.waitForTimeout(3000);
+await t.snap('desk-edit-exits');
+const b = await page.locator('body').innerText(); const i = Math.max(b.indexOf('Target 1'),0);
+const f = await page.locator('input').evaluateAll(xs=>xs.filter(x=>x.offsetParent&&x.type!=='checkbox').map(x=>x.value));
+return {f, t: b.slice(i-600, i+900)};
