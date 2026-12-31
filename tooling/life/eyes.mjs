@@ -1,5 +1,4 @@
 // What the app tells the person, beside what whoever keeps the money says. It reads the page as a person does: by its words.
-import { unexplained } from './adds.mjs';
 import { cents, said, until, wait } from './world.mjs';
 import { text } from './steps.mjs';
 
@@ -66,27 +65,6 @@ export async function appKnows(p, s, { seconds = 12 } = {}) {
   const from = Date.now();
   const later = await until('the app shows it later', right, { seconds: 60, every: 1500 }).catch(() => false);
   return [...first, later ? `right after ${Math.round(seconds + (Date.now() - from) / 1000)} s` : `still so after ${seconds + 60} s`];
-}
-
-/** What Activity's list doesn't explain of Spending, asked until it does. `there` is false in a version without the list, `wrong` is null when every cent is in it. */
-export async function listKnows(p, ask) {
-  // A version without the list needn't be waited for.
-  const there = await p.read('spending.list').then(
-    () => true,
-    (e) => e.status !== 404,
-  );
-  if (!there) return { there, wrong: null };
-  let wrong = 'the list was never read';
-  const right = async () => {
-    const { rows, more } = await p.read('spending.list');
-    const off = unexplained(rows, await ask(), p.id);
-    wrong = more ? 'it has more than one page' : `${said(off)} of Spending stands in no line of the list, or in two`;
-    return !more && off === 0n;
-  };
-  return until('the list explains what is in Spending', right, { seconds: 12, every: 1500 }).then(
-    () => ({ there, wrong: null }),
-    (e) => ({ there, wrong: `${wrong} (${e.message})` }),
-  );
 }
 
 /** Every line of Activity, and which of these payments stands there not at all or more than once. */
