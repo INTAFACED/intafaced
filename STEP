@@ -1,6 +1,9 @@
-const started=Date.now(),hits=[],list=async resp=>{if(!resp.url().includes('strategyRuns.list'))return;const r=(await resp.json().catch(()=>null))?.result?.data?.runs?.[0];hits.push([Date.now()-started,resp.status(),r?.open?.length,r?.state]);};
-page.on('response',list);
-for(let i=0;i<7;i++){await page.waitForTimeout(4400);print('at',Date.now()-started,await page.locator('.ai button').allTextContents(),await page.evaluate(()=>document.visibilityState),hits.splice(0));}
-page.off('response',list);
-const run=(await t.me.module('trade','read')('strategyRuns.list',{})).runs.find(x=>x.account===t.acc);
-print('current',run?.state,run?.open,run?.isClosing,run?.trades,run?.ended?.why);
+const list=async resp=>{if(!resp.url().includes('strategyRuns.list'))return;const v=await resp.json().catch(()=>null),r=v?.result?.data?.runs?.[0];print('reading',resp.status(),Object.keys(v??{}),Object.keys(v?.result?.data??{}),v?.error?.data?.code,v?.error?.json?.data?.code,r?.open?.length,r?.state,resp.fromServiceWorker());};
+page.on('response',list);await page.waitForTimeout(9800);page.off('response',list);
+const {exchange,PORTS}=await import(process.cwd()+'/tooling/life/world.mjs');
+const at='http://127.0.0.1:'+PORTS['test-venue'],venueId=(await (await fetch(at+'/venue')).json()).venue.id;
+const a=await exchange(user,'/sub-accounts');
+print('run account present',a?.length,a.some(o=>o.subAccount===t.acc),PORTS['test-venue']===17560,typeof user,!!user);
+if(!a.some(o=>o.subAccount===t.acc))return;
+const read=globalThis.onRun=async()=>kit.venueBook(user, async path=>exchange(user,path,{account:{owner:user,venueId,subAccount:t.acc},fresh:true}));
+const b=await read();print(kit.bookLine(b));
