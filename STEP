@@ -1,9 +1,6 @@
-page.setDefaultTimeout(15000);
-const f=page.getByRole('form',{name:'Order for BTC-PERP'});
-const allow=f.getByRole('button',{name:/^Allow trading/}); if (await allow.count()) { await allow.click(); await page.waitForTimeout(8000); }
-await f.getByRole('textbox',{name:'Limit price'}).fill('45111');
-await f.getByRole('textbox',{name:'Size'}).fill('57.5');
-await f.getByRole('checkbox',{name:'Post only'}).check();
-await f.getByRole('textbox',{name:'Auto-close price'}).fill('53333');
-await page.waitForTimeout(3000);
-print((await f.ariaSnapshot()).split('- table')[0]); print(await t.snap('typed'));
+page.setDefaultTimeout(8000);
+const f=page.getByRole('form',{name:'Order for BTC-PERP'}), price=f.getByRole('textbox',{name:'Limit price'});
+await price.fill('45111'); await page.waitForTimeout(700);
+const m=(await f.getByRole('status').allInnerTexts()).join(' ').match(/above ([\d,]+)/); const p=String(Number(m[1].replace(/,/g,''))+1); await price.fill(p); print('price', p);
+await f.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(800);
+const d=page.getByRole('dialog').last(); print(await d.innerText()); print(await d.getByRole('button').allInnerTexts());
