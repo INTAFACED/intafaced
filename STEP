@@ -1,13 +1,23 @@
-await kit.price('ETH', 3050);
-await new Promise(r=>setTimeout(r,5000));
-await kit.price('ETH', 3120);
-const h = await home('phone');
-let n = null;
-for (let i = 0; i < 24; i++) {
-  await h.page.waitForTimeout(5000);
-  const b = await h.page.locator('body').innerText();
-  n = b.match(/(One thing needs you|\w+ things need you)[\s\S]{0,300}/)?.[0] ?? null;
-  if (n && /order is ready/.test(n)) break;
-}
-await h.snap('p-home-ready');
-return { need: n, phone: await kit.phone() };
+const out = {};
+let h = await home('phone');
+await h.ask('what needs me');
+await h.page.waitForTimeout(3000);
+await h.snap('p-needs');
+out.askPhone = (await h.page.locator('body').innerText()).split('\n').filter(l=>/order is ready|need/i.test(l)).slice(0,6);
+let l = await home();
+await l.ask('what needs me');
+await l.page.waitForTimeout(3000);
+await l.snap('l-needs');
+out.askLap = (await l.page.locator('body').innerText()).split('\n').filter(x=>/order is ready|need/i.test(x)).slice(0,6);
+l = await home();
+await l.snap('l-home-ready');
+out.lapHome = (await l.page.locator('body').innerText()).split('\n').filter(x=>/order is ready|need/i.test(x)).slice(0,6);
+h = await home('phone');
+await h.page.getByRole('button', { name: /order is ready/ }).first().count().then(c=>out.rowIsButton=c);
+await h.page.getByRole('button', { name: /^Ethereum/ }).first().click().catch(e=>out.e=e.message.slice(0,150));
+await h.page.waitForTimeout(4000);
+await h.snap('p-coin');
+const b = await h.page.locator('body').innerText();
+out.coin = b.split('\n').filter(x=>/Waits until|Take away|Let it pass|Review|reached|happened|rose|crossed/i.test(x)).slice(0,14);
+out.press = (await kit.pressable(h.page)).slice(0,600);
+return out;
