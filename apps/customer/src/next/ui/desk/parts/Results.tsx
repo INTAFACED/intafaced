@@ -128,23 +128,22 @@ export function PickBar({ of: o, compare, children }: { of: Pick; compare?: bool
     </div>
   );
 }
-/** What the person's own list leaves out, said wherever it is shown. */
-export function OwnNotes({ of: { shown, all, from, market, side } }: { of: Pick }) {
-  const { money } = usePlug();
-  return (
-    <Notes
-      count={shown.length}
-      all={all ?? []}
-      from={from}
-      market={market}
-      side={side}
-      untold={money?.untold}
-      cut={money?.cut}
-      whole={!!money?.trades}
-      judged={false}
-      more={[]}
-    />
-  );
+/** What the person's own list leaves out, in words, for wherever it is shown. */
+export function useGaps({ shown, all, from, market, side }: Pick): string[] {
+  const { money } = usePlug(),
+    untold = useFeed(money?.untold ?? NOT_YET),
+    cut = useFeed(money?.cut ?? NOT_YET);
+  return resultsNotes({
+    of: { count: shown.length },
+    all: all ?? [],
+    from,
+    market,
+    side,
+    untold: money?.untold && read(untold),
+    cut: !!read(cut),
+    whole: !!money?.trades,
+    judged: false,
+  });
 }
 
 /** `since`: where nothing older is read, and why. `note`: what this account's results leave out. `list`: shows the trades behind a figure. */
@@ -290,7 +289,6 @@ function Notes({
   untold: Untold | undefined;
   cut: Live<boolean> | undefined;
   whole: boolean;
-  judged?: boolean;
   more: readonly (string | undefined)[];
 }) {
   const left = useFeed(untold ?? NOT_YET),
