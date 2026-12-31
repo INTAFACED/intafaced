@@ -27,7 +27,8 @@ if [ -f "$RUNNER_TEMP/banks/bank.tgz" ]; then mkdir -p "/tmp/bank-$ONE"; tar xzf
 cd packages/money-judge
 B=/tmp/bank-6de2d66ff2af73241760b13f022e7f508617ea90; R="node dist/bank/play.js --program $B/svc-bank --root $B --nats /tmp/nats-server --at-once 3"
 echo "$B" > $O/which.txt
-if [ "$MACHINE" = 1 ]; then for S in 33314 32305 32314 34306 32313 32316 33307; do timeout 300 $R --from $S --days 1 --steps 45 --out $O >> $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt; done; exit 0; fi
+if [ "$MACHINE" = 1 ]; then for S in 33314 32305 32314 34306 32313 32316 33307; do timeout 300 $R --from $S --days 1 --steps 45 --out $O >> $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt; done; else
 timeout 1300 $R --from $((MACHINE * 1000 + 40300)) --days 24 --steps 45 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt
+fi
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"
