@@ -425,7 +425,7 @@ export function List({
       >
         {daysOf()}
         {a ? null : <Why what="What happened" of={[live]} />}
-        {a && !rows.length && !a.coming?.length ? (
+        {a && !rows.length && !a.coming?.length && (narrowed || !a.unconnected) ? (
           <p className="words a-none">
             {narrowed
               ? 'Nothing fits. Try fewer words, or “Show all”.'

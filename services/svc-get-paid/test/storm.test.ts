@@ -95,7 +95,13 @@ describe('a storm', () => {
       const { offer, leaderIn } = await w.club(maya, { every: 'week', amount: '19.990001' });
       const buyers: Buyer[] = [];
       for (let i = 0; i < 5; i++)
-        buyers.push(buyer(i > 2 && !FAILED.includes(seed) ? await w.person(`b_${i}`, 400) : await w.stranger(400)));
+        buyers.push(
+          buyer(
+            i > 2 && !FAILED.includes(seed) ? await w.person(`b_${i}`, 400) : await w.stranger(i === 0 && !FAILED.includes(seed) ? 0 : 400),
+          ),
+        );
+      /** Pays from an exchange: has signed before there is any money, and gets it whenever the storm says so. */
+      const [sends] = buyers;
       const purchase = (b: Buyer) => surely(() => w.read(b.who, b.id ?? ''));
       const comes = async (b: Buyer) => {
         const seat = (await purchase(b))?.seat;
@@ -111,7 +117,7 @@ describe('a storm', () => {
           if (b.id !== null) return comes(b);
           // One id for one press, however often it is pressed. The answer to a yes that was heard can be lost.
           const id = randomUUID();
-          await surely(() => w.buy(b.who, offer.code, { id }, thinks));
+          await surely(() => w.buy(b.who, offer.code, { id, ...(b === sends && !FAILED.includes(seed) ? { later: true } : {}) }, thinks));
           const made = await surely(() => w.read(b.who, id));
           if (made !== null && made.payments.some((p) => p.state !== 'to_sign')) b.id = id;
         },

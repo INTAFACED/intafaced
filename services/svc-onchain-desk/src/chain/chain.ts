@@ -74,6 +74,7 @@ type What =
       readonly sold: bigint;
       readonly bought: bigint;
       readonly uid: Hex;
+      readonly time: bigint;
     }
   | { readonly kind: 'invalidated'; readonly uid: Hex; readonly time: bigint };
 export type ChainEvent = What & { readonly block: bigint; readonly logIndex: number; readonly tx: Hex };
@@ -209,6 +210,7 @@ function readEvent(data: Hex, [first, ...more]: readonly Hex[]): What | null {
         sold: log.args.sellAmount,
         bought: log.args.buyAmount,
         uid: lower(log.args.orderUid),
+        time: 0n,
       };
     case 'OrderInvalidated':
       return { kind: 'invalidated', uid: lower(log.args.orderUid), time: 0n };

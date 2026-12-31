@@ -370,6 +370,30 @@ export const walletSchema = z.object({
 });
 export type WalletView = z.infer<typeof walletSchema>;
 
+/** One trade that an order of this wallet made. Its price has every cost in it: what CoW, its solvers and the order's own fee took is not in `bought`. */
+export const tradeSchema = z.object({
+  /** The order's own number. Orders made here trade in one go, so it is the trade's as well. */
+  uid: orderUidSchema,
+  sellToken: addressSchema,
+  buyToken: addressSchema,
+  sold: chainAmountSchema,
+  bought: chainAmountSchema,
+  /** The time of its block. Null: it is still being looked up. */
+  at: secondsSchema.nullable(),
+  transaction: hashSchema,
+  block: z.string(),
+  /** As in `fill`: until then the network can still take it back. */
+  settled: z.boolean(),
+});
+export const tradesSchema = z.object({
+  wallet: addressSchema,
+  /** The newest first. */
+  trades: z.array(tradeSchema),
+  /** There are older ones that aren't here. */
+  more: z.boolean(),
+});
+export type TradesView = z.infer<typeof tradesSchema>;
+
 /**
  * What still buys or sells for a person without them, in one wallet of theirs. This service has no key, so only the wallet can end it, and nothing
  * may say "everything is off" before this does.

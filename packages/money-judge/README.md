@@ -60,6 +60,8 @@ node dist/plants.js --of wallet-promises
 
 `src/bank/scenes.ts` plays what once went wrong at the bank, without any dice. They were red on the bank that had those faults.
 
+The bank is a program that is built for a while, so its changed lines are built by hand. These turned red: card purchases left out of the day, the same transfer accepted twice, a first big payment to somebody new that doesn't wait, an account that sends while it is paused, money that comes back under a new key each time, and a bill that is paid under a new key each time. The last two are so rare in random days that they have a scene each. A day in which nobody can get a card is red too, since it would say nothing about cards.
+
 ## Another service
 
 A part is one file in `src/parts`: how its service is started, what people do with it, and what it says that can be held against the book. It gets the same people, network and book as the others, so whatever two services promise out of one wallet is counted together.

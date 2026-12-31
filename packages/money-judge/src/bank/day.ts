@@ -476,6 +476,12 @@ async function outside(
         110_000,
       );
     }
+  // Its day can have come just now, and then it is on its way over there while this looks.
+  for (const who of story.people)
+    await until(
+      `a transfer of ${who.name} is being sent and never gets an answer`,
+      async () => (await story.listsWires(who), who.wires.every((one) => one.stage !== 'submitting')),
+    );
   const rows = await story.at.statement();
   if (rows === null) return story.wrong('6 settles', 'the other bank shows no statement');
   const all = story.people.flatMap((one) => one.wires);
@@ -576,6 +582,14 @@ async function settles(
     return false;
   });
   await look.all();
+  // Whoever never got a card gets one now, or nobody could have bought anything and the day would say nothing about cards.
+  for (const who of story.people)
+    if (who.cards.every((one) => one.took !== true))
+      await until(
+        `${who.name} gets no card, and nothing stands in the way`,
+        async () => (await story.issues(who), who.cards.some((one) => one.took === true)),
+        4_000,
+      );
   // Whoever has a card and money can still buy something with it.
   const left = story.people.flatMap((one) => one.cards);
   let isAgain = false;

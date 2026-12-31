@@ -55,6 +55,9 @@ const NO_KEY: Readonly<Record<ClientFailure, string>> = {
   frozen: 'Your account is frozen. Nothing was made.',
   freeze_unread: 'We couldn’t check whether your account is frozen. Nothing was made. Try again in a moment.',
   sign_in_again: 'Nothing was made.',
+  off: 'Nothing was made.',
+  over_day: 'Nothing was made.',
+  limit_unread: 'Nothing was made.',
 };
 const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   passkey:
@@ -71,6 +74,9 @@ const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   freeze_unread: 'We couldn’t check whether your account is frozen. Nothing changed. Try again in a moment.',
   sign_in_again:
     'This goes only within ten minutes of signing in, so that nobody who finds your device open can do it. Sign out, sign in and press again. Nothing changed.',
+  off: 'Nothing changed.',
+  over_day: 'Nothing changed.',
+  limit_unread: 'Nothing changed.',
 };
 
 const opensWith = (provider: NonNullable<MadeBefore['provider']>): 'passkey' | 'sign-in' => (provider.noPasskey ? 'sign-in' : 'passkey');
